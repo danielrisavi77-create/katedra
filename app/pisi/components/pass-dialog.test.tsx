@@ -11,6 +11,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const ALL = ['seminarski', 'zavrsni', 'diplomski']
+
 describe('PassDialog', () => {
   it('does not redirect after the purchase dialog is replaced while checkout is pending', async () => {
     const user = userEvent.setup()
@@ -19,10 +21,10 @@ describe('PassDialog', () => {
     vi.stubGlobal('fetch', fetcher)
     const redirect = vi.fn()
     const props = { open: true, projectId: 'project-1', workType: 's' as const, onClose: vi.fn(), onRedirect: redirect }
-    const view = render(<PassDialog {...props} />)
+    const view = render(<PassDialog sellablePasses={ALL} {...props} />)
     for (const checkbox of screen.getAllByRole('checkbox')) await user.click(checkbox)
     await user.click(screen.getByRole('button', { name: /nastavi na sigurno plaćanje/i }))
-    view.rerender(<PassDialog {...props} projectId="project-2" />)
+    view.rerender(<PassDialog sellablePasses={ALL} {...props} projectId="project-2" />)
     await act(async () => { finish(Response.json({ url: 'https://checkout.stripe.test/old-session' })) })
     expect(redirect).not.toHaveBeenCalled()
     expect(screen.getAllByRole('checkbox').every(checkbox => !(checkbox as HTMLInputElement).checked)).toBe(true)
@@ -31,7 +33,7 @@ describe('PassDialog', () => {
   it('keeps keyboard focus in the legal summary and closes only the inner dialog', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    render(<PassDialog open projectId="project-1" workType="s" onClose={onClose} />)
+    render(<PassDialog sellablePasses={ALL} open projectId="project-1" workType="s" onClose={onClose} />)
     const trigger = screen.getByRole('button', { name: 'Uvjete korištenja' })
     await user.click(trigger)
     const dialog = screen.getByRole('dialog', { name: 'Sažetak uvjeta korištenja' })
@@ -48,14 +50,14 @@ describe('PassDialog', () => {
   it.each(['reopen', 'project', 'topic', 'package'])('requires fresh consent after purchase context changes: %s', async (change) => {
     const user = userEvent.setup()
     const props = { open: true, projectId: 'project-1', workType: 's' as const, projectTitle: 'Original', onClose: vi.fn() }
-    const view = render(<PassDialog {...props} />)
+    const view = render(<PassDialog sellablePasses={ALL} {...props} />)
     for (const checkbox of screen.getAllByRole('checkbox')) await user.click(checkbox)
     expect((screen.getByRole('button', { name: /nastavi na sigurno plaćanje/i }) as HTMLButtonElement).disabled).toBe(false)
     if (change === 'reopen') {
-      view.rerender(<PassDialog {...props} open={false} />)
-      view.rerender(<PassDialog {...props} />)
+      view.rerender(<PassDialog sellablePasses={ALL} {...props} open={false} />)
+      view.rerender(<PassDialog sellablePasses={ALL} {...props} />)
     } else {
-      view.rerender(<PassDialog {...props} projectId={change === 'project' ? 'project-2' : props.projectId} projectTitle={change === 'topic' ? 'Changed' : props.projectTitle} workType={change === 'package' ? 'd' : props.workType} />)
+      view.rerender(<PassDialog sellablePasses={ALL} {...props} projectId={change === 'project' ? 'project-2' : props.projectId} projectTitle={change === 'topic' ? 'Changed' : props.projectTitle} workType={change === 'package' ? 'd' : props.workType} />)
     }
     expect(screen.getAllByRole('checkbox').every(checkbox => !(checkbox as HTMLInputElement).checked)).toBe(true)
     expect((screen.getByRole('button', { name: /nastavi na sigurno plaćanje/i }) as HTMLButtonElement).disabled).toBe(true)
@@ -72,6 +74,7 @@ describe('PassDialog', () => {
 
     render(
       <PassDialog
+        sellablePasses={ALL}
         open
         projectId="project-1"
         workType="d"
@@ -116,10 +119,29 @@ describe('PassDialog', () => {
   it('closes exactly once when Escape is pressed', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    render(<PassDialog open projectId="project-1" workType="z" onClose={onClose} />)
+    render(<PassDialog sellablePasses={ALL} open projectId="project-1" workType="z" onClose={onClose} />)
 
     await user.keyboard('{Escape}')
 
     expect(onClose).toHaveBeenCalledOnce()
+  })
+  it('hides checkout and marks the Pass as "Uskoro" when it is not on the allowlist (default: nothing sellable)', () => {
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    // eslint-disable-next-line react/jsx-props-no-spreading
+    render(<PassDialog open projectId="project-1" workType="s" onClose={vi.fn()} />)
+    expect(screen.getAllByText(/uskoro/i).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /nastavi na sigurno plaćanje/i })).toBeNull()
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    expect(screen.queryByText('29,90 €')).toBeNull()
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('shows checkout only for allowlisted Passes', () => {
+    render(<PassDialog open projectId="project-1" workType="z" sellablePasses={['seminarski']} onClose={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /nastavi na sigurno plaćanje/i })).toBeNull()
+    cleanup()
+    render(<PassDialog open projectId="project-1" workType="s" sellablePasses={['seminarski']} onClose={vi.fn()} />)
+    expect(screen.getByRole('button', { name: /nastavi na sigurno plaćanje/i })).toBeTruthy()
   })
 })

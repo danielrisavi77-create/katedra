@@ -21,6 +21,7 @@ import { KATEDRA_PACKAGES } from '@/lib/stripe/catalog'
 import { validateCheckoutConfirmation, validateCheckoutProject } from '@/lib/stripe/checkout-validation'
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
+import { isPassSellable } from '@/lib/stripe/sellable-passes'
 import { katedraPassProductFilter } from '../../../lib/katedra-pass-catalog.js'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
@@ -64,6 +65,8 @@ async function handlePOST(req) {
   ;({ package: pkgKey, projectId, topic, lockConfirmation } = parsed.value || {})
   const pkg = KATEDRA_PACKAGES[pkgKey]
   if (!pkg) return Response.json({ error: 'Nepoznat paket.' }, { status: 400 })
+  // Samo dokazani Passovi (KATEDRA_SELLABLE_PASSES); zadano nista nije kupljivo.
+  if (!isPassSellable(pkgKey)) return Response.json({ error: 'Ovaj Pass uskoro stiže i trenutačno se ne prodaje.', code: 'pass_not_sellable' }, { status: 403 })
   projectId = typeof projectId === 'string' ? projectId.trim() : ''
   if (!projectId) return Response.json({ error: 'Nedostaje projekt. Spremi radni prostor prije kupnje.' }, { status: 400 })
 
