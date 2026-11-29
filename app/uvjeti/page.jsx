@@ -137,8 +137,10 @@ export default function UvjetiPage() {
             prihvaćanje Uvjeta i Politike privatnosti, zaključavanje teme te izričit zahtjev za
             trenutnu isporuku s potvrdom gubitka prava na odustajanje. Poslužitelj odbija plaćanje bez
             treće potvrde, a dokaz (potvrda, vrijeme na poslužitelju i verzija teksta) sprema se u
-            metapodatke Stripe sesije plaćanja. Otvoreno: potvrda ugovora na trajnom mediju (e-mail
-            s tekstom ove potvrde) još nije izrađena.]
+            metapodatke Stripe sesije plaćanja. Webhook bez te potvrde ne dodjeljuje Pass (ručni
+            pregled). Nakon dodjele Passa kupac dobiva potvrdu ugovora na trajnom mediju (e-mail s
+            Passom, cijenom, datumom, podacima o trgovcu te tekstom i verzijom ove potvrde); slanje
+            čeka verificiranu adresu pošiljatelja.]
           </p>
 
           <h2 id="s6">6. Katedrina politika povrata novca</h2>

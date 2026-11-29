@@ -51,6 +51,8 @@ import { lockPaidProject, readProjectLock } from '../../../lib/academic-suite/pr
 import { getRequestId, withRequestId } from '../../../lib/observability/request-id.js'
 import { JSON_BODY_LIMITS, readTextBody } from '@/lib/http/json-body.js'
 import { logOperationalEvent } from '../../../lib/observability/operational-events'
+import { readWithdrawalWaiverMetadata } from '../../../lib/stripe/withdrawal-waiver.js'
+import { sendPurchaseConfirmation } from '../../../lib/stripe/purchase-confirmation.js'
 
 // purchaseWindowDays: koliko dugo Pass vrijedi za trošenje slota, po tipu
 // rada — diplomski/zavrsni radovi traju dulje od seminarskih, pa dulji
@@ -107,6 +109,23 @@ async function handlePOST(req) {
        if (!userId || !projectId || !pkg || s.metadata?.product_id !== pkg.productId || tokens !== pkg.tokens || amount !== pkg.eur) {
          console.error('invalid paid session metadata', { sessionId: s.id, productKey })
          return new Response('invalid metadata', { status: 400 })
+       }
+
+       // EU/ZZP: bez dokaza izričitog zahtjeva za trenutnu isporuku i potvrde
+       // gubitka prava na odustajanje (checkout ga upisuje u metadata) Pass se
+       // NE dodjeljuje. 2xx da Stripe prestane ponavljati; slučaj ide na ručni
+       // pregled (strukturirani log, bez nove tablice). Prije svih nuspojava.
+       const waiver = readWithdrawalWaiverMetadata(s.metadata)
+       if (!waiver.ok) {
+         logOperationalEvent({
+           eventName: 'paid_session_withdrawal_waiver_manual_review',
+           outcome: 'manual_review_required',
+           reason: waiver.reason,
+           sessionId: s.id,
+           userId,
+           projectId,
+         }, 'error')
+         return new Response('manual review required', { status: 200 })
        }
 
        if (userId && projectId && pkg && tokens === pkg.tokens && amount === pkg.eur && s.payment_status === 'paid') {
@@ -347,6 +366,27 @@ async function handlePOST(req) {
           userId, projectId, app: 'katedra',
           properties: { productKey, tokens, amountEur: amount, stripeSessionId: s.id },
         }))
+
+        // Potvrda ugovora na trajnom mediju (Direktiva 2011/83/EU čl. 8(7)).
+        // Šalje se i pri ponovljenoj isporuci (npr. nakon 500 na walletu) —
+        // Resend idempotencyKey po sesiji sprječava drugi e-mail. Nikad ne
+        // ruši webhook: Pass je već dodijeljen.
+        try {
+          await sendPurchaseConfirmation({
+            to: s.customer_details?.email ?? s.customer_email,
+            userId,
+            projectId,
+            sessionId: s.id,
+            passName: pkg.name,
+            amountTotal: s.amount_total,
+            currency: s.currency,
+            paidAt: new Date((Number(event.created) || Math.floor(Date.now() / 1000)) * 1000),
+            waiver,
+            windowDays,
+          })
+        } catch (error) {
+          logOperationalEvent({ eventName: 'purchase_confirmation_email_failed', sessionId: s.id, userId, projectId, error }, 'error')
+        }
       }
     }
   }
