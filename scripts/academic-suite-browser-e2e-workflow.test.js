@@ -15,6 +15,11 @@ describe('browser E2E release workflow', () => {
     expect(jobEnvironment).not.toContain('ANTHROPIC_API_KEY')
     expect(jobEnvironment).not.toContain('KATEDRA_VERIFIER_PROVIDER_KEY')
   })
+  it('runs the job only on demand or when PR runs are explicitly enabled', () => {
+    const jobHead = workflow.split('  browser-e2e:')[1].split('    runs-on:')[0]
+    expect(jobHead).toContain("if: ${{ github.event_name == 'workflow_dispatch' || vars.BROWSER_E2E_ON_PR == '1' }}")
+  })
+
   it('uses the Playwright version installed by npm ci', () => {
     expect(workflow).toContain('npx playwright install --with-deps chromium')
     expect(workflow).not.toContain('npm install --no-save --package-lock=false playwright@')

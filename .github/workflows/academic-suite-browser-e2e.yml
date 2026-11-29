@@ -13,6 +13,11 @@ concurrency:
 
 jobs:
   browser-e2e:
+    # Without staging secrets every real step here is skipped, so a PR run only
+    # installs Playwright and rebuilds what `gate (build)` already built.
+    # Run it on demand (workflow_dispatch) or set repo variable BROWSER_E2E_ON_PR=1
+    # once staging is configured. A skipped job still satisfies the required check.
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.BROWSER_E2E_ON_PR == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
