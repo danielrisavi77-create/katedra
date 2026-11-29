@@ -114,3 +114,8 @@ html, body {
     transition: none;
   }
 }
+
+/* Global a11y helpers: loaded on every route (incl. /pisi, which skips katedra-scoped.css). */
+.k-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.k-skip-link{position:absolute;left:var(--sp-2);top:-100px;z-index:1000;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-md);background:var(--theme-surface,#fbf8f0);color:var(--theme-ink,#22252e);border:2px solid var(--theme-blue,#2c5fa8);font:600 14px/1.3 Georgia,serif;text-decoration:none}
+.k-skip-link:focus,.k-skip-link:focus-visible{top:var(--sp-2);outline:2px solid var(--theme-blue,#2c5fa8);outline-offset:2px}

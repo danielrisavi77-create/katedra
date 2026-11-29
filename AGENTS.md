@@ -24,8 +24,10 @@ features when a required P0–P3 issue remains unresolved.
 Before substantive changes: inspect the current Git state, relevant
 architecture documents, and recent tests. Fix the highest-priority
 evidence-backed root cause, add a regression test when feasible, run focused
-tests, then run typecheck, lint, test and build. For UI or integration work,
-verify the affected route on localhost and run the available browser checks.
+tests (`npm run check`, which covers only the branch diff), then run every gate
+with `npm run check:full` (audit, typecheck, strict, lint, test, build). For UI or
+integration work, verify the affected route on localhost and run the available
+browser checks. Failing gate logs are in `.check-logs/`.
 
 Never expose secrets, reset user work, weaken authorization, or enable agentic
 feature flags before the canonical Lekta preflight and staging release gate
