@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAiLedgerAttempt, exportAiLedger, readAiLedger } from './ai-ledger'
+import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from './ai-ledger'
 
 function storage() {
   const values = new Map<string, string>()
@@ -92,6 +92,7 @@ describe('cross-tab atomicity', () => {
     let maxHeld = 0
     return {
       get maxHeld() { return maxHeld },
+      get held() { return held },
       request(name: string, _options: unknown, callback: () => unknown) {
         const run = (tails.get(name) || Promise.resolve()).then(async () => {
           held++; maxHeld = Math.max(maxHeld, held)
@@ -124,8 +125,9 @@ describe('cross-tab atomicity', () => {
   })
 
   it('serializes two concurrent tabs under Web Locks with no lost update and no double counting', async () => {
-    const shared: Tab = storage()
+    const base: Tab = storage()
     const locks = fifoLocks()
+    const shared = { ...base, setItem(k: string, v: string) { expect(locks.held).toBe(1); base.setItem(k, v) } }
     const opts = { locks, events: null }
     const tabA = Array.from({ length: 15 }, (_, i) => createAiLedgerAttempt(shared, tabInput(`a-${i}`), now, opts))
     const tabB = Array.from({ length: 15 }, (_, i) => createAiLedgerAttempt(shared, tabInput(`b-${i}`), now, opts))
@@ -173,18 +175,54 @@ describe('cross-tab atomicity', () => {
 
   it('re-merges its row after a stale overwrite from a tab without locks', async () => {
     const shared: Tab = storage()
-    let listener: ((event: { key: string | null }) => void) | null = null
-    const events = { addEventListener: (_t: 'storage', fn: (event: { key: string | null }) => void) => { listener = fn }, removeEventListener: () => { listener = null } }
+    let listener: ((event: { key: string | null; newValue?: string | null }) => void) | null = null
+    const events = { addEventListener: (_t: 'storage', fn: (event: { key: string | null; newValue?: string | null }) => void) => { listener = fn }, removeEventListener: () => { listener = null } }
     const attempt = createAiLedgerAttempt(shared, input, now, { locks: fifoLocks(), events })
     attempt.complete()
     await attempt.settled()
     const [k] = [...shared.values.keys()]
     // An old bundle in another tab writes back its stale copy without our row.
-    shared.setItem(k, JSON.stringify({ schemaVersion: 1, projectId: input.projectId, entries: [] }))
-    listener!({ key: k })
+    const stale = JSON.stringify({ schemaVersion: 1, projectId: input.projectId, entries: [] })
+    shared.setItem(k, stale)
+    listener!({ key: k, newValue: stale })
     await attempt.settled()
     expect(readAiLedger(shared, input.projectId).entries.map(entry => entry.outcome)).toEqual(['completed'])
+    // A deliberate removal or clear() is not resurrected.
+    shared.removeItem(k)
+    listener!({ key: k, newValue: null })
+    listener!({ key: null, newValue: null })
+    await attempt.settled()
+    expect(shared.values.size).toBe(0)
     attempt.dispose()
     expect(listener).toBeNull()
+  })
+})
+
+describe('watchAiLedgerAttempt', () => {
+  it('refreshes after locked writes settle and surfaces a late lock failure', async () => {
+    // Every lock request stays pending until the test makes it time out.
+    const pending: Array<() => void> = []
+    const locks = { request: () => new Promise((_resolve, reject) => { pending.push(() => reject(new DOMException('timeout', 'TimeoutError'))) }) }
+    const release = async () => { while (pending.length) { pending.shift()!(); await new Promise(resolve => setTimeout(resolve, 0)) } }
+    const shared = storage()
+    const attempt = createAiLedgerAttempt(shared, input, now, { locks, events: null })
+    attempt.complete()
+    const updates: boolean[] = []
+    const done = watchAiLedgerAttempt(attempt, saved => updates.push(saved))
+    expect(updates).toEqual([true])
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await release()
+    await done
+    expect(updates).toEqual([true, false])
+  })
+
+  it('refreshes history once a queued locked write lands', async () => {
+    const shared = storage()
+    const locks = { request: async (_n: string, _o: unknown, callback: () => unknown) => { await new Promise(resolve => setTimeout(resolve, 5)); return callback() } }
+    const attempt = createAiLedgerAttempt(shared, input, now, { locks, events: null })
+    attempt.complete()
+    const seen: string[] = []
+    await watchAiLedgerAttempt(attempt, () => seen.push(readAiLedger(shared, input.projectId).entries[0]?.outcome ?? 'none'))
+    expect(seen).toEqual(['none', 'completed'])
   })
 })

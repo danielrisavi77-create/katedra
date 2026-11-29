@@ -5,9 +5,10 @@ type LocalStorage = Pick<Storage, 'getItem' | 'setItem'> | null
 export type AiLedgerLockManager = {
   request(name: string, options: { mode?: 'exclusive'; signal?: AbortSignal }, callback: () => unknown): Promise<unknown>
 }
+type StorageChange = { key: string | null; newValue?: string | null }
 type StorageEventSource = {
-  addEventListener(type: 'storage', listener: (event: { key: string | null }) => void): void
-  removeEventListener(type: 'storage', listener: (event: { key: string | null }) => void): void
+  addEventListener(type: 'storage', listener: (event: StorageChange) => void): void
+  removeEventListener(type: 'storage', listener: (event: StorageChange) => void): void
 }
 export type AiLedgerAttemptOptions = {
   /** Cross-tab mutex. Defaults to navigator.locks in a browser; null forces the unlocked fallback. */
@@ -185,8 +186,9 @@ export function createAiLedgerAttempt(storage: LocalStorage, identity: AttemptId
   // Repair: a tab that does not take the lock (older bundle, no Web Locks)
   // may overwrite the ledger with a stale copy. Re-merge our row when that
   // happens, for a bounded lifetime.
-  const onStorage = (event: { key: string | null }) => {
-    if (!local || (event.key !== null && event.key !== storageKey)) return
+  // Removals and clear() are deliberate deletions: never resurrect the ledger.
+  const onStorage = (event: StorageChange) => {
+    if (!local || event.key !== storageKey || typeof event.newValue !== 'string') return
     const current = readStoredLedger(storage, identity.projectId)
     if (current.status !== 'available') return
     const stored = current.entries.find(entry => entry.proposalId === identity.proposalId)
@@ -221,4 +223,14 @@ export function createAiLedgerAttempt(storage: LocalStorage, identity: AttemptId
     complete: () => finish('completed'), fail: () => finish('failed'), cancel: () => finish('cancelled'),
     decide: (decision: Exclude<Decision, 'none'>) => mutate(previous => previous.outcome === 'completed' && previous.decision === 'none' ? { ...previous, decision, decidedAt: now() } : null),
   }
+}
+
+/**
+ * Reports an attempt's saved state now and again once its queued locked
+ * writes settle, so a UI can refresh history and surface a late failure
+ * (lock timeout, quota) instead of trusting the optimistic first answer.
+ */
+export function watchAiLedgerAttempt(attempt: { readonly saved: boolean; settled(): Promise<boolean> }, onUpdate: (saved: boolean) => void): Promise<void> {
+  onUpdate(attempt.saved)
+  return attempt.settled().then(() => onUpdate(attempt.saved), () => onUpdate(false))
 }
