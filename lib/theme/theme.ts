@@ -11,12 +11,20 @@ export function nextTheme(theme: Theme): Theme {
 }
 
 export function readStoredTheme(storage: Pick<Storage, 'getItem'>): Theme | null {
-  const value = storage.getItem(THEME_STORAGE_KEY)
-  return isTheme(value) ? value : null
+  try {
+    const value = storage.getItem(THEME_STORAGE_KEY)
+    return isTheme(value) ? value : null
+  } catch {
+    return null
+  }
 }
 
 export function storeTheme(storage: Pick<Storage, 'setItem'>, theme: Theme): void {
-  storage.setItem(THEME_STORAGE_KEY, theme)
+  try {
+    storage.setItem(THEME_STORAGE_KEY, theme)
+  } catch {
+    // storage unavailable
+  }
 }
 
 function isTheme(value: unknown): value is Theme {

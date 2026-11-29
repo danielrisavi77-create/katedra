@@ -1,14 +1,18 @@
+  /* Koje paleta koja ruta koristi: sve .katedra-page rute (landing, auth, legal, racun, app)
+     koriste ovdje definirane tokene (--bg, --card, --mut...). Rute pod app/pisi koriste --pis-*
+     iz pisi.css, a globalni elementi (theme-toggle, scroll-top) --theme-* iz globals.css.
+     Vrijednosti se namjerno ne ujedinjuju jer bi promijenile prikazane boje. */
   .katedra-page{
     /* ═══ KOŽA: papir i tinta (dosadašnji izgled) ═══
        Sve boje aplikacije prolaze kroz ove tokene. Koža se mijenja
        atributom data-skin na #katedra-root — v. blokove na dnu datoteke. */
     --bg:#ece5d3; --bg2:#f6f2e6; --bg3:#f5f0e2; --card:#fbf8f0; --card2:#f3edde;
     --line:#dcd3ba; --line2:#c8bd9e;
-    --txt:#22252e; --mut:#6f6a55; --mut2:#9a9279;
+    --txt:#22252e; --mut:#6f6a55; --mut2:#67614b;
     --acc:#2c5fa8; --acc2:#1e4478; --acc3:#173d78; --acc-rgb:44,95,168;
     --on-acc:#fff; --on-acc2:#f2f6ff;
     --ok:#2e7d5b; --ok2:#2dd4a0; --ok3:#1fb98c; --ok-rgb:45,212,160;
-    --warn:#a97b12; --warn-rgb:255,180,84;
+    --warn:#80590a; --warn-rgb:255,180,84;
     --bad:#b3382e; --bad-rgb:255,92,122;
     --grad:linear-gradient(135deg,#2c5fa8 0%,#173d78 100%);
     /* papir — indeks, živi dokument, žig */
@@ -22,31 +26,19 @@
     --shadow-rgb:60,48,25; --grain:rgba(90,74,47,.055); --scheme:light;
     --serif:Georgia,'Times New Roman',serif;
     --r:14px; --rs:10px;
+    /* Skala tokena (novi kod; postojeća pravila ih još ne koriste) */
+    --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-md:15px; --fs-lg:18px; --fs-xl:22px; --fs-2xl:30px;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:48px;
+    --r-sm:6px; --r-md:10px; --r-lg:14px;
+    --sh-1:0 1px 2px rgba(var(--shadow-rgb),.12); --sh-2:0 8px 24px rgba(var(--shadow-rgb),.18);
+    --focus-ring:var(--acc);
   }
-  html[data-theme='dark'] .katedra-page{
-    --bg:#18232a; --bg2:#202d34; --bg3:#22323a; --card:#27363e; --card2:#1d2930;
-    --line:rgba(245,237,221,.17); --line2:rgba(245,237,221,.3);
-    --txt:#f5eddd; --mut:#c1b9aa; --mut2:#9d9688;
-    --acc:#78a8eb; --acc2:#9fc4f7; --acc3:#c6dcff; --acc-rgb:120,168,235;
-    --on-acc:#132331; --on-acc2:#18232a;
-    --ok:#78ba91; --ok2:#92d9ae; --ok3:#6fbd8c; --ok-rgb:120,186,145;
-    --warn:#f4cf62; --warn-rgb:244,207,98;
-    --bad:#ed8d84; --bad-rgb:237,141,132;
-    --grad:linear-gradient(135deg,#78a8eb 0%,#b9d4ff 100%);
-    --paper:#27363e; --paper2:#202d34; --paper3:#31434c;
-    --ink:#f5eddd; --ink2:#c1b9aa; --pline:rgba(245,237,221,.17);
-    --pl-line:rgba(245,237,221,.13); --pl-line2:rgba(245,237,221,.23); --pl-line3:rgba(245,237,221,.1);
-    --pl-edge:rgba(245,237,221,.28); --pl-edge2:rgba(245,237,221,.18); --pl-edge3:rgba(245,237,221,.22); --pl-edge4:rgba(245,237,221,.18);
-    --pl-mut:#d3c6aa; --pl-mut2:#b9ab90; --pl-mut3:#a99b82; --pl-crest:#f4cf62;
-    --pl-skel:#304149; --pl-skel2:#43565e; --pl-ph:#b9c5cc; --pl-ph2:#9fadb6;
-    --rail:#40545c; --stamp:#ed8d84; --stamp-rgb:237,141,132; --gold:#f4cf62;
-    --shadow-rgb:0,0,0; --grain:rgba(245,237,221,.035); --scheme:dark;
-  }
+  /* Tamna paleta: jedan blok, v. dno datoteke (html[data-theme='dark'] .katedra-page[data-skin]). */
   .katedra-page .landing-header-actions,.katedra-page .auth-header-actions,.katedra-page .legal-header-actions,.katedra-page .theme-utility-row{display:flex;align-items:center;gap:10px}
   .katedra-page .theme-utility-row{justify-content:space-between}
   .katedra-page .theme-page-control{position:absolute;top:18px;right:18px}
   .katedra-page *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html{scroll-behavior:smooth}
+  @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
   .katedra-page{
     background:var(--bg); color:var(--txt);
     font-family:Georgia,"Times New Roman",var(--serif);
@@ -181,6 +173,7 @@
   .katedra-page .fld label{display:flex;font-size:11.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);margin-bottom:6px;gap:6px;align-items:center}
   .katedra-page .fld label .req-star{color:var(--bad)}
   .katedra-page .fld input,.katedra-page .fld textarea,.katedra-page .fld select{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;color:var(--txt);font-size:14px;padding:10px 12px;font-family:inherit;outline:none;transition:border-color .15s}
+  .katedra-page .fld input:focus-visible,.katedra-page .fld textarea:focus-visible,.katedra-page .fld select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
   .katedra-page .fld input:focus,.katedra-page .fld textarea:focus,.katedra-page .fld select:focus{border-color:var(--acc)}
   .katedra-page .fld textarea{resize:vertical;min-height:64px}
   .katedra-page .fld .hint{font-size:11.5px;color:var(--mut);margin-top:4px}
@@ -250,6 +243,7 @@
   .katedra-page .dl-head h3{font-size:14px;font-weight:800;letter-spacing:-.2px}
   .katedra-page .dl-head p{font-size:12px;color:var(--mut2);flex-basis:100%;margin-top:-4px}
   .katedra-page .dl-head input,.katedra-page .dl-head select{background:var(--bg2);border:1px solid var(--line2);border-radius:9px;color:var(--txt);padding:8px 11px;font-family:inherit;font-size:13.5px;color-scheme:var(--scheme);outline:none}
+  .katedra-page .dl-head input:focus-visible,.katedra-page .dl-head select:focus-visible,.katedra-page .composer input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
   .katedra-page .dl-head input:focus,.katedra-page .dl-head select:focus{border-color:var(--acc)}
   .katedra-page .dl-out{font-size:12.8px;color:var(--mut);margin-top:9px}
   /* Mentor komentari — mala dodaj-red + lista, isti vizualni rječnik kao
@@ -1609,10 +1603,11 @@
 
   /* Legacy skin declarations live above this point. Keep the user's global
      dark-mode preference as the final palette authority on those screens. */
+  html[data-theme='dark'] .katedra-page,
   html[data-theme='dark'] .katedra-page[data-skin]{
     --bg:#18232a; --bg2:#202d34; --bg3:#22323a; --card:#27363e; --card2:#1d2930;
     --line:rgba(245,237,221,.17); --line2:rgba(245,237,221,.3);
-    --txt:#f5eddd; --mut:#c1b9aa; --mut2:#9d9688;
+    --txt:#f5eddd; --mut:#c1b9aa; --mut2:#aaa394;
     --acc:#78a8eb; --acc2:#9fc4f7; --acc3:#c6dcff; --acc-rgb:120,168,235;
     --on-acc:#132331; --on-acc2:#18232a;
     --ok:#78ba91; --ok2:#92d9ae; --ok3:#6fbd8c; --ok-rgb:120,186,145;
@@ -1714,3 +1709,13 @@
   .admin-metric:last-child{border-bottom:0}
   .admin-identity{align-items:flex-start;flex-direction:column}
 }
+
+/* ═══ Zajednički pomoćni razredi (za rute u idućim PR-ovima) ═══ */
+.katedra-page :focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.k-card-center{max-width:400px;margin:0 auto}
+.k-form-error{color:var(--bad);font-size:var(--fs-sm);margin-bottom:10px}
+.k-muted-sm{color:var(--mut);font-size:var(--fs-xs)}
+.k-step-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 var(--sp-2);border-radius:999px;background:var(--acc);color:var(--on-acc);font-size:var(--fs-xs);font-weight:700}
+.k-warn-banner{padding:var(--sp-3) var(--sp-4);border:1px solid var(--warn);border-radius:var(--r-md);background:rgba(var(--warn-rgb),.14);color:var(--txt);font-size:var(--fs-sm)}
+.k-warn-banner strong{color:var(--warn)}
+.k-legal-sources{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px solid var(--line);color:var(--mut);font-size:var(--fs-xs);line-height:1.5}

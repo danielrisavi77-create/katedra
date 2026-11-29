@@ -12,7 +12,8 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-    const stored = readStoredTheme(window.localStorage)
+    let stored = null
+    try { stored = readStoredTheme(window.localStorage) } catch { stored = null }
     hasManualPreference.current = Boolean(stored)
     const applyTheme = (nextTheme) => {
       document.documentElement.dataset.theme = nextTheme
@@ -28,7 +29,7 @@ export function ThemeProvider({ children }) {
 
   const setTheme = useCallback((nextTheme) => {
     hasManualPreference.current = true
-    storeTheme(window.localStorage, nextTheme)
+    try { storeTheme(window.localStorage, nextTheme) } catch { /* privatni način / blokirana pohrana */ }
     document.documentElement.dataset.theme = nextTheme
     setThemeState(nextTheme)
   }, [])
