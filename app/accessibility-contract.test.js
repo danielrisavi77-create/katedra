@@ -7,7 +7,7 @@ const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8')
 
 it('keeps public page content inside a single main landmark', () => {
   expect(read('app/page.jsx')).toContain('<main')
-  expect(read('app/pisi/components/onboarding-flow.tsx')).toContain('<main className="pis-onboarding"')
+  expect(read('app/pisi/components/onboarding-flow.tsx')).toMatch(/<main id="main-content" className="pis-onboarding"/)
   expect(read('app/racun/page.jsx')).toContain('<main className="wrap"')
   expect(read('app/registracija/page.jsx')).toContain('<main className="katedra-page"')
   expect(read('app/privatnost/page.jsx')).toContain('<main className="legal-main"')
