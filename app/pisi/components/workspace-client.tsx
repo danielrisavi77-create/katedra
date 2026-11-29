@@ -24,6 +24,7 @@ import { createAiProposal } from '../../../lib/manuscript/proposals'
 import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
 import { prepareProposalApplication } from '../../../lib/manuscript/proposal-application'
 import { canApplyProposal, isCurrentAiRequest } from '../../../lib/manuscript/proposal-guards'
+import { createVersionSnapshotController, isRestoreSnapshotSafe, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion } from '../../../lib/manuscript/versions-history'
 import { createManuscriptStore } from '../../../lib/manuscript/storage'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../lib/manuscript/browser-storage'
 import { createUnreadableMaterial, isDocxFile, readLocalTextMaterial, readStoredComposerMaterials, writeStoredComposerMaterials, type ComposerMaterialV1 } from '../../../lib/manuscript/composer-materials'
@@ -109,6 +110,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [assistantBusy, setAssistantBusy] = useState(false)
   const [assistantError, setAssistantError] = useState('')
   const [, setLedgerRevision] = useState(0)
+  const [versionRevision, setVersionRevision] = useState(0)
   const [ledgerWarning, setLedgerWarning] = useState('')
   // Cross-tab locked writes finish asynchronously: refresh again once they settle.
   const refreshLedger = useCallback((attempt: ReturnType<typeof createAiLedgerAttempt>) => {
@@ -119,6 +121,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }, [])
   const ledgerProjectId = manuscript?.projectId
   const localAiLedger = ledgerProjectId && drawerOpen && drawerTab === 'history' ? readAiLedger(getBrowserStorage(), ledgerProjectId) : null
+  // versionRevision forces a re-read after a snapshot or restore.
+  const versionHistory = ledgerProjectId && drawerOpen && drawerTab === 'history' ? (void versionRevision, readVersionHistory(getBrowserStorage(), ledgerProjectId)) : undefined
   const [composerMaterials, setComposerMaterials] = useState<ManuscriptMaterialContext[]>([])
   const [applyRequest, setApplyRequest] = useState<EditorApplyRequest | null>(null)
   const acceptedFlash = useProposalExpiry(proposal, setProposal)
@@ -144,6 +148,13 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     bootingRef.current = booting
     onboardingRef.current = showOnboarding
   }, [booting, manuscript, proposal, showOnboarding])
+
+  useEffect(() => {
+    if (!manuscript || showOnboarding || booting) return
+    const controller = createVersionSnapshotController({ storage: getBrowserStorage, onRecorded: (result) => { if (result === 'saved') setVersionRevision((value) => value + 1) } })
+    controller.schedule(manuscript)
+    return controller.cancel
+  }, [booting, manuscript, showOnboarding])
 
   const flushCurrentManuscript = useCallback(() => {
     const value = !bootingRef.current && !onboardingRef.current ? manuscriptRef.current : null
@@ -903,6 +914,21 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onTabChange={setDrawerTab}
         historyEntries={(readJson<Array<{ occurredAt?: unknown; action?: unknown; sectionId?: unknown }>>(`katedra_manuscript_log:${manuscript.projectId}`) || []).flatMap((entry) => typeof entry.occurredAt === 'string' && typeof entry.action === 'string' && typeof entry.sectionId === 'string' ? [{ occurredAt: entry.occurredAt, action: entry.action, sectionId: entry.sectionId }] : [])}
         aiLedger={localAiLedger || undefined}
+        versionHistory={versionHistory}
+        onSaveVersion={() => { recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual' }); setVersionRevision((value) => value + 1) }}
+        onRestoreVersion={(versionId) => {
+          const target = readVersionHistory(getBrowserStorage(), manuscript.projectId).versions.find((version) => version.id === versionId)
+          if (!target) return
+          const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })
+          if (!isRestoreSnapshotSafe(safety)) {
+            const why = safety === 'too_large' ? 'Trenutni tekst je prevelik za lokalnu povijest verzija' : 'Lokalna povijest verzija nije dostupna ili je puna'
+            if (!window.confirm(`${why}, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmite backup (JSON) ako ga želite zadržati. Vratiti svejedno?`)) return
+          }
+          clearAiContext()
+          setManuscript(restoreManuscriptVersion(manuscript, target))
+          setSaveStatus('saving')
+          setVersionRevision((value) => value + 1)
+        }}
         ledgerWarning={ledgerWarning}
         onExportAiLedger={() => {
           const snapshot = readAiLedger(getBrowserStorage(), manuscript.projectId)

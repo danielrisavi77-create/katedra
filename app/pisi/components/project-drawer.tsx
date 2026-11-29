@@ -6,6 +6,8 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/t
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
 import type { LektaWorkspaceSummary } from './workspace-client'
+import type { VersionHistory } from '../../../lib/manuscript/versions-history'
+import { VersionHistoryPanel } from './version-history-panel'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import type { ProjectDrawerTab } from './project-navigation-routing'
@@ -35,6 +37,9 @@ export function ProjectDrawer({
   aiLedger,
   ledgerWarning,
   onExportAiLedger,
+  versionHistory,
+  onSaveVersion,
+  onRestoreVersion,
 }: {
   open: boolean
   manuscript: ManuscriptV1
@@ -58,6 +63,9 @@ export function ProjectDrawer({
   aiLedger?: ReturnType<typeof readAiLedger>
   ledgerWarning?: string
   onExportAiLedger?: () => void
+  versionHistory?: VersionHistory
+  onSaveVersion?: () => void
+  onRestoreVersion?: (versionId: string) => void
 }) {
   const requestedDrawerTab = requestedTab === 'defense' && manuscript.workType === 's' ? 'plan' : requestedTab
   const [uncontrolledTab, setUncontrolledTab] = useState<ProjectDrawerTab>(requestedDrawerTab || 'plan')
@@ -183,8 +191,9 @@ export function ProjectDrawer({
                 <button type="button" onClick={onExportAiLedger} disabled={aiLedger?.status !== 'available'}>Izvezi AI evidenciju</button>
                 {aiLedger?.entries.length ? <ul className="pis-tool-list">{aiLedger.entries.map(entry => <li key={entry.proposalId}><div><b>{entry.action}</b><small>{entry.requestedAt} · {ledgerOutcomeLabel(entry.outcome)} · {ledgerDecisionLabel(entry.decision)}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema zabilježenih AI zahtjeva u ovoj evidenciji.</p>}
               </>}
-              <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Tekst rukopisa ne odlazi u povijest projekta.</p>
+              <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
+              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} />}
             </section>
           )}
 
