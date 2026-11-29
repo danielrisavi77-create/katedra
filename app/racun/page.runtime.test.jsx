@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ThemeProvider } from '../theme-provider'
@@ -12,15 +12,51 @@ afterEach(() => {
 })
 
 describe('Moj račun anonymous state', () => {
+  it('shows loading, then an error with retry (no login prompt) when the fetch fails for a logged-in user, and keeps withdrawal reachable', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({ error: 'Poslužitelj ne odgovara.' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ user: { email: 'a@b.hr' }, projects: [], passes: [], usage: null, warnings: [] }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<ThemeProvider><RacunPage /></ThemeProvider>)
+    expect(screen.getByText(/Učitavam/)).toBeTruthy()
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Poslužitelj ne odgovara.'))
+    expect(screen.queryByRole('link', { name: /prijavi se/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Jednostrani raskid ugovora' })).toBeTruthy()
+    expect(document.querySelectorAll('main').length).toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pokušaj ponovno' }))
+    await waitFor(() => expect(screen.getByText('a@b.hr')).toBeTruthy())
+    expect(screen.getByText(/Još nemaš nijedan projekt/)).toBeTruthy()
+    expect(screen.getByText(/Još nemaš Pass/)).toBeTruthy()
+  })
+
+  it('links the delete confirmation input to its error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => url === '/api/account/delete'
+      ? { ok: false, json: async () => ({ error: 'Nije uspjelo.' }) }
+      : { ok: true, json: async () => ({ user: { email: 'a@b.hr' }, projects: [], passes: [], usage: null, warnings: [] }) }))
+    render(<ThemeProvider><RacunPage /></ThemeProvider>)
+    await waitFor(() => expect(screen.getByText('a@b.hr')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /zatraži brisanje/i }))
+    const input = screen.getByLabelText(/OBRIŠI RAČUN za potvrdu/)
+    fireEvent.change(input, { target: { value: 'OBRIŠI RAČUN' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Potvrdi zahtjev' }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Nije uspjelo.'))
+    expect(input.getAttribute('aria-describedby')).toContain('account-delete-error')
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+  })
+
   it('does not expose account-only deletion or withdrawal actions before login', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,
+      status: 401,
       json: async () => ({ error: 'Prijavi se.' }),
     }))
 
     render(<ThemeProvider><RacunPage /></ThemeProvider>)
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Prijavi se.'))
+    await waitFor(() => expect(screen.getByRole('link', { name: /prijavi se/i })).toBeTruthy())
 
     expect(screen.queryByRole('button', { name: /brisanje ra/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /jednostrani raskid/i })).toBeNull()
