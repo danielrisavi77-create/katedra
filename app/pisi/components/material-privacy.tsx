@@ -20,7 +20,9 @@ function PrivacyPanel({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState(false)
   const [rows, setRows] = useState<PrivacyRow[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [message, setMessage] = useState('')
+  const [message, setMessageText] = useState('')
+  const [messageIsError, setMessageIsError] = useState(false)
+  const setMessage = (text: string, isError = false) => { setMessageText(text); setMessageIsError(isError) }
   async function load(after: string | null = null) {
     setBusy(true); setMessage('')
     try {
@@ -29,7 +31,7 @@ function PrivacyPanel({ projectId }: { projectId: string }) {
       if (!response.ok || !Array.isArray(body.materials) || body.materials.length > 100 || !body.materials.every(isRow)) throw new Error('metadata_unavailable')
       setRows(previous => after ? [...previous, ...body.materials.filter((row: PrivacyRow) => !previous.some(item => item.manifestId === row.manifestId))] : body.materials)
       setNextCursor(typeof body.nextCursor === 'string' ? body.nextCursor : null)
-    } catch { setMessage('Pregled privremene pohrane nije dostupan. Pokušaj ponovno.') }
+    } catch { setMessage('Pregled privremene pohrane nije dostupan. Pokušaj ponovno.', true) }
     finally { setBusy(false) }
   }
   async function withdraw(row: PrivacyRow) {
@@ -46,7 +48,7 @@ function PrivacyPanel({ projectId }: { projectId: string }) {
         setRows(previous => previous.filter(item => item.manifestId !== row.manifestId))
         setMessage(body.runConsentRevoked ? 'Povezani tijek je zaustavljen. Materijal i njegove privremene kopije u tom tijeku su obrisani.' : 'Materijal je obrisan.')
       } else throw new Error('Potvrda brisanja nije dostupna.')
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Potvrda brisanja nije dostupna.') }
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Potvrda brisanja nije dostupna.', true) }
     finally { setBusy(false) }
   }
   return <section aria-label="Privatnost materijala">
@@ -62,7 +64,7 @@ function PrivacyPanel({ projectId }: { projectId: string }) {
       </li>)}</ul>
       {nextCursor && <button type="button" disabled={busy} onClick={() => void load(nextCursor)}>Učitaj još materijala</button>}
       <button type="button" disabled={busy} onClick={() => void load()}>Osvježi pregled</button>
-      {message && <p role="status">{message}</p>}
+      {message && <p role={messageIsError ? 'alert' : 'status'}>{message}</p>}
     </div>}
   </section>
 }

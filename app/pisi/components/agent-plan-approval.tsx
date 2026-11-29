@@ -55,9 +55,9 @@ export function AgentPlanApproval({ runId, projectId, onResumed }: { runId: stri
       <ul>{review.plan.perspectives.map((perspective, index) => <li key={index}><strong>{perspective.label}:</strong> {perspective.position} — {perspective.why}</li>)}</ul>
       <ol>{review.plan.chapters.map((chapter, index) => <li key={index}><strong>{chapter.title || review.sectionTitles?.[chapter.sectionId || ''] || 'Poglavlje'}</strong>{chapter.pages !== undefined && <span> ({chapter.pages} str.)</span>}<p>{chapter.content}</p><p>Izvori: {chapter.sources?.map((id) => review.sourceLabels?.[id] || 'Izvor nije dostupan').join('; ') || 'Nisu navedeni'}</p></li>)}</ol>
     </div>}
-    {review && !review.ready && <p>Plan još nema sve potrebne podatke. Dopuni kontekst pa zatraži novi prijedlog.</p>}
-    <button type="button" className="is-primary" disabled={busy || !review?.ready} onClick={() => void approve()}>{busy ? 'Potvrđujem…' : 'Odobri plan i nastavi'}</button>
-    {message && <p role="alert">{message}</p>}
+    {review && !review.ready && <p id="pis-plan-approval-hint" className="k-muted-sm">Plan još nema sve potrebne podatke. Dopuni kontekst pa zatraži novi prijedlog.</p>}
+    <button type="button" className="is-primary" disabled={busy || !review?.ready} aria-describedby={!busy && review && !review.ready ? 'pis-plan-approval-hint' : undefined} onClick={() => void approve()}>{busy ? 'Potvrđujem…' : 'Odobri plan i nastavi'}</button>
+    {message && <p className="pis-agent-message" role="alert">{message}</p>}
     {!review && message && <button type="button" onClick={() => { setMessage(''); setReload((value) => value + 1) }}>Ponovno učitaj plan</button>}
   </section>
 }

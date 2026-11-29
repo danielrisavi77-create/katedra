@@ -100,13 +100,13 @@ export function WorkspaceShell({
         {projectMode !== 'autonomous' && activeNavItem && onNavigate && workType && <ProjectNavigation activeItem={activeNavItem} onNavigate={onNavigate} workType={workType} projectMode={projectMode} />}
         <div className="pis-workspace-content">
       {view === 'home' && projectHome
-        ? <main className="pis-project-home-main" aria-label="Projektna početna">{projectHome}</main>
+        ? <main id="main-content" className="pis-project-home-main" aria-label="Projektna početna">{projectHome}</main>
         : view !== 'writing' && agenticContent
-        ? <main className="pis-agentic-main" aria-label="Agentički workspace">{agenticContent}</main>
+        ? <main id="main-content" className="pis-agentic-main" aria-label="Agentički workspace">{agenticContent}</main>
         : <div className="pis-writing-frame" data-testid="pis-writing-frame">
           <div className="pis-columns" data-mobile-view={effectiveMobileView}>
             <nav className="pis-outline-column" aria-label="Struktura rada">{outline}</nav>
-            <main className="pis-editor-column">{editor}</main>
+            <main id="main-content" className="pis-editor-column">{editor}</main>
             <aside className="pis-assistant-column" aria-label="Katedra urednik">{assistant}</aside>
           </div>
         </div>}

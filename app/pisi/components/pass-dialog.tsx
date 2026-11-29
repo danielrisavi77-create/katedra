@@ -115,8 +115,9 @@ function OpenPassDialog({
           <input type="checkbox" checked={lockConsent} onChange={(event) => setLockConsent(event.target.checked)} />
           <span>Potvrđujem da su podaci točni i razumijem da se nakon naplate tema ne može promijeniti.</span>
         </label>
+        {(!consent || !lockConsent) && !busy && <p id="pis-pass-submit-hint" className="pis-pass-footnote">Za nastavak potvrdi oba polja iznad.</p>}
         {error && <p className="pis-pass-error" role="alert">{error}</p>}
-        <button type="button" className="pis-pass-submit" disabled={!consent || !lockConsent || busy} onClick={() => void checkout()}>
+        <button type="button" className="pis-pass-submit" disabled={!consent || !lockConsent || busy} aria-describedby={(!consent || !lockConsent) && !busy ? 'pis-pass-submit-hint' : undefined} onClick={() => void checkout()}>
           {busy ? 'Otvaram Stripe…' : 'Nastavi na sigurno plaćanje'}
         </button>
         <small className="pis-pass-footnote">Jednokratno plaćanje. Katedra ne vidi podatke tvoje kartice.</small>
