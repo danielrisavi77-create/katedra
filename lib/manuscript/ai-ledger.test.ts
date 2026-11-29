@@ -81,3 +81,110 @@ describe('local AI provenance', () => {
     expect(exportAiLedger(store, input.projectId)).not.toContain('private')
   })
 })
+
+describe('cross-tab atomicity', () => {
+  type Tab = ReturnType<typeof storage>
+  const tabInput = (proposalId: string) => ({ ...input, proposalId })
+
+  function fifoLocks() {
+    const tails = new Map<string, Promise<unknown>>()
+    let held = 0
+    let maxHeld = 0
+    return {
+      get maxHeld() { return maxHeld },
+      request(name: string, _options: unknown, callback: () => unknown) {
+        const run = (tails.get(name) || Promise.resolve()).then(async () => {
+          held++; maxHeld = Math.max(maxHeld, held)
+          await Promise.resolve()
+          try { return await callback() } finally { held-- }
+        })
+        tails.set(name, run.catch(() => undefined))
+        return run
+      },
+    }
+  }
+
+  it('does not lose a row when another tab writes between this tab read and write (no Web Locks)', () => {
+    const shared: Tab = storage()
+    let interleave: (() => void) | null = null
+    // Tab A's storage view: the first read returns the pre-write value, then tab B writes.
+    const tabA = { ...shared, getItem(k: string) {
+      const value = shared.getItem(k)
+      const run = interleave; interleave = null
+      run?.()
+      return value
+    } }
+    interleave = () => { createAiLedgerAttempt(shared, tabInput('tab-b'), now, { locks: null, events: null }).complete() }
+    const a = createAiLedgerAttempt(tabA, tabInput('tab-a'), now, { locks: null, events: null })
+    a.complete()
+    const ids = readAiLedger(shared, input.projectId).entries.map(entry => entry.proposalId).sort()
+    expect(ids).toEqual(['tab-a', 'tab-b'])
+    expect(readAiLedger(shared, input.projectId).entries.find(entry => entry.proposalId === 'tab-b')?.outcome).toBe('completed')
+    expect(a.saved).toBe(true)
+  })
+
+  it('serializes two concurrent tabs under Web Locks with no lost update and no double counting', async () => {
+    const shared: Tab = storage()
+    const locks = fifoLocks()
+    const opts = { locks, events: null }
+    const tabA = Array.from({ length: 15 }, (_, i) => createAiLedgerAttempt(shared, tabInput(`a-${i}`), now, opts))
+    const tabB = Array.from({ length: 15 }, (_, i) => createAiLedgerAttempt(shared, tabInput(`b-${i}`), now, opts))
+    tabA.forEach((attempt, i) => { attempt.setResponseIdentity('m', `t-${i}`); attempt.complete(); attempt.decide('accepted') })
+    tabB.forEach(attempt => { attempt.fail(); attempt.complete() })
+    // Same proposal written from both tabs stays one entry.
+    const dupA = createAiLedgerAttempt(shared, tabInput('dup'), now, opts)
+    const dupB = createAiLedgerAttempt(shared, tabInput('dup'), now, opts)
+    dupA.complete(); dupB.cancel()
+    expect(tabA[0].saved).toBe(true)
+    const results = await Promise.all([...tabA, ...tabB, dupA, dupB].map(attempt => attempt.settled()))
+    expect(results.every(Boolean)).toBe(true)
+    expect(locks.maxHeld).toBe(1)
+    const entries = readAiLedger(shared, input.projectId).entries
+    expect(entries).toHaveLength(31)
+    expect(new Set(entries.map(entry => entry.proposalId)).size).toBe(31)
+    expect(entries.filter(entry => entry.proposalId.startsWith('a-')).every(entry => entry.outcome === 'completed' && entry.decision === 'accepted')).toBe(true)
+    expect(entries.filter(entry => entry.proposalId.startsWith('b-')).every(entry => entry.outcome === 'failed')).toBe(true)
+    expect(entries.find(entry => entry.proposalId === 'dup')?.outcome).toBe('completed')
+    expect(JSON.parse(exportAiLedger(shared, input.projectId))).not.toHaveProperty('revision')
+  })
+
+  it('keeps the 200-entry cap under contention', async () => {
+    const shared: Tab = storage()
+    const opts = { locks: fifoLocks(), events: null }
+    const attempts = Array.from({ length: 210 }, (_, i) => createAiLedgerAttempt(shared, tabInput(`${i % 2 ? 'a' : 'b'}-${i}`), now, opts))
+    await Promise.all(attempts.map(attempt => attempt.settled()))
+    const entries = readAiLedger(shared, input.projectId).entries
+    expect(entries).toHaveLength(200)
+    expect(entries[0].proposalId).toBe('b-10')
+  })
+
+  it.each([
+    ['rejects', { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) }],
+    ['throws', { request: () => { throw new Error('locks unavailable') } }],
+    ['times out', { request: (_n: string, options: { signal?: AbortSignal }) => new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(options.signal?.reason))) }],
+  ])('fails honestly and does not write unlocked when the lock %s', async (_label, locks) => {
+    const shared: Tab = storage()
+    const attempt = createAiLedgerAttempt(shared, input, now, { locks, events: null, lockTimeoutMs: 20 })
+    attempt.complete()
+    expect(await attempt.settled()).toBe(false)
+    expect(attempt.saved).toBe(false)
+    expect(shared.values.size).toBe(0)
+  })
+
+  it('re-merges its row after a stale overwrite from a tab without locks', async () => {
+    const shared: Tab = storage()
+    let listener: ((event: { key: string | null }) => void) | null = null
+    const events = { addEventListener: (_t: 'storage', fn: (event: { key: string | null }) => void) => { listener = fn }, removeEventListener: () => { listener = null } }
+    const attempt = createAiLedgerAttempt(shared, input, now, { locks: fifoLocks(), events })
+    attempt.complete()
+    await attempt.settled()
+    const [k] = [...shared.values.keys()]
+    // An old bundle in another tab writes back its stale copy without our row.
+    shared.setItem(k, JSON.stringify({ schemaVersion: 1, projectId: input.projectId, entries: [] }))
+    listener!({ key: k })
+    await attempt.settled()
+    expect(readAiLedger(shared, input.projectId).entries.map(entry => entry.outcome)).toEqual(['completed'])
+    attempt.dispose()
+    expect(listener).toBeNull()
+  })
+})
