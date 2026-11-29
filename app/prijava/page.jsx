@@ -3,30 +3,21 @@
 import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { getSafeInternalRedirect } from '@/lib/auth/redirect'
-import { buildProjectAuthRedirect } from '@/lib/auth/project-redirect'
+import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
 import { ThemeToggle } from '../theme-toggle'
 import '../katedra-scoped.css'
+import '../auth.css'
+
+const CALLBACK_ERROR = 'Prijava nije uspjela — pokušaj ponovno.'
 
 function PrijavaForm() {
   const params = useSearchParams()
-  const requestedRedirect = getSafeInternalRedirect(params.get('redirect'))
-  const [redirect] = useState(() => {
-    if (typeof window === 'undefined') return requestedRedirect
-    if (params.get('redirect')) return requestedRedirect
-    try {
-      const manifest = JSON.parse(window.localStorage.getItem('rp_manifest') || 'null')
-      const projectId = typeof manifest?.projectId === 'string' ? manifest.projectId.trim() : ''
-      return projectId ? buildProjectAuthRedirect(projectId) : requestedRedirect
-    } catch {
-      return requestedRedirect
-    }
-  })
+  const [redirect] = useState(() => resolvePostAuthRedirect(params.get('redirect'), getBrowserStorage()))
   const callbackError = params.get('error')
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState(callbackError ? 'Prijava nije uspjela — pokušaj ponovno.' : '')
+  const [error, setError] = useState(callbackError ? CALLBACK_ERROR : '')
   const [loading, setLoading] = useState(false)
 
   const submit = async (e) => {
@@ -65,7 +56,7 @@ function PrijavaForm() {
           <div className="auth-header-actions"><ThemeToggle /><Link href="/" className="auth-header-link">← Početna</Link></div>
         </header>
 
-        <main className="auth-layout">
+        <main id="main-content" className="auth-layout">
           <section className="auth-intro">
             <p className="auth-kicker">Dobro došao natrag</p>
             <h1>Vrati se svom radu.</h1>
@@ -87,13 +78,23 @@ function PrijavaForm() {
             <form onSubmit={submit} className="auth-form">
           <div className="fld">
             <label htmlFor="login-email">E-mail</label>
-            <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+            <input id="login-email" type="email" aria-invalid={error ? true : undefined} aria-describedby={error ? 'login-error' : undefined} value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
           </div>
           <div className="fld">
             <label htmlFor="login-password">Lozinka</label>
-            <input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+            <input id="login-password" type="password" aria-invalid={error ? true : undefined} aria-describedby={error ? 'login-error' : undefined} value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
           </div>
-          {error && <p role="alert" aria-live="assertive" style={{ color: 'var(--bad)', fontSize: 13, marginBottom: 10 }}>{error}</p>}
+          {error && (
+            <p id="login-error" role="alert" aria-live="assertive" className="k-form-error">
+              {error}
+              {error === CALLBACK_ERROR && (
+                <>
+                  {' '}Ako si otvorio link za novu lozinku, možda je istekao —{' '}
+                  <Link href="/zaboravljena-lozinka" className="k-auth-link">zatraži novi link</Link>.
+                </>
+              )}
+            </p>
+          )}
           <button type="submit" className="copy-btn" disabled={loading}>
             {loading ? 'Prijavljujem…' : 'Prijavi se'}
           </button>
@@ -114,9 +115,26 @@ function PrijavaForm() {
   )
 }
 
+function PrijavaLoading() {
+  return (
+    <main id="main-content" className="katedra-page" data-skin="kreda">
+      <div className="k-auth-simple">
+        <div className="onb-card k-auth-card">
+          <div className="logo-badge k-auth-badge" aria-hidden="true">K</div>
+          <h1 className="k-auth-title">Prijava</h1>
+          <p className="k-auth-loading" role="status">
+            <span className="k-auth-spinner" aria-hidden="true" />
+            Učitavam prijavu…
+          </p>
+        </div>
+      </div>
+    </main>
+  )
+}
+
 export default function PrijavaPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PrijavaLoading />}>
       <PrijavaForm />
     </Suspense>
   )
