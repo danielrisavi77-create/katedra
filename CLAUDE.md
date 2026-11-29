@@ -25,7 +25,8 @@ GitHub `master` is canonical; a laptop or session never is. Before substantive w
 - Branches do not have to be up to date with `master`. Merge `master` into a branch only on a real conflict, never just to refresh CI. Changing a PR's base does not start CI; a push does.
 - Open review threads block the merge. Fix the finding (or reply why not) and resolve the thread in the same pass.
 - CI takes about 1–2 min. Watch it with `gh pr checks <n> --watch --interval 30` and do other work meanwhile; don't wait with long blind sleeps.
-- Agents merge their own PRs; don't hand merging back to the owner. When you open a PR, turn on auto-merge at once: `gh pr merge <n> --auto --merge`. It merges as soon as the required checks pass and the threads are resolved, and the head branch is then deleted. GitHub refuses `--auto` on a PR that is already mergeable; in that case merge it directly with `gh pr merge <n> --merge`. The only exception is a PR that activates a deferred feature: leave it unmerged and say so in the PR body.
+- Agents merge their own PRs; don't hand merging back to the owner. Docs-only PRs: turn on auto-merge at creation (`gh pr merge <n> --auto --merge`). Code PRs: wait for the Codex review (or 10 min without one), fix or answer and resolve every thread, then merge with `gh pr merge <n> --merge` (`--auto` is refused on an already mergeable PR). PRs touching auth, billing/entitlements, `/api/state`, the agent worker, deletion or the ledger get a `critical`-tier review before merge. Never merge a PR that activates a deferred feature or a Lekta migration PR before its deploy path is known; say so in the PR body.
+- After a batch of merges, read master's Foundation check and fix forward before the next batch.
 - Several PRs touching the same file: list the merge order in the PR bodies and fix the later PR right after the earlier one lands.
 
 ## Checks
