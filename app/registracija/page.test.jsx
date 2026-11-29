@@ -21,7 +21,7 @@ function renderPage() {
   return render(<ThemeProvider><RegistracijaPage /></ThemeProvider>)
 }
 
-function fillForm({ password = 'lozinka123', agree = true } = {}) {
+function fillForm({ password = 'correct horse battery staple', agree = true } = {}) {
   fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'student@example.com' } })
   fireEvent.change(screen.getByLabelText('Lozinka'), { target: { value: password } })
   if (agree) fireEvent.click(screen.getByLabelText('Slažem se s'))
@@ -80,7 +80,7 @@ describe('/registracija', () => {
     const expectedRedirect = `${window.location.origin}/auth/callback?redirect=${encodeURIComponent('/pisi?projectId=p-1')}`
     expect(signUp).toHaveBeenCalledWith({
       email: 'student@example.com',
-      password: 'lozinka123',
+      password: 'correct horse battery staple',
       options: { emailRedirectTo: expectedRedirect },
     })
     expect(screen.getByText('Nije stiglo? Provjeri neželjenu poštu ili se registriraj ponovno za par minuta.')).toBeTruthy()
