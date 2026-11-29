@@ -7,6 +7,7 @@ import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 import { NextActionCard } from './next-action-card'
 import { ProjectTimeline, type ProjectTimelineItem } from './project-timeline'
 import { AgenticProcessPreview } from './agentic-process-preview'
+import { DeadlineReminder } from './deadline-reminder'
 
 export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: NextAction['destination']) => void }) {
   const totalWords = manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0)
@@ -45,6 +46,8 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
         </div>
         <span className="pis-project-stage">{stageLabel(stage)}</span>
       </header>
+
+      <DeadlineReminder projectId={manuscript.projectId} title={manuscript.title} deadline={manuscript.meta.deadline} />
 
       <div className="pis-project-home-grid">
         <NextActionCard action={action} onNavigate={onNavigate} />
