@@ -15,7 +15,35 @@ concurrency:
 
 # Gates run as parallel jobs; the required status 'check' is the aggregate job below.
 jobs:
+  # A PR that only touches docs (*.md, docs/) skips the gates; 'check' still reports success.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - id: diff
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files="$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')"
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qvE '\.md$|^docs/'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs-only PR: gates skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   gate:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: gate (${{ matrix.gate }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -55,7 +83,11 @@ jobs:
 
   check:
     if: always()
-    needs: gate
+    needs: [changes, gate]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.gate.result }}" = "success"
+      - shell: bash
+        run: |
+          test "${{ needs.changes.result }}" = "success"
+          if [ "${{ needs.changes.outputs.code }}" = "false" ]; then echo "Docs-only PR."; exit 0; fi
+          test "${{ needs.gate.result }}" = "success"
