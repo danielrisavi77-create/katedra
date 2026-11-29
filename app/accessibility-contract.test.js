@@ -16,8 +16,8 @@ it('keeps public page content inside a single main landmark', () => {
 
 it('keeps authentication and legal headings semantically ordered', () => {
   expect(read('app/registracija/page.jsx')).toContain('<h1 style={{ margin: \'12px 0 4px\' }}>Registracija</h1>')
-  expect(read('app/privatnost/page.jsx')).toContain('<h2>1.')
-  expect(read('app/uvjeti/page.jsx')).toContain('<h2>1.')
+  expect(read('app/privatnost/page.jsx')).toMatch(/<h2[^>]*>1\./)
+  expect(read('app/uvjeti/page.jsx')).toMatch(/<h2[^>]*>1\./)
   expect(read('app/katedra-scoped.css')).toContain('.katedra-page.legal-page .legal-document h2{')
   expect(read('app/registracija/page.jsx')).toContain('isti projekt')
 })
