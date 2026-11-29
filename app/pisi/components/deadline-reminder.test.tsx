@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DeadlineReminder } from './deadline-reminder'
 
@@ -42,6 +42,43 @@ describe('DeadlineReminder', () => {
 
     render(<DeadlineReminder projectId="p1" title="T" deadline="2026-12-01" now={new Date('2026-11-30T10:00:00Z')} />)
     expect(screen.getByRole('status').textContent).toContain('sutra')
+  })
+
+  describe('osvježavanje sata bez remounta', () => {
+    afterEach(() => vi.useRealTimers())
+
+    it('prelazi u novi dan u lokalnoj ponoći', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(2026, 10, 29, 23, 59, 0))
+      render(<DeadlineReminder projectId="p1" title="T" deadline="2026-12-01" />)
+      expect(screen.getByRole('status').textContent).toContain('za 2 dana')
+      act(() => { vi.advanceTimersByTime(2 * 60 * 1000) })
+      expect(screen.getByRole('status').textContent).toContain('sutra')
+    })
+
+    it('osvježava se na visibilitychange i focus', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date(2026, 10, 29, 10, 0, 0))
+      render(<DeadlineReminder projectId="p1" title="T" deadline="2026-12-01" />)
+      expect(screen.getByRole('status').textContent).toContain('za 2 dana')
+      vi.setSystemTime(new Date(2026, 10, 30, 10, 0, 0))
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(screen.getByRole('status').textContent).toContain('sutra')
+      vi.setSystemTime(new Date(2026, 11, 1, 10, 0, 0))
+      act(() => { window.dispatchEvent(new Event('focus')) })
+      expect(screen.getByRole('status').textContent).toContain('danas')
+    })
+
+    it('čisti timer i slušatelje pri unmountu', () => {
+      vi.useFakeTimers()
+      const add = vi.spyOn(window, 'addEventListener')
+      const remove = vi.spyOn(window, 'removeEventListener')
+      const { unmount } = render(<DeadlineReminder projectId="p1" title="T" deadline="2026-12-01" />)
+      expect(add).toHaveBeenCalledWith('focus', expect.any(Function))
+      unmount()
+      expect(remove).toHaveBeenCalledWith('focus', expect.any(Function))
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 
   it('nudi .ics preuzimanje za rok', () => {

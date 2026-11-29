@@ -28,6 +28,32 @@ export function DeadlineReminder({ projectId, title, deadline, milestones, now }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [storageKey, now])
 
+  // Bez zadanog `now`: sat se osvježava u lokalnoj ponoći te pri povratku na karticu/fokus,
+  // pa odbrojavanje i prag napreduju bez ponovnog montiranja.
+  useEffect(() => {
+    if (now) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      setClock(new Date())
+      schedule()
+    }
+    const schedule = () => {
+      if (timer !== undefined) clearTimeout(timer)
+      const current = new Date()
+      const nextMidnight = new Date(current.getFullYear(), current.getMonth(), current.getDate() + 1)
+      timer = setTimeout(refresh, Math.max(1000, nextMidnight.getTime() - current.getTime() + 1000))
+    }
+    const onVisibility = () => { if (document.visibilityState === 'visible') refresh() }
+    schedule()
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', refresh)
+    return () => {
+      if (timer !== undefined) clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [now])
+
   const reminders = useMemo(() => (clock ? computeReminders({ deadline, milestones, now: clock }) : []), [clock, deadline, milestones])
   if (!clock || !dismissed) return null
   const visible = pickVisibleReminder(reminders, dismissed)
