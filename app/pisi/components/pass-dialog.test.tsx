@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PassDialog } from './pass-dialog'
+import { WITHDRAWAL_WAIVER_COPY_VERSION } from '../../../lib/stripe/withdrawal-waiver'
 
 afterEach(() => {
   cleanup()
@@ -98,10 +99,12 @@ describe('PassDialog', () => {
     expect(screen.getByText(/tema se nakon naplate/i)).toBeTruthy()
 
     const checkboxes = screen.getAllByRole('checkbox')
-    expect(checkboxes).toHaveLength(2)
+    expect(checkboxes).toHaveLength(3)
     await user.click(checkboxes[0])
     expect((submit as HTMLButtonElement).disabled).toBe(true)
     await user.click(checkboxes[1])
+    expect((submit as HTMLButtonElement).disabled).toBe(true)
+    await user.click(checkboxes[2])
     await user.click(submit)
 
     expect(fetchMock).toHaveBeenCalledWith('/api/checkout', expect.objectContaining({
@@ -111,9 +114,37 @@ describe('PassDialog', () => {
         projectId: 'project-1',
         topic: 'Digitalizacija javne uprave',
         lockConfirmation: true,
+        withdrawalWaiver: true,
+        withdrawalWaiverVersion: WITHDRAWAL_WAIVER_COPY_VERSION,
       }),
     }))
     expect(redirect).toHaveBeenCalledWith('https://checkout.stripe.test/session')
+  })
+
+  it('shows an unticked withdrawal waiver linked to /uvjeti and blocks checkout until it is ticked', async () => {
+    const user = userEvent.setup()
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    render(<PassDialog sellablePasses={ALL} open projectId="project-1" workType="s" onClose={vi.fn()} />)
+
+    const waiver = screen.getByRole('checkbox', { name: /gubim pravo na jednostrani raskid ugovora/i }) as HTMLInputElement
+    expect(waiver.checked).toBe(false)
+    expect(screen.getByText(/izričito tražim da isporuka passa/i)).toBeTruthy()
+    const link = screen.getByRole('link', { name: /pravo na odustajanje/i }) as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe('/uvjeti#s5')
+    expect(link.getAttribute('target')).toBe('_blank')
+
+    const [terms, lock] = screen.getAllByRole('checkbox')
+    await user.click(terms)
+    await user.click(lock)
+    const submit = screen.getByRole('button', { name: /nastavi na sigurno plaćanje/i }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    expect(screen.getByText(/potvrdi sva tri polja/i)).toBeTruthy()
+    await user.click(submit)
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await user.click(waiver)
+    expect(submit.disabled).toBe(false)
   })
 
   it('closes exactly once when Escape is pressed', async () => {

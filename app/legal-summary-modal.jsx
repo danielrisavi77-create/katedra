@@ -13,7 +13,7 @@ const LEGAL_SUMMARIES = {
       'Usluga je namijenjena osobama starijima od 18 godina.',
       'Pass vrijedi za jedan konkretan akademski rad i aktivira se nakon uspješne naplate.',
       'AI odgovori mogu sadržavati pogreške. Prije predaje moraš provjeriti sadržaj, izvore i formalna pravila.',
-      'Kod plaćanja možeš izričito zatražiti početak usluge odmah; time se pravo na odustajanje može izgubiti kada je usluga izvršena.',
+      'Pri kupnji Passa izričito tražiš da isporuka počne odmah i potvrđuješ da time gubiš pravo na odustajanje od trenutka kad isporuka počne.',
     ],
     note: 'Ovo je kratki pregled. Za potpune uvjete, iznimke i aktualne pravne napomene otvori cijeli dokument.',
   },
