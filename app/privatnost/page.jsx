@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
+import { LegalDraftBanner } from '../legal-draft-banner'
 import '../katedra-scoped.css'
 import '../legal.css'
 
@@ -26,15 +27,10 @@ export default function PrivatnostPage() {
         <div className="legal-hero">
           <p className="legal-kicker">Dokument · Privatnost</p>
           <h1 className="legal-title">Politika privatnosti</h1>
-          <p className="legal-meta">Zadnje ažurirano: [DATUM]. Vrijedi za uslugu Katedra dostupnu na katedra.hr.</p>
+          <p className="legal-meta">NACRT – čeka pravnu provjeru. Zadnje ažurirano: [DATUM]. Vrijedi za uslugu Katedra dostupnu na katedra.hr.</p>
         </div>
 
-        <div className="panel legal-alert k-warn-banner" role="note">
-          ⚠ NACRT — zahtijeva pravnu provjeru prije objave. Ovaj tekst nije pravni savjet niti ga
-          je sastavio odvjetnik — istražen je i ojačan konkretnim izvorima (v. dno stranice), ali
-          to ne zamjenjuje pravnu reviziju. Ne aktivirati naplatu korisnicima dok stranica ne
-          prođe pravnu reviziju i dok se ne popune sva polja u uglatim zagradama.
-        </div>
+        <LegalDraftBanner>Naplata se ne smije uključiti korisnicima dok vlasnik ne odobri ovaj tekst.</LegalDraftBanner>
 
         <Link href="/pisi" className="legal-back">← Natrag na Katedru</Link>
 
@@ -42,111 +38,141 @@ export default function PrivatnostPage() {
           <p id="legal-toc-title" className="legal-toc-title">Sadržaj</p>
           <ol>
             <li><a href="#s1">1. Voditelj obrade podataka</a></li>
-            <li><a href="#s2">2. Koje podatke prikupljamo</a></li>
-            <li><a href="#s3">3. Zašto obrađujemo tvoje podatke</a></li>
-            <li><a href="#s4">4. Kome prosljeđujemo podatke (izvršitelji obrade)</a></li>
-            <li><a href="#s5">5. Razdoblje čuvanja</a></li>
-            <li><a href="#s6">6. Tvoja prava</a></li>
-            <li><a href="#s7">7. Kolačići i lokalna pohrana</a></li>
-            <li><a href="#s8">8. Sigurnost</a></li>
-            <li><a href="#s9">9. Izmjene ove politike</a></li>
-            <li><a href="#s10">10. Kontakt</a></li>
+            <li><a href="#s2">2. Što gdje pohranjujemo</a></li>
+            <li><a href="#s3">3. Zašto obrađujemo podatke</a></li>
+            <li><a href="#s4">4. Primatelji i izvršitelji obrade</a></li>
+            <li><a href="#s5">5. Privatna pohrana rukopisa i rok od 30 dana</a></li>
+            <li><a href="#s6">6. Razdoblje čuvanja</a></li>
+            <li><a href="#s7">7. Tvoja prava</a></li>
+            <li><a href="#s8">8. Lokalna pohrana i kolačići</a></li>
+            <li><a href="#s9">9. Sigurnost</a></li>
+            <li><a href="#s10">10. Izmjene ove politike</a></li>
+            <li><a href="#s11">11. Kontakt</a></li>
           </ol>
         </nav>
 
         <div className="panel legal-document">
           <h2 id="s1">1. Voditelj obrade podataka</h2>
           <p>
-            [PRAVNI NAZIV OBRTA/TVRTKE], [OIB], [ADRESA SJEDIŠTA], Hrvatska
-            (u daljnjem tekstu: &bdquo;Katedra&rdquo; ili &bdquo;mi&rdquo;).
-            Za sva pitanja o privatnosti: <a href="mailto:privatnost@katedra.hr">privatnost@katedra.hr</a>.
+            [NAZIV TVRTKE], OIB [OIB], [ADRESA], Hrvatska (u daljnjem tekstu: &bdquo;Katedra&rdquo; ili
+            &bdquo;mi&rdquo;). Pitanja o privatnosti: <a href="mailto:privatnost@katedra.hr">privatnost@katedra.hr</a>{' '}
+            [POTVRDITI da je ta adresa stvarno u uporabi]. Službenik za zaštitu podataka: [IMENOVAN / NIJE IMENOVAN].
           </p>
 
-          <h2 id="s2">2. Koje podatke prikupljamo</h2>
+          <h2 id="s2">2. Što gdje pohranjujemo</h2>
           <ul>
-            <li><b>Podaci računa:</b> e-mail adresa i lozinka (lozinku obrađuje Supabase Auth — mi je nikad ne vidimo u čitljivom obliku).</li>
-            <li><b>Sadržaj rada:</b> tema, upute fakulteta, napomene, poruke koje upišeš u chat i AI odgovori — dok koristiš &bdquo;Piši ovdje&rdquo; unutar aplikacije. Prije prvog razgovora prikazujemo jednokratnu obavijest da koristimo generativnu umjetnu inteligenciju.</li>
-            <li><b>Prilozi:</b> datoteke koje priložiš u chatu (PDF, slike, Word/.docx dokumenti). .docx datoteke obrađujemo <b>privremeno, u memoriji poslužitelja</b>, isključivo radi izdvajanja teksta za AI odgovor — ne spremamo trajnu kopiju priloženog dokumenta.</li>
-            <li><b>Napredak i postavke:</b> checklist, faze, odabrani fakultet i status AI dopuštenja tvoje ustanove — najvećim dijelom lokalno u tvom pregledniku (localStorage). Prijavljenima se na račun šalju samo projektni metapodaci radi provjere vlasništva i Passa; tekst rukopisa, mentorove upute, izvori i AI prijedlozi ostaju na ovom uređaju i trenutačno se ne mogu nastaviti na drugom uređaju.</li>
-            <li><b>Podaci o plaćanju:</b> Stripe obrađuje podatke kartice izravno — mi vidimo samo iznos, status transakcije i identifikator narudžbe, nikad broj kartice. Kupnja Pass paketa vezuje se uz konkretan projekt (radi jednog rada).</li>
-            <li><b>Tehnički podaci:</b> IP adresa i standardni podaci poslužiteljskih logova, radi sigurnosti i sprječavanja zlouporabe.</li>
+            <li><b>Na tvom uređaju (lokalna pohrana preglednika):</b> tekst rukopisa i njegove lokalne verzije, mentorove upute, izvori, AI prijedlozi, postavke radnog prostora, tema (svijetla/tamna) i oznake tekućeg AI tijeka. Rukopis je primarno lokalan i ne šalje se na naš poslužitelj u sklopu sinkronizacije stanja.</li>
+            <li><b>Na poslužitelju, uvijek (račun i projekt):</b> e-mail adresa i lozinka (lozinku obrađuje Supabase Auth; mi je ne vidimo u čitljivom obliku), identifikator projekta, tema, rok, vrsta rada, status Lekta provjere te ograničen skup metapodataka stanja koje šalje sučelje (npr. odabrani fakultet, kolegij, opseg, rok, kratke oznake napretka). Poslužitelj namjerno odbacuje slobodni tekst: sadržaj rukopisa, mentorove upute, opise materijala i tekst zapisa nikad ne ulaze u sinkronizirano stanje.</li>
+            <li><b>Na poslužitelju, uz tvoj pristanak (privremena privatna pohrana):</b> datoteke i dijelovi rukopisa koje sam odabereš poslati radi AI zadatka (v. odjeljak 5).</li>
+            <li><b>Plaćanje:</b> podatke kartice obrađuje isključivo Stripe; mi vidimo iznos, status, identifikator transakcije i projekt za koji je kupljen Pass.</li>
+            <li><b>Zahtjevi za odustajanje:</b> vrijeme zahtjeva, e-mail računa, neobavezni razlog i identifikator zahtjeva (da bismo ti mogli poslati potvrdu na trajnom mediju).</li>
+            <li><b>Potrošnja AI-ja:</b> broj zahtjeva te broj ulaznih i izlaznih tokena po računu/projektu, bez teksta upita.</li>
+            <li><b>Tehnički podaci:</b> IP adresa i standardni zapisi poslužitelja radi sigurnosti, ograničavanja zahtjeva i sprječavanja zlouporabe.</li>
           </ul>
 
-          <h2 id="s3">3. Zašto obrađujemo tvoje podatke</h2>
+          <h2 id="s3">3. Zašto obrađujemo podatke</h2>
           <ul>
-            <li>Pružanje usluge — vođenje kroz proces izrade rada, AI odgovori u skladu s AI politikom tvoje ustanove, praćenje napretka (izvršenje ugovora).</li>
-            <li>Naplata Pass paketa (izvršenje ugovora, zakonska obveza izdavanja računa).</li>
-            <li>Sigurnost i sprječavanje zlouporabe (legitimni interes).</li>
-            <li>Poboljšanje usluge putem anonimizirane/agregirane statistike (legitimni interes). [PROVJERITI: treba li ovo zasebnu privolu.]</li>
+            <li>Pružanje usluge: vođenje kroz izradu rada, AI odgovori, praćenje napretka (izvršenje ugovora).</li>
+            <li>Naplata Passa i izdavanje računa (izvršenje ugovora i zakonska obveza).</li>
+            <li>Privremena pohrana rukopisa i materijala radi AI zadatka (tvoj izričit pristanak, koji možeš povući u svakom trenutku).</li>
+            <li>Sigurnost, ograničavanje zahtjeva i sprječavanje zlouporabe (legitimni interes).</li>
+            <li>Obrada zahtjeva za odustajanje i druge zakonske obveze prema potrošačima (zakonska obveza).</li>
           </ul>
+          <p>Ne donosimo odluke koje se temelje isključivo na automatiziranoj obradi i imaju pravne učinke na tebe. Ne prodajemo podatke i ne koristimo tvoj rukopis za treniranje vlastitih modela.</p>
+          <p className="legal-todo">[PRAVNIK: potvrditi pravne osnove po svrsi te je li potreban zaseban pristanak za bilo koju agregiranu statistiku; trenutno je ne obećavamo.]</p>
 
-          <h2 id="s4">4. Kome prosljeđujemo podatke (izvršitelji obrade)</h2>
-          <p>Ne prodajemo tvoje podatke. Dijelimo ih samo s pružateljima koji nam pomažu izvršiti uslugu, od kojih svaki javno objavljuje standardni DPA (Data Processing Agreement) koji uključuje EU Standardne ugovorne klauzule (SCC) za prijenos podataka izvan EU/EGP-a:</p>
+          <h2 id="s4">4. Primatelji i izvršitelji obrade</h2>
           <ul>
-            <li><b>Supabase</b> — baza podataka, autentifikacija i hosting korisničkog stanja (dijeljena s Lekta proizvodom za isti akademski projekt kad koristiš oba). DPA: <a href="https://supabase.com/legal/dpa" target="_blank" rel="noopener">supabase.com/legal/dpa</a>. Supabase nudi hosting u EU regiji (eu-central-1) — [PROVJERITI je li Katedra/Lekta projekt stvarno konfiguriran na EU regiju; ako nije, podaci se pohranjuju izvan EU/EGP-a i to treba ovdje jasno pisati].</li>
-            <li><b>Stripe</b> — obrada plaćanja. DPA: <a href="https://stripe.com/legal/dpa" target="_blank" rel="noopener">stripe.com/legal/dpa</a>, popis pod-izvršitelja: <a href="https://stripe.com/legal/service-providers" target="_blank" rel="noopener">stripe.com/legal/service-providers</a>.</li>
-            <li><b>Anthropic (AI dobavljač, trenutno Claude modeli)</b> — sadržaj koji upišeš u &bdquo;Piši ovdje&rdquo; i priložene datoteke šalju se ovom pružatelju isključivo radi generiranja AI odgovora, u vrijeme dok traje ta radnja. Anthropicova infrastruktura je pretežno u SAD-u — obrada putem Claude API-ja znači <b>prijenos podataka u treću zemlju</b> čak i uz eventualno uključenu EU rezidenciju za pohranu; DPA (uključuje 2021 EU SCC) automatski je dio komercijalnih uvjeta za Claude API/Enterprise.</li>
+            <li><b>Supabase</b> — baza podataka, autentifikacija i privatna pohrana datoteka. Projekt je u EU regiji (Frankfurt, eu-central-1). DPA: <a href="https://supabase.com/legal/dpa" target="_blank" rel="noopener">supabase.com/legal/dpa</a>.</li>
+            <li><b>Lekta</b> — sestrinski proizvod koji jedini provodi tehničku provjeru Word dokumenta. Dijeli s Katedrom korisnički račun, projekt i bazu, a pri provjeri obrađuje dokument koji sam predaš Lekti. Ulogu Lekte (izvršitelj obrade u ime Katedre; zajednički voditelj; ili zaseban voditelj) [PRAVNIK: potvrditi i navesti pravni subjekt Lekte: [NAZIV TVRTKE LEKTE], [OIB LEKTE]] uređuje ugovor o obradi podataka između Katedre i Lekte: [UGOVOR O OBRADI KATEDRA–LEKTA: datum i broj].</li>
+            <li><b>Stripe</b> — obrada plaćanja (jednokratna kupnja Passa). DPA: <a href="https://stripe.com/legal/dpa" target="_blank" rel="noopener">stripe.com/legal/dpa</a>; pod-izvršitelji: <a href="https://stripe.com/legal/service-providers" target="_blank" rel="noopener">stripe.com/legal/service-providers</a>.</li>
+            <li><b>Anthropic (AI dobavljač, Claude modeli)</b> — sadržaj koji upišeš u &bdquo;Piši ovdje&rdquo;, priložene datoteke i tekst koji odabereš za AI zadatak šalju se ovom dobavljaču radi generiranja odgovora. Obrada putem Claude API-ja može uključivati prijenos podataka u SAD; zaštita se temelji na DPA-u dobavljača koji uključuje standardne ugovorne klauzule EU-a.</li>
+            <li><b>Dodatni AI dobavljači</b> za provjeru tvrdnji i web istraživanje (samo ako su uključeni u tvom tijeku): [NAZIV DOBAVLJAČA], [DRŽAVA OBRADE].</li>
+            <li><b>Resend</b> — slanje e-mail potvrde o primitku zahtjeva za odustajanje.</li>
+            <li><b>Netlify</b> — hosting aplikacije (zapisi zahtjeva). [PROVJERITI regiju i DPA.]</li>
           </ul>
           <p className="legal-todo">
-            [PRAVNIK: gornji DPA-ovi su standardni javni uvjeti svakog dobavljača — potvrditi (a) da
-            je Katedrin/Lektin račun kod svakog stvarno na planu/uvjetima koji taj DPA pokrivaju
-            (ne besplatni/hobby tier bez DPA pokrića), (b) je li potreban zaseban potpisani DPA uz
-            standardne uvjete za bilo kojeg od njih, i (c) je li potrebna dodatna mjera prijenosa
-            (SCC dopuna, TIA) posebno za Anthropic s obzirom na obradu izvan EU.]
+            [PRAVNIK: potvrditi (a) da je račun kod svakog dobavljača na planu koji pokriva DPA,
+            (b) treba li zaseban potpisan DPA, (c) je li za Anthropic i dodatne AI dobavljače
+            potrebna procjena prijenosa (TIA) i dodatne mjere, (d) potvrditi regiju Supabase projekta.]
           </p>
 
-          <h2 id="s5">5. Razdoblje čuvanja</h2>
+          <h2 id="s5">5. Privatna pohrana rukopisa i rok od 30 dana</h2>
+          <p>
+            Rukopis ostaje na tvom uređaju. Samo ako to izričito odobriš (označiš pristanak prije
+            slanja materijala ili pokretanja AI tijeka), Katedra smije pohraniti privremenu kopiju
+            odabranog teksta i datoteka u <b>privatnu pohranu</b> (Supabase, EU), dostupnu samo
+            tebi i poslužiteljskom procesu koji izvodi tvoj zadatak. Pohrana nije javna.
+          </p>
           <ul>
-            <li>Podaci računa i sadržaj rada: dok postoji tvoj korisnički račun ili dok ga ne zatražiš obrisati.</li>
-            <li>Priložene .docx datoteke: nisu trajno pohranjene — brišu se odmah nakon obrade zahtjeva.</li>
-            <li>Podaci o transakcijama: knjigovodstvene isprave (računi i evidencije prometa) čuvaju se najmanje <b>11 godina</b> po Zakonu o računovodstvu, računajući od zadnjeg dana poslovne godine na koju se odnose; eRačuni 6 godina. [PRAVNIK: potvrditi primjenjuje li se 11-godišnji rok na sve podatke o transakciji koje Katedra vodi, ili samo na formalne knjigovodstvene isprave.]</li>
+            <li><b>Rok:</b> privremene kopije brišemo najkasnije <b>30 dana nakon tvoje zadnje aktivnosti</b> na tom projektu. Svaka nova aktivnost produljuje rok, ali nikad ne zadržavamo kopiju nakon povlačenja pristanka.</li>
+            <li><b>Povlačenje pristanka:</b> u aplikaciji (Piši ovdje → &bdquo;Privremeni materijali i brisanje&rdquo;, i na kartici tijeka) u svakom trenutku možeš povući pristanak. Tijek koji koristi taj sadržaj se zaustavlja, pristup sadržaju se opoziva i traži se brisanje kopija. Lokalni rukopis ostaje sačuvan na tvom uređaju.</li>
+            <li><b>Ugovor o brisanju:</b> brisanje se događa (1) kad povučeš pristanak, (2) kad istekne rok od 30 dana od zadnje aktivnosti, (3) kad obrišeš račun. Brisanje javljamo kao dovršeno tek kad ga sustav potvrdi; ako fizičko brisanje ne uspije, ostaje označeno kao &bdquo;u tijeku&rdquo; i ponavlja se dok ne uspije. Sigurnosne kopije dobavljača: [PROVJERITI rok isteka sigurnosnih kopija Supabase].</li>
+            <li>Priložene .docx datoteke obrađuju se radi izdvajanja teksta za AI odgovor; što se od njih pohranjuje, vidi se u popisu privremenih materijala u aplikaciji uz rok uklanjanja svakog materijala.</li>
+          </ul>
+          <p className="legal-todo">
+            [PRODUKT: vlasnik je odlučio rok od 30 dana nakon zadnje aktivnosti. Trenutni kod i
+            tekstovi pristanka u aplikaciji još koriste najviše 72 sata (lib/materials/provider.ts,
+            lib/agents/run-result-storage.ts, tekst pristanka u material-library.tsx i
+            agentic-preparation.tsx). Do usklađivanja koda stvarno brisanje nastupa ranije od 30
+            dana; tekst pristanka i ovaj odjeljak moraju se uskladiti prije naplate.]
+          </p>
+
+          <h2 id="s6">6. Razdoblje čuvanja</h2>
+          <ul>
+            <li>Podaci računa i projektni metapodaci: dok postoji račun ili dok ga ne obrišeš.</li>
+            <li>Privremene kopije rukopisa i materijala: v. odjeljak 5 (najdulje 30 dana od zadnje aktivnosti).</li>
+            <li>Pass: vrijedi za trošenje u roku od 120 (seminarski), 240 (završni) odnosno 365 dana (diplomski) od kupnje.</li>
+            <li>Podaci o transakcijama i računi: najmanje 11 godina po Zakonu o računovodstvu, od kraja poslovne godine na koju se odnose. [PRAVNIK: potvrditi opseg.]</li>
+            <li>Zahtjevi za odustajanje i potvrde: [ROK ČUVANJA, PRAVNIK].</li>
           </ul>
 
-          <h2 id="s6">6. Tvoja prava</h2>
+          <h2 id="s7">7. Tvoja prava</h2>
+          <p>Prema Općoj uredbi o zaštiti podataka (GDPR) imaš pravo na:</p>
+          <ul>
+            <li><b>pristup</b> i <b>prenosivost</b>: na stranici <Link href="/racun">Moj račun</Link> možeš preuzeti datoteku sa svojim podacima računa (projektni metapodaci, Passovi, sažetak potrošnje). Rukopis nije dio izvoza jer je na tvom uređaju;</li>
+            <li><b>brisanje</b>: zahtjev za brisanje računa podnosiš na stranici Moj račun; privremene kopije rukopisa brišeš povlačenjem pristanka. Brisanje računa potvrđujemo tek kad sustav to potvrdi;</li>
+            <li><b>ispravak</b>, <b>ograničenje obrade</b> i <b>prigovor</b>;</li>
+            <li><b>povlačenje pristanka</b> u svakom trenutku, bez utjecaja na zakonitost obrade prije povlačenja.</li>
+          </ul>
           <p>
-            Imaš pravo na pristup, ispravak, brisanje i prenosivost svojih podataka, pravo na
-            prigovor te pravo povući privolu u svakom trenutku (bez utjecaja na zakonitost obrade
-            prije povlačenja). Zahtjev šalji na <a href="mailto:privatnost@katedra.hr">privatnost@katedra.hr</a>.
-            Imaš i pravo podnijeti pritužbu Agenciji za zaštitu osobnih podataka (AZOP).
+            Zahtjeve možeš poslati i na <a href="mailto:privatnost@katedra.hr">privatnost@katedra.hr</a>; odgovaramo
+            u roku od mjesec dana. Imaš pravo na pritužbu Agenciji za zaštitu osobnih podataka (AZOP), <a href="https://azop.hr" target="_blank" rel="noopener">azop.hr</a>.
+            Za prava vezana uz plaćanje i odustajanje v. <Link href="/uvjeti">Uvjete korištenja</Link> i stranicu <Link href="/otkazi-pretplatu">Otkaži pretplatu</Link>.
           </p>
 
-          <h2 id="s7">7. Kolačići i lokalna pohrana</h2>
+          <h2 id="s8">8. Lokalna pohrana i kolačići</h2>
           <p>
-            Katedra koristi localStorage tvog preglednika za pamćenje napretka, postavki i statusa
-            AI dopuštenja bez posebnih kolačića za praćenje. Prijava koristi nužne Supabase
-            autentifikacijske kolačiće potrebne za rad usluge.
+            Katedra koristi lokalnu pohranu preglednika (localStorage) za rukopis, postavke, odabranu
+            temu i napredak, te nužne autentifikacijske kolačiće Supabase za prijavu. Ne koristimo
+            kolačiće za praćenje ni oglašavanje. [PROVJERITI: ako se doda analitika, potrebna je obavijest i privola.]
           </p>
 
-          <h2 id="s8">8. Sigurnost</h2>
+          <h2 id="s9">9. Sigurnost</h2>
           <p>
-            Podaci se prenose putem šifrirane veze (HTTPS). AI ključ i drugi tajni podaci nikad
-            ne napuštaju poslužitelj niti se ne šalju u preglednik.
+            Veza je šifrirana (HTTPS). Tajni ključevi ostaju na poslužitelju. Privatna pohrana nije
+            javno dostupna, a pristup se provjerava na poslužitelju po računu i projektu.
           </p>
 
-          <h2 id="s9">9. Izmjene ove politike</h2>
-          <p>
-            O značajnim izmjenama obavijestit ćemo te e-mailom ili obavijesti unutar aplikacije
-            prije nego stupe na snagu.
-          </p>
+          <h2 id="s10">10. Izmjene ove politike</h2>
+          <p>O značajnim izmjenama obavijestit ćemo te e-mailom ili obavijesti u aplikaciji prije nego stupe na snagu.</p>
 
-          <h2 id="s10">10. Kontakt</h2>
-          <p>
-            [ADRESA], e-mail: <a href="mailto:privatnost@katedra.hr">privatnost@katedra.hr</a>
-          </p>
+          <h2 id="s11">11. Kontakt</h2>
+          <p>[NAZIV TVRTKE], [ADRESA], e-mail: <a href="mailto:privatnost@katedra.hr">privatnost@katedra.hr</a></p>
         </div>
 
         <div className="panel legal-sources k-legal-sources">
-          <b>Izvori korišteni pri pisanju ovog nacrta</b> (provjereno kolovoz 2026 — prije objave provjeriti nisu li se propisi/uvjeti dobavljača u međuvremenu promijenili):
+          <b>Izvori korišteni pri pisanju ovog nacrta</b> (prije objave provjeriti jesu li se propisi i uvjeti dobavljača promijenili):
           <ul>
             <li>Supabase DPA — <a href="https://supabase.com/legal/dpa" target="_blank" rel="noopener">supabase.com/legal/dpa</a></li>
-            <li>Stripe DPA i popis pod-izvršitelja — <a href="https://stripe.com/legal/dpa" target="_blank" rel="noopener">stripe.com/legal/dpa</a>, <a href="https://stripe.com/legal/service-providers" target="_blank" rel="noopener">stripe.com/legal/service-providers</a></li>
-            <li>Anthropic DPA / GDPR (komercijalni uvjeti Claude API-ja i Enterprisea, EU SCC) — pregled treće strane: <a href="https://compound.law/en-DE/tools/anthropic-api/" target="_blank" rel="noopener">compound.law</a></li>
-            <li>Zakon o računovodstvu — rokovi čuvanja knjigovodstvene dokumentacije — <a href="https://www.teb.hr/novosti/2026/cuvanje-racuna-i-knjigovodstvene-dokumentacije/" target="_blank" rel="noopener">teb.hr</a></li>
+            <li>Stripe DPA i pod-izvršitelji — <a href="https://stripe.com/legal/dpa" target="_blank" rel="noopener">stripe.com/legal/dpa</a></li>
+            <li>Opća uredba o zaštiti podataka (EU) 2016/679, čl. 12.–22.</li>
           </ul>
         </div>
 
         <p className="legal-footer-links">
-          <Link href="/uvjeti">Uvjeti korištenja →</Link>
+          <Link href="/uvjeti">Uvjeti korištenja →</Link>{' '}
+          <Link href="/otkazi-pretplatu">Otkaži pretplatu →</Link>
         </p>
         </main>
       </div>

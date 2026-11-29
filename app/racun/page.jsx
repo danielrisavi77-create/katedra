@@ -191,7 +191,7 @@ export default function RacunPage() {
             Imaš pravo, bez navođenja razloga, jednostrano raskinuti ugovor u roku od 14 dana od
             kupnje (ili ranije ako si pri kupnji potvrdio/la gubitak tog prava zbog trenutnog
             početka usluge — v. <Link href="/uvjeti" className="racun-link">Uvjete
-            korištenja §5</Link>). Klikom ispod šalješ zahtjev — automatski dobivaš potvrdu na
+            korištenja §5</Link>). Za otkazivanje buduće naplate v. <Link href="/otkazi-pretplatu" className="racun-link">Otkaži pretplatu</Link>. Klikom ispod šalješ zahtjev — automatski dobivaš potvrdu na
             e-mail s vremenom primitka.
           </p>
 

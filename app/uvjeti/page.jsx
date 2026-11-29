@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
+import { LegalDraftBanner } from '../legal-draft-banner'
 import '../katedra-scoped.css'
 import '../legal.css'
 
@@ -26,16 +27,10 @@ export default function UvjetiPage() {
         <div className="legal-hero">
           <p className="legal-kicker">Dokument · Uvjeti korištenja</p>
           <h1 className="legal-title">Uvjeti korištenja</h1>
-          <p className="legal-meta">Zadnje ažurirano: [DATUM]. Vrijedi za uslugu Katedra dostupnu na katedra.hr.</p>
+          <p className="legal-meta">NACRT – čeka pravnu provjeru. Zadnje ažurirano: [DATUM]. Vrijedi za uslugu Katedra dostupnu na katedra.hr.</p>
         </div>
 
-        <div className="panel legal-alert k-warn-banner" role="note">
-          ⚠ NACRT — zahtijeva pravnu provjeru prije objave. Ovaj tekst nije pravni savjet niti ga
-          je sastavio odvjetnik — istražen je i ojačan konkretnim izvorima (v. dno stranice), ali
-          to ne zamjenjuje pravnu reviziju. §5 (pravo na odustajanje) sadrži i implementacijski
-          nedostatak, ne samo tekstualni — v. napomenu unutra. Ne aktivirati naplatu korisnicima
-          prije pravne revizije i prije nego funkcija raskida stvarno postoji u aplikaciji.
-        </div>
+        <LegalDraftBanner>Naplata se ne smije uključiti korisnicima dok vlasnik ne odobri ovaj tekst i dok funkcija odustajanja ne radi do kraja.</LegalDraftBanner>
 
         <Link href="/pisi" className="legal-back">← Natrag na Katedru</Link>
 
@@ -64,7 +59,7 @@ export default function UvjetiPage() {
             Katedra je digitalni kopilot koji vodi izradu jednog akademskog rada (seminarski,
             završni ili diplomski) od teme do obrane — istraživanje, struktura, pisanje uz AI
             asistenciju u skladu s AI politikom tvoje ustanove, verificirana pravila fakulteta i
-            priprema obrane. Uslugu pruža [PRAVNI NAZIV OBRTA/TVRTKE], [OIB], [ADRESA], Hrvatska.
+            priprema obrane. Uslugu pruža [NAZIV TVRTKE], OIB [OIB], [ADRESA], Hrvatska.
           </p>
           <p>
             Katedra <b>nije</b> tehnički/formalni validator dokumenta. Provjeru formalne
@@ -91,16 +86,21 @@ export default function UvjetiPage() {
 
           <h2 id="s4">4. Cijena i plaćanje</h2>
           <p>
-            Cijene Pass paketa prikazane su u eurima na stranici kupnje. [PROVJERITI PDV STATUS:
-            paušalni obrt ostaje izvan sustava PDV-a dok godišnji primici ne prijeđu 60.000 € —
-            ako Katedra prodaje i potrošačima u drugim EU državama, prag za prijavu prodaje na
-            daljinu (OSS sustav, tromjesečna prijava) je 10.000 € godišnje zbrojeno za cijelu EU;
-            iznad praga PDV se obračunava po stopi države kupca. Cijene gore trebaju jasno
-            navesti uključuje li iznos PDV, ovisno o statusu.] Plaćanje obrađuje Stripe (kartice,
-            Apple/Google Pay). Naplata se izvršava odmah po dovršetku plaćanja, a Pass se
-            aktivira automatski za taj konkretan rad (i za Katedru i za Lekta provjeru istog
-            rada) nakon uspješne transakcije. Plan i program te Lekta provjera ostaju besplatni
-            neovisno o Pass kupnji.
+            Katedra se naplaćuje isključivo kupnjom <b>Passa</b>: jednokratnim plaćanjem za jedan
+            konkretan projekt (seminarski, završni ili diplomski rad). Pass nije pretplata, ne
+            obnavlja se automatski i ne naplaćuje se ništa dodatno bez tvoje nove kupnje. Cijena je
+            prikazana u eurima prije plaćanja. [PROVJERITI PDV STATUS: iznos treba jasno navesti
+            uključuje li PDV; ovisi o statusu tvrtke [NAZIV TVRTKE] u sustavu PDV-a i o pragu za
+            prodaju potrošačima u drugim državama EU.] Plaćanje obrađuje Stripe. Nakon uspješne
+            transakcije Pass se automatski aktivira za taj projekt (u Katedri i za Lekta provjeru
+            istog rada). Pass vrijedi za trošenje u roku od 120 dana (seminarski), 240 dana (završni)
+            odnosno 365 dana (diplomski) od kupnje. Tema projekta zaključava se nakon naplate. Plan i
+            program te Lekta provjera ostaju besplatni neovisno o Passu.
+          </p>
+          <p>
+            Ako u budućnosti uvedemo pretplatu, uvjeti i način otkazivanja bit će objavljeni prije
+            prve naplate; postupak otkazivanja opisan je na stranici{' '}
+            <Link href="/otkazi-pretplatu">Otkaži pretplatu</Link>.
           </p>
 
           <h2 id="s5">5. Pravo na jednostrani raskid ugovora (pravo na odustajanje)</h2>
@@ -110,38 +110,33 @@ export default function UvjetiPage() {
             dana sklapanja ugovora.
           </p>
           <p>
-            <b>Od 19. lipnja 2026. ovo pravo moraš moći ostvariti izravno u aplikaciji, ne samo
-            e-mailom.</b> Čl. 81.a Zakona o zaštiti potrošača (NN 59/2026, izmjene i dopune)
-            trgovca koji sklapa ugovore na daljinu obvezuje na jasno vidljivu funkciju za
-            jednostrani raskid — gumb s nedvosmislenom oznakom (npr. &bdquo;Jednostrani raskid
-            ugovora&rdquo; ili &bdquo;Otkaži pretplatu&rdquo;), dostupan kroz cijelo razdoblje
-            prava na raskid, koji vodi na kratki online obrazac; po potvrdi sustav automatski
-            šalje potvrdu raskida na trajnom mediju (e-mail) s datumom i vremenom primitka
-            zahtjeva. Sam e-mail zahtjev korisniku i dalje ostaje valjan način ostvarivanja prava
-            (zakon ne ukida pravo na raskid drugim putem), ali <b>nedostatak samog gumba/forme u
-            aplikaciji je zasebni prekršaj</b>, neovisno o tome je li se pojedini korisnik uopće
-            požalio — Državni inspektorat provodi nadzor.
+            U aplikaciji na stranici <Link href="/racun">Moj račun</Link> nalazi se gumb
+            &bdquo;Jednostrani raskid ugovora&rdquo; koji vodi na kratki obrazac. Po slanju
+            dobivaš potvrdu na e-mail s datumom i vremenom primitka. Zahtjev možeš poslati i
+            e-mailom na <a href="mailto:podrska@katedra.hr">podrska@katedra.hr</a>. Rok od 14 dana
+            vrijedi od dana sklapanja ugovora; zahtjev poslan unutar roka je pravodoban.
           </p>
           <p className="legal-todo">
-            ⚠ [PRODUKT: ovo trenutno NIJE implementirano — Katedra danas ima samo e-mail kontakt
-            za raskid (§5, §6), ne i gumb/formu u aplikaciji. Zakon je na snazi od 19.6.2026.,
-            danas je [DATUM] — implementacija stvarne funkcije u aplikaciji je odvojen, hitan
-            zadatak, ne samo izmjena ovog teksta.]
+            [PRODUKT: funkcija postoji u aplikaciji, ali poslužiteljska ruta /api/withdrawal vraća
+            grešku 503 dok Lekta ne uvede tablicu withdrawal_requests i ugovor o rezervaciji, i dok
+            nije podešen e-mail pošiljatelj. Do tada se ne smije naplaćivati.]
           </p>
           <p>
-            <b>Iznimka koju moraš znati:</b> Pass ti daje pristup Katedra i Lekta radnom prostoru za
-            taj rad odmah nakon plaćanja. Ako pri kupnji izričito zatražiš da usluga počne prije
-            isteka roka od 14 dana i potvrdiš da si upoznat/a da time gubiš pravo na odustajanje
-            čim je usluga u potpunosti izvršena (npr. čim iskoristiš Pass za ovaj rad), pravo na
-            odustajanje prestaje u tom trenutku, u skladu sa zakonom.
+            <b>Iznimka koju moraš znati:</b> Pass ti daje pristup radnom prostoru za taj rad odmah
+            nakon plaćanja. Ako pri kupnji izričito zatražiš da usluga počne prije isteka roka od
+            14 dana i potvrdiš da znaš da gubiš pravo na odustajanje kad je usluga u potpunosti
+            izvršena, pravo prestaje u tom trenutku, u skladu sa zakonom. Ako odustaneš nakon što je
+            usluga počela na tvoj izričiti zahtjev, a prije nego je u potpunosti izvršena, plaćaš
+            razmjerni dio cijene za dotad pružene usluge. Digitalni sadržaj koji se ne isporučuje na
+            materijalnom nosaču podliježe istoj logici izričite privole. [PRAVNIK: potvrditi
+            točne članke Zakona o zaštiti potrošača i način izračuna razmjernog iznosa za Pass.]
           </p>
           <p className="legal-todo">
-            [PRAVNIK: potvrditi (a) je li checkout consent checkbox (postojeći tekst: &bdquo;izričito
-            zahtijevam da usluga počne odmah... razumijem da time gubim pravo na odustajanje&rdquo;)
-            pravno dovoljan za ovu iznimku ili treba dodatnu formulaciju/obrazac uz njega, i (b)
-            treba li se, s obzirom na §4 gornju iznimku, gumb za raskid iz ovog paragrafa uopće
-            ikad realno aktivirati (ako pravo prestaje odmah pri kupnji) — ili gumb i dalje mora
-            postojati za slučajeve kad korisnik NIJE potvrdio tu privolu.]
+            [PRAVNIK/PRODUKT: pri kupnji korisnik sada označava polje &bdquo;Prihvaćam Uvjete
+            korištenja i Politiku privatnosti te tražim da usluga počne odmah&rdquo; i zasebno polje o
+            zaključavanju teme. Prvo polje sadrži izričit zahtjev za početak, ali NE sadrži potvrdu da
+            korisnik zna da gubi pravo na odustajanje. Dok se tekst ne dopuni (i dok se ne spremi dokaz
+            o pristanku), iznimku ne treba smatrati pouzdano ispunjenom.]
           </p>
 
           <h2 id="s6">6. Katedrina politika povrata novca</h2>
@@ -176,7 +171,7 @@ export default function UvjetiPage() {
 
           <h2 id="s10">10. Raskid računa</h2>
           <p>
-            Račun možeš zatvoriti u svakom trenutku putem e-maila na podršku. Zadržavamo pravo
+            Račun možeš zatvoriti u svakom trenutku: zahtjev za brisanje podnosiš na stranici Moj račun ili e-mailom na podršku. Što se briše i kada, opisano je u Politici privatnosti (privatna pohrana rukopisa, rok od 30 dana, brisanje na zahtjev). Zadržavamo pravo
             obustaviti račun kod kršenja ovih uvjeta.
           </p>
 
@@ -188,7 +183,7 @@ export default function UvjetiPage() {
 
           <h2 id="s13">13. Kontakt</h2>
           <p>
-            [ADRESA], e-mail: <a href="mailto:podrska@katedra.hr">podrska@katedra.hr</a>
+            [NAZIV TVRTKE], [ADRESA], e-mail: <a href="mailto:podrska@katedra.hr">podrska@katedra.hr</a>
           </p>
         </div>
 
@@ -202,7 +197,8 @@ export default function UvjetiPage() {
         </div>
 
         <p className="legal-footer-links">
-          <Link href="/privatnost">← Politika privatnosti</Link>
+          <Link href="/privatnost">← Politika privatnosti</Link>{' '}
+          <Link href="/otkazi-pretplatu">Otkaži pretplatu →</Link>
         </p>
         </main>
       </div>
