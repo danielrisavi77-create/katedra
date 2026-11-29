@@ -1,0 +1,67 @@
+diff --git a/app/api/internal/agent-worker/route.js b/app/api/internal/agent-worker/route.js
+index edaccdb..86691a3 100644
+--- a/app/api/internal/agent-worker/route.js
++++ b/app/api/internal/agent-worker/route.js
+@@ -35,7 +35,7 @@ const WORKER_TOKEN = process.env.KATEDRA_AGENT_WORKER_TOKEN || ''
+ export async function POST(req) {
+   const requestId = getRequestId(req)
+   try {
+-    return withRequestId(await handlePost(req), requestId)
++    return withRequestId(await handlePost(req, requestId), requestId)
+   } catch (error) {
+     console.error(JSON.stringify({
+       eventName: 'agent_worker_execution_failed',
+@@ -46,7 +46,7 @@ export async function POST(req) {
+   }
+ }
+ 
+-async function handlePost(req) {
++async function handlePost(req, requestId) {
+   if (!ENABLED) return privateJson({ error: 'Agenticni worker još nije aktivan u backendu.' }, { status: 503 })
+   if (process.env.KATEDRA_PROJECT_LOCKS_ENABLED !== 'true') {
+     return privateJson({ error: 'Agenticni worker nije aktivan bez server-side project lock ugovora.' }, { status: 503 })
+diff --git a/app/api/internal/agent-worker/route.runtime.test.js b/app/api/internal/agent-worker/route.runtime.test.js
+index 978c695..94a7f9d 100644
+--- a/app/api/internal/agent-worker/route.runtime.test.js
++++ b/app/api/internal/agent-worker/route.runtime.test.js
+@@ -197,6 +197,40 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
+     }))
+   })
+ 
++  it('returns a correlated sanitized storage 503 when the admin client is unavailable', async () => {
++    const privateDetail = 'private storage connection detail'
++    mocks.createAdminClient.mockImplementationOnce(() => { throw new Error(privateDetail) })
++    const fetchStub = vi.fn(() => { throw new Error('Unexpected network access') })
++    vi.stubGlobal('fetch', fetchStub)
++    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
++    const { POST } = await loadRoute()
++
++    const response = await POST(request())
++    const body = await response.json()
++
++    expect(response.status).toBe(503)
++    expect(response.headers.get('x-request-id')).toBe('worker-request-1')
++    expect(body).toEqual({ error: 'Agent worker storage trenutno nije konfiguriran.' })
++    expect(errorLog).toHaveBeenCalledTimes(1)
++    const event = JSON.parse(errorLog.mock.calls[0][0])
++    expect(event).toEqual({
++      eventName: 'agent_worker_admin_client_unavailable',
++      requestId: 'worker-request-1',
++      userId: 'unknown',
++      projectId: 'unknown',
++      runId: 'run-1',
++      outcome: 'failed',
++      errorCode: 'Error',
++    })
++    expect(JSON.stringify(body)).not.toContain(privateDetail)
++    expect(JSON.stringify(event)).not.toContain(privateDetail)
++    expect(mocks.createAnthropicAgentProvider).not.toHaveBeenCalled()
++    expect(mocks.createGatewayAgentProvider).not.toHaveBeenCalled()
++    expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
++    expect(mocks.runAgentWorkerLoop).not.toHaveBeenCalled()
++    expect(fetchStub).not.toHaveBeenCalled()
++  })
++
+   it('returns a sanitized 503 when the worker loop cannot complete the RPC contract', async () => {
+     mocks.runAgentWorkerLoop.mockRejectedValue(new Error('internal provider or database detail'))
+     const { POST } = await loadRoute()
