@@ -137,6 +137,14 @@ describe('PassDialog', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  it('states exactly where the text lives and the 72 h limit, not "ostaje lokalno na ovom uređaju"', () => {
+    render(<PassDialog open projectId="project-1" workType="s" onClose={vi.fn()} />)
+    const copy = document.getElementById('pis-pass-description')?.textContent ?? ''
+    expect(copy).not.toMatch(/ostaje lokalno na ovom uređaju/i)
+    expect(copy).toMatch(/lokalnoj pohrani ovog preglednika/)
+    expect(copy).toMatch(/72 sata/)
+  })
+
   it('shows checkout only for allowlisted Passes', () => {
     render(<PassDialog open projectId="project-1" workType="z" sellablePasses={['seminarski']} onClose={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /nastavi na sigurno plaćanje/i })).toBeNull()

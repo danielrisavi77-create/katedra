@@ -48,6 +48,7 @@ import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from 
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
 import { PassDialog } from './pass-dialog'
+import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FreeProjectPlan } from './free-project-plan'
 import { ProjectHome } from './project-home'
@@ -857,9 +858,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         account={authLoading ? <span className="pis-account">Provjera računa…</span> : user ? (
           <div className="pis-account-group">
             <a className="pis-account" href="/racun">{user.email || 'Moj račun'}</a>
-            <button type="button" className="pis-pass-status" data-state={effectivePassStatus} disabled={passActive || effectivePassStatus === 'checking'} onClick={() => setPassOpen(true)}>
-              {effectivePassStatus === 'admin' ? 'Admin pristup' : effectivePassStatus === 'active' ? 'Pass aktivan' : effectivePassStatus === 'checking' ? 'Provjera Passa…' : 'Aktiviraj Pass'}
-            </button>
+            <PassStatusButton status={effectivePassStatus} workType={manuscript.workType} sellablePasses={sellablePasses} onOpen={() => setPassOpen(true)} />
           </div>
         ) : <a className="pis-account" href={`/prijava?redirect=${encodeURIComponent(buildProjectAuthRedirect(manuscript.projectId))}`}>Prijava</a>}
         outline={

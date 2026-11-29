@@ -18,6 +18,10 @@ const PASS_INCLUDES: Record<LegacyWorkType, string[]> = {
   d: ['plan istraživanja i literatura', 'sadržajne revizije', 'priprema obrane i Lekta handoff'],
 }
 
+export function isPassSellable(workType: LegacyWorkType, sellablePasses: readonly string[] = []): boolean {
+  return sellablePasses.includes(PASS_PACKAGES[workType].key)
+}
+
 type PassDialogProps = {
   open: boolean
   /** Server-validated allowlist (KATEDRA_SELLABLE_PASSES); default empty = nothing purchasable. */
@@ -60,7 +64,7 @@ function OpenPassDialog({
   const requestRef = useRef<AbortController | null>(null)
   useEffect(() => () => { requestRef.current?.abort() }, [])
   const pkg = PASS_PACKAGES[workType]
-  const sellable = sellablePasses.includes(pkg.key)
+  const sellable = isPassSellable(workType, sellablePasses)
 
   if (!open) return null
 
@@ -99,7 +103,7 @@ function OpenPassDialog({
           <div><b>{pkg.name}</b><span>za ovaj konkretan akademski projekt</span></div>
           <strong>{sellable ? pkg.price : 'Uskoro'}</strong>
         </div>
-        <p id="pis-pass-description" className="pis-pass-copy">Pass otključava Katedrina uređivanja za ovaj rukopis. Tekst rada ostaje lokalno na ovom uređaju; Stripe obrađuje plaćanje.</p>
+        <p id="pis-pass-description" className="pis-pass-copy">Pass otključava Katedrina uređivanja za ovaj rukopis. Rukopis je spremljen u lokalnoj pohrani ovog preglednika i ne sinkronizira se s računom. Na poslužitelj i AI dobavljača odlazi samo ono što pošalješ AI pisanju ili učitaš kao materijal, a privremene kopije se brišu najkasnije nakon 72 sata. Stripe obrađuje plaćanje.</p>
         <ul className="pis-pass-includes" aria-label="Uključeno u Pass">{PASS_INCLUDES[workType].map((item) => <li key={item}>{item}</li>)}</ul>
         <div className="pis-pass-summary" aria-label="Sažetak projekta">
           <div><span>Projekt</span><b>{projectTitle}</b></div>
