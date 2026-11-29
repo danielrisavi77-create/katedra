@@ -15,8 +15,10 @@ vi.mock('@/lib/stripe/catalog', () => ({
 }))
 
 import { POST } from './route'
+import { withdrawalWaiverMetadata } from '../../../lib/stripe/withdrawal-waiver.js'
 
 const projectId = '11111111-1111-4111-8111-111111111111'
+const waiverMetadata = withdrawalWaiverMetadata(new Date('2026-11-29T10:00:00.000Z'))
 function refundLedgerRpc() {
   return vi.fn(async (name) => {
     if (name === 'read_katedra_pass_refund') return { data: null, error: null }
@@ -59,7 +61,7 @@ describe('POST /api/webhook runtime guards', () => {
     mocks.createAdminClient.mockReturnValue({ rpc, from })
     mocks.getStripe.mockReturnValue({ webhooks: { constructEvent: () => ({ type: 'checkout.session.completed', data: { object: {
       id: 'cs_second', mode: 'payment', payment_status: 'paid', currency: 'eur', amount_total: 12990, payment_intent: 'pi_second',
-      metadata: { user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski', tokens: '12000000', amount_eur: '129.9' },
+      metadata: { ...waiverMetadata, user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski', tokens: '12000000', amount_eur: '129.9' },
     } } }) }, refunds: { list: vi.fn().mockResolvedValue({ data: [refundEvidence('re_recovered', 'succeeded')], has_more: false }) } })
     expect((await POST(request())).status).toBe(200)
     expect(from.mock.calls).toEqual([['katedra_projects']])
@@ -82,7 +84,7 @@ describe('POST /api/webhook runtime guards', () => {
     mocks.getStripe.mockReturnValue({ webhooks: { constructEvent: () => ({
       type: 'checkout.session.completed', data: { object: {
         id: 'cs_replay', payment_intent: 'pi_replay', mode: 'payment', payment_status: 'paid', currency: 'eur', amount_total: 12_990,
-        metadata: { user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski', tokens: '12000000', amount_eur: '129.9' },
+        metadata: { ...waiverMetadata, user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski', tokens: '12000000', amount_eur: '129.9' },
       } },
     }) }, refunds: { list: vi.fn().mockResolvedValue({ data: [], has_more: false }) } })
     let inserted = false
@@ -130,7 +132,7 @@ describe('POST /api/webhook runtime guards', () => {
           payment_status: 'paid',
           currency: 'eur',
           amount_total: 12_990,
-          metadata: {
+          metadata: { ...waiverMetadata,
             user_id: 'user-1',
             academic_project_id: projectId,
             product_key: 'diplomski',
@@ -162,7 +164,7 @@ describe('POST /api/webhook runtime guards', () => {
           payment_status: 'paid',
           currency: 'eur',
           amount_total: 12_990,
-          metadata: {
+          metadata: { ...waiverMetadata,
             user_id: 'user-1',
             academic_project_id: projectId,
             product_key: 'diplomski',
@@ -206,7 +208,7 @@ describe('POST /api/webhook runtime guards', () => {
           payment_status: 'paid',
           currency: 'eur',
           amount_total: 12_990,
-          metadata: {
+          metadata: { ...waiverMetadata,
             user_id: 'user-1',
             academic_project_id: projectId,
             product_key: 'diplomski',
@@ -270,7 +272,7 @@ describe('POST /api/webhook runtime guards', () => {
             payment_intent: 'pi_second',
             currency: 'eur',
             amount_total: 12_990,
-            metadata: {
+            metadata: { ...waiverMetadata,
               user_id: 'user-1',
               academic_project_id: projectId,
               product_key: 'diplomski',
@@ -320,7 +322,7 @@ describe('POST /api/webhook runtime guards', () => {
           payment_intent: 'pi_second',
           currency: 'eur',
           amount_total: 12_990,
-          metadata: {
+          metadata: { ...waiverMetadata,
             user_id: 'user-1',
             academic_project_id: projectId,
             product_key: 'diplomski',
@@ -362,7 +364,7 @@ describe('POST /api/webhook runtime guards', () => {
           payment_intent: 'pi_first',
           currency: 'eur',
           amount_total: 12_990,
-          metadata: {
+          metadata: { ...waiverMetadata,
             user_id: 'user-1',
             academic_project_id: projectId,
             product_key: 'diplomski',
@@ -462,7 +464,7 @@ describe('POST /api/webhook runtime guards', () => {
         data: { object: {
           id: 'cs_second', mode: 'payment', payment_status: 'paid',
           payment_intent: 'pi_second', currency: 'eur', amount_total: 12_990,
-          metadata: {
+          metadata: { ...waiverMetadata,
             user_id: 'user-1', academic_project_id: projectId,
             product_key: 'diplomski', product_id: 'katedra_pass_diplomski', topic: 'Digitalizacija javne uprave',
             lock_confirmation: 'true', tokens: '12000000', amount_eur: '129.9',
