@@ -21,7 +21,7 @@ import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
 import { validateManuscriptBackup } from '../../../lib/manuscript/backup-validation'
 import { createAiProposal } from '../../../lib/manuscript/proposals'
-import { createAiLedgerAttempt, exportAiLedger, readAiLedger } from '../../../lib/manuscript/ai-ledger'
+import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
 import { prepareProposalApplication } from '../../../lib/manuscript/proposal-application'
 import { canApplyProposal, isCurrentAiRequest } from '../../../lib/manuscript/proposal-guards'
 import { createManuscriptStore } from '../../../lib/manuscript/storage'
@@ -110,9 +110,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [assistantError, setAssistantError] = useState('')
   const [, setLedgerRevision] = useState(0)
   const [ledgerWarning, setLedgerWarning] = useState('')
+  // Cross-tab locked writes finish asynchronously: refresh again once they settle.
   const refreshLedger = useCallback((attempt: ReturnType<typeof createAiLedgerAttempt>) => {
-    setLedgerRevision(value => value + 1)
-    if (!attempt.saved) setLedgerWarning('Zapis AI aktivnosti nije spremljen na ovom uređaju. Evidencija može biti nepotpuna.')
+    void watchAiLedgerAttempt(attempt, saved => {
+      setLedgerRevision(value => value + 1)
+      if (!saved) setLedgerWarning('Zapis AI aktivnosti nije spremljen na ovom uređaju. Evidencija može biti nepotpuna.')
+    })
   }, [])
   const ledgerProjectId = manuscript?.projectId
   const localAiLedger = ledgerProjectId && drawerOpen && drawerTab === 'history' ? readAiLedger(getBrowserStorage(), ledgerProjectId) : null
