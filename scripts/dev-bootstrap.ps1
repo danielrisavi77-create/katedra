@@ -78,17 +78,9 @@ if ($Install -or -not (Test-Path 'node_modules')) {
 }
 
 if ($Verify) {
-  Write-Host "`nRunning TypeScript check..." -ForegroundColor DarkCyan
-  npx tsc --noEmit
-  if ($LASTEXITCODE -ne 0) { throw "TypeScript provjera nije prošla." }
-
-  Write-Host "Running lint..." -ForegroundColor DarkCyan
-  npm run lint
-  if ($LASTEXITCODE -ne 0) { throw "Lint nije prošao." }
-
-  Write-Host "Running production build..." -ForegroundColor DarkCyan
-  npm run build
-  if ($LASTEXITCODE -ne 0) { throw "Production build nije prošao." }
+  Write-Host "`nRunning full check (tsc, strict, lint, test, build)..." -ForegroundColor DarkCyan
+  node scripts/check.mjs --full --skip=audit
+  if ($LASTEXITCODE -ne 0) { throw "Provjera nije prošla (log: .check-logs\)." }
 }
 
 Write-Host "`nBootstrap završen." -ForegroundColor Green

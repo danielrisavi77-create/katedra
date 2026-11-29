@@ -9,20 +9,53 @@ on:
     branches:
       - master
 
+concurrency:
+  group: foundation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Gates run as parallel jobs; the required status 'check' is the aggregate job below.
 jobs:
-  check:
+  gate:
+    name: gate (${{ matrix.gate }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [static, test-1, test-2, build]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run audit:dependencies
-      - run: npm test
-      - run: npx tsc --noEmit
-      - run: npm run typecheck:strict
-      - run: npm run lint
-      - run: npm run build
+      - run: npm ci --no-audit --no-fund
+      - name: Cache Next.js build
+        if: matrix.gate == 'build'
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - name: Audit, typecheck, strict, lint
+        if: matrix.gate == 'static'
+        run: node scripts/check.mjs --full --only=audit,tsc,strict,lint
+      - name: Unit and component tests (shard 1/2)
+        if: matrix.gate == 'test-1'
+        run: npx vitest run --shard=1/2
+      - name: Unit and component tests (shard 2/2)
+        if: matrix.gate == 'test-2'
+        run: npx vitest run --shard=2/2
+      - name: Production build
+        if: matrix.gate == 'build'
+        run: npm run build
+      - name: Failing gate log
+        if: failure()
+        run: tail -n 80 .check-logs/*.log 2>/dev/null || true
+
+  check:
+    if: always()
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.gate.result }}" = "success"
