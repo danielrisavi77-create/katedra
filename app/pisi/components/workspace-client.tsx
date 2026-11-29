@@ -720,7 +720,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   if (booting || !manuscript) return <div className="pis-boot"><span className="pis-brand-mark">K</span><p>Otvaram tvoj rukopis…</p></div>
   if (showOnboarding) return <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} onComplete={completeOnboarding} />
   if (completionScan) return <FreeProjectPlan projectId={manuscript.projectId} title={manuscript.title} scan={completionScan} authenticated={Boolean(user)} onContinue={() => setCompletionScan(null)} />
-  if (agenticPassActive && !effectiveProjectMode) return <main className="pis-mode-gate"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></main>
+  if (agenticPassActive && !effectiveProjectMode) return <div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div>
   if (!activeSection) return null
 
   const workspaceView: WorkspaceView = projectHome ? 'home' : effectiveAgenticMode ? agenticView : 'writing'

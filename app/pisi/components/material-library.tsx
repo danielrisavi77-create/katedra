@@ -20,7 +20,9 @@ export function MaterialLibrary({ projectId, onUploaded, onMaterialsChange }: { 
   const [busy, setBusy] = useState(false)
   const [reuploadId, setReuploadId] = useState('')
   const [deletingId, setDeletingId] = useState('')
-  const [message, setMessage] = useState('')
+  const [message, setMessageText] = useState('')
+  const [messageIsError, setMessageIsError] = useState(false)
+  const setMessage = useCallback((text: string, isError = false) => { setMessageText(text); setMessageIsError(isError) }, [])
   const [consentProjectId, setConsentProjectId] = useState<string | null>(null)
   const consentAccepted = consentProjectId === projectId
   const reuploadInput = useRef<HTMLInputElement>(null)
@@ -33,18 +35,18 @@ export function MaterialLibrary({ projectId, onUploaded, onMaterialsChange }: { 
   const loadMaterials = useCallback(async (): Promise<MaterialAssetV1[]> => {
     const response = await fetch(`/api/materials?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' }).catch(() => null)
     if (!response) {
-      setMessage('Materijale trenutačno nije moguće učitati.')
+      setMessage('Materijale trenutačno nije moguće učitati.', true)
       return []
     }
     const body = await response.json().catch(() => ({})) as Record<string, unknown>
     if (!response.ok) {
-      setMessage(materialRequestMessage(response.status, body.error, 'Materijale trenutačno nije moguće učitati.'))
+      setMessage(materialRequestMessage(response.status, body.error, 'Materijale trenutačno nije moguće učitati.'), true)
       return []
     }
     const loaded = Array.isArray(body.materials) ? body.materials.filter(isMaterial) : []
     publish(loaded)
     return loaded
-  }, [projectId, publish])
+  }, [projectId, publish, setMessage])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadMaterials() }, 0)
@@ -75,7 +77,7 @@ export function MaterialLibrary({ projectId, onUploaded, onMaterialsChange }: { 
         ? 'Materijal je spremljen, ali treba ručni pregled.'
         : 'Materijal je učitan i pročitan.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Upload nije uspio.')
+      setMessage(error instanceof Error ? error.message : 'Upload nije uspio.', true)
     } finally {
       setBusy(false)
       setReuploadId('')
@@ -103,7 +105,7 @@ export function MaterialLibrary({ projectId, onUploaded, onMaterialsChange }: { 
         ? body.runConsentRevoked ? 'Pristanak je povučen i povezani tijek zaustavljen; uklanjanje njegovih privremenih kopija još traje.' : 'Pristanak je povučen; uklanjanje datoteka još traje.'
         : body.runConsentRevoked ? 'Povezani tijek je zaustavljen. Materijal i njegove privremene kopije u tom tijeku su obrisani.' : 'Materijal je obrisan.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Brisanje materijala nije uspjelo.')
+      setMessage(error instanceof Error ? error.message : 'Brisanje materijala nije uspjelo.', true)
     } finally {
       setBusy(false)
       setDeletingId('')
@@ -114,8 +116,9 @@ export function MaterialLibrary({ projectId, onUploaded, onMaterialsChange }: { 
     <div className="pis-agent-section-heading"><div><p className="pis-kicker">Ulazni materijali</p><h3 id="pis-material-title">Dodaj kontekst za rad.</h3></div><span>{materials.length} učitano</span></div>
     <p className="pis-agent-copy">Dodaj postojeći rad, literaturu, mentorove upute ili pravila fakulteta. Materijali su privremeni i privatni; rukopis ostaje lokalno spremljen.</p>
     <label><input type="checkbox" checked={consentAccepted} disabled={busy} onChange={(event) => setConsentProjectId(event.target.checked ? projectId : null)} /> Pristajem na slanje odabranih datoteka radi čitanja sadržaja i privatnu pohranu najviše 72 sata. Materijal mogu obrisati. Ova privola vrijedi za nova učitavanja u ovom projektu.</label>
-    <div className="pis-material-upload"><select aria-label="Vrsta materijala" value={kind} onChange={(event) => setKind(event.target.value as MaterialKind)}>{MATERIAL_KINDS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><label className="pis-file-button">{busy ? 'Čitamo…' : 'Dodaj datoteku'}<input type="file" accept=".docx,.pdf,.txt,.md,image/*" disabled={busy || !consentAccepted} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = '' }} /></label></div>
-    {message && <p className="pis-agent-message" role="status">{message}</p>}
+    <div className="pis-material-upload"><select aria-label="Vrsta materijala" value={kind} onChange={(event) => setKind(event.target.value as MaterialKind)}>{MATERIAL_KINDS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><label className="pis-file-button">{busy ? 'Čitamo…' : 'Dodaj datoteku'}<input type="file" accept=".docx,.pdf,.txt,.md,image/*" disabled={busy || !consentAccepted} aria-describedby={!consentAccepted && !busy ? 'pis-material-upload-hint' : undefined} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); event.currentTarget.value = '' }} /></label></div>
+    {!consentAccepted && !busy && <p id="pis-material-upload-hint" className="k-muted-sm">Datoteku možeš dodati nakon što potvrdiš privolu iznad.</p>}
+    {message && <p className="pis-agent-message" role={messageIsError ? 'alert' : 'status'}>{message}</p>}
     <input ref={reuploadInput} type="file" accept=".docx,.pdf,.txt,.md,image/*" hidden aria-label="Odaberi zamjenski materijal" onChange={(event) => { const file = event.target.files?.[0]; const material = materials.find((item) => item.id === reuploadId); if (file && material) void upload(file, material.kind, material.id); event.currentTarget.value = '' }} />
     {materials.length > 0 && <ul className="pis-material-list">{materials.map((material) => <li key={material.id} data-status={material.extractionStatus}><span className={`pis-status-dot is-${material.extractionStatus}`} aria-hidden="true" /><div><b title={material.name}>{material.name}</b><small>{materialStatus(material.extractionStatus)}</small></div><div className="pis-material-actions">{material.extractionStatus === 'failed' && <button type="button" onClick={() => reupload(material)} disabled={busy} aria-label="Ponovno učitaj materijal">{busy && reuploadId === material.id ? 'Odaberi datoteku…' : 'Ponovno učitaj materijal'}</button>}<button type="button" className="pis-material-delete" onClick={() => void deleteMaterial(material)} disabled={busy} aria-label={`Obriši materijal ${material.name}`}>{busy && deletingId === material.id ? 'Brišem…' : 'Obriši'}</button></div></li>)}</ul>}
   </section>

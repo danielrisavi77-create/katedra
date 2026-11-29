@@ -87,7 +87,7 @@ describe('AgenticPreparation', () => {
     expect(screen.queryByRole('radio', { name: /Vođeno/ })).toBeNull()
     expect(screen.queryByRole('radio', { name: /Ubrzano/ })).toBeNull()
     expect(screen.queryByRole('radio', { name: /Autonomno/ })).toBeNull()
-    expect(screen.getByText(/Svaki agent ima zasebnog verifikatora/i)).toBeTruthy()
+    expect(screen.getByText(/Svaki korak pregledava druga provjera/i)).toBeTruthy()
   })
 
   it('shows readable material states and a retry action', async () => {

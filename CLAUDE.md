@@ -19,6 +19,15 @@ Katedra may explain a Lekta finding and help fix it; the re-check belongs to Lek
 
 GitHub `master` is canonical; a laptop or session never is. Before substantive work: `git status` → commit/stash existing work → `git fetch origin` → branch from current `master` (`claude/<task>`, `feature/<task>`, `fix/<task>`). Never develop on, force-push or rewrite `master`; never discard uncommitted user work. Merge older local work into a newer `master` deliberately, from its own branch, keeping the architecture and boundary. Substantive changes go through a PR; local green never replaces CI.
 
+## PRs and merging (fast path)
+
+- Required checks on `master`: `check`, `browser-e2e` and `gitleaks`. On PRs `browser-e2e` is skipped (it runs on `workflow_dispatch`, or on PRs once repo var `BROWSER_E2E_ON_PR=1`), and a skipped job counts as passed. A PR that changes only `*.md`/`docs/` skips the `check` gates. GitGuardian, Netlify and Mergify are informational: a red one does not block.
+- Branches do not have to be up to date with `master`. Merge `master` into a branch only on a real conflict, never just to refresh CI. Changing a PR's base does not start CI; a push does.
+- Open review threads block the merge. Fix the finding (or reply why not) and resolve the thread in the same pass.
+- CI takes about 1–2 min. Watch it with `gh pr checks <n> --watch --interval 30` and do other work meanwhile; don't wait with long blind sleeps.
+- Auto-merge is enabled. When you open a PR, turn it on at once: `gh pr merge <n> --auto --merge`. The PR merges as soon as the required checks pass and the threads are resolved, and the head branch is then deleted. Leave it off only for PRs that activate a deferred feature or need an owner decision (copy, legal text, pricing); say so in the PR body.
+- Several PRs touching the same file: list the merge order in the PR bodies and fix the later PR right after the earlier one lands.
+
 ## Checks
 
 - While coding: `npm run check`. It runs only what the branch diff touches: incremental tsc, cached eslint on changed files, `vitest related`, and strict tsc if needed. Use `--only=` / `--skip=` / `--dry` to pick gates.

@@ -1,0 +1,40 @@
+/* Pravne stranice (/uvjeti, /privatnost): stil i struktura, bez izmjene teksta. */
+.katedra-page.legal-page{min-height:100vh;padding:0 var(--sp-4,16px) 90px}
+.katedra-page.legal-page .legal-alert{margin-bottom:var(--sp-5,20px);font-weight:700}
+.katedra-page.legal-page .legal-back{display:inline-block}
+.katedra-page.legal-page .legal-toc{margin-top:var(--sp-5,20px);max-width:70ch;font-size:var(--fs-sm,14px)}
+.katedra-page.legal-page .legal-toc-title{margin:0 0 var(--sp-2,8px);font-weight:700;color:var(--txt)}
+.katedra-page.legal-page .legal-toc ol{margin:0;padding-left:var(--sp-5,22px);columns:2 16rem;column-gap:var(--sp-6,32px)}
+.katedra-page.legal-page .legal-toc li{margin:0 0 var(--sp-1,4px);break-inside:avoid}
+.katedra-page.legal-page .legal-toc a{color:var(--acc)}
+.katedra-page.legal-page .legal-document{margin-top:var(--sp-5,20px);line-height:1.6}
+.katedra-page.legal-page .legal-document > *{max-width:70ch}
+.katedra-page.legal-page .legal-document h2{scroll-margin-top:var(--sp-5,20px)}
+.katedra-page.legal-page .legal-document a,
+.katedra-page.legal-page .legal-sources a,
+.katedra-page.legal-page .legal-footer-links a{color:var(--acc)}
+.katedra-page.legal-page .legal-todo{color:var(--warn)}
+.katedra-page.legal-page .legal-sources{margin-top:var(--sp-5,20px)!important;line-height:1.6}
+.katedra-page.legal-page .legal-sources ul{margin-top:var(--sp-2,6px)}
+.katedra-page.legal-page .legal-footer-links{margin-top:var(--sp-5,20px)}
+.katedra-page.legal-page a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+@media print{
+  .katedra-page.legal-page{padding:0;background:#fff;color:#000}
+  .katedra-page.legal-page .legal-header,
+  .katedra-page.legal-page .legal-back,
+  .katedra-page.legal-page .legal-toc,
+  .katedra-page.legal-page .legal-footer-links{display:none!important}
+  .katedra-page.legal-page .panel{box-shadow:none;border:0;background:transparent;color:#000}
+  .katedra-page.legal-page .legal-document > *{max-width:none}
+  .katedra-page.legal-page .legal-document h2,
+  .katedra-page.legal-page .legal-document h3{break-after:avoid;color:#000}
+  .katedra-page.legal-page .legal-document,
+  .katedra-page.legal-page .legal-document *{color:#000}
+  .katedra-page.legal-page .legal-document p,
+  .katedra-page.legal-page .legal-document li{orphans:3;widows:3}
+  .katedra-page.legal-page a{color:#000;text-decoration:underline}
+  .katedra-page.legal-page .legal-sources a[href^="http"]::after{content:" (" attr(href) ")";font-size:.85em}
+  .katedra-page.legal-page .legal-alert,
+  .katedra-page.legal-page .legal-todo{color:#000;border:1px solid #000;padding:.4em}
+}

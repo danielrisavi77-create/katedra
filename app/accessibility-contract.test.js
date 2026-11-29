@@ -7,7 +7,7 @@ const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8')
 
 it('keeps public page content inside a single main landmark', () => {
   expect(read('app/page.jsx')).toContain('<main')
-  expect(read('app/pisi/components/onboarding-flow.tsx')).toContain('<main className="pis-onboarding"')
+  expect(read('app/pisi/components/onboarding-flow.tsx')).toMatch(/<main id="main-content" className="pis-onboarding"/)
   expect(read('app/racun/page.jsx')).toContain('<main className="wrap"')
   expect(read('app/registracija/page.jsx')).toContain('<main className="katedra-page"')
   expect(read('app/privatnost/page.jsx')).toContain('<main className="legal-main"')
@@ -16,8 +16,8 @@ it('keeps public page content inside a single main landmark', () => {
 
 it('keeps authentication and legal headings semantically ordered', () => {
   expect(read('app/registracija/page.jsx')).toContain('<h1 className="k-auth-title">Registracija</h1>')
-  expect(read('app/privatnost/page.jsx')).toContain('<h2>1.')
-  expect(read('app/uvjeti/page.jsx')).toContain('<h2>1.')
+  expect(read('app/privatnost/page.jsx')).toMatch(/<h2[^>]*>1\./)
+  expect(read('app/uvjeti/page.jsx')).toMatch(/<h2[^>]*>1\./)
   expect(read('app/katedra-scoped.css')).toContain('.katedra-page.legal-page .legal-document h2{')
   expect(read('app/registracija/page.jsx')).toContain('isti projekt')
 })
