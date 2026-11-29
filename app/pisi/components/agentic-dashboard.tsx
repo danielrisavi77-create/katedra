@@ -227,8 +227,8 @@ export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase,
     return () => { cancelled = true }
   }, [acceptDraft, draft, manuscript.sections, onAcceptDraft, projectId, run])
 
-  const latestStep = run?.steps?.length ? run.steps[run.steps.length - 1] : undefined
-  const latestStepAnnouncement = latestStep ? `Zadnji korak: ${projectAgentStatus(latestStep).phaseLabel}. ${projectAgentStatus(latestStep).nextAction}` : ''
+  const latestStep = selectAnnouncedStep(run?.steps)
+  const latestStepAnnouncement = latestStep ? `Trenutni korak: ${projectAgentStatus(latestStep).phaseLabel}. ${projectAgentStatus(latestStep).nextAction}` : ''
   const visibleAutonomousMergeState = autonomousMerge.scope === `${projectId}:${run?.runId || ''}` ? autonomousMerge.state : 'idle'
 
   return <section className="pis-agentic-dashboard" aria-busy={loading}>
@@ -444,4 +444,13 @@ function agentRequestMessage(status: number | undefined, detail: unknown, fallba
     429: 'Previše zahtjeva u kratkom vremenu. Pričekaj trenutak pa pokušaj ponovno.',
     503: 'Proces izrade trenutačno nije dostupan. Pokušaj ponovno kasnije.',
   } as Record<number, string>)[status || 0] || fallback
+}
+
+/** Step the live region announces: the one in progress, else the one needing attention, else the next pending, else the last finished. */
+export function selectAnnouncedStep<T extends { status: string }>(steps: readonly T[] | undefined): T | undefined {
+  if (!steps?.length) return undefined
+  return steps.find((step) => step.status === 'running' || step.status === 'retrying')
+    ?? steps.find((step) => step.status === 'blocked' || step.status === 'failed')
+    ?? steps.find((step) => step.status === 'pending')
+    ?? steps[steps.length - 1]
 }
