@@ -1,0 +1,73 @@
+/* Landing stranica: statički stilovi prebačeni iz inline style atributa.
+   Učitava se nakon katedra-scoped.css pa uz isti specifičnost pobjeđuje. */
+.katedra-page.landing-page.landing-root{min-height:100vh;padding:var(--sp-6,26px) var(--sp-4,16px) 90px}
+.katedra-page.landing-page .landing-wrap{max-width:980px}
+.katedra-page.landing-page .landing-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.katedra-page.landing-page .landing-brand{display:flex;align-items:center;gap:14px}
+.katedra-page.landing-page .landing-brand-title{font-size:21px;font-weight:800;letter-spacing:-.4px;margin:0}
+.katedra-page.landing-page .landing-brand-subtitle{font-size:12.5px;color:var(--mut);margin:1px 0 0}
+.katedra-page.landing-page .landing-login-link{color:var(--acc);font-size:13.5px;font-weight:700;padding:7px 2px}
+
+/* Hero (h1 preuzima stil nekadašnjeg h2) */
+.katedra-page.landing-page .landing-hero{text-align:center}
+.katedra-page.landing-page .landing-hero-title{
+  font-family:var(--serif);font-weight:800;margin:0 auto;max-width:760px;
+  font-size:clamp(34px,5.5vw,58px);letter-spacing:-.055em;line-height:1.08;text-wrap:balance}
+.katedra-page.landing-page .landing-hero-lead{font-size:16px;color:var(--mut);max-width:600px;margin:18px auto 0;line-height:1.65}
+.katedra-page.landing-page .landing-actions{display:flex;flex-direction:column;align-items:center;gap:16px;justify-content:center;margin-top:30px}
+.katedra-page.landing-page .landing-primary-cta{width:260px;max-width:100%;height:48px;padding:0 20px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.katedra-page.landing-page .landing-text-link{color:var(--acc);font-size:13.5px;font-weight:700;text-decoration:underline;text-underline-offset:4px;padding:8px 4px}
+.katedra-page.landing-page .landing-final-cta{text-align:center;margin-bottom:36px}
+.katedra-page.landing-page .landing-final-btn{width:auto!important;height:auto!important;padding:13px 26px!important}
+
+/* Petlja Napiši / Provjeri / Predaj */
+.katedra-page.landing-page .landing-section-label{
+  font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--mut);text-align:center;margin:0 0 24px}
+.katedra-page.landing-page .landing-loop{margin-bottom:58px}
+.katedra-page.landing-page .landing-loop-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.katedra-page.landing-page .landing-loop-item{text-align:center;padding:18px 14px;border:1px solid var(--line);border-radius:var(--r-lg,14px);background:var(--card)}
+.katedra-page.landing-page .landing-loop-num{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--acc);color:var(--acc);font-size:13px;font-weight:800}
+.katedra-page.landing-page .landing-loop-verb{font-family:var(--serif);font-size:24px;font-weight:800;margin:10px 0 2px}
+.katedra-page.landing-page .landing-loop-who{font-size:12.5px;font-weight:700;color:var(--acc);margin:0}
+.katedra-page.landing-page .landing-loop-text{font-size:13.5px;color:var(--mut);line-height:1.55;margin:8px auto 0;max-width:30ch}
+
+/* Povjerenje */
+.katedra-page.landing-page .landing-trust{text-align:center}
+.katedra-page.landing-page .landing-trust-title{font-size:clamp(16px,2vw,18px);letter-spacing:-.2px;margin:0}
+.katedra-page.landing-page .landing-trust-lead{font-size:13.5px;color:var(--mut);margin:6px auto 0;max-width:600px;line-height:1.65}
+.katedra-page.landing-page .landing-trust-list{list-style:none;margin:16px auto 0;padding:0;max-width:640px;display:grid;gap:8px;text-align:left;font-size:13.5px;line-height:1.55;color:var(--mut)}
+.katedra-page.landing-page .landing-trust-list b{color:var(--txt)}
+.katedra-page.landing-page .landing-trust-list a{color:var(--acc);text-decoration:underline;text-underline-offset:3px}
+
+/* h2 umjesto nekadašnjih h3 u sekcijama proof / comparison */
+.katedra-page.landing-page .landing-proof-intro h2,
+.katedra-page.landing-page .landing-comparison-intro h2{margin:0 0 10px;font-size:clamp(22px,3vw,30px);line-height:1.15;letter-spacing:-.03em;font-family:var(--serif)}
+
+/* Koraci */
+.katedra-page.landing-page .landing-steps{margin-bottom:40px}
+.katedra-page.landing-page .landing-step-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}
+.katedra-page.landing-page .landing-step-badge{border:1.5px solid var(--acc);color:var(--acc);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800}
+.katedra-page.landing-page .landing-step-grid p{font-size:13.8px;line-height:1.5}
+
+/* Cijene */
+.katedra-page.landing-page .landing-pricing{margin-bottom:36px}
+.katedra-page.landing-page .landing-price-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.katedra-page.landing-page .landing-pass-card{text-align:center}
+.katedra-page.landing-page .landing-pass-name{font-size:13.5px;font-weight:700}
+.katedra-page.landing-page .landing-pass-price{font-weight:800;color:var(--acc)}
+.katedra-page.landing-page .landing-pass-desc{font-size:12px;color:var(--mut)}
+.katedra-page.landing-page .landing-pass-pick{font-size:12px;color:var(--acc);font-weight:700;margin-top:10px}
+.katedra-page.landing-page .landing-pricing-note{font-size:12px;color:var(--mut);text-align:center;margin-top:12px}
+
+/* Footer */
+.katedra-page.landing-page .landing-footer{border-top:1px solid var(--line);padding-top:18px;display:flex;gap:16px;flex-wrap:wrap;justify-content:center;font-size:12.5px}
+.katedra-page.landing-page .landing-footer a{color:var(--mut);padding:6px 2px}
+
+/* Sadržaj je uvijek vidljiv: reveal ne smije sakriti ništa (puni screenshot, bez JS-a, reduced motion). */
+.katedra-page.landing-page[data-motion-ready="true"] [data-reveal="true"]{opacity:1;transform:none;transition:none}
+
+@media (max-width:640px){
+  .katedra-page.landing-page .landing-primary-cta{width:100%}
+  .katedra-page.landing-page .landing-final-btn{width:100%!important}
+}

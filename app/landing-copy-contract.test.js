@@ -35,6 +35,30 @@ describe('landing product copy contract', () => {
     expect(landingSource).toContain('zaštitnim limitima korištenja')
   })
 
+  it('makes Napiši, Provjeri, Predaj the visible spine with one h1 and one main', () => {
+    expect(landingSource).toContain('Napiši → Provjeri → Predaj')
+    for (const verb of ['Napiši', 'Provjeri', 'Predaj']) expect(landingSource).toContain(`verb: '${verb}'`)
+    expect(landingSource.match(/<h1[\s>]/g)).toHaveLength(1)
+    expect(landingSource.match(/<main[\s>]/g)).toHaveLength(1)
+    expect(landingSource).toContain('<main id="main-content">')
+  })
+
+  it('keeps static styles out of the markup and cards accessibly named', () => {
+    expect(landingSource).not.toMatch(/style=\{\{/)
+    expect(landingSource).toContain('aria-label={`Odaberi ${p.name} za ${p.price}`}')
+    expect(landingSource).toContain("import './landing.css'")
+  })
+
+  it('never claims local DOCX handling or its own technical verdict', () => {
+    expect(landingSource).not.toMatch(/ostaje lokalan/i)
+    expect(landingSource).not.toMatch(/pretplat/i)
+  })
+
+  it('never hides revealed content', () => {
+    const css = readFileSync(resolve(process.cwd(), 'app/landing.css'), 'utf8')
+    expect(css).toMatch(/\[data-reveal="true"\]\{opacity:1;transform:none/)
+  })
+
   it('uses the canonical brand promise on legal pages too', () => {
     for (const source of legalSources) {
       expect(source).toContain('Od teme do obrane')
