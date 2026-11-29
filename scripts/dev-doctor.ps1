@@ -77,14 +77,12 @@ if (Test-Path '.env.local') {
 if ($Full) {
   Write-Host "`nRunning full verification..." -ForegroundColor DarkCyan
 
-  npx tsc --noEmit
-  if ($LASTEXITCODE -ne 0) { Fail 'TypeScript check'; exit 1 } else { Pass 'TypeScript check' }
-
-  npm run lint
-  if ($LASTEXITCODE -ne 0) { Fail 'Lint'; exit 1 } else { Pass 'Lint' }
-
-  npm run build
-  if ($LASTEXITCODE -ne 0) { Fail 'Production build'; exit 1 } else { Pass 'Production build' }
+  # Same gates as CI 'check': audit, tsc, strict, lint, test, build.
+  # Locally the dependency audit only warns (new advisories must not block the finish); CI 'check' still blocks on it.
+  node scripts/check.mjs --full --skip=audit
+  if ($LASTEXITCODE -ne 0) { Fail 'Full check (log: .check-logs\)'; exit 1 } else { Pass 'Full check' }
+  node scripts/check.mjs --full --only=audit | Out-Null
+  if ($LASTEXITCODE -ne 0) { Warn 'npm audit: high/critical ranjivosti (CI check ce pasti; log: .check-logs\audit.log)' } else { Pass 'npm audit' }
 }
 
 Write-Host "`nDoctor završen." -ForegroundColor Cyan

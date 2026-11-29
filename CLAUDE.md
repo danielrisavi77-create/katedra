@@ -1,95 +1,47 @@
-# Katedra — Claude Code Project Instructions
+# Katedra — Claude Code instructions
 
-## Product role
+Katedra = academic content/process copilot in the Lekta × Katedra Academic Suite: topic and research planning, research questions/hypotheses, structure and writing workflow, argumentation, methodology, evidence quality, clarity, mentor feedback, progress/deadlines, defense prep, and explaining/planning fixes for Lekta findings. Charter `VIZIJA.md`, target `AGENTS.md`.
 
-Katedra is the academic content and process copilot in the Lekta × Katedra Academic Suite.
+## Hard boundaries (never weaken)
 
-Katedra owns:
-- topic and research planning;
-- research questions and hypotheses;
-- structure and writing workflow;
-- argumentation, methodology, evidence quality and clarity;
-- mentor-feedback workflows;
-- progress, deadlines and defense preparation;
-- explanation and resolution planning for findings produced by Lekta.
-
-## Mandatory product boundary
-
-Lekta is the exclusive technical/document verification authority.
-
-Katedra MUST NOT:
-- implement a competing DOCX technical validator;
-- issue its own technical/compliance score;
-- claim margins, fonts, styles, Word fields, TOC/SEQ/REF, citation mechanics or bibliography mechanics are formally correct;
+**Lekta is the exclusive technical/document verification authority.** Katedra MUST NOT:
+- implement a competing DOCX technical validator or issue its own technical/compliance score;
+- claim margins, fonts, styles, Word fields, TOC/SEQ/REF, citation or bibliography mechanics are formally correct;
 - mark a deterministic Lekta finding `VERIFIED_FIXED` without a fresh Lekta analysis;
-- represent LLM judgment as deterministic document verification.
+- present LLM judgment as deterministic document verification.
+Katedra may explain a Lekta finding and help fix it; the re-check belongs to Lekta. If a feature seems to cross this line, stop and classify it (content/process vs technical verification) before coding.
 
-Katedra may explain a Lekta finding and help the user fix it, but the re-check belongs to Lekta.
+**Database:** the Lekta production Supabase project is the single Auth/DB authority. No production Academic Suite DDL or new production migrations here; schema changes land in Lekta first, Katedra then consumes the contract. Preserve `auth.users.id`, `academic_projects.id`, `LektaResult`/handoff schema versioning, project and entitlement contracts. Cross-product contract changes need coordinated Lekta + Katedra updates and an end-to-end handoff test before merge.
 
-## Database authority
+**Secrets:** never print, commit or copy values from `.env*`. Public browser variables may be named in docs; server credentials stay in secret stores. Deferred features (AI chat, Stripe payments, server-admin billing) must not be activated silently: they need their server secrets and a separate release decision.
 
-The existing Lekta production Supabase project is the single Academic Suite Auth/database authority.
+## Git
 
-This repository MUST NOT become a production schema authority.
+GitHub `master` is canonical; a laptop or session never is. Before substantive work: `git status` → commit/stash existing work → `git fetch origin` → branch from current `master` (`claude/<task>`, `feature/<task>`, `fix/<task>`). Never develop on, force-push or rewrite `master`; never discard uncommitted user work. Merge older local work into a newer `master` deliberately, from its own branch, keeping the architecture and boundary. Substantive changes go through a PR; local green never replaces CI.
 
-Do not add production Academic Suite DDL or new production migrations here. If a feature requires a schema change, implement the authoritative migration in the Lekta repository first, then update Katedra to consume the shared contract.
+## Checks
 
-Shared canonical identifiers and contracts must be preserved, especially:
-- `auth.users.id` for account identity;
-- `academic_projects.id` for project identity;
-- `LektaResult` / handoff schema versioning;
-- Academic Suite project and entitlement contracts.
+- While coding: `npm run check`. It runs only what the branch diff touches: incremental tsc, cached eslint on changed files, `vitest related`, and strict tsc if needed. Use `--only=` / `--skip=` / `--dry` to pick gates.
+- Before a PR or finish: `npm run check:full` (the same gates as CI `check`).
+- Each gate prints one line. A failure prints its tail, and the full log is in `.check-logs/<gate>.log`, so read that instead of rerunning. Locally, heavy gates run one at a time with 2 workers and stop below 2 GB free RAM.
+- If you touch Auth, `/api/state`, project identity, the Lekta handoff or the workflows, also run the matching `npm run test:e2e:*`.
 
-Cross-product contract changes require coordinated Lekta + Katedra updates and an end-to-end handoff test before merge.
+## Models and parallel work (`.claude/agents/`)
 
-## Source of truth and Git workflow
+- `scout` (Haiku): search, reading, logs/CI, running checks.
+- `implementer` (Sonnet): normal code and tests.
+- `critical` (Opus high): auth, billing/entitlements, `/api/state`, the Lekta boundary, contracts, security, critical PR review.
+- `advisor` (Fable): a second opinion before big steps and at "done".
+- After two misses on the same task, move up one tier.
+- Independent tasks go out as one wave of parallel agents. Each file has one owner.
+- Give each agent a narrow brief (files, goal, done-criterion). It returns a conclusion, not file dumps.
+- Read files with grep or offsets rather than whole. Never re-read what you already have. A manual sequence done twice becomes a script.
 
-GitHub `master` is the canonical stable version. A laptop, chat session or Claude session is never the source of truth.
+## Read only when relevant
 
-Before starting substantive work:
-1. Run `git status`.
-2. Ensure existing work is committed or intentionally stashed.
-3. Run `git fetch origin`.
-4. Start from current `master`.
-5. Create a dedicated branch such as `claude/<short-task-name>` or `feature/<short-task-name>`.
+Architecture: `docs/architecture/CURRENT_ARCHITECTURE.md`, `lib/academic-suite/`. Agentic: `AGENTIC_RUN_CONTRACT*.md`, `AGENT_EXECUTION_RECOVERY.md`. Billing: `KATEDRA_BILLING_RPC_CONTRACT.md`, `KATEDRA_PROJECT_ACCESS_CONTRACT.md`. Lekta/schema: `LEKTA_KATEDRA_CROSS_REPO_COMPATIBILITY.md`, `SHARED_SUPABASE_SCHEMA.md`. Release: `docs/release/`.
 
-Do not develop directly on `master`.
-
-Never force-push `master`, run destructive history rewrites, or discard uncommitted user work.
-
-If local changes predate a newer `master`, preserve them on their own branch first and merge/rebase intentionally. Resolve conflicts by preserving the current Academic Suite architecture and product boundary while integrating the feature.
-
-## Validation before proposing merge
-
-For code changes, run at minimum:
-
-```bash
-npx tsc --noEmit
-npm run lint
-npm run build
-```
-
-Run relevant browser/integration tests when changing Auth, `/api/state`, Academic Suite handoff, project identity, or Lekta integration.
-
-A green local build does not replace GitHub CI. Use a pull request for substantive changes.
-
-## Secrets and environment
-
-Never print, commit, expose or copy secret values from local environment files.
-
-Do not commit `.env.local` or other `.env*` runtime secret files. Public browser variables may be documented by name, but server-only credentials stay in deployment/local secret stores.
-
-Currently deferred production features must not be silently activated by code changes: AI chat, Stripe payments and server-admin billing paths require their explicit server secrets and a separate release decision.
-
-## Working style
-
-Prefer small, reviewable changes over broad rewrites.
-
-Before changing architecture, inspect existing files under `docs/architecture/` and `lib/academic-suite/`.
-
-When a requested feature appears to cross the Katedra/Lekta boundary, stop implementation long enough to classify it as content/process assistance versus technical/document verification. Technical verification belongs to Lekta.
-
-Do not replace working shared-foundation compatibility code merely for stylistic cleanup unless the migration path and regression coverage are explicit.
+Small, reviewable changes, each fix with a regression test. Do not swap working shared-foundation compatibility code for style unless the migration path and regression coverage are explicit.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

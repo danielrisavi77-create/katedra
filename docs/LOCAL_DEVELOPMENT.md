@@ -100,15 +100,15 @@ Run:
 .\scripts\dev-doctor.ps1 -Full
 ```
 
-Minimum code gates are:
+This runs the same gates as CI `check` (`npm run check:full`):
 
 ```text
-npm run audit:dependencies
-npm run typecheck
-npm run lint
-npm run test:ci
-npm run build
+audit, typecheck, typecheck:strict, lint, test, build
 ```
+
+Locally the audit only warns. In CI it blocks.
+
+While coding, `npm run check` runs only what the branch diff touches. A failing gate prints its last lines, and the full log is in `.check-logs/`.
 
 `audit:dependencies` provjerava production dependency tree na high/critical
 ranjivosti. Ako npm audit prijavi samo razvojne pakete, rezultat i dalje treba
