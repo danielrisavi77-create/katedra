@@ -13,6 +13,14 @@ const csp = [
 ].join('; ')
 
 const nextConfig = {
+  // Extraction runs in a worker_thread loaded by path at runtime, so tracing cannot see it.
+  outputFileTracingIncludes: {
+    '/api/materials': [
+      './lib/materials/extraction-worker.mjs',
+      './node_modules/mammoth/**/*',
+      './node_modules/pdfjs-dist/legacy/build/**/*',
+    ],
+  },
   allowedDevOrigins: ['localhost', '127.0.0.1'],
   async headers() {
     return [

@@ -20,4 +20,4 @@ export interface OcrResult {
   warnings: string[]
 }
 
-export type OcrProvider = (input: { name: string; mimeType: string; buffer: Buffer }) => Promise<OcrResult>
+export type OcrProvider = (input: { name: string; mimeType: string; buffer: Buffer; signal?: AbortSignal }) => Promise<OcrResult>

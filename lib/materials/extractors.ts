@@ -1,5 +1,6 @@
 import mammoth from 'mammoth'
 
+import { EXTRACTION_TIMEOUT_MESSAGE, runInTerminableWorker } from './isolated-worker'
 import { DOCX_LIMITS, validateDocxBuffer } from '../docx/validation'
 import type { OcrProvider } from './types'
 
@@ -34,11 +35,11 @@ export async function extractMaterial(input: MaterialInput, options: { ocr?: Ocr
     const signatureError = validateBinarySignature(extension, input.buffer)
     if (signatureError) return failed(signatureError)
     if (extension === 'txt' || extension === 'md') return normalizeText(input.buffer.toString('utf8'))
-    if (extension === 'docx') return await withTimeout(extractDocx(input), MATERIAL_LIMITS.timeoutMs)
-    if (extension === 'pdf') return await withTimeout(extractPdf(input), MATERIAL_LIMITS.timeoutMs)
+    if (extension === 'docx') return await extractDocx(input)
+    if (extension === 'pdf') return await extractPdf(input)
     if (input.mimeType.startsWith('image/')) {
       if (!options.ocr) return { status: 'needs_review', text: '', warnings: ['OCR provider nije konfiguriran.'] }
-      const result = await withTimeout(options.ocr(input), MATERIAL_LIMITS.timeoutMs)
+      const result = await runOcr(options.ocr, input)
       return normalizeOcr(result.text, result.warnings)
     }
   } catch (error) {
@@ -84,25 +85,39 @@ function hasImageSignature(extension: string | undefined, buffer: Buffer): boole
 async function extractDocx(input: MaterialInput): Promise<MaterialExtractionResult> {
   const validation = validateDocxBuffer(input.buffer, { name: input.name, type: input.mimeType })
   if (!validation.ok) return failed(validation.error)
-  const result = await mammoth.extractRawText({ buffer: input.buffer })
-  return normalizeText(result.value, result.messages.map((message) => message.message))
+  const result = await runInTerminableWorker<{ text: string; messages: string[] }>(
+    { kind: 'docx', buffer: input.buffer },
+    { timeoutMs: MATERIAL_LIMITS.timeoutMs },
+  )
+  return normalizeText(result.text, result.messages)
 }
 
 async function extractPdf(input: MaterialInput): Promise<MaterialExtractionResult> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const document = await pdfjs.getDocument({ data: new Uint8Array(input.buffer), useWorkerFetch: false, isEvalSupported: false }).promise
+  const result = await runInTerminableWorker<{ text?: string; pageCount?: number; tooManyPages?: boolean }>(
+    { kind: 'pdf', buffer: input.buffer, maxPdfPages: MATERIAL_LIMITS.maxPdfPages },
+    { timeoutMs: MATERIAL_LIMITS.timeoutMs },
+  )
+  if (result.tooManyPages) return failed('PDF ima previše stranica.')
+  return { ...normalizeText(result.text ?? ''), pageCount: result.pageCount }
+}
+
+// OCR is a caller-supplied closure and cannot run in a worker; it gets an AbortSignal
+// that fires on timeout so the provider can cancel its own request.
+async function runOcr(ocr: OcrProvider, input: MaterialInput) {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    if (document.numPages > MATERIAL_LIMITS.maxPdfPages) return failed('PDF ima previše stranica.')
-    const pages: string[] = []
-    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-      const page = await document.getPage(pageNumber)
-      const content = await page.getTextContent()
-      pages.push(content.items.map((item) => 'str' in item ? item.str : '').join(' '))
-    }
-    const result = normalizeText(pages.join('\n\n'))
-    return { ...result, pageCount: document.numPages }
+    return await Promise.race([
+      ocr({ ...input, signal: controller.signal }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort()
+          reject(new Error(EXTRACTION_TIMEOUT_MESSAGE))
+        }, MATERIAL_LIMITS.timeoutMs)
+      }),
+    ])
   } finally {
-    await document.destroy()
+    if (timer) clearTimeout(timer)
   }
 }
 
@@ -127,22 +142,8 @@ function failed(message: string): MaterialExtractionResult {
   return { status: 'failed', text: '', warnings: [message] }
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Ekstrakcija materijala traje predugo.')), timeoutMs)
-      }),
-    ])
-  } finally {
-    if (timer) clearTimeout(timer)
-  }
-}
-
 function safeExtractionError(error: unknown): string {
-  if (error instanceof Error && error.message === 'Ekstrakcija materijala traje predugo.') {
+  if (error instanceof Error && error.message === EXTRACTION_TIMEOUT_MESSAGE) {
     return error.message
   }
   return 'Ekstrakcija materijala nije uspjela.'
