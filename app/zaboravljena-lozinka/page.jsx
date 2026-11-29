@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
 import '../katedra-scoped.css'
+import '../auth.css'
 
 function formatRetryTime(value) {
   const date = new Date(value)
@@ -17,15 +18,46 @@ function formatRetryTime(value) {
   })
 }
 
+function ErrorMessage({ id, error, retryAt }) {
+  if (!error) return null
+  return (
+    <p id={id} role="alert" aria-live="assertive" className="k-form-error">
+      {error}
+      {retryAt && (
+        <>
+          <br />
+          <span>Najranije pokušaj ponovno u {formatRetryTime(retryAt)} (po lokalnom vremenu).</span>
+        </>
+      )}
+    </p>
+  )
+}
+
+const RESEND_COOLDOWN_SECONDS = 60
+const GENERIC_SEND_ERROR = 'Slanje trenutno nije dostupno. Pokušaj ponovno.'
+
 export default function ZaboravljenaLozinkaPage() {
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
   const [retryAt, setRetryAt] = useState('')
   const [done, setDone] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [resent, setResent] = useState(false)
+  const [cooldownUntil, setCooldownUntil] = useState(0)
+  const [now, setNow] = useState(0)
+  const cooldown = Math.max(0, Math.ceil((cooldownUntil - now) / 1000))
 
-  const submit = async (e) => {
-    e.preventDefault()
+  // Re-render once a second while the cooldown runs; the interval is cleared
+  // when it ends and on unmount.
+  const cooldownRunning = cooldown > 0
+  useEffect(() => {
+    if (!cooldownRunning) return undefined
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [cooldownRunning])
+
+  // Returns true when the reset e-mail was accepted by the server.
+  const sendResetLink = async () => {
     setError('')
     setRetryAt('')
     setLoading(true)
@@ -39,62 +71,113 @@ export default function ZaboravljenaLozinkaPage() {
       })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) {
-        setError(body.error || 'Slanje trenutno nije dostupno.')
-        setRetryAt(typeof body.retryAt === 'string' ? body.retryAt : '')
-        return
+        if (response.status === 429) {
+          setError(body.error || 'Previše zahtjeva. Pričekaj malo pa pokušaj ponovno.')
+          setRetryAt(typeof body.retryAt === 'string' ? body.retryAt : '')
+        } else {
+          setError(GENERIC_SEND_ERROR)
+        }
+        return false
       }
-      setDone(true)
+      const sentAt = Date.now()
+      setNow(sentAt)
+      setCooldownUntil(sentAt + RESEND_COOLDOWN_SECONDS * 1000)
+      return true
     } catch {
-      setError('Slanje trenutno nije dostupno.')
+      setError(GENERIC_SEND_ERROR)
+      return false
     } finally {
       setLoading(false)
     }
   }
 
+  const submit = async (e) => {
+    e.preventDefault()
+    setResent(false)
+    if (await sendResetLink()) setDone(true)
+  }
+
+  const resend = async () => {
+    setResent(false)
+    if (await sendResetLink()) setResent(true)
+  }
+
+  const editEmail = () => {
+    setDone(false)
+    setResent(false)
+    setError('')
+    setRetryAt('')
+  }
+
   if (done) {
     return (
-      <div className="katedra-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-        <div className="theme-page-control"><ThemeToggle /></div>
-        <div className="onb-card" style={{ maxWidth: 400 }}>
-          <div className="logo-badge" style={{ margin: '0 auto' }}>✉️</div>
-          <h2 style={{ margin: '12px 0 4px' }}>Provjeri e-mail</h2>
-          <p className="onb-sub">Ako postoji račun za <b>{email}</b>, poslali smo link za reset lozinke.</p>
+      <main className="katedra-page" id="main-content">
+        <div className="k-auth-simple">
+          <div className="theme-page-control"><ThemeToggle /></div>
+          <div className="onb-card k-auth-card">
+            <div className="logo-badge k-auth-badge" aria-hidden="true">✉️</div>
+            <h1 className="k-auth-title">Provjeri e-mail</h1>
+            <p className="onb-sub">Ako postoji račun za <b>{email}</b>, poslali smo link za novu lozinku.</p>
+            {resent && <p role="status" className="k-auth-status">Ako postoji račun za ovu adresu, poslali smo novi link.</p>}
+            <ErrorMessage id="forgot-error" error={error} retryAt={retryAt} />
+            <div className="k-auth-actions">
+              <button
+                type="button"
+                className="k-auth-secondary-btn"
+                onClick={resend}
+                disabled={loading || cooldown > 0}
+                aria-describedby={cooldown > 0 ? 'forgot-cooldown-hint' : undefined}
+              >
+                {loading ? 'Šaljem…' : 'Pošalji ponovno'}
+              </button>
+              <button type="button" className="k-auth-secondary-btn" onClick={editEmail}>
+                Ispravi adresu
+              </button>
+            </div>
+            {cooldown > 0 && (
+              <p id="forgot-cooldown-hint" className="k-auth-hint">Novi link možeš zatražiti za {cooldown} s.</p>
+            )}
+            <p className="onb-note">
+              <Link href="/prijava" className="k-auth-link">← Natrag na prijavu</Link>
+            </p>
+          </div>
         </div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="katedra-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div className="theme-page-control"><ThemeToggle /></div>
-      <div className="onb-card" style={{ maxWidth: 400 }}>
-        <div className="logo-badge" style={{ margin: '0 auto' }}>🔑</div>
-        <h2 style={{ margin: '12px 0 4px' }}>Zaboravljena lozinka</h2>
-        <p className="onb-sub">Upiši e-mail — poslat ćemo ti link za reset.</p>
-        <form onSubmit={submit} style={{ textAlign: 'left', marginTop: 16 }}>
-          <div className="fld">
-            <label htmlFor="forgot-email">E-mail</label>
-            <input id="forgot-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </div>
-          {error && (
-            <p role="alert" aria-live="assertive" style={{ color: 'var(--bad)', fontSize: 13, marginBottom: 10 }}>
-              {error}
-              {retryAt && (
-                <>
-                  <br />
-                  <span>Najranije pokušaj ponovno u {formatRetryTime(retryAt)} (po lokalnom vremenu).</span>
-                </>
-              )}
-            </p>
-          )}
-          <button type="submit" className="copy-btn" disabled={loading}>
-            {loading ? 'Šaljem…' : 'Pošalji link'}
-          </button>
-        </form>
-        <p className="onb-note">
-          <Link href="/prijava" style={{ color: 'var(--acc)' }}>← Natrag na prijavu</Link>
-        </p>
+    <main className="katedra-page" id="main-content">
+      <div className="k-auth-simple">
+        <div className="theme-page-control"><ThemeToggle /></div>
+        <div className="onb-card k-auth-card">
+          <div className="logo-badge k-auth-badge" aria-hidden="true">🔑</div>
+          <h1 className="k-auth-title">Zaboravljena lozinka</h1>
+          <p className="onb-sub">Upiši e-mail — poslat ćemo ti link za novu lozinku.</p>
+          <form onSubmit={submit} className="k-auth-form">
+            <div className="fld">
+              <label htmlFor="forgot-email">E-mail</label>
+              <input
+                id="forgot-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'forgot-error' : undefined}
+              />
+            </div>
+            <ErrorMessage id="forgot-error" error={error} retryAt={retryAt} />
+            <button type="submit" className="copy-btn" disabled={loading}>
+              {loading ? 'Šaljem…' : 'Pošalji link'}
+            </button>
+          </form>
+          <p className="onb-note">
+            <Link href="/prijava" className="k-auth-link">← Natrag na prijavu</Link>
+          </p>
+        </div>
       </div>
-    </div>
+    </main>
   )
 }

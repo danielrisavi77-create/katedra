@@ -4,24 +4,21 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { getSafeInternalRedirect } from '@/lib/auth/redirect'
-import { buildProjectAuthRedirect } from '@/lib/auth/project-redirect'
+import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
+import { signUpErrorMessage } from '@/lib/auth/auth-error-messages'
 import LegalSummaryModal from '../legal-summary-modal'
 import { ThemeToggle } from '../theme-toggle'
 import '../katedra-scoped.css'
+import '../auth.css'
 
 function resolveRegistrationRedirect() {
   if (typeof window === 'undefined') return '/pisi'
   const params = new URLSearchParams(window.location.search)
-  if (params.get('redirect')) return getSafeInternalRedirect(params.get('redirect'))
+  return resolvePostAuthRedirect(params.get('redirect'), getBrowserStorage())
+}
 
-  try {
-    const manifest = JSON.parse(window.localStorage.getItem('rp_manifest') || 'null')
-    const projectId = typeof manifest?.projectId === 'string' ? manifest.projectId.trim() : ''
-    return projectId ? buildProjectAuthRedirect(projectId) : '/pisi'
-  } catch {
-    return '/pisi'
-  }
+function buildEmailRedirect(authRedirect) {
+  return `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(authRedirect)}`
 }
 
 export default function RegistracijaPage() {
@@ -32,6 +29,9 @@ export default function RegistracijaPage() {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  const passwordTooShort = error === 'Lozinka mora imati barem 8 znakova.'
+
   const submit = async (e) => {
     e.preventDefault()
     setError('')
@@ -44,9 +44,9 @@ export default function RegistracijaPage() {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(authRedirect)}` },
+        options: { emailRedirectTo: buildEmailRedirect(authRedirect) },
       })
-      if (error) { setError(error.message || 'Registracija nije uspjela.'); return }
+      if (error) { setError(signUpErrorMessage(error)); return }
 
       // Supabase intentionally obscures whether a confirmed account already exists:
       // repeated signup can return HTTP 200 with a user object but no identities/session.
@@ -65,56 +65,109 @@ export default function RegistracijaPage() {
     }
   }
 
+  const editEmail = () => setDone(false)
+
   if (done) {
     return (
-      <main className="katedra-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-        <div className="theme-page-control"><ThemeToggle /></div>
-        <div className="onb-card" style={{ maxWidth: 400 }}>
-          <div className="logo-badge" style={{ margin: '0 auto' }}>✉️</div>
-          <h1 style={{ margin: '12px 0 4px' }}>Provjeri e-mail</h1>
-          <p className="onb-sub">Poslali smo ti link za potvrdu na <b>{email}</b>. Klikni ga da dovršiš registraciju.</p>
+      <main className="katedra-page" id="main-content">
+        <div className="k-auth-simple">
+          <div className="theme-page-control"><ThemeToggle /></div>
+          <div className="onb-card k-auth-card">
+            <div className="logo-badge k-auth-badge" aria-hidden="true">✉️</div>
+            <h1 className="k-auth-title">Provjeri e-mail</h1>
+            <p className="onb-sub">Poslali smo ti link za potvrdu na <b>{email}</b>. Klikni ga da dovršiš registraciju.</p>
+            <p className="k-auth-hint">Nije stiglo? Provjeri neželjenu poštu ili se registriraj ponovno za par minuta.</p>
+            <div className="k-auth-actions">
+              <button type="button" className="k-auth-secondary-btn" onClick={editEmail}>
+                Ispravi adresu
+              </button>
+            </div>
+            <p className="onb-note">
+              Već si potvrdio adresu? <Link href="/prijava" className="k-auth-link">Prijavi se</Link>
+            </p>
+          </div>
         </div>
       </main>
     )
   }
 
+  const submitDisabled = loading || !agree
+  const describedPassword = ['registration-password-hint', passwordTooShort ? 'registration-error' : ''].filter(Boolean).join(' ')
+
   return (
-    <main className="katedra-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div className="theme-page-control"><ThemeToggle /></div>
-      <div className="onb-card" style={{ maxWidth: 400 }}>
-        <div className="logo-badge" style={{ margin: '0 auto' }}>K</div>
-        <h1 style={{ margin: '12px 0 4px' }}>Registracija</h1>
-        <p className="onb-sub">Napravi Katedra račun i nastavi raditi na istom projektu.</p>
-        <p className="onb-project-note">Ako već dolaziš iz rada, nastavljaš isti projekt: njegov projectId ostaje isti nakon registracije i potvrde e-maila.</p>
-        <form onSubmit={submit} style={{ textAlign: 'left', marginTop: 16 }}>
-          <div className="fld">
-            <label htmlFor="registration-email">E-mail</label>
-            <input id="registration-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </div>
-          <div className="fld">
-            <label htmlFor="registration-password">Lozinka</label>
-            <input id="registration-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password" minLength={8} />
-            <div className="hint">Barem 8 znakova.</div>
-          </div>
-          <div className="legal-consent">
-            <input id="registrationConsent" type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>
-              <label htmlFor="registrationConsent">Slažem se s</label>{' '}
-              <LegalSummaryModal type="uvjeti" />{' '}
-              i{' '}
-              <LegalSummaryModal type="privatnost" />.
-            </span>
-          </div>
-          {error && <p role="alert" aria-live="assertive" style={{ color: 'var(--bad)', fontSize: 13, marginBottom: 10 }}>{error}</p>}
-          <button type="submit" className="copy-btn" disabled={loading || !agree}>
-            {loading ? 'Stvaram račun…' : 'Registriraj se'}
-          </button>
-        </form>
-        <p className="onb-note">
-          Već imaš račun? <Link href="/prijava" style={{ color: 'var(--acc)' }}>Prijavi se</Link>
-          <br />
-          <Link href="/zaboravljena-lozinka" style={{ color: 'var(--acc)' }}>Zaboravljena lozinka?</Link>
-        </p>
+    <main className="katedra-page" id="main-content">
+      <div className="k-auth-simple">
+        <div className="theme-page-control"><ThemeToggle /></div>
+        <div className="onb-card k-auth-card">
+          <div className="logo-badge k-auth-badge" aria-hidden="true">K</div>
+          <h1 className="k-auth-title">Registracija</h1>
+          <p className="onb-sub">Napravi Katedra račun i nastavi tamo gdje si stao.</p>
+          <p className="onb-project-note">Ako si rad već započeo bez računa, nakon registracije i potvrde e-maila nastavljaš isti projekt, sa svim dosadašnjim koracima.</p>
+          <form onSubmit={submit} className="k-auth-form">
+            <div className="fld">
+              <label htmlFor="registration-email">E-mail</label>
+              <input
+                id="registration-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                aria-invalid={error && !passwordTooShort ? true : undefined}
+                aria-describedby={error && !passwordTooShort ? 'registration-error' : undefined}
+              />
+            </div>
+            <div className="fld">
+              <label htmlFor="registration-password">Lozinka</label>
+              <input
+                id="registration-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete="new-password"
+                minLength={8}
+                aria-invalid={passwordTooShort ? true : undefined}
+                aria-describedby={describedPassword}
+              />
+              <div className="hint" id="registration-password-hint">Barem 8 znakova.</div>
+            </div>
+            <div className="legal-consent">
+              <input
+                id="registrationConsent"
+                type="checkbox"
+                checked={agree}
+                onChange={(e) => setAgree(e.target.checked)}
+                aria-describedby={!agree ? 'registration-consent-hint' : undefined}
+              />
+              <span>
+                <label htmlFor="registrationConsent">Slažem se s</label>{' '}
+                <LegalSummaryModal type="uvjeti" />{' '}
+                i{' '}
+                <LegalSummaryModal type="privatnost" />.
+              </span>
+            </div>
+            {error && <p id="registration-error" role="alert" aria-live="assertive" className="k-form-error">{error}</p>}
+            {!agree && (
+              <p id="registration-consent-hint" className="k-auth-hint">
+                Gumb postaje aktivan kad označiš da se slažeš s Uvjetima korištenja i Politikom privatnosti.
+              </p>
+            )}
+            <button
+              type="submit"
+              className="copy-btn"
+              disabled={submitDisabled}
+              aria-describedby={!agree ? 'registration-consent-hint' : undefined}
+            >
+              {loading ? 'Stvaram račun…' : 'Registriraj se'}
+            </button>
+          </form>
+          <p className="onb-note">
+            Već imaš račun? <Link href="/prijava" className="k-auth-link">Prijavi se</Link>
+            <br />
+            <Link href="/zaboravljena-lozinka" className="k-auth-link">Zaboravljena lozinka?</Link>
+          </p>
+        </div>
       </div>
     </main>
   )

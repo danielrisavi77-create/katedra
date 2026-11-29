@@ -1,0 +1,21 @@
+/* Jednostavne auth stranice (registracija, zaboravljena lozinka, nova lozinka)
+   i stanja učitavanja auth stranica. Selektori su vezani uz .katedra-page da
+   nadjačaju opća .onb-card pravila iz katedra-scoped.css. */
+.katedra-page .k-auth-simple{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:var(--sp-5)}
+.katedra-page .k-auth-simple .k-auth-card{max-width:400px}
+.katedra-page .k-auth-simple .k-auth-badge{margin:0 auto}
+.katedra-page .k-auth-simple .k-auth-title{font-size:24px;font-weight:800;letter-spacing:-.5px;margin:var(--sp-3) 0 var(--sp-1)}
+.katedra-page .k-auth-form{text-align:left;margin-top:var(--sp-4)}
+.katedra-page .k-auth-link{color:var(--acc)}
+.katedra-page .k-auth-simple a.copy-btn{text-decoration:none}
+.katedra-page .k-auth-hint{color:var(--mut);font-size:var(--fs-xs);margin:var(--sp-2) 0 0;text-align:left}
+.katedra-page .k-auth-status{color:var(--ok);font-size:var(--fs-sm);margin:var(--sp-3) 0 0}
+.katedra-page .k-auth-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--sp-2);margin-top:var(--sp-4)}
+.katedra-page .k-auth-secondary-btn{background:transparent;border:1px solid var(--line2);border-radius:var(--r-md);color:var(--acc);padding:var(--sp-2) var(--sp-4);font:inherit;font-size:var(--fs-sm);font-weight:700;cursor:pointer}
+.katedra-page .k-auth-secondary-btn:hover{border-color:var(--acc)}
+.katedra-page .k-auth-secondary-btn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.katedra-page .k-auth-secondary-btn:disabled{opacity:.6;cursor:not-allowed}
+.katedra-page .k-auth-loading{display:flex;align-items:center;justify-content:center;gap:var(--sp-2);color:var(--mut);font-size:var(--fs-sm);margin:var(--sp-3) 0 0}
+.katedra-page .k-auth-spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--acc);animation:k-auth-spin .8s linear infinite}
+@keyframes k-auth-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.katedra-page .k-auth-spinner{animation:none}}
