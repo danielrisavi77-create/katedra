@@ -16,6 +16,7 @@ concurrency:
 # Gates run as parallel jobs; the required status 'check' is the aggregate job below.
 jobs:
   # A PR that only touches docs (*.md, docs/) skips the gates; 'check' still reports success.
+  # A doc that a test reads (its file name appears in a *.test.* file) counts as code.
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -24,6 +25,10 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 1
       - id: diff
         shell: bash
         env:
@@ -34,7 +39,17 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           files="$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')"
+          code=false
           if [ -z "$files" ] || printf '%s\n' "$files" | grep -qvE '\.md$|^docs/'; then
+            code=true
+          else
+            while IFS= read -r f; do
+              if git grep -qF -- "$(basename "$f")" -- '*.test.*'; then
+                echo "$f is read by a test: running the gates."; code=true
+              fi
+            done <<< "$files"
+          fi
+          if [ "$code" = true ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "Docs-only PR: gates skipped."
