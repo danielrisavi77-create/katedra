@@ -8,10 +8,17 @@ export const metadata = {
   description: 'AI kopilot za seminarski, završni i diplomski rad.',
 }
 
+// Postavlja data-theme prije prvog iscrtavanja (bez bljeska). CSP u next.config.mjs dopušta inline skripte.
+const themeInitScript = `try{var t=localStorage.getItem('katedra-theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.dataset.theme=t}catch(e){}`
+
 export default function RootLayout({ children }) {
   return (
-    <html lang="hr" data-scroll-behavior="smooth">
+    <html lang="hr" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body>
+        <a className="k-skip-link" href="#main-content">Preskoči na sadržaj</a>
         <ThemeProvider>
           <AuthProvider>
             <ScrollToTop />
