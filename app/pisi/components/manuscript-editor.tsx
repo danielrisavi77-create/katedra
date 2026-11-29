@@ -101,7 +101,7 @@ export function ManuscriptEditor({
     else onApplyRejected?.()
   }, [applyRequest, editor, onApplied, onApplyRejected, section.id])
 
-  if (!editor || editor.isDestroyed) return <div className="pis-editor-loading">Otvaram rukopis…</div>
+  if (!editor || editor.isDestroyed) return <div className="pis-editor-loading" role="status">Otvaram rukopis…</div>
 
   const setLink = () => {
     const previous = editor.getAttributes('link').href as string | undefined

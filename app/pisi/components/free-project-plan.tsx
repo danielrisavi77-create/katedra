@@ -6,7 +6,7 @@ import { buildProjectAuthRedirect } from '../../../lib/auth/project-redirect'
 export function FreeProjectPlan({ projectId, title, scan, authenticated = false, onContinue }: { projectId: string; title: string; scan: CompletionScan; authenticated?: boolean; onContinue: () => void }) {
   const registrationRedirect = buildProjectAuthRedirect(projectId)
   return (
-    <main className="pis-onboarding pis-free-plan" aria-labelledby="free-plan-title">
+    <main id="main-content" className="pis-onboarding pis-free-plan" aria-labelledby="free-plan-title">
       <section className="pis-onboarding-step">
         <p className="pis-kicker">Completion Scan</p>
         <h1 id="free-plan-title">Znaš gdje si. Evo što slijedi.</h1>

@@ -76,6 +76,6 @@ describe('MaterialLibrary', () => {
     await user.click(await screen.findByRole('button', { name: 'Obriši materijal izvor.txt' }))
 
     expect(screen.getByText('izvor.txt')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toContain('Materijal je vezan uz aktivni tijek.')
+    expect(screen.getByRole('alert').textContent).toContain('Materijal je vezan uz aktivni tijek.')
   })
 })

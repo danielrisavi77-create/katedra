@@ -45,6 +45,8 @@ export function OnboardingFlow({
   const [profileId, setProfileId] = useState(initialValues?.profileId || '')
   const [catalog, setCatalog] = useState<AcademicCatalog | null>(null)
   const [catalogLoading, setCatalogLoading] = useState(true)
+  const [catalogError, setCatalogError] = useState(false)
+  const [catalogReload, setCatalogReload] = useState(0)
   const [title, setTitle] = useState(initialValues?.title || '')
   const [mentor, setMentor] = useState(initialValues?.mentor || '')
   const [deadline, setDeadline] = useState(initialValues?.deadline || '')
@@ -54,13 +56,16 @@ export function OnboardingFlow({
 
   useEffect(() => {
     let active = true
-    void fetch('/katedra-pack.json', { cache: 'force-cache' })
-      .then(async (response) => response.ok ? createAcademicCatalog(await response.json()) : null)
+    void fetch('/katedra-pack.json', { cache: catalogReload ? 'reload' : 'force-cache' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('catalog')
+        return createAcademicCatalog(await response.json())
+      })
       .then((value) => { if (active) setCatalog(value) })
-      .catch(() => { if (active) setCatalog(null) })
+      .catch(() => { if (active) { setCatalog(null); setCatalogError(true) } })
       .finally(() => { if (active) setCatalogLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [catalogReload])
 
   const facultyOptions = useMemo(() => catalog ? findAcademicUnits(catalog, institution) : [], [catalog, institution])
   const inferredUnit = useMemo(() => catalog && !unitId ? resolveUniqueAcademicUnit(catalog, institution) : null, [catalog, institution, unitId])
@@ -117,7 +122,7 @@ export function OnboardingFlow({
   }
 
   return (
-    <main className="pis-onboarding">
+    <main id="main-content" className="pis-onboarding">
       <header className="pis-onboarding-brand">
         <span className="pis-onboarding-brand-name"><span className="pis-brand-mark" aria-hidden="true">K</span><span>Katedra</span></span>
         <ThemeToggle />
@@ -188,6 +193,12 @@ export function OnboardingFlow({
             onChange={(value) => { setProgram(value); setProfileId('') }}
             onSelect={selectProgram}
           />
+          {catalogError && (
+            <div className="pis-catalog-error" role="alert">
+              <p>Popis fakulteta i smjerova trenutačno nije dostupan. Možeš nastaviti i upisati podatke ručno.</p>
+              <button type="button" className="pis-text-button" disabled={catalogLoading} onClick={() => { setCatalogLoading(true); setCatalogError(false); setCatalogReload((value) => value + 1) }}>Pokušaj ponovno</button>
+            </div>
+          )}
           <p className="pis-catalog-note">Možeš upisati puni naziv, dio naziva ili kraticu. Ako fakultet nije na popisu, nastavi sa slobodnim unosom.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(1)}>← Natrag</button>

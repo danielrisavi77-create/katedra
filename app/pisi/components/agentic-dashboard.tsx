@@ -227,11 +227,14 @@ export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase,
     return () => { cancelled = true }
   }, [acceptDraft, draft, manuscript.sections, onAcceptDraft, projectId, run])
 
+  const latestStep = selectAnnouncedStep(run?.steps)
+  const latestStepAnnouncement = latestStep ? `Trenutni korak: ${projectAgentStatus(latestStep).phaseLabel}. ${projectAgentStatus(latestStep).nextAction}` : ''
   const visibleAutonomousMergeState = autonomousMerge.scope === `${projectId}:${run?.runId || ''}` ? autonomousMerge.state : 'idle'
 
-  return <section className="pis-agentic-dashboard" aria-live="polite" aria-busy={loading}>
+  return <section className="pis-agentic-dashboard" aria-busy={loading}>
+    <p className="k-visually-hidden" role="status" aria-live="polite" data-testid="agentic-latest-step">{latestStepAnnouncement}</p>
     <header className="pis-agentic-dashboard-heading">
-      <div><p className="pis-kicker">{requestedPhase === 'review' ? 'Pregled rezultata' : 'Radionica rada'}</p><h2>Tijek izrade rada</h2><p>{run ? studioStatus.label : activeSummary ? activeSummaryCopy(activeSummary) : loading ? 'Učitavam zadnji checkpoint…' : 'Tijek nije moguće učitati.'}</p><span className="pis-agentic-live-summary">{run ? studioStatus.summary : 'Katedra će prikazati svaki provjereni korak čim proces započne.'}</span></div>
+      <div><p className="pis-kicker">{requestedPhase === 'review' ? 'Pregled rezultata' : 'Radionica rada'}</p><h2>Tijek izrade rada</h2><p>{run ? studioStatus.label : activeSummary ? activeSummaryCopy(activeSummary) : loading ? 'Učitavam zadnji checkpoint…' : 'Tijek nije moguće učitati.'}</p><span className="pis-agentic-live-summary">{run ? studioStatus.summary : 'Katedra će prikazati svaki korak koji agent napravi čim proces započne.'}</span></div>
       {run && <span className="pis-agent-run-mode">{modeLabel(run.mode)}</span>}
     </header>
     {run && <div className="pis-agentic-dashboard-actions">
@@ -441,4 +444,13 @@ function agentRequestMessage(status: number | undefined, detail: unknown, fallba
     429: 'Previše zahtjeva u kratkom vremenu. Pričekaj trenutak pa pokušaj ponovno.',
     503: 'Proces izrade trenutačno nije dostupan. Pokušaj ponovno kasnije.',
   } as Record<number, string>)[status || 0] || fallback
+}
+
+/** Step the live region announces: the one in progress, else the one needing attention, else the next pending, else the last finished. */
+export function selectAnnouncedStep<T extends { status: string }>(steps: readonly T[] | undefined): T | undefined {
+  if (!steps?.length) return undefined
+  return steps.find((step) => step.status === 'running' || step.status === 'retrying')
+    ?? steps.find((step) => step.status === 'blocked' || step.status === 'failed')
+    ?? steps.find((step) => step.status === 'pending')
+    ?? steps[steps.length - 1]
 }

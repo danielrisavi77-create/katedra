@@ -19,6 +19,6 @@ describe('AgentTeamSelector', () => {
     )
 
     expect(screen.getByRole('radio', { name: /Šira pretraga/ })).toHaveProperty('disabled', true)
-    expect(screen.getByText(/web adapter/i)).toBeTruthy()
+    expect(screen.getByText(/Još nije dostupno/i)).toBeTruthy()
   })
 })
