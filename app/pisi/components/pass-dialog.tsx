@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import LegalSummaryModal from '../../legal-summary-modal'
 import type { LegacyWorkType } from '../../../lib/manuscript/types'
 import { FocusTrap } from './focus-trap'
+import { WITHDRAWAL_WAIVER_COPY, WITHDRAWAL_WAIVER_COPY_VERSION } from '../../../lib/stripe/withdrawal-waiver'
 
 const PASS_PACKAGES: Record<LegacyWorkType, { key: string; name: string; price: string }> = {
   s: { key: 'seminarski', name: 'Seminarski Pass', price: '29,90 €' },
@@ -55,6 +56,7 @@ function OpenPassDialog({
 }: PassDialogProps) {
   const [consent, setConsent] = useState(false)
   const [lockConsent, setLockConsent] = useState(false)
+  const [waiverConsent, setWaiverConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const requestRef = useRef<AbortController | null>(null)
@@ -65,7 +67,7 @@ function OpenPassDialog({
   if (!open) return null
 
   const checkout = async () => {
-    if (!sellable || !consent || !lockConsent || busy) return
+    if (!sellable || !consent || !lockConsent || !waiverConsent || busy) return
     setBusy(true)
     setError('')
     const controller = new AbortController()
@@ -75,7 +77,7 @@ function OpenPassDialog({
         method: 'POST',
         signal: controller.signal,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ package: pkg.key, projectId, topic: projectTitle, lockConfirmation: true }),
+        body: JSON.stringify({ package: pkg.key, projectId, topic: projectTitle, lockConfirmation: true, withdrawalWaiver: true, withdrawalWaiverVersion: WITHDRAWAL_WAIVER_COPY_VERSION }),
       })
       const body = await response.json().catch(() => ({}))
       if (controller.signal.aborted) return
@@ -115,16 +117,20 @@ function OpenPassDialog({
         {sellable && <>
         <label className="pis-pass-consent">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          <span>Prihvaćam <LegalSummaryModal type="uvjeti" triggerLabel="Uvjete korištenja" /> i <LegalSummaryModal type="privatnost" triggerLabel="Politiku privatnosti" /> te tražim da usluga počne odmah.</span>
+          <span>Prihvaćam <LegalSummaryModal type="uvjeti" triggerLabel="Uvjete korištenja" /> i <LegalSummaryModal type="privatnost" triggerLabel="Politiku privatnosti" />.</span>
         </label>
         <label className="pis-pass-consent pis-pass-lock-consent">
           <input type="checkbox" checked={lockConsent} onChange={(event) => setLockConsent(event.target.checked)} />
           <span>Potvrđujem da su podaci točni i razumijem da se nakon naplate tema ne može promijeniti.</span>
         </label>
-        {sellable && (!consent || !lockConsent) && !busy && <p id="pis-pass-submit-hint" className="pis-pass-footnote">Za nastavak potvrdi oba polja iznad.</p>}
+        <label className="pis-pass-consent pis-pass-lock-consent">
+          <input type="checkbox" checked={waiverConsent} onChange={(event) => setWaiverConsent(event.target.checked)} />
+          <span>{WITHDRAWAL_WAIVER_COPY} <a href="/uvjeti#s5" target="_blank" rel="noopener">Pravo na odustajanje (Uvjeti, §5)</a></span>
+        </label>
+        {sellable && (!consent || !lockConsent || !waiverConsent) && !busy && <p id="pis-pass-submit-hint" className="pis-pass-footnote">Za nastavak potvrdi sva tri polja iznad.</p>}
         </>}
         {error && <p className="pis-pass-error" role="alert">{error}</p>}
-        {sellable && <button type="button" className="pis-pass-submit" disabled={!consent || !lockConsent || busy} aria-describedby={(!consent || !lockConsent) && !busy ? 'pis-pass-submit-hint' : undefined} onClick={() => void checkout()}>
+        {sellable && <button type="button" className="pis-pass-submit" disabled={!consent || !lockConsent || !waiverConsent || busy} aria-describedby={(!consent || !lockConsent || !waiverConsent) && !busy ? 'pis-pass-submit-hint' : undefined} onClick={() => void checkout()}>
           {busy ? 'Otvaram Stripe…' : 'Nastavi na sigurno plaćanje'}
         </button>}
         <small className="pis-pass-footnote">Jednokratno plaćanje. Katedra ne vidi podatke tvoje kartice.</small>

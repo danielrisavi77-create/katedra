@@ -22,6 +22,7 @@ import { validateCheckoutConfirmation, validateCheckoutProject } from '@/lib/str
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
 import { isPassSellable } from '@/lib/stripe/sellable-passes'
+import { validateWithdrawalWaiver, withdrawalWaiverMetadata } from '@/lib/stripe/withdrawal-waiver'
 import { katedraPassProductFilter } from '../../../lib/katedra-pass-catalog.js'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
@@ -61,8 +62,8 @@ async function handlePOST(req) {
 
   const parsed = await readJsonBody(req, JSON_BODY_LIMITS.checkout)
   if (!parsed.ok) return Response.json({ error: parsed.error }, { status: parsed.status })
-  let pkgKey, projectId, topic, lockConfirmation
-  ;({ package: pkgKey, projectId, topic, lockConfirmation } = parsed.value || {})
+  let pkgKey, projectId, topic, lockConfirmation, withdrawalWaiver, withdrawalWaiverVersion
+  ;({ package: pkgKey, projectId, topic, lockConfirmation, withdrawalWaiver, withdrawalWaiverVersion } = parsed.value || {})
   const pkg = KATEDRA_PACKAGES[pkgKey]
   if (!pkg) return Response.json({ error: 'Nepoznat paket.' }, { status: 400 })
   // Samo dokazani Passovi (KATEDRA_SELLABLE_PASSES); zadano nista nije kupljivo.
@@ -96,6 +97,10 @@ async function handlePOST(req) {
   if (!validation.ok) return Response.json({ error: validation.error }, { status: validation.status })
   const confirmation = validateCheckoutConfirmation({ topic, projectTopic: project.topic, lockConfirmation })
   if (!confirmation.ok) return Response.json({ error: confirmation.error }, { status: confirmation.status })
+  // EU/ZZP: digitalni sadržaj s trenutnim pristupom traži izričit zahtjev i
+  // potvrdu gubitka prava na odustajanje prije prve naplate.
+  const waiver = validateWithdrawalWaiver({ withdrawalWaiver, withdrawalWaiverVersion })
+  if (!waiver.ok) return Response.json({ error: waiver.error, code: waiver.code }, { status: waiver.status })
 
   const { data: existing, error: existingError } = await supabase
     .from('entitlements')
@@ -139,6 +144,7 @@ async function handlePOST(req) {
         lock_confirmation: 'true',
         tokens: String(pkg.tokens),
         amount_eur: String(pkg.eur),
+        ...withdrawalWaiverMetadata(),
       },
       success_url: `${appUrl}/pisi?placeno=1`,
       cancel_url: `${appUrl}/pisi?placeno=0`,

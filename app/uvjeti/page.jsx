@@ -122,21 +122,23 @@ export default function UvjetiPage() {
             nije podešen e-mail pošiljatelj. Do tada se ne smije naplaćivati.]
           </p>
           <p>
-            <b>Iznimka koju moraš znati:</b> Pass ti daje pristup radnom prostoru za taj rad odmah
-            nakon plaćanja. Ako pri kupnji izričito zatražiš da usluga počne prije isteka roka od
-            14 dana i potvrdiš da znaš da gubiš pravo na odustajanje kad je usluga u potpunosti
-            izvršena, pravo prestaje u tom trenutku, u skladu sa zakonom. Ako odustaneš nakon što je
-            usluga počela na tvoj izričiti zahtjev, a prije nego je u potpunosti izvršena, plaćaš
-            razmjerni dio cijene za dotad pružene usluge. Digitalni sadržaj koji se ne isporučuje na
-            materijalnom nosaču podliježe istoj logici izričite privole. [PRAVNIK: potvrditi
-            točne članke Zakona o zaštiti potrošača i način izračuna razmjernog iznosa za Pass.]
+            <b>Iznimka koju moraš znati:</b> Pass je digitalni sadržaj koji se ne isporučuje na
+            materijalnom nosaču: pristup radnom prostoru za taj rad dobivaš odmah nakon plaćanja.
+            Kupnja zato nije moguća bez zasebnog, unaprijed neoznačenog polja u kojem izričito
+            tražiš da isporuka počne odmah, prije isteka roka od 14 dana, i potvrđuješ da time gubiš
+            pravo na jednostrani raskid ugovora (odustajanje). Kad isporuka počne, pravo na
+            odustajanje prestaje, u skladu sa zakonom. Bez te potvrde Katedra ne otvara plaćanje.
+            [PRAVNIK: potvrditi točne članke Zakona o zaštiti potrošača (prenesen čl. 16. točka (m)
+            Direktive 2011/83/EU) i treba li dio Passa koji je usluga tretirati kao uslugu
+            (gubitak prava tek po potpunom izvršenju, razmjerni iznos pri ranijem odustajanju).]
           </p>
           <p className="legal-todo">
-            [PRAVNIK/PRODUKT: pri kupnji korisnik sada označava polje &bdquo;Prihvaćam Uvjete
-            korištenja i Politiku privatnosti te tražim da usluga počne odmah&rdquo; i zasebno polje o
-            zaključavanju teme. Prvo polje sadrži izričit zahtjev za početak, ali NE sadrži potvrdu da
-            korisnik zna da gubi pravo na odustajanje. Dok se tekst ne dopuni (i dok se ne spremi dokaz
-            o pristanku), iznimku ne treba smatrati pouzdano ispunjenom.]
+            [PRAVNIK/PRODUKT: pri kupnji korisnik označava tri zasebna, unaprijed neoznačena polja:
+            prihvaćanje Uvjeta i Politike privatnosti, zaključavanje teme te izričit zahtjev za
+            trenutnu isporuku s potvrdom gubitka prava na odustajanje. Poslužitelj odbija plaćanje bez
+            treće potvrde, a dokaz (potvrda, vrijeme na poslužitelju i verzija teksta) sprema se u
+            metapodatke Stripe sesije plaćanja. Otvoreno: potvrda ugovora na trajnom mediju (e-mail
+            s tekstom ove potvrde) još nije izrađena.]
           </p>
 
           <h2 id="s6">6. Katedrina politika povrata novca</h2>
