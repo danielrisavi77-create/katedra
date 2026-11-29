@@ -8,6 +8,8 @@ export default defineConfig({
     },
   },
   test: {
-    exclude: ['node_modules/**', 'Lekta/**', '.codex-pr-build/**', '.next/**', 'dist/**'],
+    exclude: ['node_modules/**', 'Lekta/**', '.codex-pr-build/**', '.worktrees/**', '.check-logs/**', '.next/**', 'dist/**'],
+    // 16 GB laptop: cap local workers; CI runners use the default.
+    maxWorkers: process.env.CI ? undefined : 2,
   },
 })
