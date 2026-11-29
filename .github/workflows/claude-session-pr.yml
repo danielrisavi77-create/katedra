@@ -35,7 +35,7 @@ jobs:
 
           Automatically opened from the one-click **Katedra - Zavrsi** workflow.
 
-          Before push, the local workflow runs the full Katedra dev doctor (TypeScript, lint, and production build). GitHub CI remains the merge authority.
+          Before push, the local workflow runs the full Katedra check (audit, TypeScript, strict, lint, tests and production build). GitHub CI remains the merge authority.
 
           **Do not merge automatically.** Review the diff and CI first, then merge intentionally.
           EOF
