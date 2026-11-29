@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createManuscript, plainTextDocument } from './model'
 import {
-  boundVersions, createVersionSnapshotController, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion,
+  boundVersions, createVersionSnapshotController, isRestoreSnapshotSafe, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion,
   VERSION_HISTORY_MAX_COUNT, VERSION_HISTORY_MAX_SNAPSHOT_CHARS, versionHistoryKey, type StorageLike,
 } from './versions-history'
 import type { ManuscriptV1 } from './types'
@@ -64,11 +64,24 @@ describe('manuscript version history', () => {
   it('ignores corrupt or foreign-project data', () => {
     const s = memory()
     s.map.set(versionHistoryKey('p1'), '{bad')
-    expect(readVersionHistory(s, 'p1').status).toBe('unavailable')
+    expect(readVersionHistory(s, 'p1').status).toBe('invalid')
+    expect(recordManuscriptVersion(s, withText(words(40)), { reason: 'manual' })).toBe('saved')
+    expect(readVersionHistory(s, 'p1').status).toBe('available')
+    const broken = { getItem: () => { throw new Error('denied') }, setItem: () => {}, removeItem: () => {} }
+    expect(readVersionHistory(broken, 'p1').status).toBe('unavailable')
     s.map.set(versionHistoryKey('p1'), JSON.stringify({ schemaVersion: 1, projectId: 'other', versions: [] }))
     expect(readVersionHistory(s, 'p1').status).toBe('invalid')
     expect(recordManuscriptVersion(s, withText(words(40)), { reason: 'manual' })).toBe('saved')
     expect(readVersionHistory(s, 'p1').versions).toHaveLength(1)
+  })
+
+  it('restore safety: only saved/unchanged snapshots allow a silent restore', () => {
+    expect(isRestoreSnapshotSafe('saved')).toBe(true)
+    expect(isRestoreSnapshotSafe('unchanged')).toBe(true)
+    expect(isRestoreSnapshotSafe('too_large')).toBe(false)
+    expect(isRestoreSnapshotSafe('unavailable')).toBe(false)
+    const s = memory()
+    expect(isRestoreSnapshotSafe(recordManuscriptVersion(s, withText('a'.repeat(VERSION_HISTORY_MAX_SNAPSHOT_CHARS)), { reason: 'before_restore' }))).toBe(false)
   })
 
   it('restores snapshot content under the current project identity', () => {

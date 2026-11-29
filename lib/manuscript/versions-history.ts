@@ -65,9 +65,10 @@ export function readVersionHistory(storage: StorageLike | null | undefined, proj
     const raw = storage.getItem(versionHistoryKey(projectId))
     if (raw === null) return { status: 'available', versions: [] }
     if (raw.length > VERSION_HISTORY_MAX_TOTAL_CHARS * 2) return { status: 'invalid', versions: [] }
-    const body = JSON.parse(raw)
+    let body: { schemaVersion?: unknown; projectId?: unknown; versions?: unknown } | null
+    try { body = JSON.parse(raw) } catch { return { status: 'invalid', versions: [] } }
     if (body?.schemaVersion !== 1 || body.projectId !== projectId || !Array.isArray(body.versions)) return { status: 'invalid', versions: [] }
-    return { status: 'available', versions: body.versions.filter((v: unknown) => valid(v, projectId)).slice(-VERSION_HISTORY_MAX_COUNT) }
+    return { status: 'available', versions: (body.versions as unknown[]).filter((v: unknown) => valid(v, projectId)).slice(-VERSION_HISTORY_MAX_COUNT) }
   } catch {
     return { status: 'unavailable', versions: [] }
   }
@@ -133,6 +134,11 @@ export function recordManuscriptVersion(
   }
   if (JSON.stringify(version).length > VERSION_HISTORY_MAX_SNAPSHOT_CHARS) return 'too_large'
   return persist(storage, manuscript.projectId, boundVersions([...existing, version])) ? 'saved' : 'unavailable'
+}
+
+/** A restore may proceed silently only when the current text is already safe in history. */
+export function isRestoreSnapshotSafe(result: RecordResult): boolean {
+  return result === 'saved' || result === 'unchanged'
 }
 
 /** Build the manuscript to restore: snapshot content, current project identity, fresh timestamp. */

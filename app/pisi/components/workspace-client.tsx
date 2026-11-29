@@ -24,7 +24,7 @@ import { createAiProposal } from '../../../lib/manuscript/proposals'
 import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
 import { prepareProposalApplication } from '../../../lib/manuscript/proposal-application'
 import { canApplyProposal, isCurrentAiRequest } from '../../../lib/manuscript/proposal-guards'
-import { createVersionSnapshotController, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion } from '../../../lib/manuscript/versions-history'
+import { createVersionSnapshotController, isRestoreSnapshotSafe, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion } from '../../../lib/manuscript/versions-history'
 import { createManuscriptStore } from '../../../lib/manuscript/storage'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../lib/manuscript/browser-storage'
 import { createUnreadableMaterial, isDocxFile, readLocalTextMaterial, readStoredComposerMaterials, writeStoredComposerMaterials, type ComposerMaterialV1 } from '../../../lib/manuscript/composer-materials'
@@ -919,7 +919,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onRestoreVersion={(versionId) => {
           const target = readVersionHistory(getBrowserStorage(), manuscript.projectId).versions.find((version) => version.id === versionId)
           if (!target) return
-          recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })
+          const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })
+          if (!isRestoreSnapshotSafe(safety)) {
+            const why = safety === 'too_large' ? 'Trenutni tekst je prevelik za lokalnu povijest verzija' : 'Lokalna povijest verzija nije dostupna ili je puna'
+            if (!window.confirm(`${why}, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmite backup (JSON) ako ga želite zadržati. Vratiti svejedno?`)) return
+          }
           clearAiContext()
           setManuscript(restoreManuscriptVersion(manuscript, target))
           setSaveStatus('saving')
