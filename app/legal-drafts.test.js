@@ -35,9 +35,9 @@ it('keeps company facts as placeholders and never invents them', () => {
   expect(read('app/privatnost/page.jsx')).toContain('[OIB]')
 })
 
-it('describes the real processors and the 30-day private storage in the privacy policy', () => {
+it('describes the real processors and the 72-hour private storage in the privacy policy', () => {
   const source = read('app/privatnost/page.jsx')
-  for (const term of ['Supabase', 'eu-central-1', 'Stripe', 'Anthropic', 'Lekta', '30 dana', 'pristup', 'brisanje', 'prenosivost']) {
+  for (const term of ['Supabase', 'eu-central-1', 'Stripe', 'Anthropic', 'Lekta', '72 sata', 'localStorage', 'pristup', 'brisanje', 'prenosivost']) {
     expect(source).toContain(term)
   }
 })

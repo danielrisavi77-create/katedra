@@ -173,7 +173,7 @@ export default function UvjetiPage() {
 
           <h2 id="s10">10. Raskid računa</h2>
           <p>
-            Račun možeš zatvoriti u svakom trenutku: zahtjev za brisanje podnosiš na stranici Moj račun ili e-mailom na podršku. Što se briše i kada, opisano je u Politici privatnosti (privatna pohrana rukopisa, rok od 30 dana, brisanje na zahtjev). Zadržavamo pravo
+            Račun možeš zatvoriti u svakom trenutku: zahtjev za brisanje podnosiš na stranici Moj račun ili e-mailom na podršku. Što se briše i kada, opisano je u Politici privatnosti (privatna pohrana rukopisa, rok od najviše 72 sata, brisanje na zahtjev). Zadržavamo pravo
             obustaviti račun kod kršenja ovih uvjeta.
           </p>
 

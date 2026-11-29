@@ -41,7 +41,7 @@ export default function PrivatnostPage() {
             <li><a href="#s2">2. Što gdje pohranjujemo</a></li>
             <li><a href="#s3">3. Zašto obrađujemo podatke</a></li>
             <li><a href="#s4">4. Primatelji i izvršitelji obrade</a></li>
-            <li><a href="#s5">5. Privatna pohrana rukopisa i rok od 30 dana</a></li>
+            <li><a href="#s5">5. Privatna pohrana i rok od najviše 72 sata</a></li>
             <li><a href="#s6">6. Razdoblje čuvanja</a></li>
             <li><a href="#s7">7. Tvoja prava</a></li>
             <li><a href="#s8">8. Lokalna pohrana i kolačići</a></li>
@@ -97,7 +97,7 @@ export default function PrivatnostPage() {
             potrebna procjena prijenosa (TIA) i dodatne mjere, (d) potvrditi regiju Supabase projekta.]
           </p>
 
-          <h2 id="s5">5. Privatna pohrana rukopisa i rok od 30 dana</h2>
+          <h2 id="s5">5. Privatna pohrana i rok od najviše 72 sata</h2>
           <p>
             Rukopis ostaje na tvom uređaju. Samo ako to izričito odobriš (označiš pristanak prije
             slanja materijala ili pokretanja AI tijeka), Katedra smije pohraniti privremenu kopiju
@@ -105,23 +105,16 @@ export default function PrivatnostPage() {
             tebi i poslužiteljskom procesu koji izvodi tvoj zadatak. Pohrana nije javna.
           </p>
           <ul>
-            <li><b>Rok:</b> privremene kopije brišemo najkasnije <b>30 dana nakon tvoje zadnje aktivnosti</b> na tom projektu. Svaka nova aktivnost produljuje rok, ali nikad ne zadržavamo kopiju nakon povlačenja pristanka.</li>
+            <li><b>Rok:</b> privremene kopije brišemo najkasnije <b>najkasnije 72 sata</b> nakon što su pohranjene. Na poslužitelj ide samo ono što sam pošalješ: priložene materijale te zahtjeve za AI pisanje i njihove rezultate. Sam rukopis ostaje u localStorageu tvog preglednika. Nikad ne zadržavamo kopiju nakon povlačenja pristanka.</li>
             <li><b>Povlačenje pristanka:</b> u aplikaciji (Piši ovdje → &bdquo;Privremeni materijali i brisanje&rdquo;, i na kartici tijeka) u svakom trenutku možeš povući pristanak. Tijek koji koristi taj sadržaj se zaustavlja, pristup sadržaju se opoziva i traži se brisanje kopija. Lokalni rukopis ostaje sačuvan na tvom uređaju.</li>
-            <li><b>Ugovor o brisanju:</b> brisanje se događa (1) kad povučeš pristanak, (2) kad istekne rok od 30 dana od zadnje aktivnosti, (3) kad obrišeš račun. Brisanje javljamo kao dovršeno tek kad ga sustav potvrdi; ako fizičko brisanje ne uspije, ostaje označeno kao &bdquo;u tijeku&rdquo; i ponavlja se dok ne uspije. Sigurnosne kopije dobavljača: [PROVJERITI rok isteka sigurnosnih kopija Supabase].</li>
+            <li><b>Ugovor o brisanju:</b> brisanje se događa (1) kad povučeš pristanak, (2) kad istekne rok od najviše 72 sata, (3) kad obrišeš račun. Brisanje javljamo kao dovršeno tek kad ga sustav potvrdi; ako fizičko brisanje ne uspije, ostaje označeno kao &bdquo;u tijeku&rdquo; i ponavlja se dok ne uspije. Sigurnosne kopije dobavljača: [PROVJERITI rok isteka sigurnosnih kopija Supabase].</li>
             <li>Priložene .docx datoteke obrađuju se radi izdvajanja teksta za AI odgovor; što se od njih pohranjuje, vidi se u popisu privremenih materijala u aplikaciji uz rok uklanjanja svakog materijala.</li>
           </ul>
-          <p className="legal-todo">
-            [PRODUKT: vlasnik je odlučio rok od 30 dana nakon zadnje aktivnosti. Trenutni kod i
-            tekstovi pristanka u aplikaciji još koriste najviše 72 sata (lib/materials/provider.ts,
-            lib/agents/run-result-storage.ts, tekst pristanka u material-library.tsx i
-            agentic-preparation.tsx). Do usklađivanja koda stvarno brisanje nastupa ranije od 30
-            dana; tekst pristanka i ovaj odjeljak moraju se uskladiti prije naplate.]
-          </p>
 
           <h2 id="s6">6. Razdoblje čuvanja</h2>
           <ul>
             <li>Podaci računa i projektni metapodaci: dok postoji račun ili dok ga ne obrišeš.</li>
-            <li>Privremene kopije rukopisa i materijala: v. odjeljak 5 (najdulje 30 dana od zadnje aktivnosti).</li>
+            <li>Privremene kopije rukopisa i materijala: v. odjeljak 5 (najdulje 72 sata).</li>
             <li>Pass: vrijedi za trošenje u roku od 120 (seminarski), 240 (završni) odnosno 365 dana (diplomski) od kupnje.</li>
             <li>Podaci o transakcijama i računi: najmanje 11 godina po Zakonu o računovodstvu, od kraja poslovne godine na koju se odnose. [PRAVNIK: potvrditi opseg.]</li>
             <li>Zahtjevi za odustajanje i potvrde: [ROK ČUVANJA, PRAVNIK].</li>
