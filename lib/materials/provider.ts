@@ -5,7 +5,7 @@ export const DEFAULT_MATERIAL_TTL_MS = 72 * 60 * 60 * 1000
 export const MAX_MATERIAL_TTL_MS = 72 * 60 * 60 * 1000
 
 export interface MaterialProvider {
-  extract(input: MaterialInput & { id: string; projectId: string; kind: MaterialKind }): Promise<MaterialAssetV1>
+  extract(input: MaterialInput & { id: string; projectId: string; kind: MaterialKind }, options?: { signal?: AbortSignal }): Promise<MaterialAssetV1>
 }
 
 export function createMaterialProvider({
@@ -18,8 +18,8 @@ export function createMaterialProvider({
   ttlMs?: number
 } = {}): MaterialProvider {
   return {
-    async extract(input) {
-      const result = await extractMaterial(input, { ocr })
+    async extract(input, options = {}) {
+      const result = await extractMaterial(input, { ocr, signal: options.signal })
       return toAsset(input, result, now(), ttlMs)
     },
   }

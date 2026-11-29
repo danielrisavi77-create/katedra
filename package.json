@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build:worker": "node scripts/build-extraction-worker.mjs",
+    "build": "node scripts/build-extraction-worker.mjs && next build",
     "start": "next start",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint/",
     "typecheck": "tsc --noEmit",
@@ -51,6 +52,8 @@
     "@testing-library/user-event": "14.6.4",
     "@types/node": "^22",
     "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "^16.3.0",
     "fake-indexeddb": "6.2.5",
@@ -58,8 +61,7 @@
     "playwright": "^1.61.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^4.1.10",
-    "@types/react-dom": "19.3.0"
+    "vitest": "^4.1.10"
   },
   "overrides": {
     "postcss": {

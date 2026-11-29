@@ -14,12 +14,10 @@ const csp = [
 
 const nextConfig = {
   // Extraction runs in a worker_thread loaded by path at runtime, so tracing cannot see it.
+  // The worker is bundled into ONE self-contained file (npm run build runs
+  // scripts/build-extraction-worker.mjs first), so no node_modules need tracing.
   outputFileTracingIncludes: {
-    '/api/materials': [
-      './lib/materials/extraction-worker.mjs',
-      './node_modules/mammoth/**/*',
-      './node_modules/pdfjs-dist/legacy/build/**/*',
-    ],
+    '/api/materials': ['./lib/materials/extraction-worker.bundle.mjs'],
   },
   allowedDevOrigins: ['localhost', '127.0.0.1'],
   async headers() {

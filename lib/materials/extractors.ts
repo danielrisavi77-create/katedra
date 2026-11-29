@@ -1,5 +1,3 @@
-import mammoth from 'mammoth'
-
 import { EXTRACTION_TIMEOUT_MESSAGE, runInTerminableWorker } from './isolated-worker'
 import { DOCX_LIMITS, validateDocxBuffer } from '../docx/validation'
 import type { OcrProvider } from './types'
@@ -24,7 +22,7 @@ export interface MaterialExtractionResult {
   warnings: string[]
 }
 
-export async function extractMaterial(input: MaterialInput, options: { ocr?: OcrProvider } = {}): Promise<MaterialExtractionResult> {
+export async function extractMaterial(input: MaterialInput, options: { ocr?: OcrProvider; signal?: AbortSignal } = {}): Promise<MaterialExtractionResult> {
   if (!Buffer.isBuffer(input.buffer) || input.buffer.length > MATERIAL_LIMITS.maxBytes) {
     return failed('Datoteka je prevelika ili nije valjan binarni sadržaj.')
   }
@@ -35,8 +33,8 @@ export async function extractMaterial(input: MaterialInput, options: { ocr?: Ocr
     const signatureError = validateBinarySignature(extension, input.buffer)
     if (signatureError) return failed(signatureError)
     if (extension === 'txt' || extension === 'md') return normalizeText(input.buffer.toString('utf8'))
-    if (extension === 'docx') return await extractDocx(input)
-    if (extension === 'pdf') return await extractPdf(input)
+    if (extension === 'docx') return await extractDocx(input, options.signal)
+    if (extension === 'pdf') return await extractPdf(input, options.signal)
     if (input.mimeType.startsWith('image/')) {
       if (!options.ocr) return { status: 'needs_review', text: '', warnings: ['OCR provider nije konfiguriran.'] }
       const result = await runOcr(options.ocr, input)
@@ -82,20 +80,20 @@ function hasImageSignature(extension: string | undefined, buffer: Buffer): boole
   return false
 }
 
-async function extractDocx(input: MaterialInput): Promise<MaterialExtractionResult> {
+async function extractDocx(input: MaterialInput, signal?: AbortSignal): Promise<MaterialExtractionResult> {
   const validation = validateDocxBuffer(input.buffer, { name: input.name, type: input.mimeType })
   if (!validation.ok) return failed(validation.error)
   const result = await runInTerminableWorker<{ text: string; messages: string[] }>(
     { kind: 'docx', buffer: input.buffer },
-    { timeoutMs: MATERIAL_LIMITS.timeoutMs },
+    { timeoutMs: MATERIAL_LIMITS.timeoutMs, signal },
   )
   return normalizeText(result.text, result.messages)
 }
 
-async function extractPdf(input: MaterialInput): Promise<MaterialExtractionResult> {
+async function extractPdf(input: MaterialInput, signal?: AbortSignal): Promise<MaterialExtractionResult> {
   const result = await runInTerminableWorker<{ text?: string; pageCount?: number; tooManyPages?: boolean }>(
     { kind: 'pdf', buffer: input.buffer, maxPdfPages: MATERIAL_LIMITS.maxPdfPages },
-    { timeoutMs: MATERIAL_LIMITS.timeoutMs },
+    { timeoutMs: MATERIAL_LIMITS.timeoutMs, signal },
   )
   if (result.tooManyPages) return failed('PDF ima previše stranica.')
   return { ...normalizeText(result.text ?? ''), pageCount: result.pageCount }
