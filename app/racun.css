@@ -1,0 +1,15 @@
+.racun-page{min-height:100vh;padding:40px 16px 90px}
+.racun-page .wrap{max-width:640px}
+.racun-back,.racun-link{color:var(--acc)}
+.racun-back{font-size:var(--fs-sm,13px)}
+.racun-title{margin-top:var(--sp-4,16px)}
+.racun-error{margin:var(--sp-3,12px) 0;color:var(--bad);font-size:var(--fs-sm,13px)}
+.racun-error p{margin:0 0 var(--sp-2,8px)}
+.racun-empty{color:var(--mut);font-size:var(--fs-sm,13px);line-height:1.55}
+.racun-withdrawal{margin-top:20px;line-height:1.6}
+.racun-muted{color:var(--mut)}
+.racun-ok{color:var(--ok);font-weight:700}
+.racun-withdrawal-form{margin-top:var(--sp-3,12px)}
+.racun-label{display:block;font-size:var(--fs-sm,13px);margin-bottom:6px}
+.racun-textarea{width:100%;margin-bottom:var(--sp-3,12px);font-family:inherit}
+.racun-actions{display:flex;gap:10px}

@@ -34,7 +34,7 @@ it('presents account identity, projects and Pass scope as separate truthful sect
   expect(source).toContain('Identitet računa')
   expect(source).toContain('Moji projekti')
   expect(source).toContain('Pass po projektu')
-  expect(source).toContain('canonical identity servis')
+  expect(source).not.toContain('canonical identity')
 })
 
 it('allows long project titles to wrap inside the account row', () => {

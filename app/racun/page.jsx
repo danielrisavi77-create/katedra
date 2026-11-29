@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
 import { createWithdrawalReference } from '../../lib/security/withdrawal-reference'
 import '../katedra-scoped.css'
+import '../racun.css'
 
 export default function RacunPage() {
   const [step, setStep] = useState('idle') // idle | confirm | done
@@ -14,7 +15,9 @@ export default function RacunPage() {
   const [error, setError] = useState('')
   const [referenceId, setReferenceId] = useState('')
   const [account, setAccount] = useState(null)
+  const [accountState, setAccountState] = useState('loading') // loading | ready | unauthorized | error
   const [accountError, setAccountError] = useState('')
+  const [accountAttempt, setAccountAttempt] = useState(0)
   const [deleteStep, setDeleteStep] = useState('idle')
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteError, setDeleteError] = useState('')
@@ -24,13 +27,35 @@ export default function RacunPage() {
     let active = true
     fetch('/api/account')
       .then(async (response) => {
-        const data = await response.json()
-        if (!response.ok) throw new Error(data.error || 'Račun nije dostupan.')
-        if (active) setAccount(data)
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          if (active) {
+            if (response.status === 401) setAccountState('unauthorized')
+            else {
+              setAccountError(data.error || 'Račun trenutno nije dostupan.')
+              setAccountState('error')
+            }
+          }
+          return
+        }
+        if (active) { setAccount(data); setAccountState('ready') }
       })
-      .catch((fetchError) => { if (active) setAccountError(fetchError.message) })
+      .catch(() => {
+        if (active) {
+          setAccountError('Račun trenutno nije dostupan.')
+          setAccountState('error')
+        }
+      })
     return () => { active = false }
-  }, [])
+  }, [accountAttempt])
+
+  const retryAccount = () => {
+    setAccountError('')
+    setAccountState('loading')
+    setAccountAttempt((n) => n + 1)
+  }
+
+  const hasSession = accountState === 'ready' || accountState === 'error'
 
   const projectRows = Array.isArray(account?.projects) ? account.projects : null
   const passRows = Array.isArray(account?.passes) ? account.passes : null
@@ -77,13 +102,19 @@ export default function RacunPage() {
   }
 
   return (
-    <div className="katedra-page" style={{ minHeight: '100vh', padding: '40px 16px 90px' }}>
-      <main className="wrap" style={{ maxWidth: 640 }}>
-        <div className="theme-utility-row"><Link href="/pisi" style={{ color: 'var(--acc)', fontSize: 13 }}>← Natrag na Katedru</Link><ThemeToggle /></div>
-        <h1 style={{ marginTop: 16 }}>Moj račun</h1>
+    <div className="katedra-page racun-page">
+      <main className="wrap" id="main-content">
+        <div className="theme-utility-row"><Link href="/pisi" className="racun-back">← Natrag na Katedru</Link><ThemeToggle /></div>
+        <h1 className="racun-title">Moj račun</h1>
 
-        {accountError && <p role="alert" style={{ color: 'var(--bad)', fontSize: 13 }}>{accountError}</p>}
-        {account && (
+        {accountState === 'loading' && <p role="status" aria-busy="true" className="k-muted-sm">Učitavam tvoj račun…</p>}
+        {accountState === 'error' && (
+          <div className="racun-error" role="alert">
+            <p>{accountError} Tvoji podaci nisu izgubljeni.</p>
+            <button type="button" className="copy-btn" onClick={retryAccount}>Pokušaj ponovno</button>
+          </div>
+        )}
+        {account && accountState === 'ready' && (
           <section className="panel account-overview" aria-labelledby="account-overview-title">
             <p className="pis-kicker">Projektni račun</p>
             <h2 id="account-overview-title">Identitet računa</h2>
@@ -99,17 +130,17 @@ export default function RacunPage() {
               <div className="account-overview-grid">
                 <div><b>{projectRows ? projectRows.length : '—'}</b><span>projekata</span></div>
                 <div><b>{passRows ? passRows.filter((pass) => pass.status === 'active').length : '—'}</b><span>aktivnih Passova</span></div>
-                <div><b>{projectRows ? projectRows.filter((project) => project.lekta_score !== null).length : '—'}</b><span>Lekta provjera</span></div>
+                <div><b>{projectRows ? projectRows.filter((project) => project.lekta_score != null).length : '—'}</b><span>Lekta provjera</span></div>
                 <div><b>{usageSummary ? usageSummary.requests : '—'}</b><span>AI zahtjeva</span></div>
               </div>
             </section>
             {usageSummary
-              ? <p className="account-usage-note">AI potrošnja: {usageSummary.inputTokens.toLocaleString('hr-HR')} ulaznih i {usageSummary.outputTokens.toLocaleString('hr-HR')} izlaznih tokena. Rukopis i promptovi nisu dio account izvoza.</p>
+              ? <p className="account-usage-note">AI potrošnja: {usageSummary.inputTokens.toLocaleString('hr-HR')} ulaznih i {usageSummary.outputTokens.toLocaleString('hr-HR')} izlaznih tokena. Rukopis i tvoji upiti nisu dio izvoza računa.</p>
               : <p className="account-usage-note" role="status">AI potrošnja trenutačno nije dostupna; broj zahtjeva nije moguće potvrditi.</p>}
             <section className="account-subsection" aria-labelledby="account-projects-title">
               <h3 id="account-projects-title">Moji projekti</h3>
               {projectRows && projectRows.length > 0 && <ul className="account-project-list">{projectRows.map((project) => <li key={project.project_id}><div className="account-project-copy"><b>{project.topic || 'Rad bez naslova'}</b><small>{project.work_type_canonical || project.work_type || 'Projekt'} · {project.deadline || 'Bez roka'}</small></div><Link href={`/pisi?projectId=${encodeURIComponent(project.project_id)}`}>Otvori</Link></li>)}</ul>}
-              {projectRows && projectRows.length === 0 && <p role="status">Još nema spremljenih projekata.</p>}
+              {projectRows && projectRows.length === 0 && <p role="status" className="racun-empty">Još nemaš nijedan projekt. Kad započneš rad na temi, pojavit će se ovdje.</p>}
               {account.projects === null && <p role="status">Projekti trenutačno nisu dostupni.</p>}
             </section>
             <section className="account-subsection" aria-labelledby="account-passes-title">
@@ -117,12 +148,12 @@ export default function RacunPage() {
               {passRows && passRows.length > 0 && <ul className="account-pass-list">{passRows.map((pass, index) => {
                 const project = projectRows?.find((candidate) => candidate.project_id === pass.academic_project_id)
                 const status = pass.status === 'active' ? 'Aktivan' : pass.status === 'expired' ? 'Istekao' : 'Nije aktivan'
-                return <li key={pass.id || `${pass.academic_project_id || 'pass'}-${index}`}><div><b>{project?.topic || 'Projekt bez naziva'}</b><small>{pass.work_type || pass.product_id || 'Project Pass'}</small></div><span data-status={pass.status}>{status}</span></li>
+                return <li key={pass.id || `${pass.academic_project_id || 'pass'}-${index}`}><div><b>{project?.topic || 'Projekt bez naziva'}</b><small>{pass.work_type || pass.product_id || 'Pass'}</small></div><span data-status={pass.status}>{status}</span></li>
               })}</ul>}
-              {passRows && passRows.length === 0 && <p role="status">Nema zabilježenih Passova.</p>}
+              {passRows && passRows.length === 0 && <p role="status" className="racun-empty">Još nemaš Pass. Pass kupuješ za pojedini rad, kad ga želiš imati uz sebe do predaje.</p>}
               {account.passes === null && <p role="status">Status Passova trenutačno nije dostupan.</p>}
             </section>
-            <div className="account-data-actions"><a href="/api/account/export" download>Izvezi podatke</a><span>Rukopis ostaje lokalno na uređaju.</span></div>
+            <div className="account-data-actions"><a href="/api/account/export" download>Preuzmi svoje podatke (datoteka)</a><span>Preuzima se datoteka s podacima tvog računa.</span></div>
           </section>
         )}
 
@@ -130,16 +161,17 @@ export default function RacunPage() {
           <p className="pis-kicker">Privatnost i podaci</p>
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>
           <p>Rukopis i lokalne verzije ostaju na ovom uređaju. Server može izvesti samo projektne metapodatke i sažetak potrošnje.</p>
-          <p className="account-availability-note" role="status">Brisanje se izvršava samo kada canonical identity servis potvrdi zahtjev. Katedra neće prikazati uspjeh bez te potvrde.</p>
+          <p className="account-availability-note" role="status">Račun se briše tek kad sustav potvrdi tvoj zahtjev. Dok potvrde nema, Katedra neće javiti da je brisanje uspjelo.</p>
           <p><Link href="/privatnost">Pročitaj pravila privatnosti</Link></p>
-          {account ? (
+          {hasSession ? (
             <>
               {deleteStep === 'idle' && <button type="button" className="copy-btn" onClick={() => setDeleteStep('confirm')}>Zatraži brisanje računa</button>}
               {deleteStep === 'confirm' && (
                 <form onSubmit={requestAccountDeletion} className="account-delete-form">
                   <label htmlFor="account-delete-confirmation">Upiši OBRIŠI RAČUN za potvrdu</label>
-                  <input id="account-delete-confirmation" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} autoComplete="off" />
-                  {deleteError && <p role="alert">{deleteError}</p>}
+                  <input id="account-delete-confirmation" value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} autoComplete="off" aria-invalid={deleteError ? 'true' : undefined} aria-describedby={deleteError ? 'account-delete-error account-delete-hint' : 'account-delete-hint'} />
+                  <p id="account-delete-hint" className="k-muted-sm">Gumb se otključava kad točno upišeš OBRIŠI RAČUN.</p>
+                  {deleteError && <p id="account-delete-error" role="alert" className="k-form-error">{deleteError}</p>}
                   <div><button type="submit" className="copy-btn" disabled={deleteLoading || deleteConfirmation !== 'OBRIŠI RAČUN'}>{deleteLoading ? 'Šaljem…' : 'Potvrdi zahtjev'}</button><button type="button" className="onb-back" onClick={() => { setDeleteStep('idle'); setDeleteConfirmation(''); setDeleteError('') }} disabled={deleteLoading}>Odustani</button></div>
                 </form>
               )}
@@ -147,18 +179,18 @@ export default function RacunPage() {
             </>
           ) : (
             <div className="account-auth-prompt">
-              <p>Za upravljanje računom, izvoz podataka ili zakonske zahtjeve prvo se prijavi.</p>
-              <Link href="/prijava?redirect=/racun" className="copy-btn">Prijavi se za upravljanje računom</Link>
+              {accountState === 'loading' ? <p role="status">Provjeravam prijavu…</p> : <p>Za upravljanje računom, izvoz podataka ili zakonske zahtjeve prvo se prijavi.</p>}
+              {accountState === 'unauthorized' && <Link href="/prijava?redirect=/racun" className="copy-btn">Prijavi se za upravljanje računom</Link>}
             </div>
           )}
         </section>
 
-        {account && <div className="panel" style={{ marginTop: 20, lineHeight: 1.6 }} aria-labelledby="withdrawal-title">
+        {hasSession && <section className="panel racun-withdrawal" aria-labelledby="withdrawal-title">
           <h3 id="withdrawal-title">Jednostrani raskid ugovora</h3>
-          <p style={{ color: 'var(--mut)' }}>
+          <p className="racun-muted">
             Imaš pravo, bez navođenja razloga, jednostrano raskinuti ugovor u roku od 14 dana od
             kupnje (ili ranije ako si pri kupnji potvrdio/la gubitak tog prava zbog trenutnog
-            početka usluge — v. <Link href="/uvjeti" style={{ color: 'var(--acc)' }}>Uvjete
+            početka usluge — v. <Link href="/uvjeti" className="racun-link">Uvjete
             korištenja §5</Link>). Klikom ispod šalješ zahtjev — automatski dobivaš potvrdu na
             e-mail s vremenom primitka.
           </p>
@@ -170,8 +202,8 @@ export default function RacunPage() {
           )}
 
           {step === 'confirm' && (
-            <form style={{ marginTop: 12 }} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-              <label htmlFor="withdrawal-reason" style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>
+            <form className="racun-withdrawal-form" onSubmit={(event) => { event.preventDefault(); void submit() }}>
+              <label htmlFor="withdrawal-reason" className="racun-label">
                 Razlog (neobavezno — ne moraš ga navesti)
               </label>
               <textarea
@@ -179,10 +211,12 @@ export default function RacunPage() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={3}
-                style={{ width: '100%', marginBottom: 12, fontFamily: 'inherit' }}
+                className="racun-textarea"
+                aria-invalid={error ? 'true' : undefined}
+                aria-describedby={error ? 'withdrawal-error' : undefined}
               />
-              {error && <p role="alert" aria-live="assertive" style={{ color: 'var(--bad)', fontSize: 13, marginBottom: 10 }}>{error}</p>}
-              <div style={{ display: 'flex', gap: 10 }}>
+              {error && <p id="withdrawal-error" role="alert" aria-live="assertive" className="k-form-error">{error}</p>}
+              <div className="racun-actions">
                 <button type="submit" className="copy-btn" disabled={loading} aria-busy={loading}>
                   {loading ? 'Šaljem…' : 'Da, raskini ugovor'}
                 </button>
@@ -192,9 +226,9 @@ export default function RacunPage() {
           )}
 
           {step === 'done' && result && (
-            <div style={{ marginTop: 12 }} role="status" aria-live="polite">
-              <p style={{ color: 'var(--ok)', fontWeight: 700 }}>✅ Zahtjev zaprimljen.</p>
-              <p style={{ color: 'var(--mut)' }}>
+            <div className="racun-withdrawal-form" role="status" aria-live="polite">
+              <p className="racun-ok"><span aria-hidden="true">✅ </span>Zahtjev zaprimljen.</p>
+              <p className="racun-muted">
                 Vrijeme primitka: {new Date(result.requestedAt).toLocaleString('hr-HR')}<br />
                 Broj zahtjeva: {result.requestId}<br />
                 {result.emailSent
@@ -203,7 +237,7 @@ export default function RacunPage() {
               </p>
             </div>
           )}
-        </div>}
+        </section>}
       </main>
     </div>
   )
