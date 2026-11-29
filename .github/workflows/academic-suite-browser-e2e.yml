@@ -7,6 +7,10 @@ on:
     branches: [master]
   workflow_dispatch:
 
+concurrency:
+  group: browser-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   browser-e2e:
     runs-on: ubuntu-latest
@@ -37,7 +41,7 @@ jobs:
           cache: npm
 
       - name: Install app dependencies
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
@@ -184,14 +188,25 @@ jobs:
           print(f'Generated {path} ({size} bytes, intake-valid)')
           PY
 
+      # On PR/push, typecheck, lint and unit tests run in Foundation check. The manual release gate runs them here too.
       - name: Run typecheck
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: npm run typecheck
 
       - name: Run lint
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: npm run lint
 
       - name: Run unit and component tests
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         run: npm run test:ci
+
+      - name: Cache Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
 
       - name: Build Katedra
         run: npm run build
