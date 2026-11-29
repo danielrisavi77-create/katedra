@@ -58,11 +58,24 @@ afterEach(() => {
 })
 
 beforeEach(() => {
+  vi.stubEnv('KATEDRA_SELLABLE_PASSES', 'diplomski')
   mocks.isAdminOverrideUser.mockReturnValue(false)
   mocks.validateCheckoutConfirmation.mockReturnValue({ ok: true })
 })
 
 describe('POST /api/checkout runtime guards', () => {
+  it.each([['unset (default)', ''], ['a different Pass only', 'seminarski']])('rejects a Pass that is not sellable: %s', async (_label, value) => {
+    vi.stubEnv('KATEDRA_SELLABLE_PASSES', value)
+    mocks.createClient.mockResolvedValue({
+      ...projectDb({ project_id: projectId, work_type_canonical: 'graduate', topic: 'Tema' }),
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) },
+    })
+    const response = await POST(request({ package: 'diplomski', projectId, topic: 'Tema', lockConfirmation: true }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ code: 'pass_not_sellable' })
+    expect(mocks.getStripe).not.toHaveBeenCalled()
+  })
+
   it('resolves a legacy guest alias to the owned canonical project before checkout', async () => {
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'http://localhost:3000')
     const canonicalProjectId = projectId

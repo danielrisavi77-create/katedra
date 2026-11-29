@@ -20,6 +20,8 @@ const PASS_INCLUDES: Record<LegacyWorkType, string[]> = {
 
 type PassDialogProps = {
   open: boolean
+  /** Server-validated allowlist (KATEDRA_SELLABLE_PASSES); default empty = nothing purchasable. */
+  sellablePasses?: readonly string[]
   projectId: string
   workType: LegacyWorkType
   projectTitle?: string
@@ -42,6 +44,7 @@ function OpenPassDialog({
   open,
   projectId,
   workType,
+  sellablePasses = [],
   projectTitle = 'Rad bez naslova',
   institution,
   program,
@@ -57,11 +60,12 @@ function OpenPassDialog({
   const requestRef = useRef<AbortController | null>(null)
   useEffect(() => () => { requestRef.current?.abort() }, [])
   const pkg = PASS_PACKAGES[workType]
+  const sellable = sellablePasses.includes(pkg.key)
 
   if (!open) return null
 
   const checkout = async () => {
-    if (!consent || !lockConsent || busy) return
+    if (!sellable || !consent || !lockConsent || busy) return
     setBusy(true)
     setError('')
     const controller = new AbortController()
@@ -93,7 +97,7 @@ function OpenPassDialog({
         <h2 id="pis-pass-title">{pkg.name} za ovaj projekt</h2>
         <div className="pis-pass-product">
           <div><b>{pkg.name}</b><span>za ovaj konkretan akademski projekt</span></div>
-          <strong>{pkg.price}</strong>
+          <strong>{sellable ? pkg.price : 'Uskoro'}</strong>
         </div>
         <p id="pis-pass-description" className="pis-pass-copy">Pass otključava Katedrina uređivanja za ovaj rukopis. Tekst rada ostaje lokalno na ovom uređaju; Stripe obrađuje plaćanje.</p>
         <ul className="pis-pass-includes" aria-label="Uključeno u Pass">{PASS_INCLUDES[workType].map((item) => <li key={item}>{item}</li>)}</ul>
@@ -107,6 +111,8 @@ function OpenPassDialog({
           <p>Ovaj Pass vrijedi samo za ovaj projekt i potvrđenu temu. Tema se nakon naplate ne može promijeniti. Za drugi rad potreban je novi projekt i novi Pass.</p>
           <p>Tema ovog projekta bit će zaključana nakon naplate.</p>
         </div>
+        {!sellable && <p className="pis-pass-footnote" role="status">Ovaj Pass uskoro stiže i trenutačno se ne prodaje.</p>}
+        {sellable && <>
         <label className="pis-pass-consent">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
           <span>Prihvaćam <LegalSummaryModal type="uvjeti" triggerLabel="Uvjete korištenja" /> i <LegalSummaryModal type="privatnost" triggerLabel="Politiku privatnosti" /> te tražim da usluga počne odmah.</span>
@@ -115,11 +121,12 @@ function OpenPassDialog({
           <input type="checkbox" checked={lockConsent} onChange={(event) => setLockConsent(event.target.checked)} />
           <span>Potvrđujem da su podaci točni i razumijem da se nakon naplate tema ne može promijeniti.</span>
         </label>
-        {(!consent || !lockConsent) && !busy && <p id="pis-pass-submit-hint" className="pis-pass-footnote">Za nastavak potvrdi oba polja iznad.</p>}
+        {sellable && (!consent || !lockConsent) && !busy && <p id="pis-pass-submit-hint" className="pis-pass-footnote">Za nastavak potvrdi oba polja iznad.</p>}
+        </>}
         {error && <p className="pis-pass-error" role="alert">{error}</p>}
-        <button type="button" className="pis-pass-submit" disabled={!consent || !lockConsent || busy} aria-describedby={(!consent || !lockConsent) && !busy ? 'pis-pass-submit-hint' : undefined} onClick={() => void checkout()}>
+        {sellable && <button type="button" className="pis-pass-submit" disabled={!consent || !lockConsent || busy} aria-describedby={(!consent || !lockConsent) && !busy ? 'pis-pass-submit-hint' : undefined} onClick={() => void checkout()}>
           {busy ? 'Otvaram Stripe…' : 'Nastavi na sigurno plaćanje'}
-        </button>
+        </button>}
         <small className="pis-pass-footnote">Jednokratno plaćanje. Katedra ne vidi podatke tvoje kartice.</small>
       </div>
       </FocusTrap>

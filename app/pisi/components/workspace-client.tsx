@@ -73,7 +73,7 @@ export type LektaWorkspaceSummary = {
   issues: Array<{ id: string; label?: string; severity?: string; status?: string }>
 }
 
-export default function WorkspaceClient({ agenticAvailable = false, webResearchAvailable = false }: { agenticAvailable?: boolean; webResearchAvailable?: boolean }) {
+export default function WorkspaceClient({ agenticAvailable = false, webResearchAvailable = false, sellablePasses = [] }: { agenticAvailable?: boolean; webResearchAvailable?: boolean; sellablePasses?: readonly string[] }) {
   const { user, loading: authLoading } = useAuth()
   const storeRef = useRef<ReturnType<typeof createManuscriptStore> | null>(null)
   const composerMaterialsHydratedRef = useRef(false)
@@ -911,6 +911,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       {checkoutNotice && <div className="pis-checkout-notice" role="status"><span>{checkoutNotice}</span><button type="button" onClick={() => setCheckoutNotice('')} aria-label="Zatvori obavijest">×</button></div>}
       <PassDialog
         open={passOpen}
+        sellablePasses={sellablePasses}
         projectId={manuscript.projectId}
         workType={manuscript.workType}
         projectTitle={manuscript.title}
