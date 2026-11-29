@@ -109,7 +109,7 @@ async function handlePost(req, requestContext) {
     name: String(file.name || 'materijal'),
     mimeType: String(file.type || 'application/octet-stream'),
     buffer,
-  })
+  }, { signal: req.signal })
   if (asset.extractionStatus === 'failed') return privateJson({ error: asset.warnings[0] || 'Ekstrakcija nije uspjela.', asset }, { status: 422 })
   let stored
   try {
