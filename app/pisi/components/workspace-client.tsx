@@ -16,7 +16,6 @@ import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import { shouldShowManuscriptOnboarding } from '../../../lib/manuscript/onboarding-state'
 import { taskKindForAction, type ManuscriptAiAction, type ManuscriptMaterialContext } from '../../../lib/manuscript/context'
 import { aiTaskRequest } from '../../../lib/manuscript/ai-task-client'
-import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { migrateLegacyProject } from '../../../lib/manuscript/migration'
 import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydration'
 import { MentorPermissionDialog } from './policy/mentor-permission-dialog'
@@ -28,6 +27,7 @@ import { validateImportedText, validateTextImport } from '../../../lib/manuscrip
 import { applyImportedSections, canAppendImportedSections, manuscriptHasContent, MANUSCRIPT_MAX_SECTIONS, type DocxImportResult, type ImportMode } from '../../../lib/manuscript/docx-import'
 import { docxImportErrorMessage, importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { DocxImportDialog, type PendingDocxImport } from './docx-import-dialog'
+import { DocxExportDialog } from './docx-export-dialog'
 import { validateManuscriptBackup } from '../../../lib/manuscript/backup-validation'
 import { createAiProposal } from '../../../lib/manuscript/proposals'
 import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
@@ -746,14 +746,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     setApplyRequest(null)
   }
 
+  // Izvoz ide kroz dijalog: izgled iz Lekta profila, zadane vrijednosti označene, pa ponuda Lekta provjere.
+  const [exportOpen, setExportOpen] = useState(false)
   const exportDocx = async () => {
     if (!manuscript) return
-    try {
-      await exportManuscriptDocx(manuscript)
-      window.alert('DOCX je izrađen iz rukopisa, ali nije tehnički verificiran. Otvori ga u Wordu i provjeri u Lekti prije predaje.')
-    } catch {
-      window.alert('DOCX izvoz nije uspio. Lokalni rukopis ostao je sačuvan.')
-    }
+    setExportOpen(true)
   }
 
   const [pendingDocx, setPendingDocx] = useState<{ sections: Extract<DocxImportResult, { ok: true }>['sections']; info: PendingDocxImport } | null>(null)
@@ -779,7 +776,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       await storeRef.current?.snapshot(manuscript, `Prije uvoza Word dokumenta: ${info.fileName}`).catch(() => undefined)
     }
     if (mode === 'append' && !canAppendImportedSections(manuscript, sections)) {
-      window.alert(`Rukopis bi imao više od ${MANUSCRIPT_MAX_SECTIONS} poglavlja. Odaberi „Zamijeni postojeći tekst” ili uvezi kraći dokument.`)
+      window.alert(`Rukopis bi imao više od ${MANUSCRIPT_MAX_SECTIONS} poglavlja. Odaberi "Zamijeni postojeći tekst" ili uvezi kraći dokument.`)
       return
     }
     clearAiContext()
@@ -1117,6 +1114,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           const anchor = document.createElement('a'); anchor.href = url; anchor.download = `katedra-ai-ledger-${manuscript.projectId}.json`; anchor.click(); URL.revokeObjectURL(url)
         }}
       />
+      {exportOpen && manuscript && <DocxExportDialog manuscript={manuscript} onClose={() => setExportOpen(false)} />}
       {pendingDocx && <DocxImportDialog pending={pendingDocx.info} onChoose={(mode) => void confirmDocxImport(mode)} onCancel={() => setPendingDocx(null)} />}
       {checkoutNotice && <div className="pis-checkout-notice" role="status"><span>{checkoutNotice}</span><button type="button" onClick={() => setCheckoutNotice('')} aria-label="Zatvori obavijest">×</button></div>}
       <MentorPermissionDialog open={Boolean(mentorBlock)} projectId={manuscript.projectId} block={mentorBlock} onClose={() => setMentorBlock(null)} onUnlocked={() => { setMentorBlock(null); liveWriting.resumeAfterPolicyUnlock() }} />

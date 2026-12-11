@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "paperId": "abc123",
+      "title": "Euroskepticism in Croatia after accession",
+      "abstract": "We study euroskepticism in Croatia.",
+      "year": 2021,
+      "venue": "Croatian Political Science Review",
+      "authors": [{ "name": "Ivan Horvat" }],
+      "externalIds": { "DOI": "10.1000/euro.1" },
+      "citationCount": 47,
+      "openAccessPdf": { "url": "https://repo.example.org/files/euro1.pdf" },
+      "publicationTypes": ["JournalArticle"],
+      "url": "https://www.semanticscholar.org/paper/abc123"
+    },
+    {
+      "paperId": "arx9",
+      "title": "A preprint on EU attitudes",
+      "abstract": null,
+      "year": 2022,
+      "venue": "arXiv.org",
+      "authors": [{ "name": "Petar Perić" }],
+      "externalIds": { "ArXiv": "2201.00001" },
+      "citationCount": 0,
+      "openAccessPdf": null,
+      "publicationTypes": null
+    }
+  ]
+}

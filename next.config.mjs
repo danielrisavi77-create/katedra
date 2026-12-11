@@ -18,6 +18,8 @@ const nextConfig = {
   // scripts/build-extraction-worker.mjs first), so no node_modules need tracing.
   outputFileTracingIncludes: {
     '/api/materials': ['./lib/materials/extraction-worker.bundle.mjs'],
+    // Dohvat OA punog teksta parsira PDF u istoj izoliranoj niti (pdfjs ne radi unutar bundlea rute).
+    '/api/sources/fetch': ['./lib/materials/extraction-worker.bundle.mjs'],
   },
   allowedDevOrigins: ['localhost', '127.0.0.1'],
   async headers() {

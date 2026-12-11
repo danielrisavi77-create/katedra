@@ -1,0 +1,77 @@
+// Otkrivanje izvora bez halucinacija: kandidati dolaze ISKLJUCIVO iz odgovora stvarnih API-ja,
+// metapodaci iz registara. Model (ako ga ima) smije samo proširiti upit ili ocijeniti dane id-ove.
+import type { ManuscriptSourceV1 } from '../../manuscript/types'
+
+export type SourceType = 'article' | 'preprint' | 'book' | 'chapter' | 'conference' | 'report' | 'thesis' | 'legal' | 'dataset' | 'other'
+
+export type ProviderId =
+  | 'openalex' | 'crossref' | 'semanticscholar' | 'pubmed' | 'europepmc' | 'core' | 'doaj'
+  | 'hrcak' | 'eurlex' | 'narodne-novine' | 'data-link'
+
+export interface SourceAuthor { family: string; given: string }
+
+export interface SourceCandidate {
+  /** Stabilan id: `doi:<doi>` kad DOI postoji, inace `<provider>:<izvorni id>`. */
+  id: string
+  title: string
+  authors: SourceAuthor[]
+  year: number | null
+  venue: string | null
+  type: SourceType
+  doi: string | null
+  url: string | null
+  oaPdfUrl: string | null
+  abstract: string | null
+  /** ISO 639-1 (hr, en) ili null kad registar ne kaze. */
+  language: string | null
+  citedBy: number | null
+  provider: ProviderId[]
+  peerReviewed: boolean
+  retrievedAt: string
+}
+
+export interface ConnectorResult {
+  candidates: SourceCandidate[]
+  /** Poveznica za rucnu pretragu kad registar nema API (nije kandidat, samo poveznica). */
+  manualLink?: string
+  note?: string
+}
+
+export interface SearchContext {
+  http: import('./http').HttpClient
+  env: Record<string, string | undefined>
+  limit: number
+  yearFrom?: number
+  now: Date
+}
+
+export interface SourceConnector {
+  id: ProviderId
+  label: string
+  /** Rucni konektor ne zove mrezu i ne vraca kandidate. */
+  manual?: boolean
+  /** Ime env varijable bez koje se konektor preskace. */
+  requiresEnv?: string
+  /** Prihvaca booleove upite (AND/OR, zvjezdica). Ostali dobivaju ocisceni tekst. */
+  booleanQuery?: boolean
+  search(query: string, ctx: SearchContext): Promise<ConnectorResult>
+}
+
+export class SourceError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message)
+    this.name = 'SourceError'
+  }
+}
+
+/** Predlozak ManuscriptSourceV1: verified je uvijek false dok student/Lekta ne potvrde. */
+export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourceV1 {
+  return {
+    id: c.id,
+    title: c.title,
+    authors: c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ') || undefined,
+    year: c.year === null ? undefined : String(c.year),
+    urlOrDoi: c.doi ? `https://doi.org/${c.doi}` : c.url ?? undefined,
+    verified: false,
+  }
+}

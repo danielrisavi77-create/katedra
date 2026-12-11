@@ -1,0 +1,8 @@
+{
+  "results": [
+    { "id": "d1", "bibjson": { "title": "Euroskepticizam u Hrvatskoj", "abstract": "Analiza stavova.", "author": [{ "name": "Petar Perić" }], "year": "2020",
+      "journal": { "title": "Politička misao", "language": ["HR"] },
+      "identifier": [{ "type": "doi", "id": "10.20901/pm.57.1" }, { "type": "eissn", "id": "1234-5678" }],
+      "link": [{ "type": "fulltext", "url": "https://hrcak.srce.hr/clanak/1" }] } }
+  ]
+}

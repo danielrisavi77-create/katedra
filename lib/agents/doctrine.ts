@@ -149,7 +149,7 @@ STIL AKADEMSKOG TEKSTA (kad pišeš tekst rada):
 - Bez ograda koje ne nose značenje: "doduše", "svakako", "zapravo", "dakako".
 - U tekstu rada nema popisa s grafičkim oznakama; popisi su dopušteni samo u meta-komentarima i tablicama plana.
 - Bez dugih crtica (em ili en) u tekstu; koristi zarez, dvotočku, zagrade ili novu rečenicu.
-- Hrvatski standardni jezik, hrvatski navodnici „ovako".
+- Hrvatski standardni jezik, ravni navodnici "ovako" kao na hrvatskoj tipkovnici.
 `.trim()
 
 /** Doktrina po agentu. Preslikano s katedra-pkg modova: intake/sources/structure/planning

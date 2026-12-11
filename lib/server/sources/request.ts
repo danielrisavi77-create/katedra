@@ -1,0 +1,55 @@
+// Validacija tijela zahtjeva za /api/sources/*. Klijentu se ne vjeruje nista osim teksta teme i odabira.
+import { DISCIPLINE_IDS, type DisciplineId } from '../../academic/disciplines'
+import type { LegacyWorkType } from '../../manuscript/types'
+import { cleanDoi } from './normalize'
+
+export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, queryMax: 160, extraQueries: 5, limitMax: 60, fetchMaxDois: 2 } as const
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
+
+export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number }
+export interface FetchRequest { projectId: string; dois: string[] }
+
+const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
+
+function projectIdOf(body: Record<string, unknown>): string | null {
+  const id = typeof body.projectId === 'string' ? body.projectId.trim() : ''
+  return id && id.length <= 200 ? id : null
+}
+
+export function parseDiscoverRequest(body: unknown): Parsed<DiscoverRequest> {
+  if (!isObject(body)) return fail('Neispravan zahtjev.')
+  const projectId = projectIdOf(body)
+  if (!projectId) return fail('Nedostaje ID projekta.')
+  const topic = typeof body.topic === 'string' ? body.topic.replace(/\s+/g, ' ').trim() : ''
+  if (topic.length < SOURCE_REQUEST_LIMITS.topicMin || topic.length > SOURCE_REQUEST_LIMITS.topicMax) return fail('Tema mora imati između 3 i 300 znakova.')
+  if (typeof body.discipline !== 'string' || !(DISCIPLINE_IDS as string[]).includes(body.discipline)) return fail('Nepoznata struka.')
+  if (body.workType !== 's' && body.workType !== 'z' && body.workType !== 'd') return fail('Nepoznata vrsta rada.')
+  const extraRaw = body.extraQueries === undefined ? [] : body.extraQueries
+  if (!Array.isArray(extraRaw) || extraRaw.length > SOURCE_REQUEST_LIMITS.extraQueries) return fail('Previše dodatnih upita.')
+  const extraQueries: string[] = []
+  for (const q of extraRaw) {
+    if (typeof q !== 'string') return fail('Neispravan dodatni upit.')
+    const t = q.replace(/\s+/g, ' ').trim()
+    if (t.length > SOURCE_REQUEST_LIMITS.queryMax) return fail('Dodatni upit je predug.')
+    if (t) extraQueries.push(t)
+  }
+  const limit = body.limit === undefined ? 30 : body.limit
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > SOURCE_REQUEST_LIMITS.limitMax) return fail('Neispravno ograničenje broja izvora.')
+  return { ok: true, value: { projectId, topic, discipline: body.discipline as DisciplineId, workType: body.workType, extraQueries, limit } }
+}
+
+export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {
+  if (!isObject(body)) return fail('Neispravan zahtjev.')
+  const projectId = projectIdOf(body)
+  if (!projectId) return fail('Nedostaje ID projekta.')
+  if (!Array.isArray(body.dois) || !body.dois.length || body.dois.length > SOURCE_REQUEST_LIMITS.fetchMaxDois) return fail(`Pošalji 1 do ${SOURCE_REQUEST_LIMITS.fetchMaxDois} DOI-ja.`)
+  const dois: string[] = []
+  for (const raw of body.dois) {
+    const doi = typeof raw === 'string' && raw.length <= 200 ? cleanDoi(raw) : null
+    if (!doi) return fail('Neispravan DOI.')
+    if (!dois.includes(doi)) dois.push(doi)
+  }
+  return { ok: true, value: { projectId, dois } }
+}

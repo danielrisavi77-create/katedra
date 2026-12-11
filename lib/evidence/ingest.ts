@@ -82,7 +82,7 @@ export function ingestText(sourceId: string, fileName: string, raw: string, now 
   return { sourceId, fileName, pageCount: 0, pageKind: 'none', hints: extractHints(paragraphs), passages, textChars, ingestedAt: now.toISOString() }
 }
 
-interface PdfTextItem { str: string; transform?: number[]; hasEOL?: boolean; height?: number; width?: number }
+export interface PdfTextItem { str: string; transform?: number[]; hasEOL?: boolean; height?: number; width?: number }
 
 /** Slaze stavke jedne PDF stranice u odlomke: novi redak po promjeni y, novi odlomak kad je razmak veci od 1.5x tipicnog. */
 export function pdfItemsToParagraphs(items: PdfTextItem[]): string[] {
@@ -139,6 +139,47 @@ function loadPdfJs(): Promise<PdfJs> {
   return pdfjsPromise
 }
 
+/** Sirove stavke teksta PDF-a (po stranici), oznake stranica i metapodaci: ulaz za recordFromPdfPages. */
+export interface PdfPagesInput {
+  pages: PdfTextItem[][]
+  labels: string[] | null
+  meta?: { title?: string; author?: string }
+}
+
+/**
+ * Cista obrada izvucenih stavki u EvidenceSourceRecord. Dijele je preglednik (ingestPdf) i posluzitelj,
+ * gdje pdfjs radi u izoliranoj niti (lib/materials/extraction-worker.mjs) pa ovamo stizu samo stavke.
+ */
+export function recordFromPdfPages(
+  sourceId: string,
+  fileName: string,
+  input: PdfPagesInput,
+  options: { now?: Date; maxTextChars?: number } = {},
+): EvidenceSourceRecord {
+  const numPages = input.pages.length
+  if (numPages > EVIDENCE_LIMITS.maxPages) throw new EvidenceIngestError('too_many_pages', `PDF ima vise od ${EVIDENCE_LIMITS.maxPages} stranica.`)
+  const maxText = Math.min(options.maxTextChars ?? EVIDENCE_LIMITS.maxTextChars, EVIDENCE_LIMITS.maxTextChars)
+  const labels = input.labels
+  const hasLabels = Array.isArray(labels) && labels.length === numPages
+  const pageKind: PageKind = hasLabels ? 'printed' : 'physical'
+  const pages: PageInput[] = []
+  let total = 0
+  for (let i = 0; i < numPages; i += 1) {
+    const paragraphs = pdfItemsToParagraphs(input.pages[i])
+    total += paragraphs.reduce((s, p) => s + p.length, 0)
+    if (total > maxText) throw new EvidenceIngestError('too_much_text', `Izvor je preopsezan (preko ${Math.round(maxText / 1_000_000 * 10) / 10} MB teksta).`)
+    pages.push({ label: hasLabels ? (labels as string[])[i] || String(i + 1) : String(i + 1), paragraphs })
+  }
+  if (!total) throw new EvidenceIngestError('empty', 'PDF nema tekstualni sloj (skeniran?). OCR nije podrzan.')
+  const firstParagraphs = pages.slice(0, 2).flatMap((p) => p.paragraphs)
+  return {
+    sourceId, fileName, pageCount: numPages, pageKind,
+    hints: extractHints(firstParagraphs, input.meta ?? {}),
+    passages: buildPassages(sourceId, pages, pageKind),
+    textChars: total, ingestedAt: (options.now ?? new Date()).toISOString(),
+  }
+}
+
 export interface IngestProgress { page: number; total: number }
 
 export async function ingestPdf(
@@ -159,32 +200,19 @@ export async function ingestPdf(
     if (doc.numPages > EVIDENCE_LIMITS.maxPages) throw new EvidenceIngestError('too_many_pages', `PDF ima vise od ${EVIDENCE_LIMITS.maxPages} stranica.`)
     let labels: string[] | null = null
     try { labels = await doc.getPageLabels() } catch { labels = null }
-    const hasLabels = Array.isArray(labels) && labels.length === doc.numPages
-    const pageKind: PageKind = hasLabels ? 'printed' : 'physical'
-    const pages: PageInput[] = []
-    let total = 0
+    const pages: PdfTextItem[][] = []
     for (let i = 1; i <= doc.numPages; i += 1) {
       const page = await doc.getPage(i)
       const content = await page.getTextContent()
-      const paragraphs = pdfItemsToParagraphs(content.items as PdfTextItem[])
-      total += paragraphs.reduce((s, p) => s + p.length, 0)
-      if (total > EVIDENCE_LIMITS.maxTextChars) throw new EvidenceIngestError('too_much_text', 'Izvor je preopsezan (preko 2 MB teksta).')
-      pages.push({ label: hasLabels ? (labels as string[])[i - 1] || String(i) : String(i), paragraphs })
+      pages.push(content.items as PdfTextItem[])
       options.onProgress?.({ page: i, total: doc.numPages })
     }
-    if (!total) throw new EvidenceIngestError('empty', 'PDF nema tekstualni sloj (skeniran?). OCR nije podrzan.')
     let meta: { title?: string; author?: string } = {}
     try {
       const info = (await doc.getMetadata()).info as Record<string, unknown> | undefined
       meta = { title: typeof info?.Title === 'string' ? info.Title : undefined, author: typeof info?.Author === 'string' ? info.Author : undefined }
     } catch { /* metapodaci nisu obvezni */ }
-    const firstParagraphs = pages.slice(0, 2).flatMap((p) => p.paragraphs)
-    return {
-      sourceId, fileName, pageCount: doc.numPages, pageKind,
-      hints: extractHints(firstParagraphs, meta),
-      passages: buildPassages(sourceId, pages, pageKind),
-      textChars: total, ingestedAt: (options.now ?? new Date()).toISOString(),
-    }
+    return recordFromPdfPages(sourceId, fileName, { pages, labels, meta }, { now: options.now })
   } finally {
     await doc.destroy()
   }

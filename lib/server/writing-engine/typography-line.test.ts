@@ -21,6 +21,10 @@ describe('hrvatske tipografske konvencije u uputi modelu', () => {
     expect(TYPOGRAPHY_PROMPT_LINE.length).toBeLessThan(600)
     expect(TYPOGRAPHY_PROMPT_LINE).not.toMatch(/Lekt|usklađen/i)
   })
+  it('traži ravne navodnike i ne spominje tipografske', () => {
+    expect(TYPOGRAPHY_PROMPT_LINE).toContain('navodnici su ravni kao na hrvatskoj tipkovnici')
+    expect(TYPOGRAPHY_PROMPT_LINE).not.toMatch(/[„“”‚‘’]/)
+  })
   it('engine izlaže lintCroatian i lintReport', () => {
     expect(engine.lintCroatian('Prva  rečenica.')).toHaveLength(1)
     expect(engine.lintReport('Prva  rečenica.').total).toBe(1)

@@ -1,0 +1,5 @@
+export { discoverSources, filtersFromSpec, type DiscoverOptions, type DiscoverResult, type CoverageRow, type RankedSource } from './discover'
+export { fetchOpenFullText, ingestOpenFullText, MAX_PDF_BYTES } from './fulltext'
+export { createHttpClient, type HttpClient } from './http'
+export type { ExpandFn, ScreenFn, ScreenVerdict } from './screen'
+export { candidateToManuscriptSource, type SourceCandidate } from './types'

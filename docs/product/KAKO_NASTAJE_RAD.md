@@ -291,7 +291,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | planirano |
 | 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | planirano |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
-| 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, navodnici „ “, 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | u izradi |
+| 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | u izradi |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad | planirano |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | planirano |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
@@ -299,3 +299,30 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 1: Word po fakultetu (stanje)
+
+Izvoz ide kroz dijalog `app/pisi/components/docx-export-dialog.tsx`; dokument slaže
+`lib/manuscript/docx-document.ts`, izgled razrješava `lib/academic/document-format.ts`.
+
+- Iz Lekta profila (`public/katedra-pack.json`): font, veličina slova, prored, citatni ključ (raspored
+  popisa literature: autor-godina i bilješke s visećom uvlakom, brojčani bez nje) i položaj sadržaja
+  (kad popis dijelova profila navodi sadržaj). Naziv sastavnice i sveučilišta iz `units`.
+- Zadano i tako prijavljeno studentu ("zadano, provjeri s mentorom"): margine 2,5 cm, obostrano
+  poravnanje, broj stranice dolje desno, numeracija naslova 1., 1.1., 1.1.1., opći predložak naslovnice,
+  popis tablica i slika iza literature. Paket profila te vrijednosti ne nosi strukturirano (margine
+  postoje samo u slobodnom tekstu provjera, koji Katedra ne parsira). Kad Lekta doda strukturirana
+  polja u paket, `resolveDocumentFormat` ih preuzima bez promjene izvoza.
+- Word polja: sadržaj (`TOC \o "1-3"`), popis tablica i slika (`TOC \t` nad stilovima
+  `NatpisTablice` i `NatpisSlike`, samo kad rad ima natpise), `PAGE` u podnožju; `updateFields` u
+  postavkama pa Word polja ažurira pri otvaranju. Naslovnica je zaseban odjeljak bez podnožja.
+- Položaj sadržaja slijedi redoslijed dijelova u profilu: ispred prvog dijela koji profil navodi iza
+  sadržaja, inače iza zadnjeg koji navodi ispred njega (npr. sadržaj iza literature). Studentov dio
+  "Sadržaj" i popisi tablica i slika (npr. iz ponovno uvezenog izvoza) zamjenjuju se poljem, bez
+  dupliciranja.
+- Zadane vrijednosti su sloj dokumenta specifikacije rada; žive izvan `paper-spec` jer je paper-spec
+  samo za server, a izvoz radi u pregledniku.
+- Nakon preuzimanja dijalog nudi provjeru u Lekti preko postojeće veze projekta (`lektaUrl`, isti
+  `project` i `unit`); prije odlaska aktivni nalazi `USER_CHANGED` prelaze u `RECHECK_REQUIRED`.
+  Datoteka ne putuje automatski: ugovor predaje ne prenosi DOCX bajtove, pa je student učitava u Lekti.
+  Katedra dokument ne provjerava i ne prikazuje ocjenu.

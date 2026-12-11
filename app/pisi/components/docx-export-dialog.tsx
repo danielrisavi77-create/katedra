@@ -1,0 +1,136 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+
+import { FocusTrap } from './focus-trap'
+import { lektaUrl } from './project-drawer'
+import { markUserChangesRecheckRequired } from '../../../lib/academic-suite/reconciliation'
+import { cityFromInstitution, formatNotes, formatReport, resolveDocumentFormat, SOURCE_LABEL, type DocumentFacts } from '../../../lib/academic/document-format'
+import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
+import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
+import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+
+type Phase =
+  | { kind: 'loading' }
+  | { kind: 'ready' }
+  | { kind: 'busy' }
+  | { kind: 'done'; filename: string }
+  | { kind: 'error' }
+
+export function DocxExportDialog({
+  manuscript,
+  onClose,
+  loadFacts = loadDocumentFacts,
+  exportDocx = exportManuscriptDocx,
+  now = () => new Date(),
+}: {
+  manuscript: ManuscriptV1
+  onClose: () => void
+  loadFacts?: typeof loadDocumentFacts
+  exportDocx?: typeof exportManuscriptDocx
+  now?: () => Date
+}) {
+  const [phase, setPhase] = useState<Phase>({ kind: 'loading' })
+  const [facts, setFacts] = useState<DocumentFacts>({ profileFound: false })
+  const [author, setAuthor] = useState('')
+  const [mentor, setMentor] = useState(manuscript.meta.mentor || '')
+  const [city, setCity] = useState('')
+  const [year, setYear] = useState(String(now().getFullYear()))
+
+  useEffect(() => {
+    let alive = true
+    loadFacts(manuscript.meta.profileId, manuscript.meta.unitId)
+      .catch((): DocumentFacts => ({ profileFound: false, packUnavailable: true }))
+      .then((loaded) => {
+        if (!alive) return
+        setFacts(loaded)
+        setCity((current) => current || cityFromInstitution(loaded.institution) || '')
+        setPhase({ kind: 'ready' })
+      })
+    return () => { alive = false }
+  }, [loadFacts, manuscript.meta.profileId, manuscript.meta.unitId])
+
+  const format = useMemo(() => resolveDocumentFormat(facts, { citationStyle: manuscript.meta.citationStyle }), [facts, manuscript.meta.citationStyle])
+  const report = useMemo(() => formatReport(format), [format])
+  const notes = useMemo(() => formatNotes(facts), [facts])
+  const fallbackCount = report.filter((line) => line.source === 'zadano').length
+
+  const download = async () => {
+    setPhase({ kind: 'busy' })
+    try {
+      const result = await exportDocx(manuscript, format, {
+        institution: facts.institution,
+        unitName: facts.unitName || manuscript.meta.institution,
+        program: manuscript.meta.program,
+        author: author.trim() || undefined,
+        mentor: mentor.trim() || undefined,
+        city: city.trim() || undefined,
+        year: year.trim(),
+      })
+      setPhase({ kind: 'done', filename: result.filename })
+    } catch {
+      setPhase({ kind: 'error' })
+    }
+  }
+
+  return (
+    <div className="legal-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <FocusTrap onEscape={onClose}>
+        <div className="legal-modal pis-export-dialog" role="dialog" aria-modal="true" aria-labelledby="pis-export-title" tabIndex={-1}>
+          <p className="pis-kicker">Preuzimanje Word dokumenta</p>
+          {phase.kind === 'done' ? (
+            <>
+              <h2 id="pis-export-title">Word je preuzet.</h2>
+              <p>Datoteka <b>{phase.filename}</b> spremljena je na tvoj uređaj.</p>
+              <p>Pri otvaranju Word pita smije li ažurirati polja. Odaberi Da: tako se popune sadržaj, popisi i brojevi stranica.</p>
+              <div className="pis-export-next">
+                <p><b>Sljedeći korak: provjera u Lekti.</b> Katedra je dokument samo složila. Je li formalno ispravan (margine, fontovi, polja, citati i popis literature), provjerava samo Lekta. Učitaj preuzetu datoteku u Lekti; nalazi se vraćaju u ovaj projekt.</p>
+                <a className="pis-primary-button" href={lektaUrl(manuscript)} target="_blank" rel="noopener" onClick={() => { markUserChangesRecheckRequired() }}>Provjeri u Lekti</a>
+              </div>
+              <div className="pis-import-actions">
+                <button type="button" className="pis-text-button" onClick={onClose}>Zatvori</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 id="pis-export-title">Word prema pravilima fakulteta</h2>
+              <p>Katedra slaže dokument prema podacima Lekta profila: naslovnica, sadržaj, numeracija naslova, brojevi stranica i popisi tablica i slika kad ih rad ima. Ne provjerava je li dokument formalno ispravan; to radi samo Lekta.</p>
+              {phase.kind === 'loading' ? <p role="status">Učitavam profil fakulteta.</p> : (
+                <>
+                  {notes.map((note) => <p key={note} className="pis-import-note" role="note">{note}</p>)}
+                  <table className="pis-export-values">
+                    <caption>Izgled dokumenta</caption>
+                    <thead><tr><th scope="col">Postavka</th><th scope="col">Vrijednost</th><th scope="col">Podrijetlo</th></tr></thead>
+                    <tbody>
+                      {report.map((line) => (
+                        <tr key={line.key} data-source={line.source}>
+                          <th scope="row">{line.label}</th>
+                          <td>{line.value}</td>
+                          <td>{SOURCE_LABEL[line.source]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {fallbackCount > 0 && <p className="pis-import-note" role="note">{`Vrijednosti označene "zadano, provjeri s mentorom" (${fallbackCount}) nema u Lekta profilu tvog fakulteta. Provjeri ih u uputama fakulteta ili s mentorom.`}</p>}
+                  <fieldset className="pis-meta-form pis-export-title-page">
+                    <legend>Naslovnica</legend>
+                    <label>Ime i prezime<input value={author} onChange={(event) => setAuthor(event.target.value)} autoComplete="name" /></label>
+                    <label>Mentor<input value={mentor} onChange={(event) => setMentor(event.target.value)} /></label>
+                    <label>Mjesto<input value={city} onChange={(event) => setCity(event.target.value)} /></label>
+                    <label>Godina<input value={year} inputMode="numeric" onChange={(event) => setYear(event.target.value)} /></label>
+                  </fieldset>
+                  <p className="pis-import-note">Podaci za naslovnicu ostaju samo u ovom dokumentu; Katedra ih ne sprema.</p>
+                </>
+              )}
+              {phase.kind === 'error' && <p role="alert">Izvoz nije uspio. Rukopis je ostao spremljen; pokušaj ponovno.</p>}
+              <div className="pis-import-actions">
+                <button type="button" className="pis-primary-button" disabled={phase.kind === 'loading' || phase.kind === 'busy'} onClick={() => void download()}>{phase.kind === 'busy' ? 'Slažem dokument' : 'Preuzmi Word'}</button>
+                <button type="button" className="pis-text-button" onClick={onClose}>Odustani</button>
+              </div>
+            </>
+          )}
+        </div>
+      </FocusTrap>
+    </div>
+  )
+}

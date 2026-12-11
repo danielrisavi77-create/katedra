@@ -1,0 +1,66 @@
+import { baseCandidate, cleanDoi, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
+import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
+
+interface CrossrefItem {
+  DOI?: string
+  title?: string[]
+  author?: Array<{ family?: string; given?: string; name?: string }>
+  issued?: { 'date-parts'?: number[][] }
+  'container-title'?: string[]
+  type?: string
+  abstract?: string
+  language?: string
+  'is-referenced-by-count'?: number
+  URL?: string
+  link?: Array<{ URL?: string; 'content-type'?: string }>
+}
+
+const TYPE_MAP: Record<string, SourceType> = {
+  'journal-article': 'article', 'posted-content': 'preprint', book: 'book', monograph: 'book', 'edited-book': 'book',
+  'book-chapter': 'chapter', 'proceedings-article': 'conference', report: 'report', dissertation: 'thesis', dataset: 'dataset',
+}
+
+export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCandidate | null {
+  const doi = cleanDoi(item.DOI)
+  const title = item.title?.[0]?.trim()
+  if (!doi || !title) return null
+  const type = TYPE_MAP[item.type ?? ''] ?? 'other'
+  const pdfLink = item.link?.find((l) => l['content-type'] === 'application/pdf' && isHttpUrl(l.URL))?.URL
+  void pdfLink // Crossref linkovi nisu dokaz otvorenog pristupa; OA url dolazi samo iz Unpaywalla/OpenAlexa.
+  return baseCandidate('crossref', doi, now, {
+    title, doi, type,
+    authors: (item.author ?? []).filter((a) => a.family || a.name).map((a) => ({ family: a.family ?? a.name ?? '', given: a.given ?? '' })),
+    year: item.issued?.['date-parts']?.[0]?.[0] ?? null,
+    venue: item['container-title']?.[0] ?? null,
+    url: isHttpUrl(item.URL) ? item.URL : `https://doi.org/${doi}`,
+    abstract: item.abstract ? stripTags(item.abstract).replace(/^Abstract\s*/i, '') : null,
+    language: normalizeLanguage(item.language),
+    citedBy: item['is-referenced-by-count'] ?? null,
+    peerReviewed: type === 'article' || type === 'conference',
+  })
+}
+
+export const crossref: SourceConnector = {
+  id: 'crossref',
+  label: 'Crossref',
+  async search(query: string, ctx: SearchContext) {
+    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,language,is-referenced-by-count,URL' })
+    if (ctx.yearFrom) params.set('filter', `from-pub-date:${ctx.yearFrom}`)
+    const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
+    if (email) params.set('mailto', email)
+    const json = await ctx.http.getJson<{ message?: { items?: CrossrefItem[] } }>(`https://api.crossref.org/works?${params}`, { limiter: 'crossref' })
+    return { candidates: (json.message?.items ?? []).map((i) => normalizeCrossrefItem(i, ctx.now)).filter((c): c is SourceCandidate => c !== null) }
+  },
+}
+
+/** Provjera DOI-ja u registru: vraca kandidata iz Crossrefa ili null kad DOI ne postoji (404). */
+export async function crossrefLookupDoi(http: SearchContext['http'], doi: string, env: SearchContext['env'], now = new Date()): Promise<SourceCandidate | null> {
+  const email = env.KATEDRA_CONTACT_EMAIL?.trim()
+  try {
+    const json = await http.getJson<{ message?: CrossrefItem }>(`https://api.crossref.org/works/${encodeURIComponent(doi)}${email ? `?mailto=${encodeURIComponent(email)}` : ''}`, { limiter: 'crossref' })
+    return json.message ? normalizeCrossrefItem(json.message, now) : null
+  } catch (error) {
+    if ((error as { code?: string }).code === 'http_error' && /404/.test((error as Error).message)) return null
+    throw error
+  }
+}

@@ -9,36 +9,55 @@ const has = (text: string, rule: string, opts = {}) => ids(text, opts).includes(
 const fixed = (text: string, opts = {}) => fixCroatian(text, opts).text
 
 describe('navodnici', () => {
-  it('ravni navodnici postaju niski, sadržaj ostaje', () => {
-    expect(fixed('On kaže "dobar dan" svima.')).toBe('On kaže „dobar dan“ svima.')
+  it('niski i engleski navodnici postaju ravni, sadržaj ostaje', () => {
+    expect(fixed('On kaže „tekst“ svima.')).toBe('On kaže "tekst" svima.')
+    expect(fixed('On kaže “tekst” svima.')).toBe('On kaže "tekst" svima.')
+    expect(fixed('On kaže „tekst” i «drugi» te ″treći″.')).toBe('On kaže "tekst" i "drugi" te "treći".')
   })
-  it('engleski navodnici postaju hrvatski', () => {
-    expect(fixed('Rekao je “dobar dan” svima.')).toBe('Rekao je „dobar dan“ svima.')
+  it('jednostruki tipografski navodnici postaju ravni jednostruki', () => {
+    expect(fixed('Kaže "on je rekao ‚ne‘ jučer" te d’Estaing.')).toBe('Kaže "on je rekao \'ne\' jučer" te d\'Estaing.')
   })
-  it('ispravni navodnici (i zatvarajući ”) ne daju nalaz', () => {
-    expect(has('On kaže „dobar dan“ svima.', 'navodnici-ravni')).toBe(false)
-    expect(lintCroatian('On kaže „dobar dan” svima.')).toHaveLength(0)
+  it('negativna kontrola: ravni navodnici ostaju kakvi jesu, bez nalaza', () => {
+    for (const t of ['On kaže "dobar dan" svima.', 'Rekao je "dobar dan svima.', 'Kaže "on je rekao \'ne\' jučer" jasno.', 'Kaže "on je rekao "ne" jučer" jasno.']) {
+      expect(lintCroatian(t).filter((f) => f.ruleId.startsWith('navodnici'))).toHaveLength(0)
+      expect(fixed(t)).toBe(t)
+    }
   })
-  it('profil francuski daje »…«', () => {
-    expect(fixed('On kaže "dobar dan".', { profile: { quoteStyle: 'francuski' } })).toBe('On kaže »dobar dan«.')
-  })
-  it('neparni ravni navodnici samo upozoravaju', () => {
-    const f = lintCroatian('Rekao je "dobar dan svima.')
-    expect(f.find((x) => x.ruleId === 'navodnici-neparni')?.fix).toBeNull()
-    expect(fixed('Rekao je "dobar dan svima.')).toBe('Rekao je "dobar dan svima.')
-  })
-  it('unutarnji ravni navodnici u niskima se samo označavaju', () => {
-    const t = 'Kaže „on je rekao "ne" jučer“ jasno.'
-    expect(has(t, 'navodnici-ugnijezdeni')).toBe(true)
+  it('zaštićena područja ostaju netaknuta (citat, literatura, URL, kod, engleski sažetak)', () => {
+    const t = [
+      'Vidi (Horvat, 2019: „citat“ 12) i https://primjer.hr/a-12-15 te `„k“`.',
+      '',
+      'Summary',
+      '',
+      'The results of this study are “clear” and the effect is that of “growth” in the sample.',
+      '',
+      '## Literatura',
+      '',
+      'Horvat, A. (2019) „Naslov“. Zagreb.',
+    ].join('\n')
     expect(fixed(t)).toBe(t)
+    expect(lintCroatian(t).filter((f) => f.ruleId === 'navodnici-tipografski')).toHaveLength(0)
   })
-  it('jednostruki unutarnji navodnici u citatu se označavaju bez popravka', () => {
-    const t = 'Kaže „on je rekao \'ne\' jučer“ jasno.'
-    const f = lintCroatian(t).find((x) => x.ruleId === 'navodnici-ugnijezdeni')
-    expect(f?.fix).toBeNull()
+  it('URL uz navodnike ostaje netaknut, graničnici postaju ravni', () => {
+    expect(fixed('Vidi „https://primjer.hr/a-12-15“ i „riječ“.')).toBe('Vidi "https://primjer.hr/a-12-15" i "riječ".')
   })
-  it('URL uz navodnike ostaje netaknut', () => {
-    expect(fixed('Vidi "https://primjer.hr/a-12-15" i "riječ".')).toBe('Vidi „https://primjer.hr/a-12-15“ i „riječ“.')
+  it('izvan zaštićenih područja se mijenja, unutar ne (isti tekst)', () => {
+    expect(fixed('Autor tvrdi „rast“ (Horvat, 2019: „rast“) i „pad“.')).toBe('Autor tvrdi "rast" (Horvat, 2019: „rast“) i "pad".')
+  })
+  it('krivotvoren nalaz u zaštićenom području se odbija', () => {
+    const t = 'Vidi (Horvat, 2019: „citat“ 12).'
+    const i = t.indexOf('„')
+    const forged: LanguageFinding = { ruleId: 'navodnici-tipografski', severity: 'upozorenje', start: i, end: i + 1, quote: '„', message: 'x', fix: '"' }
+    expect(applySafeFixes(t, [forged])).toBe(t)
+  })
+})
+
+describe('poruke nalaza', () => {
+  it('poruke ne sadrže tipografske navodnike', () => {
+    const t = 'Obzirom na to da li je tačno, ukoliko  neznam, slijedeći rad je u 2019 godini; a to je „tekst“.'
+    const f = lintCroatian(t)
+    expect(f.length).toBeGreaterThan(4)
+    for (const x of f) expect(x.message).not.toMatch(/[„“”‚‘’]/)
   })
 })
 
@@ -232,15 +251,14 @@ describe('zaštićena područja', () => {
     })
   }
 
-  it('sadržaj citiranog teksta se ne mijenja, samo graničnici', () => {
+  it('sadržaj citiranog teksta u ravnim navodnicima se ne mijenja', () => {
     const t = 'Autor piše: "rast od 12% u 2019-2023 je  velik - i bazira se na 1,234.56" kao dokaz.'
-    expect(fixed(t)).toBe('Autor piše: „rast od 12% u 2019-2023 je  velik - i bazira se na 1,234.56“ kao dokaz.')
-    const inQuote = lintCroatian(t).filter((f) => f.ruleId !== 'navodnici-ravni')
-    expect(inQuote).toHaveLength(0)
+    expect(fixed(t)).toBe(t)
+    expect(lintCroatian(t)).toHaveLength(0)
   })
-  it('niski navodnici štite sadržaj', () => {
+  it('niski navodnici štite sadržaj, graničnici postaju ravni', () => {
     const t = 'Autor: „rast od 12%  velik - da“ i vani 12%.'
-    expect(fixed(t)).toBe(`Autor: „rast od 12%  velik - da“ i vani 12${NB}%.`)
+    expect(fixed(t)).toBe(`Autor: "rast od 12%  velik - da" i vani 12${NB}%.`)
   })
   it('popis literature se ne dira', () => {
     const t = 'Rast je 12%.\n\n## Literatura\n\nHorvat, A. (2019)  Naslov - podnaslov. Zagreb, 2019-2020. "Citat" 12-15.'
@@ -313,11 +331,10 @@ describe('sigurni popravci', () => {
     const bad: LanguageFinding = { ruleId: 'raspon-spojnica', severity: 'greska', start: inCitation.indexOf('12-15'), end: inCitation.indexOf('12-15') + 5, quote: '12-15', message: 'x', fix: '12–15' }
     expect(applySafeFixes(inCitation, [bad])).toBe(inCitation)
   })
-  it('navodnik: popravak koji mijenja sadržaj se odbija', () => {
-    const t = 'Kaže "tekst 12%" jasno.'
-    const f = lintCroatian(t).find((x) => x.ruleId === 'navodnici-ravni')!
-    const tampered = { ...f, fix: '„drugi sadržaj“' }
-    expect(applySafeFixes(t, [tampered])).toBe(t)
+  it('navodnik: popravak koji nije ravni navodnik se odbija', () => {
+    const t = 'Kaže „tekst“ jasno.'
+    const f = lintCroatian(t).find((x) => x.ruleId === 'navodnici-tipografski')!
+    expect(applySafeFixes(t, [{ ...f, fix: '„drugi sadržaj“' }])).toBe(t)
   })
   it('svaki sigurni nalaz ima popravak, svaki nesigurni nema', () => {
     for (const text of CORPUS) {
@@ -337,10 +354,10 @@ describe('sigurni popravci', () => {
 
 describe('lintReport', () => {
   it('zbraja po težini i pravilu', () => {
-    const r = lintReport('On kaže "da" i  piše 12%. Važno je napomenuti da je tako.')
+    const r = lintReport('On kaže „da“ i  piše 12%. Važno je napomenuti da je tako.')
     expect(r.total).toBe(Object.values(r.byRule).reduce((a, b) => a + b, 0))
     expect(r.total).toBe(r.bySeverity.greska + r.bySeverity.upozorenje + r.bySeverity.stil)
-    expect(r.byRule['navodnici-ravni']).toBe(1)
+    expect(r.byRule['navodnici-tipografski']).toBe(2)
     expect(r.byRule['ai-fraza']).toBe(1)
     expect(r.safeFixable).toBeGreaterThanOrEqual(3)
     expect(r.words).toBeGreaterThan(8)
