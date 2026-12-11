@@ -1,0 +1,41 @@
+{
+  "id": "ffzg-povijest-seminarski",
+  "title": "Cehovi u srednjovjekovnom Zagrebu",
+  "faculty": "FFZG",
+  "unitId": "ffzg",
+  "discipline": "humanistika",
+  "workType": "s",
+  "topic": "Obrtnički cehovi u srednjovjekovnom Zagrebu",
+  "citationStyle": "chicago-notes",
+  "researchQuestion": "Kakvu su ulogu cehovi imali u gradskoj upravi srednjovjekovnog Zagreba?",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "Gradski cehovi (sintetički naslov)",
+      "authors": "Primjer, Jelena",
+      "year": "2015",
+      "verified": true
+    },
+    {
+      "id": "s2",
+      "title": "Zagreb u srednjem vijeku (sintetički naslov)",
+      "authors": "Uzorak, Tomislav",
+      "year": "2017",
+      "verified": true
+    }
+  ],
+  "expect": {
+    "citationKey": "chicago-notes",
+    "requiredRoles": [
+      "uvod",
+      "zakljucak",
+      "literatura"
+    ],
+    "totalWords": {
+      "min": 3000,
+      "max": 6000
+    },
+    "minSourcesAtLeast": 5
+  },
+  "notes": "Sintetički slučaj: izmišljena tema i izvori, bez stvarnih studentskih radova i bez zaštićenog teksta."
+}

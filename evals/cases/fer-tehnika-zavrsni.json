@@ -1,0 +1,41 @@
+{
+  "id": "fer-tehnika-zavrsni",
+  "title": "Detekcija anomalija u mrežnom prometu",
+  "faculty": "FER",
+  "unitId": "fer",
+  "discipline": "tehnika",
+  "workType": "z",
+  "topic": "Detekcija anomalija u mrežnom prometu strojnim učenjem",
+  "citationStyle": "ieee",
+  "researchQuestion": "Postiže li autoenkoder bolji odziv od izolacijske šume na sintetičkom prometu?",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "Anomaly detection survey (synthetic title)",
+      "authors": "Sample, A.",
+      "year": "2019",
+      "verified": true
+    },
+    {
+      "id": "s2",
+      "title": "Autoencoders for traffic (synthetic title)",
+      "authors": "Example, B.",
+      "year": "2021",
+      "verified": true
+    }
+  ],
+  "expect": {
+    "citationKey": "ieee",
+    "requiredRoles": [
+      "uvod",
+      "zakljucak",
+      "literatura"
+    ],
+    "totalWords": {
+      "min": 6000,
+      "max": 12000
+    },
+    "minSourcesAtLeast": 8
+  },
+  "notes": "Sintetički slučaj: izmišljena tema i izvori, bez stvarnih studentskih radova i bez zaštićenog teksta."
+}

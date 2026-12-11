@@ -1,0 +1,41 @@
+{
+  "id": "pravni-seminarski-fusnote",
+  "title": "Pravo na zaborav u pravu EU-a",
+  "faculty": "Pravni fakultet",
+  "unitId": "pravo",
+  "discipline": "pravo",
+  "workType": "s",
+  "topic": "Pravo na zaborav i zaštita osobnih podataka",
+  "citationStyle": "pravo-fusnote",
+  "researchQuestion": "Kako se pravo na zaborav uravnotežuje sa slobodom izražavanja u praksi Suda EU-a?",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "Zaštita podataka (sintetički naslov)",
+      "authors": "Primjer, Petra",
+      "year": "2018",
+      "verified": true
+    },
+    {
+      "id": "s2",
+      "title": "Sloboda izražavanja (sintetički naslov)",
+      "authors": "Uzorak, Marko",
+      "year": "2020",
+      "verified": true
+    }
+  ],
+  "expect": {
+    "citationKey": "pravo-fusnote",
+    "requiredRoles": [
+      "uvod",
+      "zakljucak",
+      "literatura"
+    ],
+    "totalWords": {
+      "min": 3000,
+      "max": 6000
+    },
+    "minSourcesAtLeast": 5
+  },
+  "notes": "Sintetički slučaj: izmišljena tema i izvori, bez stvarnih studentskih radova i bez zaštićenog teksta."
+}
