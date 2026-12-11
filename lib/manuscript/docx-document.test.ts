@@ -1,0 +1,236 @@
+// Struktura izvezenog Worda: raspakiraj ZIP, parsiraj XML (ne greppaj) i provjeri naslovnicu,
+// polja (TOC, PAGE), odjeljke, numeraciju naslova i izgled iz profila. Test provjerava samo što je
+// Katedra generirala; formalnu ispravnost dokumenta provjerava Lekta.
+import { inflateRawSync } from 'node:zlib'
+
+import { Document, Packer, Paragraph } from 'docx'
+import { JSDOM } from 'jsdom'
+import { describe, expect, it } from 'vitest'
+
+import { resolveDocumentFormat, type DocumentFacts } from '../academic/document-format'
+import { buildManuscriptDocument, captionKind, stripHeadingNumber, type TitlePageInfo } from './docx-document'
+import { createManuscript } from './model'
+import type { ManuscriptV1, TiptapNode } from './types'
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
+/** Najmanji čitač ZIP-a: središnji direktorij, stored ili deflate. Dovoljno za izlaz paketa docx. */
+function unzip(buffer: Buffer): Map<string, string> {
+  let eocd = buffer.length - 22
+  while (eocd >= 0 && buffer.readUInt32LE(eocd) !== 0x06054b50) eocd -= 1
+  if (eocd < 0) throw new Error('nema EOCD zapisa')
+  const count = buffer.readUInt16LE(eocd + 10)
+  let offset = buffer.readUInt32LE(eocd + 16)
+  const files = new Map<string, string>()
+  for (let index = 0; index < count; index += 1) {
+    if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('oštećen središnji direktorij')
+    const method = buffer.readUInt16LE(offset + 10)
+    const compressed = buffer.readUInt32LE(offset + 20)
+    const nameLength = buffer.readUInt16LE(offset + 28)
+    const extraLength = buffer.readUInt16LE(offset + 30)
+    const commentLength = buffer.readUInt16LE(offset + 32)
+    const local = buffer.readUInt32LE(offset + 42)
+    const name = buffer.subarray(offset + 46, offset + 46 + nameLength).toString('utf8')
+    const dataStart = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28)
+    const raw = buffer.subarray(dataStart, dataStart + compressed)
+    files.set(name, (method === 8 ? inflateRawSync(raw) : raw).toString('utf8'))
+    offset += 46 + nameLength + extraLength + commentLength
+  }
+  return files
+}
+
+const parser = new new JSDOM('').window.DOMParser()
+function xml(files: Map<string, string>, name: string): XMLDocument {
+  const text = files.get(name)
+  if (!text) throw new Error(`nema ${name}`)
+  const doc = parser.parseFromString(text, 'application/xml')
+  if (doc.getElementsByTagName('parsererror').length) throw new Error(`neispravan XML u ${name}`)
+  return doc
+}
+const all = (node: Element | XMLDocument | undefined, local: string): Element[] => node ? Array.from(node.getElementsByTagNameNS(W, local)) : []
+const attr = (node: Element | undefined, local: string): string | null => node?.getAttributeNS(W, local) ?? null
+const textOf = (node: Element): string => all(node, 't').map((t) => t.textContent || '').join('')
+const pStyle = (p: Element): string | null => attr(all(p, 'pStyle')[0], 'val')
+
+interface DocxFacts {
+  updateFields: boolean
+  sections: Array<{ footer: boolean; margins: Record<string, number> }>
+  footerFields: string[]
+  bodyFieldInstructions: string[]
+  bodyParagraphs: Element[]
+  titlePageText: string[]
+  defaults: { font: string | null; size: number | null; line: number | null }
+}
+
+/** Činjenice o paketu iz XML-a: polja, odjeljci, podnožja, zadani font. */
+function inspect(buffer: Buffer): DocxFacts {
+  const files = unzip(buffer)
+  const document = xml(files, 'word/document.xml')
+  const settings = xml(files, 'word/settings.xml')
+  const styles = xml(files, 'word/styles.xml')
+  const update = all(settings, 'updateFields')[0]
+  const sectPrs = all(document, 'sectPr')
+  const footerFields = Array.from(files.keys()).filter((name) => /^word\/footer\d+\.xml$/.test(name))
+    .flatMap((name) => all(xml(files, name), 'instrText').map((node) => (node.textContent || '').trim()))
+  const body = all(document, 'body')[0]
+  const paragraphs = all(body, 'p')
+  const firstBreak = paragraphs.findIndex((p) => all(p, 'sectPr').length > 0)
+  const rPr = all(all(styles, 'rPrDefault')[0], 'rPr')[0]
+  const pPrDefault = all(styles, 'pPrDefault')[0]
+  return {
+    updateFields: Boolean(update) && attr(update, 'val') !== 'false' && attr(update, 'val') !== '0',
+    sections: sectPrs.map((sect) => {
+      const margin = all(sect, 'pgMar')[0]
+      return {
+        footer: all(sect, 'footerReference').length > 0,
+        margins: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, Number(attr(margin, side))])),
+      }
+    }),
+    footerFields,
+    bodyFieldInstructions: all(body, 'instrText').map((node) => (node.textContent || '').trim()),
+    bodyParagraphs: paragraphs,
+    titlePageText: paragraphs.slice(0, Math.max(firstBreak, 0)).map(textOf).filter(Boolean),
+    defaults: {
+      font: attr(all(rPr, 'rFonts')[0], 'ascii'),
+      size: Number(attr(all(rPr, 'sz')[0], 'val')) || null,
+      line: Number(attr(all(pPrDefault, 'spacing')[0], 'line')) || null,
+    },
+  }
+}
+
+const doc = (...content: TiptapNode[]): TiptapNode => ({ type: 'doc', content })
+const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const heading = (text: string, level = 2): TiptapNode => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text }] })
+
+function sampleManuscript(): ManuscriptV1 {
+  const manuscript = createManuscript({ projectId: 'project-word', title: 'Stavovi građana o socijalnoj Europi', workType: 'z', now: '2026-12-11T10:00:00.000Z' })
+  manuscript.meta = { institution: 'FPZG', mentor: 'Ana Horvat', profileId: 'fpzg-politologija-zavrsni', unitId: 'fpzg' }
+  manuscript.sections = [
+    { ...manuscript.sections[0], id: 's0', title: 'Sažetak', kind: 'frontmatter', order: 0, content: doc(para('Rad istražuje stavove.')) },
+    { ...manuscript.sections[0], id: 's1', title: '1. Uvod', kind: 'frontmatter', order: 1, content: doc(para('Uvodni odlomak.')) },
+    { ...manuscript.sections[0], id: 's2', title: 'Teorijski okvir', kind: 'chapter', order: 2, content: doc(heading('2.1. Socijalna Europa'), para('Tablica 1. Potpora po godinama'), para('Slika 1: Kretanje potpore'), heading('2020. godina kao prekretnica', 3)) },
+    { ...manuscript.sections[0], id: 's3', title: 'Zaključak', kind: 'conclusion', order: 3, content: doc(para('Zaključni odlomak.')) },
+    { ...manuscript.sections[0], id: 's4', title: 'Literatura', kind: 'references', order: 4, content: doc(para('Horvat, A. (2020). Naslov. Zagreb: Izdavač.')) },
+  ]
+  return manuscript
+}
+
+const TITLE: TitlePageInfo = { institution: 'Sveučilište u Zagrebu', unitName: 'Fakultet političkih znanosti', author: 'Ivo Ivić', mentor: 'Ana Horvat', city: 'Zagreb', year: '2026' }
+
+async function render(manuscript: ManuscriptV1, facts: DocumentFacts, meta: { citationStyle?: string } = {}, title: TitlePageInfo = TITLE) {
+  const { document, summary } = buildManuscriptDocument(manuscript, resolveDocumentFormat(facts, meta), title)
+  return { facts: inspect(await Packer.toBuffer(document)), summary }
+}
+
+const FPZG: DocumentFacts = { profileFound: true, status: 'verified', font: 'Times New Roman', size: 12, spacing: 1.5, citation: 'fpzg', sections: ['sažetak / abstract', 'ključne riječi / keywords', 'sadržaj', 'uvod', 'zaključak', 'literatura'] }
+const MEDICINA: DocumentFacts = { profileFound: true, status: 'partial', font: 'Arial', size: 11, spacing: 1.15, citation: 'vancouver', sections: ['sadržaj', 'uvod', 'zaključak'] }
+
+const headingParagraphs = (paragraphs: Element[]) => paragraphs.filter((p) => /^Heading\d$/.test(pStyle(p) || ''))
+const numbered = (p: Element) => all(p, 'numPr').length > 0
+
+describe('Word po fakultetu: struktura paketa', () => {
+  it('FPZG profil: naslovnica, polja koja se ažuriraju, odjeljci i izgled iz profila', async () => {
+    const { facts } = await render(sampleManuscript(), FPZG)
+
+    expect(facts.updateFields).toBe(true)
+    expect(facts.titlePageText).toEqual(['Sveučilište u Zagrebu', 'Fakultet političkih znanosti', 'Ivo Ivić', 'Stavovi građana o socijalnoj Europi', 'Završni rad', 'Mentor: Ana Horvat', 'Zagreb, 2026.'])
+
+    // Dva odjeljka: naslovnica bez podnožja (bez broja), ostatak s poljem PAGE u podnožju.
+    expect(facts.sections.map((section) => section.footer)).toEqual([false, true])
+    expect(facts.footerFields).toEqual(['PAGE'])
+    expect(facts.sections[1].margins).toEqual({ top: 1418, right: 1418, bottom: 1418, left: 1418 })
+
+    expect(facts.defaults).toEqual({ font: 'Times New Roman', size: 24, line: 360 })
+    expect(facts.bodyFieldInstructions).toContain('TOC \\h \\o "1-3" \\u \\z')
+
+    // Profil stavlja sadržaj iza sažetka: Sažetak je prije polja sadržaja.
+    const texts = facts.bodyParagraphs.map(textOf)
+    expect(texts.indexOf('Sažetak')).toBeLessThan(texts.indexOf('Sadržaj'))
+    expect(texts.indexOf('Sadržaj')).toBeLessThan(texts.indexOf('Uvod'))
+  })
+
+  it('numerira poglavlja i potpoglavlja Wordovom numeracijom, a sažetak i literaturu ne', async () => {
+    const { facts, summary } = await render(sampleManuscript(), FPZG)
+    const headings = headingParagraphs(facts.bodyParagraphs)
+    const byText = new Map(headings.map((p) => [textOf(p), p]))
+
+    for (const title of ['Uvod', 'Teorijski okvir', 'Socijalna Europa', 'Zaključak']) expect(numbered(byText.get(title) as Element), title).toBe(true)
+    for (const title of ['Sažetak', 'Literatura', 'Popis tablica', 'Popis slika']) expect(numbered(byText.get(title) as Element), title).toBe(false)
+    // Ručni broj "1." i "2.1." zamijenjen je numeracijom; godina u naslovu ostaje.
+    expect(byText.has('1. Uvod')).toBe(false)
+    expect(byText.has('2020. godina kao prekretnica')).toBe(true)
+    expect(attr(all(byText.get('Socijalna Europa') as Element, 'ilvl')[0], 'val')).toBe('1')
+    expect(summary.numberedSections).toBe(3)
+  })
+
+  it('popis tablica i slika su polja nad stilovima natpisa, iza literature', async () => {
+    const { facts, summary } = await render(sampleManuscript(), FPZG)
+    expect(summary).toMatchObject({ hasTableCaptions: true, hasFigureCaptions: true })
+    expect(facts.bodyFieldInstructions).toEqual(expect.arrayContaining(['TOC \\h \\t "NatpisTablice,1" \\z', 'TOC \\h \\t "NatpisSlike,1" \\z']))
+    const caption = facts.bodyParagraphs.find((p) => textOf(p) === 'Tablica 1. Potpora po godinama') as Element
+    expect(pStyle(caption)).toBe('NatpisTablice')
+    const texts = facts.bodyParagraphs.map(textOf)
+    expect(texts.indexOf('Literatura')).toBeLessThan(texts.indexOf('Popis tablica'))
+  })
+
+  it('autor-godina daje viseću uvlaku literature, brojčani stil ne', async () => {
+    const bib = (paragraphs: Element[]) => paragraphs.find((p) => textOf(p).startsWith('Horvat, A.')) as Element
+    const fpzg = await render(sampleManuscript(), FPZG)
+    expect(attr(all(bib(fpzg.facts.bodyParagraphs), 'ind')[0], 'hanging')).toBe('709')
+    const medicina = await render(sampleManuscript(), MEDICINA)
+    expect(all(bib(medicina.facts.bodyParagraphs), 'ind')).toHaveLength(0)
+  })
+
+  it('drugi profil (Arial 11, prored 1,15): sadržaj odmah iza naslovnice', async () => {
+    const { facts } = await render(sampleManuscript(), MEDICINA)
+    expect(facts.defaults).toEqual({ font: 'Arial', size: 22, line: 276 })
+    const texts = facts.bodyParagraphs.map(textOf)
+    const afterTitle = texts.slice(texts.indexOf('Zagreb, 2026.') + 1).filter(Boolean)
+    expect(afterTitle[0]).toBe('Sadržaj')
+  })
+
+  it('bez profila: zadane vrijednosti i bez popisa kad rad nema natpisa', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(para('Bez tablica i slika.'))
+    const { facts, summary } = await render(manuscript, { profileFound: false }, {}, { year: '2026' })
+    expect(facts.defaults).toEqual({ font: 'Times New Roman', size: 24, line: 360 })
+    expect(summary).toMatchObject({ hasTableCaptions: false, hasFigureCaptions: false })
+    expect(facts.bodyFieldInstructions).toEqual(['TOC \\h \\o "1-3" \\u \\z'])
+    // Nepoznati autor i mjesto ne postaju izmišljeni tekst na naslovnici.
+    expect(facts.titlePageText).toEqual(['Stavovi građana o socijalnoj Europi', 'Završni rad', '2026.'])
+  })
+
+  it('tekst studenta ulazi nepromijenjen', async () => {
+    const manuscript = sampleManuscript()
+    const { facts } = await render(manuscript, FPZG)
+    const texts = new Set(facts.bodyParagraphs.map(textOf))
+    for (const line of ['Rad istražuje stavove.', 'Uvodni odlomak.', 'Slika 1: Kretanje potpore', 'Zaključni odlomak.', 'Horvat, A. (2020). Naslov. Zagreb: Izdavač.']) expect(texts.has(line), line).toBe(true)
+  })
+
+  it('negativna kontrola: obični docx bez polja i odjeljaka čitač prepoznaje kao takav', async () => {
+    const plain = new Document({ sections: [{ children: [new Paragraph('Samo tekst.')] }] })
+    const facts = inspect(await Packer.toBuffer(plain))
+    expect(facts.updateFields).toBe(false)
+    expect(facts.bodyFieldInstructions).toEqual([])
+    expect(facts.footerFields).toEqual([])
+    expect(facts.sections).toHaveLength(1)
+    expect(facts.sections[0].footer).toBe(false)
+  })
+})
+
+describe('pomoćna pravila izvoza', () => {
+  it('skida ručni broj naslova, ali ne godinu ni prazan naslov', () => {
+    expect(stripHeadingNumber('2.1. Pojam')).toBe('Pojam')
+    expect(stripHeadingNumber('3 Metode')).toBe('Metode')
+    expect(stripHeadingNumber('2020. godina')).toBe('2020. godina')
+    expect(stripHeadingNumber('1.')).toBe('1.')
+  })
+
+  it('prepoznaje natpise tablica i slika samo na početku kratkog odlomka', () => {
+    expect(captionKind('Tablica 2. Rezultati')).toBe('tablica')
+    expect(captionKind('Grafikon 3: Trend')).toBe('slika')
+    expect(captionKind('U tablici 2 vidi se trend.')).toBeNull()
+    expect(captionKind('Tablica pokazuje trend.')).toBeNull()
+    expect(captionKind(`Tablica 1. ${'x'.repeat(400)}`)).toBeNull()
+  })
+})

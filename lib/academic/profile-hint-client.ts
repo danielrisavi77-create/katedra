@@ -3,12 +3,14 @@
  * Paket se dohvaća jednom i čuva u memoriji; neuspjeh ne ostaje u predmemoriji.
  */
 
+import type { DocumentFacts } from './document-format'
 import type { DoctrineProfileHint } from './profile-hint'
 
 const PACK_URL = '/katedra-pack.json'
 
 type PackProfile = {
   id?: string
+  unitId?: string
   label?: string
   status?: string
   citation?: string
@@ -20,19 +22,42 @@ type PackProfile = {
   sections?: string[]
   manualChecks?: string[]
   submissionFacts?: string[]
+  font?: unknown
+  size?: unknown
+  spacing?: unknown
 }
 
-let packPromise: Promise<Map<string, PackProfile>> | null = null
+type PackUnit = { id?: string; name?: string; inst?: string }
+type Pack = { profiles: Map<string, PackProfile>; units: Map<string, PackUnit> }
 
-async function fetchPack(): Promise<Map<string, PackProfile>> {
+let packPromise: Promise<Pack> | null = null
+
+async function fetchPack(): Promise<Pack> {
   const response = await fetch(PACK_URL, { headers: { accept: 'application/json' } })
   if (!response.ok) throw new Error(`katedra-pack: ${response.status}`)
-  const data = (await response.json()) as { profiles?: PackProfile[] }
-  const map = new Map<string, PackProfile>()
+  const data = (await response.json()) as { profiles?: PackProfile[]; units?: PackUnit[] }
+  const profiles = new Map<string, PackProfile>()
   for (const profile of Array.isArray(data.profiles) ? data.profiles : []) {
-    if (profile?.id) map.set(profile.id, profile)
+    if (profile?.id) profiles.set(profile.id, profile)
   }
-  return map
+  const units = new Map<string, PackUnit>()
+  for (const unit of Array.isArray(data.units) ? data.units : []) {
+    if (unit?.id) units.set(unit.id, unit)
+  }
+  return { profiles, units }
+}
+
+async function readPack(): Promise<Pack | null> {
+  if (!packPromise) {
+    packPromise = fetchPack()
+    packPromise.catch(() => { packPromise = null })
+  }
+  try {
+    return await packPromise
+  } catch {
+    packPromise = null
+    return null
+  }
 }
 
 function toHint(p: PackProfile): DoctrineProfileHint {
@@ -53,18 +78,45 @@ function toHint(p: PackProfile): DoctrineProfileHint {
 
 export async function loadProfileHint(profileId?: string | null): Promise<DoctrineProfileHint | null> {
   if (!profileId) return null
-  if (!packPromise) {
-    packPromise = fetchPack()
-    packPromise.catch(() => { packPromise = null })
+  const profile = (await readPack())?.profiles.get(profileId)
+  return profile ? toHint(profile) : null
+}
+
+const text = (value: unknown, max: number): string | undefined =>
+  typeof value === 'string' && value.trim() && value.trim().length <= max ? value.trim() : undefined
+const inRange = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : undefined
+
+/**
+ * Podaci za izgled Word dokumenta: tipografija profila i naziv ustanove. Odvojeno od
+ * DoctrineProfileHint jer upute modelu ne trebaju font ni prored. Neuspjeh dohvata vraća
+ * prazne činjenice, pa izvoz otvoreno pada na zadane vrijednosti (i tako ih prijavljuje).
+ */
+export async function loadDocumentFacts(profileId?: string | null, unitId?: string | null): Promise<DocumentFacts> {
+  if (!profileId && !unitId) return { profileFound: false }
+  const pack = await readPack()
+  if (!pack) return { profileFound: false, packUnavailable: true }
+  const profile = profileId ? pack.profiles.get(profileId) : undefined
+  const unit = pack.units.get(unitId || profile?.unitId || '')
+  const facts: DocumentFacts = { profileFound: Boolean(profile) }
+  if (profile) {
+    facts.status = profile.status === 'verified' ? 'verified' : 'partial'
+    if (profile.label) facts.profileLabel = profile.label
+    const font = text(profile.font, 60)
+    const size = inRange(profile.size, 8, 16)
+    const spacing = inRange(profile.spacing, 1, 3)
+    const citation = text(profile.citation, 40)
+    if (font) facts.font = font
+    if (size !== undefined) facts.size = size
+    if (spacing !== undefined) facts.spacing = spacing
+    if (citation) facts.citation = citation
+    if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')
   }
-  try {
-    const pack = await packPromise
-    const profile = pack.get(profileId)
-    return profile ? toHint(profile) : null
-  } catch {
-    packPromise = null
-    return null
-  }
+  const unitName = text(unit?.name, 160)
+  const institution = text(unit?.inst, 160)
+  if (unitName) facts.unitName = unitName
+  if (institution) facts.institution = institution
+  return facts
 }
 
 /** Samo za testove. */

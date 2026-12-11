@@ -1,4 +1,4 @@
-import type { ManuscriptV1, TiptapNode } from './types'
+import type { ManuscriptSectionKind, ManuscriptV1, TiptapNode } from './types'
 import { isSafeManuscriptHref } from './links'
 
 export type ExportRun = { text: string; bold: boolean; italic: boolean; link?: string }
@@ -10,7 +10,7 @@ export type ExportBlock = {
 export type ManuscriptExportModel = {
   title: string
   meta: string[]
-  sections: Array<{ title: string; blocks: ExportBlock[] }>
+  sections: Array<{ title: string; kind: ManuscriptSectionKind; blocks: ExportBlock[] }>
 }
 
 export function manuscriptToExportModel(manuscript: ManuscriptV1): ManuscriptExportModel {
@@ -23,7 +23,7 @@ export function manuscriptToExportModel(manuscript: ManuscriptV1): ManuscriptExp
     ].filter((value): value is string => Boolean(value)),
     sections: [...manuscript.sections]
       .sort((a, b) => a.order - b.order)
-      .map((section) => ({ title: section.title, blocks: nodesToBlocks(section.content.content || []) })),
+      .map((section) => ({ title: section.title, kind: section.kind, blocks: nodesToBlocks(section.content.content || []) })),
   }
 }
 

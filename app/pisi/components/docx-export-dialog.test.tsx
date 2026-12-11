@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { DocxExportDialog } from './docx-export-dialog'
+import type { DocumentFacts } from '../../../lib/academic/document-format'
+import { createManuscript } from '../../../lib/manuscript/model'
+
+afterEach(cleanup)
+
+function manuscript() {
+  const value = createManuscript({ projectId: 'project-export', title: 'Rad', workType: 'z', now: '2026-12-11T10:00:00.000Z' })
+  value.meta = { mentor: 'Ana Horvat', unitId: 'fpzg', profileId: 'fpzg-politologija-zavrsni' }
+  return value
+}
+
+const FACTS: DocumentFacts = { profileFound: true, status: 'verified', profileLabel: 'FPZG, završni', font: 'Times New Roman', size: 12, spacing: 1.5, unitName: 'Fakultet političkih znanosti', institution: 'Sveučilište u Zagrebu' }
+
+describe('DocxExportDialog', () => {
+  it('shows profile values next to fallbacks and never a score or a correctness claim', async () => {
+    render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={vi.fn()} />)
+    const font = await screen.findByRole('row', { name: /Font/ })
+    expect(font.textContent).toContain('iz Lekta profila')
+    expect(screen.getByRole('row', { name: /Margine/ }).textContent).toContain('zadano, provjeri s mentorom')
+    expect(screen.getByLabelText('Mjesto')).toHaveProperty('value', 'Zagreb')
+    expect(screen.getByLabelText('Mentor')).toHaveProperty('value', 'Ana Horvat')
+    const text = document.body.textContent || ''
+    expect(text).toContain('to radi samo Lekta')
+    expect(text).not.toMatch(/\/100|ocjena|usklađen je|ispravno oblikovan/i)
+    expect(text).not.toMatch(/[–—“”„]/)
+  })
+
+  it('exports with the resolved format and title page, then offers the project-bound Lekta check', async () => {
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3 }))
+    render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={exportDocx} now={() => new Date('2026-12-11T10:00:00Z')} />)
+    await userEvent.type(await screen.findByLabelText('Ime i prezime'), 'Ivo Ivić')
+    await userEvent.click(screen.getByRole('button', { name: 'Preuzmi Word' }))
+    await waitFor(() => expect(exportDocx).toHaveBeenCalledTimes(1))
+    const [, format, titlePage] = exportDocx.mock.calls[0] as unknown as [unknown, { font: { value: string; source: string } }, Record<string, string>]
+    expect(format.font).toEqual({ value: 'Times New Roman', source: 'profil' })
+    expect(titlePage).toMatchObject({ author: 'Ivo Ivić', mentor: 'Ana Horvat', city: 'Zagreb', year: '2026', unitName: 'Fakultet političkih znanosti', institution: 'Sveučilište u Zagrebu' })
+    const link = await screen.findByRole('link', { name: 'Provjeri u Lekti' })
+    const url = new URL(link.getAttribute('href') || '')
+    expect(url.searchParams.get('project')).toBe('project-export')
+    expect(url.searchParams.get('unit')).toBe('fpzg')
+    expect(document.body.textContent).toContain('provjerava samo Lekta')
+  })
+
+  it('falls back to defaults when the profile pack cannot be loaded', async () => {
+    render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => { throw new Error('mreža') }} exportDocx={vi.fn()} />)
+    expect(await screen.findByText(/nije dostupan, pa su sve vrijednosti zadane/)).toBeTruthy()
+    expect(screen.getByRole('row', { name: /Font/ }).textContent).toContain('zadano, provjeri s mentorom')
+  })
+
+  it('keeps the dialog open with an error when the export fails', async () => {
+    render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={vi.fn(async () => { throw new Error('x') })} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Preuzmi Word' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Izvoz nije uspio/)
+    expect(screen.queryByRole('link', { name: 'Provjeri u Lekti' })).toBeNull()
+  })
+})
