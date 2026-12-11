@@ -2,9 +2,12 @@
  * Brief pisanja za jedan dio rada (F5 korak 1 u docs/product/KAKO_NASTAJE_RAD.md).
  * Čista funkcija: iz rukopisa, profila i struke sastavlja kratak hrvatski blok koji se stavlja
  * ispred zadatka. Ne izmišlja tezu: citira ono što u uvodu stvarno piše ili kaže da toga nema.
+ * Server-only (doktrina pisanja): uvozi ga samo lib/server/writing-engine; vidi bundle-guard.test.ts.
  */
 
 import { citationDialectText, citationLine, DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
+import { DISCIPLINE_RULES } from '../server/writing-engine/discipline-rules'
+import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
 import { documentText } from '../manuscript/model'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { DISCIPLINES, detectDiscipline, type DisciplineId } from './disciplines'
@@ -96,8 +99,8 @@ export function findThesisStatement(manuscript: Pick<ManuscriptV1, 'sections'>):
   return hits.length ? clip(hits.join(' '), 360) : null
 }
 
-function citationBlock(manuscript: ManuscriptV1, profile: DoctrineProfileHint | null | undefined, discipline: DisciplineId): string {
-  const candidates = [profile?.citation, manuscript.meta?.citationStyle]
+function citationBlock(manuscript: ManuscriptV1, profile: DoctrineProfileHint | null | undefined, discipline: DisciplineId, overlay?: FacultyOverlay | null): string {
+  const candidates = [profile?.citation, manuscript.meta?.citationStyle, overlay?.citation]
   const known = candidates.find((c) => citationDialectText(c))
   if (known) return citationLine({ citation: known })
   const given = candidates.find((c) => String(c || '').trim())
@@ -112,12 +115,15 @@ export function buildWritingBrief({
   profile,
   discipline,
   mode = 'write',
+  overlay,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
   profile?: DoctrineProfileHint | null
   discipline?: DisciplineId
   mode?: WritingBriefMode
+  /** Sloj fakulteta: zamjene protokola, kućni stil i očekivanja mentora. */
+  overlay?: FacultyOverlay | null
 }): string {
   const index = manuscript.sections.findIndex((s) => s.id === sectionId)
   if (index < 0) throw new Error('Aktivna sekcija ne postoji.')
@@ -146,12 +152,14 @@ export function buildWritingBrief({
   const next = manuscript.sections[index + 1]
   lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
-  const protocol = DISCIPLINE_PROTOCOL[disc]?.[role] ?? PROTOCOL[role]
+  const protocol = overlay?.sectionProtocol?.[role] ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? PROTOCOL[role]
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType]))
-  if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationBlock(manuscript, profile, disc))
-  lines.push(`STRUKA: ${pack.rules.join(' ')}`)
+  if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationBlock(manuscript, profile, disc, overlay))
+  lines.push(`STRUKA: ${DISCIPLINE_RULES[disc].join(' ')}`)
+  if (overlay?.houseStyle?.length) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)
+  if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
   if (write) {
     lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz. Citati samo iz priloženog konteksta.')

@@ -10,7 +10,6 @@ describe('disciplines', () => {
     for (const pack of Object.values(DISCIPLINES)) {
       expect(citationDialectText(pack.defaultCitation), pack.id).toBeTruthy()
       expect(pack.research.length).toBeGreaterThan(0)
-      expect(pack.rules.length).toBeGreaterThan(0)
       for (const type of ['s', 'z', 'd'] as const) {
         const structure = pack.structure[type]
         expect(structure.some((x) => x.role === 'uvod')).toBe(true)

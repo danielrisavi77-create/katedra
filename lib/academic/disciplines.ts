@@ -1,6 +1,7 @@
 /**
  * Struka paketi (val 2 spec. docs/product/KAKO_NASTAJE_RAD.md): kanonska struktura po vrsti rada,
- * zadani citatni dijalekt kad profil šuti, baze za istraživanje i posebna pravila.
+ * zadani citatni dijalekt kad profil šuti i baze za istraživanje. Pravila pisanja struke (doktrina)
+ * žive samo na serveru: lib/server/writing-engine/discipline-rules.ts.
  * Sve je prijedlog za sadržaj i proces; formu dokumenta provjerava samo Lekta.
  */
 
@@ -31,8 +32,6 @@ export interface DisciplinePack {
   defaultCitation: string
   /** Baze i izvori za F2 istraživanje. */
   research: string[]
-  /** Kratka posebna pravila struke. */
-  rules: string[]
 }
 
 const S = (title: string, role: SectionRole): DisciplineSection => ({ title, role })
@@ -49,10 +48,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'fpzg',
     research: ['Hrčak', 'Crossref', 'katalog NSK', 'službene stranice institucija', 'Eurostat', 'DZS'],
-    rules: [
-      'Teza koja se dade osporiti provlači se kroz sva poglavlja i zatvara u zaključku.',
-      'Za završni i diplomski rad najmanje dvije različite perspektive na temu; teorija se vezuje uz analizu.',
-    ],
   },
   ekonomija: {
     id: 'ekonomija',
@@ -64,10 +59,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'apa-hr',
     research: ['Hrčak', 'Crossref', 'DZS', 'HNB', 'Eurostat', 'službena financijska izvješća'],
-    rules: [
-      'Vlastita tablica ili izračun je obvezna, s izvorom "Izvor: autorov izračun prema ...".',
-      'Brojka iz prikaza ne prepisuje se u prozu bez veze na prikaz; razdoblje i osnova moraju biti usporedivi.',
-    ],
   },
   pravo: {
     id: 'pravo',
@@ -79,10 +70,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'legal-footnote',
     research: ['Narodne novine (propisi)', 'HeinOnline', 'EUR-Lex', 'sudska praksa (Vrhovni sud, Ustavni sud, ESLJP, CJEU)', 'Hrčak'],
-    rules: [
-      'Propis se navodi s NN brojem i godinom, člankom i stavkom; ono što nije potvrđeno nosi [PROVJERI ČL.] ili [PROVJERI NN BR.].',
-      'Izvori se citiraju u fusnotama; sudska odluka s točnom oznakom (sud, broj, datum).',
-    ],
   },
   medicina: {
     id: 'medicina',
@@ -94,10 +81,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'vancouver',
     research: ['PubMed', 'Cochrane Library', 'Hrčak', 'Scopus', 'smjernice stručnih društava'],
-    rules: [
-      'IMRaD: rezultati se samo iznose, tumačenje ide u raspravu.',
-      'Etičko povjerenstvo i privola ispitanika navode se u metodama; statistika s testom, razinom značajnosti i veličinom uzorka.',
-    ],
   },
   tehnika: {
     id: 'tehnika',
@@ -109,10 +92,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'ieee',
     research: ['IEEE Xplore', 'ACM Digital Library', 'Scopus', 'arXiv', 'Hrčak', 'tehnička dokumentacija i norme'],
-    rules: [
-      'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
-      'Evaluacija se temelji na mjerenjima: postav, metrika, rezultat i usporedba s postojećim rješenjem.',
-    ],
   },
   humanistika: {
     id: 'humanistika',
@@ -124,10 +103,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'chicago-notes',
     research: ['Hrčak', 'JSTOR', 'katalog NSK', 'arhivska i izvorna građa', 'Google Books (samo kao pokazivač)'],
-    rules: [
-      'Izvorna građa i primarni tekst citiraju se doslovno uz točan lokator; sekundarna literatura ih ne zamjenjuje.',
-      'Fusnote: prvo puni oblik, zatim skraćeni; "ibid." samo uz neposredno prethodnu bilješku.',
-    ],
   },
   prirodne: {
     id: 'prirodne',
@@ -139,10 +114,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'autor-godina',
     research: ['Web of Science', 'Scopus', 'Hrčak', 'Google Scholar (samo discovery)', 'specijalizirane baze podataka struke'],
-    rules: [
-      'IMRaD: metode toliko precizne da se pokus može ponoviti; rezultati bez tumačenja.',
-      'Mjerne jedinice, mjerna nesigurnost i broj ponavljanja uz svaku izmjerenu veličinu.',
-    ],
   },
   umjetnost: {
     id: 'umjetnost',
@@ -154,10 +125,6 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
     },
     defaultCitation: 'chicago-author',
     research: ['katalog NSK', 'Hrčak', 'arhivi i muzejske zbirke', 'monografije i kataloži izložbi', 'JSTOR'],
-    rules: [
-      'Nastanak rada dokumentira se po koracima (skice, odluke, materijali) i ilustrira slikama s izvorom.',
-      'Slike su označene autorom, godinom i izvorom; opis rada ne zamjenjuje argument.',
-    ],
   },
 }
 

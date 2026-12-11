@@ -8,7 +8,7 @@ import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { useState } from 'react'
 import { LiveWritingLauncher, LiveWritingLauncherView } from './live-writing-launcher'
 import { useChatLiveWriting } from './use-chat-live-writing'
-import { callsOf, json, routeFetch, streamOf } from './test-fetch'
+import { callsOf, json, routeFetch, sectionTitleOf, streamOf } from './test-fetch'
 
 const encoder = new TextEncoder()
 const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text } })}\n\n`)
@@ -49,10 +49,10 @@ describe('LiveWritingLauncher', () => {
     expect(callsOf(fetchMock, 'check')).toHaveLength(2)
     const drafts = callsOf(fetchMock, 'draft')
     expect(drafts).toHaveLength(2)
-    expect(drafts[0].capability).toBe('generate_large_sections')
-    expect(drafts[0].messages[0].content).toContain('AKTIVNA SEKCIJA: 1. Uvod')
-    expect(drafts[1].messages[0].content).toContain('AKTIVNA SEKCIJA: 2. Teorija')
-    expect(callsOf(fetchMock, 'check')[0].capability).toBe('contextual_ai')
+    expect(drafts.map((draft) => draft.task.kind)).toEqual(['chapter_draft', 'chapter_draft'])
+    expect(sectionTitleOf(drafts[0])).toBe('1. Uvod')
+    expect(sectionTitleOf(drafts[1])).toBe('2. Teorija')
+    expect(callsOf(fetchMock, 'check')[0].task.kind).toBe('citation_check')
     expect(callsOf(fetchMock, 'audit')).toHaveLength(1)
     expect(onAccept).not.toHaveBeenCalled()
     fireEvent.click(screen.getAllByRole('button', { name: 'Prihvati u rukopis' })[0])

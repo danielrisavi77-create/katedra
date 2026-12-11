@@ -24,12 +24,20 @@ async function loadPack(): Promise<PackProfile[]> {
 }
 
 export async function packProfileHint(profileId?: string): Promise<DoctrineProfileHint | null> {
+  return (await packProfileRecord(profileId))?.hint ?? null
+}
+
+/** Profil kao hint i Lektin unitId kojem pripada (za sloj fakulteta u lib/server/writing-engine). */
+export async function packProfileRecord(profileId?: string): Promise<{ hint: DoctrineProfileHint; unitId: string } | null> {
   if (!profileId) return null
   const profile = (await loadPack()).find((item) => item.id === profileId)
   if (!profile) return null
   const { label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts } = profile
   return {
-    label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts,
-    citation: typeof profile.citation === 'string' ? profile.citation : undefined,
+    unitId: typeof profile.unitId === 'string' ? profile.unitId : '',
+    hint: {
+      label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts,
+      citation: typeof profile.citation === 'string' ? profile.citation : undefined,
+    },
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { MARKERS } from '../agents/doctrine'
-import { buildCitationCheckMessages, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
+import { MARKERS } from '../academic/markers'
+import { citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
 import { createManuscript, createSection } from './model'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -107,19 +107,6 @@ describe('parseCitationCheckResponse', () => {
 })
 
 describe('prompt and wording', () => {
-  it('builds a single user message with doctrine, sources, chapter text and the JSON contract', () => {
-    const base = createManuscript({ projectId: 'p1', title: 'Rad', workType: 's' })
-    const section = createSection({ title: '1. Uvod', order: 0 })
-    const messages = buildCitationCheckMessages({ manuscript: { ...base, sections: [section], sources }, sectionId: section.id, chapterText: 'Tekst poglavlja.' })
-    expect(messages).toHaveLength(1)
-    const content = messages[0].content
-    expect(content).toContain('ZADATAK citation')
-    expect(content).toContain('Horvat, Ana (2020) Politika Europske unije')
-    expect(content).toContain('Tekst poglavlja.')
-    expect(content).toContain('<!-- CITATI:JSON -->')
-    expect(content).toContain('provjerava Lekta')
-  })
-
   it('never describes an incomplete check as passed', () => {
     const counts = countFindings([])
     expect(citationSummaryLine({ status: 'done', counts })).toBe('Citati: bez nalaza')
@@ -129,15 +116,6 @@ describe('prompt and wording', () => {
 
   it('splits markers for highlighting', () => {
     expect(splitMarkers(`a ${MARKERS.needsSource} b`)).toEqual([{ text: 'a ', marker: false }, { text: MARKERS.needsSource, marker: true }, { text: ' b', marker: false }])
-  })
-})
-
-describe('buildCitationCheckMessages s profilom', () => {
-  it('nosi citatni dijalekt iz profila fakulteta', async () => {
-    const { buildCitationCheckMessages } = await import('./citation-check')
-    const manuscript = { title: 'T', projectId: 'p', sections: [{ id: 's1', title: '1. Uvod', kind: 'chapter' }], sources: [], meta: {} } as any
-    const [msg] = buildCitationCheckMessages({ manuscript, sectionId: 's1', chapterText: 'Tekst.', profile: { citation: 'vancouver' } })
-    expect(msg.content).toContain('Vancouver')
   })
 })
 

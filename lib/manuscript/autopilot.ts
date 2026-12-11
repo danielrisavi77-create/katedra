@@ -1,12 +1,13 @@
 /**
- * Autopilot (val 1b, docs/product/KAKO_NASTAJE_RAD.md): čiste funkcije za plan rada iz doktrine,
- * primjenu plana na rukopis, upute po poglavlju, sažetak zadnji i završni pregled.
+ * Autopilot (val 1b, docs/product/KAKO_NASTAJE_RAD.md): čiste funkcije za čitanje plana, primjenu
+ * plana na rukopis, redoslijed pisanja i čitanje završnog pregleda. Upute modelu (prompti) za plan,
+ * poglavlja, sažetak, izjavu i pregled žive samo na serveru: lib/server/writing-engine.
  * Bez I/O. Katedra radi sadržaj i proces; formu dokumenta provjerava samo Lekta.
  */
 
 import { DISCIPLINES, detectDiscipline, type DisciplineId } from '../academic/disciplines'
 import { normalizeSectionTitle, sectionRole, type SectionRole } from '../academic/section-roles'
-import { citationDialectText, citationLine, DEFAULT_LEVEL, levelBlock, MARKERS, WORK_TYPE_LABEL, type DoctrineProfileHint } from '../agents/doctrine'
+import type { DoctrineProfileHint } from '../academic/profile-hint'
 import { countDocumentWords, createManuscript, createSection, documentText } from './model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSectionV1, ManuscriptV1 } from './types'
 
@@ -82,7 +83,7 @@ export function allocatePages(roles: SectionRole[], total: number): number[] {
   return weights.map((weight) => Math.max(0.5, Math.round((weight / sum) * total * 2) / 2))
 }
 
-const ROLE_CONTENT: Record<SectionRole, string> = {
+export const ROLE_CONTENT: Record<SectionRole, string> = {
   uvod: 'Kontekst i relevantnost teme, istraživačko pitanje, cilj, teza, metoda i pregled strukture rada.',
   cilj: 'Cilj izveden iz istraživačkog pitanja uvoda; hipoteze samo ako ih rad provjerava.',
   teorija: 'Pojmovi i mjerila koji se kasnije koriste u analizi, vezani uz tezu.',
@@ -106,87 +107,6 @@ function clip(text: string, max: number): string {
 
 function stripNumbering(title: string): string {
   return title.replace(/^\s*(?:\d+(?:\.\d+)*[.)]?|[IVXL]+[.)])\s+/, '').trim()
-}
-
-export function planProfileLines(profile?: DoctrineProfileHint | null): string[] {
-  if (!profile) return []
-  const lines: string[] = []
-  if (profile.label) lines.push(`PROFIL FAKULTETA: ${profile.label}${profile.status ? ` (status: ${profile.status})` : ''}`)
-  const scope: string[] = []
-  if (profile.pageMin || profile.pageMax) scope.push(`${profile.pageMin ?? '?'} do ${profile.pageMax ?? '?'} stranica`)
-  if (profile.wordMin || profile.wordMax) scope.push(`${profile.wordMin ?? '?'} do ${profile.wordMax ?? '?'} riječi`)
-  if (profile.minReferences) scope.push(`najmanje ${profile.minReferences} bibliografskih jedinica`)
-  if (scope.length) lines.push(`OPSEG PO PROFILU: ${scope.join(', ')}`)
-  if (profile.sections?.length) lines.push(`OBVEZNI DIJELOVI PO PROFILU: ${profile.sections.join(', ')}`)
-  if (profile.status === 'partial') lines.push('Profil je djelomično potvrđen: formalne zahtjeve označi kao "za potvrdu u službenim uputama".')
-  return lines
-}
-
-export interface PlanMessageInput {
-  manuscript: ManuscriptV1
-  profile?: DoctrineProfileHint | null
-  discipline?: DisciplineId
-  /** Što student želi promijeniti u prethodnom planu. */
-  changeRequest?: string
-  previousPlan?: AutopilotPlan | null
-}
-
-const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi i zašto je relevantna"}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
-
-/** Poruke za korak "Plan rada": doktrina structure + planning u sažetom obliku, jedan poziv (capability contextual_ai). */
-export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'; content: string }> {
-  const { manuscript, profile } = input
-  const discipline = input.discipline ?? disciplineFor(manuscript, profile)
-  const pack = DISCIPLINES[discipline]
-  const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
-  const pages = targetPages(manuscript.workType, profile)
-  const level = levelBlock(DEFAULT_LEVEL[manuscript.workType])
-  const sourceList = manuscript.sources.length
-    ? manuscript.sources.map((source) => `- ${[source.authors, source.year && `(${source.year})`, source.title].filter(Boolean).join(' ')}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`).join('\n')
-    : '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
-  const existing = manuscript.sections.map((section, index) => `${index + 1}. ${section.title} (${countDocumentWords(section.content)} riječi)`).join('\n')
-  const mentor = manuscript.meta?.mentor?.trim()
-  const lines = [
-    'PLAN RADA (prvi korak autopilota). Student ne odobrava plan unaprijed, ali ga može promijeniti prije pisanja: budi konkretan i pošten, pisanje poslije je izvršavanje plana, ne izmišljanje.',
-    '',
-    `RAD: ${manuscript.title || 'rad bez konačnog naslova (predloži radni naslov kroz tezu)'}`,
-    `VRSTA: ${WORK_TYPE_LABEL[manuscript.workType]}`,
-    `STRUKA: ${pack.label}`,
-    `KANONSKA STRUKTURA STRUKE: ${canonical}`,
-    ...planProfileLines(profile),
-    ...(manuscript.meta?.institution || manuscript.meta?.program ? [`USTANOVA I STUDIJ: ${[manuscript.meta.institution, manuscript.meta.program].filter(Boolean).join(', ')}`] : []),
-    ...(mentor ? [`MENTOR: ${mentor}`] : []),
-    level,
-    citationLine(profile ?? (manuscript.meta?.citationStyle ? { citation: manuscript.meta.citationStyle } : null)),
-    `CILJANI OPSEG: oko ${pages} stranica ukupno (oko ${WORDS_PER_PAGE} riječi po stranici); zbroj stranica poglavlja neka bude blizu toga.`,
-    '',
-    'OUTLINE KOJI STUDENT VEĆ IMA (ako je samo zadani i prazan, slobodno ga zamijeni boljim):',
-    existing,
-    '',
-    'DOSTUPNI IZVORI:',
-    sourceList,
-    '',
-    'PRAVILA PLANA:',
-    '1. Perspektive: za završni i diplomski rad najmanje dvije različite perspektive na temu (što tvrde, zašto su relevantne); za seminarski je jedna dovoljna.',
-    '2. Teza: jedna obranjiva tvrdnja koja se provlači kroz sva poglavlja i zatvara u zaključku. Test: može li se netko s njom ne složiti? Ako tema ne daje dovoljno, napiši radnu tezu i označi je "[RADNA TEZA]".',
-    '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima.',
-    '4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); teorija se vezuje uz analizu, ne stoji kao zaseban blok; zaključak odgovara na pitanje iz uvoda.',
-    '5. Sažetak i Summary uvrsti samo ako ih struka ili profil traže (vidi kanonsku strukturu i obvezne dijelove); oni se pišu zadnji.',
-    '6. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži (vlastiti izračun gdje je moguće), s poglavljem i izvorom.',
-    `7. Ništa se ne izmišlja: izvor, brojku ni pravilo fakulteta kojih nema u kontekstu označi s ${MARKERS.needsSource} umjesto da ih izmisliš.`,
-    '8. Samo sadržaj i proces: ne tvrdi ništa o formatu dokumenta (margine, fontovi, polja); to provjerava Lekta.',
-    '',
-    ...(input.changeRequest?.trim() ? [
-      `STUDENT TRAŽI PROMJENU PLANA: ${input.changeRequest.trim()}`,
-      ...(input.previousPlan ? ['PRETHODNI PLAN (primijeni promjenu i vrati cijeli novi plan):', JSON.stringify({ thesis: input.previousPlan.thesis, question: input.previousPlan.question, perspectives: input.previousPlan.perspectives, chapters: input.previousPlan.chapters.map((chapter) => ({ title: chapter.title, role: chapter.role, pages: chapter.pages, content: chapter.content, visuals: chapter.visuals })) })] : []),
-      '',
-    ] : []),
-    `Vrati ISKLJUČIVO JSON blok između ${PLAN_JSON_OPEN} i ${PLAN_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
-    PLAN_JSON_OPEN,
-    PLAN_SCHEMA,
-    PLAN_JSON_CLOSE,
-  ]
-  return [{ role: 'user', content: lines.join('\n') }]
 }
 
 function str(value: unknown): string { return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '' }
@@ -412,32 +332,6 @@ export function summarySectionsToWrite(manuscript: Pick<ManuscriptV1, 'sections'
   return found.sort((a, b) => (a.role === b.role ? 0 : a.role === 'sazetak' ? -1 : 1))
 }
 
-export interface ChapterInstructionInput {
-  base: string
-  plan?: AutopilotPlan | null
-  section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>
-  previous?: { title: string; text: string } | null
-}
-
-/** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous }: ChapterInstructionInput): string {
-  const parts = [base]
-  if (plan) {
-    if (plan.thesis) parts.push(`TEZA RADA (iz plana, provlači se kroz poglavlja): ${plan.thesis}`)
-    if (plan.question) parts.push(`ISTRAŽIVAČKO PITANJE: ${plan.question}`)
-    const outline = plan.chapters.map((chapter, index) => `${index + 1}. ${chapter.title}`).join('; ')
-    if (outline) parts.push(`PLAN POGLAVLJA: ${outline}`)
-    const chapter = planChapterFor(plan, section)
-    if (chapter) {
-      parts.push(`Plan za ovo poglavlje: ${chapter.content || ROLE_CONTENT[chapter.role]}`)
-      if (chapter.visuals.length) parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke): ${chapter.visuals.join('; ')}`)
-      if (chapter.pages > 0) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
-    }
-  }
-  if (previous?.text) parts.push(`Prethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${previous.text}`)
-  return parts.join('\n\n')
-}
-
 export interface BodyText { title: string; text: string }
 
 /** Tekst tijela rada po redoslijedu rukopisa: prijedlog iz studija ima prednost pred rukopisom; sažetak i literatura se preskaču. */
@@ -452,32 +346,6 @@ export function assembleBody(manuscript: Pick<ManuscriptV1, 'sections'>, propose
   return body
 }
 
-function fitBody(body: BodyText[], budget: number): string {
-  if (!body.length) return ''
-  const each = Math.max(400, Math.floor(budget / body.length))
-  return body.map((item) => {
-    const text = item.text.length > each ? `${item.text.slice(0, Math.floor(each * 0.7)).trimEnd()} [...] ${item.text.slice(-Math.floor(each * 0.3)).trimStart()}` : item.text
-    return `### ${item.title}\n${text}`
-  }).join('\n\n')
-}
-
-/** Uputa za sažetak: piše se zadnji, samo iz gotovih poglavlja. */
-export function buildSummaryInstruction({ plan, body }: { plan?: AutopilotPlan | null; body: BodyText[] }): string {
-  return [
-    'Napiši sažetak rada (oko 150 do 250 riječi, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. Navedi istraživačko pitanje, glavnu tezu, što je rad napravio i do kojeg zaključka dolazi, istim riječima kao u tekstu. Ako nešto nije u poglavljima, ne dodaj to. Piši samo tekst sažetka, bez naslova.',
-    `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${body.map((item) => item.title).join('; ')}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi.`,
-    ...(plan?.thesis ? [`TEZA IZ PLANA: ${plan.thesis}`] : []),
-    ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
-    '',
-    'POGLAVLJA (nacrti, neka su još bez odluke autora):',
-    fitBody(body, 14000),
-  ].join('\n')
-}
-
-export function buildEnglishSummaryInstruction(croatianSummary: string): string {
-  return `Prevedi ovaj hrvatski sažetak na engleski (Summary). Prevedi samo ono što piše: isti sadržaj, isti redoslijed, bez dodavanja i izostavljanja tvrdnji. Piši samo englesku verziju, bez naslova.\n\nHRVATSKI SAŽETAK:\n${croatianSummary}`
-}
-
 export type AiStatementNeed = 'required' | 'unknown'
 
 const AI_STATEMENT_RE = /(izjav\w*[^.|]{0,80}(?:\bAI\b|umjetn\w* inteligen\w*|generativn\w*|chatgpt|jezičn\w* model\w*)|(?:\bAI\b|umjetn\w* inteligen\w*|generativn\w*|chatgpt)[^.|]{0,80}izjav\w*)/i
@@ -488,17 +356,6 @@ export function aiStatementNeed(profile?: DoctrineProfileHint | null): { need: A
   const candidates = [...(profile.sections ?? []), ...(profile.manualChecks ?? []), ...(profile.submissionFacts ?? [])]
   const hit = candidates.find((item) => AI_STATEMENT_RE.test(item))
   return hit ? { need: 'required', evidence: clip(hit, 200) } : { need: 'unknown' }
-}
-
-export function buildStatementInstruction({ need, evidence, draftedChapters, total }: { need: AiStatementNeed; evidence?: string; draftedChapters: number; total: number }): string {
-  return [
-    'Napiši kratak PRIJEDLOG izjave o korištenju AI alata za ovaj rad (3 do 5 rečenica, prvo lice, hrvatski, bez naslova).',
-    `Sadržaj: korišten je Katedrin AI asistent za sadržaj i proces (prijedlozi plana i nacrta poglavlja, provjera potpore citata); nacrta poglavlja uz asistenta ima ${draftedChapters} od ${total}; autor je pročitao, uredio ili odbacio prijedloge i odgovoran je za konačan sadržaj, tvrdnje i izvore.`,
-    'Za podatke koje ne znaš (ime i prezime, datum, kolegij, mentor) stavi polja u obliku [DOPUNI: ...]. Ne izmišljaj tekst obrasca fakulteta ni pozivanje na njegove članke.',
-    need === 'required'
-      ? `Profil fakulteta traži izjavu${evidence ? ` (iz profila: ${evidence})` : ''}. Tvoj tekst je samo podloga: ako fakultet propisuje obrazac, vrijedi njegov.`
-      : 'Nije poznato traži li fakultet izjavu. Na kraju dodaj jednu rečenicu u uglatim zagradama: [PROVJERI: traži li fakultet izjavu o korištenju AI alata; ako traži, vrijedi njegov obrazac].',
-  ].join('\n')
 }
 
 export type AuditSeverity = 'kriticno' | 'vazno' | 'sitno'
@@ -517,41 +374,6 @@ export interface AuditResult {
   findings: AuditFinding[]
   summary?: string
   message?: string
-}
-
-const AUDIT_SCHEMA = `{"summary":"jedna do dvije rečenice ukupne ocjene sadržaja","findings":[{"severity":"kriticno|vazno|sitno","place":"poglavlje i odlomak","quote":"doslovan citat problematičnog mjesta, najviše 200 znakova","note":"što je problem i konkretna preporuka","fix":"mehanicki|treba_autora"}]}`
-
-/** Poruke za "Završni pregled": doktrina review sažeta u jedan poziv (capability contextual_ai). */
-export function buildAuditMessages({ manuscript, plan, body, profile }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null }): Array<{ role: 'user'; content: string }> {
-  const lines = [
-    'ZAVRŠNI PREGLED (sadržajna recenzija, kao mentor koji poznaje temu). Ne provjeravaš format dokumenta: margine, fontove, stilove, polja, sadržaj, numeraciju ni bibliografsku mehaniku provjerava isključivo Lekta. Ne izdaješ ocjenu usklađenosti ni tehnički rezultat.',
-    '',
-    `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
-    `VRSTA: ${WORK_TYPE_LABEL[manuscript.workType]}`,
-    ...planProfileLines(profile),
-    ...(citationDialectText(profile?.citation) ? [citationLine(profile)] : []),
-    ...(plan?.thesis ? [`TEZA IZ PLANA: ${plan.thesis}`] : []),
-    ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
-    '',
-    'REDOSLIJED PROVJERE:',
-    '1. Teza i zatvaranje kruga: postoji li obranjiva teza u uvodu, provlači li se kroz poglavlja, odgovara li zaključak na istraživačko pitanje istim riječima.',
-    '2. Vlastiti doprinos naspram deskriptivnosti: ima li rad vlastitu analizu, tablicu ili izračun.',
-    '3. Izvori i dokazna potpora: tvrdnje bez izvora, izvori bez citata, brojke koje se ne slažu kroz poglavlja, preostale oznake ' + `${MARKERS.needsSource} i ${MARKERS.checkPage}.`,
-    '4. Proturječja među poglavljima i poglavlja koja ne nose svoj dio plana.',
-    '5. Jezik: tragovi generiranog teksta (ravnomjerne rečenice, prazni šavovi), ponavljanja.',
-    '6. Sažetak naspram tijela rada, ako postoji.',
-    'Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje: "mehanicki") ili treba autora (nedostaje izvor, sadržajna odluka: "treba_autora"). Kriterij za koji nemaš materijal je nepoznat, nikad ispunjen.',
-    '',
-    'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
-    fitBody(body, 22000) || '[nema teksta]',
-    '',
-    `Vrati ISKLJUČIVO JSON blok između ${AUDIT_JSON_OPEN} i ${AUDIT_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
-    AUDIT_JSON_OPEN,
-    AUDIT_SCHEMA,
-    AUDIT_JSON_CLOSE,
-    'Ako nema nalaza, vrati prazan popis. "quote" mora biti doslovno kopiran iz teksta iznad.',
-  ]
-  return [{ role: 'user', content: lines.join('\n') }]
 }
 
 export type AuditParseResult = { ok: true; findings: AuditFinding[]; summary: string } | { ok: false; reason: string }

@@ -6,6 +6,13 @@ Ovo je ugovor proizvoda: svaki rad, na svakom fakultetu, nastaje istim koracima.
 modulima navedenima uz svaki korak. Granica prema Lekti ostaje: Katedra radi sadržaj i proces, Lekta
 provjerava formu stvarnog DOCX-a.
 
+**Doktrina živi samo na serveru** (odluka vlasnika 11. 12. 2026.). Upute modelu (doktrina, protokoli
+dijelova, pravila struke, slojevi fakulteta) sastavlja `lib/server/writing-engine` (`buildTaskMessages`).
+Preglednik šalje na `/api/chat` samo vrstu zadatka (`plan`, `chapter_draft`, `citation_check`, ...) i
+podatke rada (`lib/manuscript/ai-task-contract.ts`); mogućnost za naplatu i politiku ustanove server izvodi
+iz vrste zadatka. Gard `lib/server/writing-engine/bundle-guard.test.ts` ruši build ako ijedna `'use client'`
+datoteka dosegne doktrinu, brief pisanja ili stroj.
+
 ## Tri osi
 
 | Os | Pitanje | Gdje živi |
@@ -119,8 +126,10 @@ Svaki fakultet dobiva isti tijek kroz dva sloja parametara:
 1. **Lekta profil** (struktura, citatni stil, opseg, minimum izvora, obvezni dijelovi, predaja). Stanje
    11. 12. 2026. (Lekta dist-pack 9. 12.): 498 profila u 136 jedinica, 36 verificiranih, 462 djelomična,
    256 bez citatnog stila (tu vrijedi zadani dijalekt struke). Sinkronizacija: `node scripts/sync-katedra-pack.mjs`.
-2. **Struka paket** (`lib/academic/disciplines.ts`): kanonska struktura, protokoli dijelova, baze za
-   istraživanje, zadani dijalekt kad profil šuti, posebna pravila.
+2. **Struka paket** (`lib/academic/disciplines.ts`): kanonska struktura, baze za istraživanje i zadani
+   dijalekt kad profil šuti; protokoli dijelova (`lib/academic/writing-brief.ts`) i posebna pravila struke
+   (`lib/server/writing-engine/discipline-rules.ts`) su doktrina i žive samo na serveru.
+3. **Sloj fakulteta** (neobavezan, vidi ispod): kućna pravila pisanja jedne ustanove povrh profila i struke.
 
 | Struka | Kanonska struktura | Zadani dijalekt | Posebno |
 |---|---|---|---|
@@ -132,6 +141,25 @@ Svaki fakultet dobiva isti tijek kroz dva sloja parametara:
 | Humanistika | uvod, razrada, zaključak | Chicago fusnote | izvorna građa, citiranje primarnog teksta |
 | Prirodne znanosti | IMRaD | autor-godina ili numerički po profilu | eksperiment, mjerna nesigurnost |
 | Umjetnost i dizajn | uvod, kontekst, proces, rad, zaključak | Chicago | dokumentacija rada, slike |
+
+## Sloj fakulteta
+
+Sloj nosi ono što profil (Lekta) i struka ne kažu, a mentori na toj ustanovi redovito traže: kućni stil
+teksta, redoslijed dijelova, zamjene protokola dijela i očekivanja mentora. Živi u
+`lib/server/writing-engine/faculties/` i bira se po Lektinom `unitId` (iz profila rada, inače iz rukopisa);
+sloj vezan uz točan `profileId` ima prednost pred slojem cijele jedinice. Prvi sloj je FPZG
+(`faculties/fpzg.ts`, izveden iz obranjenog diplomskog rada).
+
+Kako dodati sloj:
+
+1. Kopiraj `faculties/template.ts` u `faculties/<unitId>.ts`; `unitId` mora postojati u
+   `public/katedra-pack.json`.
+2. Upiši samo ono što je potvrđeno i navedi izvor u polju `source` (ide u prompt, pa model zna koliko
+   je pravilo čvrsto). Sažeto, na hrvatskom.
+3. Sloj nosi samo pravila teksta i procesa. Margine, font, stilovi, prored, Word polja i numeracija su
+   forma dokumenta i pripadaju Lekti; takvo pravilo u sloju je greška (test u `engine.test.ts`).
+4. Dodaj sloj u `FACULTY_OVERLAYS` u `faculties/index.ts` i test u `engine.test.ts` da se primjenjuje
+   (pisanje, recenzija, plan) i da ga bez sloja nema.
 
 ## Redoslijed uvođenja u kod
 

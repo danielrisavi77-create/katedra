@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   validateCostCeiling: vi.fn(),
   estimateChatCharge: vi.fn(),
   maxAffordableOutputTokens: vi.fn(),
-  AI_COST_LIMITS: { maxDailyCharge: 100_000 },
+  AI_COST_LIMITS: { maxInputChars: 20_000, maxDailyCharge: 100_000 },
   AI_MODEL_COST_MULTIPLIERS: { 'claude-sonnet-5': 1 },
 }))
 
@@ -76,6 +76,18 @@ vi.mock('@/lib/ai/cost-policy', () => ({
 import { POST } from './route'
 
 const project = { projectId: '11111111-1111-4111-8111-111111111111', guestProjectId: 'guest-1' }
+
+const snapshot = (meta = {}) => ({
+  title: 'Turizam',
+  workType: 'd',
+  sections: [
+    { id: 'uvod', title: '1. Uvod', kind: 'chapter', text: 'Istraživačko pitanje ovog rada.' },
+    { id: 'analiza', title: '2. Analiza', kind: 'chapter', text: '' },
+  ],
+  sources: [],
+  meta,
+})
+const taskBody = (task, extra = {}, meta = {}) => ({ projectId: project.projectId, task, context: { manuscript: snapshot(meta) }, ...extra })
 
 function request(body = { projectId: project.projectId, messages: [{ role: 'user', content: 'Bok' }] }, extraHeaders = {}) {
   return new Request('http://localhost/api/chat', {
@@ -186,11 +198,8 @@ describe('POST /api/chat runtime guards', () => {
     mocks.resolveOwnedProject.mockResolvedValue(project)
     mocks.resolveProjectCapability.mockResolvedValue({ allowed: false, code: 'pass_required', projectId: project.projectId, tier: 'free' })
 
-    const response = await POST(request({
-      projectId: project.projectId,
-      capability: 'generate_large_sections',
-      messages: [{ role: 'user', content: 'Napiši tekst.' }],
-    }))
+    // A task-shaped draft: the client capability is ignored and full_generation is derived from the kind.
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, { capability: 'contextual_ai' })))
 
     expect(response.status).toBe(402)
     expect(mocks.resolveProjectCapability).toHaveBeenCalledWith(serverClient, {
@@ -198,84 +207,26 @@ describe('POST /api/chat runtime guards', () => {
     })
   })
 
-  it('blocks generate_submission_text when institutional policy blocks generated submission text', async () => {
+  it.each(['generate_large_sections', 'generate_submission_text', 'paraphrase_for_submission'])('rejects legacy messages asking for %s before any reservation (deprecated path is for free questions only)', async (capability) => {
     vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'true')
-    vi.stubEnv('KATEDRA_BILLING_RPC_CONTRACT', 'v2')
-    const release = vi.fn().mockResolvedValue(undefined)
-    const db = {
-      from() {
-        const query = {
-          select() { return query },
-          eq() { return query },
-          async maybeSingle() { return { data: { balance: 50_000 }, error: null } },
-        }
-        return query
-      },
-    }
     mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) } })
-    mocks.createAdminClient.mockReturnValue(db)
+    mocks.createAdminClient.mockReturnValue({})
     mocks.resolveOwnedProject.mockResolvedValue(project)
     mocks.validateChatRequest.mockReturnValue({ ok: true })
-    mocks.countChatInputChars.mockReturnValue(3)
-    mocks.validateCostCeiling.mockReturnValue({ ok: true })
-    mocks.isDistributedRateLimitConfigured.mockReturnValue(true)
-    mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
-    mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
-    mocks.loadProcessFactsFromDisk.mockResolvedValue({})
-    mocks.resolveCapability.mockReturnValue({ capability: 'generate_submission_text', effective: 'blocked', sourceFactId: 'policy-1', sourceStatus: 'verified', stance: 'banned' })
     vi.stubGlobal('fetch', vi.fn())
 
     const response = await POST(request({
       projectId: project.projectId,
-      capability: 'generate_submission_text',
+      capability,
       messages: [{ role: 'user', content: 'Napiši tekst za predaju.' }],
     }))
 
-    expect(response.status).toBe(403)
-    await expect(response.json()).resolves.toMatchObject({
-      reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_submission_text', stance: 'banned',
-      sourceFactId: 'policy-1', mentorUnlockable: true,
-    })
+    expect(response.status).toBe(400)
+    await expect(response.json()).resolves.toMatchObject({ reason: 'task_required' })
+    expect(mocks.resolveProjectCapability).not.toHaveBeenCalled()
+    expect(mocks.reserveDistributedRequest).not.toHaveBeenCalled()
+    expect(mocks.reserveUserRequest).not.toHaveBeenCalled()
     expect(globalThis.fetch).not.toHaveBeenCalled()
-    expect(release).toHaveBeenCalledTimes(1)
-  })
-
-  it('blocks paraphrase_for_submission when institutional policy blocks submission text', async () => {
-    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'true')
-    vi.stubEnv('KATEDRA_BILLING_RPC_CONTRACT', 'v2')
-    const release = vi.fn().mockResolvedValue(undefined)
-    const db = {
-      from() {
-        const query = {
-          select() { return query },
-          eq() { return query },
-          async maybeSingle() { return { data: { balance: 50_000 }, error: null } },
-        }
-        return query
-      },
-    }
-    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) } })
-    mocks.createAdminClient.mockReturnValue(db)
-    mocks.resolveOwnedProject.mockResolvedValue(project)
-    mocks.validateChatRequest.mockReturnValue({ ok: true })
-    mocks.countChatInputChars.mockReturnValue(3)
-    mocks.validateCostCeiling.mockReturnValue({ ok: true })
-    mocks.isDistributedRateLimitConfigured.mockReturnValue(true)
-    mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
-    mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
-    mocks.loadProcessFactsFromDisk.mockResolvedValue({})
-    mocks.resolveCapability.mockReturnValue({ capability: 'paraphrase_for_submission', effective: 'blocked', sourceFactId: 'policy-1', sourceStatus: 'verified', stance: 'banned' })
-    vi.stubGlobal('fetch', vi.fn())
-
-    const response = await POST(request({
-      projectId: project.projectId,
-      capability: 'paraphrase_for_submission',
-      messages: [{ role: 'user', content: 'Preoblikuj ovaj odlomak za predaju.' }],
-    }))
-
-    expect(response.status).toBe(403)
-    expect(globalThis.fetch).not.toHaveBeenCalled()
-    expect(release).toHaveBeenCalledTimes(1)
   })
 
   it('rejects an anonymous request before reading the body', async () => {
@@ -319,7 +270,7 @@ describe('POST /api/chat runtime guards', () => {
       start(controller) { controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n')); controller.close() },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
 
-    const response = await POST(request({ projectId: project.projectId, capability: 'generate_large_sections', messages: [{ role: 'user', content: 'Napiši tekst.' }] }))
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
     await response.text()
 
     expect(response.status).toBe(200)
@@ -383,7 +334,7 @@ describe('POST /api/chat runtime guards', () => {
       start(controller) { controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n')); controller.close() },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
 
-    const response = await POST(request({ projectId: project.projectId, capability: 'generate_large_sections', messages: [{ role: 'user', content: 'Napiši tekst.' }] }))
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
     await response.text()
 
     expect(response.status).toBe(200)
@@ -788,12 +739,7 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
     return { release }
   }
 
-  const generate = (extra = {}) => request({
-    projectId: project.projectId,
-    capability: 'generate_large_sections',
-    messages: [{ role: 'user', content: 'Napiši poglavlje.' }],
-    ...extra,
-  })
+  const generate = (extra = {}) => request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, extra))
 
   it('streams generation when the faculty has no AI rule (empty production facts pack)', async () => {
     // Deliberate change from the old fail-closed default: with 0 entries in
@@ -937,5 +883,109 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
     expect(response.status).toBe(503)
     expect(globalThis.fetch).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  describe('task-shaped requests: prompts are built on the server', () => {
+    const sent = () => JSON.parse(globalThis.fetch.mock.calls[0][1].body)
+
+    it('builds the doctrine, the faculty overlay and the task header server-side', async () => {
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      setupPolicyCase()
+
+      const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, {}, { profileId: 'fpzg-politologija-diplomski' })))
+      await response.text()
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('x-katedra-task')).toBe('chapter_draft')
+      expect(response.headers.get('x-katedra-deprecated')).toBeNull()
+      const upstream = sent()
+      expect(upstream.messages).toHaveLength(1)
+      expect(upstream.messages[0].content.startsWith('BRIEF PISANJA')).toBe(true)
+      expect(upstream.messages[0].content).toContain('KUĆNI STIL (Fakultet političkih znanosti (FPZG)')
+      expect(upstream.messages[0].content).toContain('AKTIVNA SEKCIJA: 2. Analiza')
+      expect(upstream.system).toContain('Ti si Katedra')
+    })
+
+    it('derives the policy capability from the kind: a draft sent as contextual_ai is still blocked', async () => {
+      mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+      const { release } = setupPolicyCase()
+
+      const response = await POST(generate({ capability: 'contextual_ai' }))
+
+      expect(response.status).toBe(403)
+      await expect(response.json()).resolves.toMatchObject({ reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections' })
+      expect(mocks.resolveCapability).toHaveBeenCalledWith(expect.anything(), 'fpzg', 'generate_large_sections')
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+      expect(release).toHaveBeenCalledTimes(1)
+    })
+
+    it('a review sent as generate_large_sections stays contextual and gets the guard under a verified block', async () => {
+      mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+      setupPolicyCase()
+
+      const response = await POST(request(taskBody({ kind: 'review_section', sectionId: 'uvod' }, { capability: 'generate_large_sections' })))
+      await response.text()
+
+      expect(response.status).toBe(200)
+      expect(mocks.resolveProjectCapability).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ capability: 'contextual_ai' }))
+      expect(sent().system).toContain('ne dopušta da ti (AI) pišeš')
+      expect(sent().messages[0].content.startsWith('BRIEF RECENZIJE')).toBe(true)
+    })
+
+    it.each([
+      ['an unknown task kind', taskBody({ kind: 'write_everything' }), 400],
+      ['a section that is not in the manuscript', taskBody({ kind: 'expand', sectionId: 'nema' }), 400],
+      ['evidence over the cap', { ...taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }), context: { manuscript: snapshot(), evidence: [{ sourceId: 's', pageLabel: null, pageKind: 'none', passage: 1, text: 'x'.repeat(12_001) }] } }, 413],
+      ['a summary with no written chapters', taskBody({ kind: 'summary_en', sectionId: 'analiza' }), 400],
+      ['an active section longer than the input cap on its own', (() => { const body = taskBody({ kind: 'review_section', sectionId: 'uvod' }); body.context.manuscript.sections[0].text = 'Rečenica rada. '.repeat(1_500); return body })(), 400],
+    ])('rejects %s before any reservation or provider call', async (_label, body, status) => {
+      setupPolicyCase()
+
+      const response = await POST(request(body))
+
+      expect(response.status).toBe(status)
+      expect(mocks.reserveDistributedRequest).not.toHaveBeenCalled()
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+    })
+
+    it('never logs the manuscript snapshot, instruction or materials, also when billing settlement fails', async () => {
+      const spies = ['log', 'info', 'warn', 'error', 'debug'].map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
+      try {
+        // Mentor-unlocked verified block plus a settlement failure: the noisiest logging path
+        // (academic_policy_mentor_unlock, billing_pending_reconciliation, finalization logs).
+        mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+        setupPolicyCase({ row: { unit_id: 'fpzg', gen: { aiAck: { generate_large_sections: { factId: 'fpzg-ai-2026', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1' } } } } })
+        const db = mocks.createAdminClient()
+        db.rpc.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'down' } })
+        mocks.createAdminClient.mockReturnValue(db)
+        const marker = 'OZNAKA-RUKOPISA'
+        const body = taskBody({ kind: 'improve', sectionId: 'uvod', instruction: `${marker}-uputa` })
+        body.context.manuscript.sections[0].text = `${marker}-sekcija`
+        body.context.materials = [{ name: `${marker}-materijal.pdf`, text: `${marker}-sadrzaj` }]
+
+        const response = await POST(request(body))
+        await response.text().catch(() => '')
+
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).messages[0].content).toContain(`${marker}-sekcija`)
+        const logged = spies.flatMap((spy) => spy.mock.calls.map((call) => call.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' '))).join('\n')
+        expect(logged.length).toBeGreaterThan(0)
+        expect(logged).not.toContain(marker)
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+      }
+    })
+
+    it('releases the reservation when a task request fails after reserving (Pass lookup unavailable)', async () => {
+      const { release } = setupPolicyCase()
+      mocks.lookupActiveProjectPass.mockResolvedValue({ ok: false, error: 'entitlements unavailable' })
+
+      const response = await POST(request(taskBody({ kind: 'question', sectionId: 'uvod', instruction: 'Je li pitanje jasno?' })))
+
+      expect(response.status).toBe(503)
+      expect(release).toHaveBeenCalledTimes(1)
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+    })
   })
 })

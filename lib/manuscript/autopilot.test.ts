@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  aiStatementNeed, allocatePages, sameOutlineAndEmpty, applyPlanToManuscript, assembleBody, buildAssumptions, buildAuditMessages, buildChapterInstruction, buildPlanMessages, buildStatementInstruction, buildSummaryInstruction,
+  aiStatementNeed, allocatePages, sameOutlineAndEmpty, applyPlanToManuscript, assembleBody, buildAssumptions,
   chapterSectionsToWrite, fallbackPlan, numberedTitles, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, planToSections, summarySectionsToWrite, targetPages, type AutopilotPlan,
 } from './autopilot'
 import { createManuscript, createSection, plainTextDocument } from './model'
@@ -20,23 +20,6 @@ const PLAN_JSON = `<!-- PLAN:JSON -->
 
 const ctx = { workType: 'z' as const }
 const emptyManuscript = (): ManuscriptV1 => createManuscript({ projectId: 'p', title: 'Turizam', workType: 'z' })
-
-describe('buildPlanMessages', () => {
-  it('carries the doctrine rules, the schema block, the page target and the student change request', () => {
-    const manuscript = emptyManuscript()
-    const [message] = buildPlanMessages({ manuscript, profile: { label: 'FPZG', status: 'partial', pageMin: 20, pageMax: 40, sections: ['Sažetak'] } })
-    expect(message.role).toBe('user')
-    expect(message.content).toContain('obranjiva tvrdnja')
-    expect(message.content).toContain('najmanje dvije različite perspektive')
-    expect(message.content).toContain('<!-- PLAN:JSON -->')
-    expect(message.content).toContain('oko 30 stranica')
-    expect(message.content).toContain('OBVEZNI DIJELOVI PO PROFILU: Sažetak')
-    expect(message.content).toContain('Lekta')
-    const revised = buildPlanMessages({ manuscript, changeRequest: 'dodaj metodologiju', previousPlan: fallbackPlan(manuscript) })[0].content
-    expect(revised).toContain('STUDENT TRAŽI PROMJENU PLANA: dodaj metodologiju')
-    expect(revised).toContain('PRETHODNI PLAN')
-  })
-})
 
 describe('parsePlan', () => {
   it('reads a valid PLAN:JSON block and normalizes numbering, roles and kinds', () => {
@@ -159,25 +142,10 @@ describe('chapter instruction and summary', () => {
   if (!parsed.ok) throw new Error('plan')
   const applied = applyPlanToManuscript(emptyManuscript(), parsed.plan)
 
-  it('passes thesis, question and "Plan za ovo poglavlje" into the draft instruction', () => {
-    const section = applied.manuscript.sections[3]
-    const text = buildChapterInstruction({ base: 'OSNOVA', plan: applied.plan, section, previous: { title: 'Prethodno', text: 'kraj' } })
-    expect(text).toContain('OSNOVA')
-    expect(text).toContain('TEZA RADA')
-    expect(text).toContain('Plan za ovo poglavlje: Nalazi.')
-    expect(text).toContain('oko 6 stranica (oko 1800 riječi)')
-    expect(text).toContain('Prethodno poglavlje ("Prethodno")')
-    expect(buildChapterInstruction({ base: 'OSNOVA', plan: null, section })).toBe('OSNOVA')
-  })
-
   it('writes the summary from proposed texts and leaves rejected or missing chapters out', () => {
     const [uvod, , analiza] = [applied.manuscript.sections[1], applied.manuscript.sections[2], applied.manuscript.sections[3]]
     const body = assembleBody(applied.manuscript, { [uvod.id]: 'Tekst uvoda.', [analiza.id]: 'Tekst analize.' })
     expect(body.map((item) => item.title)).toEqual(['1. Uvod', '3. Analiza'])
-    const instruction = buildSummaryInstruction({ plan: applied.plan, body })
-    expect(instruction).toContain('Rad ima 2 poglavlja')
-    expect(instruction).toContain('Tekst analize.')
-    expect(instruction).toContain('TEZA IZ PLANA')
     expect(assembleBody(applied.manuscript, {})).toEqual([])
   })
 })
@@ -187,14 +155,9 @@ describe('statement, audit and assumptions', () => {
     expect(aiStatementNeed(null).need).toBe('unknown')
     expect(aiStatementNeed({ submissionFacts: ['Uz rad se predaje izjava o korištenju AI alata.'] })).toMatchObject({ need: 'required' })
     expect(aiStatementNeed({ manualChecks: ['Margine 2,5 cm'] }).need).toBe('unknown')
-    expect(buildStatementInstruction({ need: 'unknown', draftedChapters: 2, total: 3 })).toContain('[PROVJERI: traži li fakultet izjavu')
-    expect(buildStatementInstruction({ need: 'required', draftedChapters: 2, total: 3 })).toContain('vrijedi njegov')
   })
 
-  it('builds an audit prompt that disclaims document form and parses findings by severity', () => {
-    const manuscript = emptyManuscript()
-    const [message] = buildAuditMessages({ manuscript, body: [{ title: '1. Uvod', text: 'Tekst.' }] })
-    expect(message.content).toContain('isključivo Lekta')
+  it('parses final review findings by severity', () => {
     const parsed = parseAuditResponse('<!-- PREGLED:JSON -->{"summary":"Ok","findings":[{"severity":"sitno","note":"b","fix":"mehanicki"},{"severity":"kriticno","place":"Uvod","quote":"x","note":"Nema teze","fix":"treba_autora"}]}<!-- /PREGLED:JSON -->')
     expect(parsed.ok && parsed.findings.map((finding) => finding.severity)).toEqual(['kriticno', 'sitno'])
     expect(parseAuditResponse('smeće').ok).toBe(false)

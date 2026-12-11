@@ -16,22 +16,11 @@
 
 import type { AgentId } from './contracts'
 import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
+import type { DoctrineProfileHint } from '../academic/profile-hint'
+import { MARKERS } from '../academic/markers'
 
-/** Podskup Lektinog katedra-pack profila koji je sadržajno relevantan. Sve je informativno:
- *  Katedra iz toga ne izvodi nikakvu tvrdnju o usklađenosti (ustav §3, §4). */
-export interface DoctrineProfileHint {
-  label?: string
-  status?: string
-  citation?: string
-  wordMin?: number
-  wordMax?: number
-  pageMin?: number
-  pageMax?: number
-  minReferences?: number
-  sections?: string[]
-  manualChecks?: string[]
-  submissionFacts?: string[]
-}
+export type { DoctrineProfileHint }
+export { MARKERS }
 
 export type DoctrineLevel = 'preddiplomski-1-2' | 'preddiplomski-3' | 'diplomski' | 'poslijediplomski'
 export type DoctrineReader = 'nositelj' | 'mentor' | 'komisija' | 'sira-publika'
@@ -60,15 +49,6 @@ export const DEFAULT_LEVEL: Record<LegacyWorkType, DoctrineLevel> = {
   z: 'preddiplomski-3',
   d: 'diplomski',
 }
-
-/** Vokabular privremenih oznaka. Isti kao u katedra-pkg (intake.md §0.7b), jer ih verifikator
- *  (check_placeholders.py) traži doslovno. Ne mijenjaj oblik. */
-export const MARKERS = {
-  needsSource: '[TREBA IZVOR]',
-  checkPage: '[PROVJERI STR.]',
-  checkArticle: '[PROVJERI ČL.]',
-  checkGazette: '[PROVJERI NN BR.]',
-} as const
 
 const LEGAL_FOOTNOTE = 'pravni fusnotni stil: nadredni broj fusnote; fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom.'
 

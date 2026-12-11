@@ -1,0 +1,29 @@
+// Sloj fakulteta: kućna pravila pisanja koja dolaze povrh profila (Lekta) i struke.
+// Samo sadržaj i proces pisanja. Formu dokumenta (margine, font, stilovi, polja) provjerava
+// isključivo Lekta, pa sloj takva pravila ne nosi. Server-only: vidi bundle-guard.test.ts.
+import type { SectionRole } from '../../../academic/section-roles'
+import type { LegacyWorkType } from '../../../manuscript/types'
+
+export interface FacultyOverlay {
+  /** Stabilan ključ sloja, npr. "fpzg". */
+  id: string
+  /** Lektin unitId (katedra-pack.json `units`/`profiles[].unitId`). */
+  unitId: string
+  /** Ako je zadano, sloj vrijedi samo za ove Lektine profile; inače za cijelu jedinicu. */
+  profileIds?: readonly string[]
+  label: string
+  /** Odakle su pravila (dokument, obranjeni rad) i koliko su potvrđena. Ide u prompt. */
+  source: string
+  /** Ključ iz CITATION_DIALECTS; vrijedi tek kad profil i rukopis šute. */
+  citation?: string
+  /** Kućni stil teksta: rečenica, interpunkcija, pozivi na prikaze, citiranje u tekstu. */
+  houseStyle?: readonly string[]
+  /** Redoslijed dijelova rada po vrsti rada (za plan). */
+  structure?: Partial<Record<LegacyWorkType, readonly string[]>>
+  /** Napomene uz strukturu i opseg (za plan i završni pregled). */
+  structureNotes?: readonly string[]
+  /** Zamjena protokola dijela rada; ima prednost pred protokolom struke. */
+  sectionProtocol?: Partial<Record<SectionRole, string>>
+  /** Što mentori na ovoj jedinici redovito traže (za recenziju i završni pregled). */
+  mentorExpectations?: readonly string[]
+}

@@ -4,19 +4,17 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
-import { ChatStreamError, streamChatText } from '../../../../lib/manuscript/chat-stream'
-import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildPlanMessages, buildStatementInstruction, buildSummaryInstruction, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
-import { buildCitationCheckMessages, mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
-import { buildAiMessages, capabilityForAction } from '../../../../lib/manuscript/context'
+import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
+import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
+import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
+import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
-import type { DoctrineProfileHint } from '../../../../lib/agents/doctrine'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 
-const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim provjerenim izvorima. Piši samo tekst sekcije, bez naslova i bez uvodnih rečenica o sebi. Ne izmišljaj izvore ni citate.'
 const HOLD_MS = 450
 /** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
 const PLAN_GRACE_MS = 6000
@@ -135,16 +133,16 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
   /** Local scan first (instant), then one AI call. Returns true when the run must stop (billing, auth, limit). */
-  const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal, profile: DoctrineProfileHint | null = null): Promise<boolean> => {
+  const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal): Promise<boolean> => {
     const chapter = sessionRef.current.chapters[taskId]
     if (!chapter) return false
     const local = scanChapterCitations(chapter.text, manuscript.sources)
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
-      const raw = await streamChatText({
-        messages: buildCitationCheckMessages({ manuscript, sectionId, chapterText: chapter.text, profile }),
-        projectId: manuscript.projectId,
-        capability: capabilityForAction('review'),
+      const raw = await streamAiTask({
+        manuscript,
+        task: { kind: 'citation_check', sectionId },
+        context: { chapterText: chapter.text },
         signal,
         onText: () => {},
       })
@@ -245,10 +243,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
             let raw = ''
             try {
-              raw = await streamChatText({
-                messages: buildPlanMessages({ manuscript, profile, changeRequest: request, previousPlan }),
-                projectId: manuscript.projectId,
-                capability: capabilityForAction('review'),
+              raw = await streamAiTask({
+                manuscript,
+                task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
+                context: { plan: previousPlan },
                 signal,
                 onResponse: trackResponse,
                 onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
@@ -304,16 +302,16 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         if (!optionsRef.current.signedIn) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'fail_task', taskId: task.id, message: 'Prijavi se kako bi Katedra mogla pisati.', kind: 'auth' }); return }
         const plan = sessionRef.current.plan?.plan ?? null
         if (task.kind === 'statement') {
-          const { need, evidence } = aiStatementNeed(profile)
+          const { need } = aiStatementNeed(profile)
           const chapterTasks = sessionRef.current.tasks.filter((item) => item.kind === 'chapter')
           const drafted = chapterTasks.filter((item) => sessionRef.current.chapters[item.id]?.text.trim()).length
           apply({ type: 'start_task', taskId: task.id, activity: 'Pišem prijedlog izjave o korištenju AI alata…' })
           apply({ type: 'set_statement', text: '', verify: need !== 'required', streaming: true })
           try {
-            const text = await streamChatText({
-              messages: [{ role: 'user', content: [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: drafted, total: chapterTasks.length })].join('\n') }],
-              projectId: manuscript.projectId,
-              capability: capabilityForAction('review'),
+            const text = await streamAiTask({
+              manuscript,
+              task: { kind: 'ai_statement' },
+              context: { draftedChapters: drafted, totalChapters: chapterTasks.length },
               signal,
               onResponse: trackResponse,
               onText: (full) => apply({ type: 'set_statement', text: full, verify: need !== 'required', streaming: true }),
@@ -340,7 +338,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           }
           apply({ type: 'set_audit', audit: { status: 'running', findings: [] } })
           try {
-            const raw = await streamChatText({ messages: buildAuditMessages({ manuscript, plan, body, profile }), projectId: manuscript.projectId, capability: capabilityForAction('review'), signal, onResponse: trackResponse, onText: () => {} })
+            const raw = await streamAiTask({ manuscript, task: { kind: 'final_review' }, context: { plan, proposed: proposedTexts() }, signal, onResponse: trackResponse, onText: () => {} })
             const parsed = parseAuditResponse(raw)
             if (!parsed.ok) throw new Error('Završni pregled nije stigao u čitljivom obliku. Pokušaj ponovno.')
             apply({ type: 'set_audit', audit: { status: 'done', findings: parsed.findings, summary: parsed.summary } })
@@ -356,21 +354,25 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         }
         const sectionId = task.sectionId as string
         const section = manuscript.sections.find((item) => item.id === sectionId)
-        let instruction = DRAFT_INSTRUCTION
+        // Klijent bira vrstu zadatka i šalje podatke rada; upute modelu sastavlja server.
+        let request: Parameters<typeof streamAiTask>[0]['task'] = { kind: 'chapter_draft', sectionId }
+        let context: Parameters<typeof streamAiTask>[0]['context'] = { plan }
         if (task.kind === 'summary') {
           const role = section ? sectionRole(section.title, section.kind) : 'sazetak'
           if (role === 'summary') {
             const croatian = summarySourceText(manuscript, sessionRef.current, proposedTexts())
             if (!croatian) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'complete_task', taskId: task.id, note: 'Nema hrvatskog sažetka za prijevod.' }); continue }
-            instruction = buildEnglishSummaryInstruction(croatian)
+            request = { kind: 'summary_en', sectionId }
+            context = { proposed: proposedTexts() }
           } else {
             const body = assembleBody(manuscript, proposedTexts())
             if (!body.length) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'complete_task', taskId: task.id, note: 'Nema poglavlja iz kojih bi se pisao sažetak.' }); continue }
-            instruction = buildSummaryInstruction({ plan, body })
+            request = { kind: 'summary', sectionId }
+            context = { plan, proposed: proposedTexts() }
           }
         } else if (section) {
           const previous = sessionRef.current.tasks.filter((item) => item.kind === 'chapter' && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
-          instruction = buildChapterInstruction({ base: DRAFT_INSTRUCTION, plan, section, previous: previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null })
+          context = { plan, previousChapter: previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null }
         }
         apply({ type: 'start_task', taskId: task.id, activity: `Pišem ${task.title}…` })
         const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
@@ -379,10 +381,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         optionsRef.current.onLedgerChange?.()
         let shown = 0
         try {
-          const text = await streamChatText({
-            messages: buildAiMessages({ manuscript, sectionId, action: 'draft', instruction, profile }),
-            projectId: manuscript.projectId,
-            capability: capabilityForAction('draft'),
+          const text = await streamAiTask({
+            manuscript,
+            task: request,
+            context,
             signal,
             onResponse: (response) => { trackResponse(response); attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')) },
             onText: (full) => { if (full.length > shown) { apply({ type: 'append_text', taskId: task.id, delta: full.slice(shown) }); shown = full.length } },
@@ -401,7 +403,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           optionsRef.current.onLedgerChange?.()
         }
         if (task.kind === 'chapter' && !signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
-          const fatal = await checkCitations(manuscript, task.id, sectionId, signal, profile)
+          const fatal = await checkCitations(manuscript, task.id, sectionId, signal)
           if (fatal) return
         }
         if (signal.aborted) return

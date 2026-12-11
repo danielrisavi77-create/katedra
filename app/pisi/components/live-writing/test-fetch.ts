@@ -7,20 +7,38 @@ export const streamOf = (...parts: string[]) => new Response(new ReadableStream<
 export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
 export type CallKind = 'plan' | 'statement' | 'audit' | 'check' | 'draft'
-type Handler = (index: number, content: string) => Response | Promise<Response>
 
-export function kindOfContent(content: string): CallKind {
-  if (content.startsWith('PLAN RADA')) return 'plan'
-  if (content.startsWith('ZAVRŠNI PREGLED')) return 'audit'
-  if (content.includes('PRIJEDLOG izjave o korištenju AI')) return 'statement'
-  if (content.includes('<!-- CITATI:JSON -->')) return 'check'
+/** Tijelo zahtjeva za /api/chat: zadatak i podaci rada, bez prompta. */
+export type TaskBody = {
+  projectId: string
+  task: { kind: string; sectionId?: string; instruction?: string; selection?: string }
+  context: {
+    manuscript: { sections: Array<{ id: string; title: string; text: string }> }
+    plan?: { thesis?: string; chapters?: Array<{ content?: string }> } | null
+    proposed?: Record<string, string>
+    previousChapter?: { title: string; text: string } | null
+    chapterText?: string
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+type Handler = (index: number, body: TaskBody) => Response | Promise<Response>
+
+export function kindOfTask(kind: string): CallKind {
+  if (kind === 'plan' || kind === 'plan_revision') return 'plan'
+  if (kind === 'final_review') return 'audit'
+  if (kind === 'ai_statement') return 'statement'
+  if (kind === 'citation_check') return 'check'
   return 'draft'
 }
 
 export const EMPTY_CHECK = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
 export const EMPTY_AUDIT = '<!-- PREGLED:JSON -->{"summary":"","findings":[]}<!-- /PREGLED:JSON -->'
 
-/** Routes /api/chat mock calls by prompt kind. Defaults: unreadable plan (canonical fallback), short statement, empty check and audit. */
+/** Section title a task targets, from its own manuscript snapshot. */
+export const sectionTitleOf = (body: TaskBody) => body.context.manuscript.sections.find((section) => section.id === body.task.sectionId)?.title
+
+/** Routes /api/chat mock calls by task kind. Defaults: unreadable plan (canonical fallback), short statement, empty check and audit. */
 export function routeFetch(mock: Mock, handlers: Partial<Record<CallKind, Handler>> = {}) {
   const counts: Record<CallKind, number> = { plan: 0, statement: 0, audit: 0, check: 0, draft: 0 }
   const defaults: Record<CallKind, Handler> = {
@@ -31,14 +49,13 @@ export function routeFetch(mock: Mock, handlers: Partial<Record<CallKind, Handle
     draft: () => streamOf('Tekst.'),
   }
   mock.mockImplementation(async (_url: string, init: RequestInit) => {
-    const content = JSON.parse(String(init.body)).messages[0].content as string
-    const kind = kindOfContent(content)
-    return (handlers[kind] ?? defaults[kind])(counts[kind]++, content)
+    const body = JSON.parse(String(init.body)) as TaskBody
+    const kind = kindOfTask(body.task.kind)
+    return (handlers[kind] ?? defaults[kind])(counts[kind]++, body)
   })
   return counts
 }
 
 export const callsOf = (mock: Mock, kind: CallKind) => mock.mock.calls
-  .map((call) => ({ init: call[1] as RequestInit, body: JSON.parse(String((call[1] as RequestInit).body)) as { capability: string; messages: Array<{ content: string }> } }))
-  .filter(({ body }) => kindOfContent(body.messages[0].content) === kind)
-  .map(({ body }) => body)
+  .map((call) => JSON.parse(String((call[1] as RequestInit).body)) as TaskBody)
+  .filter((body) => kindOfTask(body.task.kind) === kind)
