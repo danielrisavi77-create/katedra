@@ -9,18 +9,23 @@ import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/au
 import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
 import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { buildTaskMessages, parseWritingTaskRequest, type TaskMessage } from '../../server/writing-engine'
+import { KATEDRA_SYSTEM_BOUNDARY } from '../../server/writing-engine/system-boundary'
 import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
 import type { ObranjeniSource } from './checks'
 
 export interface RouteConstants { system: string; maxOutputTokens: number }
 
-/** System poruka i granica izlaza iz app/api/chat/route.js (izvor istine; ne duplicira se). Pada glasno ako se oblik promijeni. */
+/**
+ * System poruka i granica izlaza kakve salje app/api/chat/route.js (izvor istine; ne duplicira se).
+ * Granica proizvoda zivi u lib/server/writing-engine/system-boundary.ts (dijele je chat i autopilot
+ * na serveru); ovdje se provjerava da je ruta i dalje uvozi odande. Pada glasno ako se oblik promijeni.
+ */
 export function extractRouteConstants(routeSource: string): RouteConstants {
-  const sys = routeSource.match(/const KATEDRA_SYSTEM_BOUNDARY = `([\s\S]*?)`\.trim\(\)/)
+  const usesBoundary = /import\s*\{[^}]*\bKATEDRA_SYSTEM_BOUNDARY\b[^}]*\}\s*from\s*'@\/lib\/server\/writing-engine\/system-boundary'/.test(routeSource)
   const max = routeSource.match(/const MAX_TOKENS = (\d+)/)
-  if (!sys || !max) throw new Error('Ne mogu iščitati KATEDRA_SYSTEM_BOUNDARY i MAX_TOKENS iz app/api/chat/route.js (promijenjen oblik?).')
-  return { system: sys[1].trim(), maxOutputTokens: Number(max[1]) }
+  if (!usesBoundary || !max) throw new Error('Ne mogu iščitati KATEDRA_SYSTEM_BOUNDARY i MAX_TOKENS iz app/api/chat/route.js (promijenjen oblik?).')
+  return { system: KATEDRA_SYSTEM_BOUNDARY, maxOutputTokens: Number(max[1]) }
 }
 
 export interface RouterPick { role: ModelRole; model: string; provider: ModelProvider; independence: ReviewIndependence | null }
