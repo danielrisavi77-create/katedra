@@ -6,6 +6,8 @@ import { normalizeLektaHandoffHashForLegacyEngine } from '../../../lib/academic-
 import { ensureGuestProjectIdentity } from '../../../lib/academic-suite/guest-project'
 import { buildProjectAuthRedirect } from '../../../lib/auth/project-redirect'
 import { useAuth } from '../../../lib/hooks/useAuth'
+import { useCloudSync } from './use-cloud-sync'
+import { CloudSyncConflictDialog, CloudSyncControl, RemoteProjectsList } from './cloud-sync-control'
 import { createTextDeltaParser } from '../../../lib/manuscript/client-sse'
 import { mergeVerifiedAgenticSections } from '../../../lib/manuscript/agentic-merge'
 import { createCompletionScan } from '../../../lib/project/completion-scan'
@@ -79,6 +81,9 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const storeRef = useRef<ReturnType<typeof createManuscriptStore> | null>(null)
   const composerMaterialsHydratedRef = useRef(false)
   const localManuscriptFoundRef = useRef(false)
+  // Pravi lokalni rad: rukopis nađen pri pokretanju ili onboarding dovršen na ovom uređaju.
+  // Metapodaci s poslužitelja (server-hydration) nisu lokalni rad.
+  const [localWork, setLocalWork] = useState(false)
   const serverProjectHydratedRef = useRef<string | null>(null)
   const aiRequestRef = useRef<{ id: string; sectionId: string; controller: AbortController } | null>(null)
   const aiLedgerAttemptRef = useRef<ReturnType<typeof createAiLedgerAttempt> | null>(null)
@@ -132,6 +137,32 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [passOpen, setPassOpen] = useState(false)
   const [checkoutNotice, setCheckoutNotice] = useState('')
   const [lektaSummary, setLektaSummary] = useState<LektaWorkspaceSummary>({ score: null, checkedAt: '', fixedTotal: 0, issues: [] })
+  const applyRemoteManuscript = useCallback((remote: ManuscriptV1, reason: 'pull' | 'conflict-remote') => {
+    const storage = getBrowserStorage()
+    const current = manuscriptRef.current
+    // Prije zamjene sačuvaj lokalnu verziju u povijest, da se ništa ne izgubi.
+    if (current && reason === 'conflict-remote') {
+      recordManuscriptVersion(storage, current, { reason: 'before_restore', label: 'Prije učitavanja verzije s računa' })
+      setVersionRevision((value) => value + 1)
+    }
+    writeStorage(storage, `${READY_PREFIX}${remote.projectId}`, '1')
+    writeStorage(storage, `${PROJECT_SETUP_PREFIX}${remote.projectId}`, '1')
+    persistManifest(remote)
+    setManuscript(remote)
+    setLocalWork(true)
+    if (onboardingRef.current) {
+      setShowOnboarding(false)
+      setProjectHome(true)
+    }
+  }, [setManuscript])
+  const cloudSync = useCloudSync({
+    user,
+    manuscript,
+    ready: !booting && !showOnboarding,
+    hasLocalWork: localWork,
+    storage: getBrowserStorage,
+    onRemote: applyRemoteManuscript,
+  })
   useEffect(() => {
     autosaveRef.current = createAutosaveController<ManuscriptV1>({
       save: async (value) => { await storeRef.current?.save(value) },
@@ -200,6 +231,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       const persistedMobileView = normalizeMobileView(readStorage(storage, `${MOBILE_VIEW_PREFIX}${migrated.projectId}`))
       const restoredManuscript = stored || migrated
       localManuscriptFoundRef.current = Boolean(stored)
+      setLocalWork(Boolean(stored))
       const persistedView = parseWorkspaceView(readStorage(storage, `${WORKSPACE_VIEW_PREFIX}${migrated.projectId}`))
       const persistedAgenticPhase = initialAgenticWorkspacePhase(readStorage(storage, `${AGENTIC_PHASE_PREFIX}${migrated.projectId}`))
       const persistedProjectMode = parseProjectMode(readStorage(storage, projectModeStorageKey(migrated.projectId)))
@@ -427,6 +459,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   const completeOnboarding = (result: OnboardingResult) => {
     if (!manuscript) return
+    setLocalWork(true)
     const next = migrateLegacyProject({
       manifest: {
         projectId: manuscript.projectId,
@@ -732,7 +765,10 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }
 
   if (booting || !manuscript) return <div className="pis-boot"><span className="pis-brand-mark">K</span><p>Otvaram tvoj rukopis…</p></div>
-  if (showOnboarding) return <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} onComplete={completeOnboarding} />
+  if (showOnboarding) return <>
+    <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} onComplete={completeOnboarding} />
+    {cloudSync.enabled && cloudSync.remoteProjects.length > 0 && <div className="pis-cloud-remote-wrap"><RemoteProjectsList projects={cloudSync.remoteProjects} localProjectId={manuscript?.projectId} /></div>}
+  </>
   if (completionScan) return <FreeProjectPlan projectId={manuscript.projectId} title={manuscript.title} scan={completionScan} authenticated={Boolean(user)} onContinue={() => setCompletionScan(null)} />
   if (agenticPassActive && !effectiveProjectMode) return <div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div>
   if (!activeSection) return null
@@ -841,6 +877,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   return (
     <>
       {bootError && <div className="pis-storage-warning" role="status">{bootError}</div>}
+      <CloudSyncConflictDialog conflict={cloudSync.conflict} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
       <WorkspaceShell
         manuscript={manuscript}
         saveStatus={saveStatus}
@@ -860,6 +897,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         projectHome={projectHome ? <ProjectHome manuscript={manuscript} passActive={passActive} syncStatus={syncStatus} onNavigate={navigateNextAction} /> : undefined}
         account={authLoading ? <span className="pis-account">Provjera računa…</span> : user ? (
           <div className="pis-account-group">
+            <CloudSyncControl status={cloudSync.status} lastSyncedAt={cloudSync.lastSyncedAt} loggedIn onEnable={cloudSync.enable} onDisable={cloudSync.disable} />
             <a className="pis-account" href="/racun">{user.email || 'Moj račun'}</a>
             <PassStatusButton status={effectivePassStatus} workType={manuscript.workType} sellablePasses={sellablePasses} onOpen={() => setPassOpen(true)} />
           </div>

@@ -29,3 +29,4 @@
 .pis-cloud-remote a { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--pis-line); color: var(--pis-ink); text-decoration: none; }
 .pis-cloud-remote a:hover span:first-child { color: var(--pis-blue); }
 .pis-cloud-remote small { color: var(--pis-muted); font: 12px var(--pis-sans); }
+.pis-cloud-remote-wrap { max-width: 820px; margin: 0 auto; padding: 0 24px 64px; }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   clearSyncConsent,
   clearSyncMeta,
@@ -29,6 +29,7 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'> | 
 export type CloudSyncConflict = { remote: RemoteManuscript }
 
 const PUSH_DELAY_MS = 4000
+const EMPTY: RemoteSummary[] = []
 const KEEPALIVE_LIMIT = 60 * 1024
 
 /**
@@ -55,11 +56,10 @@ export function useCloudSync({
   client?: CloudSyncClient
 }) {
   const clientRef = useRef<CloudSyncClient>(providedClient || createCloudSyncClient())
-  const [available, setAvailable] = useState<boolean | null>(null)
-  const [consent, setConsent] = useState<SyncConsent | null>(null)
+  const [server, setServer] = useState<{ userId: string; available: boolean | null; projects: RemoteSummary[] }>({ userId: '', available: null, projects: [] })
+  const [, setConsentTick] = useState(0)
   const [state, setState] = useState<Exclude<CloudSyncState, 'unavailable' | 'off'>>('synced')
   const [conflict, setConflict] = useState<CloudSyncConflict | null>(null)
-  const [remoteProjects, setRemoteProjects] = useState<RemoteSummary[]>([])
   const [lastSyncedAt, setLastSyncedAt] = useState('')
   const manuscriptRef = useRef(manuscript)
   const storageRef = useRef(storage)
@@ -74,16 +74,27 @@ export function useCloudSync({
   useEffect(() => { storageRef.current = storage }, [storage])
   const getStorage = useCallback(() => storageRef.current(), [])
 
+  const available = server.userId === userId ? server.available : null
+  const remoteProjects = server.userId === userId ? server.projects : EMPTY
+  // consentTick osvježava pročitani pristanak nakon uključivanja ili isključivanja.
+  // Pristanak se čita pri svakom renderu (setConsentTick ga osvježava), a memoizira po sadržaju,
+  // pa nestabilna referenca `storage` ne mijenja identitet i ne ponavlja efekte.
+  const consentKey = userId ? JSON.stringify(readSyncConsent(storage(), userId)) : 'null'
+  const consent = useMemo<SyncConsent | null>(() => JSON.parse(consentKey) as SyncConsent | null, [consentKey])
+
   // Dostupnost (zastavica na poslužitelju) i popis sinkroniziranih radova.
   useEffect(() => {
-    if (!userId) { setAvailable(null); setConsent(null); setRemoteProjects([]); return }
-    setConsent(readSyncConsent(getStorage(), userId))
+    if (!userId) return
     let cancelled = false
     clientRef.current.list()
-      .then((list) => { if (!cancelled) { setAvailable(true); setRemoteProjects(list) } })
-      .catch((error) => { if (!cancelled) setAvailable(error instanceof SyncUnavailableError && (error.status === 404 || error.status === 401 || error.status === 403) ? false : null) })
+      .then((projects) => { if (!cancelled) setServer({ userId, available: true, projects }) })
+      .catch((error) => {
+        if (cancelled) return
+        const unavailable = error instanceof SyncUnavailableError && (error.status === 404 || error.status === 401 || error.status === 403)
+        setServer({ userId, available: unavailable ? false : null, projects: [] })
+      })
     return () => { cancelled = true }
-  }, [getStorage, userId])
+  }, [userId])
 
   const enabled = Boolean(userId && available && consent)
 
@@ -190,7 +201,8 @@ export function useCloudSync({
 
   const enable = useCallback(() => {
     if (!userId) return
-    setConsent(writeSyncConsent(getStorage(), userId))
+    writeSyncConsent(getStorage(), userId)
+    setConsentTick((value) => value + 1)
     openedRef.current = ''
   }, [getStorage, userId])
 
@@ -198,7 +210,7 @@ export function useCloudSync({
     if (!userId) return
     const store = getStorage()
     clearSyncConsent(store, userId)
-    setConsent(null)
+    setConsentTick((value) => value + 1)
     setConflict(null)
     openedRef.current = ''
     if (!deleteRemote) return
@@ -209,7 +221,7 @@ export function useCloudSync({
       await clientRef.current.remove(key).catch(() => undefined)
       clearSyncMeta(store, key)
     }
-    setRemoteProjects([])
+    setServer((current) => ({ ...current, projects: [] }))
   }, [remoteProjects, getStorage, userId])
 
   const resolveConflict = useCallback(async (choice: 'remote' | 'local') => {
