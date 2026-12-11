@@ -5,7 +5,11 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { OnboardingFlow } from './onboarding-flow'
+import { createSection } from '../../../lib/manuscript/model'
+import { importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { ThemeProvider } from '../../theme-provider'
+
+vi.mock('../../../lib/manuscript/docx-import-client', () => ({ importDocxFile: vi.fn() }))
 
 afterEach(() => {
   cleanup()
@@ -61,7 +65,7 @@ describe('OnboardingFlow', () => {
     expect(screen.queryByRole('button', { name: /â†/i })).toBeNull()
   })
 
-  it('accepts pasted text for an existing draft without offering DOCX parsing', async () => {
+  it('accepts pasted text for an existing draft', async () => {
     const user = userEvent.setup()
     const onComplete = vi.fn()
     render(<ThemeProvider><OnboardingFlow onComplete={onComplete} /></ThemeProvider>)
@@ -79,7 +83,45 @@ describe('OnboardingFlow', () => {
       startMode: 'existing',
       importedText: 'Ovo je postojeći nacrt.',
     }))
-    expect(screen.queryByText(/učitaj docx/i)).toBeNull()
+  })
+
+  it('turns an uploaded Word document into imported sections', async () => {
+    const user = userEvent.setup()
+    const onComplete = vi.fn()
+    const sections = [createSection({ title: 'Uvod', order: 0, kind: 'frontmatter' }), createSection({ title: 'Analiza', order: 1 })]
+    vi.mocked(importDocxFile).mockResolvedValue({ ok: true, sections, notes: ['Tablice i slike nisu uvezene; ostaju u tvom Word dokumentu.'], wordCount: 120, text: 'x' })
+    render(<ThemeProvider><OnboardingFlow onComplete={onComplete} /></ThemeProvider>)
+
+    await user.click(screen.getByRole('button', { name: /imam tekst/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.click(screen.getByRole('button', { name: /pišem nacrt/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.upload(screen.getByLabelText(/učitaj word dokument/i), new File(['x'], 'rad.docx'))
+    expect(await screen.findByText(/2 poglavlja, 120 riječi/)).toBeTruthy()
+    expect(screen.getByText(/Tablice i slike nisu uvezene/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.click(screen.getByRole('button', { name: /otvori projekt/i }))
+
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ importedSections: sections }))
+  })
+
+  it('ne dopušta nastavak dok se Word dokument još čita', async () => {
+    const user = userEvent.setup()
+    const onComplete = vi.fn()
+    vi.mocked(importDocxFile).mockReturnValue(new Promise(() => undefined))
+    render(<ThemeProvider><OnboardingFlow onComplete={onComplete} /></ThemeProvider>)
+
+    await user.click(screen.getByRole('button', { name: /imam tekst/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.click(screen.getByRole('button', { name: /pišem nacrt/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.upload(screen.getByLabelText(/učitaj word dokument/i), new File(['x'], 'rad.docx'))
+
+    const next = screen.getByRole('button', { name: /dalje/i }) as HTMLButtonElement
+    expect(next.disabled).toBe(true)
+    expect(onComplete).not.toHaveBeenCalled()
   })
 
   it('defaults an existing-text project to the draft state', async () => {
