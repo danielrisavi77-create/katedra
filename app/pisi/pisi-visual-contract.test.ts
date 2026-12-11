@@ -121,3 +121,13 @@ it('keeps exact focus, radius, content-width, and reduced-motion contracts', () 
     /\.pis-drawer-backdrop,\s*\.pis-proposal,\s*\.pis-agentic-dashboard,\s*\.pis-checkout-notice,\s*\.pis-primary-button,\s*\.pis-secondary-button,\s*\.pis-project-nav button,\s*\.pis-writing-frame,\s*\.pis-assistant\s*\{\s*transition:\s*none;\s*animation:\s*none;\s*\}/,
   )
 })
+
+it('keeps the section heading and its word count in separate grid columns so they cannot overlap', () => {
+  expect(css).toContain('.pis-paper .pis-section-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto;')
+  expect(css).not.toMatch(/\.pis-section-heading span \{[^}]*position: absolute/)
+})
+
+it('caps the project home title to three lines and scales long titles down', () => {
+  expect(css).toContain('-webkit-line-clamp: 3')
+  expect(css).toContain(".pis-project-home-header h1[data-long='true']")
+})

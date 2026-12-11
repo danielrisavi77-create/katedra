@@ -25,7 +25,7 @@ describe('WritingComposer', () => {
     const onRun = vi.fn()
     render(<WritingComposer sectionTitle="Uvod" onRun={onRun} />)
 
-    await user.selectOptions(screen.getByLabelText('Vrsta zahtjeva'), 'draft')
+    await user.click(screen.getByRole('button', { name: 'Napiši nacrt sekcije' }))
     await user.type(screen.getByRole('textbox', { name: 'Pitaj Katedru' }), 'Napiši početni nacrt.')
     await user.click(screen.getByRole('button', { name: 'Pošalji' }))
 
@@ -37,10 +37,10 @@ describe('WritingComposer', () => {
     const onRun = vi.fn()
     const view = render(<WritingComposer sectionTitle="Uvod" selectionText="selected text" onRun={onRun} />)
 
-    await user.selectOptions(screen.getByLabelText('Vrsta zahtjeva'), 'expand')
+    await user.click(screen.getByRole('button', { name: 'Razradi označeno' }))
     view.rerender(<WritingComposer sectionTitle="Uvod" onRun={onRun} />)
     await user.type(screen.getByRole('textbox', { name: 'Pitaj Katedru' }), 'Explain the next step.')
-    await user.click(screen.getByRole('button'))
+    await user.click(screen.getByRole('button', { name: 'Pošalji' }))
 
     expect(onRun).toHaveBeenCalledWith('question', 'Explain the next step.')
   })
@@ -94,5 +94,24 @@ describe('WritingComposer', () => {
 
     expect(onRemoveUpload).toHaveBeenCalledWith('upute.txt')
     expect(screen.queryByText('upute.txt')).toBeNull()
+  })
+
+  it('shows four primary request types and keeps the rest under Više', () => {
+    render(<WritingComposer sectionTitle="Uvod" onRun={vi.fn()} />)
+
+    const group = screen.getByRole('group', { name: 'Vrsta zahtjeva' })
+    expect(Array.from(group.querySelectorAll('button')).map((button) => button.textContent)).toEqual(['Postavi pitanje', 'Poboljšaj sekciju', 'Napiši nacrt sekcije', 'Predloži sljedeći korak'])
+    expect(screen.getByText('Više')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Pregledaj logiku i izvore', hidden: true })).toBeTruthy()
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('offers focus mode from the composer when provided', async () => {
+    const user = userEvent.setup()
+    const onToggleFocus = vi.fn()
+    render(<WritingComposer sectionTitle="Uvod" onRun={vi.fn()} onToggleFocus={onToggleFocus} />)
+    await user.click(screen.getByText('Više'))
+    await user.click(screen.getByRole('button', { name: 'Fokus način rada' }))
+    expect(onToggleFocus).toHaveBeenCalled()
   })
 })

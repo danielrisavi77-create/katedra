@@ -38,4 +38,29 @@ describe('completion scan', () => {
     expect(scan.hasExistingDraft).toBe(true)
     expect(scan.missing).not.toContain('dodati postojeći tekst, upute ili literaturu')
   })
+
+  it('treats a typed topic as a topic even when the state is still "no topic"', () => {
+    const scan = createCompletionScan({ ...base, currentState: 'no_topic' })
+    expect(scan.stage).toBe('scanned')
+    expect(scan.strengths).toContain('Imaš početnu temu ili naslov rada.')
+    expect(scan.nextActions.join(' ')).not.toContain('Odredi temu')
+  })
+
+  it('asks for the topic first when the state claims a topic but none was entered', () => {
+    const scan = createCompletionScan({ ...base, title: '', currentState: 'topic' })
+    expect(scan.missing).toContain('definirati temu ili radni naslov')
+    expect(scan.nextActions[0]).toBe('Zapiši temu ili radni naslov rada.')
+    expect(scan.nextActions).toHaveLength(3)
+  })
+
+  it('never lists the topic as both present and missing', () => {
+    for (const currentState of ['no_topic', 'topic', 'outline', 'draft', 'review'] as const) {
+      for (const title of ['', 'Tema']) {
+        const scan = createCompletionScan({ ...base, currentState, title })
+        const has = scan.strengths.some((item) => item.includes('početnu temu'))
+        const lacks = scan.missing.some((item) => item.includes('temu'))
+        expect(has).not.toBe(lacks)
+      }
+    }
+  })
 })

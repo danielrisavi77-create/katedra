@@ -75,9 +75,9 @@ function PaidProjectFlow({ projectId, passActive, sectionIds, manuscript, reques
   return (
     <div className="pis-paid-project-setup">
       <header className="pis-paid-project-heading">
-        <p className="pis-kicker">Zaključani projekt</p>
+        <p className="pis-kicker">{passActive ? 'Zaključani projekt' : 'Tvoj projekt'}</p>
         <h2>Priprema projekta: {manuscript.title || 'Rad bez naslova'}</h2>
-        <p>Ovaj projekt: {manuscript.title || 'Rad bez naslova'} · Opseg Passa: {workTypeLabel(manuscript.workType)}</p>
+        <p>Ovaj projekt: {manuscript.title || 'Rad bez naslova'} · {passActive ? 'Opseg Passa' : 'Vrsta rada'}: {workTypeLabel(manuscript.workType)}</p>
       </header>
         <AgenticPreparation projectId={projectId} passActive={passActive} sectionIds={sectionIds} manuscript={manuscript} lockedMode={lockedMode} webResearchAvailable={webResearchAvailable} onRunCreated={rememberRun} />
     </div>
