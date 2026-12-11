@@ -83,6 +83,12 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
         )}
         {!signedIn && <p className="lws-cta-note">Prijavi se za pisanje uživo.</p>}
         {signedIn && !started && live.available === 0 && <p className="lws-cta-note">Sva poglavlja već imaju tekst. Dodaj prazno poglavlje u outline pa pokreni ponovno.</p>}
+        {signedIn && !running && live.serverAvailable && (
+          <label className="lws-cta-note lws-server-opt">
+            <input type="checkbox" checked={live.serverMode} onChange={(event) => live.setServerMode(event.target.checked)} />
+            {' '}Piši na serveru i kad zatvorim karticu. Pristajem na privatnu privremenu pohranu teksta rada, najviše 72 sata, radi pisanja.
+          </label>
+        )}
         <div className="lws-cta-actions">
           {started ? (
             <button type="button" className="lws-btn is-primary" onClick={open_}>Otvori radnu ploču</button>

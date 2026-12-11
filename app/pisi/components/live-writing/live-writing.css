@@ -234,3 +234,4 @@ button.lws-task-row:hover .lws-task-title { text-decoration: underline; text-und
 .lws-plan-details > summary { cursor: pointer; font-size: .8125rem; font-weight: 700; color: var(--pis-muted); }
 .lws-plan-details > summary:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
 .lws-plan-details[open] > summary { margin-bottom: 4px; }
+.lws-cta .lws-server-opt { display: block; font-size: 0.9em; margin-top: 6px; }

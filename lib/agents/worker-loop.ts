@@ -9,6 +9,7 @@ export type WorkerLoopStopStatus = WorkerStepStatus | 'limit'
 export interface AgentWorkerLoopHandlers {
   execute: (step: AgentStepRecord) => Promise<Omit<AgentResultV1, 'agent'>>
   verify: (result: AgentResultV1, context: { step: AgentStepRecord }) => VerificationResultV1 | Promise<VerificationResultV1>
+  allowUnbilledVerified?: (step: AgentStepRecord, result: Omit<AgentResultV1, 'agent'>) => boolean
 }
 
 export interface AgentWorkerLoopOptions {

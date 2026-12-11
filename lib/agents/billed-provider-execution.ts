@@ -1,5 +1,5 @@
 import type { AgentInput, AgentProvider, AgentResultV1, UsageRecord } from './contracts'
-import { executeAgentProvider } from './provider-execution'
+import { executeAgentProvider, type AgentProviderExecutionOptions } from './provider-execution'
 import { executeRecoveredProviderOperation, type ProviderExecutionContext, type RecoverableOperation } from './provider-execution-recovery.server'
 import type { TrackedUploadClient } from './tracked-upload'
 import { logAiEvent } from '../observability/ai-events'
@@ -25,6 +25,7 @@ export async function executeBilledAgentProvider(
     model: string
     execution: ProviderExecutionContext
     maxOutputTokens?: number
+    providerOptions?: AgentProviderExecutionOptions
   },
 ): Promise<Omit<AgentResultV1, 'agent'>> {
   const billed = await executeBilledOperation(db, {
@@ -41,7 +42,7 @@ export async function executeBilledAgentProvider(
     requestId: input.requestId,
     maxOutputTokens: input.maxOutputTokens,
     execute: async () => {
-      const result = await executeAgentProvider(input.provider, input.agentInput)
+      const result = await executeAgentProvider(input.provider, input.agentInput, input.providerOptions)
       return { value: result, usage: result.usage }
     },
   })

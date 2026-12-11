@@ -1,0 +1,267 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createManuscript } from '../../../../lib/manuscript/model'
+import { SERVER_AUTOPILOT_PROVIDER, serverAutopilotStorageKey } from '../../../../lib/manuscript/server-autopilot'
+import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { json, streamOf } from './test-fetch'
+import { useChatLiveWriting } from './use-chat-live-writing'
+
+const PLAN = `<!-- PLAN:JSON -->{"thesis":"Teza.","question":"Pitanje?","perspectives":[],"chapters":[
+{"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst."},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi."},
+{"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
+
+const fixed: ManuscriptV1 = createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' })
+const fetchMock = vi.fn()
+beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); window.localStorage.clear() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+type Sent = { url: string; method: string; body: Record<string, unknown> | null }
+
+/** Server run built from the manuscript the studio sent: every writing step done, review and statement too. */
+function serverRun(manuscript: ManuscriptV1, options: { status?: string; blockAt?: number } = {}) {
+  const writing = manuscript.sections.filter((section) => section.kind === 'chapter' || section.kind === 'conclusion')
+  const agents = ['intake', 'sources', 'structure', 'planning', ...writing.map(() => 'writing'), 'citation', 'review', 'export']
+  let writingIndex = -1
+  const steps = agents.map((agent, order) => {
+    const sectionId = agent === 'writing' ? writing[++writingIndex].id : null
+    const blocked = options.blockAt !== undefined && agent === 'writing' && writingIndex === options.blockAt
+    const after = options.blockAt !== undefined && agent === 'writing' && writingIndex > options.blockAt
+    const status = blocked ? 'blocked' : after || (options.blockAt !== undefined && order > 3 + writing.length) ? 'pending' : 'verified'
+    return {
+      step_id: `step-${order}`, agent, verifier: `${agent}_verifier`, section_id: sectionId, step_order: order, attempt: 1, status,
+      provider: ['intake', 'sources', 'structure', 'planning', 'citation'].includes(agent) ? SERVER_AUTOPILOT_PROVIDER : 'anthropic',
+      last_verification: blocked ? { status: 'blocked', issues: [{ code: 'academic_policy_block', message: 'Pravila tvog fakulteta ne dopuštaju da AI piše tekst rada.' }] } : null,
+    }
+  })
+  const results = steps.filter((step) => step.status === 'verified').map((step) => ({
+    stepId: step.step_id, agent: step.agent, sectionId: step.section_id ?? undefined, attempt: 1, provider: step.provider,
+    verification: { status: 'verified', issues: [], evidence: [] },
+    output: step.agent === 'writing' ? `Serverski tekst ${step.section_id}.`
+      : step.agent === 'review' ? '<!-- PREGLED:JSON -->{"summary":"Stoji.","findings":[]}<!-- /PREGLED:JSON -->'
+        : step.agent === 'export' ? 'Izjava sa servera.'
+          : step.agent === 'planning' ? PLAN.replace(/\n/g, '') : `Napomena ${step.agent}.`,
+  }))
+  return { run: { run_id: 'run-1', project_id: 'p1', status: options.status ?? 'completed' }, steps, results }
+}
+
+function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number } = {}) {
+  const sent: Sent[] = []
+  let created: ManuscriptV1 | null = null
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null
+    sent.push({ url, method: init?.method ?? 'GET', body })
+    if (url.startsWith('/api/chat')) {
+      const kind = (body?.task as { kind?: string } | undefined)?.kind
+      if (kind === 'plan') return streamOf(PLAN)
+      if (kind === 'final_review') return streamOf('<!-- PREGLED:JSON -->{"summary":"","findings":[]}<!-- /PREGLED:JSON -->')
+      if (kind === 'citation_check') return streamOf('<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->')
+      return streamOf('Klijentski tekst.')
+    }
+    if (url.startsWith('/api/agent-runs?') && init?.method === 'POST') {
+      created = body?.manuscript as ManuscriptV1
+      return options.create ? options.create(body ?? {}) : json(200, { runId: 'run-1', autopilot: true })
+    }
+    if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [] })
+    if (url.startsWith('/api/agent-runs/run-1/')) return json(200, { runId: 'run-1', status: 'cancelled' })
+    if (url.startsWith('/api/agent-runs/run-1')) return json(200, serverRun(created ?? stored(), { status: options.runStatus, blockAt: options.blockAt }))
+    return json(404, {})
+  })
+  return { sent, manuscript: () => created }
+}
+
+let storedManuscript: ManuscriptV1 = fixed
+const stored = () => storedManuscript
+
+const chatDrafts = (sent: Sent[]) => sent.filter((call) => call.url.startsWith('/api/chat') && (call.body?.task as { kind?: string })?.kind === 'chapter_draft')
+
+describe('server autopilot in the studio', () => {
+  it('plans in the studio, then hands the chapters to the server and shows them for decision', async () => {
+    const { sent } = routeServer()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+
+    const create = sent.find((call) => call.url.startsWith('/api/agent-runs?') && call.method === 'POST')
+    expect(create?.body).toMatchObject({ mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [], snapshotConsent: { accepted: true }, autopilot: { plan: { thesis: 'Teza.' } } })
+    // The prompt never leaves the server: the studio sends the plan as data only.
+    expect(JSON.stringify(create?.body)).not.toMatch(/system|messages/)
+    expect(chatDrafts(sent)).toHaveLength(0)
+    const chapters = result.current.session.tasks.filter((task) => task.kind === 'chapter')
+    expect(chapters.length).toBeGreaterThan(1)
+    expect(chapters.every((task) => task.status === 'needs_decision')).toBe(true)
+    expect(result.current.session.chapters[chapters[0].id].text).toMatch(/^Serverski tekst/)
+    expect(result.current.session.statement?.text).toBe('Izjava sa servera.')
+    expect(result.current.session.audit).toMatchObject({ status: 'done', summary: 'Stoji.' })
+    expect(window.localStorage.getItem(serverAutopilotStorageKey('p1'))).toBe('run-1')
+  }, 15000)
+
+  it('keeps writing in the browser when the server path is unavailable', async () => {
+    const { sent } = routeServer({ create: () => json(503, { error: 'Pisanje na serveru još nije uključeno.', reason: 'server_autopilot_unavailable' }) })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    expect(chatDrafts(sent).length).toBeGreaterThan(0)
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('pišem ovdje')
+  }, 15000)
+
+  it('never contacts the server path while the flag is off (negative control)', async () => {
+    const { sent } = routeServer()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: false, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    expect(sent.some((call) => call.url.startsWith('/api/agent-runs'))).toBe(false)
+    expect(chatDrafts(sent).length).toBeGreaterThan(0)
+  }, 15000)
+
+  it('resumes the live view of a running server run when the studio is reopened', async () => {
+    const withPlan = fixed
+    storedManuscript = withPlan
+    window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
+    const { sent } = routeServer({ runStatus: 'running' })
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: withPlan, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter' && task.status === 'needs_decision')).toBe(true))
+    expect(result.current.session.phase).toBe('running')
+    expect(sent.some((call) => call.url.startsWith('/api/chat'))).toBe(false)
+  })
+
+  it('does not offer again a chapter that is already in the manuscript (no duplicated text after reopening)', async () => {
+    const { sent } = routeServer()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    const created = sent.find((call) => call.method === 'POST' && call.url.startsWith('/api/agent-runs?'))?.body?.manuscript as ManuscriptV1
+    const first = created.sections.find((section) => section.kind === 'chapter') as ManuscriptV1['sections'][number]
+    // Another device already accepted the first chapter: the reopened studio must not offer it.
+    storedManuscript = { ...created, sections: created.sections.map((section) => section.id === first.id ? { ...section, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Već u rukopisu.' }] }] } } : section) }
+    cleanup()
+    window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
+    const reopened = renderHook(() => useChatLiveWriting({ manuscript: storedManuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    await waitFor(() => expect(reopened.result.current.session.tasks.length).toBeGreaterThan(0))
+    const task = reopened.result.current.session.tasks.find((item) => item.sectionId === first.id)
+    expect(task?.status).toBe('done')
+    expect(reopened.result.current.session.chapters[task?.id ?? '']?.text ?? '').toBe('')
+  }, 15000)
+
+  it('cancels the server run when the student stops', async () => {
+    const { sent } = routeServer({ runStatus: 'running' })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 8000 })
+    act(() => result.current.stop())
+    await waitFor(() => expect(sent.some((call) => call.url.startsWith('/api/agent-runs/run-1/cancel') && call.method === 'POST')).toBe(true))
+  }, 15000)
+
+  it('stops and reports the faculty rule when the server blocks a chapter mid-run', async () => {
+    routeServer({ runStatus: 'blocked', blockAt: 1 })
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 8000 })
+    expect(result.current.session.error).toMatchObject({ kind: 'policy' })
+    expect(onPolicyBlock).toHaveBeenCalledTimes(1)
+    // The chapter written before the block stays decidable; nothing is retried in the browser.
+    expect(result.current.session.tasks.filter((task) => task.kind === 'chapter' && task.status === 'needs_decision')).toHaveLength(1)
+    act(() => result.current.retry(result.current.session.tasks.find((task) => task.status === 'error')?.id ?? ''))
+    expect(chatDrafts(fetchMock.mock.calls.map(([url, init]) => ({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })))).toHaveLength(0)
+  }, 15000)
+
+  it('restores a saved run when the manuscript arrives after the first render', async () => {
+    storedManuscript = fixed
+    window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
+    routeServer({ runStatus: 'running' })
+    const { result, rerender } = renderHook(({ manuscript }: { manuscript: ManuscriptV1 | null }) => useChatLiveWriting({ manuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true }), { initialProps: { manuscript: null as ManuscriptV1 | null } })
+    rerender({ manuscript: fixed })
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter')).toBe(true))
+  })
+
+  it('keeps asking until an active run that has not run its first step shows it is an autopilot run', async () => {
+    storedManuscript = fixed
+    let details = 0
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [{ run_id: 'run-1', status: 'pending' }] })
+      if (url.startsWith('/api/agent-runs/run-1')) {
+        details += 1
+        const body = serverRun(fixed, { status: 'pending' })
+        // Prvi odgovor: intake jos nije izveden i kontekst nije odlucio.
+        return details === 1
+          ? json(200, { ...body, flow: 'unknown', steps: body.steps.map((step) => ({ ...step, provider: null, status: 'pending' })), results: [] })
+          : json(200, { ...body, flow: 'autopilot' })
+      }
+      return json(404, {})
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 9000 })
+    expect(details).toBeGreaterThanOrEqual(2)
+  }, 15000)
+
+  it('adopts the run instead of writing in the browser when creation answered 5xx after activating it', async () => {
+    let created = false
+    const { sent } = routeServer({ create: () => { created = true; return json(503, { error: 'Koraci pokrenutog agenta nisu moguće učitati.' }) } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') {
+        sent.push({ url, method: 'GET', body: null })
+        return json(200, { runs: created ? [{ run_id: 'run-1', status: 'running' }] : [] })
+      }
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 8000 })
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('does not write in the browser when it cannot tell whether the server run started', async () => {
+    const { sent } = routeServer({ create: () => { throw new TypeError('Failed to fetch') } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') return json(503, { error: 'Nedostupno.' })
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
+    expect(result.current.session.tasks.find((task) => task.status === 'error')?.error).toMatch(/Nije jasno/)
+    expect(chatDrafts(sent)).toHaveLength(0)
+    expect(result.current.serverRunId).toBeNull()
+  }, 15000)
+
+  it('cancels a run whose creation finished after the student pressed stop', async () => {
+    let release: (() => void) | null = null
+    const { sent } = routeServer({ runStatus: 'running' })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && init?.method === 'POST') {
+        sent.push({ url, method: 'POST', body: null })
+        await new Promise<void>((resolve) => { release = resolve })
+        return json(200, { runId: 'run-1', autopilot: true })
+      }
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(release).not.toBeNull(), { timeout: 8000 })
+    act(() => result.current.stop())
+    await act(async () => { release?.() })
+    await waitFor(() => expect(sent.some((call) => call.url.startsWith('/api/agent-runs/run-1/cancel') && call.method === 'POST')).toBe(true))
+    expect(result.current.serverRunId).toBeNull()
+    expect(window.localStorage.getItem(serverAutopilotStorageKey('p1')) || '').toBe('')
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+})
+

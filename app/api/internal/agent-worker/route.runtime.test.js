@@ -440,3 +440,71 @@ it('requires explicit plan approval before provider execution even in autonomous
   await expect(execute(step)).rejects.toThrow('Plan approval required')
   expect(executeProvider).toHaveBeenCalledOnce()
 })
+
+describe('server autopilot runs', () => {
+  beforeEach(() => { vi.stubEnv('KATEDRA_SERVER_AUTOPILOT', 'true') })
+
+  async function autopilotContext() {
+    const { createManuscript } = await import('@/lib/manuscript/model')
+    const { prepareAutopilotSpec } = await import('@/lib/agents/autopilot-run')
+    const manuscript = createManuscript({ projectId: 'project-1', title: 'Turizam', workType: 's', now: '2026-12-11T10:00:00.000Z' })
+    const prepared = prepareAutopilotSpec({ thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [{ title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 2, content: 'Kontekst.', visuals: [] }] }, manuscript)
+    if (!prepared.ok) throw new Error(prepared.error)
+    return { manuscript, spec: prepared.spec }
+  }
+
+  it('runs a frozen autopilot plan without the agent plan-approval gate and verifies only its own unbilled steps', async () => {
+    const { manuscript, spec } = await autopilotContext()
+    mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1', autopilot: spec })
+    mocks.loadAgentRunResults.mockResolvedValue([])
+    const { POST } = await loadRoute()
+    expect((await POST(request())).status).toBe(200)
+    const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
+    const step = { id: 'intake', agent: 'intake', order: 1, attempt: 1 }
+    const result = await handlers.execute(step)
+    expect(result).toMatchObject({ provider: 'katedra-autopilot', usage: { inputTokens: 0, outputTokens: 0 } })
+    expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
+    expect(await handlers.verify({ ...result, agent: 'intake' }, { step })).toMatchObject({ status: 'verified' })
+    expect(mocks.verifyAgentResult).not.toHaveBeenCalled()
+    expect(handlers.allowUnbilledVerified(step, result)).toBe(true)
+    expect(handlers.allowUnbilledVerified(step, { ...result })).toBe(false)
+  })
+
+  it('blocks an in-flight autopilot step without a provider call once the flag is switched off', async () => {
+    vi.stubEnv('KATEDRA_SERVER_AUTOPILOT', '')
+    const { manuscript, spec } = await autopilotContext()
+    mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1', autopilot: spec })
+    mocks.loadAgentRunResults.mockResolvedValue([])
+    const { POST } = await loadRoute()
+    await POST(request())
+    const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
+    const { AgentStepBlockedError } = await import('@/lib/agents/step-errors')
+    const step = { id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0] }
+    await expect(handlers.execute(step)).rejects.toBeInstanceOf(AgentStepBlockedError)
+    await expect(handlers.execute({ id: 'intake', agent: 'intake', order: 1, attempt: 1 })).rejects.toThrow(/isključeno/)
+    expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
+  })
+
+  it('stops instead of switching flows when the frozen plan was changed', async () => {
+    const { manuscript, spec } = await autopilotContext()
+    mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1', autopilot: { ...spec, plan: { ...spec.plan, thesis: 'Podmetnuta teza.' } } })
+    mocks.loadAgentRunResults.mockResolvedValue([])
+    const { POST } = await loadRoute()
+    await POST(request())
+    const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
+    await expect(handlers.execute({ id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0] })).rejects.toThrow(/promijenili/)
+    expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
+  })
+
+  it('keeps the ordinary agent path, unbilled steps refused, when the context has no autopilot spec (negative control)', async () => {
+    const manuscript = { schemaVersion: 1, projectId: 'project-1', title: 'Topic', workType: 's', sections: [], sources: [], meta: {} }
+    mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1' })
+    mocks.loadAgentRunResults.mockResolvedValue([])
+    const { POST } = await loadRoute()
+    await POST(request())
+    const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
+    await handlers.execute({ id: 'intake', agent: 'intake', order: 0, attempt: 1 })
+    expect(mocks.createProviderBackedExecutor).toHaveBeenCalledOnce()
+    expect(handlers.allowUnbilledVerified({ id: 'intake', agent: 'intake', order: 0, attempt: 1 }, { output: 'x', provider: 'katedra-autopilot', citations: [], usage: { inputTokens: 0, outputTokens: 0 } })).toBe(false)
+  })
+})

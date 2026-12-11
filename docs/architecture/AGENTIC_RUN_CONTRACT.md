@@ -98,6 +98,50 @@ secret ownership, rollback i provjere `cron.job_run_details` definirani su u
 [Agent worker staging runbooku](../release/AGENT_WORKER_RUNBOOK.md). Lokalni
 endpoint bez aktivnog canonical ugovora ostaje na kontroliranom 503.
 
+## Autopilot na serveru (val 8)
+
+Autopilot studija može pisati na serveru kroz isti agent run, bez nove sheme. Uključuje ga
+`KATEDRA_SERVER_AUTOPILOT=true` uz cijeli agentni tijek (`isServerAutopilotAvailable`); zadano je
+isključen i studio piše iz preglednika kao i dosad.
+
+- Plan nastaje i primjenjuje se u studiju (student ga vidi i može promijeniti). `POST /api/agent-runs`
+  s poljem `autopilot: { plan }` prima samo `mode=autonomous`, `uploaded_only`, bez materijala i s
+  praznim `sectionIds`. Sekcije za pisanje (prazna poglavlja, zaključak, zatim sažetak) i reviziju
+  plana računa server (`lib/agents/autopilot-run.ts`) i sprema ih u zamrznuti run-context kao
+  `autopilot` uz rukopis. Pokretanje s tim planom je studentova potvrda plana; worker provjerava
+  da plan i rukopis iz konteksta odgovaraju reviziji, a promjena konteksta za takav run se odbija.
+- Mogućnost Passa je `full_generation` (kao `chapter_draft` u `/api/chat`), a pravilo fakulteta i
+  mentorova potvrda provjeravaju se pri pokretanju (isti 403 kao chat) i prije svakog koraka koji
+  piše tekst. Blokada zaključuje korak kao `blocked` s kodom `academic_policy_block`, bez poziva
+  providera i bez naplate; nečitljiva pravila vraćaju korak u red, nikad dopuštenje.
+- Raspored koraka ostaje Lektin: `intake`, `sources`, `structure`, `planning` i `citation` su
+  deterministički (provider `katedra-autopilot`, bez naplate; worker ih verificira bez potrošnje samo
+  kad ih je proizveo izvršitelj autopilota), `writing` po sekciji je `chapter_draft`, `summary` ili
+  `summary_en`, `review` je `final_review` (neovisni recenzent iz model routera), `export` je
+  `ai_statement`. Upute modelu sastavlja `lib/server/writing-engine` uz istu granicu proizvoda kao
+  `/api/chat`; izlaz je čisti tekst, granica izlaza po koraku je ista u rezervaciji i pozivu.
+- Naplata i oporavak su isti kao za svaki agent korak: `requestId` je `run:step:attempt`, a ulaz
+  koraka je deterministički iz zamrznutog konteksta i verificiranih rezultata, pa se nakon pada
+  vraća izvorni odgovor bez novog poziva i bez druge naplate.
+- Rezultat koraka je privatni privremeni payload kao i drugi agent rezultati. Studio ga čita
+  (`GET /api/agent-runs/[runId]`) i nudi kao prijedlog; sekcija koja u rukopisu već ima tekst ne
+  nudi se ponovno. Zaustavljanje je `cancel`, pauza i nastavak koriste postojeće rute.
+- Zastavica je i prekidač: kad `KATEDRA_SERVER_AUTOPILOT` nije `true`, worker korak autopilot runa
+  zaključuje kao `blocked` (`provider_capability_unavailable`) bez poziva providera i bez naplate.
+- Zamjena konteksta (`POST /api/agent-runs/[runId]/context`) vrstu runa čita iz zamrznutog konteksta,
+  a kad on nije čitljiv iz providera koraka `intake` (`lib/agents/autopilot-flow.ts`). Autopilot
+  dobiva 409, a neodređena vrsta 503: zamjena bi autopilot (provjeren samo za `full_generation`)
+  pretvorila u običan autonomni run bez provjere mogućnosti `autonomous_run`.
+- Studio se na preglednik vraća samo kad je sigurno da run nije aktivan (4xx ili
+  `server_autopilot_unavailable`). Izgubljen odgovor ili 5xx prvo provjerava aktivni run projekta
+  (`GET /api/agent-runs/[runId]?flow=1` vraća vrstu runa iz zamrznutog konteksta); ako ni to ne
+  odlučuje, studio ne piše ni na jednom mjestu. Aktivirani autopilot run vraća `runId` i kad čitanje
+  njegova stanja ne uspije. Run koji se dovrši nakon studentova zaustavljanja odmah se otkazuje.
+- Otvoreno: AI provjera citata (`citation_check`, uloga `checks`) po isporučenom poglavlju ne ide na
+  serveru. Lektin raspored ima jedan `citation` korak, a ugovor naplate ima jedno izvođenje providera
+  po koraku i pokušaju (`claim_agent_provider_execution`), pa više naplaćenih poziva u jednom koraku
+  nije dokazano sigurno bez SQL-a tog RPC-a. Do tada studio radi lokalnu provjeru i to iskreno kaže.
+
 ## Run-context payload
 
 Novi agent-run mora uz zahtjev dobiti lokalni snapshot rukopisa. Katedra ga prije odgovora klijentu:

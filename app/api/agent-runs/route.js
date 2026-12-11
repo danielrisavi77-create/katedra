@@ -11,7 +11,10 @@ import { resolveCanonicalProjectPass, resolveProjectCapability } from '@/lib/pro
 import { privateJson } from '@/lib/observability/private-response.js'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { getRequestId, withRequestId } from '@/lib/observability/request-id.js'
-import { isAgentWebResearchAvailable, isAgenticWorkspaceAvailable } from '@/lib/deployment/agentic-availability'
+import { isAgentWebResearchAvailable, isAgenticWorkspaceAvailable, isServerAutopilotAvailable } from '@/lib/deployment/agentic-availability'
+import { prepareAutopilotSpec } from '@/lib/agents/autopilot-run'
+import { evaluateAgentGenerationPolicy } from '@/lib/agents/policy-gate'
+import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { logOperationalEvent } from '@/lib/observability/operational-events'
 
@@ -49,6 +52,10 @@ async function handlePost(req) {
     return Response.json({ error: 'Web istraživački workflow još nije dostupan.' }, { status: 503 })
   }
   if (parsed.value.manuscript === undefined) return Response.json({ error: 'Snapshot rukopisa je obavezan za agenticni run.' }, { status: 400 })
+  const autopilotRequested = parsed.value.autopilot !== undefined
+  if (autopilotRequested && !isServerAutopilotAvailable()) {
+    return Response.json({ error: 'Pisanje na serveru još nije uključeno.', reason: 'server_autopilot_unavailable' }, { status: 503 })
+  }
 
   const validatedContext = validateAgentRunContext({ manuscript: parsed.value.manuscript }, project.projectId)
   if (!validatedContext.ok) {
@@ -74,8 +81,16 @@ async function handlePost(req) {
   }
   const sectionSelection = validateAgentRunSectionSelection(parsed.value.sectionIds, validatedContext.manuscript)
   if (!sectionSelection.ok) return Response.json({ error: sectionSelection.error }, { status: 400 })
+  // Autopilot: sekcije, reviziju plana i redoslijed racuna server iz rukopisa (lib/agents/autopilot-run).
+  let autopilotSpec = null
+  if (autopilotRequested) {
+    const prepared = prepareAutopilotSpec(parsed.value.autopilot.plan, validatedContext.manuscript)
+    if (!prepared.ok) return Response.json({ error: prepared.error }, { status: prepared.status })
+    autopilotSpec = prepared.spec
+  }
 
-  const capability = parsed.value.mode === 'autonomous'
+  // Autopilot pise isti tekst kao studio kroz /api/chat, pa trazi istu mogucnost Passa (full_generation).
+  const capability = autopilotRequested ? 'full_generation' : parsed.value.mode === 'autonomous'
     ? 'autonomous_run'
     : parsed.value.sourcePolicy === 'web_research'
       ? 'web_research'
@@ -97,6 +112,11 @@ async function handlePost(req) {
       : 'Ova agenticna mogućnost nije dostupna za ovaj projekt.' }, { status })
   }
 
+  if (autopilotSpec) {
+    const policyResponse = await autopilotPolicyResponse({ userId: user.id, projectId: project.projectId, manuscript: validatedContext.manuscript })
+    if (policyResponse) return policyResponse
+  }
+
   if (!hasSnapshotConsent(body.value.snapshotConsent)) {
     return Response.json({ error: 'Za ovaj tijek potreban je izričit pristanak na privremenu pohranu sadržaja.' }, { status: 400 })
   }
@@ -115,7 +135,7 @@ async function handlePost(req) {
     projectId: project.projectId,
     mode: parsed.value.mode,
     sourcePolicy: parsed.value.sourcePolicy,
-    sectionIds: sectionSelection.value,
+    sectionIds: autopilotSpec ? autopilotSpec.sectionIds : sectionSelection.value,
   })
   if (!created.ok) {
     logOperationalEvent({ eventName: 'create_agent_run_failed', userId: user.id, projectId: project.projectId, error: created.error }, 'error')
@@ -137,6 +157,7 @@ async function handlePost(req) {
     manuscript: validatedContext.manuscript,
     materialIds: parsed.value.materialIds ?? [],
     bucket: BUCKET,
+    ...(autopilotSpec ? { autopilot: autopilotSpec } : {}),
   }, createAdminClient)
   if (!context.ok) {
     await cancelFailedSetupRun(supabase, { userId: user.id, runId: created.runId }, context.error)
@@ -156,14 +177,54 @@ async function handlePost(req) {
     .eq('run_id', created.runId)
     .eq('user_id', user.id)
     .maybeSingle()
+  // Run je aktiviran: autopilot ga studio prati po runId-u, pa neuspjelo citanje stanja ne smije
+  // izgledati kao "run nije pokrenut" (studio bi tada pisao i iz preglednika, uz drugu naplatu).
+  if ((runError || !run) && autopilotSpec) return privateJson({ runId: created.runId, projectId: project.projectId, run: null, steps: [], autopilot: true })
   if (runError || !run) return Response.json({ error: 'Stanje pokrenutog agenta nije moguće učitati.' }, { status: 503 })
   const { data: steps, error: stepsError } = await supabase.from('agent_steps')
     .select('step_id, agent, verifier, section_id, step_order, attempt, status, provider, usage, last_verification')
     .eq('run_id', created.runId)
     .order('step_order', { ascending: true })
+  if (stepsError && autopilotSpec) return privateJson({ runId: created.runId, projectId: project.projectId, run, steps: [], autopilot: true })
   if (stepsError) return Response.json({ error: 'Koraci pokrenutog agenta nisu moguće učitati.' }, { status: 503 })
 
-  return privateJson({ runId: created.runId, projectId: project.projectId, run, steps: steps || [] })
+  return privateJson({ runId: created.runId, projectId: project.projectId, run, steps: steps || [], ...(autopilotSpec ? { autopilot: true } : {}) })
+}
+
+// Isto kao /api/chat (korak 6): fakultet i mentorova potvrda iz spremljenog retka projekta, nikad iz
+// tijela zahtjeva. Blokada vraca isti 403 oblik pa studio nudi isti dijalog mentorove potvrde;
+// kvar citanja je 503, nikad tiho dopustenje. Worker isto provjerava prije svakog koraka.
+async function autopilotPolicyResponse({ userId, projectId, manuscript }) {
+  let admin
+  try {
+    admin = createAdminClient()
+  } catch {
+    return Response.json({ error: 'Pravila fakulteta za ovaj projekt trenutno nije moguće provjeriti.' }, { status: 503 })
+  }
+  const evaluation = await evaluateAgentGenerationPolicy({
+    loadFacts: loadProcessFactsFromDisk,
+    loadProjectRow: async () => {
+      const { data, error } = await admin.from('katedra_projects').select('unit_id, gen')
+        .eq('user_id', userId).eq('project_id', projectId).maybeSingle()
+      if (error) throw new Error('Pravila projekta nije moguće učitati.')
+      return data
+    },
+    fallbackUnitId: manuscript.meta?.unitId || '',
+  })
+  if (evaluation.state === 'allowed') return null
+  if (evaluation.state === 'unavailable' || !evaluation.resolved || !evaluation.decision) {
+    return Response.json({ error: 'Pravila fakulteta za ovaj projekt trenutno nije moguće provjeriti.' }, { status: 503 })
+  }
+  return Response.json({
+    error: evaluation.decision.mentorUnlockable
+      ? 'Tvoj fakultet ima pravilo o korištenju AI-ja za tekst rada. Ako ti je mentor dopustio korištenje AI-ja, potvrdi to i Katedra će pisati.'
+      : 'Pravila tvog fakulteta ne dopuštaju ovu AI radnju. Katedra ti umjesto toga može pomoći pitanjima i strukturom.',
+    reason: 'ACADEMIC_POLICY_BLOCK',
+    capability: 'generate_large_sections',
+    stance: evaluation.resolved.stance,
+    sourceFactId: evaluation.resolved.sourceFactId ?? null,
+    mentorUnlockable: evaluation.decision.mentorUnlockable,
+  }, { status: 403 })
 }
 
 export async function GET(req) {

@@ -3,6 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { revokeRunConsent } from '@/lib/agents/revoke-consent'
 import { createSupabaseRunPayloadManifestStore } from '@/lib/agents/run-context-loader'
 import { loadAgentRunResults } from '@/lib/agents/run-result-storage'
+import { loadActiveRunContextSnapshot } from '@/lib/agents/run-context-access'
+import { classifyAgentRunFlow } from '@/lib/agents/autopilot-flow'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { logOperationalEvent } from '@/lib/observability/operational-events'
 import { getRequestId, withRequestId } from '@/lib/observability/request-id.js'
@@ -35,6 +37,7 @@ async function handleGet(req, { params }) {
     .order('step_order', { ascending: true })
   if (stepsError) return Response.json({ error: 'Učitavanje koraka nije uspjelo.' }, { status: 503 })
   let results = []
+  let flow
   try {
     const bucket = process.env.KATEDRA_TEMP_MATERIALS_BUCKET || 'katedra-temporary-materials'
     const storage = supabase.storage.from(bucket)
@@ -46,11 +49,21 @@ async function handleGet(req, { params }) {
       },
     }
     results = await loadAgentRunResults(createSupabaseRunPayloadManifestStore(supabase), payloadStorage, { runId, projectId: run.project_id, userId: user.id, bucket })
+    // Vrsta runa (autopilot na serveru ili obican) samo na zahtjev studija: cita zamrznuti kontekst.
+    if (new URL(req.url).searchParams.get('flow') === '1') {
+      flow = await classifyAgentRunFlow({
+        readContextAutopilot: async () => (await loadActiveRunContextSnapshot(createSupabaseRunPayloadManifestStore(supabase), payloadStorage, { runId, projectId: run.project_id, userId: user.id, bucket })).autopilot,
+        readIntakeProvider: async () => {
+          const intake = (steps || []).find((step) => step.agent === 'intake')
+          return typeof intake?.provider === 'string' ? intake.provider : null
+        },
+      })
+    }
   } catch (resultError) {
     logOperationalEvent({ eventName: 'agent_run_result_payload_load_failed', runId, projectId: run.project_id, error: resultError }, 'error')
     return Response.json({ error: 'Rezultate runa trenutno nije moguće učitati.' }, { status: 503 })
   }
-  return privateJson({ run, steps: steps || [], results })
+  return privateJson({ run, steps: steps || [], results, ...(flow ? { flow } : {}) })
 }
 
 export async function DELETE(req, { params }) {

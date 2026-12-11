@@ -8,7 +8,10 @@ import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
 import { packProfileHint } from '@/lib/agents/pack-profile.server'
-import { isAgentGenerationPolicyBlocked } from '@/lib/agents/policy-gate'
+import { isAgentGenerationPolicyBlocked, resolveAgentGenerationPolicy } from '@/lib/agents/policy-gate'
+import { createAutopilotExecutor, readAutopilotSpec, verifyAutopilotResult } from '@/lib/agents/autopilot-run'
+import { resolveEngineProfile } from '@/lib/server/writing-engine'
+import { AgentStepBlockedError } from '@/lib/agents/step-errors'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { runAgentWorkerLoop } from '@/lib/agents/worker-loop'
 import { createSupabaseRunPayloadManifestStore, loadRunMaterialContexts } from '@/lib/agents/run-context-loader'
@@ -173,26 +176,27 @@ async function handlePost(req, requestId) {
     },
   }
   const manifestStore = createSupabaseRunPayloadManifestStore(db)
+  // Isto kao /api/chat: fakultet i mentorova potvrda dolaze iz spremljenog
+  // retka projekta; svaki kvar ostaje blokirano (lib/agents/policy-gate).
+  const policyGateInput = (manuscript) => ({
+    loadFacts: loadProcessFactsFromDisk,
+    loadProjectRow: async () => {
+      const { data, error } = await db.from('katedra_projects')
+        .select('unit_id, gen')
+        .eq('user_id', run.user_id)
+        .eq('project_id', run.project_id)
+        .maybeSingle()
+      if (error) throw new Error('Pravila projekta nije moguće učitati.')
+      return data
+    },
+    fallbackUnitId: manuscript.meta?.unitId || '',
+  })
   const executorOptions = {
     projectId: run.project_id,
     runId,
     sourcePolicy: run.source_policy,
     loadProfileHint: (manuscript) => packProfileHint(manuscript.meta?.profileId),
-    // Isto kao /api/chat: fakultet i mentorova potvrda dolaze iz spremljenog
-    // retka projekta; svaki kvar ostaje blokirano (lib/agents/policy-gate).
-    loadPolicyBlocked: (manuscript) => isAgentGenerationPolicyBlocked({
-      loadFacts: loadProcessFactsFromDisk,
-      loadProjectRow: async () => {
-        const { data, error } = await db.from('katedra_projects')
-          .select('unit_id, gen')
-          .eq('user_id', run.user_id)
-          .eq('project_id', run.project_id)
-          .maybeSingle()
-        if (error) throw new Error('Pravila projekta nije moguće učitati.')
-        return data
-      },
-      fallbackUnitId: manuscript.meta?.unitId || '',
-    }),
+    loadPolicyBlocked: (manuscript) => isAgentGenerationPolicyBlocked(policyGateInput(manuscript)),
     runMode: run.mode,
     loadMaterials: () => loadRunMaterialContexts(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET }),
     loadResults: () => loadAgentRunResults(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET }),
@@ -230,14 +234,14 @@ async function handlePost(req, requestId) {
   })
   const gateConfig = resolveGateVerifierConfig(process.env)
   const loadGateContext = async ({ step }) => {
-    const { manuscript, planApproval, contextRevision } = await loadActiveRunContextSnapshot(manifestStore, payloadStorage, {
+    const { manuscript, planApproval, contextRevision, autopilot } = await loadActiveRunContextSnapshot(manifestStore, payloadStorage, {
       runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET,
     })
     // The current attempt is not a dependency; its partially uploaded result is
     // completed by recovery below. Prior artifacts retain strict read checks.
     const results = await loadAgentRunResults(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET, excludeStepId: step.id })
     const artifacts = selectVerifiedAgentArtifacts(results, { order: step.order, projectId: run.project_id, runId })
-    return { manuscript, artifacts, planApproval, results, contextRevision }
+    return { manuscript, artifacts, planApproval, results, contextRevision, autopilot }
   }
   const gateVerify = createGateBackedVerifier({
     config: gateConfig, runId, userId: run.user_id,
@@ -249,8 +253,28 @@ async function handlePost(req, requestId) {
       userId: run.user_id, projectId: run.project_id, gate: summary,
     }),
   })
+  // Autopilot na serveru (lib/agents/autopilot-run): run cija zamrznuta verzija konteksta nosi spec
+  // autopilota pise upute iz stroja za pisanje. Plan je student potvrdio pokretanjem; worker samo
+  // provjerava da je plan iz konteksta onaj s kojim je run pokrenut (revizija plana).
+  let autopilotExecutor = null
   const executeWithApproval = async (step) => {
-    const { manuscript, artifacts, planApproval, results, contextRevision } = await loadGateContext({ step })
+    const { manuscript, artifacts, planApproval, results, contextRevision, autopilot } = await loadGateContext({ step })
+    const spec = readAutopilotSpec(autopilot, manuscript)
+    if (spec) {
+      // Zastavica je i prekidac: kad je vlasnik iskljuci, runovi koji vec teku ne zovu providera i
+      // ne naplacuju; korak se zakljucuje kao blokiran, a studio nudi pisanje iz preglednika.
+      if (process.env.KATEDRA_SERVER_AUTOPILOT !== 'true') {
+        throw new AgentStepBlockedError('provider_capability_unavailable', 'Pisanje na serveru je isključeno. Pokreni pisanje ponovno iz studija.')
+      }
+      autopilotExecutor = createAutopilotExecutor({
+        projectId: run.project_id, runId, userId: run.user_id, contextRevision, manuscript, spec, results,
+        providerForRole: (role) => roleProviders[role] || (role === 'checks' ? roleProviders.writing : undefined),
+        loadEngineProfile: (current) => resolveEngineProfile({ profileId: current.meta?.profileId, unitId: current.meta?.unitId }),
+        loadGenerationPolicy: () => resolveAgentGenerationPolicy(policyGateInput(manuscript)),
+        billing: { db },
+      })
+      return autopilotExecutor.execute(step)
+    }
     if (GATE_PHASE_FOR_AGENT[step.agent] !== 'plan') {
       const review = buildPlanReview(manuscript, artifacts)
       if (!review.ready || !isPlanApprovalCurrent(planApproval, {
@@ -268,7 +292,11 @@ async function handlePost(req, requestId) {
   }
   const result = await runAgentWorkerLoop(
     { db, workerId: process.env.KATEDRA_AGENT_WORKER_ID || 'katedra-web-worker', runId, storeResult },
-    { execute: executeWithApproval, verify: gateVerify },
+    {
+      execute: executeWithApproval,
+      verify: (agentResult, context) => autopilotExecutor ? verifyAutopilotResult(agentResult, context) : gateVerify(agentResult, context),
+      allowUnbilledVerified: (step, agentResult) => Boolean(autopilotExecutor?.allowUnbilledVerified(step, agentResult)),
+    },
     { maxSteps: 1 },
   )
   if (result.error) return privateJson({ error: 'Agent worker trenutno nije mogao obraditi korak.' }, { status: 503 })

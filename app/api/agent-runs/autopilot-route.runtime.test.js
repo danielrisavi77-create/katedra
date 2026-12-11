@@ -1,0 +1,151 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createManuscript } from '@/lib/manuscript/model'
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  resolveOwnedProjectResult: vi.fn(),
+  readProjectLock: vi.fn(),
+  validateLockedProjectMutation: vi.fn(),
+  resolveCanonicalProjectPass: vi.fn(),
+  resolveProjectCapability: vi.fn(),
+  cleanupStaleInitializingAgentRun: vi.fn(),
+  createAgentRun: vi.fn(),
+  activateAgentRun: vi.fn(),
+  cancelAgentRun: vi.fn(),
+  storeAgentRunContext: vi.fn(),
+  evaluateAgentGenerationPolicy: vi.fn(),
+  serverAutopilot: vi.fn(),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({ from: vi.fn() })) }))
+vi.mock('@/lib/academic-suite/repositories/projects', () => ({ resolveOwnedProjectResult: mocks.resolveOwnedProjectResult }))
+vi.mock('@/lib/academic-suite/project-lock', () => ({ readProjectLock: mocks.readProjectLock, validateLockedProjectMutation: mocks.validateLockedProjectMutation }))
+vi.mock('@/lib/product/server-capabilities', () => ({ resolveCanonicalProjectPass: mocks.resolveCanonicalProjectPass, resolveProjectCapability: mocks.resolveProjectCapability }))
+vi.mock('@/lib/agents/backend-contract', () => ({
+  cleanupStaleInitializingAgentRun: mocks.cleanupStaleInitializingAgentRun,
+  createAgentRun: mocks.createAgentRun,
+  activateAgentRun: mocks.activateAgentRun,
+  cancelAgentRun: mocks.cancelAgentRun,
+}))
+vi.mock('@/lib/agents/run-context-storage', () => ({ storeAgentRunContext: mocks.storeAgentRunContext }))
+vi.mock('@/lib/agents/policy-gate', () => ({ evaluateAgentGenerationPolicy: mocks.evaluateAgentGenerationPolicy }))
+vi.mock('@/lib/academic-suite/process-facts.server', () => ({ loadProcessFactsFromDisk: vi.fn(async () => ({})) }))
+vi.mock('@/lib/deployment/agentic-availability', () => ({
+  isAgenticWorkspaceAvailable: vi.fn(() => true),
+  isAgentWebResearchAvailable: vi.fn(() => false),
+  isServerAutopilotAvailable: mocks.serverAutopilot,
+}))
+
+const PROJECT = '11111111-1111-4111-8111-111111111111'
+const NOW = '2026-12-11T10:00:00.000Z'
+const manuscript = { ...createManuscript({ projectId: PROJECT, title: 'Turizam', workType: 's', now: NOW }) }
+const chapterIds = manuscript.sections.filter((section) => section.kind === 'chapter' || section.kind === 'conclusion').map((section) => section.id)
+const plan = { thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [{ title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 2, content: 'Kontekst.', visuals: [] }] }
+
+function request(body) {
+  return new Request(`http://localhost/api/agent-runs?projectId=${PROJECT}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+}
+const startBody = (overrides = {}) => ({
+  mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [], manuscript,
+  snapshotConsent: { accepted: true, version: 'agentic-snapshot-v1' }, autopilot: { plan }, ...overrides,
+})
+
+beforeEach(() => {
+  vi.stubEnv('KATEDRA_AGENT_RUNS_ENABLED', 'true')
+  const query = { select() { return this }, eq() { return this }, order() { return this }, async maybeSingle() { return { data: { run_id: 'run-1', status: 'pending' }, error: null } }, then(resolve) { return resolve({ data: [], error: null }) } }
+  mocks.createClient.mockResolvedValue({ rpc: vi.fn(async () => ({ error: null })), from: vi.fn(() => query), auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) } })
+  mocks.resolveOwnedProjectResult.mockResolvedValue({ ok: true, value: { projectId: PROJECT } })
+  mocks.readProjectLock.mockResolvedValue({ ok: true, lock: {} })
+  mocks.validateLockedProjectMutation.mockReturnValue({ ok: true })
+  mocks.resolveCanonicalProjectPass.mockResolvedValue({ allowed: true })
+  mocks.resolveProjectCapability.mockResolvedValue({ allowed: true })
+  mocks.cleanupStaleInitializingAgentRun.mockResolvedValue({ ok: true })
+  mocks.createAgentRun.mockResolvedValue({ ok: true, runId: 'run-1' })
+  mocks.activateAgentRun.mockResolvedValue({ ok: true, value: { runId: 'run-1', status: 'pending' } })
+  mocks.storeAgentRunContext.mockResolvedValue({ ok: true, value: { manifestId: 'm-1' } })
+  mocks.evaluateAgentGenerationPolicy.mockResolvedValue({ state: 'allowed' })
+  mocks.serverAutopilot.mockReturnValue(true)
+})
+
+afterEach(() => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  vi.unstubAllEnvs()
+})
+
+describe('POST /api/agent-runs with a server autopilot plan', () => {
+  it('stays dark while KATEDRA_SERVER_AUTOPILOT is off', async () => {
+    mocks.serverAutopilot.mockReturnValue(false)
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody()))
+    expect(response.status).toBe(503)
+    expect(await response.json()).toMatchObject({ reason: 'server_autopilot_unavailable' })
+    expect(mocks.createAgentRun).not.toHaveBeenCalled()
+  })
+
+  it('creates the run with server-chosen sections, the generation capability and a frozen spec', async () => {
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody()))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ runId: 'run-1', autopilot: true })
+    expect(mocks.resolveProjectCapability).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ capability: 'full_generation' }))
+    const created = mocks.createAgentRun.mock.calls[0][1]
+    expect(created.sectionIds).toEqual(expect.arrayContaining(chapterIds))
+    const stored = mocks.storeAgentRunContext.mock.calls[0][1]
+    expect(stored.autopilot).toMatchObject({ schemaVersion: 1, kind: 'autopilot', sectionIds: created.sectionIds, plan: { thesis: 'Teza.' } })
+    expect(stored.autopilot.planRevision).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('refuses before creating a run when the faculty rule blocks generation, with the mentor dialog body', async () => {
+    mocks.evaluateAgentGenerationPolicy.mockResolvedValue({ state: 'blocked', resolved: { stance: 'prohibited', sourceFactId: 'fact-1' }, decision: { mentorUnlockable: true } })
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody()))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', sourceFactId: 'fact-1', mentorUnlockable: true })
+    expect(mocks.createAgentRun).not.toHaveBeenCalled()
+  })
+
+  it('fails closed when the faculty rules cannot be read', async () => {
+    mocks.evaluateAgentGenerationPolicy.mockResolvedValue({ state: 'unavailable' })
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody()))
+    expect(response.status).toBe(503)
+    expect(mocks.createAgentRun).not.toHaveBeenCalled()
+  })
+
+  it('accepts an autopilot plan only for an unattended upload-only run without materials or client-chosen sections', async () => {
+    const { POST } = await import('./route')
+    for (const overrides of [{ mode: 'guided' }, { sourcePolicy: 'web_research' }, { materialIds: ['m-1'] }, { autopilot: 'plan' }, { sectionIds: [chapterIds[0]] }]) {
+      const response = await POST(request(startBody(overrides)))
+      expect(response.status).toBe(400)
+    }
+    expect(mocks.createAgentRun).not.toHaveBeenCalled()
+  })
+
+  it('leaves an ordinary agent run untouched (negative control)', async () => {
+    const { POST } = await import('./route')
+    const body = startBody({ mode: 'guided', autopilot: undefined, sectionIds: [chapterIds[0]] })
+    delete body.autopilot
+    await POST(request(body))
+    expect(mocks.evaluateAgentGenerationPolicy).not.toHaveBeenCalled()
+    expect(mocks.resolveProjectCapability).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ capability: 'section_writing' }))
+    expect(mocks.storeAgentRunContext.mock.calls[0][1].autopilot).toBeUndefined()
+  })
+
+  it('still returns the runId of an activated autopilot run when reading its state fails, while an ordinary run keeps the 503', async () => {
+    const failing = { select() { return this }, eq() { return this }, order() { return this }, async maybeSingle() { return { data: null, error: { message: 'down' } } }, then(resolve) { return resolve({ data: null, error: { message: 'down' } }) } }
+    mocks.createClient.mockResolvedValue({ rpc: vi.fn(async () => ({ error: null })), from: vi.fn(() => failing), auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) } })
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody()))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ runId: 'run-1', autopilot: true })
+    expect(mocks.cancelAgentRun).not.toHaveBeenCalled()
+
+    const body = startBody({ mode: 'guided', sectionIds: [chapterIds[0]] })
+    delete body.autopilot
+    expect((await POST(request(body))).status).toBe(503)
+  })
+})
+

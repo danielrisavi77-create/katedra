@@ -1,6 +1,6 @@
 import type { AgentRunMode, SourcePolicy } from './run-state'
 
-export type AgentRunRequest = { mode: AgentRunMode; sourcePolicy: SourcePolicy; sectionIds: string[]; materialIds?: string[]; manuscript?: unknown }
+export type AgentRunRequest = { mode: AgentRunMode; sourcePolicy: SourcePolicy; sectionIds: string[]; materialIds?: string[]; manuscript?: unknown; autopilot?: { plan: unknown } }
 
 export type AgentRunSectionSelection =
   | { ok: true; value: string[] }
@@ -25,6 +25,13 @@ export function parseAgentRunRequest(body: unknown):
     value.materialIds = [...new Set(materialIds)]
   }
   if (Object.prototype.hasOwnProperty.call(body, 'manuscript')) value.manuscript = (body as Record<string, unknown>).manuscript
+  if (Object.prototype.hasOwnProperty.call(body, 'autopilot')) {
+    // Autopilot na serveru: klijent salje samo plan iz studija; sekcije, reviziju i vrstu runa odreduje server.
+    const autopilot = (body as Record<string, unknown>).autopilot
+    if (!autopilot || typeof autopilot !== 'object' || Array.isArray(autopilot)) return invalid()
+    if (mode !== 'autonomous' || sourcePolicy !== 'uploaded_only' || value.materialIds?.length || sectionIds.length) return invalid()
+    value.autopilot = { plan: (autopilot as Record<string, unknown>).plan }
+  }
   return { ok: true, value }
 }
 

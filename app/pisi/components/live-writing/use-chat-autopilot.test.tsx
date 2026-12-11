@@ -195,6 +195,7 @@ describe('autopilot: plan window, availability and mentor permission', () => {
     act(() => result.current.start())
     await waitFor(() => expect(onPolicyBlock).toHaveBeenCalled(), { timeout: 8000 })
     expect(onPolicyBlock.mock.calls[0][0].block?.mentorUnlockable).toBe(false)
-    expect(result.current.session.error?.kind).toBe('policy')
+    // onPolicyBlock stize nakon dispatcha, ali prije renderiranja; stanje se ceka, ne cita odmah.
+    await waitFor(() => expect(result.current.session.error?.kind).toBe('policy'))
   }, 15000)
 })

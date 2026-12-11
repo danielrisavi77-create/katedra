@@ -5,6 +5,7 @@ import type { AgentStepRecord } from './run-state'
 import { ProviderCapabilityError } from './provider-router'
 import { isRetryableAgentProviderError } from './provider-execution'
 import { AgentBillingReconciliationError } from './billed-provider-execution'
+import { AgentStepBlockedError } from './step-errors'
 
 export type WorkerStepStatus = 'idle' | 'verified' | 'retrying' | 'blocked' | 'failed' | 'reconciliation_pending' | AgentRunControlStatus
 
@@ -21,6 +22,12 @@ export async function processClaimedAgentStep(
     execute: (step: AgentStepRecord) => Promise<Omit<AgentResultV1, 'agent'>>
     /** Sinkroni ili async verifikator; od gate integracije dobiva i korak (za fazu, attempt, sectionId). */
     verify: (result: AgentResultV1, context: { step: AgentStepRecord }) => VerificationResultV1 | Promise<VerificationResultV1>
+    /**
+     * Koraci bez poziva providera (deterministicki korak autopilota) nemaju potrosnju. Zadano se
+     * verificirani korak bez potrosnje odbija; pozivatelj ga smije dopustiti samo za korak za koji
+     * sam zna da ne poziva providera. Nikad za korak koji je pozvao providera.
+     */
+    allowUnbilledVerified?: (step: AgentStepRecord, result: Omit<AgentResultV1, 'agent'>) => boolean
   },
 ): Promise<{ status: WorkerStepStatus; stepId?: string; error?: string }> {
   const claimed = await claimAgentStep(dependencies.db, { runId: dependencies.runId, workerId: dependencies.workerId })
@@ -41,18 +48,24 @@ export async function processClaimedAgentStep(
       return { status: 'reconciliation_pending', stepId: step.id,
         error: 'Agent execution requires canonical reconciliation.' }
     }
-    verification = error instanceof PlanApprovalRequiredError
+    verification = error instanceof AgentStepBlockedError
+      ? { status: 'blocked', issues: [{ code: error.code, message: error.message }], evidence: [] }
+      : error instanceof PlanApprovalRequiredError
       ? { status: 'blocked', issues: [{ code: 'gate_finding', message: 'Pregledaj i izričito odobri plan prije nastavka pisanja.' }], evidence: [] }
       : error instanceof ProviderCapabilityError
       ? { status: 'blocked', issues: [{ code: 'provider_capability_unavailable', message: 'Ovaj korak trenutno nije dostupan jer potreban AI alat nije konfiguriran.' }], evidence: [] }
       : isRetryableAgentProviderError(error)
         ? { status: 'needs_revision', issues: [{ code: 'invalid_output', message: 'AI provider je privremeno nedostupan; pokušat ću ponovno.' }], evidence: [] }
       : { status: 'failed', issues: [{ code: 'invalid_output', message: 'Agent nije uspio dovršiti ovaj korak.' }], evidence: [] }
+    // Zamjenski rezultat nosi claimanu sekciju: pohrana rezultata (storeAgentStepResult) odbija
+    // rezultat druge sekcije, pa bi blokada ili ponovni pokusaj koraka pisanja inace zapeli u
+    // reconciliation_pending umjesto da se korak zakljuci.
     result = {
       output: '',
       citations: [],
       provider: 'unknown',
       usage: { inputTokens: 0, outputTokens: 0 },
+      ...(step.sectionId ? { sectionId: step.sectionId } : {}),
       ...(verification.billingState ? { billingState: verification.billingState } : {}),
     }
   }
@@ -69,7 +82,8 @@ export async function processClaimedAgentStep(
         error: 'Agent result storage requires canonical reconciliation.' }
     }
   }
-  const hasUsage = Boolean(result.usage && (result.usage.inputTokens > 0 || result.usage.outputTokens > 0))
+  const billed = Boolean(result.usage && (result.usage.inputTokens > 0 || result.usage.outputTokens > 0))
+  const hasUsage = billed || handlers.allowUnbilledVerified?.(step, result) === true
   const status: 'verified' | 'blocked' | 'failed' = completionVerification.status === 'verified' && hasUsage
     ? 'verified'
     : completionVerification.status === 'blocked' || (completionVerification.status === 'needs_revision' && step.attempt >= 3)

@@ -97,3 +97,12 @@ function isApprovedGatewayConfigured(
 function isConfigured(value: unknown): value is string {
   return typeof value === 'string' && Boolean(value.trim()) && !value.trim().startsWith('REPLACE_')
 }
+
+/**
+ * Autopilot na serveru (val 8) ide tamno: bez izricitog KATEDRA_SERVER_AUTOPILOT=true studio
+ * pise iz preglednika kao i dosad. Zastavica sama nije dovoljna; treba i cijeli agentni tijek
+ * (worker, naplata, lock, privremena pohrana) jer autopilot koristi istu infrastrukturu.
+ */
+export function isServerAutopilotAvailable(env: RuntimeEnvironment = process.env): boolean {
+  return env.KATEDRA_SERVER_AUTOPILOT === 'true' && isAgenticWorkspaceAvailable(env)
+}
