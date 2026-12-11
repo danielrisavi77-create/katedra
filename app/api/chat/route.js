@@ -29,6 +29,7 @@ import { getRequestId, withRequestId } from '../../../lib/observability/request-
 import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
+import { buildTaskMessages, capabilityForTask, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 const MODELS = new Set(['claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5-20251001'])
 const MAX_TOKENS = 8192
@@ -110,10 +111,23 @@ async function handlePOST(req, requestContext = {}) {
   }
 
   // ---------- 2. INPUT ----------
+  // Dva oblika tijela:
+  // - zadatak `{ projectId, task: { kind, ... }, context: { ... } }`: upute modelu sastavlja
+  //   server (lib/server/writing-engine), a capability se izvodi iz vrste zadatka;
+  // - NASLIJEĐENO (deprecated) `{ messages, capability }`: samo za slobodna pitanja bez doktrine.
+  //   Mogućnosti koje pišu tekst za predaju tim putem se odbijaju (reason: task_required).
   const body = parsedBody.value
-  const validation = validateChatRequest(body)
-  if (!validation.ok) return json(validation.status, { error: validation.error })
-  const messages = body.messages
+  const taskShaped = isWritingTaskBody(body)
+  let taskRequest = null
+  if (taskShaped) {
+    const parsedTask = parseWritingTaskRequest(body)
+    if (!parsedTask.ok) return json(parsedTask.status, { error: parsedTask.error })
+    taskRequest = parsedTask.value
+  } else {
+    const validation = validateChatRequest(body)
+    if (!validation.ok) return json(validation.status, { error: validation.error })
+  }
+  let messages = taskRequest ? null : body.messages
   const model = MODELS.has(body?.model) ? body.model : 'claude-sonnet-5'
   const projectId = typeof body?.projectId === 'string' ? body.projectId.trim() : ''
   if (!projectId) return json(400, { error: 'Nedostaje projekt.' })
@@ -139,7 +153,13 @@ async function handlePOST(req, requestContext = {}) {
   }
   const project = projectResult.value
   if (!project) return json(404, { error: 'Projekt nije pronađen za ovaj račun.' })
-  const capability = typeof body?.capability === 'string' ? body.capability.trim() : ''
+  // Za zadatak se capability iz tijela ignorira: server ga izvodi iz vrste zadatka.
+  const capability = taskRequest
+    ? capabilityForTask(taskRequest.task.kind)
+    : typeof body?.capability === 'string' ? body.capability.trim() : ''
+  if (!taskRequest && POLICY_GATED_CHAT_CAPABILITIES.has(capability)) {
+    return json(400, { error: 'Pisanje teksta rada ide kroz zadatak. Osvježi stranicu i pokušaj ponovno.', reason: 'task_required' })
+  }
   const paidCapability = projectCapabilityForChat(capability)
   if (process.env.KATEDRA_PROJECT_LOCKS_ENABLED === 'true' && !paidCapability) {
     return json(400, { error: 'Nedostaje ili nije podržana AI mogućnost.' })
@@ -151,6 +171,21 @@ async function handlePOST(req, requestContext = {}) {
       const status = decision.code === 'pass_required' ? 402 : decision.code === 'policy_unverified' ? 403 : decision.code === 'project_not_owned' ? 404 : 503
       return json(status, { error: decision.code === 'policy_unverified' ? 'Institucijska pravila za ovu AI mogućnost još nisu verificirana.' : 'Ova AI mogućnost nije otključana za ovaj projekt.', reason: decision.code })
     }
+  }
+  if (taskRequest) {
+    const { profile, overlay } = await resolveEngineProfile({
+      profileId: taskRequest.manuscript.meta.profileId,
+      unitId: taskRequest.manuscript.meta.unitId,
+    })
+    try {
+      messages = buildTaskMessages(taskRequest.task, { ...taskRequest, profile, overlay })
+    } catch (taskError) {
+      // Vlastite hrvatske poruke stroja (npr. nema poglavlja za sažetak), nikad tekst iznimke treće strane.
+      if (taskError instanceof WritingTaskInputError) return json(400, { error: taskError.message })
+      throw taskError
+    }
+    const built = validateChatRequest({ messages })
+    if (!built.ok) return json(built.status, { error: built.error })
   }
   const useDistributedRateLimit = isDistributedRateLimitConfigured()
   if (process.env.NODE_ENV === 'production' && !useDistributedRateLimit) {
@@ -642,6 +677,7 @@ async function handlePOST(req, requestContext = {}) {
       // klijent pogađa/pretpostavlja vrijednost koju server odluči promijeniti.
       'x-katedra-model': model,
       'x-katedra-request-id': requestId,
+      ...(taskRequest ? { 'x-katedra-task': taskRequest.task.kind } : { 'x-katedra-deprecated': 'messages' }),
       ...policyHeaders,
     },
   })

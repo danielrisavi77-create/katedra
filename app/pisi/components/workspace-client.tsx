@@ -14,7 +14,8 @@ import { createCompletionScan } from '../../../lib/project/completion-scan'
 import { hasCanonicalAgenticPass } from '../../../lib/product/workflow-access'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import { shouldShowManuscriptOnboarding } from '../../../lib/manuscript/onboarding-state'
-import { buildAiMessages, capabilityForAction, type ManuscriptAiAction, type ManuscriptMaterialContext } from '../../../lib/manuscript/context'
+import { taskKindForAction, type ManuscriptAiAction, type ManuscriptMaterialContext } from '../../../lib/manuscript/context'
+import { aiTaskRequest } from '../../../lib/manuscript/ai-task-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { migrateLegacyProject } from '../../../lib/manuscript/migration'
 import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydration'
@@ -598,11 +599,13 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         signal: controller.signal,
-        body: JSON.stringify({
-          messages: buildAiMessages({ manuscript, sectionId: requestSectionId, action, selectionText: selection?.text, instruction, materialContext: composerMaterials }),
-          projectId: manuscript.projectId,
-          capability: capabilityForAction(action),
-        }),
+        // Zadatak i podaci rada; upute modelu i mogućnost (capability) određuje server.
+        body: JSON.stringify(aiTaskRequest(manuscript, {
+          kind: taskKindForAction(action),
+          sectionId: requestSectionId,
+          ...(instruction?.trim() ? { instruction } : {}),
+          ...(selection?.text?.trim() ? { selection: selection.text } : {}),
+        }, { materials: composerMaterials })),
       })
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
       ledgerAttempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id'))

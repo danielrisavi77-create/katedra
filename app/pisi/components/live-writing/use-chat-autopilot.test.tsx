@@ -8,7 +8,7 @@ import type { AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-
 import { createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { MENTOR_PERMISSION_COPY, MentorPermissionDialog } from '../policy/mentor-permission-dialog'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { callsOf, json, routeFetch, streamOf } from './test-fetch'
+import { callsOf, json, routeFetch, sectionTitleOf, streamOf } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni.","question":"Je li?","perspectives":[{"label":"A","position":"a"},{"label":"B","position":"b"}],"chapters":[
@@ -40,19 +40,21 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     expect(session.plan?.plan?.thesis).toContain('vrijednosni')
     expect(session.assumptions?.join(' ')).toContain('Nema dodanih izvora')
 
-    const drafts = callsOf(fetchMock, 'draft').map((call) => call.messages[0].content)
+    const drafts = callsOf(fetchMock, 'draft')
     expect(drafts).toHaveLength(4)
-    expect(drafts[0]).toContain('AKTIVNA SEKCIJA: 1. Uvod')
-    expect(drafts[0]).toContain('Plan za ovo poglavlje: Kontekst i pitanje.')
-    expect(drafts[1]).toContain('Plan za ovo poglavlje: Nalazi o prihodu.')
-    expect(drafts[2]).toContain('AKTIVNA SEKCIJA: 3. Zaključak')
+    expect(drafts.map((draft) => draft.task.kind)).toEqual(['chapter_draft', 'chapter_draft', 'chapter_draft', 'summary'])
+    expect(sectionTitleOf(drafts[0])).toBe('1. Uvod')
+    // the plan travels as data; the server turns it into "Plan za ovo poglavlje"
+    expect(drafts[0].context.plan?.chapters?.map((chapter) => chapter.content)).toContain('Kontekst i pitanje.')
+    expect(drafts[1].context.previousChapter?.text).toBe('Tekst dijela 0.')
+    expect(sectionTitleOf(drafts[2])).toBe('3. Zaključak')
     // the summary is written last and only from the written chapters
-    expect(drafts[3]).toContain('AKTIVNA SEKCIJA: Sažetak')
-    expect(drafts[3]).toContain('Tekst dijela 1.')
-    expect(callsOf(fetchMock, 'plan')[0].capability).toBe('contextual_ai')
+    expect(sectionTitleOf(drafts[3])).toBe('Sažetak')
+    expect(Object.values(drafts[3].context.proposed ?? {})).toContain('Tekst dijela 1.')
+    expect(callsOf(fetchMock, 'plan')[0].task.kind).toBe('plan')
     expect(callsOf(fetchMock, 'statement')).toHaveLength(1)
     expect(session.statement?.verify).toBe(true)
-    expect(callsOf(fetchMock, 'audit')[0].messages[0].content).toContain('Tekst dijela 0.')
+    expect(Object.values(callsOf(fetchMock, 'audit')[0].context.proposed ?? {})).toContain('Tekst dijela 0.')
     expect(session.audit).toMatchObject({ status: 'done', summary: 'Teza stoji.' })
     expect(session.audit?.findings[0].severity).toBe('vazno')
   }, 15000)
@@ -84,7 +86,8 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
     act(() => result.current.revisePlan('Dodaj metodologiju'))
     await waitFor(() => expect(callsOf(fetchMock, 'plan')).toHaveLength(2), { timeout: 5000 })
-    expect(callsOf(fetchMock, 'plan')[1].messages[0].content).toContain('STUDENT TRAŽI PROMJENU PLANA: Dodaj metodologiju')
+    expect(callsOf(fetchMock, 'plan')[1].task).toEqual({ kind: 'plan_revision', instruction: 'Dodaj metodologiju' })
+    expect(callsOf(fetchMock, 'plan')[1].context.plan?.thesis).toContain('vrijednosni')
     act(() => result.current.stop())
   }, 15000)
 

@@ -33,8 +33,12 @@ describe('useChatLiveWriting citation check', () => {
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 5000 })
     expect(callsOf(fetchMock, 'draft')).toHaveLength(1)
     expect(callsOf(fetchMock, 'check')).toHaveLength(1)
-    expect(callsOf(fetchMock, 'draft')[0].capability).toBe('generate_large_sections')
-    expect(callsOf(fetchMock, 'check')[0].capability).toBe('contextual_ai')
+    // The client names the task only; capability and prompt are the server's (lib/server/writing-engine).
+    expect(callsOf(fetchMock, 'draft')[0].task.kind).toBe('chapter_draft')
+    expect(callsOf(fetchMock, 'draft')[0]).not.toHaveProperty('capability')
+    expect(callsOf(fetchMock, 'draft')[0]).not.toHaveProperty('messages')
+    expect(callsOf(fetchMock, 'check')[0].task.kind).toBe('citation_check')
+    expect(callsOf(fetchMock, 'check')[0].context.chapterText).toBe(DRAFT)
     const chapter = Object.values(result.current.session.chapters)[0]
     expect(chapter.citations?.status).toBe('done')
     // markers, an unlisted author and a number without a source from the local scan, merged with the AI finding
@@ -69,9 +73,9 @@ describe('useChatLiveWriting citation check', () => {
   it('aborts a running check on stop', async () => {
     let signal: AbortSignal | undefined
     fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
-      const content = JSON.parse(String(init.body)).messages[0].content as string
-      if (content.includes('<!-- CITATI:JSON -->')) { signal = init.signal as AbortSignal; return new Promise<Response>(() => {}) }
-      return content.startsWith('PLAN RADA') ? stream('nije plan') : stream(DRAFT)
+      const kind = JSON.parse(String(init.body)).task.kind as string
+      if (kind === 'citation_check') { signal = init.signal as AbortSignal; return new Promise<Response>(() => {}) }
+      return kind === 'plan' ? stream('nije plan') : stream(DRAFT)
     })
     const { result } = renderHook(() => useChatLiveWriting({ ...opts, manuscript: fixed, signedIn: true, onAccept: async () => true }))
     act(() => result.current.start())

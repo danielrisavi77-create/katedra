@@ -1,11 +1,11 @@
 /**
  * Provjera citata po poglavlju (F5, korak 3). Dva sloja: deterministicko lokalno skeniranje teksta
  * (oznake, citati u tekstu naspram popisa izvora, brojke bez izvora) i AI provjera sadrzajne potpore
- * tvrdnje. Ovo je SADRZAJNA provjera: ne tvrdi nista o bibliografskoj mehanici ni obliku citata,
+ * tvrdnje (upute modelu sastavlja server: lib/server/writing-engine). Ovo je SADRZAJNA provjera: ne tvrdi nista o bibliografskoj mehanici ni obliku citata,
  * to je iskljucivo posao Lekte.
  */
 
-import { citationLine, DOCTRINE_BY_AGENT, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
+import { MARKERS } from '../academic/markers'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export type CitationProblem =
@@ -277,39 +277,6 @@ export function countFindings(findings: CitationFinding[]): CitationCounts {
 
 export const CITATION_JSON_OPEN = '<!-- CITATI:JSON -->'
 export const CITATION_JSON_CLOSE = '<!-- /CITATI:JSON -->'
-
-/** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
-export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile }: { manuscript: ManuscriptV1; sectionId: string; chapterText: string; profile?: DoctrineProfileHint | null }) {
-  const section = manuscript.sections.find((item) => item.id === sectionId)
-  if (!section) throw new Error('Aktivna sekcija ne postoji.')
-  const sourceList = manuscript.sources.length
-    ? manuscript.sources.map((source, index) => `${index + 1}. ${[source.authors, source.year && `(${source.year})`, source.title].filter(Boolean).join(' ')}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`).join('\n')
-    : '- Nema dodanih izvora.'
-  const prompt = [
-    DOCTRINE_BY_AGENT.citation,
-    '',
-    `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
-    `POGLAVLJE: ${section.title}`,
-    citationLine(profile ?? (manuscript.meta.citationStyle ? { citation: manuscript.meta.citationStyle } : null)),
-    '',
-    'POPIS IZVORA (jedini dopušteni izvori; nemaš pristup njihovu sadržaju, pa potporu procjenjuješ po onome što je u popisu i u tekstu):',
-    sourceList,
-    '',
-    'TEKST POGLAVLJA:',
-    chapterText,
-    '',
-    'ZADATAK:',
-    'Prođi tekst rečenicu po rečenicu i izdvoji samo rečenice koje imaju problem s potporom: činjenična tvrdnja bez izvora, izvor koji tvrdnju ne podupire, brojka za koju ne možeš utvrditi da stoji u citiranom izvoru, stranica koju treba provjeriti, citat čiji izvor nije na popisu. Rečenice bez problema ne navodi. Ne dodaješ nove izvore i ne ispravljaš tekst.',
-    'Ovo je sadržajna provjera potpore tvrdnje. Ne tvrdi ništa o ispravnosti bibliografske mehanike, oblika citata ni formata dokumenta; to provjerava Lekta.',
-    '',
-    `Vrati ISKLJUČIVO JSON blok između ${CITATION_JSON_OPEN} i ${CITATION_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
-    CITATION_JSON_OPEN,
-    '{"findings":[{"quote":"točna rečenica iz teksta, najviše 200 znakova","problem":"bez_izvora|izvor_ne_podupire|brojka_nije_u_izvoru|provjeri_stranicu|izvor_nije_na_popisu","note":"jedna kratka rečenica zašto i što student treba napraviti","severity":"kriticno|vazno|sitno"}]}',
-    CITATION_JSON_CLOSE,
-    'Ako nema nalaza, vrati {"findings":[]}. "quote" mora biti doslovno kopirana rečenica iz teksta poglavlja.',
-  ].join('\n')
-  return [{ role: 'user' as const, content: prompt }]
-}
 
 export type CitationParseResult = { ok: true; findings: CitationFinding[] } | { ok: false; reason: string }
 

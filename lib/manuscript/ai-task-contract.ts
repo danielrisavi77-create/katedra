@@ -1,0 +1,140 @@
+/**
+ * Ugovor zadatka za /api/chat (klijent i server). Klijent šalje VRSTU zadatka i podatke rada,
+ * nikad prompt: doktrina, protokoli i slojevi fakulteta žive samo u lib/server/writing-engine.
+ * Ovdje su samo tipovi, popis vrsta i granice veličine; nema teksta uputa modelu.
+ */
+
+import type { AutopilotPlan } from './autopilot'
+import type { LegacyWorkType, ManuscriptSectionKind } from './types'
+
+export const WRITING_TASK_KINDS = [
+  'plan',
+  'plan_revision',
+  'chapter_draft',
+  'expand',
+  'shorten',
+  'improve',
+  'review_section',
+  'question',
+  'mentor',
+  'coach',
+  'next',
+  'citation_check',
+  'summary',
+  'summary_en',
+  'ai_statement',
+  'final_review',
+] as const
+
+export type WritingTaskKind = typeof WRITING_TASK_KINDS[number]
+
+/** Vrste zadatka koje rade nad jednom sekcijom i bez nje nemaju smisla. */
+export const SECTION_TASK_KINDS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>([
+  'chapter_draft', 'expand', 'shorten', 'improve', 'review_section', 'question', 'mentor', 'coach', 'next', 'citation_check', 'summary', 'summary_en',
+])
+
+export interface WritingTask {
+  kind: WritingTaskKind
+  sectionId?: string
+  /** Studentove vlastite riječi (pitanje, želja, promjena plana). Nikad sastavljena uputa. */
+  instruction?: string
+  /** Označeni tekst iz urednika. */
+  selection?: string
+}
+
+export interface SectionSnapshot {
+  id: string
+  title: string
+  kind: ManuscriptSectionKind
+  targetWords?: number
+  /** Čisti tekst sekcije (documentText). */
+  text: string
+}
+
+export interface SourceSnapshot {
+  id: string
+  title: string
+  authors?: string
+  year?: string
+  verified: boolean
+}
+
+export interface MetaSnapshot {
+  institution?: string
+  program?: string
+  mentor?: string
+  citationStyle?: string
+  unitId?: string
+  profileId?: string
+}
+
+export interface ManuscriptSnapshot {
+  title: string
+  workType: LegacyWorkType
+  sections: SectionSnapshot[]
+  sources: SourceSnapshot[]
+  meta: MetaSnapshot
+}
+
+export interface MaterialSnapshot {
+  name: string
+  text?: string
+  warnings?: string[]
+}
+
+export interface EvidenceSnapshot {
+  sourceId: string
+  pageLabel: string | null
+  pageKind: 'printed' | 'physical' | 'none'
+  passage: number
+  text: string
+}
+
+export interface WritingTaskContext {
+  manuscript: ManuscriptSnapshot
+  /** Plan rada iz autopilota (podaci, ne uputa). */
+  plan?: AutopilotPlan | null
+  /** Kraj prethodnog poglavlja za nastavak tona (chapter_draft). */
+  previousChapter?: { title: string; text: string } | null
+  /** Nacrti iz studija koji još nisu u rukopisu, po sectionId (summary, summary_en, final_review). */
+  proposed?: Record<string, string>
+  /** Tekst poglavlja koji se provjerava (citation_check). */
+  chapterText?: string
+  /** Koliko je poglavlja napisano uz asistenta (ai_statement). */
+  draftedChapters?: number
+  totalChapters?: number
+  /** Materijali koje je student izrijekom priložio u urednik. */
+  materials?: MaterialSnapshot[]
+  /** Odlomci studentovih izvora (lib/evidence). */
+  evidence?: EvidenceSnapshot[]
+}
+
+export interface WritingTaskRequest {
+  projectId: string
+  task: WritingTask
+  context: WritingTaskContext
+}
+
+/** Granice ulaza; server odbija veće zahtjeve (413), klijent ih poštuje unaprijed. */
+export const WRITING_TASK_LIMITS = {
+  instructionChars: 4_000,
+  selectionChars: 60_000,
+  titleChars: 500,
+  sections: 200,
+  sectionTitleChars: 300,
+  sources: 500,
+  sourceFieldChars: 1_000,
+  metaFieldChars: 300,
+  /** Zbroj teksta svih sekcija rukopisa. */
+  manuscriptChars: 400_000,
+  /** Zbroj nacrta iz studija. */
+  proposedChars: 400_000,
+  chapterTextChars: 120_000,
+  previousChapterChars: 4_000,
+  materials: 10,
+  materialsChars: 120_000,
+  evidencePassages: 40,
+  evidenceChars: 12_000,
+  planChars: 40_000,
+  planChapters: 80,
+} as const

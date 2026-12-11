@@ -1,7 +1,5 @@
 import { createTextDeltaParser } from './client-sse'
 
-export type ChatStreamMessage = { role: 'user' | 'assistant'; content: string }
-
 export class ChatStreamError extends Error {
   readonly status: number
   constructor(message: string, status: number) {
@@ -26,13 +24,12 @@ export async function chatResponseMessage(response: Response): Promise<string> {
 }
 
 /**
- * One streamed `/api/chat` request (the same route, auth and billing gates as the writing composer).
- * Calls `onDelta` with the full text so far after every chunk and resolves with the final text.
+ * One streamed `/api/chat` request with a prepared JSON body (the same route, auth and billing gates as the
+ * writing composer). Calls `onText` with the full text so far after every chunk and resolves with the final text.
+ * Callers send a writing task (lib/manuscript/ai-task-client.ts), never a prompt.
  */
-export async function streamChatText(input: {
-  messages: ChatStreamMessage[]
-  projectId: string
-  capability: string
+export async function streamChatBody(input: {
+  body: unknown
   signal?: AbortSignal
   onResponse?: (response: Response) => void
   onText: (fullText: string) => void
@@ -41,7 +38,7 @@ export async function streamChatText(input: {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     signal: input.signal,
-    body: JSON.stringify({ messages: input.messages, projectId: input.projectId, capability: input.capability }),
+    body: JSON.stringify(input.body),
   })
   input.onResponse?.(response)
   if (!response.ok || !response.body) throw new ChatStreamError(await chatResponseMessage(response), response.status)

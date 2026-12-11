@@ -3,7 +3,7 @@
  * Paket se dohvaća jednom i čuva u memoriji; neuspjeh ne ostaje u predmemoriji.
  */
 
-import type { DoctrineProfileHint } from '../agents/doctrine'
+import type { DoctrineProfileHint } from './profile-hint'
 
 const PACK_URL = '/katedra-pack.json'
 
