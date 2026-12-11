@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import { sectionEvidence } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
-import type { SourceSnapshot } from '../../manuscript/ai-task-contract'
+import { WRITING_TASK_LIMITS, type SourceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSectionKind } from '../../manuscript/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/autopilot'
@@ -210,7 +210,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     const answer = step(`poglavlje-${tag}`, 'writing', messagesFor({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous, ...(passages.length ? { evidence: passages } : {}) }))
     if (!answer) return result
     section.text = answer.text.trim()
-    previous = { title: section.title, text: section.text }
+    // Isto kao klijent u produkciji (ai-task-client): samo kraj prethodnog poglavlja.
+    previous = { title: section.title, text: section.text.slice(-WRITING_TASK_LIMITS.previousChapterChars) }
     const check = step(`provjera-citata-${tag}`, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: section.text }))
     if (!check) return result
     result.citationChecks[section.title] = check.text.trim()
