@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
@@ -139,7 +139,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           attempt.cancel()
           optionsRef.current.onLedgerChange?.()
         }
-        if (pauseRef.current) { apply({ type: 'pause' }); return }
+        if (pauseRef.current) {
+          // Nothing left to write: pausing would leave a session with nothing to resume, so finish it.
+          const writingLeft = sessionRef.current.tasks.some((item) => isChapterTask(item) && (item.status === 'pending' || item.status === 'error'))
+          apply({ type: writingLeft ? 'pause' : 'finish' })
+          return
+        }
       }
     } finally {
       runningRef.current = false
@@ -174,26 +179,58 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     optionsRef.current.onLedgerChange?.()
   }, [])
 
-  const accept = useCallback(async (taskId: string) => {
+  const acceptingRef = useRef(false)
+  const [accepting, setAccepting] = useState(false)
+  const guarded = useCallback(async (job: () => Promise<void>) => {
+    if (acceptingRef.current) return
+    acceptingRef.current = true
+    setAccepting(true)
+    try { await job() } finally { acceptingRef.current = false; setAccepting(false) }
+  }, [])
+
+  const isUndecided = (taskId: string) => {
+    const task = sessionRef.current.tasks.find((item) => item.id === taskId)
+    return task?.status === 'needs_decision' && sessionRef.current.chapters[taskId]?.decision === 'pending'
+  }
+
+  const accept = useCallback((taskId: string) => guarded(async () => {
     const chapter = sessionRef.current.chapters[taskId]
-    if (!chapter?.text.trim()) return
+    if (!chapter?.text.trim() || !isUndecided(taskId)) return
     const saved = await optionsRef.current.onAccept([{ sectionId: chapter.sectionId, text: chapter.text }])
     if (!saved) return
     decideLedger(taskId, 'accepted')
     apply({ type: 'accept', taskId })
-  }, [apply, decideLedger])
+  }), [apply, decideLedger, guarded])
 
   const reject = useCallback((taskId: string) => { decideLedger(taskId, 'rejected'); apply({ type: 'reject', taskId }) }, [apply, decideLedger])
   const edit = useCallback((taskId: string, text: string) => apply({ type: 'edit', taskId, text }), [apply])
-  const acceptAll = useCallback(async () => {
+  const acceptAll = useCallback(() => guarded(async () => {
     const ids = undecidedChapterIds(sessionRef.current)
     const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text }))
     if (!items.length || !(await optionsRef.current.onAccept(items))) return
     ids.forEach((id) => decideLedger(id, 'accepted'))
     apply({ type: 'accept_all' })
-  }, [apply, decideLedger])
+  }), [apply, decideLedger, guarded])
+
+  const retry = useCallback((taskId: string) => {
+    if (runningRef.current || acceptingRef.current) return
+    apply({ type: 'retry_task', taskId })
+    apply({ type: 'resume' })
+    void run()
+  }, [apply, run])
+
+  const projectId = options.manuscript?.projectId
+  const projectRef = useRef(projectId)
+  useEffect(() => {
+    if (projectRef.current === projectId) return
+    projectRef.current = projectId
+    // A session belongs to one project: switching projects drops it instead of offering its chapters to another manuscript.
+    controllerRef.current?.abort()
+    pauseRef.current = false
+    apply({ type: 'init', source: 'chat', tasks: [] })
+  }, [projectId, apply])
 
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
-  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll }
+  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting }
 }

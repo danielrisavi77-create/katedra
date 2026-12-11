@@ -58,11 +58,23 @@ describe('live writing reducer (chat source)', () => {
 
   it('stops on an error, records its kind and keeps text already received', () => {
     const session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Dio' }, { type: 'fail_task', taskId: 'c1', message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing' }], init())
-    expect(status(session, 'c1')).toBe('error')
+    expect(status(session, 'c1')).toBe('needs_decision')
+    expect(session.chapters.c1.interrupted).toBe(true)
     expect(session.phase).toBe('failed')
     expect(session.error).toEqual({ message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing', taskId: 'c1' })
     expect(session.chapters.c1.text).toBe('Dio')
     expect(session.activeTaskId).toBeNull()
+  })
+
+  it('keeps a decision path for partial text after a stream error and lets it be retried', () => {
+    const failed = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Dio' }, { type: 'fail_task', taskId: 'c1', message: 'Veza je pala.' }], init())
+    expect(undecidedChapterIds(failed)).toEqual(['c1'])
+    expect(liveReducer(failed, { type: 'edit', taskId: 'c1', text: 'Uređeno' }).chapters.c1.text).toBe('Uređeno')
+    expect(liveReducer(failed, { type: 'accept', taskId: 'c1' }).chapters.c1.decision).toBe('accepted')
+    const retried = liveReducer(failed, { type: 'retry_task', taskId: 'c1' })
+    expect(status(retried, 'c1')).toBe('pending')
+    // An empty failure still has nothing to decide.
+    expect(status(run([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'x' }], init()), 'c1')).toBe('error')
   })
 
   it('pauses after the current chapter and resumes', () => {
@@ -132,5 +144,16 @@ describe('live writing reducer (agent source)', () => {
     const session = liveReducer(createLiveSession('agent'), { type: 'sync_agent', tasks: [{ id: 'a1', kind: 'plan', title: 'Plan', status: 'error', error: 'Provjera nije prošla.' }], targets: {}, initial: true })
     expect(session.phase).toBe('failed')
     expect(session.error?.message).toBe('Provjera nije prošla.')
+  })
+})
+
+describe('agent reveal', () => {
+  it('reveals every pending chapter when the budget is large (reduced motion)', () => {
+    const base = init()
+    const synced = liveReducer(base, { type: 'sync_agent', tasks: base.tasks, targets: { c1: 'Prvo poglavlje.', c2: 'Drugo poglavlje.' } })
+    const revealed = liveReducer(synced, { type: 'reveal', chars: Number.MAX_SAFE_INTEGER })
+    expect(revealed.chapters.c1.text).toBe('Prvo poglavlje.')
+    expect(revealed.chapters.c2.text).toBe('Drugo poglavlje.')
+    expect(isRevealing(revealed)).toBe(false)
   })
 })

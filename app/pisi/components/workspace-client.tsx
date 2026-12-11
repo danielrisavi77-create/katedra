@@ -52,7 +52,8 @@ import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from 
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
 import { chatResponseMessage } from '../../../lib/manuscript/chat-stream'
-import { LiveWritingLauncher } from './live-writing/live-writing-launcher'
+import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
+import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
 import { PassDialog, isPassSellable } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
@@ -665,6 +666,9 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return true
   }
 
+  // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), onAccept: acceptLiveChapters, onNeedPass: () => setPassOpen(true) })
+
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current
     if (attempt?.proposalId === proposal?.id && attempt.projectId === manuscript?.projectId) {
@@ -1004,7 +1008,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncher manuscript={manuscript} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} onAccept={acceptLiveChapters} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}

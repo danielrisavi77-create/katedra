@@ -33,6 +33,9 @@ export interface LiveWritingStudioProps {
   onReject?: (taskId: string) => void
   onEdit?: (taskId: string, text: string) => void
   onAcceptAll?: () => void
+  onRetry?: (taskId: string) => void
+  /** A save of accepted chapters is in flight; decisions that write to the manuscript wait for it. */
+  acceptBusy?: boolean
 }
 
 function StatusIcon({ status }: { status: LiveTaskStatus }) {
@@ -62,12 +65,14 @@ function Prose({ text, caret }: { text: string; caret: boolean }) {
   ))}</>
 }
 
-function ChapterView({ task, chapter, active, interactive, onAccept, onReject, onEdit, editing, setEditing }: {
+function ChapterView({ task, chapter, active, interactive, busy, onAccept, onReject, onRetry, onEdit, editing, setEditing }: {
   task: LiveTask
   chapter: LiveChapter
   active: boolean
   interactive: boolean
+  busy?: boolean
   onAccept?: () => void
+  onRetry?: () => void
   onReject?: () => void
   onEdit?: (text: string) => void
   editing: boolean
@@ -107,9 +112,10 @@ function ChapterView({ task, chapter, active, interactive, onAccept, onReject, o
       )}
       {decide && !editing && (
         <div className="lws-actions" role="group" aria-label={`Odluka za poglavlje ${chapter.title}`}>
-          <button type="button" className="lws-btn is-primary" onClick={onAccept}>Prihvati u rukopis</button>
+          <button type="button" className="lws-btn is-primary" disabled={busy} onClick={onAccept}>Prihvati u rukopis</button>
           <button type="button" className="lws-btn" onClick={() => { setDraft(chapter.text); setEditing(true) }}>Uredi</button>
           <button type="button" className="lws-btn is-quiet" onClick={onReject}>Odbaci</button>
+          {chapter.interrupted && onRetry && <button type="button" className="lws-btn" disabled={busy} onClick={onRetry}>Pokušaj ponovno</button>}
         </div>
       )}
     </article>
@@ -209,15 +215,15 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
               {chapterTasks.map((task) => {
                 const chapter = session.chapters[task.id]
                 if (!chapter) return null
-                return <ChapterView key={task.id} task={task} chapter={chapter} active={task.id === session.activeTaskId} interactive={!decisionsElsewhere}
+                return <ChapterView key={task.id} task={task} chapter={chapter} active={task.id === session.activeTaskId} interactive={!decisionsElsewhere} busy={props.acceptBusy}
                   editing={editingId === task.id} setEditing={(value) => setEditingId(value ? task.id : null)}
-                  onAccept={() => props.onAccept?.(task.id)} onReject={() => props.onReject?.(task.id)} onEdit={(text) => props.onEdit?.(task.id, text)} />
+                  onAccept={() => props.onAccept?.(task.id)} onRetry={props.onRetry ? () => props.onRetry?.(task.id) : undefined} onReject={() => props.onReject?.(task.id)} onEdit={(text) => props.onEdit?.(task.id, text)} />
               })}
               {props.footerNote && <div className="lws-footnote">{props.footerNote}</div>}
               {showFooterAcceptAll && (
                 <div className="lws-finish">
                   <p>Pročitao si poglavlja. Prihvaćeno ulazi u rukopis kao nacrt, a prije toga se sprema verzija za povratak.</p>
-                  <button type="button" className="lws-btn is-primary" onClick={props.onAcceptAll}>Prihvati sve ({undecided.length})</button>
+                  <button type="button" className="lws-btn is-primary" disabled={props.acceptBusy} onClick={props.onAcceptAll}>Prihvati sve ({undecided.length})</button>
                 </div>
               )}
             </div>

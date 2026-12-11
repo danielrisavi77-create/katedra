@@ -56,6 +56,7 @@ export type LiveAction =
   | { type: 'set_text'; taskId: string; text: string }
   | { type: 'finish_chapter'; taskId: string; interrupted?: boolean }
   | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
+  | { type: 'retry_task'; taskId: string }
   | { type: 'accept'; taskId: string }
   | { type: 'reject'; taskId: string }
   | { type: 'edit'; taskId: string; text: string }
@@ -150,13 +151,20 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     case 'fail_task': {
       const chapter = session.chapters[action.taskId]
       const keepsText = Boolean(chapter?.text.trim())
-      const next = patchTask(session, action.taskId, { status: 'error', error: action.message, activity: undefined })
+      // Partial text from an interrupted stream stays decidable (accept, edit, reject), like after an explicit stop.
+      const next = patchTask(session, action.taskId, keepsText ? { status: 'needs_decision', error: action.message, activity: 'Prekinuto. Provjeri što je stiglo.' } : { status: 'error', error: action.message, activity: undefined })
       return settle({
         ...patchChapter(next, action.taskId, { interrupted: keepsText }),
         phase: 'failed',
         activeTaskId: null,
         error: { message: action.message, kind: action.kind ?? 'generic', taskId: action.taskId },
       })
+    }
+    case 'retry_task': {
+      const chapter = session.chapters[action.taskId]
+      const task = session.tasks.find((item) => item.id === action.taskId)
+      if (!chapter || !task || chapter.decision !== 'pending' || !(task.status === 'error' || (task.status === 'needs_decision' && chapter.interrupted))) return session
+      return settle(patchTask(session, action.taskId, { status: 'pending', activity: undefined, error: undefined }))
     }
     case 'accept':
     case 'reject': {
@@ -226,12 +234,16 @@ function syncAgent(session: LiveSession, action: Extract<LiveAction, { type: 'sy
 
 function revealText(session: LiveSession, chars: number): LiveSession {
   let changed = false
+  let budget = chars
   const chapters = { ...session.chapters }
+  // Chapters are revealed in reading order; leftover budget flows on to the next pending chapter.
   for (const [id, chapter] of Object.entries(session.chapters)) {
+    if (budget <= 0) break
     if (chapter.target === undefined || chapter.text.length >= chapter.target.length) continue
     changed = true
-    chapters[id] = { ...chapter, text: chapter.target.slice(0, chapter.text.length + chars) }
-    break // one chapter at a time keeps the reveal in reading order
+    const take = Math.min(budget, chapter.target.length - chapter.text.length)
+    chapters[id] = { ...chapter, text: chapter.target.slice(0, chapter.text.length + take) }
+    budget -= take
   }
   if (!changed) return session
   let next: LiveSession = { ...session, chapters }

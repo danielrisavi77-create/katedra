@@ -8,21 +8,33 @@ import { FocusTrap } from '../focus-trap'
 import { LiveWritingStudio } from './live-writing-studio'
 import { useChatLiveWriting, type LiveChapterAcceptance } from './use-chat-live-writing'
 
-export interface LiveWritingLauncherProps {
+export type ChatLiveWriting = ReturnType<typeof useChatLiveWriting>
+
+export interface LiveWritingLauncherViewProps {
   manuscript: ManuscriptV1
+  /** Session owned above the view switch, so unaccepted proposals survive navigation inside the project. */
+  live: ChatLiveWriting
   passActive: boolean
   /** Pass can be bought for this work type; otherwise the offer says it is coming soon. */
   passSellable?: boolean
   signedIn: boolean
   onOpenPass: () => void
+}
+
+export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   onLedgerChange?: () => void
 }
 
+/** Convenience wrapper that owns the session itself; the workspace uses the view with a lifted session instead. */
+export function LiveWritingLauncher({ onAccept, onLedgerChange, ...props }: LiveWritingLauncherProps) {
+  const live = useChatLiveWriting({ manuscript: props.manuscript, signedIn: props.signedIn, onAccept, onNeedPass: props.onOpenPass, onLedgerChange })
+  return <LiveWritingLauncherView {...props} live={live} />
+}
+
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncher({ manuscript, passActive, passSellable = true, signedIn, onOpenPass, onAccept, onLedgerChange }: LiveWritingLauncherProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
-  const live = useChatLiveWriting({ manuscript, signedIn, onAccept, onNeedPass: onOpenPass, onLedgerChange })
   const { session } = live
   const started = session.tasks.length > 0
   const running = session.phase === 'running' || session.phase === 'pausing'
@@ -79,6 +91,8 @@ export function LiveWritingLauncher({ manuscript, passActive, passSellable = tru
             onReject={live.reject}
             onEdit={live.edit}
             onAcceptAll={() => void live.acceptAll()}
+            onRetry={live.retry}
+            acceptBusy={live.accepting}
           />
         </FocusTrap>,
         document.body,
