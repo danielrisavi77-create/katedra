@@ -123,7 +123,14 @@ isključen i studio piše iz preglednika kao i dosad.
   zove model blokira se kao i inače. Kad stanje claima nije poznato (greška RPC-a), korak ostaje
   na istom pokušaju do isteka leasea (`reconciliation_pending`), nikad novi pokušaj. Povećanje
   pokušaja kod nečitljivog pravila ostaje samo kad pod ključem ništa nije pokrenuto, pa nema troška.
-  Studio oznaku još ne prikazuje (zaseban zadatak za `lib/manuscript/server-autopilot.ts`).
+  Studio oznaku prikazuje uz poglavlje, sažetak i izjavu (`lib/manuscript/server-autopilot.ts`,
+  `LiveChapter.policyNotice`), i nakon studentove izmjene teksta.
+- Obični agent run (`lib/agents/provider-worker.ts`) slijedi isto pravilo: upute modelu ne ovise o
+  trenutnom stanju pravila (inače bi promjena pravila između pokušaja i oporavka promijenila otisak
+  ulaza, claim bi javio sukob identiteta i korak bi zauvijek ostao u rekoncilijaciji uz plaćen,
+  neisporučen odgovor). Koraci `writing` i `export` pravilo čitaju kroz `authorizeStart`: blokada
+  je `academic_policy_block` s pravilom za mentorov dijalog (kao 403 u `/api/chat`), nečitljivo
+  pravilo novi pokušaj; oporavljen odgovor pod blokadom nosi `policyNotice`.
 - Raspored koraka ostaje Lektin: `intake`, `sources`, `structure`, `planning` i `citation` su
   deterministički (provider `katedra-autopilot`, bez naplate; worker ih verificira bez potrošnje samo
   kad ih je proizveo izvršitelj autopilota), `writing` po sekciji je `chapter_draft`, `summary` ili
@@ -138,6 +145,8 @@ isključen i studio piše iz preglednika kao i dosad.
   nudi se ponovno. Zaustavljanje je `cancel`, pauza i nastavak koriste postojeće rute.
 - Zastavica je i prekidač: kad `KATEDRA_SERVER_AUTOPILOT` nije `true`, worker korak autopilot runa
   zaključuje kao `blocked` (`provider_capability_unavailable`) bez poziva providera i bez naplate.
+  Prekidač se kao i pravilo provjerava tek nakon kanonskog claima (`authorizeStart`): odgovor koji
+  je ovaj pokušaj već platio isporučuje se, a nova provjera citata se ne pokreće (vidljiv razlog).
 - Zamjena konteksta (`POST /api/agent-runs/[runId]/context`) vrstu runa čita iz zamrznutog konteksta,
   a kad on nije čitljiv iz providera koraka `intake` (`lib/agents/autopilot-flow.ts`). Autopilot
   dobiva 409, a neodređena vrsta 503: zamjena bi autopilot (provjeren samo za `full_generation`)

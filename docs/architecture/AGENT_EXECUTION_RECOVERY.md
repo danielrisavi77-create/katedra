@@ -20,14 +20,18 @@ An uncertain start or a provider response lost before durable evidence remains
 unresolved. Missing usage is not estimated. Upload ambiguity waits for canonical
 upload reconciliation; content is never overwritten to make a retry succeed.
 
-A caller-side decision about a new call (faculty rule, remaining step lease) is an
+A caller-side decision about a new call (faculty rule, owner kill switch, remaining step lease) is an
 optional `authorizeStart` hook that runs only when the canonical claim reports no
 earlier start under the request ID, before reservation and start. An existing
 response is always replayed without asking it, so a changed decision can neither
 discard nor charge again a response that already exists. A refused start leaves
 only the short claim lease, with no reservation, start or debit. A per-call
 provider timeout travels as an abort signal outside the input fingerprint, so it
-does not change the execution identity.
+does not change the execution identity. For the same reason no caller may put
+mutable decision state (such as the current faculty rule) into the provider
+input: the input fingerprint is part of the identity, so a change between the
+attempt and its recovery would surface as an identity conflict and strand the
+paid response in reconciliation.
 
 Worker reconciliation errors leave the same attempt available after lease expiry,
 without storing an empty failed placeholder or terminally completing the run.

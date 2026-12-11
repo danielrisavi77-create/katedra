@@ -6,9 +6,10 @@
 // to pravilo (factId), otkljucava blokadu. Agent run zato cita isti redak
 // (unit_id i gen.aiAck) kao /api/chat, ne klijentski snimak rukopisa.
 //
-// Svaki kvar (nepročitan paket pravila, greska citanja retka) vraca
-// "blokirano": agent tada dobiva institucijsku zastitu u promptu, nikad
-// tiho dopustenje.
+// Svaki kvar (nepročitan paket pravila, greska citanja retka) je
+// `unavailable`: korak koji pise tekst rada tada ne pokrece novi poziv
+// (privremena blokada), nikad tiho dopustenje. Stanje pravila nikad ne
+// mijenja upute modelu (ulaz je identitet naplacenog izvodenja).
 import { applyMentorAcknowledgement, MENTOR_ACK_STATEMENT_VERSION, resolveCapability, type MentorGateDecision, type ProcessFactPack, type ResolvedCapability } from '@/lib/academic-suite/process-facts'
 import type { AgentPolicyBlockFact } from './contracts'
 import { AgentStepBlockedError } from './step-errors'
@@ -79,6 +80,9 @@ export async function resolveAgentGenerationPolicy(input: AgentPolicyGateInput):
 export async function isAgentGenerationPolicyBlocked(input: AgentPolicyGateInput): Promise<boolean> {
   return (await resolveAgentGenerationPolicy(input)) !== 'allowed'
 }
+
+/** Uz odgovor koji je nastao i naplacen dok je pravilo dopustalo pisanje, a isporucen je pod blokadom. */
+export const PRODUCED_BEFORE_POLICY_BLOCK = 'Ovaj tekst nastao je i naplaćen prije nego što su pravila fakulteta zaustavila pisanje. Prije nego što ga prihvatiš, provjeri smiješ li ga koristiti.'
 
 export const ACADEMIC_POLICY_BLOCK_MESSAGE = 'Pravila tvog fakulteta ne dopuštaju da AI piše tekst rada. Ako ti je mentor dopustio korištenje AI-ja, potvrdi to i pokreni pisanje ponovno.'
 
