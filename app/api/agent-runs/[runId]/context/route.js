@@ -8,6 +8,7 @@ import { productTierForWorkType } from '@/lib/product/lifecycle'
 import { canEditAgentRunContext } from '@/lib/agents/run-context-policy'
 import { loadActiveRunContextSnapshot } from '@/lib/agents/run-context-access'
 import { createSupabaseRunPayloadManifestStore } from '@/lib/agents/run-context-loader'
+import { classifyAgentRunFlow } from '@/lib/agents/autopilot-flow'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { logOperationalEvent } from '@/lib/observability/operational-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
@@ -44,9 +45,13 @@ async function handlePost(req, { params }) {
   if (!canEditAgentRunContext(run.status)) return Response.json({ error: 'Kontekst se može mijenjati samo tijekom pauzirane intervencije.' }, { status: 409 })
   // Autopilot na serveru ima zamrznut plan i sekcije u kontekstu; zamjena konteksta bi ga tiho
   // pretvorila u drugi tijek. Promjena ide zaustavljanjem i novim pokretanjem iz studija.
-  if (await hasAutopilotContext(supabase, { runId, projectId: run.project_id, userId: user.id })) {
+  // Nepoznata vrsta runa je zatvoreno: zamjena bi autopilot (provjeren samo za full_generation)
+  // pretvorila u obican autonomni run bez provjere mogucnosti autonomous_run.
+  const flow = await agentRunFlow(supabase, { runId, projectId: run.project_id, userId: user.id })
+  if (flow === 'autopilot') {
     return Response.json({ error: 'Pisanje na serveru ima zaključan plan. Zaustavi ga i pokreni ponovno iz studija.' }, { status: 409 })
   }
+  if (flow !== 'regular') return Response.json({ error: 'Vrstu runa trenutno nije moguće provjeriti. Pokušaj ponovno.' }, { status: 503 })
 
   const lock = await readProjectLock(supabase, { userId: user.id, projectId: run.project_id })
   if (!lock.ok) return Response.json({ error: 'Provjera Passa nije uspjela.' }, { status: 503 })
@@ -93,23 +98,26 @@ async function handlePost(req, { params }) {
   return privateJson({ runId, manifestId: stored.value.manifestId, expiresAt: stored.value.expiresAt, attachedMaterialIds: [...new Set(materialIds)] })
 }
 
-async function hasAutopilotContext(supabase, scope) {
-  try {
-    const storage = supabase.storage.from(BUCKET)
-    const payloadStorage = {
-      async download(path) {
-        const downloaded = await storage.download(path)
-        if (downloaded.error || !downloaded.data) throw new Error('Privatni kontekst nije moguće učitati.')
-        return downloaded.data.arrayBuffer()
-      },
-    }
-    const snapshot = await loadActiveRunContextSnapshot(createSupabaseRunPayloadManifestStore(supabase), payloadStorage, { ...scope, bucket: BUCKET })
-    return snapshot.autopilot !== undefined
-  } catch {
-    // Necitljiv kontekst: zamjena ide kao i prije. Run bez speca autopilota postaje obican agentni
-    // tijek koji trazi potvrdu plana i provjerene izvore, pa to nije zaobilazak nijedne provjere.
-    return false
-  }
+async function agentRunFlow(supabase, scope) {
+  return classifyAgentRunFlow({
+    readContextAutopilot: async () => {
+      const payloadStorage = {
+        async download(path) {
+          const downloaded = await supabase.storage.from(BUCKET).download(path)
+          if (downloaded.error || !downloaded.data) throw new Error('Privatni kontekst nije moguće učitati.')
+          return downloaded.data.arrayBuffer()
+        },
+      }
+      const snapshot = await loadActiveRunContextSnapshot(createSupabaseRunPayloadManifestStore(supabase), payloadStorage, { ...scope, bucket: BUCKET })
+      return snapshot.autopilot
+    },
+    readIntakeProvider: async () => {
+      const { data, error } = await supabase.from('agent_steps').select('provider')
+        .eq('run_id', scope.runId).eq('agent', 'intake').maybeSingle()
+      if (error) throw new Error('Koraci runa nisu čitljivi.')
+      return typeof data?.provider === 'string' ? data.provider : null
+    },
+  })
 }
 
 function normalizeProductKey(value) {

@@ -11,6 +11,7 @@ import { packProfileHint } from '@/lib/agents/pack-profile.server'
 import { isAgentGenerationPolicyBlocked, resolveAgentGenerationPolicy } from '@/lib/agents/policy-gate'
 import { createAutopilotExecutor, readAutopilotSpec, verifyAutopilotResult } from '@/lib/agents/autopilot-run'
 import { resolveEngineProfile } from '@/lib/server/writing-engine'
+import { AgentStepBlockedError } from '@/lib/agents/step-errors'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { runAgentWorkerLoop } from '@/lib/agents/worker-loop'
 import { createSupabaseRunPayloadManifestStore, loadRunMaterialContexts } from '@/lib/agents/run-context-loader'
@@ -260,6 +261,11 @@ async function handlePost(req, requestId) {
     const { manuscript, artifacts, planApproval, results, contextRevision, autopilot } = await loadGateContext({ step })
     const spec = readAutopilotSpec(autopilot, manuscript)
     if (spec) {
+      // Zastavica je i prekidac: kad je vlasnik iskljuci, runovi koji vec teku ne zovu providera i
+      // ne naplacuju; korak se zakljucuje kao blokiran, a studio nudi pisanje iz preglednika.
+      if (process.env.KATEDRA_SERVER_AUTOPILOT !== 'true') {
+        throw new AgentStepBlockedError('provider_capability_unavailable', 'Pisanje na serveru je isključeno. Pokreni pisanje ponovno iz studija.')
+      }
       autopilotExecutor = createAutopilotExecutor({
         projectId: run.project_id, runId, userId: run.user_id, contextRevision, manuscript, spec, results,
         providerForRole: (role) => roleProviders[role] || (role === 'checks' ? roleProviders.writing : undefined),

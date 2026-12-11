@@ -126,6 +126,16 @@ isključen i studio piše iz preglednika kao i dosad.
 - Rezultat koraka je privatni privremeni payload kao i drugi agent rezultati. Studio ga čita
   (`GET /api/agent-runs/[runId]`) i nudi kao prijedlog; sekcija koja u rukopisu već ima tekst ne
   nudi se ponovno. Zaustavljanje je `cancel`, pauza i nastavak koriste postojeće rute.
+- Zastavica je i prekidač: kad `KATEDRA_SERVER_AUTOPILOT` nije `true`, worker korak autopilot runa
+  zaključuje kao `blocked` (`provider_capability_unavailable`) bez poziva providera i bez naplate.
+- Zamjena konteksta (`POST /api/agent-runs/[runId]/context`) vrstu runa čita iz zamrznutog konteksta,
+  a kad on nije čitljiv iz providera koraka `intake` (`lib/agents/autopilot-flow.ts`). Autopilot
+  dobiva 409, a neodređena vrsta 503: zamjena bi autopilot (provjeren samo za `full_generation`)
+  pretvorila u običan autonomni run bez provjere mogućnosti `autonomous_run`.
+- Otvoreno: AI provjera citata (`citation_check`, uloga `checks`) po isporučenom poglavlju ne ide na
+  serveru. Lektin raspored ima jedan `citation` korak, a ugovor naplate ima jedno izvođenje providera
+  po koraku i pokušaju (`claim_agent_provider_execution`), pa više naplaćenih poziva u jednom koraku
+  nije dokazano sigurno bez SQL-a tog RPC-a. Do tada studio radi lokalnu provjeru i to iskreno kaže.
 
 ## Run-context payload
 

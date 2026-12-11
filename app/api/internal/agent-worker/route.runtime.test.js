@@ -442,6 +442,8 @@ it('requires explicit plan approval before provider execution even in autonomous
 })
 
 describe('server autopilot runs', () => {
+  beforeEach(() => { vi.stubEnv('KATEDRA_SERVER_AUTOPILOT', 'true') })
+
   async function autopilotContext() {
     const { createManuscript } = await import('@/lib/manuscript/model')
     const { prepareAutopilotSpec } = await import('@/lib/agents/autopilot-run')
@@ -466,6 +468,21 @@ describe('server autopilot runs', () => {
     expect(mocks.verifyAgentResult).not.toHaveBeenCalled()
     expect(handlers.allowUnbilledVerified(step, result)).toBe(true)
     expect(handlers.allowUnbilledVerified(step, { ...result })).toBe(false)
+  })
+
+  it('blocks an in-flight autopilot step without a provider call once the flag is switched off', async () => {
+    vi.stubEnv('KATEDRA_SERVER_AUTOPILOT', '')
+    const { manuscript, spec } = await autopilotContext()
+    mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1', autopilot: spec })
+    mocks.loadAgentRunResults.mockResolvedValue([])
+    const { POST } = await loadRoute()
+    await POST(request())
+    const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
+    const { AgentStepBlockedError } = await import('@/lib/agents/step-errors')
+    const step = { id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0] }
+    await expect(handlers.execute(step)).rejects.toBeInstanceOf(AgentStepBlockedError)
+    await expect(handlers.execute({ id: 'intake', agent: 'intake', order: 1, attempt: 1 })).rejects.toThrow(/isključeno/)
+    expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
   })
 
   it('stops instead of switching flows when the frozen plan was changed', async () => {
