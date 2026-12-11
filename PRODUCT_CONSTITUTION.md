@@ -124,6 +124,31 @@ unutar te specifikacije, isključivo preko plaćenih API poziva.
 6. **Trošak:** naplata se računa po stvarnom modelu i stvarnoj potrošnji tokena; cilj je najbolji
    rezultat uz najmanji trošak (skupi model za pisanje, jeftini za provjere, priručna memorija gdje može).
 
+## Smjer proizvoda (odluka vlasnika, 11. 12. 2026.)
+
+Katedra služi dvije svrhe, i svaka ima svoja pravila.
+
+1. **Demonstracija za fakultete.** Katedra pokazuje koliko lako nastaje cjelovit rad usklađen s
+   pravilima fakulteta i sa stvarnim, provjerenim izvorima. Cilj demonstracije je uvjeriti fakultet da
+   se isplati kupiti Ductura, vlasnikov proizvod za fakultete. Demonstraciju vodi prezenter, ne student.
+2. **Za studente samo transparentan asistent.** Student dobiva pomoć koja je vidljiva i provjerljiva:
+   izjava o korištenju AI alata, uvid mentora, studentove izmjene i studentovo odobrenje svakog teksta,
+   uz poštivanje pravila njegova fakulteta. Katedra se ne reklamira kao usluga pisanja radova umjesto
+   studenta.
+
+Posljedice:
+
+- Javni marketing prema studentima nikad ne obećava neprepoznatljivo korištenje (na primjer "prolazi
+  provjeru AI sadržaja") ni "napiši umjesto mene da predam". Obećava transparentnu pomoć, vidljive
+  izvore i rad koji student razumije i brani.
+- Izjava o korištenju AI alata i uvid mentora u način nastanka rada ostaju uključeni za studente. Ne
+  postoji postavka ni način rada za studente koji ih isključuje.
+- Demo način rada namijenjen je isključivo prezentacijama za fakultete. Uključuje se samo postavkom
+  poslužitelja i samo za popis računa prezentatora; zadano je isključen. Nije put prema studentskom
+  proizvodu i ne mijenja ništa u pravilima iz točke 2.
+- Sve što se o Ducturi kaže u demonstraciji piše vlasnik; Katedra ne iznosi tvrdnje o Ducturi koje
+  vlasnik nije potvrdio.
+
 ## Commerce
 
 Academic Suite **ne stvara drugi entitlement sustav**.

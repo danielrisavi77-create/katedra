@@ -1,0 +1,139 @@
+// Deterministicki graditelj upita za registre: iz teme (i istrazivackog pitanja) nastaje nekoliko KRATKIH
+// kljucnih upita (2 do 5 pojmova), hrvatskih i engleskih. Cijela recenica teme nikad nije jedini upit:
+// registri su trazilice po pojmovima, a duge recenice daju 0 pogodaka ili odbijanje zahtjeva.
+// Model (ExpandFn) samo dopunjuje ovaj popis; bez modela graditelj je jedini izvor upita.
+import { foldDiacritics } from '../../evidence/text'
+
+const HR_STOP = new Set((
+  'i a ili te ni da li je su sam smo ste bio bila bilo bili biti nije nisu ali jer kao ovaj ova ovo ove ovi taj ta to te ti sve svi svih svaki ' +
+  'koji koja koje kojih kojem kojoj kojeg kojim kako sto što gdje kad kada ako pri pod nad iza iz od do na za po uz u s sa o kroz prema među ' +
+  'izmedu između protiv bez radi oko preko ima nema samo vec već jos još tako vrlo cak čak ono ona oni one se si mi vi nas nam vas vam ' +
+  'tijekom unutar nakon prije za vrijeme tj npr itd koliko kako zasto zašto kakav kakva kakvi kakve sto što ' +
+  // opce akademske rijeci koje same ne govore o temi
+  'prisutnost intenzitet analiza analize utjecaj uloga odnos pitanje problem slucaj slučaj primjer primjeru razdoblje razdoblju ' +
+  'komparativna usporedba usporedna istrazivanje istraživanje studija pristup perspektiva aspekti aspekt ' +
+  'vodecih vodeći vodeće vodeca vodećih'
+).split(/\s+/).map((w) => foldDiacritics(w)))
+
+const EN_STOP = new Set('the of in on and or for to a an by with from at as is are was were between during after before'.split(' '))
+
+/** Pojmovi politologije i srodnih znanosti: korijen (bez dijakritika) -> engleski pojam. Samo opci rjecnik, ne naslovi. */
+const GLOSSARY: Array<[string, string]> = [
+  ['populi', 'populism'], ['politicar', 'politicians'], ['politick', 'political'], ['politik', 'politics'], ['komunikac', 'communication'],
+  ['kampanj', 'campaign'], ['izbor', 'elections'], ['parlamentar', 'parliamentary'], ['stranak', 'party'], ['stranac', 'parties'],
+  ['demokrac', 'democracy'], ['demokrat', 'democratic'], ['vlada', 'government'], ['vlast', 'power'], ['javn', 'public'],
+  ['medij', 'media'], ['novinar', 'journalism'], ['mrez', 'networks'], ['twitter', 'twitter'], ['facebook', 'facebook'],
+  ['gradjan', 'citizens'], ['gradjans', 'civic'], ['glasac', 'voters'], ['glasan', 'voting'], ['stav', 'attitudes'],
+  ['europs', 'european'], ['europ', 'Europe'], ['socijal', 'social'], ['drzav', 'state'], ['nacional', 'national'],
+  ['ideolog', 'ideology'], ['retorik', 'rhetoric'], ['diskurs', 'discourse'], ['polariz', 'polarization'], ['migrac', 'migration'],
+  ['sigurnos', 'security'], ['obran', 'defence'], ['gospodar', 'economy'], ['ekonom', 'economic'], ['pravo', 'law'],
+  ['ustav', 'constitution'], ['reforma', 'reform'], ['korupcij', 'corruption'], ['sudstv', 'judiciary'], ['regional', 'regional'],
+  ['lokaln', 'local'], ['mladi', 'youth'], ['obrazov', 'education'], ['okolis', 'environment'], ['klimat', 'climate'],
+  ['rodn', 'gender'], ['zensk', 'women'], ['vodstv', 'leadership'], ['lider', 'leader'], ['populac', 'population'],
+  ['latinsk', 'Latin American'], ['amerik', 'America'], ['integrac', 'integration'], ['legitim', 'legitimacy'], ['povjerenj', 'trust'],
+  ['hrvatsk', 'Croatia'],
+]
+const BIGRAMS: Array<[RegExp, string]> = [
+  [/\bdrustven\w*\s+mrez\w*/, 'social media'],
+  [/\bsocijaln\w*\s+mrez\w*/, 'social media'],
+  [/\bjavn\w*\s+mnijenj\w*/, 'public opinion'],
+  [/\bjavn\w*\s+politik\w*/, 'public policy'],
+  [/\bmedjunarodn\w*\s+odnos\w*/, 'international relations'],
+]
+
+/** Grubo svodenje na osnovni oblik za imenice na -izam (populizma, populizmu) koje trazilice slabo prepoznaju. */
+export function lemmaGuess(word: string): string {
+  return word.replace(/(izm)(a|u|om|e|ima|om)$/i, '$1').replace(/izm$/i, 'izam')
+}
+
+const HR_PHRASES: RegExp[] = [/(?:dru[sš]tven|socijaln)\p{L}*\s+mre[zž]\p{L}*/iu, /javn\p{L}*\s+mnijenj\p{L}*/iu, /javn\p{L}*\s+politik\p{L}*/iu, /me[dđ]unarodn\p{L}*\s+odnos\p{L}*/iu]
+
+function words(text: string): string[] {
+  return text.replace(/[^\p{L}\p{N}\s_-]+/gu, ' ').split(/\s+/).map((w) => w.replace(/^-+|-+$/g, '')).filter(Boolean)
+}
+
+/** Dvorijecni pojmovi ostaju zajedno ("drustvenim mrezama"), inace bi se razdvojili u beznacajne jednorijecne upite. */
+function mergePhrases(text: string): string {
+  let out = text
+  for (const re of HR_PHRASES) out = out.replace(re, (m) => m.replace(/\s+/g, '_'))
+  return out
+}
+
+/** Pojmovi teme redom pojavljivanja: bez veznika, opcih akademskih rijeci i brojeva. */
+export function contentTerms(text: string): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const w of words(mergePhrases(text))) {
+    const f = foldDiacritics(w)
+    if (f.length < 4 || /^\d+$/.test(f) || HR_STOP.has(f) || EN_STOP.has(f)) continue
+    if (seen.has(f)) continue
+    seen.add(f)
+    out.push(w.toLowerCase().replace(/_/g, ' '))
+  }
+  return out
+}
+
+/** Engleski pojmovi iz rjecnika: samo ono sto se pouzdano prepoznaje, redom pojavljivanja. */
+export function englishTerms(text: string): string[] {
+  const folded = foldDiacritics(text)
+  const found: Array<{ at: number; en: string }> = []
+  const covered: Array<[number, number]> = []
+  for (const [re, en] of BIGRAMS) {
+    const m = re.exec(folded)
+    if (m) { found.push({ at: m.index, en }); covered.push([m.index, m.index + m[0].length]) }
+  }
+  const re = /[a-z0-9]+/g
+  for (let m = re.exec(folded); m; m = re.exec(folded)) {
+    const f = m[0]
+    if (f.length < 4 || HR_STOP.has(f) || covered.some(([a, b]) => m!.index >= a && m!.index < b)) continue
+    const hit = GLOSSARY.find(([root]) => f.startsWith(root))
+    if (hit) found.push({ at: m.index, en: hit[1] })
+  }
+  const out: string[] = []
+  for (const { en } of found.sort((a, b) => a.at - b.at)) if (!out.includes(en)) out.push(en)
+  return out
+}
+
+function combine(terms: string[], max: number): string[] {
+  const out: string[] = []
+  const push = (parts: string[]) => {
+    const q = parts.join(' ').trim()
+    const n = parts.join(' ').split(/\s+/).length
+    if (n >= 2 && n <= 5 && !out.includes(q)) out.push(q)
+  }
+  if (terms.length < 2) return terms.length ? [terms[0]] : []
+  push(terms.slice(0, Math.min(4, terms.length)))
+  const head = terms[0]
+  for (let i = 1; i < terms.length && out.length < max; i += 1) push([head, terms[i]])
+  if (terms.length > 3) push([terms[0], terms[1], terms[terms.length - 1]])
+  if (terms.length > 4) push(terms.slice(1, 5))
+  return out.slice(0, max)
+}
+
+export interface BuiltQueries { hr: string[]; en: string[] }
+
+/** Kratki kljucni upiti iz teme i pitanja. Deterministicki; nikad cijela recenica. */
+export function buildQueries(input: { topic: string; researchQuestion?: string; maxHr?: number; maxEn?: number }): BuiltQueries {
+  const maxHr = input.maxHr ?? 4
+  const maxEn = input.maxEn ?? 3
+  const hrTerms = contentTerms(input.topic)
+  const rqTerms = contentTerms(input.researchQuestion ?? '').filter((t) => !hrTerms.some((h) => foldDiacritics(h) === foldDiacritics(t)))
+  const lemma = hrTerms.map(lemmaGuess)
+  const base = combine(lemma, maxHr)
+  const withQuestion = rqTerms.length ? combine([lemma[0] ?? '', ...rqTerms.slice(0, 3)].filter(Boolean), 2) : []
+  const hr: string[] = []
+  for (const q of [...base.slice(0, 2), ...withQuestion, ...base.slice(2), ...combine(hrTerms, maxHr)]) {
+    if (!hr.some((x) => foldDiacritics(x) === foldDiacritics(q))) hr.push(q)
+    if (hr.length >= maxHr) break
+  }
+  const enTerms = englishTerms(`${input.topic} ${input.researchQuestion ?? ''}`)
+  const en = combine(enTerms, maxEn)
+  return { hr, en }
+}
+
+/** Temeljni pojam teme (prvi pojam, hrvatski i engleski par): za jamstvo mjesta temeljnim radovima o pojmu. */
+export function coreConcept(topic: string): { hr: string | null; en: string | null } {
+  const hr = contentTerms(topic)[0]
+  const en = englishTerms(topic)[0]
+  return { hr: hr ? lemmaGuess(hr) : null, en: en ?? null }
+}
