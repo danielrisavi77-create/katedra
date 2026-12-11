@@ -82,7 +82,7 @@ export function AgenticPreparation({
     <section className="pis-agentic-preparation" aria-labelledby="pis-preparation-title">
       <header className="pis-agentic-preparation-heading">
         <div>
-          <p className="pis-kicker">Zaključani projekt</p>
+          <p className="pis-kicker">{passActive ? 'Zaključani projekt' : 'Tvoj projekt'}</p>
           <h2 id="pis-preparation-title">Priprema rada</h2>
           <p>Prvo dodaj kontekst rada. Zatim odaberi koliko želiš da Katedra preuzme.</p>
         </div>

@@ -3,17 +3,15 @@ import { resolve } from 'node:path'
 
 import { expect, it } from 'vitest'
 
-it('centers landing step markers above each step copy', () => {
-  const css = readFileSync(resolve(process.cwd(), 'app/katedra-scoped.css'), 'utf8')
+const source = readFileSync(resolve(process.cwd(), 'app/page.jsx'), 'utf8')
 
-  expect(css).toMatch(/\.katedra-page\.landing-page \.landing-step-grid > div\{[^}]*text-align:center;/)
-  expect(css).toContain('.katedra-page.landing-page .landing-step-grid > div > div:first-child{')
-  expect(css).toContain('margin:0 auto 12px!important')
+it('merges the loop and the how-it-works steps into one section', () => {
+  expect(source).not.toContain('Kako radi: 3 koraka')
+  expect(source).not.toContain('landing-step-grid')
+  expect(source.match(/landing-loop-list/g)).toHaveLength(1)
 })
 
 it('describes the real guided onboarding instead of promising a chat step', () => {
-  const source = readFileSync(resolve(process.cwd(), 'app/page.jsx'), 'utf8')
-
-  expect(source).toContain('Odgovori na nekoliko pitanja o radu:')
+  expect(source).toContain('Odgovoriš na nekoliko pitanja o radu')
   expect(source).not.toContain('Odgovori na par pitanja u chatu:')
 })

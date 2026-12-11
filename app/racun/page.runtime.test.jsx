@@ -63,6 +63,15 @@ describe('Moj račun anonymous state', () => {
     expect(screen.getByRole('link', { name: /prijavi se/i }).getAttribute('href')).toBe('/prijava?redirect=/racun')
   })
 
+  it('leads with a login prompt (before the privacy text) for a logged-out visitor', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({ error: 'Prijavi se.' }) }))
+    render(<ThemeProvider><RacunPage /></ThemeProvider>)
+    const heading = await screen.findByRole('heading', { name: 'Prijavi se u svoj račun' })
+    const privacy = screen.getByRole('heading', { name: 'Ti odlučuješ što ostaje.' })
+    expect(heading.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Registriraj se' }).getAttribute('href')).toContain('/registracija')
+  })
+
   it('does not render unavailable account data as confirmed zeros', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,

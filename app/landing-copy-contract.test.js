@@ -66,3 +66,38 @@ describe('landing product copy contract', () => {
     }
   })
 })
+
+describe('landing unified brand, FAQ and workspace mock', () => {
+  it('uses the shared brand mark and the app paper/ink skin (no green/gold skin)', () => {
+    expect(landingSource).toContain("import BrandMark from './brand-mark'")
+    expect(landingSource).not.toContain('data-skin="kreda"')
+    expect(landingSource).not.toContain('logo-badge')
+  })
+
+  it('does not repeat the Lekta document claim', () => {
+    expect(landingSource.match(/provjerava stvarni dokument/gi) ?? []).toHaveLength(1)
+  })
+
+  it('answers the key honest FAQ questions without overclaiming', () => {
+    expect(landingSource).toContain('Je li korištenje Katedre varanje?')
+    expect(landingSource).toContain('Što vidi moj mentor ili profesor?')
+    expect(landingSource).toContain('Gdje se čuva moj rad?')
+    expect(landingSource).toContain('Što ako moj fakultet nije na popisu?')
+    expect(landingSource).toContain('Kako funkcionira Pass i povrat novca?')
+    expect(landingSource).toContain('<details')
+    expect(landingSource).not.toMatch(/AI je legalan|legalno/i)
+    expect(landingSource).not.toMatch(/nikad ne napušta|ostaje na uređaju/i)
+  })
+
+  it('shows a clearly illustrative static workspace mock', () => {
+    expect(landingSource).toContain('landing-mock')
+    expect(landingSource).toContain('Ilustracija radnog prostora')
+    expect(landingSource).toContain('nije snimka stvarnog projekta')
+  })
+
+  it('keeps the mobile header on one row', () => {
+    const css = readFileSync(resolve(process.cwd(), 'app/landing.css'), 'utf8')
+    expect(css).toMatch(/\.landing-header\{[^}]*flex-wrap:nowrap/)
+    expect(css).toMatch(/\.landing-login-link\{[^}]*white-space:nowrap/)
+  })
+})

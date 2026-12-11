@@ -18,10 +18,17 @@ describe('ProjectNavigation', () => {
     expect(screen.queryByRole('button', { name: 'Generator' })).toBeNull()
   })
 
-  it('hides defense for seminarski work', () => {
-    render(<ProjectNavigation activeItem="home" workType="s" onNavigate={vi.fn()} />)
+  it('renders one primary navigation without duplicating secondary tools', () => {
+    render(<ProjectNavigation activeItem="home" workType="d" onNavigate={vi.fn()} />)
 
-    expect(screen.queryByRole('button', { name: 'Obrana' })).toBeNull()
+    const labels = screen.getAllByRole('button').map((button) => button.textContent)
+    expect(labels).toEqual(['Početna', 'Pisanje', 'Literatura', 'Mentor', 'Radionica', 'Predaja'])
+    for (const secondary of ['Plan', 'Revizija', 'Povijest', 'Obrana', 'Pravila', 'Pomoć']) expect(screen.queryByRole('button', { name: secondary })).toBeNull()
+  })
+
+  it('hides Radionica in manual mode', () => {
+    render(<ProjectNavigation activeItem="home" workType="z" projectMode="manual" onNavigate={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Radionica' })).toBeNull()
   })
 
   it('renders Radionica as the primary agentic destination', () => {
@@ -35,10 +42,10 @@ describe('ProjectNavigation', () => {
     const onNavigate = vi.fn()
     render(<ProjectNavigation activeItem="home" workType="d" onNavigate={onNavigate} />)
 
-    for (const label of ['Početna', 'Plan', 'Literatura', 'Pisanje', 'Mentor', 'Revizija', 'Provjera u Lekti', 'Obrana', 'Povijest']) {
+    for (const label of ['Početna', 'Pisanje', 'Literatura', 'Mentor', 'Radionica', 'Predaja']) {
       await user.click(screen.getByRole('button', { name: label }))
     }
 
-    expect(onNavigate.mock.calls.map(([item]) => item)).toEqual(['home', 'plan', 'sources', 'writing', 'mentor', 'review', 'lekta', 'defense', 'history'])
+    expect(onNavigate.mock.calls.map(([item]) => item)).toEqual(['home', 'writing', 'sources', 'mentor', 'studio', 'lekta'])
   })
 })

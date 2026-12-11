@@ -118,7 +118,7 @@ export default function ResetLozinkePage() {
         <p className="onb-sub">
           Link za novu lozinku više ne vrijedi ili je već iskorišten. Zatraži novi i otvori ga iz najnovijeg e-maila.
         </p>
-        <Link href="/zaboravljena-lozinka" className="copy-btn">Zatraži novi link</Link>
+        <Link href="/zaboravljena-lozinka" className="copy-btn k-auth-primary-btn">Zatraži novi link</Link>
         <p className="onb-note">
           <Link href="/prijava" className="k-auth-link">← Natrag na prijavu</Link>
         </p>
@@ -168,7 +168,7 @@ export default function ResetLozinkePage() {
           <div className="hint" id="reset-password-hint">Barem 8 znakova.</div>
         </div>
         {error && <p id="reset-error" role="alert" aria-live="assertive" className="k-form-error">{error}</p>}
-        <button type="submit" className="copy-btn" disabled={loading}>
+        <button type="submit" className="copy-btn k-auth-primary-btn" disabled={loading}>
           {loading ? 'Spremam…' : 'Spremi novu lozinku'}
         </button>
       </form>

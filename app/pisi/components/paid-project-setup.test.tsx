@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createManuscript } from '../../../lib/manuscript/model'
 import { PaidProjectSetup } from './paid-project-setup'
 
 const manuscript = {
@@ -61,5 +62,12 @@ describe('paid project setup', () => {
     expect(fetch).toHaveBeenCalledWith('/api/agent-runs?projectId=project-1', expect.objectContaining({ method: 'POST', body: JSON.stringify({ mode: 'autonomous', sourcePolicy: 'web_research', sectionIds: ['intro', 'analysis'], materialIds: [], manuscript, snapshotConsent: { accepted: true, version: 'agentic-snapshot-v1' } }) }))
     expect(onPhaseChange).toHaveBeenCalledWith('dashboard')
     vi.unstubAllGlobals()
+  })
+
+  it('does not call an unpaid project locked', () => {
+    const manuscript = createManuscript({ projectId: 'project-1', workType: 'z', title: 'Tema' })
+    render(<PaidProjectSetup projectId="project-1" passActive={false} sectionIds={[]} manuscript={manuscript} />)
+    expect(screen.queryByText('Zaključani projekt')).toBeNull()
+    expect(screen.getByText('Tvoj projekt')).toBeTruthy()
   })
 })

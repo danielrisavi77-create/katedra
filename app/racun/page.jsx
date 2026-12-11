@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
+import BrandMark from '../brand-mark'
 import { createWithdrawalReference } from '../../lib/security/withdrawal-reference'
 import '../katedra-scoped.css'
 import '../racun.css'
@@ -107,6 +108,15 @@ export default function RacunPage() {
         <div className="theme-utility-row"><Link href="/pisi" className="racun-back">← Natrag na Katedru</Link><ThemeToggle /></div>
         <h1 className="racun-title">Moj račun</h1>
 
+        {accountState === 'unauthorized' && (
+          <section className="panel racun-login" aria-labelledby="racun-login-title">
+            <BrandMark size="lg" />
+            <h2 id="racun-login-title">Prijavi se u svoj račun</h2>
+            <p>Račun, projekti i Passovi vide se tek nakon prijave.</p>
+            <Link href="/prijava?redirect=/racun" className="copy-btn k-auth-primary-btn racun-login-btn">Prijavi se</Link>
+            <p className="racun-login-alt">Nemaš račun? <Link href="/registracija?redirect=/racun" className="racun-link">Registriraj se</Link></p>
+          </section>
+        )}
         {accountState === 'loading' && <p role="status" aria-busy="true" className="k-muted-sm">Učitavam tvoj račun…</p>}
         {accountState === 'error' && (
           <div className="racun-error" role="alert">
@@ -157,7 +167,7 @@ export default function RacunPage() {
           </section>
         )}
 
-        <section className="panel account-privacy" aria-labelledby="account-privacy-title">
+        <section className={`panel account-privacy${accountState === 'unauthorized' ? ' is-secondary' : ''}`} aria-labelledby="account-privacy-title">
           <p className="pis-kicker">Privatnost i podaci</p>
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>
           <p>Rukopis i lokalne verzije ostaju na ovom uređaju. Server može izvesti samo projektne metapodatke i sažetak potrošnje.</p>
@@ -179,8 +189,8 @@ export default function RacunPage() {
             </>
           ) : (
             <div className="account-auth-prompt">
-              {accountState === 'loading' ? <p role="status">Provjeravam prijavu…</p> : <p>Za upravljanje računom, izvoz podataka ili zakonske zahtjeve prvo se prijavi.</p>}
-              {accountState === 'unauthorized' && <Link href="/prijava?redirect=/racun" className="copy-btn">Prijavi se za upravljanje računom</Link>}
+              {accountState === 'loading' && <p role="status">Provjeravam prijavu…</p>}
+              {accountState === 'unauthorized' && <p>Za upravljanje računom, izvoz podataka ili zakonske zahtjeve prvo se prijavi.</p>}
             </div>
           )}
         </section>

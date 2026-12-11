@@ -5,6 +5,8 @@ import Link from 'next/link'
 
 import { ThemeToggle } from '../../theme-toggle'
 import type { SyncStatus } from '../../../lib/manuscript/sync-status'
+import { primaryNavItems, type ProjectNavItem } from './project-navigation'
+import type { ProjectMode } from '../../../lib/manuscript/project-mode'
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -14,6 +16,15 @@ const SAVE_LABELS: Record<SaveStatus, string> = {
   saved: 'Spremljeno na ovom uređaju',
   error: 'Spremanje nije uspjelo',
 }
+
+const SAVE_SHORT_LABELS: Record<SaveStatus, string> = {
+  idle: 'Lokalno',
+  saving: 'Sprema se…',
+  saved: 'Spremljeno',
+  error: 'Nije spremljeno',
+}
+
+const EXPORT_EMPTY_HINT = 'Izvoz je dostupan čim napišeš prve riječi.'
 
 const SYNC_LABELS: Record<SyncStatus, string> = {
   local_only: 'Samo na ovom uređaju',
@@ -34,7 +45,7 @@ function WorkspaceBrand({ projectTitle }: { projectTitle: string }) {
   )
 }
 
-function WorkspaceOverflowMenu({ account, onOpenTools, onExport }: Pick<WorkspaceNavigationProps, 'account' | 'onOpenTools' | 'onExport'>) {
+function WorkspaceOverflowMenu({ account, onOpenTools, onExport, exportDisabled, activeNavItem, projectMode, onNavigate }: Pick<WorkspaceNavigationProps, 'account' | 'onOpenTools' | 'onExport' | 'exportDisabled' | 'activeNavItem' | 'projectMode' | 'onNavigate'>) {
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
 
@@ -62,6 +73,7 @@ function WorkspaceOverflowMenu({ account, onOpenTools, onExport }: Pick<Workspac
         type="button"
         className="pis-overflow-trigger"
         aria-label="Dodatne radnje"
+        title="Alati i dodatne radnje"
         aria-expanded={open}
         aria-controls="pis-mobile-overflow-menu"
         onClick={() => setOpen((current) => !current)}
@@ -71,30 +83,41 @@ function WorkspaceOverflowMenu({ account, onOpenTools, onExport }: Pick<Workspac
       {open && (
         <div className="pis-overflow-menu" id="pis-mobile-overflow-menu" role="menu" aria-label="Dodatne radnje">
           <div className="pis-overflow-account">{account}</div>
-          {onOpenTools && <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenTools() }}>Projekt</button>}
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onExport() }}>Izvezi DOCX <span aria-hidden="true">↓</span></button>
+          {onNavigate && projectMode !== 'autonomous' && (
+            <div className="pis-overflow-primary" role="group" aria-label="Projekt">
+              {primaryNavItems(projectMode).map(([item, label]) => (
+                <button key={item} type="button" role="menuitem" aria-current={activeNavItem === item ? 'page' : undefined} onClick={() => { setOpen(false); onNavigate(item) }}>{label}</button>
+              ))}
+            </div>
+          )}
+          {onOpenTools && <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenTools() }}>Alati <small>Pravila, povijest, backup, pomoć</small></button>}
+          <button type="button" role="menuitem" disabled={exportDisabled} title={exportDisabled ? EXPORT_EMPTY_HINT : undefined} onClick={() => { setOpen(false); onExport() }}>Izvezi DOCX <span aria-hidden="true">↓</span></button>
         </div>
       )}
     </div>
   )
 }
 
-function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, onOpenTools, onExport }: Pick<WorkspaceNavigationProps, 'saveStatus' | 'syncStatus' | 'totalWords' | 'account' | 'onOpenTools' | 'onExport'>) {
+function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, onOpenTools, onExport, activeNavItem, projectMode, onNavigate }: Pick<WorkspaceNavigationProps, 'saveStatus' | 'syncStatus' | 'totalWords' | 'account' | 'onOpenTools' | 'onExport' | 'activeNavItem' | 'projectMode' | 'onNavigate'>) {
+  const exportDisabled = totalWords === 0
   return (
     <div className="pis-topbar-actions">
-      <div className="pis-save-state" data-state={saveStatus} role="status" aria-live="polite" title={SAVE_LABELS[saveStatus]}>
+      <div className="pis-save-state" data-state={saveStatus} role="status" aria-live="polite" title={`${SAVE_LABELS[saveStatus]}. Tekst rukopisa ostaje na ovom uređaju.`}>
         <i aria-hidden="true" />
         <span className="pis-save-label">{SAVE_LABELS[saveStatus]}</span>
+        <span className="pis-save-short" aria-hidden="true">{SAVE_SHORT_LABELS[saveStatus]}</span>
       </div>
-      <div className="pis-sync-state" data-state={syncStatus} aria-label={SYNC_LABELS[syncStatus]} title="Tekst rukopisa ostaje na ovom uređaju">
-        <i aria-hidden="true" />
-        <span className="pis-sync-label">{SYNC_LABELS[syncStatus]}</span>
-      </div>
+      {syncStatus !== 'local_only' && (
+        <div className="pis-sync-state" data-state={syncStatus} title="Sinkroniziraju se samo metapodaci projekta; tekst rukopisa ostaje na ovom uređaju.">
+          <i aria-hidden="true" />
+          <span className="pis-sync-label">{SYNC_LABELS[syncStatus]}</span>
+        </div>
+      )}
       <span className="pis-word-total">{totalWords.toLocaleString('hr-HR')} riječi</span>
       <div className="pis-desktop-account">{account}</div>
       <ThemeToggle />
-      <button type="button" className="pis-export-button" onClick={onExport}>Izvezi DOCX <span aria-hidden="true">↓</span></button>
-      <WorkspaceOverflowMenu account={account} onOpenTools={onOpenTools} onExport={onExport} />
+      <button type="button" className="pis-export-button" disabled={exportDisabled} title={exportDisabled ? EXPORT_EMPTY_HINT : 'Izvezi rukopis kao DOCX'} onClick={onExport}>Izvezi DOCX <span aria-hidden="true">↓</span></button>
+      <WorkspaceOverflowMenu account={account} onOpenTools={onOpenTools} onExport={onExport} exportDisabled={exportDisabled} activeNavItem={activeNavItem} projectMode={projectMode} onNavigate={onNavigate} />
     </div>
   )
 }
@@ -107,13 +130,17 @@ export type WorkspaceNavigationProps = {
   account?: ReactNode
   onOpenTools?: () => void
   onExport: () => void
+  activeNavItem?: ProjectNavItem
+  projectMode?: ProjectMode | null
+  onNavigate?: (item: ProjectNavItem) => void
+  exportDisabled?: boolean
 }
 
-export function WorkspaceNavigation({ projectTitle, saveStatus, syncStatus, totalWords, account, onOpenTools, onExport }: WorkspaceNavigationProps) {
+export function WorkspaceNavigation({ projectTitle, saveStatus, syncStatus, totalWords, account, onOpenTools, onExport, activeNavItem, projectMode, onNavigate }: WorkspaceNavigationProps) {
   return (
     <header className="pis-topbar">
       <WorkspaceBrand projectTitle={projectTitle} />
-      <WorkspaceActions saveStatus={saveStatus} syncStatus={syncStatus} totalWords={totalWords} account={account} onOpenTools={onOpenTools} onExport={onExport} />
+      <WorkspaceActions saveStatus={saveStatus} syncStatus={syncStatus} totalWords={totalWords} account={account} onOpenTools={onOpenTools} onExport={onExport} activeNavItem={activeNavItem} projectMode={projectMode} onNavigate={onNavigate} />
     </header>
   )
 }
