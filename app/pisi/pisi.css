@@ -1147,6 +1147,15 @@ html[data-theme='dark'] .pis-pass-warning strong { color: var(--pis-yellow); }
 .pis-import-dialog ul { max-height: 180px; overflow-y: auto; margin: 10px 0; padding-left: 20px; }
 .pis-import-note { color: var(--pis-muted); font-size: 13px; }
 .pis-import-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 22px; }
+.pis-export-dialog h2 { margin: 7px 0 18px; font-size: clamp(24px, 4vw, 32px); }
+.pis-export-values { width: 100%; margin: 12px 0; border-collapse: collapse; font-size: 13px; }
+.pis-export-values caption { text-align: left; font-weight: 700; padding-bottom: 6px; }
+.pis-export-values th, .pis-export-values td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--pis-line-strong); text-align: left; vertical-align: top; }
+.pis-export-values tr[data-source="zadano"] td:last-child { color: var(--pis-muted); font-style: italic; }
+.pis-export-title-page { margin: 14px 0 0; padding: 0; border: 0; }
+.pis-export-title-page legend { font-weight: 700; margin-bottom: 6px; }
+.pis-export-next { margin: 18px 0 0; padding: 14px 16px; border-left: 3px solid var(--pis-blue); }
+.pis-export-next .pis-primary-button { display: inline-block; text-decoration: none; }
 /* Writing assistant lives in the right column; the document stays the hero. */
 .pis-assistant-composer { padding: 16px 14px 28px; }
 .pis-assistant-composer .pis-writing-composer-area { width: 100%; margin: 0; }

@@ -1,0 +1,364 @@
+// Word dokument rukopisa prema izgledu iz Lekta profila (lib/academic/document-format.ts).
+// Samo generira: naslovnica, polje sadržaja, numeracija naslova, brojevi stranica (PAGE),
+// popisi tablica i slika kao prava Word polja koja se ažuriraju pri otvaranju. Tekst studenta
+// ostaje kakav jest; Katedra ne provjerava je li dokument formalno ispravan, to radi Lekta.
+import {
+  AlignmentType,
+  Document,
+  ExternalHyperlink,
+  Footer,
+  HeadingLevel,
+  LevelFormat,
+  PageNumber,
+  Paragraph,
+  StyleLevel,
+  TableOfContents,
+  TextRun,
+} from 'docx'
+
+import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
+import { partKeys, type DocumentFormat, type PartKey, type TocPlacement } from '../academic/document-format'
+import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
+import type { LegacyWorkType, ManuscriptV1 } from './types'
+
+export interface TitlePageInfo {
+  /** Sveučilište ili veleučilište ("Sveučilište u Zagrebu"). */
+  institution?: string
+  /** Sastavnica ("Fakultet političkih znanosti"). */
+  unitName?: string
+  program?: string
+  author?: string
+  mentor?: string
+  city?: string
+  year: string
+}
+
+export interface ManuscriptDocumentSummary {
+  hasTableCaptions: boolean
+  hasFigureCaptions: boolean
+  numberedSections: number
+  /** Studentovi dijelovi "Sadržaj" koje je zamijenilo polje sadržaja. */
+  replacedSections: number
+}
+
+export const CAPTION_STYLES = { tablica: 'NatpisTablice', slika: 'NatpisSlike' } as const
+export const HEADING_NUMBERING = 'katedra-naslovi'
+const LIST_NUMBERING = 'default-numbering'
+const TWIPS_PER_CM = 567
+const A4 = { width: 11906, height: 16838 }
+
+export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
+  s: 'Seminarski rad',
+  z: 'Završni rad',
+  d: 'Diplomski rad',
+}
+
+const cm = (value: number): number => Math.round(value * TWIPS_PER_CM)
+const halfPoints = (pt: number): number => Math.round(pt * 2)
+
+/** Dijelovi bez broja u naslovu: sažetak, summary, literatura, prilozi i slični pomoćni dijelovi. */
+export function isNumberedSection(section: { title: string; kind: ManuscriptV1['sections'][number]['kind'] }): boolean {
+  if (section.kind === 'references') return false
+  const role = sectionRole(section.title, section.kind)
+  if (role === 'sazetak' || role === 'summary' || role === 'literatura' || role === 'prilozi') return false
+  return !/^(kljucne rijeci|keywords|izjava|popis |zahval|posveta|zivotopis|predgovor|biografija)/.test(normalizeSectionTitle(section.title))
+}
+
+/** Ručni broj ispred naslova ("2.1. ") ide van jer broj daje numeracija Worda; godina ("2020.") ostaje. */
+export function stripHeadingNumber(title: string): string {
+  const stripped = title.replace(/^\s*\d{1,2}(?:\.\d{1,2})*\.?\s+(?=\S)/, '')
+  return stripped || title
+}
+
+/** Natpis tablice ili slike prepoznat po početku odlomka ("Tablica 1.", "Slika 2:"). */
+export function captionKind(text: string): keyof typeof CAPTION_STYLES | null {
+  const value = text.trim()
+  if (!value || value.length > 300) return null
+  if (/^(Tablica|Tabela)\s+\d+(\.\d+)*\.?(?=[\s:]|$)/.test(value)) return 'tablica'
+  if (/^(Slika|Grafikon|Grafički prikaz|Shema|Dijagram)\s+\d+(\.\d+)*\.?(?=[\s:]|$)/.test(value)) return 'slika'
+  return null
+}
+
+const blockText = (block: ExportBlock): string => block.runs.map((run) => run.text).join('')
+
+/** Skida ručni broj s početka naslova iz postojećih odsječaka; oznake (kurziv, poveznica) ostaju. */
+export function stripRunsNumber(runs: ExportRun[]): ExportRun[] {
+  const full = runs.map((run) => run.text).join('')
+  let cut = full.length - stripHeadingNumber(full).length
+  if (!cut) return runs
+  const out: ExportRun[] = []
+  for (const run of runs) {
+    if (cut >= run.text.length) { cut -= run.text.length; continue }
+    out.push(cut ? { ...run, text: run.text.slice(cut) } : run)
+    cut = 0
+  }
+  return out
+}
+
+export type ListKind = keyof typeof CAPTION_STYLES
+
+/** Studentov dio koji je i sam popis (npr. iz ponovno uvezenog izvoza): zamjenjuje ga generirano polje. */
+export function generatedPartOf(title: string): { toc: true } | { lists: ListKind[] } | null {
+  const t = normalizeSectionTitle(title)
+  if (/^(sadrzaj|kazalo)$/.test(t)) return { toc: true }
+  const lists: ListKind[] = []
+  if (/^popis\b.*\b(tablica|tabela)\b/.test(t)) lists.push('tablica')
+  if (/^popis\b.*\b(slika|ilustracija|grafikona|grafickih prikaza|slikovnih priloga)\b/.test(t)) lists.push('slika')
+  return lists.length ? { lists } : null
+}
+
+function runToChildren(run: ExportRun): Array<TextRun | ExternalHyperlink> {
+  const text = new TextRun({ text: run.text, bold: run.bold, italics: run.italic })
+  return run.link ? [new ExternalHyperlink({ link: run.link, children: [text] })] : [text]
+}
+
+interface BodyContext {
+  format: DocumentFormat
+  numbered: boolean
+  bibliography: boolean
+  line: number
+}
+
+function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
+  const children = block.runs.flatMap(runToChildren)
+  if (block.type === 'heading') {
+    const sub = (block.level ?? 2) >= 3 ? 2 : 1
+    return new Paragraph({
+      heading: sub === 1 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
+      children: ctx.numbered && ctx.format.headingNumbering.value ? stripRunsNumber(block.runs).flatMap(runToChildren) : children,
+      numbering: ctx.numbered && ctx.format.headingNumbering.value ? { reference: HEADING_NUMBERING, level: sub } : undefined,
+      outlineLevel: sub,
+    })
+  }
+  if (block.type === 'paragraph') {
+    const caption = captionKind(blockText(block))
+    if (caption) return new Paragraph({ style: CAPTION_STYLES[caption], children })
+  }
+  if (ctx.bibliography && block.type === 'paragraph') {
+    const hanging = cm(ctx.format.bibliographyHangingCm.value)
+    return new Paragraph({
+      children,
+      alignment: AlignmentType.LEFT,
+      indent: hanging ? { left: hanging, hanging } : undefined,
+      spacing: { after: 120, line: ctx.line },
+    })
+  }
+  return new Paragraph({
+    children,
+    bullet: block.type === 'bullet' ? { level: 0 } : undefined,
+    numbering: block.type === 'numbered' ? { reference: LIST_NUMBERING, level: 0 } : undefined,
+    indent: block.type === 'quote' ? { left: 720 } : undefined,
+    alignment: ctx.format.justified.value && block.type === 'paragraph' ? AlignmentType.JUSTIFIED : undefined,
+    spacing: { after: 120, line: ctx.line },
+  })
+}
+
+function titlePageChildren(model: ManuscriptExportModel, info: TitlePageInfo, workType: LegacyWorkType, format: DocumentFormat): Paragraph[] {
+  const base = format.size.value
+  const line = (text: string, options: { size?: number; bold?: boolean; before?: number; caps?: boolean } = {}) => new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: options.before ?? 0, after: 120 },
+    children: [new TextRun({ text, bold: options.bold, allCaps: options.caps, size: halfPoints(options.size ?? base) })],
+  })
+  const out: Paragraph[] = []
+  if (info.institution) out.push(line(info.institution, { size: base + 2, caps: true }))
+  if (info.unitName) out.push(line(info.unitName, { size: base + 2, caps: true }))
+  if (info.program) out.push(line(info.program))
+  out.push(line(info.author || '', { size: base + 2, before: 2400 }))
+  out.push(line(model.title, { size: Math.max(base + 6, 16), bold: true, before: 1200 }))
+  out.push(line(WORK_TYPE_LABEL[workType], { size: base + 2, caps: true, before: 480 }))
+  if (info.mentor) out.push(line(`Mentor: ${info.mentor}`, { before: 1800 }))
+  const place = [info.city, info.year].filter(Boolean).join(', ')
+  out.push(line(place ? `${place}.` : '', { before: info.mentor ? 2400 : 4200 }))
+  return out
+}
+
+function tocBlock(title: string, field: TableOfContents, pageBreakBefore: boolean): Array<Paragraph | TableOfContents> {
+  return [new Paragraph({ style: 'NaslovSadrzaja', pageBreakBefore, children: [new TextRun(title)] }), field]
+}
+
+function sectionKeys(section: { title: string; kind: ManuscriptV1['sections'][number]['kind'] }): PartKey[] {
+  if (section.kind === 'references') return ['literatura']
+  return partKeys(section.title)
+}
+
+/**
+ * Indeks poglavlja ispred kojeg ide sadržaj. Bez dijelova ispred sadržaja u profilu: odmah iza
+ * naslovnice. Inače ispred prvog dijela koji profil navodi iza sadržaja, a kad takvog nema, iza
+ * zadnjeg dijela koji navodi ispred njega.
+ */
+export function tocIndex(sections: ReadonlyArray<{ keys: PartKey[] }>, placement: TocPlacement): number {
+  // Profil koji sadržaj navodi prvi (ili ga ne navodi) stavlja ga odmah iza naslovnice.
+  if (!placement.before.length) return 0
+  const before = new Set(placement.before)
+  const after = new Set(placement.after.filter((key) => !before.has(key)))
+  const firstAfter = sections.findIndex((section) => section.keys.some((key) => after.has(key)))
+  if (firstAfter >= 0) return firstAfter
+  let lastBefore = -1
+  sections.forEach((section, index) => { if (section.keys.some((key) => before.has(key))) lastBefore = index })
+  return lastBefore + 1
+}
+
+const TOC_HINT = 'Ako se popis ne prikazuje, desnom tipkom klikni ovdje i odaberi Ažuriraj polje.'
+
+/**
+ * Dokument za preuzimanje. Bez preglednika i bez mreže: isti ulaz daje isti dokument,
+ * pa ga testovi raspakiraju i čitaju XML.
+ */
+export function buildManuscriptDocument(
+  manuscript: ManuscriptV1,
+  format: DocumentFormat,
+  titlePage: TitlePageInfo,
+): { document: Document; summary: ManuscriptDocumentSummary } {
+  const model = manuscriptToExportModel(manuscript)
+  const line = Math.round(240 * format.lineSpacing.value)
+  const size = halfPoints(format.size.value)
+  const font = format.font.value
+  const margins = format.marginsCm.value
+  const page = {
+    size: A4,
+    margin: { top: cm(margins.top), right: cm(margins.right), bottom: cm(margins.bottom), left: cm(margins.left) },
+  }
+
+  // Studentov "Sadržaj" (zastarjeli ispis polja) ispada: sadržaj daje polje. Studentov popis tablica
+  // ili slika postaje polje na istom mjestu kad rad ima natpise te vrste, inače ostaje kakav jest.
+  const sections = model.sections
+    .filter((section) => { const generated = generatedPartOf(section.title); return !(generated && 'toc' in generated) })
+    .map((section) => ({ ...section, numbered: isNumberedSection(section), keys: sectionKeys(section) }))
+  const removedSections = model.sections.length - sections.length
+  const captionBlocks = sections
+    .filter((section) => !generatedPartOf(section.title))
+    .flatMap((section) => section.blocks)
+    .filter((block) => block.type === 'paragraph')
+  const hasTableCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
+  const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
+  const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
+
+  const body: Array<Paragraph | TableOfContents> = []
+  let first = true
+  const sectionHeading = (title: string, numbered: boolean): Paragraph => {
+    const useNumber = numbered && format.headingNumbering.value
+    const paragraph = new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      children: [new TextRun({ text: useNumber ? stripHeadingNumber(title) : title, bold: true })],
+      numbering: useNumber ? { reference: HEADING_NUMBERING, level: 0 } : undefined,
+      outlineLevel: 0,
+      pageBreakBefore: !first,
+    })
+    first = false
+    return paragraph
+  }
+  const pushToc = () => {
+    body.push(...tocBlock('Sadržaj', new TableOfContents('Sadržaj', {
+      hyperlink: true,
+      headingStyleRange: '1-3',
+      useAppliedParagraphOutlineLevel: true,
+      hideTabAndPageNumbersInWebView: true,
+      contentChildren: [new Paragraph(TOC_HINT)],
+    }), !first))
+    first = false
+  }
+  const LIST_TITLE: Record<ListKind, string> = { tablica: 'Popis tablica', slika: 'Popis slika' }
+  const placedLists = new Set<ListKind>()
+  const pushList = (kind: ListKind, title = LIST_TITLE[kind]) => {
+    if (!hasCaptions[kind] || placedLists.has(kind)) return
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: title, bold: true })] }))
+    body.push(new TableOfContents(title, { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES[kind], 1)], contentChildren: [new Paragraph(TOC_HINT)] }))
+    placedLists.add(kind)
+    first = false
+  }
+  const pushLists = () => { pushList('tablica'); pushList('slika') }
+  const pushSection = (section: typeof sections[number]) => {
+    const generated = generatedPartOf(section.title)
+    if (generated && 'lists' in generated && generated.lists.some((kind) => hasCaptions[kind])) {
+      generated.lists.forEach((kind, index) => pushList(kind, index === 0 && generated.lists.length === 1 ? section.title : undefined))
+      return false
+    }
+    const bibliography = section.kind === 'references' || sectionRole(section.title, section.kind) === 'literatura'
+    body.push(sectionHeading(section.title, section.numbered))
+    const ctx: BodyContext = { format, numbered: section.numbered, bibliography, line }
+    body.push(...section.blocks.map((block) => blockToParagraph(block, ctx)))
+    return bibliography
+  }
+
+  const tocAt = tocIndex(sections, format.tocPosition.value)
+  // Popisi idu iza literature, osim kad ih student već ima na svom mjestu.
+  const studentLists = new Set(sections.flatMap((section) => {
+    const generated = generatedPartOf(section.title)
+    return generated && 'lists' in generated ? generated.lists : []
+  }))
+  sections.forEach((section, index) => {
+    if (index === tocAt) pushToc()
+    const wasBibliography = pushSection(section)
+    if (wasBibliography) (['tablica', 'slika'] as ListKind[]).filter((kind) => !studentLists.has(kind)).forEach((kind) => pushList(kind))
+  })
+  if (tocAt >= sections.length) pushToc()
+  pushLists()
+
+  const heading = (pt: number) => ({
+    run: { font, size: halfPoints(pt), bold: true, color: '000000' },
+    paragraph: { spacing: { before: 240, after: 120, line }, keepNext: true, keepLines: true },
+  })
+
+  const document = new Document({
+    creator: 'Katedra',
+    title: model.title,
+    description: 'Word izvezen iz Katedre prema podacima Lekta profila. Formalnu ispravnost provjerava Lekta.',
+    features: { updateFields: true },
+    styles: {
+      default: {
+        document: {
+          run: { font, size, language: { value: 'hr-HR' } },
+          paragraph: { spacing: { line } },
+        },
+        heading1: heading(format.size.value + 2),
+        heading2: heading(format.size.value),
+        heading3: { ...heading(format.size.value), run: { font, size, bold: true, italics: true, color: '000000' } },
+      },
+      paragraphStyles: [
+        { id: 'NaslovSadrzaja', name: 'NaslovSadrzaja', basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(format.size.value + 2), bold: true }, paragraph: { spacing: { after: 240 } } },
+        { id: CAPTION_STYLES.tablica, name: CAPTION_STYLES.tablica, basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(Math.max(format.size.value - 1, 9)) }, paragraph: { spacing: { before: 120, after: 120, line: 240 }, keepNext: true } },
+        { id: CAPTION_STYLES.slika, name: CAPTION_STYLES.slika, basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(Math.max(format.size.value - 1, 9)) }, paragraph: { spacing: { before: 120, after: 120, line: 240 } } },
+      ],
+    },
+    numbering: {
+      config: [
+        {
+          reference: LIST_NUMBERING,
+          levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 720, hanging: 360 } } } }],
+        },
+        {
+          reference: HEADING_NUMBERING,
+          levels: [
+            { level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 567, hanging: 567 } } } },
+            { level: 1, format: LevelFormat.DECIMAL, text: '%1.%2.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 851, hanging: 851 } } } },
+            { level: 2, format: LevelFormat.DECIMAL, text: '%1.%2.%3.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 1134, hanging: 1134 } } } },
+          ],
+        },
+      ],
+    },
+    sections: [
+      // Naslovnica: vlastiti odjeljak bez podnožja, pa nema broja stranice.
+      { properties: { page }, children: titlePageChildren(model, titlePage, manuscript.workType, format) },
+      {
+        properties: { page },
+        footers: {
+          default: new Footer({
+            children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT] })] })],
+          }),
+        },
+        children: body,
+      },
+    ],
+  })
+
+  return {
+    document,
+    summary: { hasTableCaptions, hasFigureCaptions, numberedSections: sections.filter((section) => section.numbered).length, replacedSections: removedSections },
+  }
+}
+
+export function docxFilename(title: string, date = new Date()): string {
+  const safe = title.normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'katedra-rad'
+  return `${safe}-${date.toISOString().slice(0, 10)}.docx`
+}

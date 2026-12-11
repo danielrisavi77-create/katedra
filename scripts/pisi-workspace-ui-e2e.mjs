@@ -69,6 +69,31 @@ try {
   assert.equal(JSON.parse(exported).entries[0].billing, 'unknown')
   await page.getByRole('button', { name: 'Zatvori projektne alate' }).click()
 
+  // Word po fakultetu: dijalog prijavljuje podrijetlo vrijednosti, preuzima pravi DOCX i nudi
+  // provjeru u Lekti. Katedra ne provjerava dokument i ne prikazuje ocjenu.
+  const editor = page.getByLabel(/^Tekst sekcije /).first()
+  await editor.click()
+  await page.keyboard.type('Prvi odlomak rada za izvoz.')
+  const exportButton = page.getByRole('button', { name: /Izvezi DOCX/ }).first()
+  await exportButton.waitFor({ state: 'visible' })
+  await page.waitForFunction(() => !document.querySelector('.pis-export-button')?.hasAttribute('disabled'))
+  await exportButton.click()
+  const exportDialog = page.getByRole('dialog', { name: 'Word prema pravilima fakulteta' })
+  await exportDialog.waitFor()
+  await exportDialog.getByText(/to radi samo Lekta/).waitFor()
+  assert.ok(await exportDialog.getByText('zadano, provjeri s mentorom').count(), 'fallback values must be labelled for the student')
+  assert.doesNotMatch(await exportDialog.innerText(), /\/100|ocjena/i)
+  await exportDialog.getByLabel('Ime i prezime').fill('Test Student')
+  const docxDownload = page.waitForEvent('download')
+  await exportDialog.getByRole('button', { name: 'Preuzmi Word' }).click()
+  const docxBytes = await readFile(await (await docxDownload).path())
+  assert.equal(docxBytes.subarray(0, 2).toString('latin1'), 'PK', 'export must be a ZIP package')
+  assert.ok(docxBytes.includes(Buffer.from('word/document.xml')), 'export must contain word/document.xml')
+  const lektaLink = page.getByRole('link', { name: 'Provjeri u Lekti' })
+  await lektaLink.waitFor()
+  assert.ok(new URL(await lektaLink.getAttribute('href')).searchParams.get('project'), 'Lekta link must stay project-bound')
+  await page.getByRole('button', { name: 'Zatvori', exact: true }).click()
+
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: width < 800 ? 844 : 900 })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
