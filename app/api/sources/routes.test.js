@@ -117,6 +117,20 @@ describe('POST /api/sources/fetch', () => {
       expect(candidate.oaPdfUrl).toBeNull()
       expect(options).toMatchObject({ trustCandidateUrl: false })
     }
+    // Jedan zajednicki rok za sve DOI-je, unutar maxDuration (60 s).
+    const deadlines = mocks.ingestOpenFullText.mock.calls.map(([, options]) => options.deadline)
+    expect(deadlines[0]).toBeTypeOf('number')
+    expect(deadlines[1]).toBe(deadlines[0])
+    expect(deadlines[0] - Date.now()).toBeLessThanOrEqual(45_000)
+  })
+
+  it('neocekivana greska dohvata daje privatni 502 JSON i oslobada mjesto', async () => {
+    mocks.ingestOpenFullText.mockRejectedValueOnce(new Error('boom /secret/path'))
+    const res = await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))
+    expect(res.status).toBe(502)
+    expect(JSON.stringify(await res.json())).not.toContain('secret')
+    mocks.ingestOpenFullText.mockResolvedValueOnce({ ok: false, code: 'not_open_access', attempts: [] })
+    expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(200)
   })
 
   it('ogranicava ucestalost (429)', async () => {

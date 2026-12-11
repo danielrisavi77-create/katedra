@@ -41,7 +41,7 @@ async function handle(req) {
 
   const reservation = reserveSourceRequest('discover', user.id)
   if (!reservation.allowed) {
-    return privateJson({ error: reservation.reason === 'rate' ? 'Previše pretraga — pričekaj minutu.' : 'Pretraga je već u tijeku.' }, { status: 429 })
+    return privateJson({ error: reservation.reason === 'rate' ? 'Previše pretraga — pričekaj minutu.' : reservation.reason === 'busy' ? 'Poslužitelj je trenutačno zauzet — pokušaj za minutu.' : 'Pretraga je već u tijeku.' }, { status: 429 })
   }
   try {
     const spec = resolvePaperSpec({ discipline: input.discipline, workType: input.workType, topic: input.topic })

@@ -39,7 +39,7 @@ registra, ne dokaz recenzije; student ju potvrđuje.
 
 | Konektor | Što daje | Trošak | Ključ/e-pošta | Napomena |
 |---|---|---|---|---|
-| OpenAlex | pretraga radova, sažetak (inverzni indeks), OA url, citiranost | besplatno | `KATEDRA_CONTACT_EMAIL` (mailto, "polite pool") | bez ključa |
+| OpenAlex | pretraga radova, sažetak (inverzni indeks), OA url, citiranost | besplatno uz dnevni budžet | `OPENALEX_API_KEY` preporučen (zaglavlje `Authorization: Bearer`) | od veljače 2026. `mailto` se ignorira; bez ključa mali dnevni budžet po IP-u |
 | Crossref | pretraga + provjera DOI-ja | besplatno | `KATEDRA_CONTACT_EMAIL` (polite pool) | OA url se ne uzima iz Crossrefa |
 | Semantic Scholar | pretraga, sažetak, openAccessPdf | besplatno | `SEMANTIC_SCHOLAR_API_KEY` neobavezan | bez ključa strogo ograničenje; razmak 1.1 s |
 | PubMed | esearch, esummary, efetch (sažetci) | besplatno | `NCBI_API_KEY` neobavezan, e-pošta preporučena | booleovi upiti prolaze neizmijenjeni |
@@ -52,8 +52,8 @@ registra, ne dokaz recenzije; student ju potvrđuje.
 | Narodne novine | RUČNO | n/a | n/a | uvjeti korištenja za strojno preuzimanje nisu potvrđeni: bez scrapinga, samo početna poveznica |
 | Eurostat, DZS, Eurobarometar | RUČNO (poveznica na podatke) | n/a | n/a | podaci se citiraju kao skup podataka s datumom preuzimanja |
 
-Svi pozivi: samo server, timeout 12 s, ograničenje veličine odgovora (JSON 2 MB), razmak između poziva po
-konektoru, User-Agent `Katedra/1.0 (... mailto:<KATEDRA_CONTACT_EMAIL>)`.
+Svi pozivi: samo server, timeout 12 s (vrijedi i za čitanje tijela), ograničenje veličine odgovora (JSON 2 MB),
+razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Agent `Katedra/1.0 (... mailto:<KATEDRA_CONTACT_EMAIL>)`.
 
 ## Otvoreni puni tekst (`fetchOpenFullText`, `ingestOpenFullText`)
 
@@ -67,14 +67,18 @@ konektoru, User-Agent `Katedra/1.0 (... mailto:<KATEDRA_CONTACT_EMAIL>)`.
 - Izvan API domena (Unpaywall, OpenAlex, Europe PMC, CORE) poštuje se `robots.txt` (grupa `katedra`, pa `*`);
   nedostupan robots.txt (osim 404/410) znači "ne dohvaćaj".
 - Zaštita od SSRF-a: samo http(s) na standardnim vratima, bez privatnih/lokalnih adresa i IP literala v6,
-  provjera se ponavlja nakon svakog preusmjeravanja (najviše 4). Nije zaštita od DNS rebindinga.
+  provjera se ponavlja nakon svakog preusmjeravanja (najviše 4). Uz to se adresa provjerava pri spajanju
+  (`safe-fetch.ts`, `lookup` veze): ime koje se razrješava u privatnu, link-local, CGNAT, ULA ili IPv4-mapped
+  adresu se odbija, a veza ide točno na provjerenu adresu (bez DNS rebindinga).
 - Zapisuje se licenca, `oaStatus` (Unpaywall: gold/green/hybrid/bronze), verzija i način pronalaska.
   "Besplatno za čitanje" nije isto što i "slobodno za daljnju uporabu": licenca se prikazuje studentu.
-- Ekstrakcija: isti `lib/evidence/ingest` (pdfjs) radi u Nodeu; odlomci imaju tiskane oznake stranica
-  (`pageKind: printed`) ili fizičke brojeve. `sourceId` je stabilan po DOI-ju.
+- Ekstrakcija: pdfjs radi u izoliranoj niti (`lib/materials/extraction-worker.mjs`, vrsta `pdf-items`,
+  12 s, ograničena memorija), jer unutar Next bundlea rute pada (DOMMatrix, "fake worker"). Odlomke slaže
+  `recordFromPdfPages` iz `lib/evidence/ingest`, isti kod kao u pregledniku; odlomci imaju tiskane oznake
+  stranica (`pageKind: printed`) ili fizičke brojeve. `sourceId` je stabilan po DOI-ju.
 - Ograničenje: **server ništa ne pohranjuje** (nema tablice; nema produkcijskog DDL-a u Katedri). Ruta vraća
-  `EvidenceSourceRecord` klijentu, koji ga sprema kroz postojeći evidence store. Odgovor može biti velik
-  (do ~2 MB teksta), zato najviše 2 DOI-ja po zahtjevu.
+  `EvidenceSourceRecord` klijentu, koji ga sprema kroz postojeći evidence store. Na serveru je granica
+  1 MB teksta po izvoru i najviše 2 DOI-ja po zahtjevu (odgovor funkcije ima gornju granicu veličine).
 
 ## AI kuke (sučelja, model dolazi kasnije)
 
@@ -95,7 +99,8 @@ instance). Specifikaciju (`PaperSpec`) server gradi sam iz teme, struke i vrste 
 
 `POST /api/sources/fetch` `{ projectId, dois: string[1..2] }` vraća `{ results: [{ doi, ok, record?, openAccess?, code? }] }`.
 Kodovi: `not_open_access`, `too_large`, `wrong_content_type`, `robots_disallowed`, `forbidden_url`,
-`fetch_failed`, `unreadable`, `ingest_failed`. Ograničenje 4/min.
+`fetch_failed`, `deadline`, `unreadable`, `ingest_failed`. Ograničenje 4/min i 1 istodobno po korisniku, najviše
+3 istodobna dohvata po instanci (`busy` daje 429); zajednički rok 40 s za sve DOI-je u zahtjevu.
 
 Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: false` dok student/Lekta ne potvrde).
 

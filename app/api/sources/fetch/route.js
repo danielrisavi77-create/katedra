@@ -16,6 +16,7 @@ import { parseFetchRequest } from '@/lib/server/sources/request'
 import { reserveSourceRequest } from '@/lib/server/sources/rate-limit'
 
 export const maxDuration = 60
+const FETCH_DEADLINE_MS = 40_000
 
 export async function POST(req) {
   const requestId = getRequestId(req)
@@ -40,12 +41,14 @@ async function handle(req) {
 
   const reservation = reserveSourceRequest('fetch', user.id)
   if (!reservation.allowed) {
-    return privateJson({ error: reservation.reason === 'rate' ? 'Previše dohvata — pričekaj minutu.' : 'Dohvat je već u tijeku.' }, { status: 429 })
+    return privateJson({ error: reservation.reason === 'rate' ? 'Previše dohvata — pričekaj minutu.' : reservation.reason === 'busy' ? 'Poslužitelj je trenutačno zauzet — pokušaj za minutu.' : 'Dohvat je već u tijeku.' }, { status: 429 })
   }
   try {
+    // Zajednicki rok za sve DOI-je: maxDuration je 60 s, a ekstrakcija u niti traje do 12 s nakon roka.
+    const deadline = Date.now() + FETCH_DEADLINE_MS
     const results = []
     for (const doi of parsed.value.dois) {
-      const got = await ingestOpenFullText({ doi, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false })
+      const got = await ingestOpenFullText({ doi, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline })
       if (got.ok) {
         results.push({
           doi, ok: true, record: got.record, retrievedAt: got.retrievedAt,
@@ -56,6 +59,8 @@ async function handle(req) {
       }
     }
     return privateJson({ projectId: lookup.value.projectId, results })
+  } catch {
+    return privateJson({ error: 'Dohvat punog teksta trenutačno nije dostupan.' }, { status: 502 })
   } finally {
     reservation.release()
   }

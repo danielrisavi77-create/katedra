@@ -64,16 +64,23 @@ export const openalex: SourceConnector = {
     if (ctx.yearFrom) params.set('filter', `from_publication_date:${ctx.yearFrom}-01-01`)
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)
-    const json = await ctx.http.getJson<{ results?: OpenAlexWork[] }>(`https://api.openalex.org/works?${params}`, { limiter: 'openalex' })
+    const json = await ctx.http.getJson<{ results?: OpenAlexWork[] }>(`https://api.openalex.org/works?${params}`, { limiter: 'openalex', headers: openalexHeaders(ctx.env) })
     return { candidates: (json.results ?? []).map((w) => normalizeOpenAlexWork(w, ctx.now)).filter((c): c is SourceCandidate => c !== null) }
   },
+}
+
+/** OpenAlex od veljace 2026. trazi API kljuc (bez njega mali dnevni budzet po IP-u; mailto se ignorira).
+ *  Kljuc ide u zaglavlje, ne u URL, da ne zavrsi u zapisima. */
+export function openalexHeaders(env: SearchContext['env']): Record<string, string> | undefined {
+  const key = env.OPENALEX_API_KEY?.trim()
+  return key ? { authorization: `Bearer ${key}` } : undefined
 }
 
 /** Pomocno za otvoreni pristup: OA podaci jednog rada po DOI-ju. */
 export async function openalexOaByDoi(http: SearchContext['http'], doi: string, env: SearchContext['env']): Promise<{ pdfUrl: string | null; license: string | null }> {
   const email = env.KATEDRA_CONTACT_EMAIL?.trim()
   const url = `https://api.openalex.org/works/doi:${encodeURIComponent(doi)}${email ? `?mailto=${encodeURIComponent(email)}` : ''}`
-  const json = await http.getJson<{ best_oa_location?: { pdf_url?: string | null; license?: string | null } | null }>(url, { limiter: 'openalex' })
+  const json = await http.getJson<{ best_oa_location?: { pdf_url?: string | null; license?: string | null } | null }>(url, { limiter: 'openalex', headers: openalexHeaders(env) })
   const pdf = json.best_oa_location?.pdf_url
   return { pdfUrl: isHttpUrl(pdf) ? pdf : null, license: json.best_oa_location?.license ?? null }
 }

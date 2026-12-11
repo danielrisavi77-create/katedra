@@ -18,7 +18,18 @@ export interface HttpClientOptions {
   sleep?: (ms: number) => Promise<void>
   now?: () => number
   timeoutMs?: number
+  /** Stanje razmaka po konektoru. Zadano je zajednicko za cijeli proces (svi zahtjevi, svi korisnici). */
+  throttleState?: ThrottleState
 }
+
+/** Red cekanja i zadnji poziv po kljucu ogranicenja. */
+export interface ThrottleState { tails: Map<string, Promise<void>>; lastAt: Map<string, number> }
+
+export function createThrottleState(): ThrottleState { return { tails: new Map(), lastAt: new Map() } }
+
+// Zajednicko stanje: klijent se stvara po zahtjevu, a razmak prema registru (Semantic Scholar 1 rps bez kljuca,
+// NCBI 3 rps po IP-u) mora vrijediti za sve istodobne zahtjeve iste instance, ne samo unutar jednog.
+const SHARED_THROTTLE: ThrottleState = createThrottleState()
 
 export interface RequestOptions {
   limiter?: string
@@ -54,8 +65,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   const now = options.now ?? (() => Date.now())
   const userAgent = buildUserAgent(env)
   // Red cekanja po kljucu: pozivi istog konektora idu jedan za drugim s najmanjim razmakom.
-  const tails = new Map<string, Promise<void>>()
-  const lastAt = new Map<string, number>()
+  const { tails, lastAt } = options.throttleState ?? SHARED_THROTTLE
 
   function throttle(key: string | undefined): Promise<void> {
     const gap = key ? intervals[key] ?? 0 : 0
@@ -70,7 +80,8 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     return next
   }
 
-  async function request(url: string, opt: RequestOptions, binary: boolean): Promise<{ response: Response; finalUrl: string }> {
+  /** Odgovor i `finish` koji gasi brojac: timeout vrijedi i za citanje tijela, ne samo do zaglavlja. */
+  async function request(url: string, opt: RequestOptions, binary: boolean): Promise<{ response: Response; finalUrl: string; finish(): void }> {
     let current = url
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       let parsed: URL
@@ -80,6 +91,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       await throttle(opt.limiter)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), opt.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      let handedOver = false
       try {
         const response = await fetchImpl(current, {
           method: 'GET',
@@ -89,21 +101,35 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
         })
         if (response.status >= 300 && response.status < 400) {
           const location = response.headers.get('location')
+          await response.body?.cancel().catch(() => undefined)
           if (!location) throw new SourceError('bad_redirect', 'Preusmjeravanje bez odredista.')
           current = new URL(location, current).toString()
           continue
         }
         if (!response.ok) throw new SourceError(response.status === 429 ? 'rate_limited' : 'http_error', `HTTP ${response.status}`)
-        return { response, finalUrl: current }
+        handedOver = true
+        return { response, finalUrl: current, finish: () => clearTimeout(timer) }
       } catch (error) {
         if (error instanceof SourceError) throw error
         if ((error as { name?: string })?.name === 'AbortError') throw new SourceError('timeout', 'Isteklo vrijeme zahtjeva.')
         throw new SourceError('network', 'Mrezna greska.')
       } finally {
-        clearTimeout(timer)
+        if (!handedOver) clearTimeout(timer)
       }
     }
     throw new SourceError('too_many_redirects', 'Previse preusmjeravanja.')
+  }
+
+  async function readBody(got: { response: Response; finish(): void }, maxBytes: number): Promise<Uint8Array> {
+    try {
+      return await readCapped(got.response, maxBytes)
+    } catch (error) {
+      if (error instanceof SourceError) throw error
+      if ((error as { name?: string })?.name === 'AbortError') throw new SourceError('timeout', 'Isteklo vrijeme zahtjeva.')
+      throw new SourceError('network', 'Mrezna greska.')
+    } finally {
+      got.finish()
+    }
   }
 
   async function readCapped(response: Response, maxBytes: number): Promise<Uint8Array> {
@@ -134,18 +160,18 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   return {
     userAgent,
     async getText(url, opt = {}) {
-      const { response } = await request(url, { accept: 'text/plain, application/xml, text/xml, */*', ...opt }, false)
-      return new TextDecoder().decode(await readCapped(response, opt.maxBytes ?? DEFAULT_MAX_JSON_BYTES))
+      const got = await request(url, { accept: 'text/plain, application/xml, text/xml, */*', ...opt }, false)
+      return new TextDecoder().decode(await readBody(got, opt.maxBytes ?? DEFAULT_MAX_JSON_BYTES))
     },
     async getJson<T>(url: string, opt: RequestOptions = {}) {
-      const { response } = await request(url, opt, false)
-      const text = new TextDecoder().decode(await readCapped(response, opt.maxBytes ?? DEFAULT_MAX_JSON_BYTES))
+      const got = await request(url, opt, false)
+      const text = new TextDecoder().decode(await readBody(got, opt.maxBytes ?? DEFAULT_MAX_JSON_BYTES))
       try { return JSON.parse(text) as T } catch { throw new SourceError('bad_json', 'Odgovor nije valjan JSON.') }
     },
     async getBytes(url, opt = {}) {
-      const { response, finalUrl } = await request(url, opt, true)
-      const bytes = await readCapped(response, opt.maxBytes ?? DEFAULT_MAX_JSON_BYTES)
-      return { bytes, contentType: (response.headers.get('content-type') ?? '').toLowerCase(), finalUrl }
+      const got = await request(url, opt, true)
+      const bytes = await readBody(got, opt.maxBytes ?? DEFAULT_MAX_JSON_BYTES)
+      return { bytes, contentType: (got.response.headers.get('content-type') ?? '').toLowerCase(), finalUrl: got.finalUrl }
     },
   }
 }

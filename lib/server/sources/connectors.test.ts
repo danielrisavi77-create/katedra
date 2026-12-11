@@ -7,7 +7,7 @@ import { crossref, crossrefLookupDoi, normalizeCrossrefItem } from './connectors
 import { doaj, normalizeDoajResult } from './connectors/doaj'
 import { europepmc, normalizeEpmcResult } from './connectors/europepmc'
 import { eurlex, eurlexCelexUrl, hrcak } from './connectors/manual'
-import { invertedIndexToText, normalizeOpenAlexWork, openalex } from './connectors/openalex'
+import { invertedIndexToText, normalizeOpenAlexWork, openalex, openalexOaByDoi } from './connectors/openalex'
 import { normalizePubmedSummary, parseEfetchAbstracts, pubmed } from './connectors/pubmed'
 import { normalizeS2Paper, semanticscholar } from './connectors/semanticscholar'
 import { parseUnpaywall } from './connectors/unpaywall'
@@ -89,6 +89,18 @@ describe('konektori: zahtjevi i odgovori (bez mreze)', () => {
     expect(log[0].url).toContain('from_publication_date%3A2016-01-01')
     expect(log[0].url).not.toContain('AND')
     expect(log[0].headers['user-agent']).toContain('mailto:kontakt@example.org')
+  })
+
+  it('OpenAlex API kljuc (obvezan od 2026.) ide u zaglavlje, nikad u URL', async () => {
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const env = { OPENALEX_API_KEY: 'test-kljuc-123' }
+    await openalex.search('euro', ctxFor([{ match: 'api.openalex.org/works', body: json('openalex.json') }], env, log))
+    await openalexOaByDoi(testClient([{ match: 'api.openalex.org/works/doi', body: { best_oa_location: null } }], env, log), '10.1000/a', env)
+    expect(log).toHaveLength(2)
+    for (const entry of log) {
+      expect(entry.headers.authorization).toBe('Bearer test-kljuc-123')
+      expect(entry.url).not.toContain('test-kljuc-123')
+    }
   })
 
   it('Crossref: pretraga i provjera DOI-ja (404 daje null)', async () => {

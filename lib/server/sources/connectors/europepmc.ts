@@ -64,5 +64,6 @@ export async function epmcOaByDoi(http: SearchContext['http'], doi: string): Pro
   const params = new URLSearchParams({ query: `DOI:"${doi}"`, format: 'json', resultType: 'core', pageSize: '1' })
   const json = await http.getJson<{ resultList?: { result?: EpmcResult[] } }>(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params}`, { limiter: 'europepmc' })
   const c = json.resultList?.result?.[0] ? normalizeEpmcResult(json.resultList.result[0], new Date()) : null
-  return { pdfUrl: c?.oaPdfUrl ?? null }
+  // Prvi pogodak mora biti bas taj rad: tude OA izdanje ne smije postati puni tekst trazenog DOI-ja.
+  return { pdfUrl: c && c.doi === doi ? c.oaPdfUrl : null }
 }

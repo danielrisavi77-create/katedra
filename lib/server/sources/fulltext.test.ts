@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildPdf } from '../../evidence/test-pdf'
 import { assertPublicUrl, fetchOpenFullText, ingestOpenFullText, MAX_PDF_BYTES } from './fulltext'
-import { createHttpClient } from './http'
+import { createHttpClient, createThrottleState } from './http'
 import { robotsAllows } from './robots'
 import { testClient, type FakeRoute } from './testing'
 
@@ -61,9 +61,30 @@ describe('fetchOpenFullText: samo zakonito otvoren pristup', () => {
   })
 
   it('europepmc.org (API domena) ne trazi robots.txt', async () => {
-    const epmc: FakeRoute = { match: 'europepmc/webservices', body: { resultList: { result: [{ id: '1', source: 'MED', pmcid: 'PMC9', title: 'T', pubYear: '2021', isOpenAccess: 'Y' }] } } }
+    const epmc: FakeRoute = { match: 'europepmc/webservices', body: { resultList: { result: [{ id: '1', source: 'MED', doi: '10.3325/x', pmcid: 'PMC9', title: 'T', pubYear: '2021', isOpenAccess: 'Y' }] } } }
     const res = await fetchOpenFullText({ doi: '10.3325/x', oaPdfUrl: null, title: 't' }, { http: testClient([{ match: 'api.openalex.org', body: { best_oa_location: null } }, epmc, { match: 'ptpmcrender.fcgi', body: PDF }], {}), env: {} })
     expect(res).toMatchObject({ ok: true, location: { via: 'europepmc' } })
+  })
+
+  it('Europe PMC: prvi pogodak s drugim DOI-jem nije puni tekst trazenog rada', async () => {
+    const other: FakeRoute = { match: 'europepmc/webservices', body: { resultList: { result: [{ id: '2', source: 'MED', doi: '10.3325/drugi', pmcid: 'PMC8', title: 'Drugi', pubYear: '2021', isOpenAccess: 'Y' }] } } }
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const res = await fetchOpenFullText({ doi: '10.3325/x', oaPdfUrl: null, title: 't' }, { http: testClient([{ match: 'api.openalex.org', body: { best_oa_location: null } }, other, { match: 'ptpmcrender.fcgi', body: PDF }], {}, log), env: {} })
+    expect(res).toMatchObject({ ok: false, code: 'not_open_access' })
+    expect(log.some((l) => l.url.includes('ptpmcrender'))).toBe(false)
+  })
+
+  it('rok (deadline): nakon roka nema novih preuzimanja', async () => {
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    let t = 0
+    const res = await fetchOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, {
+      http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV, log), env: ENV, deadline: 500, clock: () => t,
+    })
+    expect(res).toMatchObject({ ok: false, code: 'deadline' })
+    expect(log.some((l) => l.url.includes('euro1.pdf'))).toBe(false)
+    t = 0
+    const ok = await fetchOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV), env: ENV, deadline: 60_000, clock: () => t })
+    expect(ok.ok).toBe(true)
   })
 
   it('trustCandidateUrl=false ignorira adresu koju je dao klijent', async () => {
@@ -96,12 +117,49 @@ describe('robots.txt', () => {
 })
 
 describe('HTTP klijent', () => {
+  it('razmak po konektoru dijele svi klijenti procesa (klijent se stvara po zahtjevu)', async () => {
+    const mk = (state?: ReturnType<typeof createThrottleState>) => {
+      const waits: number[] = []
+      const client = createHttpClient({
+        fetchImpl: (async () => new Response('{}')) as typeof fetch,
+        env: {}, intervals: { 'test-shared': 500 }, now: () => 1000, sleep: async (ms) => { waits.push(ms) }, throttleState: state,
+      })
+      return { client, waits }
+    }
+    const a = mk()
+    const b = mk()
+    await a.client.getJson('https://api.example.org/a', { limiter: 'test-shared' })
+    await b.client.getJson('https://api.example.org/b', { limiter: 'test-shared' })
+    expect(b.waits).toEqual([500])
+    // Negativna kontrola: odvojeno stanje po klijentu (stari kod) ne ceka.
+    const c = mk(createThrottleState())
+    const d = mk(createThrottleState())
+    await c.client.getJson('https://api.example.org/a', { limiter: 'test-shared' })
+    await d.client.getJson('https://api.example.org/b', { limiter: 'test-shared' })
+    expect(d.waits).toEqual([])
+  })
+  it('timeout vrijedi i za sporo tijelo odgovora (ne samo do zaglavlja)', async () => {
+    const slow = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('%PDF-'))
+          init?.signal?.addEventListener('abort', () => controller.error(Object.assign(new Error('aborted'), { name: 'AbortError' })))
+        },
+      })
+      return new Response(body, { headers: { 'content-type': 'application/pdf' } })
+    }) as typeof fetch
+    const client = createHttpClient({ fetchImpl: slow, env: {}, intervals: { download: 0 }, throttleState: createThrottleState() })
+    await expect(client.getBytes('https://repo.example.org/slow.pdf', { timeoutMs: 50 })).rejects.toMatchObject({ code: 'timeout' })
+    // Negativna kontrola: tijelo koje zavrsi na vrijeme prolazi.
+    const fast = createHttpClient({ fetchImpl: (async () => new Response('%PDF-1.4')) as typeof fetch, env: {}, throttleState: createThrottleState() })
+    await expect(fast.getBytes('https://repo.example.org/fast.pdf', { timeoutMs: 50 })).resolves.toMatchObject({ contentType: expect.any(String) })
+  })
   it('razmak izmedu poziva istog konektora (rate limit) i uljudan User-Agent', async () => {
     const waits: number[] = []
     let t = 1000
     const http = createHttpClient({
       fetchImpl: (async () => new Response('{}', { headers: { 'content-type': 'application/json' } })) as typeof fetch,
-      env: ENV, intervals: { crossref: 500 }, now: () => t, sleep: async (ms) => { waits.push(ms); t += ms },
+      env: ENV, intervals: { crossref: 500 }, now: () => t, throttleState: createThrottleState(), sleep: async (ms) => { waits.push(ms); t += ms },
     })
     await http.getJson('https://api.crossref.org/a', { limiter: 'crossref' })
     await http.getJson('https://api.crossref.org/b', { limiter: 'crossref' })
@@ -126,6 +184,12 @@ describe('ingestOpenFullText: odlomci s tiskanim oznakama stranica', () => {
     expect(a.record.sourceId).toMatch(/^src_[0-9a-f]{10}$/)
     const b = await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { ...opts, http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV) })
     expect(b.ok && b.record.sourceId).toBe(a.record.sourceId)
+  })
+  it('preopsezan tekst ili previse stranica iz niti daju kontroliranu gresku', async () => {
+    const base = { http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV), env: ENV }
+    expect(await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { ...base, extractPdf: async () => ({ tooMuchText: true }) })).toMatchObject({ ok: false, code: 'ingest_failed' })
+    expect(await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { ...base, http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV), extractPdf: async () => ({ tooManyPages: true }) })).toMatchObject({ ok: false, code: 'ingest_failed' })
+    expect(await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { ...base, http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV), extractPdf: async () => { throw new Error('worker exit') } })).toMatchObject({ ok: false, code: 'unreadable' })
   })
   it('PDF bez teksta daje unreadable, ne rusi', async () => {
     const empty = { ...pdfRoute, body: new TextEncoder().encode('%PDF-1.4\ngarbage') }
