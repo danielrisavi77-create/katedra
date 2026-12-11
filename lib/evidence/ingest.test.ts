@@ -83,6 +83,10 @@ describe('ingestText', () => {
 })
 
 describe('helperi', () => {
+  it('pdfItemsToParagraphs ne razlama rijec na susjednim stavkama, ali razdvaja prave razmake', () => {
+    const it = (str: string, x: number, width: number) => ({ str, width, transform: [10, 0, 0, 10, x, 700] })
+    expect(pdfItemsToParagraphs([it('socijal', 0, 35), it('na', 35.2, 12), it('pravda', 52, 30)])).toEqual(['socijalna pravda'])
+  })
   it('pdfItemsToParagraphs spaja crtice na kraju retka', () => {
     const items = [
       { str: 'socijal-', transform: [11, 0, 0, 11, 0, 700] },

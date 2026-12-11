@@ -19,10 +19,19 @@ const SUPPORTS_AT = 0.6
 const WEAK_AT = 0.3
 
 /** Uklanja citatne oznake i lokatore iz recenice prije usporedbe: (Autor, 2019, str. 12), [1], [TREBA IZVOR]. */
+const CITE_YEAR = String.raw`(?:1[5-9]|20)\d{2}[a-z]?`
+// Prepoznatljivi oblici: (Prezime, 2020), (Prezime 2020: 12), (Prezime i Drugi, 2020, str. 5), (vidi Prezime 2020), vise navoda s ";".
+const AUTHOR = String.raw`(?:vidi\s+|usp\.\s+|v\.\s+)?\p{Lu}[\p{L}'’.-]*(?:\s+(?:i|et al\.?|and|&)\s+\p{Lu}[\p{L}'’.-]*|\s+et al\.?)?`
+const ONE_CITE = String.raw`${AUTHOR},?\s+${CITE_YEAR}(?:\s*[:,]\s*(?:str\.?\s*|p\.?\s*|pp\.?\s*)?\d+(?:\s*[-–]\s*\d+)?)?`
+const AUTHOR_YEAR_RE = new RegExp(String.raw`\(\s*${ONE_CITE}(?:\s*;\s*${ONE_CITE})*\s*\)`, 'gu')
+const NUMERIC_REF_RE = /\(\s*\d{1,3}(?:\s*[-–,]\s*\d{1,3})*\s*\)/g
+
+/** Uklanja samo prepoznatljive citatne oblike i lokatore; cinjenicne zagrade, npr. (n = 2020), ostaju. */
 export function stripCitations(sentence: string): string {
   return sentence
     .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\([^()]*\b(?:1[5-9]|20)\d{2}[a-z]?[^()]*\)/g, ' ')
+    .replace(AUTHOR_YEAR_RE, ' ')
+    .replace(NUMERIC_REF_RE, ' ')
     .replace(/\b(?:str|p|pp)\.?\s*\d+(?:\s*[-–]\s*\d+)?/gi, ' ')
 }
 

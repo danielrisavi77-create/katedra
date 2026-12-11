@@ -82,17 +82,25 @@ export function ingestText(sourceId: string, fileName: string, raw: string, now 
   return { sourceId, fileName, pageCount: 0, pageKind: 'none', hints: extractHints(paragraphs), passages, textChars, ingestedAt: now.toISOString() }
 }
 
-interface PdfTextItem { str: string; transform?: number[]; hasEOL?: boolean; height?: number }
+interface PdfTextItem { str: string; transform?: number[]; hasEOL?: boolean; height?: number; width?: number }
 
 /** Slaze stavke jedne PDF stranice u odlomke: novi redak po promjeni y, novi odlomak kad je razmak veci od 1.5x tipicnog. */
 export function pdfItemsToParagraphs(items: PdfTextItem[]): string[] {
-  const lines: Array<{ y: number; text: string }> = []
+  const lines: Array<{ y: number; text: string; endX: number | null }> = []
   for (const item of items) {
     if (typeof item.str !== 'string') continue
     const y = item.transform?.[5] ?? 0
+    const x = item.transform?.[4]
+    const endX = typeof x === 'number' && typeof item.width === 'number' ? x + item.width : null
     const last = lines[lines.length - 1]
-    if (last && Math.abs(last.y - y) <= 2) last.text += (last.text && item.str && !/\s$/.test(last.text) && !/^\s/.test(item.str) ? ' ' : '') + item.str
-    else if (item.str.trim() || !last) lines.push({ y, text: item.str })
+    if (last && Math.abs(last.y - y) <= 2) {
+      const size = Math.abs(item.transform?.[3] ?? item.height ?? 0) || 10
+      const hasWhitespace = /\s$/.test(last.text) || /^\s/.test(item.str)
+      // Razmak samo kad je prazan hod izmedu stavki > ~0.2 x velicina fonta (inace je rijec razlomljena na stavke).
+      const gapped = last.endX !== null && typeof x === 'number' ? x - last.endX > 0.2 * size : true
+      last.text += (last.text && item.str && !hasWhitespace && gapped ? ' ' : '') + item.str
+      last.endX = endX
+    } else if (item.str.trim() || !last) lines.push({ y, text: item.str, endX })
   }
   const cleaned = lines.map((l) => ({ y: l.y, text: l.text.replace(/\s+/g, ' ').trim() })).filter((l) => l.text)
   if (!cleaned.length) return []

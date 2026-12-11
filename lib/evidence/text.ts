@@ -44,12 +44,15 @@ export function extractNumbers(text: string): string[] {
 }
 
 function canonicalNumbers(raw: string): string[] {
-  // "1 234" ili "1.234" ili "1,234" (tisucice) -> "1234"; "3,5" / "3.5" -> "3.5"
-  const compact = raw.replace(/\s+/g, ' ')
+  // "1 234" / "1.234" / "1,234" (tisucice) -> "1234"; "3,5" / "3.5" -> "3.5"
+  const compact = raw.replace(/\s+/g, ' ').trim()
   if (/^\d{1,3}(?:[.,\s]\d{3})+$/.test(compact)) return [compact.replace(/[.,\s]/g, '')]
+  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(compact)) return [compact.replace(/\./g, '').replace(',', '.')] // hr: 1.234,56
+  if (/^\d{1,3}(?:,\d{3})+\.\d+$/.test(compact)) return [compact.replace(/,/g, '')] // en: 1,234.56
   if (/^\d+[.,]\d+$/.test(compact)) return [compact.replace(',', '.')]
   if (/^\d+$/.test(compact)) return [compact]
-  return compact.split(' ').flatMap((p) => (p ? canonicalNumbers(p) : []))
+  // Nepoznat mjesoviti oblik: svaki niz znamenki je zaseban broj (uvijek napreduje, bez rekurzije).
+  return compact.match(/\d+/g) ?? []
 }
 
 export function stableHash(input: string): string {
