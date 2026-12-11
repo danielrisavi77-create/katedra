@@ -324,6 +324,7 @@ export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRe
 }
 
 const CITATION_CHECK_UNAVAILABLE = 'AI provjera citata na serveru nije konfigurirana; prikazani su nalazi lokalne provjere.'
+const CITATION_CHECK_UNFINISHED = 'AI provjera citata nije dovršena; prikazani su nalazi lokalne provjere.'
 
 function addUsage(a: UsageRecord | undefined, b: UsageRecord | undefined): UsageRecord {
   const sum = (x?: number, y?: number) => (x ?? 0) + (y ?? 0)
@@ -353,8 +354,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   /**
    * Provjera citata poglavlja kroz isti stroj za upute i istu naplatu kao /api/chat (citation_check).
    * Neuspjeh koji ne ovisi o vremenu (nema modela, predugo poglavlje) je vidljiv rezultat uz poglavlje
-   * i ne obara korak, pa poglavlje ne pise ponovno ni ne naplacuje drugi put. Nejasna naplata
-   * (AgentBillingReconciliationError) ostaje greska koraka: oporavak tada vraca oba izvorna odgovora.
+   * i ne obara korak, pa poglavlje ne pise ponovno ni ne naplacuje drugi put. Isto vrijedi za greske
+   * izvodenja provjere (provider, naplata, lease): nakon jednog ponovnog citanja istog kljuca provjera je
+   * iskren neuspjeh uz isporuceno poglavlje, nikad zadrzan korak.
    */
   const checkCitations = async (step: AgentStepRecord, sectionId: string, chapterText: string, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }): Promise<{ check: AgentCitationCheckV1; usage?: UsageRecord }> => {
     const provider = input.providerForRole('checks')
@@ -368,7 +370,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       if (error instanceof AgentStepBlockedError) return { check: { status: 'failed', message: error.message } }
       throw error
     }
-    const result = await executeBilled(input.billing.db, {
+    const run = () => executeBilled(input.billing.db, {
       provider,
       agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
       execution: executionFor(step),
@@ -380,6 +382,21 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       maxOutputTokens: plan.maxOutputTokens,
       providerOptions: { structuredEvidence: false },
     })
+    let result: Awaited<ReturnType<typeof run>>
+    try {
+      result = await run()
+    } catch {
+      // Nacrt je vec naplacen. Greska provjere ne smije zadrzati poglavlje: zapoceto izvodenje bez
+      // spremljenog odgovora (pad providera, istek leasea) kanonski ostaje nerijeseno zauvijek, pa bi
+      // korak zapeo u rekoncilijaciji, a student platio poglavlje koje nikad ne dobije. Isti kljuc se
+      // pokusava jos jednom: izgubljena potvrda (settle, upload) tada vraca izvorni odgovor bez novog
+      // poziva modela; RPC nikad ne generira ponovno pod potrosenim kljucem.
+      try {
+        result = await run()
+      } catch {
+        return { check: { status: 'failed', message: CITATION_CHECK_UNFINISHED } }
+      }
+    }
     const output = typeof result.output === 'string' ? result.output.trim() : ''
     return { check: output ? { status: 'done', output } : { status: 'failed', message: 'AI provjera citata nije vratila odgovor.' }, usage: result.usage }
   }

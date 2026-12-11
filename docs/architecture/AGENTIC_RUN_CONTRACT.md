@@ -143,8 +143,10 @@ isključen i studio piše iz preglednika kao i dosad.
   `request_id`, ne po paru korak i pokusaj, pa vise naplacenih izvodenja u jednom koraku ne trazi
   promjenu sheme. Rezultat (`citationCheck`: sirovi odgovor ili iskren neuspjeh) sprema se uz
   poglavlje u rezultatu koraka; studio ga cita istim parserom i spaja s lokalnim nalazima kao u
-  pregledniku. Neuspjeh koji ne ovisi o vremenu (nema modela, predugo poglavlje) je vidljiv rezultat
-  i ne obara poglavlje; nejasna naplata ostaje oporavak koraka koji vraca oba izvorna odgovora.
+  pregledniku. Neuspjeh provjere nikad ne zadrzava vec naplaceno poglavlje: nema modela, predugo
+  poglavlje ili greska izvodenja (provider, naplata, lease) daju vidljiv `failed` uz poglavlje. Kod
+  greske izvodenja isti kljuc se cita jos jednom, pa izgubljena potvrda vraca izvorni odgovor bez novog
+  poziva; zapoceto izvodenje bez spremljenog odgovora ostaje kanonski nerijeseno, a korak se ipak zakljucuje.
 - Upute sustava za korake autopilota ne ovise o trenutnom stanju pravila fakulteta: run se pokrece
   samo uz `allowed`, a svaki kasniji poziv modela (i pregled i izjava) trazi svjeze `allowed`
   (`blocked` je blokada, kvar citanja je ponovni pokusaj). Ulaz koraka je zato isti nakon pada i

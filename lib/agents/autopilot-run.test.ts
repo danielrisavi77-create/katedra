@@ -329,7 +329,7 @@ describe('autopilot citation check per chapter', () => {
     expect(fixture.debitCount()).toBe(1)
   })
 
-  it('keeps an uncertain check charge as a step reconciliation and replays both originals afterwards', async () => {
+  it('replays the original check under the same key when only its settlement acknowledgement was lost', async () => {
     const fixture = executionRecoveryFixture()
     const writingStep = step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' })
     const first = executor({ db: fixture.db })
@@ -340,15 +340,20 @@ describe('autopilot citation check per chapter', () => {
       if (name === 'settle_agent_provider_execution' && ++settles === 2) fixture.faults.add('settle_agent_provider_execution:after')
       return rpc(name, params)
     })
-    await expect(first.execute(writingStep)).rejects.toMatchObject({ name: 'AgentBillingReconciliationError' })
-    fixture.rpc.mockImplementation(rpc)
-    const resumed = executor({ db: fixture.db })
-    const result = await resumed.execute(writingStep)
-    expect(resumed.writer.run).not.toHaveBeenCalled()
-    expect(resumed.checker.run).not.toHaveBeenCalled()
+    const result = await first.execute(writingStep)
+    expect(first.checker.run).toHaveBeenCalledTimes(1)
     expect(result.citationCheck).toEqual({ status: 'done', output: CHECK_OUTPUT })
     expect(fixture.debitCount()).toBe(2)
+    // Kasniji oporavak koraka vraca oba izvorna odgovora bez novog poziva i naplate.
+    fixture.rpc.mockImplementation(rpc)
+    const resumed = executor({ db: fixture.db })
+    const replayed = await resumed.execute(writingStep)
+    expect(resumed.writer.run).not.toHaveBeenCalled()
+    expect(resumed.checker.run).not.toHaveBeenCalled()
+    expect(replayed.citationCheck).toEqual(result.citationCheck)
+    expect(fixture.debitCount()).toBe(2)
   })
+
 })
 
 describe('autopilot continuation without rewriting delivered sections', () => {
@@ -436,6 +441,29 @@ describe('autopilot through the worker', () => {
     expect(result.status).toBe('retrying')
     expect(db.completions[0]).toMatchObject({ p_status: 'failed', p_requeue: true })
     expect(fixture.debitCount()).toBe(0)
+  })
+
+  it('delivers the paid chapter with a visible check failure when the check call itself fails, and recovery does not hang', async () => {
+    const fixture = executionRecoveryFixture()
+    const db = workerDb(fixture, claimedRow('writing', 5, 'sec-uvod'))
+    const failing = fakeProvider('anthropic-checks', CHECK_OUTPUT)
+    failing.run.mockImplementation(async function* () { throw new Error('overloaded') })
+    const built = executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? failing.provider : fakeProvider('anthropic').provider })
+    const outcome = await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId },
+      { execute: built.execute, verify: verifyAutopilotResult, allowUnbilledVerified: built.allowUnbilledVerified })
+    // Staro ponasanje: reconciliation_pending, a zapoceta provjera bez odgovora ostaje nerijesena zauvijek.
+    expect(outcome.status).toBe('verified')
+    expect(db.completions[0]).toMatchObject({ p_status: 'verified' })
+    expect(failing.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+    // Isti pokusaj ponovno (npr. oporavak nakon pada pohrane): nacrt se vraca, provjera se ne poziva ponovno.
+    const again = executor({ db: fixture.db })
+    const replayed = await again.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
+    expect(again.writer.run).not.toHaveBeenCalled()
+    expect(again.checker.run).not.toHaveBeenCalled()
+    expect(replayed.output).toBe('Tekst poglavlja iz modela.')
+    expect(replayed.citationCheck).toMatchObject({ status: 'failed', message: expect.stringContaining('nije dovršena') })
+    expect(fixture.debitCount()).toBe(1)
   })
 
   it('does not execute anything once the student cancelled the run', async () => {
