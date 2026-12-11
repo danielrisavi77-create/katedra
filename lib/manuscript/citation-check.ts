@@ -5,7 +5,7 @@
  * to je iskljucivo posao Lekte.
  */
 
-import { DOCTRINE_BY_AGENT, MARKERS } from '../agents/doctrine'
+import { citationLine, DOCTRINE_BY_AGENT, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export type CitationProblem =
@@ -278,7 +278,7 @@ export const CITATION_JSON_OPEN = '<!-- CITATI:JSON -->'
 export const CITATION_JSON_CLOSE = '<!-- /CITATI:JSON -->'
 
 /** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
-export function buildCitationCheckMessages({ manuscript, sectionId, chapterText }: { manuscript: ManuscriptV1; sectionId: string; chapterText: string }) {
+export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile }: { manuscript: ManuscriptV1; sectionId: string; chapterText: string; profile?: DoctrineProfileHint | null }) {
   const section = manuscript.sections.find((item) => item.id === sectionId)
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const sourceList = manuscript.sources.length
@@ -289,6 +289,7 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText 
     '',
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
     `POGLAVLJE: ${section.title}`,
+    citationLine(profile ?? (manuscript.meta.citationStyle ? { citation: manuscript.meta.citationStyle } : null)),
     '',
     'POPIS IZVORA (jedini dopušteni izvori; nemaš pristup njihovu sadržaju, pa potporu procjenjuješ po onome što je u popisu i u tekstu):',
     sourceList,

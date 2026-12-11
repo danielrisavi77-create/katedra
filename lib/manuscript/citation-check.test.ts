@@ -131,3 +131,12 @@ describe('prompt and wording', () => {
     expect(splitMarkers(`a ${MARKERS.needsSource} b`)).toEqual([{ text: 'a ', marker: false }, { text: MARKERS.needsSource, marker: true }, { text: ' b', marker: false }])
   })
 })
+
+describe('buildCitationCheckMessages s profilom', () => {
+  it('nosi citatni dijalekt iz profila fakulteta', async () => {
+    const { buildCitationCheckMessages } = await import('./citation-check')
+    const manuscript = { title: 'T', projectId: 'p', sections: [{ id: 's1', title: '1. Uvod', kind: 'chapter' }], sources: [], meta: {} } as any
+    const [msg] = buildCitationCheckMessages({ manuscript, sectionId: 's1', chapterText: 'Tekst.', profile: { citation: 'vancouver' } })
+    expect(msg.content).toContain('Vancouver')
+  })
+})
