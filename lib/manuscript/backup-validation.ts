@@ -87,7 +87,8 @@ function validateSection(value: unknown): value is ManuscriptSectionV1 {
 
 function validateSource(value: unknown): boolean {
   if (!isRecord(value) || !nonEmptyString(value.id, 200) || !validString(value.title, MAX_SECTION_TITLE_LENGTH) || typeof value.verified !== 'boolean') return false
-  return ['authors', 'year', 'urlOrDoi', 'notes'].every((field) => value[field] === undefined || validString(value[field]))
+  if (value.origin !== undefined && value.origin !== 'registry' && value.origin !== 'student') return false
+  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract'].every((field) => value[field] === undefined || validString(value[field]))
 }
 
 function validateMeta(value: unknown): boolean {

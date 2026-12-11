@@ -6,15 +6,44 @@
 import {
   WRITING_TASK_LIMITS,
   type ManuscriptSnapshot,
+  type SourceSnapshot,
   type WritingTask,
   type WritingTaskContext,
   type WritingTaskRequest,
 } from './ai-task-contract'
 import { streamChatBody } from './chat-stream'
 import { documentText } from './model'
-import type { ManuscriptV1 } from './types'
+import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export type { WritingTask, WritingTaskContext, WritingTaskKind } from './ai-task-contract'
+
+/**
+ * Izvori za zadatak: metapodaci, porijeklo i sažetak. Sažeci idu redom popisa dok ne potroše
+ * zajedničku granicu; server bi veće odbio (413).
+ */
+export function sourceSnapshots(sources: readonly ManuscriptSourceV1[]): SourceSnapshot[] {
+  let abstractRoom: number = WRITING_TASK_LIMITS.sourceAbstractsChars
+  const field = (value: string | undefined) => value?.trim().slice(0, WRITING_TASK_LIMITS.sourceFieldChars) || undefined
+  return sources.map((source) => {
+    const abstract = source.abstract?.trim().slice(0, Math.min(WRITING_TASK_LIMITS.sourceAbstractChars, abstractRoom)) || undefined
+    abstractRoom -= abstract?.length ?? 0
+    const urlOrDoi = field(source.urlOrDoi)
+    const venue = field(source.venue)
+    const type = source.type?.trim().slice(0, WRITING_TASK_LIMITS.sourceTypeChars) || undefined
+    return {
+      id: source.id,
+      title: source.title,
+      ...(source.authors ? { authors: source.authors } : {}),
+      ...(source.year ? { year: source.year } : {}),
+      ...(urlOrDoi ? { urlOrDoi } : {}),
+      ...(venue ? { venue } : {}),
+      ...(type ? { type } : {}),
+      ...(abstract ? { abstract } : {}),
+      ...(source.origin === 'registry' || source.origin === 'student' ? { origin: source.origin } : {}),
+      verified: source.verified,
+    }
+  })
+}
 
 /** Snimak rukopisa za zadatak: čisti tekst sekcija, izvori i podaci rada potrebni za profil. */
 export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot {
@@ -29,13 +58,7 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
       ...(section.targetWords ? { targetWords: section.targetWords } : {}),
       text: documentText(section.content),
     })),
-    sources: manuscript.sources.map((source) => ({
-      id: source.id,
-      title: source.title,
-      ...(source.authors ? { authors: source.authors } : {}),
-      ...(source.year ? { year: source.year } : {}),
-      verified: source.verified,
-    })),
+    sources: sourceSnapshots(manuscript.sources),
     meta: {
       ...(meta.institution ? { institution: meta.institution } : {}),
       ...(meta.program ? { program: meta.program } : {}),

@@ -246,6 +246,7 @@ export function hintsToSource(sourceId: string, hints: EvidenceHints, fileName: 
     authors: hints.authors,
     year: hints.year,
     urlOrDoi: hints.doi ? `https://doi.org/${hints.doi}` : undefined,
+    origin: 'student',
     verified: false,
   }
 }

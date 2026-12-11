@@ -37,7 +37,7 @@ function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}
         title: 'Oporavak turizma nakon pandemije',
         workType: 'd',
         sections,
-        sources: Array.from({ length: 40 }, (_, index) => ({ id: `s${index}`, title: `Naslov izvora broj ${index} o turizmu i gospodarstvu`, authors: `Autor${index}, Ime`, year: String(2000 + (index % 24)), verified: index % 2 === 0 })),
+        sources: Array.from({ length: 40 }, (_, index) => ({ id: `s${index}`, title: `Naslov izvora broj ${index} o turizmu i gospodarstvu`, authors: `Autor${index}, Ime`, year: String(2000 + (index % 24)), verified: index % 2 === 0, abstract: prose(`SAZETAK${index}`, 3_000), venue: 'Turizam', type: 'article' })),
         meta: { institution: 'Fakultet političkih znanosti', profileId: 'fpzg-politologija-diplomski' },
       },
       plan: {

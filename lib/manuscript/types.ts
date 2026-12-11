@@ -22,13 +22,26 @@ export interface ManuscriptSectionV1 {
   updatedAt: string
 }
 
+/** Tko je izvor unio: bibliografski registar (otkrivanje izvora) ili student (ručno, datoteka). */
+export type ManuscriptSourceOrigin = 'registry' | 'student'
+
 export interface ManuscriptSourceV1 {
   id: string
   title: string
+  /** "Prezime, Ime; Prezime, Ime" (registar) ili studentov zapis. */
   authors?: string
   year?: string
   urlOrDoi?: string
   notes?: string
+  /** Časopis, zbornik ili nakladnik. */
+  venue?: string
+  /** Vrsta izvora (SourceType iz otkrivanja: article, book, chapter, ...). */
+  type?: string
+  /** Sažetak iz registra; model smije tvrditi o izvoru samo ono što piše u sažetku ili odlomcima. */
+  abstract?: string
+  /** Porijeklo zapisa; bez njega se izvor smatra studentovim (nikad "provjerenim"). */
+  origin?: ManuscriptSourceOrigin
+  /** Identitet izvora potvrđen (prikaz u sučelju); ne govori tko ga je potvrdio. */
   verified: boolean
 }
 

@@ -6,9 +6,8 @@ import type { DisciplineId } from '../../academic/disciplines'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { sectionRole } from '../../academic/section-roles'
 import { packProfileRecord } from '../../agents/pack-profile.server'
-import { EVIDENCE_RULES, evidenceLocator } from '../../evidence/select'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { aiStatementNeed, assembleBody, disciplineFor } from '../../manuscript/autopilot'
+import { aiStatementNeed, assembleBody, disciplineFor, planChapterFor } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
@@ -18,7 +17,6 @@ import {
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, type ContextLimits, type LimitKey } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
-import { fenceData } from './fence'
 import { resolvePaperSpec, type PaperSpec } from './paper-spec'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
@@ -63,12 +61,6 @@ export async function resolveEngineProfile(input: { profileId?: string; unitId?:
   const record = await packProfileRecord(input.profileId).catch(() => null)
   const overlay = resolveFacultyOverlay({ unitId: record?.unitId || input.unitId, profileId: input.profileId })
   return { profile: record?.hint ?? null, overlay }
-}
-
-export function formatEvidence(passages: ParsedWritingTask['evidence']): string | null {
-  if (!passages.length) return null
-  const lines = passages.map((passage) => `[${evidenceLocator(passage)}] "${passage.text}"`)
-  return `${EVIDENCE_RULES}\n\n${fenceData('odlomci izvora', lines.join('\n'))}`
 }
 
 /** Hrvatski sažetak iz kojeg se prevodi engleski: nacrt iz studija ili tekst iz rukopisa. */
@@ -140,10 +132,18 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
   })
   const sectionId = task.sectionId ?? ''
   const section = manuscript.sections.find((item) => item.id === sectionId)
+  // Izvori se rangiraju za ovaj dio: plan poglavlja i njegova uloga (teorija ili analiza) imaju prednost.
+  const chapter = section ? planChapterFor(ctx.plan, section) : null
+  const sourceFocus = section ? {
+    title: section.title,
+    text: [chapter?.content, manuscript.title].filter(Boolean).join(' '),
+    role: chapter?.role ?? sectionRole(section.title, section.kind, discipline),
+  } : undefined
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
-    evidenceContext: formatEvidence(evidenceFor(ctx.evidence, limits)),
+    evidence: evidenceFor(ctx.evidence, limits),
+    sourceFocus,
     selectionText: task.selection,
   })
 

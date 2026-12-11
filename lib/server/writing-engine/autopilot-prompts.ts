@@ -16,6 +16,7 @@ import type { FacultyOverlay } from './faculties/types'
 import { clip, fitBody, fitLines, FULL_LIMITS, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, type PaperSpec } from './paper-spec'
+import { formatSourceSection } from './source-context'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
 export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType'], options: { skipStructure?: boolean } = {}): string[] {
@@ -76,13 +77,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
   const pages = targetPages(manuscript.workType, profile)
   const level = levelBlock(DEFAULT_LEVEL[manuscript.workType])
-  const sourceList = manuscript.sources.length
-    ? fitLines(
-      manuscript.sources.map((source) => `- ${[source.authors, source.year && `(${source.year})`, source.title].filter(Boolean).join(' ')}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`),
-      limits.sourcesChars,
-      (count) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta)`,
-    )
-    : '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
+  const sourceList = formatSourceSection({ sources: manuscript.sources, focus: { title: manuscript.title }, budget: limits.sourcesChars })
   const existing = fitLines(
     manuscript.sections.map((section, index) => `${index + 1}. ${section.title} (${countDocumentWords(section.content)} riječi)`),
     limits.outlineChars,
@@ -109,6 +104,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     'OUTLINE KOJI STUDENT VEĆ IMA (ako je samo zadani i prazan, slobodno ga zamijeni boljim):',
     existing,
     '',
+    DATA_RULE,
     'DOSTUPNI IZVORI:',
     sourceList,
     '',
