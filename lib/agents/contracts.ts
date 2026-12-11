@@ -93,8 +93,13 @@ export interface ClaimEvidence {
 }
 
 export interface UsageRecord {
+  /** Svi ulazni tokeni, ukljucujuci procitane i upisane cache tokene. */
   inputTokens: number
   outputTokens: number
+  /** Dio inputTokens procitan iz cachea (naplata po cache cijeni modela). */
+  cachedInputTokens?: number
+  /** Dio inputTokens upisan u cache (Anthropic eksplicitni cache). */
+  cacheWriteInputTokens?: number
 }
 
 export interface AgentResultV1 {

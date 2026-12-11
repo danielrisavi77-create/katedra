@@ -193,7 +193,18 @@ async function download(db: TrackedUploadClient, path: string, length: unknown, 
 function normalizeUsage(value: UsageRecord | undefined): UsageRecord | null {
   if (!value || !Number.isSafeInteger(value.inputTokens) || !Number.isSafeInteger(value.outputTokens)
     || value.inputTokens < 0 || value.outputTokens < 0 || value.inputTokens + value.outputTokens <= 0) return null
-  return { inputTokens: value.inputTokens, outputTokens: value.outputTokens }
+  // Cache dio ulaza (popust modela iz registra) cuva se samo kad je dosljedan ukupnom ulazu;
+  // nedosljedan se odbacuje pa se ulaz naplacuje po punoj cijeni (nikad nize od stvarnog).
+  const part = (count: unknown) => (Number.isSafeInteger(count) && (count as number) > 0 ? count as number : 0)
+  const cached = part(value.cachedInputTokens)
+  const written = part(value.cacheWriteInputTokens)
+  const consistent = cached + written <= value.inputTokens
+  return {
+    inputTokens: value.inputTokens,
+    outputTokens: value.outputTokens,
+    ...(consistent && cached ? { cachedInputTokens: cached } : {}),
+    ...(consistent && written ? { cacheWriteInputTokens: written } : {}),
+  }
 }
 
 function encode(value: unknown) {

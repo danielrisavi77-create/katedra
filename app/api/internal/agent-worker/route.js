@@ -110,6 +110,22 @@ async function handlePost(req, requestId) {
   if (!roleProviders.writing || !roleProviders.final_review) return privateJson({ error: 'AI provider nije konfiguriran.' }, { status: 503 })
   const providers = [...new Set(Object.values(roleProviders))]
   const assignments = Object.fromEntries(AGENT_IDS.map((agent) => [agent, (roleProviders[AGENT_ROLE[agent]] || roleProviders.writing).id]))
+  // Skenovi u intakeu traze vision, a odobren je samo Anthropic vision put. Kad checks model nije
+  // Anthropic (npr. KATEDRA_MODEL_CHECKS=gemini-3.8-flash), intake ide na prvi Anthropic model iz
+  // lanca checks, pa writing, umjesto da korak padne na ProviderCapabilityError.
+  const visionEnabled = process.env.KATEDRA_ANTHROPIC_VISION_ENABLED === 'true'
+  const intakeProvider = providers.find((provider) => provider.id === assignments.intake)
+  if (visionEnabled && !intakeProvider?.capabilities?.includes('vision')) {
+    const visionSpec = [...resolveModelChain('checks', process.env).models, ...resolveModelChain('writing', process.env).models]
+      .find((spec) => spec.provider === 'anthropic')
+    if (visionSpec) {
+      const visionProvider = createAnthropicAgentProvider({
+        id: 'anthropic-vision', apiKey: providerApiKey('anthropic', process.env), model: visionSpec.id, timeoutMs: 150_000, enableVision: true,
+      })
+      providers.push(visionProvider)
+      assignments.intake = visionProvider.id
+    }
+  }
   if (run.source_policy === 'web_research' && isResearchGatewayConfigured(process.env)) {
     const researchProvider = createGatewayAgentProvider({
       id: 'configured-research-gateway',

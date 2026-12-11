@@ -82,6 +82,11 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   const validUsage = {
     ...(Number.isFinite(usage.inputTokens) && usage.inputTokens >= 0 ? { inputTokens: usage.inputTokens } : {}),
     ...(Number.isFinite(usage.outputTokens) && usage.outputTokens >= 0 ? { outputTokens: usage.outputTokens } : {}),
+    // Razrada cachea ide do naplate (cache cijena modela iz registra), ne samo u ukupni ulaz.
+    ...(rawUsage?.input_tokens !== undefined ? {
+      cachedInputTokens: cacheCount(rawUsage.cache_read_input_tokens),
+      cacheWriteInputTokens: cacheCount(rawUsage.cache_creation_input_tokens),
+    } : {}),
   }
 
   if (candidate.type === 'content_block_delta') {
@@ -192,12 +197,16 @@ export function createAnthropicAgentProvider({
         let output = ''
         let inputTokens = 0
         let outputTokens = 0
+        let cachedInputTokens = 0
+        let cacheWriteInputTokens = 0
 
         const applyEvent = (data: string) => {
           const parsedEvent = parseSseEvent(data)
           if (!parsedEvent) return null
           if (parsedEvent.usage?.inputTokens !== undefined) inputTokens = Math.max(inputTokens, parsedEvent.usage.inputTokens)
           if (parsedEvent.usage?.outputTokens !== undefined) outputTokens = Math.max(outputTokens, parsedEvent.usage.outputTokens)
+          cachedInputTokens = Math.max(cachedInputTokens, parsedEvent.usage?.cachedInputTokens ?? 0)
+          cacheWriteInputTokens = Math.max(cacheWriteInputTokens, parsedEvent.usage?.cacheWriteInputTokens ?? 0)
           if (parsedEvent.text) {
             output += parsedEvent.text
             return { type: 'delta' as const, value: parsedEvent.text }
@@ -236,7 +245,18 @@ export function createAnthropicAgentProvider({
           reader.releaseLock()
         }
 
-        yield { type: 'completed', value: { output, usage: { inputTokens, outputTokens } } }
+        yield {
+          type: 'completed',
+          value: {
+            output,
+            usage: {
+              inputTokens,
+              outputTokens,
+              ...(cachedInputTokens ? { cachedInputTokens } : {}),
+              ...(cacheWriteInputTokens ? { cacheWriteInputTokens } : {}),
+            },
+          },
+        }
       } finally {
         requestTimeout.dispose()
       }

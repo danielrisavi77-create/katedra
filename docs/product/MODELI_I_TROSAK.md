@@ -32,6 +32,8 @@ Pravila lanca:
 - Rezervacija, granica izlaza i naplata koriste cijenu istog trenutka (početak zahtjeva), pa promjena cijene u ponoć UTC usred toka ne podiže naplatu iznad rezervacije.
 - `/api/chat` prelazi na sljedeći model samo prije prvog bajta prema klijentu (mrežna greška, ne-2xx, odgovor bez tijela). Kad tok krene, nema prebacivanja. Zaglavlje `x-katedra-model` javlja model koji je stvarno odgovorio.
 - Agent worker ne prebacuje model unutar koraka (model je dio identiteta naplate koraka); bira prvi upotrebljivi model lanca.
+- Agent worker naplaćuje cache dio ulaza po cache cijeni modela (`cachedInputTokens`, `cacheWriteInputTokens` u potrošnji koraka); nedosljedna razrada se odbacuje i ulaz plaća punu cijenu.
+- Uz `KATEDRA_ANTHROPIC_VISION_ENABLED=true` intake sa skenovima ostaje na odobrenom Anthropic vision putu (`anthropic-vision`, prvi Anthropic model iz lanca checks pa writing) i kad je checks model drugog providera.
 - Svi provideri se klijentu šalju u istom Anthropic-kompatibilnom SSE okviru (`content_block_delta` / `text_delta`, `message_stop`), pa klijent ne zna ni ne mora znati providera.
 - OpenAI se zove sa `store: false`. Anthropic system prefiks nosi `cache_control` (cache se aktivira tek iznad minimalne duljine prefiksa); OpenAI i Gemini cacheiraju implicitno.
 

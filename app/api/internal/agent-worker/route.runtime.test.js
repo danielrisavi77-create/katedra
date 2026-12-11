@@ -202,6 +202,33 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     expect(providers.find((provider) => provider.id === 'anthropic-final_review').model).toBe('claude-sonnet-5-5')
   })
 
+  it('keeps scan intake on the approved Anthropic vision path when the checks model is another provider', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-secret')
+    vi.stubEnv('KATEDRA_MODEL_CHECKS', 'gemini-3.8-flash')
+    vi.stubEnv('KATEDRA_MODEL_CHECKS_FALLBACKS', 'claude-haiku-5-5')
+    vi.stubEnv('KATEDRA_ANTHROPIC_VISION_ENABLED', 'true')
+    mocks.createAnthropicAgentProvider.mockImplementation(({ id, model, enableVision }) => ({ id, model, capabilities: enableVision ? ['text', 'vision'] : ['text'] }))
+    const { POST } = await loadRoute()
+
+    await POST(request())
+
+    const { providers, assignments } = mocks.createProviderRouter.mock.calls[0][0]
+    expect(assignments.citation).toBe('google-checks')
+    expect(assignments.intake).toBe('anthropic-vision')
+    expect(providers.find((provider) => provider.id === 'anthropic-vision')).toMatchObject({ model: 'claude-haiku-5-5', capabilities: ['text', 'vision'] })
+  })
+
+  it('leaves intake on the checks model when vision is not enabled', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-secret')
+    vi.stubEnv('KATEDRA_MODEL_CHECKS', 'gemini-3.8-flash')
+    vi.stubEnv('KATEDRA_ANTHROPIC_VISION_ENABLED', 'false')
+    const { POST } = await loadRoute()
+
+    await POST(request())
+
+    expect(mocks.createProviderRouter.mock.calls[0][0].assignments.intake).toBe('google-checks')
+  })
+
   it('trims the provider key before handing it to the adapter', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', '  provider-secret\n')
     const { POST } = await loadRoute()

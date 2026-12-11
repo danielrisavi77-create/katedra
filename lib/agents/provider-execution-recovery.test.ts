@@ -129,6 +129,16 @@ describe('original provider response recovery', () => {
       vi.useRealTimers()
     }
   })
+  it('bills cached input at the model cache price and ignores an inconsistent cache breakdown', async () => {
+    // gpt-6.2-sol: 10.000 ulaz (9.000 iz cachea) + 100 izlaz = 1.300 jedinica; bez cachea 7.000.
+    const cachedUsage = { inputTokens: 10_000, outputTokens: 100, cachedInputTokens: 9_000 }
+    const cached = { ...operation(), model: 'gpt-6.2-sol', execute: vi.fn(async () => ({ value: { output: 'A' }, usage: cachedUsage })) }
+    const first = await executeRecoveredProviderOperation(executionRecoveryFixture().db, cached)
+    expect(first).toMatchObject({ charged: 1_300, usage: cachedUsage })
+    // Negativna kontrola: cache veci od ukupnog ulaza se odbacuje i ulaz placa punu cijenu.
+    const broken = { ...cached, requestId: 'broken-cache', execute: vi.fn(async () => ({ value: { output: 'A' }, usage: { inputTokens: 10_000, outputTokens: 100, cachedInputTokens: 20_000 } })) }
+    expect(await executeRecoveredProviderOperation(executionRecoveryFixture().db, broken)).toMatchObject({ charged: 7_000, usage: { inputTokens: 10_000, outputTokens: 100 } })
+  })
   it('does not treat provider timeouts as a new retryable attempt', async () => {
     const fixture = executionRecoveryFixture(), input = { ...operation(), execute: vi.fn(async () => { throw Error('timeout') }) }
     await expect(executeRecoveredProviderOperation(fixture.db, input)).rejects.toMatchObject({ billingState: 'pending_reconciliation' })

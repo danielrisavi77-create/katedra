@@ -121,7 +121,18 @@ export function createModelAgentProvider({
           return
         }
         const usage = stream.usage()
-        yield { type: 'completed', value: { output, usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } } }
+        yield {
+          type: 'completed',
+          value: {
+            output,
+            usage: {
+              inputTokens: usage.inputTokens,
+              outputTokens: usage.outputTokens,
+              ...(usage.cachedInputTokens ? { cachedInputTokens: usage.cachedInputTokens } : {}),
+              ...(usage.cacheWriteInputTokens ? { cacheWriteInputTokens: usage.cacheWriteInputTokens } : {}),
+            },
+          },
+        }
       } finally {
         clearTimeout(timer)
         parsed.signal?.removeEventListener('abort', onAbort)

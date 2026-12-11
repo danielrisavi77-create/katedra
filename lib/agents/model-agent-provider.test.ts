@@ -27,6 +27,13 @@ describe('model AgentProvider (OpenAI and Gemini via the shared adapters)', () =
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body).generationConfig).toEqual({ maxOutputTokens: 100 })
   })
 
+  it('passes the cache breakdown through to billing', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(sse('data: {"type":"response.output_text.delta","delta":"Ok."}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":10000,"input_tokens_details":{"cached_tokens":9000},"output_tokens":100}}}\n\n'))
+    const provider = createModelAgentProvider({ id: 'openai-checks', model: getModelSpec('gpt-6.2-sol')!, apiKey: 'o', fetchImpl })
+    expect((await events(provider, { messages: [{ role: 'user', content: 'x' }] })).at(-1))
+      .toEqual({ type: 'completed', value: { output: 'Ok.', usage: { inputTokens: 10_000, outputTokens: 100, cachedInputTokens: 9_000 } } })
+  })
+
   it('marks 429 and 5xx as retryable and refuses images without vision', async () => {
     const busy = createModelAgentProvider({ id: 'x', model: getModelSpec('gpt-6.2-sol')!, apiKey: 'o', fetchImpl: vi.fn().mockResolvedValue(new Response('', { status: 429 })) })
     expect(await events(busy, { messages: [{ role: 'user', content: 'x' }] })).toEqual([
