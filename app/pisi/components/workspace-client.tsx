@@ -666,8 +666,24 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return true
   }
 
+  /** Autopilot: the plan becomes the outline only while the manuscript is still empty, always behind a restore point. */
+  const applyLivePlan = async (next: ManuscriptV1): Promise<boolean> => {
+    const current = manuscriptRef.current
+    if (!current || current.projectId !== next.projectId || current.sections.some((section) => countDocumentWords(section.content) > 0)) return false
+    try {
+      await storeRef.current?.snapshot(current, 'Prije plana rada (autopilot)')
+    } catch {
+      setAssistantError('Plan nije moguće primijeniti jer se lokalna verzija nije spremila.')
+      return false
+    }
+    clearAiContext()
+    updateManuscript((latest) => latest.sections.some((section) => countDocumentWords(section.content) > 0) ? latest : { ...next, title: latest.title, sources: latest.sources, meta: latest.meta })
+    appendProcessLog(current.projectId, 'Plan rada (autopilot)', next.activeSectionId)
+    return true
+  }
+
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
-  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), onAccept: acceptLiveChapters, onNeedPass: () => setPassOpen(true) })
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onNeedPass: () => setPassOpen(true) })
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current

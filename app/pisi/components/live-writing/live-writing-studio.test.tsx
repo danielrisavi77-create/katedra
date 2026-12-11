@@ -184,3 +184,54 @@ describe('citation check panel', () => {
     expect(container.querySelector('.lws-statusline')?.textContent).toBe('Provjeravam citate: 1. Uvod…')
   })
 })
+
+describe('LiveWritingStudio autopilot cards', () => {
+  const plan = { thesis: 'Oporavak je vrijednosni.', question: 'Je li?', perspectives: [{ label: 'Ekonomska', position: 'p' }], chapters: [
+    { title: 'Uvod', role: 'uvod' as const, kind: 'chapter' as const, pages: 2, content: 'Kontekst.', visuals: [] },
+    { title: 'Analiza', role: 'analiza' as const, kind: 'chapter' as const, pages: 4, content: 'Nalazi.', visuals: ['Tablica 1: prihod'] },
+  ], visuals: [], origin: 'ai' as const }
+  const planTasks: LiveTask[] = [{ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' }, { id: 'c1', kind: 'chapter', title: '1. Uvod', status: 'pending', sectionId: 's1' }, { id: 'audit', kind: 'audit', title: 'Završni pregled', status: 'pending' }]
+  const base = (actions: LiveAction[]) => actions.reduce(liveReducer, liveReducer(createLiveSession(), { type: 'init', source: 'chat', tasks: planTasks }))
+
+  it('shows assumptions and the plan card with thesis, question and chapters, and lets the student change the plan before writing starts', () => {
+    const session = base([{ type: 'set_assumptions', items: ['Nema dodanih izvora.'] }, { type: 'start_task', taskId: 'plan' }, { type: 'set_plan', plan, streaming: false }])
+    const onRevisePlan = vi.fn()
+    render(<LiveWritingStudio session={session} onRevisePlan={onRevisePlan} />)
+    expect(screen.getByRole('complementary', { name: 'Pretpostavke' }).textContent).toContain('Nema dodanih izvora.')
+    const card = screen.getByRole('region', { name: 'Plan rada' })
+    expect(card.textContent).toContain('Oporavak je vrijednosni.')
+    expect(card.textContent).toContain('Je li?')
+    expect(within(card).getByRole('list', { name: 'Poglavlja plana' }).textContent).toContain('oko 4 str. (1200 riječi)')
+    fireEvent.click(within(card).getByRole('button', { name: 'Promijeni plan' }))
+    const apply = within(card).getByRole('button', { name: 'Primijeni i ponovno planiraj' }) as HTMLButtonElement
+    expect(apply.disabled).toBe(true)
+    fireEvent.change(within(card).getByLabelText('Što želiš promijeniti u planu?'), { target: { value: 'Dodaj metodologiju' } })
+    fireEvent.click(apply)
+    expect(onRevisePlan).toHaveBeenCalledWith('Dodaj metodologiju')
+  })
+
+  it('hides "Promijeni plan" while the plan streams and once chapters have started', () => {
+    const streaming = base([{ type: 'start_task', taskId: 'plan' }, { type: 'set_plan', plan, streaming: true }])
+    const { rerender } = render(<LiveWritingStudio session={streaming} onRevisePlan={() => {}} />)
+    expect(screen.getByRole('region', { name: 'Plan rada' }).getAttribute('aria-busy')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Promijeni plan' })).toBeNull()
+    const started = base([{ type: 'start_task', taskId: 'plan' }, { type: 'set_plan', plan, streaming: false }, { type: 'complete_task', taskId: 'plan' }, { type: 'start_task', taskId: 'c1' }])
+    rerender(<LiveWritingStudio session={started} onRevisePlan={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Promijeni plan' })).toBeNull()
+  })
+
+  it('shows the final review by severity with the Lekta call to action, and never offers resume after a policy block', () => {
+    const audit = base([{ type: 'set_audit', audit: { status: 'done', summary: 'Teza stoji.', findings: [{ severity: 'kriticno', place: 'Analiza', quote: 'x', note: 'Nema izvora.', fix: 'treba_autora' }, { severity: 'sitno', place: '', quote: '', note: 'Ponavljanje.', fix: 'mehanicki' }] } }])
+    const { unmount } = render(<LiveWritingStudio session={audit} lektaHref="https://lekta.example/?p=1" />)
+    const card = screen.getByRole('region', { name: 'Završni pregled' })
+    expect(card.textContent).toContain('Kritično (1)')
+    expect(card.textContent).toContain('Sitno (1)')
+    expect(card.textContent).toContain('samo Lekta')
+    expect((within(card).getByRole('link', { name: 'Provjeri formu u Lekti' }) as HTMLAnchorElement).href).toBe('https://lekta.example/?p=1')
+    unmount()
+    const blocked = base([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'AI politika ustanove ne dopušta tekst.', kind: 'policy' }])
+    render(<LiveWritingStudio session={blocked} onResume={() => {}} />)
+    expect(screen.getByRole('alert').textContent).toContain('Fakultet ne dopušta AI tekst')
+    expect(screen.queryByRole('button', { name: 'Nastavi pisanje' })).toBeNull()
+  })
+})

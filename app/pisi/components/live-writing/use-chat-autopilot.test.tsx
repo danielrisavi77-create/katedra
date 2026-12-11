@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createManuscript } from '../../../../lib/manuscript/model'
+import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { callsOf, json, routeFetch, streamOf } from './test-fetch'
+import { useChatLiveWriting } from './use-chat-live-writing'
+
+const PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni.","question":"Je li?","perspectives":[{"label":"A","position":"a"},{"label":"B","position":"b"}],"chapters":[
+{"title":"Sažetak","role":"sazetak","pages":0.5,"content":"s"},
+{"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst i pitanje."},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu."},
+{"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
+const AUDIT = '<!-- PREGLED:JSON -->{"summary":"Teza stoji.","findings":[{"severity":"vazno","place":"Analiza","quote":"x","note":"Nedostaje izvor.","fix":"treba_autora"}]}<!-- /PREGLED:JSON -->'
+
+const fixed: ManuscriptV1 = createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' })
+const fetchMock = vi.fn()
+beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('autopilot: plan, apply, chapters, summary last, statement, review', () => {
+  it('runs the whole pipeline in order and uses the plan as context for every draft', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: (index) => streamOf(`Tekst dijela ${index}.`), audit: () => streamOf(AUDIT) })
+    const applied: ManuscriptV1[] = []
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async (next) => { applied.push(next); return true } }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+
+    expect(applied).toHaveLength(1)
+    expect(applied[0].sections.map((section) => section.title)).toEqual(['Sažetak', '1. Uvod', '2. Analiza', '3. Zaključak', 'Literatura'])
+    expect(applied[0].sections[2].targetWords).toBe(1200)
+
+    const { session } = result.current
+    expect(session.tasks.map((task) => `${task.kind}:${task.status === 'needs_decision' ? 'decide' : task.status}`)).toEqual(['plan:done', 'sources:done', 'chapter:decide', 'chapter:decide', 'chapter:decide', 'summary:decide', 'statement:done', 'audit:done', 'review:decide'])
+    expect(session.plan?.plan?.thesis).toContain('vrijednosni')
+    expect(session.assumptions?.join(' ')).toContain('Nema dodanih izvora')
+
+    const drafts = callsOf(fetchMock, 'draft').map((call) => call.messages[0].content)
+    expect(drafts).toHaveLength(4)
+    expect(drafts[0]).toContain('AKTIVNA SEKCIJA: 1. Uvod')
+    expect(drafts[0]).toContain('Plan za ovo poglavlje: Kontekst i pitanje.')
+    expect(drafts[1]).toContain('Plan za ovo poglavlje: Nalazi o prihodu.')
+    expect(drafts[2]).toContain('AKTIVNA SEKCIJA: 3. Zaključak')
+    // the summary is written last and only from the written chapters
+    expect(drafts[3]).toContain('AKTIVNA SEKCIJA: Sažetak')
+    expect(drafts[3]).toContain('Tekst dijela 1.')
+    expect(callsOf(fetchMock, 'plan')[0].capability).toBe('contextual_ai')
+    expect(callsOf(fetchMock, 'statement')).toHaveLength(1)
+    expect(session.statement?.verify).toBe(true)
+    expect(callsOf(fetchMock, 'audit')[0].messages[0].content).toContain('Tekst dijela 0.')
+    expect(session.audit).toMatchObject({ status: 'done', summary: 'Teza stoji.' })
+    expect(session.audit?.findings[0].severity).toBe('vazno')
+  }, 15000)
+
+  it('falls back to the canonical structure when the plan is unreadable and says so', async () => {
+    routeFetch(fetchMock)
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    expect(result.current.session.plan?.plan?.origin).toBe('fallback')
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('kanonska struktura')
+  }, 15000)
+
+  it('does not restructure a manuscript that already has chapters: the plan stays context', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
+    const onApplyPlan = vi.fn(async () => true)
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: { ...fixed, sections: fixed.sections.map((section, index) => index === 0 ? { ...section, title: 'Moj uvod' } : section) }, signedIn: true, onAccept: async () => true, onApplyPlan }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    expect(onApplyPlan).not.toHaveBeenCalled()
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('plan je kontekst')
+  }, 15000)
+
+  it('re-runs the plan with the change request while the plan is still open to changes', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 4000, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.plan?.streaming === false && result.current.session.plan.plan?.chapters.length).toBeTruthy(), { timeout: 5000 })
+    expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
+    act(() => result.current.revisePlan('Dodaj metodologiju'))
+    await waitFor(() => expect(callsOf(fetchMock, 'plan')).toHaveLength(2), { timeout: 5000 })
+    expect(callsOf(fetchMock, 'plan')[1].messages[0].content).toContain('STUDENT TRAŽI PROMJENU PLANA: Dodaj metodologiju')
+    act(() => result.current.stop())
+  }, 15000)
+
+  it('stops on a policy block, reports it to the host and refuses to resume around it', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: () => json(403, { error: 'AI politika ustanove ne dopušta tekst.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', mentorUnlockable: true }) })
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true, onPolicyBlock }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 8000 })
+    expect(result.current.session.error?.kind).toBe('policy')
+    await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledWith(expect.objectContaining({ mentorUnlockable: true, capability: 'generate_large_sections' })))
+    const calls = fetchMock.mock.calls.length
+    act(() => result.current.resume())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(fetchMock.mock.calls.length).toBe(calls)
+    // after a mentor permission the host lifts the block explicitly
+    routeFetch(fetchMock, { draft: () => streamOf('Tekst.') })
+    act(() => result.current.resumeAfterPolicyUnlock())
+    await waitFor(() => expect(callsOf(fetchMock, 'draft').length).toBeGreaterThan(0), { timeout: 5000 })
+    act(() => result.current.stop())
+  }, 20000)
+
+  it('stops and asks for the Pass when the plan call hits billing', async () => {
+    routeFetch(fetchMock, { plan: () => json(402, { reason: 'no-pass' }) })
+    const onNeedPass = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onNeedPass }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 5000 })
+    expect(result.current.session.error?.kind).toBe('billing')
+    expect(onNeedPass).toHaveBeenCalled()
+  }, 10000)
+})
