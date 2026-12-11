@@ -140,3 +140,20 @@ describe('buildCitationCheckMessages s profilom', () => {
     expect(msg.content).toContain('Vancouver')
   })
 })
+
+describe('nalazi iz pregleda PR #75', () => {
+  const src = (over: Record<string, unknown>) => ({ id: 'a', title: 'Naslov', verified: false, ...over }) as any
+  it('jednoznamenkasti citat u zagradi je numerički citat', () => {
+    const result = scanChapterCitations('Udio je 40 % (1).', [src({ authors: 'Horvat, Ana', year: '2020' })])
+    expect(result.findings.some((f) => f.problem === 'brojka_bez_izvora')).toBe(false)
+    expect(result.uncitedSources).toHaveLength(0)
+  })
+  it('autor se ne prepoznaje iz riječi u naslovu kad postoji polje autora', () => {
+    const result = scanChapterCitations('Tvrdnja (Smith, 2020).', [src({ authors: 'Horvat, Ana', title: 'Smith and economic theory', year: '2020' })])
+    expect(result.findings.length).toBeGreaterThan(0)
+  })
+  it('neprepoznatljivi nalazi znače neuspjelu provjeru', () => {
+    const raw = '<!-- CITATI:JSON -->{"findings":[{"quote":"x","problem":"missing_source"}]}<!-- /CITATI:JSON -->'
+    expect(parseCitationCheckResponse(raw, 'x').ok).toBe(false)
+  })
+})

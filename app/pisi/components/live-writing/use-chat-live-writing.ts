@@ -15,6 +15,8 @@ import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscri
 
 const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim provjerenim izvorima. Piši samo tekst sekcije, bez naslova i bez uvodnih rečenica o sebi. Ne izmišljaj izvore ni citate.'
 const HOLD_MS = 450
+/** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
+const PROFILE_TIMEOUT_MS = 2500
 
 export type LiveChapterAcceptance = { sectionId: string; text: string }
 
@@ -112,7 +114,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     controllerRef.current = controller
     pauseRef.current = false
     // Profil fakulteta (Lekta projekcija) za brief i citatni dijalekt; bez njega struka i zadani dijalekt.
-    const profile = await loadProfileHint(manuscript.meta.profileId).catch(() => null)
+    const profile = await Promise.race([
+      loadProfileHint(manuscript.meta.profileId).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
+    ])
     try {
       while (!controller.signal.aborted) {
         const taskId = nextPendingTaskId(sessionRef.current)
