@@ -1,0 +1,22 @@
+.pis-evidence { display: grid; gap: 12px; font-family: var(--pis-sans); color: var(--pis-ink); }
+.pis-evidence-title { margin: 0; font: 600 18px/1.2 var(--pis-serif); }
+.pis-evidence-note, .pis-evidence-meta, .pis-evidence-empty, .pis-evidence-status { margin: 0; color: var(--pis-muted); font-size: 13px; line-height: 1.45; }
+.pis-evidence-drop { border: 1px dashed var(--pis-line-strong); border-radius: 8px; background: var(--pis-paper-deep); padding: 16px; text-align: center; }
+.pis-evidence-drop[data-dragging='true'] { border-color: var(--pis-blue); background: var(--pis-paper); }
+.pis-evidence-pick { display: block; cursor: pointer; font-size: 14px; }
+.pis-evidence-pick input { display: block; margin: 10px auto 0; max-width: 100%; color: var(--pis-ink); }
+.pis-evidence-error { margin: 0; color: var(--pis-red); font-size: 13px; }
+.pis-evidence-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pis-evidence-item { border: 1px solid var(--pis-line); border-radius: 8px; background: var(--pis-paper); padding: 12px; display: grid; gap: 8px; }
+.pis-evidence-file { margin: 0; font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.pis-evidence-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pis-evidence-fields label { display: grid; gap: 4px; font-size: 12px; color: var(--pis-muted); }
+.pis-evidence-fields input { min-height: var(--pis-control-height); border: 1px solid var(--pis-line-strong); border-radius: 6px; background: var(--pis-paper-deep); color: var(--pis-ink); font: 14px/1.3 var(--pis-sans); padding: 6px 8px; min-width: 0; }
+.pis-evidence-fields input[readonly] { background: transparent; border-color: var(--pis-line); }
+.pis-evidence-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pis-evidence-actions button { min-height: var(--pis-control-height); border-radius: 6px; padding: 0 12px; font: 500 13px/1 var(--pis-sans); cursor: pointer; }
+.pis-evidence-add { border: 1px solid var(--pis-blue); background: var(--pis-blue); color: var(--pis-on-accent); }
+.pis-evidence-remove { border: 1px solid var(--pis-line-strong); background: transparent; color: var(--pis-ink); }
+.pis-evidence-drop :focus-visible, .pis-evidence-item :focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+html[data-theme='dark'] .pis-evidence-add { color: #101820; }
+@media (max-width: 640px) { .pis-evidence-fields { grid-template-columns: 1fr; } .pis-evidence-actions button { flex: 1 1 100%; } }
