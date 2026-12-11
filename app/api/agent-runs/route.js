@@ -177,11 +177,15 @@ async function handlePost(req) {
     .eq('run_id', created.runId)
     .eq('user_id', user.id)
     .maybeSingle()
+  // Run je aktiviran: autopilot ga studio prati po runId-u, pa neuspjelo citanje stanja ne smije
+  // izgledati kao "run nije pokrenut" (studio bi tada pisao i iz preglednika, uz drugu naplatu).
+  if ((runError || !run) && autopilotSpec) return privateJson({ runId: created.runId, projectId: project.projectId, run: null, steps: [], autopilot: true })
   if (runError || !run) return Response.json({ error: 'Stanje pokrenutog agenta nije moguće učitati.' }, { status: 503 })
   const { data: steps, error: stepsError } = await supabase.from('agent_steps')
     .select('step_id, agent, verifier, section_id, step_order, attempt, status, provider, usage, last_verification')
     .eq('run_id', created.runId)
     .order('step_order', { ascending: true })
+  if (stepsError && autopilotSpec) return privateJson({ runId: created.runId, projectId: project.projectId, run, steps: [], autopilot: true })
   if (stepsError) return Response.json({ error: 'Koraci pokrenutog agenta nisu moguće učitati.' }, { status: 503 })
 
   return privateJson({ runId: created.runId, projectId: project.projectId, run, steps: steps || [], ...(autopilotSpec ? { autopilot: true } : {}) })

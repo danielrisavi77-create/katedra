@@ -308,9 +308,16 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           }
           // Autopilot na serveru: plan je potvrden ovdje, poglavlja pise server i kad se kartica zatvori.
           if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && !signal.aborted) {
-            const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan)
+            const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan, signal)
             const nextId = nextPendingTaskId(sessionRef.current)
-            if (outcome.kind === 'started') return
+            if (outcome.kind === 'started' || outcome.kind === 'cancelled' || signal.aborted) return
+            if (outcome.kind === 'uncertain') {
+              if (nextId) {
+                apply({ type: 'start_task', taskId: nextId })
+                apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'generic' })
+              }
+              return
+            }
             if (outcome.kind === 'policy' && nextId) {
               apply({ type: 'start_task', taskId: nextId })
               apply({ type: 'fail_task', taskId: nextId, message: outcome.info.message, kind: 'policy' })

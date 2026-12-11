@@ -133,4 +133,19 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
     expect(mocks.resolveProjectCapability).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ capability: 'section_writing' }))
     expect(mocks.storeAgentRunContext.mock.calls[0][1].autopilot).toBeUndefined()
   })
+
+  it('still returns the runId of an activated autopilot run when reading its state fails, while an ordinary run keeps the 503', async () => {
+    const failing = { select() { return this }, eq() { return this }, order() { return this }, async maybeSingle() { return { data: null, error: { message: 'down' } } }, then(resolve) { return resolve({ data: null, error: { message: 'down' } }) } }
+    mocks.createClient.mockResolvedValue({ rpc: vi.fn(async () => ({ error: null })), from: vi.fn(() => failing), auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) } })
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody()))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ runId: 'run-1', autopilot: true })
+    expect(mocks.cancelAgentRun).not.toHaveBeenCalled()
+
+    const body = startBody({ mode: 'guided', sectionIds: [chapterIds[0]] })
+    delete body.autopilot
+    expect((await POST(request(body))).status).toBe(503)
+  })
 })
+

@@ -175,4 +175,93 @@ describe('server autopilot in the studio', () => {
     act(() => result.current.retry(result.current.session.tasks.find((task) => task.status === 'error')?.id ?? ''))
     expect(chatDrafts(fetchMock.mock.calls.map(([url, init]) => ({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })))).toHaveLength(0)
   }, 15000)
+
+  it('restores a saved run when the manuscript arrives after the first render', async () => {
+    storedManuscript = fixed
+    window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
+    routeServer({ runStatus: 'running' })
+    const { result, rerender } = renderHook(({ manuscript }: { manuscript: ManuscriptV1 | null }) => useChatLiveWriting({ manuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true }), { initialProps: { manuscript: null as ManuscriptV1 | null } })
+    rerender({ manuscript: fixed })
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter')).toBe(true))
+  })
+
+  it('keeps asking until an active run that has not run its first step shows it is an autopilot run', async () => {
+    storedManuscript = fixed
+    let details = 0
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [{ run_id: 'run-1', status: 'pending' }] })
+      if (url.startsWith('/api/agent-runs/run-1')) {
+        details += 1
+        const body = serverRun(fixed, { status: 'pending' })
+        // Prvi odgovor: intake jos nije izveden i kontekst nije odlucio.
+        return details === 1
+          ? json(200, { ...body, flow: 'unknown', steps: body.steps.map((step) => ({ ...step, provider: null, status: 'pending' })), results: [] })
+          : json(200, { ...body, flow: 'autopilot' })
+      }
+      return json(404, {})
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 9000 })
+    expect(details).toBeGreaterThanOrEqual(2)
+  }, 15000)
+
+  it('adopts the run instead of writing in the browser when creation answered 5xx after activating it', async () => {
+    let created = false
+    const { sent } = routeServer({ create: () => { created = true; return json(503, { error: 'Koraci pokrenutog agenta nisu moguće učitati.' }) } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') {
+        sent.push({ url, method: 'GET', body: null })
+        return json(200, { runs: created ? [{ run_id: 'run-1', status: 'running' }] : [] })
+      }
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 8000 })
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('does not write in the browser when it cannot tell whether the server run started', async () => {
+    const { sent } = routeServer({ create: () => { throw new TypeError('Failed to fetch') } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') return json(503, { error: 'Nedostupno.' })
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
+    expect(result.current.session.tasks.find((task) => task.status === 'error')?.error).toMatch(/Nije jasno/)
+    expect(chatDrafts(sent)).toHaveLength(0)
+    expect(result.current.serverRunId).toBeNull()
+  }, 15000)
+
+  it('cancels a run whose creation finished after the student pressed stop', async () => {
+    let release: (() => void) | null = null
+    const { sent } = routeServer({ runStatus: 'running' })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && init?.method === 'POST') {
+        sent.push({ url, method: 'POST', body: null })
+        await new Promise<void>((resolve) => { release = resolve })
+        return json(200, { runId: 'run-1', autopilot: true })
+      }
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(release).not.toBeNull(), { timeout: 8000 })
+    act(() => result.current.stop())
+    await act(async () => { release?.() })
+    await waitFor(() => expect(sent.some((call) => call.url.startsWith('/api/agent-runs/run-1/cancel') && call.method === 'POST')).toBe(true))
+    expect(result.current.serverRunId).toBeNull()
+    expect(window.localStorage.getItem(serverAutopilotStorageKey('p1')) || '').toBe('')
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
 })
+

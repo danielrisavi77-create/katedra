@@ -8,14 +8,48 @@ import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/ma
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
-import { isServerAutopilotRun, isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
+import { isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, serverRunKind, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { PolicyBlockInfo } from './use-chat-live-writing'
 
 const POLL_MS = 4000
+/** Koliko puta studio ponovno pita za vrstu aktivnog runa prije nego odustane (oko minute). */
+const DISCOVERY_ATTEMPTS = 15
+const UNCERTAIN_START = 'Nije jasno je li pisanje na serveru pokrenuto. Ne pišem i ovdje, da se poglavlja ne pišu dvaput. Osvježi stranicu za minutu.'
 const LOCAL_CITATIONS_NOTE = 'Na serveru se citati ne provjeravaju modelom; prikazani su nalazi lokalne provjere.'
 
 export type ServerStartOutcome = { kind: 'started'; runId: string } | { kind: 'fallback'; message?: string } | { kind: 'policy'; info: Omit<PolicyBlockInfo, 'taskId'> } | { kind: 'billing'; message: string }
+  /** Odgovor ne dokazuje da run nije pokrenut: studio ne pise iz preglednika. */
+  | { kind: 'uncertain'; message: string }
+  /** Student je zaustavio pisanje dok je pokretanje trajalo; pokrenuti run je otkazan. */
+  | { kind: 'cancelled' }
+
+type ActiveRunProbe = { kind: 'none' } | { kind: 'autopilot'; runId: string } | { kind: 'regular' } | { kind: 'unknown' }
+
+/** Aktivni run projekta i njegova vrsta (jedan aktivan run po projektu, Lekta). Kvar je `unknown`. */
+async function probeActiveRun(projectId: string): Promise<ActiveRunProbe> {
+  try {
+    const listed = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
+    if (!listed.ok) return { kind: 'unknown' }
+    const body = await listed.json() as { runs?: Array<{ run_id?: string; status?: string }> }
+    const active = body?.runs?.find((run) => typeof run.run_id === 'string' && typeof run.status === 'string' && !isTerminalRunStatus(run.status))
+    if (!active?.run_id) return { kind: 'none' }
+    if (active.status === 'initializing') return { kind: 'unknown' }
+    const detail = await fetch(`/api/agent-runs/${encodeURIComponent(active.run_id)}?projectId=${encodeURIComponent(projectId)}&flow=1`, { cache: 'no-store', credentials: 'same-origin' })
+    const run = detail.ok ? parseServerRun(await detail.json()) : null
+    if (!run) return { kind: 'unknown' }
+    const kind = serverRunKind(run)
+    return kind === 'autopilot' ? { kind, runId: run.runId } : { kind }
+  } catch {
+    return { kind: 'unknown' }
+  }
+}
+
+async function cancelRun(runId: string, projectId: string): Promise<void> {
+  try {
+    await fetch(`/api/agent-runs/${encodeURIComponent(runId)}/cancel?projectId=${encodeURIComponent(projectId)}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId }) })
+  } catch { /* run ostaje vidljiv; studio ga nece prikazati kao aktivan */ }
+}
 
 interface LinkOptions {
   available: boolean
@@ -102,35 +136,8 @@ export function useServerAutopilotLink(options: LinkOptions) {
     return () => { stopped = true; if (timer) clearTimeout(timer) }
   }, [runId, projectId, applyRun, attach])
 
-  // Ponovno otvaranje: nastavi prikaz aktivnog runa autopilota ovog projekta.
-  useEffect(() => {
-    if (!options.available || !options.signedIn || !projectId) return
-    let cancelled = false
-    const resumeExisting = async () => {
-      const stored = readStorage(storage(), serverAutopilotStorageKey(projectId))
-      let candidate = stored || null
-      if (!candidate) {
-        try {
-          const listed = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
-          const body = listed.ok ? await listed.json() as { runs?: Array<{ run_id?: string; status?: string }> } : null
-          const active = body?.runs?.find((run) => typeof run.run_id === 'string' && run.status && !isTerminalRunStatus(run.status) && run.status !== 'initializing')
-          if (active?.run_id) {
-            const detail = await fetch(`/api/agent-runs/${encodeURIComponent(active.run_id)}?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
-            const run = detail.ok ? parseServerRun(await detail.json()) : null
-            if (run && isServerAutopilotRun(run)) candidate = run.runId
-          }
-        } catch { /* bez popisa nema nastavka */ }
-      }
-      if (cancelled || !candidate || runIdRef.current || optionsRef.current.sessionRef.current.tasks.length > 0) return
-      optionsRef.current.apply({ type: 'init', source: 'chat', tasks: [] })
-      setServerMode(true)
-      attach(candidate)
-    }
-    void resumeExisting()
-    return () => { cancelled = true }
-  }, [options.available, options.signedIn, projectId, attach, setServerMode])
-
-  // Novi projekt: veza pripada jednom projektu.
+  // Novi projekt: veza pripada jednom projektu. Mora prethoditi nastavku ispod (isti flush efekata),
+  // inace bi prijelaz s praznog na ucitani rukopis odmah poništio upravo nastavljeni run.
   const projectRef = useRef(projectId)
   useEffect(() => {
     if (projectRef.current === projectId) return
@@ -138,11 +145,59 @@ export function useServerAutopilotLink(options: LinkOptions) {
     attach(null)
   }, [projectId, attach])
 
-  /** Pokrece run na serveru s planom iz studija. Sve osim uspjeha i blokade pravila vraca studio na pisanje iz preglednika. */
-  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan): Promise<ServerStartOutcome> => {
+  // Ponovno otvaranje: nastavi prikaz aktivnog runa autopilota ovog projekta. Run koji jos nije
+  // izveo prvi korak (ili ciji kontekst nije citljiv) nema poznatu vrstu: pitaj ponovno, ne odustaj.
+  useEffect(() => {
+    if (!options.available || !options.signedIn || !projectId) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const adopt = (candidate: string) => {
+      if (cancelled || runIdRef.current || optionsRef.current.sessionRef.current.tasks.length > 0) return
+      optionsRef.current.apply({ type: 'init', source: 'chat', tasks: [] })
+      setServerMode(true)
+      attach(candidate)
+    }
+    const discover = async (attempt: number) => {
+      const probe = await probeActiveRun(projectId)
+      if (cancelled || runIdRef.current) return
+      if (probe.kind === 'autopilot') { adopt(probe.runId); return }
+      if (probe.kind === 'unknown' && attempt + 1 < DISCOVERY_ATTEMPTS) {
+        timer = setTimeout(() => { void discover(attempt + 1) }, POLL_MS)
+      }
+    }
+    const stored = readStorage(storage(), serverAutopilotStorageKey(projectId))
+    if (stored) adopt(stored)
+    else void discover(0)
+    return () => { cancelled = true; if (timer) clearTimeout(timer) }
+  }, [options.available, options.signedIn, projectId, attach, setServerMode])
+
+  /**
+   * Pokrece run na serveru s planom iz studija. Na preglednik se vraca samo kad je sigurno da run nije
+   * aktivan; nejasan ishod (izgubljen odgovor, 5xx) prvo provjerava aktivni run projekta.
+   */
+  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan, signal?: AbortSignal): Promise<ServerStartOutcome> => {
     if (!optionsRef.current.available || !enabledRef.current) return { kind: 'fallback' }
+    const projectId = manuscript.projectId
+    const adopt = async (id: string): Promise<ServerStartOutcome> => {
+      if (signal?.aborted) {
+        await cancelRun(id, projectId)
+        writeStorage(storage(), serverAutopilotStorageKey(projectId), '')
+        return { kind: 'cancelled' }
+      }
+      writeStorage(storage(), serverAutopilotStorageKey(projectId), id)
+      attach(id)
+      return { kind: 'started', runId: id }
+    }
+    const reconcile = async (message?: string): Promise<ServerStartOutcome> => {
+      const probe = await probeActiveRun(projectId)
+      if (probe.kind === 'autopilot') return adopt(probe.runId)
+      if (probe.kind === 'none' || probe.kind === 'regular') return signal?.aborted ? { kind: 'cancelled' } : { kind: 'fallback', message }
+      return { kind: 'uncertain', message: UNCERTAIN_START }
+    }
+    let response: Response
+    let body: Record<string, unknown> | null
     try {
-      const response = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(manuscript.projectId)}`, {
+      response = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(projectId)}`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
@@ -152,21 +207,20 @@ export function useServerAutopilotLink(options: LinkOptions) {
           autopilot: { plan },
         }),
       })
-      const body = await response.json().catch(() => null) as Record<string, unknown> | null
-      if (response.ok && typeof body?.runId === 'string') {
-        writeStorage(storage(), serverAutopilotStorageKey(manuscript.projectId), body.runId)
-        attach(body.runId)
-        return { kind: 'started', runId: body.runId }
-      }
-      const message = typeof body?.error === 'string' ? body.error : undefined
-      if (response.status === 403 && body?.reason === 'ACADEMIC_POLICY_BLOCK') {
-        return { kind: 'policy', info: { message: message || 'Pravila fakulteta ne dopuštaju AI tekst.', capability: typeof body.capability === 'string' ? body.capability : undefined, stance: typeof body.stance === 'string' ? body.stance : undefined, mentorUnlockable: body.mentorUnlockable === true, block: parseAcademicPolicyBlock(body) } }
-      }
-      if (response.status === 402) return { kind: 'billing', message: message || 'Aktiviraj Pass za ovaj projekt.' }
-      return { kind: 'fallback', message }
+      body = await response.json().catch(() => null) as Record<string, unknown> | null
     } catch {
-      return { kind: 'fallback' }
+      return reconcile()
     }
+    if (response.ok && typeof body?.runId === 'string') return adopt(body.runId)
+    const message = typeof body?.error === 'string' ? body.error : undefined
+    if (response.status === 403 && body?.reason === 'ACADEMIC_POLICY_BLOCK') {
+      return { kind: 'policy', info: { message: message || 'Pravila fakulteta ne dopuštaju AI tekst.', capability: typeof body.capability === 'string' ? body.capability : undefined, stance: typeof body.stance === 'string' ? body.stance : undefined, mentorUnlockable: body.mentorUnlockable === true, block: parseAcademicPolicyBlock(body) } }
+    }
+    if (response.status === 402) return { kind: 'billing', message: message || 'Aktiviraj Pass za ovaj projekt.' }
+    if (response.status === 503 && body?.reason === 'server_autopilot_unavailable') return { kind: 'fallback', message }
+    // 4xx znaci odbijen zahtjev prije aktivacije; uspjeh bez runId-a i 5xx ne dokazuju da run nije aktivan.
+    if (response.status >= 400 && response.status < 500) return { kind: 'fallback', message }
+    return reconcile(message)
   }, [attach])
 
   const control = useCallback(async (action: 'pause' | 'resume' | 'cancel'): Promise<boolean> => {

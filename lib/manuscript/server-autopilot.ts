@@ -32,6 +32,8 @@ export interface ServerAutopilotRun {
   status: string
   steps: ServerRunStep[]
   results: ServerRunResult[]
+  /** Vrsta runa iz zamrznutog konteksta (GET /api/agent-runs/[runId]?flow=1). */
+  flow?: 'autopilot' | 'regular' | 'unknown'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,13 +69,23 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
     if (verification?.status !== 'verified') return []
     return [{ stepId: str(row.stepId), output: str(row.output), provider: str(row.provider), attempt: typeof row.attempt === 'number' ? row.attempt : 1, ...(str(row.sectionId) ? { sectionId: str(row.sectionId) } : {}) }]
   })
-  return { runId, status, steps, results }
+  const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
+  return { runId, status, steps, results, ...(flow ? { flow } : {}) }
 }
 
-/** Run je autopilot kad su njegovi uvodni koraci izvedeni bez modela (server ih tako biljezi). */
-export function isServerAutopilotRun(run: ServerAutopilotRun): boolean {
+/**
+ * Vrsta runa: zamrznuti kontekst (flow sa servera) ili uvodni korak izveden bez modela. Prije prvog
+ * koraka i bez citljivog konteksta vrsta je `unknown`; studio tada pita ponovno, ne odlucuje.
+ */
+export function serverRunKind(run: ServerAutopilotRun): 'autopilot' | 'regular' | 'unknown' {
   const intake = run.steps.find((step) => step.agent === 'intake')
-  return Boolean(intake && intake.provider === SERVER_AUTOPILOT_PROVIDER)
+  if (run.flow === 'autopilot' || intake?.provider === SERVER_AUTOPILOT_PROVIDER) return 'autopilot'
+  if (run.flow === 'regular') return 'regular'
+  return 'unknown'
+}
+
+export function isServerAutopilotRun(run: ServerAutopilotRun): boolean {
+  return serverRunKind(run) === 'autopilot'
 }
 
 export function isTerminalRunStatus(status: string): boolean { return TERMINAL.has(status) }

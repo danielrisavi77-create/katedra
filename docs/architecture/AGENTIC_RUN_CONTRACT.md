@@ -132,6 +132,11 @@ isključen i studio piše iz preglednika kao i dosad.
   a kad on nije čitljiv iz providera koraka `intake` (`lib/agents/autopilot-flow.ts`). Autopilot
   dobiva 409, a neodređena vrsta 503: zamjena bi autopilot (provjeren samo za `full_generation`)
   pretvorila u običan autonomni run bez provjere mogućnosti `autonomous_run`.
+- Studio se na preglednik vraća samo kad je sigurno da run nije aktivan (4xx ili
+  `server_autopilot_unavailable`). Izgubljen odgovor ili 5xx prvo provjerava aktivni run projekta
+  (`GET /api/agent-runs/[runId]?flow=1` vraća vrstu runa iz zamrznutog konteksta); ako ni to ne
+  odlučuje, studio ne piše ni na jednom mjestu. Aktivirani autopilot run vraća `runId` i kad čitanje
+  njegova stanja ne uspije. Run koji se dovrši nakon studentova zaustavljanja odmah se otkazuje.
 - Otvoreno: AI provjera citata (`citation_check`, uloga `checks`) po isporučenom poglavlju ne ide na
   serveru. Lektin raspored ima jedan `citation` korak, a ugovor naplate ima jedno izvođenje providera
   po koraku i pokušaju (`claim_agent_provider_execution`), pa više naplaćenih poziva u jednom koraku
