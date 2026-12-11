@@ -227,3 +227,10 @@ button.lws-task-row:hover .lws-task-title { text-decoration: underline; text-und
 .lws-audit-group h4 { margin: 14px 0 0; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
 .lws-audit-cta { margin: 14px 0 0; font-size: .8125rem; color: var(--pis-muted); }
 .lws-audit-cta a { display: inline-flex; align-items: center; text-decoration: none; }
+.lws-card-head { flex-wrap: wrap; }
+.lws-card-head-side { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.lws-card-head-side .lws-btn { min-height: 28px; padding: 0 10px; font-size: .75rem; }
+.lws-plan-details { margin-top: 10px; }
+.lws-plan-details > summary { cursor: pointer; font-size: .8125rem; font-weight: 700; color: var(--pis-muted); }
+.lws-plan-details > summary:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.lws-plan-details[open] > summary { margin-bottom: 4px; }

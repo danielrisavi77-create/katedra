@@ -135,7 +135,7 @@ function CitationPanel({ chapter }: { chapter: LiveChapter }) {
 }
 
 
-function PlanCard({ plan, streaming, canRevise, onRevise }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; onRevise?: (request: string) => void }) {
+function PlanCard({ plan, streaming, canRevise, compact, onRevise }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void }) {
   const [open, setOpen] = useState(false)
   const [request, setRequest] = useState('')
   const pages = planTotalPages(plan)
@@ -143,26 +143,31 @@ function PlanCard({ plan, streaming, canRevise, onRevise }: { plan: AutopilotPla
     <section className="lws-plan" id="lws-card-plan" aria-label="Plan rada" aria-busy={streaming} data-origin={plan.origin}>
       <header className="lws-card-head">
         <h3>Plan rada</h3>
-        <span className="lws-badge" data-status={streaming ? 'running' : 'done'}>{streaming ? 'Nastaje' : plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prihvaćen'}</span>
+        <span className="lws-card-head-side">
+          {canRevise && onRevise && !open && <button type="button" className="lws-btn" onClick={() => setOpen(true)}>Promijeni plan</button>}
+          <span className="lws-badge" data-status={streaming ? 'running' : 'done'}>{streaming ? 'Nastaje' : plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prihvaćen'}</span>
+        </span>
       </header>
       {plan.note && <p className="lws-note">{plan.note}</p>}
       {plan.thesis && <p className="lws-plan-line"><strong>Teza.</strong> {plan.thesis}</p>}
       {plan.question && <p className="lws-plan-line"><strong>Istraživačko pitanje.</strong> {plan.question}</p>}
       {plan.perspectives.length > 0 && <p className="lws-plan-line"><strong>Perspektive.</strong> {plan.perspectives.map((item) => item.label).join('; ')}</p>}
       {plan.chapters.length > 0 && (
+        <details className="lws-plan-details" open={!compact}>
+          <summary>Poglavlja plana ({plan.chapters.length})</summary>
         <ol className="lws-plan-chapters" aria-label="Poglavlja plana">
           {plan.chapters.map((chapter, index) => (
             <li key={`${index}-${chapter.title}`}>
               <span className="lws-plan-title">{chapter.title}</span>
-              {chapter.pages > 0 && <span className="lws-plan-pages"> · oko {chapter.pages} str. ({pagesToWords(chapter.pages)} riječi)</span>}
+              {chapter.pages > 0 && chapter.role !== 'literatura' && <span className="lws-plan-pages"> · oko {chapter.pages} str. ({pagesToWords(chapter.pages)} riječi)</span>}
               {chapter.content && <span className="lws-plan-content">{chapter.content}</span>}
               {chapter.visuals.length > 0 && <span className="lws-plan-content">Prikazi: {chapter.visuals.join('; ')}</span>}
             </li>
           ))}
         </ol>
+              </details>
       )}
       {!streaming && pages > 0 && <p className="lws-meta">Ukupno oko {pages} stranica.</p>}
-      {canRevise && onRevise && !open && <div className="lws-actions"><button type="button" className="lws-btn" onClick={() => setOpen(true)}>Promijeni plan</button></div>}
       {canRevise && onRevise && open && (
         <div className="lws-edit">
           <label htmlFor="lws-plan-change">Što želiš promijeniti u planu?</label>
@@ -296,7 +301,9 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const follow = useAutoFollow(scrollRef, `${activeChapter?.text.length ?? 0}:${session.activeTaskId}`, reduced)
   const progress = liveProgress(session)
   const undecided = undecidedChapterIds(session)
-  const chapterTasks = useMemo(() => session.tasks.filter(isChapterTask), [session.tasks])
+  // Autopilot: the outline is replaced once the plan is applied, so the old placeholders stay hidden until then.
+  const planOpen = session.tasks.some((task) => task.kind === 'plan' && task.status !== 'done') && Boolean(session.plan)
+  const chapterTasks = useMemo(() => planOpen ? [] : session.tasks.filter(isChapterTask), [session.tasks, planOpen])
   const live = session.phase === 'running' || session.phase === 'pausing'
   const needsAttention = session.tasks.find((task) => task.status === 'needs_decision' || task.status === 'error')
   const checking = chapterTasks.find((task) => session.chapters[task.id]?.citations?.status === 'running')
@@ -314,7 +321,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
 
   const rail = (
     <ol className="lws-tasks" aria-label="Koraci izrade rada">
-      {session.tasks.map((task) => {
+      {session.tasks.filter((task) => !(planOpen && isChapterTask(task))).map((task) => {
         const chapter = session.chapters[task.id]
         const isActive = task.id === session.activeTaskId
         const body = (
@@ -382,7 +389,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                   <ul>{session.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
                 </aside>
               )}
-              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} />}
+              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {
                 const chapter = session.chapters[task.id]
