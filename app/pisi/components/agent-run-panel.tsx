@@ -13,7 +13,7 @@ export function AgentRunPanel({ runId, projectId, manuscript, requestedPhase, on
   return <>
     <AgentRunPrivacy key={scope} runId={runId} projectId={projectId} onRevoked={() => setRevokedScope(scope)} />
     {revokedScope !== scope
-      ? <AgenticDashboard key={scope} runId={runId} projectId={projectId} manuscript={manuscript} requestedPhase={requestedPhase} onReset={onReset} onIntervention={onIntervention} onAcceptDraft={onAcceptDraft} onOpenSection={onOpenSection} onOpenAssistant={onOpenAssistant} />
+      ? <AgenticDashboard liveView key={scope} runId={runId} projectId={projectId} manuscript={manuscript} requestedPhase={requestedPhase} onReset={onReset} onIntervention={onIntervention} onAcceptDraft={onAcceptDraft} onOpenSection={onOpenSection} onOpenAssistant={onOpenAssistant} />
       : onReset && <button type="button" onClick={onReset}>Novi tijek</button>}
   </>
 }

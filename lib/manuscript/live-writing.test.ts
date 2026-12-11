@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+
+import { createLiveSession, isRevealing, liveProgress, liveReducer, undecidedChapterIds, type LiveAction, type LiveSession, type LiveTask } from './live-writing'
+
+const tasks: LiveTask[] = [
+  { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' },
+  { id: 'c1', kind: 'chapter', title: '1. Uvod', status: 'pending', sectionId: 's1' },
+  { id: 'c2', kind: 'chapter', title: '2. Teorija', status: 'pending', sectionId: 's2' },
+  { id: 'review', kind: 'review', title: 'Tvoj pregled', status: 'pending' },
+]
+
+const run = (actions: LiveAction[], from: LiveSession = createLiveSession()) => actions.reduce(liveReducer, from)
+const init = () => run([{ type: 'init', source: 'chat', tasks }])
+const status = (session: LiveSession, id: string) => session.tasks.find((task) => task.id === id)?.status
+
+describe('live writing reducer (chat source)', () => {
+  it('initialises tasks as pending with an empty chapter per section', () => {
+    const session = init()
+    expect(session.tasks.every((task) => task.status === 'pending')).toBe(true)
+    expect(Object.keys(session.chapters)).toEqual(['c1', 'c2'])
+    expect(session.phase).toBe('idle')
+  })
+
+  it('marks one task running with an activity line and appends streamed text in order', () => {
+    const session = run([{ type: 'start_task', taskId: 'c1', activity: 'Pišem 1. Uvod…' }, { type: 'append_text', taskId: 'c1', delta: 'Prva ' }, { type: 'append_text', taskId: 'c1', delta: 'rečenica.' }], init())
+    expect(status(session, 'c1')).toBe('running')
+    expect(session.activeTaskId).toBe('c1')
+    expect(session.tasks.find((task) => task.id === 'c1')?.activity).toBe('Pišem 1. Uvod…')
+    expect(session.chapters.c1.text).toBe('Prva rečenica.')
+    expect(session.phase).toBe('running')
+  })
+
+  it('finishes a chapter as needs_decision and keeps the review task waiting for the user', () => {
+    let session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Tekst' }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'start_task', taskId: 'c2' }, { type: 'append_text', taskId: 'c2', delta: 'Drugi' }, { type: 'finish_chapter', taskId: 'c2' }, { type: 'finish' }], init())
+    expect(status(session, 'c1')).toBe('needs_decision')
+    expect(status(session, 'review')).toBe('needs_decision')
+    expect(session.phase).toBe('completed')
+    expect(undecidedChapterIds(session)).toEqual(['c1', 'c2'])
+    session = run([{ type: 'accept', taskId: 'c1' }, { type: 'reject', taskId: 'c2' }], session)
+    expect(session.chapters.c1.decision).toBe('accepted')
+    expect(session.chapters.c2.decision).toBe('rejected')
+    expect(status(session, 'review')).toBe('done')
+    expect(liveProgress(session).done).toBe(3)
+  })
+
+  it('does not decide a chapter that is still streaming or empty', () => {
+    const session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'x' }, { type: 'accept', taskId: 'c1' }], init())
+    expect(session.chapters.c1.decision).toBe('pending')
+    expect(status(session, 'c1')).toBe('running')
+  })
+
+  it('lets the user edit only an undecided chapter', () => {
+    let session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Staro' }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'edit', taskId: 'c1', text: 'Novo' }], init())
+    expect(session.chapters.c1).toMatchObject({ text: 'Novo', edited: true })
+    session = run([{ type: 'accept', taskId: 'c1' }, { type: 'edit', taskId: 'c1', text: 'Prekasno' }], session)
+    expect(session.chapters.c1.text).toBe('Novo')
+  })
+
+  it('stops on an error, records its kind and keeps text already received', () => {
+    const session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Dio' }, { type: 'fail_task', taskId: 'c1', message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing' }], init())
+    expect(status(session, 'c1')).toBe('error')
+    expect(session.phase).toBe('failed')
+    expect(session.error).toEqual({ message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing', taskId: 'c1' })
+    expect(session.chapters.c1.text).toBe('Dio')
+    expect(session.activeTaskId).toBeNull()
+  })
+
+  it('pauses after the current chapter and resumes', () => {
+    let session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'request_pause' }], init())
+    expect(session.phase).toBe('pausing')
+    session = liveReducer(session, { type: 'resume' })
+    expect(session.phase).toBe('running')
+    session = run([{ type: 'request_pause' }, { type: 'pause' }], session)
+    expect(session.phase).toBe('paused')
+    expect(liveReducer(session, { type: 'resume' }).phase).toBe('running')
+  })
+
+  it('stop keeps partial text as an interrupted proposal and returns empty chapters to pending', () => {
+    const partial = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Pola' }, { type: 'stop' }], init())
+    expect(partial.phase).toBe('stopped')
+    expect(status(partial, 'c1')).toBe('needs_decision')
+    expect(partial.chapters.c1.interrupted).toBe(true)
+    const empty = run([{ type: 'start_task', taskId: 'c1' }, { type: 'stop' }], init())
+    expect(status(empty, 'c1')).toBe('pending')
+  })
+
+  it('accept_all only works after the run is completed and decides every undecided chapter', () => {
+    const base = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'a' }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'start_task', taskId: 'c2' }, { type: 'append_text', taskId: 'c2', delta: 'b' }, { type: 'finish_chapter', taskId: 'c2' }], init())
+    expect(undecidedChapterIds(liveReducer(base, { type: 'accept_all' }))).toHaveLength(2)
+    const done = run([{ type: 'finish' }, { type: 'accept_all' }], base)
+    expect(undecidedChapterIds(done)).toHaveLength(0)
+    expect(done.chapters.c1.decision).toBe('accepted')
+    expect(status(done, 'review')).toBe('done')
+  })
+
+  it('ignores actions for unknown tasks', () => {
+    const session = init()
+    expect(liveReducer(session, { type: 'append_text', taskId: 'nope', delta: 'x' })).toBe(session)
+    expect(liveReducer(session, { type: 'start_task', taskId: 'nope' })).toBe(session)
+  })
+})
+
+describe('live writing reducer (agent source)', () => {
+  const agentTasks: LiveTask[] = [
+    { id: 'a1', kind: 'plan', title: 'Plan rada', status: 'done' },
+    { id: 'a2', kind: 'chapter', title: '1. Uvod', status: 'done', sectionId: 's1' },
+    { id: 'a3', kind: 'chapter', title: '2. Teorija', status: 'pending', sectionId: 's2' },
+  ]
+
+  it('shows text delivered before opening at once, then reveals only new text progressively', () => {
+    let session = liveReducer(createLiveSession('agent'), { type: 'sync_agent', tasks: agentTasks, targets: { a2: 'Gotov uvod.' }, initial: true })
+    expect(session.chapters.a2.text).toBe('Gotov uvod.')
+    expect(isRevealing(session)).toBe(false)
+
+    const next = agentTasks.map((task) => task.id === 'a3' ? { ...task, status: 'done' as const } : task)
+    session = liveReducer(session, { type: 'sync_agent', tasks: next, targets: { a2: 'Gotov uvod.', a3: 'Nova teorija stiže.' } })
+    expect(session.chapters.a3.text).toBe('')
+    expect(status(session, 'a3')).toBe('running')
+    expect(session.activeTaskId).toBe('a3')
+    expect(session.tasks.find((task) => task.id === 'a3')?.activity).toBe('Pišem 2. Teorija…')
+
+    session = liveReducer(session, { type: 'reveal', chars: 5 })
+    expect(session.chapters.a3.text).toBe('Nova ')
+    expect(isRevealing(session)).toBe(true)
+    session = liveReducer(session, { type: 'reveal', chars: 100 })
+    expect(session.chapters.a3.text).toBe('Nova teorija stiže.')
+    expect(status(session, 'a3')).toBe('done')
+    expect(isRevealing(session)).toBe(false)
+  })
+
+  it('surfaces a failed step as an error with its message', () => {
+    const session = liveReducer(createLiveSession('agent'), { type: 'sync_agent', tasks: [{ id: 'a1', kind: 'plan', title: 'Plan', status: 'error', error: 'Provjera nije prošla.' }], targets: {}, initial: true })
+    expect(session.phase).toBe('failed')
+    expect(session.error?.message).toBe('Provjera nije prošla.')
+  })
+})

@@ -6,8 +6,12 @@ import { expect, it } from 'vitest'
 it('surfaces the server request reference when an AI request fails', () => {
   const source = readFileSync(resolve(process.cwd(), 'app/pisi/components/workspace-client.tsx'), 'utf8')
 
+  const shared = readFileSync(resolve(process.cwd(), 'lib/manuscript/chat-stream.ts'), 'utf8')
+
   expect(source).toContain("response.headers.get('x-request-id')")
-  expect(source).toContain('Referenca:')
+  expect(source).toContain('chatResponseMessage')
+  expect(shared).toContain("response.headers.get('x-request-id')")
+  expect(shared).toContain('Referenca:')
 })
 
 it('invalidates late AI responses before they can cross section boundaries', () => {

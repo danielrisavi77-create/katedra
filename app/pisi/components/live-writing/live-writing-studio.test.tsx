@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useReducer } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { createLiveSession, liveReducer, type LiveAction, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
+import { LiveWritingStudio } from './live-writing-studio'
+
+afterEach(cleanup)
+
+const tasks: LiveTask[] = [
+  { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' },
+  { id: 'c1', kind: 'chapter', title: '1. Uvod', status: 'pending', sectionId: 's1' },
+  { id: 'c2', kind: 'chapter', title: '2.1 Teorijski okvir', status: 'pending', sectionId: 's2' },
+  { id: 'review', kind: 'review', title: 'Tvoj pregled', status: 'pending' },
+]
+const build = (actions: LiveAction[]): LiveSession => actions.reduce(liveReducer, liveReducer(createLiveSession(), { type: 'init', source: 'chat', tasks }))
+
+describe('LiveWritingStudio', () => {
+  it('shows a clear state for every task and the activity line under the active one', () => {
+    const session = build([
+      { type: 'complete_task', taskId: 'plan' },
+      { type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Uvod.' }, { type: 'finish_chapter', taskId: 'c1' },
+      { type: 'start_task', taskId: 'c2', activity: 'Pišem 2.1 Teorijski okvir…' },
+    ])
+    render(<LiveWritingStudio session={session} />)
+    const list = screen.getByRole('list', { name: 'Koraci izrade rada' })
+    const states = within(list).getAllByRole('listitem').map((item) => item.getAttribute('data-status'))
+    expect(states).toEqual(['done', 'needs_decision', 'running', 'pending'])
+    expect(within(list).getByText('Treba tvoju odluku')).toBeTruthy()
+    const active = within(list).getAllByRole('listitem')[2]
+    expect(active.getAttribute('aria-current')).toBe('step')
+    expect(within(active).getByText('Pišem 2.1 Teorijski okvir…')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('Pišem 2.1 Teorijski okvir…')
+  })
+
+  it('renders an error state with its message', () => {
+    const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing' }])
+    render(<LiveWritingStudio session={session} />)
+    expect(screen.getByRole('alert').textContent).toContain('Aktiviraj Pass za ovaj projekt.')
+    expect(screen.getAllByText('Greška').length).toBeGreaterThan(0)
+  })
+
+  it('appends streamed text to the live chapter with a caret, and finished chapters stay readable', () => {
+    function Harness() {
+      const [session, dispatch] = useReducer(liveReducer, tasks, (initial) => liveReducer(createLiveSession(), { type: 'init', source: 'chat', tasks: initial }))
+      ;(globalThis as { push?: (action: LiveAction) => void }).push = dispatch
+      return <LiveWritingStudio session={session} reducedMotion />
+    }
+    render(<Harness />)
+    const push = (globalThis as unknown as { push: (action: LiveAction) => void }).push
+    act(() => { push({ type: 'start_task', taskId: 'c1' }); push({ type: 'append_text', taskId: 'c1', delta: 'Prvi dio ' }) })
+    expect(screen.getByText(/Prvi dio/)).toBeTruthy()
+    expect(document.querySelector('[data-live-caret]')).not.toBeNull()
+    act(() => { push({ type: 'append_text', taskId: 'c1', delta: 'i drugi dio.' }) })
+    expect(screen.getByText('Prvi dio i drugi dio.', { exact: false }).textContent).toContain('Prvi dio i drugi dio.')
+    act(() => { push({ type: 'finish_chapter', taskId: 'c1' }); push({ type: 'start_task', taskId: 'c2' }); push({ type: 'append_text', taskId: 'c2', delta: 'Teorija' }) })
+    expect(screen.getByText(/Prvi dio i drugi dio\./)).toBeTruthy()
+    expect(document.querySelectorAll('[data-live-caret]')).toHaveLength(1)
+  })
+
+  it('offers accept, edit and reject per finished chapter and keeps nothing decided by itself', () => {
+    const onAccept = vi.fn(); const onReject = vi.fn(); const onEdit = vi.fn()
+    const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Nacrt uvoda.' }, { type: 'finish_chapter', taskId: 'c1' }])
+    render(<LiveWritingStudio session={session} onAccept={onAccept} onReject={onReject} onEdit={onEdit} />)
+    expect(screen.getByText(/prijedlog, još nije u rukopisu/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Prihvati u rukopis' }))
+    expect(onAccept).toHaveBeenCalledWith('c1')
+    fireEvent.click(screen.getByRole('button', { name: 'Odbaci' }))
+    expect(onReject).toHaveBeenCalledWith('c1')
+    fireEvent.click(screen.getByRole('button', { name: 'Uredi' }))
+    const box = screen.getByLabelText(/Uredi tekst poglavlja/) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'Moja verzija.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Spremi izmjene' }))
+    expect(onEdit).toHaveBeenCalledWith('c1', 'Moja verzija.')
+  })
+
+  it('offers "Prihvati sve" only after the run is completed', () => {
+    const chapters: LiveAction[] = [
+      { type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'a' }, { type: 'finish_chapter', taskId: 'c1' },
+      { type: 'start_task', taskId: 'c2' }, { type: 'append_text', taskId: 'c2', delta: 'b' }, { type: 'finish_chapter', taskId: 'c2' },
+    ]
+    const onAcceptAll = vi.fn()
+    const { rerender } = render(<LiveWritingStudio session={build(chapters)} onAcceptAll={onAcceptAll} />)
+    expect(screen.queryByRole('button', { name: /Prihvati sve/ })).toBeNull()
+    rerender(<LiveWritingStudio session={build([...chapters, { type: 'finish' }])} onAcceptAll={onAcceptAll} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Prihvati sve (2)' }))
+    expect(onAcceptAll).toHaveBeenCalled()
+  })
+
+  it('shows pause and stop while running, and resume after a pause', () => {
+    const onPause = vi.fn(); const onStop = vi.fn(); const onResume = vi.fn()
+    const running = build([{ type: 'start_task', taskId: 'c1' }])
+    const { rerender } = render(<LiveWritingStudio session={running} onPause={onPause} onStop={onStop} onResume={onResume} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pauziraj' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zaustavi' }))
+    expect(onPause).toHaveBeenCalled(); expect(onStop).toHaveBeenCalled()
+    rerender(<LiveWritingStudio session={liveReducer(liveReducer(running, { type: 'request_pause' }), { type: 'pause' })} onPause={onPause} onStop={onStop} onResume={onResume} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Nastavi pisanje' }))
+    expect(onResume).toHaveBeenCalled()
+  })
+
+  it('hides decision buttons when decisions happen elsewhere (agentic run)', () => {
+    const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'a' }, { type: 'finish_chapter', taskId: 'c1' }])
+    render(<LiveWritingStudio session={session} decisionsElsewhere footerNote="Odluči u pregledu." />)
+    expect(screen.queryByRole('button', { name: 'Prihvati u rukopis' })).toBeNull()
+    expect(screen.getByText('Odluči u pregledu.')).toBeTruthy()
+  })
+
+  it('stops following the caret once the user scrolls up and resumes on request', () => {
+    const scrollTo = vi.fn()
+    Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo
+    const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Tekst' }])
+    const { rerender } = render(<LiveWritingStudio session={session} reducedMotion />)
+    expect(scrollTo).toHaveBeenCalled()
+    scrollTo.mockClear()
+    fireEvent.wheel(screen.getByLabelText('Dokument koji nastaje'), { deltaY: -40 })
+    const more = liveReducer(session, { type: 'append_text', taskId: 'c1', delta: ' još teksta' })
+    rerender(<LiveWritingStudio session={more} reducedMotion />)
+    expect(scrollTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Prati tekst' }))
+    expect(scrollTo).toHaveBeenCalled()
+  })
+
+  it('uses instant scrolling and a static (non-animated) state under reduced motion', () => {
+    const scrollTo = vi.fn()
+    Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo
+    const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Tekst' }])
+    const { container, rerender } = render(<LiveWritingStudio session={session} reducedMotion />)
+    expect(container.querySelector('.lws')?.getAttribute('data-reduced-motion')).toBe('true')
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'auto' }))
+    rerender(<LiveWritingStudio session={session} reducedMotion={false} />)
+    rerender(<LiveWritingStudio session={liveReducer(session, { type: 'append_text', taskId: 'c1', delta: '!' })} reducedMotion={false} />)
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth' }))
+  })
+
+  it('exposes overall progress and a collapsible task strip for mobile', () => {
+    const session = build([{ type: 'complete_task', taskId: 'plan' }, { type: 'start_task', taskId: 'c1', activity: 'Pišem 1. Uvod…' }])
+    render(<LiveWritingStudio session={session} />)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('1 od 4 koraka gotovo')
+    const toggle = screen.getByRole('button', { expanded: false })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  })
+})

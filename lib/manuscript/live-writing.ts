@@ -1,0 +1,249 @@
+/**
+ * Pure session model for the "live writing" studio. Two data sources feed it:
+ * a client-side chat adapter (one streamed draft per section) and the agentic run poller.
+ * AI text is only ever a proposal here; entering the manuscript is a separate, user-confirmed step.
+ */
+
+export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'review'
+export type LiveTaskStatus = 'pending' | 'running' | 'done' | 'needs_decision' | 'error'
+export type LiveSessionPhase = 'idle' | 'running' | 'pausing' | 'paused' | 'stopped' | 'completed' | 'failed'
+export type LiveSessionSource = 'chat' | 'agent'
+export type LiveChapterDecision = 'pending' | 'accepted' | 'rejected'
+export type LiveErrorKind = 'billing' | 'auth' | 'limit' | 'generic'
+
+export interface LiveTask {
+  id: string
+  kind: LiveTaskKind
+  title: string
+  status: LiveTaskStatus
+  /** Compact line under the active task, e.g. "Pišem 2.1 Teorijski okvir…". */
+  activity?: string
+  sectionId?: string
+  error?: string
+}
+
+export interface LiveChapter {
+  taskId: string
+  sectionId: string
+  title: string
+  /** Text visible to the user so far. */
+  text: string
+  /** Fully delivered text when it is revealed progressively (agent source). */
+  target?: string
+  decision: LiveChapterDecision
+  /** The stream was cut before it finished. */
+  interrupted?: boolean
+  edited?: boolean
+}
+
+export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
+
+export interface LiveSession {
+  source: LiveSessionSource
+  phase: LiveSessionPhase
+  tasks: LiveTask[]
+  chapters: Record<string, LiveChapter>
+  activeTaskId: string | null
+  error: LiveSessionError | null
+}
+
+export type LiveAction =
+  | { type: 'init'; source: LiveSessionSource; tasks: LiveTask[] }
+  | { type: 'start_task'; taskId: string; activity?: string }
+  | { type: 'set_activity'; taskId: string; activity: string }
+  | { type: 'complete_task'; taskId: string; note?: string }
+  | { type: 'append_text'; taskId: string; delta: string }
+  | { type: 'set_text'; taskId: string; text: string }
+  | { type: 'finish_chapter'; taskId: string; interrupted?: boolean }
+  | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
+  | { type: 'accept'; taskId: string }
+  | { type: 'reject'; taskId: string }
+  | { type: 'edit'; taskId: string; text: string }
+  | { type: 'accept_all' }
+  | { type: 'request_pause' }
+  | { type: 'pause' }
+  | { type: 'resume' }
+  | { type: 'stop' }
+  | { type: 'finish' }
+  | { type: 'sync_agent'; tasks: LiveTask[]; targets: Record<string, string>; initial?: boolean }
+  | { type: 'reveal'; chars: number }
+
+export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
+  return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
+}
+
+export function isChapterTask(task: LiveTask): boolean { return task.kind === 'chapter' && Boolean(task.sectionId) }
+
+function patchTask(session: LiveSession, taskId: string, patch: Partial<LiveTask>): LiveSession {
+  if (!session.tasks.some((task) => task.id === taskId)) return session
+  return { ...session, tasks: session.tasks.map((task) => task.id === taskId ? { ...task, ...patch } : task) }
+}
+
+function patchChapter(session: LiveSession, taskId: string, patch: Partial<LiveChapter>): LiveSession {
+  const chapter = session.chapters[taskId]
+  if (!chapter) return session
+  return { ...session, chapters: { ...session.chapters, [taskId]: { ...chapter, ...patch } } }
+}
+
+/** Counts used for the progress strip: a task counts as finished once it is done. */
+export function liveProgress(session: LiveSession): { done: number; total: number; ratio: number } {
+  const total = session.tasks.length
+  const done = session.tasks.filter((task) => task.status === 'done').length
+  return { done, total, ratio: total ? done / total : 0 }
+}
+
+export function undecidedChapterIds(session: LiveSession): string[] {
+  return session.tasks.filter((task) => isChapterTask(task) && task.status === 'needs_decision' && session.chapters[task.id]?.decision === 'pending').map((task) => task.id)
+}
+
+export function nextPendingTaskId(session: LiveSession): string | null {
+  return session.tasks.find((task) => task.status === 'pending' || task.status === 'error')?.id ?? null
+}
+
+/** The review task mirrors the user's decisions: it waits for them while any chapter is undecided. */
+function syncReviewTask(session: LiveSession): LiveSession {
+  const review = session.tasks.find((task) => task.kind === 'review')
+  if (!review || session.source !== 'chat') return session
+  const chapters = session.tasks.filter(isChapterTask)
+  const allFinished = chapters.length > 0 && chapters.every((task) => task.status === 'done' || task.status === 'needs_decision')
+  if (!allFinished) return review.status === 'pending' ? session : patchTask(session, review.id, { status: 'pending', activity: undefined })
+  const undecided = undecidedChapterIds(session).length
+  if (undecided > 0) return patchTask(session, review.id, { status: 'needs_decision', activity: `Pregledaj poglavlja (${undecided} čeka tvoju odluku).` })
+  return patchTask(session, review.id, { status: 'done', activity: undefined })
+}
+
+const settle = syncReviewTask
+
+export function liveReducer(session: LiveSession, action: LiveAction): LiveSession {
+  switch (action.type) {
+    case 'init': {
+      const chapters: Record<string, LiveChapter> = {}
+      for (const task of action.tasks) {
+        if (isChapterTask(task)) chapters[task.id] = { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: '', decision: 'pending' }
+      }
+      return { source: action.source, phase: 'idle', tasks: action.tasks, chapters, activeTaskId: null, error: null }
+    }
+    case 'start_task': {
+      const task = session.tasks.find((item) => item.id === action.taskId)
+      if (!task) return session
+      const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false }) : base
+    }
+    case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
+    case 'complete_task': {
+      const next = patchTask(session, action.taskId, { status: 'done', activity: action.note })
+      return settle({ ...next, activeTaskId: next.activeTaskId === action.taskId ? null : next.activeTaskId })
+    }
+    case 'append_text': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter || !action.delta) return session
+      return patchChapter(session, action.taskId, { text: chapter.text + action.delta })
+    }
+    case 'set_text': return patchChapter(session, action.taskId, { text: action.text })
+    case 'finish_chapter': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter) return session
+      const hasText = chapter.text.trim().length > 0
+      const next = patchTask(patchChapter(session, action.taskId, { interrupted: Boolean(action.interrupted) }), action.taskId, hasText ? { status: 'needs_decision', activity: action.interrupted ? 'Prekinuto. Provjeri što je stiglo.' : 'Poglavlje je spremno za tvoju odluku.' } : { status: 'pending', activity: undefined })
+      return settle({ ...next, activeTaskId: next.activeTaskId === action.taskId ? null : next.activeTaskId })
+    }
+    case 'fail_task': {
+      const chapter = session.chapters[action.taskId]
+      const keepsText = Boolean(chapter?.text.trim())
+      const next = patchTask(session, action.taskId, { status: 'error', error: action.message, activity: undefined })
+      return settle({
+        ...patchChapter(next, action.taskId, { interrupted: keepsText }),
+        phase: 'failed',
+        activeTaskId: null,
+        error: { message: action.message, kind: action.kind ?? 'generic', taskId: action.taskId },
+      })
+    }
+    case 'accept':
+    case 'reject': {
+      const chapter = session.chapters[action.taskId]
+      const task = session.tasks.find((item) => item.id === action.taskId)
+      if (!chapter || task?.status !== 'needs_decision') return session
+      const next = patchTask(patchChapter(session, action.taskId, { decision: action.type === 'accept' ? 'accepted' : 'rejected' }), action.taskId, { status: 'done', activity: undefined })
+      return settle(next)
+    }
+    case 'edit': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter || chapter.decision !== 'pending') return session
+      return patchChapter(session, action.taskId, { text: action.text, edited: true })
+    }
+    case 'accept_all': {
+      if (session.phase !== 'completed') return session
+      let next = session
+      for (const id of undecidedChapterIds(session)) next = liveReducer(next, { type: 'accept', taskId: id })
+      return next
+    }
+    case 'request_pause': return session.phase === 'running' ? { ...session, phase: 'pausing' } : session
+    case 'pause': return session.phase === 'running' || session.phase === 'pausing' ? { ...session, phase: 'paused', activeTaskId: null } : session
+    case 'resume': return session.phase === 'pausing' ? { ...session, phase: 'running' } : session.phase === 'paused' || session.phase === 'stopped' || session.phase === 'failed' ? { ...session, phase: 'running', error: null } : session
+    case 'stop': {
+      const active = session.activeTaskId
+      const stopped = { ...session, phase: 'stopped' as const, activeTaskId: null }
+      const task = active ? session.tasks.find((item) => item.id === active) : undefined
+      if (!task || task.status !== 'running') return stopped
+      return isChapterTask(task) ? liveReducer(stopped, { type: 'finish_chapter', taskId: task.id, interrupted: true }) : patchTask(stopped, task.id, { status: 'pending', activity: undefined })
+    }
+    case 'finish': return settle({ ...session, phase: 'completed', activeTaskId: null })
+    case 'sync_agent': return syncAgent(session, action)
+    case 'reveal': return revealText(session, action.chars)
+  }
+}
+
+function syncAgent(session: LiveSession, action: Extract<LiveAction, { type: 'sync_agent' }>): LiveSession {
+  const chapters: Record<string, LiveChapter> = {}
+  for (const task of action.tasks) {
+    if (!isChapterTask(task)) continue
+    const previous = session.chapters[task.id]
+    const target = action.targets[task.id] ?? previous?.target ?? ''
+    // Text already delivered when the studio opens is shown at once; only new text is revealed progressively.
+    const text = action.initial ? target : previous?.text ?? ''
+    chapters[task.id] = { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: target.startsWith(text) ? text : target, target, decision: previous?.decision ?? 'pending' }
+  }
+  const tasks = action.tasks.map((task) => {
+    const chapter = chapters[task.id]
+    if (chapter && chapter.target && chapter.text.length < chapter.target.length && task.status !== 'error') {
+      return { ...task, status: 'running' as const, activity: `Pišem ${chapter.title}…` }
+    }
+    return task
+  })
+  const active = tasks.find((task) => task.status === 'running')
+  const allDone = tasks.length > 0 && tasks.every((task) => task.status === 'done')
+  const failed = tasks.find((task) => task.status === 'error')
+  return {
+    ...session,
+    source: 'agent',
+    tasks,
+    chapters,
+    activeTaskId: active?.id ?? null,
+    phase: failed ? 'failed' : allDone ? 'completed' : action.tasks.some((task) => task.status === 'pending' || task.status === 'running' || task.status === 'needs_decision') ? 'running' : session.phase,
+    error: failed ? { message: failed.error || 'Korak nije uspio.', kind: 'generic', taskId: failed.id } : null,
+  }
+}
+
+function revealText(session: LiveSession, chars: number): LiveSession {
+  let changed = false
+  const chapters = { ...session.chapters }
+  for (const [id, chapter] of Object.entries(session.chapters)) {
+    if (chapter.target === undefined || chapter.text.length >= chapter.target.length) continue
+    changed = true
+    chapters[id] = { ...chapter, text: chapter.target.slice(0, chapter.text.length + chars) }
+    break // one chapter at a time keeps the reveal in reading order
+  }
+  if (!changed) return session
+  let next: LiveSession = { ...session, chapters }
+  // A task flips back to its delivered status the moment its text is fully shown.
+  next = { ...next, tasks: next.tasks.map((task) => {
+    const chapter = next.chapters[task.id]
+    return chapter?.target !== undefined && chapter.text.length >= chapter.target.length && task.status === 'running' && task.activity?.startsWith('Pišem') ? { ...task, status: 'done' as const, activity: undefined } : task
+  }) }
+  const active = next.tasks.find((task) => task.status === 'running')
+  return { ...next, activeTaskId: active?.id ?? null }
+}
+
+export function isRevealing(session: LiveSession): boolean {
+  return Object.values(session.chapters).some((chapter) => chapter.target !== undefined && chapter.text.length < chapter.target.length)
+}
