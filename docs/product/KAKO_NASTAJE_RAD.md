@@ -13,6 +13,12 @@ podatke rada (`lib/manuscript/ai-task-contract.ts`); mogućnost za naplatu i pol
 iz vrste zadatka. Gard `lib/server/writing-engine/bundle-guard.test.ts` ruši build ako ijedna `'use client'`
 datoteka dosegne doktrinu, brief pisanja ili stroj.
 
+## AI sloj
+
+Specifikaciju rada računa deterministički kod; tekst piše AI model preko plaćenog API-ja
+(Anthropic, OpenAI, Google), nikad preko potrošačkih pretplata. Model bira server po ulozi zadatka.
+Puno pravilo: `PRODUCT_CONSTITUTION.md`, odjeljak "AI sloj — isključivo preko API-ja".
+
 ## Tri osi
 
 | Os | Pitanje | Gdje živi |
