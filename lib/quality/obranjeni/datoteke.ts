@@ -1,0 +1,189 @@
+// Pružatelj "datoteke": svaki korak modela zapisuje se kao datoteka zahtjeva (uloga, točan model po routeru, system i user poruke
+// sastavljene pravim kodom writing-enginea, gornja granica izlaza) i staje; odgovor se dostavlja kao datoteka pa se nastavlja.
+// Sve nakon poziva modela (parsiranje plana, provjere, linter, bodovanje, sličnost, parsiranje suca) je pravi kod.
+// Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/autopilot'
+import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
+import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
+import { buildTaskMessages, parseWritingTaskRequest, type TaskMessage } from '../../server/writing-engine'
+import type { PaperSpec } from '../../server/writing-engine/paper-spec'
+import type { QualityManuscript } from '../rubric'
+import type { ObranjeniSource } from './checks'
+
+export interface RouteConstants { system: string; maxOutputTokens: number }
+
+/** System poruka i granica izlaza iz app/api/chat/route.js (izvor istine; ne duplicira se). Pada glasno ako se oblik promijeni. */
+export function extractRouteConstants(routeSource: string): RouteConstants {
+  const sys = routeSource.match(/const KATEDRA_SYSTEM_BOUNDARY = `([\s\S]*?)`\.trim\(\)/)
+  const max = routeSource.match(/const MAX_TOKENS = (\d+)/)
+  if (!sys || !max) throw new Error('Ne mogu iščitati KATEDRA_SYSTEM_BOUNDARY i MAX_TOKENS iz app/api/chat/route.js (promijenjen oblik?).')
+  return { system: sys[1].trim(), maxOutputTokens: Number(max[1]) }
+}
+
+export interface RouterPick { role: ModelRole; model: string; provider: ModelProvider; independence: ReviewIndependence | null }
+
+/** Model koji bi router odabrao uz dostupne davatelje (zadano samo Anthropic). */
+export function routerPick(role: ModelRole, available: readonly ModelProvider[]): RouterPick {
+  const env = Object.fromEntries(available.map((p) => [PROVIDER_KEY_ENV[p], 'datoteke']))
+  const chain = resolveModelChain(role, env)
+  const model = chain.models[0]
+  if (!model) throw new Error(`Router nema model za ulogu ${role} uz davatelje: ${available.join(', ')}.`)
+  return { role, model: model.id, provider: model.provider, independence: reviewIndependence(chain, model) }
+}
+
+export interface StepRequestFile {
+  version: 1
+  caseId: string
+  step: string
+  role: ModelRole
+  model: string
+  provider: ModelProvider
+  /** Samo za sudačke korake: je li sudac drugog ili istog davatelja kao pisac. */
+  reviewIndependence: ReviewIndependence | null
+  system: string
+  messages: TaskMessage[]
+  maxOutputTokens: number
+  promptHash: string
+  /** Gdje upisati odgovor (datoteka s čistim tekstom; uz nju opcionalno <korak>.usage.json). */
+  answerPath: string
+}
+
+export interface StepAnswer { text: string; usage: { inputTokens: number; outputTokens: number }; usageEstimated: boolean; pick: RouterPick }
+export type StepResult = { status: 'odgovor'; answer: StepAnswer } | { status: 'ceka'; request: StepRequestFile }
+
+const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16)
+const approxTokens = (chars: number) => Math.ceil(chars / 3.2)
+
+export interface FileProvider {
+  call(input: { caseId: string; step: string; role: ModelRole; messages: TaskMessage[] }): StepResult
+  readonly constants: RouteConstants
+  readonly available: readonly ModelProvider[]
+}
+
+export function createFileProvider(options: { outDir: string; constants: RouteConstants; available?: readonly ModelProvider[] }): FileProvider {
+  const available = options.available ?? ['anthropic']
+  return {
+    constants: options.constants,
+    available,
+    call({ caseId, step, role, messages }) {
+      const pick = routerPick(role, available)
+      const reqPath = join(options.outDir, 'zahtjevi', caseId, `${step}.json`)
+      const ansPath = join(options.outDir, 'odgovori', caseId, `${step}.txt`)
+      const request: StepRequestFile = {
+        version: 1, caseId, step, role, model: pick.model, provider: pick.provider, reviewIndependence: role === 'final_review' ? pick.independence : null,
+        system: options.constants.system, messages, maxOutputTokens: options.constants.maxOutputTokens,
+        promptHash: hashOf({ model: pick.model, system: options.constants.system, messages }), answerPath: ansPath,
+      }
+      const existing = existsSync(reqPath) ? (JSON.parse(readFileSync(reqPath, 'utf8')) as StepRequestFile) : null
+      const stale = existing !== null && existing.promptHash !== request.promptHash
+      if (stale && existsSync(ansPath)) renameSync(ansPath, `${ansPath}.zastarjelo`)
+      if (!existing || stale) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
+      if (!existsSync(ansPath)) return { status: 'ceka', request }
+      const text = readFileSync(ansPath, 'utf8')
+      if (!text.trim()) return { status: 'ceka', request }
+      const usagePath = join(dirname(ansPath), `${step}.usage.json`)
+      let usage = { inputTokens: approxTokens(messages.reduce((n, m) => n + m.content.length, 0) + request.system.length), outputTokens: approxTokens(text.length) }
+      let usageEstimated = true
+      if (existsSync(usagePath)) {
+        const u = JSON.parse(readFileSync(usagePath, 'utf8'))
+        if (Number.isFinite(u.inputTokens) && Number.isFinite(u.outputTokens)) { usage = { inputTokens: u.inputTokens, outputTokens: u.outputTokens }; usageEstimated = false }
+      }
+      return { status: 'odgovor', answer: { text, usage, usageEstimated, pick } }
+    },
+  }
+}
+
+/** Trošak po cjeniku API-ja (što bi koštalo na API-ju); stvarni trošak u ovom načinu nije mjeren. */
+export function listPriceUsd(model: string, usage: { inputTokens: number; outputTokens: number }, at: Date = new Date()): number | null {
+  const spec = getModelSpec(model)
+  return spec ? costUsd(spec, usage, at) : null
+}
+
+export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
+
+const KIND_BY_ROLE: Record<string, 'conclusion' | 'references' | 'frontmatter'> = { zakljucak: 'conclusion', literatura: 'references', sazetak: 'frontmatter', summary: 'frontmatter' }
+
+export interface PaperCase { id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string }
+export interface PipelineSource extends ObranjeniSource { id: string; title: string }
+export interface PipelineResult {
+  status: 'gotovo' | 'ceka'
+  /** Koraci koji čekaju odgovor (zahtjevi su zapisani). */
+  pending: string[]
+  manuscript?: QualityManuscript & { sources: ObranjeniSource[] }
+  steps: Array<{ step: string; role: ModelRole; model: string; usd: number | null; usageEstimated: boolean; independence: ReviewIndependence | null }>
+  planOrigin?: 'ai' | 'fallback'
+  citationChecks: Record<string, string>
+}
+
+type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: Array<{ id: string; title: string; authors?: string; year?: string; verified: boolean }>; meta: { citationStyle?: string; unitId?: string } }
+
+/**
+ * Pisanje Katedrina rada korak po korak: plan, poglavlja (s prethodnim poglavljem), provjera citata, sažetak.
+ * Redoslijed je onaj iz stvarnog toka (plan, pa poglavlja jedno po jedno). Staje na prvom koraku bez odgovora.
+ */
+export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[]): PipelineResult {
+  const result: PipelineResult = { status: 'ceka', pending: [], steps: [], citationChecks: {} }
+  const sections = spec.sections.filter((s) => s.wordTarget > 0).map((s, i) => ({ id: `s${i + 1}`, title: s.title, role: s.role, kind: KIND_BY_ROLE[s.role] ?? 'chapter', text: '', targetWords: s.wordTarget }))
+  const snapshot = (): Snapshot => ({
+    title: testCase.title, workType: testCase.workType,
+    sections: sections.map(({ id, title, kind, text, targetWords }) => ({ id, title, kind, text, targetWords })),
+    sources: sources.map((s) => ({ id: s.id, title: s.title, authors: s.authors, year: s.year, verified: Boolean(s.verified) })),
+    meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
+  })
+  const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
+    const parsed = parseWritingTaskRequest({ projectId: `obranjeni-${testCase.id}`, task, context: { manuscript: snapshot(), ...context } })
+    if (!parsed.ok) throw new Error(`zahtjev odbijen: ${(parsed as { error: string }).error}`)
+    return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null, spec })
+  }
+  const step = (name: string, role: ModelRole, messages: TaskMessage[]): StepAnswer | null => {
+    const r = provider.call({ caseId: testCase.id, step: name, role, messages })
+    if (r.status === 'ceka') { result.pending.push(name); return null }
+    result.steps.push({ step: name, role, model: r.answer.pick.model, usd: listPriceUsd(r.answer.pick.model, r.answer.usage), usageEstimated: r.answer.usageEstimated, independence: r.answer.pick.independence })
+    return r.answer
+  }
+
+  const planAnswer = step('plan', 'writing', messagesFor({ kind: 'plan' }, {}))
+  if (!planAnswer) return result
+  const parsedPlan = parsePlan(planAnswer.text, { workType: testCase.workType })
+  const plan: AutopilotPlan = parsedPlan.ok ? parsedPlan.plan : fallbackPlan({ workType: testCase.workType, meta: { citationStyle: testCase.citationStyle } } as never)
+  result.planOrigin = plan.origin
+
+  let previous: { title: string; text: string } | null = null
+  const drafted = sections.filter((s) => s.kind === 'chapter' || s.kind === 'conclusion')
+  let n = 0
+  for (const section of drafted) {
+    n += 1
+    const tag = String(n).padStart(2, '0')
+    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous }))
+    if (!answer) return result
+    section.text = answer.text.trim()
+    previous = { title: section.title, text: section.text }
+    const check = step(`provjera-citata-${tag}`, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: section.text }))
+    if (!check) return result
+    result.citationChecks[section.title] = check.text.trim()
+  }
+  const summary = sections.find((s) => s.kind === 'frontmatter')
+  if (summary) {
+    const answer = step('sazetak', 'writing', messagesFor({ kind: 'summary', sectionId: summary.id }, { plan }))
+    if (!answer) return result
+    summary.text = answer.text.trim()
+  }
+  const refs = sections.find((s) => s.kind === 'references')
+  if (refs) refs.text = sources.map((s) => [s.authors, s.year ? `(${s.year})` : '', s.title, s.doi ? `https://doi.org/${s.doi}` : s.url ?? ''].filter(Boolean).join(' ')).join('\n')
+  result.manuscript = {
+    title: testCase.title, researchQuestion: plan.question || testCase.researchQuestion, thesis: plan.thesis || undefined,
+    sections: sections.map((s) => ({ id: s.id, title: s.title, role: s.role, text: s.text })),
+    sources,
+  }
+  result.status = 'gotovo'
+  return result
+}
+
+/** Upit za sudačke korake: oba rukopisa pod neutralnim oznakama A i B. */
+export function buildPairwisePrompt(request: { instruction: string; a: QualityManuscript; b: QualityManuscript }): TaskMessage[] {
+  const render = (m: QualityManuscript) => m.sections.map((s) => `## ${s.title}\n\n${s.text}`).join('\n\n')
+  return [{ role: 'user', content: [request.instruction, '', '=== RUKOPIS A ===', render(request.a), '', '=== RUKOPIS B ===', render(request.b), '', 'Odgovori samo JSON-om.'].join('\n') }]
+}

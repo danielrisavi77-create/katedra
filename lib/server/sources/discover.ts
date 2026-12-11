@@ -2,6 +2,7 @@
 // izvjestaj o pokrivenosti (zapis pretrage za metodologiju).
 import type { PaperSpec, SourceMix } from '../writing-engine/paper-spec'
 import { CONNECTORS, connectorsForDatabase } from './connectors'
+import { applyExclusion, type SourceExclusion } from './exclusion'
 import { createHttpClient, type HttpClient } from './http'
 import { plainQuery } from './normalize'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
@@ -54,6 +55,8 @@ export interface DiscoverResult {
   meetsMinSources: boolean
   warnings: string[]
   retrievedAt: string
+  /** Izvori izbaceni popisom izuzeća (prazno kad popisa nema). */
+  excluded: Array<{ id: string; title: string; reason: string }>
 }
 
 export interface DiscoverOptions {
@@ -69,6 +72,8 @@ export interface DiscoverOptions {
   connectors?: Partial<Record<ProviderId, SourceConnector>>
   screen?: ScreenFn
   expand?: ExpandFn
+  /** Zastita od curenja: kandidati koji odgovaraju popisu izbacuju se prije filtriranja i ocjene. */
+  exclude?: SourceExclusion
   maxQueriesPerDatabase?: number
   perQueryLimit?: number
   /** Nakon ovoliko ms ne zapocinju se novi pozivi (preostale baze oznacene kao preskocene). */
@@ -274,7 +279,11 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
     }
   }
 
-  const groups = dedupe(entries)
+  const leak = applyExclusion(entries.map((e) => e.candidate), opts.exclude)
+  leak.excluded = leak.excluded.filter((e, i, all) => all.findIndex((o) => o.id === e.id) === i)
+  if (leak.excluded.length) warnings.push(`Izuzeto ${leak.excluded.length} izvora po popisu izuzeća (zaštita od curenja).`)
+  const dropped = new Set(leak.excluded.map((e) => e.id))
+  const groups = dedupe(dropped.size ? entries.filter((e) => !dropped.has(e.candidate.id)) : entries)
   // Hrvatski pojmovi teme i engleski pojmovi iz plana: engleski upiti inace vracaju radove koji padnu na relevantnosti.
   const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens(spec.researchPlan.queries.en)]
   const recencyYears = filters.yearFrom !== null ? Math.max(1, now.getUTCFullYear() - filters.yearFrom) : 20
@@ -309,6 +318,6 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   const failed = coverage.filter((r) => r.status === 'error').length
   if (failed) warnings.push(`${failed} poziva registrima nije uspjelo; popis je možda nepotpun.`)
 
-  return { candidates: picked, coverage, mix: report, queries, filters, meetsMinSources, warnings, retrievedAt: now.toISOString() }
+  return { candidates: picked, coverage, mix: report, queries, filters, meetsMinSources, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })) }
 }
 

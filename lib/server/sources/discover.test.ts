@@ -223,3 +223,25 @@ describe('AI kuke', () => {
     expect(oa.calls.some((q) => q.includes('evil'))).toBe(false)
   })
 })
+
+describe('zastita od curenja (popis izuzeca)', () => {
+  const original = cand({ id: 'hr:orig', title: 'Povjerenje u institucije Europske unije u Hrvatskoj', authors: [{ family: 'Kovač', given: 'Ana' }], type: 'thesis', url: 'https://repozitorij.example.hr/islandora/object/fpzg:123', peerReviewed: false })
+  const other = cand({ id: 'doi:10.1000/drugi', title: 'Euroskepticizam i izbori u Hrvatskoj', doi: '10.1000/drugi' })
+  const run = (exclude?: import('./exclusion').SourceExclusion) => discoverSources({
+    spec, topic: TOPIC, now: NOW, env: {}, limit: 10, filters: { minRelevance: 0 },
+    connectors: { openalex: fake('openalex', [original, other]) },
+    exclude,
+  })
+
+  it('izbacuje izvorni rad po naslovu, a ostale zadrzava', async () => {
+    const res = await run({ titles: ['Povjerenje u institucije Europske unije u Hrvatskoj'] })
+    expect(res.candidates.map((c) => c.id)).not.toContain('hr:orig')
+    expect(res.candidates.map((c) => c.id)).toContain('doi:10.1000/drugi')
+    expect(res.excluded).toEqual([{ id: 'hr:orig', title: original.title, reason: 'naslov' }])
+  })
+  it('negativna kontrola: bez popisa izuzeca izvorni rad ostaje medu kandidatima', async () => {
+    const res = await run(undefined)
+    expect(res.candidates.map((c) => c.id)).toContain('hr:orig')
+    expect(res.excluded).toEqual([])
+  })
+})

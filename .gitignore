@@ -32,3 +32,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# obranjeni radovi: izvornici i izlazi mjerenja nikad u git (samo metapodaci slucajeva u evals/obranjeni/*.json)
+/evals/obranjeni-out/
+/evals/obranjeni/originali/
+/evals/obranjeni/*.pdf
+/evals/obranjeni/*.txt
+/evals/obranjeni/*.docx
