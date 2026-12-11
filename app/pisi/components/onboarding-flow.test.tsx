@@ -57,6 +57,7 @@ describe('OnboardingFlow', () => {
     render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)
 
     await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
     await user.click(screen.getByRole('button', { name: /dalje/i }))
 
     expect(screen.getByRole('button', { name: '← Natrag' })).toBeTruthy()
@@ -110,6 +111,7 @@ describe('OnboardingFlow', () => {
     render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)
 
     await user.click(screen.getByRole('button', { name: /imam tekst/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
     await user.click(screen.getByRole('button', { name: /dalje/i }))
 
     expect(screen.getByRole('button', { name: /^pišem nacrt/i }).classList.contains('is-active')).toBe(true)
@@ -148,6 +150,7 @@ describe('OnboardingFlow', () => {
     render(<ThemeProvider><OnboardingFlow onComplete={onComplete} /></ThemeProvider>)
 
     await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
     const faculty = screen.getByLabelText(/fakultet ili ustanova/i)
     await user.type(faculty, 'FPZG')
     await user.click(await screen.findByRole('option', { name: /fakultet političkih znanosti/i }))
@@ -174,6 +177,7 @@ describe('OnboardingFlow', () => {
     render(<ThemeProvider><OnboardingFlow onComplete={onComplete} /></ThemeProvider>)
 
     await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
     await user.type(screen.getByLabelText(/fakultet ili ustanova/i), 'Vlastita ustanova')
     await user.type(screen.getByLabelText(/smjer.*studij/i), 'Vlastiti program')
     await user.click(screen.getByRole('button', { name: /dalje/i }))
@@ -196,6 +200,7 @@ describe('OnboardingFlow', () => {
     render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)
 
     await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
     await user.type(screen.getByLabelText(/fakultet ili ustanova/i), 'FPZG')
     const program = screen.getByLabelText(/smjer.*studij/i)
     await user.click(program)
@@ -210,6 +215,7 @@ describe('OnboardingFlow', () => {
     render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)
 
     await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
     const faculty = screen.getByLabelText(/fakultet ili ustanova/i)
     await user.type(faculty, 'FPZG')
     await user.keyboard('{ArrowDown}')
@@ -226,5 +232,45 @@ describe('OnboardingFlow', () => {
     await user.click(program)
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('does not preselect a work type and requires a choice before continuing', async () => {
+    const user = userEvent.setup()
+    render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)
+
+    await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    expect(screen.queryByText('Odabrano')).toBeNull()
+    expect((screen.getByRole('button', { name: /dalje/i }) as HTMLButtonElement).disabled).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: /seminarski/i }))
+    expect((screen.getByRole('button', { name: /dalje/i }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('does not preselect a current state and requires a choice before continuing', async () => {
+    const user = userEvent.setup()
+    render(<ThemeProvider><OnboardingFlow initialTip="s" onComplete={vi.fn()} /></ThemeProvider>)
+
+    await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    expect(screen.queryByText('Odabrano')).toBeNull()
+    expect((screen.getByRole('button', { name: /dalje/i }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('upgrades "Još nemam temu" when a topic is typed so summary and result agree', async () => {
+    const user = userEvent.setup()
+    const onComplete = vi.fn()
+    render(<ThemeProvider><OnboardingFlow initialTip="s" onComplete={onComplete} /></ThemeProvider>)
+
+    await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.click(screen.getByRole('button', { name: /još nemam temu/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.type(screen.getByLabelText(/^tema rada/i), 'Digitalizacija javne uprave')
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+
+    expect(screen.getAllByText('Imam temu').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Još nemam temu')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /otvori projekt/i }))
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ currentState: 'topic', title: 'Digitalizacija javne uprave' }))
   })
 })

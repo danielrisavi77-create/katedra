@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 
+import { computeNextStep } from '../../../lib/manuscript/next-step'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/types'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
@@ -11,6 +12,9 @@ import { VersionHistoryPanel } from './version-history-panel'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import type { ProjectDrawerTab } from './project-navigation-routing'
+
+/** Drawer tabs that are primary navigation destinations and render as one panel without the tool tab strip. */
+export const PANEL_TITLES: Partial<Record<ProjectDrawerTab, string>> = { sources: 'Literatura', mentor: 'Mentor', lekta: 'Predaja' }
 
 type LocalHistoryEntry = { occurredAt: string; action: string; sectionId: string }
 
@@ -99,30 +103,28 @@ export function ProjectDrawer({
       <FocusTrap onEscape={onClose}>
       <aside className="pis-project-drawer" role="dialog" aria-modal="true" aria-labelledby="project-drawer-title" aria-describedby="project-drawer-description">
         <header>
-          <div><p>Projektni alati</p><h2 id="project-drawer-title">{manuscript.title || 'Rad bez naslova'}</h2><span id="project-drawer-description" className="sr-only">Alati i postavke za ovaj rukopis.</span></div>
+          <div><p className="pis-drawer-project">{manuscript.title || 'Rad bez naslova'}</p><h2 id="project-drawer-title">{PANEL_TITLES[tab] || 'Alati'}</h2><span id="project-drawer-description" className="sr-only">{PANEL_TITLES[tab] ? `${PANEL_TITLES[tab]} za ovaj rukopis.` : 'Sekundarni alati i postavke za ovaj rukopis.'}</span></div>
           <button type="button" onClick={onClose} aria-label="Zatvori projektne alate">×</button>
         </header>
-        <nav aria-label="Projektni alati">
-          {([
-            ['plan', 'Plan'], ['sources', 'Literatura'], ['mentor', 'Mentor'],
-            ['rules', 'Pravila'], ['lekta', 'Lekta'], ['help', 'Pomoć'],
-          ] as const).map(([value, label]) => <button type="button" key={value} className={tab === value ? 'is-active' : ''} onClick={() => selectTab(value)}>{label}</button>)}
-          <button type="button" className={tab === 'history' ? 'is-active' : ''} onClick={() => selectTab('history')}>Povijest</button>
+        {/* Primary destinations (Literatura, Mentor, Predaja) open as a single panel; the tab strip only carries secondary tools. */}
+        {!PANEL_TITLES[tab] && <nav aria-label="Alati">
+          {([['plan', 'Projekt'], ['rules', 'Pravila'], ['history', 'Povijest'], ['help', 'Pomoć']] as const).map(([value, label]) => <button type="button" key={value} className={tab === value ? 'is-active' : ''} onClick={() => selectTab(value)}>{label}</button>)}
           {manuscript.workType !== 's' && <button type="button" className={tab === 'defense' ? 'is-active' : ''} onClick={() => selectTab('defense')}>Obrana</button>}
-        </nav>
+        </nav>}
 
         <div className="pis-drawer-content">
           {tab === 'plan' && (
             <section>
-              <p className="pis-kicker">Plan i zadaci</p>
-              <h3>Jedan jasan sljedeći korak.</h3>
-              <div className="pis-next-action"><span>→</span><b>{nextProjectAction(manuscript)}</b></div>
+              <p className="pis-kicker">Sljedeći korak i podaci</p>
+              <h3>Što je sljedeće u projektu.</h3>
+              <div className="pis-next-action"><span>→</span><b>{computeNextStep(manuscript).title}</b></div>
               <dl className="pis-project-facts">
                 <div><dt>Aktivna faza</dt><dd>{projectStage(manuscript)}</dd></div>
                 <div><dt>Sekcije za pregled</dt><dd>{manuscript.sections.filter((section) => section.status === 'review').length}</dd></div>
-                <div><dt>Stari procesni koraci</dt><dd>{completedLegacy} evidentirano</dd></div>
+                {completedLegacy > 0 && <div><dt>Koraci iz starije verzije alata</dt><dd>{completedLegacy} evidentirano</dd></div>}
                 <div><dt>Otvoreni mentorovi zadaci</dt><dd>{mentorTasks.filter((task) => !task.done).length}</dd></div>
               </dl>
+              <h4 className="pis-backup-heading">Uvoz i sigurnosna kopija</h4>
               <div className="pis-backup-actions">
                 <label>Uvezi tekst (.docx, .txt, .md)<input type="file" accept=".docx,.txt,.md,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { const file = event.target.files?.[0]; if (file) onImportText(file); event.currentTarget.value = '' }} /></label>
                 <button type="button" onClick={onBackup}>Spremi lokalni backup (.json)</button>
@@ -242,14 +244,6 @@ function projectStage(manuscript: ManuscriptV1): string {
   if (manuscript.sections.some((section) => section.status === 'review')) return 'Recenzija'
   if (manuscript.sections.some((section) => section.status !== 'empty')) return 'Pisanje'
   return 'Plan'
-}
-
-function nextProjectAction(manuscript: ManuscriptV1): string {
-  const empty = manuscript.sections.find((section) => section.status === 'empty')
-  if (empty) return `Napravi nacrt sekcije „${empty.title}”.`
-  const draft = manuscript.sections.find((section) => section.status === 'draft')
-  if (draft) return `Pregledaj argument i izvore u sekciji „${draft.title}”.`
-  return 'Izvezi DOCX i pokreni Lekta provjeru.'
 }
 
 function formatLektaDate(value: string): string {

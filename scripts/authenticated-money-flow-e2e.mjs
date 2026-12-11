@@ -37,8 +37,10 @@ async function completeOnboarding() {
   const newWork = page.getByRole('button', { name: /Novi rad/i })
   if (!(await newWork.isVisible().catch(() => false))) return
   await newWork.click()
+  await page.getByRole('button', { name: /Završni/i }).click()
   await page.getByLabel(/Fakultet ili ustanova/i).fill('FPZG')
   await page.getByRole('button', { name: /Dalje/i }).click()
+  await page.getByRole('button', { name: /Imam temu/i }).click()
   await page.getByRole('button', { name: /Dalje/i }).click()
   await page.getByLabel(/Tema rada/i).fill('Authenticated staging money flow')
   await page.getByRole('button', { name: /Dalje/i }).click()

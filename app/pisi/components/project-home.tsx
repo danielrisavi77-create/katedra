@@ -1,6 +1,6 @@
 'use client'
 
-import { resolveNextAction, type NextAction } from '../../../lib/project/next-action'
+import { computeNextStep } from '../../../lib/manuscript/next-step'
 import { createCompletionScan } from '../../../lib/project/completion-scan'
 import { countDocumentWords } from '../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
@@ -9,7 +9,9 @@ import { ProjectTimeline, type ProjectTimelineItem } from './project-timeline'
 import { AgenticProcessPreview } from './agentic-process-preview'
 import { DeadlineReminder } from './deadline-reminder'
 
-export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: NextAction['destination']) => void }) {
+export type ProjectHomeDestination = 'writing' | 'preparation' | 'sources' | 'review' | 'lekta'
+
+export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: ProjectHomeDestination, sectionId?: string) => void }) {
   const totalWords = manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0)
   const reviewSectionCount = manuscript.sections.filter((section) => section.status === 'review').length
   const materials = [
@@ -26,25 +28,19 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
     deadline: manuscript.meta.deadline || '',
     materials,
   })
+  const projectTitle = manuscript.title || 'Rad bez naslova'
   const stage = projectStage(scan.stage, totalWords, reviewSectionCount)
-  const action = resolveNextAction({
-    stage,
-    totalWords,
-    sectionCount: manuscript.sections.length,
-    reviewSectionCount,
-    hasMaterials,
-    passActive,
-  })
+  const action = computeNextStep(manuscript)
 
   return (
     <section className="pis-project-home" aria-labelledby="project-home-title">
       <header className="pis-project-home-header">
         <div>
           <p className="pis-kicker">Projektna radionica</p>
-          <h1 id="project-home-title">{manuscript.title || 'Rad bez naslova'}</h1>
+          <h1 id="project-home-title" data-long={projectTitle.length > 70 ? 'true' : 'false'} title={projectTitle}>{projectTitle}</h1>
           <p>{manuscript.meta.institution || 'Fakultet nije odabran'}{manuscript.meta.program ? ` · ${manuscript.meta.program}` : ''}</p>
         </div>
-        <span className="pis-project-stage">{stageLabel(stage)}</span>
+        <span className="pis-project-stage" title="Trenutna faza projekta">Faza: {stageLabel(stage)}</span>
       </header>
 
       <DeadlineReminder projectId={manuscript.projectId} title={manuscript.title} deadline={manuscript.meta.deadline} />
@@ -82,7 +78,7 @@ function projectStage(scanStage: string, totalWords: number, reviewSectionCount:
 }
 
 function stageLabel(stage: string) {
-  return ({ started: 'Početak', scanned: 'Procjena', planned: 'Plan', researching: 'Istraživanje', writing: 'Pisanje', review: 'Revizija', lekta: 'Lekta', completed: 'Predaja' } as Record<string, string>)[stage] || 'Projekt'
+  return ({ started: 'Početak', scanned: 'Odabir teme', planned: 'Plan', researching: 'Istraživanje', writing: 'Pisanje', review: 'Revizija', lekta: 'Lekta', completed: 'Predaja' } as Record<string, string>)[stage] || 'Projekt'
 }
 
 function timelineItems(stage: string): ProjectTimelineItem[] {

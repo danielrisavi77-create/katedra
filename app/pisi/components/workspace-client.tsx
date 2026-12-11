@@ -43,7 +43,6 @@ import type {
   ManuscriptV1,
   TiptapNode,
 } from '../../../lib/manuscript/types'
-import { AssistantPanel } from './assistant-panel'
 import { useManuscriptState } from './use-manuscript-state'
 import { useProposalExpiry } from './use-proposal-expiry'
 import { AgentStudioShell } from './agent-studio-shell'
@@ -54,7 +53,7 @@ import { PassDialog } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FreeProjectPlan } from './free-project-plan'
-import { ProjectHome } from './project-home'
+import { ProjectHome, type ProjectHomeDestination } from './project-home'
 import { ProjectModeOnboarding } from './project-mode-onboarding'
 import { ProjectDrawer } from './project-drawer'
 import { WritingComposer } from './writing-composer'
@@ -775,10 +774,9 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   if (!activeSection) return null
 
   const workspaceView: WorkspaceView = projectHome ? 'home' : effectiveAgenticMode ? agenticView : 'writing'
-  const drawerNavItem: ProjectNavItem = drawerTab === 'sources' || drawerTab === 'mentor' || drawerTab === 'lekta' || drawerTab === 'history' || drawerTab === 'defense'
-    ? drawerTab
-    : 'plan'
-  const activeNavItem: ProjectNavItem = drawerOpen
+  // Only primary destinations (Literatura, Mentor, Predaja) highlight in the sidebar; secondary tools keep the underlying view active.
+  const drawerNavItem: ProjectNavItem | null = drawerTab === 'sources' || drawerTab === 'mentor' || drawerTab === 'lekta' ? drawerTab : null
+  const activeNavItem: ProjectNavItem = drawerOpen && drawerNavItem
     ? drawerNavItem
     : workspaceView === 'home'
     ? 'home'
@@ -811,7 +809,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       return
     }
     if (destination.kind === 'agentic') {
-      selectAgenticPhase(destination.phase)
+      // Radionica also covers what used to be "Revizija": keep the current run phase when already inside it.
+      selectAgenticPhase(effectiveAgenticMode && agenticView !== 'preparation' ? agenticView : destination.phase)
       return
     }
     if (destination.kind === 'agentic-review') {
@@ -821,8 +820,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     setDrawerTab(destination.tab)
     setDrawerOpen(true)
   }
-  const navigateNextAction = (destination: 'writing' | 'preparation' | 'sources' | 'review' | 'lekta') => {
+  const navigateNextAction = (destination: ProjectHomeDestination, sectionId?: string) => {
     if (destination === 'writing') {
+      if (sectionId && sectionId !== manuscript.activeSectionId && manuscript.sections.some((section) => section.id === sectionId)) {
+        clearAiContext()
+        updateManuscript((current) => ({ ...current, activeSectionId: sectionId }))
+      }
       navigateProject('writing')
       return
     }
@@ -881,7 +884,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         activeMobileView={mobileView}
         onMobileViewChange={changeMobileView}
         onExport={() => void exportDocx()}
-         onOpenTools={effectiveProjectMode === 'autonomous' ? undefined : () => setDrawerOpen(true)}
+         onOpenTools={effectiveProjectMode === 'autonomous' ? undefined : () => { setDrawerTab('plan'); setDrawerOpen(true) }}
         activeNavItem={activeNavItem}
         onNavigate={navigateProject}
         workType={manuscript.workType}
@@ -909,14 +912,13 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           />
         }
         editor={<>
-          <WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} />
           <ManuscriptEditor section={activeSection} acceptedFlash={acceptedFlash} onChange={updateSectionContent} onSelectionChange={setSelection} applyRequest={applyRequest} onApplied={onApplied} onApplyRejected={() => {
             setProposal((current) => current?.id === applyRequest?.id ? { ...current, status: 'stale' } : current)
             setApplyRequest(null)
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} />
         </>}
-         assistant={<AssistantPanel sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} error={assistantError} initialTab="helpers" showProposal={false} showPrompt={false} onToggleFocus={() => setFocusMode((current) => !current)} onRun={(action, instruction) => void runAi(action, instruction)} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} />}
+        assistant={<div className="pis-assistant-composer"><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}

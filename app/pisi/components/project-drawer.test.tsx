@@ -38,11 +38,11 @@ describe('ProjectDrawer agentic entry point', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Plan' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Literatura' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Mentor' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Projekt' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Pravila' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Lekta' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Povijest' })).toBeTruthy()
+    // Primary destinations are not repeated in the tools drawer.
+    for (const primary of ['Literatura', 'Mentor', 'Lekta', 'Plan']) expect(screen.queryByRole('button', { name: primary })).toBeNull()
     expect(screen.getByRole('button', { name: 'Pomo\u0107' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Agenti' })).toBeNull()
   })
@@ -109,5 +109,32 @@ describe('ProjectDrawer agentic entry point', () => {
     )
 
     expect(screen.getByTestId('paid-project-setup').getAttribute('data-has-accept')).toBe('true')
+  })
+
+  const baseProps = () => ({
+    open: true,
+    manuscript: createManuscript({ projectId: 'project-1', workType: 'z' }),
+    legacyChecks: {}, mentorTasks: [],
+    lektaSummary: { score: null, checkedAt: '', fixedTotal: 0, issues: [] },
+    passActive: true, onClose: vi.fn(), onMetaChange: vi.fn(), onAddSource: vi.fn(), onRemoveSource: vi.fn(),
+    onAddMentorTask: vi.fn(), onToggleMentorTask: vi.fn(), onBackup: vi.fn(), onRestore: vi.fn(), onImportText: vi.fn(),
+  })
+
+  it('opens a primary destination as a single panel without the tools tab strip', () => {
+    render(<ProjectDrawer {...baseProps()} requestedTab="sources" />)
+    expect(screen.getByRole('heading', { name: 'Literatura' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Alati' })).toBeNull()
+  })
+
+  it('hides the legacy process counter when nothing is recorded and shows the shared next step', () => {
+    render(<ProjectDrawer {...baseProps()} requestedTab="plan" />)
+    expect(screen.queryByText(/Stari procesni koraci/)).toBeNull()
+    expect(screen.queryByText(/starije verzije/)).toBeNull()
+    expect(screen.getByText('Dodaj literaturu ili upute.')).toBeTruthy()
+  })
+
+  it('shows the legacy counter under a plain name when steps were recorded', () => {
+    render(<ProjectDrawer {...baseProps()} legacyChecks={{ a: true }} requestedTab="plan" />)
+    expect(screen.getByText('Koraci iz starije verzije alata')).toBeTruthy()
   })
 })

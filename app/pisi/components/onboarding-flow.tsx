@@ -29,6 +29,20 @@ export type OnboardingResult = {
 
 export type OnboardingInitialValues = Partial<Pick<OnboardingResult, 'workType' | 'institution' | 'program' | 'unitId' | 'profileId' | 'title' | 'mentor' | 'deadline' | 'currentState' | 'materials'>>
 
+const ONBOARDING_STATE_LABELS: Record<ProjectCurrentState, string> = {
+  no_topic: 'Još nemam temu',
+  topic: 'Imam temu',
+  outline: 'Imam plan ili sadržaj',
+  draft: 'Pišem nacrt',
+  review: 'Rad je na reviziji',
+  almost_done: 'Rad je gotovo gotov',
+}
+
+export function resolveOnboardingState(state: ProjectCurrentState | null, title: string): ProjectCurrentState {
+  if (!state) return title.trim() ? 'topic' : 'no_topic'
+  return state === 'no_topic' && title.trim() ? 'topic' : state
+}
+
 export function OnboardingFlow({
   initialTip,
   initialValues,
@@ -42,7 +56,7 @@ export function OnboardingFlow({
 }) {
   const [step, setStep] = useState(scanMode ? 3 : 1)
   const [startMode, setStartMode] = useState<'new' | 'existing' | null>(scanMode ? 'existing' : null)
-  const [workType, setWorkType] = useState<LegacyWorkType>(initialTip || initialValues?.workType || 'z')
+  const [workType, setWorkType] = useState<LegacyWorkType | null>(initialTip || initialValues?.workType || null)
   const [institution, setInstitution] = useState(initialValues?.institution || '')
   const [program, setProgram] = useState(initialValues?.program || '')
   const [unitId, setUnitId] = useState(initialValues?.unitId || '')
@@ -57,7 +71,7 @@ export function OnboardingFlow({
   const [importedText, setImportedText] = useState('')
   const [docxImport, setDocxImport] = useState<{ fileName: string; sections: ManuscriptSectionV1[]; wordCount: number; notes: string[] } | null>(null)
   const [docxStatus, setDocxStatus] = useState<{ kind: 'loading' | 'error'; message: string } | null>(null)
-  const [currentState, setCurrentState] = useState<ProjectCurrentState>(initialValues?.currentState || 'no_topic')
+  const [currentState, setCurrentState] = useState<ProjectCurrentState | null>(initialValues?.currentState || null)
   const [materials, setMaterials] = useState<string[]>(initialValues?.materials || [])
 
   useEffect(() => {
@@ -106,7 +120,7 @@ export function OnboardingFlow({
 
   const chooseStart = (value: 'new' | 'existing') => {
     setStartMode(value)
-    if (value === 'existing' && currentState === 'no_topic') setCurrentState('draft')
+    if (value === 'existing' && (currentState === null || currentState === 'no_topic')) setCurrentState('draft')
     setStep(2)
   }
 
@@ -121,7 +135,11 @@ export function OnboardingFlow({
     setDocxImport({ fileName: file.name, sections: result.sections, wordCount: result.wordCount, notes: result.notes })
   }
 
+  // A typed topic always wins over "Još nemam temu"; no silent default may contradict it.
+  const resolvedState: ProjectCurrentState = resolveOnboardingState(currentState, title)
+
   const finish = () => {
+    if (!workType) return
     onComplete({
       startMode: startMode || 'new',
       workType,
@@ -134,7 +152,7 @@ export function OnboardingFlow({
       deadline,
       importedText: docxImport ? docxImport.sections.map((section) => section.title).join('\n') : importedText.trim(),
       ...(docxImport ? { importedSections: docxImport.sections } : {}),
-      currentState,
+      currentState: resolvedState,
       materials,
     })
   }
@@ -220,8 +238,9 @@ export function OnboardingFlow({
           <p className="pis-catalog-note">Možeš upisati puni naziv, dio naziva ili kraticu. Ako fakultet nije na popisu, nastavi sa slobodnim unosom.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(1)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" onClick={() => setStep(3)}>Dalje →</button>
+            <button type="button" className="pis-primary-button" disabled={!workType} onClick={() => setStep(3)}>Dalje →</button>
           </div>
+          {!workType && <p className="pis-catalog-note" role="status">Odaberi vrstu rada za nastavak.</p>}
         </section>
       )}
 
@@ -262,8 +281,9 @@ export function OnboardingFlow({
           </fieldset>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(2)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" onClick={() => setStep(4)}>Dalje →</button>
+            <button type="button" className="pis-primary-button" disabled={!currentState} onClick={() => setStep(4)}>Dalje →</button>
           </div>
+          {!currentState && <p className="pis-catalog-note" role="status">Odaberi što najbolje opisuje tvoj rad.</p>}
         </section>
       )}
 
@@ -324,10 +344,10 @@ export function OnboardingFlow({
           <p className="pis-kicker">Sažetak projekta</p>
           <h1 id="onboarding-title-5">Spremni smo za prvi sljedeći korak.</h1>
           <dl className="pis-onboarding-summary">
-            <div><dt>Vrsta rada</dt><dd>{workType === 's' ? 'Seminarski' : workType === 'z' ? 'Završni' : 'Diplomski'}</dd></div>
+            <div><dt>Vrsta rada</dt><dd>{workType === 's' ? 'Seminarski' : workType === 'z' ? 'Završni' : workType === 'd' ? 'Diplomski' : 'Nije odabrano'}</dd></div>
             <div><dt>Fakultet</dt><dd>{(inferredUnit?.name || institution) || 'Nije odabrano'}</dd></div>
             <div><dt>Tema</dt><dd>{title || 'Još nije definirana'}</dd></div>
-            <div><dt>Početno stanje</dt><dd>{currentState === 'no_topic' ? 'Još nemam temu' : currentState === 'topic' ? 'Imam temu' : currentState === 'outline' ? 'Imam plan ili sadržaj' : currentState === 'draft' ? 'Pišem nacrt' : 'Rad je na reviziji'}</dd></div>
+            <div><dt>Početno stanje</dt><dd>{ONBOARDING_STATE_LABELS[resolvedState]}</dd></div>
           </dl>
           <p className="pis-onboarding-lead">Nakon otvaranja dobit ćeš lokalni Completion Scan i tri preporučena sljedeća koraka.</p>
           <div className="pis-onboarding-actions">

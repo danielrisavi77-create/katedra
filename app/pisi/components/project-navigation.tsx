@@ -14,33 +14,33 @@ export type ProjectNavItem =
   | 'defense'
   | 'history'
 
-const BASE_ITEMS: Array<[ProjectNavItem, string]> = [
+const PRIMARY_ITEMS: Array<[ProjectNavItem, string]> = [
   ['home', 'Početna'],
-  ['plan', 'Plan'],
-  ['sources', 'Literatura'],
-  ['studio', 'Radionica'],
   ['writing', 'Pisanje'],
+  ['sources', 'Literatura'],
   ['mentor', 'Mentor'],
-  ['review', 'Revizija'],
-  ['lekta', 'Provjera u Lekti'],
-  ['history', 'Povijest'],
+  ['studio', 'Radionica'],
+  ['lekta', 'Predaja'],
 ]
 
-export function ProjectNavigation({ activeItem, workType, projectMode, onNavigate }: {
+/**
+ * The one primary navigation. Secondary tools (Pravila, Pomoć, Povijest, Obrana,
+ * backup) live in the single "Alati" drawer and never repeat these items.
+ */
+export function primaryNavItems(projectMode?: ProjectMode | null): Array<[ProjectNavItem, string]> {
+  return projectMode === 'manual' ? PRIMARY_ITEMS.filter(([item]) => item !== 'studio') : PRIMARY_ITEMS
+}
+
+export function ProjectNavigation({ activeItem, projectMode, onNavigate }: {
   activeItem: ProjectNavItem
-  workType: 's' | 'z' | 'd'
+  workType?: 's' | 'z' | 'd'
   projectMode?: ProjectMode | null
   onNavigate: (item: ProjectNavItem) => void
 }) {
-  const baseItems = projectMode === 'manual' ? BASE_ITEMS.filter(([item]) => !['studio', 'review'].includes(item)) : BASE_ITEMS
-  const items = workType === 's'
-    ? baseItems
-    : [...baseItems.slice(0, 7), ['defense', 'Obrana'] as [ProjectNavItem, string], ...baseItems.slice(7)]
-
   return (
     <nav className="pis-project-nav" aria-label="Projekt">
       <div className="pis-project-nav-list">
-        {items.map(([item, label]) => (
+        {primaryNavItems(projectMode).map(([item, label]) => (
           <button key={item} type="button" aria-current={activeItem === item ? 'page' : undefined} onClick={() => onNavigate(item)}>
             {label}
           </button>
