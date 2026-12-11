@@ -29,6 +29,8 @@ export async function storeAgentRunContext(
     materialIds?: string[]
     bucket?: string
     now?: () => number
+    /** Zamrznuti spec autopilota na serveru (lib/agents/autopilot-run). Samo pri pokretanju runa. */
+    autopilot?: Record<string, unknown>
   },
   createUploadClient: () => TrackedUploadClient = () => db,
 ): Promise<StoreRunContextResult> {
@@ -53,7 +55,7 @@ export async function storeAgentRunContext(
       || !(Date.parse(expiresAt) > (input.now || Date.now)())) {
       return { ok: false, status: 503, error: 'Rezervacija konteksta nije valjana za ovaj run.' }
     }
-    const body = new TextEncoder().encode(JSON.stringify({ manuscript: validated.manuscript, contextRevision }))
+    const body = new TextEncoder().encode(JSON.stringify({ manuscript: validated.manuscript, contextRevision, ...(input.autopilot ? { autopilot: input.autopilot } : {}) }))
     if (body.byteLength > MAX_AGENT_CONTEXT_BYTES) return { ok: false, status: 413, error: 'Kontekst rukopisa je prevelik.' }
 
     const bucket = input.bucket || DEFAULT_BUCKET

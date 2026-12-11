@@ -1,0 +1,185 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+
+import { SNAPSHOT_CONSENT_VERSION } from '../../../../lib/agents/snapshot-consent'
+import { parseAcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
+import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/manuscript/browser-storage'
+import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import { scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
+import { isServerAutopilotRun, isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
+import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { PolicyBlockInfo } from './use-chat-live-writing'
+
+const POLL_MS = 4000
+const LOCAL_CITATIONS_NOTE = 'Na serveru se citati ne provjeravaju modelom; prikazani su nalazi lokalne provjere.'
+
+export type ServerStartOutcome = { kind: 'started'; runId: string } | { kind: 'fallback'; message?: string } | { kind: 'policy'; info: Omit<PolicyBlockInfo, 'taskId'> } | { kind: 'billing'; message: string }
+
+interface LinkOptions {
+  available: boolean
+  signedIn: boolean
+  manuscript: ManuscriptV1 | null
+  apply: (action: LiveAction) => void
+  sessionRef: MutableRefObject<LiveSession>
+  onPolicyBlock?: (info: PolicyBlockInfo) => void
+}
+
+function storage() { return getBrowserStorage() }
+
+/**
+ * Autopilot na serveru (val 8), strana studija: pokretanje runa s planom iz studija, citanje
+ * napretka iz spremljenog stanja runa i nastavak prikaza kad se studio ponovno otvori. Bez
+ * KATEDRA_SERVER_AUTOPILOT ova veza miruje i studio pise iz preglednika kao i dosad.
+ */
+export function useServerAutopilotLink(options: LinkOptions) {
+  const optionsRef = useRef(options)
+  useEffect(() => { optionsRef.current = options })
+  const [enabled, setEnabled] = useState(false)
+  const enabledRef = useRef(false)
+  const [runId, setRunId] = useState<string | null>(null)
+  const runIdRef = useRef<string | null>(null)
+  const scannedRef = useRef(new Set<string>())
+  const policyReportedRef = useRef(false)
+  const projectId = options.manuscript?.projectId
+
+  const setServerMode = useCallback((value: boolean) => { enabledRef.current = value; setEnabled(value) }, [])
+
+  const attach = useCallback((id: string | null) => {
+    runIdRef.current = id
+    scannedRef.current = new Set()
+    policyReportedRef.current = false
+    setRunId(id)
+  }, [])
+
+  const applyRun = useCallback((run: ServerAutopilotRun) => {
+    const { manuscript, apply, sessionRef } = optionsRef.current
+    if (!manuscript) return
+    const view = mapServerAutopilot(run, manuscript.sections)
+    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement, audit: view.audit })
+    // Lokalna provjera citata (bez modela) za svako novo isporuceno poglavlje, iskreno oznacena.
+    for (const [taskId, text] of Object.entries(view.texts)) {
+      if (scannedRef.current.has(taskId) || !taskId.startsWith('chapter:')) continue
+      scannedRef.current.add(taskId)
+      const local = scanChapterCitations(text, manuscript.sources)
+      apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
+      apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE })
+    }
+    if (view.error?.kind === 'policy' && !policyReportedRef.current) {
+      policyReportedRef.current = true
+      optionsRef.current.onPolicyBlock?.({ taskId: view.error.taskId ?? 'plan', message: view.error.message, mentorUnlockable: false, block: null })
+    }
+    if (view.terminal && undecidedChapterIds(sessionRef.current).length === 0) {
+      writeStorage(storage(), serverAutopilotStorageKey(manuscript.projectId), '')
+    }
+  }, [])
+
+  // Napredak se cita iz spremljenog stanja runa; zatvorena kartica ne zaustavlja pisanje.
+  useEffect(() => {
+    if (!runId || !projectId) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = async () => {
+      try {
+        const response = await fetch(`/api/agent-runs/${encodeURIComponent(runId)}?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
+        if (response.status === 404 || response.status === 403) {
+          writeStorage(storage(), serverAutopilotStorageKey(projectId), '')
+          if (runIdRef.current === runId) attach(null)
+          return
+        }
+        if (response.ok) {
+          const run = parseServerRun(await response.json())
+          if (run && !stopped && runIdRef.current === runId) {
+            applyRun(run)
+            if (isTerminalRunStatus(run.status)) return
+          }
+        }
+      } catch { /* mreza: pokusaj ponovno */ }
+      if (!stopped) timer = setTimeout(() => { void tick() }, POLL_MS)
+    }
+    void tick()
+    return () => { stopped = true; if (timer) clearTimeout(timer) }
+  }, [runId, projectId, applyRun, attach])
+
+  // Ponovno otvaranje: nastavi prikaz aktivnog runa autopilota ovog projekta.
+  useEffect(() => {
+    if (!options.available || !options.signedIn || !projectId) return
+    let cancelled = false
+    const resumeExisting = async () => {
+      const stored = readStorage(storage(), serverAutopilotStorageKey(projectId))
+      let candidate = stored || null
+      if (!candidate) {
+        try {
+          const listed = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
+          const body = listed.ok ? await listed.json() as { runs?: Array<{ run_id?: string; status?: string }> } : null
+          const active = body?.runs?.find((run) => typeof run.run_id === 'string' && run.status && !isTerminalRunStatus(run.status) && run.status !== 'initializing')
+          if (active?.run_id) {
+            const detail = await fetch(`/api/agent-runs/${encodeURIComponent(active.run_id)}?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
+            const run = detail.ok ? parseServerRun(await detail.json()) : null
+            if (run && isServerAutopilotRun(run)) candidate = run.runId
+          }
+        } catch { /* bez popisa nema nastavka */ }
+      }
+      if (cancelled || !candidate || runIdRef.current || optionsRef.current.sessionRef.current.tasks.length > 0) return
+      optionsRef.current.apply({ type: 'init', source: 'chat', tasks: [] })
+      setServerMode(true)
+      attach(candidate)
+    }
+    void resumeExisting()
+    return () => { cancelled = true }
+  }, [options.available, options.signedIn, projectId, attach, setServerMode])
+
+  // Novi projekt: veza pripada jednom projektu.
+  const projectRef = useRef(projectId)
+  useEffect(() => {
+    if (projectRef.current === projectId) return
+    projectRef.current = projectId
+    attach(null)
+  }, [projectId, attach])
+
+  /** Pokrece run na serveru s planom iz studija. Sve osim uspjeha i blokade pravila vraca studio na pisanje iz preglednika. */
+  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan): Promise<ServerStartOutcome> => {
+    if (!optionsRef.current.available || !enabledRef.current) return { kind: 'fallback' }
+    try {
+      const response = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(manuscript.projectId)}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [], manuscript,
+          snapshotConsent: { accepted: true, version: SNAPSHOT_CONSENT_VERSION },
+          autopilot: { plan },
+        }),
+      })
+      const body = await response.json().catch(() => null) as Record<string, unknown> | null
+      if (response.ok && typeof body?.runId === 'string') {
+        writeStorage(storage(), serverAutopilotStorageKey(manuscript.projectId), body.runId)
+        attach(body.runId)
+        return { kind: 'started', runId: body.runId }
+      }
+      const message = typeof body?.error === 'string' ? body.error : undefined
+      if (response.status === 403 && body?.reason === 'ACADEMIC_POLICY_BLOCK') {
+        return { kind: 'policy', info: { message: message || 'Pravila fakulteta ne dopuštaju AI tekst.', capability: typeof body.capability === 'string' ? body.capability : undefined, stance: typeof body.stance === 'string' ? body.stance : undefined, mentorUnlockable: body.mentorUnlockable === true, block: parseAcademicPolicyBlock(body) } }
+      }
+      if (response.status === 402) return { kind: 'billing', message: message || 'Aktiviraj Pass za ovaj projekt.' }
+      return { kind: 'fallback', message }
+    } catch {
+      return { kind: 'fallback' }
+    }
+  }, [attach])
+
+  const control = useCallback(async (action: 'pause' | 'resume' | 'cancel'): Promise<boolean> => {
+    const id = runIdRef.current
+    const project = optionsRef.current.manuscript?.projectId
+    if (!id || !project) return false
+    try {
+      const response = await fetch(`/api/agent-runs/${encodeURIComponent(id)}/${action}?projectId=${encodeURIComponent(project)}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ projectId: project }) })
+      return response.ok
+    } catch {
+      return false
+    }
+  }, [])
+
+  return { serverMode: enabled, setServerMode, serverRunId: runId, startServer, control, detach: () => attach(null) }
+}

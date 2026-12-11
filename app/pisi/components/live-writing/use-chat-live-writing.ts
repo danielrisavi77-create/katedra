@@ -13,7 +13,9 @@ import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, undec
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
+import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { useServerAutopilotLink } from './use-server-autopilot'
 
 const HOLD_MS = 450
 /** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
@@ -107,6 +109,11 @@ export interface ChatLiveWritingOptions {
   planGraceMs?: number
   onNeedPass?: () => void
   onLedgerChange?: () => void
+  /**
+   * Autopilot na serveru dostupan (KATEDRA_SERVER_AUTOPILOT i cijeli agentni tijek). Kad ga student
+   * ukljuci, plan nastaje ovdje, a pisanje poglavlja tece na serveru i kad zatvori karticu.
+   */
+  serverAutopilot?: boolean
 }
 
 /** Adapter A: one streamed `/api/chat` draft per section, in order, fed into the live session model. */
@@ -129,6 +136,17 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     sessionRef.current = liveReducer(sessionRef.current, action)
     dispatch(action)
   }, [])
+
+  const server = useServerAutopilotLink({
+    available: Boolean(options.serverAutopilot),
+    signedIn: options.signedIn,
+    manuscript: options.manuscript,
+    apply,
+    sessionRef,
+    onPolicyBlock: (info) => { policyRef.current = true; optionsRef.current.onPolicyBlock?.(info) },
+  })
+  const serverRef = useRef(server)
+  useEffect(() => { serverRef.current = server })
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
@@ -234,6 +252,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         if (!task) { apply({ type: 'finish' }); return }
         if (task.kind === 'review') { apply({ type: 'finish' }); return }
         if (task.kind === 'plan') {
+          let committedPlan: AutopilotPlan | null = null
           let revisions = 0
           for (;;) {
             const request = changeRef.current
@@ -284,7 +303,28 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               finalPlan.origin === 'fallback' ? 'Plan nije bio čitljiv: uzeta je kanonska struktura struke.' : '',
               applied ? 'Struktura rada postavljena je prema planu.' : 'Struktura rukopisa ostaje kakva jest, plan je kontekst.',
             ].filter(Boolean).join(' ') })
+            committedPlan = finalPlan
             break
+          }
+          // Autopilot na serveru: plan je potvrden ovdje, poglavlja pise server i kad se kartica zatvori.
+          if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && !signal.aborted) {
+            const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan)
+            const nextId = nextPendingTaskId(sessionRef.current)
+            if (outcome.kind === 'started') return
+            if (outcome.kind === 'policy' && nextId) {
+              apply({ type: 'start_task', taskId: nextId })
+              apply({ type: 'fail_task', taskId: nextId, message: outcome.info.message, kind: 'policy' })
+              policyRef.current = true
+              optionsRef.current.onPolicyBlock?.({ taskId: nextId, ...outcome.info })
+              return
+            }
+            if (outcome.kind === 'billing' && nextId) {
+              apply({ type: 'start_task', taskId: nextId })
+              apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'billing' })
+              optionsRef.current.onNeedPass?.()
+              return
+            }
+            apply({ type: 'set_activity', taskId: task.id, activity: 'Pisanje na serveru trenutno nije dostupno, pa pišem ovdje. Ostavi karticu otvorenom.' })
           }
           if (settlePause()) return
           continue
@@ -419,6 +459,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const start = useCallback(() => {
     const manuscript = optionsRef.current.manuscript
     if (!manuscript || runningRef.current) return
+    serverRef.current.detach()
     const tasks = buildChatLiveTasks(manuscript)
     if (tasks.every((task) => !isChapterTask(task)) && planApplicability(manuscript) !== 'apply') return
     policyRef.current = false
@@ -427,15 +468,22 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     void run()
   }, [apply, run])
 
-  const pause = useCallback(() => { pauseRef.current = true; apply({ type: 'request_pause' }) }, [apply])
+  const pause = useCallback(() => {
+    if (serverRef.current.serverRunId) { void serverRef.current.control('pause'); apply({ type: 'request_pause' }); return }
+    pauseRef.current = true
+    apply({ type: 'request_pause' })
+  }, [apply])
   const stop = useCallback(() => {
     pauseRef.current = false
     controllerRef.current?.abort()
+    // Zaustavljanje na serveru: run se otkazuje; sto je stiglo ostaje na pregledu.
+    if (serverRef.current.serverRunId) void serverRef.current.control('cancel')
     apply({ type: 'stop' })
   }, [apply])
   const resume = useCallback(() => {
     // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
     if (policyRef.current) return
+    if (serverRef.current.serverRunId) { void serverRef.current.control('resume'); apply({ type: 'resume' }); return }
     if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
     if (runningRef.current) return
     apply({ type: 'resume' })
@@ -460,6 +508,15 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const resumeAfterPolicyUnlock = useCallback(() => {
     if (runningRef.current) return
     policyRef.current = false
+    // Na serveru se blokirani run ne nastavlja: novi run s istim planom pise ono sto je jos prazno,
+    // tek kad student odluci o vec napisanim poglavljima (inace bi se ista sekcija pisala dvaput).
+    const plan = sessionRef.current.plan?.plan
+    const current = optionsRef.current.manuscript
+    if (serverRef.current.serverMode && plan && current) {
+      if (undecidedChapterIds(sessionRef.current).length > 0) return
+      void serverRef.current.startServer(current, plan)
+      return
+    }
     apply({ type: 'resume' })
     void run()
   }, [apply, run])
@@ -503,7 +560,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   }), [apply, decideLedger, guarded])
 
   const retry = useCallback((taskId: string) => {
-    if (runningRef.current || acceptingRef.current || policyRef.current) return
+    // Na serveru worker sam ponavlja neuspjeli korak (do tri pokusaja); studio ga ne pokrece drugi put.
+    if (runningRef.current || acceptingRef.current || policyRef.current || serverRef.current.serverRunId) return
     apply({ type: 'retry_task', taskId })
     apply({ type: 'resume' })
     void run()
@@ -522,5 +580,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
-  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, holdPlan, releasePlan, resumeAfterPolicyUnlock }
+  return {
+    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, holdPlan, releasePlan, resumeAfterPolicyUnlock,
+    serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
+  }
 }

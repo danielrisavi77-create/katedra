@@ -105,6 +105,8 @@ export type LiveAction =
   | { type: 'reset_task'; taskId: string }
   | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
   | { type: 'set_audit'; audit: AuditResult }
+  /** Autopilot na serveru: stanje runa (lib/manuscript/server-autopilot) uz lokalne odluke o poglavljima. */
+  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
@@ -272,6 +274,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     }
     case 'finish': return settle({ ...session, phase: 'completed', activeTaskId: null })
     case 'sync_agent': return syncAgent(session, action)
+    case 'sync_server': return syncServer(session, action)
     case 'reveal': return revealText(session, action.chars)
     case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming) } }
     case 'set_assumptions': return { ...session, assumptions: action.items }
@@ -319,6 +322,33 @@ function syncAgent(session: LiveSession, action: Extract<LiveAction, { type: 'sy
     activeTaskId: active?.id ?? null,
     phase: failed ? 'failed' : allDone ? 'completed' : action.tasks.some((task) => task.status === 'pending' || task.status === 'running' || task.status === 'needs_decision') ? 'running' : session.phase,
     error: failed ? { message: failed.error || 'Korak nije uspio.', kind: 'generic', taskId: failed.id } : null,
+  }
+}
+
+function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 'sync_server' }>): LiveSession {
+  const chapters: Record<string, LiveChapter> = {}
+  const tasks = action.tasks.map((task) => {
+    if (!isChapterTask(task)) return task
+    const previous = session.chapters[task.id]
+    const delivered = action.texts[task.id] ?? ''
+    // Odluka i studentove izmjene su lokalne i imaju prednost pred onim sto server javi.
+    const keepLocal = previous && (previous.decision !== 'pending' || previous.edited)
+    chapters[task.id] = keepLocal
+      ? previous
+      : { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: delivered || previous?.text || '', decision: 'pending', citations: previous?.citations }
+    return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
+  })
+  const active = tasks.find((task) => task.status === 'running')
+  return {
+    ...session,
+    tasks,
+    chapters,
+    activeTaskId: active?.id ?? null,
+    phase: action.phase,
+    error: action.error,
+    ...(action.plan ? { plan: { plan: action.plan, streaming: false } } : {}),
+    ...(action.statement ? { statement: { text: action.statement, verify: session.statement?.verify ?? true } } : {}),
+    ...(action.audit ? { audit: action.audit } : {}),
   }
 }
 

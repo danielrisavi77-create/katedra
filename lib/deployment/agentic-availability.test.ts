@@ -75,3 +75,13 @@ describe('agentic workspace availability', () => {
     expect(isAgentVerifierProviderAvailable({ ...completeEnvironment, KATEDRA_VERIFIER_PROVIDER_KEY: 'REPLACE_IN_DEPLOYMENT_SECRET_STORE' })).toBe(false)
   })
 })
+
+describe('server autopilot availability', () => {
+  it('stays dark unless the explicit flag and the complete agentic workflow are both present', async () => {
+    const { isServerAutopilotAvailable } = await import('./agentic-availability')
+    expect(isServerAutopilotAvailable({ ...completeEnvironment, KATEDRA_SERVER_AUTOPILOT: 'true' })).toBe(true)
+    expect(isServerAutopilotAvailable(completeEnvironment)).toBe(false)
+    expect(isServerAutopilotAvailable({ ...completeEnvironment, KATEDRA_SERVER_AUTOPILOT: '1' })).toBe(false)
+    expect(isServerAutopilotAvailable({ KATEDRA_SERVER_AUTOPILOT: 'true' })).toBe(false)
+  })
+})

@@ -294,7 +294,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, navodnici „ “, 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | u izradi |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad | planirano |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | planirano |
-| 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | planirano (nakon spajanja izgleda i modela) |
+| 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
 | 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | planirano |
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |

@@ -89,7 +89,7 @@ export function createSupabaseRunPayloadManifestStore(db: RunPayloadManifestData
 export async function loadRunContextSnapshot(
   storage: RunPayloadStorage,
   input: { storagePath: string; projectId: string; manifestPath?: string; runId?: string },
-): Promise<{ manuscript: ManuscriptV1; contextRevision?: string; planApproval?: unknown }> {
+): Promise<{ manuscript: ManuscriptV1; contextRevision?: string; planApproval?: unknown; autopilot?: unknown }> {
   const raw = await storage.download(input.storagePath)
   const bytes = toBytes(raw)
   if (bytes.byteLength > MAX_AGENT_CONTEXT_BYTES) throw new Error('Kontekst rukopisa je prevelik.')
@@ -105,7 +105,9 @@ export async function loadRunContextSnapshot(
     ? body.contextRevision : undefined
   const manifest = input.manifestPath && input.runId && contextRevision
     ? await loadRunContextManifest(storage, { ...input, manifestPath: input.manifestPath, runId: input.runId, contextRevision }) : null
-  return { manuscript: result.manuscript, contextRevision, planApproval: manifest?.planApproval }
+  // Spec autopilota cita i provjerava samo lib/agents/autopilot-run (readAutopilotSpec).
+  const autopilot = body && typeof body === 'object' && 'autopilot' in body ? (body as { autopilot?: unknown }).autopilot : undefined
+  return { manuscript: result.manuscript, contextRevision, planApproval: manifest?.planApproval, ...(autopilot !== undefined ? { autopilot } : {}) }
 }
 
 export async function loadRunContextManifest(storage: RunPayloadStorage, input: {

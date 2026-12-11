@@ -23,14 +23,24 @@ export function isRetryableAgentProviderError(error: unknown): boolean {
     || Boolean(error && typeof error === 'object' && (error as { retryable?: unknown }).retryable === true)
 }
 
+export interface AgentProviderExecutionOptions {
+  /**
+   * Zadano true: agent vraca JSON s tvrdnjama i izvorima. Autopilot na serveru (lib/agents/autopilot-run)
+   * salje upute iz stroja za pisanje koje traze cisti tekst, pa ovu uputu iskljucuje.
+   */
+  structuredEvidence?: boolean
+}
+
 export async function executeAgentProvider(
   provider: AgentProvider,
   input: AgentInput,
+  options: AgentProviderExecutionOptions = {},
 ): Promise<Omit<AgentResultV1, 'agent'>> {
   let streamedOutput = ''
   let completedOutput: string | undefined
   let usage: UsageRecord | undefined
-  const providerInput = withStructuredEvidenceInstruction(input)
+  const structured = options.structuredEvidence !== false
+  const providerInput = structured ? withStructuredEvidenceInstruction(input) : input
 
   for await (const event of provider.run(providerInput)) {
     if (event.type === 'delta') {
@@ -51,6 +61,9 @@ export async function executeAgentProvider(
     throw new RetryableAgentProviderError('Provider nije završio agentni rezultat.')
   }
 
+  if (!structured) {
+    return { output: completedOutput || streamedOutput, citations: [], provider: provider.id, usage }
+  }
   const parsed = parseStructuredAgentOutput(completedOutput || streamedOutput)
   return {
     output: parsed.output,
