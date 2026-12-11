@@ -104,7 +104,11 @@ Nakon plaćanja tijek F0 do F8 ide sam, korak po korak, uživo u studiju. Studen
 - F5 do F7 idu poglavlje po poglavlje s provjerom citata; sažetak zadnji; audit na kraju.
 
 Tri zaštite koje autopilot ne preskače:
-1. institucijska pravila o AI-ju (ACADEMIC_POLICY_GUARD): gdje fakultet zabranjuje AI tekst, Katedra vodi umjesto da piše;
+1. institucijska pravila o AI-ju (ACADEMIC_POLICY_BLOCK): generiranje teksta blokira samo verificirano
+   pravilo fakulteta; bez pravila ili uz neverificirano pravilo Katedra piše (neverificirano se samo navodi).
+   Blokadu otključava studentova potvrda da mu je mentor dopustio AI (mentorova pisana uputa ima prednost
+   pred općim pravilom fakulteta). Potvrda se sprema uz projekt s datumom i vrijedi samo za to pravilo:
+   promijenjeno pravilo traži novu potvrdu (odluka vlasnika 11. 12. 2026.);
 2. izjava o korištenju AI alata gdje je fakultet traži;
 3. ništa izmišljeno: bez dokaza ostaje oznaka, ne lažni citat ni stranica.
 

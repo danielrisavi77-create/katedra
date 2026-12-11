@@ -136,8 +136,8 @@ function deriveFromStance(stance: AiPolicyStance, capability: AiCapabilityId): A
     case 'disclosure-required':
       return { stance: 'conditional', condition: { disclosureRequired: true } }
     case 'restricted':
-      // No unlock path implied by the coarse label alone — operationally
-      // treated as blocked until the specific capability is sourced.
+      // Blocked for generation; a verified fact is unlockable only by the
+      // student's mentor confirmation (applyMentorAcknowledgement).
       return GENERATION_CAPABILITIES.has(capability) ? { stance: 'conditional' } : null
     case 'banned':
       return GENERATION_CAPABILITIES.has(capability) ? { stance: 'banned' } : null
@@ -147,34 +147,37 @@ function deriveFromStance(stance: AiPolicyStance, capability: AiCapabilityId): A
   }
 }
 
-// Default answer when NEITHER a fine-grained capability entry NOR a coarse
-// `aiPolicy` exists for the unit at all (no ProcessFact record whatsoever).
-// Tiered, not a flat block: drafting/generation capabilities default to
-// blocked (an unverified institution must never be assumed to allow AI to
-// write submission text), while process/support capabilities default to
-// allowed (none of the launch faculties reviewed in Audit 5 — FPZG, FOI,
-// PMF — ban literature search, language editing, translation, structuring,
-// or defense prep; defaulting those to blocked would make Katedra
-// Socratic-only everywhere while public/katedra-process-facts.json is still
-// unseeded, which is a worse product default than the risk it avoids).
-const DEFAULT_WHEN_UNSPECIFIED: Record<AiCapabilityId, 'allowed' | 'blocked'> = {
-  research_discovery: 'allowed',
-  brainstorming: 'allowed',
-  structure_assist: 'allowed',
-  language_editing: 'allowed',
-  translation: 'allowed',
-  defense_assistance: 'allowed',
-  paraphrase_for_submission: 'blocked',
-  generate_submission_text: 'blocked',
-  generate_large_sections: 'blocked',
+// Odluka vlasnika 2026-12-11: kad fakultet NEMA verificirano izricito AI
+// pravilo, Katedra smije i generirati tekst. Svaka mogucnost bez
+// verificiranog izvora zato je 'allowed'; blokira samo verificirana cinjenica
+// na razini fakulteta ili sveucilista (resolveCapability ispod). Ranija
+// fail-closed zadana vrijednost za generiranje gasila je placenu funkciju
+// pisanja za svaki projekt dok je public/katedra-process-facts.json prazan.
+const DEFAULT_WHEN_UNSPECIFIED = 'allowed' as const
+
+/** Generation capabilities a verified faculty block can gate, and that a mentor confirmation can unlock. */
+export const MENTOR_UNLOCKABLE_CAPABILITIES: readonly AiCapabilityId[] = [...GENERATION_CAPABILITIES]
+
+/** Version of the Croatian confirmation statement the student ticks; bump when the wording changes. */
+export const MENTOR_ACK_STATEMENT_VERSION = 'mentor-ai-v1'
+
+/** Saved shape of a student's mentor-permission confirmation (katedra_projects.gen.aiAck[capability]). */
+export interface MentorAcknowledgement {
+  factId: string
+  /** Server-stamped ISO timestamp of the confirmation. */
+  at?: string
+  /** Legacy epoch-ms timestamp from the older ack shape. */
+  ackedAt?: number
+  statementVersion?: string
 }
 
 export interface ResolvedCapability {
   capability: AiCapabilityId
   stance: AiCapabilityStance
   condition?: AiCapabilityCondition
-  /** The actual gate decision, after applying the unspecified-default and (NOT) any self-reported mentor-approval unlock — callers layer that on top. */
+  /** The actual gate decision, after applying the unspecified-default and (NOT) any self-reported mentor-approval unlock — callers layer that on top via applyMentorAcknowledgement(). */
   effective: 'allowed' | 'blocked'
+  /** Id of the fact that decided the answer; for an unverified/narrow fact that was set aside, the id of that fact (sourceStatus 'unverified'). */
   sourceFactId?: string
   sourceStatus?: ProcessFactStatus
   sourceVerifiedDate?: string
@@ -202,11 +205,17 @@ function hasVerifiedEvidence(fact: ProcessFact, now: Date): boolean {
  * process facts, most-specific-scope-first (course > program > faculty >
  * university, via processFactsForUnit's existing SCOPE_PRIORITY cascade).
  *
- * `effective: 'blocked'` for a `conditional` stance means "not usable
- * without an explicit unlock" — resolveCapability itself never grants that
- * unlock (this module stays stateless); callers apply a self-reported
- * mentor-approval acknowledgment on top when `condition.mentorApproval` is
- * true, and must never treat any other conditional case as unlockable.
+ * Only a verified faculty/university fact decides. An unverified fact, or a
+ * course/program fact (a unit ID alone cannot establish the student's
+ * program/course), is set aside: the cascade continues to the next broader
+ * fact, so it can neither unlock nor block. When nothing verified answers,
+ * the result is 'unspecified' and allowed; a set-aside fact is still named
+ * with sourceStatus 'unverified' so the UI can mention it.
+ *
+ * `effective: 'blocked'` means "not usable without an explicit unlock".
+ * resolveCapability itself never grants that unlock (this module stays
+ * stateless); applyMentorAcknowledgement() layers the student's saved
+ * mentor confirmation on top.
  */
 export function resolveCapability(
   pack: ProcessFactPack | null,
@@ -214,14 +223,13 @@ export function resolveCapability(
   capability: AiCapabilityId,
   now: Date = new Date(),
 ): ResolvedCapability {
+  let setAside: ProcessFact | null = null
   for (const fact of processFactsForUnit(pack, unitId)) {
     const answer = fact.aiCapabilities?.[capability] ?? deriveFromStance(fact.aiPolicy, capability)
     if (!answer) continue
-    // A unit ID alone cannot establish the student's program/course. Until
-    // that applicability contract is supplied, narrower facts cannot unlock
-    // a capability or supply a self-reported mentor-approval escape hatch.
     if (!hasVerifiedEvidence(fact, now) || fact.scope === 'course' || fact.scope === 'program') {
-      return { capability, stance: 'unspecified', effective: 'blocked', sourceFactId: fact.id, sourceStatus: 'unverified' }
+      setAside ??= fact
+      continue
     }
     return {
       capability,
@@ -233,7 +241,61 @@ export function resolveCapability(
       sourceVerifiedDate: fact.verifiedDate,
     }
   }
-  return { capability, stance: 'unspecified', effective: DEFAULT_WHEN_UNSPECIFIED[capability] }
+  if (setAside) {
+    return { capability, stance: 'unspecified', effective: DEFAULT_WHEN_UNSPECIFIED, sourceFactId: setAside.id, sourceStatus: 'unverified' }
+  }
+  return { capability, stance: 'unspecified', effective: DEFAULT_WHEN_UNSPECIFIED }
+}
+
+/**
+ * True when a blocked answer may be unlocked by the student's mentor
+ * confirmation: a generation capability blocked or conditioned by a
+ * verified fact with a known id. Owner decision 2026-12-11: the mentor's
+ * written instruction outranks the general faculty rule, so this holds for
+ * every verified stance, including 'banned'; callers record the stance.
+ */
+export function isMentorUnlockable(resolved: ResolvedCapability): boolean {
+  return resolved.effective === 'blocked'
+    && GENERATION_CAPABILITIES.has(resolved.capability)
+    && resolved.sourceStatus === 'verified'
+    && typeof resolved.sourceFactId === 'string'
+    && resolved.sourceFactId.length > 0
+}
+
+export interface MentorGateDecision {
+  effective: 'allowed' | 'blocked'
+  mentorUnlockable: boolean
+  mentorUnlocked: boolean
+}
+
+/**
+ * Applies a saved mentor confirmation. The confirmation counts only for the
+ * exact fact it was given against: a changed rule (new sourceFactId) needs a
+ * fresh confirmation. `ack` must come from the server-saved project row,
+ * never from the request body.
+ *
+ * Only the shape that /api/projects/ai-ack writes counts: a server-stamped
+ * `at` and the current statement version. The legacy `{ factId, ackedAt }`
+ * shape was written by the client through /api/state and is not a record of
+ * the student ticking the current confirmation, so it never unlocks; nor does
+ * a confirmation of an older statement wording.
+ */
+export function applyMentorAcknowledgement(resolved: ResolvedCapability, ack: unknown): MentorGateDecision {
+  const mentorUnlockable = isMentorUnlockable(resolved)
+  const record = ack && typeof ack === 'object' && !Array.isArray(ack)
+    ? ack as { factId?: unknown; at?: unknown; statementVersion?: unknown }
+    : undefined
+  const mentorUnlocked = mentorUnlockable
+    && typeof record?.factId === 'string'
+    && record.factId === resolved.sourceFactId
+    && record.statementVersion === MENTOR_ACK_STATEMENT_VERSION
+    && typeof record.at === 'string'
+    && Number.isFinite(Date.parse(record.at))
+  return {
+    effective: resolved.effective === 'allowed' || mentorUnlocked ? 'allowed' : 'blocked',
+    mentorUnlockable,
+    mentorUnlocked,
+  }
 }
 
 export const AI_POLICY_LABELS: Record<AiPolicyStance, string> = {

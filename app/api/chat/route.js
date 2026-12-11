@@ -14,7 +14,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { MIN_BALANCE } from '@/lib/limits'
 import { ensureFreeStarterGrant } from '@/lib/katedra-free-starter'
-import { resolveCapability } from '@/lib/academic-suite/process-facts'
+import { applyMentorAcknowledgement, resolveCapability } from '@/lib/academic-suite/process-facts'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { lookupActiveProjectPass } from '@/lib/academic-suite/repositories/entitlements'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
@@ -351,9 +351,26 @@ async function handlePOST(req, requestContext = {}) {
   // faculty than the one actually saved for this project. Mirrors the
   // KATEDRA_SYSTEM_BOUNDARY pattern above (server authority, not just
   // client-side prompt shaping — server-side capability remains authoritative.
+  //
+  // Owner decision 2026-12-11: only a VERIFIED faculty/university rule blocks
+  // generation (no rule, or an unverified one, means allowed). A verified
+  // block is unlocked by the student's mentor confirmation saved on THIS
+  // project row (gen.aiAck[capability].factId === sourceFactId), never by a
+  // claim in the request body; a changed rule needs a fresh confirmation.
   let policyBlocked = false
-  if (projectId && !adminOverride) {
+  // Defense in depth for a client that omits or misreports `capability`
+  // (e.g. sends contextual_ai and asks for a whole chapter): when this
+  // project's generation is blocked and not mentor-unlocked, a non-generation
+  // request still streams, but with ACADEMIC_POLICY_GUARD in the system prompt.
+  let policyGuard = false
+  let policyHeaders = {}
+  const policyCapability = POLICY_GATED_CHAT_CAPABILITIES.has(capability) ? capability : null
+  if (!policyCapability && projectId && !adminOverride) {
+    policyGuard = await isGenerationGuardNeeded(db, { userId, canonicalProjectId, guestProjectId: project.guestProjectId })
+  }
+  if (policyCapability && projectId && !adminOverride) {
     let row = null
+    let rowReadFailed = false
     try {
       const byProject = await db
         .from('katedra_projects')
@@ -361,38 +378,60 @@ async function handlePOST(req, requestContext = {}) {
         .eq('user_id', userId)
         .eq('project_id', canonicalProjectId)
         .maybeSingle()
+      if (byProject.error) rowReadFailed = true
       row = byProject.data
-      if (!row) {
+      if (!row && !rowReadFailed) {
         const byGuest = await db
           .from('katedra_projects')
           .select('unit_id, gen')
           .eq('user_id', userId)
           .eq('guest_project_id', project.guestProjectId)
           .maybeSingle()
+        if (byGuest.error) rowReadFailed = true
         row = byGuest.data
       }
     } catch {
-      row = null // fail closed — same as an unmatched/unknown project below
+      rowReadFailed = true
+    }
+    if (rowReadFailed) {
+      // Without the row we cannot know the faculty, so the "no rule means
+      // allowed" default must not apply: fail closed, temporarily.
+      await releaseReservation()
+      return json(503, { error: 'Pravila fakulteta za ovaj projekt trenutno nije moguće provjeriti.' })
     }
     const unitId = row?.unit_id || ''
     const facts = await loadProcessFactsFromDisk()
-    const policyCapability = POLICY_GATED_CHAT_CAPABILITIES.has(capability) ? capability : null
-    if (policyCapability) {
-      const resolved = resolveCapability(facts, unitId, policyCapability)
-      const ack = row?.gen?.aiAck?.[policyCapability]
-      const mentorUnlocked = Boolean(
-        resolved.condition?.mentorApproval && ack?.factId && ack.factId === resolved.sourceFactId,
-      )
-      policyBlocked = resolved.effective === 'blocked' && !mentorUnlocked
-      if (policyBlocked) {
-        await releaseReservation()
-        return json(403, {
-          error: 'Tvoja odobrena AI razina ne dopušta generiranje ili preoblikovanje teksta za predaju — Katedra ti umjesto toga može pomoći pitanjima i strukturom.',
-          reason: 'ACADEMIC_POLICY_BLOCK',
-          capability: policyCapability,
-          stance: resolved.stance,
-        })
-      }
+    if (!facts) {
+      // An unreadable policy pack would otherwise look like "no rule" and
+      // silently allow generation past a verified faculty block.
+      await releaseReservation()
+      return json(503, { error: 'Pravila fakulteta za ovaj projekt trenutno nije moguće provjeriti.' })
+    }
+    const resolved = resolveCapability(facts, unitId, policyCapability)
+    const ack = row?.gen?.aiAck?.[policyCapability]
+    const decision = applyMentorAcknowledgement(resolved, ack)
+    policyBlocked = decision.effective === 'blocked'
+    if (policyBlocked) {
+      await releaseReservation()
+      return json(403, {
+        error: decision.mentorUnlockable
+          ? 'Tvoj fakultet ima pravilo o korištenju AI-ja za tekst rada. Ako ti je mentor dopustio korištenje AI-ja, potvrdi to i Katedra će pisati.'
+          : 'Pravila tvog fakulteta ne dopuštaju ovu AI radnju. Katedra ti umjesto toga može pomoći pitanjima i strukturom.',
+        reason: 'ACADEMIC_POLICY_BLOCK',
+        capability: policyCapability,
+        stance: resolved.stance,
+        sourceFactId: resolved.sourceFactId ?? null,
+        mentorUnlockable: decision.mentorUnlockable,
+      })
+    }
+    policyHeaders = policyAuditHeaders(resolved, decision)
+    if (decision.mentorUnlocked) {
+      console.info(JSON.stringify({
+        eventName: 'academic_policy_mentor_unlock', requestId, userId, projectId: canonicalProjectId,
+        capability: policyCapability, stance: resolved.stance, sourceFactId: resolved.sourceFactId,
+        ackAt: typeof ack?.at === 'string' ? ack.at : null,
+        statementVersion: typeof ack?.statementVersion === 'string' ? ack.statementVersion : null,
+      }))
     }
   }
 
@@ -422,7 +461,7 @@ async function handlePOST(req, requestContext = {}) {
         model,
         max_tokens: requestMaxOutputTokens,
         stream: true,
-        system: policyBlocked ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY,
+        system: policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY,
         messages,
       }),
       signal: upstreamController.signal,
@@ -603,8 +642,48 @@ async function handlePOST(req, requestContext = {}) {
       // klijent pogađa/pretpostavlja vrijednost koju server odluči promijeniti.
       'x-katedra-model': model,
       'x-katedra-request-id': requestId,
+      ...policyHeaders,
     },
   })
+}
+
+// True when generation is blocked for this project (verified faculty rule,
+// no matching saved mentor confirmation). Any read failure answers true: the
+// guard only narrows what the model may write, it never refuses the request.
+async function isGenerationGuardNeeded(db, { userId, canonicalProjectId, guestProjectId }) {
+  try {
+    const facts = await loadProcessFactsFromDisk()
+    if (!facts) return true
+    const byProject = await db.from('katedra_projects').select('unit_id, gen')
+      .eq('user_id', userId).eq('project_id', canonicalProjectId).maybeSingle()
+    if (byProject.error) return true
+    let row = byProject.data
+    if (!row && guestProjectId) {
+      const byGuest = await db.from('katedra_projects').select('unit_id, gen')
+        .eq('user_id', userId).eq('guest_project_id', guestProjectId).maybeSingle()
+      if (byGuest.error) return true
+      row = byGuest.data
+    }
+    const resolved = resolveCapability(facts, row?.unit_id || '', 'generate_large_sections')
+    return applyMentorAcknowledgement(resolved, row?.gen?.aiAck?.generate_large_sections).effective === 'blocked'
+  } catch {
+    return true
+  }
+}
+
+// Auditable record of WHY a gated generation request was allowed: the
+// stance stays visible even when a mentor confirmation unlocked a verified
+// block. Fact ids come from the public process-facts pack, never user input.
+function policyAuditHeaders(resolved, decision) {
+  const headers = {
+    'x-katedra-ai-policy': decision.mentorUnlocked ? 'mentor-unlocked' : resolved.stance === 'unspecified' ? 'unspecified' : 'allowed',
+    'x-katedra-ai-policy-stance': resolved.stance,
+  }
+  if (typeof resolved.sourceFactId === 'string' && /^[\x21-\x7e]{1,120}$/u.test(resolved.sourceFactId)) {
+    headers['x-katedra-ai-policy-fact'] = resolved.sourceFactId
+  }
+  if (resolved.sourceStatus) headers['x-katedra-ai-policy-source-status'] = resolved.sourceStatus
+  return headers
 }
 
 function projectCapabilityForChat(capability) {

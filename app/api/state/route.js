@@ -203,9 +203,21 @@ function sanitizeChecks(raw) {
 const LOG_BOOLEAN_KEYS = new Set(['done', 'skip', 'open', 'aiGenerated', 'reviewed'])
 const AI_ACK_KEYS = new Set([
   'contextual_ai', 'section_writing', 'full_generation', 'generate_large_sections',
+  'generate_submission_text', 'paraphrase_for_submission',
   'source_suggestions', 'web_research', 'mentor_review', 'methodology',
   'defense_simulator', 'autonomous_run',
 ])
+// Mentor-permission confirmation (owner decision 2026-12-11): the server
+// stamps `at` (app/api/projects/ai-ack). Only a strict UTC ISO instant and a
+// short version token pass; the legacy epoch `ackedAt` shape stays readable.
+const AI_ACK_AT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u
+const AI_ACK_STATEMENT_VERSION_PATTERN = /^[a-z0-9][a-z0-9._-]{0,39}$/iu
+
+function sanitizeAckInstant(value) {
+  if (typeof value !== 'string' || !AI_ACK_AT_PATTERN.test(value)) return undefined
+  const parsed = new Date(value)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19) ? value : undefined
+}
 
 function sanitizeAiAcknowledgements(raw) {
   if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return {}
@@ -215,8 +227,18 @@ function sanitizeAiAcknowledgements(raw) {
     const factId = sanitizeShortText(value.factId, 120)
     const factVerifiedDate = sanitizeShortText(value.factVerifiedDate, 40)
     const ackedAt = boundedInteger(value.ackedAt, 0, Number.MAX_SAFE_INTEGER)
-    if (!factId || ackedAt === undefined) continue
-    safe[capability] = { factId, ...(factVerifiedDate ? { factVerifiedDate } : {}), ackedAt }
+    const at = sanitizeAckInstant(value.at)
+    const statementVersion = typeof value.statementVersion === 'string' && AI_ACK_STATEMENT_VERSION_PATTERN.test(value.statementVersion)
+      ? value.statementVersion
+      : undefined
+    if (!factId || (ackedAt === undefined && at === undefined)) continue
+    safe[capability] = {
+      factId,
+      ...(factVerifiedDate ? { factVerifiedDate } : {}),
+      ...(ackedAt !== undefined ? { ackedAt } : {}),
+      ...(at ? { at } : {}),
+      ...(statementVersion ? { statementVersion } : {}),
+    }
   }
   return safe
 }
@@ -503,6 +525,29 @@ async function handlePUT(req) {
     const value = sanitize ? sanitize(body[camel]) : body[camel]
     if (value === undefined) return privateJson({ error: `Neispravan podatak: ${camel}.` }, { status: 400 })
     patch[column] = value
+  }
+
+  // Mentor-permission confirmations (gen.aiAck) are written ONLY by
+  // /api/projects/ai-ack, which re-resolves the faculty rule and stamps the
+  // time. A state sync replaces the whole gen column, so it must neither set
+  // nor wipe them: drop whatever the client sent and carry over the stored
+  // value. A concurrent ai-ack write that lands between this read and the
+  // upsert is lost; that fails closed (the student confirms again).
+  if (patch.gen) {
+    const { aiAck: _clientAck, ...clientGen } = patch.gen
+    let storedAck
+    if (project) {
+      const stored = await supabase
+        .from('katedra_projects')
+        .select('gen')
+        .eq('user_id', user.id)
+        .eq('project_id', project.projectId)
+        .maybeSingle()
+      if (stored.error) return privateJson({ error: 'Učitavanje projekta nije uspjelo.' }, { status: 503 })
+      const ack = stored.data?.gen?.aiAck
+      if (ack && typeof ack === 'object' && !Array.isArray(ack)) storedAck = ack
+    }
+    patch.gen = storedAck ? { ...clientGen, aiAck: storedAck } : clientGen
   }
 
   const { data: row, error } = await supabase

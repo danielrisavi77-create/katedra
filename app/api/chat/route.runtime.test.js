@@ -55,7 +55,10 @@ vi.mock('@/lib/ai/rate-limit', () => ({
 }))
 vi.mock('@/lib/limits', () => ({ MIN_BALANCE: 100 }))
 vi.mock('@/lib/katedra-free-starter', () => ({ ensureFreeStarterGrant: mocks.ensureFreeStarterGrant }))
-vi.mock('@/lib/academic-suite/process-facts', () => ({ resolveCapability: mocks.resolveCapability }))
+vi.mock('@/lib/academic-suite/process-facts', async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveCapability: mocks.resolveCapability,
+}))
 vi.mock('@/lib/academic-suite/process-facts.server', () => ({ loadProcessFactsFromDisk: mocks.loadProcessFactsFromDisk }))
 vi.mock('@/lib/academic-suite/repositories/entitlements', () => ({ lookupActiveProjectPass: mocks.lookupActiveProjectPass }))
 vi.mock('@/lib/ai/anthropic-sse', () => ({ createAnthropicUsageParser: mocks.createAnthropicUsageParser }))
@@ -219,7 +222,7 @@ describe('POST /api/chat runtime guards', () => {
     mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
     mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
     mocks.loadProcessFactsFromDisk.mockResolvedValue({})
-    mocks.resolveCapability.mockReturnValue({ effective: 'blocked', condition: {}, sourceFactId: 'policy-1', stance: 'banned' })
+    mocks.resolveCapability.mockReturnValue({ capability: 'generate_submission_text', effective: 'blocked', sourceFactId: 'policy-1', sourceStatus: 'verified', stance: 'banned' })
     vi.stubGlobal('fetch', vi.fn())
 
     const response = await POST(request({
@@ -229,6 +232,10 @@ describe('POST /api/chat runtime guards', () => {
     }))
 
     expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toMatchObject({
+      reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_submission_text', stance: 'banned',
+      sourceFactId: 'policy-1', mentorUnlockable: true,
+    })
     expect(globalThis.fetch).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledTimes(1)
   })
@@ -257,7 +264,7 @@ describe('POST /api/chat runtime guards', () => {
     mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
     mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
     mocks.loadProcessFactsFromDisk.mockResolvedValue({})
-    mocks.resolveCapability.mockReturnValue({ effective: 'blocked', condition: {}, sourceFactId: 'policy-1', stance: 'banned' })
+    mocks.resolveCapability.mockReturnValue({ capability: 'paraphrase_for_submission', effective: 'blocked', sourceFactId: 'policy-1', sourceStatus: 'verified', stance: 'banned' })
     vi.stubGlobal('fetch', vi.fn())
 
     const response = await POST(request({
@@ -730,5 +737,205 @@ describe('POST /api/chat runtime guards', () => {
     expect(response.status).toBe(402)
     expect(release).toHaveBeenCalledTimes(1)
     expect(globalThis.fetch).toBeDefined()
+  })
+})
+
+describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', () => {
+  const VERIFIED_BAN = {
+    capability: 'generate_large_sections', stance: 'banned', effective: 'blocked',
+    sourceFactId: 'fpzg-ai-2026', sourceStatus: 'verified', sourceVerifiedDate: '2026-12-01',
+  }
+
+  function setupPolicyCase({ row = { unit_id: 'fpzg', gen: {} }, rowError = null, facts = { schemaVersion: '0.1', generatedAt: '2026-08-03', entries: [] } } = {}) {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'true')
+    vi.stubEnv('KATEDRA_BILLING_RPC_CONTRACT', 'v2')
+    const release = vi.fn().mockResolvedValue(undefined)
+    const db = {
+      rpc: vi.fn().mockResolvedValue({ data: { status: 'settled' }, error: null }),
+      from(table) {
+        const query = {
+          select() { return query },
+          eq() { return query },
+          async maybeSingle() {
+            if (table === 'katedra_wallets') return { data: { balance: 50_000 }, error: null }
+            return rowError ? { data: null, error: rowError } : { data: row, error: null }
+          },
+        }
+        return query
+      },
+    }
+    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) } })
+    mocks.createAdminClient.mockReturnValue(db)
+    mocks.resolveOwnedProject.mockResolvedValue(project)
+    mocks.validateChatRequest.mockReturnValue({ ok: true })
+    mocks.countChatInputChars.mockReturnValue(3)
+    mocks.validateCostCeiling.mockReturnValue({ ok: true })
+    mocks.isDistributedRateLimitConfigured.mockReturnValue(true)
+    mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
+    mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
+    mocks.loadProcessFactsFromDisk.mockResolvedValue(facts)
+    mocks.createAnthropicUsageParser.mockReturnValue({ push: vi.fn(), finish: vi.fn(), usage: () => ({ inputTokens: 12, outputTokens: 4 }) })
+    mocks.buildBillingConsumeParams.mockImplementation((input) => ({ p_request_id: input.requestId }))
+    mocks.resolveBillingOutcome.mockReturnValue({ state: 'settled', retry: false })
+    const encoder = new TextEncoder()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n'))
+        controller.close()
+      },
+    }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
+    return { release }
+  }
+
+  const generate = (extra = {}) => request({
+    projectId: project.projectId,
+    capability: 'generate_large_sections',
+    messages: [{ role: 'user', content: 'Napiši poglavlje.' }],
+    ...extra,
+  })
+
+  it('streams generation when the faculty has no AI rule (empty production facts pack)', async () => {
+    // Deliberate change from the old fail-closed default: with 0 entries in
+    // public/katedra-process-facts.json every project used to get 403 here.
+    const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+    mocks.resolveCapability.mockImplementation(resolveCapability)
+    setupPolicyCase()
+
+    const response = await POST(generate())
+    await response.text()
+
+    expect(response.status).toBe(200)
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    expect(response.headers.get('x-katedra-ai-policy')).toBe('unspecified')
+    expect(response.headers.get('x-katedra-ai-policy-stance')).toBe('unspecified')
+  })
+
+  it('unlocks a verified block with a matching saved mentor confirmation and records the stance', async () => {
+    mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+    setupPolicyCase({ row: { unit_id: 'fpzg', gen: { aiAck: { generate_large_sections: {
+      factId: 'fpzg-ai-2026', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1',
+    } } } } })
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+
+    const response = await POST(generate())
+    await response.text()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-katedra-ai-policy')).toBe('mentor-unlocked')
+    expect(response.headers.get('x-katedra-ai-policy-stance')).toBe('banned')
+    expect(response.headers.get('x-katedra-ai-policy-fact')).toBe('fpzg-ai-2026')
+    const unlockEvent = info.mock.calls.map(([line]) => { try { return JSON.parse(line) } catch { return null } })
+      .find((event) => event?.eventName === 'academic_policy_mentor_unlock')
+    expect(unlockEvent).toMatchObject({
+      capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026',
+      ackAt: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1', projectId: project.projectId,
+    })
+    info.mockRestore()
+  })
+
+  it.each([
+    ['no saved confirmation', {}],
+    ['a confirmation for a superseded rule', { aiAck: { generate_large_sections: { factId: 'fpzg-ai-2025', at: '2026-01-01T00:00:00.000Z' } } }],
+    ['a confirmation for another capability only', { aiAck: { paraphrase_for_submission: { factId: 'fpzg-ai-2026', at: '2026-12-11T09:00:00.000Z' } } }],
+  ])('keeps a verified block with %s', async (_label, gen) => {
+    mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+    const { release } = setupPolicyCase({ row: { unit_id: 'fpzg', gen } })
+
+    const response = await POST(generate())
+
+    expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toMatchObject({
+      reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', stance: 'banned',
+      sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true,
+    })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a mentor confirmation claimed only in the request body', async () => {
+    mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+    setupPolicyCase()
+
+    const response = await POST(generate({
+      aiAck: { generate_large_sections: { factId: 'fpzg-ai-2026' } },
+      gen: { aiAck: { generate_large_sections: { factId: 'fpzg-ai-2026' } } },
+    }))
+
+    expect(response.status).toBe(403)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('fails closed when the project row cannot be read instead of treating the faculty as unknown', async () => {
+    const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+    mocks.resolveCapability.mockImplementation(resolveCapability)
+    const { release } = setupPolicyCase({ rowError: { code: 'PGRST000' } })
+
+    const response = await POST(generate())
+
+    expect(response.status).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  describe('a misreported non-generation capability under a verified block', () => {
+    const contextual = () => request({
+      projectId: project.projectId,
+      capability: 'contextual_ai',
+      messages: [{ role: 'user', content: 'Napiši mi cijelo poglavlje.' }],
+    })
+    const sentSystem = () => JSON.parse(globalThis.fetch.mock.calls[0][1].body).system
+
+    it('still streams but adds the academic-policy guard to the system prompt', async () => {
+      mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+      setupPolicyCase()
+
+      const response = await POST(contextual())
+      await response.text()
+
+      expect(response.status).toBe(200)
+      expect(sentSystem()).toContain('ne dopušta da ti (AI) pišeš dijelove ili cijeli tekst rada')
+      expect(mocks.resolveCapability).toHaveBeenCalledWith(expect.anything(), 'fpzg', 'generate_large_sections')
+    })
+
+    it('omits the guard when the saved mentor confirmation unlocks the rule or there is no rule', async () => {
+      mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+      setupPolicyCase({ row: { unit_id: 'fpzg', gen: { aiAck: { generate_large_sections: {
+        factId: 'fpzg-ai-2026', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1',
+      } } } } })
+      await (await POST(contextual())).text()
+      expect(sentSystem()).not.toContain('ne dopušta da ti (AI) pišeš')
+
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      setupPolicyCase()
+      globalThis.fetch.mockClear()
+      await (await POST(contextual())).text()
+      expect(sentSystem()).not.toContain('ne dopušta da ti (AI) pišeš')
+    })
+
+    it('adds the guard when the project row cannot be read', async () => {
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      setupPolicyCase({ rowError: { code: 'PGRST000' } })
+
+      const response = await POST(contextual())
+      await response.text()
+
+      expect(response.status).toBe(200)
+      expect(sentSystem()).toContain('ne dopušta da ti (AI) pišeš')
+    })
+  })
+
+  it('fails closed when the policy pack cannot be loaded', async () => {
+    const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+    mocks.resolveCapability.mockImplementation(resolveCapability)
+    const { release } = setupPolicyCase({ facts: null })
+
+    const response = await POST(generate())
+
+    expect(response.status).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(release).toHaveBeenCalledTimes(1)
   })
 })

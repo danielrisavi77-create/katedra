@@ -379,6 +379,118 @@ describe('PUT /api/state ownership guard', () => {
     expect(response.status).toBe(404)
   })
 
+  describe('mentor-permission confirmations (gen.aiAck) are server-owned', () => {
+    const SERVER_ACK = { factId: 'fact-2', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1' }
+
+    function stateClient({ storedGen = { aiAck: { generate_large_sections: SERVER_ACK } }, readError = null } = {}) {
+      const calls = { written: undefined, reads: [] }
+      mocks.createClient.mockResolvedValue({
+        auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) },
+        from() {
+          let mode = 'select'
+          const filters = []
+          const query = {
+            select() { return query },
+            eq(column, value) { filters.push([column, value]); return query },
+            upsert(value) { mode = 'upsert'; calls.written = value; return query },
+            async maybeSingle() {
+              if (mode === 'upsert') return { data: { project_id: 'project-1' }, error: null }
+              calls.reads.push(filters)
+              return readError ? { data: null, error: readError } : { data: { gen: storedGen }, error: null }
+            },
+          }
+          return query
+        },
+      })
+      mocks.resolveOwnedProject.mockResolvedValue({ projectId: 'project-1', guestProjectId: 'guest-1' })
+      return calls
+    }
+
+    it('ignores a client-written confirmation and keeps the stored one', async () => {
+      vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+      const calls = stateClient()
+
+      const response = await PUT(request({
+        projectId: 'project-1',
+        workTypeCanonical: 'seminar',
+        gen: {
+          f_fakultet: 'FPZG',
+          aiAck: {
+            generate_submission_text: { factId: 'fact-2', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1' },
+            generate_large_sections: { factId: 'forged', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1' },
+          },
+        },
+      }))
+
+      expect(response.status).toBe(200)
+      expect(calls.reads).toEqual([[['user_id', 'user-1'], ['project_id', 'project-1']]])
+      expect(calls.written.gen).toEqual({ f_fakultet: 'FPZG', aiAck: { generate_large_sections: SERVER_ACK } })
+    })
+
+    it('does not wipe the stored confirmation when the client sends gen without it', async () => {
+      vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+      const calls = stateClient()
+
+      await PUT(request({ projectId: 'project-1', workTypeCanonical: 'seminar', gen: { f_fakultet: 'FPZG' } }))
+
+      expect(calls.written.gen).toEqual({ f_fakultet: 'FPZG', aiAck: { generate_large_sections: SERVER_ACK } })
+    })
+
+    it('never lets the first account sync create a confirmation', async () => {
+      vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+      const calls = stateClient()
+      mocks.resolveOwnedProject.mockResolvedValue(null)
+
+      const response = await PUT(request({
+        projectId: 'guest-1', guestProjectId: 'guest-1', workTypeCanonical: 'seminar',
+        gen: { aiAck: { generate_large_sections: SERVER_ACK } },
+      }))
+
+      expect(response.status).toBe(200)
+      expect(calls.reads).toEqual([])
+      expect(calls.written.gen).toEqual({})
+    })
+
+    it('refuses to save gen when the stored confirmation cannot be read', async () => {
+      vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+      const calls = stateClient({ readError: { code: 'PGRST000' } })
+
+      const response = await PUT(request({ projectId: 'project-1', workTypeCanonical: 'seminar', gen: { f_fakultet: 'FPZG' } }))
+
+      expect(response.status).toBe(503)
+      expect(calls.written).toBeUndefined()
+    })
+
+    it('still reads well-formed confirmations back to the client', async () => {
+      vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+      mocks.createClient.mockResolvedValue({
+        auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) },
+        from() {
+          const query = {
+            select() { return query },
+            eq() { return query },
+            maybeSingle: vi.fn().mockResolvedValue({ data: { project_id: 'project-1', gen: { aiAck: {
+              generate_submission_text: { ...SERVER_ACK, note: 'mentor je rekao...' },
+              paraphrase_for_submission: { factId: 'fact-2', at: '2026-12-11T09:00:00Z', statementVersion: 'v1; drop table' },
+              generate_large_sections: { factId: 'fact-2', at: '2026-02-30T00:00:00.000Z' },
+              full_generation: { factId: 'fact-2', at: 'jucer' },
+              section_writing: { at: '2026-12-11T09:00:00.000Z' },
+            } } }, error: null }),
+          }
+          return query
+        },
+      })
+      mocks.resolveOwnedProject.mockResolvedValue({ projectId: 'project-1', guestProjectId: 'guest-1' })
+
+      const body = await (await GET(new Request('http://localhost/api/state?projectId=project-1'))).json()
+
+      expect(body.gen).toEqual({ aiAck: {
+        generate_submission_text: SERVER_ACK,
+        paraphrase_for_submission: { factId: 'fact-2', at: '2026-12-11T09:00:00Z' },
+      } })
+    })
+  })
+
   it('keeps synced legacy metadata structured and bounded', async () => {
     vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
     let written
@@ -387,6 +499,7 @@ describe('PUT /api/state ownership guard', () => {
       from() {
         const query = {
           select() { return query },
+          eq() { return query },
           upsert(value) { written = value; return query },
           maybeSingle: vi.fn().mockResolvedValue({ data: { project_id: 'project-1' }, error: null }),
         }
@@ -435,9 +548,6 @@ describe('PUT /api/state ownership guard', () => {
     expect(written.gen).toEqual({
       f_fakultet: 'FPZG',
       wc_total: 1200,
-      aiAck: {
-        generate_large_sections: { factId: 'fact-1', factVerifiedDate: '2026-08-15', ackedAt: 123 },
-      },
     })
     expect(written.hist).toEqual([])
     expect(written.log).toEqual([{

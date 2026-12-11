@@ -1,0 +1,14 @@
+.pis-mentor-backdrop { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: 16px; background: rgba(20, 24, 40, .45); }
+.pis-mentor-dialog { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; padding: 28px; border-top: 4px solid var(--pis-yellow); outline: 0; background: var(--pis-paper); color: var(--pis-ink); font: 15px/1.55 var(--pis-sans); box-shadow: 0 24px 80px rgba(34, 37, 46, .24); }
+.pis-mentor-dialog h2 { margin: 0 0 12px; font-family: var(--pis-serif); font-weight: 500; font-size: 26px; line-height: 1.15; }
+.pis-mentor-dialog p { margin: 0 0 16px; color: var(--pis-muted); }
+.pis-mentor-dialog .pis-mentor-lead { color: var(--pis-ink); }
+.pis-mentor-consent { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 12px; font-size: 14px; cursor: pointer; }
+.pis-mentor-consent input { margin-top: 4px; flex: none; }
+.pis-mentor-note { font-size: 13px; color: var(--pis-faint); }
+.pis-mentor-error { color: var(--pis-red) !important; font-size: 14px; }
+.pis-mentor-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.pis-mentor-actions button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--pis-control-height, 40px); padding: 0 14px; border: 1px solid var(--pis-line-strong); background: transparent; color: var(--pis-ink); font: 500 14px/1 var(--pis-sans); cursor: pointer; }
+.pis-mentor-actions .pis-mentor-primary { border-color: var(--pis-blue-dark); background: var(--pis-blue-dark); color: var(--pis-on-accent); }
+.pis-mentor-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.pis-mentor-actions button:focus-visible, .pis-mentor-consent input:focus-visible { outline: 2px solid var(--pis-focus-ring, var(--pis-blue)); outline-offset: 2px; }
