@@ -104,7 +104,7 @@ export function buildReport(report, { fakultet = '' } = {}) {
   if (s.hard.n === 0) B.push({ t: 'p', text: 'Nijedan slučaj nema zapis tvrdih provjera, pa podataka o izvorima nema.' })
   else {
     const rate = pct(c.verifiedSources, c.sources)
-    B.push({ t: 'p', text: c.sources === 0 ? `Tvrde provjere pokrenute su za ${num(s.hard.n)} ${plural(s.hard.n, 'rad', 'rada', 'radova')}, ali nijedan rad nema popisane izvore.` : `U ${num(s.hard.n)} ${plural(s.hard.n, 'radu', 'rada', 'radova')} popisano je ${num(c.sources)} ${plural(c.sources, 'izvor', 'izvora', 'izvora')}; provjereno stvaran (DOI ili poveznica) je ${num(c.verifiedSources)} (${rate}). Izvora s lokatorom (stranica ili odjeljak): ${num(c.sourcesWithLocator)}.` })
+    B.push({ t: 'p', text: c.sources === 0 ? `Tvrde provjere pokrenute su za ${num(s.hard.n)} ${plural(s.hard.n, 'rad', 'rada', 'radova')}, ali nijedan rad nema popisane izvore.` : `U ${num(s.hard.n)} ${plural(s.hard.n, 'radu', 'rada', 'radova')} popisano je ${num(c.sources)} ${plural(c.sources, 'izvor', 'izvora', 'izvora')}; ${num(c.verifiedSources)} (${rate}) je označeno provjerenim, a ${num(c.sourcesWithLocator)} ima DOI ili poveznicu. To su oznake izvora, ne dokaz da citat odgovara tvrdnji ni da su navedene stranice točne.` })
     B.push({ t: 'p', text: `Tvrde provjere prošlo je ${num(s.hard.passed)} od ${num(s.hard.n)} radova. Izvora s popisa izuzeća (curenje obranjenog rada u Katedrin): ${num(c.leakedSources)}.` })
   }
 

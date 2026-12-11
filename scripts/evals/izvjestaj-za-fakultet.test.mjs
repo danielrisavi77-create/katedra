@@ -27,8 +27,10 @@ describe('izvjestaj-za-fakultet', () => {
     expect(s.hard.counts).toMatchObject({ sources: 60, verifiedSources: 48 })
     const text = md(fixture(6))
     expect(text).toContain('| argumentacija | 3 | 0 | 3 |')
-    expect(text).toContain('48 (80,0 %)')
+    expect(text).toContain('48 (80,0 %) je označeno')
     expect(text).not.toContain('manje od')
+    expect(text).toContain('je označeno provjerenim, a 24 ima DOI ili poveznicu')
+    expect(text).not.toMatch(/lokator|stranic[ae] ili odjeljak/)
   })
   it('prazan ulaz kaže da nema podataka i ne iznosi brojke', () => {
     for (const empty of [{}, { cases: [] }, null]) {
