@@ -72,11 +72,16 @@ export function resolveUniqueAcademicUnit(catalog: AcademicCatalog, query: strin
   return matches.length === 1 ? matches[0] : null
 }
 
+/** Svi profili jedinice za vrstu rada, bez granice; za izbornike bez pretrage (npr. /demo). */
+export function listProfilesForUnit(catalog: AcademicCatalog, unitId: string, workType: LegacyWorkType): AcademicProfile[] {
+  const canonicalWorkType = workTypeByLegacyType[workType]
+  return catalog.profiles.filter((profile) => profile.unitId === unitId && profile.workTypes.includes(canonicalWorkType))
+}
+
+/** Pretraga profila za polja s upitom; vraca najvise 12 pogodaka. */
 export function findProfilesForUnit(catalog: AcademicCatalog, unitId: string, workType: LegacyWorkType, query = ''): AcademicProfile[] {
   const needle = normalizeCatalogText(query)
-  const canonicalWorkType = workTypeByLegacyType[workType]
-  return catalog.profiles
-    .filter((profile) => profile.unitId === unitId && profile.workTypes.includes(canonicalWorkType))
+  return listProfilesForUnit(catalog, unitId, workType)
     .filter((profile) => !needle || normalizeCatalogText(profile.label).includes(needle) || normalizeCatalogText(profile.id).includes(needle))
     .slice(0, 12)
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus } from './academic-catalog'
+import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, listProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus } from './academic-catalog'
 
 const pack = {
   units: [
@@ -58,5 +58,15 @@ describe('academic catalog', () => {
     expect(unitRuleStatus(catalog, 'ffzg')).toBe('none')
     expect(unitRuleStatus(createAcademicCatalog(pack), 'fpzg')).toBe('none')
     expect(unitRuleStatus(createAcademicCatalog({ units: pack.units, profiles: [{ ...pack.profiles[2], status: 'partial' }] }), 'ffzg')).toBe('official')
+  })
+
+  it('lists every profile of a unit for a work type, while search stays capped at 12', () => {
+    const profiles = Array.from({ length: 17 }, (_, index) => ({ id: `unizd-p${index}`, unitId: 'unizd', label: `UNIZD · Studij ${index} · diplomski rad`, workTypes: ['graduate'] }))
+    const catalog = createAcademicCatalog({ units: [{ id: 'unizd', name: 'Sveučilište u Zadru', inst: 'Sveučilište u Zadru', profiles: profiles.map((profile) => profile.id) }], profiles })
+
+    expect(listProfilesForUnit(catalog, 'unizd', 'd')).toHaveLength(17)
+    expect(listProfilesForUnit(catalog, 'unizd', 'z')).toHaveLength(0)
+    // Negativna kontrola: pretraga bez upita i dalje reze na 12, pa nije prikladna za izbornik bez pretrage.
+    expect(findProfilesForUnit(catalog, 'unizd', 'd')).toHaveLength(12)
   })
 })

@@ -113,12 +113,34 @@ export interface AgentResultV1 {
   billingState?: Exclude<BillingAttemptState, 'reserved'>
   sectionId?: string
   baseRevision?: string
+  /** Autopilot: AI provjera citata isporucenog poglavlja (uloga checks), spremljena uz poglavlje. */
+  citationCheck?: AgentCitationCheckV1
+}
+
+/**
+ * AI provjera citata jednog poglavlja na serveru. `output` je sirovi odgovor modela (studio ga cita
+ * istim parserom kao u pregledniku); `failed` je iskren neuspjeh, nikad prazna "prosla" provjera.
+ */
+export type AgentCitationCheckV1 =
+  | { status: 'done'; output: string }
+  | { status: 'failed'; message: string }
+
+/** Cinjenica koja je zaustavila korak pravilom fakulteta; studio po njoj otvara mentorov dijalog. */
+export interface AgentPolicyBlockFact {
+  capability: 'generate_large_sections'
+  stance: 'allowed' | 'conditional' | 'banned' | 'unspecified'
+  sourceFactId: string | null
+  mentorUnlockable: boolean
+  /** Verzija izjave mentorove potvrde koju server prihvaca (MENTOR_ACK_STATEMENT_VERSION). */
+  statementVersion: string
 }
 
 export interface VerificationIssue {
   code: 'missing_source' | 'missing_claim_evidence' | 'missing_passage_evidence' | 'unverified_passage_evidence' | 'unsupported_passage_evidence' | 'unverified_source' | 'incomplete_source' | 'invalid_output' | 'provider_capability_unavailable' | 'billing_released' | 'billing_reconciliation_pending' | 'gate_finding' | 'gate_step_skipped' | 'gate_step_failed' | 'verifier_error' | 'academic_policy_block'
   message: string
   citationId?: string
+  /** Samo uz `academic_policy_block`: koje pravilo je zaustavilo korak. */
+  policy?: AgentPolicyBlockFact
 }
 
 export type VerificationStatus = 'verified' | 'needs_revision' | 'blocked' | 'failed'

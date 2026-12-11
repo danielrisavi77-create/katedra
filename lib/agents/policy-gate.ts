@@ -9,7 +9,8 @@
 // Svaki kvar (nepročitan paket pravila, greska citanja retka) vraca
 // "blokirano": agent tada dobiva institucijsku zastitu u promptu, nikad
 // tiho dopustenje.
-import { applyMentorAcknowledgement, resolveCapability, type MentorGateDecision, type ProcessFactPack, type ResolvedCapability } from '@/lib/academic-suite/process-facts'
+import { applyMentorAcknowledgement, MENTOR_ACK_STATEMENT_VERSION, resolveCapability, type MentorGateDecision, type ProcessFactPack, type ResolvedCapability } from '@/lib/academic-suite/process-facts'
+import type { AgentPolicyBlockFact } from './contracts'
 import { AgentStepBlockedError } from './step-errors'
 
 export interface AgentPolicyProjectRow {
@@ -81,10 +82,30 @@ export async function isAgentGenerationPolicyBlocked(input: AgentPolicyGateInput
 
 export const ACADEMIC_POLICY_BLOCK_MESSAGE = 'Pravila tvog fakulteta ne dopuštaju da AI piše tekst rada. Ako ti je mentor dopustio korištenje AI-ja, potvrdi to i pokreni pisanje ponovno.'
 
+/**
+ * Cinjenica za studio iz iste evaluacije koja je blokirala korak (isti oblik kao 403 iz /api/chat).
+ * Bez rjesenja pravila nema cinjenice: studio tada ne nudi mentorovu potvrdu.
+ */
+export function policyBlockFact(evaluation: AgentGenerationPolicyEvaluation): AgentPolicyBlockFact | null {
+  if (evaluation.state !== 'blocked' || !evaluation.resolved || !evaluation.decision) return null
+  const sourceFactId = typeof evaluation.resolved.sourceFactId === 'string' && evaluation.resolved.sourceFactId ? evaluation.resolved.sourceFactId : null
+  return {
+    capability: AGENT_GENERATION_CAPABILITY,
+    stance: evaluation.resolved.stance,
+    sourceFactId,
+    // Bez id-a pravila server ne bi prihvatio potvrdu, pa je ni studio ne nudi.
+    mentorUnlockable: evaluation.decision.mentorUnlockable && sourceFactId !== null,
+    statementVersion: MENTOR_ACK_STATEMENT_VERSION,
+  }
+}
+
 /** Korak koji pise tekst rada zaustavljen je pravilom fakulteta; provider se ne poziva i nista se ne naplacuje. */
 export class AcademicPolicyBlockedError extends AgentStepBlockedError {
-  constructor() {
+  readonly policy: AgentPolicyBlockFact | null
+
+  constructor(policy: AgentPolicyBlockFact | null = null) {
     super('academic_policy_block', ACADEMIC_POLICY_BLOCK_MESSAGE)
     this.name = 'AcademicPolicyBlockedError'
+    this.policy = policy
   }
 }

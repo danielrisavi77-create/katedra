@@ -1,5 +1,5 @@
 import { trackedPayloadUpload } from './tracked-upload'
-import { isAgentId, type AgentResultV1, type CitationEvidence, type ClaimEvidence, type ClaimSupportVerification, type UsageRecord, type VerificationResultV1 } from './contracts'
+import { isAgentId, type AgentCitationCheckV1, type AgentResultV1, type CitationEvidence, type ClaimEvidence, type ClaimSupportVerification, type UsageRecord, type VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
 import type { RunPayloadManifest, RunPayloadManifestStore, RunPayloadStorage } from './run-context-loader'
 import { mapWithConcurrency } from '../async/map-limited'
@@ -13,6 +13,7 @@ const MAX_RESULT_MANIFEST_BYTES = 2 * 1024 * 1024
 const MAX_RESULT_ENTRIES = 512
 const MAX_TOTAL_RESULT_BYTES = 32 * 1024 * 1024
 const RESULT_PREFIX = 'agent-result:'
+const MAX_CITATION_CHECK_CHARS = 60_000
 
 export interface AgentStepResultPayloadV1 {
   schemaVersion: 1
@@ -35,6 +36,8 @@ export interface AgentStepResultPayloadV1 {
   provider: string
   usage: UsageRecord
   billingState?: AgentResultV1['billingState']
+  /** Autopilot: AI provjera citata poglavlja iz istog koraka pisanja. */
+  citationCheck?: AgentCitationCheckV1
   createdAt: string
   expiresAt: string
 }
@@ -118,6 +121,7 @@ export async function storeAgentStepResult(
     provider: input.result.provider,
     usage: input.result.usage || { inputTokens: 0, outputTokens: 0 },
     ...(input.result.billingState ? { billingState: input.result.billingState } : {}),
+    ...(isCitationCheck(input.result.citationCheck) ? { citationCheck: input.result.citationCheck } : {}),
     createdAt,
     expiresAt,
   }
@@ -227,8 +231,17 @@ function validatePayload(value: Record<string, unknown>, entry: RunPayloadManife
   if (value.inputArtifactIds !== undefined && (!Array.isArray(value.inputArtifactIds) || !value.inputArtifactIds.every((id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 200))) return null
   if (typeof value.provider !== 'string' || !value.provider.trim() || !isUsageRecord(value.usage)) return null
   if (value.billingState !== undefined && !['settled', 'released', 'pending_reconciliation'].includes(String(value.billingState))) return null
+  if (value.citationCheck !== undefined && !isCitationCheck(value.citationCheck)) return null
   if (typeof value.createdAt !== 'string' || !isActiveTemporaryPayload(value.expiresAt, now)) return null
   return value as unknown as AgentStepResultPayloadV1
+}
+
+function isCitationCheck(value: unknown): value is AgentCitationCheckV1 {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const check = value as Record<string, unknown>
+  if (check.status === 'done') return Object.keys(check).length === 2 && typeof check.output === 'string' && check.output.length > 0 && check.output.length <= MAX_CITATION_CHECK_CHARS
+  if (check.status === 'failed') return Object.keys(check).length === 2 && typeof check.message === 'string' && check.message.length > 0 && check.message.length <= 1_000
+  return false
 }
 
 function isCitationEvidence(value: unknown): value is CitationEvidence {

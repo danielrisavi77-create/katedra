@@ -8,7 +8,7 @@ import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
 import { packProfileHint } from '@/lib/agents/pack-profile.server'
-import { isAgentGenerationPolicyBlocked, resolveAgentGenerationPolicy } from '@/lib/agents/policy-gate'
+import { evaluateAgentGenerationPolicy, isAgentGenerationPolicyBlocked } from '@/lib/agents/policy-gate'
 import { createAutopilotExecutor, readAutopilotSpec, verifyAutopilotResult } from '@/lib/agents/autopilot-run'
 import { resolveEngineProfile } from '@/lib/server/writing-engine'
 import { AgentStepBlockedError } from '@/lib/agents/step-errors'
@@ -270,7 +270,8 @@ async function handlePost(req, requestId) {
         projectId: run.project_id, runId, userId: run.user_id, contextRevision, manuscript, spec, results,
         providerForRole: (role) => roleProviders[role] || (role === 'checks' ? roleProviders.writing : undefined),
         loadEngineProfile: (current) => resolveEngineProfile({ profileId: current.meta?.profileId, unitId: current.meta?.unitId }),
-        loadGenerationPolicy: () => resolveAgentGenerationPolicy(policyGateInput(manuscript)),
+        // Puna evaluacija: blokada nosi pravilo i verziju izjave da studio otvori mentorov dijalog.
+        loadGenerationPolicy: () => evaluateAgentGenerationPolicy(policyGateInput(manuscript)),
         billing: { db },
       })
       return autopilotExecutor.execute(step)

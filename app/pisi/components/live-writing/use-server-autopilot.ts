@@ -6,7 +6,7 @@ import { SNAPSHOT_CONSENT_VERSION } from '../../../../lib/agents/snapshot-consen
 import { parseAcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/manuscript/browser-storage'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import { scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, serverRunKind, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
@@ -16,7 +16,9 @@ const POLL_MS = 4000
 /** Koliko puta studio ponovno pita za vrstu aktivnog runa prije nego odustane (oko minute). */
 const DISCOVERY_ATTEMPTS = 15
 const UNCERTAIN_START = 'Nije jasno je li pisanje na serveru pokrenuto. Ne pišem i ovdje, da se poglavlja ne pišu dvaput. Osvježi stranicu za minutu.'
-const LOCAL_CITATIONS_NOTE = 'Na serveru se citati ne provjeravaju modelom; prikazani su nalazi lokalne provjere.'
+/** Poglavlje iz runa bez spremljene AI provjere (stariji run): iskreno, samo lokalni nalazi. */
+const LOCAL_CITATIONS_NOTE = 'Ovo poglavlje nije provjereno modelom na serveru; prikazani su nalazi lokalne provjere.'
+const UNREADABLE_CHECK = 'AI provjera nije uspjela: odgovor nije bio čitljiv.'
 
 export type ServerStartOutcome = { kind: 'started'; runId: string } | { kind: 'fallback'; message?: string } | { kind: 'policy'; info: Omit<PolicyBlockInfo, 'taskId'> } | { kind: 'billing'; message: string }
   /** Odgovor ne dokazuje da run nije pokrenut: studio ne pise iz preglednika. */
@@ -25,6 +27,39 @@ export type ServerStartOutcome = { kind: 'started'; runId: string } | { kind: 'f
   | { kind: 'cancelled' }
 
 type ActiveRunProbe = { kind: 'none' } | { kind: 'autopilot'; runId: string } | { kind: 'regular' } | { kind: 'unknown' }
+
+/** Ishod ponovne provjere nakon nejasnog pokretanja: run je preuzet, sigurno ga nema ili se ne zna. */
+export type ServerRecheckOutcome = 'adopted' | 'none' | 'unknown' | 'cancelled'
+
+/** Odstupanje sata preglednika od servera koje ponovna provjera tolerira pri trazenju runa nejasnog pokretanja. */
+const START_CLOCK_SKEW_MS = 2 * 60_000
+
+type RecentRunProbe = { kind: 'none' } | { kind: 'autopilot'; runId: string } | { kind: 'unknown' }
+
+/**
+ * Najnoviji run projekta (i zavrsen ili blokiran) nastao nakon nejasnog pokretanja. Bez ovoga bi
+ * run koji je izgubljeni zahtjev ipak pokrenuo, a koji je u meduvremenu zavrsio, izgledao kao da ne
+ * postoji, pa bi ponovni pokusaj iste sekcije pisao i naplatio drugi put.
+ */
+async function probeRecentRun(projectId: string, since: number, known: string | null): Promise<RecentRunProbe> {
+  try {
+    const listed = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store', credentials: 'same-origin' })
+    if (!listed.ok) return { kind: 'unknown' }
+    const body = await listed.json() as { runs?: Array<{ run_id?: string; status?: string; created_at?: string }> }
+    if (!Array.isArray(body?.runs)) return { kind: 'unknown' }
+    const recent = body.runs.find((run) => typeof run.run_id === 'string' && run.run_id !== known
+      && (typeof run.created_at !== 'string' || !Number.isFinite(Date.parse(run.created_at)) || Date.parse(run.created_at) >= since - START_CLOCK_SKEW_MS))
+    if (!recent?.run_id) return { kind: 'none' }
+    if (typeof recent.created_at !== 'string' || !Number.isFinite(Date.parse(recent.created_at))) return { kind: 'unknown' }
+    const detail = await fetch(`/api/agent-runs/${encodeURIComponent(recent.run_id)}?projectId=${encodeURIComponent(projectId)}&flow=1`, { cache: 'no-store', credentials: 'same-origin' })
+    const run = detail.ok ? parseServerRun(await detail.json()) : null
+    if (!run) return { kind: 'unknown' }
+    const kind = serverRunKind(run)
+    return kind === 'autopilot' ? { kind, runId: run.runId } : kind === 'regular' ? { kind: 'none' } : { kind: 'unknown' }
+  } catch {
+    return { kind: 'unknown' }
+  }
+}
 
 /** Aktivni run projekta i njegova vrsta (jedan aktivan run po projektu, Lekta). Kvar je `unknown`. */
 async function probeActiveRun(projectId: string): Promise<ActiveRunProbe> {
@@ -76,6 +111,8 @@ export function useServerAutopilotLink(options: LinkOptions) {
   const runIdRef = useRef<string | null>(null)
   const scannedRef = useRef(new Set<string>())
   const policyReportedRef = useRef(false)
+  /** Trenutak zadnjeg pokretanja ciji ishod nije jasan (sat preglednika); null kad takvog nema. */
+  const uncertainSinceRef = useRef<number | null>(null)
   const projectId = options.manuscript?.projectId
 
   const setServerMode = useCallback((value: boolean) => { enabledRef.current = value; setEnabled(value) }, [])
@@ -91,18 +128,26 @@ export function useServerAutopilotLink(options: LinkOptions) {
     const { manuscript, apply, sessionRef } = optionsRef.current
     if (!manuscript) return
     const view = mapServerAutopilot(run, manuscript.sections)
-    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement, audit: view.audit })
-    // Lokalna provjera citata (bez modela) za svako novo isporuceno poglavlje, iskreno oznacena.
+    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, revisions: view.revisions, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement, audit: view.audit })
+    // Provjera citata za svako novo isporuceno poglavlje: lokalni nalazi odmah, AI nalazi iz koraka
+    // pisanja na serveru (isti parser i isto spajanje kao u pregledniku).
     for (const [taskId, text] of Object.entries(view.texts)) {
       if (scannedRef.current.has(taskId) || !taskId.startsWith('chapter:')) continue
       scannedRef.current.add(taskId)
       const local = scanChapterCitations(text, manuscript.sources)
       apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
-      apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE })
+      const check = view.checks[taskId]
+      if (!check) { apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE }); continue }
+      if (check.status === 'failed') { apply({ type: 'citation_check_failed', taskId, message: `AI provjera nije uspjela. ${check.message}` }); continue }
+      const parsed = parseCitationCheckResponse(check.output, text)
+      if (!parsed.ok) apply({ type: 'citation_check_failed', taskId, message: UNREADABLE_CHECK })
+      else apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
     }
     if (view.error?.kind === 'policy' && !policyReportedRef.current) {
       policyReportedRef.current = true
-      optionsRef.current.onPolicyBlock?.({ taskId: view.error.taskId ?? 'plan', message: view.error.message, mentorUnlockable: false, block: null })
+      // Pravilo i verzija izjave dolaze iz koraka koji je blokiran, pa studio odmah nudi mentorovu potvrdu.
+      const block = view.policyBlock
+      optionsRef.current.onPolicyBlock?.({ taskId: view.error.taskId ?? 'plan', message: view.error.message, capability: block?.capability, stance: block?.stance, mentorUnlockable: block?.mentorUnlockable === true, block })
     }
     if (view.terminal && undecidedChapterIds(sessionRef.current).length === 0) {
       writeStorage(storage(), serverAutopilotStorageKey(manuscript.projectId), '')
@@ -175,7 +220,7 @@ export function useServerAutopilotLink(options: LinkOptions) {
    * Pokrece run na serveru s planom iz studija. Na preglednik se vraca samo kad je sigurno da run nije
    * aktivan; nejasan ishod (izgubljen odgovor, 5xx) prvo provjerava aktivni run projekta.
    */
-  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan, signal?: AbortSignal): Promise<ServerStartOutcome> => {
+  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan, signal?: AbortSignal, startOptions: { excludeSectionIds?: string[] } = {}): Promise<ServerStartOutcome> => {
     if (!optionsRef.current.available || !enabledRef.current) return { kind: 'fallback' }
     const projectId = manuscript.projectId
     const adopt = async (id: string): Promise<ServerStartOutcome> => {
@@ -194,6 +239,11 @@ export function useServerAutopilotLink(options: LinkOptions) {
       if (probe.kind === 'none' || probe.kind === 'regular') return signal?.aborted ? { kind: 'cancelled' } : { kind: 'fallback', message }
       return { kind: 'uncertain', message: UNCERTAIN_START }
     }
+    const requestedAt = Date.now()
+    const uncertain = (outcome: ServerStartOutcome) => {
+      if (outcome.kind === 'uncertain') uncertainSinceRef.current = requestedAt
+      return outcome
+    }
     let response: Response
     let body: Record<string, unknown> | null
     try {
@@ -204,12 +254,12 @@ export function useServerAutopilotLink(options: LinkOptions) {
         body: JSON.stringify({
           mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [], manuscript,
           snapshotConsent: { accepted: true, version: SNAPSHOT_CONSENT_VERSION },
-          autopilot: { plan },
+          autopilot: { plan, ...(startOptions.excludeSectionIds?.length ? { excludeSectionIds: startOptions.excludeSectionIds } : {}) },
         }),
       })
       body = await response.json().catch(() => null) as Record<string, unknown> | null
     } catch {
-      return reconcile()
+      return uncertain(await reconcile())
     }
     if (response.ok && typeof body?.runId === 'string') return adopt(body.runId)
     const message = typeof body?.error === 'string' ? body.error : undefined
@@ -220,7 +270,39 @@ export function useServerAutopilotLink(options: LinkOptions) {
     if (response.status === 503 && body?.reason === 'server_autopilot_unavailable') return { kind: 'fallback', message }
     // 4xx znaci odbijen zahtjev prije aktivacije; uspjeh bez runId-a i 5xx ne dokazuju da run nije aktivan.
     if (response.status >= 400 && response.status < 500) return { kind: 'fallback', message }
-    return reconcile(message)
+    return uncertain(await reconcile(message))
+  }, [attach])
+
+  /**
+   * Nakon nejasnog pokretanja: je li run autopilota ovog projekta ipak aktivan? Aktivan se preuzima
+   * (prikaz napretka), a studio ne pise ni na jednom mjestu dok se to ne zna.
+   */
+  const recheckStart = useCallback(async (signal?: AbortSignal): Promise<ServerRecheckOutcome> => {
+    const project = optionsRef.current.manuscript?.projectId
+    if (!project) return 'unknown'
+    const take = async (id: string, active: boolean): Promise<ServerRecheckOutcome> => {
+      if (signal?.aborted) {
+        // Student je zaustavio pisanje dok se provjeravalo: aktivan run se otkazuje, ne preuzima.
+        if (active) await cancelRun(id, project)
+        return 'cancelled'
+      }
+      writeStorage(storage(), serverAutopilotStorageKey(project), id)
+      attach(id)
+      uncertainSinceRef.current = null
+      return 'adopted'
+    }
+    const probe = await probeActiveRun(project)
+    if (probe.kind === 'autopilot') return take(probe.runId, true)
+    if (probe.kind === 'unknown') return 'unknown'
+    const since = uncertainSinceRef.current
+    if (since !== null) {
+      const recent = await probeRecentRun(project, since, runIdRef.current)
+      if (recent.kind === 'autopilot') return take(recent.runId, false)
+      if (recent.kind === 'unknown') return 'unknown'
+    }
+    if (signal?.aborted) return 'cancelled'
+    uncertainSinceRef.current = null
+    return 'none'
   }, [attach])
 
   const control = useCallback(async (action: 'pause' | 'resume' | 'cancel'): Promise<boolean> => {
@@ -235,5 +317,5 @@ export function useServerAutopilotLink(options: LinkOptions) {
     }
   }, [])
 
-  return { serverMode: enabled, setServerMode, serverRunId: runId, startServer, control, detach: () => attach(null) }
+  return { serverMode: enabled, setServerMode, serverRunId: runId, startServer, recheckStart, control, detach: () => attach(null) }
 }

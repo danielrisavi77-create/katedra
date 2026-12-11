@@ -54,6 +54,8 @@ export interface LiveChapter {
   interrupted?: boolean
   edited?: boolean
   citations?: ChapterCitationCheck
+  /** Autopilot na serveru: revizija sekcije iz koje je poglavlje pisano (prihvat provjerava da je ista). */
+  baseRevision?: string
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -106,7 +108,7 @@ export type LiveAction =
   | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
   | { type: 'set_audit'; audit: AuditResult }
   /** Autopilot na serveru: stanje runa (lib/manuscript/server-autopilot) uz lokalne odluke o poglavljima. */
-  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
+  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
@@ -335,7 +337,7 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
     const keepLocal = previous && (previous.decision !== 'pending' || previous.edited)
     chapters[task.id] = keepLocal
       ? previous
-      : { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: delivered || previous?.text || '', decision: 'pending', citations: previous?.citations }
+      : { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: delivered || previous?.text || '', decision: 'pending', citations: previous?.citations, ...(action.revisions?.[task.id] ?? previous?.baseRevision ? { baseRevision: action.revisions?.[task.id] ?? previous?.baseRevision } : {}) }
     return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
   })
   const active = tasks.find((task) => task.status === 'running')

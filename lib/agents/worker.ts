@@ -6,6 +6,7 @@ import { ProviderCapabilityError } from './provider-router'
 import { isRetryableAgentProviderError } from './provider-execution'
 import { AgentBillingReconciliationError } from './billed-provider-execution'
 import { AgentStepBlockedError } from './step-errors'
+import { AcademicPolicyBlockedError } from './policy-gate'
 
 export type WorkerStepStatus = 'idle' | 'verified' | 'retrying' | 'blocked' | 'failed' | 'reconciliation_pending' | AgentRunControlStatus
 
@@ -49,7 +50,9 @@ export async function processClaimedAgentStep(
         error: 'Agent execution requires canonical reconciliation.' }
     }
     verification = error instanceof AgentStepBlockedError
-      ? { status: 'blocked', issues: [{ code: error.code, message: error.message }], evidence: [] }
+      // Blokada pravilom fakulteta nosi cinjenicu (pravilo, verzija izjave) da studio odmah otvori
+      // mentorov dijalog; bez nje bi student vidio samo poruku bez nacina da nastavi.
+      ? { status: 'blocked', issues: [{ code: error.code, message: error.message, ...(error instanceof AcademicPolicyBlockedError && error.policy ? { policy: error.policy } : {}) }], evidence: [] }
       : error instanceof PlanApprovalRequiredError
       ? { status: 'blocked', issues: [{ code: 'gate_finding', message: 'Pregledaj i izričito odobri plan prije nastavka pisanja.' }], evidence: [] }
       : error instanceof ProviderCapabilityError
