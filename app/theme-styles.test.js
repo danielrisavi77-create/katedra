@@ -16,7 +16,7 @@ describe('dark theme style contracts', () => {
   it('uses an accessible foreground token for manuscript accent controls', () => {
     const styles = readFileSync(resolve(appDirectory, 'pisi', 'pisi.css'), 'utf8')
 
-    expect(styles).toContain('--pis-on-accent: #132331')
+    expect(styles).toContain('--pis-on-accent: #1c2433')
     expect(styles).toContain('.pis-export-button')
     expect(styles).toContain('color: var(--pis-on-accent)')
   })
@@ -24,9 +24,9 @@ describe('dark theme style contracts', () => {
   it('shares the mentor workspace tokens across light and dark global themes', () => {
     const styles = readFileSync(resolve(appDirectory, 'pisi', 'pisi.css'), 'utf8')
 
-    expect(styles).toContain('--pis-bg: #e9e1cf')
+    expect(styles).toContain('--pis-bg: #f3eee3')
     expect(styles).toContain("html[data-theme='dark']")
-    expect(styles).toContain('--pis-bg: #18232a')
+    expect(styles).toContain('--pis-bg: #141a24')
     expect(styles).toContain('--pis-workspace-nav-width: 178px')
     expect(styles).toContain('--pis-content-max: 1240px')
   })

@@ -6,31 +6,32 @@
     /* ═══ KOŽA: papir i tinta (dosadašnji izgled) ═══
        Sve boje aplikacije prolaze kroz ove tokene. Koža se mijenja
        atributom data-skin na #katedra-root — v. blokove na dnu datoteke. */
-    --bg:#ece5d3; --bg2:#f6f2e6; --bg3:#f5f0e2; --card:#fbf8f0; --card2:#f3edde;
-    --line:#dcd3ba; --line2:#c8bd9e;
-    --txt:#22252e; --mut:#6f6a55; --mut2:#67614b;
-    --acc:#2c5fa8; --acc2:#1e4478; --acc3:#173d78; --acc-rgb:44,95,168;
-    --on-acc:#fff; --on-acc2:#f2f6ff;
-    --ok:#2e7d5b; --ok2:#2dd4a0; --ok3:#1fb98c; --ok-rgb:45,212,160;
-    --warn:#80590a; --warn-rgb:255,180,84;
-    --bad:#b3382e; --bad-rgb:255,92,122;
-    --grad:linear-gradient(135deg,#2c5fa8 0%,#173d78 100%);
+    --bg:#f3eee3; --bg2:#f8f4ea; --bg3:#f3eee3; --card:#f8f4ea; --card2:#ece6d8;
+    --line:rgba(28,36,51,.16); --line2:rgba(28,36,51,.3);
+    --txt:#1c2433; --mut:#45413a; --mut2:#615c52;
+    --acc:#1c2433; --acc2:#1c2433; --acc3:#000; --acc-rgb:28,36,51;
+    --on-acc:#f3eee3; --on-acc2:#f3eee3;
+    --ok:#355e3b; --ok2:#355e3b; --ok3:#2f5a36; --ok-rgb:53,94,59;
+    --warn:#9a3b1e; --warn-rgb:154,59,30;
+    --bad:#9a3b1e; --bad-rgb:154,59,30;
+    --grad:#1c2433;
     /* papir — indeks, živi dokument, žig */
-    --paper:#fbf8f0; --paper2:#f3edde; --paper3:#fffdf6;
-    --ink:#22252e; --ink2:#6f6a55; --pline:#dcd3ba;
-    --pl-line:#e4ddc8; --pl-line2:#d8cfb4; --pl-line3:#eee7d4;
-    --pl-edge:#c9bd9c; --pl-edge2:#b3a887; --pl-edge3:#cbbf9d; --pl-edge4:#cfc4a6;
-    --pl-mut:#6b5d40; --pl-mut2:#9a8a64; --pl-mut3:#8a7a58; --pl-crest:#5a4a2f;
-    --pl-skel:#e8e6dd; --pl-skel2:#cdcaba; --pl-ph:#b9bcc4; --pl-ph2:#cfd2da;
-    --rail:#d9d0b6; --stamp:#b3382e; --stamp-rgb:179,56,46; --gold:#8a6d1c;
-    --shadow-rgb:60,48,25; --grain:rgba(90,74,47,.055); --scheme:light;
-    --serif:Georgia,'Times New Roman',serif;
-    --r:14px; --rs:10px;
+    --paper:#f8f4ea; --paper2:#ece6d8; --paper3:#faf7f0;
+    --ink:#1c2433; --ink2:#45413a; --pline:rgba(28,36,51,.16);
+    --pl-line:rgba(28,36,51,.14); --pl-line2:rgba(28,36,51,.22); --pl-line3:rgba(28,36,51,.1);
+    --pl-edge:rgba(28,36,51,.3); --pl-edge2:rgba(28,36,51,.22); --pl-edge3:rgba(28,36,51,.26); --pl-edge4:rgba(28,36,51,.2);
+    --pl-mut:#45413a; --pl-mut2:#6b665c; --pl-mut3:#615c52; --pl-crest:#1c2433;
+    --pl-skel:#e8e3d6; --pl-skel2:#cdc8ba; --pl-ph:#b9bcc4; --pl-ph2:#cfd2da;
+    --rail:#d9d2c0; --stamp:#9a3b1e; --stamp-rgb:154,59,30; --gold:#9a3b1e;
+    --shadow-rgb:28,36,51; --grain:transparent; --scheme:light;
+    --serif:Literata,Georgia,'Times New Roman',serif;
+    --sans:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+    --r:4px; --rs:4px;
     /* Skala tokena (novi kod; postojeća pravila ih još ne koriste) */
     --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-md:15px; --fs-lg:18px; --fs-xl:22px; --fs-2xl:30px;
     --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:48px;
-    --r-sm:6px; --r-md:10px; --r-lg:14px;
-    --sh-1:0 1px 2px rgba(var(--shadow-rgb),.12); --sh-2:0 8px 24px rgba(var(--shadow-rgb),.18);
+    --r-sm:4px; --r-md:4px; --r-lg:4px;
+    --sh-1:none; --sh-2:none;
     --focus-ring:var(--acc);
   }
   /* Tamna paleta: jedan blok, v. dno datoteke (html[data-theme='dark'] .katedra-page[data-skin]). */
@@ -41,12 +42,8 @@
   @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
   .katedra-page{
     background:var(--bg); color:var(--txt);
-    font-family:Georgia,"Times New Roman",var(--serif);
+    font-family:var(--sans);
     font-size:15px; line-height:1.55; min-height:100vh;
-    background-image:
-      radial-gradient(var(--grain) 1px, transparent 1.4px),
-      radial-gradient(1100px 480px at 50% -8%, var(--bg3), transparent 62%);
-    background-size:22px 22px, auto;
   }
   .katedra-page .logo h1{font-family:var(--serif);letter-spacing:0}
   .katedra-page .panel h3,.katedra-page .cs h3{font-family:var(--serif)}
@@ -55,7 +52,7 @@
   /* ---------- HEADER ---------- */
   .katedra-page header{padding:26px 0 10px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
   .katedra-page .logo{display:flex;align-items:center;gap:12px;flex:1;min-width:220px}
-  .katedra-page .logo-badge{width:46px;height:46px;border-radius:50%;background:var(--paper);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:23px;font-family:var(--serif);font-weight:700;border:2px solid var(--ink);box-shadow:0 0 0 3px var(--paper),0 6px 22px rgba(0,0,0,.45)}
+  .katedra-page .logo-badge{width:46px;height:46px;border-radius:50%;background:var(--paper);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:23px;font-family:var(--serif);font-weight:700;border:2px solid var(--ink);box-shadow:none}
   .katedra-page .logo h1{font-size:21px;font-weight:800;letter-spacing:-.4px}
   .katedra-page .logo p{font-size:12.5px;color:var(--mut);margin-top:1px}
   .katedra-page .ring-box{display:flex;align-items:center;gap:10px}
@@ -69,7 +66,7 @@
   .katedra-page .tip-lbl{font-size:11px;font-weight:700;letter-spacing:1.4px;color:var(--mut2);text-transform:uppercase;margin-right:2px}
   .katedra-page .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;flex:1;min-width:280px;max-width:430px}
   .katedra-page .seg button{flex:1;border:0;background:transparent;color:var(--mut);font-weight:700;font-size:13.5px;padding:9px 6px;border-radius:9px;cursor:pointer;transition:.18s;font-family:inherit}
-  .katedra-page .seg button.on{background:var(--grad);color:var(--on-acc);box-shadow:0 4px 14px rgba(var(--acc-rgb),.35)}
+  .katedra-page .seg button.on{background:var(--grad);color:var(--on-acc);box-shadow:none}
 
   /* ---------- STATUS BANNER ---------- */
   .katedra-page .banner{border-radius:var(--r);padding:16px 18px;margin:14px 0 6px;display:flex;gap:14px;align-items:center;border:1px solid}
@@ -82,25 +79,25 @@
   .katedra-page .banner.almost h3{color:var(--warn)}
   .katedra-page .banner.yes{background:rgba(var(--ok-rgb),.07);border-color:rgba(var(--ok-rgb),.35)}
   .katedra-page .banner.yes h3{color:var(--ok)}
-  .katedra-page .banner .go{margin-left:auto;flex-shrink:0;background:var(--grad);color:var(--on-acc);border:0;border-radius:10px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(var(--acc-rgb),.35)}
+  .katedra-page .banner .go{margin-left:auto;flex-shrink:0;background:var(--grad);color:var(--on-acc);border:0;border-radius:10px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;box-shadow:none}
 
   /* ---------- TABS ---------- */
-  .katedra-page .tabs{position:sticky;top:0;z-index:50;display:flex;gap:6px;padding:10px 0;background:linear-gradient(var(--bg) 78%,transparent);overflow-x:auto;scrollbar-width:none}
+  .katedra-page .tabs{position:sticky;top:0;z-index:50;display:flex;gap:6px;padding:10px 0;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
   .katedra-page .tabs::-webkit-scrollbar{display:none}
-  .katedra-page .tabs button{border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700;font-size:13.5px;padding:10px 16px;border-radius:99px;cursor:pointer;white-space:nowrap;transition:.18s;font-family:inherit;display:flex;gap:7px;align-items:center}
-  .katedra-page .tabs button.on{background:var(--grad);border-color:transparent;color:var(--on-acc);box-shadow:0 4px 16px rgba(var(--acc-rgb),.3)}
+  .katedra-page .tabs button{border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700;font-size:13.5px;padding:10px 16px;border-radius:4px;cursor:pointer;white-space:nowrap;transition:.18s;font-family:inherit;display:flex;gap:7px;align-items:center}
+  .katedra-page .tabs button.on{background:var(--grad);border-color:transparent;color:var(--on-acc);box-shadow:none}
 
   /* ---------- NEXT-STEP TRAKA (F2) — uvijek vidljiv sljedeći korak, isti CTA kroz cijelu app ---------- */
   /* top se prepisuje iz syncStickyOffsets() prema stvarnoj visini #tabs —
      fiksnih 52px bilo je manje od trake tabova, pa je traka klizila ispod nje. */
-  .katedra-page .next-bar{position:sticky;top:52px;z-index:45;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 10px 10px 16px;margin:10px 0 14px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+  .katedra-page .next-bar{position:sticky;top:52px;z-index:45;display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 10px 10px 16px;margin:10px 0 14px;box-shadow:none}
   .katedra-page .nb-txt{flex:1;min-width:0;font-size:14px;color:var(--txt);line-height:1.35;font-weight:600}
   .katedra-page .nb-lbl{display:block;font-size:9.5px;font-weight:800;letter-spacing:1.5px;
     text-transform:uppercase;color:var(--mut2);margin-bottom:2px}
   .katedra-page .nb-txt b{color:var(--txt)}
-  .katedra-page .nb-go{flex-shrink:0;background:var(--grad);color:var(--on-acc);border:0;border-radius:9px;padding:9px 16px;font-weight:800;font-size:12.8px;cursor:pointer;font-family:inherit;box-shadow:0 4px 14px rgba(var(--acc-rgb),.35);white-space:nowrap}
+  .katedra-page .nb-go{flex-shrink:0;background:var(--grad);color:var(--on-acc);border:0;border-radius:9px;padding:9px 16px;font-weight:800;font-size:12.8px;cursor:pointer;font-family:inherit;box-shadow:none;white-space:nowrap}
   .katedra-page .nb-go.glow{animation:katedra-nbglow 1.8s ease-in-out infinite}
-  @keyframes katedra-nbglow{0%,100%{box-shadow:0 4px 14px rgba(var(--acc-rgb),.35)}50%{box-shadow:0 4px 22px rgba(var(--acc-rgb),.65)}}
+  @keyframes katedra-nbglow{0%,100%{box-shadow:none}50%{box-shadow:none}}
   @media(prefers-reduced-motion: reduce){.katedra-page .nb-go.glow{animation:none}}
 
   .katedra-page .view{display:none}
@@ -111,7 +108,7 @@
   .katedra-page .sec-lbl{display:flex;align-items:center;gap:10px;margin:22px 0 10px}
   .katedra-page .sec-lbl span{font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--mut)}
   .katedra-page .sec-lbl i{flex:1;height:1px;background:var(--line);display:block}
-  .katedra-page .sec-lbl b{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:99px;letter-spacing:.5px}
+  .katedra-page .sec-lbl b{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:4px;letter-spacing:.5px}
   .katedra-page .sec-lbl b.req{background:rgba(var(--bad-rgb),.12);color:var(--bad)}
   .katedra-page .sec-lbl b.after{background:rgba(var(--acc-rgb),.12);color:var(--acc2)}
 
@@ -127,8 +124,8 @@
   .katedra-page .ph-meta{display:flex;align-items:center;gap:10px;flex-shrink:0}
   .katedra-page .ph-count{font-size:12px;font-weight:800;color:var(--mut)}
   .katedra-page .ph-count.full{color:var(--ok)}
-  .katedra-page .ph-bar{width:52px;height:5px;border-radius:99px;background:var(--line);overflow:hidden}
-  .katedra-page .ph-bar i{display:block;height:100%;background:var(--grad);border-radius:99px;transition:width .3s}
+  .katedra-page .ph-bar{width:52px;height:5px;border-radius:4px;background:var(--line);overflow:hidden}
+  .katedra-page .ph-bar i{display:block;height:100%;background:var(--grad);border-radius:4px;transition:width .3s}
   .katedra-page .phase.done .ph-bar i{background:var(--ok)}
   .katedra-page .chev{color:var(--mut2);transition:transform .25s;font-size:12px}
   .katedra-page .phase.open .chev{transform:rotate(180deg)}
@@ -142,16 +139,16 @@
   .katedra-page .item:last-child{border-bottom:0}
   .katedra-page .cb{width:23px;height:23px;border-radius:8px;border:2px solid var(--line2);background:var(--bg2);flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s;margin-top:1px}
   .katedra-page .cb svg{opacity:0;transform:scale(.5);transition:.15s}
-  .katedra-page .item.ck .cb{background:var(--grad);border-color:transparent;box-shadow:0 3px 10px rgba(var(--acc-rgb),.4)}
+  .katedra-page .item.ck .cb{background:var(--grad);border-color:transparent;box-shadow:none}
   .katedra-page .item.ck .cb svg{opacity:1;transform:scale(1)}
   .katedra-page .item.next .cb{animation:katedra-itempulse 1.8s ease-in-out infinite}
-  @keyframes katedra-itempulse{0%,100%{box-shadow:0 0 0 0 rgba(var(--acc-rgb),.4)}50%{box-shadow:0 0 0 6px rgba(var(--acc-rgb),0)}}
+  @keyframes katedra-itempulse{0%,100%{box-shadow:none}50%{box-shadow:none}}
   @media(prefers-reduced-motion: reduce){.katedra-page .item.next .cb{animation:none}}
   .katedra-page .it-main{flex:1;min-width:0}
   .katedra-page .it-txt{font-size:14px;font-weight:600;cursor:pointer;letter-spacing:-.1px}
   .katedra-page .item.ck .it-txt{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--line2)}
   .katedra-page .badges{display:inline-flex;gap:5px;margin-left:7px;vertical-align:1px}
-  .katedra-page .bdg{font-size:9.5px;font-weight:800;letter-spacing:.6px;padding:2px 7px;border-radius:99px;text-transform:uppercase}
+  .katedra-page .bdg{font-size:9.5px;font-weight:800;letter-spacing:.6px;padding:2px 7px;border-radius:4px;text-transform:uppercase}
   .katedra-page .bdg.crit{background:rgba(var(--bad-rgb),.13);color:var(--bad)}
   .katedra-page .it-detail{display:none;font-size:12.8px;color:var(--mut);margin-top:6px;background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:9px;padding:9px 12px}
   .katedra-page .item.exp .it-detail{display:block}
@@ -188,12 +185,12 @@
   .katedra-page .miss-box.on{display:block}
   .katedra-page .miss-box b{color:var(--bad)}
   .katedra-page .miss-box .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-  .katedra-page .miss-box .chips span{background:rgba(var(--bad-rgb),.13);color:var(--bad);border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700}
+  .katedra-page .miss-box .chips span{background:rgba(var(--bad-rgb),.13);color:var(--bad);border-radius:4px;padding:2px 9px;font-size:11px;font-weight:700}
   .katedra-page .prompt-box{position:relative}
   .katedra-page .prompt-out{background:var(--paper3);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:12.3px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:var(--ink);max-height:560px;overflow-y:auto}
-  .katedra-page .copy-btn{width:100%;margin-top:12px;background:var(--grad);color:var(--on-acc);border:0;border-radius:12px;padding:13px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit;box-shadow:0 6px 20px rgba(var(--acc-rgb),.35);transition:.15s;display:flex;align-items:center;justify-content:center;gap:8px}
+  .katedra-page .copy-btn{width:100%;margin-top:12px;background:var(--grad);color:var(--on-acc);border:0;border-radius:12px;padding:13px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit;box-shadow:none;transition:.15s;display:flex;align-items:center;justify-content:center;gap:8px}
   .katedra-page .copy-btn:active{transform:scale(.98)}
-  .katedra-page .copy-btn.ok{background:linear-gradient(135deg,var(--ok2),var(--ok3));box-shadow:0 6px 20px rgba(var(--ok-rgb),.35)}
+  .katedra-page .copy-btn.ok{background:var(--ok);color:#fff}
   .katedra-page .sticky-prev{position:sticky;top:64px}
 
   /* ---------- CHEATSHEET ---------- */
@@ -207,7 +204,7 @@
   .katedra-page .cs li{margin-bottom:6px}
   .katedra-page .cs li b{color:var(--txt)}
   .katedra-page .chips{display:flex;flex-wrap:wrap;gap:7px}
-  .katedra-page .chip{font-size:12px;font-weight:700;padding:5px 11px;border-radius:99px}
+  .katedra-page .chip{font-size:12px;font-weight:700;padding:5px 11px;border-radius:4px}
   .katedra-page .chip.bad{background:rgba(var(--bad-rgb),.1);color:var(--bad);border:1px solid rgba(var(--bad-rgb),.25);text-decoration:line-through}
   .katedra-page .chip.good{background:rgba(var(--ok-rgb),.09);color:var(--ok);border:1px solid rgba(var(--ok-rgb),.25)}
   .katedra-page .cs table{width:100%;border-collapse:collapse;font-size:12.6px}
@@ -230,7 +227,7 @@
   .katedra-page .foot button{border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700;font-size:12.5px;padding:9px 14px;border-radius:10px;cursor:pointer;font-family:inherit}
   .katedra-page .foot button:hover{color:var(--txt);border-color:var(--line2)}
   .katedra-page .foot .note{font-size:11.5px;color:var(--mut2);flex-basis:100%}
-  .katedra-page .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--paper3);border:1px solid var(--line2);color:var(--txt);padding:11px 20px;border-radius:12px;font-size:13.5px;font-weight:700;box-shadow:0 10px 30px rgba(var(--shadow-rgb),.22);transition:.3s;z-index:99;opacity:0}
+  .katedra-page .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--paper3);border:1px solid var(--line2);color:var(--txt);padding:11px 20px;border-radius:12px;font-size:13.5px;font-weight:700;box-shadow:none;transition:.3s;z-index:99;opacity:0}
   .katedra-page .toast.on{transform:translateX(-50%) translateY(0);opacity:1}
 
   /* ---------- AUTOPILOT ---------- */
@@ -297,10 +294,10 @@
   .katedra-page .msg.a .bub b{color:var(--txt)}
   .katedra-page .msg .prompt-out{margin-top:10px;max-height:300px}
   .katedra-page .chips-row{display:flex;flex-wrap:wrap;gap:8px;max-width:92%}
-  .katedra-page .qchip{border:1px solid rgba(var(--acc-rgb),.4);background:rgba(var(--acc-rgb),.1);color:var(--acc);font-weight:700;font-size:13px;padding:9px 15px;border-radius:99px;cursor:pointer;font-family:inherit;transition:.15s}
+  .katedra-page .qchip{border:1px solid rgba(var(--acc-rgb),.4);background:rgba(var(--acc-rgb),.1);color:var(--acc);font-weight:700;font-size:13px;padding:9px 15px;border-radius:4px;cursor:pointer;font-family:inherit;transition:.15s}
   .katedra-page .qchip:hover{background:rgba(var(--acc-rgb),.22)}
   .katedra-page .qchip.ghost{border-color:var(--line2);background:var(--bg2);color:var(--mut)}
-  .katedra-page .qchip.sel{background:var(--grad);color:var(--on-acc);border-color:transparent;box-shadow:0 3px 12px rgba(var(--acc-rgb),.35)}
+  .katedra-page .qchip.sel{background:var(--grad);color:var(--on-acc);border-color:transparent;box-shadow:none}
   .katedra-page .att-card{background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;margin-top:8px}
   .katedra-page .att-card.reqd{border-color:rgba(var(--bad-rgb),.45)}
   .katedra-page .att-top{display:flex;align-items:center;gap:9px}
@@ -311,7 +308,7 @@
   .katedra-page .att-btn{border:1px solid rgba(var(--acc-rgb),.45);background:rgba(var(--acc-rgb),.12);color:var(--acc);font-weight:800;font-size:12px;padding:6px 12px;border-radius:9px;cursor:pointer;font-family:inherit;white-space:nowrap}
   .katedra-page .att-skip{border:0;background:transparent;color:var(--mut2);font-size:11.5px;cursor:pointer;font-family:inherit;padding:6px 2px}
   .katedra-page .att-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-  .katedra-page .att-files span{display:inline-flex;align-items:center;gap:6px;background:rgba(var(--ok-rgb),.1);border:1px solid rgba(var(--ok-rgb),.3);color:var(--ok);border-radius:99px;padding:3px 10px;font-size:11.5px;font-weight:700}
+  .katedra-page .att-files span{display:inline-flex;align-items:center;gap:6px;background:rgba(var(--ok-rgb),.1);border:1px solid rgba(var(--ok-rgb),.3);color:var(--ok);border-radius:4px;padding:3px 10px;font-size:11.5px;font-weight:700}
   .katedra-page .att-files span i{cursor:pointer;font-style:normal;opacity:.75}
   .katedra-page .att-card.skipped{opacity:.5}
   .katedra-page .composer{display:flex;gap:9px;padding:12px;border-top:1px solid var(--line);background:var(--card)}
@@ -319,16 +316,16 @@
   .katedra-page .composer .plus:hover{color:var(--acc);border-color:rgba(var(--acc-rgb),.45)}
   .katedra-page .composer input{flex:1;background:var(--bg2);border:1px solid var(--line2);border-radius:12px;color:var(--txt);font-size:14px;padding:0 14px;font-family:inherit;outline:none;min-width:0}
   .katedra-page .composer input:focus{border-color:var(--acc)}
-  .katedra-page .composer .send{width:44px;height:44px;border-radius:12px;border:0;background:var(--grad);color:var(--on-acc);font-size:16px;cursor:pointer;flex-shrink:0;box-shadow:0 4px 14px rgba(var(--acc-rgb),.35)}
+  .katedra-page .composer .send{width:44px;height:44px;border-radius:12px;border:0;background:var(--grad);color:var(--on-acc);font-size:16px;cursor:pointer;flex-shrink:0;box-shadow:none}
   .katedra-page .final-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
   .katedra-page .final-actions .fa{border:0;border-radius:10px;padding:10px 14px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:7px}
-  .katedra-page .fa.p{background:var(--grad);color:var(--on-acc);box-shadow:0 4px 14px rgba(var(--acc-rgb),.35)}
-  .katedra-page .fa.p.ok{background:linear-gradient(135deg,var(--ok2),var(--ok3))}
+  .katedra-page .fa.p{background:var(--grad);color:var(--on-acc);box-shadow:none}
+  .katedra-page .fa.p.ok{background:var(--ok);color:#fff}
   .katedra-page .fa.s{background:var(--bg2);border:1px solid var(--line2);color:var(--mut)}
 
   /* ---------- ONBOARDING OVERLAY ---------- */
   .katedra-page .onb{position:fixed;inset:0;z-index:200;background:rgba(5,6,10,.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;animation:katedra-fade .3s ease}
-  .katedra-page .onb-card{background:var(--card);border:1px solid var(--line2);border-radius:20px;max-width:440px;width:100%;padding:30px 26px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .katedra-page .onb-card{background:var(--card);border:1px solid var(--line2);border-radius:20px;max-width:440px;width:100%;padding:30px 26px;text-align:center;box-shadow:none}
   .katedra-page .onb-card h2{font-size:24px;font-weight:800;letter-spacing:-.5px;margin:12px 0 4px}
   .katedra-page .onb-sub{font-size:13.5px;color:var(--mut);margin-bottom:20px}
   .katedra-page .onb-steps{text-align:left;display:flex;flex-direction:column;gap:12px;margin-bottom:22px}
@@ -336,7 +333,7 @@
   .katedra-page .onb-steps>div>b{width:28px;height:28px;flex-shrink:0;border-radius:9px;background:var(--grad);color:var(--on-acc);display:flex;align-items:center;justify-content:center;font-size:13px}
   .katedra-page .onb-steps span{font-size:13px;color:var(--mut);line-height:1.5}
   .katedra-page .onb-steps span b{color:var(--txt)}
-  .katedra-page .onb-go{display:block;box-sizing:border-box;text-align:center;width:100%;background:var(--grad);color:var(--on-acc);border:0;border-radius:12px;padding:14px;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit;box-shadow:0 6px 20px rgba(var(--acc-rgb),.35);user-select:none}
+  .katedra-page .onb-go{display:block;box-sizing:border-box;text-align:center;width:100%;background:var(--grad);color:var(--on-acc);border:0;border-radius:12px;padding:14px;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit;box-shadow:none;user-select:none}
   .katedra-page .onb-choices{display:flex;flex-direction:column;gap:9px;margin-bottom:14px;text-align:left}
   .katedra-page .onb-choice{display:block;box-sizing:border-box;background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:13px 16px;cursor:pointer;user-select:none;transition:.15s}
   .katedra-page .onb-choice:hover{border-color:var(--acc);background:rgba(var(--acc-rgb),.08)}
@@ -359,7 +356,7 @@
   .katedra-page .stepbar{display:flex;gap:4px;align-items:center;padding:9px 14px;border:1px solid var(--line);
     border-radius:var(--rs);background:var(--card);overflow-x:auto;scrollbar-width:none;margin:0 0 12px}
   .katedra-page .stepbar::-webkit-scrollbar{display:none}
-  .katedra-page .stepbar span{font-size:10.5px;font-weight:800;letter-spacing:.4px;color:var(--mut2);padding:4px 10px;border-radius:99px;white-space:nowrap;border:1px solid transparent}
+  .katedra-page .stepbar span{font-size:10.5px;font-weight:800;letter-spacing:.4px;color:var(--mut2);padding:4px 10px;border-radius:4px;white-space:nowrap;border:1px solid transparent}
   .katedra-page .stepbar .sb-lbl{font-size:9px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;
     color:var(--mut2);opacity:.75;padding:4px 10px 4px 2px;border-right:1px solid var(--line);margin-right:4px}
   .katedra-page .stepbar span.cur{color:var(--acc);background:rgba(var(--acc-rgb),.12);border-color:rgba(var(--acc-rgb),.4)}
@@ -373,15 +370,15 @@
   /* ══════════ LINIJA (koncept C — header) ══════════ */
   .katedra-page .linija{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px 4px;margin:14px 0 12px}
   .katedra-page .lin-map{position:relative;padding:24px 6px 2px}
-  .katedra-page .lin-rail{position:absolute;left:26px;right:26px;top:42px;height:6px;background:var(--rail);border-radius:99px}
-  .katedra-page .lin-rail i{position:absolute;left:0;top:0;bottom:0;background:var(--grad);border-radius:99px;width:0%;transition:width .7s cubic-bezier(.6,0,.3,1)}
+  .katedra-page .lin-rail{position:absolute;left:26px;right:26px;top:42px;height:6px;background:var(--rail);border-radius:4px}
+  .katedra-page .lin-rail i{position:absolute;left:0;top:0;bottom:0;background:var(--grad);border-radius:4px;width:0%;transition:width .7s cubic-bezier(.6,0,.3,1)}
   .katedra-page .lin-sts{display:flex;justify-content:space-between;position:relative;padding:0 14px}
   .katedra-page .lin-st{display:flex;flex-direction:column;align-items:center;width:56px;position:relative}
   .katedra-page .lin-st .dot{width:15px;height:15px;border-radius:50%;background:var(--paper3);border:3px solid var(--pl-edge2);transition:.4s;margin-top:10px;z-index:2;position:relative}
   .katedra-page .lin-st.past .dot{border-color:var(--acc);background:var(--acc)}
   .katedra-page .lin-st.cur .dot{border-color:var(--stamp);animation:katedra-lpulse 1.6s infinite}
   .katedra-page .lin-st.cur .dot::after{content:'';position:absolute;inset:2.5px;border-radius:50%;background:var(--stamp)}
-  @keyframes katedra-lpulse{0%,100%{box-shadow:0 0 0 0 rgba(var(--stamp-rgb),.35)}50%{box-shadow:0 0 0 8px rgba(var(--stamp-rgb),0)}}
+  @keyframes katedra-lpulse{0%,100%{box-shadow:none}50%{box-shadow:none}}
   .katedra-page .lin-st .nm{font-size:8.5px;font-weight:800;letter-spacing:1px;color:var(--mut2);text-transform:uppercase;margin-top:7px;white-space:nowrap}
   .katedra-page .lin-st.past .nm{color:var(--acc)}
   .katedra-page .lin-st.cur .nm{color:var(--stamp)}
@@ -395,7 +392,7 @@
   /* ══════════ ŽIVI DOKUMENT (koncept A — start) ══════════ */
   .katedra-page .doc-grid{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
   @media(max-width:880px){.katedra-page .doc-grid{grid-template-columns:1fr}}
-  .katedra-page .kpaper{background:var(--paper3);color:var(--ink);border-radius:3px;padding:26px 24px;font-family:var(--serif);box-shadow:0 14px 34px rgba(var(--shadow-rgb),.16),0 2px 6px rgba(var(--shadow-rgb),.08);border:1px solid var(--line);position:sticky;top:64px}
+  .katedra-page .kpaper{background:var(--paper3);color:var(--ink);border-radius:3px;padding:26px 24px;font-family:var(--serif);box-shadow:none;border:1px solid var(--line);position:sticky;top:64px}
   @media(max-width:880px){.katedra-page .kpaper{position:static;padding:20px 18px}}
   .katedra-page .kp-uni{text-align:center;font-size:10px;letter-spacing:1.2px;color:var(--ink2);text-transform:uppercase}
   .katedra-page .kp-title{margin:16px 0 5px;text-align:center;font-size:15px;font-weight:700;min-height:42px;line-height:1.45}
@@ -414,16 +411,16 @@
   .katedra-page .kp-file-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
   .katedra-page .kp-file-del{cursor:pointer;font-style:normal;opacity:.6;padding:0 4px}
   .katedra-page .kp-file-del:hover{opacity:1;color:var(--bad)}
-  .katedra-page .kp-pct{position:absolute;top:9px;right:9px;left:60px;font-size:9.5px;font-weight:800;background:var(--ink);color:var(--paper);border-radius:99px;padding:3px 9px;max-width:calc(100% - 69px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;text-align:right}
+  .katedra-page .kp-pct{position:absolute;top:9px;right:9px;left:60px;font-size:9.5px;font-weight:800;background:var(--ink);color:var(--paper);border-radius:4px;padding:3px 9px;max-width:calc(100% - 69px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;text-align:right}
   .katedra-page .kp-rok{font-size:10.5px;color:var(--stamp);font-weight:700}
 
   /* chat kao marginalije */
   .katedra-page .msg.a .bub{border-left:3px solid var(--acc);border-radius:12px;border-bottom-left-radius:4px}
   .katedra-page .msg.a .bub::before{content:'KATEDRA';display:block;font-size:9px;font-weight:800;letter-spacing:1.4px;color:var(--acc2);margin-bottom:5px}
-  .katedra-page .msg.u .bub{background:linear-gradient(135deg,var(--acc),var(--acc2));border:0;color:var(--on-acc2);font-family:var(--serif);font-style:italic}
+  .katedra-page .msg.u .bub{background:var(--acc);border:0;color:var(--on-acc2);font-family:var(--serif);font-style:italic}
 
   /* ══════════ INDEKS (koncept B — checklista) ══════════ */
-  .katedra-page .idx-head{background:linear-gradient(var(--paper3),var(--paper2));color:var(--ink);border-radius:8px 8px 4px 4px;padding:18px 20px 15px;font-family:var(--serif);display:flex;gap:18px;align-items:center;flex-wrap:wrap;box-shadow:0 10px 26px rgba(var(--shadow-rgb),.14);margin-top:14px;border:1px solid var(--line);border-bottom:2px solid var(--pl-edge4)}
+  .katedra-page .idx-head{background:var(--paper2);color:var(--ink);border-radius:8px 8px 4px 4px;padding:18px 20px 15px;font-family:var(--serif);display:flex;gap:18px;align-items:center;flex-wrap:wrap;box-shadow:none;margin-top:14px;border:1px solid var(--line);border-bottom:2px solid var(--pl-edge4)}
   .katedra-page .idx-crest{width:54px;height:54px;border:2px solid var(--pl-crest);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--pl-crest);position:relative;flex-shrink:0}
   .katedra-page .idx-crest::after{content:'';position:absolute;inset:4px;border:1px solid var(--pl-crest);border-radius:50%}
   .katedra-page .idx-head .ih-t{font-size:12px;letter-spacing:2.5px;text-transform:uppercase;color:var(--pl-crest);font-weight:700}
@@ -662,17 +659,17 @@
      je činilo širom od stupca i od zaglavlja iznad, što izgleda kao greška u
      poravnanju, a ne kao naglasak. */
   .katedra-page #view-check .phase.now{transform:translateY(-3px);border-color:var(--stamp);
-    border-width:2px;box-shadow:0 14px 34px rgba(var(--shadow-rgb),.26);position:relative;z-index:2}
+    border-width:2px;box-shadow:none;position:relative;z-index:2}
   .katedra-page #view-check .phase.now .ph-tit h3::after{content:'ovo sad';margin-left:9px;font-size:9px;
     font-weight:800;letter-spacing:.9px;text-transform:uppercase;background:var(--stamp);color:var(--paper);
-    border-radius:99px;padding:2px 8px;vertical-align:2px;white-space:nowrap}
+    border-radius:4px;padding:2px 8px;vertical-align:2px;white-space:nowrap}
   @media(prefers-reduced-motion:reduce){
     .katedra-page #view-check .phase.done,.katedra-page #view-check .phase.now{transform:none}
   }
 
   /* ---------- ŠAHOVSKI SAT — čiji je red (živi razgovor) ---------- */
   .katedra-page .chat-clock{margin-left:auto;display:inline-flex;flex-shrink:0;border:1px solid var(--line2);
-    border-radius:99px;overflow:hidden;align-self:center}
+    border-radius:4px;overflow:hidden;align-self:center}
   .katedra-page .chat-clock[hidden]{display:none}
   .katedra-page .chat-clock i{font-style:normal;font-size:9px;font-weight:800;letter-spacing:.7px;
     text-transform:uppercase;padding:4px 10px;color:var(--mut2);background:var(--bg2);white-space:nowrap}
@@ -712,7 +709,7 @@
   /* bez ovoga na vrhu i dnu trake stoje zadane strelice preglednika */
   .katedra-page .lp-list::-webkit-scrollbar-button{display:none;width:0;height:0}
   .katedra-page .lp-list::-webkit-scrollbar-corner{background:transparent}
-  .katedra-page .lp-list::-webkit-scrollbar-thumb{background:var(--pl-edge);border-radius:99px;
+  .katedra-page .lp-list::-webkit-scrollbar-thumb{background:var(--pl-edge);border-radius:4px;
     border:3px solid var(--paper);background-clip:padding-box}
   .katedra-page .lp-list::-webkit-scrollbar-thumb:hover{background:var(--pl-edge2);background-clip:padding-box;
     border:3px solid var(--paper)}
@@ -725,7 +722,7 @@
   .katedra-page .lp-nm small{display:block;font-size:10.5px;color:var(--pl-mut2);font-weight:400;margin-top:1px}
   .katedra-page .lp-row.on .lp-nm small{color:inherit;opacity:.8}
   .katedra-page .lp-st{flex-shrink:0;font-size:8.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
-    border:1px solid currentColor;border-radius:99px;padding:2px 7px}
+    border:1px solid currentColor;border-radius:4px;padding:2px 7px}
   .katedra-page .lp-st.v{color:var(--ok)}
   .katedra-page .lp-st.p{color:var(--pl-mut2)}
   .katedra-page .lp-row.on .lp-st{color:inherit}
@@ -742,7 +739,7 @@
   .katedra-page .skin-open .sw{width:13px;height:13px;border-radius:50%;background:var(--grad);
     border:1px solid var(--line2);flex-shrink:0}
   .katedra-page .skin-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:120;width:252px;background:var(--card);
-    border:1px solid var(--line2);border-radius:var(--r);box-shadow:0 16px 40px rgba(0,0,0,.28);padding:7px;display:none}
+    border:1px solid var(--line2);border-radius:var(--r);box-shadow:none;padding:7px;display:none}
   .katedra-page .skin-menu.on{display:block;animation:katedra-fade .18s ease}
   .katedra-page .skin-menu h5{font-size:10px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;
     color:var(--mut2);padding:7px 9px 9px}
@@ -973,18 +970,6 @@
     --paper-shift-x:0px;
     --paper-shift-y:0px;
   }
-  .katedra-page.landing-page::before{
-    content:'';
-    position:fixed;
-    inset:-18%;
-    z-index:0;
-    pointer-events:none;
-    opacity:.7;
-    background:
-      radial-gradient(420px 280px at calc(50% + var(--paper-shift-x)) calc(0% + var(--paper-shift-y)),rgba(var(--acc-rgb),.08),transparent 72%),
-      radial-gradient(300px 240px at calc(92% - var(--paper-shift-x)) calc(80% - var(--paper-shift-y)),rgba(var(--warn-rgb),.08),transparent 75%);
-    transition:background-position .35s ease-out;
-  }
   .katedra-page.landing-page > *{position:relative;z-index:1}
   .katedra-page.landing-page .landing-wrap{max-width:1040px;padding-bottom:76px}
   .katedra-page.landing-page .landing-brand,
@@ -995,9 +980,6 @@
   .katedra-page.landing-page .landing-brand .k-brand-mark{
     transition:transform .4s cubic-bezier(.22,.8,.24,1);
     will-change:transform;
-  }
-  .katedra-page.landing-page .landing-brand:hover .k-brand-mark{
-    transform:rotate(-7deg) translateY(-2px);
   }
   .katedra-page.landing-page .landing-brand-subtitle{
     transition:transform .3s ease,color .3s ease;
@@ -1070,7 +1052,7 @@
   }
   .katedra-page.landing-page .landing-primary-cta:hover{
     transform:translateY(-2px);
-    box-shadow:0 8px 22px rgba(var(--acc-rgb),.3);
+    box-shadow:none;
   }
   .katedra-page.landing-page .landing-secondary-cta{
     width:260px!important;
@@ -1223,7 +1205,7 @@
     transform:translateY(-3px);
     border-color:var(--acc)!important;
     background:var(--card2)!important;
-    box-shadow:0 8px 20px rgba(var(--shadow-rgb),.1);
+    box-shadow:none;
   }
   .katedra-page.landing-page .landing-pass-card > div:nth-child(2){
     margin:8px 0!important;
@@ -1342,7 +1324,7 @@
     border-radius:var(--r);
     padding:16px 18px;
     line-height:1.55;
-    box-shadow:0 8px 22px rgba(var(--shadow-rgb),.06);
+    box-shadow:none;
   }
   .katedra-page.legal-page .legal-back{display:inline-block;font-size:13px;margin:3px 0 2px}
   .katedra-page.legal-page .legal-document{
@@ -1351,7 +1333,7 @@
     border-color:var(--line);
     background:var(--paper);
     line-height:1.7!important;
-    box-shadow:0 12px 28px rgba(var(--shadow-rgb),.08);
+    box-shadow:none;
   }
   .katedra-page.legal-page .legal-document h2{font-size:18px;margin-top:28px;margin-bottom:8px;color:var(--txt)}
   .katedra-page.legal-page .legal-document h2:first-child{margin-top:0}
@@ -1400,7 +1382,7 @@
     border-radius:var(--r);
     background:var(--paper);
     color:var(--txt);
-    box-shadow:0 22px 70px rgba(0,0,0,.3);
+    box-shadow:none;
     outline:none;
     animation:legal-modal-in .2s ease-out;
   }
@@ -1517,7 +1499,7 @@
     border:1px solid var(--line);
     border-radius:var(--r);
     background:var(--paper);
-    box-shadow:0 16px 36px rgba(var(--shadow-rgb),.12);
+    box-shadow:none;
   }
   .katedra-page.auth-page .auth-card-head{padding-bottom:18px;border-bottom:1px solid var(--line)}
   .katedra-page.auth-page .auth-card-head .auth-kicker{margin-bottom:7px}
@@ -1560,23 +1542,23 @@
      dark-mode preference as the final palette authority on those screens. */
   html[data-theme='dark'] .katedra-page,
   html[data-theme='dark'] .katedra-page[data-skin]{
-    --bg:#18232a; --bg2:#202d34; --bg3:#22323a; --card:#27363e; --card2:#1d2930;
-    --line:rgba(245,237,221,.17); --line2:rgba(245,237,221,.3);
-    --txt:#f5eddd; --mut:#c1b9aa; --mut2:#aaa394;
-    --acc:#78a8eb; --acc2:#9fc4f7; --acc3:#c6dcff; --acc-rgb:120,168,235;
-    --on-acc:#132331; --on-acc2:#18232a;
-    --ok:#78ba91; --ok2:#92d9ae; --ok3:#6fbd8c; --ok-rgb:120,186,145;
-    --warn:#f4cf62; --warn-rgb:244,207,98;
-    --bad:#ed8d84; --bad-rgb:237,141,132;
-    --grad:linear-gradient(135deg,#78a8eb 0%,#b9d4ff 100%);
-    --paper:#27363e; --paper2:#202d34; --paper3:#31434c;
-    --ink:#f5eddd; --ink2:#c1b9aa; --pline:rgba(245,237,221,.17);
-    --pl-line:rgba(245,237,221,.13); --pl-line2:rgba(245,237,221,.23); --pl-line3:rgba(245,237,221,.1);
-    --pl-edge:rgba(245,237,221,.28); --pl-edge2:rgba(245,237,221,.18); --pl-edge3:rgba(245,237,221,.22); --pl-edge4:rgba(245,237,221,.18);
-    --pl-mut:#d3c6aa; --pl-mut2:#b9ab90; --pl-mut3:#a99b82; --pl-crest:#f4cf62;
-    --pl-skel:#304149; --pl-skel2:#43565e; --pl-ph:#b9c5cc; --pl-ph2:#9fadb6;
-    --rail:#40545c; --stamp:#ed8d84; --stamp-rgb:237,141,132; --gold:#f4cf62;
-    --shadow-rgb:0,0,0; --grain:rgba(245,237,221,.035); --scheme:dark;
+    --bg:#141a24; --bg2:#1b2330; --bg3:#141a24; --card:#1b2330; --card2:#171e29;
+    --line:rgba(243,238,227,.16); --line2:rgba(243,238,227,.32);
+    --txt:#f3eee3; --mut:#cfc8b9; --mut2:#aea797;
+    --acc:#f3eee3; --acc2:#f3eee3; --acc3:#fff; --acc-rgb:243,238,227;
+    --on-acc:#1c2433; --on-acc2:#1c2433;
+    --ok:#8fbf98; --ok2:#9bcfa5; --ok3:#8fbf98; --ok-rgb:143,191,152;
+    --warn:#e59a78; --warn-rgb:229,154,120;
+    --bad:#e59a78; --bad-rgb:229,154,120;
+    --grad:#f3eee3;
+    --paper:#1b2330; --paper2:#171e29; --paper3:#222c3b;
+    --ink:#f3eee3; --ink2:#cfc8b9; --pline:rgba(243,238,227,.16);
+    --pl-line:rgba(243,238,227,.13); --pl-line2:rgba(243,238,227,.23); --pl-line3:rgba(243,238,227,.1);
+    --pl-edge:rgba(243,238,227,.28); --pl-edge2:rgba(243,238,227,.18); --pl-edge3:rgba(243,238,227,.22); --pl-edge4:rgba(243,238,227,.18);
+    --pl-mut:#cfc8b9; --pl-mut2:#aea797; --pl-mut3:#aea797; --pl-crest:#f3eee3;
+    --pl-skel:#2a3444; --pl-skel2:#3b475a; --pl-ph:#b9c5cc; --pl-ph2:#9fadb6;
+    --rail:#33405a; --stamp:#e59a78; --stamp-rgb:229,154,120; --gold:#e59a78;
+    --shadow-rgb:0,0,0; --grain:transparent; --scheme:dark;
   }
 .katedra-page.auth-page{overflow-x:hidden}
 .katedra-page.auth-page .auth-shell{width:min(100%,1080px);min-width:0}
@@ -1670,7 +1652,7 @@
 .k-card-center{max-width:400px;margin:0 auto}
 .k-form-error{color:var(--bad);font-size:var(--fs-sm);margin-bottom:10px}
 .k-muted-sm{color:var(--mut);font-size:var(--fs-xs)}
-.k-step-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 var(--sp-2);border-radius:999px;background:var(--acc);color:var(--on-acc);font-size:var(--fs-xs);font-weight:700}
+.k-step-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 var(--sp-2);border-radius:4px;background:var(--acc);color:var(--on-acc);font-size:var(--fs-xs);font-weight:700}
 .k-warn-banner{padding:var(--sp-3) var(--sp-4);border:1px solid var(--warn);border-radius:var(--r-md);background:rgba(var(--warn-rgb),.14);color:var(--txt);font-size:var(--fs-sm)}
 .k-warn-banner strong{color:var(--warn)}
 .k-legal-sources{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1px solid var(--line);color:var(--mut);font-size:var(--fs-xs);line-height:1.5}

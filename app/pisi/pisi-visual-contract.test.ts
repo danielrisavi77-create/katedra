@@ -81,28 +81,28 @@ it('defines exact light and dark values for the mentor workspace tokens', () => 
   const root = css.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const dark = css.match(/html\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const lightTokens = {
-    '--pis-bg': '#e9e1cf',
-    '--pis-paper': '#fbf8f0',
-    '--pis-paper-deep': '#f3eddf',
-    '--pis-ink': '#22252e',
-    '--pis-muted': '#5a574f',
-    '--pis-line': 'rgba(34, 37, 46, 0.16)',
-    '--pis-line-strong': 'rgba(34, 37, 46, 0.28)',
-    '--pis-blue': '#2c5fa8',
-    '--pis-blue-dark': '#173d78',
-    '--pis-yellow': '#f2c94c',
+    '--pis-bg': '#f3eee3',
+    '--pis-paper': '#f8f4ea',
+    '--pis-paper-deep': '#ece6d8',
+    '--pis-ink': '#1c2433',
+    '--pis-muted': '#45413a',
+    '--pis-line': 'rgba(28, 36, 51, 0.16)',
+    '--pis-line-strong': 'rgba(28, 36, 51, 0.3)',
+    '--pis-blue': '#1c2433',
+    '--pis-blue-dark': '#1c2433',
+    '--pis-yellow': '#9a3b1e',
   }
   const darkTokens = {
-    '--pis-bg': '#18232a',
-    '--pis-paper': '#27363e',
-    '--pis-paper-deep': '#202d34',
-    '--pis-ink': '#f5eddd',
-    '--pis-muted': '#c1b9aa',
-    '--pis-line': 'rgba(245, 237, 221, .15)',
-    '--pis-line-strong': 'rgba(245, 237, 221, .3)',
-    '--pis-blue': '#78a8eb',
-    '--pis-blue-dark': '#b9d4ff',
-    '--pis-yellow': '#f4cf62',
+    '--pis-bg': '#141a24',
+    '--pis-paper': '#1b2330',
+    '--pis-paper-deep': '#171e29',
+    '--pis-ink': '#f3eee3',
+    '--pis-muted': '#cfc8b9',
+    '--pis-line': 'rgba(243, 238, 227, .16)',
+    '--pis-line-strong': 'rgba(243, 238, 227, .32)',
+    '--pis-blue': '#f3eee3',
+    '--pis-blue-dark': '#f3eee3',
+    '--pis-yellow': '#e59a78',
   }
 
   for (const [token, value] of Object.entries(lightTokens)) expect(root).toContain(`${token}: ${value}`)
@@ -111,8 +111,8 @@ it('defines exact light and dark values for the mentor workspace tokens', () => 
 
 it('keeps exact focus, radius, content-width, and reduced-motion contracts', () => {
   expect(css).toMatch(/\.pis-primary-button:focus-visible,[\s\S]*?box-shadow:\s*var\(--pis-focus-ring\)/)
-  expect(css).toMatch(/\.pis-surface\s*\{[^}]*border-radius:\s*2px/)
-  expect(css).toMatch(/\.pis-primary-button,[\s\S]*?border-radius:\s*2px/)
+  expect(css).toMatch(/\.pis-surface\s*\{[^}]*border-radius:\s*4px/)
+  expect(css).toMatch(/\.pis-primary-button,[\s\S]*?border-radius:\s*4px/)
   expect(css).toContain('.pis-project-home { width: min(var(--pis-content-max), 100%);')
   expect(css.match(/html\[data-theme='dark'\] \.pis-project-nav/g)).toHaveLength(1)
 
