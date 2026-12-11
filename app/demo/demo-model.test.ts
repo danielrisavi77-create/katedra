@@ -42,11 +42,27 @@ describe('demo model', () => {
     expect(summary.finished.words).toBe(10)
     expect(summary.finished.markers).toBe(1)
     expect(summary.sources).toEqual({ total: 3, verified: 2, unverified: 1 })
-    expect(summary.citationFindings).toEqual({ total: 3, kriticno: 1, vazno: 1, sitno: 1, checkedChapters: 2 })
+    expect(summary.citationFindings).toEqual({ total: 3, kriticno: 1, vazno: 1, sitno: 1, checkedChapters: 2, failedChapters: 0 })
     expect(summary.plannedPages).toBe(8)
     expect(summary.statementWritten).toBe(true)
     expect(summary.auditDone).toBe(true)
     expect(summary.auditFindings).toBe(1)
+  })
+
+  it('counts a failed AI citation check separately, never as a completed check', () => {
+    const session = finishedSessionFixture()
+    const chapter = session.chapters['chapter:s2']
+    session.chapters['chapter:s2'] = { ...chapter, citations: { ...chapter.citations!, status: 'failed', aiFailed: true, message: 'Provjera je prekinuta.' } }
+    const summary = summarizeDemo(session, demoManuscriptFixture(), { startedAt: 0, finishedAt: 1 })
+    expect(summary.citationFindings).toMatchObject({ checkedChapters: 1, failedChapters: 1, total: 3 })
+  })
+
+  it('reads the sources from the manuscript it is given, not from an earlier copy', () => {
+    const manuscript = demoManuscriptFixture()
+    const later = { ...manuscript, sources: [...manuscript.sources, { ...manuscript.sources[0], id: 'novi-izvor', verified: false }] }
+    const timing = { startedAt: 0, finishedAt: 1 }
+    expect(summarizeDemo(finishedSessionFixture(), manuscript, timing).sources.total).toBe(3)
+    expect(summarizeDemo(finishedSessionFixture(), later, timing).sources).toEqual({ total: 4, verified: 2, unverified: 2 })
   })
 
   it('negative control: a run without a start time reports no duration and no plan', () => {

@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DEMO_PACK_FIXTURE } from './__fixtures__/demo-pack'
-import { DemoClient } from './demo-client'
+import { DEMO_LAST_PROJECT_KEY, DemoClient } from './demo-client'
+import { createDemoManuscript } from './demo-model'
+import { createAcademicCatalog } from '../../lib/manuscript/academic-catalog'
 
 const PROJECT_ID = '7f1c1e2a-0d5b-4b7e-9a51-3c2d1e0f9a8b'
 
@@ -32,8 +34,21 @@ function routedFetcher(overrides: Record<string, Route> = {}) {
   })
 }
 
-function memoryStore() {
-  return { save: vi.fn(async () => undefined), snapshot: vi.fn(async () => undefined) }
+function memoryStore(saved: Record<string, unknown> = {}) {
+  return {
+    load: vi.fn(async (projectId: string) => (saved[projectId] ?? null) as never),
+    save: vi.fn(async () => undefined),
+    snapshot: vi.fn(async () => undefined),
+  }
+}
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const values = new Map(Object.entries(initial))
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) },
+    removeItem: (key: string) => { values.delete(key) },
+  }
 }
 
 async function fillAndCreate() {
@@ -113,4 +128,36 @@ describe('DemoClient project creation', () => {
     expect(await screen.findByRole('dialog', {}, { timeout: 4000 })).toBeTruthy()
     expect(screen.getByRole('dialog').textContent).toContain('Završni Pass')
   })
+
+  it('resumes the last demo project after checkout instead of creating a new one without the Pass', async () => {
+    const catalog = createAcademicCatalog(DEMO_PACK_FIXTURE)
+    const saved = createDemoManuscript({ projectId: PROJECT_ID, topic: 'Populizam u Hrvatskoj', workType: 'z', unit: catalog.units[0], profile: catalog.profiles[0] })
+    const fetcher = routedFetcher()
+    const storage = memoryStorage({ [DEMO_LAST_PROJECT_KEY]: PROJECT_ID })
+    render(<DemoClient fetcher={fetcher as unknown as typeof fetch} store={memoryStore({ [PROJECT_ID]: saved })} storage={storage} createId={() => 'novi-projekt'} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nastavi demo projekt' }))
+
+    await screen.findByRole('heading', { name: 'DEMO Populizam u Hrvatskoj' })
+    expect(paths(fetcher)).toEqual(['/katedra-pack.json', '/api/demo/access', '/api/state', '/api/balance'])
+    expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body)).projectId).toBe(PROJECT_ID)
+    expect(String(fetcher.mock.calls[3][0])).toBe(`/api/balance?projectId=${PROJECT_ID}`)
+  })
+
+  it('remembers only the id of a newly created demo project, and offers nothing for a non-demo project', async () => {
+    const storage = memoryStorage()
+    render(<DemoClient fetcher={routedFetcher() as unknown as typeof fetch} store={memoryStore()} storage={storage} createId={() => PROJECT_ID} />)
+    await fillAndCreate()
+    await screen.findByRole('heading', { name: 'DEMO Populizam u Hrvatskoj' })
+    expect(storage.getItem(DEMO_LAST_PROJECT_KEY)).toBe(PROJECT_ID)
+    cleanup()
+
+    // Negativna kontrola: spremljeni projekt bez oznake DEMO ne nudi se za nastavak.
+    const catalog = createAcademicCatalog(DEMO_PACK_FIXTURE)
+    const student = { ...createDemoManuscript({ projectId: PROJECT_ID, topic: 'x', workType: 'z', unit: catalog.units[0], profile: null }), title: 'Studentski rad' }
+    render(<DemoClient fetcher={routedFetcher() as unknown as typeof fetch} store={memoryStore({ [PROJECT_ID]: student })} storage={storage} createId={() => PROJECT_ID} />)
+    await screen.findByLabelText('Fakultet')
+    expect(screen.queryByRole('button', { name: 'Nastavi demo projekt' })).toBeNull()
+  })
 })
+

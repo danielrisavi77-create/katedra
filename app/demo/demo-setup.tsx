@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import {
   createAcademicCatalog,
   displayAcademicProfile,
-  findProfilesForUnit,
+  listProfilesForUnit,
   unitRuleStatus,
   UNIT_RULE_STATUS_LABEL,
   type AcademicCatalog,
@@ -29,11 +29,13 @@ export async function loadDemoCatalog(fetcher: typeof fetch = fetch): Promise<Ac
   return createAcademicCatalog(await response.json())
 }
 
-export function DemoSetup({ busy, error, onCreate, loadCatalog = loadDemoCatalog }: {
+export function DemoSetup({ busy, error, onCreate, loadCatalog = loadDemoCatalog, resume }: {
   busy: boolean
   error: string
   onCreate: (choice: DemoChoice) => void
   loadCatalog?: () => Promise<AcademicCatalog>
+  /** Zadnji demo projekt na ovom pregledniku, npr. nakon kupnje Passa za njega. */
+  resume?: { title: string; onResume: () => void }
 }) {
   const [catalog, setCatalog] = useState<AcademicCatalog | null>(null)
   const [catalogState, setCatalogState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -54,7 +56,7 @@ export function DemoSetup({ busy, error, onCreate, loadCatalog = loadDemoCatalog
 
   const units = useMemo(() => catalog ? [...catalog.units].sort((a, b) => a.name.localeCompare(b.name, 'hr')) : [], [catalog])
   const unit = units.find((item) => item.id === unitId) || null
-  const profiles = useMemo(() => catalog && unitId ? findProfilesForUnit(catalog, unitId, workType) : [], [catalog, unitId, workType])
+  const profiles = useMemo(() => catalog && unitId ? listProfilesForUnit(catalog, unitId, workType) : [], [catalog, unitId, workType])
   const profile = profiles.find((item) => item.id === profileId) || null
   const cleanTopic = topic.replace(/\s+/g, ' ').trim()
   const needsProfile = profiles.length > 0
@@ -68,6 +70,15 @@ export function DemoSetup({ busy, error, onCreate, loadCatalog = loadDemoCatalog
   return (
     <form className="demo-setup" aria-labelledby={`${ids}-title`} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <h2 id={`${ids}-title`}>Postavke demonstracije</h2>
+
+      {resume && (
+        <div className="demo-resume">
+          <p className="demo-hint">Zadnji demo projekt: <span className="demo-reading">{resume.title}</span>. Pass kupljen za njega ostaje na tom projektu.</p>
+          <div className="demo-actions">
+            <button type="button" className="demo-btn" disabled={busy} onClick={resume.onResume}>Nastavi demo projekt</button>
+          </div>
+        </div>
+      )}
 
       {catalogState === 'loading' && <p role="status">Učitavam popis fakulteta.</p>}
       {catalogState === 'error' && (

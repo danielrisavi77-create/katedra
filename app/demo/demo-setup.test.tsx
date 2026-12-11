@@ -84,4 +84,16 @@ describe('DemoSetup', () => {
     await waitFor(() => expect(screen.getByLabelText('Fakultet')).toBeTruthy())
     expect(failing).toHaveBeenCalledTimes(2)
   })
+
+  it('offers every study of a faculty, not only the first 12 search hits', async () => {
+    const profiles = Array.from({ length: 17 }, (_, index) => ({ id: `unizd-d${index}`, unitId: 'unizd', label: `Sveučilište u Zadru · Studij ${index + 1} · Diplomski rad`, workTypes: ['graduate'] }))
+    const big = createAcademicCatalog({ units: [{ id: 'unizd', name: 'Sveučilište u Zadru', inst: 'Sveučilište u Zadru', profiles: profiles.map((profile) => profile.id) }], profiles })
+    render(<DemoSetup busy={false} error="" onCreate={vi.fn()} loadCatalog={() => Promise.resolve(big)} />)
+    fireEvent.change(await screen.findByLabelText('Fakultet'), { target: { value: 'unizd' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Diplomski rad' }))
+
+    const options = optionTexts(screen.getByLabelText('Studij'))
+    expect(options).toHaveLength(18)
+    expect(options).toContain('Studij 17')
+  })
 })

@@ -64,6 +64,18 @@ describe('DemoEndScreen', () => {
     expect(document.querySelector('[data-todo="ductura"]')).not.toBeNull()
   })
 
+  it('never shows a failed AI citation check as a clean result', () => {
+    const session = finishedSessionFixture()
+    for (const id of ['chapter:s1', 'chapter:s2']) {
+      const chapter = session.chapters[id]
+      session.chapters[id] = { ...chapter, citations: { ...chapter.citations!, status: 'failed', aiFailed: true, counts: { total: 0, kriticno: 0, vazno: 0, sitno: 0, markers: 0 } } }
+    }
+    const failed = summarizeDemo(session, demoManuscriptFixture(), { startedAt: 0, finishedAt: 1_000 })
+    render(<DemoEndScreen summary={failed} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    expect(value('Provjera citata')).toBe('nije dovršenaAI provjera nije uspjela u 2 pogl.; dovršeno 0 pogl., lokalnih nalaza 0, ozbiljnih 0')
+    expect(value('Provjera citata')).not.toContain('0 za provjeru')
+  })
+
   it('tells the presenter when chapters still wait for a decision', () => {
     const session = finishedSessionFixture()
     session.chapters['chapter:s2'] = { ...session.chapters['chapter:s2'], decision: 'pending' }

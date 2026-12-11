@@ -45,7 +45,7 @@ function DemoIntro() {
       <section className="demo-billing" aria-labelledby="demo-billing-title">
         <h2 id="demo-billing-title" className="demo-label">Naplata</h2>
         <p>{'Demonstracija stvara pravi projekt na računu prezentatora, s nazivom koji počinje s "DEMO".'} Pisanje se naplaćuje normalno, kao i svaki drugi rad: s Passa projekta ili iz novčanika računa. Demo način rada ne daje besplatno pisanje.</p>
-        <p>Pass je vezan uz jedan projekt, a svaka demonstracija stvara novi projekt. Kupnja Passa vodi na plaćanje i vraća u radni prostor, pa demonstraciju nakon kupnje treba pokrenuti ponovno.</p>
+        <p>{'Pass je vezan uz jedan projekt, a svaka nova demonstracija stvara novi projekt. Kupnja Passa vodi na plaćanje i vraća u radni prostor; nakon kupnje otvori /demo i odaberi "Nastavi demo projekt", pa se pisanje nastavlja na istom projektu s kupljenim Passom.'}</p>
       </section>
     </header>
   )

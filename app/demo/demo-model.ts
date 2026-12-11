@@ -52,8 +52,12 @@ export interface DemoSummary {
   finished: FinishedSummary
   durationMs: number | null
   sources: { total: number; verified: number; unverified: number }
-  /** Nalazi provjere citata po težini, zbrojeni iz poglavlja koja nisu odbačena. */
-  citationFindings: { total: number; kriticno: number; vazno: number; sitno: number; checkedChapters: number }
+  /**
+   * Nalazi provjere citata po težini, zbrojeni iz poglavlja koja nisu odbačena. `checkedChapters` broji
+   * samo dovršene provjere; poglavlja u kojima AI provjera nije uspjela broje se u `failedChapters`
+   * (njihovi lokalni nalazi ulaze u zbroj, ali se ne prikazuju kao dovršena provjera).
+   */
+  citationFindings: { total: number; kriticno: number; vazno: number; sitno: number; checkedChapters: number; failedChapters: number }
   /** Opseg iz plana (stranice bez literature) prema napisanom; null kad plana nema. */
   plannedPages: number | null
   statementWritten: boolean
@@ -65,11 +69,13 @@ export interface DemoSummary {
 export function summarizeDemo(session: LiveSession, manuscript: ManuscriptV1, timing: { startedAt: number | null; finishedAt: number | null }): DemoSummary {
   const finished = summarizeFinished(session, manuscript)
   const verified = manuscript.sources.filter((source) => source.verified).length
-  const citationFindings = { total: 0, kriticno: 0, vazno: 0, sitno: 0, checkedChapters: 0 }
+  const citationFindings = { total: 0, kriticno: 0, vazno: 0, sitno: 0, checkedChapters: 0, failedChapters: 0 }
   for (const task of session.tasks.filter(isChapterTask)) {
     const chapter = session.chapters[task.id]
-    if (!chapter || chapter.decision === 'rejected' || !chapter.citations || chapter.citations.status === 'running') continue
-    citationFindings.checkedChapters += 1
+    const check = chapter?.citations
+    if (!chapter || chapter.decision === 'rejected' || !check || check.status === 'running' || check.status === 'idle') continue
+    if (check.status === 'failed' || check.aiFailed) citationFindings.failedChapters += 1
+    else citationFindings.checkedChapters += 1
     citationFindings.total += chapter.citations.counts.total
     citationFindings.kriticno += chapter.citations.counts.kriticno
     citationFindings.vazno += chapter.citations.counts.vazno

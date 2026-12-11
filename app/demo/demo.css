@@ -37,6 +37,7 @@
 .demo-hint { margin: 4px 0 0; color: var(--pis-muted); font-size: .8125rem; line-height: 1.5; }
 .demo-error { margin: 10px 0 0; padding-left: 10px; border-left: 2px solid var(--pis-red); color: var(--pis-ink); font-size: .875rem; }
 .demo-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.demo-resume { margin: 0 0 18px; padding: 0 0 6px; border-bottom: 1px solid var(--pis-line); }
 
 .demo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 .demo-btn {

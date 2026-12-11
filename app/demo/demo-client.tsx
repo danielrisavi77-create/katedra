@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { sameOutlineAndEmpty } from '../../lib/manuscript/autopilot'
+import { getBrowserStorage, readStorage, writeStorage } from '../../lib/manuscript/browser-storage'
 import { appendPlainText } from '../../lib/manuscript/model'
 import { createManuscriptStore } from '../../lib/manuscript/storage'
 import { syncMetadata } from '../../lib/manuscript/sync-status'
@@ -12,11 +13,18 @@ import { LiveWritingStudio } from '../pisi/components/live-writing/live-writing-
 import { useChatLiveWriting, type LiveChapterAcceptance } from '../pisi/components/live-writing/use-chat-live-writing'
 import { PassDialog, isPassSellable } from '../pisi/components/pass-dialog'
 import { lektaUrl } from '../pisi/components/project-drawer'
-import { createDemoManuscript, summarizeDemo } from './demo-model'
+import { createDemoManuscript, DEMO_TITLE_PREFIX, summarizeDemo } from './demo-model'
 import { DemoEndScreen } from './demo-end-screen'
 import { DemoSetup, loadDemoCatalog, type DemoChoice } from './demo-setup'
 
-type DemoStore = Pick<ReturnType<typeof createManuscriptStore>, 'save' | 'snapshot'>
+type DemoStore = Pick<ReturnType<typeof createManuscriptStore>, 'load' | 'save' | 'snapshot'>
+type DemoStorage = ReturnType<typeof getBrowserStorage>
+
+/**
+ * Samo identitet zadnjeg demo projekta (bez teksta), da se nakon kupnje Passa ista demonstracija
+ * nastavi na istom projektu: Pass je vezan uz projekt, pa novi projekt ne bi imao kupljeni Pass.
+ */
+export const DEMO_LAST_PROJECT_KEY = 'katedra_demo_last_project'
 type PassState = { kind: 'checking' } | { kind: 'active' } | { kind: 'admin' } | { kind: 'wallet'; balance: number } | { kind: 'none' } | { kind: 'error' }
 
 const GATE_MESSAGES: Record<number, string> = {
@@ -40,13 +48,15 @@ function passLine(state: PassState): string {
   }
 }
 
-export function DemoClient({ sellablePasses = [], fetcher = fetch, store: injectedStore, createId = newProjectId, now = Date.now }: {
+export function DemoClient({ sellablePasses = [], fetcher = fetch, store: injectedStore, storage: injectedStorage, createId = newProjectId, now = Date.now }: {
   sellablePasses?: readonly string[]
   fetcher?: typeof fetch
   store?: DemoStore
+  storage?: DemoStorage
   createId?: () => string
   now?: () => number
 }) {
+  const storage = useCallback((): DemoStorage => injectedStorage !== undefined ? injectedStorage : getBrowserStorage(), [injectedStorage])
   const storeRef = useRef<DemoStore | null>(injectedStore ?? null)
   const store = useCallback((): DemoStore => {
     if (!storeRef.current) storeRef.current = createManuscriptStore()
@@ -70,6 +80,18 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
   const [policyMessage, setPolicyMessage] = useState('')
   const [timing, setTiming] = useState<{ startedAt: number | null; finishedAt: number | null }>({ startedAt: null, finishedAt: null })
   const [summaryRequested, setSummaryRequested] = useState(false)
+  const [resumable, setResumable] = useState<ManuscriptV1 | null>(null)
+
+  // Zadnji demo projekt iz lokalne pohrane; nudi se samo ako je to stvarno demo projekt.
+  useEffect(() => {
+    const projectId = readStorage(storage(), DEMO_LAST_PROJECT_KEY)
+    if (!projectId) return
+    let alive = true
+    store().load(projectId)
+      .then((saved) => { if (alive && saved && saved.title.startsWith(`${DEMO_TITLE_PREFIX} `)) setResumable(saved) })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [storage, store])
 
   const checkPass = useCallback(async (projectId: string) => {
     setPass({ kind: 'checking' })
@@ -86,17 +108,18 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
     }
   }, [fetcher])
 
-  const create = useCallback(async (choice: DemoChoice) => {
+  /** Novi ili nastavljeni demo projekt ide istim putem: svjez gard, pa postojeći PUT /api/state. */
+  const openProject = useCallback(async (makeDraft: () => ManuscriptV1) => {
     setCreating(true)
     setCreateError('')
     try {
-      // Svjez gard na poslužitelju neposredno prije stvaranja projekta.
+      // Svjez gard na poslužitelju neposredno prije stvaranja ili nastavka projekta.
       const gate = await fetcher('/api/demo/access', { cache: 'no-store' }).catch(() => null)
       if (!gate || !gate.ok) {
         setCreateError(gate ? GATE_MESSAGES[gate.status] || 'Demo pristup nije potvrđen.' : 'Veza s poslužiteljem nije uspjela.')
         return
       }
-      const draft = createDemoManuscript({ ...choice, projectId: createId() })
+      const draft = makeDraft()
       // Postojeći put stvaranja projekta: isti PUT /api/state kao onboarding u /pisi, bez novih polja.
       const synced = await syncMetadata({ projectId: draft.projectId, workType: draft.workType, title: draft.title, meta: draft.meta }, true, fetcher)
       if (synced.status !== 'synced') {
@@ -105,11 +128,15 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
       }
       const created = synced.canonicalProjectId ? { ...draft, projectId: synced.canonicalProjectId } : draft
       setManuscript(created)
+      writeStorage(storage(), DEMO_LAST_PROJECT_KEY, created.projectId)
       void checkPass(created.projectId)
     } finally {
       setCreating(false)
     }
-  }, [checkPass, createId, fetcher, setManuscript])
+  }, [checkPass, fetcher, setManuscript, storage])
+
+  const create = useCallback((choice: DemoChoice) => openProject(() => createDemoManuscript({ ...choice, projectId: createId() })), [createId, openProject])
+  const resume = useCallback(() => { if (resumable) void openProject(() => resumable) }, [openProject, resumable])
 
   /** Prihvaćena poglavlja ulaze u rukopis iza točke vraćanja, kao u /pisi. */
   const acceptChapters = useCallback(async (items: LiveChapterAcceptance[]): Promise<boolean> => {
@@ -175,7 +202,7 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
   const summary = useMemo(() => finished && manuscript ? summarizeDemo(session, manuscript, timing) : null, [finished, manuscript, session, timing])
 
   if (!manuscript) {
-    return <DemoSetup busy={creating} error={createError} loadCatalog={loadCatalog} onCreate={(choice) => void create(choice)} />
+    return <DemoSetup busy={creating} error={createError} loadCatalog={loadCatalog} onCreate={(choice) => void create(choice)} resume={resumable ? { title: resumable.title, onResume: resume } : undefined} />
   }
 
   return (

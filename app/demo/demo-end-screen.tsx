@@ -20,6 +20,22 @@ function Metric({ label, value, note }: { label: string; value: string; note?: s
   )
 }
 
+type CitationFindings = DemoSummary['citationFindings']
+
+/** Neuspjela AI provjera nikad se ne prikazuje kao dovršena provjera bez nalaza. */
+function citationValue(findings: CitationFindings): string {
+  if (findings.failedChapters > 0) return 'nije dovršena'
+  return findings.checkedChapters ? `${findings.total} za provjeru` : 'nije provedena'
+}
+
+function citationNote(findings: CitationFindings): string | undefined {
+  const serious = findings.kriticno + findings.vazno
+  if (findings.failedChapters > 0) {
+    return `AI provjera nije uspjela u ${findings.failedChapters} pogl.; dovršeno ${findings.checkedChapters} pogl., lokalnih nalaza ${findings.total}, ozbiljnih ${serious}`
+  }
+  return findings.checkedChapters ? `${findings.checkedChapters} pogl., ozbiljnih ${serious}` : undefined
+}
+
 export function DemoEndScreen({ summary, manuscript, onExportDocx, ductura = DUCTURA_PANEL, loadFacts = loadDocumentFacts }: {
   summary: DemoSummary
   manuscript: ManuscriptV1
@@ -51,7 +67,7 @@ export function DemoEndScreen({ summary, manuscript, onExportDocx, ductura = DUC
         <Metric label="Vrijeme izrade" value={formatDuration(summary.durationMs)} />
         <Metric label="Riječi" value={numberFormat.format(finished.words)} note={finished.pages ? `oko ${finished.pages} str.` : undefined} />
         <Metric label="Izvori na popisu rada" value={String(sources.total)} note={sources.total ? `provjereno ${sources.verified}, neprovjereno ${sources.unverified}` : 'popis izvora je prazan'} />
-        <Metric label="Provjera citata" value={citationFindings.checkedChapters ? `${citationFindings.total} za provjeru` : 'nije provedena'} note={citationFindings.checkedChapters ? `${citationFindings.checkedChapters} pogl., ozbiljnih ${citationFindings.kriticno + citationFindings.vazno}` : undefined} />
+        <Metric label="Provjera citata" value={citationValue(citationFindings)} note={citationNote(citationFindings)} />
         <Metric label="Mjesta za autora" value={String(finished.needsYou)} note={finished.needsYou ? `oznake ${finished.markers}, stranice za provjeru ${finished.pageChecks}` : undefined} />
         <Metric label="Završni pregled" value={summary.auditDone ? `${summary.auditFindings} nalaza` : 'nije proveden'} note={summary.auditDone ? `ozbiljnih ${finished.auditSerious}` : undefined} />
         <Metric label="Izjava o korištenju AI alata" value={summary.statementWritten ? 'prijedlog napisan' : 'nije napisana'} />
