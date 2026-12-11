@@ -42,6 +42,7 @@ export default function PrivatnostPage() {
             <li><a href="#s3">3. Zašto obrađujemo podatke</a></li>
             <li><a href="#s4">4. Primatelji i izvršitelji obrade</a></li>
             <li><a href="#s5">5. Privatna pohrana i rok od najviše 72 sata</a></li>
+            <li><a href="#s5a">5a. Spremanje rukopisa na račun (sinkronizacija)</a></li>
             <li><a href="#s6">6. Razdoblje čuvanja</a></li>
             <li><a href="#s7">7. Tvoja prava</a></li>
             <li><a href="#s8">8. Lokalna pohrana i kolačići</a></li>
@@ -61,8 +62,9 @@ export default function PrivatnostPage() {
 
           <h2 id="s2">2. Što gdje pohranjujemo</h2>
           <ul>
-            <li><b>Na tvom uređaju (lokalna pohrana preglednika):</b> tekst rukopisa i njegove lokalne verzije, mentorove upute, izvori, AI prijedlozi, postavke radnog prostora, tema (svijetla/tamna) i oznake tekućeg AI tijeka. Rukopis je primarno lokalan i ne šalje se na naš poslužitelj u sklopu sinkronizacije stanja.</li>
+            <li><b>Na tvom uređaju (lokalna pohrana preglednika):</b> tekst rukopisa i njegove lokalne verzije, mentorove upute, izvori, AI prijedlozi, postavke radnog prostora, tema (svijetla/tamna) i oznake tekućeg AI tijeka. Rukopis je primarno lokalan i ne šalje se na naš poslužitelj u sklopu sinkronizacije stanja, osim ako uključiš spremanje rukopisa na račun (odjeljak 5a).</li>
             <li><b>Na poslužitelju, uvijek (račun i projekt):</b> e-mail adresa i lozinka (lozinku obrađuje Supabase Auth; mi je ne vidimo u čitljivom obliku; ako se prijaviš Googleom, od Googlea primamo tvoju e-mail adresu i osnovne podatke profila, a lozinku ne), identifikator projekta, tema, rok, vrsta rada, status Lekta provjere te ograničen skup metapodataka stanja koje šalje sučelje (npr. odabrani fakultet, kolegij, opseg, rok, kratke oznake napretka). Poslužitelj namjerno odbacuje slobodni tekst: sadržaj rukopisa, mentorove upute, opise materijala i tekst zapisa nikad ne ulaze u sinkronizirano stanje.</li>
+            <li><b>Na poslužitelju, samo ako uključiš spremanje na račun:</b> zadnja verzija svakog rukopisa (tekst poglavlja, izvori i postavke projekta), radi nastavka rada na drugom uređaju (v. odjeljak 5a).</li>
             <li><b>Na poslužitelju, uz tvoj pristanak (privremena privatna pohrana):</b> datoteke i dijelovi rukopisa koje sam odabereš poslati radi AI zadatka (v. odjeljak 5).</li>
             <li><b>Plaćanje:</b> podatke kartice obrađuje isključivo Stripe; mi vidimo iznos, status, identifikator transakcije i projekt za koji je kupljen Pass.</li>
             <li><b>Zahtjevi za odustajanje:</b> vrijeme zahtjeva, e-mail računa, neobavezni razlog i identifikator zahtjeva (da bismo ti mogli poslati potvrdu na trajnom mediju).</li>
@@ -75,6 +77,7 @@ export default function PrivatnostPage() {
             <li>Pružanje usluge: vođenje kroz izradu rada, AI odgovori, praćenje napretka (izvršenje ugovora).</li>
             <li>Naplata Passa i izdavanje računa (izvršenje ugovora i zakonska obveza).</li>
             <li>Privremena pohrana rukopisa i materijala radi AI zadatka (tvoj izričit pristanak, koji možeš povući u svakom trenutku).</li>
+            <li>Spremanje rukopisa na račun radi nastavka rada na drugom uređaju (tvoj izričit pristanak, koji možeš povući u svakom trenutku).</li>
             <li>Sigurnost, ograničavanje zahtjeva i sprječavanje zlouporabe (legitimni interes).</li>
             <li>Obrada zahtjeva za odustajanje i druge zakonske obveze prema potrošačima (zakonska obveza).</li>
           </ul>
@@ -99,22 +102,39 @@ export default function PrivatnostPage() {
 
           <h2 id="s5">5. Privatna pohrana i rok od najviše 72 sata</h2>
           <p>
-            Rukopis ostaje na tvom uređaju. Samo ako to izričito odobriš (označiš pristanak prije
+            Rukopis ostaje na tvom uređaju, osim ako uključiš spremanje na račun (odjeljak 5a). Samo ako to izričito odobriš (označiš pristanak prije
             slanja materijala ili pokretanja AI tijeka), Katedra smije pohraniti privremenu kopiju
             odabranog teksta i datoteka u <b>privatnu pohranu</b> (Supabase, EU), dostupnu samo
             tebi i poslužiteljskom procesu koji izvodi tvoj zadatak. Pohrana nije javna.
           </p>
           <ul>
-            <li><b>Rok:</b> privremene kopije brišemo najkasnije <b>najkasnije 72 sata</b> nakon što su pohranjene. Na poslužitelj ide samo ono što sam pošalješ: priložene materijale te zahtjeve za AI pisanje i njihove rezultate. Sam rukopis ostaje u localStorageu tvog preglednika. Nikad ne zadržavamo kopiju nakon povlačenja pristanka.</li>
+            <li><b>Rok:</b> privremene kopije brišemo najkasnije <b>najkasnije 72 sata</b> nakon što su pohranjene. Na poslužitelj ide samo ono što sam pošalješ: priložene materijale te zahtjeve za AI pisanje i njihove rezultate. Sam rukopis ostaje u pohrani tvog preglednika (osim kopije iz odjeljka 5a, ako je uključiš). Nikad ne zadržavamo privremenu kopiju nakon povlačenja pristanka.</li>
             <li><b>Povlačenje pristanka:</b> u aplikaciji (Piši ovdje → &bdquo;Privremeni materijali i brisanje&rdquo;, i na kartici tijeka) u svakom trenutku možeš povući pristanak. Tijek koji koristi taj sadržaj se zaustavlja, pristup sadržaju se opoziva i traži se brisanje kopija. Lokalni rukopis ostaje sačuvan na tvom uređaju.</li>
             <li><b>Ugovor o brisanju:</b> brisanje se događa (1) kad povučeš pristanak, (2) kad istekne rok od najviše 72 sata, (3) kad obrišeš račun. Brisanje javljamo kao dovršeno tek kad ga sustav potvrdi; ako fizičko brisanje ne uspije, ostaje označeno kao &bdquo;u tijeku&rdquo; i ponavlja se dok ne uspije. Sigurnosne kopije dobavljača: [PROVJERITI rok isteka sigurnosnih kopija Supabase].</li>
             <li>Priložene .docx datoteke obrađuju se radi izdvajanja teksta za AI odgovor; što se od njih pohranjuje, vidi se u popisu privremenih materijala u aplikaciji uz rok uklanjanja svakog materijala.</li>
+          </ul>
+
+          <h2 id="s5a">5a. Spremanje rukopisa na račun (sinkronizacija)</h2>
+          <p>
+            Spremanje na račun je isključeno dok ga sam ne uključiš u radnom prostoru i ne označiš
+            pristanak. Dostupno je samo prijavljenom računu. Kad je uključeno, Katedra na tvoj račun
+            sprema zadnju verziju svakog rukopisa (tekst poglavlja, izvore i postavke projekta) u
+            privatnu pohranu (Supabase, EU), kako bi rad mogao nastaviti na drugom uređaju i kako ga ne
+            bi izgubio kad obrišeš podatke preglednika.
+          </p>
+          <ul>
+            <li><b>Tko vidi kopiju:</b> samo ti, nakon prijave. Pristup je ograničen na tvoj račun pravilima baze; kopija se ne šalje AI dobavljaču niti koristi za treniranje modela.</li>
+            <li><b>Što se čuva:</b> jedna, zadnja verzija po radu, najviše 50 radova po računu. Starije lokalne verzije ostaju samo u pregledniku na uređaju na kojem su nastale.</li>
+            <li><b>Dva uređaja:</b> ako je rad mijenjan na dva uređaja, Katedra ništa ne prepisuje sama; pita te koju verziju zadržavaš, a drugu sprema u lokalnu povijest verzija.</li>
+            <li><b>Isključivanje i brisanje:</b> spremanje možeš isključiti u svakom trenutku; pri isključivanju možeš odabrati i brisanje svih kopija s računa; tada i drugi tvoji uređaji prestaju spremati rukopis na račun dok ga na njima ponovno ne uključiš. Brisanjem računa kopije se brišu automatski. Rukopis na tvom uređaju pritom ostaje.</li>
+            <li><b>Rok:</b> kopija se čuva dok je spremanje uključeno i dok postoji račun. Sigurnosne kopije dobavljača: [PROVJERITI rok isteka sigurnosnih kopija Supabase].</li>
           </ul>
 
           <h2 id="s6">6. Razdoblje čuvanja</h2>
           <ul>
             <li>Podaci računa i projektni metapodaci: dok postoji račun ili dok ga ne obrišeš.</li>
             <li>Privremene kopije rukopisa i materijala: v. odjeljak 5 (najdulje 72 sata).</li>
+            <li>Rukopis spremljen na račun: dok je spremanje uključeno i dok postoji račun (odjeljak 5a).</li>
             <li>Pass: vrijedi za trošenje u roku od 120 (seminarski), 240 (završni) odnosno 365 dana (diplomski) od kupnje.</li>
             <li>Podaci o transakcijama i računi: najmanje 11 godina po Zakonu o računovodstvu, od kraja poslovne godine na koju se odnose. [PRAVNIK: potvrditi opseg.]</li>
             <li>Zahtjevi za odustajanje i potvrde: [ROK ČUVANJA, PRAVNIK].</li>
@@ -123,8 +143,8 @@ export default function PrivatnostPage() {
           <h2 id="s7">7. Tvoja prava</h2>
           <p>Prema Općoj uredbi o zaštiti podataka (GDPR) imaš pravo na:</p>
           <ul>
-            <li><b>pristup</b> i <b>prenosivost</b>: na stranici <Link href="/racun">Moj račun</Link> možeš preuzeti datoteku sa svojim podacima računa (projektni metapodaci, Passovi, sažetak potrošnje). Rukopis nije dio izvoza jer je na tvom uređaju;</li>
-            <li><b>brisanje</b>: zahtjev za brisanje računa podnosiš na stranici Moj račun; privremene kopije rukopisa brišeš povlačenjem pristanka. Brisanje računa potvrđujemo tek kad sustav to potvrdi;</li>
+            <li><b>pristup</b> i <b>prenosivost</b>: na stranici <Link href="/racun">Moj račun</Link> možeš preuzeti datoteku sa svojim podacima računa (projektni metapodaci, Passovi, sažetak potrošnje). Rukopis nije dio te datoteke; svaki rukopis možeš u radnom prostoru izvesti kao DOCX ili lokalni backup;</li>
+            <li><b>brisanje</b>: zahtjev za brisanje računa podnosiš na stranici Moj račun; privremene kopije rukopisa brišeš povlačenjem pristanka, a kopije spremljene na račun isključivanjem spremanja uz brisanje. Brisanje računa potvrđujemo tek kad sustav to potvrdi;</li>
             <li><b>ispravak</b>, <b>ograničenje obrade</b> i <b>prigovor</b>;</li>
             <li><b>povlačenje pristanka</b> u svakom trenutku, bez utjecaja na zakonitost obrade prije povlačenja.</li>
           </ul>
@@ -136,7 +156,7 @@ export default function PrivatnostPage() {
 
           <h2 id="s8">8. Lokalna pohrana i kolačići</h2>
           <p>
-            Katedra koristi lokalnu pohranu preglednika (localStorage) za rukopis, postavke, odabranu
+            Katedra koristi lokalnu pohranu preglednika (localStorage i IndexedDB) za rukopis, postavke, odabranu
             temu i napredak, te nužne autentifikacijske kolačiće Supabase za prijavu. Ne koristimo
             kolačiće za praćenje ni oglašavanje. [PROVJERITI: ako se doda analitika, potrebna je obavijest i privola.]
           </p>

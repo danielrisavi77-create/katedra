@@ -24,7 +24,7 @@ const LEGAL_SUMMARIES = {
     intro: 'Podatke koristimo samo koliko je potrebno za račun, vođenje rada, naplatu, sigurnost i pružanje AI funkcionalnosti.',
     points: [
       'Račun koristi e-mail adresu; lozinku obrađuje Supabase Auth i Katedra je ne vidi u čitljivom obliku.',
-      'Sadržaj koji pošalješ u Piši ovdje i priložene datoteke šalju se AI dobavljaču samo dok se generira odgovor. Zahtjevi, materijali i rezultati na poslužitelju brišu se nakon najviše 72 sata, a sam rukopis ostaje u localStorageu tvog preglednika.',
+      'Sadržaj koji pošalješ u Piši ovdje i priložene datoteke šalju se AI dobavljaču samo dok se generira odgovor. Zahtjevi, materijali i rezultati na poslužitelju brišu se nakon najviše 72 sata, a sam rukopis ostaje u tvom pregledniku, osim ako uključiš spremanje rukopisa na račun.',
       'Stripe izravno obrađuje podatke kartice; Katedra ne vidi broj kartice.',
       'Imaš prava pristupa, ispravka, brisanja i prenosivosti podataka. Zahtjevi se šalju na privatnost@katedra.hr.',
     ],

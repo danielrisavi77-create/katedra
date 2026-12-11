@@ -33,7 +33,7 @@ const FAQ = [
   },
   {
     q: 'Gdje se čuva moj rad?',
-    a: 'Što točno čuvamo, gdje i koliko dugo, opisano je u Politici privatnosti. Preporučujemo da je pročitaš prije nego što počneš.',
+    a: 'Rukopis se sprema u tvom pregledniku. Ako se prijaviš, možeš uključiti spremanje na račun: tada se zadnja verzija rada čuva na tvom računu i otvaraš je na bilo kojem uređaju; isključiti ga i obrisati kopije možeš u svakom trenutku. Detalji su u Politici privatnosti.',
     link: { href: '/privatnost', label: 'Politika privatnosti' },
   },
   {

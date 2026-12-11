@@ -1,0 +1,303 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  clearSyncConsent,
+  clearSyncMeta,
+  createCloudSyncClient,
+  deviceId,
+  isSyncableProjectKey,
+  manuscriptHash,
+  planSync,
+  readSyncConsent,
+  readSyncMeta,
+  SyncUnavailableError,
+  writeSyncConsent,
+  writeSyncMeta,
+  type CloudSyncClient,
+  type RemoteManuscript,
+  type RemoteSummary,
+  type SyncConsent,
+} from '../../../lib/manuscript/cloud-sync'
+import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+
+export type CloudSyncState = 'unavailable' | 'off' | 'syncing' | 'synced' | 'conflict' | 'error'
+
+type SyncUser = { id: string; is_anonymous?: boolean | null } | null | undefined
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+
+export type CloudSyncConflict = { remote: RemoteManuscript }
+
+const PUSH_DELAY_MS = 4000
+const KEEPALIVE_LIMIT = 60 * 1024
+const EMPTY: RemoteSummary[] = []
+
+export const CLOUD_SYNC_NOTICES = {
+  limit: 'Na računu je već najveći broj spremljenih radova (50). Isključi spremanje za neki stari rad ili ga obriši s računa.',
+  deletedElsewhere: 'Kopije s računa obrisane su s drugog uređaja, pa je spremanje na račun ovdje isključeno. Rukopis na ovom uređaju je sačuvan.',
+  deleteFailed: 'Brisanje kopija s računa nije uspjelo. Spremanje je isključeno; pokušaj obrisati kopije ponovno.',
+  archiveFailed: 'Verziju koja se zamjenjuje nije bilo moguće sačuvati na ovom uređaju, pa ništa nije promijenjeno. Preuzmi lokalni backup (.json) pa pokušaj ponovno.',
+  error: 'Spremanje na račun nije uspjelo. Pokušat ćemo ponovno pri sljedećoj izmjeni; tekst je i dalje spremljen u ovom pregledniku.',
+} as const
+
+/**
+ * Opt-in sinkronizacija rukopisa za prijavljeni trajni račun.
+ * - `ready`: radni prostor je učitan i rukopis je pravi (ne onboarding skica).
+ * - `hasLocalWork`: na ovom uređaju postoji pravi lokalni rad za projekt (ne metapodaci s poslužitelja).
+ * - `onRemote`: zamjena lokalnog rukopisa udaljenim.
+ * - `archive`: spremanje verzije u lokalnu povijest verzija (prije zamjene ili prepisivanja).
+ */
+export function useCloudSync({
+  user,
+  manuscript,
+  ready,
+  hasLocalWork,
+  storage,
+  onRemote,
+  archive,
+  client: providedClient,
+}: {
+  user: SyncUser
+  manuscript: ManuscriptV1 | null
+  ready: boolean
+  hasLocalWork: boolean
+  storage: () => Storage
+  onRemote: (remote: ManuscriptV1, reason: 'pull' | 'conflict-remote') => void
+  archive?: (value: ManuscriptV1, label: string) => boolean | Promise<boolean>
+  client?: CloudSyncClient
+}) {
+  const clientRef = useRef<CloudSyncClient>(providedClient || createCloudSyncClient())
+  const [server, setServer] = useState<{ userId: string; available: boolean | null; projects: RemoteSummary[] }>({ userId: '', available: null, projects: [] })
+  const [, setConsentTick] = useState(0)
+  const [state, setState] = useState<Exclude<CloudSyncState, 'unavailable' | 'off'>>('synced')
+  const [notice, setNotice] = useState('')
+  const [conflict, setConflict] = useState<CloudSyncConflict | null>(null)
+  const [lastSyncedAt, setLastSyncedAt] = useState('')
+  const manuscriptRef = useRef(manuscript)
+  const storageRef = useRef(storage)
+  const onRemoteRef = useRef(onRemote)
+  const archiveRef = useRef(archive)
+  const openedRef = useRef<string>('')
+  const inFlightRef = useRef(false)
+  const pendingRef = useRef<ManuscriptV1 | null>(null)
+  const userId = user && !user.is_anonymous ? user.id : ''
+
+  useEffect(() => { manuscriptRef.current = manuscript }, [manuscript])
+  useEffect(() => { onRemoteRef.current = onRemote }, [onRemote])
+  useEffect(() => { archiveRef.current = archive }, [archive])
+  useEffect(() => { storageRef.current = storage }, [storage])
+  const getStorage = useCallback(() => storageRef.current(), [])
+  // Meta (revizija i hash) je po računu: isti lokalni projekt na dva računa ne dijeli reviziju.
+  const metaKey = useCallback((projectKey: string) => `${userId}.${projectKey}`, [userId])
+
+  const available = server.userId === userId ? server.available : null
+  const remoteProjects = server.userId === userId ? server.projects : EMPTY
+  // Pristanak se čita pri svakom renderu (setConsentTick ga osvježava), a memoizira po sadržaju,
+  // pa nestabilna referenca `storage` ne mijenja identitet i ne ponavlja efekte.
+  const consentKey = userId ? JSON.stringify(readSyncConsent(storage(), userId)) : 'null'
+  const consent = useMemo<SyncConsent | null>(() => JSON.parse(consentKey) as SyncConsent | null, [consentKey])
+
+  // Dostupnost (zastavica na poslužitelju) i popis sinkroniziranih radova.
+  useEffect(() => {
+    if (!userId) return
+    let cancelled = false
+    clientRef.current.list()
+      .then((projects) => { if (!cancelled) setServer({ userId, available: true, projects }) })
+      .catch((error) => {
+        if (cancelled) return
+        const unavailable = error instanceof SyncUnavailableError && (error.status === 404 || error.status === 401 || error.status === 403)
+        setServer({ userId, available: unavailable ? false : null, projects: [] })
+      })
+    return () => { cancelled = true }
+  }, [userId])
+
+  const enabled = Boolean(userId && available && consent)
+
+  const turnOff = useCallback((message: string) => {
+    if (!userId) return
+    clearSyncConsent(getStorage(), userId)
+    setConsentTick((value) => value + 1)
+    setConflict(null)
+    setNotice(message)
+    openedRef.current = ''
+  }, [getStorage, userId])
+
+  const pushOnce = useCallback(async (value: ManuscriptV1, options: { baseRevision?: number; keepalive?: boolean } = {}): Promise<boolean> => {
+    if (!userId || !consent || !isSyncableProjectKey(value.projectId)) return false
+    const store = getStorage()
+    const meta = readSyncMeta(store, metaKey(value.projectId))
+    inFlightRef.current = true
+    try {
+      // Kod zatvaranja stranice nema vremena za hash: zahtjev mora krenuti odmah.
+      const hash = options.keepalive ? null : await manuscriptHash(value)
+      if (hash && options.baseRevision === undefined && meta?.hash === hash) { setState('synced'); return true }
+      setState('syncing')
+      const baseRevision = options.baseRevision ?? meta?.revision ?? 0
+      const result = await clientRef.current.put(value.projectId, { baseRevision, manuscript: value, deviceId: deviceId(store), consent }, { keepalive: options.keepalive })
+      if (result.status === 'opted_out') {
+        clearSyncMeta(store, metaKey(value.projectId))
+        turnOff(CLOUD_SYNC_NOTICES.deletedElsewhere)
+        return false
+      }
+      if (result.status === 'missing') {
+        // Kopija je obrisana (isključivanje s brisanjem na drugom uređaju): ne vraćaj je sam.
+        clearSyncMeta(store, metaKey(value.projectId))
+        turnOff(CLOUD_SYNC_NOTICES.deletedElsewhere)
+        return false
+      }
+      if (result.status === 'limit') { setNotice(CLOUD_SYNC_NOTICES.limit); setState('error'); return false }
+      if (result.status === 'conflict') {
+        const remote = await clientRef.current.get(value.projectId)
+        if (remote) { setConflict({ remote }); setState('conflict') } else setState('error')
+        return false
+      }
+      if (hash) writeSyncMeta(store, metaKey(value.projectId), { revision: result.revision, hash, syncedAt: result.updatedAt })
+      setLastSyncedAt(result.updatedAt)
+      setNotice('')
+      setState('synced')
+      return true
+    } catch {
+      setNotice(CLOUD_SYNC_NOTICES.error)
+      setState('error')
+      return false
+    } finally {
+      inFlightRef.current = false
+    }
+  }, [consent, getStorage, metaKey, turnOff, userId])
+
+  const push = useCallback(async (value: ManuscriptV1, options: { baseRevision?: number; keepalive?: boolean } = {}): Promise<void> => {
+    let ok = await pushOnce(value, options)
+    if (options.keepalive) return
+    // Izmjena napravljena dok je zahtjev trajao šalje se odmah nakon njega (ne nakon konflikta ili greške).
+    while (ok && pendingRef.current) {
+      const pending = pendingRef.current
+      pendingRef.current = null
+      ok = await pushOnce(pending)
+    }
+  }, [pushOnce])
+
+  // Otvaranje projekta: povuci, preuzmi, pošalji ili prijavi konflikt.
+  // Ključ se pamti tek kad otvaranje završi; prekinuto otvaranje ponavlja se.
+  useEffect(() => {
+    const value = manuscriptRef.current
+    if (!enabled || !value || !isSyncableProjectKey(value.projectId)) return
+    if (!ready && hasLocalWork) return
+    const key = `${userId}:${value.projectId}`
+    if (openedRef.current === key) return
+    let cancelled = false
+    const open = async () => {
+      setState('syncing')
+      try {
+        const store = getStorage()
+        const remote = await clientRef.current.get(value.projectId)
+        if (cancelled) return
+        const current = manuscriptRef.current || value
+        const localHash = hasLocalWork ? await manuscriptHash(current) : null
+        if (cancelled) return
+        openedRef.current = key
+        const plan = planSync({ localHash, hasLocalWork, meta: readSyncMeta(store, metaKey(value.projectId)), remote })
+        if (plan.action === 'pull' && remote && manuscriptRef.current !== current) {
+          // Korisnik je u međuvremenu mijenjao tekst: ništa se ne zamjenjuje bez odluke.
+          setConflict({ remote })
+          setState('conflict')
+        } else if (plan.action === 'pull' && remote) {
+          onRemoteRef.current(remote.manuscript, 'pull')
+          writeSyncMeta(store, metaKey(value.projectId), { revision: remote.revision, hash: remote.hash, syncedAt: remote.updatedAt })
+          setLastSyncedAt(remote.updatedAt)
+          setState('synced')
+        } else if (plan.action === 'adopt') {
+          writeSyncMeta(store, metaKey(value.projectId), { revision: plan.revision, hash: plan.hash, syncedAt: remote?.updatedAt || '' })
+          setState('synced')
+        } else if (plan.action === 'push') {
+          await push(current, { baseRevision: plan.baseRevision })
+        } else if (plan.action === 'conflict' && remote) {
+          setConflict({ remote })
+          setState('conflict')
+        } else {
+          setState('synced')
+        }
+      } catch {
+        if (!cancelled) { openedRef.current = key; setNotice(CLOUD_SYNC_NOTICES.error); setState('error') }
+      }
+    }
+    void open()
+    return () => { cancelled = true }
+  }, [enabled, hasLocalWork, manuscript?.projectId, metaKey, push, ready, getStorage, userId])
+
+  // Lokalne izmjene: odgođeno slanje dok nema konflikta.
+  useEffect(() => {
+    if (!enabled || !ready || !manuscript || conflict) return
+    if (openedRef.current !== `${userId}:${manuscript.projectId}`) return
+    pendingRef.current = manuscript
+    const timer = setTimeout(() => {
+      if (inFlightRef.current) return
+      const value = pendingRef.current
+      pendingRef.current = null
+      if (value) void push(value)
+    }, PUSH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [conflict, enabled, manuscript, push, ready, userId])
+
+  useEffect(() => {
+    if (!enabled) return
+    const flush = () => {
+      const value = pendingRef.current
+      if (!value || inFlightRef.current) return
+      if (new TextEncoder().encode(JSON.stringify(value)).length > KEEPALIVE_LIMIT) return
+      pendingRef.current = null
+      void push(value, { keepalive: true })
+    }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [enabled, push])
+
+  const enable = useCallback(() => {
+    if (!userId) return
+    writeSyncConsent(getStorage(), userId)
+    setConsentTick((value) => value + 1)
+    setNotice('')
+    openedRef.current = ''
+  }, [getStorage, userId])
+
+  /** Vraća false kad brisanje s računa nije uspjelo (spremanje je svejedno isključeno). */
+  const disable = useCallback(async ({ deleteRemote }: { deleteRemote: boolean }): Promise<boolean> => {
+    if (!userId) return true
+    const store = getStorage()
+    turnOff('')
+    if (!deleteRemote) return true
+    try {
+      await clientRef.current.removeAll()
+    } catch {
+      setNotice(CLOUD_SYNC_NOTICES.deleteFailed)
+      return false
+    }
+    for (const item of remoteProjects) clearSyncMeta(store, metaKey(item.projectKey))
+    if (manuscriptRef.current) clearSyncMeta(store, metaKey(manuscriptRef.current.projectId))
+    setServer((current) => ({ ...current, projects: [] }))
+    return true
+  }, [getStorage, metaKey, remoteProjects, turnOff, userId])
+
+  const resolveConflict = useCallback(async (choice: 'remote' | 'local') => {
+    const current = conflict
+    if (!current) return
+    const local = manuscriptRef.current
+    // Verzija koja gubi mora biti sačuvana na ovom uređaju; ako to ne uspije, ništa se ne prepisuje.
+    const loser = choice === 'remote' ? local : current.remote.manuscript
+    const label = choice === 'remote' ? 'Prije učitavanja verzije s računa' : 'Verzija s računa (zamijenjena verzijom s ovog uređaja)'
+    if (loser && archiveRef.current && !(await archiveRef.current(loser, label))) {
+      setNotice(CLOUD_SYNC_NOTICES.archiveFailed)
+      return
+    }
+    setConflict(null)
+    if (choice === 'remote') {
+      onRemoteRef.current(current.remote.manuscript, 'conflict-remote')
+      writeSyncMeta(getStorage(), metaKey(current.remote.projectKey), { revision: current.remote.revision, hash: current.remote.hash, syncedAt: current.remote.updatedAt })
+      setState('synced')
+      return
+    }
+    if (local) await push(local, { baseRevision: current.remote.revision })
+  }, [conflict, push, getStorage])
+
+  const status: CloudSyncState = !userId || available !== true ? 'unavailable' : !consent ? 'off' : state
+  return { status, available: available === true, enabled, conflict, remoteProjects, lastSyncedAt, notice, enable, disable, resolveConflict }
+}
