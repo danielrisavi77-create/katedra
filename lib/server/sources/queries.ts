@@ -130,3 +130,10 @@ export function buildQueries(input: { topic: string; researchQuestion?: string; 
   const en = combine(enTerms, maxEn)
   return { hr, en }
 }
+
+/** Temeljni pojam teme (prvi pojam, hrvatski i engleski par): za jamstvo mjesta temeljnim radovima o pojmu. */
+export function coreConcept(topic: string): { hr: string | null; en: string | null } {
+  const hr = contentTerms(topic)[0]
+  const en = englishTerms(topic)[0]
+  return { hr: hr ? lemmaGuess(hr) : null, en: en ?? null }
+}

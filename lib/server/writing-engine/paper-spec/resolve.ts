@@ -4,6 +4,7 @@ import { sectionRole, normalizeSectionTitle, type SectionRole } from '../../../a
 import type { DoctrineProfileHint } from '../../../academic/profile-hint'
 import { CITATION_DIALECTS, DEFAULT_LEVEL, type DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
+import { buildQueries } from '../../sources/queries'
 import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import {
   ABSTRACT_WORDS, ANALYSIS_ROLES, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
@@ -285,6 +286,9 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
   const books = minBooksFromProfile(prof)
   const mix = SOURCE_MIX[input.discipline]
   const keywords = topicKeywords(input.topic ?? '')
+  // Kratki kljucni upiti (sources/queries.ts); stari AND-oblik samo kad graditelj nema nista.
+  const built = buildQueries({ topic: input.topic ?? '' })
+  const queries = { hr: built.hr.length ? built.hr : croatianQueries(keywords), en: built.en.length ? built.en : englishQueries(keywords) }
   const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source, index) => ({ ...source, order: index + 1 }))
   const { inclusion, exclusion } = inclusionCriteria({ ...input, level })
 
@@ -298,7 +302,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
     sourceMix: { ...mix },
-    researchPlan: { databases, keywords, queries: { hr: croatianQueries(keywords), en: englishQueries(keywords) }, inclusion, exclusion },
+    researchPlan: { databases, keywords, queries, inclusion, exclusion },
     provenance: {
       structure: bodyFromProfile ? profProv : ranks ? 'fakultet:sloj' : 'struka',
       requiredParts: prof?.sections?.length ? profProv : 'struka',

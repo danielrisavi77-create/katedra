@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildExpandPrompt, createModelExpand, EXPAND_MAX_OUTPUT_TOKENS, parseExpandAnswer } from './expand'
+import { resolvePaperSpec } from '../writing-engine/paper-spec'
+import { buildExpandPrompt, createModelExpand, EXPAND_MAX_OUTPUT_TOKENS, interleaveAnswer, parseExpandAnswer, withModelQueries } from './expand'
 import { expandQueries } from './screen'
 
 // Snimljen oblik odgovora Haikua: JSON u ogradi i JSON s uvodnom recenicom.
@@ -36,5 +37,21 @@ describe('sirenje upita modelom', () => {
     expect(out).toEqual(['populizam društvene mreže', 'populizam politička komunikacija', 'Mudde populism ideational approach'])
     const bad = createModelExpand(async () => '{"hr":["http://zlo.example/a b c"],"en":["' + 'x'.repeat(200) + '"]}')
     expect(await expandQueries(bad, { topic: 't', seeds: [], max: 6 })).toEqual([])
+  })
+
+  it('hr i en se prepleću, pa oba jezika ostaju i kad se uzme samo nekoliko', () => {
+    expect(interleaveAnswer({ hr: ['h1', 'h2', 'h3'], en: ['e1'] })).toEqual(['h1', 'e1', 'h2', 'h3'])
+    expect(interleaveAnswer({ hr: ['h1', 'h2'], en: ['e1', 'e2'] }).slice(0, 2)).toEqual(['h1', 'e1'])
+  })
+
+  it('upiti u specifikaciji su kratki (ne AND recenica), a odgovor modela ide na pocetak', () => {
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Prisutnost i intenzitet populizma u komunikaciji vodećih političara na društvenim mrežama tijekom kampanje' })
+    expect([...spec.researchPlan.queries.hr, ...spec.researchPlan.queries.en].some((q) => /\bAND\b/.test(q))).toBe(false)
+    expect(spec.researchPlan.queries.hr.join(' ')).not.toContain('Prisutnost')
+    const merged = withModelQueries(spec, { hr: ['populizam retorika'], en: ['populism ideational approach', 'http://zlo.example'] })
+    expect(merged.researchPlan.queries.hr[0]).toBe('populizam retorika')
+    expect(merged.researchPlan.queries.en[0]).toBe('populism ideational approach')
+    expect(merged.researchPlan.queries.en.join(' ')).not.toContain('zlo.example')
+    expect(merged.researchPlan.queries.hr.length).toBeLessThanOrEqual(6)
   })
 })

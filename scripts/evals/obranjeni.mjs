@@ -241,12 +241,15 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     if (found.origin === 'registri') {
       mkdirSync(join(outDir, 'izvori'), { recursive: true })
       writeFileSync(srcCache, JSON.stringify(candidates, null, 1))
-      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep }, null, 1))
+      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, modelQueries: found.modelQueries }, null, 1))
     }
     // Drugi sloj zaštite: i dostavljeni izvori prolaze popis izuzeća.
     const kept = lib.applyExclusion(candidates, exclusion).kept
     const sources = kept.map((s) => ({ id: s.id, title: s.title, authors: authorsOf(s), year: s.year ? String(s.year) : undefined, verified: Boolean(s.doi || s.url), doi: s.doi ?? undefined, url: s.url ?? undefined }))
-    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, spec, sources)
+    // Upiti u uputi za plan: graditelj + odgovor modela (isti kao u otkrivanju).
+    const stored = existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) : null
+    const planSpec = lib.withModelQueries(spec, found.modelQueries ?? stored?.modelQueries ?? { hr: [], en: [] })
+    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, planSpec, sources)
     steps = paper.steps
     const upitiStep = found.modelStep ?? (existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)).modelStep : null)
     if (upitiStep) steps.unshift(upitiStep)

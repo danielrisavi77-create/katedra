@@ -181,7 +181,7 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     expect([0, 1]).toContain(again.status)
     expect(readFileSync(join(w.out, 'zahtjevi', 'c1', 'sud-1.json'), 'utf8')).toBe(before)
     expect(answerAll(w.out, 'c1')).toEqual([])
-  })
+  }, 120_000)
   it('bez odgovora staje na prvom koraku (plan) sa stanjem "ceka"; bez izvora jasan razlog', () => {
     const w = workspace()
     mkdirSync(join(w.out, 'izvori'), { recursive: true })

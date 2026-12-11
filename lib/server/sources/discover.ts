@@ -5,7 +5,8 @@ import { CONNECTORS, connectorsForDatabase } from './connectors'
 import { applyExclusion, type SourceExclusion } from './exclusion'
 import { createHttpClient, type HttpClient } from './http'
 import { plainQuery } from './normalize'
-import { buildQueries } from './queries'
+import { buildQueries, coreConcept } from './queries'
+import { tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
@@ -199,6 +200,22 @@ export function balance(ranked: RankedSource[], mix: SourceMix, limit: number): 
   return { picked, report: { target, actual, shortfall } }
 }
 
+/**
+ * Zamjena unutar kosare: svaki novi kandidat istiskuje najslabijeg zamjenjivog iz SVOJE kosare (sourceMix kvote ostaju),
+ * a ako te kosare nema medu odabranima, ne ulazi. `protectedIds` su vec zajamceni i ne istiskuju se.
+ */
+function swapWithinBucket(picked: RankedSource[], incoming: RankedSource[], protectedIds: Set<string>, canDrop: (p: RankedSource) => boolean): RankedSource[] {
+  let out = [...picked]
+  for (const inc of incoming) {
+    const victim = out.filter((p) => p.bucket === inc.bucket && !protectedIds.has(p.id) && canDrop(p)).sort((a, b) => a.score - b.score || (a.id < b.id ? 1 : -1))[0]
+    if (!victim) continue
+    out = out.filter((p) => p.id !== victim.id)
+    out.push(inc)
+    protectedIds.add(inc.id)
+  }
+  return out.sort(rankOrder)
+}
+
 /** Hrvatski rad je ocekivan izvor hrvatskog fakulteta: kad filtar dopusta hr, bar petina popisa (najmanje 3) je hrvatska ako ih ima. */
 export function ensureLanguageShare(picked: RankedSource[], pool: RankedSource[], filters: DiscoverFilters, limit: number): RankedSource[] {
   if (!filters.languages?.includes('hr')) return picked
@@ -208,9 +225,23 @@ export function ensureLanguageShare(picked: RankedSource[], pool: RankedSource[]
   const used = new Set(picked.map((p) => p.id))
   const extra = pool.filter((r) => r.language === 'hr' && !used.has(r.id)).slice(0, want - have)
   if (!extra.length) return picked
-  // Zamjena: izbacuju se najslabiji nehrvatski kandidati.
-  const drop = new Set([...picked].filter((p) => p.language !== 'hr').sort((a, b) => a.score - b.score || (a.id < b.id ? 1 : -1)).slice(0, extra.length).map((p) => p.id))
-  return [...picked.filter((p) => !drop.has(p.id)), ...extra].sort(rankOrder)
+  return swapWithinBucket(picked, extra, new Set(picked.filter((p) => p.language === 'hr').map((p) => p.id)), (p) => p.language !== 'hr')
+}
+
+/**
+ * Temeljni radovi o pojmu teme: najmanje 10% popisa (najmanje 2) su pojmovni radovi (naslov ima temeljni pojam, a ne i druge pojmove teme),
+ * po citiranosti; rangiranje inace daje prednost uskim, svjezim radovima. Pojam dolazi iz teme, ne iz popisa naslova.
+ */
+export function ensureTheoryShare(picked: RankedSource[], pool: RankedSource[], concept: string[], limit: number, context: string[] = []): RankedSource[] {
+  if (!concept.length) return picked
+  // Temeljni = naslov ima pojam, a nema nijednog drugog pojma teme (druzvene mreze, kampanja...): to je pojmovni, ne primijenjeni rad.
+  const matches = (c: RankedSource) => { const t = new Set(tokenize(c.title)); return concept.some((k) => t.has(k)) && !context.some((k) => t.has(k)) }
+  const want = Math.max(2, Math.ceil(limit * 0.1))
+  const have = picked.filter(matches).length
+  if (have >= want) return picked
+  const used = new Set(picked.map((p) => p.id))
+  const extra = pool.filter((r) => !used.has(r.id) && matches(r) && !/^(book )?review\b/i.test(r.title)).sort((a, b) => (b.citedBy ?? 0) - (a.citedBy ?? 0) || (a.id < b.id ? -1 : 1)).slice(0, want - have)
+  return swapWithinBucket(picked, extra, new Set(picked.filter(matches).map((p) => p.id)), (p) => !matches(p) && p.language !== 'hr')
 }
 
 const rankOrder = (a: RankedSource, b: RankedSource) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -338,8 +369,15 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   }
 
   const balanced = balance(pool, spec.sourceMix, limit)
-  const picked = ensureLanguageShare(balanced.picked, pool, filters, limit)
-  const report = picked === balanced.picked ? balanced.report : balance(picked, spec.sourceMix, picked.length).report
+  const concept = coreConcept(topic)
+  const conceptTokens = [...new Set(tokenize([concept.hr, concept.en].filter(Boolean).join(' ')))]
+  const context = [...new Set(tokenize([...built.hr, ...built.en].join(' ')))].filter((t) => !conceptTokens.includes(t))
+  const picked = ensureTheoryShare(ensureLanguageShare(balanced.picked, pool, filters, limit), pool, conceptTokens, limit, context)
+  const report: MixReport = picked === balanced.picked ? balanced.report : (() => {
+    const target = balanced.report.target
+    const actual = Object.fromEntries(BUCKETS.map((b) => [b, picked.filter((p) => p.bucket === b).length])) as Record<MixBucket, number>
+    return { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }
+  })()
   for (const c of picked) for (const r of rowsOf.get(c.id) ?? []) coverage[r].kept += 1
 
   const meetsMinSources = picked.length >= spec.minSources.total

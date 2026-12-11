@@ -38,13 +38,13 @@ describe('korak otkrivanja izvora u datoteke-nacinu', () => {
 
   it('s odgovorom model upiti ide u otkrivanje kroz kuku expand, uz istrazivacko pitanje', async () => {
     const { provider, answer } = setup()
-    answer('{"hr":["populizam izbori"],"en":["Mudde populism"]}')
+    answer('{"hr":["populizam izbori","populizam retorika"],"en":["Mudde populism"]}')
     let seen: DiscoverOptions | null = null
     let expanded: unknown = null
     const step = await runDiscoveryStep({ provider, testCase, spec, exclusion: undefined, supplied: null, cached: null, discover: async (o) => { seen = o; expanded = await o.expand?.({ topic: o.topic, seeds: [], max: 5 }); return result(many(MIN)) } })
     expect(step).toMatchObject({ status: 'gotovo', origin: 'registri' })
     expect(seen!.researchQuestion).toBe('Koliko je populizma?')
-    expect(expanded).toEqual(['populizam izbori', 'Mudde populism'])
+    expect(expanded).toEqual(['populizam izbori', 'Mudde populism', 'populizam retorika'])
     expect((step as { modelStep?: { role: string } }).modelStep).toMatchObject({ step: 'upiti', role: 'checks', model: 'claude-haiku-5-5' })
   })
 

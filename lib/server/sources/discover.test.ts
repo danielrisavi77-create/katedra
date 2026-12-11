@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allocate, balance, ensureLanguageShare, bucketOf, dedupe, discoverSources, filtersFromSpec, mergeCandidates, passesFilters, type RankedSource } from './discover'
+import { allocate, balance, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, mergeCandidates, passesFilters, type RankedSource } from './discover'
 import { normalizeCrossrefItem } from './connectors/crossref'
 import { normalizeOpenAlexWork } from './connectors/openalex'
 import { normalizeS2Paper } from './connectors/semanticscholar'
@@ -243,6 +243,34 @@ describe('hrvatski udio i upiti modela u relevantnosti', () => {
     const head = pool.slice(0, 10)
     expect(ensureLanguageShare(head, pool, { ...filters, languages: ['en'] }, 10)).toBe(head)
     expect(ensureLanguageShare(head, head, filters, 10)).toBe(head)
+  })
+  it('hrvatski rad zamjenjuje samo unutar svoje kosare: sourceMix kvote ostaju', () => {
+    const books = Array.from({ length: 4 }, (_, i) => ({ ...ranked(`bk${i}`, 'en', 0.5 - i / 100), bucket: 'books' as const }))
+    const arts = Array.from({ length: 6 }, (_, i) => ranked(`ar${i}`, 'en', 1 - i / 100))
+    const hrArticle = [ranked('hrA', 'hr', 0.2), ranked('hrB', 'hr', 0.19), ranked('hrC', 'hr', 0.18)]
+    const picked = [...arts, ...books]
+    const out = ensureLanguageShare(picked, [...picked, ...hrArticle], filters, 10)
+    expect(out.filter((p) => p.bucket === 'books')).toHaveLength(4) // staro ponasanje je ispraznilo knjige
+    expect(out.filter((p) => p.bucket === 'peerReviewed')).toHaveLength(6)
+    expect(out.filter((p) => p.language === 'hr')).toHaveLength(3)
+  })
+  it('kandidat iz kosare koje nema medu odabranima ne ulazi (nema zamjene preko kosara)', () => {
+    const picked = Array.from({ length: 10 }, (_, i) => ranked(`ar${i}`, 'en', 1 - i / 100))
+    const hrBook = { ...ranked('hrBook', 'hr', 0.9), bucket: 'books' as const }
+    expect(ensureLanguageShare(picked, [...picked, hrBook], filters, 10).map((p) => p.id)).not.toContain('hrBook')
+  })
+  it('temeljni radovi o pojmu teme dobivaju zajamceno mjesto po citiranosti, unutar svoje kosare', () => {
+    const t = (id: string, title: string, score: number, citedBy: number): RankedSource => ({ ...ranked(id, 'en', score), title, citedBy })
+    const topical = Array.from({ length: 10 }, (_, i) => t(`s${i}`, `Social media campaigns number ${i}`, 1 - i / 100, 5))
+    const theory = [t('th1', 'Populism: An Ideational Approach', 0.2, 900), t('th2', 'Populist communication in Europe', 0.19, 300), t('th3', 'Book review: Populism', 0.18, 999)]
+    const topicalPop = topical.map((c, i) => (i < 3 ? { ...c, title: `Populism and social media ${i}` } : c))
+    const out = ensureTheoryShare(topicalPop, [...topicalPop, ...theory], ['populi'], 10, ['social', 'media'])
+    expect(out.map((p) => p.id)).toEqual(expect.arrayContaining(['th1', 'th2']))
+    expect(out.map((p) => p.id)).not.toContain('th3') // recenzija knjige nije temeljni rad
+    expect(out).toHaveLength(10)
+    expect(ensureTheoryShare(topical, [...topical, ...theory], [], 10)).toBe(topical)
+    // primijenjeni radovi o pojmu (isti pojam + drugi pojmovi teme) ne ispunjavaju kvotu pa je mjesto zajamceno
+    expect(topicalPop.slice(0, 3).map((p) => p.id).every((id) => out.map((o) => o.id).includes(id))).toBe(true) // negativna kontrola: bez pojma nema promjene
   })
   it('upit modela koji rad ima u naslovu daje mu relevantnost (temeljni rad izvan hrvatskih pojmova teme)', async () => {
     const mudde = cand({ id: 'doi:10.1/m', doi: '10.1/m', title: 'Populism: An Ideational Approach', abstract: null })
