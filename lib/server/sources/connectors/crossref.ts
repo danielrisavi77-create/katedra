@@ -9,7 +9,7 @@ interface CrossrefItem {
   'container-title'?: string[]
   type?: string
   abstract?: string
-  language?: string
+  language?: string // ne postoji u `select`; stize samo kad API vrati cijelu stavku
   'is-referenced-by-count'?: number
   URL?: string
   link?: Array<{ URL?: string; 'content-type'?: string }>
@@ -44,7 +44,7 @@ export const crossref: SourceConnector = {
   id: 'crossref',
   label: 'Crossref',
   async search(query: string, ctx: SearchContext) {
-    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,language,is-referenced-by-count,URL' })
+    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,is-referenced-by-count,URL' })
     if (ctx.yearFrom) params.set('filter', `from-pub-date:${ctx.yearFrom}`)
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)

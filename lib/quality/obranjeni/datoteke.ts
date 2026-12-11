@@ -58,7 +58,7 @@ const hashOf = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 const approxTokens = (chars: number) => Math.ceil(chars / 3.2)
 
 export interface FileProvider {
-  call(input: { caseId: string; step: string; role: ModelRole; messages: TaskMessage[] }): StepResult
+  call(input: { caseId: string; step: string; role: ModelRole; messages: TaskMessage[]; system?: string; maxOutputTokens?: number }): StepResult
   readonly constants: RouteConstants
   readonly available: readonly ModelProvider[]
 }
@@ -68,14 +68,15 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
   return {
     constants: options.constants,
     available,
-    call({ caseId, step, role, messages }) {
+    call({ caseId, step, role, messages, system: systemOverride, maxOutputTokens }) {
+      const system = systemOverride ?? options.constants.system
       const pick = routerPick(role, available)
       const reqPath = join(options.outDir, 'zahtjevi', caseId, `${step}.json`)
       const ansPath = join(options.outDir, 'odgovori', caseId, `${step}.txt`)
       const request: StepRequestFile = {
         version: 1, caseId, step, role, model: pick.model, provider: pick.provider, reviewIndependence: role === 'final_review' ? pick.independence : null,
-        system: options.constants.system, messages, maxOutputTokens: options.constants.maxOutputTokens,
-        promptHash: hashOf({ model: pick.model, system: options.constants.system, messages }), answerPath: ansPath,
+        system, messages, maxOutputTokens: maxOutputTokens ?? options.constants.maxOutputTokens,
+        promptHash: hashOf({ model: pick.model, system, messages }), answerPath: ansPath,
       }
       const existing = existsSync(reqPath) ? (JSON.parse(readFileSync(reqPath, 'utf8')) as StepRequestFile) : null
       const stale = existing !== null && existing.promptHash !== request.promptHash
@@ -85,7 +86,7 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
       const text = readFileSync(ansPath, 'utf8')
       if (!text.trim()) return { status: 'ceka', request }
       const usagePath = join(dirname(ansPath), `${step}.usage.json`)
-      let usage = { inputTokens: approxTokens(messages.reduce((n, m) => n + m.content.length, 0) + request.system.length), outputTokens: approxTokens(text.length) }
+      let usage = { inputTokens: approxTokens(messages.reduce((n, m) => n + m.content.length, 0) + system.length), outputTokens: approxTokens(text.length) }
       let usageEstimated = true
       if (existsSync(usagePath)) {
         const u = JSON.parse(readFileSync(usagePath, 'utf8'))

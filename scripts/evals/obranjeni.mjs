@@ -232,19 +232,24 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
   let steps = []
   if (!katedra) {
     const srcCache = join(outDir, 'izvori', `${c.id}.json`)
-    let candidates = existsSync(srcCache) ? readJson(srcCache) : izvoriDir && existsSync(join(izvoriDir, `${c.id}.json`)) ? readJson(join(izvoriDir, `${c.id}.json`)) : null
-    if (!candidates) {
-      try {
-        candidates = (await lib.discoverSources({ spec, topic: c.topic, exclude: exclusion })).candidates
-        mkdirSync(join(outDir, 'izvori'), { recursive: true })
-        writeFileSync(srcCache, JSON.stringify(candidates, null, 1))
-      } catch (error) { return pending(`nema izvora (otkrivanje nije uspjelo: ${error.message}); dostavi izvori/${c.id}.json`, []) }
+    const cached = existsSync(srcCache) ? readJson(srcCache) : null
+    const supplied = izvoriDir && existsSync(join(izvoriDir, `${c.id}.json`)) ? readJson(join(izvoriDir, `${c.id}.json`)) : null
+    // Isti put kao u produkciji: korak modela "upiti" (checks) pa registri. Bez odgovora ili s premalo izvora slucaj staje (ceka).
+    const found = await lib.runDiscoveryStep({ provider: fileProvider, testCase: c, spec, exclusion, supplied, cached })
+    if (found.status === 'ceka') return pending(found.reason, found.pending)
+    const candidates = found.candidates
+    if (found.origin === 'registri') {
+      mkdirSync(join(outDir, 'izvori'), { recursive: true })
+      writeFileSync(srcCache, JSON.stringify(candidates, null, 1))
+      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep }, null, 1))
     }
     // Drugi sloj zaštite: i dostavljeni izvori prolaze popis izuzeća.
     const kept = lib.applyExclusion(candidates, exclusion).kept
     const sources = kept.map((s) => ({ id: s.id, title: s.title, authors: authorsOf(s), year: s.year ? String(s.year) : undefined, verified: Boolean(s.doi || s.url), doi: s.doi ?? undefined, url: s.url ?? undefined }))
     const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, spec, sources)
     steps = paper.steps
+    const upitiStep = found.modelStep ?? (existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)).modelStep : null)
+    if (upitiStep) steps.unshift(upitiStep)
     if (paper.status === 'ceka') return pending(`čeka odgovore: ${paper.pending.join(', ')}`, paper.pending)
     katedra = paper.manuscript
     entry.planOrigin = paper.planOrigin

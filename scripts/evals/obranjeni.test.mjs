@@ -191,6 +191,25 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     expect(c).toMatchObject({ status: 'ceka', pending: ['plan'] })
     expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['plan.json'])
   })
+  it('bez izvora slucaj ceka na korak "upiti" (Haiku, uloga checks) i ne ide u plan', () => {
+    const w = workspace()
+    run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, '--label=d', ...FILES])
+    const c = JSON.parse(readFileSync(join(w.out, 'd.json'), 'utf8')).cases[0]
+    expect(c).toMatchObject({ status: 'ceka', pending: ['upiti'] })
+    expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['upiti.json'])
+    expect(JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', 'upiti.json'), 'utf8'))).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 300 })
+  })
+  it('premalo izvora (dostavljeno) staje slucaj s jasnim razlogom umjesto nastavka u plan s malo izvora', () => {
+    const w = workspace()
+    const dir = join(w.out, 'dostavljeno')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'c1.json'), JSON.stringify(candidates.slice(0, 3)))
+    run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, `--izvori=${dir}`, '--label=d', ...FILES])
+    const c = JSON.parse(readFileSync(join(w.out, 'd.json'), 'utf8')).cases[0]
+    expect(c.status).toBe('ceka')
+    expect(c.reason).toMatch(/premalo izvora: 3 od najmanje \d+/)
+    expect(existsSync(join(w.out, 'zahtjevi', 'c1', 'plan.json'))).toBe(false)
+  })
   it('negativna kontrola: --provider=datoteke s --client i nepoznat provider su neispravna uporaba', () => {
     const w = workspace()
     expect(run([`--cases=${w.cases}`, `--client=${w.client}`, ...FILES]).status).toBe(2)

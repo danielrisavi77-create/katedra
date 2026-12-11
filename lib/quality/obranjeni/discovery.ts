@@ -1,0 +1,64 @@
+// Korak otkrivanja izvora u datoteke-nacinu: isti put kao u produkciji (upiti modelom "checks", pa registri),
+// ali model je datoteka. Cekanje na odgovor "upiti" staje slucaj (pending); premalo izvora takoder staje slucaj
+// s jasnim razlogom, umjesto da se nastavi u plan s 0 izvora.
+import { applyExclusion, type SourceExclusion } from '../../server/sources/exclusion'
+import { buildExpandPrompt, parseExpandAnswer, EXPAND_ROLE } from '../../server/sources/expand'
+import { discoverSources as realDiscover, type DiscoverOptions, type DiscoverResult } from '../../server/sources/discover'
+import type { SourceCandidate } from '../../server/sources/types'
+import type { PaperSpec } from '../../server/writing-engine/paper-spec'
+import { listPriceUsd, type FileProvider } from './datoteke'
+
+export const UPITI_STEP = 'upiti'
+
+export interface ModelStepCost { step: string; role: string; model: string; usd: number | null; usageEstimated: boolean; independence: null }
+
+export interface DiscoveryCase { id: string; topic: string; researchQuestion?: string }
+
+export type DiscoveryStep =
+  | { status: 'ceka'; reason: string; pending: string[] }
+  | { status: 'gotovo'; candidates: SourceCandidate[]; origin: 'dostavljeno' | 'predmemorija' | 'registri'; result?: DiscoverResult; modelStep?: ModelStepCost }
+
+export interface DiscoveryInput {
+  provider: FileProvider
+  testCase: DiscoveryCase
+  spec: PaperSpec
+  exclusion: SourceExclusion | undefined
+  /** Izvori koje je dostavio korisnik (izvori/<id>.json): ne prolaze otkrivanje, ali prolaze izuzece i provjeru broja. */
+  supplied: SourceCandidate[] | null
+  /** Predmemorija ranijeg otkrivanja: vrijedi samo ako ima dovoljno izvora, inace se otkriva ponovno. */
+  cached: SourceCandidate[] | null
+  discover?: (options: DiscoverOptions) => Promise<DiscoverResult>
+  http?: DiscoverOptions['http']
+  connectors?: DiscoverOptions['connectors']
+  env?: DiscoverOptions['env']
+}
+
+const tooFew = (n: number, spec: PaperSpec, how: string): DiscoveryStep => ({
+  status: 'ceka', pending: [],
+  reason: `premalo izvora: ${n} od najmanje ${spec.minSources.total} (${how}); proširi upite ili dostavi izvori/<id>.json`,
+})
+
+export async function runDiscoveryStep(input: DiscoveryInput): Promise<DiscoveryStep> {
+  const { provider, testCase, spec, exclusion } = input
+  const enough = (list: SourceCandidate[]) => applyExclusion(list, exclusion).kept.length >= spec.minSources.total
+  if (input.supplied) {
+    const kept = applyExclusion(input.supplied, exclusion).kept
+    return kept.length >= spec.minSources.total ? { status: 'gotovo', candidates: input.supplied, origin: 'dostavljeno' } : tooFew(kept.length, spec, 'dostavljeni izvori')
+  }
+  if (input.cached && enough(input.cached)) return { status: 'gotovo', candidates: input.cached, origin: 'predmemorija' }
+
+  const prompt = buildExpandPrompt({ topic: testCase.topic, researchQuestion: testCase.researchQuestion })
+  const ask = provider.call({ caseId: testCase.id, step: UPITI_STEP, role: EXPAND_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
+  if (ask.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${UPITI_STEP}`, pending: [UPITI_STEP] }
+  const answer = parseExpandAnswer(ask.answer.text)
+  const expand = async () => [...answer.hr, ...answer.en]
+  let result: DiscoverResult
+  try {
+    result = await (input.discover ?? realDiscover)({ spec, topic: testCase.topic, researchQuestion: testCase.researchQuestion, exclude: exclusion, expand, http: input.http, connectors: input.connectors, env: input.env })
+  } catch (error) {
+    return { status: 'ceka', pending: [], reason: `nema izvora (otkrivanje nije uspjelo: ${(error as Error).message}); dostavi izvori/${testCase.id}.json` }
+  }
+  const kept = applyExclusion(result.candidates, exclusion).kept
+  if (kept.length < spec.minSources.total) return tooFew(kept.length, spec, `upiti: ${result.queries.join(' | ')}`)
+  return { status: 'gotovo', candidates: result.candidates, origin: 'registri', result, modelStep: { step: UPITI_STEP, role: EXPAND_ROLE, model: ask.answer.pick.model, usd: listPriceUsd(ask.answer.pick.model, ask.answer.usage), usageEstimated: ask.answer.usageEstimated, independence: null } }
+}

@@ -111,6 +111,18 @@ describe('konektori: zahtjevi i odgovori (bez mreze)', () => {
     expect(await crossrefLookupDoi(http, '10.9999/nepostojeci', {})).toBeNull()
   })
 
+  it('Crossref: select ne trazi nepostojece polje `language` (API bi odgovorio 400 select-not-available)', async () => {
+    // Snimljen odgovor stvarnog API-ja za select=...,language,... (HTTP 400, "validation-failure").
+    const reject = { status: 400, body: { status: 'failed', 'message-type': 'validation-failure', message: [{ type: 'select-not-available', value: 'language' }] } }
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const routes = [{ match: /select=[^&]*language/, ...reject }, { match: 'api.crossref.org/works?', body: json('crossref.json') }]
+    const res = await crossref.search('populizam društvene mreže', ctxFor(routes, {}, log))
+    expect(res.candidates.length).toBeGreaterThan(0)
+    expect(decodeURIComponent(log[0].url)).not.toMatch(/select=[^&]*language/)
+    // Negativna kontrola: upit sa starim selectom stvarno pada na http_error.
+    await expect(ctxFor(routes, {}, []).http.getJson('https://api.crossref.org/works?select=DOI,language', { limiter: 'crossref' })).rejects.toMatchObject({ code: 'http_error' })
+  })
+
   it('Semantic Scholar salje kljuc samo kad postoji', async () => {
     const log: Array<{ url: string; headers: Record<string, string> }> = []
     await semanticscholar.search('euro', ctxFor([{ match: 'semanticscholar.org', body: json('semanticscholar.json') }], { SEMANTIC_SCHOLAR_API_KEY: 'k1' }, log))

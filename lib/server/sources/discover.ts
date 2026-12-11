@@ -5,6 +5,7 @@ import { CONNECTORS, connectorsForDatabase } from './connectors'
 import { applyExclusion, type SourceExclusion } from './exclusion'
 import { createHttpClient, type HttpClient } from './http'
 import { plainQuery } from './normalize'
+import { buildQueries } from './queries'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
@@ -62,6 +63,8 @@ export interface DiscoverResult {
 export interface DiscoverOptions {
   spec: PaperSpec
   topic: string
+  /** Istrazivacko pitanje: dopunjuje pojmove upita iz teme. */
+  researchQuestion?: string
   extraQueries?: string[]
   limit?: number
   filters?: Partial<DiscoverFilters>
@@ -196,7 +199,27 @@ export function balance(ranked: RankedSource[], mix: SourceMix, limit: number): 
   return { picked, report: { target, actual, shortfall } }
 }
 
+/** Hrvatski rad je ocekivan izvor hrvatskog fakulteta: kad filtar dopusta hr, bar petina popisa (najmanje 3) je hrvatska ako ih ima. */
+export function ensureLanguageShare(picked: RankedSource[], pool: RankedSource[], filters: DiscoverFilters, limit: number): RankedSource[] {
+  if (!filters.languages?.includes('hr')) return picked
+  const want = Math.max(3, Math.ceil(limit * 0.2))
+  const have = picked.filter((p) => p.language === 'hr').length
+  if (have >= want) return picked
+  const used = new Set(picked.map((p) => p.id))
+  const extra = pool.filter((r) => r.language === 'hr' && !used.has(r.id)).slice(0, want - have)
+  if (!extra.length) return picked
+  // Zamjena: izbacuju se najslabiji nehrvatski kandidati.
+  const drop = new Set([...picked].filter((p) => p.language !== 'hr').sort((a, b) => a.score - b.score || (a.id < b.id ? 1 : -1)).slice(0, extra.length).map((p) => p.id))
+  return [...picked.filter((p) => !drop.has(p.id)), ...extra].sort(rankOrder)
+}
+
 const rankOrder = (a: RankedSource, b: RankedSource) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+/** Zadnja zaštita: nikad cijela recenica; najviše prvih pet pojmova teme. */
+function contentFallback(topic: string): string[] {
+  const terms = topic.replace(/[^\p{L}\p{N}\s]+/gu, ' ').split(/\s+/).filter((w) => w.length >= 4).slice(0, 5)
+  return terms.length ? [terms.join(' ')] : []
+}
 
 function interleave(hr: string[], en: string[]): string[] {
   const out: string[] = []
@@ -212,19 +235,23 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   const filters: DiscoverFilters = { ...filtersFromSpec(spec, now), ...opts.filters }
   const limit = Math.max(1, Math.min(100, Math.max(opts.limit ?? 30, spec.minSources.total)))
   const perQuery = opts.perQueryLimit ?? 25
-  const maxQ = opts.maxQueriesPerDatabase ?? 4
+  const maxQ = opts.maxQueriesPerDatabase ?? 8
   const registry = { ...CONNECTORS, ...opts.connectors } as Record<ProviderId, SourceConnector>
   const started = Date.now()
   const warnings: string[] = []
 
-  let extras = (opts.extraQueries ?? []).map((q) => q.trim()).filter(Boolean)
+  // Kratki kljucni upiti iz teme uvijek postoje (deterministicki); cijela recenica teme nikad nije jedini upit.
+  const built = buildQueries({ topic, researchQuestion: opts.researchQuestion })
   const seeds = interleave(spec.researchPlan.queries.hr, spec.researchPlan.queries.en)
+  let extras = (opts.extraQueries ?? []).map((q) => q.trim()).filter(Boolean)
   if (opts.expand) {
-    try { extras = [...extras, ...(await expandQueries(opts.expand, { topic, seeds, max: 5 }))] } catch { warnings.push('Prosirenje upita nije uspjelo; koristim sjemena iz plana.') }
+    try { extras = [...extras, ...(await expandQueries(opts.expand, { topic, seeds: [...seeds, ...interleave(built.hr, built.en)], max: 6 }))] } catch { warnings.push('Prosirenje upita modelom nije uspjelo; koristim upite iz teme i plana.') }
   }
-  const queries = [...new Set(interleave(seeds, extras))]
-  if (!queries.length && topic.trim()) queries.push(topic.trim())
-
+  // Redoslijed (nitko ne istiskuje druge zbog ogranicenja po bazi): prvi upiti plana, najbolji iz teme (hr + en),
+  // upiti korisnika i modela, zatim ostatak plana i teme.
+  const fromTopic = interleave(built.hr, built.en)
+  const queries = [...new Set([...seeds.slice(0, 3), ...fromTopic.slice(0, 2), ...extras, ...seeds.slice(3), ...fromTopic.slice(2)])]
+  if (!queries.length && topic.trim()) queries.push(...contentFallback(topic))
   const coverage: CoverageRow[] = []
   const entries: Array<{ candidate: SourceCandidate; row: number }> = []
   const done = new Set<string>()
@@ -285,7 +312,8 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   const dropped = new Set(leak.excluded.map((e) => e.id))
   const groups = dedupe(dropped.size ? entries.filter((e) => !dropped.has(e.candidate.id)) : entries)
   // Hrvatski pojmovi teme i engleski pojmovi iz plana: engleski upiti inace vracaju radove koji padnu na relevantnosti.
-  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens(spec.researchPlan.queries.en)]
+  // Svaki upit korisnika i modela (npr. "populism ideational approach") je zaseban skup pojmova: temeljni rad ima te pojmove u naslovu.
+  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens([...spec.researchPlan.queries.en, ...built.en]), ...extras.map((q) => queryTokens([q])).filter((t) => t.length >= 2)]
   const recencyYears = filters.yearFrom !== null ? Math.max(1, now.getUTCFullYear() - filters.yearFrom) : 20
   const ranked: RankedSource[] = []
   const rowsOf = new Map<string, Set<number>>()
@@ -309,7 +337,9 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
     } catch { warnings.push('Ocjena sazetaka nije uspjela; kandidati nisu filtrirani modelom.') }
   }
 
-  const { picked, report } = balance(pool, spec.sourceMix, limit)
+  const balanced = balance(pool, spec.sourceMix, limit)
+  const picked = ensureLanguageShare(balanced.picked, pool, filters, limit)
+  const report = picked === balanced.picked ? balanced.report : balance(picked, spec.sourceMix, picked.length).report
   for (const c of picked) for (const r of rowsOf.get(c.id) ?? []) coverage[r].kept += 1
 
   const meetsMinSources = picked.length >= spec.minSources.total
