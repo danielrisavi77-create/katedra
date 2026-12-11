@@ -33,13 +33,15 @@ export function createCompletionScan(input: CompletionScanInput): CompletionScan
   else if (!hasExistingDraft) missing.push('dodati postojeći tekst, upute ili literaturu')
   if (hasExistingDraft) strengths.push('Postojeći tekst može poslužiti kao početna verzija.')
 
-  const stage = input.currentState === 'no_topic'
+  // A topic that is actually entered outranks a stale "no topic yet" state.
+  const currentState = input.currentState === 'no_topic' && input.title.trim() ? 'topic' : input.currentState
+  const stage = currentState === 'no_topic'
     ? 'started'
-    : input.currentState === 'topic'
+    : currentState === 'topic'
       ? 'scanned'
-      : input.currentState === 'outline'
+      : currentState === 'outline'
         ? 'planned'
-        : input.currentState === 'draft'
+        : currentState === 'draft'
           ? 'writing'
           : 'review'
 
@@ -53,5 +55,9 @@ export function createCompletionScan(input: CompletionScanInput): CompletionScan
           ? ['Nastavi najbliže nedovršeno poglavlje.', 'Poveži tvrdnje s provjerenim izvorima.', 'Zatraži sadržajnu reviziju prije izvoza.']
           : ['Prođi otvorene nalaze i komentare.', 'Izvezi zadnju lokalnu verziju u DOCX.', 'Pošalji dokument u Lektu na tehničku provjeru.']
 
-  return { stage, strengths, missing, nextActions, hasExistingDraft }
+  // Later states assume a topic; if none was typed, the first step must ask for it
+  // instead of building on a topic that does not exist.
+  if (stage !== 'started' && !input.title.trim() && !hasExistingDraft) nextActions.unshift('Zapiši temu ili radni naslov rada.')
+
+  return { stage, strengths, missing, nextActions: nextActions.slice(0, 3), hasExistingDraft }
 }

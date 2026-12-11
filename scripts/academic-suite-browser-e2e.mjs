@@ -57,6 +57,7 @@ async function completeOnboarding(page) {
   await newWork.click()
   await page.getByLabel(/Fakultet ili ustanova/i).fill('FPZG')
   await page.getByRole('button', { name: /Dalje/i }).click()
+  await page.getByRole('button', { name: /Imam temu/i }).click()
   await page.getByRole('button', { name: /Dalje/i }).click()
   await page.getByLabel(/Tema rada/i).fill('Automatizirani E2E rukopis')
   await page.getByRole('button', { name: /Dalje/i }).click()
