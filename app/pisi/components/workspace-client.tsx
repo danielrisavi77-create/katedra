@@ -19,6 +19,9 @@ import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydrat
 import { appendPlainText, countDocumentWords, createSection, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
 import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
+import { applyImportedSections, manuscriptHasContent, type DocxImportResult, type ImportMode } from '../../../lib/manuscript/docx-import'
+import { docxImportErrorMessage, importDocxFile } from '../../../lib/manuscript/docx-import-client'
+import { DocxImportDialog, type PendingDocxImport } from './docx-import-dialog'
 import { validateManuscriptBackup } from '../../../lib/manuscript/backup-validation'
 import { createAiProposal } from '../../../lib/manuscript/proposals'
 import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
@@ -451,8 +454,13 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       materials: result.materials,
     })
     next.meta = { ...next.meta, currentState: result.currentState, materials: result.materials }
-    if (result.importedText) next.sections[0].content = plainTextDocument(result.importedText)
-    next.sections[0].status = result.importedText ? 'draft' : 'empty'
+    if (result.importedSections?.length) {
+      next.sections = result.importedSections.map((section, order) => ({ ...section, order }))
+      next.activeSectionId = next.sections[0].id
+    } else {
+      if (result.importedText) next.sections[0].content = plainTextDocument(result.importedText)
+      next.sections[0].status = result.importedText ? 'draft' : 'empty'
+    }
     const storage = getBrowserStorage()
     writeStorage(storage, `${READY_PREFIX}${next.projectId}`, '1')
     writeStorage(storage, `${PROJECT_SETUP_PREFIX}${next.projectId}`, '1')
@@ -649,7 +657,35 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     }
   }
 
+  const [pendingDocx, setPendingDocx] = useState<{ sections: Extract<DocxImportResult, { ok: true }>['sections']; info: PendingDocxImport } | null>(null)
+
+  const importDocx = async (file: File) => {
+    if (!manuscript) return
+    const result = await importDocxFile(file)
+    if (result.ok === false) { window.alert(docxImportErrorMessage(result.reason)); return }
+    setPendingDocx({
+      sections: result.sections,
+      info: { fileName: file.name, sectionTitles: result.sections.map((section) => section.title), wordCount: result.wordCount, notes: result.notes, hasExistingText: manuscriptHasContent(manuscript) },
+    })
+  }
+
+  const confirmDocxImport = async (mode: ImportMode) => {
+    if (!manuscript || !pendingDocx) return
+    const { sections, info } = pendingDocx
+    if (info.hasExistingText) {
+      // Undo path: a local version (Povijest verzija) plus the IndexedDB snapshot, taken before anything changes.
+      const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual', label: `Prije uvoza Word dokumenta: ${info.fileName}` })
+      setVersionRevision((value) => value + 1)
+      if (!isRestoreSnapshotSafe(safety) && !window.confirm('Sigurnosna kopija trenutnog teksta nije se mogla spremiti u lokalnu povijest verzija. Uvozom možeš izgubiti postojeći tekst. Prvo preuzmi backup (JSON) ako ga želiš zadržati. Uvesti svejedno?')) return
+      await storeRef.current?.snapshot(manuscript, `Prije uvoza Word dokumenta: ${info.fileName}`).catch(() => undefined)
+    }
+    clearAiContext()
+    updateManuscript((current) => ({ ...applyImportedSections(current, sections, mode) }))
+    setPendingDocx(null)
+  }
+
   const importTextFile = async (file: File) => {
+    if (/\.docx$/i.test(file.name)) { await importDocx(file); return }
     if (!manuscript || !activeSection) return
     const fileValidation = validateTextImport(file)
     if (fileValidation.ok === false) {
@@ -936,6 +972,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           const anchor = document.createElement('a'); anchor.href = url; anchor.download = `katedra-ai-ledger-${manuscript.projectId}.json`; anchor.click(); URL.revokeObjectURL(url)
         }}
       />
+      {pendingDocx && <DocxImportDialog pending={pendingDocx.info} onChoose={(mode) => void confirmDocxImport(mode)} onCancel={() => setPendingDocx(null)} />}
       {checkoutNotice && <div className="pis-checkout-notice" role="status"><span>{checkoutNotice}</span><button type="button" onClick={() => setCheckoutNotice('')} aria-label="Zatvori obavijest">×</button></div>}
       <PassDialog
         open={passOpen}

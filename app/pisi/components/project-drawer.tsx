@@ -124,7 +124,7 @@ export function ProjectDrawer({
                 <div><dt>Otvoreni mentorovi zadaci</dt><dd>{mentorTasks.filter((task) => !task.done).length}</dd></div>
               </dl>
               <div className="pis-backup-actions">
-                <label>Uvezi .txt/.md<input type="file" accept=".txt,.md,text/plain,text/markdown" onChange={(event) => { const file = event.target.files?.[0]; if (file) onImportText(file); event.currentTarget.value = '' }} /></label>
+                <label>Uvezi tekst (.docx, .txt, .md)<input type="file" accept=".docx,.txt,.md,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { const file = event.target.files?.[0]; if (file) onImportText(file); event.currentTarget.value = '' }} /></label>
                 <button type="button" onClick={onBackup}>Spremi lokalni backup (.json)</button>
                 <label>Vrati backup<input type="file" accept=".json" onChange={(event) => { const file = event.target.files?.[0]; if (file) onRestore(file) }} /></label>
               </div>
