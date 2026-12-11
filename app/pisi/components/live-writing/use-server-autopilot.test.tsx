@@ -3,7 +3,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createManuscript } from '../../../../lib/manuscript/model'
+import { useState } from 'react'
+
+import { countDocumentWords, createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { SERVER_AUTOPILOT_PROVIDER, serverAutopilotStorageKey } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { json, streamOf } from './test-fetch'
@@ -25,10 +27,10 @@ type Sent = { url: string; method: string; body: Record<string, unknown> | null 
 const POLICY_FACT = { capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true, statementVersion: 'mentor-ai-v1' }
 const AI_CHECK = '<!-- CITATI:JSON -->{"findings":[{"quote":"Serverski tekst","problem":"bez_izvora","note":"Tvrdnja nema izvor.","severity":"kriticno"}]}<!-- /CITATI:JSON -->'
 
-type RunOptions = { status?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: (sectionId: string) => Record<string, unknown> | undefined }
+type RunOptions = { status?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: (sectionId: string) => Record<string, unknown> | undefined; exclude?: readonly string[]; runId?: string }
 
 function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
-  const writing = manuscript.sections.filter((section) => section.kind === 'chapter' || section.kind === 'conclusion')
+  const writing = manuscript.sections.filter((section) => (section.kind === 'chapter' || section.kind === 'conclusion') && !options.exclude?.includes(section.id))
   const agents = ['intake', 'sources', 'structure', 'planning', ...writing.map(() => 'writing'), 'citation', 'review', 'export']
   let writingIndex = -1
   const steps = agents.map((agent, order) => {
@@ -51,7 +53,7 @@ function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
         : step.agent === 'export' ? 'Izjava sa servera.'
           : step.agent === 'planning' ? PLAN.replace(/\n/g, '') : `Napomena ${step.agent}.`,
   }))
-  return { run: { run_id: 'run-1', project_id: 'p1', status: options.status ?? 'completed' }, steps, results }
+  return { run: { run_id: options.runId ?? 'run-1', project_id: 'p1', status: options.status ?? 'completed' }, steps, results }
 }
 
 function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: RunOptions['check'] } = {}) {
@@ -367,6 +369,139 @@ describe('server autopilot in the studio', () => {
     act(() => result.current.resumeAfterPolicyUnlock())
     await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
     expect(posts).toBe(2)
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  /** Lanac runova: svaki POST stvara novi run iz poslanog rukopisa, uz preskocene sekcije, blokiran na drugom pisanju. */
+  function routeChain() {
+    const sent: Sent[] = []
+    const created: Array<Record<string, unknown>> = []
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null
+      sent.push({ url, method: init?.method ?? 'GET', body })
+      if (url.startsWith('/api/chat')) return streamOf(PLAN)
+      if (url.startsWith('/api/agent-runs?') && init?.method === 'POST') {
+        created.push(body ?? {})
+        return json(200, { runId: `run-${created.length}`, autopilot: true })
+      }
+      if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [] })
+      const match = /^\/api\/agent-runs\/run-(\d+)(\/)?/.exec(url)
+      if (match && match[2]) return json(200, { runId: `run-${match[1]}`, status: 'cancelled' })
+      if (match) {
+        const request = created[Number(match[1]) - 1]
+        const exclude = (request.autopilot as { excludeSectionIds?: string[] }).excludeSectionIds ?? []
+        return json(200, serverRun(request.manuscript as ManuscriptV1, { runId: `run-${match[1]}`, status: 'blocked', blockAt: 1, policy: POLICY_FACT, exclude }))
+      }
+      return json(404, {})
+    })
+    const posts = () => sent.filter((call) => call.method === 'POST' && call.url.startsWith('/api/agent-runs?'))
+    return { sent, posts }
+  }
+
+  it('keeps every section a previous run of the chain delivered out of later continuations', async () => {
+    const { sent, posts } = routeChain()
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    const rejectDelivered = async (runs: number) => {
+      await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledTimes(runs), { timeout: 8000 })
+      await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter' && task.status === 'needs_decision')).toBe(true))
+      const delivered = result.current.session.tasks.find((task) => task.kind === 'chapter' && task.status === 'needs_decision')
+      act(() => result.current.resumeAfterPolicyUnlock())
+      act(() => result.current.reject(delivered?.id ?? ''))
+      await waitFor(() => expect(posts()).toHaveLength(runs + 1))
+      return delivered?.sectionId as string
+    }
+    const first = await rejectDelivered(1)
+    expect(posts()[1].body?.autopilot).toMatchObject({ excludeSectionIds: [first] })
+    const second = await rejectDelivered(2)
+    expect(second).not.toBe(first)
+    // Odbaceno poglavlje prvog runa ne smije se u trecem pisati (ni naplatiti) ponovno.
+    expect((posts()[2].body?.autopilot as { excludeSectionIds: string[] }).excludeSectionIds.sort()).toEqual([first, second].sort())
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 20000)
+
+  it('freezes the manuscript with the chapters just accepted when the last decision starts the continuation', async () => {
+    const { posts } = routeChain()
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => {
+      const [manuscript, setManuscript] = useState<ManuscriptV1>(fixed)
+      return useChatLiveWriting({
+        planGraceMs: 0, manuscript, signedIn: true, serverAutopilot: true, onPolicyBlock,
+        onApplyPlan: async (next) => { setManuscript(next); return true },
+        onAccept: async (items) => {
+          setManuscript((current) => ({ ...current, sections: current.sections.map((section) => {
+            const item = items.find((entry) => entry.sectionId === section.id)
+            return item ? { ...section, content: plainTextDocument(item.text) } : section
+          }) }))
+          return true
+        },
+      })
+    })
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledTimes(1), { timeout: 8000 })
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter' && task.status === 'needs_decision')).toBe(true))
+    const delivered = result.current.session.tasks.find((task) => task.kind === 'chapter' && task.status === 'needs_decision')
+    act(() => result.current.resumeAfterPolicyUnlock())
+    await act(async () => { await result.current.accept(delivered?.id ?? '') })
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    // Sazetak, pregled i izjava novog runa vide prihvaceno poglavlje, ne rukopis od prije prihvata.
+    const frozen = posts()[1].body?.manuscript as ManuscriptV1
+    const section = frozen.sections.find((item) => item.id === delivered?.sectionId)
+    expect(section && countDocumentWords(section.content)).toBeGreaterThan(0)
+  }, 20000)
+
+  it('adopts the run the lost request started even when it already finished, instead of starting and charging another', async () => {
+    let listing: 'down' | 'finished' = 'down'
+    const { sent } = routeServer({ create: () => { throw new TypeError('Failed to fetch') } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') {
+        sent.push({ url, method: 'GET', body: null })
+        return listing === 'down' ? json(503, { error: 'Nedostupno.' }) : json(200, { runs: [{ run_id: 'run-1', status: 'completed', created_at: new Date().toISOString() }] })
+      }
+      if (url.startsWith('/api/agent-runs/run-1') && String(url).includes('flow=1')) return json(200, { ...serverRun(fixed, { status: 'completed' }), flow: 'autopilot' })
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
+    listing = 'finished'
+    act(() => result.current.retry(result.current.session.tasks.find((task) => task.status === 'error')?.id ?? ''))
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    expect(sent.filter((call) => call.method === 'POST' && call.url.startsWith('/api/agent-runs?'))).toHaveLength(1)
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('cancels the replacement run when the student stops while a retry after an uncertain start is creating it', async () => {
+    let listing: 'down' | 'empty' = 'down'
+    let posts = 0
+    let release: (response: Response) => void = () => {}
+    const { sent } = routeServer({ create: () => { throw new TypeError('Failed to fetch') } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && init?.method === 'POST' && ++posts === 2) {
+        sent.push({ url, method: 'POST', body: null })
+        return new Promise<Response>((resolve) => { release = resolve })
+      }
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') return listing === 'down' ? json(503, {}) : json(200, { runs: [] })
+      if (url.startsWith('/api/agent-runs/run-2/cancel')) { sent.push({ url, method: 'POST', body: null }); return json(200, { runId: 'run-2', status: 'cancelled' }) }
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
+    listing = 'empty'
+    act(() => result.current.retry(result.current.session.tasks.find((task) => task.status === 'error')?.id ?? ''))
+    await waitFor(() => expect(posts).toBe(2))
+    act(() => result.current.stop())
+    await act(async () => { release(json(200, { runId: 'run-2', autopilot: true })); await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await waitFor(() => expect(sent.some((call) => call.url.startsWith('/api/agent-runs/run-2/cancel'))).toBe(true))
+    expect(result.current.serverRunId).toBeNull()
     expect(chatDrafts(sent)).toHaveLength(0)
   }, 15000)
 })

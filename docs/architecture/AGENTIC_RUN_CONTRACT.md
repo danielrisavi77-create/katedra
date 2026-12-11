@@ -155,8 +155,11 @@ isključen i studio piše iz preglednika kao i dosad.
   `capability`, `stance`, `mentorUnlockable`, `statementVersion`); studio po njemu odmah otvara
   mentorov dijalog. Nakon potvrde i odluke o vec isporucenim poglavljima studio pokrece novi run s
   `autopilot.excludeSectionIds` (isporucena poglavlja), pa se nista napisano ne pise ni ne naplacuje
-  ponovno; novi run prolazi istu provjeru pravila (fail-closed). Ponovni pokusaj nakon nejasnog
-  pokretanja prvo trazi aktivni run projekta.
+  ponovno; popis je zbirni kroz cijeli lanac nastavaka, a nastavak krece tek u renderu u kojem rukopis
+  vec sadrzi upravo prihvacena poglavlja. Novi run prolazi istu provjeru pravila (fail-closed).
+  Ponovni pokusaj nakon nejasnog pokretanja prvo trazi aktivni run projekta, pa najnoviji run nastao
+  nakon tog pokretanja i kad je vec zavrsen ili blokiran; tek kad ga sigurno nema pokrece novi.
+  Zaustavi prekida i provjeru i nastavak (run stvoren nakon zaustavljanja se otkazuje).
 - Prihvat poglavlja je idempotentan po sekciji (`lib/manuscript/live-acceptance.ts`): tekst koji je
   vec u sekciji ne dodaje se ponovno, a sekcija promijenjena nakon pokretanja runa (druga revizija s
   tekstom) se ne puni.

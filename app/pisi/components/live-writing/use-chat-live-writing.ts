@@ -136,6 +136,15 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const uncertainRef = useRef(false)
   /** Mentorova potvrda je spremljena; nastavak na serveru ceka da student odluci o isporucenim poglavljima. */
   const continueRef = useRef(false)
+  /**
+   * Sekcije koje su runovi ovog lanca vec isporucili (prihvacene, odbacene). Zbirno kroz sve nastavke:
+   * sync novog runa gradi poglavlja samo iz njegovih koraka, pa bi drugi nastavak inace zaboravio
+   * sekciju odbacenu prije prvog i napisao je (i naplatio) ponovno.
+   */
+  const excludedRef = useRef(new Set<string>())
+  /** Nastavak ceka render u kojem rukopis vec sadrzi upravo prihvacena poglavlja. */
+  const [continueTick, setContinueTick] = useState(0)
+  const continueHandledRef = useRef(0)
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
   const trackResponse = useCallback((response: Response) => { forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null }, [])
   const changeRef = useRef('')
@@ -484,6 +493,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Novo pokretanje ponovno pita server (POST pa provjera aktivnog runa), pa stari nejasni ishod ne vrijedi.
     uncertainRef.current = false
     continueRef.current = false
+    excludedRef.current = new Set()
     changeRef.current = ''
     apply({ type: 'init', source: 'chat', tasks })
     void run()
@@ -541,27 +551,56 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     fail(outcome.message || 'Pisanje na serveru nije pokrenuto. Pokušaj ponovno za minutu.', 'generic')
   }, [apply])
 
-  /** Nastavak na serveru: novi run pise samo sekcije koje prethodni run nije isporucio. */
-  const continueServer = useCallback(async () => {
-    const plan = sessionRef.current.plan?.plan
-    const current = optionsRef.current.manuscript
-    if (!plan || !current) {
-      settleServerOutcome({ kind: 'fallback', message: 'Plan rada nije dostupan pa nastavak nije moguć. Pokreni pisanje ponovno.' })
+  /** Upravljac koji Zaustavi prekida: nastavak i ponovna provjera nikad ne pokrecu run nakon zaustavljanja. */
+  const serverController = useCallback(() => {
+    const controller = new AbortController()
+    controllerRef.current = controller
+    return controller
+  }, [])
+  const releaseController = useCallback((controller: AbortController) => {
+    if (controllerRef.current === controller) controllerRef.current = null
+  }, [])
+
+  /** Nastavak na serveru: novi run pise samo sekcije koje prethodni runovi nisu isporucili. */
+  const continueServer = useCallback(async (controller: AbortController = serverController()) => {
+    try {
+      const plan = sessionRef.current.plan?.plan
+      const current = optionsRef.current.manuscript
+      if (controller.signal.aborted) return
+      if (!plan || !current) {
+        settleServerOutcome({ kind: 'fallback', message: 'Plan rada nije dostupan pa nastavak nije moguć. Pokreni pisanje ponovno.' })
+        return
+      }
+      // Isporucena poglavlja (prihvacena, odbacena ili nedavno uredena) ne pisu se ni ne naplacuju ponovno.
+      for (const chapter of Object.values(sessionRef.current.chapters)) {
+        if (chapter.text.trim()) excludedRef.current.add(chapter.sectionId)
+      }
+      const outcome = await serverRef.current.startServer(current, plan, controller.signal, { excludeSectionIds: [...excludedRef.current] })
+      settleServerOutcome(controller.signal.aborted && outcome.kind !== 'started' ? { kind: 'cancelled' } : outcome)
+    } finally {
+      releaseController(controller)
+    }
+  }, [releaseController, serverController, settleServerOutcome])
+
+  /** Nakon nejasnog pokretanja: prvo run projekta pokrenut tim zahtjevom, tek kad ga sigurno nema novo pokretanje. */
+  const recheckServer = useCallback(async () => {
+    const controller = serverController()
+    const found = await serverRef.current.recheckStart(controller.signal)
+    if (found === 'adopted' || found === 'cancelled' || controller.signal.aborted) { uncertainRef.current = false; releaseController(controller); return }
+    if (found === 'unknown') {
+      releaseController(controller)
+      settleServerOutcome({ kind: 'uncertain', message: 'Još nije jasno piše li server. Ne pišem i ovdje. Pokušaj ponovno za minutu.' })
       return
     }
-    // Isporucena poglavlja (prihvacena, odbacena ili nedavno uredena) ne pisu se ni ne naplacuju ponovno.
-    const delivered = Object.values(sessionRef.current.chapters).filter((chapter) => chapter.text.trim()).map((chapter) => chapter.sectionId)
-    settleServerOutcome(await serverRef.current.startServer(current, plan, undefined, { excludeSectionIds: delivered }))
-  }, [settleServerOutcome])
-
-  /** Nakon nejasnog pokretanja: prvo aktivni run projekta, tek kad ga sigurno nema novo pokretanje. */
-  const recheckServer = useCallback(async () => {
-    const found = await serverRef.current.recheckStart()
-    if (found === 'adopted') { uncertainRef.current = false; return }
-    if (found === 'unknown') { settleServerOutcome({ kind: 'uncertain', message: 'Još nije jasno piše li server. Ne pišem i ovdje. Pokušaj ponovno za minutu.' }); return }
     uncertainRef.current = false
-    await continueServer()
-  }, [continueServer, settleServerOutcome])
+    await continueServer(controller)
+  }, [continueServer, releaseController, serverController, settleServerOutcome])
+
+  useEffect(() => {
+    if (!continueTick || continueHandledRef.current === continueTick) return
+    continueHandledRef.current = continueTick
+    void continueServer()
+  }, [continueTick, continueServer])
 
   /** Host calls this after a mentor permission lifted the policy block: the stopped step is tried again. */
   const resumeAfterPolicyUnlock = useCallback(() => {
@@ -588,8 +627,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const continueWhenDecided = useCallback(() => {
     if (!continueRef.current || undecidedChapterIds(sessionRef.current).length > 0) return
     continueRef.current = false
-    void continueServer()
-  }, [continueServer])
+    // Ne odmah: rukopis u opcijama jos nema upravo prihvacena poglavlja (azurira se tek u sljedecem
+    // renderu), a nastavak zamrzava rukopis za sazetak, pregled i izjavu novog runa.
+    setContinueTick((tick) => tick + 1)
+  }, [])
 
   const resume = useCallback(() => {
     // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
