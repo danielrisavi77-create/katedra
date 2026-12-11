@@ -25,9 +25,10 @@ type Sent = { url: string; method: string; body: Record<string, unknown> | null 
 
 /** Server run built from the manuscript the studio sent: every writing step done, review and statement too. */
 const POLICY_FACT = { capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true, statementVersion: 'mentor-ai-v1' }
+const BEFORE_BLOCK = 'Ovaj tekst nastao je i naplaćen prije nego što su pravila fakulteta zaustavila pisanje. Prije nego što ga prihvatiš, provjeri smiješ li ga koristiti.'
 const AI_CHECK = '<!-- CITATI:JSON -->{"findings":[{"quote":"Serverski tekst","problem":"bez_izvora","note":"Tvrdnja nema izvor.","severity":"kriticno"}]}<!-- /CITATI:JSON -->'
 
-type RunOptions = { status?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: (sectionId: string) => Record<string, unknown> | undefined; exclude?: readonly string[]; runId?: string }
+type RunOptions = { status?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: (sectionId: string) => Record<string, unknown> | undefined; notice?: (agent: string, sectionId: string | null) => boolean; exclude?: readonly string[]; runId?: string }
 
 function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
   const writing = manuscript.sections.filter((section) => (section.kind === 'chapter' || section.kind === 'conclusion') && !options.exclude?.includes(section.id))
@@ -48,6 +49,7 @@ function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
     stepId: step.step_id, agent: step.agent, sectionId: step.section_id ?? undefined, attempt: 1, provider: step.provider,
     verification: { status: 'verified', issues: [], evidence: [] },
     ...(step.agent === 'writing' && step.section_id && options.check?.(step.section_id) ? { citationCheck: options.check(step.section_id) } : {}),
+    ...(options.notice?.(step.agent, step.section_id) ? { policyNotice: { kind: 'produced_before_policy_block', message: BEFORE_BLOCK } } : {}),
     output: step.agent === 'writing' ? `Serverski tekst ${step.section_id}.`
       : step.agent === 'review' ? '<!-- PREGLED:JSON -->{"summary":"Stoji.","findings":[]}<!-- /PREGLED:JSON -->'
         : step.agent === 'export' ? 'Izjava sa servera.'
@@ -56,7 +58,7 @@ function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
   return { run: { run_id: options.runId ?? 'run-1', project_id: 'p1', status: options.status ?? 'completed' }, steps, results }
 }
 
-function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: RunOptions['check'] } = {}) {
+function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: RunOptions['check']; notice?: RunOptions['notice'] } = {}) {
   const sent: Sent[] = []
   let created: ManuscriptV1 | null = null
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -75,7 +77,7 @@ function routeServer(options: { create?: (body: Record<string, unknown>) => Resp
     }
     if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [] })
     if (url.startsWith('/api/agent-runs/run-1/')) return json(200, { runId: 'run-1', status: 'cancelled' })
-    if (url.startsWith('/api/agent-runs/run-1')) return json(200, serverRun(created ?? stored(), { status: options.runStatus, blockAt: options.blockAt, policy: options.policy, check: options.check }))
+    if (url.startsWith('/api/agent-runs/run-1')) return json(200, serverRun(created ?? stored(), { status: options.runStatus, blockAt: options.blockAt, policy: options.policy, check: options.check, notice: options.notice }))
     return json(404, {})
   })
   return { sent, manuscript: () => created }
@@ -287,6 +289,23 @@ describe('server autopilot in the studio', () => {
     // Nikad stara poruka da AI provjera ne radi na serveru, i nikad poziv provjere iz preglednika.
     expect(chapters.every((chapter) => !/ne provjeravaju modelom/.test(chapter.citations?.message ?? ''))).toBe(true)
     expect(fetchMock.mock.calls.some(([url, init]) => String(url).startsWith('/api/chat') && /citation_check/.test(String(init?.body ?? '')))).toBe(false)
+  }, 15000)
+
+  it('shows the produced-before-block notice with a recovered chapter and statement, and keeps it after an edit', async () => {
+    let first = true
+    routeServer({ notice: (agent) => agent === 'export' || (agent === 'writing' && (first ? !(first = false) : false)) })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    const chapters = result.current.session.tasks.filter((task) => task.kind === 'chapter').map((task) => result.current.session.chapters[task.id])
+    // Staro ponasanje: parser je ispustao policyNotice, pa je oporavljeno poglavlje izgledalo kao obican prijedlog.
+    expect(chapters[0].policyNotice).toBe(BEFORE_BLOCK)
+    expect(result.current.session.statement?.policyNotice).toBe(BEFORE_BLOCK)
+    // Negativna kontrola: poglavlje bez oznake je obican prijedlog.
+    expect(chapters[1].policyNotice).toBeUndefined()
+    act(() => result.current.edit(chapters[0].taskId, 'Studentova izmjena.'))
+    expect(result.current.session.chapters[chapters[0].taskId]).toMatchObject({ edited: true, policyNotice: BEFORE_BLOCK })
   }, 15000)
 
   it('opens the mentor dialog from the blocked step and continues only the unwritten sections after the decision', async () => {

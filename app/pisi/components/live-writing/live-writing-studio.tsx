@@ -244,6 +244,7 @@ function StatementCard({ session }: { session: LiveSession }) {
     <section className="lws-statement" id="lws-card-statement" aria-label="Izjava o korištenju AI alata" aria-busy={statement.streaming}>
       <header className="lws-card-head"><h3>Izjava o korištenju AI alata</h3></header>
       <p className="lws-cite-scope">{statement.verify ? 'Provjeri traži li fakultet izjavu o korištenju AI alata. Ovo je samo prijedlog i nije dodan u rukopis.' : 'Profil fakulteta traži izjavu. Ovo je podloga i nije dodana u rukopis: vrijedi obrazac fakulteta.'}</p>
+      {statement.policyNotice && <p className="lws-note is-warning" role="note">{statement.policyNotice}</p>}
       <div className="lws-prose" data-streaming={statement.streaming || undefined}><Prose text={statement.text} caret={Boolean(statement.streaming)} /></div>
     </section>
   )
@@ -292,6 +293,7 @@ function ChapterView({ task, chapter, active, interactive, busy, onAccept, onRej
         <div className="lws-skeleton" aria-hidden="true"><i /><i /><i /></div>
       )}
       {chapter.text && task.status === 'error' && <p className="lws-note is-error">{task.error}</p>}
+      {chapter.policyNotice && chapter.text && <p className="lws-note is-warning" role="note">{chapter.policyNotice}</p>}
       {chapter.interrupted && task.status !== 'error' && <p className="lws-note">Pisanje je prekinuto, pa je ovo samo dio poglavlja. Prije prihvata provjeri je li dovoljan.</p>}
       {chapter.text && (
         <p className="lws-meta">{words} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && task.status !== 'running' && interactive ? ' · prijedlog, još nije u rukopisu' : ''}</p>
