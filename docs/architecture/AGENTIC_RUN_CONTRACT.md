@@ -137,10 +137,27 @@ isključen i studio piše iz preglednika kao i dosad.
   (`GET /api/agent-runs/[runId]?flow=1` vraća vrstu runa iz zamrznutog konteksta); ako ni to ne
   odlučuje, studio ne piše ni na jednom mjestu. Aktivirani autopilot run vraća `runId` i kad čitanje
   njegova stanja ne uspije. Run koji se dovrši nakon studentova zaustavljanja odmah se otkazuje.
-- Otvoreno: AI provjera citata (`citation_check`, uloga `checks`) po isporučenom poglavlju ne ide na
-  serveru. Lektin raspored ima jedan `citation` korak, a ugovor naplate ima jedno izvođenje providera
-  po koraku i pokušaju (`claim_agent_provider_execution`), pa više naplaćenih poziva u jednom koraku
-  nije dokazano sigurno bez SQL-a tog RPC-a. Do tada studio radi lokalnu provjeru i to iskreno kaže.
+- AI provjera citata (`citation_check`, uloga `checks`) ide uz svako isporuceno poglavlje, u istom
+  koraku pisanja, kao drugo naplaceno izvodenje s vlastitim kljucem `run:step:attempt:citati`.
+  Lektina naplata (`agent_provider_executions`, Katedra migracija 0114) jedinstvena je po
+  `request_id`, ne po paru korak i pokusaj, pa vise naplacenih izvodenja u jednom koraku ne trazi
+  promjenu sheme. Rezultat (`citationCheck`: sirovi odgovor ili iskren neuspjeh) sprema se uz
+  poglavlje u rezultatu koraka; studio ga cita istim parserom i spaja s lokalnim nalazima kao u
+  pregledniku. Neuspjeh koji ne ovisi o vremenu (nema modela, predugo poglavlje) je vidljiv rezultat
+  i ne obara poglavlje; nejasna naplata ostaje oporavak koraka koji vraca oba izvorna odgovora.
+- Upute sustava za korake autopilota ne ovise o trenutnom stanju pravila fakulteta: run se pokrece
+  samo uz `allowed`, a svaki kasniji poziv modela (i pregled i izjava) trazi svjeze `allowed`
+  (`blocked` je blokada, kvar citanja je ponovni pokusaj). Ulaz koraka je zato isti nakon pada i
+  oporavak ne zapinje na sukobu identiteta naplate.
+- Blokada pravilom usred runa sprema u `last_verification.issues[0].policy` pravilo (`sourceFactId`,
+  `capability`, `stance`, `mentorUnlockable`, `statementVersion`); studio po njemu odmah otvara
+  mentorov dijalog. Nakon potvrde i odluke o vec isporucenim poglavljima studio pokrece novi run s
+  `autopilot.excludeSectionIds` (isporucena poglavlja), pa se nista napisano ne pise ni ne naplacuje
+  ponovno; novi run prolazi istu provjeru pravila (fail-closed). Ponovni pokusaj nakon nejasnog
+  pokretanja prvo trazi aktivni run projekta.
+- Prihvat poglavlja je idempotentan po sekciji (`lib/manuscript/live-acceptance.ts`): tekst koji je
+  vec u sekciji ne dodaje se ponovno, a sekcija promijenjena nakon pokretanja runa (druga revizija s
+  tekstom) se ne puni.
 
 ## Run-context payload
 

@@ -22,7 +22,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 type Sent = { url: string; method: string; body: Record<string, unknown> | null }
 
 /** Server run built from the manuscript the studio sent: every writing step done, review and statement too. */
-function serverRun(manuscript: ManuscriptV1, options: { status?: string; blockAt?: number } = {}) {
+const POLICY_FACT = { capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true, statementVersion: 'mentor-ai-v1' }
+const AI_CHECK = '<!-- CITATI:JSON -->{"findings":[{"quote":"Serverski tekst","problem":"bez_izvora","note":"Tvrdnja nema izvor.","severity":"kriticno"}]}<!-- /CITATI:JSON -->'
+
+type RunOptions = { status?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: (sectionId: string) => Record<string, unknown> | undefined }
+
+function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
   const writing = manuscript.sections.filter((section) => section.kind === 'chapter' || section.kind === 'conclusion')
   const agents = ['intake', 'sources', 'structure', 'planning', ...writing.map(() => 'writing'), 'citation', 'review', 'export']
   let writingIndex = -1
@@ -34,12 +39,13 @@ function serverRun(manuscript: ManuscriptV1, options: { status?: string; blockAt
     return {
       step_id: `step-${order}`, agent, verifier: `${agent}_verifier`, section_id: sectionId, step_order: order, attempt: 1, status,
       provider: ['intake', 'sources', 'structure', 'planning', 'citation'].includes(agent) ? SERVER_AUTOPILOT_PROVIDER : 'anthropic',
-      last_verification: blocked ? { status: 'blocked', issues: [{ code: 'academic_policy_block', message: 'Pravila tvog fakulteta ne dopuštaju da AI piše tekst rada.' }] } : null,
+      last_verification: blocked ? { status: 'blocked', issues: [{ code: 'academic_policy_block', message: 'Pravila tvog fakulteta ne dopuštaju da AI piše tekst rada.', ...(options.policy ? { policy: options.policy } : {}) }] } : null,
     }
   })
   const results = steps.filter((step) => step.status === 'verified').map((step) => ({
     stepId: step.step_id, agent: step.agent, sectionId: step.section_id ?? undefined, attempt: 1, provider: step.provider,
     verification: { status: 'verified', issues: [], evidence: [] },
+    ...(step.agent === 'writing' && step.section_id && options.check?.(step.section_id) ? { citationCheck: options.check(step.section_id) } : {}),
     output: step.agent === 'writing' ? `Serverski tekst ${step.section_id}.`
       : step.agent === 'review' ? '<!-- PREGLED:JSON -->{"summary":"Stoji.","findings":[]}<!-- /PREGLED:JSON -->'
         : step.agent === 'export' ? 'Izjava sa servera.'
@@ -48,7 +54,7 @@ function serverRun(manuscript: ManuscriptV1, options: { status?: string; blockAt
   return { run: { run_id: 'run-1', project_id: 'p1', status: options.status ?? 'completed' }, steps, results }
 }
 
-function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number } = {}) {
+function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: RunOptions['check'] } = {}) {
   const sent: Sent[] = []
   let created: ManuscriptV1 | null = null
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -67,7 +73,7 @@ function routeServer(options: { create?: (body: Record<string, unknown>) => Resp
     }
     if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [] })
     if (url.startsWith('/api/agent-runs/run-1/')) return json(200, { runId: 'run-1', status: 'cancelled' })
-    if (url.startsWith('/api/agent-runs/run-1')) return json(200, serverRun(created ?? stored(), { status: options.runStatus, blockAt: options.blockAt }))
+    if (url.startsWith('/api/agent-runs/run-1')) return json(200, serverRun(created ?? stored(), { status: options.runStatus, blockAt: options.blockAt, policy: options.policy, check: options.check }))
     return json(404, {})
   })
   return { sent, manuscript: () => created }
@@ -263,5 +269,104 @@ describe('server autopilot in the studio', () => {
     expect(window.localStorage.getItem(serverAutopilotStorageKey('p1')) || '').toBe('')
     expect(chatDrafts(sent)).toHaveLength(0)
   }, 15000)
-})
 
+  it('shows the AI citation check the server stored with each chapter instead of a local-only note', async () => {
+    let index = 0
+    const checks: Record<string, Record<string, unknown>> = {}
+    routeServer({ check: (sectionId) => (checks[sectionId] ??= index++ === 0 ? { status: 'done', output: AI_CHECK } : { status: 'failed', message: 'Poglavlje je predugo za jednu provjeru citata.' }) })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    const chapters = result.current.session.tasks.filter((task) => task.kind === 'chapter').map((task) => result.current.session.chapters[task.id])
+    expect(chapters[0].citations).toMatchObject({ status: 'done', aiFailed: false })
+    expect(chapters[0].citations?.findings.some((finding) => finding.origin !== 'local' && finding.problem === 'bez_izvora')).toBe(true)
+    expect(chapters[1].citations).toMatchObject({ status: 'failed', aiFailed: true, message: expect.stringContaining('predugo') })
+    // Nikad stara poruka da AI provjera ne radi na serveru, i nikad poziv provjere iz preglednika.
+    expect(chapters.every((chapter) => !/ne provjeravaju modelom/.test(chapter.citations?.message ?? ''))).toBe(true)
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).startsWith('/api/chat') && /citation_check/.test(String(init?.body ?? '')))).toBe(false)
+  }, 15000)
+
+  it('opens the mentor dialog from the blocked step and continues only the unwritten sections after the decision', async () => {
+    const { sent } = routeServer({ runStatus: 'blocked', blockAt: 1, policy: POLICY_FACT })
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledTimes(1), { timeout: 8000 })
+    expect(onPolicyBlock.mock.calls[0][0]).toMatchObject({ mentorUnlockable: true, block: { reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true } })
+    const posts = () => sent.filter((call) => call.method === 'POST' && call.url.startsWith('/api/agent-runs?'))
+    expect(posts()).toHaveLength(1)
+
+    // Mentor je potvrdio: poglavlje isporuceno prije blokade jos ceka odluku, pa nastavak ceka.
+    act(() => result.current.resumeAfterPolicyUnlock())
+    expect(posts()).toHaveLength(1)
+    const delivered = result.current.session.tasks.find((task) => task.kind === 'chapter' && task.status === 'needs_decision')
+    const deliveredSection = delivered?.sectionId as string
+    act(() => result.current.reject(delivered?.id ?? ''))
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(posts()[1].body?.autopilot).toMatchObject({ excludeSectionIds: [deliveredSection] })
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('shows why the continuation after the mentor confirmation did not start', async () => {
+    let posts = 0
+    routeServer({ runStatus: 'blocked', blockAt: 0, policy: POLICY_FACT, create: () => (++posts === 1 ? json(200, { runId: 'run-1', autopilot: true }) : json(402, { error: 'Aktivan Pass za ovaj projekt je potreban.' })) })
+    const onNeedPass = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onNeedPass, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 8000 })
+    act(() => result.current.resumeAfterPolicyUnlock())
+    await waitFor(() => expect(onNeedPass).toHaveBeenCalled())
+    expect(result.current.session.error).toMatchObject({ kind: 'billing', message: expect.stringContaining('Pass') })
+    expect(chatDrafts(fetchMock.mock.calls.map(([url, init]) => ({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })))).toHaveLength(0)
+  }, 15000)
+
+  it('looks for an active server run before a manual retry after an uncertain start, never writing in the browser first', async () => {
+    let runsVisible = false
+    const { sent } = routeServer({ runStatus: 'running', create: () => { throw new TypeError('Failed to fetch') } })
+    const base = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') {
+        sent.push({ url, method: 'GET', body: null })
+        return runsVisible ? json(200, { runs: [{ run_id: 'run-1', status: 'running' }] }) : json(503, { error: 'Nedostupno.' })
+      }
+      if (url.startsWith('/api/agent-runs/run-1') && String(url).includes('flow=1')) return json(200, { ...serverRun(fixed, { status: 'running' }), flow: 'autopilot' })
+      return base?.(url, init)
+    })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
+    const failed = result.current.session.tasks.find((task) => task.status === 'error')?.id ?? ''
+
+    // Server se jos ne zna: retry ne pise ovdje.
+    act(() => result.current.retry(failed))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    expect(chatDrafts(sent)).toHaveLength(0)
+    expect(result.current.serverRunId).toBeNull()
+
+    // Run je ipak pokrenut: retry ga preuzima umjesto da pise iz preglednika.
+    runsVisible = true
+    act(() => result.current.retry(result.current.session.tasks.find((task) => task.status === 'error')?.id ?? failed))
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('restarts on the server, not in the browser, after the mentor confirms a block that came at start', async () => {
+    let posts = 0
+    const { sent } = routeServer({ create: () => (++posts === 1
+      ? json(403, { error: 'Pravilo fakulteta.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true })
+      : json(200, { runId: 'run-1', autopilot: true })) })
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledTimes(1), { timeout: 8000 })
+    act(() => result.current.resumeAfterPolicyUnlock())
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    expect(posts).toBe(2)
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+})

@@ -112,6 +112,22 @@ describe('agent result payload storage', () => {
     expect(storage.download).toHaveBeenCalledWith('user-1/project-1/run-1/result.json')
   })
 
+  it('keeps the chapter citation check with the stored result and loads it back; a malformed check is rejected', async () => {
+    const upload = vi.fn(async (_path: string, _body: Uint8Array, _options: { contentType: string; cacheControl: string; upsert: boolean }) => ({ error: null }))
+    const rpc = vi.fn(async (name: string) => ({ data: name === 'reserve_agent_result_payload' ? [allocation] : name === 'begin_agent_payload_upload' ? 'upload' : 'uploaded', error: null }))
+    const citationCheck = { status: 'done' as const, output: '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->' }
+    await storeAgentStepResult({ rpc, storage: { from: vi.fn(() => ({ upload, remove: vi.fn() })) } }, { userId: 'user-1', projectId: 'project-1', runId: 'run-1', step, result: { ...result, citationCheck }, verification, now: () => Date.parse('2026-08-14T10:00:00.000Z') })
+    const stored = JSON.parse(new TextDecoder().decode(upload.mock.calls[0][1])) as Record<string, unknown>
+    expect(stored.citationCheck).toEqual(citationCheck)
+
+    const entry = { materialId: 'agent-result:step-1:1', projectId: 'project-1', runId: 'run-1', storageBucket: 'bucket', storagePath: 'user-1/project-1/run-1/result.json', manifestPath: 'user-1/project-1/run-1/manifest.json' }
+    const payload = { ...result, agent: 'writing', stepId: 'step-1', materialId: 'agent-result:step-1:1', projectId: 'project-1', runId: 'run-1', schemaVersion: 1, kind: 'agent-step-result', verifier: 'writing_verifier', attempt: 1, createdAt: '2026-08-14T10:00:00.000Z', expiresAt: '2026-08-17T10:00:00.000Z', verification }
+    const load = (body: Record<string, unknown>) => loadAgentRunResults({ list: async () => [entry] }, { download: async (path: string) => JSON.stringify(path.endsWith('/manifest.json') ? { ...body, storagePath: 'result.json' } : body) }, { runId: 'run-1', projectId: 'project-1', userId: 'user-1', bucket: 'bucket', now: Date.parse('2026-08-15T00:00:00.000Z') })
+    expect((await load({ ...payload, citationCheck }))[0].citationCheck).toEqual(citationCheck)
+    await expect(load({ ...payload, citationCheck: { status: 'done', output: '' } })).resolves.toEqual([])
+    await expect(load({ ...payload, citationCheck: { status: 'passed' } })).resolves.toEqual([])
+  })
+
   it('does not load scoped results when the caller omits the storage bucket', async () => {
     const manifests = { list: vi.fn(async () => [{
       materialId: 'agent-result:step-1:1', projectId: 'project-1', runId: 'run-1',

@@ -15,7 +15,8 @@ import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { useServerAutopilotLink } from './use-server-autopilot'
+import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
+import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 
 const HOLD_MS = 450
 /** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
@@ -35,7 +36,12 @@ interface GraceControl {
 /** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
 const PROFILE_TIMEOUT_MS = 2500
 
-export type LiveChapterAcceptance = { sectionId: string; text: string }
+export type LiveChapterAcceptance = LiveAcceptanceItem
+
+/** Zadatak na kojem studio pokazuje ishod nastavka na serveru (blokirani, sljedeci ili zavrsni). */
+function outcomeTaskId(session: LiveSession): string | null {
+  return session.error?.taskId ?? nextPendingTaskId(session) ?? session.tasks.find((task) => task.kind === 'review')?.id ?? null
+}
 
 /** Sections the live run will write: chapters and conclusion that have no text yet (sažetak ide zadnji, kao zaseban korak). */
 export function writableSections(manuscript: ManuscriptV1): ManuscriptSectionV1[] {
@@ -126,6 +132,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const pauseRef = useRef(false)
   const runningRef = useRef(false)
   const policyRef = useRef(false)
+  /** Pokretanje na serveru nije jasno zavrsilo: dok se ne provjeri aktivni run, preglednik ne pise. */
+  const uncertainRef = useRef(false)
+  /** Mentorova potvrda je spremljena; nastavak na serveru ceka da student odluci o isporucenim poglavljima. */
+  const continueRef = useRef(false)
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
   const trackResponse = useCallback((response: Response) => { forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null }, [])
   const changeRef = useRef('')
@@ -312,6 +322,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             const nextId = nextPendingTaskId(sessionRef.current)
             if (outcome.kind === 'started' || outcome.kind === 'cancelled' || signal.aborted) return
             if (outcome.kind === 'uncertain') {
+              uncertainRef.current = true
               if (nextId) {
                 apply({ type: 'start_task', taskId: nextId })
                 apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'generic' })
@@ -470,6 +481,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const tasks = buildChatLiveTasks(manuscript)
     if (tasks.every((task) => !isChapterTask(task)) && planApplicability(manuscript) !== 'apply') return
     policyRef.current = false
+    // Novo pokretanje ponovno pita server (POST pa provjera aktivnog runa), pa stari nejasni ishod ne vrijedi.
+    uncertainRef.current = false
+    continueRef.current = false
     changeRef.current = ''
     apply({ type: 'init', source: 'chat', tasks })
     void run()
@@ -487,15 +501,6 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     if (serverRef.current.serverRunId) void serverRef.current.control('cancel')
     apply({ type: 'stop' })
   }, [apply])
-  const resume = useCallback(() => {
-    // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
-    if (policyRef.current) return
-    if (serverRef.current.serverRunId) { void serverRef.current.control('resume'); apply({ type: 'resume' }); return }
-    if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
-    if (runningRef.current) return
-    apply({ type: 'resume' })
-    void run()
-  }, [apply, run])
 
   /** The student opened the change form: the plan window stays open until they submit or cancel. */
   const holdPlan = useCallback(() => { graceRef.current?.hold?.() }, [])
@@ -511,22 +516,91 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     if (!runningRef.current && plan?.status === 'pending' && !policyRef.current) { apply({ type: 'resume' }); void run() }
   }, [apply, run])
 
+  /**
+   * Ishod pokretanja na serveru izvan prvog pokretanja (nastavak nakon mentorove potvrde, ponovni
+   * pokusaj nakon nejasnog pokretanja). Svaki neuspjeh je vidljiv; preglednik ovdje nikad ne pocinje
+   * pisati sam, jer bi uz aktivan run ista poglavlja pisao i naplatio dvaput.
+   */
+  const settleServerOutcome = useCallback((outcome: ServerStartOutcome) => {
+    if (outcome.kind === 'started' || outcome.kind === 'cancelled') { uncertainRef.current = false; return }
+    const taskId = outcomeTaskId(sessionRef.current)
+    const fail = (message: string, kind: LiveErrorKind) => {
+      if (!taskId) return
+      apply({ type: 'start_task', taskId })
+      apply({ type: 'fail_task', taskId, message, kind })
+    }
+    if (outcome.kind === 'uncertain') { uncertainRef.current = true; fail(outcome.message, 'generic'); return }
+    uncertainRef.current = false
+    if (outcome.kind === 'policy') {
+      fail(outcome.info.message, 'policy')
+      policyRef.current = true
+      if (taskId) optionsRef.current.onPolicyBlock?.({ taskId, ...outcome.info })
+      return
+    }
+    if (outcome.kind === 'billing') { fail(outcome.message, 'billing'); optionsRef.current.onNeedPass?.(); return }
+    fail(outcome.message || 'Pisanje na serveru nije pokrenuto. Pokušaj ponovno za minutu.', 'generic')
+  }, [apply])
+
+  /** Nastavak na serveru: novi run pise samo sekcije koje prethodni run nije isporucio. */
+  const continueServer = useCallback(async () => {
+    const plan = sessionRef.current.plan?.plan
+    const current = optionsRef.current.manuscript
+    if (!plan || !current) {
+      settleServerOutcome({ kind: 'fallback', message: 'Plan rada nije dostupan pa nastavak nije moguć. Pokreni pisanje ponovno.' })
+      return
+    }
+    // Isporucena poglavlja (prihvacena, odbacena ili nedavno uredena) ne pisu se ni ne naplacuju ponovno.
+    const delivered = Object.values(sessionRef.current.chapters).filter((chapter) => chapter.text.trim()).map((chapter) => chapter.sectionId)
+    settleServerOutcome(await serverRef.current.startServer(current, plan, undefined, { excludeSectionIds: delivered }))
+  }, [settleServerOutcome])
+
+  /** Nakon nejasnog pokretanja: prvo aktivni run projekta, tek kad ga sigurno nema novo pokretanje. */
+  const recheckServer = useCallback(async () => {
+    const found = await serverRef.current.recheckStart()
+    if (found === 'adopted') { uncertainRef.current = false; return }
+    if (found === 'unknown') { settleServerOutcome({ kind: 'uncertain', message: 'Još nije jasno piše li server. Ne pišem i ovdje. Pokušaj ponovno za minutu.' }); return }
+    uncertainRef.current = false
+    await continueServer()
+  }, [continueServer, settleServerOutcome])
+
   /** Host calls this after a mentor permission lifted the policy block: the stopped step is tried again. */
   const resumeAfterPolicyUnlock = useCallback(() => {
     if (runningRef.current) return
     policyRef.current = false
     // Na serveru se blokirani run ne nastavlja: novi run s istim planom pise ono sto je jos prazno,
-    // tek kad student odluci o vec napisanim poglavljima (inace bi se ista sekcija pisala dvaput).
-    const plan = sessionRef.current.plan?.plan
-    const current = optionsRef.current.manuscript
-    if (serverRef.current.serverMode && plan && current) {
-      if (undecidedChapterIds(sessionRef.current).length > 0) return
-      void serverRef.current.startServer(current, plan)
+    // tek kad student odluci o vec napisanim poglavljima (inace bi sync novog runa sakrio neodlucena).
+    // Vrijedi i za blokadu pri pokretanju (403 bez runa): nastavak ide opet na server, ne u preglednik.
+    if (serverRef.current.serverMode && sessionRef.current.plan?.plan) {
+      if (undecidedChapterIds(sessionRef.current).length > 0) {
+        continueRef.current = true
+        const taskId = outcomeTaskId(sessionRef.current)
+        if (taskId) apply({ type: 'set_activity', taskId, activity: 'Potvrda je spremljena. Odluči o napisanim poglavljima i pisanje se nastavlja samo.' })
+        return
+      }
+      void continueServer()
       return
     }
     apply({ type: 'resume' })
     void run()
-  }, [apply, run])
+  }, [apply, continueServer, run])
+
+  /** Posljednja odluka o isporucenom poglavlju pokrece nastavak koji je mentorova potvrda otkljucala. */
+  const continueWhenDecided = useCallback(() => {
+    if (!continueRef.current || undecidedChapterIds(sessionRef.current).length > 0) return
+    continueRef.current = false
+    void continueServer()
+  }, [continueServer])
+
+  const resume = useCallback(() => {
+    // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
+    if (policyRef.current) return
+    if (uncertainRef.current) { void recheckServer(); return }
+    if (serverRef.current.serverRunId) { void serverRef.current.control('resume'); apply({ type: 'resume' }); return }
+    if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
+    if (runningRef.current) return
+    apply({ type: 'resume' })
+    void run()
+  }, [apply, recheckServer, run])
 
   const decideLedger = useCallback((taskId: string, decision: 'accepted' | 'rejected') => {
     ledgerRef.current.get(taskId)?.decide(decision)
@@ -550,29 +624,33 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const accept = useCallback((taskId: string) => guarded(async () => {
     const chapter = sessionRef.current.chapters[taskId]
     if (!chapter?.text.trim() || !isUndecided(taskId)) return
-    const saved = await optionsRef.current.onAccept([{ sectionId: chapter.sectionId, text: chapter.text }])
+    const saved = await optionsRef.current.onAccept([{ sectionId: chapter.sectionId, text: chapter.text, ...(chapter.baseRevision ? { baseRevision: chapter.baseRevision } : {}) }])
     if (!saved) return
     decideLedger(taskId, 'accepted')
     apply({ type: 'accept', taskId })
-  }), [apply, decideLedger, guarded])
+    continueWhenDecided()
+  }), [apply, continueWhenDecided, decideLedger, guarded])
 
-  const reject = useCallback((taskId: string) => { decideLedger(taskId, 'rejected'); apply({ type: 'reject', taskId }) }, [apply, decideLedger])
+  const reject = useCallback((taskId: string) => { decideLedger(taskId, 'rejected'); apply({ type: 'reject', taskId }); continueWhenDecided() }, [apply, continueWhenDecided, decideLedger])
   const edit = useCallback((taskId: string, text: string) => apply({ type: 'edit', taskId, text }), [apply])
   const acceptAll = useCallback(() => guarded(async () => {
     const ids = undecidedChapterIds(sessionRef.current)
-    const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text }))
+    const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text, ...(chapter.baseRevision ? { baseRevision: chapter.baseRevision } : {}) }))
     if (!items.length || !(await optionsRef.current.onAccept(items))) return
     ids.forEach((id) => decideLedger(id, 'accepted'))
     apply({ type: 'accept_all' })
-  }), [apply, decideLedger, guarded])
+    continueWhenDecided()
+  }), [apply, continueWhenDecided, decideLedger, guarded])
 
   const retry = useCallback((taskId: string) => {
     // Na serveru worker sam ponavlja neuspjeli korak (do tri pokusaja); studio ga ne pokrece drugi put.
     if (runningRef.current || acceptingRef.current || policyRef.current || serverRef.current.serverRunId) return
+    // Nejasno pokretanje: run na serveru mozda tece. Prvo ga potrazi, nikad odmah ne pisi ovdje.
+    if (uncertainRef.current) { void recheckServer(); return }
     apply({ type: 'retry_task', taskId })
     apply({ type: 'resume' })
     void run()
-  }, [apply, run])
+  }, [apply, recheckServer, run])
 
   const projectId = options.manuscript?.projectId
   const projectRef = useRef(projectId)
