@@ -1,4 +1,5 @@
 import { ROLE_DEFAULT_CHAINS } from '../server/ai/model-router'
+import { providerFetch } from '../server/ai/simulated-provider'
 import type { AgentEvent, AgentInput, AgentProvider, UsageRecord } from './contracts'
 
 const DEFAULT_ENDPOINT = 'https://api.anthropic.com/v1/messages'
@@ -119,7 +120,8 @@ function requestFailureMessage(error: unknown) {
 export function createAnthropicAgentProvider({
   id = 'anthropic',
   apiKey,
-  fetchImpl = fetch,
+  // Zadano: simulacija na stagingu, odbijanje kad je simulacija odbijena, inace mreza (simulated-provider.ts).
+  fetchImpl = providerFetch(),
   model = DEFAULT_MODEL,
   endpoint = DEFAULT_ENDPOINT,
   timeoutMs = DEFAULT_TIMEOUT_MS,

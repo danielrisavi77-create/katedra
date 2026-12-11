@@ -13,6 +13,14 @@ const csp = [
 ].join('; ')
 
 const nextConfig = {
+  // Upisuje se u server bundle u buildu (lib/server/ai/simulation.ts, buildAiEnv). Netlify CONTEXT i
+  // varijable iz netlify.toml postoje samo u buildu, ne u funkcijama, pa bez ovoga produkcijska zastita
+  // simuliranog AI-ja ne bi vidjela deploy kontekst. Nisu tajne; citaju se samo u serverskom kodu.
+  env: {
+    KATEDRA_BUILD_CONTEXT: process.env.CONTEXT || '',
+    KATEDRA_BUILD_ENV: process.env.KATEDRA_ENV || '',
+    KATEDRA_BUILD_AI_SIMULATION: process.env.KATEDRA_AI_SIMULATION || '',
+  },
   // Extraction runs in a worker_thread loaded by path at runtime, so tracing cannot see it.
   // The worker is bundled into ONE self-contained file (npm run build runs
   // scripts/build-extraction-worker.mjs first), so no node_modules need tracing.

@@ -1,0 +1,529 @@
+// Simulirani AI provider "simulacija" (samo server, samo staging; nacin rada odlucuje simulation.ts).
+// Odgovara na razini mreze: lazni fetch prima isti zahtjev koji bi otisao Anthropicu, OpenAI-ju ili
+// Googleu i vraca SSE tok u formatu tog providera, s potrosnjom tokena i zavrsnim dogadajem. Zato
+// postojeci adapteri (providers.ts, lib/agents/anthropic-provider.ts), failover, rezervacija i naplata
+// rade jednako kao s pravim providerom, a nijedan bajt ne napusta proces.
+//
+// Odgovori su deterministicki (ista uputa daje isti odgovor) i prepoznaju vrstu zadatka po uputama iz
+// lib/server/writing-engine. Svaki tekst rada pocinje vidljivom oznakom SIMULATION_MARKER, a nacrti
+// citiraju iskljucivo izvore iz upute (kljuc autor i godina te id odlomka).
+import { MARKERS } from '../../academic/markers'
+import { AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN } from '../../manuscript/autopilot'
+import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN } from '../../manuscript/citation-check'
+import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
+import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
+import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
+import { METADATA_ONLY } from '../writing-engine/source-context'
+import { currentAiSimulation, SIMULATION_MARKER, type AiSimulationMode } from './simulation'
+
+type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
+export type SimulatedTaskKind =
+  | 'plan'
+  | 'chapter_draft'
+  | 'expand'
+  | 'improve'
+  | 'shorten'
+  | 'summary'
+  | 'summary_en'
+  | 'citation_check'
+  | 'final_review'
+  | 'ai_statement'
+  | 'query_expansion'
+  | 'section_help'
+
+export interface SimulationInput {
+  system: string
+  /** Tekst svih poruka redom (blokovi slika i dokumenata se preskacu). */
+  prompt: string
+  maxOutputTokens: number
+}
+
+export interface SimulatedCompletion {
+  kind: SimulatedTaskKind
+  text: string
+  usage: { inputTokens: number; outputTokens: number }
+}
+
+/** Isti omjer kao procjena u lib/ai/cost-policy.ts (4 znaka po tokenu). */
+const CHARS_PER_TOKEN = 4
+const tokens = (chars: number) => Math.ceil(Math.max(0, chars) / CHARS_PER_TOKEN)
+
+// ---------- prepoznavanje zadatka ----------
+
+const PLAN_REVISION = 'STUDENT TRAŽI PROMJENU PLANA'
+const STATEMENT = 'PRIJEDLOG izjave o korištenju AI alata'
+const SUMMARY_EN = 'Prevedi ovaj hrvatski sažetak na engleski'
+const SUMMARY = 'Napiši sažetak rada'
+const EXPAND_SYSTEM = 'pomocnik za pretrazivanje znanstvenih baza'
+
+export function classifySimulationTask(input: Pick<SimulationInput, 'system' | 'prompt'>): SimulatedTaskKind {
+  const { system, prompt } = input
+  if (system.includes(EXPAND_SYSTEM)) return 'query_expansion'
+  if (prompt.includes(PLAN_JSON_OPEN)) return 'plan'
+  if (prompt.includes(AUDIT_JSON_OPEN)) return 'final_review'
+  if (prompt.includes(CITATION_JSON_OPEN)) return 'citation_check'
+  if (prompt.includes(STATEMENT)) return 'ai_statement'
+  if (prompt.includes(SUMMARY_EN)) return 'summary_en'
+  if (prompt.includes(SUMMARY)) return 'summary'
+  const task = taskBlock(prompt)
+  // Pisanje (nacrt, razrada, poboljsanje) nosi crtu tipografije; pitanja i recenzija je nemaju.
+  if (prompt.includes(TYPOGRAPHY_PROMPT_LINE)) {
+    if (task.startsWith(ACTION_INSTRUCTIONS.expand)) return 'expand'
+    if (task.startsWith(ACTION_INSTRUCTIONS.improve)) return 'improve'
+    return 'chapter_draft'
+  }
+  if (task.startsWith(ACTION_INSTRUCTIONS.shorten)) return 'shorten'
+  return 'section_help'
+}
+
+/** Tekst iza zadnjeg "ZADATAK:" (uputa zadatka u poruci za sekciju). */
+function taskBlock(prompt: string): string {
+  const at = prompt.lastIndexOf('\nZADATAK:\n')
+  return at < 0 ? '' : prompt.slice(at + '\nZADATAK:\n'.length).trim()
+}
+
+/** Sadrzaj ograde podataka s danim nazivom (fence.ts), ili ''. */
+export function fencedData(prompt: string, label: string): string {
+  const open = `${DATA_OPEN}: ${label}>>>\n`
+  const start = prompt.indexOf(open)
+  if (start < 0) return ''
+  const from = start + open.length
+  const end = prompt.indexOf(`\n${DATA_CLOSE}`, from)
+  return end < 0 ? '' : prompt.slice(from, end)
+}
+
+function lineValue(prompt: string, prefix: string): string {
+  for (const line of prompt.split('\n')) if (line.startsWith(prefix)) return line.slice(prefix.length).trim()
+  return ''
+}
+
+// ---------- izvori iz upute ----------
+
+export interface SimulatedSource {
+  key: string
+  author: string
+  year: string
+  /** Izvor ima izvadak sazetka ili odlomke; inace se smije samo spomenuti. */
+  readable: boolean
+  passages: Array<{ id: string; page: string | null }>
+}
+
+const HEAD = /^\[(I\d+)\] (.+?) \(([^()]*)\) \| (.*)$/
+const PASSAGE = /^\s+\[(I\d+)\.(\d+), (.+?)\] "/
+
+/** Izvori iz bloka "izvori rada" (source-context.ts). Izvor bez autora ili godine se ne citira. */
+export function parseSimulationSources(prompt: string): SimulatedSource[] {
+  const block = fencedData(prompt, 'izvori rada') || fencedData(prompt, 'popis izvora')
+  const sources: SimulatedSource[] = []
+  let current: SimulatedSource | null = null
+  for (const line of block.split('\n')) {
+    const head = HEAD.exec(line)
+    if (head) {
+      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), readable: !head[4].includes(METADATA_ONLY), passages: [] }
+      sources.push(current)
+      continue
+    }
+    if (!current) continue
+    const passage = PASSAGE.exec(line)
+    if (passage && passage[1] === current.key) {
+      const label = passage[3].trim()
+      const page = /^str\. [^,\s]+$/.test(label) ? label : null
+      current.passages.push({ id: `${passage[1]}.${passage[2]}`, page })
+    }
+  }
+  return sources.filter((source) => source.author !== 'autor nepoznat' && /^(1[5-9]|20)\d{2}[a-z]?$/.test(source.year))
+}
+
+// ---------- deterministicki tekst ----------
+
+function hash(text: string): number {
+  let value = 2166136261
+  for (let index = 0; index < text.length; index += 1) {
+    value ^= text.charCodeAt(index)
+    value = Math.imul(value, 16777619)
+  }
+  return value >>> 0
+}
+
+const clean = (value: string, max = 160) => {
+  const text = value.replace(/\s+/g, ' ').replace(/["\\]/g, '').trim()
+  return text.length > max ? text.slice(0, max).trimEnd() : text
+}
+
+const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
+
+const SENTENCES = [
+  'Dio "{section}" razrađuje temu "{topic}" i povezuje je s istraživačkim pitanjem rada',
+  'Ovdje se pojmovi uvedeni ranije primjenjuju na konkretne primjere iz literature',
+  'Takav pristup omogućuje da se tvrdnje rada provjere naspram dostupnih izvora',
+  'Rasprava pritom razlikuje opisne nalaze od tumačenja koja autor tek treba potvrditi',
+  'Važno je naglasiti da se zaključci izvode samo iz građe koja je navedena u popisu izvora',
+  'Usporedba perspektiva pokazuje gdje se literatura slaže, a gdje ostaju otvorena pitanja',
+  'Taj korak priprema argument za sljedeći dio rada i ne uvodi nove tvrdnje bez potpore',
+  'Autor u konačnoj verziji treba provjeriti svaku tvrdnju i dopuniti je vlastitom analizom',
+  'Ovaj odlomak služi kao predložak strukture, a ne kao gotov tekst za predaju',
+  'Na taj se način održava veza između teze, metode i nalaza koje rad iznosi',
+]
+
+function citation(source: SimulatedSource, round: number): string {
+  if (!source.readable) return ` (usp. ${source.author}, ${source.year}) ${MARKERS.needsSource}`
+  if (!source.passages.length) return ` (${source.author}, ${source.year}) ${MARKERS.checkPage}`
+  const passage = source.passages[round % source.passages.length]
+  return passage.page
+    ? ` (${source.author}, ${source.year}, ${passage.page}) [${passage.id}]`
+    : ` (${source.author}, ${source.year}) [${passage.id}] ${MARKERS.checkPage}`
+}
+
+/** Tekst zadane duljine: recenice iz predloska, svaka druga citira sljedeci dani izvor. */
+function paragraphs(input: { words: number; section: string; topic: string; sources: SimulatedSource[]; seed: number; cite: boolean }): string {
+  const out: string[][] = [[]]
+  let words = 0
+  let index = 0
+  let cited = 0
+  while (words < input.words) {
+    const template = SENTENCES[(input.seed + index) % SENTENCES.length]
+    let sentence = template.replace('{section}', clean(input.section, 80)).replace('{topic}', clean(input.topic, 80))
+    if (input.cite && index % 2 === 0) {
+      if (input.sources.length) {
+        const source = input.sources[cited % input.sources.length]
+        sentence += citation(source, Math.floor(cited / input.sources.length))
+        cited += 1
+      } else {
+        sentence += ` ${MARKERS.needsSource}`
+      }
+    }
+    sentence += '.'
+    out[out.length - 1].push(sentence)
+    words += countWords(sentence)
+    index += 1
+    if (out[out.length - 1].length >= 6 && words < input.words) out.push([])
+  }
+  return out.map((paragraph) => paragraph.join(' ')).join('\n\n')
+}
+
+/** Rijeci za dio: specifikacija dijela, pa opseg iz plana, pa zadano. */
+function targetWords(prompt: string, fallback: number): number {
+  const spec = /SPECIFIKACIJA ZA OVAJ DIO[^\n]*cilj oko (\d+) riječi/.exec(prompt)
+  if (spec) return Number(spec[1])
+  const plan = /Opseg prema planu: oko [\d.,]+ stranic\S* \(oko (\d+) riječi\)/.exec(prompt)
+  if (plan) return Number(plan[1])
+  const summary = /Napiši sažetak rada \(oko (\d+) riječi/.exec(prompt)
+  if (summary) return Number(summary[1])
+  return fallback
+}
+
+/** Skrati tekst na cijele recenice tako da izlaz stane u granicu tokena (kao max_tokens kod providera). */
+function fitTokens(text: string, maxOutputTokens: number): string {
+  if (tokens(text.length) <= maxOutputTokens) return text
+  const limit = Math.max(1, maxOutputTokens) * CHARS_PER_TOKEN
+  const cut = text.slice(0, limit)
+  const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'))
+  return end > 0 ? cut.slice(0, end + 1) : cut
+}
+
+function writing(kind: SimulatedTaskKind, prompt: string, maxOutputTokens: number): string {
+  const topic = lineValue(prompt, 'RAD: ') || 'rad bez konačnog naslova'
+  const section = lineValue(prompt, 'AKTIVNA SEKCIJA: ') || 'poglavlje'
+  const sources = parseSimulationSources(prompt)
+  const seed = hash(`${kind}|${topic}|${section}`)
+  const fallback = kind === 'chapter_draft' ? 450 : 180
+  // Najvise onoliko rijeci koliko stane u granicu izlaza (oko 9 znakova po rijeci s citatima).
+  const words = Math.max(40, Math.min(targetWords(prompt, fallback), Math.floor((maxOutputTokens * CHARS_PER_TOKEN) / 9)))
+  const body = paragraphs({ words, section, topic, sources, seed, cite: kind !== 'summary' })
+  return fitTokens(`${SIMULATION_MARKER}\n\n${body}`, maxOutputTokens)
+}
+
+function summaryEn(prompt: string, maxOutputTokens: number): string {
+  const croatian = fencedData(prompt, 'hrvatski sažetak')
+  const words = Math.max(40, countWords(croatian.replace(SIMULATION_MARKER, '')))
+  const english = [
+    'This paper examines its research question on the basis of the sources listed in the bibliography',
+    'It presents the thesis, the method and the main findings in the same order as the Croatian abstract',
+    'The conclusions are limited to what the chapters of the paper actually support',
+    'This English version is a placeholder generated without any language model',
+  ]
+  const out: string[] = []
+  let count = 0
+  for (let index = 0; count < words; index += 1) {
+    const sentence = `${english[index % english.length]}.`
+    out.push(sentence)
+    count += countWords(sentence)
+  }
+  return fitTokens(`${SIMULATION_MARKER}\n\n${out.join(' ')}`, maxOutputTokens)
+}
+
+function statement(prompt: string, maxOutputTokens: number): string {
+  const counts = /ima (\d+) od (\d+)/.exec(prompt)
+  const drafted = counts ? counts[1] : '0'
+  const total = counts ? counts[2] : '0'
+  const lines = [
+    SIMULATION_MARKER,
+    '',
+    `Ja, [DOPUNI: ime i prezime], izjavljujem da sam pri izradi ovog rada koristio Katedrin AI asistent za sadržaj i proces, za prijedlog plana i nacrta poglavlja te za provjeru potpore citata. Uz asistenta je nastalo ${drafted} od ${total} nacrta poglavlja. Sve prijedloge sam pročitao, uredio ili odbacio i odgovoran sam za konačan sadržaj, tvrdnje i izvore rada. Datum: [DOPUNI: datum].`,
+  ]
+  if (prompt.includes('Nije poznato traži li fakultet izjavu')) lines.push('', '[PROVJERI: traži li fakultet izjavu o korištenju AI alata; ako traži, vrijedi njegov obrazac]')
+  return fitTokens(lines.join('\n'), maxOutputTokens)
+}
+
+const PLAN_ROLES = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'razrada'])
+const SPEC_LINE = /^\d+\. (.+?) \| uloga (\S+) \| (?:(\d+) riječi|bez posebnog opsega)/
+
+function plan(prompt: string): string {
+  const topic = lineValue(prompt, 'RAD: ').replace(/ \(predloži radni naslov kroz tezu\)$/, '') || 'tema rada'
+  const specChapters = prompt.split('\n').map((line) => SPEC_LINE.exec(line)).filter((match): match is RegExpExecArray => Boolean(match))
+  let chapters: Array<{ title: string; role: string; pages: number }>
+  if (specChapters.length) {
+    chapters = specChapters.map((match) => ({
+      title: clean(match[1], 120),
+      role: PLAN_ROLES.has(match[2]) ? match[2] : 'razrada',
+      // Ista pretvorba kao paper-spec/format.ts (wordsToPages): pola stranice, 300 rijeci po stranici.
+      pages: match[3] ? Math.max(0.5, Math.round((Number(match[3]) / 300) * 2) / 2) : 0,
+    }))
+  } else {
+    const canonical = lineValue(prompt, 'KANONSKA STRUKTURA STRUKE: ').split(',').map((title) => clean(title, 120)).filter(Boolean)
+    const titles = canonical.length >= 2 ? canonical : ['Uvod', 'Razrada', 'Zaključak']
+    const total = Number(/CILJANI OPSEG: oko (\d+) stranica/.exec(prompt)?.[1] ?? 10)
+    chapters = titles.map((title) => ({ title, role: 'razrada', pages: Math.max(0.5, Math.round((total / titles.length) * 2) / 2) }))
+  }
+  const revision = prompt.includes(PLAN_REVISION) ? ' Plan je ponovno složen prema studentovoj promjeni.' : ''
+  const body = {
+    thesis: `[SIMULACIJA] Radna teza o temi "${clean(topic, 120)}": tvrdnja koju autor mora sam formulirati.`,
+    question: `[SIMULACIJA] Kako izvori iz popisa rada objašnjavaju temu "${clean(topic, 120)}"?`,
+    perspectives: [
+      { label: 'Prva perspektiva', position: '[SIMULACIJA] Opis perspektive koji autor mora zamijeniti stvarnim stajalištem iz literature.' },
+      { label: 'Druga perspektiva', position: '[SIMULACIJA] Suprotno stajalište koje autor mora potkrijepiti izvorima.' },
+    ],
+    chapters: chapters.map((chapter) => ({
+      title: chapter.title,
+      role: chapter.role,
+      pages: chapter.pages,
+      content: `[SIMULACIJA] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
+      visuals: [],
+    })),
+    visuals: [],
+  }
+  return `${PLAN_JSON_OPEN}\n${JSON.stringify(body)}\n${PLAN_JSON_CLOSE}`
+}
+
+/** Recenice teksta (bez oznake simulacije i naslova), doslovno kako stoje u tekstu. */
+function sentencesOf(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && line !== SIMULATION_MARKER && !line.startsWith('#'))
+    .flatMap((line) => line.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? [line])
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+}
+
+const quoteOf = (sentence: string) => (sentence.length > 200 ? sentence.slice(0, 200) : sentence)
+
+function citationCheck(prompt: string): string {
+  const findings: Array<Record<string, string>> = []
+  for (const sentence of sentencesOf(fencedData(prompt, 'tekst poglavlja'))) {
+    if (findings.length >= 3) break
+    if (sentence.includes(MARKERS.needsSource)) findings.push({ quote: quoteOf(sentence), problem: 'bez_izvora', note: '[SIMULACIJA] Tvrdnja nosi oznaku da nedostaje izvor; dodaj izvor ili ukloni tvrdnju.', severity: 'kriticno' })
+    else if (sentence.includes(MARKERS.checkPage)) findings.push({ quote: quoteOf(sentence), problem: 'provjeri_stranicu', note: '[SIMULACIJA] Stranicu treba provjeriti u izvoru.', severity: 'sitno' })
+  }
+  return `${CITATION_JSON_OPEN}\n${JSON.stringify({ findings })}\n${CITATION_JSON_CLOSE}`
+}
+
+function finalReview(prompt: string): string {
+  const sentences = sentencesOf(fencedData(prompt, 'poglavlja rada'))
+  const findings: Array<Record<string, string>> = []
+  const marked = sentences.find((sentence) => sentence.includes(MARKERS.needsSource))
+  if (marked) findings.push({ severity: 'vazno', place: 'poglavlje s oznakom', quote: quoteOf(marked), note: '[SIMULACIJA] Tvrdnja još nema izvor; autor je mora potkrijepiti ili ukloniti.', fix: 'treba_autora' })
+  if (sentences[0]) findings.push({ severity: 'sitno', place: 'prvi odlomak', quote: quoteOf(sentences[0]), note: '[SIMULACIJA] Simulirani nalaz za provjeru prikaza završnog pregleda.', fix: 'mehanicki' })
+  const summary = sentences.length
+    ? '[SIMULACIJA] Simulirani sadržajni pregled: tekst nije ocijenio AI.'
+    : '[SIMULACIJA] Nema teksta za pregled.'
+  return `${AUDIT_JSON_OPEN}\n${JSON.stringify({ summary, findings })}\n${AUDIT_JSON_CLOSE}`
+}
+
+function queryExpansion(prompt: string): string {
+  const topic = fencedData(prompt, 'tema').replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/\s+/).filter((word) => word.length > 2).slice(0, 4)
+  const base = topic.length >= 2 ? topic : ['akademski', 'rad']
+  const hr = [base.slice(0, 3).join(' '), `${base.slice(0, 2).join(' ')} analiza`]
+  const en = [`${base.slice(0, 2).join(' ')} literature review`, `${base.slice(0, 2).join(' ')} empirical study`]
+  return JSON.stringify({ hr, en })
+}
+
+function shorten(prompt: string, maxOutputTokens: number): string {
+  const sentences = sentencesOf(fencedData(prompt, 'označeni tekst') || fencedData(prompt, 'tekst aktivne sekcije'))
+  const kept = sentences.slice(0, Math.max(1, Math.ceil(sentences.length * 0.6)))
+  return fitTokens(`${SIMULATION_MARKER}\n\n${kept.join(' ') || 'Nema teksta za skraćivanje.'}`, maxOutputTokens)
+}
+
+function sectionHelp(prompt: string, maxOutputTokens: number): string {
+  const section = lineValue(prompt, 'AKTIVNA SEKCIJA: ') || 'ovaj dio rada'
+  const text = [
+    SIMULATION_MARKER,
+    '',
+    `Simulirani odgovor za dio "${clean(section, 80)}". Pravi asistent ovdje bi odgovorio na tvoje pitanje ili dao sadržajnu recenziju. Na stagingu odgovor ne piše AI, pa ga koristi samo za provjeru toka: prikaz, spremanje i naplatu.`,
+  ].join('\n')
+  return fitTokens(text, maxOutputTokens)
+}
+
+/** Deterministicki odgovor za jednu uputu. */
+export function simulateCompletion(input: SimulationInput): SimulatedCompletion {
+  const kind = classifySimulationTask(input)
+  const max = Math.max(1, Math.floor(input.maxOutputTokens))
+  const text = (() => {
+    switch (kind) {
+      case 'plan': return plan(input.prompt)
+      case 'final_review': return finalReview(input.prompt)
+      case 'citation_check': return citationCheck(input.prompt)
+      case 'ai_statement': return statement(input.prompt, max)
+      case 'summary_en': return summaryEn(input.prompt, max)
+      case 'query_expansion': return queryExpansion(input.prompt)
+      case 'shorten': return shorten(input.prompt, max)
+      case 'section_help': return sectionHelp(input.prompt, max)
+      default: return writing(kind, input.prompt, max)
+    }
+  })()
+  return {
+    kind,
+    text,
+    usage: {
+      inputTokens: tokens(input.system.length + input.prompt.length),
+      outputTokens: Math.max(1, Math.min(max, tokens(text.length))),
+    },
+  }
+}
+
+// ---------- mrezni sloj: SSE u formatu providera ----------
+
+type Obj = Record<string, unknown>
+const obj = (value: unknown): Obj => (value && typeof value === 'object' && !Array.isArray(value) ? value as Obj : {})
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+
+function blockText(content: unknown): string {
+  if (typeof content === 'string') return content
+  return list(content).map(obj).map((block) => (typeof block.text === 'string' ? block.text : '')).filter(Boolean).join('\n\n')
+}
+
+type WireProvider = 'anthropic' | 'openai' | 'google'
+
+function wireProvider(url: string): WireProvider | null {
+  let host = ''
+  try { host = new URL(url).hostname } catch { return null }
+  if (host === 'api.anthropic.com') return 'anthropic'
+  if (host === 'api.openai.com') return 'openai'
+  if (host === 'generativelanguage.googleapis.com') return 'google'
+  return null
+}
+
+function readRequest(provider: WireProvider, body: Obj): SimulationInput {
+  if (provider === 'anthropic') {
+    const system = typeof body.system === 'string' ? body.system : blockText(body.system)
+    return { system, prompt: list(body.messages).map((message) => blockText(obj(message).content)).join('\n\n'), maxOutputTokens: Number(body.max_tokens) || 1024 }
+  }
+  if (provider === 'openai') {
+    return {
+      system: typeof body.instructions === 'string' ? body.instructions : '',
+      prompt: list(body.input).map((message) => blockText(obj(message).content)).join('\n\n'),
+      maxOutputTokens: Number(body.max_output_tokens) || 1024,
+    }
+  }
+  return {
+    system: blockText(obj(body.systemInstruction).parts),
+    prompt: list(body.contents).map((message) => blockText(obj(message).parts)).join('\n\n'),
+    maxOutputTokens: Number(obj(body.generationConfig).maxOutputTokens) || 1024,
+  }
+}
+
+/** Komadi teksta kao delte (cijeli znakovi, nikad pola UTF-16 para). */
+function chunks(text: string, size = 48): string[] {
+  const characters = Array.from(text)
+  const out: string[] = []
+  for (let index = 0; index < characters.length; index += size) out.push(characters.slice(index, index + size).join(''))
+  return out
+}
+
+const frame = (data: unknown, event?: string) => `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`
+
+/** Svi okviri odgovora redom, ukljucujuci potrosnju i zavrsni dogadaj providera. */
+export function simulatedFrames(provider: WireProvider, completion: SimulatedCompletion, model: string): string[] {
+  const parts = chunks(completion.text)
+  const { inputTokens, outputTokens } = completion.usage
+  if (provider === 'anthropic') {
+    return [
+      frame({ type: 'message_start', message: { id: 'msg_simulacija', type: 'message', role: 'assistant', model, content: [], usage: { input_tokens: inputTokens, output_tokens: 1 } } }, 'message_start'),
+      frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
+      ...parts.map((text) => frame({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }, 'content_block_delta')),
+      frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop'),
+      frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: outputTokens } }, 'message_delta'),
+      frame({ type: 'message_stop' }, 'message_stop'),
+    ]
+  }
+  if (provider === 'openai') {
+    return [
+      frame({ type: 'response.created', response: { id: 'resp_simulacija', model } }),
+      ...parts.map((delta) => frame({ type: 'response.output_text.delta', delta })),
+      frame({ type: 'response.completed', response: { id: 'resp_simulacija', model, usage: { input_tokens: inputTokens, input_tokens_details: { cached_tokens: 0 }, output_tokens: outputTokens } } }),
+    ]
+  }
+  const last = parts.length - 1
+  return (parts.length ? parts : ['']).map((text, index) => frame({
+    candidates: [{ content: { role: 'model', parts: [{ text }] }, ...(index === Math.max(0, last) ? { finishReason: 'STOP' } : {}) }],
+    ...(index === Math.max(0, last) ? { usageMetadata: { promptTokenCount: inputTokens, candidatesTokenCount: outputTokens, totalTokenCount: inputTokens + outputTokens } } : {}),
+  }))
+}
+
+function abortError(): Error {
+  const error = new Error('Zahtjev je prekinut.')
+  error.name = 'AbortError'
+  return error
+}
+
+/**
+ * Lazni fetch simuliranog providera. Prima samo adrese triju dopustenih providera; sve ostalo dobiva
+ * 404 bez mreznog poziva. Kasnjenje se primjenjuje prije prvog i izmedu okvira; prekid (signal) se postuje.
+ */
+export function createSimulatedFetch({ latencyMs }: { latencyMs: number }): FetchImpl {
+  const wait = (signal?: AbortSignal | null) => new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError()); return }
+    if (latencyMs <= 0) { resolve(); return }
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve() }, latencyMs)
+    const onAbort = () => { clearTimeout(timer); reject(abortError()) }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+  return async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const provider = wireProvider(url)
+    if (!provider) return new Response(JSON.stringify({ error: 'Simulacija ne poznaje ovu adresu.' }), { status: 404 })
+    let body: Obj
+    try { body = obj(JSON.parse(typeof init?.body === 'string' ? init.body : '')) } catch { return new Response(JSON.stringify({ error: 'Neispravan zahtjev.' }), { status: 400 }) }
+    const signal = init?.signal
+    await wait(signal)
+    const model = typeof body.model === 'string' ? body.model : decodeURIComponent(/models\/([^:]+):/.exec(url)?.[1] ?? 'simulacija')
+    const frames = simulatedFrames(provider, simulateCompletion(readRequest(provider, body)), model)
+    const encoder = new TextEncoder()
+    let index = 0
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (index >= frames.length) { controller.close(); return }
+        if (index > 0) {
+          try { await wait(signal) } catch (error) { controller.error(error); return }
+        }
+        controller.enqueue(encoder.encode(frames[index]))
+        index += 1
+      },
+    })
+    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream', 'x-katedra-ai-simulation': 'active' } })
+  }
+}
+
+/** Odgovor na svaki poziv dok je simulacija odbijena: nikad mreza, ni prema pravom provideru. */
+const refusedFetch: FetchImpl = async () => new Response(JSON.stringify({ error: 'AI simulacija je odbijena za ovaj deploy.' }), { status: 503 })
+
+/**
+ * Zadani fetch prema AI providerima: simulacija kad je aktivna, odbijanje kad je odbijena, inace pravi
+ * fetch (citan u trenutku poziva, da testovi koji zamijene globalni fetch i dalje rade).
+ */
+export function providerFetch(mode: AiSimulationMode = currentAiSimulation()): FetchImpl {
+  if (mode.mode === 'active') return createSimulatedFetch({ latencyMs: mode.latencyMs })
+  if (mode.mode === 'refused') return refusedFetch
+  return (input, init) => globalThis.fetch(input, init)
+}

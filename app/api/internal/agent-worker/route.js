@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createAnthropicAgentProvider } from '@/lib/agents/anthropic-provider'
 import { createModelAgentProvider } from '@/lib/agents/model-agent-provider'
-import { AGENT_ROLE, providerApiKey, resolveModelChain } from '@/lib/server/ai/model-router'
+import { AGENT_ROLE, aiSimulationFor, providerApiKey, resolveModelChain } from '@/lib/server/ai/model-router'
 import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
@@ -59,7 +59,12 @@ async function handlePost(req, requestId) {
   if (!isAuthorized(req.headers.get('x-katedra-agent-worker-token'), WORKER_TOKEN)) {
     return privateJson({ error: 'Neovlašteni worker.' }, { status: 401 })
   }
-  if (!process.env.ANTHROPIC_API_KEY) return privateJson({ error: 'AI provider nije konfiguriran.' }, { status: 503 })
+  // Simulacija AI-ja (lib/server/ai/simulation.ts): odbijena znaci 503 bez ijednog poziva providera;
+  // aktivna znaci da staging radi bez AI kljuceva, a odgovore daje simulirani provider.
+  const simulation = aiSimulationFor(process.env)
+  if (simulation.mode === 'refused') return privateJson({ error: simulation.message, code: 'ai_simulation_refused' }, { status: 503 })
+  const simulated = simulation.mode === 'active'
+  if (!simulated && !process.env.ANTHROPIC_API_KEY) return privateJson({ error: 'AI provider nije konfiguriran.' }, { status: 503 })
   const workerConfig = resolveAgentWorkerConfiguration(process.env)
   if (!workerConfig.ok) {
     console.error('agent worker safety configuration unavailable', {
@@ -129,7 +134,10 @@ async function handlePost(req, requestId) {
       assignments.intake = visionProvider.id
     }
   }
-  if (run.source_policy === 'web_research' && isResearchGatewayConfigured(process.env)) {
+  // U simulaciji se vanjski gatewayi (istrazivanje, neovisni verifikator) ne zovu: to bi bili pravi
+  // placeni pozivi izvan simuliranog providera.
+  const verifierAvailable = !simulated && isAgentVerifierProviderAvailable(process.env)
+  if (!simulated && run.source_policy === 'web_research' && isResearchGatewayConfigured(process.env)) {
     const researchProvider = createGatewayAgentProvider({
       id: 'configured-research-gateway',
       endpoint: process.env.KATEDRA_RESEARCH_PROVIDER_URL,
@@ -141,7 +149,7 @@ async function handlePost(req, requestId) {
     providers.push(researchProvider)
     assignments.sources = researchProvider.id
   }
-  if (isAgentVerifierProviderAvailable(process.env)) {
+  if (verifierAvailable) {
     const verifierProvider = createGatewayAgentProvider({
       id: 'configured-verifier-gateway',
       endpoint: process.env.KATEDRA_VERIFIER_PROVIDER_URL,
@@ -159,7 +167,7 @@ async function handlePost(req, requestId) {
     assignments,
   })
   const citationVerifier = createIndependentCitationVerifier()
-  const passageVerifier = isAgentVerifierProviderAvailable(process.env)
+  const passageVerifier = verifierAvailable
     ? createGatewayPassageVerifier({
       endpoint: process.env.KATEDRA_VERIFIER_PROVIDER_URL,
       apiKey: process.env.KATEDRA_VERIFIER_PROVIDER_KEY,

@@ -8,3 +8,16 @@
 # Modern Next.js is deployed by Netlify through its automatically managed
 # OpenNext adapter. Do not pin @netlify/plugin-nextjs unless a rollback to a
 # specific adapter version is intentionally required.
+
+# Staging (docs/release/STAGING.md): branch deploy grane "staging" na
+# https://staging--katedra.netlify.app. Ovdje su samo javne vrijednosti; tajne
+# (service role, Stripe test kljucevi, worker tokeni) vlasnik postavlja u
+# Netlify UI kao vrijednost za granu "staging". Varijable iz ovog bloka postoje
+# samo u buildu: next.config.mjs ih upisuje u server bundle (KATEDRA_BUILD_*),
+# a NEXT_PUBLIC_* Next.js ionako upisuje u buildu.
+# Pravilo: API kljucevi tek nakon zelenog staginga (simulirani AI, bez kljuceva).
+[context.staging.environment]
+  KATEDRA_ENV = "staging"
+  KATEDRA_AI_SIMULATION = "true"
+  NEXT_PUBLIC_SUPABASE_URL = "https://bnyemcnsphlitjradrst.supabase.co"
+  NEXT_PUBLIC_APP_URL = "https://staging--katedra.netlify.app"

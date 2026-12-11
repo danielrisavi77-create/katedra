@@ -263,6 +263,41 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     }))
   })
 
+  function stubSimulation(extra = {}) {
+    vi.stubEnv('KATEDRA_AI_SIMULATION', 'true')
+    vi.stubEnv('KATEDRA_ENV', 'staging')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://bnyemcnsphlitjradrst.supabase.co')
+    vi.stubEnv('KATEDRA_VERIFIER_POLICY_APPROVED', 'true')
+    vi.stubEnv('KATEDRA_VERIFIER_PROVIDER_URL', 'https://verifier.example.test/run')
+    vi.stubEnv('KATEDRA_VERIFIER_PROVIDER_KEY', 'verifier-secret')
+    vi.stubEnv('KATEDRA_VERIFIER_PROVIDER_MODEL', 'verifier-model')
+    for (const [name, value] of Object.entries(extra)) vi.stubEnv(name, value)
+  }
+
+  it('runs on staging simulation without any AI key and never builds a paid gateway', async () => {
+    stubSimulation({ ANTHROPIC_API_KEY: '' })
+    const { POST } = await loadRoute()
+
+    const response = await POST(request())
+
+    expect(response.status).toBe(200)
+    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ apiKey: 'simulacija-bez-kljuca', model: 'claude-opus-5-5' }))
+    expect(mocks.createGatewayAgentProvider).not.toHaveBeenCalled()
+    expect(mocks.runAgentWorkerLoop).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses simulation on a production deploy with a clear 503 before building any provider', async () => {
+    stubSimulation({ CONTEXT: 'production' })
+    const { POST } = await loadRoute()
+
+    const response = await POST(request())
+
+    expect(response.status).toBe(503)
+    await expect(response.json()).resolves.toMatchObject({ code: 'ai_simulation_refused' })
+    expect(mocks.createAnthropicAgentProvider).not.toHaveBeenCalled()
+    expect(mocks.runAgentWorkerLoop).not.toHaveBeenCalled()
+  })
+
   it('returns a correlated sanitized storage 503 when the admin client is unavailable', async () => {
     const privateDetail = 'private storage connection detail'
     mocks.createAdminClient.mockImplementationOnce(() => { throw new Error(privateDetail) })
