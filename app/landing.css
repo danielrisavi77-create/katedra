@@ -74,7 +74,7 @@
 .katedra-page.landing-page .landing-mock-title{display:grid;min-width:0;flex:1}
 .katedra-page.landing-page .landing-mock-title b{font-size:13px;color:var(--acc2)}
 .katedra-page.landing-page .landing-mock-title small{font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.katedra-page.landing-page .landing-mock-chip{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);border:1px solid var(--line2);border-radius:99px;padding:2px 9px}
+.katedra-page.landing-page .landing-mock-chip{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);border:1px solid var(--line2);border-radius:4px;padding:2px 9px}
 .katedra-page.landing-page .landing-mock-body{display:grid;grid-template-columns:150px minmax(0,1fr) 200px;gap:0;min-height:230px}
 .katedra-page.landing-page .landing-mock-nav{display:flex;flex-direction:column;gap:4px;padding:14px 10px;border-right:1px solid var(--line);font-size:12.5px}
 .katedra-page.landing-page .landing-mock-nav span{padding:7px 10px;border-radius:8px;color:var(--mut)}
@@ -113,3 +113,97 @@
   .katedra-page.landing-page .landing-brand-subtitle{display:none}
   .katedra-page.landing-page .landing-brand-title{font-size:19px}
 }
+
+/* ===== Jezik papira i tinte (redizajn): potez umjesto kartica, Literata za naslove, bez sjena ===== */
+.katedra-page.landing-page{--landing-rule:rgba(28,36,51,.18)}
+html[data-theme='dark'] .katedra-page.landing-page{--landing-rule:rgba(243,238,227,.2)}
+.katedra-page.landing-page .landing-header{border-bottom:1px solid var(--txt);position:relative}
+.katedra-page.landing-page .landing-brand-title{font-family:var(--serif);font-size:25px;font-weight:600;letter-spacing:-.4px}
+.katedra-page.landing-page .landing-brand-subtitle{font:600 12px/1.3 var(--sans);letter-spacing:1.4px;text-transform:uppercase;color:var(--mut)!important}
+.katedra-page.landing-page .landing-login-link{font:600 12px/1.3 var(--sans);letter-spacing:1.4px;text-transform:uppercase;color:var(--txt);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.katedra-page.landing-page .landing-hero-title{font-weight:400;letter-spacing:-.04em;font-size:clamp(40px,6vw,68px);line-height:1.04}
+.katedra-page.landing-page .landing-hero-lead{font-size:18px;line-height:1.6;color:var(--mut);max-width:620px}
+.katedra-page.landing-page .landing-hero::after{display:none}
+.katedra-page.landing-page .landing-primary-cta{width:auto;min-width:260px;height:52px;border-radius:4px;border:1px solid var(--txt);background:var(--txt);color:var(--on-acc);font:600 16px/1 var(--sans);letter-spacing:0;gap:10px;text-decoration:none;transition:background .2s ease,padding .25s ease}
+.katedra-page.landing-page .landing-primary-cta:hover{background:#000;color:var(--on-acc);padding-right:14px}
+html[data-theme='dark'] .katedra-page.landing-page .landing-primary-cta:hover{background:#fff}
+.katedra-page.landing-page .landing-text-link{color:var(--txt);font-size:15px;font-weight:400;text-decoration-thickness:1px}
+.katedra-page.landing-page .landing-section-label{font:600 12px/1.3 var(--sans);letter-spacing:1.4px;color:var(--mut);text-align:left;border-top:1px solid var(--txt);padding-top:14px}
+.katedra-page.landing-page .landing-loop-list{gap:0 28px}
+.katedra-page.landing-page .landing-loop-item{text-align:left;padding:16px 0 20px;border:0;border-top:1px solid var(--landing-rule);border-radius:0;background:transparent}
+.katedra-page.landing-page .landing-loop-num{width:auto;height:auto;border:0;border-radius:0;font:italic 400 18px/1 var(--serif);color:var(--mut)}
+.katedra-page.landing-page .landing-loop-verb{font-weight:400;font-size:28px;letter-spacing:-.02em}
+.katedra-page.landing-page .landing-loop-who{font:600 12px/1.3 var(--sans);letter-spacing:1.4px;text-transform:uppercase;color:var(--mut)}
+.katedra-page.landing-page .landing-loop-text{margin-left:0;max-width:34ch;color:var(--mut);font-size:15px}
+.katedra-page.landing-page .landing-trust{text-align:left;max-width:760px;margin:0 auto;border-top:1px solid var(--txt);padding-top:22px}
+.katedra-page.landing-page .landing-trust-title{font-family:var(--serif);font-weight:400;font-size:clamp(22px,2.6vw,30px);line-height:1.2;letter-spacing:-.02em}
+.katedra-page.landing-page .landing-trust-lead{margin-left:0;font-size:15.5px;color:var(--mut);max-width:62ch}
+.katedra-page.landing-page .landing-trust-list{margin-left:0;font-size:15px;max-width:none}
+.katedra-page.landing-page .landing-trust-list li{padding:12px 0;border-top:1px solid var(--landing-rule)}
+.katedra-page.landing-page .landing-proof-intro h2,
+.katedra-page.landing-page .landing-comparison-intro h2{font-weight:400;letter-spacing:-.02em}
+.katedra-page.landing-page .landing-mock{border-radius:4px;box-shadow:none;border:1px solid var(--line2)}
+.katedra-page.landing-page .landing-mock-bar{background:transparent}
+.katedra-page.landing-page .landing-mock-chip{border-radius:4px;border:0;border-bottom:1px solid var(--line2);padding:2px 0;letter-spacing:1.4px}
+.katedra-page.landing-page .landing-mock-nav span{border-radius:4px}
+.katedra-page.landing-page .landing-mock-nav span.is-done::before{content:'';display:inline-block;width:6px;height:6px;margin-right:8px;background:var(--ok)}
+.katedra-page.landing-page .landing-mock-nav span.is-active{background:transparent;border-bottom:1px solid var(--txt);border-radius:0;color:var(--txt)}
+.katedra-page.landing-page .landing-mock-paper{box-shadow:none;border-radius:4px;font-family:var(--serif)}
+.katedra-page.landing-page .landing-mock-paper mark{background:transparent;color:var(--stamp);border-bottom:1px solid var(--stamp);border-radius:0}
+.katedra-page.landing-page .landing-mock-task{border-radius:4px;background:transparent}
+.katedra-page.landing-page .landing-price-grid{gap:0 28px}
+.katedra-page.landing-page .landing-pass-card{text-align:left;border:0;border-top:1px solid var(--txt);border-radius:0;background:transparent;box-shadow:none;padding:18px 0 20px;transition:background .2s}
+.katedra-page.landing-page .landing-pass-card:hover{background:rgba(var(--acc-rgb),.04);transform:none}
+.katedra-page.landing-page .landing-pass-name{font:600 12px/1.3 var(--sans);letter-spacing:1.4px;text-transform:uppercase;color:var(--mut)}
+.katedra-page.landing-page .landing-pass-price{font:400 36px/1.1 var(--serif);color:var(--txt);margin:6px 0}
+.katedra-page.landing-page .landing-pass-desc{font-size:14px;color:var(--mut)}
+.katedra-page.landing-page .landing-pass-pick{color:var(--txt);text-decoration:underline;text-underline-offset:4px;font-size:14px}
+.katedra-page.landing-page .landing-faq-item summary{font-weight:400;font-size:19px}
+.katedra-page.landing-page .landing-faq-item summary::after{color:var(--txt)}
+.katedra-page.landing-page .landing-faq-item p a,.katedra-page.landing-page .landing-trust-list a{color:var(--txt)}
+.katedra-page.landing-page .landing-footer{border-top:1px solid var(--txt)}
+
+/* Animacija ulaska (poštuje prefers-reduced-motion kroz globals.css) */
+@keyframes landing-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.katedra-page.landing-page .landing-hero-title{animation:landing-rise .7s cubic-bezier(.16,.8,.24,1) .1s both}
+.katedra-page.landing-page .landing-hero-lead{animation:landing-rise .7s cubic-bezier(.16,.8,.24,1) .2s both}
+.katedra-page.landing-page .landing-actions{animation:landing-rise .7s cubic-bezier(.16,.8,.24,1) .3s both}
+.katedra-page.landing-page .landing-header::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--txt);transform-origin:left;animation:k-grow 1s .1s cubic-bezier(.16,.8,.24,1) both}
+
+/* ===== Mobilni početni zaslon (< 820 px): stolni sadržaj se skriva, vidi se samo .landing-m ===== */
+.landing-m{display:none}
+@media (max-width:819px){
+  .katedra-page.landing-page .landing-desktop{display:none!important}
+  .katedra-page.landing-page.landing-root{padding:0;min-height:100dvh}
+  .katedra-page.landing-page .landing-wrap{max-width:none;padding:0}
+  .katedra-page.landing-page main{display:block}
+  .katedra-page.landing-page .landing-m{
+    display:flex;flex-direction:column;min-height:100dvh;box-sizing:border-box;
+    padding:22px 24px 28px;background:var(--bg);color:var(--txt);font-family:var(--sans)}
+  .landing-m-top{display:flex;justify-content:space-between;align-items:baseline;height:40px}
+  .landing-m-brand{font-family:var(--serif);font-size:25px;font-weight:600;letter-spacing:-.4px}
+  .landing-m-label{font:600 12px/1.3 var(--sans);letter-spacing:1.4px;text-transform:uppercase;color:var(--mut)}
+  .landing-m-login{display:inline-flex;align-items:center;min-height:44px;color:var(--txt);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+  .landing-m-rule{height:1px;background:var(--txt);transform-origin:left;animation:k-grow 1s .1s cubic-bezier(.16,.8,.24,1) both}
+  .landing-m-title{margin:44px 0 0;font-family:var(--serif);font-weight:400;font-size:44px;line-height:1.04;letter-spacing:-1.2px;animation:k-rise .7s .15s cubic-bezier(.16,.8,.24,1) both}
+  .landing-m-title em{font-style:italic}
+  .landing-m-lead{margin:18px 0 0;font-size:17px;line-height:1.55;color:var(--mut);animation:k-rise .7s .25s cubic-bezier(.16,.8,.24,1) both}
+  .landing-m-contents{margin-top:36px;animation:k-rise .7s .35s cubic-bezier(.16,.8,.24,1) both}
+  .landing-m-contents ol{margin:10px 0 0;padding:0;list-style:none;font-family:var(--serif);font-size:19px}
+  .landing-m-contents li{display:flex;align-items:baseline;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+  .landing-m-contents li:last-child{border-bottom:1px solid var(--line)}
+  .landing-m-roman{width:30px;font-style:italic;color:var(--mut2)}
+  .landing-m-leader{flex:1;min-width:12px;border-bottom:1px dotted var(--line2);transform:translateY(-5px)}
+  .landing-m-note{font:15px/1.3 var(--sans);color:var(--mut)}
+  .landing-m-actions{margin-top:auto;padding-top:28px;display:flex;flex-direction:column;gap:16px;animation:k-rise .7s .45s cubic-bezier(.16,.8,.24,1) both}
+  .landing-m-btn{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 20px;border-radius:4px;background:var(--txt);color:var(--on-acc);font:600 17px/1 var(--sans);text-decoration:none;transition:background .2s ease,padding .25s ease}
+  .landing-m-btn:hover{background:#000;color:var(--on-acc);padding-right:14px}
+  html[data-theme='dark'] .landing-m-btn:hover{background:#fff}
+  .landing-m-link{align-self:center;display:inline-flex;align-items:center;min-height:44px;font-size:16px;color:var(--txt);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+  .landing-m-foot{margin:0;font-size:13.5px;line-height:1.5;color:var(--mut2);text-align:center}
+  .landing-m-legal{margin:0;display:flex;justify-content:center;gap:20px;font-size:13.5px}
+  .landing-m-legal a{display:inline-flex;align-items:center;min-height:44px;color:var(--mut);text-decoration:underline;text-underline-offset:3px}
+  .katedra-page.landing-page .landing-m a:focus-visible{outline:2px solid var(--txt);outline-offset:3px;border-radius:2px}
+}
+
+.landing-page .landing-pass-card.panel { background: transparent; box-shadow: none; }

@@ -4,6 +4,7 @@ import './landing.css'
 import LandingMotion from './landing-motion'
 import { ThemeToggle } from './theme-toggle'
 import BrandMark from './brand-mark'
+import MobileLanding from './landing-mobile'
 
 // Cijene su klikabilne — svaka vodi ravno u wizard s već pretpostavljenim
 // tipom rada (?tip=s|z|d preskače pitanje "koji rad pišeš"). Ne vodi izravno
@@ -52,7 +53,7 @@ export default function LandingPage() {
     <div className="katedra-page landing-page landing-root" data-landing-motion="true">
       <LandingMotion />
       <div className="wrap landing-wrap">
-        <header className="landing-header" data-reveal="true">
+        <header className="landing-header landing-desktop" data-reveal="true">
           <div className="landing-brand">
             <BrandMark size="lg" />
             <div>
@@ -64,6 +65,8 @@ export default function LandingPage() {
         </header>
 
         <main id="main-content">
+        <MobileLanding />
+        <div className="landing-desktop">
         {/* HERO: obećanje + jedan glavni CTA */}
         <section className="landing-hero" data-reveal="true" aria-labelledby="landing-hero-title">
           <h1 id="landing-hero-title" className="landing-hero-title">
@@ -226,9 +229,10 @@ export default function LandingPage() {
           </a>
         </section>
 
+        </div>
         </main>
 
-        <footer className="landing-footer" data-reveal="true">
+        <footer className="landing-footer landing-desktop" data-reveal="true">
           <Link href="/privatnost">Politika privatnosti</Link>
           <Link href="/uvjeti">Uvjeti korištenja</Link>
           <Link href="/prijava">Prijava</Link>

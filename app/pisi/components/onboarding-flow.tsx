@@ -9,6 +9,8 @@ import { DOCX_IMPORT_ERRORS } from '../../../lib/manuscript/docx-import'
 import { importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { ThemeToggle } from '../../theme-toggle'
 import { AgenticProcessPreview } from './agentic-process-preview'
+import { MobileStart } from './mobile-start'
+import { useMobileLayout } from '../../../lib/hooks/use-mobile-layout'
 
 export type OnboardingResult = {
   startMode: 'new' | 'existing'
@@ -47,15 +49,19 @@ export function OnboardingFlow({
   initialTip,
   initialValues,
   scanMode = false,
+  initialStart,
   onComplete,
 }: {
   initialTip?: LegacyWorkType
   initialValues?: OnboardingInitialValues
   scanMode?: boolean
+  /** "Već imam dio rada" s početne stranice: čarobnjak preskače izbor početka i kreće od okvira rada. */
+  initialStart?: 'existing'
   onComplete: (result: OnboardingResult) => void
 }) {
-  const [step, setStep] = useState(scanMode ? 3 : 1)
-  const [startMode, setStartMode] = useState<'new' | 'existing' | null>(scanMode ? 'existing' : null)
+  const mobile = useMobileLayout()
+  const [step, setStep] = useState(scanMode ? 3 : initialStart === 'existing' ? 2 : 1)
+  const [startMode, setStartMode] = useState<'new' | 'existing' | null>(scanMode || initialStart === 'existing' ? 'existing' : null)
   const [workType, setWorkType] = useState<LegacyWorkType | null>(initialTip || initialValues?.workType || null)
   const [institution, setInstitution] = useState(initialValues?.institution || '')
   const [program, setProgram] = useState(initialValues?.program || '')
@@ -71,7 +77,7 @@ export function OnboardingFlow({
   const [importedText, setImportedText] = useState('')
   const [docxImport, setDocxImport] = useState<{ fileName: string; sections: ManuscriptSectionV1[]; wordCount: number; notes: string[] } | null>(null)
   const [docxStatus, setDocxStatus] = useState<{ kind: 'loading' | 'error'; message: string } | null>(null)
-  const [currentState, setCurrentState] = useState<ProjectCurrentState | null>(initialValues?.currentState || null)
+  const [currentState, setCurrentState] = useState<ProjectCurrentState | null>(initialValues?.currentState || (initialStart === 'existing' && !scanMode ? 'draft' : null))
   const [materials, setMaterials] = useState<string[]>(initialValues?.materials || [])
 
   useEffect(() => {
@@ -159,6 +165,11 @@ export function OnboardingFlow({
       currentState: resolvedState,
       materials,
     })
+  }
+
+  // Mobilni put: jedan zaslon dok student kreće od nule; "Već imam dio rada" i provjera dokumenta koriste čarobnjak.
+  if (mobile && step === 1 && startMode === null && !scanMode) {
+    return <MobileStart catalog={catalog} catalogLoading={catalogLoading} initialTip={initialTip} initialValues={initialValues} onComplete={onComplete} />
   }
 
   return (

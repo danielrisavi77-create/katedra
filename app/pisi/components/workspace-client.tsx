@@ -108,6 +108,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [showOnboarding, setShowOnboarding] = useState(true)
   const [initialTip, setInitialTip] = useState<LegacyWorkType | undefined>()
   const [scanMode, setScanMode] = useState(false)
+  const [initialStart, setInitialStart] = useState<'existing' | undefined>()
   const [completionScan, setCompletionScan] = useState<ReturnType<typeof createCompletionScan> | null>(null)
   const [projectHome, setProjectHome] = useState(false)
   const [manuscript, setManuscript, manuscriptRevisionRef] = useManuscriptState()
@@ -145,6 +146,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [legacyChecks, setLegacyChecks] = useState<Record<string, boolean>>({})
   const [passStatus, setPassStatus] = useState<PassStatus>('idle')
   const [passOpen, setPassOpen] = useState(false)
+  const [studioRequest, setStudioRequest] = useState(0)
   const [checkoutNotice, setCheckoutNotice] = useState('')
   const [lektaSummary, setLektaSummary] = useState<LektaWorkspaceSummary>({ score: null, checkedAt: '', fixedTotal: 0, issues: [] })
   // Verzija koja gubi u konfliktu sprema se u povijest verzija (localStorage, do 400.000 znakova)
@@ -216,6 +218,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       const queryTip = params.get('tip')
       if (queryTip === 's' || queryTip === 'z' || queryTip === 'd') setInitialTip(queryTip)
       setScanMode(params.get('screen') === 'scan')
+      if (params.get('start') === 'existing') setInitialStart('existing')
 
       const requestedProjectId = params.get('projectId')
       const localManifest = readJson<Record<string, unknown>>('rp_manifest')
@@ -870,7 +873,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   if (booting || !manuscript) return <div className="pis-boot"><span className="pis-brand-mark">K</span><p>Otvaram tvoj rukopis…</p></div>
   if (showOnboarding) return <>
-    <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} onComplete={completeOnboarding} />
+    <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} initialStart={initialStart} onComplete={completeOnboarding} />
     {cloudSync.available && cloudSync.remoteProjects.length > 0 && <div className="pis-cloud-remote-wrap">
       {cloudSync.enabled
         ? <RemoteProjectsList projects={cloudSync.remoteProjects} localProjectId={manuscript?.projectId} />
@@ -882,7 +885,32 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           </section>}
     </div>}
   </>
-  if (completionScan) return <FreeProjectPlan projectId={manuscript.projectId} title={manuscript.title} scan={completionScan} authenticated={Boolean(user)} onContinue={() => setCompletionScan(null)} />
+  if (completionScan) return <>
+    <FreeProjectPlan
+      projectId={manuscript.projectId}
+      title={manuscript.title}
+      scan={completionScan}
+      authenticated={Boolean(user)}
+      onContinue={() => setCompletionScan(null)}
+      outline={manuscript.sections.map((section) => ({ id: section.id, title: section.title, targetWords: section.targetWords }))}
+      workTypeLabel={manuscript.workType === 's' ? 'seminarski rad' : manuscript.workType === 'd' ? 'diplomski rad' : 'završni rad'}
+      institution={manuscript.meta.institution}
+      citationStyle={manuscript.meta.citationStyle}
+      onWrite={() => {
+        // Plaćanje i pristup odlučuje Pass kao i dosad; ovdje se samo bira sljedeći zaslon.
+        if (!passActive) { setPassOpen(true); return }
+        setCompletionScan(null)
+        if (user) {
+          // Pisanje se otvara u prikazu pisanja, ne na početnoj stranici projekta.
+          setProjectHome(false)
+          setMobileView('editor')
+          liveWriting.start()
+          setStudioRequest((value) => value + 1)
+        }
+      }}
+    />
+    <PassDialog open={passOpen} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
+  </>
   if (agenticPassActive && !effectiveProjectMode) return <div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div>
   if (!activeSection) return null
 
@@ -1033,7 +1061,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}

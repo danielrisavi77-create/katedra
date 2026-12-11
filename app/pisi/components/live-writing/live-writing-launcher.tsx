@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
@@ -20,6 +20,12 @@ export interface LiveWritingLauncherViewProps {
   passSellable?: boolean
   signedIn: boolean
   onOpenPass: () => void
+  /** Raste kad roditelj traži da se radna ploča otvori (npr. nakon "Napiši cijeli rad" na mobilnom planu). */
+  openRequest?: number
+  /** Poziva se kad je zahtjev za otvaranje potrošen, da se kasniji remount ne otvori ponovno. */
+  onOpenRequestHandled?: () => void
+  onExportDocx?: () => void
+  onPrepareDefense?: () => void
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
@@ -37,8 +43,16 @@ export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onP
 }
 
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass }: LiveWritingLauncherViewProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
+  const [seenRequest, setSeenRequest] = useState(0)
+  if (seenRequest !== openRequest) {
+    setSeenRequest(openRequest)
+    if (openRequest > 0) setOpen(true)
+  }
+  const handledRef = useRef(onOpenRequestHandled)
+  useEffect(() => { handledRef.current = onOpenRequestHandled })
+  useEffect(() => { if (openRequest > 0) handledRef.current?.() }, [openRequest])
   const { session } = live
   const started = session.tasks.length > 0
   const running = session.phase === 'running' || session.phase === 'pausing'
@@ -101,6 +115,11 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onReleasePlan={live.releasePlan}
             lektaHref={lektaUrl(manuscript)}
             acceptBusy={live.accepting}
+            manuscript={manuscript}
+            signedIn={signedIn}
+            onNeedPass={onOpenPass}
+            onExportDocx={onExportDocx}
+            onPrepareDefense={onPrepareDefense}
           />
         </FocusTrap>,
         document.body,

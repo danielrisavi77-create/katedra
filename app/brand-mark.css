@@ -1,10 +1,9 @@
+/* Znak: tintni kvadrat s 4px radijusom i Literata "K". Bez sjene i kruga. */
 .k-brand-mark{
   display:inline-grid;place-items:center;flex:0 0 auto;
-  width:34px;height:34px;border-radius:50%;
-  background:var(--theme-yellow);color:var(--theme-blue-strong);
-  border:1px solid var(--theme-blue-strong);
-  font-family:Georgia,"Times New Roman",serif;font-size:17px;font-weight:800;line-height:1;
-  box-shadow:2px 2px 0 var(--theme-blue-strong);
+  width:34px;height:34px;border-radius:4px;
+  background:var(--theme-ink);color:var(--theme-bg);
+  font-family:var(--font-serif);font-size:18px;font-weight:600;line-height:1;
 }
-.k-brand-mark--sm{width:28px;height:28px;font-size:14px;box-shadow:1.5px 1.5px 0 var(--theme-blue-strong)}
-.k-brand-mark--lg{width:46px;height:46px;font-size:23px;box-shadow:3px 3px 0 var(--theme-blue-strong)}
+.k-brand-mark--sm{width:28px;height:28px;font-size:15px}
+.k-brand-mark--lg{width:40px;height:40px;font-size:21px}

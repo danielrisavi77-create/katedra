@@ -1,5 +1,6 @@
 import WorkspaceClient from './components/workspace-client'
 import './pisi.css'
+import './mobile.css'
 import { getSellablePasses } from '../../lib/stripe/sellable-passes'
 import { isAgenticWorkspaceAvailable, isAgentWebResearchAvailable } from '../../lib/deployment/agentic-availability'
 

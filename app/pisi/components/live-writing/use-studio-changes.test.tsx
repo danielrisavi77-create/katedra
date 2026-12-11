@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createLiveSession, liveReducer } from '../../../../lib/manuscript/live-writing'
+import { createManuscript } from '../../../../lib/manuscript/model'
+
+const streamAiTask = vi.hoisted(() => vi.fn())
+vi.mock('../../../../lib/manuscript/ai-task-client', () => ({ streamAiTask }))
+vi.mock('../../../../lib/manuscript/versions-history', () => ({
+  recordManuscriptVersion: vi.fn(() => ({})),
+  isRestoreSnapshotSafe: () => true,
+}))
+
+import { useStudioChanges } from './use-studio-changes'
+
+function pendingSession() {
+  let s = createLiveSession('chat')
+  s = liveReducer(s, { type: 'init', source: 'chat', tasks: [{ id: 't1', kind: 'chapter', title: '1. Uvod', status: 'pending', sectionId: 's1' }] })
+  s = liveReducer(s, { type: 'start_task', taskId: 't1' })
+  s = liveReducer(s, { type: 'set_text', taskId: 't1', text: 'Izvorni prijedlog.' })
+  return liveReducer(s, { type: 'finish_chapter', taskId: 't1' })
+}
+
+beforeEach(() => streamAiTask.mockReset())
+
+describe('useStudioChanges', () => {
+  it('keeps the original proposal for revert when the run is cancelled after the first step', async () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    const editChapter = vi.fn()
+    const cancelRef: { current: () => void } = { current: () => {} }
+    // Student pritisne "Prekini" tek što je prvi korak gotov.
+    streamAiTask.mockImplementation(async () => { cancelRef.current(); return 'Kraća verzija.' })
+    const { result } = renderHook(() => useStudioChanges({ manuscript, session: pendingSession(), signedIn: true, editChapter, canRevisePlan: false }))
+    cancelRef.current = () => result.current.cancel()
+    let outcome: { ok: boolean } | undefined
+    await act(async () => { outcome = await result.current.apply({ scope: 'chapter', selected: ['shorter', 'formal'], note: '', taskId: 't1' }) })
+    expect(outcome?.ok).toBe(false)
+    expect(editChapter).toHaveBeenCalledWith('t1', 'Kraća verzija.')
+    expect(result.current.canRevert('t1')).toBe(true)
+    act(() => result.current.revert('t1'))
+    expect(editChapter).toHaveBeenLastCalledWith('t1', 'Izvorni prijedlog.')
+  })
+})

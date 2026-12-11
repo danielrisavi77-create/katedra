@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit } from './academic-catalog'
+import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus } from './academic-catalog'
 
 const pack = {
   units: [
@@ -42,5 +42,21 @@ describe('academic catalog', () => {
     expect(displayAcademicProfile({
       id: 'fpzg-novinarstvo-zavrsni-tekst', unitId: 'fpzg', label: 'FPZG · prijediplomsko Novinarstvo · završni rad · tekstualni', workTypes: ['final'],
     })).toBe('Novinarstvo — tekstualni')
+  })
+
+  it('reports the best rule status of a unit without inventing one', () => {
+    const catalog = createAcademicCatalog({
+      units: pack.units,
+      profiles: [
+        { ...pack.profiles[0], status: 'partial' },
+        { ...pack.profiles[1], status: 'verified' },
+        { ...pack.profiles[2], status: 'research' },
+      ],
+    })
+
+    expect(unitRuleStatus(catalog, 'fpzg')).toBe('verified')
+    expect(unitRuleStatus(catalog, 'ffzg')).toBe('none')
+    expect(unitRuleStatus(createAcademicCatalog(pack), 'fpzg')).toBe('none')
+    expect(unitRuleStatus(createAcademicCatalog({ units: pack.units, profiles: [{ ...pack.profiles[2], status: 'partial' }] }), 'ffzg')).toBe('official')
   })
 })
