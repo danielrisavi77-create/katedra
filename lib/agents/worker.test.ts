@@ -4,6 +4,8 @@ import { PlanApprovalRequiredError } from './plan-approval'
 import { processClaimedAgentStep } from './worker'
 import { ProviderCapabilityError } from './provider-router'
 import { AgentBillingReconciliationError } from './billed-provider-execution'
+import { AcademicPolicyBlockedError } from './policy-gate'
+import { RetryableAgentProviderError } from './provider-execution'
 
 describe('agent worker lease contract', () => {
   it('claims, verifies and completes a step exactly once', async () => {
@@ -193,4 +195,34 @@ it('blocks for explicit plan approval without billing or automatic retry', async
     p_status: 'blocked', p_requeue: false, p_usage: { inputTokens: 0, outputTokens: 0 },
     p_verification: expect.objectContaining({ status: 'blocked', issues: [expect.objectContaining({ code: 'gate_finding' })] }),
   }))
+})
+
+it('completes a section step that failed before a result, scoped to the claimed section', async () => {
+  // Isti uvjet kao storeAgentStepResult: rezultat mora pripadati claimanoj sekciji.
+  const storeResult = vi.fn(async ({ step, result }: { step: { sectionId?: string }; result: { sectionId?: string } }) => {
+    if (result.sectionId !== step.sectionId) throw new Error('Rezultat agenta ne pripada claimanoj sekciji.')
+    return { manifestId: 'manifest-result-1' }
+  })
+  const claimed = { step_id: 'step-5', agent: 'writing', verifier: 'writing_verifier', section_id: 'uvod', step_order: 5, attempt: 1, status: 'running' }
+  const blockedRpc = vi.fn()
+    .mockResolvedValueOnce({ data: [claimed], error: null })
+    .mockResolvedValueOnce({ data: { status: 'blocked' }, error: null })
+  const blocked = await processClaimedAgentStep({ db: { rpc: blockedRpc }, workerId: 'worker-1', runId: 'run-1', storeResult }, {
+    execute: vi.fn().mockRejectedValue(new AcademicPolicyBlockedError()),
+    verify: vi.fn(),
+  })
+  expect(blocked).toMatchObject({ status: 'blocked', stepId: 'step-5' })
+  expect(blockedRpc).toHaveBeenLastCalledWith('complete_agent_step', expect.objectContaining({ p_status: 'blocked',
+    p_verification: expect.objectContaining({ issues: [expect.objectContaining({ code: 'academic_policy_block' })] }) }))
+
+  const retryRpc = vi.fn()
+    .mockResolvedValueOnce({ data: [claimed], error: null })
+    .mockResolvedValueOnce({ data: { status: 'running' }, error: null })
+  const retry = await processClaimedAgentStep({ db: { rpc: retryRpc }, workerId: 'worker-1', runId: 'run-1', storeResult }, {
+    execute: vi.fn().mockRejectedValue(new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')),
+    verify: vi.fn(),
+  })
+  expect(retry).toMatchObject({ status: 'retrying', stepId: 'step-5' })
+  expect(retryRpc).toHaveBeenLastCalledWith('complete_agent_step', expect.objectContaining({ p_status: 'failed', p_requeue: true }))
+  expect(storeResult).toHaveBeenCalledTimes(2)
 })

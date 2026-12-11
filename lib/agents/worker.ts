@@ -57,11 +57,15 @@ export async function processClaimedAgentStep(
       : isRetryableAgentProviderError(error)
         ? { status: 'needs_revision', issues: [{ code: 'invalid_output', message: 'AI provider je privremeno nedostupan; pokušat ću ponovno.' }], evidence: [] }
       : { status: 'failed', issues: [{ code: 'invalid_output', message: 'Agent nije uspio dovršiti ovaj korak.' }], evidence: [] }
+    // Zamjenski rezultat nosi claimanu sekciju: pohrana rezultata (storeAgentStepResult) odbija
+    // rezultat druge sekcije, pa bi blokada ili ponovni pokusaj koraka pisanja inace zapeli u
+    // reconciliation_pending umjesto da se korak zakljuci.
     result = {
       output: '',
       citations: [],
       provider: 'unknown',
       usage: { inputTokens: 0, outputTokens: 0 },
+      ...(step.sectionId ? { sectionId: step.sectionId } : {}),
       ...(verification.billingState ? { billingState: verification.billingState } : {}),
     }
   }
