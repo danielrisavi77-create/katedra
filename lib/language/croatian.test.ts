@@ -52,6 +52,15 @@ describe('navodnici', () => {
   })
 })
 
+describe('poruke nalaza', () => {
+  it('poruke ne sadrže tipografske navodnike', () => {
+    const t = 'Obzirom na to da li je tačno, ukoliko  neznam, slijedeći rad je u 2019 godini; a to je „tekst“.'
+    const f = lintCroatian(t)
+    expect(f.length).toBeGreaterThan(4)
+    for (const x of f) expect(x.message).not.toMatch(/[„“”‚‘’]/)
+  })
+})
+
 describe('brojevi', () => {
   it('engleske tisućice i decimale postaju hrvatske', () => {
     expect(fixed('Iznos je 1,234.56 eura i 1,234,567 ljudi.')).toBe('Iznos je 1.234,56 eura i 1.234.567 ljudi.')

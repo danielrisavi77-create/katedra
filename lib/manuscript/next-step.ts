@@ -36,7 +36,7 @@ export function computeNextStep(manuscript: Pick<ManuscriptV1, 'sections' | 'sou
   if (empty) {
     return {
       kind: 'draft_section',
-      title: `Napiši nacrt sekcije „${empty.title}”.`,
+      title: `Napiši nacrt sekcije "${empty.title}".`,
       detail: totalWords > 0 ? 'Nastavi s prvom sekcijom koja još nema tekst.' : 'Plan i materijali su spremni za prvi nacrt.',
       cta: 'Počni pisati',
       destination: 'writing',
@@ -48,7 +48,7 @@ export function computeNextStep(manuscript: Pick<ManuscriptV1, 'sections' | 'sou
   if (review.length > 0) {
     return {
       kind: 'review_sections',
-      title: review.length === 1 ? `Pregledaj sekciju „${review[0].title}”.` : 'Pregledaj sekcije spremne za reviziju.',
+      title: review.length === 1 ? `Pregledaj sekciju "${review[0].title}".` : 'Pregledaj sekcije spremne za reviziju.',
       detail: `${review.length} ${review.length === 1 ? 'sekcija čeka' : 'sekcije čekaju'} tvoju potvrdu.`,
       cta: 'Otvori Radionicu',
       destination: 'review',
@@ -60,7 +60,7 @@ export function computeNextStep(manuscript: Pick<ManuscriptV1, 'sections' | 'sou
   if (draft) {
     return {
       kind: 'continue_section',
-      title: `Nastavi pisati sekciju „${draft.title}”.`,
+      title: `Nastavi pisati sekciju "${draft.title}".`,
       detail: 'Vrati se sekciji i razvij argument uz dostupne izvore.',
       cta: 'Nastavi pisati',
       destination: 'writing',
