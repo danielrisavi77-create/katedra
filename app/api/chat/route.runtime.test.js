@@ -958,19 +958,19 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
         const db = mocks.createAdminClient()
         db.rpc.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'down' } })
         mocks.createAdminClient.mockReturnValue(db)
-        const secret = 'TAJNI-RUKOPIS-7f3a'
-        const body = taskBody({ kind: 'improve', sectionId: 'uvod', instruction: `${secret}-uputa` })
-        body.context.manuscript.sections[0].text = `${secret}-sekcija`
-        body.context.materials = [{ name: `${secret}-materijal.pdf`, text: `${secret}-sadrzaj` }]
+        const marker = 'OZNAKA-RUKOPISA'
+        const body = taskBody({ kind: 'improve', sectionId: 'uvod', instruction: `${marker}-uputa` })
+        body.context.manuscript.sections[0].text = `${marker}-sekcija`
+        body.context.materials = [{ name: `${marker}-materijal.pdf`, text: `${marker}-sadrzaj` }]
 
         const response = await POST(request(body))
         await response.text().catch(() => '')
 
         expect(globalThis.fetch).toHaveBeenCalledTimes(1)
-        expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).messages[0].content).toContain(`${secret}-sekcija`)
+        expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).messages[0].content).toContain(`${marker}-sekcija`)
         const logged = spies.flatMap((spy) => spy.mock.calls.map((call) => call.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' '))).join('\n')
         expect(logged.length).toBeGreaterThan(0)
-        expect(logged).not.toContain(secret)
+        expect(logged).not.toContain(marker)
       } finally {
         for (const spy of spies) spy.mockRestore()
       }
