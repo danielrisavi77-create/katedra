@@ -56,12 +56,14 @@ export interface LiveChapter {
   citations?: ChapterCitationCheck
   /** Autopilot na serveru: revizija sekcije iz koje je poglavlje pisano (prihvat provjerava da je ista). */
   baseRevision?: string
+  /** Autopilot na serveru: tekst je nastao i naplacen prije nego sto ga je pravilo fakulteta zaustavilo. */
+  policyNotice?: string
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
 
 export interface LivePlanState { plan: AutopilotPlan | null; streaming: boolean }
-export interface LiveStatement { text: string; verify: boolean; streaming?: boolean }
+export interface LiveStatement { text: string; verify: boolean; streaming?: boolean; policyNotice?: string }
 
 export interface LiveSession {
   source: LiveSessionSource
@@ -108,7 +110,7 @@ export type LiveAction =
   | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
   | { type: 'set_audit'; audit: AuditResult }
   /** Autopilot na serveru: stanje runa (lib/manuscript/server-autopilot) uz lokalne odluke o poglavljima. */
-  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
+  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
@@ -335,9 +337,12 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
     const delivered = action.texts[task.id] ?? ''
     // Odluka i studentove izmjene su lokalne i imaju prednost pred onim sto server javi.
     const keepLocal = previous && (previous.decision !== 'pending' || previous.edited)
-    chapters[task.id] = keepLocal
+    // Napomena o blokadi pravilom ostaje uz tekst i kad student vec odlucuje ili ga je uredio.
+    const policyNotice = action.notices?.[task.id] ?? previous?.policyNotice
+    const chapter: LiveChapter = keepLocal
       ? previous
       : { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: delivered || previous?.text || '', decision: 'pending', citations: previous?.citations, ...(action.revisions?.[task.id] ?? previous?.baseRevision ? { baseRevision: action.revisions?.[task.id] ?? previous?.baseRevision } : {}) }
+    chapters[task.id] = policyNotice && chapter.policyNotice !== policyNotice ? { ...chapter, policyNotice } : chapter
     return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
   })
   const active = tasks.find((task) => task.status === 'running')
@@ -349,7 +354,7 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
     phase: action.phase,
     error: action.error,
     ...(action.plan ? { plan: { plan: action.plan, streaming: false } } : {}),
-    ...(action.statement ? { statement: { text: action.statement, verify: session.statement?.verify ?? true } } : {}),
+    ...(action.statement ? { statement: { text: action.statement, verify: session.statement?.verify ?? true, ...(action.notices?.statement ? { policyNotice: action.notices.statement } : {}) } } : {}),
     ...(action.audit ? { audit: action.audit } : {}),
   }
 }

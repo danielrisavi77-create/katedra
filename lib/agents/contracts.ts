@@ -115,6 +115,16 @@ export interface AgentResultV1 {
   baseRevision?: string
   /** Autopilot: AI provjera citata isporucenog poglavlja (uloga checks), spremljena uz poglavlje. */
   citationCheck?: AgentCitationCheckV1
+  /**
+   * Autopilot: odgovor je nastao i naplacen dok je pravilo fakulteta dopustalo pisanje, a pri
+   * isporuci (oporavak istog koraka) pravilo ga vise ne dopusta. Studio ga mora prikazati uz tekst.
+   */
+  policyNotice?: AgentPolicyNoticeV1
+}
+
+export interface AgentPolicyNoticeV1 {
+  kind: 'produced_before_policy_block'
+  message: string
 }
 
 /**

@@ -145,6 +145,7 @@ body:has(.pis-ms), body:has(.pis-mp), body:has(.pis-mf) { overflow: auto; backgr
 .pis-mst-h { margin: 0 0 14px; font: 400 24px/1.25 var(--pis-serif); letter-spacing: -.2px; animation: k-rise .7s cubic-bezier(.16, .8, .24, 1) both; }
 .pis-mst-p { margin: 0 0 14px; font: 400 18px/1.55 var(--pis-serif); text-align: left; hyphens: auto; animation: k-rise .7s .1s cubic-bezier(.16, .8, .24, 1) both; }
 .pis-mst-muted { color: var(--pis-faint); text-align: left; }
+.pis-mst-note { margin: 0 0 12px; padding-left: 10px; border-left: 3px solid var(--pis-yellow); font-size: 13.5px; }
 .pis-mst-count { margin: 0 0 14px; font-size: 13.5px; color: var(--pis-faint); }
 .pis-mst-fn, .pis-mst-notes sup { margin-left: 1px; font: 600 11px/1 var(--pis-sans); color: var(--pis-yellow); }
 .pis-mst-caret { display: inline-block; width: 1.5px; height: 18px; margin-left: 3px; vertical-align: -3px; background: var(--pis-ink); animation: k-blink 1s steps(1) infinite; }

@@ -4,7 +4,7 @@ import { GATE_PHASE_FOR_AGENT } from './gate-verifier'
 
 import { documentText } from '../manuscript/model'
 import type { ManuscriptV1 } from '../manuscript/types'
-import type { AgentInput, AgentProvider, AgentResultV1, ClaimEvidence, CitationEvidence } from './contracts'
+import type { AgentId, AgentInput, AgentProvider, AgentResultV1, ClaimEvidence, CitationEvidence } from './contracts'
 import type { PassageVerificationResult } from './passage-verification'
 import type { ProviderRouter } from './provider-router'
 import { executeBilledAgentProvider, type BillingDatabase } from './billed-provider-execution'
@@ -15,6 +15,8 @@ import type { SourcePolicy } from './run-state'
 import { selectVerifiedAgentArtifacts } from './artifact-chain'
 import type { AgentStepResultPayloadV1 } from './run-result-storage'
 import { logAgentEvent } from '../observability/agent-events'
+import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
+import { RetryableAgentProviderError } from './provider-execution'
 
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 const MAX_SECTION_CONTEXT_CHARS = 120_000
@@ -30,7 +32,13 @@ export function createProviderBackedExecutor(input: {
   loadMaterials?: () => Promise<RunMaterialContext[]>
   loadResults?: () => Promise<AgentStepResultPayloadV1[]>
   loadProfileHint?: (manuscript: ManuscriptV1) => Promise<DoctrineProfileHint | null>
-  loadPolicyBlocked?: (manuscript: ManuscriptV1) => Promise<boolean>
+  /**
+   * Svjeze stanje pravila fakulteta (lib/agents/policy-gate) za korake koji pisu tekst rada. Cita se
+   * tek kad kanonski claim kaze da pod kljucem jos nista nije pokrenuto: o njemu ovisi smije li se
+   * pokrenuti NOVI poziv, nikad upute (ulaz je dio identiteta izvodenja, pa bi promjena pravila
+   * izmedu pokusaja i oporavka dala sukob identiteta i zaglavljen korak).
+   */
+  loadGenerationPolicy?: (manuscript: ManuscriptV1) => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation>
   runMode?: 'guided' | 'accelerated' | 'autonomous'
   verifyCitations?: (citations: AgentResultV1['citations']) => Promise<AgentResultV1['citations']>
   verifyPassages?: (input: { projectId: string; runId: string; claims: ClaimEvidence[]; citations: CitationEvidence[]; requestId: string; agent: string; attempt: 1 | 2 | 3; execution: ProviderExecutionContext }) => Promise<ClaimEvidence[] | PassageVerificationResult>
@@ -53,14 +61,21 @@ export function createProviderBackedExecutor(input: {
     const requestId = normalizeBillingRequestId(input.billing.requestIdFor?.(step) || `${input.runId}:${step.id}:${step.attempt}`)
     const startedAt = Date.now()
     const profileHint = input.loadProfileHint ? await input.loadProfileHint(manuscript).catch(() => null) : null
-    const policyBlocked = input.loadPolicyBlocked ? await input.loadPolicyBlocked(manuscript).catch(() => false) : false
+    // Upute ne ovise o trenutnom stanju pravila (isto kao autopilot): pravilo odlucuje samo smije li
+    // se pokrenuti novi poziv, a odgovor koji je ovaj pokusaj vec platio vraca se bez te odluke.
     const system = buildAgentSystemPrompt(step.agent, {
       workType: manuscript.workType,
       profile: profileHint,
-      policyBlocked,
       runMode: input.runMode,
       gatePhase: GATE_PHASE_FOR_AGENT[step.agent],
     })
+    const policyGated = Boolean(input.loadGenerationPolicy) && writesSubmissionText(step.agent)
+    let policy: Promise<AgentGenerationPolicyEvaluation> | null = null
+    const readPolicy = () => policy ??= (input.loadGenerationPolicy as NonNullable<typeof input.loadGenerationPolicy>)(manuscript).then(
+      (loaded): AgentGenerationPolicyEvaluation => typeof loaded === 'string' ? { state: loaded } : loaded,
+      (): AgentGenerationPolicyEvaluation => ({ state: 'unavailable' }),
+    )
+    let started = false
     const agentInput: AgentInput = {
       projectId: input.projectId,
       runId: input.runId,
@@ -77,7 +92,19 @@ export function createProviderBackedExecutor(input: {
         requestId,
         agent: step.agent,
         model,
+        ...(policyGated ? {
+          authorizeStart: async () => {
+            const evaluation = await readPolicy()
+            if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
+            if (evaluation.state !== 'allowed') throw new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')
+            started = true
+          },
+        } : {}),
       })
+      // Oporavljen odgovor nastao je uz `allowed`; pod sadasnjom blokadom isporucuje se s oznakom.
+      const policyNotice = policyGated && !started && (await readPolicy()).state === 'blocked'
+        ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } }
+        : {}
       const inheritedCitations = citationBoundAgent(step.agent)
         ? manuscript.sources
           .filter((source) => source.verified && Boolean(source.urlOrDoi))
@@ -115,6 +142,7 @@ export function createProviderBackedExecutor(input: {
         ...(claims ? { claims } : {}),
         ...(verifiedArtifacts.length ? { inputArtifactIds: verifiedArtifacts.map((artifact) => artifact.artifactId) } : {}),
         ...(activeSection ? { sectionId: activeSection.id, baseRevision: activeSection.updatedAt } : {}),
+        ...policyNotice,
       }
     } catch (error) {
       logAgentEvent({
@@ -134,6 +162,11 @@ export function createProviderBackedExecutor(input: {
       throw error
     }
   }
+}
+
+/** Koraci ciji izlaz moze biti tekst za predaju (isti opseg kao nekadasnja zastita u uputama). */
+function writesSubmissionText(agent: AgentId): boolean {
+  return agent === 'writing' || agent === 'export'
 }
 
 async function verifyPassagesWithTelemetry(

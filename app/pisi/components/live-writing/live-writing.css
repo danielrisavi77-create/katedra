@@ -119,6 +119,7 @@ button.lws-task-row:hover .lws-task-title { text-decoration: underline; text-und
 .lws-meta { margin: 10px 0 0; font: 500 .75rem/1.4 var(--pis-sans); color: var(--pis-muted); }
 .lws-note { margin: 10px 0 0; font-size: .8125rem; color: var(--pis-muted); }
 .lws-note.is-error { color: var(--pis-red); }
+.lws-note.is-warning { color: var(--pis-ink); padding-left: 10px; border-left: 3px solid var(--pis-yellow); }
 .lws-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .lws-edit textarea { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--pis-line-strong); border-radius: 2px; background: var(--pis-bg); color: var(--pis-ink); font: 400 1rem/1.7 var(--pis-serif); resize: vertical; }
 .lws-edit textarea:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
