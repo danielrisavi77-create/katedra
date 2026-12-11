@@ -24,8 +24,8 @@ describe('hybrid mentor workspace browser contract', () => {
     expect(source).toContain('Početna')
     expect(source).toContain('Literatura')
     expect(source).toContain('Pisanje')
-    expect(source).toContain('Revizija')
-    expect(source).toContain('Provjera u Lekti')
+    expect(source).toContain('Radionica')
+    expect(source).toContain('Predaja')
   })
 
   it('keeps local UI checks separate from authenticated external gates', () => {

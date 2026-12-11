@@ -94,6 +94,9 @@ export function WorkspaceShell({
         account={account}
         onOpenTools={onOpenTools}
         onExport={onExport}
+        activeNavItem={activeNavItem}
+        projectMode={projectMode}
+        onNavigate={onNavigate}
       />
 
       <div className="pis-workspace-frame">

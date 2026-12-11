@@ -24,7 +24,7 @@ describe('ProjectHome', () => {
 
     expect(screen.getAllByRole('button', { name: 'Nastavi pisati' })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Nastavi pisati' }).getAttribute('data-primary-action')).toBe('true')
-    expect(document.querySelector('.pis-project-stage')?.textContent).toBe('Pisanje')
+    expect(document.querySelector('.pis-project-stage')?.textContent).toBe('Faza: Pisanje')
     expect(screen.getByText(/25 riječi/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Kako nastaje tvoj rad' })).toBeTruthy()
     expect(screen.queryByText(/%/)).toBeNull()
@@ -76,5 +76,12 @@ describe('ProjectHome', () => {
     render(<ProjectHome manuscript={manuscript} passActive={false} syncStatus="local_only" onNavigate={onNavigate} />)
     screen.getByRole('button', { name: 'Počni pisati' }).click()
     expect(onNavigate).toHaveBeenCalledWith('writing', manuscript.sections[0].id)
+  })
+
+  it('labels the stage badge and flags long titles so they can be scaled down', () => {
+    const manuscript = createManuscript({ projectId: 'p', title: 'Utjecaj digitalizacije javne uprave na povjerenje građana u institucije lokalne samouprave u Republici Hrvatskoj', workType: 'z' })
+    render(<ProjectHome manuscript={manuscript} passActive={false} syncStatus="local_only" onNavigate={vi.fn()} />)
+    expect(document.querySelector('.pis-project-stage')?.textContent).toMatch(/^Faza: /)
+    expect(document.getElementById('project-home-title')?.getAttribute('data-long')).toBe('true')
   })
 })

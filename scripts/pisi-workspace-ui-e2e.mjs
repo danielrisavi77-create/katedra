@@ -27,10 +27,10 @@ try {
   }
 
   await page.getByLabel('Pitaj Katedru').waitFor({ state: 'visible' })
-  const requestType = page.getByLabel('Vrsta zahtjeva')
+  const requestType = page.getByRole('group', { name: 'Vrsta zahtjeva' })
   await requestType.waitFor({ state: 'visible' })
-  assert.equal(await requestType.inputValue(), 'question')
-  assert.ok(await requestType.locator('option[value="draft"]').count(), 'composer should expose an explicit draft action')
+  assert.equal(await requestType.getByRole('button', { name: 'Postavi pitanje' }).getAttribute('aria-pressed'), 'true')
+  assert.ok(await requestType.getByRole('button', { name: 'Napiši nacrt sekcije' }).count(), 'composer should expose an explicit draft action')
   const uploader = page.getByLabel('Dodaj materijal u chat')
   await uploader.waitFor({ state: 'visible' })
   await uploader.setInputFiles({ name: 'upute.txt', mimeType: 'text/plain', buffer: Buffer.from('Mentorove upute za uvod.') })
@@ -39,8 +39,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByLabel('Pitaj Katedru').waitFor({ state: 'visible' })
   await page.getByText('upute.txt', { exact: true }).waitFor({ state: 'visible' })
-  await page.getByRole('tab', { name: 'Pomagala' }).click()
-  await page.getByRole('button', { name: /Sljedeći najbolji korak/i }).waitFor({ state: 'visible' })
+  await page.getByRole('button', { name: 'Predloži sljedeći korak' }).waitFor({ state: 'visible' })
   assert.equal(await page.getByText('Interaktivni prototip').count(), 0)
 
   // Synthetic local metadata exercises the real History/export UI. This is
@@ -57,7 +56,9 @@ try {
       }],
     }))
   })
-  await page.getByRole('button', { name: 'Povijest', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Dodatne radnje' }).click()
+  await page.getByRole('menuitem', { name: /^Alati/ }).click()
+  await page.getByRole('button', { name: 'Povijest', exact: true }).click()
   await page.getByRole('heading', { name: 'Lokalna povijest projekta' }).waitFor()
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Izvezi AI evidenciju' }).click()

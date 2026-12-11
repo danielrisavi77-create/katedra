@@ -36,8 +36,7 @@ describe('WorkspaceNavigation', () => {
     expect(screen.getByRole('status').textContent).toMatch(/Spremljeno/i)
     expect(screen.getByText(/1[,.]?240/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'daniel@example.com' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /temu/i })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Dodatne radnje/i })).toBeTruthy()
+        expect(screen.getByRole('button', { name: /Dodatne radnje/i })).toBeTruthy()
     expect(screen.getByRole('button', { name: /Izvezi DOCX/i })).toBeTruthy()
   })
 
@@ -49,7 +48,7 @@ describe('WorkspaceNavigation', () => {
     renderNavigation({ onOpenTools, onExport })
 
     await user.click(screen.getByRole('button', { name: /Dodatne radnje/i }))
-    await user.click(screen.getByRole('menuitem', { name: /^Projekt$/i }))
+    await user.click(screen.getByRole('menuitem', { name: /^Alati/i }))
     await user.click(screen.getByRole('button', { name: /Izvezi DOCX/i }))
 
     expect(onOpenTools).toHaveBeenCalledOnce()
@@ -66,11 +65,43 @@ describe('WorkspaceNavigation', () => {
     await user.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     const menu = screen.getByRole('menu', { name: /Dodatne radnje/i })
-    expect(within(menu).getByRole('menuitem', { name: /^Projekt$/i })).toBeTruthy()
+    expect(within(menu).getByRole('menuitem', { name: /^Alati/i })).toBeTruthy()
     expect(within(menu).getByRole('menuitem', { name: /Izvezi DOCX/i })).toBeTruthy()
 
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu', { name: /Dodatne radnje/i })).toBeNull()
+  })
+})
+
+describe('WorkspaceNavigation clarity', () => {
+  it('disables the secondary export action with an explanation while the manuscript is empty', () => {
+    const onExport = vi.fn()
+    renderNavigation({ totalWords: 0, onExport })
+
+    const button = screen.getByRole('button', { name: /Izvezi DOCX/i }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(button.title).toMatch(/prve riječi/)
+    expect(button.className).toContain('pis-export-button')
+  })
+
+  it('labels the save indicator in words and hides the redundant local-only sync dot', () => {
+    renderNavigation()
+    expect(screen.getByRole('status').textContent).toContain('Spremljeno na ovom uređaju')
+    expect(document.querySelector('.pis-sync-state')).toBeNull()
+  })
+
+  it('labels metadata sync when it is active', () => {
+    renderNavigation({ syncStatus: 'synced' })
+    expect(document.querySelector('.pis-sync-state')?.textContent).toContain('Metapodaci sinkronizirani')
+  })
+
+  it('exposes the primary navigation from the overflow menu for narrow screens', async () => {
+    const user = userEvent.setup()
+    const onNavigate = vi.fn()
+    renderNavigation({ onNavigate, activeNavItem: 'writing' })
+    await user.click(screen.getByRole('button', { name: /Dodatne radnje/i }))
+    await user.click(screen.getByRole('menuitem', { name: 'Predaja' }))
+    expect(onNavigate).toHaveBeenCalledWith('lekta')
   })
 })
 

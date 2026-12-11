@@ -127,7 +127,8 @@ try {
 
   // Local-first manuscript contract: a JSON backup must be downloadable and
   // restorable without sending the document body to /api/state.
-  await page.getByRole('button', { name: 'Projekt' }).click()
+  await page.getByRole('button', { name: /Dodatne radnje/i }).click()
+  await page.getByRole('menuitem', { name: /^Alati/ }).click()
   const backupDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: /Spremi lokalni backup/i }).click()
   const backupPath = await (await backupDownload).path()
@@ -135,7 +136,8 @@ try {
   await page.getByRole('button', { name: /Zatvori projektne alate/i }).click()
   await editor.fill('Ovo je privremena izmjena koja se mora moći vratiti iz backupa.')
   await page.waitForTimeout(700)
-  await page.getByRole('button', { name: 'Projekt' }).click()
+  await page.getByRole('button', { name: /Dodatne radnje/i }).click()
+  await page.getByRole('menuitem', { name: /^Alati/ }).click()
   const restoreInput = page.locator('label').filter({ hasText: /Vrati backup/i }).locator('input[type="file"]')
   await restoreInput.setInputFiles(backupPath)
   await page.waitForFunction(() => document.querySelector('.pis-prosemirror')?.textContent?.includes('lokalno spremljen E2E'))
@@ -179,8 +181,8 @@ try {
   assert.equal(state.lektaIdentityIndex?.['rule:e2e.margins.001']?.checkId, 'margins')
   assert.equal(state.lektaIdentityIndex?.['rule:e2e.margins.001']?.ruleId, 'e2e.margins.001')
 
-  await page.getByRole('button', { name: 'Projekt' }).click()
-  await page.getByRole('button', { name: 'Lekta' }).click()
+  await page.getByRole('button', { name: /Dodatne radnje/i }).click()
+  await page.getByRole('menuitem', { name: 'Predaja', exact: true }).click()
   await page.getByText(/margine odstupaju/i).waitFor({ state: 'visible' })
   const recheck = page.getByRole('link', { name: /Otvori projekt u Lekti/i })
   const recheckHref = await recheck.getAttribute('href')

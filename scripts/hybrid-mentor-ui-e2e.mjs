@@ -204,14 +204,9 @@ async function verifyAutosaveAndReload() {
 }
 
 async function verifyDrawerAndAssistant() {
-  const plan = page.getByRole('button', { name: 'Plan', exact: true })
-  if (await plan.isVisible().catch(() => false)) {
-    await plan.click()
-  } else {
-    await page.getByRole('button', { name: /Dodatne radnje/i }).click()
-    await page.getByRole('menuitem', { name: 'Projekt', exact: true }).click()
-  }
-  await page.getByRole('dialog', { name: /Utjecaj javne komunikacije/i }).waitFor({ state: 'visible', timeout: 10_000 })
+  await page.getByRole('button', { name: /Dodatne radnje/i }).click()
+  await page.getByRole('menuitem', { name: /^Alati/ }).click()
+  await page.getByRole('dialog', { name: 'Alati' }).waitFor({ state: 'visible', timeout: 10_000 })
   await page.getByRole('button', { name: 'Zatvori projektne alate' }).click()
   await page.getByRole('complementary', { name: /Katedra urednik/i }).waitFor({ state: 'visible', timeout: 10_000 })
 }
@@ -262,7 +257,7 @@ async function verifyWorkspaceAtWidth(width, theme) {
     await mobileNav.getByRole('button', { name: 'Rukopis', exact: true }).click()
   } else {
     const projectNav = page.getByRole('navigation', { name: 'Projekt' })
-    for (const labelText of ['Početna', 'Plan', 'Literatura', 'Pisanje', 'Mentor', 'Revizija', 'Provjera u Lekti', 'Povijest']) {
+    for (const labelText of ['Početna', 'Pisanje', 'Literatura', 'Mentor', 'Radionica', 'Predaja']) {
       await projectNav.getByRole('button', { name: labelText, exact: true }).waitFor({ state: 'visible' })
     }
     assert.equal(await projectNav.locator('[aria-current="page"]').count(), 1, `${label}: jedan aktivni projektni kontekst`)
@@ -282,7 +277,7 @@ async function verifyRouteMatrix() {
         await assertPageContract(label)
         if (route === '/pisi' && width >= 901) {
           const projectNav = page.getByRole('navigation', { name: 'Projekt' })
-          assert.equal(await projectNav.getByRole('button').count(), 10, `${label}: neočekivan broj projektnih ciljeva`)
+          assert.equal(await projectNav.getByRole('button').count(), 6, `${label}: neočekivan broj projektnih ciljeva`)
         }
       }
     }

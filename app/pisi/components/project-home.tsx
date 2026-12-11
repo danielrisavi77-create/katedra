@@ -28,6 +28,7 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
     deadline: manuscript.meta.deadline || '',
     materials,
   })
+  const projectTitle = manuscript.title || 'Rad bez naslova'
   const stage = projectStage(scan.stage, totalWords, reviewSectionCount)
   const action = computeNextStep(manuscript)
 
@@ -36,10 +37,10 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
       <header className="pis-project-home-header">
         <div>
           <p className="pis-kicker">Projektna radionica</p>
-          <h1 id="project-home-title">{manuscript.title || 'Rad bez naslova'}</h1>
+          <h1 id="project-home-title" data-long={projectTitle.length > 70 ? 'true' : 'false'} title={projectTitle}>{projectTitle}</h1>
           <p>{manuscript.meta.institution || 'Fakultet nije odabran'}{manuscript.meta.program ? ` · ${manuscript.meta.program}` : ''}</p>
         </div>
-        <span className="pis-project-stage">{stageLabel(stage)}</span>
+        <span className="pis-project-stage" title="Trenutna faza projekta">Faza: {stageLabel(stage)}</span>
       </header>
 
       <DeadlineReminder projectId={manuscript.projectId} title={manuscript.title} deadline={manuscript.meta.deadline} />
@@ -77,7 +78,7 @@ function projectStage(scanStage: string, totalWords: number, reviewSectionCount:
 }
 
 function stageLabel(stage: string) {
-  return ({ started: 'Početak', scanned: 'Procjena', planned: 'Plan', researching: 'Istraživanje', writing: 'Pisanje', review: 'Revizija', lekta: 'Lekta', completed: 'Predaja' } as Record<string, string>)[stage] || 'Projekt'
+  return ({ started: 'Početak', scanned: 'Odabir teme', planned: 'Plan', researching: 'Istraživanje', writing: 'Pisanje', review: 'Revizija', lekta: 'Lekta', completed: 'Predaja' } as Record<string, string>)[stage] || 'Projekt'
 }
 
 function timelineItems(stage: string): ProjectTimelineItem[] {

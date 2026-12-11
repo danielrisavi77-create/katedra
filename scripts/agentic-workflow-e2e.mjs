@@ -85,9 +85,7 @@ try {
   await editor.click()
   await editor.fill('Agentic staging odlomak.')
 
-  await page.getByRole('button', { name: 'Revizija', exact: true }).click()
-  await page.getByRole('heading', { name: 'Pregled rezultata' }).waitFor({ state: 'visible', timeout: 30_000 })
-  await page.getByRole('button', { name: 'Pripremi tijek', exact: true }).click()
+  await page.getByRole('button', { name: 'Radionica', exact: true }).click()
   await page.getByRole('heading', { name: 'Priprema rada' }).waitFor({ state: 'visible', timeout: 30_000 })
   const pass = page.getByText('Pass aktivan', { exact: true })
   await pass.waitFor({ state: 'visible', timeout: 30_000 })
