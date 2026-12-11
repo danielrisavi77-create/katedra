@@ -4,14 +4,15 @@
  * AI text is only ever a proposal here; entering the manuscript is a separate, user-confirmed step.
  */
 
+import type { AuditResult, AutopilotPlan } from './autopilot'
 import { countFindings, type CitationCounts, type CitationFinding } from './citation-check'
 
-export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'review'
+export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'summary' | 'statement' | 'audit' | 'review'
 export type LiveTaskStatus = 'pending' | 'running' | 'done' | 'needs_decision' | 'error'
 export type LiveSessionPhase = 'idle' | 'running' | 'pausing' | 'paused' | 'stopped' | 'completed' | 'failed'
 export type LiveSessionSource = 'chat' | 'agent'
 export type LiveChapterDecision = 'pending' | 'accepted' | 'rejected'
-export type LiveErrorKind = 'billing' | 'auth' | 'limit' | 'generic'
+export type LiveErrorKind = 'billing' | 'auth' | 'limit' | 'policy' | 'generic'
 
 export interface LiveTask {
   id: string
@@ -57,6 +58,9 @@ export interface LiveChapter {
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
 
+export interface LivePlanState { plan: AutopilotPlan | null; streaming: boolean }
+export interface LiveStatement { text: string; verify: boolean; streaming?: boolean }
+
 export interface LiveSession {
   source: LiveSessionSource
   phase: LiveSessionPhase
@@ -64,6 +68,11 @@ export interface LiveSession {
   chapters: Record<string, LiveChapter>
   activeTaskId: string | null
   error: LiveSessionError | null
+  /** Autopilot: plan rada koji se prikazuje kao kartica; nema ga u agentnom izvoru. */
+  plan?: LivePlanState
+  assumptions?: string[]
+  statement?: LiveStatement
+  audit?: AuditResult
 }
 
 export type LiveAction =
@@ -90,12 +99,18 @@ export type LiveAction =
   | { type: 'finish' }
   | { type: 'sync_agent'; tasks: LiveTask[]; targets: Record<string, string>; initial?: boolean }
   | { type: 'reveal'; chars: number }
+  | { type: 'set_plan'; plan: AutopilotPlan | null; streaming?: boolean }
+  | { type: 'set_assumptions'; items: string[] }
+  | { type: 'replace_tasks'; tasks: LiveTask[] }
+  | { type: 'reset_task'; taskId: string }
+  | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
+  | { type: 'set_audit'; audit: AuditResult }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
 }
 
-export function isChapterTask(task: LiveTask): boolean { return task.kind === 'chapter' && Boolean(task.sectionId) }
+export function isChapterTask(task: LiveTask): boolean { return (task.kind === 'chapter' || task.kind === 'summary') && Boolean(task.sectionId) }
 
 function patchTask(session: LiveSession, taskId: string, patch: Partial<LiveTask>): LiveSession {
   if (!session.tasks.some((task) => task.id === taskId)) return session
@@ -258,6 +273,21 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     case 'finish': return settle({ ...session, phase: 'completed', activeTaskId: null })
     case 'sync_agent': return syncAgent(session, action)
     case 'reveal': return revealText(session, action.chars)
+    case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming) } }
+    case 'set_assumptions': return { ...session, assumptions: action.items }
+    case 'set_statement': return { ...session, statement: { text: action.text, verify: action.verify, streaming: action.streaming } }
+    case 'set_audit': return { ...session, audit: action.audit }
+    case 'reset_task': return patchTask({ ...session, activeTaskId: session.activeTaskId === action.taskId ? null : session.activeTaskId }, action.taskId, { status: 'pending', activity: undefined, error: undefined })
+    case 'replace_tasks': {
+      const old = new Map(session.tasks.map((task) => [task.id, task]))
+      const tasks = action.tasks.map((task) => old.get(task.id) ?? task)
+      const chapters: Record<string, LiveChapter> = {}
+      for (const task of tasks) {
+        if (!isChapterTask(task)) continue
+        chapters[task.id] = session.chapters[task.id] ?? { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: '', decision: 'pending' }
+      }
+      return settle({ ...session, tasks, chapters })
+    }
   }
 }
 
