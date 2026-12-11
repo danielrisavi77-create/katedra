@@ -1,0 +1,64 @@
+// Specifikacija kao blok teksta za upute modelu. Kratko: plan i poglavlja ostaju pod proračunom (budget.ts).
+import { citationDialectText } from '../../../agents/doctrine'
+import { specSectionFor } from './resolve'
+import type { PaperSpec, PaperSpecSection, Provenance, SourceRole } from './types'
+
+const PROV_LABEL: Record<Provenance, string> = {
+  'profil:verified': 'profil, potvrđeno',
+  'profil:partial': 'profil, djelomično potvrđeno',
+  'fakultet:sloj': 'sloj fakulteta (izvedeno iz prakse ustanove)',
+  struka: 'zadano po struci',
+  zadano: 'zadano (nije potvrđeno)',
+}
+
+const ROLE_LABEL: Record<SourceRole, string> = { primarni: 'primarni i službeni', recenzirani: 'recenzirani', knjige: 'knjige', podaci: 'podaci' }
+
+/** Bez riječi i bez poglavlja plana: izjava, sadržaj, ključne riječi. */
+export function isPlanSection(section: PaperSpecSection): boolean {
+  return section.role !== 'izjava' && section.role !== 'sadrzaj' && section.role !== 'kljucne_rijeci' && section.role !== 'pomocni'
+}
+
+export function wordsToPages(words: number): number {
+  return Math.max(0.5, Math.round((words / 300) * 2) / 2)
+}
+
+function sectionLine(section: PaperSpecSection, index: number): string {
+  const words = section.wordTarget ? `${section.wordTarget} riječi (${section.wordMin} do ${section.wordMax}), oko ${wordsToPages(section.wordTarget)} str.` : 'bez posebnog opsega'
+  const flags = [section.required ? 'obvezno' : 'neobvezno', section.outsideTotal ? 'izvan ukupnog opsega' : '']
+  return `${index + 1}. ${section.title} | uloga ${section.role} | ${words} | ${flags.filter(Boolean).join(', ')}`
+}
+
+/** Cijela specifikacija za plan rada: struktura s opsegom po dijelu, citiranje, izvori i redoslijed istraživanja. */
+export function formatSpecForPlan(spec: PaperSpec): string {
+  const p = spec.provenance
+  const planSections = spec.sections.filter(isPlanSection)
+  const noPlan = spec.sections.filter((section) => !isPlanSection(section)).map((section) => section.title)
+  const dialect = citationDialectText(spec.citation.key)
+  const lines = [
+    'SPECIFIKACIJA RADA (izračunata algoritmom, ne nagađanjem; plan je mora slijediti, a ne izmišljati strukturu ni opseg):',
+    `OPSEG: ukupno ${spec.totalWords.target} riječi (raspon ${spec.totalWords.min} do ${spec.totalWords.max}) [${PROV_LABEL[p.totalWords]}; ${spec.totalWords.basis}]. Zbroj riječi poglavlja u planu (bez sažetka i summary) neka bude ovaj iznos; 1 stranica = 300 riječi.`,
+    `POGLAVLJA I OPSEG PO DIJELU [${PROV_LABEL[p.structure]}]: koristi ove naslove i ovaj redoslijed, u planu postavi "pages" prema oko-stranicama:`,
+    ...planSections.map(sectionLine),
+    ...(noPlan.length ? [`OBVEZNI DIJELOVI IZVAN PLANA (bez poglavlja i riječi, samo ih navedi u bilješci plana): ${noPlan.join(', ')} [${PROV_LABEL[p.requiredParts]}]`] : []),
+    `CITIRANJE: ${spec.citation.key}${dialect ? ` (${dialect})` : ''} [${PROV_LABEL[p.citation]}${spec.citation.confirmed ? '' : '; student mora potvrditi u službenim uputama'}]`,
+    `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: primarni i službeni ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).`,
+    `REDOSLIJED TRAŽENJA IZVORA: ${spec.researchPlan.databases.map((source) => `${source.order}. ${source.name} (${source.preprint ? 'preprint ili radni materijal, nije recenzirano i ne ulazi u kvotu recenziranih' : ROLE_LABEL[source.role]}${source.access === 'institucijski' ? ', institucijski pristup' : ''})`).join('; ')}.`,
+  ]
+  if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
+  if (spec.researchPlan.queries.en.length) lines.push(`UPITI (engleski): ${spec.researchPlan.queries.en.slice(0, 3).join(' | ')}`)
+  lines.push(`ISKLJUČI: ${spec.researchPlan.exclusion.join('; ')}.`)
+  lines.push(`KRITERIJI UKLJUČIVANJA: ${spec.researchPlan.inclusion.slice(0, 3).join('; ')}.`)
+  return lines.join('\n')
+}
+
+/** Kratki blok za jedno poglavlje: opseg dijela, citiranje i minimum izvora. Prazno kad dio nije u specifikaciji. */
+export function formatSpecForSection(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }, all?: ReadonlyArray<{ title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }>): string[] {
+  const match = specSectionFor(spec, section, all)
+  if (!match || !match.wordTarget) return []
+  const dialect = citationDialectText(spec.citation.key)
+  return [
+    `SPECIFIKACIJA ZA OVAJ DIO (vrijedi ispred opsega iz plana): cilj oko ${match.wordTarget} riječi, raspon ${match.wordMin} do ${match.wordMax}; ukupni rad oko ${spec.totalWords.target} riječi.`,
+    `Citiranje: ${spec.citation.key}${dialect ? ` (${dialect})` : ''}. Rad kao cjelina traži najmanje ${spec.minSources.total} izvora${spec.minSources.books ? `, od toga ${spec.minSources.books} knjige` : ''}; ne izmišljaj izvore da bi se ispunio broj.`,
+  ]
+}
+

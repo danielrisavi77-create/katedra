@@ -8,22 +8,25 @@ import { sectionRole } from '../../academic/section-roles'
 import { packProfileRecord } from '../../agents/pack-profile.server'
 import { EVIDENCE_RULES, evidenceLocator } from '../../evidence/select'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { aiStatementNeed, assembleBody } from '../../manuscript/autopilot'
+import { aiStatementNeed, assembleBody, disciplineFor } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
   buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildPlanMessages,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
+import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, type ContextLimits, type LimitKey } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { fenceData } from './fence'
+import { resolvePaperSpec, type PaperSpec } from './paper-spec'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
 export { TASK_INPUT_CAP } from './budget'
+export { resolvePaperSpec, type PaperSpec } from './paper-spec'
 
 export type TaskMessage = { role: 'user'; content: string }
 
@@ -46,6 +49,8 @@ export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'ta
   profile: DoctrineProfileHint | null
   overlay: FacultyOverlay | null
   discipline?: DisciplineId
+  /** Specifikacija rada; bez nje se izračuna iz profila, struke i vrste rada. */
+  spec?: PaperSpec
 }
 
 /**
@@ -121,7 +126,17 @@ export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineCo
 }
 
 function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
-  const { manuscript, profile, overlay, discipline } = ctx
+  const { manuscript, profile, overlay } = ctx
+  const discipline = ctx.discipline
+  const spec = ctx.spec ?? resolvePaperSpec({
+    profile,
+    discipline: discipline ?? disciplineFor(manuscript, profile),
+    workType: manuscript.workType,
+    topic: manuscript.title,
+    level: DEFAULT_LEVEL[manuscript.workType],
+    metaCitation: manuscript.meta?.citationStyle || overlay?.citation,
+    overlayStructure: overlay?.structure?.[manuscript.workType],
+  })
   const sectionId = task.sectionId ?? ''
   const section = manuscript.sections.find((item) => item.id === sectionId)
   const common = (limits: Readonly<ContextLimits>) => ({
@@ -133,22 +148,22 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
 
   switch (task.kind) {
     case 'plan':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, limits }), PLAN_ORDER)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits }), PLAN_ORDER)
     case 'plan_revision':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER)
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, limits }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits }),
       }), SECTION_ORDER)
     }
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
       if (!body.length) throw new WritingTaskInputError('Nema poglavlja iz kojih bi se pisao sažetak.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body, bodyChars: limits.bodyChars }) }), BODY_ORDER)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars }) }), BODY_ORDER)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)
