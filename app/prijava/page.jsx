@@ -77,7 +77,7 @@ function PrijavaForm() {
               <h2>Prijava</h2>
               <p>Prijavi se na svoj Katedra račun.</p>
             </div>
-            <GoogleAuthButton placement="top" getRedirect={() => redirect} onError={setError} />
+            <GoogleAuthButton placement="top" clickwrap getRedirect={() => redirect} onError={setError} />
             <form onSubmit={submit} className="auth-form">
           <div className="fld">
             <label htmlFor="login-email">E-mail</label>

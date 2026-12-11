@@ -132,7 +132,7 @@ describe('/registracija disabled state and Google sign-in', () => {
     expect(screen.getByRole('button', { name: 'Registriraj se' }).className).toContain('k-auth-primary-btn')
     const css = readFileSync(resolve(process.cwd(), 'app/auth.css'), 'utf8')
     expect(css).toContain('.k-auth-primary-btn:disabled')
-    expect(document.getElementById('registration-consent-hint').className).toContain('k-visually-hidden')
+    expect(document.getElementById('registration-consent-hint').className).toContain('k-auth-hint')
   })
 
   it('hides Google sign-in unless the flag is exactly true', () => {

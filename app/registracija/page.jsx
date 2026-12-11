@@ -151,7 +151,7 @@ export default function RegistracijaPage() {
             </div>
             {error && <p id="registration-error" role="alert" aria-live="assertive" className="k-form-error">{error}</p>}
             {!agree && (
-              <p id="registration-consent-hint" className="k-visually-hidden">
+              <p id="registration-consent-hint" className="k-auth-hint">
                 Gumb postaje aktivan kad označiš da se slažeš s Uvjetima korištenja i Politikom privatnosti.
               </p>
             )}

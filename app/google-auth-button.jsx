@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { isGoogleAuthEnabled, startGoogleSignIn } from '@/lib/auth/google-auth'
 
@@ -18,7 +19,8 @@ function GoogleLogo() {
 // Prikazuje se samo kad je NEXT_PUBLIC_KATEDRA_GOOGLE_AUTH_ENABLED === 'true'.
 // placement: 'top' (prijava, iznad forme) ili 'bottom' (registracija, ispod gumba).
 // `disabled` služi za registraciju: bez prihvaćenih uvjeta nema ni Google registracije.
-export default function GoogleAuthButton({ placement = 'top', getRedirect, disabled = false, describedBy, onError }) {
+// `clickwrap`: na prijavi Google može stvoriti novi račun, pa se uz gumb prikazuje da nastavak znači prihvaćanje uvjeta.
+export default function GoogleAuthButton({ placement = 'top', getRedirect, disabled = false, describedBy, onError, clickwrap = false }) {
   const [loading, setLoading] = useState(false)
   if (!isGoogleAuthEnabled()) return null
 
@@ -38,16 +40,21 @@ export default function GoogleAuthButton({ placement = 'top', getRedirect, disab
   }
 
   const button = (
-    <button type="button" className="k-auth-google-btn" onClick={start} disabled={disabled || loading} aria-describedby={describedBy}>
+    <button type="button" className="k-auth-google-btn" onClick={start} disabled={disabled || loading} aria-describedby={[describedBy, clickwrap ? 'google-auth-clickwrap' : ''].filter(Boolean).join(' ') || undefined}>
       <GoogleLogo />
       <span>{loading ? 'Otvaram Google…' : 'Nastavi s Googleom'}</span>
     </button>
   )
+  const notice = clickwrap ? (
+    <p id="google-auth-clickwrap" className="k-auth-hint k-auth-google-clickwrap">
+      Ako još nemaš račun, nastavkom s Googleom stvaraš ga i prihvaćaš <Link href="/uvjeti">Uvjete korištenja</Link> i <Link href="/privatnost">Politiku privatnosti</Link>.
+    </p>
+  ) : null
   const divider = <div className="k-auth-divider" role="separator"><span>{placement === 'top' ? 'ili e-mailom' : 'ili'}</span></div>
 
   return (
     <div className={`k-auth-google k-auth-google--${placement}`}>
-      {placement === 'top' ? <>{button}{divider}</> : <>{divider}{button}</>}
+      {placement === 'top' ? <>{button}{notice}{divider}</> : <>{divider}{button}{notice}</>}
     </div>
   )
 }
