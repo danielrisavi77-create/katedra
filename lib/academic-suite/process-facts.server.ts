@@ -11,13 +11,21 @@ import type { ProcessFactPack } from './process-facts'
 let cache: ProcessFactPack | null = null
 let pending: Promise<ProcessFactPack | null> | null = null
 
+// A read/parse failure returns null and is NOT cached: callers treat null as
+// "policy unknown" and fail closed, so a transient failure must not pin the
+// whole server instance to that state until restart.
 export async function loadProcessFactsFromDisk(): Promise<ProcessFactPack | null> {
   if (cache) return cache
   if (!pending) {
     pending = readFile(path.join(process.cwd(), 'public', 'katedra-process-facts.json'), 'utf8')
-      .then((raw) => JSON.parse(raw) as ProcessFactPack)
+      .then((raw) => {
+        const parsed = JSON.parse(raw) as ProcessFactPack
+        return parsed && typeof parsed === 'object' && Array.isArray(parsed.entries) ? parsed : null
+      })
       .catch(() => null)
   }
-  cache = await pending
-  return cache
+  const loaded = await pending
+  if (loaded) cache = loaded
+  else pending = null
+  return loaded
 }
