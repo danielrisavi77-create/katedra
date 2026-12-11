@@ -1,0 +1,30 @@
+{
+  "title": "Eurobarometar i povjerenje u institucije EU-a",
+  "researchQuestion": "Koliko se povjerenje u institucije EU-a razlikuje među državama članicama?",
+  "sections": [
+    {
+      "title": "1. Uvod",
+      "text": "Ovaj rad bavi se povjerenjem građana u institucije Europske unije u kontekstu višerazinskog upravljanja. Problem je u tome što dosadašnja istraživanja rijetko uspoređuju države članice istim mjerilom. Istraživačko pitanje glasi: koliko se povjerenje u institucije EU-a razlikuje među državama članicama? Cilj rada je opisati i objasniti te razlike. U radu se tvrdi da je povjerenje u institucije EU-a snažnije povezano s povjerenjem u nacionalne institucije nego s ekonomskim pokazateljima. Metoda je usporedna analiza sintetičkih podataka, a izvori su (Primjer, 2019) i (Uzorak, 2021). Rad je strukturiran u tri poglavlja nakon uvoda.\n\nPrvo poglavlje obrađuje teorijski okvir, drugo analizira podatke, a treće donosi zaključak o razlikama među državama."
+    },
+    {
+      "title": "2. Teorijski okvir",
+      "text": "Povjerenje u institucije shvaća se kao očekivanje da će institucija djelovati u općem interesu (Primjer, 2019). Teorije legitimiteta razlikuju ulazni i izlazni legitimitet, pa se razlike među državama mogu tumačiti različitim iskustvom s učinkom politika. Krajnja posljedica toga jest da povjerenje nije jednako raspoređeno. Dodatno, nacionalni kontekst oblikuje očekivanja (Uzorak, 2021)."
+    },
+    {
+      "title": "3. Analiza",
+      "text": "Sintetički podaci pokazuju da se povjerenje u institucije EU-a među državama članicama razlikuje za nekoliko postotnih bodova. Države s višim povjerenjem u nacionalne institucije imaju i više povjerenje u institucije EU-a (Primjer, 2019). Ekonomski pokazatelji objašnjavaju manji dio razlike (Uzorak, 2021). Ova analiza je ilustrativna i ne služi kao dokaz."
+    },
+    {
+      "title": "4. Zaključak",
+      "text": "Povjerenje u institucije EU-a među državama članicama razlikuje se prvenstveno prema povjerenju u nacionalne institucije, a ne prema ekonomskim pokazateljima. Time je odgovoreno na istraživačko pitanje o razlikama među državama članicama."
+    },
+    {
+      "title": "Literatura",
+      "text": "Primjer, Ana (2019) Institucije i povjerenje (sintetički naslov).\nUzorak, Ivan (2021) Javno mnijenje u EU-u (sintetički naslov)."
+    }
+  ],
+  "sources": [
+    { "title": "Institucije i povjerenje (sintetički naslov)", "authors": "Primjer, Ana", "year": "2019" },
+    { "title": "Javno mnijenje u EU-u (sintetički naslov)", "authors": "Uzorak, Ivan", "year": "2021" }
+  ]
+}

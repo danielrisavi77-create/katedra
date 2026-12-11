@@ -1,0 +1,41 @@
+{
+  "id": "efzg-ekonomija-diplomski",
+  "title": "Inflacija i potrošnja kućanstava",
+  "faculty": "EFZG",
+  "unitId": "efzg",
+  "discipline": "ekonomija",
+  "workType": "d",
+  "topic": "Utjecaj inflacije na potrošnju kućanstava u Hrvatskoj",
+  "citationStyle": "efzg",
+  "researchQuestion": "Kako je rast cijena promijenio strukturu potrošnje kućanstava nakon 2021.?",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "Inflacija i potrošnja (sintetički naslov)",
+      "authors": "Primjer, Ivana",
+      "year": "2022",
+      "verified": true
+    },
+    {
+      "id": "s2",
+      "title": "Struktura potrošnje (sintetički naslov)",
+      "authors": "Uzorak, Petar",
+      "year": "2023",
+      "verified": true
+    }
+  ],
+  "expect": {
+    "citationKey": "efzg",
+    "requiredRoles": [
+      "uvod",
+      "zakljucak",
+      "literatura"
+    ],
+    "totalWords": {
+      "min": 14000,
+      "max": 20000
+    },
+    "minSourcesAtLeast": 15
+  },
+  "notes": "Sintetički slučaj: izmišljena tema i izvori, bez stvarnih studentskih radova i bez zaštićenog teksta."
+}

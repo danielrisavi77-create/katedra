@@ -1,0 +1,41 @@
+{
+  "id": "fpzg-politologija-zavrsni",
+  "title": "Eurobarometar i povjerenje u institucije EU-a",
+  "faculty": "FPZG",
+  "unitId": "fpzg",
+  "discipline": "drustvene",
+  "workType": "z",
+  "topic": "Povjerenje građana u institucije Europske unije",
+  "citationStyle": "fpzg",
+  "researchQuestion": "Koliko se povjerenje u institucije EU-a razlikuje među državama članicama?",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "Institucije i povjerenje (sintetički naslov)",
+      "authors": "Primjer, Ana",
+      "year": "2019",
+      "verified": true
+    },
+    {
+      "id": "s2",
+      "title": "Javno mnijenje u EU-u (sintetički naslov)",
+      "authors": "Uzorak, Ivan",
+      "year": "2021",
+      "verified": true
+    }
+  ],
+  "expect": {
+    "citationKey": "fpzg",
+    "requiredRoles": [
+      "uvod",
+      "zakljucak",
+      "literatura"
+    ],
+    "totalWords": {
+      "min": 6000,
+      "max": 12000
+    },
+    "minSourcesAtLeast": 8
+  },
+  "notes": "Sintetički slučaj: izmišljena tema i izvori, bez stvarnih studentskih radova i bez zaštićenog teksta."
+}

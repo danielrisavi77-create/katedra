@@ -1,0 +1,44 @@
+{
+  "id": "mef-medicina-diplomski-imrad",
+  "title": "Ishodi telehealtha u primarnoj skrbi",
+  "faculty": "MEF",
+  "unitId": "mef",
+  "discipline": "medicina",
+  "workType": "d",
+  "topic": "Telemedicina u primarnoj zdravstvenoj zaštiti",
+  "citationStyle": "vancouver",
+  "researchQuestion": "Smanjuje li telekonzultacija broj kontrolnih posjeta u ambulanti obiteljske medicine?",
+  "sources": [
+    {
+      "id": "s1",
+      "title": "Telekonzultacije: pregled (sintetički naslov)",
+      "authors": "Uzorak, Marta",
+      "year": "2020",
+      "verified": true
+    },
+    {
+      "id": "s2",
+      "title": "Kontrolni posjeti (sintetički naslov)",
+      "authors": "Primjer, Luka",
+      "year": "2022",
+      "verified": true
+    }
+  ],
+  "expect": {
+    "citationKey": "vancouver",
+    "requiredRoles": [
+      "uvod",
+      "metodologija",
+      "rezultati",
+      "rasprava",
+      "zakljucak",
+      "literatura"
+    ],
+    "totalWords": {
+      "min": 14000,
+      "max": 20000
+    },
+    "minSourcesAtLeast": 25
+  },
+  "notes": "Sintetički slučaj: izmišljena tema i izvori, bez stvarnih studentskih radova i bez zaštićenog teksta."
+}
