@@ -59,9 +59,11 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     const claimed = await rpc(db, 'claim_agent_provider_execution', { p_identity: identity, p_owner: owner })
     if (claimed.status !== 'claimed') return await recover<T>(db, claimed, identity)
 
+    // Rezervacija i naplata koriste isti trenutak cijene (promjena cijene u ponoc UTC usred koraka).
+    const pricedAt = new Date()
     const reservation = await reserveDistributedRequest(db, {
       userId: input.userId, requestId: input.requestId,
-      estimatedCharge: estimateChatCharge({ inputChars: fingerprint.length, model: input.model, maxOutputTokens, outputWeight: OUTPUT_WEIGHT }),
+      estimatedCharge: estimateChatCharge({ inputChars: fingerprint.length, model: input.model, maxOutputTokens, outputWeight: OUTPUT_WEIGHT, at: pricedAt }),
     })
     if (!reservation.allowed || typeof reservation.release !== 'function') {
       throw new AgentBillingReconciliationError('Agent billing reservation unavailable.', 'released')
@@ -76,7 +78,7 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
       const result = await input.execute()
       const usage = normalizeUsage(result.usage)
       // Cijena modela iz registra, ogranicena danasnjom naplatom (lib/ai/cost-policy).
-      const charged = usage ? Math.max(1, chargeUnitsForUsage(input.model, usage, new Date(), OUTPUT_WEIGHT)) : null
+      const charged = usage ? Math.max(1, chargeUnitsForUsage(input.model, usage, pricedAt, OUTPUT_WEIGHT)) : null
       const envelope = {
         schemaVersion: 1, kind: 'agent-provider-response', executionId: start.executionId, identity,
         value: result.value, usage, charged, pricingVersion: PRICING_VERSION,

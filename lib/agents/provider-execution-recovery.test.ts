@@ -115,6 +115,20 @@ describe('original provider response recovery', () => {
       vi.useRealTimers()
     }
   })
+  it('settles at the price of the instant it reserved, even when the step crosses a price change', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-31T23:59:59Z'))
+      const fixture = executionRecoveryFixture(), base = { ...operation(), model: 'gemini-3.8-flash' }
+      const execute = vi.fn(async () => {
+        vi.setSystemTime(new Date('2027-01-01T00:00:30Z'))
+        return base.execute()
+      })
+      expect((await executeRecoveredProviderOperation(fixture.db, { ...base, execute })).charged).toBe(28)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('does not treat provider timeouts as a new retryable attempt', async () => {
     const fixture = executionRecoveryFixture(), input = { ...operation(), execute: vi.fn(async () => { throw Error('timeout') }) }
     await expect(executeRecoveredProviderOperation(fixture.db, input)).rejects.toMatchObject({ billingState: 'pending_reconciliation' })

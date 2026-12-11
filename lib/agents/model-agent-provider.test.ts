@@ -16,7 +16,7 @@ async function events(provider: AgentProvider, payload: unknown) {
 
 describe('model AgentProvider (OpenAI and Gemini via the shared adapters)', () => {
   it('yields deltas and a completed event with normalized usage', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(sse('data: {"candidates":[{"content":{"parts":[{"text":"Recenzija."}]}}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":3,"thoughtsTokenCount":2}}\n\n'))
+    const fetchImpl = vi.fn().mockResolvedValue(sse('data: {"candidates":[{"content":{"parts":[{"text":"Recenzija."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":3,"thoughtsTokenCount":2}}\n\n'))
     const provider = createModelAgentProvider({ id: 'google-final_review', model: getModelSpec('gemini-4-carbon')!, apiKey: 'g', fetchImpl })
 
     expect(provider).toMatchObject({ id: 'google-final_review', model: 'gemini-4-carbon', capabilities: ['text'] })

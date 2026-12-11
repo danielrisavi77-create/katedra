@@ -18,7 +18,7 @@ Kod:
 |---|---|---|---|
 | `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-5 | claude-sonnet-5-5, gpt-6.2-sol |
 | `checks` | citation_check, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
-| `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol |
+| `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-5) |
 
 Agent worker koristi isti router: structure, planning i writing idu u `writing`; intake, sources,
 citation i export u `checks`; review u `final_review`. Odobreni verifier gateway i dalje preuzima
@@ -27,7 +27,9 @@ citation i review kad je konfiguriran.
 Pravila lanca:
 
 - Nepoznat id modela ili provider bez ključa (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) preskače se na sljedeći fallback. Vrijednost koja počinje s `REPLACE_` vrijedi kao nepostavljena.
-- `final_review` preskače svaki model istog providera kao prvi upotrebljivi model za pisanje. Ako ne ostane nijedan, `/api/chat` vraća 503 umjesto da pisac recenzira sam sebe.
+- `final_review` daje prednost recenzentu drugog providera od prvog upotrebljivog modela za pisanje. Na kraj lanca ide DRUGI model istog providera (pisac `claude-opus-5-5` -> recenzent `claude-sonnet-5-5`; odluka vlasnika 2026-12-11), nikad sam model pisca. Zaglavlje `x-katedra-review-independence` javlja `cross-provider` ili `same-provider` za model koji je stvarno odgovorio; agent worker dodjeljuje agentu `review` isti lanac.
+- Tok koji se zatvori bez završnog događaja providera (Anthropic `message_stop`, OpenAI `response.completed`/`response.incomplete`, Gemini `finishReason`) završava greškom, ne s `message_stop` prema klijentu; potrošnja viđena do tada se naplaćuje.
+- Rezervacija, granica izlaza i naplata koriste cijenu istog trenutka (početak zahtjeva), pa promjena cijene u ponoć UTC usred toka ne podiže naplatu iznad rezervacije.
 - `/api/chat` prelazi na sljedeći model samo prije prvog bajta prema klijentu (mrežna greška, ne-2xx, odgovor bez tijela). Kad tok krene, nema prebacivanja. Zaglavlje `x-katedra-model` javlja model koji je stvarno odgovorio.
 - Agent worker ne prebacuje model unutar koraka (model je dio identiteta naplate koraka); bira prvi upotrebljivi model lanca.
 - Svi provideri se klijentu šalju u istom Anthropic-kompatibilnom SSE okviru (`content_block_delta` / `text_delta`, `message_stop`), pa klijent ne zna ni ne mora znati providera.
@@ -37,7 +39,7 @@ Pravila lanca:
 
 - Tekst rada tada ide i OpenAI-ju odnosno Googleu: politika privatnosti i popis podizvršitelja (GDPR) moraju ih navoditi prije nego što se ključ postavi u produkciji.
 - `GEMINI_API_KEY` mora biti ključ plaćenog (billing) projekta. Besplatni tier Gemini API-ja smije koristiti ulaze i izlaze za poboljšanje Googleovih proizvoda.
-- Bez Gemini ili OpenAI ključa `final_review` nema nezavisnog recenzenta i vraća 503 (namjerno; vidi pravila lanca).
+- Bez Gemini ili OpenAI ključa `final_review` radi s drugim Claude modelom (`same-provider`); nezavisnost drugog providera počinje čim se postavi drugi ključ.
 - `KATEDRA_AGENT_MODEL` ostaje obvezni release gate agent workera, ali više ne bira model; model bira router.
 
 ## Kako promijeniti model (env, bez deploya koda)

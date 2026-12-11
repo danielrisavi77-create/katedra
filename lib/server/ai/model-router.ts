@@ -12,6 +12,21 @@ export const ROLE_DEFAULT_CHAINS: Readonly<Record<ModelRole, readonly string[]>>
   final_review: ['gemini-4-carbon', 'gpt-6.2-sol'],
 }
 
+/**
+ * Odluka vlasnika 2026-12-11: kad nijedan recenzent drugog providera nema kljuc (npr. postoji
+ * samo ANTHROPIC_API_KEY), final_review ne vraca 503 nego uzima DRUGI model istog providera od
+ * pisca (pisac Opus -> recenzent Sonnet). Taj kandidat ide uvijek na kraj lanca, iza svih
+ * recenzenata drugog providera, a ruta javlja `x-katedra-review-independence: same-provider`.
+ * Redoslijed je redoslijed prednosti; pisac sam nikad nije kandidat.
+ */
+export const SAME_PROVIDER_REVIEW_FALLBACKS: readonly string[] = [
+  'claude-sonnet-5-5', 'claude-opus-5-5',
+  'gpt-6.2-sol', 'gpt-6.2-astra',
+  'gemini-4-carbon', 'gemini-4-hydrogen',
+]
+
+export type ReviewIndependence = 'cross-provider' | 'same-provider'
+
 /** Env imena za nadjacavanje po ulozi: <IME> je primarni model, <IME>_FALLBACKS lista odvojena zarezom. */
 export const ROLE_ENV: Readonly<Record<ModelRole, string>> = {
   writing: 'KATEDRA_MODEL_WRITING',
@@ -55,8 +70,10 @@ export interface ModelChain {
   models: ModelSpec[]
   /** Preskoceni kandidati s razlogom (bez vrijednosti kljuceva). */
   skipped: Array<{ id: string; reason: SkipReason }>
-  /** Za final_review: provider pisca od kojeg recenzent mora biti razlicit. */
+  /** Za final_review: provider pisca od kojeg recenzent treba biti razlicit (prednost). */
   writerProvider?: ModelProvider
+  /** Za final_review: model pisca; recenzent nikad nije isti model. */
+  writerModel?: string
 }
 
 type Env = Record<string, string | undefined>
@@ -66,6 +83,12 @@ const configured = (value: unknown): value is string =>
 
 export function hasProviderKey(provider: ModelProvider, env: Env): boolean {
   return configured(env[PROVIDER_KEY_ENV[provider]])
+}
+
+/** Kljuc providera bez okolnih razmaka (isti oblik koji hasProviderKey provjerava); '' kad ga nema. */
+export function providerApiKey(provider: ModelProvider, env: Env = process.env): string {
+  const value = env[PROVIDER_KEY_ENV[provider]]
+  return configured(value) ? value.trim() : ''
 }
 
 /** Kandidati uloge prije filtriranja: env nadjacavanje ili zadani lanac. */
@@ -98,14 +121,33 @@ function filterChain(role: ModelRole, ids: string[], env: Env, excludeProvider?:
 
 /**
  * Lanac modela za ulogu: nepoznat id ili provider bez kljuca preskace se na sljedeci fallback.
- * final_review iskljucuje providera prvog upotrebljivog modela za pisanje (nezavisna recenzija);
- * ako nijedan kandidat nije od drugog providera, lanac je prazan i ruta odbija (503) umjesto da
- * tiho pusti pisca da recenzira samog sebe.
+ * final_review: prednost imaju recenzenti drugog providera od prvog upotrebljivog modela za
+ * pisanje; na kraj lanca dodaje se drugi model istog providera (SAME_PROVIDER_REVIEW_FALLBACKS),
+ * nikad sam model pisca. Prazan lanac ostaje samo kad nema nijednog kljuca.
  */
 export function resolveModelChain(role: ModelRole, env: Env = process.env): ModelChain {
   if (role !== 'final_review') return filterChain(role, candidateIds(role, env), env)
   const writer = filterChain('writing', candidateIds('writing', env), env).models[0]
-  return filterChain(role, candidateIds(role, env), env, writer?.provider)
+  const candidates = candidateIds(role, env)
+  const chain = filterChain(role, candidates, env, writer?.provider)
+  if (!writer) return chain
+  // Konfigurirani recenzenti istog providera imaju prednost pred ugradenom listom.
+  const sameProvider = [...candidates, ...SAME_PROVIDER_REVIEW_FALLBACKS]
+    .map((id) => getModelSpec(id))
+    .find((spec): spec is ModelSpec => spec !== null && spec.provider === writer.provider && spec.id !== writer.id && hasProviderKey(spec.provider, env))
+  if (!sameProvider) return { ...chain, writerModel: writer.id }
+  return {
+    ...chain,
+    models: [...chain.models, sameProvider],
+    skipped: chain.skipped.filter((item) => item.id !== sameProvider.id),
+    writerModel: writer.id,
+  }
+}
+
+/** Je li posluzeni recenzent drugog providera od pisca (zaglavlje x-katedra-review-independence). */
+export function reviewIndependence(chain: ModelChain, served: ModelSpec): ReviewIndependence | null {
+  if (chain.role !== 'final_review' || !chain.writerProvider) return null
+  return served.provider === chain.writerProvider ? 'same-provider' : 'cross-provider'
 }
 
 /** Agent workera -> uloga (isti router kao /api/chat). */

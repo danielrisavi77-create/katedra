@@ -3,8 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createAnthropicAgentProvider } from '@/lib/agents/anthropic-provider'
 import { createModelAgentProvider } from '@/lib/agents/model-agent-provider'
-import { PROVIDER_KEY_ENV } from '@/lib/server/ai/model-registry'
-import { AGENT_ROLE, resolveModelChain } from '@/lib/server/ai/model-router'
+import { AGENT_ROLE, providerApiKey, resolveModelChain } from '@/lib/server/ai/model-router'
 import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
@@ -100,13 +99,15 @@ async function handlePost(req, requestId) {
     const spec = resolveModelChain(role, process.env).models[0]
     if (!spec) continue
     const id = role === 'writing' && spec.provider === 'anthropic' ? 'anthropic' : `${spec.provider}-${role}`
-    const apiKey = process.env[PROVIDER_KEY_ENV[spec.provider]] || ''
+    const apiKey = providerApiKey(spec.provider, process.env)
     const enableVision = process.env.KATEDRA_ANTHROPIC_VISION_ENABLED === 'true'
     roleProviders[role] = spec.provider === 'anthropic'
       ? createAnthropicAgentProvider({ id, apiKey, model: spec.id, timeoutMs: 150_000, enableVision })
       : createModelAgentProvider({ id, model: spec, apiKey, timeoutMs: 150_000 })
   }
-  if (!roleProviders.writing) return privateJson({ error: 'AI provider nije konfiguriran.' }, { status: 503 })
+  // Recenzent nikad ne pada tiho na pisca: final_review lanac vec nosi drugi model istog providera
+  // kad drugi provider nema kljuc (odluka vlasnika 2026-12-11), pa prazan znaci da nema recenzenta.
+  if (!roleProviders.writing || !roleProviders.final_review) return privateJson({ error: 'AI provider nije konfiguriran.' }, { status: 503 })
   const providers = [...new Set(Object.values(roleProviders))]
   const assignments = Object.fromEntries(AGENT_IDS.map((agent) => [agent, (roleProviders[AGENT_ROLE[agent]] || roleProviders.writing).id]))
   if (run.source_policy === 'web_research' && isResearchGatewayConfigured(process.env)) {

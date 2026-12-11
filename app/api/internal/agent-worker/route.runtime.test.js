@@ -189,6 +189,28 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     expect(providers.find((provider) => provider.id === 'google-final_review')).toMatchObject({ model: 'gemini-4-carbon' })
   })
 
+  it('never lets the writer review itself: with only an Anthropic key the review agent gets a different Claude model', async () => {
+    mocks.createAnthropicAgentProvider.mockImplementation(({ id, model }) => ({ id, model, capabilities: ['text'] }))
+    const { POST } = await loadRoute()
+
+    await POST(request())
+
+    const { providers, assignments } = mocks.createProviderRouter.mock.calls[0][0]
+    expect(assignments.writing).toBe('anthropic')
+    expect(assignments.review).toBe('anthropic-final_review')
+    expect(providers.find((provider) => provider.id === 'anthropic').model).toBe('claude-opus-5-5')
+    expect(providers.find((provider) => provider.id === 'anthropic-final_review').model).toBe('claude-sonnet-5-5')
+  })
+
+  it('trims the provider key before handing it to the adapter', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '  provider-secret\n')
+    const { POST } = await loadRoute()
+
+    await POST(request())
+
+    for (const [options] of mocks.createAnthropicAgentProvider.mock.calls) expect(options.apiKey).toBe('provider-secret')
+  })
+
   it('routes citation and review steps to a separately approved verifier gateway', async () => {
     vi.stubEnv('KATEDRA_VERIFIER_POLICY_APPROVED', 'true')
     vi.stubEnv('KATEDRA_VERIFIER_PROVIDER_URL', 'https://verifier.example.test/run')

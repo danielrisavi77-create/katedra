@@ -72,10 +72,11 @@ vi.mock('@/lib/ai/cost-policy', async (importOriginal) => ({
 
 import { POST } from './route'
 
-// Stvarni Anthropic SSE s potrošnjom (12 ulaz, 4 izlaz); ruta ga normalizira i ponovno kodira.
+// Stvarni Anthropic SSE s potrošnjom (12 ulaz, 4 izlaz) i završnim message_stop; ruta ga normalizira i ponovno kodira.
 const USAGE_SSE = 'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":0}}}\n\n'
   + 'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Odgovor."}}\n\n'
   + 'data: {"type":"message_delta","usage":{"output_tokens":4}}\n\n'
+  + 'data: {"type":"message_stop"}\n\n'
 
 // Tijelo poziva providera; system (Anthropic blokovi s cache_control) sveden na tekst.
 function providerBody(call = 0) {
@@ -1107,6 +1108,32 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-haiku-5-5', p_in: 12, p_out: 3 })])
   })
 
+  it('does not tell the client a cut-off stream is complete and still bills the partial usage', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(
+      'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":0}}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Prvi dio"}}\n\n',
+      'data: {"type":"message_delta","usage":{"output_tokens":3}}\n\n',
+    )))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(legacy())
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let received = ''
+    await expect((async () => {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return
+        received += decoder.decode(value, { stream: true })
+      }
+    })()).rejects.toBeDefined()
+
+    expect(received).toContain('Prvi dio')
+    expect(received).not.toContain('message_stop')
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-haiku-5-5', p_in: 12, p_out: 3 })])
+  })
+
   it('streams an OpenAI fallback in the same client frame format and bills that model', async () => {
     const { consumed } = setupStreaming()
     vi.stubEnv('ANTHROPIC_API_KEY', '')
@@ -1124,6 +1151,88 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     expect(response.headers.get('x-katedra-model')).toBe('gpt-6.2-sol')
     expect(body).toContain('{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Bok iz Sola."}}')
     expect(consumed()).toEqual([expect.objectContaining({ p_model: 'gpt-6.2-sol', p_in: 12, p_out: 4 })])
+  })
+
+  it('final_review with only the Anthropic key uses a different Claude model and says so (owner decision 2026-12-11)', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => anthropicOk()))
+
+    const response = await POST(request(taskBody({ kind: 'final_review' })))
+    await response.text()
+
+    expect(response.status).toBe(200)
+    // Pisac je claude-opus-5-5, pa recenzent nikad nije Opus.
+    expect(providerBody(0).model).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-review-independence')).toBe('same-provider')
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-5' })])
+  })
+
+  it('final_review prefers a second provider when its key exists and marks it cross-provider', async () => {
+    setupStreaming()
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key')
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(
+      'data: {"candidates":[{"content":{"parts":[{"text":"Recenzija."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":4}}\n\n',
+    )))
+
+    const response = await POST(request(taskBody({ kind: 'final_review' })))
+    await response.text()
+
+    expect(globalThis.fetch.mock.calls[0][0]).toContain('gemini-4-carbon:streamGenerateContent')
+    expect(response.headers.get('x-katedra-review-independence')).toBe('cross-provider')
+  })
+
+  it('final_review falls over to the same-provider reviewer only after the second provider fails before the first byte', async () => {
+    setupStreaming()
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key')
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response('down', { status: 503 }))
+      .mockImplementation(async () => anthropicOk()))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(request(taskBody({ kind: 'final_review' })))
+    await response.text()
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-review-independence')).toBe('same-provider')
+  })
+
+  it('sends no review-independence header for non-review roles', async () => {
+    setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => anthropicOk()))
+
+    const response = await POST(legacy())
+    await response.text()
+
+    expect(response.headers.get('x-katedra-review-independence')).toBeNull()
+  })
+
+  it('prices reservation, output cap and settlement at the same request instant', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-31T23:59:59Z'))
+    // Tok zavrsava tek nakon ponoci UTC, kad gemini-3.8-flash poskupljuje.
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => {
+      vi.setSystemTime(new Date('2027-01-01T00:00:05Z'))
+      return sse('data: {"candidates":[{"content":{"parts":[{"text":"Ok."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":1000}}\n\n')
+    }))
+    try {
+      const response = await POST(legacy())
+      await response.text()
+    } finally {
+      vi.useRealTimers()
+    }
+    const at = mocks.estimateChatCharge.mock.calls.map(([input]) => input.at.toISOString())
+    expect(new Set(at)).toEqual(new Set(['2026-12-31T23:59:59.000Z']))
+    expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].at.toISOString()).toBe('2026-12-31T23:59:59.000Z')
+    const { chargeUnitsForUsage } = await vi.importActual('@/lib/ai/cost-policy')
+    const usage = { inputTokens: 1000, outputTokens: 1000 }
+    const before = chargeUnitsForUsage('gemini-3.8-flash', usage, new Date('2026-12-31T23:59:59Z'))
+    expect(before).toBeLessThan(chargeUnitsForUsage('gemini-3.8-flash', usage, new Date('2027-01-01T00:00:05Z')))
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'gemini-3.8-flash', p_charged: before })])
   })
 
   it('refuses before reserving when no model of the role has a provider key', async () => {

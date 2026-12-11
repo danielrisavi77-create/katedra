@@ -25,8 +25,7 @@ import { authorizeProjectAiRequest } from '@/lib/ai/project-access'
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { isDistributedRateLimitConfigured, releaseRateLimitReservation, reserveDistributedRequest, reserveUserRequest } from '@/lib/ai/rate-limit'
 import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
-import { PROVIDER_KEY_ENV } from '@/lib/server/ai/model-registry'
-import { resolveModelChain, roleForTask } from '@/lib/server/ai/model-router'
+import { providerApiKey, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
 import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
 import { countChatAttachmentChars, countChatInputChars, validateChatRequest } from '@/lib/chat/validation'
 import { getRequestId, withRequestId } from '../../../lib/observability/request-id.js'
@@ -219,6 +218,9 @@ async function handlePOST(req, requestContext = {}) {
     return json(503, { error: 'AI usluga trenutno nije konfigurirana za ovu vrstu zadatka.' })
   }
   const chainModelIds = modelChain.models.map((spec) => spec.id)
+  // Cijena vrijedi za trenutak zahtjeva: rezervacija, granica izlaza i naplata koriste isti dan
+  // (npr. Gemini promjena cijene u ponoc UTC ne smije podici naplatu iznad rezervacije).
+  const pricedAt = new Date()
 
   // Reserve the full permitted output before wallet/starter side effects.
   // The later wallet limit can only reduce provider output. Reserving a
@@ -230,6 +232,7 @@ async function handlePOST(req, requestContext = {}) {
     attachmentChars,
     maxOutputTokens: MAX_TOKENS,
     outputWeight: OUTPUT_WEIGHT,
+    at: pricedAt,
   })
   const billingContractEnabled = process.env.KATEDRA_BILLING_RPC_CONTRACT === KATEDRA_BILLING_RPC_CONTRACT
   if (process.env.NODE_ENV === 'production' && !billingContractEnabled) {
@@ -336,6 +339,7 @@ async function handlePOST(req, requestContext = {}) {
     model: chainModelIds,
     outputWeight: OUTPUT_WEIGHT,
     maxOutputTokens: MAX_TOKENS,
+    at: pricedAt,
   })
   const estimatedCharge = estimateChatCharge({
     inputChars,
@@ -343,6 +347,7 @@ async function handlePOST(req, requestContext = {}) {
     model: chainModelIds,
     maxOutputTokens: requestMaxOutputTokens,
     outputWeight: OUTPUT_WEIGHT,
+    at: pricedAt,
   })
 
   // The reservation RPC enforces the cross-instance daily ceiling atomically.
@@ -503,7 +508,7 @@ async function handlePOST(req, requestContext = {}) {
   for (const [index, spec] of modelChain.models.entries()) {
     const opened = await openModelStream({
       model: spec,
-      apiKey: process.env[PROVIDER_KEY_ENV[spec.provider]] || '',
+      apiKey: providerApiKey(spec.provider, process.env),
       system,
       messages,
       maxOutputTokens: requestMaxOutputTokens,
@@ -527,6 +532,7 @@ async function handlePOST(req, requestContext = {}) {
     return json(502, { error: 'AI servis nije dostupan.' })
   }
   const servedModel = upstream.model.id
+  const independence = reviewIndependence(modelChain, upstream.model)
 
   // ---------- 8. PIPE + brojanje tokena + naplata na kraju (i kod prekida) ----------
   let finalizationPromise = null
@@ -570,7 +576,7 @@ async function handlePOST(req, requestContext = {}) {
         throw new Error('Billing usage unavailable')
       }
       // Stvarna potrošnja × cijena stvarnog modela iz registra, nikad više od današnje naplate.
-      const charged = adminOverride ? 0 : chargeUnitsForUsage(servedModel, usage, new Date(), OUTPUT_WEIGHT)
+      const charged = adminOverride ? 0 : chargeUnitsForUsage(servedModel, usage, pricedAt, OUTPUT_WEIGHT)
       let data
       let error
       try {
@@ -682,6 +688,9 @@ async function handlePOST(req, requestContext = {}) {
       // Model bira server (uloga zadatka + failover) — ovo javlja koji je STVARNO
       // odgovorio, za lokalni AI ledger; klijent ga nikad ne bira ni ne pogađa.
       'x-katedra-model': servedModel,
+      // final_review: 'cross-provider' (prednost) ili 'same-provider' (drugi model istog providera
+      // kad drugi provider nema kljuc ili nije dostupan; odluka vlasnika 2026-12-11).
+      ...(independence ? { 'x-katedra-review-independence': independence } : {}),
       'x-katedra-request-id': requestId,
       ...(taskRequest ? { 'x-katedra-task': taskRequest.task.kind } : { 'x-katedra-deprecated': 'messages' }),
       ...policyHeaders,

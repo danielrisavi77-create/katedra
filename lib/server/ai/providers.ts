@@ -84,6 +84,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
   if (!response.body) return { ok: false, model: request.model, status: response.status, code: 'no_body' }
 
   const usage = emptyUsage()
+  const state: StreamState = { completed: false }
   const body = response.body
   let started = false
   async function* text(): AsyncGenerator<string, void, undefined> {
@@ -96,9 +97,12 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
         throw new ModelStreamError('malformed')
       }
       if (!event || typeof event !== 'object') throw new ModelStreamError('malformed')
-      const delta = adapter.event(event as Record<string, unknown>, usage)
+      const delta = adapter.event(event as Record<string, unknown>, usage, state)
       if (delta) yield delta
     }
+    // Tok zatvoren bez zavrsnog dogadaja providera (prekinuta veza, proxy timeout) nije gotov
+    // odgovor: ruta inace salje message_stop i skraceni tekst izgleda kao cijeli.
+    if (!state.completed) throw new ModelStreamError('provider_error')
   }
   const iterator = text()
   return {
@@ -144,10 +148,15 @@ async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string
   }
 }
 
+interface StreamState {
+  /** Provider je javio zavrsni dogadaj (Anthropic message_stop, OpenAI response.completed/incomplete, Gemini finishReason). */
+  completed: boolean
+}
+
 interface Adapter {
   request(request: ModelStreamRequest): { url: string; init: RequestInit }
-  /** Azurira potrosnju i vraca tekstualnu deltu (ili null). Baca ModelStreamError na gresku providera. */
-  event(event: Record<string, unknown>, usage: NormalizedUsage): string | null
+  /** Azurira potrosnju i stanje te vraca tekstualnu deltu (ili null). Baca ModelStreamError na gresku providera. */
+  event(event: Record<string, unknown>, usage: NormalizedUsage, state: StreamState): string | null
 }
 
 type Obj = Record<string, unknown>
@@ -172,9 +181,10 @@ const anthropic: Adapter = {
       },
     }
   },
-  event(event, usage) {
+  event(event, usage, state) {
     const type = event.type
     if (type === 'error') throw new ModelStreamError('provider_error')
+    if (type === 'message_stop') state.completed = true
     const raw = type === 'message_start' ? obj(obj(event.message).usage) : obj(event.usage)
     if (Object.keys(raw).length) {
       const uncached = count(raw.input_tokens)
@@ -230,19 +240,22 @@ const openai: Adapter = {
       },
     }
   },
-  event(event, usage) {
+  event(event, usage, state) {
     const type = event.type
-    if (type === 'error' || type === 'response.failed') throw new ModelStreamError('provider_error')
     if (type === 'response.output_text.delta') {
       if (typeof event.delta !== 'string') throw new ModelStreamError('malformed')
       return event.delta
     }
-    if (type === 'response.completed' || type === 'response.incomplete') {
+    if (type === 'response.completed' || type === 'response.incomplete' || type === 'response.failed') {
+      // Potrosnja se cita i iz response.failed: OpenAI naplacuje i neuspjeli odgovor, a uz
+      // store:false se kasnije ne moze dohvatiti.
       const raw = obj(obj(event.response).usage)
       usage.inputTokens = Math.max(usage.inputTokens, count(raw.input_tokens))
       usage.cachedInputTokens = Math.max(usage.cachedInputTokens, Math.min(count(raw.input_tokens), count(obj(raw.input_tokens_details).cached_tokens)))
       usage.outputTokens = Math.max(usage.outputTokens, count(raw.output_tokens))
     }
+    if (type === 'error' || type === 'response.failed') throw new ModelStreamError('provider_error')
+    if (type === 'response.completed' || type === 'response.incomplete') state.completed = true
     return null
   },
 }
@@ -266,7 +279,7 @@ const gemini: Adapter = {
       },
     }
   },
-  event(event, usage) {
+  event(event, usage, state) {
     if (event.error) throw new ModelStreamError('provider_error')
     if (obj(event.promptFeedback).blockReason) throw new ModelStreamError('provider_error')
     const meta = obj(event.usageMetadata)
@@ -278,6 +291,7 @@ const gemini: Adapter = {
       usage.outputTokens = Math.max(usage.outputTokens, count(meta.candidatesTokenCount) + count(meta.thoughtsTokenCount))
     }
     const candidates = Array.isArray(event.candidates) ? event.candidates : []
+    if (typeof obj(candidates[0]).finishReason === 'string') state.completed = true
     const parts = Array.isArray(obj(obj(candidates[0]).content).parts) ? obj(obj(candidates[0]).content).parts as unknown[] : []
     const text = parts
       .map(obj)

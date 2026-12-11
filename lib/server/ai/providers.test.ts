@@ -102,9 +102,10 @@ describe('OpenAI Responses adapter', () => {
     })
   })
 
-  it('treats response.failed as a provider error', async () => {
-    const { stream } = await open('gpt-6.2-sol', 'data: {"type":"response.failed","response":{}}\n\n')
+  it('treats response.failed as a provider error but keeps its billed usage', async () => {
+    const { stream } = await open('gpt-6.2-sol', 'data: {"type":"response.failed","response":{"usage":{"input_tokens":70,"output_tokens":11}}}\n\n')
     await expect(collect(stream)).rejects.toMatchObject({ code: 'provider_error' })
+    expect(stream.usage()).toMatchObject({ inputTokens: 70, outputTokens: 11 })
   })
 })
 
@@ -159,6 +160,23 @@ describe('opening a stream', () => {
     if (!stream.ok) throw new Error('expected ok')
     await stream.cancel()
     expect(cancel).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a stream that ends without the provider terminal event', () => {
+  // Prekinuta veza bez zavrsnog dogadaja ne smije izgledati kao gotov odgovor.
+  it.each([
+    ['claude-haiku-5-5', 'data: {"type":"message_start","message":{"usage":{"input_tokens":5}}}\n\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Pola"}}\n\n', 'data: {"type":"message_stop"}\n\n'],
+    ['gpt-6.2-sol', 'data: {"type":"response.output_text.delta","delta":"Pola"}\n\n', 'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":5,"output_tokens":1}}}\n\n'],
+    ['gemini-3.8-flash', 'data: {"candidates":[{"content":{"parts":[{"text":"Pola"}]}}],"usageMetadata":{"promptTokenCount":5}}\n\n', 'data: {"candidates":[{"content":{"parts":[]},"finishReason":"MAX_TOKENS"}]}\n\n'],
+  ])('%s: truncated body throws after the partial text, a terminated one completes', async (id, partial, terminal) => {
+    const cut = await open(id, partial)
+    const seen: string[] = []
+    await expect((async () => { for await (const delta of cut.stream.text) seen.push(delta) })()).rejects.toMatchObject({ code: 'provider_error' })
+    expect(seen).toEqual(['Pola'])
+    // Negativna kontrola: isti tok sa zavrsnim dogadajem prolazi.
+    const whole = await open(id, partial + terminal)
+    expect((await collect(whole.stream)).text).toBe('Pola')
   })
 })
 
