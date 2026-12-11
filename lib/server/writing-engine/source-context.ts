@@ -37,12 +37,17 @@ const TYPE_LABEL: Readonly<Record<string, string>> = {
   dataset: 'skup podataka',
 }
 
-/** "Prezime, Ime" a ne popis punih imena: prezime je jedna riječ ili počinje česticom, ili ime ima inicijale. */
+/**
+ * "Prezime, Ime" a ne popis punih imena: prezime ne počinje inicijalom, a jedna je riječ, počinje
+ * česticom, ili je ime samo od inicijala ili ime s inicijalima iza imena ("Jeroen K. G."). Popis
+ * "J. Smith, A. Jones" ostaje dva autora.
+ */
 function familyGivenPair(pieces: string[]): boolean {
   if (pieces.length !== 2) return false
   const family = pieces[0].split(' ')
   const given = pieces[1].split(' ')
-  return family.length === 1 || given.length === 1 || /^\p{Ll}/u.test(family[0]) || given.some((token) => isInitials(token))
+  if (isInitials(family[0])) return false
+  return family.length === 1 || given.length === 1 || /^\p{Ll}/u.test(family[0]) || given.every((token) => isInitials(token)) || (!isInitials(given[0]) && given.some((token) => isInitials(token)))
 }
 
 /**

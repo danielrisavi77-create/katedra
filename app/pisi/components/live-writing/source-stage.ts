@@ -84,7 +84,12 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   }
 
   // Otvoreni puni tekst: samo zakoniti OA (ruta ponovno pita registre za DOI), odlomci ostaju na uređaju.
-  const targets = fullTextTargets(chosen, new Set(next.sources.map((source) => source.id)))
+  // Ciljevi: svi izvori s popisa rada koje je registar vratio (i oni od ranijeg pokušaja), osim onih
+  // koji već imaju spremljene odlomke; tako ponovni pokušaj dohvaća i ono što je prije propalo.
+  let stored = new Set<string>()
+  try { stored = new Set((await input.evidenceStore.list(projectId)).map((record) => record.sourceId)) } catch { /* bez storea: dohvati sve */ }
+  const pool = [...chosen, ...(found?.candidates ?? []).filter((candidate) => !chosen.some((item) => item.id === candidate.id))]
+  const targets = fullTextTargets(pool.filter((candidate) => !stored.has(candidate.id)), new Set(next.sources.map((source) => source.id)))
   let read = 0
   if (targets.length) {
     foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, ...Object.fromEntries(targets.map((target) => [target.id, 'pending' as const])) } }))

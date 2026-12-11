@@ -55,6 +55,16 @@ describe('Pronađeni izvori (Literatura)', () => {
     expect(container.innerHTML).toBe('')
   })
 
+  it('a publication the student already entered with the same DOI counts as in the work (no duplicate add)', () => {
+    foundSources.set('p1', { candidates: [c(1)], phase: 'done' })
+    const manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'T', workType: 'd' }), sources: [{ id: 'source-moj', title: 'Ručno', urlOrDoi: 'https://doi.org/10.1000/P1', origin: 'student', verified: false }] }
+    const onRemoveSource = vi.fn()
+    render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onRemoveSource={onRemoveSource} evidenceStore={createMemoryEvidenceStore()} />)
+    expect(screen.queryByRole('button', { name: 'Dodaj u rad Populizam 1' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ukloni iz rada Populizam 1' }))
+    expect(onRemoveSource).toHaveBeenCalledWith('source-moj')
+  })
+
   it('labels never claim more than is known', () => {
     expect(provenanceLabels(c(1), 'read')).toEqual([PROVENANCE_LABEL.registry, FULL_TEXT_LABEL])
     expect(provenanceLabels(c(1), undefined)[1]).toContain('puni tekst nije pročitan')

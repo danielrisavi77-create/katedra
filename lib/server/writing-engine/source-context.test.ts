@@ -181,6 +181,9 @@ describe('author keys (FPZG and Croatian convention)', () => {
     expect(authorKey(familyNames('G., Hopster'))).toBe('Hopster')
     // Negativna kontrola: popis punih imena bez inicijala ostaje dva autora.
     expect(authorKey(familyNames('Ana Horvat, Ivo Ivić'))).toBe('Horvat i Ivić')
+    expect(authorKey(familyNames('J. Smith, A. Jones'))).toBe('Smith i Jones')
+    expect(authorKey(familyNames('Ana Horvat, I. Ivić'))).toBe('Horvat i Ivić')
+    expect(authorKey(familyNames('Smith, J. K.'))).toBe('Smith')
   })
 
   it('abstracts lose registry markup', () => {

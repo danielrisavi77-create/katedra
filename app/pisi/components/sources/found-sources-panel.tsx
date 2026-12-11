@@ -7,6 +7,7 @@ import {
   candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, requestDiscover,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
+import { sourceDoi } from '../../../../lib/manuscript/source-list'
 import { FULL_TEXT_LABEL, PROVENANCE_LABEL } from '../../../../lib/manuscript/source-provenance'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import './found-sources-panel.css'
@@ -45,7 +46,11 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
   const state = useFoundSources(projectId)
   const [error, setError] = useState('')
   const store = useMemo(() => evidenceStore ?? (variant === 'drawer' ? createEvidenceStore() : null), [evidenceStore, variant])
-  const inWork = new Set(manuscript.sources.map((source) => source.id))
+  /** Izvor u radu po id-u ili DOI-ju (student je mogao isti rad unijeti ručno pod drugim id-om). */
+  const workSourceId = (candidate: SourceCandidate): string | null => {
+    const doi = candidate.doi?.toLowerCase() ?? null
+    return manuscript.sources.find((source) => source.id === candidate.id || (doi !== null && sourceDoi(source) === doi))?.id ?? null
+  }
   const excluded = new Set(state.excluded)
   const reviewing = variant === 'studio' && state.phase === 'review'
 
@@ -92,7 +97,8 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
       {state.candidates.length > 0 && (
         <ul className="pis-found-list">
           {state.candidates.map((candidate) => {
-            const added = inWork.has(candidate.id)
+            const workId = workSourceId(candidate)
+            const added = workId !== null
             const removed = reviewing && excluded.has(candidate.id)
             return (
               <li key={candidate.id} className="pis-found-item" data-removed={removed ? 'true' : 'false'} data-in-work={added ? 'true' : 'false'}>
@@ -105,7 +111,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
                   ? <button type="button" onClick={() => foundSources.exclude(projectId, candidate.id, !removed)} aria-label={`${removed ? 'Vrati' : 'Ukloni'} izvor ${candidate.title}`}>{removed ? 'Vrati' : 'Ukloni'}</button>
                   : variant === 'drawer'
                     ? added
-                      ? <button type="button" onClick={() => { foundSources.exclude(projectId, candidate.id); onRemoveSource?.(candidate.id) }} aria-label={`Ukloni iz rada ${candidate.title}`}>Ukloni</button>
+                      ? <button type="button" onClick={() => { foundSources.exclude(projectId, candidate.id); onRemoveSource?.(workId as string) }} aria-label={`Ukloni iz rada ${candidate.title}`}>Ukloni</button>
                       : <button type="button" className="is-primary" onClick={() => void add(candidate)} aria-label={`Dodaj u rad ${candidate.title}`}>Dodaj u rad</button>
                     : <span className="pis-found-state">{added ? 'U radu' : 'Nije u radu'}</span>}
               </li>
