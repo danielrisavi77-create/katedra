@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  resolveOwnedProjectResult: vi.fn(),
+  discoverSources: vi.fn(),
+  ingestOpenFullText: vi.fn(),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+vi.mock('@/lib/academic-suite/repositories/projects', () => ({ resolveOwnedProjectResult: mocks.resolveOwnedProjectResult }))
+vi.mock('@/lib/server/sources', () => ({ discoverSources: mocks.discoverSources }))
+vi.mock('@/lib/server/sources/fulltext', () => ({ ingestOpenFullText: mocks.ingestOpenFullText }))
+
+import { resetSourceLimitsForTests, SOURCE_LIMITS } from '@/lib/server/sources/rate-limit'
+import { POST as discover } from './discover/route'
+import { POST as fetchRoute } from './fetch/route'
+
+const post = (url, body, headers = {}) => new Request(`http://localhost/api/sources/${url}`, {
+  method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost', ...headers }, body: JSON.stringify(body),
+})
+const VALID = { projectId: 'p1', topic: 'Euroskepticizam u Hrvatskoj', discipline: 'drustvene', workType: 'd' }
+
+beforeEach(() => {
+  resetSourceLimitsForTests()
+  mocks.createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } })
+  mocks.resolveOwnedProjectResult.mockResolvedValue({ ok: true, value: { projectId: 'p1' } })
+  mocks.discoverSources.mockResolvedValue({ candidates: [], coverage: [], warnings: [] })
+})
+afterEach(() => { vi.clearAllMocks() })
+
+describe('POST /api/sources/discover', () => {
+  it('odbija zahtjev iz tudeg izvora prije svega ostalog', async () => {
+    const res = await discover(post('discover', VALID, { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }))
+    expect(res.status).toBe(403)
+    expect(mocks.createClient).not.toHaveBeenCalled()
+  })
+
+  it('traži prijavu', async () => {
+    mocks.createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: null } }) } })
+    expect((await discover(post('discover', VALID))).status).toBe(401)
+    expect(mocks.discoverSources).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ ...VALID, topic: 'ab' }],
+    [{ ...VALID, discipline: 'astrologija' }],
+    [{ ...VALID, workType: 'x' }],
+    [{ ...VALID, limit: 1000 }],
+    [{ ...VALID, extraQueries: Array(6).fill('a b c') }],
+    [{ ...VALID, extraQueries: [42] }],
+    [{ ...VALID, projectId: '' }],
+    [[]],
+  ])('validira ulaz: %j', async (body) => {
+    const res = await discover(post('discover', body))
+    expect(res.status).toBe(400)
+    expect(mocks.discoverSources).not.toHaveBeenCalled()
+  })
+
+  it('projekt mora pripadati korisniku (404) i provjera ne smije biti nedostupna (503)', async () => {
+    mocks.resolveOwnedProjectResult.mockResolvedValueOnce({ ok: true, value: null })
+    expect((await discover(post('discover', VALID))).status).toBe(404)
+    mocks.resolveOwnedProjectResult.mockResolvedValueOnce({ ok: false })
+    expect((await discover(post('discover', VALID))).status).toBe(503)
+    expect(mocks.discoverSources).not.toHaveBeenCalled()
+  })
+
+  it('vraca kandidate i zapis pretrage; spec se gradi na serveru iz teme, struke i vrste rada', async () => {
+    const res = await discover(post('discover', { ...VALID, extraQueries: ['populizam'], limit: 20 }))
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toContain('no-store')
+    expect(await res.json()).toMatchObject({ candidates: [], coverage: [], projectId: 'p1' })
+    const arg = mocks.discoverSources.mock.calls[0][0]
+    expect(arg.topic).toBe(VALID.topic)
+    expect(arg.limit).toBe(20)
+    expect(arg.extraQueries).toEqual(['populizam'])
+    expect(arg.spec.researchPlan.databases.length).toBeGreaterThan(0)
+  })
+
+  it('ogranicava ucestalost po korisniku (429)', async () => {
+    for (let i = 0; i < SOURCE_LIMITS.discover.max; i += 1) expect((await discover(post('discover', VALID))).status).toBe(200)
+    expect((await discover(post('discover', VALID))).status).toBe(429)
+  })
+
+  it('pad registara daje kontrolirani 502 bez curenja detalja', async () => {
+    mocks.discoverSources.mockRejectedValueOnce(new Error('secret internal detail'))
+    const res = await discover(post('discover', VALID))
+    expect(res.status).toBe(502)
+    expect(JSON.stringify(await res.json())).not.toContain('secret')
+  })
+})
+
+describe('POST /api/sources/fetch', () => {
+  it('traži prijavu i projekt', async () => {
+    mocks.createClient.mockResolvedValueOnce({ auth: { getUser: async () => ({ data: { user: null } }) } })
+    expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(401)
+    mocks.resolveOwnedProjectResult.mockResolvedValueOnce({ ok: true, value: null })
+    expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(404)
+  })
+
+  it.each([[{ projectId: 'p1', dois: [] }], [{ projectId: 'p1', dois: ['10.1/a', '10.1/b', '10.1/c'] }], [{ projectId: 'p1', dois: ['nije-doi'] }], [{ projectId: 'p1', dois: [{ url: 'http://x' }] }], [{ projectId: 'p1' }]])('validira ulaz: %j', async (body) => {
+    expect((await fetchRoute(post('fetch', body))).status).toBe(400)
+    expect(mocks.ingestOpenFullText).not.toHaveBeenCalled()
+  })
+
+  it('prima samo DOI: klijentova adresa se ne koristi (trustCandidateUrl=false), uspjeh vraca odlomke i OA podatke', async () => {
+    mocks.ingestOpenFullText
+      .mockResolvedValueOnce({ ok: true, record: { sourceId: 'src_1', passages: [] }, retrievedAt: 't', location: { via: 'unpaywall', license: 'cc-by', oaStatus: 'gold', version: 'publishedVersion', url: 'https://hidden' } })
+      .mockResolvedValueOnce({ ok: false, code: 'not_open_access', attempts: [] })
+    const res = await fetchRoute(post('fetch', { projectId: 'p1', dois: ['https://doi.org/10.1000/A', '10.1000/b'], oaPdfUrl: 'https://evil.example/x.pdf' }))
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.results[0]).toMatchObject({ doi: '10.1000/a', ok: true, openAccess: { via: 'unpaywall', license: 'cc-by' } })
+    expect(JSON.stringify(json)).not.toContain('hidden')
+    expect(json.results[1]).toEqual({ doi: '10.1000/b', ok: false, code: 'not_open_access' })
+    for (const [candidate, options] of mocks.ingestOpenFullText.mock.calls) {
+      expect(candidate.oaPdfUrl).toBeNull()
+      expect(options).toMatchObject({ trustCandidateUrl: false })
+    }
+  })
+
+  it('ogranicava ucestalost (429)', async () => {
+    mocks.ingestOpenFullText.mockResolvedValue({ ok: false, code: 'not_open_access', attempts: [] })
+    for (let i = 0; i < SOURCE_LIMITS.fetch.max; i += 1) expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(200)
+    expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(429)
+  })
+})

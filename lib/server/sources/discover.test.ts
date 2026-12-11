@@ -1,0 +1,210 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { allocate, balance, bucketOf, dedupe, discoverSources, filtersFromSpec, mergeCandidates, passesFilters, type RankedSource } from './discover'
+import { normalizeCrossrefItem } from './connectors/crossref'
+import { normalizeOpenAlexWork } from './connectors/openalex'
+import { normalizeS2Paper } from './connectors/semanticscholar'
+import { keywordTokens, relevanceOf, scoreCandidate } from './score'
+import type { ProviderId, SourceCandidate, SourceConnector } from './types'
+import { resolvePaperSpec } from '../writing-engine/paper-spec'
+
+const NOW = new Date('2026-12-11T10:00:00Z')
+const fx = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8'))
+const TOPIC = 'Euroskepticizam u Hrvatskoj nakon pristupanja Europskoj uniji'
+const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic: TOPIC })
+
+function cand(over: Partial<SourceCandidate> & { title: string }): SourceCandidate {
+  return {
+    id: over.id ?? `x:${over.title}`, authors: [{ family: 'A', given: 'B' }], year: 2022, venue: null, type: 'article', doi: null, url: null, oaPdfUrl: null,
+    abstract: null, language: 'en', citedBy: 0, provider: ['openalex'], peerReviewed: true, retrievedAt: NOW.toISOString(), ...over,
+  }
+}
+
+function fake(id: ProviderId, results: SourceCandidate[] | Error, extra: Partial<SourceConnector> = {}): SourceConnector & { calls: string[] } {
+  const calls: string[] = []
+  return { id, label: id, calls, async search(q) { calls.push(q); if (results instanceof Error) throw results; return { candidates: results } }, ...extra }
+}
+
+describe('dedupe i spajanje', () => {
+  it('isti DOI iz tri registra postaje jedan kandidat s unijom providera i najvecom citiranoscu', () => {
+    const a = normalizeOpenAlexWork(fx('openalex.json').results[0], NOW)!
+    const b = normalizeCrossrefItem(fx('crossref.json').message.items[0], NOW)!
+    const c = normalizeS2Paper(fx('semanticscholar.json').data[0], NOW)!
+    const groups = dedupe([{ candidate: a, row: 0 }, { candidate: b, row: 1 }, { candidate: c, row: 2 }])
+    expect(groups).toHaveLength(1)
+    expect(groups[0].candidate).toMatchObject({ id: 'doi:10.1000/euro.1', provider: ['openalex', 'crossref', 'semanticscholar'], citedBy: 47 })
+    expect([...groups[0].rows]).toEqual([0, 1, 2])
+    expect(groups[0].candidate.abstract).toBe('Euroskepticism in Croatia is studied with survey data.')
+  })
+
+  it('bez DOI-ja spaja po normaliziranom naslovu i godini (razlika do 1), ne i kad se DOI-ji razlikuju', () => {
+    const x = cand({ title: 'Euroskepticizam u Hrvatskoj!', year: 2020 })
+    const y = cand({ id: 'crossref:y', title: 'euroskepticizam u hrvatskoj', year: 2021, provider: ['crossref'], doi: '10.1/y' })
+    const z = cand({ id: 'doi:10.1/z', title: 'Euroskepticizam u Hrvatskoj', year: 2020, doi: '10.1/z' })
+    const far = cand({ id: 'a:far', title: 'Euroskepticizam u Hrvatskoj', year: 2010 })
+    const groups = dedupe([x, y, z, far].map((candidate, row) => ({ candidate, row })))
+    expect(groups.map((g) => g.candidate.id)).toEqual(['doi:10.1/y', 'doi:10.1/z', 'a:far'])
+  })
+
+  it('preprint ostaje nerecenziran i nakon spajanja', () => {
+    const m = mergeCandidates(cand({ title: 't', type: 'preprint', peerReviewed: false }), cand({ title: 't', peerReviewed: true }))
+    expect(m).toMatchObject({ type: 'preprint', peerReviewed: false })
+  })
+})
+
+describe('filtri iz specifikacije', () => {
+  const f = filtersFromSpec(spec, NOW)
+  it('godina, jezik i autor dolaze iz kriterija ukljucivanja/iskljucivanja', () => {
+    const years = Number(/zadnjih (\d+) godina/.exec(spec.researchPlan.inclusion.join(' '))?.[1])
+    expect(years).toBeGreaterThan(0)
+    expect(f).toMatchObject({ yearFrom: 2026 - years, languages: ['hr', 'en'], requireAuthor: true })
+  })
+  it('odbija staro, krivi jezik, bez godine i bez autora; nepoznat jezik prolazi', () => {
+    expect(passesFilters(cand({ title: 'a', year: 2010 }), f)).toBe(false)
+    expect(passesFilters(cand({ title: 'a', language: 'de' }), f)).toBe(false)
+    expect(passesFilters(cand({ title: 'a', year: null }), f)).toBe(false)
+    expect(passesFilters(cand({ title: 'a', authors: [] }), f)).toBe(false)
+    expect(passesFilters(cand({ title: 'a', language: null }), f)).toBe(true)
+    expect(passesFilters(cand({ title: 'a', type: 'legal', authors: [], year: null }), f)).toBe(true)
+  })
+})
+
+describe('bodovanje', () => {
+  const tokens = keywordTokens(TOPIC, spec.researchPlan.keywords)
+  const ctx = { keywords: spec.researchPlan.keywords, now: NOW, recencyYears: 10 }
+  it('je deterministicko i redoslijed ne ovisi o ulazu', () => {
+    const c = cand({ title: 'Euroskepticizam u Hrvatskoj', abstract: 'stavovi o Europskoj uniji', citedBy: 100, oaPdfUrl: 'https://x.org/a.pdf' })
+    expect(scoreCandidate(c, tokens, ctx)).toEqual(scoreCandidate({ ...c }, tokens, ctx))
+    expect(scoreCandidate(c, tokens, ctx).score).toBeGreaterThan(scoreCandidate(cand({ title: 'Euroskepticizam u Hrvatskoj', abstract: 'stavovi o Europskoj uniji' }), tokens, ctx).score)
+  })
+  it('relevantnost raste s pogotcima u naslovu; nepovezan naslov ima 0', () => {
+    expect(relevanceOf(cand({ title: 'Euroskepticizam u Hrvatskoj' }), tokens)).toBeGreaterThan(relevanceOf(cand({ title: 'Euroskepticizam', abstract: 'Hrvatska' }), tokens))
+    expect(relevanceOf(cand({ title: 'Quantum dots in graphene' }), tokens)).toBe(0)
+  })
+  it('svjezije i citiranije je bolje, recenzirano i OA donose bonus', () => {
+    const base = { title: 'Euroskepticizam u Hrvatskoj' }
+    const s = (o: Partial<SourceCandidate>) => scoreCandidate(cand({ ...base, ...o }), tokens, ctx).score
+    expect(s({ year: 2026 })).toBeGreaterThan(s({ year: 2018 }))
+    expect(s({ citedBy: 500 })).toBeGreaterThan(s({ citedBy: 1 }))
+    expect(s({ peerReviewed: true })).toBeGreaterThan(s({ peerReviewed: false }))
+    expect(s({ oaPdfUrl: 'https://x.org/a.pdf' })).toBeGreaterThan(s({}))
+  })
+})
+
+describe('uravnotezenje po sourceMix', () => {
+  it('najveci ostatak daje tocno n mjesta', () => {
+    const t = allocate({ primary: 10, peerReviewed: 50, books: 30, other: 10 }, 10)
+    expect(t).toEqual({ primary: 1, peerReviewed: 5, books: 3, other: 1 })
+    const odd = allocate({ primary: 10, peerReviewed: 50, books: 25, other: 15 }, 15)
+    expect(Object.values(odd).reduce((a, b) => a + b, 0)).toBe(15)
+  })
+  it('popunjava manjak iz drugih kosara i prijavljuje nedostatak', () => {
+    const ranked: RankedSource[] = Array.from({ length: 10 }, (_, i) => ({ ...cand({ id: `p${i}`, title: `p${i}` }), score: 1 - i / 100, relevance: 1, bucket: bucketOf(cand({ title: 'p' })) }))
+    const { picked, report } = balance(ranked, { primary: 0, peerReviewed: 50, books: 50, other: 0 }, 6)
+    expect(picked).toHaveLength(6)
+    expect(report.target.books).toBe(3)
+    expect(report.actual.books).toBe(0)
+    expect(report.shortfall.books).toBe(3)
+    expect(picked.map((p) => p.id)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5'])
+  })
+})
+
+describe('discoverSources', () => {
+  const euro = cand({ id: 'doi:10.1/e', doi: '10.1/e', title: 'Euroskepticizam u Hrvatskoj nakon pristupanja', abstract: 'Europska unija i Hrvatska', citedBy: 30 })
+  const dup = cand({ id: 'crossref:e', doi: '10.1/e', title: 'Euroskepticizam u Hrvatskoj nakon pristupanja', provider: ['crossref'] })
+  const old = cand({ id: 'doi:10.1/old', doi: '10.1/old', title: 'Euroskepticizam stari rad Hrvatska', year: 2005 })
+  const offTopic = cand({ id: 'doi:10.1/q', doi: '10.1/q', title: 'Quantum dots in graphene', abstract: 'physics' })
+  const book = cand({ id: 'doi:10.1/b', doi: '10.1/b', title: 'Hrvatska i Europska unija: euroskepticizam', type: 'book', peerReviewed: false, year: 2021 })
+
+  const run = (connectors: Partial<Record<ProviderId, SourceConnector>>, extra: Record<string, unknown> = {}) =>
+    discoverSources({ spec, topic: TOPIC, now: NOW, env: {}, http: undefined, connectors, limit: 5, ...extra })
+
+  it('redom ide po bazama plana, dedupe, filtrira i vraca zapis pretrage po bazi i upitu', async () => {
+    const openalex = fake('openalex', [euro, old, offTopic, book])
+    const crossref = fake('crossref', [dup])
+    const res = await run({ openalex, crossref })
+    expect(res.candidates.map((c) => c.id).sort()).toEqual(['doi:10.1/b', 'doi:10.1/e'])
+    expect(res.candidates.find((c) => c.id === 'doi:10.1/e')?.provider).toEqual(['crossref', 'openalex'])
+    const row = res.coverage.find((r) => r.connector === 'openalex')!
+    expect(row).toMatchObject({ database: 'Crossref i OpenAlex', status: 'ok', hits: 4 })
+    expect(row.passedFilters).toBe(2) // staro i izvan teme otpadaju
+    expect(row.kept).toBe(2)
+    expect(openalex.calls.length).toBeGreaterThan(0)
+    expect(openalex.calls.every((q) => !/\bAND\b|\*/.test(q))).toBe(true) // ociscen upit
+    expect(res.queries.length).toBeGreaterThan(0)
+  })
+
+  it('baze izvan plana se ne pretrazuju: redoslijed je redoslijed plana, nepodrzane su oznacene', async () => {
+    const order: string[] = []
+    const mk = (id: ProviderId) => fake(id, [], { async search() { order.push(id); return { candidates: [] } } })
+    const res = await run({ openalex: mk('openalex'), crossref: mk('crossref'), semanticscholar: mk('semanticscholar') })
+    const dbs = res.coverage.map((r) => r.database).filter((v, k, all) => all.indexOf(v) === k)
+    expect(dbs).toEqual(spec.researchPlan.databases.map((d) => d.name))
+    expect(res.coverage.find((r) => r.database === 'katalog NSK')).toMatchObject({ status: 'skipped', connector: null })
+    expect(res.coverage.find((r) => r.connector === 'hrcak')).toMatchObject({ status: 'manual' })
+    expect(order).not.toContain('semanticscholar')
+    expect(res.coverage.findIndex((r) => r.connector === 'hrcak')).toBeLessThan(res.coverage.findIndex((r) => r.database === 'katalog NSK'))
+  })
+
+  it('greska konektora ne ruši pretragu i vidi se u pokrivenosti i upozorenjima', async () => {
+    const { SourceError } = await import('./types')
+    const res = await run({ openalex: fake('openalex', new SourceError('timeout', 'x')), crossref: fake('crossref', [euro]) })
+    expect(res.coverage.some((r) => r.status === 'error' && r.error === 'timeout')).toBe(true)
+    expect(res.candidates.map((c) => c.id)).toContain('doi:10.1/e')
+    expect(res.warnings.join(' ')).toContain('nije uspjelo')
+  })
+
+  it('manje od minimuma izvora daje upozorenje i meetsMinSources=false; nedostaje mjesavina', async () => {
+    const res = await run({ openalex: fake('openalex', [euro]), crossref: fake('crossref', []) })
+    expect(res.meetsMinSources).toBe(false)
+    expect(res.warnings.join(' ')).toContain(`od najmanje ${spec.minSources.total}`)
+    expect(res.mix.shortfall.books).toBeGreaterThan(0)
+  })
+
+  it('konektor s obveznim kljucem se preskace bez kljuca', async () => {
+    const needsKey = fake('core', [euro], { requiresEnv: 'CORE_API_KEY' })
+    const withDb = { ...spec, researchPlan: { ...spec.researchPlan, databases: [{ order: 1, name: 'CORE', role: 'recenzirani' as const, access: 'otvoreno' as const, note: '' }] } }
+    const res = await discoverSources({ spec: withDb, topic: TOPIC, now: NOW, env: {}, connectors: { core: needsKey } })
+    expect(needsKey.calls).toEqual([])
+    expect(res.coverage[0]).toMatchObject({ status: 'skipped' })
+    expect(res.coverage[0].note).toContain('CORE_API_KEY')
+  })
+
+  it('isti ulaz daje isti izlaz (deterministicki)', async () => {
+    const make = () => run({ openalex: fake('openalex', [euro, book]), crossref: fake('crossref', [dup]) })
+    expect(await make()).toEqual(await make())
+  })
+})
+
+describe('AI kuke', () => {
+  const a = cand({ id: 'doi:10.1/a', doi: '10.1/a', title: 'Euroskepticizam u Hrvatskoj A', abstract: 'Hrvatska' })
+  const b = cand({ id: 'doi:10.1/b', doi: '10.1/b', title: 'Euroskepticizam u Hrvatskoj B', abstract: 'Hrvatska' })
+  const connectors = { openalex: fake('openalex', [a, b]) }
+  const base = { spec, topic: TOPIC, now: NOW, env: {}, connectors, limit: 5 }
+
+  it('screener smije samo ocijeniti dane id-ove: izmisljeni id se odbacuje i ne postaje izvor', async () => {
+    const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'yes' }, { id: 'doi:10.9/invented', verdict: 'yes' }, { id: 'doi:10.1/b', verdict: 'banana' }, 'junk'] })
+    expect(res.candidates.map((c) => c.id).sort()).toEqual(['doi:10.1/a', 'doi:10.1/b'])
+    expect(res.candidates.find((c) => c.id === 'doi:10.1/a')?.screening).toBe('yes')
+    expect(res.candidates.find((c) => c.id === 'doi:10.1/b')?.screening).toBeUndefined()
+  })
+
+  it('verdikt "no" izbacuje kandidata, "maybe" ga zadrzava', async () => {
+    const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'no' }, { id: 'doi:10.1/b', verdict: 'maybe' }] })
+    expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/b'])
+  })
+
+  it('pad screenera ne rusi pretragu', async () => {
+    const res = await discoverSources({ ...base, screen: async () => { throw new Error('model down') } })
+    expect(res.candidates).toHaveLength(2)
+    expect(res.warnings.join(' ')).toContain('Ocjena sazetaka')
+  })
+
+  it('prosireni upiti su samo tekst: URL-ovi, duplikati i netekst se odbacuju; idu u registre', async () => {
+    const oa = fake('openalex', [a])
+    await discoverSources({ ...base, connectors: { openalex: oa }, expand: async () => ['populizam Hrvatska', 'http://evil.example/x', 42, 'populizam hrvatska', 'ab'] })
+    expect(oa.calls).toContain('populizam Hrvatska')
+    expect(oa.calls.some((q) => q.includes('evil'))).toBe(false)
+  })
+})

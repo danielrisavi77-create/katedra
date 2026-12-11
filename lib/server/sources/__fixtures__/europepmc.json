@@ -1,0 +1,15 @@
+{
+  "resultList": {
+    "result": [
+      {
+        "id": "111", "source": "MED", "pmid": "111", "pmcid": "PMC999", "doi": "10.3325/cmj.2021.62.1",
+        "title": "Vaccination attitudes in Croatia.",
+        "authorList": { "author": [{ "firstName": "Ivan", "lastName": "Horvat" }] },
+        "pubYear": "2021", "journalInfo": { "journal": { "title": "Croatian Medical Journal" } },
+        "abstractText": "<h4>Background</h4> Vaccination matters.", "isOpenAccess": "Y", "citedByCount": 3, "language": "eng",
+        "pubTypeList": { "pubType": ["Journal Article"] }
+      },
+      { "id": "PPR55", "source": "PPR", "title": "A preprint", "pubYear": "2022", "isOpenAccess": "N", "pubTypeList": { "pubType": ["Preprint"] } }
+    ]
+  }
+}

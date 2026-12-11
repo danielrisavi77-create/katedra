@@ -1,0 +1,29 @@
+{
+  "message": {
+    "items": [
+      {
+        "DOI": "10.1000/EURO.1",
+        "title": ["Euroskepticism in Croatia after accession"],
+        "author": [{ "family": "Horvat", "given": "Ivan" }, { "family": "Kovač", "given": "Marija" }],
+        "issued": { "date-parts": [[2021, 3]] },
+        "container-title": ["Croatian Political Science Review"],
+        "type": "journal-article",
+        "abstract": "<jats:p>Abstract Euroskepticism in Croatia is studied with survey data.</jats:p>",
+        "language": "en",
+        "is-referenced-by-count": 45,
+        "URL": "https://doi.org/10.1000/euro.1"
+      },
+      {
+        "DOI": "10.1000/book.7",
+        "title": ["Hrvatska i Europska unija"],
+        "author": [{ "family": "Babić", "given": "Ana" }],
+        "issued": { "date-parts": [[2019]] },
+        "container-title": [],
+        "type": "book",
+        "language": "hr",
+        "is-referenced-by-count": 5
+      },
+      { "title": ["No DOI"], "type": "journal-article" }
+    ]
+  }
+}

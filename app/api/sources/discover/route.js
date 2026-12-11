@@ -1,0 +1,55 @@
+// ============================================================
+// KATEDRA — otkrivanje izvora (bez LLM-a, bez naplate)
+//
+// Kandidati dolaze iskljucivo iz odgovora stvarnih registara (OpenAlex, Crossref, ...).
+// Ruta ne sprema nista: vraca kandidate i zapis pretrage; klijent odabire sto ide u rad.
+// ============================================================
+import { createClient } from '@/lib/supabase/server'
+import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
+import { readJsonBody, JSON_BODY_LIMITS } from '@/lib/http/json-body.js'
+import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
+import { getRequestId, withRequestId } from '@/lib/observability/request-id.js'
+import { privateJson } from '@/lib/observability/private-response.js'
+import { discoverSources } from '@/lib/server/sources'
+import { parseDiscoverRequest } from '@/lib/server/sources/request'
+import { reserveSourceRequest } from '@/lib/server/sources/rate-limit'
+import { resolvePaperSpec } from '@/lib/server/writing-engine/paper-spec'
+
+export const maxDuration = 60
+
+export async function POST(req) {
+  const requestId = getRequestId(req)
+  return withRequestId(await handle(req), requestId)
+}
+
+async function handle(req) {
+  const origin = validateSameOriginRequest(req, { allowMissingOrigin: process.env.NODE_ENV !== 'production' })
+  if (!origin.ok) return privateJson({ error: origin.error }, { status: origin.status })
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return privateJson({ error: 'Prijavi se.' }, { status: 401 })
+
+  const body = await readJsonBody(req, JSON_BODY_LIMITS.account)
+  if (!body.ok) return privateJson({ error: body.error }, { status: body.status })
+  const parsed = parseDiscoverRequest(body.value)
+  if (!parsed.ok) return privateJson({ error: parsed.error }, { status: 400 })
+  const input = parsed.value
+
+  const lookup = await resolveOwnedProjectResult(supabase, { userId: user.id, projectId: input.projectId })
+  if (!lookup.ok) return privateJson({ error: 'Projekt trenutačno nije moguće provjeriti.' }, { status: 503 })
+  if (!lookup.value) return privateJson({ error: 'Projekt nije pronađen za ovaj račun.' }, { status: 404 })
+
+  const reservation = reserveSourceRequest('discover', user.id)
+  if (!reservation.allowed) {
+    return privateJson({ error: reservation.reason === 'rate' ? 'Previše pretraga — pričekaj minutu.' : 'Pretraga je već u tijeku.' }, { status: 429 })
+  }
+  try {
+    const spec = resolvePaperSpec({ discipline: input.discipline, workType: input.workType, topic: input.topic })
+    const result = await discoverSources({ spec, topic: input.topic, extraQueries: input.extraQueries, limit: input.limit, deadlineMs: 40_000 })
+    return privateJson({ ...result, projectId: lookup.value.projectId })
+  } catch {
+    return privateJson({ error: 'Pretraga izvora trenutno nije dostupna.' }, { status: 502 })
+  } finally {
+    reservation.release()
+  }
+}

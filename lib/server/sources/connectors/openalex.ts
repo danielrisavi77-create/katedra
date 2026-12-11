@@ -1,0 +1,79 @@
+import { baseCandidate, cleanDoi, isHttpUrl, normalizeLanguage, plainQuery, splitName } from '../normalize'
+import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
+
+interface OpenAlexWork {
+  id?: string
+  doi?: string | null
+  title?: string | null
+  display_name?: string | null
+  publication_year?: number | null
+  type?: string | null
+  language?: string | null
+  cited_by_count?: number | null
+  authorships?: Array<{ author?: { display_name?: string | null } | null }>
+  primary_location?: { source?: { display_name?: string | null; type?: string | null } | null; landing_page_url?: string | null } | null
+  best_oa_location?: { pdf_url?: string | null } | null
+  open_access?: { is_oa?: boolean; oa_url?: string | null } | null
+  abstract_inverted_index?: Record<string, number[]> | null
+}
+
+const TYPE_MAP: Record<string, SourceType> = {
+  article: 'article', review: 'article', preprint: 'preprint', book: 'book', 'book-chapter': 'chapter', dissertation: 'thesis',
+  report: 'report', dataset: 'dataset', 'proceedings-article': 'conference', letter: 'other', editorial: 'other',
+}
+
+export function invertedIndexToText(index: Record<string, number[]> | null | undefined): string | null {
+  if (!index) return null
+  const words: string[] = []
+  for (const [word, positions] of Object.entries(index)) for (const p of positions) words[p] = word
+  const text = words.filter((w) => w !== undefined).join(' ').trim()
+  return text || null
+}
+
+export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCandidate | null {
+  const title = (work.title ?? work.display_name ?? '').trim()
+  const nativeId = work.id?.replace(/^https?:\/\/openalex\.org\//, '')
+  if (!title || !nativeId) return null
+  const type = TYPE_MAP[work.type ?? ''] ?? 'other'
+  const sourceType = work.primary_location?.source?.type
+  const pdf = work.best_oa_location?.pdf_url
+  const oaUrl = work.open_access?.oa_url
+  const landing = work.primary_location?.landing_page_url
+  const doi = cleanDoi(work.doi)
+  return baseCandidate('openalex', nativeId, now, {
+    title,
+    doi,
+    authors: (work.authorships ?? []).map((a) => a.author?.display_name).filter((n): n is string => Boolean(n)).map(splitName),
+    year: work.publication_year ?? null,
+    venue: work.primary_location?.source?.display_name ?? null,
+    type,
+    url: isHttpUrl(landing) ? landing : doi ? `https://doi.org/${doi}` : null,
+    oaPdfUrl: isHttpUrl(pdf) ? pdf : isHttpUrl(oaUrl) && /\.pdf($|\?)/i.test(oaUrl) ? oaUrl : null,
+    abstract: invertedIndexToText(work.abstract_inverted_index),
+    language: normalizeLanguage(work.language),
+    citedBy: work.cited_by_count ?? null,
+    peerReviewed: (type === 'article' || type === 'conference') && sourceType === 'journal' || (type === 'conference' && sourceType === 'conference'),
+  })
+}
+
+export const openalex: SourceConnector = {
+  id: 'openalex',
+  label: 'OpenAlex',
+  async search(query: string, ctx: SearchContext) {
+    const params = new URLSearchParams({ search: plainQuery(query), 'per-page': String(Math.min(ctx.limit, 50)) })
+    if (ctx.yearFrom) params.set('filter', `from_publication_date:${ctx.yearFrom}-01-01`)
+    const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
+    if (email) params.set('mailto', email)
+    const json = await ctx.http.getJson<{ results?: OpenAlexWork[] }>(`https://api.openalex.org/works?${params}`, { limiter: 'openalex' })
+    return { candidates: (json.results ?? []).map((w) => normalizeOpenAlexWork(w, ctx.now)).filter((c): c is SourceCandidate => c !== null) }
+  },
+}
+
+/** Pomocno za otvoreni pristup: OA podaci jednog rada po DOI-ju. */
+export async function openalexOaByDoi(http: SearchContext['http'], doi: string, env: SearchContext['env']): Promise<{ pdfUrl: string | null; license: string | null }> {
+  const email = env.KATEDRA_CONTACT_EMAIL?.trim()
+  const url = `https://api.openalex.org/works/doi:${encodeURIComponent(doi)}${email ? `?mailto=${encodeURIComponent(email)}` : ''}`
+  const json = await http.getJson<{ best_oa_location?: { pdf_url?: string | null; license?: string | null } | null }>(url, { limiter: 'openalex' })
+  const pdf = json.best_oa_location?.pdf_url
+  return { pdfUrl: isHttpUrl(pdf) ? pdf : null, license: json.best_oa_location?.license ?? null }
+}
