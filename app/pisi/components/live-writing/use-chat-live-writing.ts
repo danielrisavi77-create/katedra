@@ -19,6 +19,8 @@ const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim 
 const HOLD_MS = 450
 /** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
 const PLAN_GRACE_MS = 6000
+/** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
+const PROFILE_TIMEOUT_MS = 2500
 
 export type LiveChapterAcceptance = { sectionId: string; text: string }
 
@@ -172,7 +174,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     pauseRef.current = false
     const signal = controller.signal
     // Profil fakulteta (Lekta projekcija) za brief i citatni dijalekt; bez njega struka i zadani dijalekt.
-    const profile = await loadProfileHint(working.meta.profileId).catch(() => null)
+    const profile = await Promise.race([
+      loadProfileHint(working.meta.profileId).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
+    ])
     let seen = optionsRef.current.manuscript
     // The workspace manuscript moves on (accepted chapters, applied plan); take it once it still holds every section we work with.
     const freshest = () => {

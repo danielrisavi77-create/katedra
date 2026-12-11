@@ -145,7 +145,7 @@ function parseNumbers(inner: string): number[] | null {
 function findCitations(sentence: string, allowParenNumbers: boolean): { citations: ParsedCitation[]; stripped: string } {
   const citations: ParsedCitation[] = []
   let stripped = sentence
-  for (const match of sentence.matchAll(/\(([^()]{2,200})\)/g)) {
+  for (const match of sentence.matchAll(/\(([^()]{1,200})\)/g)) {
     const inner = match[1]
     const parts = inner.split(';')
     const parsed = parts.map(parseAuthorYear)
@@ -160,7 +160,8 @@ function findCitations(sentence: string, allowParenNumbers: boolean): { citation
   return { citations, stripped }
 }
 
-function authorHaystack(source: ManuscriptSourceV1): string { return fold(`${source.authors ?? ''} ${source.title}`) }
+// Autor se traži u polju autora; naslov samo kad autor nije upisan (riječ iz naslova nije identitet autora).
+function authorHaystack(source: ManuscriptSourceV1): string { return fold(source.authors?.trim() ? source.authors : source.title) }
 
 function matchSource(citation: ParsedCitation, sources: ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
   if (citation.kind === 'numeric') return null
@@ -343,6 +344,8 @@ export function parseCitationCheckResponse(raw: string, chapterText: string): Ci
     const note = typeof row.note === 'string' && row.note.trim() ? row.note.trim().slice(0, 400) : PROBLEM_LABEL[problem as CitationProblem]
     findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')) }))
   }
+  // Model je vratio nalaze, ali nijedan nije razumljiv: to nije "bez nalaza", nego neuspjela provjera.
+  if (list.length > 0 && findings.length === 0) return { ok: false, reason: 'Nalazi provjere nisu u očekivanom obliku.' }
   return { ok: true, findings }
 }
 

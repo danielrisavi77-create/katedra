@@ -95,12 +95,26 @@ Protokoli dijelova (iz katedra-lite; struka ih može zamijeniti):
 ### F9. Obrana
 - Teze, ključne brojke s izvorom, očekivana pitanja komisije, prezentacija.
 
+## Autopilot — zadani način za korisnika s Passom
+
+Nakon plaćanja tijek F0 do F8 ide sam, korak po korak, uživo u studiju. Student ne mora ništa odobravati:
+- F0 popunjava iz onboardinga i profila; što nedostaje postaje deklarirana pretpostavka, vidljiva u studiju.
+- F3 plan se prihvaća automatski i prikazuje; student u svakom trenutku može reći "promijeni" (tezu, strukturu, ton, izgled).
+- F4: PDF-ove može dodati kad hoće; što više izvora, to više citata potvrđenih do stranice.
+- F5 do F7 idu poglavlje po poglavlje s provjerom citata; sažetak zadnji; audit na kraju.
+
+Tri zaštite koje autopilot ne preskače:
+1. institucijska pravila o AI-ju (ACADEMIC_POLICY_GUARD): gdje fakultet zabranjuje AI tekst, Katedra vodi umjesto da piše;
+2. izjava o korištenju AI alata gdje je fakultet traži;
+3. ništa izmišljeno: bez dokaza ostaje oznaka, ne lažni citat ni stranica.
+
 ## Fakultet = profil + struka
 
 Svaki fakultet dobiva isti tijek kroz dva sloja parametara:
 
 1. **Lekta profil** (struktura, citatni stil, opseg, minimum izvora, obvezni dijelovi, predaja). Stanje
-   11. 12. 2026.: 423 profila, 36 verificiranih, 387 djelomičnih, 198 bez citatnog stila.
+   11. 12. 2026. (Lekta dist-pack 9. 12.): 498 profila u 136 jedinica, 36 verificiranih, 462 djelomična,
+   256 bez citatnog stila (tu vrijedi zadani dijalekt struke). Sinkronizacija: `node scripts/sync-katedra-pack.mjs`.
 2. **Struka paket** (`lib/academic/disciplines.ts`): kanonska struktura, protokoli dijelova, baze za
    istraživanje, zadani dijalekt kad profil šuti, posebna pravila.
 
@@ -119,9 +133,10 @@ Svaki fakultet dobiva isti tijek kroz dva sloja parametara:
 
 | Val | Što | Status |
 |---|---|---|
-| 1 | Doktrina u pisanju uživo: brief po dijelu, razina, dijalekt iz profila, struka; provjera citata po poglavlju kao zaseban zadatak | u izradi |
-| 2 | Struka paketi i kanonske strukture; onboarding nudi strukturu po struci i profilu | planirano |
-| 3 | Dokazi: učitavanje PDF izvora, odlomci sa stranicom, tvrdnja ↔ dokaz | planirano |
+| 1 | Doktrina u pisanju uživo: brief po dijelu, razina, dijalekt iz profila, struka; provjera citata po poglavlju | gotovo (PR #74, #75) |
+| 1b | Autopilot: plan iz doktrine, struktura po struci, poglavlja, sažetak zadnji, audit, izjava o AI | u izradi |
+| 2 | Struka paketi i kanonske strukture (podaci gotovi u `lib/academic`); onboarding po struci | djelomično |
+| 3 | Dokazi: učitavanje PDF izvora, odlomci sa stranicom, tvrdnja ↔ dokaz | u izradi |
 | 4 | Prikazi: tablice i grafikoni kao blokovi rukopisa; fusnote u modelu rukopisa | planirano |
 | 5 | Mjerilo: mjerenje obranjenih radova (ritam, citati, oblik) i stil autora | planirano |
 | 6 | Audit leće + nezavisni recenzent; agentni run uključen na produkciji | planirano |
