@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createManuscript } from '../../../../lib/manuscript/model'
+import type { AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
+import { createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
+import { MENTOR_PERMISSION_COPY, MentorPermissionDialog } from '../policy/mentor-permission-dialog'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { callsOf, json, routeFetch, streamOf } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
@@ -113,4 +116,82 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     expect(result.current.session.error?.kind).toBe('billing')
     expect(onNeedPass).toHaveBeenCalled()
   }, 10000)
+})
+
+describe('autopilot: plan window, availability and mentor permission', () => {
+  it('passes the planning baseline to onApplyPlan so the host can revalidate the outline', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
+    const onApplyPlan = vi.fn(async () => false)
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan }))
+    act(() => result.current.start())
+    await waitFor(() => expect(onApplyPlan).toHaveBeenCalled(), { timeout: 5000 })
+    expect((onApplyPlan.mock.calls[0] as unknown[])[1]).toBe(fixed)
+    // a refused application keeps the plan as context and the old outline
+    await waitFor(() => expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('plan je kontekst'), { timeout: 5000 })
+    act(() => result.current.stop())
+  }, 15000)
+
+  it('holds the plan window while the change form is open and reopens it on cancel', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 300, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.plan?.streaming === false && result.current.session.plan.plan?.chapters.length).toBeTruthy(), { timeout: 5000 })
+    act(() => result.current.holdPlan())
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.status).toBe('running')
+    expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
+    act(() => result.current.releasePlan())
+    await waitFor(() => expect(result.current.session.tasks.find((task) => task.id === 'plan')?.status).toBe('done'), { timeout: 6000 })
+    act(() => result.current.stop())
+  }, 15000)
+
+  it('counts a writable Sažetak as available even when every body chapter is written', () => {
+    const written = { ...createManuscript({ projectId: 'p2', workType: 'z' }) }
+    written.sections = [
+      { ...written.sections[0], title: 'Sažetak', kind: 'frontmatter' as const },
+      ...written.sections.slice(1).map((section) => ({ ...section, content: plainTextDocument('Napisano.') })),
+    ]
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: written, signedIn: true, onAccept: async () => true }))
+    expect(result.current.available).toBe(1)
+  })
+
+  it('opens the mentor dialog on an unlockable 403 and resumes writing after the confirmation is saved', async () => {
+    let allowed = false
+    routeFetch(fetchMock, {
+      plan: () => streamOf(PLAN),
+      draft: () => allowed ? streamOf('Tekst nakon dopuštenja.') : json(403, { error: 'AI politika ustanove ne dopušta tekst.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', stance: 'conditional', sourceFactId: 'fact-1', mentorUnlockable: true }),
+    })
+    const save = vi.fn(async () => { allowed = true; return { status: 'saved' as const, at: '2026-12-11T10:00:00Z', acknowledged: ['generate_large_sections' as const] } })
+    function Host() {
+      const [block, setBlock] = useState<AcademicPolicyBlock | null>(null)
+      // like the workspace, the host keeps the applied outline so a resumed run still finds its sections
+      const [current, setCurrent] = useState(fixed)
+      const live = useChatLiveWriting({ planGraceMs: 0, manuscript: current, signedIn: true, onAccept: async () => true, onApplyPlan: async (next) => { setCurrent(next); return true }, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setBlock(info.block) } })
+      return <>
+        <button type="button" onClick={() => live.start()}>start</button>
+        <output data-testid="phase">{live.session.phase}</output>
+        <output data-testid="chapters">{Object.values(live.session.chapters).filter((chapter) => chapter.text).length}</output>
+        <MentorPermissionDialog open={Boolean(block)} projectId="p1" block={block} onClose={() => setBlock(null)} save={save} onUnlocked={() => { setBlock(null); live.resumeAfterPolicyUnlock() }} />
+      </>
+    }
+    render(<Host />)
+    fireEvent.click(screen.getByText('start'))
+    await screen.findByRole('dialog', {}, { timeout: 8000 })
+    expect(screen.getByTestId('phase').textContent).toBe('failed')
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: MENTOR_PERMISSION_COPY.confirm }))
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', capability: 'generate_large_sections', factId: 'fact-1', confirmed: true })))
+    await waitFor(() => expect(Number(screen.getByTestId('chapters').textContent)).toBeGreaterThan(0), { timeout: 8000 })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  }, 20000)
+
+  it('keeps the plain banner state when the block cannot be unlocked by a mentor', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: () => json(403, { error: 'Zabranjeno.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', stance: 'banned', mentorUnlockable: false }) })
+    const onPolicyBlock = vi.fn()
+    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true, onPolicyBlock }))
+    act(() => result.current.start())
+    await waitFor(() => expect(onPolicyBlock).toHaveBeenCalled(), { timeout: 8000 })
+    expect(onPolicyBlock.mock.calls[0][0].block?.mentorUnlockable).toBe(false)
+    expect(result.current.session.error?.kind).toBe('policy')
+  }, 15000)
 })

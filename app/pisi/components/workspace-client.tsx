@@ -18,6 +18,9 @@ import { buildAiMessages, capabilityForAction, type ManuscriptAiAction, type Man
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { migrateLegacyProject } from '../../../lib/manuscript/migration'
 import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydration'
+import { MentorPermissionDialog } from './policy/mentor-permission-dialog'
+import type { AcademicPolicyBlock } from '../../../lib/academic-suite/mentor-permission-client'
+import { sameOutlineAndEmpty } from '../../../lib/manuscript/autopilot'
 import { appendPlainText, countDocumentWords, createSection, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
 import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
@@ -667,9 +670,10 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }
 
   /** Autopilot: the plan becomes the outline only while the manuscript is still empty, always behind a restore point. */
-  const applyLivePlan = async (next: ManuscriptV1): Promise<boolean> => {
+  const applyLivePlan = async (next: ManuscriptV1, baseline: ManuscriptV1): Promise<boolean> => {
     const current = manuscriptRef.current
-    if (!current || current.projectId !== next.projectId || current.sections.some((section) => countDocumentWords(section.content) > 0)) return false
+    // The plan was made for `baseline`: any change of the outline (ids, titles, order, count) or any text keeps the plan as context only.
+    if (!current || current.projectId !== next.projectId || !sameOutlineAndEmpty(current, baseline)) return false
     try {
       await storeRef.current?.snapshot(current, 'Prije plana rada (autopilot)')
     } catch {
@@ -677,13 +681,15 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       return false
     }
     clearAiContext()
-    updateManuscript((latest) => latest.sections.some((section) => countDocumentWords(section.content) > 0) ? latest : { ...next, title: latest.title, sources: latest.sources, meta: latest.meta })
+    updateManuscript((latest) => !sameOutlineAndEmpty(latest, baseline) ? latest : { ...next, title: latest.title, sources: latest.sources, meta: latest.meta })
     appendProcessLog(current.projectId, 'Plan rada (autopilot)', next.activeSectionId)
     return true
   }
 
+  const [mentorBlock, setMentorBlock] = useState<AcademicPolicyBlock | null>(null)
+
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
-  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onNeedPass: () => setPassOpen(true) })
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current
@@ -1082,6 +1088,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       />
       {pendingDocx && <DocxImportDialog pending={pendingDocx.info} onChoose={(mode) => void confirmDocxImport(mode)} onCancel={() => setPendingDocx(null)} />}
       {checkoutNotice && <div className="pis-checkout-notice" role="status"><span>{checkoutNotice}</span><button type="button" onClick={() => setCheckoutNotice('')} aria-label="Zatvori obavijest">×</button></div>}
+      <MentorPermissionDialog open={Boolean(mentorBlock)} projectId={manuscript.projectId} block={mentorBlock} onClose={() => setMentorBlock(null)} onUnlocked={() => { setMentorBlock(null); liveWriting.resumeAfterPolicyUnlock() }} />
       <PassDialog
         open={passOpen}
         sellablePasses={sellablePasses}

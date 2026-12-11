@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  aiStatementNeed, allocatePages, applyPlanToManuscript, assembleBody, buildAssumptions, buildAuditMessages, buildChapterInstruction, buildPlanMessages, buildStatementInstruction, buildSummaryInstruction,
+  aiStatementNeed, allocatePages, sameOutlineAndEmpty, applyPlanToManuscript, assembleBody, buildAssumptions, buildAuditMessages, buildChapterInstruction, buildPlanMessages, buildStatementInstruction, buildSummaryInstruction,
   chapterSectionsToWrite, fallbackPlan, numberedTitles, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, planToSections, summarySectionsToWrite, targetPages, type AutopilotPlan,
 } from './autopilot'
 import { createManuscript, createSection, plainTextDocument } from './model'
@@ -208,5 +208,20 @@ describe('statement, audit and assumptions', () => {
     expect(items.join(' ')).toContain('mentoru')
     expect(items.join(' ')).toContain('naslov')
     expect(buildAssumptions({ manuscript: { ...manuscript, title: 'X', sources: [{ id: 's', title: 'T', verified: true }], meta: { mentor: 'Dr. A' } }, profile: { status: 'verified' } })).toEqual([])
+  })
+})
+
+describe('sameOutlineAndEmpty', () => {
+  it('accepts the baseline outline and rejects any change of ids, titles, kinds, order, count or text', () => {
+    const baseline = emptyManuscript()
+    expect(sameOutlineAndEmpty(baseline, baseline)).toBe(true)
+    expect(sameOutlineAndEmpty({ sections: [...baseline.sections] }, baseline)).toBe(true)
+    const renamed = { sections: baseline.sections.map((section, index) => index === 1 ? { ...section, title: 'Moje ime' } : section) }
+    const reordered = { sections: [baseline.sections[1], baseline.sections[0], ...baseline.sections.slice(2)] }
+    const added = { sections: [...baseline.sections, createSection({ title: 'Novo', order: 9 })] }
+    const removed = { sections: baseline.sections.slice(1) }
+    const swapped = { sections: baseline.sections.map((section, index) => index === 1 ? createSection({ title: section.title, order: index, kind: section.kind }) : section) }
+    const written = { sections: baseline.sections.map((section, index) => index === 1 ? { ...section, content: plainTextDocument('Tekst.') } : section) }
+    for (const changed of [renamed, reordered, added, removed, swapped, written]) expect(sameOutlineAndEmpty(changed, baseline)).toBe(false)
   })
 })

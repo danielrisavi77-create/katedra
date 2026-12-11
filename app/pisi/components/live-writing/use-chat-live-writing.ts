@@ -11,6 +11,7 @@ import { buildAiMessages, capabilityForAction } from '../../../../lib/manuscript
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import type { DoctrineProfileHint } from '../../../../lib/agents/doctrine'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
+import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
@@ -19,6 +20,18 @@ const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim 
 const HOLD_MS = 450
 /** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
 const PLAN_GRACE_MS = 6000
+/** After cancelling a plan change the window reopens for at least this long. */
+const PLAN_RELEASE_MIN_MS = 1500
+
+interface GraceControl {
+  remaining: number
+  startedAt: number
+  held: boolean
+  timer: ReturnType<typeof setTimeout> | undefined
+  finish: (value: 'timeout' | 'revise' | 'abort') => void
+  hold?: () => void
+  release?: () => void
+}
 /** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
 const PROFILE_TIMEOUT_MS = 2500
 
@@ -79,6 +92,8 @@ export interface PolicyBlockInfo {
   stance?: string
   /** Server says a mentor permission can lift the block. */
   mentorUnlockable: boolean
+  /** Parsed 403 body for the mentor-permission dialog; null when the body was not a well-formed policy block. */
+  block: AcademicPolicyBlock | null
 }
 
 export interface ChatLiveWritingOptions {
@@ -89,7 +104,7 @@ export interface ChatLiveWritingOptions {
   /** Writes accepted chapters into the manuscript (after a version snapshot). Resolves false when nothing was saved. */
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   /** Commits the plan-derived structure to the workspace (after a version snapshot). Resolves false when nothing was saved. */
-  onApplyPlan?: (next: ManuscriptV1) => Promise<boolean>
+  onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
   /** Window for "Promijeni plan" before the plan becomes the structure; 0 skips it. */
   planGraceMs?: number
   onNeedPass?: () => void
@@ -109,7 +124,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
   const trackResponse = useCallback((response: Response) => { forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null }, [])
   const changeRef = useRef('')
-  const graceRef = useRef<(() => void) | null>(null)
+  const graceRef = useRef<GraceControl | null>(null)
   const ledgerRef = useRef(new Map<string, ReturnType<typeof createAiLedgerAttempt>>())
 
   const apply = useCallback((action: Parameters<typeof liveReducer>[1]) => {
@@ -117,7 +132,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     dispatch(action)
   }, [])
 
-  const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length : 0, [options.manuscript])
+  const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
   /** Local scan first (instant), then one AI call. Returns true when the run must stop (billing, auth, limit). */
   const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal, profile: DoctrineProfileHint | null = null): Promise<boolean> => {
@@ -148,10 +163,15 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const waitGrace = useCallback((ms: number, signal: AbortSignal) => new Promise<'timeout' | 'revise' | 'abort'>((resolve) => {
     if (ms <= 0) { resolve('timeout'); return }
-    const finish = (value: 'timeout' | 'revise' | 'abort') => { clearTimeout(timer); graceRef.current = null; resolve(value) }
-    const timer = setTimeout(() => finish('timeout'), ms)
-    graceRef.current = () => finish('revise')
-    signal.addEventListener('abort', () => finish('abort'), { once: true })
+    const ctl: GraceControl = { remaining: ms, startedAt: Date.now(), held: false, timer: undefined, finish: () => {} }
+    const arm = () => { ctl.startedAt = Date.now(); ctl.timer = setTimeout(() => ctl.finish('timeout'), ctl.remaining) }
+    ctl.finish = (value) => { clearTimeout(ctl.timer); graceRef.current = null; resolve(value) }
+    // While the student types a change, the window stays open; on cancel it resumes with a little time to spare.
+    ctl.hold = () => { if (ctl.held) return; ctl.held = true; clearTimeout(ctl.timer); ctl.remaining = Math.max(0, ctl.remaining - (Date.now() - ctl.startedAt)) }
+    ctl.release = () => { if (!ctl.held) return; ctl.held = false; ctl.remaining = Math.max(ctl.remaining, PLAN_RELEASE_MIN_MS); arm() }
+    graceRef.current = ctl
+    arm()
+    signal.addEventListener('abort', () => ctl.finish('abort'), { once: true })
   }), [])
 
   /** Texts the session holds for finished or proposed chapters (rejected ones are left out), keyed by section. */
@@ -195,7 +215,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       if (classified.kind === 'policy') {
         policyRef.current = true
         const body = await (forbiddenRef.current ?? Promise.resolve(null))
-        optionsRef.current.onPolicyBlock?.({ taskId, message: classified.message, capability: typeof body?.capability === 'string' ? body.capability : undefined, stance: typeof body?.stance === 'string' ? body.stance : undefined, mentorUnlockable: body?.mentorUnlockable === true })
+        optionsRef.current.onPolicyBlock?.({ taskId, message: classified.message, capability: typeof body?.capability === 'string' ? body.capability : undefined, stance: typeof body?.stance === 'string' ? body.stance : undefined, mentorUnlockable: body?.mentorUnlockable === true, block: parseAcademicPolicyBlock(body) })
       }
       if (classified.kind === 'billing') optionsRef.current.onNeedPass?.()
     }
@@ -250,7 +270,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             let applied = false
             if (planApplicability(manuscript) === 'apply' && optionsRef.current.onApplyPlan) {
               const application = applyPlanToManuscript(manuscript, plan)
-              if (application.applied && await optionsRef.current.onApplyPlan(application.manuscript)) {
+              if (application.applied && await optionsRef.current.onApplyPlan(application.manuscript, manuscript)) {
                 working = application.manuscript
                 finalPlan = application.plan
                 applied = true
@@ -420,12 +440,16 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     void run()
   }, [apply, run])
 
+  /** The student opened the change form: the plan window stays open until they submit or cancel. */
+  const holdPlan = useCallback(() => { graceRef.current?.hold?.() }, [])
+  const releasePlan = useCallback(() => { graceRef.current?.release?.() }, [])
+
   /** Re-runs the plan step with the student's change request; only possible before the plan becomes the structure. */
   const revisePlan = useCallback((request: string) => {
     const text = request.trim()
     if (!text) return
     changeRef.current = text
-    if (graceRef.current) { graceRef.current(); return }
+    if (graceRef.current) { graceRef.current.finish('revise'); return }
     const plan = sessionRef.current.tasks.find((item) => item.kind === 'plan')
     if (!runningRef.current && plan?.status === 'pending' && !policyRef.current) { apply({ type: 'resume' }); void run() }
   }, [apply, run])
@@ -496,5 +520,5 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
-  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, resumeAfterPolicyUnlock }
+  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, holdPlan, releasePlan, resumeAfterPolicyUnlock }
 }

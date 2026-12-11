@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { planTotalPages, pagesToWords, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { PROBLEM_LABEL, SEVERITY_LABEL, citationSummaryLine, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
@@ -38,6 +38,9 @@ export interface LiveWritingStudioProps {
   onRetry?: (taskId: string) => void
   /** "Promijeni plan": student upisuje što želi promijeniti, plan se ponovno izrađuje prije pisanja. */
   onRevisePlan?: (request: string) => void
+  /** The change form is open: the plan window must not close under the student's hands. */
+  onHoldPlan?: () => void
+  onReleasePlan?: () => void
   /** Veza na Lektu za provjeru forme; bez nje se prikazuje samo tekst. */
   lektaHref?: string
   /** A save of accepted chapters is in flight; decisions that write to the manuscript wait for it. */
@@ -135,16 +138,24 @@ function CitationPanel({ chapter }: { chapter: LiveChapter }) {
 }
 
 
-function PlanCard({ plan, streaming, canRevise, compact, onRevise }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void }) {
+function PlanCard({ plan, streaming, canRevise, compact, onRevise, onHold, onRelease }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; onHold?: () => void; onRelease?: () => void }) {
   const [open, setOpen] = useState(false)
   const [request, setRequest] = useState('')
   const pages = planTotalPages(plan)
+  const openForm = () => { setOpen(true); onHold?.() }
+  const closeForm = () => { setOpen(false); onRelease?.() }
+  // Closing the studio with the form open must not leave the plan window held.
+  const releaseRef = useRef(onRelease)
+  useEffect(() => { releaseRef.current = onRelease })
+  const openRef = useRef(open)
+  useEffect(() => { openRef.current = open })
+  useEffect(() => () => { if (openRef.current) releaseRef.current?.() }, [])
   return (
     <section className="lws-plan" id="lws-card-plan" aria-label="Plan rada" aria-busy={streaming} data-origin={plan.origin}>
       <header className="lws-card-head">
         <h3>Plan rada</h3>
         <span className="lws-card-head-side">
-          {canRevise && onRevise && !open && <button type="button" className="lws-btn" onClick={() => setOpen(true)}>Promijeni plan</button>}
+          {canRevise && onRevise && !open && <button type="button" className="lws-btn" onClick={openForm}>Promijeni plan</button>}
           <span className="lws-badge" data-status={streaming ? 'running' : 'done'}>{streaming ? 'Nastaje' : plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prihvaćen'}</span>
         </span>
       </header>
@@ -174,7 +185,7 @@ function PlanCard({ plan, streaming, canRevise, compact, onRevise }: { plan: Aut
           <textarea id="lws-plan-change" value={request} rows={3} onChange={(event) => setRequest(event.target.value)} />
           <div className="lws-actions">
             <button type="button" className="lws-btn is-primary" disabled={!request.trim()} onClick={() => { onRevise(request.trim()); setRequest(''); setOpen(false) }}>Primijeni i ponovno planiraj</button>
-            <button type="button" className="lws-btn" onClick={() => setOpen(false)}>Odustani</button>
+            <button type="button" className="lws-btn" onClick={closeForm}>Odustani</button>
           </div>
         </div>
       )}
@@ -389,7 +400,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                   <ul>{session.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
                 </aside>
               )}
-              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} />}
+              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} onHold={props.onHoldPlan} onRelease={props.onReleasePlan} />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {
                 const chapter = session.chapters[task.id]

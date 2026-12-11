@@ -350,6 +350,15 @@ export function planApplicability(manuscript: ManuscriptV1): 'apply' | 'context'
   return defaultOutlines(manuscript.workType).some((outline) => outline.length === titles.length && outline.every((title, index) => title === titles[index])) ? 'apply' : 'context'
 }
 
+/** Isti outline (broj, redoslijed, id, naslov, vrsta) i nijedan tekst: plan se smije primijeniti samo na ono za što je izrađen. */
+export function sameOutlineAndEmpty(current: Pick<ManuscriptV1, 'sections'>, baseline: Pick<ManuscriptV1, 'sections'>): boolean {
+  if (current.sections.length !== baseline.sections.length) return false
+  return current.sections.every((section, index) => {
+    const base = baseline.sections[index]
+    return section.id === base.id && section.title === base.title && section.kind === base.kind && countDocumentWords(section.content) === 0
+  })
+}
+
 /** Veže poglavlja plana uz postojeće sekcije (naslov, pa uloga) kad se rukopis ne preustrojava. */
 export function attachPlanToSections(plan: AutopilotPlan, manuscript: Pick<ManuscriptV1, 'sections'>): AutopilotPlan {
   const used = new Set<string>()

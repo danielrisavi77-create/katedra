@@ -25,7 +25,7 @@ export interface LiveWritingLauncherViewProps {
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   onLedgerChange?: () => void
-  onApplyPlan?: (next: ManuscriptV1) => Promise<boolean>
+  onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
   planGraceMs?: number
   onPolicyBlock?: Parameters<typeof useChatLiveWriting>[0]['onPolicyBlock']
 }
@@ -97,6 +97,8 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onAcceptAll={() => void live.acceptAll()}
             onRetry={live.retry}
             onRevisePlan={live.revisePlan}
+            onHoldPlan={live.holdPlan}
+            onReleasePlan={live.releasePlan}
             lektaHref={lektaUrl(manuscript)}
             acceptBusy={live.accepting}
           />
