@@ -1,0 +1,76 @@
+// Specifikacija rada: deterministički izračun strukture, opsega, citiranja, minimuma izvora i
+// plana istraživanja iz profila (Lekta), struke i vrste rada. Model piše unutar specifikacije,
+// ne izmišlja je. Informativno: formu dokumenta provjerava samo Lekta.
+import type { DisciplineId } from '../../../academic/disciplines'
+import type { SectionRole } from '../../../academic/section-roles'
+import type { DoctrineLevel } from '../../../agents/doctrine'
+import type { LegacyWorkType } from '../../../manuscript/types'
+
+/** Podrijetlo vrijednosti: što je potvrđeno profilom, što je iz struke, što je zadano. */
+export type Provenance = 'profil:verified' | 'profil:partial' | 'struka' | 'zadano'
+
+/** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti. */
+export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci'
+export type PaperSectionRole = SectionRole | FrontRole
+
+export interface PaperSpecSection {
+  title: string
+  role: PaperSectionRole
+  required: boolean
+  /** Odakle dio dolazi: obvezni dio profila ili kanonska struktura struke. */
+  source: 'profil' | 'struka'
+  wordTarget: number
+  wordMin: number
+  wordMax: number
+  /** Ključ protokola dijela (writing-brief). */
+  protocol: string
+  /** Sažetak i Summary ne ulaze u ukupni opseg riječi (profili broje tijelo rada). */
+  outsideTotal: boolean
+}
+
+export type SourceRole = 'primarni' | 'recenzirani' | 'knjige' | 'podaci'
+
+export interface ResearchSource {
+  order: number
+  name: string
+  role: SourceRole
+  access: 'otvoreno' | 'institucijski'
+  note: string
+}
+
+export interface SourceMix {
+  /** Postoci, zbroj 100. */
+  primary: number
+  peerReviewed: number
+  books: number
+  other: number
+}
+
+export interface PaperSpec {
+  version: 1
+  discipline: DisciplineId
+  workType: LegacyWorkType
+  level: DoctrineLevel
+  sections: PaperSpecSection[]
+  totalWords: { min: number; max: number; target: number; basis: string }
+  citation: { key: string; known: boolean; confirmed: boolean }
+  minSources: { total: number; books: number | null; mixCounts: { primary: number; peerReviewed: number; books: number; other: number } }
+  sourceMix: SourceMix
+  researchPlan: {
+    databases: ResearchSource[]
+    keywords: string[]
+    queries: { hr: string[]; en: string[] }
+    inclusion: string[]
+    exclusion: string[]
+  }
+  provenance: {
+    structure: Provenance
+    requiredParts: Provenance
+    totalWords: Provenance
+    sectionWords: Provenance
+    citation: Provenance
+    minSources: Provenance
+    sourceMix: Provenance
+    researchPlan: Provenance
+  }
+}

@@ -1,0 +1,176 @@
+// Tablice specifikacije rada. Brojke su zadane vrijednosti struke (provenance 'struka'), ne tvrdnje
+// o pravilima fakulteta: profil ih uvijek nadjačava. Isti brojevi su u docs/product/KAKO_NASTAJE_RAD.md.
+import type { DisciplineId } from '../../../academic/disciplines'
+import type { SectionRole } from '../../../academic/section-roles'
+import type { DoctrineLevel } from '../../../agents/doctrine'
+import type { LegacyWorkType } from '../../../manuscript/types'
+import type { ResearchSource, SourceMix } from './types'
+
+export const WORDS_PER_PAGE = 300
+
+/** Ukupni opseg riječi [min, max] po vrsti rada i struci kad profil šuti. */
+export const DEFAULT_WORDS: Record<LegacyWorkType, Record<DisciplineId, readonly [number, number]>> = {
+  s: {
+    drustvene: [3000, 5000], ekonomija: [3000, 5000], pravo: [3500, 5500], medicina: [2500, 4000],
+    tehnika: [2500, 4000], humanistika: [3500, 5500], prirodne: [2500, 4000], umjetnost: [2000, 3500],
+  },
+  z: {
+    drustvene: [8000, 12000], ekonomija: [8000, 12000], pravo: [9000, 13000], medicina: [6000, 9000],
+    tehnika: [6000, 10000], humanistika: [9000, 13000], prirodne: [6000, 9000], umjetnost: [5000, 8000],
+  },
+  d: {
+    drustvene: [15000, 25000], ekonomija: [15000, 22000], pravo: [18000, 28000], medicina: [12000, 20000],
+    tehnika: [12000, 20000], humanistika: [18000, 28000], prirodne: [12000, 20000], umjetnost: [8000, 15000],
+  },
+}
+
+/** Najmanji broj bibliografskih jedinica kad profil šuti. */
+export const DEFAULT_MIN_SOURCES: Record<LegacyWorkType, Record<DisciplineId, number>> = {
+  s: { drustvene: 5, ekonomija: 5, pravo: 6, medicina: 8, tehnika: 5, humanistika: 6, prirodne: 6, umjetnost: 4 },
+  z: { drustvene: 10, ekonomija: 10, pravo: 12, medicina: 15, tehnika: 10, humanistika: 12, prirodne: 12, umjetnost: 8 },
+  d: { drustvene: 20, ekonomija: 20, pravo: 25, medicina: 30, tehnika: 20, humanistika: 25, prirodne: 25, umjetnost: 15 },
+}
+
+/** Udio vrsta izvora u popisu literature (postoci, zbroj 100). */
+export const SOURCE_MIX: Record<DisciplineId, SourceMix> = {
+  drustvene: { primary: 25, peerReviewed: 45, books: 25, other: 5 },
+  ekonomija: { primary: 30, peerReviewed: 45, books: 15, other: 10 },
+  pravo: { primary: 40, peerReviewed: 25, books: 30, other: 5 },
+  medicina: { primary: 15, peerReviewed: 70, books: 10, other: 5 },
+  tehnika: { primary: 15, peerReviewed: 65, books: 15, other: 5 },
+  humanistika: { primary: 30, peerReviewed: 30, books: 35, other: 5 },
+  prirodne: { primary: 10, peerReviewed: 75, books: 10, other: 5 },
+  umjetnost: { primary: 30, peerReviewed: 20, books: 40, other: 10 },
+}
+
+/** Omjer teorija : analiza u tijelu rada (bez uvoda i zaključka) po razini; poslijediplomski kao diplomski. */
+export const THEORY_SHARE: Record<DoctrineLevel, number> = {
+  'preddiplomski-1-2': 0.6,
+  'preddiplomski-3': 0.5,
+  diplomski: 0.4,
+  poslijediplomski: 0.4,
+}
+
+/** Udio ukupnog opsega za uvod, cilj i zaključak (seminarski ima veći udio jer je razrada kraća). */
+export const FRAME_SHARE: Record<LegacyWorkType, { uvod: number; cilj: number; zakljucak: number }> = {
+  s: { uvod: 0.1, cilj: 0.03, zakljucak: 0.08 },
+  z: { uvod: 0.08, cilj: 0.03, zakljucak: 0.07 },
+  d: { uvod: 0.07, cilj: 0.03, zakljucak: 0.06 },
+}
+
+/** Težine uloga unutar skupine teorija ili analiza (isti naslovi u skupini dijele jednako). */
+export const THEORY_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['teorija', 'pregled_literature'])
+export const ANALYSIS_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['metodologija', 'analiza', 'rezultati', 'rasprava', 'razrada'])
+export const ROLE_WEIGHT_IN_GROUP: Partial<Record<SectionRole, number>> = { teorija: 1, pregled_literature: 1, metodologija: 0.6, analiza: 1, rezultati: 1, rasprava: 0.8, razrada: 1 }
+
+/** IMRaD (medicina, prirodne): fiksni udjeli po ulozi, normaliziraju se na uloge koje rad ima. */
+export const IMRAD_SHARE: Partial<Record<SectionRole, number>> = {
+  uvod: 0.12, cilj: 0.04, pregled_literature: 0.2, teorija: 0.12, metodologija: 0.2, rezultati: 0.28, analiza: 0.26, razrada: 0.26, rasprava: 0.26, zakljucak: 0.06,
+}
+export const IMRAD_DISCIPLINES: ReadonlySet<DisciplineId> = new Set<DisciplineId>(['medicina', 'prirodne'])
+
+/** Sažetak i Summary: izvan ukupnog opsega, fiksna veličina [cilj, min, max]. */
+export const ABSTRACT_WORDS: Record<LegacyWorkType, readonly [number, number, number]> = {
+  s: [150, 100, 200],
+  z: [200, 150, 300],
+  d: [250, 150, 350],
+}
+
+const HRCAK: ResearchSource = { order: 0, name: 'Hrčak', role: 'recenzirani', access: 'otvoreno', note: 'hrvatski recenzirani časopisi, prvo za domaći kontekst' }
+const NSK: ResearchSource = { order: 0, name: 'katalog NSK', role: 'knjige', access: 'otvoreno', note: 'monografije i zbornici dostupni u hrvatskim knjižnicama' }
+const OPENALEX: ResearchSource = { order: 0, name: 'Crossref i OpenAlex', role: 'recenzirani', access: 'otvoreno', note: 'metapodaci i citatne veze, DOI provjera' }
+
+/** Baze istraživanja, redom kako ih treba pretraživati. `order` se postavlja pri izračunu. */
+export const RESEARCH_PLAN: Record<DisciplineId, readonly ResearchSource[]> = {
+  drustvene: [
+    HRCAK, OPENALEX, NSK,
+    { order: 0, name: 'Eurostat i DZS', role: 'podaci', access: 'otvoreno', note: 'službena statistika za analizu' },
+    { order: 0, name: 'Eurobarometer', role: 'podaci', access: 'otvoreno', note: 'stavovi građana EU, usporedivi po državama' },
+    { order: 0, name: 'službene stranice institucija', role: 'primarni', access: 'otvoreno', note: 'dokumenti, izvješća, odluke' },
+  ],
+  ekonomija: [
+    { order: 0, name: 'DZS', role: 'podaci', access: 'otvoreno', note: 'državna statistika' },
+    { order: 0, name: 'HNB', role: 'podaci', access: 'otvoreno', note: 'monetarna i financijska statistika, biltene' },
+    { order: 0, name: 'Eurostat', role: 'podaci', access: 'otvoreno', note: 'usporedivi podaci EU' },
+    HRCAK,
+    { order: 0, name: 'SSRN', role: 'recenzirani', access: 'otvoreno', note: 'radni materijali (nisu recenzirani, označi kao takve)' },
+    OPENALEX, NSK,
+  ],
+  pravo: [
+    { order: 0, name: 'Narodne novine', role: 'primarni', access: 'otvoreno', note: 'propisi, vrijedeći tekst na datum' },
+    { order: 0, name: 'sudska praksa (VSRH, Ustavni sud)', role: 'primarni', access: 'otvoreno', note: 'odluke s oznakom predmeta' },
+    { order: 0, name: 'EUR-Lex', role: 'primarni', access: 'otvoreno', note: 'akti EU i presude CJEU' },
+    { order: 0, name: 'HUDOC (ESLJP)', role: 'primarni', access: 'otvoreno', note: 'presude Europskog suda za ljudska prava' },
+    HRCAK,
+    { order: 0, name: 'HeinOnline', role: 'recenzirani', access: 'institucijski', note: 'koristi samo ako je dostupan preko ustanove' },
+    NSK,
+  ],
+  medicina: [
+    { order: 0, name: 'PubMed i MEDLINE', role: 'recenzirani', access: 'otvoreno', note: 'primarna istraživanja i pregledi' },
+    { order: 0, name: 'Cochrane Library', role: 'recenzirani', access: 'otvoreno', note: 'sustavni pregledi, najviša razina dokaza' },
+    HRCAK,
+    { order: 0, name: 'HZJZ i WHO', role: 'podaci', access: 'otvoreno', note: 'epidemiološki podaci i izvješća' },
+    { order: 0, name: 'smjernice stručnih društava', role: 'primarni', access: 'otvoreno', note: 'aktualna verzija smjernice' },
+    { order: 0, name: 'Scopus', role: 'recenzirani', access: 'institucijski', note: 'samo ako je dostupan preko ustanove' },
+  ],
+  tehnika: [
+    { order: 0, name: 'IEEE Xplore', role: 'recenzirani', access: 'institucijski', note: 'konferencije i časopisi' },
+    { order: 0, name: 'ACM Digital Library', role: 'recenzirani', access: 'institucijski', note: 'računarstvo' },
+    { order: 0, name: 'arXiv', role: 'recenzirani', access: 'otvoreno', note: 'preprinti (nisu recenzirani, označi kao takve)' },
+    { order: 0, name: 'norme i tehnička dokumentacija', role: 'primarni', access: 'otvoreno', note: 'HZN, ISO, IEC, službena dokumentacija alata' },
+    HRCAK,
+  ],
+  humanistika: [
+    HRCAK, NSK,
+    { order: 0, name: 'primarna građa', role: 'primarni', access: 'otvoreno', note: 'tekstovi, dokumenti i arhivska građa o kojoj se piše' },
+    { order: 0, name: 'JSTOR', role: 'recenzirani', access: 'institucijski', note: 'samo ako je dostupan preko ustanove' },
+    OPENALEX,
+  ],
+  prirodne: [
+    OPENALEX,
+    { order: 0, name: 'DOAJ i Semantic Scholar', role: 'recenzirani', access: 'otvoreno', note: 'otvoreni pristup, zamjena za plaćene baze' },
+    { order: 0, name: 'PubMed Central', role: 'recenzirani', access: 'otvoreno', note: 'samo gdje je tema biološka ili biomedicinska' },
+    HRCAK,
+    { order: 0, name: 'Web of Science i Scopus', role: 'recenzirani', access: 'institucijski', note: 'samo ako je dostupan preko ustanove' },
+  ],
+  umjetnost: [
+    NSK,
+    { order: 0, name: 'arhivi i muzejske zbirke', role: 'primarni', access: 'otvoreno', note: 'katalozi zbirki, dokumentacija djela' },
+    HRCAK,
+    { order: 0, name: 'monografije i kataloži izložbi', role: 'knjige', access: 'otvoreno', note: 'kritička literatura o autoru ili pokretu' },
+    { order: 0, name: 'JSTOR', role: 'recenzirani', access: 'institucijski', note: 'samo ako je dostupan preko ustanove' },
+  ],
+}
+
+/** Prozor objave za recenziranu literaturu (godine) po struci; klasici se navode kao iznimka. */
+export const RECENCY_YEARS: Record<DisciplineId, number> = {
+  drustvene: 15, ekonomija: 10, pravo: 15, medicina: 10, tehnika: 8, humanistika: 25, prirodne: 10, umjetnost: 25,
+}
+
+/** Sitni rječnik hrvatski prefiks (normaliziran, bez dijakritika) u engleski pojam za engleske upite. Završetak $ znači cijela riječ. */
+export const GLOSSARY: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['turizm', ['tourism']], ['pandemij', ['pandemic']], ['oporavak', ['recovery']], ['izborn', ['electoral']], ['izbor$', ['election']],
+  ['demokrac', ['democracy']], ['populizm', ['populism']], ['europsk', ['European']], ['unij', ['union']], ['hrvatsk', ['Croatia']],
+  ['migrac', ['migration']], ['izbjegl', ['refugees']], ['sigurnost', ['security']], ['obran', ['defence']], ['energ', ['energy']],
+  ['obnovljiv', ['renewable']], ['klimat', ['climate']], ['okolis', ['environment']], ['zdravstv', ['healthcare']], ['bolesnic', ['patients']],
+  ['lijecenj', ['treatment']], ['dijabet', ['diabetes']], ['karcinom', ['carcinoma']], ['rak$', ['cancer']], ['stres', ['stress']],
+  ['sestrinstv', ['nursing']], ['mentaln', ['mental']], ['depresij', ['depression']], ['djec', ['children']], ['mladi', ['youth']],
+  ['obrazovanj', ['education']], ['skol', ['school']], ['sveucilist', ['university']], ['placa', ['wage']], ['place', ['wages']],
+  ['inflacij', ['inflation']], ['poduzet', ['entrepreneurship']], ['investicij', ['investment']], ['banka$', ['bank']], ['bank', ['banking']],
+  ['porez', ['tax']], ['porezn', ['tax']], ['trzist', ['market']], ['trgovin', ['trade']], ['digitaln', ['digital']], ['umjetn', ['artificial']],
+  ['inteligencij', ['intelligence']], ['algoritm', ['algorithm']], ['softver', ['software']], ['kibernet', ['cyber']], ['ugovor', ['contract']],
+  ['odstet', ['damages']], ['vlasnistv', ['property']], ['ustav', ['constitution']], ['sudsk', ['court']], ['prava$', ['rights', 'law']],
+  ['pravo$', ['law']], ['mediji', ['media']], ['medij', ['media']], ['novinarstv', ['journalism']], ['komunikacij', ['communication']],
+  ['identitet', ['identity']], ['jezik', ['language']], ['knjizevnost', ['literature']], ['povijest', ['history']], ['rat$', ['war']],
+  ['nogomet', ['football']], ['sport', ['sport']], ['latinsk', ['Latin']], ['americ', ['America']], ['korupcij', ['corruption']],
+  ['javn', ['public']], ['uprav', ['administration']], ['lokaln', ['local']], ['regionaln', ['regional']], ['razvoj', ['development']],
+  ['odrziv', ['sustainable']], ['globalizacij', ['globalization']], ['politik', ['politics', 'policy']], ['drustven', ['social']],
+  ['gospodarst', ['economy']], ['gospodarsk', ['economic']], ['ekonom', ['economic']], ['zaposlen', ['employment']], ['radnik', ['workers']], ['socijaln', ['social']],
+]
+
+export const STOPWORDS: ReadonlySet<string> = new Set([
+  'i', 'u', 'na', 'za', 'od', 'do', 's', 'sa', 'o', 'po', 'kroz', 'iz', 'te', 'ili', 'ali', 'koji', 'koja', 'koje', 'sto', 'kako', 'je', 'su', 'se',
+  'da', 'kao', 'pri', 'prema', 'izmedu', 'nakon', 'tijekom', 'medu', 'zbog', 'preko', 'bez', 'nad', 'pod', 'pred', 'ovaj', 'ovog', 'ova', 'ovo',
+  'the', 'of', 'and', 'in', 'on', 'for', 'to', 'a', 'an', 'with', 'by', 'from', 'at', 'is', 'are',
+  'rad', 'analiza', 'studija', 'primjer', 'slucaj', 'slucaja', 'istrazivanje', 'pregled', 'utjecaj', 'uloga',
+])

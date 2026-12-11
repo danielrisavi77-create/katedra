@@ -1,0 +1,285 @@
+// resolvePaperSpec: čista funkcija bez I/O i bez modela. Isti ulaz daje istu specifikaciju.
+import { DISCIPLINES, type DisciplineId, type DisciplineSection } from '../../../academic/disciplines'
+import { sectionRole, normalizeSectionTitle, type SectionRole } from '../../../academic/section-roles'
+import type { DoctrineProfileHint } from '../../../academic/profile-hint'
+import { CITATION_DIALECTS, DEFAULT_LEVEL, type DoctrineLevel } from '../../../agents/doctrine'
+import type { LegacyWorkType } from '../../../manuscript/types'
+import { croatianQueries, englishQueries, topicKeywords } from './keywords'
+import {
+  ABSTRACT_WORDS, ANALYSIS_ROLES, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
+  RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES, THEORY_SHARE, WORDS_PER_PAGE,
+} from './tables'
+import type { PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
+
+export interface PaperSpecInput {
+  profile?: DoctrineProfileHint | null
+  discipline: DisciplineId
+  workType: LegacyWorkType
+  topic?: string
+  level?: DoctrineLevel
+  /** Citatni ključ koji je student ili sloj fakulteta zadao; vrijedi tek kad profil šuti. */
+  metaCitation?: string | null
+}
+
+const STEP = 50
+const round50 = (value: number): number => Math.round(value / STEP) * STEP
+
+function profileProvenance(profile?: DoctrineProfileHint | null): Provenance {
+  return profile?.status === 'verified' ? 'profil:verified' : 'profil:partial'
+}
+
+const FRONT_ORDER: PaperSectionRole[] = ['izjava', 'sazetak', 'summary', 'kljucne_rijeci', 'sadrzaj']
+const BODY_NONE: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'literatura', 'prilozi'])
+
+interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'struka' }
+
+/** Oznaka dijela iz profila u jedan ili dva dijela (sažetak / abstract znači Sažetak i Summary). */
+function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
+  const norm = normalizeSectionTitle(label)
+  if (/^izjava\b/.test(norm)) return [{ title: 'Izjava o autorstvu', role: 'izjava', source: 'profil' }]
+  if (/^sadrzaj\b|^kazalo\b/.test(norm)) return [{ title: 'Sadržaj', role: 'sadrzaj', source: 'profil' }]
+  if (/^kljucne rijeci\b|^keywords\b/.test(norm)) return [{ title: 'Ključne riječi', role: 'kljucne_rijeci', source: 'profil' }]
+  if (/sazetak/.test(norm) && /(abstract|summary)/.test(norm)) {
+    return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, { title: 'Summary', role: 'summary', source: 'profil' }]
+  }
+  return [{ title: label.trim(), role: sectionRole(label, undefined, discipline), source: 'profil' }]
+}
+
+function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile: boolean } {
+  const pack = DISCIPLINES[input.discipline]
+  const canonical: Part[] = pack.structure[input.workType].map((item: DisciplineSection) => ({ title: item.title, role: item.role, source: 'struka' as const }))
+  const labels = input.profile?.sections?.filter((label) => label.trim()) ?? []
+  if (!labels.length) return { parts: canonical, bodyFromProfile: false }
+
+  const fromProfile = labels.flatMap((label) => partsFromLabel(label, input.discipline))
+  const bodyFromProfile = fromProfile.some((part) => !BODY_NONE.has(part.role) && !['uvod', 'zakljucak', 'sazetak', 'summary', 'razrada'].includes(part.role))
+  const base = bodyFromProfile ? fromProfile : canonical
+  const merged = [...base]
+  const have = new Set(merged.map((part) => part.role))
+  // Profil obvezuje i izvan svoje strukture: uvod, zaključak i literatura uvijek postoje.
+  for (const part of canonical) if (!have.has(part.role) && ['uvod', 'zakljucak', 'literatura'].includes(part.role)) { merged.push(part); have.add(part.role) }
+  // Obvezni dijelovi profila ulaze i kad tijelo dolazi iz struke; isti naslov uloge ne duplicira.
+  for (const part of fromProfile) {
+    if (have.has(part.role) && part.role !== 'razrada') {
+      const existing = merged.find((item) => item.role === part.role)
+      if (existing) existing.source = 'profil'
+      continue
+    }
+    if (BODY_NONE.has(part.role) || part.role === 'sazetak' || part.role === 'summary' || part.role === 'uvod' || part.role === 'zakljucak') { merged.push(part); have.add(part.role) }
+  }
+  return { parts: merged, bodyFromProfile }
+}
+
+/** Dijelovi redom čitanja: prednji dio, tijelo (redoslijed ulaza), literatura, prilozi. */
+function orderParts(parts: Part[]): Part[] {
+  const front = FRONT_ORDER.flatMap((role) => parts.filter((part) => part.role === role))
+  const body = parts.filter((part) => !FRONT_ORDER.includes(part.role) && part.role !== 'literatura' && part.role !== 'prilozi')
+  const back = (['literatura', 'prilozi'] as const).flatMap((role) => parts.filter((part) => part.role === role))
+  return [...front, ...body, ...back]
+}
+
+function resolveTotal(input: PaperSpecInput): { min: number; max: number; target: number; basis: string; provenance: Provenance } {
+  const { profile, workType, discipline } = input
+  const prov = profileProvenance(profile)
+  const note = profile?.status === 'verified' ? 'profil' : 'profil (djelomično potvrđen)'
+  let min: number | undefined
+  let max: number | undefined
+  let basis = ''
+  if (profile?.wordMin || profile?.wordMax) {
+    min = profile.wordMin; max = profile.wordMax
+    basis = `${note}: riječi ${min ?? '?'} do ${max ?? '?'}`
+  } else if (profile?.pageMin || profile?.pageMax) {
+    min = profile.pageMin ? profile.pageMin * WORDS_PER_PAGE : undefined
+    max = profile.pageMax ? profile.pageMax * WORDS_PER_PAGE : undefined
+    basis = `${note}: stranice ${profile.pageMin ?? '?'} do ${profile.pageMax ?? '?'} pomnoženo s ${WORDS_PER_PAGE} riječi po stranici`
+  }
+  if (min !== undefined || max !== undefined) {
+    // Jedna granica: raspon se izvodi iz nje (donja: do 1,25 puta, gornja: od 0,75 puta).
+    let lo = min, hi = max
+    if (lo === undefined && hi !== undefined) { lo = Math.round(hi * 0.75); basis += ' (donja granica izvedena: 75 posto gornje)' }
+    if (hi === undefined && lo !== undefined) { hi = Math.round(lo * 1.25); basis += ' (gornja granica izvedena: 125 posto donje)' }
+    const a = Math.min(lo as number, hi as number)
+    const b = Math.max(lo as number, hi as number)
+    const mid = min !== undefined && max !== undefined ? (a + b) / 2 : min !== undefined ? a * 1.1 : b * 0.9
+    return { min: a, max: b, target: Math.max(STEP, round50(mid)), basis, provenance: prov }
+  }
+  const [a, b] = DEFAULT_WORDS[workType][discipline]
+  return { min: a, max: b, target: round50((a + b) / 2), basis: `zadana vrijednost struke (${DISCIPLINES[discipline].label}, vrsta ${workType}): riječi ${a} do ${b}`, provenance: 'struka' }
+}
+
+/** Najveći ostatak: cijeli koraci od STEP koji zbrojeno daju točno `total`. */
+function allocate(total: number, weights: number[]): number[] {
+  const units = Math.round(total / STEP)
+  if (!weights.length) return []
+  const sum = weights.reduce((a, b) => a + b, 0)
+  if (sum <= 0) return allocate(total, weights.map(() => 1))
+  const raw = weights.map((weight) => (weight / sum) * units)
+  const floors = raw.map((value) => Math.floor(value))
+  let left = units - floors.reduce((a, b) => a + b, 0)
+  const order = raw.map((value, index) => ({ index, frac: value - Math.floor(value) })).sort((x, y) => y.frac - x.frac || x.index - y.index)
+  for (const { index } of order) {
+    if (left <= 0) break
+    floors[index] += 1
+    left -= 1
+  }
+  return floors.map((value) => value * STEP)
+}
+
+function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel): number[] {
+  const roles = parts.map((part) => part.role as SectionRole)
+  if (IMRAD_DISCIPLINES.has(input.discipline)) return roles.map((role) => IMRAD_SHARE[role] ?? 0)
+  const frame = FRAME_SHARE[input.workType]
+  const weights = roles.map(() => 0)
+  let framed = 0
+  roles.forEach((role, index) => {
+    if (role === 'uvod' || role === 'cilj' || role === 'zakljucak') { weights[index] = frame[role]; framed += frame[role] }
+  })
+  const theoryIdx = roles.map((role, index) => THEORY_ROLES.has(role) ? index : -1).filter((index) => index >= 0)
+  const analysisIdx = roles.map((role, index) => ANALYSIS_ROLES.has(role) ? index : -1).filter((index) => index >= 0)
+  const rest = Math.max(0, 1 - framed)
+  const theoryShare = theoryIdx.length && analysisIdx.length ? THEORY_SHARE[level] : theoryIdx.length ? 1 : 0
+  const groups: Array<[number[], number]> = [[theoryIdx, rest * theoryShare], [analysisIdx, rest * (theoryIdx.length && analysisIdx.length ? 1 - THEORY_SHARE[level] : analysisIdx.length ? 1 : 0)]]
+  for (const [idx, share] of groups) {
+    const inner = idx.map((index) => ROLE_WEIGHT_IN_GROUP[roles[index]] ?? 1)
+    const innerSum = inner.reduce((a, b) => a + b, 0)
+    idx.forEach((index, n) => { weights[index] = innerSum ? (inner[n] / innerSum) * share : 0 })
+  }
+  return weights
+}
+
+function resolveCitation(input: PaperSpecInput): { key: string; known: boolean; confirmed: boolean; provenance: Provenance } {
+  const fromProfile = input.profile?.citation?.toLowerCase().trim()
+  if (fromProfile) {
+    const known = Object.hasOwn(CITATION_DIALECTS, fromProfile)
+    const verified = input.profile?.status === 'verified'
+    return { key: fromProfile, known, confirmed: verified && known, provenance: profileProvenance(input.profile) }
+  }
+  const fromMeta = input.metaCitation?.toLowerCase().trim()
+  if (fromMeta) return { key: fromMeta, known: Object.hasOwn(CITATION_DIALECTS, fromMeta), confirmed: false, provenance: 'zadano' }
+  return { key: DISCIPLINES[input.discipline].defaultCitation, known: true, confirmed: false, provenance: 'struka' }
+}
+
+const NUMBER_WORDS: Record<string, number> = { jednu: 1, jedna: 1, dvije: 2, dva: 2, tri: 3, cetiri: 4, pet: 5 }
+
+/** Najmanji broj knjiga iz napomena profila ("najmanje tri knjige"); null kad profil šuti. */
+export function minBooksFromProfile(profile?: DoctrineProfileHint | null): number | null {
+  for (const text of [...(profile?.manualChecks ?? []), ...(profile?.submissionFacts ?? [])]) {
+    const m = /najmanje\s+(\d+|[a-zčćšžđ]+)\s+knjig/i.exec(text)
+    if (!m) continue
+    const folded = m[1].toLowerCase().replace(/č|ć/g, 'c')
+    const n = /^\d+$/.test(m[1]) ? Number(m[1]) : NUMBER_WORDS[folded]
+    if (n) return n
+  }
+  return null
+}
+
+function mixCounts(total: number, mix: SourceMix, minBooks: number | null): { primary: number; peerReviewed: number; books: number; other: number } {
+  const keys = ['primary', 'peerReviewed', 'books', 'other'] as const
+  const raw = keys.map((key) => (mix[key] / 100) * total)
+  const counts = raw.map((value) => Math.floor(value))
+  let left = total - counts.reduce((a, b) => a + b, 0)
+  const order = raw.map((value, index) => ({ index, frac: value - Math.floor(value) })).sort((x, y) => y.frac - x.frac || x.index - y.index)
+  for (const { index } of order) { if (left <= 0) break; counts[index] += 1; left -= 1 }
+  if (minBooks !== null && counts[2] < minBooks) {
+    let need = Math.min(minBooks, total) - counts[2]
+    counts[2] += need
+    // Uzimaj od najveće skupine koja nije knjige.
+    while (need > 0) {
+      const donor = [0, 1, 3].sort((a, b) => counts[b] - counts[a] || a - b)[0]
+      if (counts[donor] === 0) break
+      counts[donor] -= 1; need -= 1
+    }
+  }
+  return { primary: counts[0], peerReviewed: counts[1], books: counts[2], other: counts[3] }
+}
+
+function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclusion: string[] } {
+  const years = RECENCY_YEARS[input.discipline]
+  const inclusion = [
+    `objavljeno u zadnjih ${years} godina, osim temeljnih (klasičnih) djela koja se izričito obrazlažu`,
+    'hrvatski ili engleski jezik',
+    'jasan autor, godina i nakladnik ili časopis; DOI ili stabilna poveznica gdje postoji',
+    'izravno odgovara na istraživačko pitanje, ne samo na temu',
+  ]
+  const exclusion = [
+    'tekstovi bez autora ili izvora, enciklopedijski sažeci i studentski radovi kao izvor tvrdnje',
+    'izvor koji se ne može otvoriti i provjeriti (ne citiraj po sjećanju ni po sekundarnom navodu bez oznake)',
+  ]
+  if (input.discipline === 'medicina') inclusion.push('razina dokaza: sustavni pregledi i RCT prije opservacijskih studija; smjernice u aktualnoj verziji')
+  if (input.discipline === 'pravo') inclusion.push('propisi i odluke u verziji važećoj na datum rada, s oznakom NN broj/godina ili brojem predmeta')
+  if (input.discipline === 'tehnika') exclusion.push('preprint bez oznake da nije recenziran')
+  if (input.level === 'diplomski' || input.level === 'poslijediplomski') inclusion.push('najmanje polovica jedinica recenzirani izvori ili primarna građa')
+  return { inclusion, exclusion }
+}
+
+export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
+  const level = input.level ?? DEFAULT_LEVEL[input.workType]
+  const { parts: rawParts, bodyFromProfile } = structureParts(input)
+  const parts = orderParts(rawParts)
+  const total = resolveTotal(input)
+  const prof = input.profile
+  const profProv = profileProvenance(prof)
+
+  // Sažetak i Summary su izvan ukupnog opsega; ostali dijelovi s riječima dijele ukupni opseg.
+  const counted = parts.map((part) => !BODY_NONE.has(part.role) && part.role !== 'sazetak' && part.role !== 'summary')
+  const countedParts = parts.filter((_, index) => counted[index])
+  const allocation = allocate(total.target, roleWeights(countedParts, input, level))
+  let cursor = 0
+  const [abstractTarget, abstractMin, abstractMax] = ABSTRACT_WORDS[input.workType]
+  const scale = total.target > 0 ? total.min / total.target : 1
+  const scaleMax = total.target > 0 ? total.max / total.target : 1
+
+  const sections: PaperSpecSection[] = parts.map((part, index) => {
+    const isAbstract = part.role === 'sazetak' || part.role === 'summary'
+    const wordTarget = counted[index] ? allocation[cursor++] : isAbstract ? abstractTarget : 0
+    const wordMin = counted[index] ? Math.min(wordTarget, Math.max(wordTarget ? STEP : 0, round50(wordTarget * scale))) : isAbstract ? abstractMin : 0
+    const wordMax = counted[index] ? Math.max(wordTarget, round50(wordTarget * scaleMax)) : isAbstract ? abstractMax : 0
+    const requiredCanonical = ['uvod', 'zakljucak', 'literatura'].includes(part.role) || part.source === 'struka'
+    return {
+      title: part.title, role: part.role, required: part.source === 'profil' || requiredCanonical, source: part.source,
+      wordTarget, wordMin, wordMax, protocol: part.role, outsideTotal: isAbstract,
+    }
+  })
+
+  const citation = resolveCitation(input)
+  const profileMin = prof?.minReferences
+  const minTotal = profileMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
+  const books = minBooksFromProfile(prof)
+  const mix = SOURCE_MIX[input.discipline]
+  const keywords = topicKeywords(input.topic ?? '')
+  const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source, index) => ({ ...source, order: index + 1 }))
+  const { inclusion, exclusion } = inclusionCriteria({ ...input, level })
+
+  return {
+    version: 1,
+    discipline: input.discipline,
+    workType: input.workType,
+    level,
+    sections,
+    totalWords: { min: total.min, max: total.max, target: total.target, basis: total.basis },
+    citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
+    minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
+    sourceMix: { ...mix },
+    researchPlan: { databases, keywords, queries: { hr: croatianQueries(keywords), en: englishQueries(keywords) }, inclusion, exclusion },
+    provenance: {
+      structure: bodyFromProfile ? profProv : 'struka',
+      requiredParts: prof?.sections?.length ? profProv : 'struka',
+      totalWords: total.provenance,
+      sectionWords: 'struka',
+      citation: citation.provenance,
+      minSources: profileMin ? profProv : 'struka',
+      sourceMix: 'struka',
+      researchPlan: 'struka',
+    },
+  }
+}
+
+/** Dio specifikacije za sekciju rukopisa: točan naslov, inače jedina sekcija iste uloge. */
+export function specSectionFor(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof sectionRole>[1] }): PaperSpecSection | null {
+  const wanted = normalizeSectionTitle(section.title)
+  const byTitle = spec.sections.find((item) => normalizeSectionTitle(item.title) === wanted)
+  if (byTitle) return byTitle
+  const role = sectionRole(section.title, section.kind, spec.discipline)
+  const sameRole = spec.sections.filter((item) => item.role === role)
+  return sameRole.length === 1 ? sameRole[0] : null
+}

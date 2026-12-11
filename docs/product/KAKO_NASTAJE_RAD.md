@@ -161,6 +161,105 @@ Kako dodati sloj:
 4. Dodaj sloj u `FACULTY_OVERLAYS` u `faculties/index.ts` i test u `engine.test.ts` da se primjenjuje
    (pisanje, recenzija, plan) i da ga bez sloja nema.
 
+## Specifikacija rada (algoritam)
+
+Kad student odabere fakultet (Lekta `unitId`), profil, vrstu rada i temu, server izračunava specifikaciju
+deterministički (`lib/server/writing-engine/paper-spec/`, `resolvePaperSpec`): čista funkcija bez I/O i bez
+modela, isti ulaz daje istu specifikaciju. Model piše unutar nje: plan mora slijediti njezine dijelove i
+opseg, a nacrt poglavlja dobiva opseg svojeg dijela, citiranje i minimum izvora. Sve je prijedlog za sadržaj
+i proces; formu dokumenta i dalje provjerava samo Lekta.
+
+Ulaz: profil (`public/katedra-pack.json` kroz `packProfileRecord`), struka (`detectDiscipline`), vrsta rada
+(`s`, `z`, `d`), tema (naslov rukopisa), razina (zadano po vrsti rada: `s` preddiplomski 1. i 2. godina, `z`
+završni, `d` diplomski). Izlaz je `PaperSpec`; svako polje nosi podrijetlo (`provenance`), pa sučelje može
+pokazati što je potvrđeno:
+
+| Podrijetlo | Značenje |
+|---|---|
+| `profil:verified` | vrijednost iz Lektina verificiranog profila |
+| `profil:partial` | vrijednost iz djelomično potvrđenog profila (student potvrđuje u uputama) |
+| `struka` | zadana vrijednost struke iz tablica ispod |
+| `zadano` | vrijednost koju je zadao student ili sloj fakulteta (npr. `meta.citationStyle`), nije potvrđena |
+
+### Struktura
+
+1. Profil `sections` u Lekti su obvezni dijelovi (npr. izjava o autorstvu, sadržaj, uvod, zaključak, literatura,
+   sažetak / abstract, ključne riječi), a ne popis poglavlja. Svaka oznaka dobiva ulogu kroz
+   `lib/academic/section-roles.ts`; "sažetak / abstract" daje dva dijela, Sažetak i Summary.
+2. Ako profil nabraja poglavlja s ulogom teorija, pregled literature, metodologija, rezultati, analiza ili
+   rasprava, struktura je profilova (`source: profil`); inače je tijelo kanonska struktura struke
+   (`lib/academic/disciplines.ts`, `source: struka`), a obvezni dijelovi profila se dodaju (`required: true`).
+3. Redoslijed: izjava, sažetak, summary, ključne riječi, sadržaj, tijelo, literatura, prilozi.
+   Medicina i prirodne znanosti imaju IMRaD (sažetak, uvod, cilj, metode, rezultati, rasprava, zaključak).
+4. Izjava, sadržaj i ključne riječi nemaju riječi i nisu poglavlja plana.
+
+### Opseg i raspodjela riječi
+
+Ukupni opseg ("tijelo rada", bez sažetka, summary i literature), prvi koji postoji:
+
+1. profil `wordMin`/`wordMax` (cilj je sredina, zaokružena na 50);
+2. profil `pageMin`/`pageMax` pomnoženo s 300 riječi po stranici (pretvorba piše u `totalWords.basis`);
+3. jedna granica: samo donja L daje raspon L do 1,25 L i cilj 1,1 L; samo gornja U daje 0,75 U do U i cilj 0,9 U;
+4. zadano po vrsti rada i struci:
+
+| Struka | seminarski | završni | diplomski | min. izvora s / z / d | primarni / recenzirani / knjige / ostalo, % | prozor objave, god. |
+|---|---|---|---|---|---|---|
+| Društvene | 3000 do 5000 | 8000 do 12000 | 15000 do 25000 | 5 / 10 / 20 | 25 / 45 / 25 / 5 | 15 |
+| Ekonomija | 3000 do 5000 | 8000 do 12000 | 15000 do 22000 | 5 / 10 / 20 | 30 / 45 / 15 / 10 | 10 |
+| Pravo | 3500 do 5500 | 9000 do 13000 | 18000 do 28000 | 6 / 12 / 25 | 40 / 25 / 30 / 5 | 15 |
+| Medicina | 2500 do 4000 | 6000 do 9000 | 12000 do 20000 | 8 / 15 / 30 | 15 / 70 / 10 / 5 | 10 |
+| Tehnika | 2500 do 4000 | 6000 do 10000 | 12000 do 20000 | 5 / 10 / 20 | 15 / 65 / 15 / 5 | 8 |
+| Humanistika | 3500 do 5500 | 9000 do 13000 | 18000 do 28000 | 6 / 12 / 25 | 30 / 30 / 35 / 5 | 25 |
+| Prirodne | 2500 do 4000 | 6000 do 9000 | 12000 do 20000 | 6 / 12 / 25 | 10 / 75 / 10 / 5 | 10 |
+| Umjetnost | 2000 do 3500 | 5000 do 8000 | 8000 do 15000 | 4 / 8 / 15 | 30 / 20 / 40 / 10 | 25 |
+
+Raspodjela po dijelovima (`allocate`, najveći ostatak, koraci od 50 riječi, zbroj je točno ukupni cilj):
+
+| Dio | Udio ukupnog opsega (s / z / d) |
+|---|---|
+| Uvod | 10 / 8 / 7 posto |
+| Cilj (ako postoji) | 3 posto |
+| Zaključak | 8 / 7 / 6 posto |
+| Ostatak: teorija i pregled literature naspram analize | po razini: preddiplomski 1. i 2. godina 60:40, završni 50:50, diplomski i poslijediplomski 40:60 |
+
+Unutar skupine dijelovi se vagaju: teorija 1, pregled literature 1, analiza 1, rezultati 1, razrada 1,
+rasprava 0,8, metodologija 0,6; dijelovi iste uloge dijele jednako. Ako postoji samo jedna skupina, dobiva cijeli
+ostatak. IMRaD (medicina, prirodne) koristi fiksne udjele, normalizirane na uloge koje rad ima: uvod 12, cilj 4,
+pregled literature 20, teorija 12, metodologija 20, rezultati 28, analiza ili razrada ili rasprava 26, zaključak 6.
+Sažetak i Summary su izvan ukupnog opsega: cilj 150 / 200 / 250 riječi (raspon 100 do 200, 150 do 300, 150 do 350).
+`wordMin` i `wordMax` dijela skaliraju se omjerom raspona profila prema cilju. Plan prima i stranice
+(riječi / 300, na pola stranice), jer ih parser plana tako čita.
+
+### Citiranje i izvori
+
+- Citiranje: profil `citation`, pa `meta.citationStyle` ili sloj fakulteta, pa zadani dijalekt struke
+  (`DISCIPLINES[x].defaultCitation`). `confirmed` je istina samo za poznat dijalekt iz verificiranog profila.
+- Minimum izvora: profil `minReferences`, inače tablica gore; najmanje knjiga čita se iz napomena profila
+  ("najmanje tri knjige"). Omjer vrsta pretvara se u brojeve (najveći ostatak) uz poštovanje najmanjeg broja knjiga.
+
+### Plan istraživanja (redom traženja)
+
+| Struka | Baze, redom |
+|---|---|
+| Društvene | 1. Hrčak, 2. Crossref i OpenAlex, 3. katalog NSK, 4. Eurostat i DZS, 5. Eurobarometer, 6. službene stranice institucija |
+| Ekonomija | 1. DZS, 2. HNB, 3. Eurostat, 4. Hrčak, 5. SSRN (nije recenzirano), 6. Crossref i OpenAlex, 7. katalog NSK |
+| Pravo | 1. Narodne novine, 2. sudska praksa (VSRH, Ustavni sud), 3. EUR-Lex, 4. HUDOC (ESLJP), 5. Hrčak, 6. HeinOnline (samo institucijski pristup), 7. katalog NSK |
+| Medicina | 1. PubMed i MEDLINE, 2. Cochrane Library, 3. Hrčak, 4. HZJZ i WHO, 5. smjernice stručnih društava, 6. Scopus (institucijski) |
+| Tehnika | 1. IEEE Xplore, 2. ACM Digital Library, 3. arXiv (preprinti), 4. norme i tehnička dokumentacija, 5. Hrčak |
+| Humanistika | 1. Hrčak, 2. katalog NSK, 3. primarna građa, 4. JSTOR (institucijski), 5. Crossref i OpenAlex |
+| Prirodne | 1. Crossref i OpenAlex, 2. DOAJ i Semantic Scholar, 3. PubMed Central (gdje je tema biološka), 4. Hrčak, 5. Web of Science i Scopus (institucijski) |
+| Umjetnost | 1. katalog NSK, 2. arhivi i muzejske zbirke, 3. Hrčak, 4. monografije i kataloži izložbi, 5. JSTOR (institucijski) |
+
+Upiti iz teme (bez AI-ja, `keywords.ts`): ključne riječi su riječi teme redom, bez veznika i općih riječi, najviše
+šest (kratice poput EU ostaju). Hrvatski upiti su kombinacije prve tri do četiri riječi s `AND`, plus skraćeni
+oblik (`riječ*`) jer Hrčak ne lematizira. Engleski upiti dolaze iz rječnika od 86 hrvatskih korijena
+(`GLOSSARY` u `tables.ts`); riječ izvan rječnika ostaje bez engleskog para, pa engleski upiti mogu biti prazni.
+Kriteriji uključivanja i isključivanja su predložak: prozor objave po struci, jezik, provjerljiv izvor, odgovor
+na istraživačko pitanje, uz dodatke za medicinu (razina dokaza), pravo (važeća verzija propisa) i tehniku.
+
+Ograničenja: dostupnost baza (npr. HeinOnline, Scopus) ovisi o ustanovi i ne provjerava se; sve brojke u
+tablicama su zadane vrijednosti struke, ne pravila fakulteta, i profil ih uvijek nadjačava.
+
 ## Redoslijed uvođenja u kod
 
 | Val | Što | Status |

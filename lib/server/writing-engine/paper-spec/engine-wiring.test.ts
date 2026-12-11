@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+
+import type { WritingTask } from '../../../manuscript/ai-task-contract'
+import { buildTaskMessages, type EngineContext } from '../index'
+import { parseWritingTaskRequest } from '../request'
+import { resolvePaperSpec } from './index'
+import { TASK_INPUT_CAP, messagesChars } from '../budget'
+
+function manuscript() {
+  return {
+    title: 'Euroskepticizam u Hrvatskoj',
+    workType: 'd',
+    sections: [
+      { id: 'uvod', title: '1. Uvod', kind: 'chapter', text: '' },
+      { id: 'analiza', title: '2. Analiza', kind: 'chapter', text: '' },
+      { id: 'zakljucak', title: '3. Zaključak', kind: 'conclusion', text: '' },
+      { id: 'sazetak', title: 'Sažetak', kind: 'frontmatter', text: '' },
+    ],
+    sources: [],
+    meta: {},
+  }
+}
+
+function build(task: WritingTask, extra: Record<string, unknown> = {}, profile: EngineContext['profile'] = null): string {
+  const parsed = parseWritingTaskRequest({ projectId: 'p1', task, context: { manuscript: manuscript(), ...extra } })
+  if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
+  const messages = buildTaskMessages(parsed.value.task, { ...parsed.value, profile, overlay: null })
+  expect(messagesChars(messages)).toBeLessThanOrEqual(TASK_INPUT_CAP)
+  return messages[0].content
+}
+
+const PROFILE = { label: 'FPZG diplomski', status: 'verified', citation: 'fpzg', wordMin: 10000, wordMax: 12000, minReferences: 15, sections: ['uvod', 'zaključak', 'literatura', 'sažetak / abstract'] }
+const SPEC = resolvePaperSpec({ profile: PROFILE, discipline: 'drustvene', workType: 'd', topic: 'Euroskepticizam u Hrvatskoj', metaCitation: undefined })
+
+describe('plan prima specifikaciju rada', () => {
+  const text = build({ kind: 'plan' }, {}, PROFILE)
+
+  it('nosi ukupni opseg, riječi po dijelu, citiranje, minimum izvora i redoslijed baza', () => {
+    expect(text).toContain('SPECIFIKACIJA RADA')
+    expect(text).toContain(`ukupno ${SPEC.totalWords.target} riječi`)
+    const analysis = SPEC.sections.find((s) => s.role === 'analiza')
+    expect(text).toContain(`Analiza | uloga analiza | ${analysis?.wordTarget} riječi`)
+    expect(text).toContain('NAJMANJE IZVORA: 15')
+    expect(text).toContain('FPZG autor-godina')
+    expect(text).toContain('1. Hrčak')
+  })
+
+  it('stari slobodni opseg i kanonska struktura ne dolaze uz specifikaciju', () => {
+    expect(text).not.toContain('CILJANI OPSEG')
+    expect(text).not.toContain('KANONSKA STRUKTURA STRUKE')
+  })
+
+  it('plan_revision isto dobiva specifikaciju', () => {
+    expect(build({ kind: 'plan_revision', instruction: 'skrati teoriju' }, {}, PROFILE)).toContain('SPECIFIKACIJA RADA')
+  })
+})
+
+describe('poglavlje i sažetak dobivaju svoj dio specifikacije', () => {
+  it('chapter_draft: cilj riječi za taj dio, ne za cijeli rad', () => {
+    const text = build({ kind: 'chapter_draft', sectionId: 'analiza' }, {}, PROFILE)
+    const analysis = SPEC.sections.find((s) => s.role === 'analiza')
+    expect(text).toContain(`cilj oko ${analysis?.wordTarget} riječi, raspon ${analysis?.wordMin} do ${analysis?.wordMax}`)
+    expect(text).toContain('najmanje 15 izvora')
+  })
+
+  it('chapter_draft: specifikacija nadjačava opseg iz plana', () => {
+    const plan = { thesis: 'T', question: 'Q', perspectives: [], chapters: [{ title: 'Analiza', role: 'analiza', kind: 'chapter', pages: 99, content: 'x', visuals: [], sectionId: 'analiza' }], visuals: [], origin: 'ai' }
+    const text = build({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan }, PROFILE)
+    expect(text).toContain('SPECIFIKACIJA ZA OVAJ DIO')
+    expect(text).not.toContain('Opseg prema planu')
+  })
+
+  it('summary: veličina sažetka iz specifikacije', () => {
+    const text = build({ kind: 'summary', sectionId: 'sazetak' }, { proposed: { uvod: 'Tekst uvoda.' } }, PROFILE)
+    expect(text).toMatch(/Napiši sažetak rada \(oko 250 riječi, raspon 150 do 350/)
+  })
+})

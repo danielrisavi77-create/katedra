@@ -1,0 +1,215 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+import type { DoctrineProfileHint } from '../../../academic/profile-hint'
+import { formatSpecForPlan, formatSpecForSection, minBooksFromProfile, resolvePaperSpec, specSectionFor, type PaperSpec } from './index'
+import { DEFAULT_WORDS, SOURCE_MIX } from './tables'
+import { croatianQueries, englishQueries, topicKeywords } from './keywords'
+
+interface PackProfile extends DoctrineProfileHint { id: string }
+const PACK = (JSON.parse(readFileSync(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')) as { profiles: PackProfile[] }).profiles
+const packProfile = (id: string): DoctrineProfileHint => {
+  const found = PACK.find((item) => item.id === id)
+  if (!found) throw new Error(`profil ${id} nije u paketu`)
+  return found
+}
+
+const countedSum = (spec: PaperSpec) => spec.sections.filter((s) => !s.outsideTotal).reduce((sum, s) => sum + s.wordTarget, 0)
+
+describe('resolvePaperSpec: verificirani FPZG profil', () => {
+  const spec = resolvePaperSpec({ profile: packProfile('fpzg-politologija-diplomski'), discipline: 'drustvene', workType: 'd', topic: 'Euroskepticizam u Hrvatskoj nakon pristupanja Europskoj uniji' })
+
+  it('opseg, citiranje i minimum izvora dolaze iz profila s potvrdom', () => {
+    expect(spec.totalWords).toMatchObject({ min: 10000, max: 12000, target: 11000 })
+    expect(spec.provenance.totalWords).toBe('profil:verified')
+    expect(spec.citation).toEqual({ key: 'fpzg', known: true, confirmed: true })
+    expect(spec.provenance.citation).toBe('profil:verified')
+    expect(spec.minSources).toMatchObject({ total: 15, books: 3 })
+    expect(spec.provenance.minSources).toBe('profil:verified')
+  })
+
+  it('obvezni dijelovi profila ulaze, a tijelo je iz struke jer profil ne nabraja poglavlja', () => {
+    const titles = spec.sections.map((s) => s.title)
+    expect(titles).toEqual(['Izjava o autorstvu', 'Sažetak', 'Summary', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Metodologija', 'Analiza', 'Zaključak', 'Literatura'])
+    expect(spec.provenance.structure).toBe('struka')
+    expect(spec.provenance.requiredParts).toBe('profil:verified')
+    expect(spec.sections.find((s) => s.title === 'Izjava o autorstvu')).toMatchObject({ source: 'profil', required: true, wordTarget: 0 })
+    expect(spec.sections.find((s) => s.title === 'Analiza')?.source).toBe('struka')
+  })
+
+  it('zbroj riječi po dijelovima je točno ukupni cilj, sažetak je izvan njega', () => {
+    expect(countedSum(spec)).toBe(11000)
+    const abstract = spec.sections.find((s) => s.role === 'sazetak')
+    expect(abstract).toMatchObject({ outsideTotal: true, wordTarget: 250 })
+    expect(spec.sections.every((s) => s.wordMin <= s.wordTarget && s.wordTarget <= s.wordMax)).toBe(true)
+    expect(spec.sections.every((s) => s.wordTarget % 50 === 0)).toBe(true)
+  })
+
+  it('diplomski ima više analize nego teorije (40:60)', () => {
+    const words = (title: string) => spec.sections.find((s) => s.title === title)?.wordTarget ?? 0
+    expect(words('Teorijski okvir')).toBeLessThan(words('Analiza') + words('Metodologija'))
+    const body = words('Teorijski okvir') + words('Metodologija') + words('Analiza')
+    expect(words('Teorijski okvir') / body).toBeCloseTo(0.4, 1)
+  })
+})
+
+describe('resolvePaperSpec: djelomični profil bez citiranja', () => {
+  const profile = packProfile('adu-montaza-diplomski')
+  it('citiranje pada na zadano struke i nije potvrđeno', () => {
+    expect(profile.citation).toBeUndefined()
+    const spec = resolvePaperSpec({ profile, discipline: 'umjetnost', workType: 'd' })
+    expect(spec.citation).toEqual({ key: 'chicago-author', known: true, confirmed: false })
+    expect(spec.provenance.citation).toBe('struka')
+    expect(spec.provenance.minSources).toBe('struka')
+    expect(spec.minSources.total).toBe(15)
+  })
+
+  it('meta citiranje vrijedi kad profil šuti i označeno je zadano', () => {
+    const spec = resolvePaperSpec({ profile, discipline: 'umjetnost', workType: 'd', metaCitation: 'APA' })
+    expect(spec.citation).toEqual({ key: 'apa', known: true, confirmed: false })
+    expect(spec.provenance.citation).toBe('zadano')
+  })
+
+  it('citiranje djelomičnog profila nije potvrđeno ni kad ga profil navodi', () => {
+    const spec = resolvePaperSpec({ profile: { status: 'partial', citation: 'ieee' }, discipline: 'tehnika', workType: 'z' })
+    expect(spec.citation).toEqual({ key: 'ieee', known: true, confirmed: false })
+    expect(spec.provenance.citation).toBe('profil:partial')
+  })
+})
+
+describe('resolvePaperSpec: medicina i pravo', () => {
+  it('medicina je IMRaD s Vancouverom i fiksnim udjelima', () => {
+    const spec = resolvePaperSpec({ profile: null, discipline: 'medicina', workType: 'z', topic: 'Dijabetes tipa 2 i sestrinska skrb' })
+    expect(spec.sections.map((s) => s.role)).toEqual(['sazetak', 'uvod', 'cilj', 'metodologija', 'rezultati', 'rasprava', 'zakljucak', 'literatura'])
+    expect(spec.citation).toEqual({ key: 'vancouver', known: true, confirmed: false })
+    expect(spec.totalWords).toMatchObject({ min: 6000, max: 9000, target: 7500 })
+    expect(spec.provenance.totalWords).toBe('struka')
+    expect(countedSum(spec)).toBe(7500)
+    const words = (role: string) => spec.sections.find((s) => s.role === role)?.wordTarget ?? 0
+    expect(words('rezultati')).toBeGreaterThan(words('uvod'))
+    expect(words('rasprava')).toBeGreaterThan(words('zakljucak'))
+    expect(spec.researchPlan.databases.slice(0, 2).map((d) => d.name)).toEqual(['PubMed i MEDLINE', 'Cochrane Library'])
+  })
+
+  it('pravo koristi fusnote i počinje propisima i sudskom praksom', () => {
+    const spec = resolvePaperSpec({ profile: null, discipline: 'pravo', workType: 'd', topic: 'Naknada neimovinske štete' })
+    expect(spec.citation.key).toBe('legal-footnote')
+    expect(spec.sections.map((s) => s.title)).toContain('Analiza sudske prakse')
+    expect(spec.researchPlan.databases.slice(0, 3).map((d) => d.name)).toEqual(['Narodne novine', 'sudska praksa (VSRH, Ustavni sud)', 'EUR-Lex'])
+    expect(spec.researchPlan.databases.find((d) => d.name === 'HeinOnline')?.access).toBe('institucijski')
+    expect(countedSum(spec)).toBe(spec.totalWords.target)
+  })
+})
+
+describe('resolvePaperSpec: opseg', () => {
+  it('samo stranice: množi s 300 i to piše u osnovi', () => {
+    const spec = resolvePaperSpec({ profile: { status: 'partial', pageMin: 20, pageMax: 25 }, discipline: 'drustvene', workType: 'z' })
+    expect(spec.totalWords).toMatchObject({ min: 6000, max: 7500, target: 6750 })
+    expect(spec.totalWords.basis).toContain('300')
+    expect(spec.provenance.totalWords).toBe('profil:partial')
+    expect(countedSum(spec)).toBe(6750)
+  })
+
+  it('jedna donja granica daje raspon do 125 posto', () => {
+    const spec = resolvePaperSpec({ profile: packProfile('adu-kazalisna-rezija-diplomski'), discipline: 'umjetnost', workType: 'd' })
+    expect(spec.totalWords.min).toBe(7500)
+    expect(spec.totalWords.max).toBe(9375)
+    expect(spec.totalWords.target).toBe(8250)
+    expect(countedSum(spec)).toBe(8250)
+  })
+
+  it('profil s riječima ima prednost pred stranicama', () => {
+    const spec = resolvePaperSpec({ profile: { status: 'verified', wordMin: 5000, wordMax: 6000, pageMin: 40, pageMax: 50 }, discipline: 'drustvene', workType: 'z' })
+    expect(spec.totalWords).toMatchObject({ min: 5000, max: 6000 })
+  })
+
+  it('bez profila vrijedi tablica struke po vrsti rada za sve struke', () => {
+    for (const workType of ['s', 'z', 'd'] as const) {
+      for (const discipline of Object.keys(SOURCE_MIX) as Array<keyof typeof SOURCE_MIX>) {
+        const [a, b] = DEFAULT_WORDS[workType][discipline]
+        const spec = resolvePaperSpec({ discipline, workType })
+        expect(spec.totalWords).toMatchObject({ min: a, max: b })
+        expect(countedSum(spec)).toBe(spec.totalWords.target)
+        expect(spec.sections.some((s) => s.wordTarget < 0)).toBe(false)
+      }
+    }
+  })
+
+  it('omjer teorije i analize ovisi o razini: 60:40, 50:50, 40:60', () => {
+    const ratio = (workType: 's' | 'z' | 'd') => {
+      const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', level: ({ s: 'preddiplomski-1-2', z: 'preddiplomski-3', d: 'diplomski' } as const)[workType] })
+      const w = (title: string) => spec.sections.find((s) => s.title === title)?.wordTarget ?? 0
+      return w('Teorijski okvir') / (w('Teorijski okvir') + w('Analiza'))
+    }
+    expect(ratio('s')).toBeCloseTo(0.6, 1)
+    expect(ratio('z')).toBeCloseTo(0.5, 1)
+    expect(ratio('d')).toBeCloseTo(0.4, 1)
+  })
+
+  it('profil s poglavljima iz struke preuzima njihov redoslijed', () => {
+    const spec = resolvePaperSpec({ profile: { status: 'verified', sections: ['Uvod', 'Teorijski okvir', 'Empirijski dio', 'Zaključak', 'Literatura'] }, discipline: 'drustvene', workType: 'z' })
+    expect(spec.sections.map((s) => s.title)).toEqual(['Uvod', 'Teorijski okvir', 'Empirijski dio', 'Zaključak', 'Literatura'])
+    expect(spec.provenance.structure).toBe('profil:verified')
+    expect(spec.sections.every((s) => s.source === 'profil')).toBe(true)
+  })
+})
+
+describe('resolvePaperSpec: izvori i istraživanje', () => {
+  it('omjer izvora zbraja 100, a brojevi daju točno minimum i poštuju knjige iz profila', () => {
+    for (const mix of Object.values(SOURCE_MIX)) expect(mix.primary + mix.peerReviewed + mix.books + mix.other).toBe(100)
+    const spec = resolvePaperSpec({ profile: packProfile('fpzg-politologija-diplomski'), discipline: 'drustvene', workType: 'd' })
+    const c = spec.minSources.mixCounts
+    expect(c.primary + c.peerReviewed + c.books + c.other).toBe(15)
+    expect(c.books).toBeGreaterThanOrEqual(3)
+  })
+
+  it('knjige se čitaju iz napomena profila', () => {
+    expect(minBooksFromProfile({ manualChecks: ['Među najmanje 15 klasičnih znanstvenih izvora trebaju biti najmanje tri knjige.'] })).toBe(3)
+    expect(minBooksFromProfile({ manualChecks: ['nešto drugo'] })).toBeNull()
+  })
+
+  it('upiti iz teme su deterministički i bez modela', () => {
+    const keywords = topicKeywords('Utjecaj turizma na gospodarski oporavak Hrvatske nakon pandemije')
+    expect(keywords).toEqual(['turizma', 'gospodarski', 'oporavak', 'Hrvatske', 'pandemije'])
+    expect(croatianQueries(keywords)[0]).toBe('turizma AND gospodarski AND oporavak')
+    expect(englishQueries(keywords)[0]).toBe('tourism AND economic AND recovery')
+    expect(englishQueries(['nepoznatica'])).toEqual([])
+  })
+
+  it('akronim kratak od četiri slova ostaje ključna riječ', () => {
+    expect(topicKeywords('Uloga EU u NATO savezu')).toEqual(['EU', 'NATO', 'savezu'])
+  })
+
+  it('kriteriji uključivanja i redoslijed baza imaju numerirane korake', () => {
+    const spec = resolvePaperSpec({ discipline: 'ekonomija', workType: 'z', topic: 'Inflacija i plaće' })
+    expect(spec.researchPlan.databases.map((d) => d.order)).toEqual(spec.researchPlan.databases.map((_, i) => i + 1))
+    expect(spec.researchPlan.databases.slice(0, 3).map((d) => d.name)).toEqual(['DZS', 'HNB', 'Eurostat'])
+    expect(spec.researchPlan.inclusion.join(' ')).toContain('10 godina')
+  })
+})
+
+describe('resolvePaperSpec: determinizam', () => {
+  it('isti ulaz daje identičnu specifikaciju', () => {
+    const input = { profile: packProfile('fpzg-politologija-zavrsni'), discipline: 'drustvene' as const, workType: 'z' as const, topic: 'Populizam u Europi' }
+    expect(JSON.stringify(resolvePaperSpec(input))).toBe(JSON.stringify(resolvePaperSpec({ ...input })))
+  })
+})
+
+describe('format', () => {
+  const spec = resolvePaperSpec({ profile: packProfile('fpzg-politologija-zavrsni'), discipline: 'drustvene', workType: 'z', topic: 'Populizam u Europi' })
+  it('plan nosi ukupni opseg, riječi po dijelu, citiranje i bazu istraživanja', () => {
+    const text = formatSpecForPlan(spec)
+    expect(text).toContain('ukupno 5500 riječi')
+    expect(text).toContain('Teorijski okvir')
+    expect(text).toContain('fpzg')
+    expect(text).toContain('1. Hrčak')
+    expect(text).toContain('profil, potvrđeno')
+  })
+  it('dio vraća svoj cilj i prazan niz za nepoznati dio', () => {
+    const analysis = specSectionFor(spec, { title: '3. Analiza' })
+    expect(analysis).not.toBeNull()
+    expect(formatSpecForSection(spec, { title: '3. Analiza' })[0]).toContain(`${analysis?.wordTarget} riječi`)
+    expect(formatSpecForSection(spec, { title: 'Nešto sasvim drugo' })).toEqual([])
+  })
+})
