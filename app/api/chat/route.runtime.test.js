@@ -26,7 +26,6 @@ const mocks = vi.hoisted(() => ({
   resolveCapability: vi.fn(),
   loadProcessFactsFromDisk: vi.fn(),
   lookupActiveProjectPass: vi.fn(),
-  createAnthropicUsageParser: vi.fn(),
   buildBillingConsumeParams: vi.fn(),
   resolveBillingOutcome: vi.fn(),
   authorizeProjectAiRequest: vi.fn(),
@@ -35,7 +34,6 @@ const mocks = vi.hoisted(() => ({
   estimateChatCharge: vi.fn(),
   maxAffordableOutputTokens: vi.fn(),
   AI_COST_LIMITS: { maxInputChars: 20_000, maxDailyCharge: 100_000 },
-  AI_MODEL_COST_MULTIPLIERS: { 'claude-sonnet-5': 1 },
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
@@ -61,19 +59,30 @@ vi.mock('@/lib/academic-suite/process-facts', async (importOriginal) => ({
 }))
 vi.mock('@/lib/academic-suite/process-facts.server', () => ({ loadProcessFactsFromDisk: mocks.loadProcessFactsFromDisk }))
 vi.mock('@/lib/academic-suite/repositories/entitlements', () => ({ lookupActiveProjectPass: mocks.lookupActiveProjectPass }))
-vi.mock('@/lib/ai/anthropic-sse', () => ({ createAnthropicUsageParser: mocks.createAnthropicUsageParser }))
 vi.mock('@/lib/ai/billing-contract', () => ({ buildBillingConsumeParams: mocks.buildBillingConsumeParams, resolveBillingOutcome: mocks.resolveBillingOutcome }))
 vi.mock('@/lib/ai/project-access', () => ({ authorizeProjectAiRequest: mocks.authorizeProjectAiRequest }))
 vi.mock('@/lib/auth/admin-access', () => ({ isAdminOverrideUser: mocks.isAdminOverrideUser }))
-vi.mock('@/lib/ai/cost-policy', () => ({
+vi.mock('@/lib/ai/cost-policy', async (importOriginal) => ({
+  ...(await importOriginal()),
   AI_COST_LIMITS: mocks.AI_COST_LIMITS,
-  AI_MODEL_COST_MULTIPLIERS: mocks.AI_MODEL_COST_MULTIPLIERS,
   estimateChatCharge: mocks.estimateChatCharge,
   maxAffordableOutputTokens: mocks.maxAffordableOutputTokens,
   validateCostCeiling: mocks.validateCostCeiling,
 }))
 
 import { POST } from './route'
+
+// Stvarni Anthropic SSE s potrošnjom (12 ulaz, 4 izlaz) i završnim message_stop; ruta ga normalizira i ponovno kodira.
+const USAGE_SSE = 'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":0}}}\n\n'
+  + 'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Odgovor."}}\n\n'
+  + 'data: {"type":"message_delta","usage":{"output_tokens":4}}\n\n'
+  + 'data: {"type":"message_stop"}\n\n'
+
+// Tijelo poziva providera; system (Anthropic blokovi s cache_control) sveden na tekst.
+function providerBody(call = 0) {
+  const body = JSON.parse(globalThis.fetch.mock.calls[call][1].body)
+  return Array.isArray(body.system) ? { ...body, system: body.system.map((block) => block.text).join('') } : body
+}
 
 const project = { projectId: '11111111-1111-4111-8111-111111111111', guestProjectId: 'guest-1' }
 
@@ -104,6 +113,9 @@ afterEach(() => {
 })
 
 beforeEach(() => {
+  vi.stubEnv('ANTHROPIC_API_KEY', 'test-anthropic-key')
+  vi.stubEnv('OPENAI_API_KEY', '')
+  vi.stubEnv('GEMINI_API_KEY', '')
   mocks.resolveOwnedProjectResult.mockImplementation(async (...args) => ({ ok: true, value: await mocks.resolveOwnedProject(...args) }))
   mocks.isAdminOverrideUser.mockReturnValue(false)
   mocks.estimateChatCharge.mockReturnValue(1_000)
@@ -259,7 +271,6 @@ describe('POST /api/chat runtime guards', () => {
     mocks.countChatInputChars.mockReturnValue(3)
     mocks.isDistributedRateLimitConfigured.mockReturnValue(true)
     mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
-    mocks.createAnthropicUsageParser.mockReturnValue({ push: vi.fn(), finish: vi.fn(), usage: () => ({ inputTokens: 12, outputTokens: 4 }) })
     mocks.buildBillingConsumeParams.mockImplementation((input) => ({
       p_user: input.userId, p_project_id: input.projectId, p_request_id: input.requestId,
       p_charged: input.charged, p_model: input.model, p_in: input.inputTokens, p_out: input.outputTokens,
@@ -267,7 +278,7 @@ describe('POST /api/chat runtime guards', () => {
     mocks.resolveBillingOutcome.mockReturnValue({ state: 'settled', retry: false })
     const encoder = new TextEncoder()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
-      start(controller) { controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n')); controller.close() },
+      start(controller) { controller.enqueue(encoder.encode(USAGE_SSE)); controller.close() },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
 
     const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
@@ -328,10 +339,9 @@ describe('POST /api/chat runtime guards', () => {
     mocks.validateCostCeiling.mockReturnValue({ ok: true })
     mocks.maxAffordableOutputTokens.mockReturnValue(8_192)
     mocks.estimateChatCharge.mockReturnValue(1_000)
-    mocks.createAnthropicUsageParser.mockReturnValue({ push: vi.fn(), finish: vi.fn(), usage: () => ({ inputTokens: 12, outputTokens: 4 }) })
     const encoder = new TextEncoder()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
-      start(controller) { controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n')); controller.close() },
+      start(controller) { controller.enqueue(encoder.encode(USAGE_SSE)); controller.close() },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
 
     const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
@@ -477,11 +487,6 @@ describe('POST /api/chat runtime guards', () => {
     mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
     mocks.loadProcessFactsFromDisk.mockResolvedValue({})
     mocks.resolveCapability.mockReturnValue({ effective: 'allowed', condition: {}, sourceFactId: 'test', stance: 'allowed' })
-    mocks.createAnthropicUsageParser.mockReturnValue({
-      push: vi.fn(),
-      finish: vi.fn(),
-      usage: () => ({ inputTokens: 12, outputTokens: 4 }),
-    })
     mocks.buildBillingConsumeParams.mockImplementation((input) => ({
       p_user: input.userId,
       p_project_id: input.projectId,
@@ -495,7 +500,7 @@ describe('POST /api/chat runtime guards', () => {
     const encoder = new TextEncoder()
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(new ReadableStream({
       start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n'))
+        controller.enqueue(encoder.encode(USAGE_SSE))
         controller.close()
       },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
@@ -514,7 +519,7 @@ describe('POST /api/chat runtime guards', () => {
     await secondResponse.text()
 
     expect(response.status).toBe(200)
-    expect(body).toContain('message_delta')
+    expect(body).toContain('message_stop')
     expect(response.headers.get('x-request-id')).toBe('reused-client-id')
     expect(secondResponse.status).toBe(200)
     expect(secondResponse.headers.get('x-request-id')).toBe('reused-client-id')
@@ -578,11 +583,6 @@ describe('POST /api/chat runtime guards', () => {
     mocks.authorizeProjectAiRequest.mockResolvedValue({ allowed: true, source: 'project_grant', balance: 4_500 })
     mocks.loadProcessFactsFromDisk.mockResolvedValue({})
     mocks.resolveCapability.mockReturnValue({ effective: 'allowed', condition: {}, sourceFactId: 'test', stance: 'allowed' })
-    mocks.createAnthropicUsageParser.mockReturnValue({
-      push: vi.fn(),
-      finish: vi.fn(),
-      usage: () => ({ inputTokens: 12, outputTokens: 4 }),
-    })
     mocks.buildBillingConsumeParams.mockImplementation((input) => ({
       p_user: input.userId,
       p_project_id: input.projectId,
@@ -596,7 +596,7 @@ describe('POST /api/chat runtime guards', () => {
     const encoder = new TextEncoder()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new ReadableStream({
       start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n'))
+        controller.enqueue(encoder.encode(USAGE_SSE))
         controller.close()
       },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
@@ -726,13 +726,12 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
     mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
     mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
     mocks.loadProcessFactsFromDisk.mockResolvedValue(facts)
-    mocks.createAnthropicUsageParser.mockReturnValue({ push: vi.fn(), finish: vi.fn(), usage: () => ({ inputTokens: 12, outputTokens: 4 }) })
     mocks.buildBillingConsumeParams.mockImplementation((input) => ({ p_request_id: input.requestId }))
     mocks.resolveBillingOutcome.mockReturnValue({ state: 'settled', retry: false })
     const encoder = new TextEncoder()
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(new ReadableStream({
       start(controller) {
-        controller.enqueue(encoder.encode('data: {"type":"message_delta"}\n\n'))
+        controller.enqueue(encoder.encode(USAGE_SSE))
         controller.close()
       },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } })))
@@ -830,7 +829,7 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       capability: 'contextual_ai',
       messages: [{ role: 'user', content: 'Napiši mi cijelo poglavlje.' }],
     })
-    const sentSystem = () => JSON.parse(globalThis.fetch.mock.calls[0][1].body).system
+    const sentSystem = () => providerBody(0).system
 
     it('still streams but adds the academic-policy guard to the system prompt', async () => {
       mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
@@ -886,7 +885,7 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
   })
 
   describe('task-shaped requests: prompts are built on the server', () => {
-    const sent = () => JSON.parse(globalThis.fetch.mock.calls[0][1].body)
+    const sent = () => providerBody(0)
 
     it('builds the doctrine, the faculty overlay and the task header server-side', async () => {
       const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
@@ -987,5 +986,278 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(release).toHaveBeenCalledTimes(1)
       expect(globalThis.fetch).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('POST /api/chat server-side model routing (owner decision 2026-12-11)', () => {
+  const encoder = new TextEncoder()
+  const sse = (...frames) => new Response(new ReadableStream({
+    start(controller) {
+      for (const frame of frames) controller.enqueue(encoder.encode(frame))
+      controller.close()
+    },
+  }), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  const anthropicOk = () => sse(USAGE_SSE)
+
+  function setupStreaming() {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'true')
+    vi.stubEnv('KATEDRA_BILLING_RPC_CONTRACT', 'v2')
+    const release = vi.fn().mockResolvedValue(undefined)
+    const rpc = vi.fn().mockResolvedValue({ data: { status: 'settled' }, error: null })
+    const db = {
+      rpc,
+      from(table) {
+        const query = {
+          select() { return query },
+          eq() { return query },
+          async maybeSingle() {
+            if (table === 'katedra_wallets') return { data: { balance: 50_000 }, error: null }
+            return { data: { unit_id: 'fpzg', gen: {} }, error: null }
+          },
+        }
+        return query
+      },
+    }
+    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) } })
+    mocks.createAdminClient.mockReturnValue(db)
+    mocks.resolveOwnedProject.mockResolvedValue(project)
+    mocks.validateChatRequest.mockReturnValue({ ok: true })
+    mocks.countChatInputChars.mockReturnValue(3)
+    mocks.validateCostCeiling.mockReturnValue({ ok: true })
+    mocks.isDistributedRateLimitConfigured.mockReturnValue(true)
+    mocks.reserveDistributedRequest.mockResolvedValue({ allowed: true, release })
+    mocks.lookupActiveProjectPass.mockResolvedValue({ ok: true, active: true })
+    mocks.loadProcessFactsFromDisk.mockResolvedValue({})
+    mocks.resolveCapability.mockReturnValue({ effective: 'allowed', condition: {}, sourceFactId: 'test', stance: 'allowed' })
+    mocks.buildBillingConsumeParams.mockImplementation((input) => ({
+      p_request_id: input.requestId, p_charged: input.charged, p_model: input.model, p_in: input.inputTokens, p_out: input.outputTokens,
+    }))
+    mocks.resolveBillingOutcome.mockReturnValue({ state: 'settled', retry: false })
+    const consumed = () => rpc.mock.calls.filter(([name]) => name === 'katedra_consume').map(([, params]) => params)
+    return { release, rpc, consumed }
+  }
+  const legacy = (extra = {}) => request({ projectId: project.projectId, capability: 'contextual_ai', messages: [{ role: 'user', content: 'Bok' }], ...extra })
+
+  it('ignores a client-sent model and routes a free question to the checks model', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => anthropicOk()))
+
+    const response = await POST(legacy({ model: 'claude-opus-5' }))
+    const body = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(providerBody(0).model).toBe('claude-haiku-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-haiku-5-5')
+    expect(body).toContain('"text":"Odgovor."')
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-haiku-5-5', p_in: 12, p_out: 4 })])
+  })
+
+  it('routes writing tasks to the writing model and marks the stable system prefix for caching', async () => {
+    setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => anthropicOk()))
+
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, { model: 'claude-haiku-4-5-20251001' })))
+    await response.text()
+
+    expect(response.headers.get('x-katedra-model')).toBe('claude-opus-5-5')
+    const raw = JSON.parse(globalThis.fetch.mock.calls[0][1].body)
+    expect(raw.model).toBe('claude-opus-5-5')
+    expect(raw.system[0].cache_control).toEqual({ type: 'ephemeral' })
+  })
+
+  it('fails over to the next model only before the first byte and settles at the served model price', async () => {
+    const { consumed, release } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response('overloaded', { status: 529 }))
+      .mockImplementation(async () => anthropicOk()))
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { chargeUnitsForUsage } = await vi.importActual('@/lib/ai/cost-policy')
+
+    const response = await POST(legacy())
+    await response.text()
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    expect(providerBody(0).model).toBe('claude-haiku-5-5')
+    expect(providerBody(1).model).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    const charged = chargeUnitsForUsage('claude-sonnet-5-5', { inputTokens: 12, outputTokens: 4 })
+    expect(charged).toBe(22)
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-5', p_charged: charged })])
+    expect(release).toHaveBeenCalledTimes(1)
+    const failover = errorLog.mock.calls.map(([line]) => JSON.parse(line)).find((event) => event.eventName === 'ai_provider_attempt_failed')
+    expect(failover).toMatchObject({ model: 'claude-haiku-5-5', status: 529, outcome: 'failover' })
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain('test-anthropic-key')
+  })
+
+  it('does not fail over once the stream has started and still bills the partial usage', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(
+      'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":0}}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Prvi dio"}}\n\n',
+      'data: {"type":"message_delta","usage":{"output_tokens":3}}\n\n',
+      'data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+    )))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(legacy())
+    expect(response.status).toBe(200)
+    await expect(response.text()).rejects.toBeDefined()
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-haiku-5-5', p_in: 12, p_out: 3 })])
+  })
+
+  it('does not tell the client a cut-off stream is complete and still bills the partial usage', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(
+      'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":0}}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Prvi dio"}}\n\n',
+      'data: {"type":"message_delta","usage":{"output_tokens":3}}\n\n',
+    )))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(legacy())
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let received = ''
+    await expect((async () => {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return
+        received += decoder.decode(value, { stream: true })
+      }
+    })()).rejects.toBeDefined()
+
+    expect(received).toContain('Prvi dio')
+    expect(received).not.toContain('message_stop')
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-haiku-5-5', p_in: 12, p_out: 3 })])
+  })
+
+  it('streams an OpenAI fallback in the same client frame format and bills that model', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key')
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(
+      'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Bok iz Sola."}\n\n',
+      'event: response.completed\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":12,"input_tokens_details":{"cached_tokens":0},"output_tokens":4}}}\n\n',
+    )))
+
+    const response = await POST(request(taskBody({ kind: 'improve', sectionId: 'uvod' })))
+    const body = await response.text()
+
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses')
+    expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body)).toMatchObject({ model: 'gpt-6.2-sol', store: false, stream: true })
+    expect(response.headers.get('x-katedra-model')).toBe('gpt-6.2-sol')
+    expect(body).toContain('{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Bok iz Sola."}}')
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'gpt-6.2-sol', p_in: 12, p_out: 4 })])
+  })
+
+  it('final_review with only the Anthropic key uses a different Claude model and says so (owner decision 2026-12-11)', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => anthropicOk()))
+
+    const response = await POST(request(taskBody({ kind: 'final_review' })))
+    await response.text()
+
+    expect(response.status).toBe(200)
+    // Pisac je claude-opus-5-5, pa recenzent nikad nije Opus.
+    expect(providerBody(0).model).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-review-independence')).toBe('same-provider')
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-5' })])
+  })
+
+  it('final_review prefers a second provider when its key exists and marks it cross-provider', async () => {
+    setupStreaming()
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key')
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(
+      'data: {"candidates":[{"content":{"parts":[{"text":"Recenzija."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":4}}\n\n',
+    )))
+
+    const response = await POST(request(taskBody({ kind: 'final_review' })))
+    await response.text()
+
+    expect(globalThis.fetch.mock.calls[0][0]).toContain('gemini-4-carbon:streamGenerateContent')
+    expect(response.headers.get('x-katedra-review-independence')).toBe('cross-provider')
+  })
+
+  it('final_review falls over to the same-provider reviewer only after the second provider fails before the first byte', async () => {
+    setupStreaming()
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key')
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response('down', { status: 503 }))
+      .mockImplementation(async () => anthropicOk()))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(request(taskBody({ kind: 'final_review' })))
+    await response.text()
+
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-review-independence')).toBe('same-provider')
+  })
+
+  it('sends no review-independence header for non-review roles', async () => {
+    setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => anthropicOk()))
+
+    const response = await POST(legacy())
+    await response.text()
+
+    expect(response.headers.get('x-katedra-review-independence')).toBeNull()
+  })
+
+  it('prices reservation, output cap and settlement at the same request instant', async () => {
+    const { consumed } = setupStreaming()
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    vi.stubEnv('GEMINI_API_KEY', 'test-gemini-key')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-31T23:59:59Z'))
+    // Tok zavrsava tek nakon ponoci UTC, kad gemini-3.8-flash poskupljuje.
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => {
+      vi.setSystemTime(new Date('2027-01-01T00:00:05Z'))
+      return sse('data: {"candidates":[{"content":{"parts":[{"text":"Ok."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":1000}}\n\n')
+    }))
+    try {
+      const response = await POST(legacy())
+      await response.text()
+    } finally {
+      vi.useRealTimers()
+    }
+    const at = mocks.estimateChatCharge.mock.calls.map(([input]) => input.at.toISOString())
+    expect(new Set(at)).toEqual(new Set(['2026-12-31T23:59:59.000Z']))
+    expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].at.toISOString()).toBe('2026-12-31T23:59:59.000Z')
+    const { chargeUnitsForUsage } = await vi.importActual('@/lib/ai/cost-policy')
+    const usage = { inputTokens: 1000, outputTokens: 1000 }
+    const before = chargeUnitsForUsage('gemini-3.8-flash', usage, new Date('2026-12-31T23:59:59Z'))
+    expect(before).toBeLessThan(chargeUnitsForUsage('gemini-3.8-flash', usage, new Date('2027-01-01T00:00:05Z')))
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'gemini-3.8-flash', p_charged: before })])
+  })
+
+  it('refuses before reserving when no model of the role has a provider key', async () => {
+    setupStreaming()
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    vi.stubGlobal('fetch', vi.fn())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(legacy())
+
+    expect(response.status).toBe(503)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(mocks.reserveDistributedRequest).not.toHaveBeenCalled()
+  })
+
+  it('returns 502 and releases the reservation when every model in the chain fails to open', async () => {
+    const { release, rpc } = setupStreaming()
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('down', { status: 500 })))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(legacy())
+
+    expect(response.status).toBe(502)
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2)
+    expect(release).toHaveBeenCalledTimes(1)
+    expect(rpc).not.toHaveBeenCalled()
   })
 })

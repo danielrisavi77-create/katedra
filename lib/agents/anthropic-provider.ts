@@ -1,7 +1,9 @@
+import { ROLE_DEFAULT_CHAINS } from '../server/ai/model-router'
 import type { AgentEvent, AgentInput, AgentProvider, UsageRecord } from './contracts'
 
 const DEFAULT_ENDPOINT = 'https://api.anthropic.com/v1/messages'
-const DEFAULT_MODEL = 'claude-sonnet-4-5-20250929'
+// Zadani model dolazi iz routera (uloga pisanja); worker ga inace bira po ulozi agenta.
+const DEFAULT_MODEL = ROLE_DEFAULT_CHAINS.writing[0]
 const ANTHROPIC_VERSION = '2023-06-01'
 const DEFAULT_TIMEOUT_MS = 90_000
 
@@ -67,16 +69,24 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   const candidate = event as {
     type?: unknown
     delta?: { type?: unknown, text?: unknown }
-    message?: { usage?: { input_tokens?: unknown, output_tokens?: unknown } }
-    usage?: { input_tokens?: unknown, output_tokens?: unknown }
+    message?: { usage?: AnthropicUsage }
+    usage?: AnthropicUsage
   }
+  const rawUsage = candidate.message?.usage ?? candidate.usage
+  // Uz prompt caching input_tokens ne sadrzi cache tokene; ukupni ulaz ih ukljucuje.
+  const cacheTokens = cacheCount(rawUsage?.cache_read_input_tokens) + cacheCount(rawUsage?.cache_creation_input_tokens)
   const usage = {
-    inputTokens: Number(candidate.message?.usage?.input_tokens ?? candidate.usage?.input_tokens),
+    inputTokens: rawUsage?.input_tokens === undefined ? Number.NaN : Number(rawUsage.input_tokens) + cacheTokens,
     outputTokens: Number(candidate.message?.usage?.output_tokens ?? candidate.usage?.output_tokens),
   }
   const validUsage = {
     ...(Number.isFinite(usage.inputTokens) && usage.inputTokens >= 0 ? { inputTokens: usage.inputTokens } : {}),
     ...(Number.isFinite(usage.outputTokens) && usage.outputTokens >= 0 ? { outputTokens: usage.outputTokens } : {}),
+    // Razrada cachea ide do naplate (cache cijena modela iz registra), ne samo u ukupni ulaz.
+    ...(rawUsage?.input_tokens !== undefined ? {
+      cachedInputTokens: cacheCount(rawUsage.cache_read_input_tokens),
+      cacheWriteInputTokens: cacheCount(rawUsage.cache_creation_input_tokens),
+    } : {}),
   }
 
   if (candidate.type === 'content_block_delta') {
@@ -87,6 +97,13 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   }
   if (typeof candidate.type !== 'string') throw new Error('malformed-sse')
   return { usage: validUsage }
+}
+
+type AnthropicUsage = { input_tokens?: unknown, output_tokens?: unknown, cache_read_input_tokens?: unknown, cache_creation_input_tokens?: unknown }
+
+function cacheCount(value: unknown) {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? number : 0
 }
 
 function statusMessage(status: number) {
@@ -100,6 +117,7 @@ function requestFailureMessage(error: unknown) {
 }
 
 export function createAnthropicAgentProvider({
+  id = 'anthropic',
   apiKey,
   fetchImpl = fetch,
   model = DEFAULT_MODEL,
@@ -107,6 +125,7 @@ export function createAnthropicAgentProvider({
   timeoutMs = DEFAULT_TIMEOUT_MS,
   enableVision = false,
 }: {
+  id?: string
   apiKey: string
   fetchImpl?: FetchImplementation
   model?: string
@@ -115,7 +134,7 @@ export function createAnthropicAgentProvider({
   enableVision?: boolean
 }): AgentProvider {
   return {
-    id: 'anthropic',
+    id,
     model,
     capabilities: enableVision ? ['text', 'vision'] : ['text'],
     async *run(input: AgentInput): AsyncIterable<AgentEvent> {
@@ -151,7 +170,9 @@ export function createAnthropicAgentProvider({
               model,
               stream: true,
               max_tokens: maxTokens ?? 4096,
-              ...(system ? { system } : {}),
+              // Stabilni system prefiks (doktrina agenta) oznacen za prompt caching; ispod minimalne
+              // duljine Anthropic ga jednostavno ne cacheira.
+              ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),
               messages: providerMessages,
             }),
             signal: requestTimeout.signal,
@@ -176,12 +197,16 @@ export function createAnthropicAgentProvider({
         let output = ''
         let inputTokens = 0
         let outputTokens = 0
+        let cachedInputTokens = 0
+        let cacheWriteInputTokens = 0
 
         const applyEvent = (data: string) => {
           const parsedEvent = parseSseEvent(data)
           if (!parsedEvent) return null
           if (parsedEvent.usage?.inputTokens !== undefined) inputTokens = Math.max(inputTokens, parsedEvent.usage.inputTokens)
           if (parsedEvent.usage?.outputTokens !== undefined) outputTokens = Math.max(outputTokens, parsedEvent.usage.outputTokens)
+          cachedInputTokens = Math.max(cachedInputTokens, parsedEvent.usage?.cachedInputTokens ?? 0)
+          cacheWriteInputTokens = Math.max(cacheWriteInputTokens, parsedEvent.usage?.cacheWriteInputTokens ?? 0)
           if (parsedEvent.text) {
             output += parsedEvent.text
             return { type: 'delta' as const, value: parsedEvent.text }
@@ -220,7 +245,18 @@ export function createAnthropicAgentProvider({
           reader.releaseLock()
         }
 
-        yield { type: 'completed', value: { output, usage: { inputTokens, outputTokens } } }
+        yield {
+          type: 'completed',
+          value: {
+            output,
+            usage: {
+              inputTokens,
+              outputTokens,
+              ...(cachedInputTokens ? { cachedInputTokens } : {}),
+              ...(cacheWriteInputTokens ? { cacheWriteInputTokens } : {}),
+            },
+          },
+        }
       } finally {
         requestTimeout.dispose()
       }

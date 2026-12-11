@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { AI_MODEL_COST_MULTIPLIERS, estimateChatCharge } from '../ai/cost-policy'
+import { chargeUnitsForUsage, estimateChatCharge } from '../ai/cost-policy'
 import { releaseRateLimitReservation, reserveDistributedRequest } from '../ai/rate-limit.js'
 import type { UsageRecord } from './contracts'
 import { AgentBillingReconciliationError } from './billing-errors'
@@ -59,9 +59,11 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     const claimed = await rpc(db, 'claim_agent_provider_execution', { p_identity: identity, p_owner: owner })
     if (claimed.status !== 'claimed') return await recover<T>(db, claimed, identity)
 
+    // Rezervacija i naplata koriste isti trenutak cijene (promjena cijene u ponoc UTC usred koraka).
+    const pricedAt = new Date()
     const reservation = await reserveDistributedRequest(db, {
       userId: input.userId, requestId: input.requestId,
-      estimatedCharge: estimateChatCharge({ inputChars: fingerprint.length, model: input.model, maxOutputTokens, outputWeight: OUTPUT_WEIGHT }),
+      estimatedCharge: estimateChatCharge({ inputChars: fingerprint.length, model: input.model, maxOutputTokens, outputWeight: OUTPUT_WEIGHT, at: pricedAt }),
     })
     if (!reservation.allowed || typeof reservation.release !== 'function') {
       throw new AgentBillingReconciliationError('Agent billing reservation unavailable.', 'released')
@@ -75,8 +77,8 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
       validateLocation(start, identity)
       const result = await input.execute()
       const usage = normalizeUsage(result.usage)
-      const charged = usage ? Math.max(1, Math.round((usage.inputTokens + OUTPUT_WEIGHT * usage.outputTokens)
-        * (AI_MODEL_COST_MULTIPLIERS[input.model] ?? 1))) : null
+      // Cijena modela iz registra, ogranicena danasnjom naplatom (lib/ai/cost-policy).
+      const charged = usage ? Math.max(1, chargeUnitsForUsage(input.model, usage, pricedAt, OUTPUT_WEIGHT)) : null
       const envelope = {
         schemaVersion: 1, kind: 'agent-provider-response', executionId: start.executionId, identity,
         value: result.value, usage, charged, pricingVersion: PRICING_VERSION,
@@ -191,7 +193,18 @@ async function download(db: TrackedUploadClient, path: string, length: unknown, 
 function normalizeUsage(value: UsageRecord | undefined): UsageRecord | null {
   if (!value || !Number.isSafeInteger(value.inputTokens) || !Number.isSafeInteger(value.outputTokens)
     || value.inputTokens < 0 || value.outputTokens < 0 || value.inputTokens + value.outputTokens <= 0) return null
-  return { inputTokens: value.inputTokens, outputTokens: value.outputTokens }
+  // Cache dio ulaza (popust modela iz registra) cuva se samo kad je dosljedan ukupnom ulazu;
+  // nedosljedan se odbacuje pa se ulaz naplacuje po punoj cijeni (nikad nize od stvarnog).
+  const part = (count: unknown) => (Number.isSafeInteger(count) && (count as number) > 0 ? count as number : 0)
+  const cached = part(value.cachedInputTokens)
+  const written = part(value.cacheWriteInputTokens)
+  const consistent = cached + written <= value.inputTokens
+  return {
+    inputTokens: value.inputTokens,
+    outputTokens: value.outputTokens,
+    ...(consistent && cached ? { cachedInputTokens: cached } : {}),
+    ...(consistent && written ? { cacheWriteInputTokens: written } : {}),
+  }
 }
 
 function encode(value: unknown) {

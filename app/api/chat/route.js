@@ -7,8 +7,10 @@
 // academic-pass/academic-pass-plus za ovaj projekt), ne wallet balance.
 // Wallet ostaje SEKUNDARNI interni spend-guard/hard cap — i jedini gate za
 // korisnike bez Passa (mali free-tier starter budžet, v. app/api/webhook i
-// Faza 4 plana). Tok: auth → entitlement/wallet provjera → stream → naplata
-// (input + 5×output, model-aware multiplier).
+// Faza 4 plana). Tok: auth → entitlement/wallet provjera → izbor modela po ulozi
+// zadatka (lib/server/ai/model-router; klijent nikad ne bira model) → stream uz failover
+// samo prije prvog bajta → naplata stvarne potrošnje po cijeni iz registra, ograničena
+// današnjom naplatom input + 5×output (lib/ai/cost-policy).
 // ============================================================
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -18,12 +20,13 @@ import { applyMentorAcknowledgement, resolveCapability } from '@/lib/academic-su
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { lookupActiveProjectPass } from '@/lib/academic-suite/repositories/entitlements'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
-import { createAnthropicUsageParser } from '@/lib/ai/anthropic-sse'
 import { buildBillingConsumeParams, buildBillingPendingParams, resolveBillingOutcome } from '@/lib/ai/billing-contract'
 import { authorizeProjectAiRequest } from '@/lib/ai/project-access'
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { isDistributedRateLimitConfigured, releaseRateLimitReservation, reserveDistributedRequest, reserveUserRequest } from '@/lib/ai/rate-limit'
-import { AI_COST_LIMITS, AI_MODEL_COST_MULTIPLIERS, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
+import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
+import { providerApiKey, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
+import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
 import { countChatAttachmentChars, countChatInputChars, validateChatRequest } from '@/lib/chat/validation'
 import { getRequestId, withRequestId } from '../../../lib/observability/request-id.js'
 import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
@@ -31,17 +34,12 @@ import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { buildTaskMessages, capabilityForTask, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, WritingTaskInputError } from '@/lib/server/writing-engine'
 
-const MODELS = new Set(['claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5-20251001'])
 const MAX_TOKENS = 8192
 const MIN_OUTPUT_TOKENS = 128
-const OUTPUT_WEIGHT = 5            // output je ~5× skuplji od inputa (isti omjer za sva tri modela)
+// Težina izlaza u današnjoj (gornjoj) naplati: interna jedinica = ulazni token naslijeđenog
+// zadanog modela, izlaz = 5 jedinica; paketi (app/api/checkout) kalibrirani su na tu jedinicu.
+const OUTPUT_WEIGHT = 5
 const KATEDRA_BILLING_RPC_CONTRACT = 'v2'
-
-// Relativni $/M-weighted-token trošak po modelu, Sonnet = referentna razina na
-// kojoj su danas kalibrirani paketi (1.5M/4.5M/12M u app/api/checkout/route.js).
-// Bez ovoga bi Opus/Haiku pozivi trošili identičan interni budžet kao Sonnet
-// unatoč ~5×/~3× različitom stvarnom trošku (Audit 4 §27-28).
-const MODEL_COST_MULTIPLIER = AI_MODEL_COST_MULTIPLIERS
 
 // Server-side product boundary. This is intentionally enforced above every
 // legacy/user prompt so a stale client cannot turn Katedra into a competing
@@ -128,7 +126,7 @@ async function handlePOST(req, requestContext = {}) {
     if (!validation.ok) return json(validation.status, { error: validation.error })
   }
   let messages = taskRequest ? null : body.messages
-  const model = MODELS.has(body?.model) ? body.model : 'claude-sonnet-5'
+  // body.model se namjerno ignorira: model bira server po ulozi zadatka (odluka vlasnika 2026-12-11).
   const projectId = typeof body?.projectId === 'string' ? body.projectId.trim() : ''
   if (!projectId) return json(400, { error: 'Nedostaje projekt.' })
 
@@ -207,16 +205,34 @@ async function handlePOST(req, requestContext = {}) {
   })
   if (!inputPolicy.ok) return json(inputPolicy.status, { error: 'Zahtjev je prevelik.', reason: inputPolicy.reason })
 
+  // ---------- 3. MODEL (server-side, po ulozi zadatka) ----------
+  // Naslijeđeni oblik bez vrste zadatka ide u ulogu 'checks'. Lanac sadrži samo poznate modele
+  // čiji provider ima ključ; procjene ispod vrijede za najskuplji model lanca (failover).
+  const modelRole = roleForTask(taskRequest?.task.kind)
+  const modelChain = resolveModelChain(modelRole, process.env)
+  if (!modelChain.models.length) {
+    logAiEvent({
+      eventName: 'ai_model_chain_unavailable', requestId, userId, projectId: project.projectId || projectId,
+      reason: modelChain.skipped.map((item) => `${item.id}:${item.reason}`).join(',').slice(0, 120), outcome: 'failed',
+    }, 'error')
+    return json(503, { error: 'AI usluga trenutno nije konfigurirana za ovu vrstu zadatka.' })
+  }
+  const chainModelIds = modelChain.models.map((spec) => spec.id)
+  // Cijena vrijedi za trenutak zahtjeva: rezervacija, granica izlaza i naplata koriste isti dan
+  // (npr. Gemini promjena cijene u ponoc UTC ne smije podici naplatu iznad rezervacije).
+  const pricedAt = new Date()
+
   // Reserve the full permitted output before wallet/starter side effects.
   // The later wallet limit can only reduce provider output. Reserving a
   // smaller baseline would understate the atomic cross-instance daily cap
   // and the pending-reconciliation estimate when usage is unavailable.
   const reservationEstimatedCharge = estimateChatCharge({
     inputChars,
-    model,
+    model: chainModelIds,
     attachmentChars,
     maxOutputTokens: MAX_TOKENS,
     outputWeight: OUTPUT_WEIGHT,
+    at: pricedAt,
   })
   const billingContractEnabled = process.env.KATEDRA_BILLING_RPC_CONTRACT === KATEDRA_BILLING_RPC_CONTRACT
   if (process.env.NODE_ENV === 'production' && !billingContractEnabled) {
@@ -320,16 +336,18 @@ async function handlePOST(req, requestContext = {}) {
     minimumBalance: MIN_BALANCE,
     inputChars,
     attachmentChars,
-    model,
+    model: chainModelIds,
     outputWeight: OUTPUT_WEIGHT,
     maxOutputTokens: MAX_TOKENS,
+    at: pricedAt,
   })
   const estimatedCharge = estimateChatCharge({
     inputChars,
     attachmentChars,
-    model,
+    model: chainModelIds,
     maxOutputTokens: requestMaxOutputTokens,
     outputWeight: OUTPUT_WEIGHT,
+    at: pricedAt,
   })
 
   // The reservation RPC enforces the cross-instance daily ceiling atomically.
@@ -480,42 +498,43 @@ async function handlePOST(req, requestContext = {}) {
     return json(503, { error: 'Naplate AI usluga još nije konfigurirana za siguran rad.' })
   }
 
-  // ---------- 7. ANTHROPIC STREAM ----------
+  // ---------- 7. PROVIDER STREAM (failover samo prije prvog bajta) ----------
+  // Sljedeći model iz lanca pokušava se samo dok klijentu nije poslan nijedan bajt: kvar
+  // mreže, ne-2xx odgovor ili odgovor bez tijela. Čim tok krene, nema prebacivanja.
   const upstreamController = new AbortController()
   const upstreamTimeout = setTimeout(() => upstreamController.abort(), 90_000)
-  let upstream
-  try {
-    upstream = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: requestMaxOutputTokens,
-        stream: true,
-        system: policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY,
-        messages,
-      }),
+  const system = policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY
+  let upstream = null
+  for (const [index, spec] of modelChain.models.entries()) {
+    const opened = await openModelStream({
+      model: spec,
+      apiKey: providerApiKey(spec.provider, process.env),
+      system,
+      messages,
+      maxOutputTokens: requestMaxOutputTokens,
       signal: upstreamController.signal,
+      cacheSystemPrompt: true,
     })
-  } catch {
+    if (opened.ok) {
+      upstream = opened
+      break
+    }
+    logAiEvent({
+      eventName: 'ai_provider_attempt_failed', requestId, userId, projectId: canonicalProjectId,
+      provider: spec.provider, model: spec.id, attempt: index + 1, status: opened.status ?? undefined,
+      errorCode: opened.code, outcome: index + 1 < modelChain.models.length ? 'failover' : 'failed',
+    }, 'error')
+    if (opened.code === 'aborted') break
+  }
+  if (!upstream) {
     clearTimeout(upstreamTimeout)
     await releaseReservation()
     return json(502, { error: 'AI servis nije dostupan.' })
   }
-  if (!upstream.ok || !upstream.body) {
-    const providerStatus = upstream.status
-    console.error(JSON.stringify({ eventName: 'anthropic_upstream_error', requestId, status: providerStatus }))
-    clearTimeout(upstreamTimeout)
-    await releaseReservation()
-    return json(502, { error: 'AI servis nije dostupan.' })
-  }
+  const servedModel = upstream.model.id
+  const independence = reviewIndependence(modelChain, upstream.model)
 
   // ---------- 8. PIPE + brojanje tokena + naplata na kraju (i kod prekida) ----------
-  const usageParser = createAnthropicUsageParser()
   let finalizationPromise = null
 
   const consume = async () => {
@@ -527,11 +546,12 @@ async function handlePOST(req, requestContext = {}) {
         }))
         return
       }
-      const { inputTokens, outputTokens } = usageParser.usage()
+      const usage = upstream.usage()
+      const { inputTokens, outputTokens } = usage
       if (inputTokens <= 0 && outputTokens <= 0) {
         logAiEvent({
           eventName: 'billing_usage_unavailable', requestId, billingRequestId, userId, projectId: canonicalProjectId,
-          model, inputTokens: 0, outputTokens: 0, billingState: 'pending_reconciliation', outcome: 'pending_reconciliation',
+          model: servedModel, inputTokens: 0, outputTokens: 0, billingState: 'pending_reconciliation', outcome: 'pending_reconciliation',
         }, 'error')
         let pending
         try {
@@ -539,7 +559,7 @@ async function handlePOST(req, requestContext = {}) {
             requestId: billingRequestId,
             userId,
             projectId: canonicalProjectId,
-            model,
+            model: servedModel,
             inputTokens: 0,
             outputTokens: 0,
             estimatedCharge: reservationEstimatedCharge,
@@ -555,8 +575,8 @@ async function handlePOST(req, requestContext = {}) {
         }
         throw new Error('Billing usage unavailable')
       }
-      const weighted = inputTokens + OUTPUT_WEIGHT * outputTokens
-      const charged = adminOverride ? 0 : Math.round(weighted * (MODEL_COST_MULTIPLIER[model] ?? 1))
+      // Stvarna potrošnja × cijena stvarnog modela iz registra, nikad više od današnje naplate.
+      const charged = adminOverride ? 0 : chargeUnitsForUsage(servedModel, usage, pricedAt, OUTPUT_WEIGHT)
       let data
       let error
       try {
@@ -565,7 +585,7 @@ async function handlePOST(req, requestContext = {}) {
           userId,
           projectId: canonicalProjectId,
           charged,
-          model,
+          model: servedModel,
           inputTokens,
           outputTokens,
         })))
@@ -580,7 +600,7 @@ async function handlePOST(req, requestContext = {}) {
             userId,
             projectId: canonicalProjectId,
             charged,
-            model,
+            model: servedModel,
             inputTokens,
             outputTokens,
           }))
@@ -589,7 +609,7 @@ async function handlePOST(req, requestContext = {}) {
         }
         logAiEvent({
           eventName: 'billing_pending_reconciliation', requestId, billingRequestId, userId, projectId: canonicalProjectId,
-          model, inputTokens, outputTokens, charged, billingState: 'pending_reconciliation', errorCode: safeErrorCode(error), outcome: 'pending_reconciliation',
+          model: servedModel, inputTokens, outputTokens, charged, billingState: 'pending_reconciliation', errorCode: safeErrorCode(error), outcome: 'pending_reconciliation',
         }, 'error')
         throw new Error('Billing finalization failed')
       }
@@ -606,7 +626,7 @@ async function handlePOST(req, requestContext = {}) {
             userId,
             projectId: canonicalProjectId,
             charged,
-            model,
+            model: servedModel,
             inputTokens,
             outputTokens,
           }))
@@ -615,13 +635,13 @@ async function handlePOST(req, requestContext = {}) {
         }
         logAiEvent({
           eventName: 'billing_pending_reconciliation', requestId, billingRequestId, userId, projectId: canonicalProjectId,
-          model, inputTokens, outputTokens, charged, billingState: 'pending_reconciliation', reason: outcome.reason, errorCode: pending?.error ? safeErrorCode(pending.error) : undefined, outcome: 'pending_reconciliation',
+          model: servedModel, inputTokens, outputTokens, charged, billingState: 'pending_reconciliation', reason: outcome.reason, errorCode: pending?.error ? safeErrorCode(pending.error) : undefined, outcome: 'pending_reconciliation',
         }, 'error')
         throw new Error('Billing finalization pending reconciliation')
       }
       logAiEvent({
         eventName: 'billing_settled', requestId, billingRequestId, userId, projectId: canonicalProjectId,
-        model, inputTokens, outputTokens, charged, billingState: 'settled', outcome: 'settled',
+        model: servedModel, provider: upstream.model.provider, inputTokens, outputTokens, charged, billingState: 'settled', outcome: 'settled',
       })
     })().finally(async () => {
       clearTimeout(upstreamTimeout)
@@ -630,40 +650,33 @@ async function handlePOST(req, requestContext = {}) {
     return finalizationPromise
   }
 
-  const reader = upstream.body.getReader()
+  // Svaki provider se ponovno kodira u isti Anthropic-kompatibilni SSE okvir koji klijent
+  // već čita (lib/manuscript/client-sse): content_block_delta/text_delta i message_stop.
+  const encoder = new TextEncoder()
+  const logFinalizationFailure = (billingError) => {
+    logAiEvent({
+      eventName: 'billing_finalization_failed', requestId, billingRequestId, userId, projectId: canonicalProjectId,
+      errorCode: safeErrorCode(billingError), outcome: 'pending_reconciliation',
+    }, 'error')
+  }
   const counted = new ReadableStream({
     async start(controller) {
       try {
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          usageParser.push(value)
-          controller.enqueue(value)
+        for await (const text of upstream.text) {
+          controller.enqueue(encoder.encode(encodeTextDeltaFrame(text)))
         }
-        usageParser.finish()
+        controller.enqueue(encoder.encode(encodeStopFrame()))
         await consume()
         controller.close()
-       } catch (error) {
-         usageParser.finish()
-        await consume().catch((billingError) => {
-          logAiEvent({
-            eventName: 'billing_finalization_failed', requestId, billingRequestId, userId, projectId: canonicalProjectId,
-            errorCode: safeErrorCode(billingError), outcome: 'pending_reconciliation',
-          }, 'error')
-        })
-         try { controller.error(error) } catch { /* client already cancelled */ }
+      } catch (error) {
+        await consume().catch(logFinalizationFailure)
+        try { controller.error(error) } catch { /* client already cancelled */ }
       }
     },
-    async cancel(reason) {
-       upstreamController.abort()
-       usageParser.finish()
-      await consume().catch((billingError) => {
-        logAiEvent({
-          eventName: 'billing_finalization_failed', requestId, billingRequestId, userId, projectId: canonicalProjectId,
-          errorCode: safeErrorCode(billingError), outcome: 'pending_reconciliation',
-        }, 'error')
-      })
-      await reader.cancel(reason).catch(() => {})
+    async cancel() {
+      upstreamController.abort()
+      await consume().catch(logFinalizationFailure)
+      await upstream.cancel()
     }, // klijent prekinuo stream — naplata svejedno prođe
   })
 
@@ -672,10 +685,12 @@ async function handlePOST(req, requestContext = {}) {
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'private, no-store',
       'x-katedra-balance-before': adminOverride ? 'unlimited' : String(balance),
-      // Klijent nikad ne šalje model (v. MODELS default gore) — ovo mu javlja
-      // koji je STVARNO odgovorio, za lokalni AI ledger, umjesto da
-      // klijent pogađa/pretpostavlja vrijednost koju server odluči promijeniti.
-      'x-katedra-model': model,
+      // Model bira server (uloga zadatka + failover) — ovo javlja koji je STVARNO
+      // odgovorio, za lokalni AI ledger; klijent ga nikad ne bira ni ne pogađa.
+      'x-katedra-model': servedModel,
+      // final_review: 'cross-provider' (prednost) ili 'same-provider' (drugi model istog providera
+      // kad drugi provider nema kljuc ili nije dostupan; odluka vlasnika 2026-12-11).
+      ...(independence ? { 'x-katedra-review-independence': independence } : {}),
       'x-katedra-request-id': requestId,
       ...(taskRequest ? { 'x-katedra-task': taskRequest.task.kind } : { 'x-katedra-deprecated': 'messages' }),
       ...policyHeaders,

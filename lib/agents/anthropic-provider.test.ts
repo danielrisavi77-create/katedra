@@ -76,6 +76,18 @@ describe('Anthropic AgentProvider', () => {
     ])
   })
 
+  it('keeps the prompt-cache breakdown in the completed usage for billing', async () => {
+    const encoder = new TextEncoder()
+    const fetchImpl = vi.fn().mockResolvedValue(responseFromChunks([
+      encoder.encode('data: {"type":"message_start","message":{"usage":{"input_tokens":40,"cache_read_input_tokens":900,"cache_creation_input_tokens":60}}}\n\ndata: {"type":"message_delta","usage":{"output_tokens":5}}\n\n'),
+    ]))
+    const provider = createAnthropicAgentProvider({ apiKey: 'test-key', fetchImpl })
+
+    expect(await eventsFrom(provider, { messages: [{ role: 'user', content: 'Test' }] })).toEqual([
+      { type: 'completed', value: { output: '', usage: { inputTokens: 1_000, outputTokens: 5, cachedInputTokens: 900, cacheWriteInputTokens: 60 } } },
+    ])
+  })
+
   it('sends validated scan images as native vision blocks only when vision is enabled', async () => {
     const encoder = new TextEncoder()
     const fetchImpl = vi.fn().mockResolvedValue(responseFromChunks([

@@ -9,7 +9,8 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const BANNED = ['lib/agents/doctrine', 'lib/academic/writing-brief', 'lib/server/writing-engine/', 'lib/evidence/select']
+// lib/server/ai/: registar modela, router i adapteri providera (samo server).
+const BANNED = ['lib/agents/doctrine', 'lib/academic/writing-brief', 'lib/server/writing-engine/', 'lib/evidence/select', 'lib/server/ai/']
 const CODE_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs']
 const CLIENT_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/
 const SPECIFIER = /(?:^|[^\w.$])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"]+)['"]|(?:import|require)\s*\(\s*(?:['"]([^'"]+)['"]|`([^`$]+)`)\s*\)/g

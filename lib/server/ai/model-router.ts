@@ -1,0 +1,163 @@
+// Usmjeravanje modela po ulozi zadatka. Model bira iskljucivo server; klijent nikad.
+// Bez '@/' uvoza (scripts/cost-per-paper.mjs ga ucitava izravno).
+import { getModelSpec, PROVIDER_KEY_ENV, type ModelProvider, type ModelSpec } from './model-registry'
+
+export type ModelRole = 'writing' | 'checks' | 'final_review'
+
+/** Zadane uloge: prvi model je zadani, ostali su redom fallbackovi. */
+export const ROLE_DEFAULT_CHAINS: Readonly<Record<ModelRole, readonly string[]>> = {
+  writing: ['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6.2-sol'],
+  checks: ['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-5'],
+  // Nezavisni recenzent: drugi provider od pisca (provjerava se u resolveModelChain).
+  final_review: ['gemini-4-carbon', 'gpt-6.2-sol'],
+}
+
+/**
+ * Odluka vlasnika 2026-12-11: kad nijedan recenzent drugog providera nema kljuc (npr. postoji
+ * samo ANTHROPIC_API_KEY), final_review ne vraca 503 nego uzima DRUGI model istog providera od
+ * pisca (pisac Opus -> recenzent Sonnet). Taj kandidat ide uvijek na kraj lanca, iza svih
+ * recenzenata drugog providera, a ruta javlja `x-katedra-review-independence: same-provider`.
+ * Redoslijed je redoslijed prednosti; pisac sam nikad nije kandidat.
+ */
+export const SAME_PROVIDER_REVIEW_FALLBACKS: readonly string[] = [
+  'claude-sonnet-5-5', 'claude-opus-5-5',
+  'gpt-6.2-sol', 'gpt-6.2-astra',
+  'gemini-4-carbon', 'gemini-4-hydrogen',
+]
+
+export type ReviewIndependence = 'cross-provider' | 'same-provider'
+
+/** Env imena za nadjacavanje po ulozi: <IME> je primarni model, <IME>_FALLBACKS lista odvojena zarezom. */
+export const ROLE_ENV: Readonly<Record<ModelRole, string>> = {
+  writing: 'KATEDRA_MODEL_WRITING',
+  checks: 'KATEDRA_MODEL_CHECKS',
+  final_review: 'KATEDRA_MODEL_REVIEW',
+}
+
+/**
+ * Vrsta zadatka iz lib/manuscript/ai-task-contract.ts -> uloga. Naslijedeni oblik bez vrste
+ * zadatka (slobodno pitanje) ide u 'checks'. Nepoznata vrsta takoder ide u 'checks' (najjeftinije),
+ * ali parser zadatka nepoznate vrste vec odbija prije usmjeravanja.
+ */
+export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
+  chapter_draft: 'writing',
+  expand: 'writing',
+  improve: 'writing',
+  plan: 'writing',
+  plan_revision: 'writing',
+  summary: 'writing',
+  summary_en: 'writing',
+  ai_statement: 'writing',
+  citation_check: 'checks',
+  shorten: 'checks',
+  question: 'checks',
+  next: 'checks',
+  coach: 'checks',
+  mentor: 'checks',
+  review_section: 'checks',
+  final_review: 'final_review',
+}
+
+export function roleForTask(kind: string | null | undefined): ModelRole {
+  return (kind && Object.prototype.hasOwnProperty.call(TASK_ROLE, kind)) ? TASK_ROLE[kind] : 'checks'
+}
+
+export type SkipReason = 'unknown_model' | 'missing_provider_key' | 'same_provider_as_writer' | 'duplicate'
+
+export interface ModelChain {
+  role: ModelRole
+  /** Upotrebljivi modeli redom pokusaja. Prazno = uloga nije konfigurirana (503). */
+  models: ModelSpec[]
+  /** Preskoceni kandidati s razlogom (bez vrijednosti kljuceva). */
+  skipped: Array<{ id: string; reason: SkipReason }>
+  /** Za final_review: provider pisca od kojeg recenzent treba biti razlicit (prednost). */
+  writerProvider?: ModelProvider
+  /** Za final_review: model pisca; recenzent nikad nije isti model. */
+  writerModel?: string
+}
+
+type Env = Record<string, string | undefined>
+
+const configured = (value: unknown): value is string =>
+  typeof value === 'string' && Boolean(value.trim()) && !value.trim().startsWith('REPLACE_')
+
+export function hasProviderKey(provider: ModelProvider, env: Env): boolean {
+  return configured(env[PROVIDER_KEY_ENV[provider]])
+}
+
+/** Kljuc providera bez okolnih razmaka (isti oblik koji hasProviderKey provjerava); '' kad ga nema. */
+export function providerApiKey(provider: ModelProvider, env: Env = process.env): string {
+  const value = env[PROVIDER_KEY_ENV[provider]]
+  return configured(value) ? value.trim() : ''
+}
+
+/** Kandidati uloge prije filtriranja: env nadjacavanje ili zadani lanac. */
+export function candidateIds(role: ModelRole, env: Env): string[] {
+  const name = ROLE_ENV[role]
+  const defaults = ROLE_DEFAULT_CHAINS[role]
+  const primary = configured(env[name]) ? env[name]!.trim() : defaults[0]
+  const fallbackEnv = env[`${name}_FALLBACKS`]
+  const fallbacks = configured(fallbackEnv)
+    ? fallbackEnv.split(',').map((id) => id.trim()).filter(Boolean)
+    : defaults.filter((id) => id !== primary)
+  return [primary, ...fallbacks]
+}
+
+function filterChain(role: ModelRole, ids: string[], env: Env, excludeProvider?: ModelProvider): ModelChain {
+  const models: ModelSpec[] = []
+  const skipped: ModelChain['skipped'] = []
+  const seen = new Set<string>()
+  for (const id of ids) {
+    if (seen.has(id)) { skipped.push({ id, reason: 'duplicate' }); continue }
+    seen.add(id)
+    const spec = getModelSpec(id)
+    if (!spec) { skipped.push({ id, reason: 'unknown_model' }); continue }
+    if (!hasProviderKey(spec.provider, env)) { skipped.push({ id, reason: 'missing_provider_key' }); continue }
+    if (excludeProvider && spec.provider === excludeProvider) { skipped.push({ id, reason: 'same_provider_as_writer' }); continue }
+    models.push(spec)
+  }
+  return { role, models, skipped, ...(excludeProvider ? { writerProvider: excludeProvider } : {}) }
+}
+
+/**
+ * Lanac modela za ulogu: nepoznat id ili provider bez kljuca preskace se na sljedeci fallback.
+ * final_review: prednost imaju recenzenti drugog providera od prvog upotrebljivog modela za
+ * pisanje; na kraj lanca dodaje se drugi model istog providera (SAME_PROVIDER_REVIEW_FALLBACKS),
+ * nikad sam model pisca. Prazan lanac ostaje samo kad nema nijednog kljuca.
+ */
+export function resolveModelChain(role: ModelRole, env: Env = process.env): ModelChain {
+  if (role !== 'final_review') return filterChain(role, candidateIds(role, env), env)
+  const writer = filterChain('writing', candidateIds('writing', env), env).models[0]
+  const candidates = candidateIds(role, env)
+  const chain = filterChain(role, candidates, env, writer?.provider)
+  if (!writer) return chain
+  // Konfigurirani recenzenti istog providera imaju prednost pred ugradenom listom.
+  const sameProvider = [...candidates, ...SAME_PROVIDER_REVIEW_FALLBACKS]
+    .map((id) => getModelSpec(id))
+    .find((spec): spec is ModelSpec => spec !== null && spec.provider === writer.provider && spec.id !== writer.id && hasProviderKey(spec.provider, env))
+  if (!sameProvider) return { ...chain, writerModel: writer.id }
+  return {
+    ...chain,
+    models: [...chain.models, sameProvider],
+    skipped: chain.skipped.filter((item) => item.id !== sameProvider.id),
+    writerModel: writer.id,
+  }
+}
+
+/** Je li posluzeni recenzent drugog providera od pisca (zaglavlje x-katedra-review-independence). */
+export function reviewIndependence(chain: ModelChain, served: ModelSpec): ReviewIndependence | null {
+  if (chain.role !== 'final_review' || !chain.writerProvider) return null
+  return served.provider === chain.writerProvider ? 'same-provider' : 'cross-provider'
+}
+
+/** Agent workera -> uloga (isti router kao /api/chat). */
+export const AGENT_ROLE: Readonly<Record<string, ModelRole>> = {
+  intake: 'checks',
+  sources: 'checks',
+  structure: 'writing',
+  planning: 'writing',
+  writing: 'writing',
+  citation: 'checks',
+  review: 'final_review',
+  export: 'checks',
+}
