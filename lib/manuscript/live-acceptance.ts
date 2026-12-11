@@ -57,3 +57,37 @@ export function acceptLiveChaptersInto(manuscript: ManuscriptV1, items: readonly
     already,
   }
 }
+
+export type LiveAcceptancePlan =
+  | { ok: true; appended: string[]; already: string[]; apply: (latest: ManuscriptV1) => ManuscriptV1 }
+  | { ok: false; reason: 'missing' | 'changed' | 'snapshot' }
+
+/**
+ * Prihvat iza tocke vracanja. Odluka se donosi dvaput: prije spremanja tocke vracanja (da se ne
+ * sprema bez potrebe) i ponovno nad najnovijim rukopisom nakon nje, jer student za to vrijeme moze
+ * pisati u istu sekciju. Sukob tada vraca neuspjeh; poziv nikad ne javlja prihvat koji nije usao u rukopis.
+ */
+export async function planLiveAcceptance(input: {
+  read: () => ManuscriptV1 | null
+  items: readonly LiveAcceptanceItem[]
+  now: string
+  snapshot: (current: ManuscriptV1) => Promise<void>
+}): Promise<LiveAcceptancePlan> {
+  const current = input.read()
+  if (!current) return { ok: false, reason: 'missing' }
+  const planned = acceptLiveChaptersInto(current, input.items, input.now)
+  if (planned.ok === false) return { ok: false, reason: planned.reason }
+  const apply = (latest: ManuscriptV1) => {
+    const applied = acceptLiveChaptersInto(latest, input.items, input.now)
+    return applied.ok ? applied.manuscript : latest
+  }
+  if (!planned.appended.length) return { ok: true, appended: [], already: planned.already, apply }
+  try {
+    await input.snapshot(current)
+  } catch {
+    return { ok: false, reason: 'snapshot' }
+  }
+  const final = acceptLiveChaptersInto(input.read() ?? current, input.items, input.now)
+  if (final.ok === false) return { ok: false, reason: final.reason }
+  return { ok: true, appended: final.appended, already: final.already, apply }
+}

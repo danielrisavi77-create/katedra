@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { acceptLiveChaptersInto } from './live-acceptance'
+import { acceptLiveChaptersInto, planLiveAcceptance } from './live-acceptance'
 import { appendPlainText, createManuscript, createSection, documentText, plainTextDocument } from './model'
 import type { ManuscriptV1 } from './types'
 
@@ -55,5 +55,34 @@ describe('accepting live chapters into the manuscript', () => {
     const outcome = acceptLiveChaptersInto(manuscript(), [{ sectionId: 'sec-uvod', text: 'Jednom.' }, { sectionId: 'sec-uvod', text: 'Jednom.' }], LATER)
     if (outcome.ok === false) throw new Error(outcome.reason)
     expect(text(outcome.manuscript)).toBe('Jednom.')
+  })
+
+  it('refuses, instead of reporting success, when the section got other text while the restore point was saved', async () => {
+    let latest = manuscript()
+    const snapshots: ManuscriptV1[] = []
+    const plan = await planLiveAcceptance({
+      read: () => latest,
+      items: [{ sectionId: 'sec-uvod', text: 'Serverski tekst.', baseRevision: BASE }],
+      now: LATER,
+      snapshot: async (current) => {
+        snapshots.push(current)
+        // Student pise u istu sekciju dok se tocka vracanja sprema.
+        latest = { ...latest, sections: [{ ...latest.sections[0], content: plainTextDocument('Studentov tekst.'), updatedAt: '2026-12-11T10:30:00.000Z' }] }
+      },
+    })
+    expect(snapshots).toHaveLength(1)
+    expect(plan).toEqual({ ok: false, reason: 'changed' })
+  })
+
+  it('applies to the latest manuscript after the restore point and reports the appended sections', async () => {
+    const latest = manuscript()
+    const plan = await planLiveAcceptance({ read: () => latest, items: [{ sectionId: 'sec-uvod', text: 'Serverski tekst.', baseRevision: BASE }], now: LATER, snapshot: async () => {} })
+    if (plan.ok === false) throw new Error(plan.reason)
+    expect(plan.appended).toEqual(['sec-uvod'])
+    expect(text(plan.apply(latest))).toBe('Serverski tekst.')
+    // Ponovljena primjena (React updater) ne udvostrucuje tekst.
+    expect(text(plan.apply(plan.apply(latest)))).toBe('Serverski tekst.')
+    const failing = await planLiveAcceptance({ read: () => latest, items: [{ sectionId: 'sec-uvod', text: 'X.' }], now: LATER, snapshot: async () => { throw new Error('idb') } })
+    expect(failing).toEqual({ ok: false, reason: 'snapshot' })
   })
 })
