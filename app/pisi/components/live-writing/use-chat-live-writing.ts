@@ -5,13 +5,18 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { ChatStreamError, streamChatText } from '../../../../lib/manuscript/chat-stream'
+import { buildCitationCheckMessages, mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { buildAiMessages, capabilityForAction } from '../../../../lib/manuscript/context'
+import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
+import type { DoctrineProfileHint } from '../../../../lib/agents/doctrine'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 
 const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim provjerenim izvorima. Piši samo tekst sekcije, bez naslova i bez uvodnih rečenica o sebi. Ne izmišljaj izvore ni citate.'
 const HOLD_MS = 450
+/** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
+const PROFILE_TIMEOUT_MS = 2500
 
 export type LiveChapterAcceptance = { sectionId: string; text: string }
 
@@ -73,6 +78,33 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length : 0, [options.manuscript])
 
+  /** Local scan first (instant), then one AI call. Returns true when the run must stop (billing, auth, limit). */
+  const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal, profile: DoctrineProfileHint | null = null): Promise<boolean> => {
+    const chapter = sessionRef.current.chapters[taskId]
+    if (!chapter) return false
+    const local = scanChapterCitations(chapter.text, manuscript.sources)
+    apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
+    try {
+      const raw = await streamChatText({
+        messages: buildCitationCheckMessages({ manuscript, sectionId, chapterText: chapter.text, profile }),
+        projectId: manuscript.projectId,
+        capability: capabilityForAction('review'),
+        signal,
+        onText: () => {},
+      })
+      const parsed = parseCitationCheckResponse(raw, chapter.text)
+      if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
+      apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
+      return false
+    } catch (error) {
+      if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return true
+      const classified = classifyChatError(error)
+      apply({ type: 'citation_check_failed', taskId, message: `AI provjera nije uspjela. ${classified.message}`, kind: classified.kind })
+      if (classified.kind === 'billing') optionsRef.current.onNeedPass?.()
+      return classified.kind !== 'generic'
+    }
+  }, [apply])
+
   const run = useCallback(async () => {
     if (runningRef.current) return
     const manuscript = optionsRef.current.manuscript
@@ -81,6 +113,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const controller = new AbortController()
     controllerRef.current = controller
     pauseRef.current = false
+    // Profil fakulteta (Lekta projekcija) za brief i citatni dijalekt; bez njega struka i zadani dijalekt.
+    const profile = await Promise.race([
+      loadProfileHint(manuscript.meta.profileId).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
+    ])
     try {
       while (!controller.signal.aborted) {
         const taskId = nextPendingTaskId(sessionRef.current)
@@ -117,7 +154,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         let shown = 0
         try {
           const text = await streamChatText({
-            messages: buildAiMessages({ manuscript, sectionId, action: 'draft', instruction }),
+            messages: buildAiMessages({ manuscript, sectionId, action: 'draft', instruction, profile }),
             projectId: manuscript.projectId,
             capability: capabilityForAction('draft'),
             signal: controller.signal,
@@ -139,6 +176,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           attempt.cancel()
           optionsRef.current.onLedgerChange?.()
         }
+        if (!controller.signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
+          const fatal = await checkCitations(manuscript, task.id, sectionId, controller.signal, profile)
+          if (fatal) return
+        }
+        if (controller.signal.aborted) return
         if (pauseRef.current) {
           // Nothing left to write: pausing would leave a session with nothing to resume, so finish it.
           const writingLeft = sessionRef.current.tasks.some((item) => isChapterTask(item) && (item.status === 'pending' || item.status === 'error'))
@@ -150,7 +192,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       runningRef.current = false
       if (controllerRef.current === controller) controllerRef.current = null
     }
-  }, [apply])
+  }, [apply, checkCitations])
 
   const start = useCallback(() => {
     const manuscript = optionsRef.current.manuscript

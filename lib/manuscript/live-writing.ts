@@ -4,6 +4,8 @@
  * AI text is only ever a proposal here; entering the manuscript is a separate, user-confirmed step.
  */
 
+import { countFindings, type CitationCounts, type CitationFinding } from './citation-check'
+
 export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'review'
 export type LiveTaskStatus = 'pending' | 'running' | 'done' | 'needs_decision' | 'error'
 export type LiveSessionPhase = 'idle' | 'running' | 'pausing' | 'paused' | 'stopped' | 'completed' | 'failed'
@@ -22,6 +24,22 @@ export interface LiveTask {
   error?: string
 }
 
+export type CitationCheckStatus = 'idle' | 'running' | 'done' | 'failed'
+
+/** Provjera citata jednog poglavlja: lokalni nalazi stizu odmah, AI nalazi kasnije. */
+export interface ChapterCitationCheck {
+  status: CitationCheckStatus
+  findings: CitationFinding[]
+  counts: CitationCounts
+  /** Izvori s popisa koje poglavlje ne citira (informativno). */
+  uncitedSources: string[]
+  /** AI provjera nije uspjela; vidljivi su samo lokalni nalazi. Nikad se ne prikazuje kao prosla. */
+  aiFailed?: boolean
+  message?: string
+  /** Tekst je uredjen nakon provjere pa nalazi mozda vise ne stoje. */
+  stale?: boolean
+}
+
 export interface LiveChapter {
   taskId: string
   sectionId: string
@@ -34,6 +52,7 @@ export interface LiveChapter {
   /** The stream was cut before it finished. */
   interrupted?: boolean
   edited?: boolean
+  citations?: ChapterCitationCheck
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -55,6 +74,9 @@ export type LiveAction =
   | { type: 'append_text'; taskId: string; delta: string }
   | { type: 'set_text'; taskId: string; text: string }
   | { type: 'finish_chapter'; taskId: string; interrupted?: boolean }
+  | { type: 'start_citation_check'; taskId: string; findings: CitationFinding[]; uncitedSources: string[] }
+  | { type: 'citation_check_done'; taskId: string; findings: CitationFinding[] }
+  | { type: 'citation_check_failed'; taskId: string; message: string; kind?: LiveErrorKind }
   | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
   | { type: 'retry_task'; taskId: string }
   | { type: 'accept'; taskId: string }
@@ -115,6 +137,15 @@ function syncReviewTask(session: LiveSession): LiveSession {
 
 const settle = syncReviewTask
 
+const READY_ACTIVITY = 'Poglavlje je spremno za tvoju odluku.'
+const INTERRUPTED_ACTIVITY = 'Prekinuto. Provjeri što je stiglo.'
+
+function restoreActivity(session: LiveSession, taskId: string): LiveSession {
+  const task = session.tasks.find((item) => item.id === taskId)
+  if (!task || task.status !== 'needs_decision') return session
+  return patchTask(session, taskId, { activity: session.chapters[taskId]?.interrupted ? INTERRUPTED_ACTIVITY : READY_ACTIVITY })
+}
+
 export function liveReducer(session: LiveSession, action: LiveAction): LiveSession {
   switch (action.type) {
     case 'init': {
@@ -128,7 +159,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const task = session.tasks.find((item) => item.id === action.taskId)
       if (!task) return session
       const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
-      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false }) : base
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined }) : base
     }
     case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
     case 'complete_task': {
@@ -147,6 +178,29 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const hasText = chapter.text.trim().length > 0
       const next = patchTask(patchChapter(session, action.taskId, { interrupted: Boolean(action.interrupted) }), action.taskId, hasText ? { status: 'needs_decision', activity: action.interrupted ? 'Prekinuto. Provjeri što je stiglo.' : 'Poglavlje je spremno za tvoju odluku.' } : { status: 'pending', activity: undefined })
       return settle({ ...next, activeTaskId: next.activeTaskId === action.taskId ? null : next.activeTaskId })
+    }
+    case 'start_citation_check': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter) return session
+      const citations: ChapterCitationCheck = { status: 'running', findings: action.findings, counts: countFindings(action.findings), uncitedSources: action.uncitedSources }
+      const next = patchChapter(session, action.taskId, { citations })
+      return next.tasks.find((task) => task.id === action.taskId)?.status === 'needs_decision' ? patchTask(next, action.taskId, { activity: 'Provjeravam citate…' }) : next
+    }
+    case 'citation_check_done': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter?.citations) return session
+      const next = patchChapter(session, action.taskId, { citations: { ...chapter.citations, status: 'done', findings: action.findings, counts: countFindings(action.findings), aiFailed: false, message: undefined } })
+      return restoreActivity(next, action.taskId)
+    }
+    case 'citation_check_failed': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter) return session
+      const previous = chapter.citations ?? { status: 'failed' as const, findings: [], counts: countFindings([]), uncitedSources: [] }
+      let next = patchChapter(session, action.taskId, { citations: { ...previous, status: 'failed', aiFailed: true, message: action.message } })
+      next = restoreActivity(next, action.taskId)
+      // Billing, auth and limit problems stop the run like a failed draft, but the finished chapter stays decidable and uninterrupted.
+      if (action.kind && action.kind !== 'generic') next = { ...next, phase: 'failed', activeTaskId: null, error: { message: action.message, kind: action.kind, taskId: action.taskId } }
+      return next
     }
     case 'fail_task': {
       const chapter = session.chapters[action.taskId]
@@ -177,7 +231,8 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     case 'edit': {
       const chapter = session.chapters[action.taskId]
       if (!chapter || chapter.decision !== 'pending') return session
-      return patchChapter(session, action.taskId, { text: action.text, edited: true })
+      const citations = chapter.citations && !chapter.citations.stale ? { ...chapter.citations, stale: true } : chapter.citations
+      return patchChapter(session, action.taskId, { text: action.text, edited: true, citations })
     }
     case 'accept_all': {
       if (session.phase !== 'completed') return session
@@ -190,7 +245,12 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     case 'resume': return session.phase === 'pausing' ? { ...session, phase: 'running' } : session.phase === 'paused' || session.phase === 'stopped' || session.phase === 'failed' ? { ...session, phase: 'running', error: null } : session
     case 'stop': {
       const active = session.activeTaskId
-      const stopped = { ...session, phase: 'stopped' as const, activeTaskId: null }
+      const interruptedChecks = { ...session.chapters }
+      for (const [id, chapter] of Object.entries(interruptedChecks)) {
+        if (chapter.citations?.status === 'running') interruptedChecks[id] = { ...chapter, citations: { ...chapter.citations, status: 'failed', aiFailed: true, message: 'Provjera je prekinuta.' } }
+      }
+      const checksStopped = session.tasks.reduce((current, item) => (item.activity === 'Provjeravam citate…' ? restoreActivity(current, item.id) : current), { ...session, chapters: interruptedChecks })
+      const stopped = { ...checksStopped, phase: 'stopped' as const, activeTaskId: null }
       const task = active ? session.tasks.find((item) => item.id === active) : undefined
       if (!task || task.status !== 'running') return stopped
       return isChapterTask(task) ? liveReducer(stopped, { type: 'finish_chapter', taskId: task.id, interrupted: true }) : patchTask(stopped, task.id, { status: 'pending', activity: undefined })

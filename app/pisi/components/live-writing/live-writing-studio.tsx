@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { PROBLEM_LABEL, SEVERITY_LABEL, citationSummaryLine, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveChapter, type LiveSession, type LiveTask, type LiveTaskStatus } from '../../../../lib/manuscript/live-writing'
 import './live-writing.css'
 import { useAutoFollow } from './use-auto-follow'
@@ -57,12 +58,75 @@ function chapterBadge(task: LiveTask, chapter?: LiveChapter): string {
 
 function wordCount(text: string): number { return text.trim() ? text.trim().split(/\s+/).length : 0 }
 
-function Prose({ text, caret }: { text: string; caret: boolean }) {
+interface InlinePart { text: string; marker?: boolean; severity?: CitationFinding['severity'] }
+
+/** Paragraph split into plain text, highlighted finding quotes and amber marker chips. */
+export function inlineParts(paragraph: string, findings: CitationFinding[]): InlinePart[] {
+  const ranges: Array<{ start: number; end: number; severity: CitationFinding['severity'] }> = []
+  for (const finding of findings) {
+    const quote = finding.quote.replace(/…$/, '').trim()
+    const start = quote ? paragraph.indexOf(quote) : -1
+    if (start >= 0 && !ranges.some((range) => start < range.end && start + quote.length > range.start)) ranges.push({ start, end: start + quote.length, severity: finding.severity })
+  }
+  ranges.sort((a, b) => a.start - b.start)
+  const parts: InlinePart[] = []
+  let cursor = 0
+  const push = (text: string, severity?: InlinePart['severity']) => {
+    for (const piece of splitMarkers(text)) if (piece.text) parts.push({ text: piece.text, marker: piece.marker || undefined, severity: piece.marker ? undefined : severity })
+  }
+  for (const range of ranges) { push(paragraph.slice(cursor, range.start)); push(paragraph.slice(range.start, range.end), range.severity); cursor = range.end }
+  push(paragraph.slice(cursor))
+  return parts
+}
+
+function Prose({ text, caret, findings = [] }: { text: string; caret: boolean; findings?: CitationFinding[] }) {
   const paragraphs = text.split(/\n{2,}/).map((part) => part.replace(/\n/g, ' ').trim()).filter(Boolean)
   if (paragraphs.length === 0) return caret ? <p className="lws-p"><span className="lws-caret" data-live-caret aria-hidden="true" /></p> : null
   return <>{paragraphs.map((paragraph, index) => (
-    <p className="lws-p" key={index}>{paragraph}{caret && index === paragraphs.length - 1 && <span className="lws-caret" data-live-caret aria-hidden="true" />}</p>
+    <p className="lws-p" key={index}>{inlineParts(paragraph, findings).map((part, partIndex) => part.marker
+      ? <mark className="lws-marker" key={partIndex}>{part.text}</mark>
+      : part.severity ? <mark className="lws-cite-hit" data-severity={part.severity} key={partIndex}>{part.text}</mark> : part.text)}{caret && index === paragraphs.length - 1 && <span className="lws-caret" data-live-caret aria-hidden="true" />}</p>
   ))}</>
+}
+
+function CitationPanel({ chapter }: { chapter: LiveChapter }) {
+  const check = chapter.citations
+  if (!check) return null
+  const summary = citationSummaryLine({ status: check.status, counts: check.counts, aiFailed: check.aiFailed })
+  const noFindings = check.status !== 'running' && check.findings.length === 0
+  return (
+    <section className="lws-cite" data-status={check.status} aria-label="Provjera citata" aria-busy={check.status === 'running'}>
+      <header className="lws-cite-head">
+        <h4>Provjera citata</h4>
+        <p className="lws-cite-summary" aria-live="polite">{summary}</p>
+      </header>
+      <p className="lws-cite-scope">Sadržajna potpora tvrdnji. Oblik citata i popis literature provjerava Lekta.</p>
+      {check.status === 'running' && <p className="lws-note">Provjeravam citate…</p>}
+      {check.aiFailed && <p className="lws-note is-error">AI provjera nije uspjela{check.message ? `: ${check.message.replace(/^AI provjera nije uspjela\.?:?\s*/, '')}` : ''}. Prikazani su samo nalazi lokalnog skeniranja, pa tekst nije potpuno provjeren.</p>}
+      {check.stale && <p className="lws-note">Tekst je uređen nakon provjere, nalazi su možda zastarjeli.</p>}
+      {noFindings && !check.aiFailed && <p className="lws-note">Nema nalaza. To nije potvrda da su citati točni, samo da provjera nije našla problem.</p>}
+      {check.findings.length > 0 && (
+        <ul className="lws-cite-list">
+          {check.findings.map((finding) => (
+            <li key={finding.id} className="lws-cite-item" data-severity={finding.severity}>
+              <div className="lws-cite-tags">
+                <span className="lws-chip" data-severity={finding.severity}>{SEVERITY_LABEL[finding.severity]}</span>
+                <span className="lws-cite-problem">{PROBLEM_LABEL[finding.problem]}</span>
+              </div>
+              <blockquote className="lws-cite-quote">{finding.quote}</blockquote>
+              <p className="lws-cite-note">{finding.note}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {check.uncitedSources.length > 0 && check.status !== 'running' && (
+        <details className="lws-cite-uncited">
+          <summary>Izvori s popisa koje ovo poglavlje ne citira ({check.uncitedSources.length})</summary>
+          <ul>{check.uncitedSources.map((label) => <li key={label}>{label}</li>)}</ul>
+        </details>
+      )}
+    </section>
+  )
 }
 
 function ChapterView({ task, chapter, active, interactive, busy, onAccept, onReject, onRetry, onEdit, editing, setEditing }: {
@@ -99,7 +163,7 @@ function ChapterView({ task, chapter, active, interactive, busy, onAccept, onRej
           </div>
         </div>
       ) : chapter.text || streaming ? (
-        <div className="lws-prose" data-streaming={streaming || undefined}><Prose text={chapter.text} caret={streaming} /></div>
+        <div className="lws-prose" data-streaming={streaming || undefined}><Prose text={chapter.text} caret={streaming} findings={chapter.citations?.findings} /></div>
       ) : task.status === 'error' ? (
         <p className="lws-note is-error">{task.error || 'Poglavlje nije napisano.'}</p>
       ) : (
@@ -110,6 +174,7 @@ function ChapterView({ task, chapter, active, interactive, busy, onAccept, onRej
       {chapter.text && (
         <p className="lws-meta">{words} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && task.status !== 'running' && interactive ? ' · prijedlog, još nije u rukopisu' : ''}</p>
       )}
+      {!editing && <CitationPanel chapter={chapter} />}
       {decide && !editing && (
         <div className="lws-actions" role="group" aria-label={`Odluka za poglavlje ${chapter.title}`}>
           <button type="button" className="lws-btn is-primary" disabled={busy} onClick={onAccept}>Prihvati u rukopis</button>
@@ -137,7 +202,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const chapterTasks = useMemo(() => session.tasks.filter(isChapterTask), [session.tasks])
   const live = session.phase === 'running' || session.phase === 'pausing'
   const needsAttention = session.tasks.find((task) => task.status === 'needs_decision' || task.status === 'error')
-  const headline = active?.activity || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
+  const checking = chapterTasks.find((task) => session.chapters[task.id]?.citations?.status === 'running')
+  const headline = active?.activity || (checking ? `Provjeravam citate: ${checking.title}…` : '') || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
   const showFooterAcceptAll = !decisionsElsewhere && session.phase === 'completed' && undecided.length > 1 && Boolean(props.onAcceptAll)
   const nextPending = session.tasks.some((task) => task.status === 'pending' || task.status === 'error')
 
@@ -159,7 +225,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
             <span className="lws-task-text">
               <span className="lws-task-title">{task.title}</span>
               <span className="lws-task-state" data-status={task.status}>{chapterBadge(task, chapter)}</span>
-              {(isActive || task.status === 'done') && task.activity && <span className="lws-task-activity">{task.activity}</span>}
+              {(isActive || task.status === 'done' || chapter?.citations?.status === 'running') && task.activity && <span className="lws-task-activity">{task.activity}</span>}
+              {chapter?.citations && chapter.citations.status !== 'idle' && <span className="lws-task-cite" data-status={chapter.citations.status} data-open={chapter.citations.counts.total > 0 || undefined}>{citationSummaryLine({ status: chapter.citations.status, counts: chapter.citations.counts, aiFailed: chapter.citations.aiFailed })}</span>}
               {task.status === 'error' && task.error && <span className="lws-task-activity is-error">{task.error}</span>}
             </span>
           </>

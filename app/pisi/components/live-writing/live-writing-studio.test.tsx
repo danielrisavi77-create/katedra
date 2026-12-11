@@ -144,3 +144,43 @@ describe('LiveWritingStudio', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
   })
 })
+
+describe('citation check panel', () => {
+  const finding = { id: 'f1', quote: 'Udio je 40 %.', problem: 'brojka_bez_izvora' as const, note: 'Brojka bez citata.', severity: 'vazno' as const, origin: 'local' as const, located: true }
+  const finished = (extra: LiveAction[] = []) => build([
+    { type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Udio je 40 %. Drugo [TREBA IZVOR].' }, { type: 'finish_chapter', taskId: 'c1' },
+    { type: 'start_citation_check', taskId: 'c1', findings: [finding], uncitedSources: ['Horvat, 2020, Politika'] }, ...extra,
+  ])
+
+  it('shows summary, severity chip, quote, note and highlights the quote and markers in the text', () => {
+    const { container } = render(<LiveWritingStudio session={finished([{ type: 'citation_check_done', taskId: 'c1', findings: [finding] }])} />)
+    const panel = screen.getByRole('region', { name: 'Provjera citata' })
+    expect(within(panel).getByText('Citati: 1 za provjeru')).toBeTruthy()
+    expect(within(panel).getByText('Važno')).toBeTruthy()
+    expect(within(panel).getByText('Brojka bez citata.')).toBeTruthy()
+    expect(container.querySelector('.lws-cite-hit')?.textContent).toBe('Udio je 40 %.')
+    expect(container.querySelector('.lws-marker')?.textContent).toBe('[TREBA IZVOR]')
+    expect(within(panel).getByText(/ne citira \(1\)/)).toBeTruthy()
+    // Accepting stays possible with open findings.
+    expect((screen.getByRole('button', { name: 'Prihvati u rukopis' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('adds a second line to the chapter task in the rail, not a separate item', () => {
+    render(<LiveWritingStudio session={finished([{ type: 'citation_check_done', taskId: 'c1', findings: [] }])} />)
+    const list = screen.getByRole('list', { name: 'Koraci izrade rada' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4)
+    expect(within(list).getByText('Citati: bez nalaza')).toBeTruthy()
+  })
+
+  it('says plainly when the AI check failed and does not claim "bez nalaza"', () => {
+    render(<LiveWritingStudio session={finished([{ type: 'citation_check_failed', taskId: 'c1', message: 'mreža' }])} />)
+    const panel = screen.getByRole('region', { name: 'Provjera citata' })
+    expect(within(panel).getAllByText(/AI provjera nije uspjela/).length).toBeGreaterThan(0)
+    expect(panel.textContent).not.toContain('bez nalaza')
+  })
+
+  it('shows the running state in the status line', () => {
+    const { container } = render(<LiveWritingStudio session={finished()} />)
+    expect(container.querySelector('.lws-statusline')?.textContent).toBe('Provjeravam citate: 1. Uvod…')
+  })
+})
