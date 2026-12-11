@@ -182,21 +182,23 @@ function norm(value?: string | null): string {
 const UNIT_IDS: Record<DisciplineId, string[]> = {
   medicina: ['mef', 'mefos', 'mefst', 'medri', 'mfpu', 'sfzg', 'fdmri', 'fdmz', 'fbf', 'fzsri', 'ozs', 'zvu', 'vef', 'logri', 'hks'],
   pravo: ['pravo', 'pravos', 'pravri', 'pravst'],
-  ekonomija: ['efzg', 'efos', 'efri', 'efst', 'fetpu', 'zsem', 'pvzg', 'rrif', 'effectus'],
-  tehnika: ['fer', 'ferit', 'fesb', 'fsb', 'riteh', 'grad', 'gradri', 'grafos', 'fgag', 'geof', 'foi', 'inf', 'fipu', 'ttf', 'simet', 'rgnf', 'sfsb', 'tfpu', 'teho', 'fpz'],
+  ekonomija: ['efzg', 'efos', 'efri', 'efst', 'fetpu', 'zsem', 'pvzg', 'rrif', 'effectus', 'algebra', 'aspira', 'bak', 'libertas', 'par', 'iv', 'hig', 'ftrr', 'arca', 'fmtu', 'fetpu'],
+  tehnika: ['fer', 'ferit', 'fesb', 'fsb', 'riteh', 'grad', 'gradri', 'grafos', 'fgag', 'geof', 'foi', 'inf', 'fipu', 'ttf', 'simet', 'rgnf', 'sfsb', 'tfpu', 'teho', 'fpz', 'pfri', 'pfst', 'geoteh', 'cps', 'vsite', 'tfpu'],
   humanistika: ['ffzg', 'ffos', 'ffpu', 'ffri', 'ffst', 'ffrz', 'fhs', 'unizd', 'kbf', 'kbfdj', 'kbfst', 'mvi'],
-  prirodne: ['pmf', 'pmfst', 'kemos', 'fizos', 'fizri', 'biolos', 'matematika', 'fpzpu', 'more', 'fkit', 'ktfst', 'pbf'],
+  prirodne: ['pmf', 'pmfst', 'kemos', 'fizos', 'fizri', 'biolos', 'matematika', 'fpzpu', 'more', 'fkit', 'ktfst', 'pbf', 'agr', 'agromed', 'biotech', 'fazos', 'sumfak', 'ptfos', 'forenzika', 'kif', 'kifos', 'kifst', 'mathos', 'fpzpu'],
   umjetnost: ['alu', 'adu', 'apuri', 'muza', 'mapu', 'umas', 'uaos', 'grf'],
-  drustvene: ['fpzg'],
+  drustvene: ['fpzg', 'erf', 'ufzg', 'ufri', 'foozos', 'foozpu', 'vkjs', 'vss'],
 }
 
+const MULTI_DISCIPLINE_UNITS = new Set(['unizd', 'unidu', 'unin', 'vuka', 'vub', 'mev', 'sois-ft', 'odhz', 'btho', 'vevu', 'vnt', 'vus', 'vuv', 'vguk', 'veleri', 'veleknin'])
+
 const KEYWORDS: Array<[DisciplineId, RegExp]> = [
-  ['medicina', /\b(medicin|mef\b|zdravst|farmac|dentaln|stomatol|veterin|logoped|hks\b|sestrinst|fizioterap)/],
+  ['medicina', /\b(medicin|biomedic|mef\b|zdravst|farmac|dentaln|stomatol|veterin|logoped|hks\b|sestrinst|fizioterap)/],
   ['pravo', /\b(pravn|pravo\b|prava\b|pf\b)/],
-  ['ekonomija', /\b(ekonom|efzg\b|poslov|menadzment|management|financij|racunovod|marketing)/],
-  ['tehnika', /\b(fer\b|tehni|racunar|strojar|gradjev|gradev|elektro|informatik|brodograd|geodez|promet)/],
+  ['ekonomija', /\b(ekonom|efzg\b|poslov|menadzment|management|financij|racunovod|marketing|turiz)/],
+  ['tehnika', /\b(fer\b|tehni|racunar|strojar|gradjev|gradev|elektro|informatik|brodograd|geodez|promet|pomor|inzenjer)/],
   ['humanistika', /\b(filozof|ffzg\b|povijest|kroat|filolog|knjizevnost|jezik|teolo|bogoslov|etnolog|arheolog)/],
-  ['prirodne', /\b(pmf\b|kemij|fizik|biolog|matemat|geolog|prirodoslov|prirodn)/],
+  ['prirodne', /\b(pmf\b|kemij|fizik|biolog|matemat|geolog|prirodoslov|prirodn|marikult|ekolog|agro|sumar|prehramb|biotehn|kineziolog)/],
   ['umjetnost', /\b(alu\b|akadem\w* (likovn|dramsk|muzick|primijenjen)|umjetnost|umjetnick|dizajn|arhitekt|likovn|glazb)/],
 ]
 
@@ -206,12 +208,18 @@ const KEYWORDS: Array<[DisciplineId, RegExp]> = [
  */
 export function detectDiscipline(input: DisciplineDetectInput = {}): DisciplineId {
   const unit = norm(input.unitId).trim()
+  const text = [input.profileLabel, input.institution, input.program].map(norm).join(' | ')
+  // Sveučilišta i veleučilišta s više struka: prvo studij, tek onda jedinica.
+  if (MULTI_DISCIPLINE_UNITS.has(unit) && text.replace(/[\s|]/g, '')) {
+    for (const [id, re] of KEYWORDS) {
+      if (re.test(text)) return id
+    }
+  }
   if (unit) {
     for (const id of DISCIPLINE_IDS) {
       if (UNIT_IDS[id].includes(unit)) return id
     }
   }
-  const text = [input.profileLabel, input.institution, input.program].map(norm).join(' | ')
   if (text.replace(/[\s|]/g, '')) {
     for (const [id, re] of KEYWORDS) {
       if (re.test(text)) return id
