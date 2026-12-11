@@ -371,7 +371,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line-st
 .pis-mobile-nav button:focus-visible { outline: 2px solid var(--pis-blue); outline-offset: 3px; }
 .pis-mobile-overflow { display: block; position: relative; }
 .pis-overflow-trigger { min-width: 36px; min-height: 36px; padding: 5px; border: 1px solid var(--pis-line-strong); background: transparent; color: var(--pis-ink); cursor: pointer; letter-spacing: 2px; }
-.pis-overflow-menu { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; width: min(250px, calc(100vw - 24px)); padding: 6px 0; border: 1px solid var(--pis-line-strong); background: var(--pis-paper); box-shadow: 0 16px 35px rgba(34, 37, 46, .18); animation: pis-menu-in 180ms ease both; }
+.pis-overflow-menu { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; width: min(250px, calc(100vw - 24px)); padding: 6px 0; border: 1px solid var(--pis-line-strong); background: var(--pis-paper); box-shadow: 0 16px 35px rgba(34, 37, 46, .18); animation: pis-menu-in 180ms ease both; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }
 .pis-overflow-menu button { width: 100%; min-height: 44px; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--pis-line); background: none; color: var(--pis-ink); text-align: left; cursor: pointer; font-size: 12px; }
 .pis-overflow-menu button:hover { background: var(--pis-paper-deep); }
 .pis-overflow-menu button span { float: right; color: var(--pis-blue); }
