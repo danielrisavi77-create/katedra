@@ -7,7 +7,7 @@ import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { sectionRole } from '../../academic/section-roles'
 import { packProfileRecord } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { aiStatementNeed, assembleBody, disciplineFor, planChapterFor } from '../../manuscript/autopilot'
+import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
@@ -17,13 +17,15 @@ import {
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, type ContextLimits, type LimitKey } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
-import { resolvePaperSpec, type PaperSpec } from './paper-spec'
+import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
+import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
 export { TASK_INPUT_CAP } from './budget'
+export { BASE_OUTPUT_TOKENS, chainOutputCeiling, outputTokensForWords } from './output-cap'
 export { resolvePaperSpec, type PaperSpec } from './paper-spec'
 export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../language'
 
@@ -118,18 +120,47 @@ export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineCo
   }
 }
 
-function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
+/** Specifikacija rada iz konteksta: zadana ili izračunata iz profila, struke i vrste rada. */
+function specFor(ctx: EngineContext): PaperSpec {
   const { manuscript, profile, overlay } = ctx
-  const discipline = ctx.discipline
-  const spec = ctx.spec ?? resolvePaperSpec({
+  return ctx.spec ?? resolvePaperSpec({
     profile,
-    discipline: discipline ?? disciplineFor(manuscript, profile),
+    discipline: ctx.discipline ?? disciplineFor(manuscript, profile),
     workType: manuscript.workType,
     topic: manuscript.title,
     level: DEFAULT_LEVEL[manuscript.workType],
     metaCitation: manuscript.meta?.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[manuscript.workType],
   })
+}
+
+/**
+ * Gornji rub opsega poglavlja u riječima, iz istog izvora koji uputa modelu navodi: dio specifikacije
+ * (raspon wordMin do wordMax), inače opseg iz plana (stranice, uz rezervu jer je to cilj). null kad nije poznat.
+ */
+export function chapterWordCeiling(task: ParsedWritingTask['task'], ctx: EngineContext): number | null {
+  if (task.kind !== 'chapter_draft') return null
+  const section = ctx.manuscript.sections.find((item) => item.id === task.sectionId)
+  if (!section) return null
+  const match = specSectionFor(specFor(ctx), section, ctx.manuscript.sections)
+  if (match && match.wordTarget) return Math.max(match.wordMax, match.wordTarget)
+  const chapter = planChapterFor(ctx.plan, section)
+  return chapter && chapter.pages > 0 ? Math.ceil(pagesToWords(chapter.pages) * PLAN_RANGE_FACTOR) : null
+}
+
+/**
+ * Granica izlaza za zadatak (rezervacija i max_tokens su isti broj). Samo chapter_draft se mjeri po
+ * opsegu dijela; ostali zadaci zadržavaju `base`. `ceiling` je najveći izlaz modela lanca
+ * (chainOutputCeiling), pa granica nikad ne traži više nego što model smije vratiti.
+ */
+export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number }): number {
+  return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
+}
+
+function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
+  const { manuscript, profile, overlay } = ctx
+  const discipline = ctx.discipline
+  const spec = specFor(ctx)
   const sectionId = task.sectionId ?? ''
   const section = manuscript.sections.find((item) => item.id === sectionId)
   // Izvori se rangiraju za ovaj dio: plan poglavlja i njegova uloga (teorija ili analiza) imaju prednost.

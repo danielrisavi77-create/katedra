@@ -40,6 +40,12 @@ export interface ModelSpec {
   provider: ModelProvider
   /** Kontekstni prozor kad je provjeren na izvornoj stranici; null = nije provjereno, ne oslanjaj se. */
   contextWindowTokens: number | null
+  /**
+   * Najveci izlaz jednog zahtjeva (max_tokens / max_output_tokens / maxOutputTokens) kad je provjeren
+   * na izvornoj stranici modela; null = nije provjereno, pa se koristi sigurna zadana granica
+   * (lib/server/writing-engine/output-cap.ts). Za Gemini vrijedi zadani sinkroni izlaz, ne long decode.
+   */
+  maxOutputTokens: number | null
   capabilities: {
     streaming: true
     /** Eksplicitni cache_control (Anthropic). OpenAI i Gemini cacheiraju implicitno. */
@@ -55,6 +61,12 @@ const ANTHROPIC_SOURCE = 'https://platform.claude.com/docs/en/about-claude/prici
 const OPENAI_SOURCE = 'https://developers.openai.com/api/docs/pricing'
 const GOOGLE_SOURCE = 'https://aistudio.google.com/docs/pricing'
 const VERIFIED = '2026-12-11'
+// Najveci izlaz provjeren 2026-12-11 na stranicama modela: Anthropic platform.claude.com/docs/en/models/overview
+// ("Max output 128K tokens"), OpenAI developers.openai.com/api/docs/models ("128K tokens"), Google
+// aistudio.google.com/docs/models/<id> ("65,536 (default synchronous)"). 128K se biljezi kao 128_000 (nize od 131_072).
+const ANTHROPIC_MAX_OUTPUT = 128_000
+const OPENAI_MAX_OUTPUT = 128_000
+const GEMINI_MAX_OUTPUT = 65_536
 
 const flat = (inputPerM: number, outputPerM: number, cacheReadPerM: number, cacheWritePerM: number | null): PriceTier => ({
   maxPromptTokens: null, inputPerM, outputPerM, cacheReadPerM, cacheWritePerM,
@@ -65,6 +77,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'claude-opus-5-5',
     provider: 'anthropic',
     contextWindowTokens: 1_000_000,
+    maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(4, 20, 0.2, 5)] }],
     source: { url: ANTHROPIC_SOURCE, verifiedAt: VERIFIED, note: 'Cijeli 1M kontekst po standardnoj cijeni.' },
@@ -73,6 +86,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'claude-sonnet-5-5',
     provider: 'anthropic',
     contextWindowTokens: 1_000_000,
+    maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(2, 10, 0.1, 2.5)] }],
     source: { url: ANTHROPIC_SOURCE, verifiedAt: VERIFIED, note: 'Cijeli 1M kontekst po standardnoj cijeni.' },
@@ -81,6 +95,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'claude-haiku-5-5',
     provider: 'anthropic',
     contextWindowTokens: null,
+    maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
     prices: [{
       effectiveFrom: null,
@@ -95,6 +110,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'gpt-6.2-astra',
     provider: 'openai',
     contextWindowTokens: null,
+    maxOutputTokens: OPENAI_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: false, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(8, 40, 0.4, null)] }],
     source: { url: OPENAI_SOURCE, verifiedAt: VERIFIED, note: 'Stranica ima Short/Long prekidac bez praga; registar koristi visu (standardnu) cijenu.' },
@@ -103,6 +119,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'gpt-6.2-sol',
     provider: 'openai',
     contextWindowTokens: null,
+    maxOutputTokens: OPENAI_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: false, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(2, 10, 0.1, null)] }],
     source: { url: OPENAI_SOURCE, verifiedAt: VERIFIED, note: 'Stranica ima Short/Long prekidac bez praga; registar koristi visu (standardnu) cijenu.' },
@@ -111,6 +128,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'gemini-4-carbon',
     provider: 'google',
     contextWindowTokens: null,
+    maxOutputTokens: GEMINI_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: false, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(4, 20, 0.2, null)] }],
     source: { url: GOOGLE_SOURCE, verifiedAt: VERIFIED, note: 'Izlaz ukljucuje thinking tokene. Implicitni cache; od 2027-01-12 najavljen placeni upis u cache (1,25 x) za Gemini 4, ovdje se ne koristi eksplicitni cache.' },
@@ -119,6 +137,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'gemini-4-hydrogen',
     provider: 'google',
     contextWindowTokens: null,
+    maxOutputTokens: GEMINI_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: false, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(1.5, 7.5, 0.075, null)] }],
     source: { url: GOOGLE_SOURCE, verifiedAt: VERIFIED, note: 'Izlaz ukljucuje thinking tokene.' },
@@ -127,6 +146,7 @@ const MODELS: readonly ModelSpec[] = [
     id: 'gemini-3.8-flash',
     provider: 'google',
     contextWindowTokens: null,
+    maxOutputTokens: GEMINI_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: false, imageInput: true, pdfInput: true },
     prices: [
       { effectiveFrom: null, tiers: [flat(0.75, 3.75, 0.075, null)] },

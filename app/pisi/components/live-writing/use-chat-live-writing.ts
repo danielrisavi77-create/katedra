@@ -8,6 +8,7 @@ import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
@@ -169,21 +170,23 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
-  /** Local scan first (instant), then one AI call. Returns true when the run must stop (billing, auth, limit). */
+  /** Local scan first (instant), then one AI call (one per part for a long chapter). Returns true when the run must stop (billing, auth, limit). */
   const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal): Promise<boolean> => {
     const chapter = sessionRef.current.chapters[taskId]
     if (!chapter) return false
     const local = scanChapterCitations(chapter.text, manuscript.sources)
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
-      const raw = await streamAiTask({
+      // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
+      const checked = await checkCitationsInParts(chapter.text, (partText) => streamAiTask({
         manuscript,
         task: { kind: 'citation_check', sectionId },
-        context: { chapterText: chapter.text },
+        context: { chapterText: partText },
         signal,
         onText: () => {},
-      })
-      const parsed = parseCitationCheckResponse(raw, chapter.text)
+      }))
+      if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
+      const parsed = parseCitationCheckResponse(checked.raw, chapter.text)
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
       return false

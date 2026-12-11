@@ -8,10 +8,11 @@ import { dirname, join } from 'node:path'
 import type { SourceSnapshot } from '../../manuscript/ai-task-contract'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/autopilot'
+import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import type { SourceCandidate } from '../../server/sources/types'
 import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
 import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
-import { buildTaskMessages, parseWritingTaskRequest, type TaskMessage } from '../../server/writing-engine'
+import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../../server/writing-engine/system-boundary'
 import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
@@ -113,6 +114,9 @@ export function listPriceUsd(model: string, usage: { inputTokens: number; output
 
 export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 
+/** Isto kao PREVIOUS_CHAPTER_TAIL u lib/agents/autopilot-run.ts i rezanje u use-chat-live-writing. */
+const PREVIOUS_CHAPTER_TAIL = 1_400
+
 const KIND_BY_ROLE: Record<string, 'conclusion' | 'references' | 'frontmatter'> = { zakljucak: 'conclusion', literatura: 'references', sazetak: 'frontmatter', summary: 'frontmatter' }
 
 export interface PaperCase { id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string }
@@ -168,13 +172,23 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     }))),
     meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
   })
-  const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
+  const engineFor = (task: Record<string, unknown>, context: Record<string, unknown>) => {
     const parsed = parseWritingTaskRequest({ projectId: `obranjeni-${testCase.id}`, task, context: { manuscript: snapshot(), ...context } })
     if (!parsed.ok) throw new Error(`zahtjev odbijen: ${(parsed as { error: string }).error}`)
-    return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null, spec })
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay: null, spec } }
   }
-  const step = (name: string, role: ModelRole, messages: TaskMessage[]): StepAnswer | null => {
-    const r = provider.call({ caseId: testCase.id, step: name, role, messages })
+  const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
+    const built = engineFor(task, context)
+    return buildTaskMessages(built.task, built.ctx)
+  }
+  /** Granica izlaza kakvu bi postavila ruta: po opsegu dijela, rezana najmanjim izlazom lanca uloge. */
+  const outputCapFor = (role: ModelRole, task: Record<string, unknown>, context: Record<string, unknown>): number => {
+    const built = engineFor(task, context)
+    const env = Object.fromEntries(provider.available.map((p) => [PROVIDER_KEY_ENV[p], 'datoteke']))
+    return taskOutputTokens(built.task, built.ctx, { base: provider.constants.maxOutputTokens, ceiling: chainOutputCeiling(resolveModelChain(role, env).models) })
+  }
+  const step = (name: string, role: ModelRole, messages: TaskMessage[], maxOutputTokens?: number): StepAnswer | null => {
+    const r = provider.call({ caseId: testCase.id, step: name, role, messages, ...(maxOutputTokens ? { maxOutputTokens } : {}) })
     if (r.status === 'ceka') { result.pending.push(name); return null }
     result.steps.push({ step: name, role, model: r.answer.pick.model, usd: listPriceUsd(r.answer.pick.model, r.answer.usage), usageEstimated: r.answer.usageEstimated, independence: r.answer.pick.independence })
     return r.answer
@@ -192,13 +206,28 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   for (const section of drafted) {
     n += 1
     const tag = String(n).padStart(2, '0')
-    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous }))
+    const chapterTask = { kind: 'chapter_draft', sectionId: section.id }
+    const chapterContext = { plan, previousChapter: previous }
+    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor(chapterTask, chapterContext), outputCapFor('writing', chapterTask, chapterContext))
     if (!answer) return result
     section.text = answer.text.trim()
-    previous = { title: section.title, text: section.text }
-    const check = step(`provjera-citata-${tag}`, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: section.text }))
-    if (!check) return result
-    result.citationChecks[section.title] = check.text.trim()
+    // Kraj prethodnog poglavlja kao u produkciji (studio i autopilot na serveru šalju zadnjih 1400 znakova).
+    previous = { title: section.title, text: section.text.slice(-PREVIOUS_CHAPTER_TAIL) }
+    // Isti dijelovi kao u produkciji; kratko poglavlje zadržava jedan korak pod dosadašnjim imenom.
+    const parts = citationCheckParts(section.text)
+    const outputs: string[] = []
+    for (let index = 0; index < parts.length; index += 1) {
+      const name = parts.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
+      const check = step(name, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: parts[index] }))
+      if (!check) return result
+      outputs.push(check.text.trim())
+    }
+    if (outputs.length === 1) result.citationChecks[section.title] = outputs[0]
+    else {
+      const merged = mergeCitationCheckOutputs(outputs)
+      // Nečitljiv dio ostaje vidljiv kao nečitljiva provjera (parser je kasnije prijavi), ne kao "bez nalaza".
+      result.citationChecks[section.title] = merged.ok === false ? `nečitljiv odgovor provjere za dio ${merged.part}: ${merged.reason}` : merged.raw
+    }
   }
   const summary = sections.find((s) => s.kind === 'frontmatter')
   if (summary) {

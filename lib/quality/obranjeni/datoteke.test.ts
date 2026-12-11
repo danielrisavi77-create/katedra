@@ -2,6 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { parseCitationCheckResponse } from '../../manuscript/citation-check'
+import { citationCheckParts } from '../../manuscript/citation-chunks'
+import { TASK_INPUT_CAP } from '../../server/writing-engine'
 import { resolvePaperSpec } from '../../server/writing-engine/paper-spec'
 import { createFileProvider, extractRouteConstants, pipelineSourceFromCandidate, routerPick, runKatedraPaper } from './datoteke'
 
@@ -65,5 +68,62 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
     expect(content).toContain('[I1] Bobba (2019) | Social media populism | European Political Science | članak | doi:10.1057/s41304-017-0141-8 | pronađeno u registru (metapodaci provjereni)')
     expect(content).toContain('sažetak (izvadak): Populism on Facebook pays off.')
     expect(content).not.toContain('korisnik provjerio')
+  })
+})
+
+describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
+  function longChapter(chars: number): string {
+    const paragraphs: string[] = []
+    for (let n = 1; paragraphs.join('\n\n').length < chars; n += 1) {
+      paragraphs.push(Array.from({ length: 8 }, (_, s) => `Tvrdnja ${n}.${s + 1} o populizmu na mrežama oslanja se na literaturu (Horvat, 2020, str. ${s + 1}).`).join(' '))
+    }
+    return paragraphs.join('\n\n')
+  }
+
+  it('poglavlje od 30000 znakova: granica izlaza po opsegu, provjera citata po dijelovima pod granicom ulaza, spojeni nalazi', () => {
+    const LONG = longChapter(30_000)
+    expect(LONG.length).toBeGreaterThanOrEqual(30_000)
+    const PARTS = citationCheckParts(LONG)
+    expect(PARTS.length).toBeGreaterThan(1)
+    const out = mkdtempSync(path.join(tmpdir(), 'dugo-'))
+    const p = createFileProvider({ outDir: out, constants: extractRouteConstants(route) })
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
+    const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
+    const answers = path.join(out, 'odgovori', 'c')
+    mkdirSync(answers, { recursive: true })
+    const request = (name: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${name}.json`), 'utf8')) as { maxOutputTokens: number; messages: Array<{ content: string }> }
+    let result = runKatedraPaper(p, testCase, spec, [])
+    for (let guard = 0; result.status === 'ceka' && guard < 40; guard += 1) {
+      for (const name of result.pending) {
+        let text = 'Kratko poglavlje bez citata.'
+        if (name === 'plan') text = 'bez plana'
+        else if (name === 'poglavlje-02') text = LONG
+        else if (name.startsWith('provjera-citata-02-d')) {
+          const part = PARTS[Number(name.split('-d')[1]) - 1]
+          expect(request(name).messages[0].content).toContain(part)
+          const quote = part.split(/(?<=\)\.)\s/)[0]
+          text = `<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote, problem: 'provjeri_stranicu', note: 'Provjeri stranicu.', severity: 'sitno' }] })}<!-- /CITATI:JSON -->`
+        } else if (name.startsWith('provjera-citata-')) text = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
+        writeFileSync(path.join(answers, `${name}.txt`), text)
+      }
+      result = runKatedraPaper(p, testCase, spec, [])
+    }
+    expect(result.status).toBe('gotovo')
+    // Teorijski okvir (raspon do 5100 riječi) dobiva granicu po opsegu; uvod ostaje na granici rute.
+    expect(request('poglavlje-01').maxOutputTokens).toBe(8192)
+    expect(request('poglavlje-02').maxOutputTokens).toBe(14_336)
+    // Kratko poglavlje: jedan korak pod dosadašnjim imenom; dugo: korak po dijelu, svaki pod granicom ulaza.
+    expect(existsSync(path.join(out, 'zahtjevi', 'c', 'provjera-citata-01.json'))).toBe(true)
+    expect(existsSync(path.join(out, 'zahtjevi', 'c', 'provjera-citata-02.json'))).toBe(false)
+    for (let i = 1; i <= PARTS.length; i += 1) {
+      const messages = request(`provjera-citata-02-d${i}`).messages
+      expect(messages.reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(TASK_INPUT_CAP)
+    }
+    const merged = result.citationChecks['Teorijski okvir']
+    const parsed = parseCitationCheckResponse(merged, LONG)
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    expect(parsed.findings).toHaveLength(PARTS.length)
+    expect(parsed.findings.every((finding) => finding.located)).toBe(true)
+    expect(result.manuscript?.sections.find((section) => section.title === 'Teorijski okvir')?.text).toBe(LONG)
   })
 })

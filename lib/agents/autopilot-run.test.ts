@@ -5,8 +5,11 @@ import type { AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
 import { MENTOR_ACK_STATEMENT_VERSION } from '../academic-suite/process-facts'
+import { chargeUnitsForUsage } from '../ai/cost-policy'
+import { parseCitationCheckResponse } from '../manuscript/citation-check'
+import { citationCheckParts } from '../manuscript/citation-chunks'
 import {
-  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PROVIDER, autopilotBillingRequestId, autopilotCitationRequestId, createAutopilotExecutor, planAutopilotStep,
+  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PROVIDER, autopilotBillingRequestId, autopilotOutputTokens, autopilotCitationRequestId, createAutopilotExecutor, planAutopilotStep,
   prepareAutopilotSpec, readAutopilotSpec, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
 import type { AgentInput, AgentProvider } from './contracts'
@@ -511,5 +514,157 @@ describe('autopilot spec in the run context payload', () => {
     expect(readAutopilotSpec(snapshot.autopilot, snapshot.manuscript)).toEqual(spec(m))
     const plain = await loadRunContextSnapshot({ download: async () => new TextEncoder().encode(JSON.stringify({ manuscript: m })) }, { storagePath: 'x', projectId: PROJECT })
     expect('autopilot' in plain).toBe(false)
+  })
+})
+
+describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelovima', () => {
+  function longChapter(chars: number): string {
+    const paragraphs: string[] = []
+    for (let n = 1; paragraphs.join('\n\n').length < chars; n += 1) {
+      paragraphs.push(Array.from({ length: 8 }, (_, s) => `Tvrdnja ${n}.${s + 1} o stavovima građana oslanja se na anketu (Horvat, 2020, str. ${s + 1}).`).join(' '))
+    }
+    return paragraphs.join('\n\n')
+  }
+  const LONG = longChapter(30_000)
+  const PARTS = citationCheckParts(LONG)
+
+  /** Provjera koja vraća prvu rečenicu dijela koji je dobila (dio je doslovno u poruci). */
+  function partChecker() {
+    const inputs: AgentInput[] = []
+    const run = vi.fn(async function* (input: AgentInput) {
+      inputs.push(input)
+      const content = (input.payload as { messages: Array<{ content: string }> }).messages[0].content
+      const part = PARTS.find((candidate) => content.includes(candidate)) ?? ''
+      const quote = part.split(/(?<=\)\.)\s/)[0]
+      yield { type: 'completed' as const, value: { output: `<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote, problem: 'provjeri_stranicu', note: 'Provjeri.', severity: 'sitno' }] })}<!-- /CITATI:JSON -->`, usage: { inputTokens: 100, outputTokens: 50 } } }
+    })
+    const provider: AgentProvider = { id: 'anthropic-checks', model: 'claude-haiku-5-5', capabilities: ['text'], run }
+    return { provider, run, inputs }
+  }
+
+  function longExecutor(db: AutopilotExecutorInput['billing']['db'], writerModel = 'claude-opus-5-5') {
+    const writer = fakeProvider('anthropic', LONG)
+    writer.provider.model = writerModel
+    const checker = partChecker()
+    const built = executor({ db, providerForRole: (role) => role === 'checks' ? checker.provider : writer.provider })
+    return { ...built, longWriter: writer, partChecker: checker }
+  }
+
+  const citationClaims = (fixture: ReturnType<typeof executionRecoveryFixture>) => fixture.rpc.mock.calls
+    .filter(([name]) => name === 'claim_agent_provider_execution')
+    .map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+
+  it('provjerava svaki dio zasebnim naplaćenim izvođenjem s vlastitim ključem i spaja nalaze u jedan blok', async () => {
+    expect(PARTS.length).toBeGreaterThan(1)
+    const fixture = executionRecoveryFixture()
+    const built = longExecutor(fixture.db)
+    const writingStep = step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' })
+    const result = await built.execute(writingStep)
+    expect(result.output).toBe(LONG.trim())
+    expect(built.partChecker.run).toHaveBeenCalledTimes(PARTS.length)
+    expect(new Set(citationClaims(fixture))).toEqual(new Set([
+      autopilotBillingRequestId(RUN, writingStep),
+      ...PARTS.map((_, index) => autopilotCitationRequestId(RUN, writingStep, index + 1)),
+    ]))
+    expect(autopilotCitationRequestId(RUN, writingStep, 2)).toBe(`${RUN}:${writingStep.id}:1:citati:2`)
+    expect(fixture.debitCount()).toBe(1 + PARTS.length)
+    for (const input of built.partChecker.inputs) {
+      const payload = input.payload as { messages: Array<{ content: string }>; maxTokens: number }
+      expect(payload.maxTokens).toBe(AUTOPILOT_OUTPUT_CAPS.citation_check)
+      expect(payload.messages[0].content.length).toBeLessThanOrEqual(20_000)
+    }
+    if (result.citationCheck?.status !== 'done') throw new Error('provjera nije dovršena')
+    const parsed = parseCitationCheckResponse(result.citationCheck.output, String(result.output))
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    expect(parsed.findings).toHaveLength(PARTS.length)
+    expect(parsed.findings.every((finding) => finding.located)).toBe(true)
+    expect(result.usage).toEqual({ inputTokens: 120 + 100 * PARTS.length, outputTokens: 340 + 50 * PARTS.length })
+  })
+
+  it('oporavak nakon izgubljene potvrde jednog dijela vraća iste odgovore bez novog poziva i naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    const writingStep = step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' })
+    let settles = 0
+    const rpc = fixture.rpc.getMockImplementation()!
+    fixture.rpc.mockImplementation(async (name: string, params: Record<string, unknown>) => {
+      // 1. settle je nacrt, 3. je drugi dio provjere.
+      if (name === 'settle_agent_provider_execution' && ++settles === 3) fixture.faults.add('settle_agent_provider_execution:after')
+      return rpc(name, params)
+    })
+    const first = longExecutor(fixture.db)
+    const result = await first.execute(writingStep)
+    expect(result.citationCheck?.status).toBe('done')
+    expect(fixture.debitCount()).toBe(1 + PARTS.length)
+    fixture.rpc.mockImplementation(rpc)
+    const resumed = longExecutor(fixture.db)
+    const replayed = await resumed.execute(writingStep)
+    expect(resumed.longWriter.run).not.toHaveBeenCalled()
+    expect(resumed.partChecker.run).not.toHaveBeenCalled()
+    expect(replayed.citationCheck).toEqual(result.citationCheck)
+    expect(fixture.debitCount()).toBe(1 + PARTS.length)
+  })
+
+  it('kratko poglavlje zadržava jedan poziv i izvorni ključ bez broja dijela (runovi od prije dijeljenja)', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor({ db: fixture.db })
+    const writingStep = step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' })
+    await built.execute(writingStep)
+    expect(citationClaims(fixture)).toEqual([autopilotBillingRequestId(RUN, writingStep), autopilotCitationRequestId(RUN, writingStep)])
+    expect(autopilotCitationRequestId(RUN, writingStep)).toBe(`${RUN}:${writingStep.id}:1:citati`)
+  })
+
+  it('nečitljiv odgovor jednog dijela je vidljiv neuspjeh provjere, poglavlje ostaje isporučeno', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = fakeProvider('anthropic', LONG)
+    let calls = 0
+    const checker: AgentProvider = {
+      id: 'anthropic-checks', model: 'claude-haiku-5-5', capabilities: ['text'],
+      run: vi.fn(async function* () {
+        calls += 1
+        yield { type: 'completed' as const, value: { output: calls === 2 ? 'nije JSON' : '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->', usage: { inputTokens: 1, outputTokens: 1 } } }
+      }),
+    }
+    const built = executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? checker : writer.provider })
+    const result = await built.execute(step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }))
+    expect(result.output).toBe(LONG.trim())
+    expect(result.citationCheck).toMatchObject({ status: 'failed', message: expect.stringContaining(`dio 2 od ${PARTS.length}`) })
+  })
+
+  it('granica izlaza nacrta raste s opsegom dijela do najvećeg izlaza modela; nepoznat model ostaje na 8192', () => {
+    const m = manuscript()
+    // FPZG završni: teorijski okvir cilj 4250, raspon do 5100 riječi.
+    const fpzg: ManuscriptV1 = { ...m, workType: 'z', sections: m.sections.map((section) => section.id === 'sec-analiza' ? { ...section, title: '2. Teorijski okvir' } : section) }
+    const s = spec(fpzg)
+    const plan = planAutopilotStep({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }, { manuscript: fpzg, spec: s, results: [], runId: RUN })
+    if (plan.mode !== 'model') throw new Error('plan')
+    const engine = { profile: null, overlay: null }
+    const sized = autopilotOutputTokens(fpzg, plan, engine, 'claude-opus-5-5')
+    expect(sized).toBeGreaterThanOrEqual(Math.ceil(5100 * 2.2))
+    expect(sized).toBeLessThanOrEqual(128_000)
+    expect(autopilotOutputTokens(fpzg, plan, engine, 'nepoznat-model')).toBe(AUTOPILOT_OUTPUT_CAPS.chapter_draft)
+    // Isti ulaz, isti broj (oporavak vidi istu rezervaciju i isti payload).
+    expect(autopilotOutputTokens(fpzg, plan, engine, 'claude-opus-5-5')).toBe(sized)
+    const review = planAutopilotStep({ agent: 'review', order: 10 }, { manuscript: fpzg, spec: s, results: [delivered('sec-uvod', 5, 'Uvod.')], runId: RUN })
+    if (review.mode !== 'model') throw new Error('review')
+    expect(autopilotOutputTokens(fpzg, review, engine, 'claude-opus-5-5')).toBe(AUTOPILOT_OUTPUT_CAPS.final_review)
+  })
+
+  it('izvršitelj šalje istu veličinu u payload i u rezervaciju naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    const m = manuscript()
+    const fpzg: ManuscriptV1 = { ...m, workType: 'z', sections: m.sections.map((section) => section.id === 'sec-analiza' ? { ...section, title: '2. Teorijski okvir' } : section) }
+    const writer = fakeProvider('anthropic')
+    writer.provider.model = 'claude-opus-5-5'
+    const built = executor({ db: fixture.db, manuscript: fpzg, spec: spec(fpzg), providerForRole: (role) => role === 'checks' ? fakeProvider('anthropic-checks', CHECK_OUTPUT).provider : writer.provider })
+    await built.execute(step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }))
+    const payload = writer.inputs[0].payload as { maxTokens: number }
+    expect(payload.maxTokens).toBeGreaterThan(AUTOPILOT_OUTPUT_CAPS.chapter_draft!)
+    // Rezervacija nacrta pokriva naplatu punog izlaza do te granice (naplata nikad iznad rezervacije);
+    // negativna kontrola: rezervacija po staroj granici bila bi manja od te naplate.
+    const reserve = fixture.rpc.mock.calls.find(([name, params]) => name === 'katedra_reserve_request' && (params as { p_request_id: string }).p_request_id === autopilotBillingRequestId(RUN, step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' })))
+    const reserved = (reserve?.[1] as { p_estimated_charge: number }).p_estimated_charge
+    const fullOutput = chargeUnitsForUsage('claude-opus-5-5', { inputTokens: 1, outputTokens: payload.maxTokens }, new Date(), 5)
+    expect(reserved).toBeGreaterThanOrEqual(fullOutput)
+    expect(chargeUnitsForUsage('claude-opus-5-5', { inputTokens: 1, outputTokens: AUTOPILOT_OUTPUT_CAPS.chapter_draft! }, new Date(), 5)).toBeLessThan(fullOutput)
   })
 })

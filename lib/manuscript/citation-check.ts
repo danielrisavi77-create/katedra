@@ -62,7 +62,8 @@ export const PROBLEM_LABEL: Record<CitationProblem, string> = {
 
 export const SEVERITY_LABEL: Record<CitationSeverity, string> = { kriticno: 'Kritično', vazno: 'Važno', sitno: 'Sitno' }
 const SEVERITY_RANK: Record<CitationSeverity, number> = { kriticno: 0, vazno: 1, sitno: 2 }
-const AI_PROBLEMS = new Set<string>(['bez_izvora', 'izvor_ne_podupire', 'brojka_nije_u_izvoru', 'provjeri_stranicu', 'izvor_nije_na_popisu'])
+/** Problemi koje smije prijaviti AI provjera (lokalni problemi nisu na popisu). */
+export const AI_PROBLEMS: ReadonlySet<string> = new Set<string>(['bez_izvora', 'izvor_ne_podupire', 'brojka_nije_u_izvoru', 'provjeri_stranicu', 'izvor_nije_na_popisu'])
 const QUOTE_MAX = 200
 
 export const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticle, MARKERS.checkGazette] as const
@@ -280,7 +281,8 @@ export const CITATION_JSON_CLOSE = '<!-- /CITATI:JSON -->'
 
 export type CitationParseResult = { ok: true; findings: CitationFinding[] } | { ok: false; reason: string }
 
-function extractJson(raw: string): unknown {
+/** JSON blok odgovora provjere citata (tolerantno: ograde koda, zarez na kraju). Baca kad bloka nema. */
+export function extractCitationJson(raw: string): unknown {
   const start = raw.indexOf(CITATION_JSON_OPEN)
   const end = raw.indexOf(CITATION_JSON_CLOSE)
   if (start < 0 || end < 0 || end < start) throw new Error('Nema JSON bloka.')
@@ -296,7 +298,7 @@ function extractJson(raw: string): unknown {
 /** Tolerantno parsira odgovor modela. Nikad ne baca: neuspjeh je vidljiv rezultat. */
 export function parseCitationCheckResponse(raw: string, chapterText: string): CitationParseResult {
   let data: unknown
-  try { data = extractJson(raw) } catch (error) { return { ok: false, reason: error instanceof Error ? error.message : 'JSON nije čitljiv.' } }
+  try { data = extractCitationJson(raw) } catch (error) { return { ok: false, reason: error instanceof Error ? error.message : 'JSON nije čitljiv.' } }
   const list = Array.isArray(data) ? data : data && typeof data === 'object' && Array.isArray((data as { findings?: unknown }).findings) ? (data as { findings: unknown[] }).findings : null
   if (!list) return { ok: false, reason: 'JSON nema popis nalaza.' }
   const haystack = normalizeQuote(chapterText)
