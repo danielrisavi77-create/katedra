@@ -38,13 +38,15 @@ const validBody = (overrides = {}) => ({
 
 const READ_AT = '2026-12-11T09:59:00.123456+00:00'
 
-function setup({ user = { id: 'user-1' }, row = { unit_id: 'fpzg', gen: { f_fakultet: 'FPZG' }, updated_at: READ_AT }, rows, facts = pack([VERIFIED_BAN]), writeResult, writeResults } = {}) {
+function setup({ user = { id: 'user-1' }, row = { unit_id: 'fpzg', gen: { f_fakultet: 'FPZG' }, updated_at: READ_AT }, rows, facts = pack([VERIFIED_BAN]), writeResult, writeResults, rpcResult = { data: null, error: { code: 'PGRST202' } } } = {}) {
   const updates = []
+  const rpcCalls = []
   const filters = []
   const reads = rows ? [...rows] : null
   const writes = writeResults ? [...writeResults] : null
   const client = {
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user } }) },
+    async rpc(name, args) { rpcCalls.push({ name, args }); return rpcResult },
     from(table) {
       let mode = 'select'
       const query = {
@@ -62,7 +64,7 @@ function setup({ user = { id: 'user-1' }, row = { unit_id: 'fpzg', gen: { f_faku
   mocks.createClient.mockResolvedValue(client)
   mocks.resolveOwnedProjectResult.mockResolvedValue({ ok: true, value: PROJECT })
   mocks.loadProcessFactsFromDisk.mockResolvedValue(facts)
-  return { updates, filters }
+  return { updates, filters, rpcCalls }
 }
 
 beforeEach(() => {
@@ -193,5 +195,34 @@ describe('POST /api/projects/ai-ack', () => {
     expect(response.status).toBe(409)
     expect(updates).toHaveLength(2)
     expect(info.mock.calls.some(([line]) => String(line).includes('academic_policy_mentor_ack'))).toBe(false)
+  })
+
+  describe('Lekta 0214 RPC', () => {
+    it('upisuje potvrdu kroz katedra_set_ai_ack i vraća vrijeme iz baze, bez izravnog upisa', async () => {
+      const stored = { factId: 'fpzg-ai-2026', at: '2026-12-11T10:00:01.500Z', statementVersion: 'mentor-ai-v1' }
+      const { updates, rpcCalls } = setup({ rpcResult: { data: { status: 'saved', aiAck: { generate_large_sections: stored } }, error: null } })
+      const response = await POST(request(validBody()))
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toMatchObject({ ok: true, at: '2026-12-11T10:00:01.500Z' })
+      expect(updates).toEqual([])
+      expect(rpcCalls).toEqual([{ name: 'katedra_set_ai_ack', args: {
+        p_project_id: PROJECT.projectId, p_fact_id: 'fpzg-ai-2026',
+        p_capabilities: ['paraphrase_for_submission', 'generate_submission_text', 'generate_large_sections'],
+        p_statement_version: 'mentor-ai-v1',
+      } }])
+    })
+
+    it('ne pada na stari izravni upis kad RPC odbije poziv', async () => {
+      const { updates } = setup({ rpcResult: { data: null, error: { code: '42501', message: 'KATEDRA_AI_ACK_AUTH' } } })
+      const response = await POST(request(validBody()))
+      expect(response.status).toBe(500)
+      expect(updates).toEqual([])
+    })
+
+    it('tuđi ili nepostojeći projekt iz RPC-a je 404', async () => {
+      setup({ rpcResult: { data: null, error: { code: 'P0002' } } })
+      const response = await POST(request(validBody()))
+      expect(response.status).toBe(404)
+    })
   })
 })

@@ -116,6 +116,24 @@ async function handlePOST(req, requestId) {
       stances[candidate] = resolved.stance
     }
 
+    if (!acknowledged.length) return privateJson({ error: 'Spremanje potvrde nije uspjelo.' }, { status: 500 })
+    // Lekta 0214: potvrdu upisuje samo SECURITY DEFINER RPC (vrijeme s poslužitelja baze, okidač
+    // odbija izravne izmjene aiAck). Dok migracija nije objavljena, RPC ne postoji i koristi se
+    // stari uvjetni upis; nakon objave stari put pada na okidaču, pa ga RPC potpuno zamjenjuje.
+    const rpc = await supabase.rpc('katedra_set_ai_ack', {
+      p_project_id: project.projectId,
+      p_fact_id: factId,
+      p_capabilities: acknowledged,
+      p_statement_version: MENTOR_ACK_STATEMENT_VERSION,
+    })
+    if (!rpc.error) {
+      const stored = rpc.data?.aiAck?.[capability]?.at
+      outcome = { at: typeof stored === 'string' ? stored : at, acknowledged, stances }
+      break
+    }
+    if (!isMissingRpc(rpc.error)) {
+      return privateJson({ error: 'Spremanje potvrde nije uspjelo.' }, { status: rpc.error.code === 'P0002' ? 404 : 500 })
+    }
     const { data: written, error: writeError } = await supabase
       .from('katedra_projects')
       .update({ gen: { ...gen, aiAck: nextAcks } })
@@ -137,4 +155,9 @@ async function handlePOST(req, requestId) {
     factId, stances, acknowledged, at, statementVersion: MENTOR_ACK_STATEMENT_VERSION,
   }))
   return privateJson({ ok: true, factId, at, statementVersion: MENTOR_ACK_STATEMENT_VERSION, acknowledged })
+}
+
+/** RPC još nije objavljen (PostgREST PGRST202 ili Postgres 42883). */
+function isMissingRpc(error) {
+  return error?.code === 'PGRST202' || error?.code === '42883'
 }
