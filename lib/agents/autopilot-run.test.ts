@@ -3,14 +3,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { createManuscript, createSection, plainTextDocument } from '../manuscript/model'
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
-import { KATEDRA_SYSTEM_BOUNDARY, ACADEMIC_POLICY_GUARD } from '../server/writing-engine/system-boundary'
+import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
+import { MENTOR_ACK_STATEMENT_VERSION } from '../academic-suite/process-facts'
 import {
-  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PROVIDER, autopilotBillingRequestId, createAutopilotExecutor, planAutopilotStep,
+  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PROVIDER, autopilotBillingRequestId, autopilotCitationRequestId, createAutopilotExecutor, planAutopilotStep,
   prepareAutopilotSpec, readAutopilotSpec, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
 import type { AgentInput, AgentProvider } from './contracts'
 import { executionContextFixture, executionRecoveryFixture } from './execution-recovery.fixture'
-import type { AgentGenerationPolicy } from './policy-gate'
+import type { AgentGenerationPolicy, AgentGenerationPolicyEvaluation } from './policy-gate'
 import { validateAgentRunContext } from './run-context'
 import type { AgentStepRecord } from './run-state'
 import type { AgentStepResultPayloadV1 } from './run-result-storage'
@@ -86,18 +87,21 @@ function executor(overrides: Partial<AutopilotExecutorInput> & { db: AutopilotEx
   const m = overrides.manuscript ?? manuscript()
   const writer = fakeProvider('anthropic')
   const reviewer = fakeProvider('openai-final_review', '<!-- PREGLED:JSON -->{"findings":[],"summary":"U redu."}<!-- /PREGLED:JSON -->')
-  const policy = vi.fn(async (): Promise<AgentGenerationPolicy> => 'allowed')
+  const checker = fakeProvider('anthropic-checks', CHECK_OUTPUT)
+  const policy = vi.fn(async (): Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation> => 'allowed')
   const built = createAutopilotExecutor({
     projectId: PROJECT, runId: RUN, userId: 'user-1', contextRevision: executionContextFixture.contextRevision,
     manuscript: m, spec: spec(m), results: [],
-    providerForRole: (role) => role === 'final_review' ? reviewer.provider : writer.provider,
+    providerForRole: (role) => role === 'final_review' ? reviewer.provider : role === 'checks' ? checker.provider : writer.provider,
     loadEngineProfile: async () => ({ profile: null, overlay: null }),
     loadGenerationPolicy: policy,
     billing: { db: overrides.db },
     ...overrides,
   })
-  return { ...built, writer, reviewer, policy }
+  return { ...built, writer, reviewer, checker, policy }
 }
+
+const CHECK_OUTPUT = '<!-- CITATI:JSON -->{"findings":[{"quote":"Tekst poglavlja iz modela.","problem":"bez_izvora","note":"Tvrdnja nema izvor.","severity":"vazno"}]}<!-- /CITATI:JSON -->'
 
 describe('autopilot spec', () => {
   it('derives the sections to write on the server, chapters first and the summary last', () => {
@@ -173,7 +177,8 @@ describe('autopilot executor', () => {
     expect(payload.system).not.toContain('JSON')
     expect(payload.maxTokens).toBe(AUTOPILOT_OUTPUT_CAPS.chapter_draft)
     expect(payload.messages[0].content).toContain('Uvod')
-    expect(fixture.debitCount()).toBe(1)
+    // Nacrt i provjera citata: dva naplacena izvodenja istog koraka, svako sa svojim kljucem.
+    expect(fixture.debitCount()).toBe(2)
   })
 
   it('never calls a provider or bills for deterministic steps', async () => {
@@ -201,7 +206,7 @@ describe('autopilot executor', () => {
     const result = await resumed.execute(writingStep)
     expect(resumed.writer.run).not.toHaveBeenCalled()
     expect(result.output).toBe('Tekst poglavlja iz modela.')
-    expect(fixture.debitCount()).toBe(1)
+    expect(fixture.debitCount()).toBe(2)
   })
 
   it('settles a completed step once even when the worker runs it twice', async () => {
@@ -214,7 +219,9 @@ describe('autopilot executor', () => {
     expect(a.output).toBe(b.output)
     expect(first.writer.run).toHaveBeenCalledTimes(1)
     expect(second.writer.run).not.toHaveBeenCalled()
-    expect(fixture.debitCount()).toBe(1)
+    expect(second.checker.run).not.toHaveBeenCalled()
+    expect(b.citationCheck).toEqual(a.citationCheck)
+    expect(fixture.debitCount()).toBe(2)
     expect(autopilotBillingRequestId(RUN, writingStep)).toBe(`${RUN}:${writingStep.id}:1`)
   })
 
@@ -226,19 +233,143 @@ describe('autopilot executor', () => {
     expect(fixture.rpc).not.toHaveBeenCalled()
   })
 
-  it('keeps a review step running under a block but adds the institutional guard, like /api/chat', async () => {
+  it('stops review and statement steps under a block too, so their prompt never depends on the live rule', async () => {
     const fixture = executionRecoveryFixture()
     const built = executor({ db: fixture.db, loadGenerationPolicy: async () => 'blocked', results: [delivered('sec-uvod', 5, 'Uvodni tekst.')] })
-    await built.execute(step({ agent: 'review', order: 10 }))
-    const payload = built.reviewer.inputs[0].payload as { system: string }
-    expect(payload.system).toBe(`${KATEDRA_SYSTEM_BOUNDARY}\n\n${ACADEMIC_POLICY_GUARD}`)
+    await expect(built.execute(step({ agent: 'review', order: 10 }))).rejects.toMatchObject({ code: 'academic_policy_block' })
+    await expect(built.execute(step({ agent: 'export', order: 11 }))).rejects.toMatchObject({ code: 'academic_policy_block' })
+    expect(built.reviewer.run).not.toHaveBeenCalled()
+    expect(fixture.rpc).not.toHaveBeenCalled()
+  })
+
+  it('replays a review step after a crash although the rule state changed in between (same input, no conflict)', async () => {
+    const fixture = executionRecoveryFixture()
+    const reviewStep = step({ agent: 'review', order: 10 })
+    const results = [delivered('sec-uvod', 5, 'Uvodni tekst.')]
+    const first = executor({ db: fixture.db, results })
+    fixture.faults.add('settle_agent_provider_execution:after')
+    await expect(first.execute(reviewStep)).rejects.toThrow()
+    // Mentor je potvrdu povukao i ponovno dao (nova evaluacija, isto stanje): ulaz mora ostati isti.
+    const resumed = executor({ db: fixture.db, results, loadGenerationPolicy: async () => ({ state: 'allowed', decision: { effective: 'allowed', mentorUnlockable: true, mentorUnlocked: true } }) })
+    const result = await resumed.execute(reviewStep)
+    expect(resumed.reviewer.run).not.toHaveBeenCalled()
+    expect(result.output).toContain('PREGLED:JSON')
+    expect((first.reviewer.inputs[0].payload as { system: string }).system).toBe(KATEDRA_SYSTEM_BOUNDARY)
+    expect(fixture.debitCount()).toBe(1)
   })
 
   it('treats an unreadable policy as a temporary stop, never as permission', async () => {
     const fixture = executionRecoveryFixture()
-    const built = executor({ db: fixture.db, loadGenerationPolicy: async () => 'unavailable' })
+    const built = executor({ db: fixture.db, loadGenerationPolicy: async () => 'unavailable', results: [delivered('sec-uvod', 5, 'Uvodni tekst.')] })
     await expect(built.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))).rejects.toMatchObject({ retryable: true })
+    // Pregled ne ide s drugacijim uputama (zastita u promptu) nego ceka: ulaz koraka ostaje isti za oporavak.
+    await expect(built.execute(step({ agent: 'review', order: 10 }))).rejects.toMatchObject({ retryable: true })
     expect(built.writer.run).not.toHaveBeenCalled()
+    expect(built.reviewer.run).not.toHaveBeenCalled()
+    expect(fixture.rpc).not.toHaveBeenCalled()
+  })
+
+  it('carries the blocking rule and statement version so the studio can offer the mentor confirmation', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor({ db: fixture.db, loadGenerationPolicy: async () => ({
+      state: 'blocked',
+      resolved: { capability: 'generate_large_sections', stance: 'banned', effective: 'blocked', sourceFactId: 'fpzg-ai-2026' },
+      decision: { effective: 'blocked', mentorUnlockable: true, mentorUnlocked: false },
+    }) })
+    await expect(built.execute(step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }))).rejects.toMatchObject({
+      code: 'academic_policy_block',
+      policy: { capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true, statementVersion: MENTOR_ACK_STATEMENT_VERSION },
+    })
+    // Bez id-a pravila potvrda ne bi bila prihvacena: cinjenica postoji, ali se ne nudi otkljucavanje.
+    const anonymous = executor({ db: fixture.db, loadGenerationPolicy: async () => ({
+      state: 'blocked',
+      resolved: { capability: 'generate_large_sections', stance: 'banned', effective: 'blocked' },
+      decision: { effective: 'blocked', mentorUnlockable: true, mentorUnlocked: false },
+    }) })
+    await expect(anonymous.execute(step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }))).rejects.toMatchObject({ policy: { sourceFactId: null, mentorUnlockable: false } })
+    expect(fixture.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('autopilot citation check per chapter', () => {
+  it('checks each delivered chapter with the checks model as a second billed operation and stores it with the chapter', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor({ db: fixture.db })
+    const writingStep = step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' })
+    const result = await built.execute(writingStep)
+    expect(result.citationCheck).toEqual({ status: 'done', output: CHECK_OUTPUT })
+    expect(built.checker.run).toHaveBeenCalledTimes(1)
+    const payload = built.checker.inputs[0].payload as { system: string; messages: Array<{ content: string }>; maxTokens: number }
+    expect(payload.system).toBe(KATEDRA_SYSTEM_BOUNDARY)
+    expect(payload.maxTokens).toBe(AUTOPILOT_OUTPUT_CAPS.citation_check)
+    expect(payload.messages.map((message) => message.content).join('\n')).toContain('Tekst poglavlja iz modela.')
+    // Usage koraka zbraja oba poziva; naplata ide po vlastitom kljucu provjere.
+    expect(result.usage).toEqual({ inputTokens: 240, outputTokens: 680 })
+    const claims = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string; operation: string } }).p_identity)
+    expect(claims.map((identity) => identity.requestId)).toEqual([autopilotBillingRequestId(RUN, writingStep), autopilotCitationRequestId(RUN, writingStep)])
+    expect(claims.every((identity) => identity.operation === 'provider')).toBe(true)
+    expect(autopilotCitationRequestId(RUN, writingStep)).toBe(`${RUN}:${writingStep.id}:1:citati`)
+    expect(fixture.debitCount()).toBe(2)
+  })
+
+  it('does not check summaries, review or statement steps', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor({ db: fixture.db, results: [delivered('sec-uvod', 5, 'Uvod.')] })
+    const summary = await built.execute(step({ agent: 'writing', order: 8, sectionId: 'sec-sazetak' }))
+    expect(summary.citationCheck).toBeUndefined()
+    expect(built.checker.run).not.toHaveBeenCalled()
+  })
+
+  it('records a missing checks model as a visible failure without failing or re-charging the chapter', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? undefined : fakeProvider('anthropic').provider })
+    const result = await built.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
+    expect(result.output).toBe('Tekst poglavlja iz modela.')
+    expect(result.citationCheck).toMatchObject({ status: 'failed', message: expect.stringContaining('lokalne provjere') })
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('replays the original check under the same key when only its settlement acknowledgement was lost', async () => {
+    const fixture = executionRecoveryFixture()
+    const writingStep = step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' })
+    const first = executor({ db: fixture.db })
+    // Prvo settle (nacrt) prolazi, drugo (provjera) gubi potvrdu.
+    let settles = 0
+    const rpc = fixture.rpc.getMockImplementation()!
+    fixture.rpc.mockImplementation(async (name: string, params: Record<string, unknown>) => {
+      if (name === 'settle_agent_provider_execution' && ++settles === 2) fixture.faults.add('settle_agent_provider_execution:after')
+      return rpc(name, params)
+    })
+    const result = await first.execute(writingStep)
+    expect(first.checker.run).toHaveBeenCalledTimes(1)
+    expect(result.citationCheck).toEqual({ status: 'done', output: CHECK_OUTPUT })
+    expect(fixture.debitCount()).toBe(2)
+    // Kasniji oporavak koraka vraca oba izvorna odgovora bez novog poziva i naplate.
+    fixture.rpc.mockImplementation(rpc)
+    const resumed = executor({ db: fixture.db })
+    const replayed = await resumed.execute(writingStep)
+    expect(resumed.writer.run).not.toHaveBeenCalled()
+    expect(resumed.checker.run).not.toHaveBeenCalled()
+    expect(replayed.citationCheck).toEqual(result.citationCheck)
+    expect(fixture.debitCount()).toBe(2)
+  })
+
+})
+
+describe('autopilot continuation without rewriting delivered sections', () => {
+  it('skips sections the previous run delivered and freezes that choice in the run context', () => {
+    const m = manuscript()
+    const prepared = prepareAutopilotSpec(PLAN, m, { excludeSectionIds: ['sec-uvod', 'unknown-section'] })
+    if (prepared.ok === false) throw new Error(prepared.error)
+    expect(prepared.spec.sectionIds).toEqual(['sec-analiza', 'sec-zakljucak', 'sec-sazetak'])
+    expect(prepared.spec.excludeSectionIds).toEqual(['sec-uvod'])
+    const stored = JSON.parse(JSON.stringify(prepared.spec)) as AutopilotRunSpecV1
+    expect(readAutopilotSpec(stored, m)).toEqual(prepared.spec)
+    // Negativne kontrole: izmijenjen popis preskocenih sekcija ili spec bez njega ne prolazi.
+    expect(() => readAutopilotSpec({ ...stored, excludeSectionIds: [] }, m)).toThrow(/Sekcije/)
+    expect(() => readAutopilotSpec({ ...stored, excludeSectionIds: undefined }, m)).toThrow(/Sekcije/)
+    expect(prepareAutopilotSpec(PLAN, m, { excludeSectionIds: 'sec-uvod' }).ok).toBe(false)
+    expect(prepareAutopilotSpec(PLAN, m, { excludeSectionIds: ['sec-uvod', 'sec-analiza', 'sec-zakljucak', 'sec-sazetak'] }).ok).toBe(false)
   })
 })
 
@@ -287,6 +418,20 @@ describe('autopilot through the worker', () => {
     expect((db.completions[0].p_verification as { issues: Array<{ code: string }> }).issues[0].code).toBe('academic_policy_block')
   })
 
+  it('stores the blocking rule in the step issue so the studio opens the mentor dialog at once', async () => {
+    const fixture = executionRecoveryFixture()
+    const db = workerDb(fixture, claimedRow('writing', 6, 'sec-analiza'))
+    const built = executor({ db: fixture.db, loadGenerationPolicy: async () => ({
+      state: 'blocked',
+      resolved: { capability: 'generate_large_sections', stance: 'conditional', effective: 'blocked', sourceFactId: 'fpzg-ai-2026' },
+      decision: { effective: 'blocked', mentorUnlockable: true, mentorUnlocked: false },
+    }) })
+    await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId },
+      { execute: built.execute, verify: verifyAutopilotResult, allowUnbilledVerified: built.allowUnbilledVerified })
+    const issue = (db.completions[0].p_verification as { issues: Array<Record<string, unknown>> }).issues[0]
+    expect(issue).toMatchObject({ code: 'academic_policy_block', policy: { sourceFactId: 'fpzg-ai-2026', capability: 'generate_large_sections', mentorUnlockable: true, statementVersion: MENTOR_ACK_STATEMENT_VERSION } })
+  })
+
   it('requeues a temporary policy read failure without charging', async () => {
     const fixture = executionRecoveryFixture()
     const db = workerDb(fixture, claimedRow('writing', 5, 'sec-uvod'))
@@ -296,6 +441,29 @@ describe('autopilot through the worker', () => {
     expect(result.status).toBe('retrying')
     expect(db.completions[0]).toMatchObject({ p_status: 'failed', p_requeue: true })
     expect(fixture.debitCount()).toBe(0)
+  })
+
+  it('delivers the paid chapter with a visible check failure when the check call itself fails, and recovery does not hang', async () => {
+    const fixture = executionRecoveryFixture()
+    const db = workerDb(fixture, claimedRow('writing', 5, 'sec-uvod'))
+    const failing = fakeProvider('anthropic-checks', CHECK_OUTPUT)
+    failing.run.mockImplementation(async function* () { throw new Error('overloaded') })
+    const built = executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? failing.provider : fakeProvider('anthropic').provider })
+    const outcome = await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId },
+      { execute: built.execute, verify: verifyAutopilotResult, allowUnbilledVerified: built.allowUnbilledVerified })
+    // Staro ponasanje: reconciliation_pending, a zapoceta provjera bez odgovora ostaje nerijesena zauvijek.
+    expect(outcome.status).toBe('verified')
+    expect(db.completions[0]).toMatchObject({ p_status: 'verified' })
+    expect(failing.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+    // Isti pokusaj ponovno (npr. oporavak nakon pada pohrane): nacrt se vraca, provjera se ne poziva ponovno.
+    const again = executor({ db: fixture.db })
+    const replayed = await again.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
+    expect(again.writer.run).not.toHaveBeenCalled()
+    expect(again.checker.run).not.toHaveBeenCalled()
+    expect(replayed.output).toBe('Tekst poglavlja iz modela.')
+    expect(replayed.citationCheck).toMatchObject({ status: 'failed', message: expect.stringContaining('nije dovršena') })
+    expect(fixture.debitCount()).toBe(1)
   })
 
   it('does not execute anything once the student cancelled the run', async () => {
@@ -316,11 +484,12 @@ describe('autopilot through the worker', () => {
     const result = await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId },
       { execute: built.execute, verify: verifyAutopilotResult, allowUnbilledVerified: built.allowUnbilledVerified })
     expect(result.status).toBe('failed')
-    expect(fixture.debitCount()).toBe(1)
+    expect(fixture.debitCount()).toBe(2)
     const again = executor({ db: fixture.db })
     await again.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
     expect(again.writer.run).not.toHaveBeenCalled()
-    expect(fixture.debitCount()).toBe(1)
+    expect(again.checker.run).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(2)
   })
 })
 

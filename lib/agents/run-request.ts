@@ -1,6 +1,6 @@
 import type { AgentRunMode, SourcePolicy } from './run-state'
 
-export type AgentRunRequest = { mode: AgentRunMode; sourcePolicy: SourcePolicy; sectionIds: string[]; materialIds?: string[]; manuscript?: unknown; autopilot?: { plan: unknown } }
+export type AgentRunRequest = { mode: AgentRunMode; sourcePolicy: SourcePolicy; sectionIds: string[]; materialIds?: string[]; manuscript?: unknown; autopilot?: { plan: unknown; excludeSectionIds?: unknown } }
 
 export type AgentRunSectionSelection =
   | { ok: true; value: string[] }
@@ -30,7 +30,10 @@ export function parseAgentRunRequest(body: unknown):
     const autopilot = (body as Record<string, unknown>).autopilot
     if (!autopilot || typeof autopilot !== 'object' || Array.isArray(autopilot)) return invalid()
     if (mode !== 'autonomous' || sourcePolicy !== 'uploaded_only' || value.materialIds?.length || sectionIds.length) return invalid()
-    value.autopilot = { plan: (autopilot as Record<string, unknown>).plan }
+    // excludeSectionIds: nastavak nakon mentorove potvrde ne pise ponovno sekcije koje je prethodni
+    // run vec isporucio. Server ih provjerava (lib/agents/autopilot-run) i preskace samo prazne.
+    const { plan, excludeSectionIds } = autopilot as Record<string, unknown>
+    value.autopilot = { plan, ...(excludeSectionIds !== undefined ? { excludeSectionIds } : {}) }
   }
   return { ok: true, value }
 }

@@ -5,6 +5,7 @@
  */
 
 import { sectionRole } from '../academic/section-roles'
+import { MENTOR_ACK_STATEMENT_VERSION, parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../academic-suite/mentor-permission-client'
 import { AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, isSummaryRole, parseAuditResponse, type AuditResult, type AutopilotPlan } from './autopilot'
 import type { LiveErrorKind, LiveSessionError, LiveSessionPhase, LiveTask, LiveTaskStatus } from './live-writing'
 import { countDocumentWords } from './model'
@@ -22,10 +23,22 @@ export interface ServerRunStep {
   order: number
   status: string
   provider?: string
-  issue?: { code: string; message: string }
+  issue?: { code: string; message: string; policy?: AcademicPolicyBlock }
 }
 
-export interface ServerRunResult { stepId: string; sectionId?: string; output: string; provider: string; attempt: number }
+/** AI provjera citata poglavlja na serveru (lib/agents/autopilot-run), spremljena uz poglavlje. */
+export type ServerCitationCheck = { status: 'done'; output: string } | { status: 'failed'; message: string }
+
+export interface ServerRunResult {
+  stepId: string
+  sectionId?: string
+  output: string
+  provider: string
+  attempt: number
+  /** Revizija sekcije u zamrznutom rukopisu runa; prihvat poglavlja po njoj provjerava da se sekcija nije mijenjala. */
+  baseRevision?: string
+  citationCheck?: ServerCitationCheck
+}
 
 export interface ServerAutopilotRun {
   runId: string
@@ -55,22 +68,47 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
     if (!id || !agent) return []
     const verification = isRecord(row.last_verification) ? row.last_verification : null
     const first = verification && Array.isArray(verification.issues) ? verification.issues.find(isRecord) : undefined
+    const policy = first && str(first.code) === 'academic_policy_block' ? readPolicyFact(first.policy) : null
     return [{
       id, agent, status: str(row.status),
       order: typeof row.step_order === 'number' ? row.step_order : 0,
       ...(str(row.section_id) ? { sectionId: str(row.section_id) } : {}),
       ...(str(row.provider) ? { provider: str(row.provider) } : {}),
-      ...(first ? { issue: { code: str(first.code), message: str(first.message) } } : {}),
+      ...(first ? { issue: { code: str(first.code), message: str(first.message), ...(policy ? { policy } : {}) } } : {}),
     }]
   }).sort((a, b) => a.order - b.order)
   const results: ServerRunResult[] = (Array.isArray(body.results) ? body.results : []).flatMap((row): ServerRunResult[] => {
     if (!isRecord(row) || !str(row.stepId)) return []
     const verification = isRecord(row.verification) ? row.verification : null
     if (verification?.status !== 'verified') return []
-    return [{ stepId: str(row.stepId), output: str(row.output), provider: str(row.provider), attempt: typeof row.attempt === 'number' ? row.attempt : 1, ...(str(row.sectionId) ? { sectionId: str(row.sectionId) } : {}) }]
+    const check = readCitationCheck(row.citationCheck)
+    return [{
+      stepId: str(row.stepId), output: str(row.output), provider: str(row.provider), attempt: typeof row.attempt === 'number' ? row.attempt : 1,
+      ...(str(row.sectionId) ? { sectionId: str(row.sectionId) } : {}),
+      ...(str(row.baseRevision) ? { baseRevision: str(row.baseRevision) } : {}),
+      ...(check ? { citationCheck: check } : {}),
+    }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
   return { runId, status, steps, results, ...(flow ? { flow } : {}) }
+}
+
+function readCitationCheck(value: unknown): ServerCitationCheck | null {
+  if (!isRecord(value)) return null
+  if (value.status === 'done' && str(value.output)) return { status: 'done', output: str(value.output) }
+  if (value.status === 'failed' && str(value.message)) return { status: 'failed', message: str(value.message) }
+  return null
+}
+
+/**
+ * Cinjenica blokade iz koraka (isti oblik kao 403 iz /api/chat). Potvrda za drugu verziju izjave
+ * server ne bi prihvatio, pa je studio tada ne nudi (student osvjezava stranicu).
+ */
+function readPolicyFact(value: unknown): AcademicPolicyBlock | null {
+  if (!isRecord(value)) return null
+  const block = parseAcademicPolicyBlock({ ...value, reason: 'ACADEMIC_POLICY_BLOCK' })
+  if (!block) return null
+  return value.statementVersion === MENTOR_ACK_STATEMENT_VERSION ? block : { ...block, mentorUnlockable: false }
 }
 
 /**
@@ -94,6 +132,12 @@ export interface ServerAutopilotView {
   tasks: LiveTask[]
   /** Tekst poglavlja po id-u zadatka (`chapter:<sectionId>` ili `summary:<sectionId>`). */
   texts: Record<string, string>
+  /** Revizija sekcije iz koje je poglavlje pisano, po id-u zadatka. */
+  revisions: Record<string, string>
+  /** AI provjera citata poglavlja sa servera, po id-u zadatka (samo poglavlja s tekstom). */
+  checks: Record<string, ServerCitationCheck>
+  /** Pravilo fakulteta koje je zaustavilo run; studio po njemu nudi mentorovu potvrdu. */
+  policyBlock: AcademicPolicyBlock | null
   plan: AutopilotPlan | null
   statement: string | null
   audit: AuditResult | null
@@ -148,6 +192,8 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const byAgent = (agent: string) => run.steps.find((step) => step.agent === agent)
   const tasks: LiveTask[] = []
   const texts: Record<string, string> = {}
+  const revisions: Record<string, string> = {}
+  const checks: Record<string, ServerCitationCheck> = {}
 
   const structure = output(byAgent('structure'))
   tasks.push({ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'done', activity: structure?.output || undefined })
@@ -170,7 +216,11 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     // da isti tekst ne ude u rukopis dvaput.
     const alreadyWritten = Boolean(section?.content && countDocumentWords(section.content) > 0)
     const text = result && !deterministic && !alreadyWritten ? result.output.trim() : ''
-    if (text) texts[id] = text
+    if (text) {
+      texts[id] = text
+      if (result?.baseRevision) revisions[id] = result.baseRevision
+      if (kind === 'chapter' && result?.citationCheck) checks[id] = result.citationCheck
+    }
     const status = alreadyWritten && step.status === 'verified' ? 'done' : stepStatus(step, Boolean(text), deterministic)
     if (status === 'error' && !failure) failure = { step, taskId: id }
     tasks.push({
@@ -204,7 +254,8 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const error: LiveSessionError | null = phase === 'failed'
     ? { message: blockedStep?.issue?.message || 'Pisanje na serveru je stalo.', kind: errorKind(blockedStep?.issue), ...(failure ? { taskId: failure.taskId } : {}) }
     : null
-  return { tasks, texts, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+  const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
+  return { tasks, texts, revisions, checks, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
 }
 
 export function serverAutopilotStorageKey(projectId: string): string {

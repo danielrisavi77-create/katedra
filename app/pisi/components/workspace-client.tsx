@@ -22,6 +22,7 @@ import { MentorPermissionDialog } from './policy/mentor-permission-dialog'
 import type { AcademicPolicyBlock } from '../../../lib/academic-suite/mentor-permission-client'
 import { sameOutlineAndEmpty } from '../../../lib/manuscript/autopilot'
 import { appendPlainText, countDocumentWords, createSection, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
+import { planLiveAcceptance, type LiveAcceptanceItem } from '../../../lib/manuscript/live-acceptance'
 import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
 import { applyImportedSections, canAppendImportedSections, manuscriptHasContent, MANUSCRIPT_MAX_SECTIONS, type DocxImportResult, type ImportMode } from '../../../lib/manuscript/docx-import'
@@ -649,29 +650,30 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }
 
   /** Chapters from "Napiši rad uživo" enter the manuscript only here, after the user accepted them, behind a restore point. */
-  const acceptLiveChapters = async (items: Array<{ sectionId: string; text: string }>): Promise<boolean> => {
+  const acceptLiveChapters = async (items: LiveAcceptanceItem[]): Promise<boolean> => {
     const current = manuscriptRef.current
     if (!current || items.length === 0) return false
-    if (items.some((item) => !current.sections.some((section) => section.id === item.sectionId))) {
-      setAssistantError('Poglavlje više ne postoji u rukopisu pa ga nije moguće prihvatiti.')
+    // Idempotentno po sekciji: tekst koji je vec u sekciji (drugi uredaj, ponovni prihvat) se ne
+    // dodaje drugi put, a sekcija promijenjena nakon pokretanja pisanja (ili dok se sprema tocka
+    // vracanja) se ne puni slijepo i prihvat se ne javlja kao uspjesan.
+    const plan = await planLiveAcceptance({
+      read: () => manuscriptRef.current,
+      items,
+      now: new Date().toISOString(),
+      snapshot: async (snapshotOf) => { await storeRef.current?.snapshot(snapshotOf, 'Prije prihvata AI poglavlja (rad uživo)') },
+    })
+    if (plan.ok === false) {
+      setAssistantError(plan.reason === 'missing'
+        ? 'Poglavlje više ne postoji u rukopisu pa ga nije moguće prihvatiti.'
+        : plan.reason === 'snapshot'
+          ? 'Prijedlog nije moguće spremiti u lokalnu verziju.'
+          : 'Sekcija je u međuvremenu dobila drugi tekst (možda na drugom uređaju). Osvježi rukopis i odluči ponovno.')
       return false
     }
-    try {
-      await storeRef.current?.snapshot(current, 'Prije prihvata AI poglavlja (rad uživo)')
-    } catch {
-      setAssistantError('Prijedlog nije moguće spremiti u lokalnu verziju.')
-      return false
-    }
+    if (!plan.appended.length) return true
     clearAiContext()
-    const now = new Date().toISOString()
-    updateManuscript((latest) => ({
-      ...latest,
-      sections: latest.sections.map((section) => {
-        const item = items.find((entry) => entry.sectionId === section.id)
-        return item ? { ...section, content: appendPlainText(section.content, item.text), status: section.status === 'empty' ? 'draft' as const : section.status, updatedAt: now } : section
-      }),
-    }))
-    items.forEach((item) => appendProcessLog(current.projectId, 'AI poglavlje (rad uživo)', item.sectionId))
+    updateManuscript(plan.apply)
+    plan.appended.forEach((sectionId) => appendProcessLog(current.projectId, 'AI poglavlje (rad uživo)', sectionId))
     return true
   }
 
