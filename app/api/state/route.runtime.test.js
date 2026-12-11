@@ -379,6 +379,45 @@ describe('PUT /api/state ownership guard', () => {
     expect(response.status).toBe(404)
   })
 
+  it('keeps only well-formed mentor-permission confirmations for generation capabilities', async () => {
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+    let written
+    mocks.createClient.mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) },
+      from() {
+        const query = {
+          select() { return query },
+          upsert(value) { written = value; return query },
+          maybeSingle: vi.fn().mockResolvedValue({ data: { project_id: 'project-1' }, error: null }),
+        }
+        return query
+      },
+    })
+    mocks.resolveOwnedProject.mockResolvedValue({ projectId: 'project-1', guestProjectId: 'guest-1' })
+
+    const response = await PUT(request({
+      projectId: 'project-1',
+      workTypeCanonical: 'seminar',
+      gen: {
+        aiAck: {
+          generate_submission_text: { factId: 'fact-2', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1', note: 'mentor je rekao...' },
+          paraphrase_for_submission: { factId: 'fact-2', at: '2026-12-11T09:00:00Z', statementVersion: 'v1; drop table' },
+          generate_large_sections: { factId: 'fact-2', at: '2026-02-30T00:00:00.000Z' },
+          full_generation: { factId: 'fact-2', at: 'jucer' },
+          section_writing: { at: '2026-12-11T09:00:00.000Z' },
+        },
+      },
+    }))
+
+    expect(response.status).toBe(200)
+    expect(written.gen).toEqual({
+      aiAck: {
+        generate_submission_text: { factId: 'fact-2', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1' },
+        paraphrase_for_submission: { factId: 'fact-2', at: '2026-12-11T09:00:00Z' },
+      },
+    })
+  })
+
   it('keeps synced legacy metadata structured and bounded', async () => {
     vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
     let written

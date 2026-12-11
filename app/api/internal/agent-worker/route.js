@@ -151,6 +151,8 @@ async function handlePost(req, requestId) {
     loadProfileHint: (manuscript) => packProfileHint(manuscript.meta?.profileId),
     loadPolicyBlocked: async (manuscript) => {
       const facts = await loadProcessFactsFromDisk()
+      // Nepročitan paket pravila nije "nema pravila": ostaje blokirano.
+      if (!facts) return true
       const resolved = resolveCapability(facts, manuscript.meta?.unitId || '', 'generate_large_sections')
       // Mentorov unlock ovdje namjerno ne vrijedi: agent run nema ack tok.
       return resolved.effective === 'blocked'
