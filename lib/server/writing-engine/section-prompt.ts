@@ -7,6 +7,7 @@ import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../manusc
 import { documentText } from '../../manuscript/model'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { clip, fitLines, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
 
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
@@ -43,6 +44,7 @@ export function buildSectionMessages({
   profile,
   discipline,
   overlay,
+  limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
@@ -56,15 +58,22 @@ export function buildSectionMessages({
   profile?: DoctrineProfileHint | null
   discipline?: DisciplineId
   overlay?: FacultyOverlay | null
+  /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
+  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars'>>
 }) {
-  const section = manuscript.sections.find((item) => item.id === sectionId)
+  const index = manuscript.sections.findIndex((item) => item.id === sectionId)
+  const section = manuscript.sections[index]
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
-  const outline = manuscript.sections.map((item, index) => `${index + 1}. ${item.title}`).join('\n')
+  const outline = outlineAround(manuscript.sections.map((item) => item.title), index, limits.outlineChars) || '(outline izostavljen zbog ograničenja konteksta)'
   const sourceList = manuscript.sources.length
-    ? manuscript.sources.map((source) => `- ${source.title}${source.year ? ` (${source.year})` : ''}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`).join('\n')
+    ? fitLines(
+      manuscript.sources.map((source) => `- ${source.title}${source.year ? ` (${source.year})` : ''}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`),
+      limits.sourcesChars,
+      (count) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta)`,
+    )
     : '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
-  const attachedMaterials = formatMaterialContext(materialContext)
+  const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
   const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay }) : null
   const prompt = [
@@ -94,28 +103,38 @@ export function buildSectionMessages({
   return [{ role: 'user' as const, content: prompt }]
 }
 
-function formatMaterialContext(materials?: ManuscriptMaterialContext[]): string | null {
-  if (!materials?.length) return null
+const MATERIAL_TOTAL_CHARS = 60_000
+const MATERIAL_EACH_CHARS = 30_000
+const MATERIAL_CLIPPED_NOTE = '  Napomena: sadržaj je skraćen zbog sigurnosnog ograničenja konteksta.'
 
-  const maxTotalCharacters = 60_000
-  const maxMaterialCharacters = 30_000
-  let remaining = maxTotalCharacters
+/** Blok priloženih materijala, nikad dulji od proračuna (zaglavlja i ograde se računaju). */
+function formatMaterialContext(materials: ManuscriptMaterialContext[] | undefined, budget: number): string | null {
+  if (!materials?.length || budget <= 0) return null
+  let remaining = Math.min(MATERIAL_TOTAL_CHARS, budget)
   const formatted: string[] = []
 
   for (const material of materials) {
-    if (remaining <= 0) break
-    const name = material.name.trim() || 'Materijal bez naziva'
-    const text = material.text?.trim()
-    const warnings = material.warnings?.filter(Boolean).join('; ')
-    const availableText = text ? text.slice(0, Math.min(maxMaterialCharacters, remaining)) : ''
-    const truncated = Boolean(text && availableText.length < text.length)
-    const lines = [`- ${name}`]
-    if (warnings) lines.push(`  Upozorenja: ${warnings}`)
-    if (availableText) lines.push(`  Sadržaj:\n${fenceData(name, availableText)}`)
-    if (truncated) lines.push('  Napomena: sadržaj je skraćen zbog sigurnosnog ograničenja konteksta.')
-    const block = lines.join('\n')
+    const room = remaining - (formatted.length ? 1 : 0)
+    if (room <= 0) break
+    const name = clip(material.name.trim() || 'Materijal bez naziva', 300)
+    const text = material.text?.trim() ?? ''
+    const warnings = clip(material.warnings?.filter(Boolean).join('; ') ?? '', 600)
+    const render = (take: number) => {
+      const lines = [`- ${name}`]
+      if (warnings) lines.push(`  Upozorenja: ${warnings}`)
+      if (take > 0) lines.push(`  Sadržaj:\n${fenceData(name, text.slice(0, take))}`)
+      if (take < text.length) lines.push(MATERIAL_CLIPPED_NOTE)
+      return lines.join('\n')
+    }
+    let take = Math.min(MATERIAL_EACH_CHARS, text.length, room)
+    let block = render(take)
+    if (block.length > room) {
+      take = Math.max(0, take - (block.length - room))
+      block = render(take)
+    }
+    if (block.length > room) break
     formatted.push(block)
-    remaining -= block.length
+    remaining = room - block.length
   }
 
   return formatted.length ? formatted.join('\n') : null

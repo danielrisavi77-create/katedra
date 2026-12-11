@@ -13,6 +13,7 @@ import {
 import { countDocumentWords } from '../../manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { clip, fitBody, fitLines, FULL_LIMITS, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
@@ -49,6 +50,16 @@ export interface PlanMessageInput {
   /** Što student želi promijeniti u prethodnom planu. */
   changeRequest?: string
   previousPlan?: AutopilotPlan | null
+  /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
+  limits?: Readonly<Pick<ContextLimits, 'outlineChars' | 'sourcesChars' | 'previousPlanChars'>>
+}
+
+/** Prethodni plan za promjenu: puni oblik, pa bez opisa i prikaza, pa skraćen. */
+function previousPlanText(plan: AutopilotPlan, budget: number): string {
+  const full = JSON.stringify({ thesis: plan.thesis, question: plan.question, perspectives: plan.perspectives, chapters: plan.chapters.map((chapter) => ({ title: chapter.title, role: chapter.role, pages: chapter.pages, content: chapter.content, visuals: chapter.visuals })) })
+  if (full.length <= budget) return full
+  const compact = JSON.stringify({ thesis: plan.thesis, question: plan.question, chapters: plan.chapters.map((chapter) => ({ title: chapter.title, role: chapter.role, pages: chapter.pages })) })
+  return clip(compact, budget)
 }
 
 const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi i zašto je relevantna"}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
@@ -56,15 +67,24 @@ const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitan
 /** Poruke za korak "Plan rada": doktrina structure + planning u sažetom obliku, jedan poziv (capability contextual_ai). */
 export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'; content: string }> {
   const { manuscript, profile } = input
+  const limits = input.limits ?? FULL_LIMITS
   const discipline = input.discipline ?? disciplineFor(manuscript, profile)
   const pack = DISCIPLINES[discipline]
   const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
   const pages = targetPages(manuscript.workType, profile)
   const level = levelBlock(DEFAULT_LEVEL[manuscript.workType])
   const sourceList = manuscript.sources.length
-    ? manuscript.sources.map((source) => `- ${[source.authors, source.year && `(${source.year})`, source.title].filter(Boolean).join(' ')}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`).join('\n')
+    ? fitLines(
+      manuscript.sources.map((source) => `- ${[source.authors, source.year && `(${source.year})`, source.title].filter(Boolean).join(' ')}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`),
+      limits.sourcesChars,
+      (count) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta)`,
+    )
     : '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
-  const existing = manuscript.sections.map((section, index) => `${index + 1}. ${section.title} (${countDocumentWords(section.content)} riječi)`).join('\n')
+  const existing = fitLines(
+    manuscript.sections.map((section, index) => `${index + 1}. ${section.title} (${countDocumentWords(section.content)} riječi)`),
+    limits.outlineChars,
+    (count) => `(još ${count} sekcija nije prikazano zbog ograničenja konteksta)`,
+  )
   const mentor = manuscript.meta?.mentor?.trim()
   const lines = [
     'PLAN RADA (prvi korak autopilota). Student ne odobrava plan unaprijed, ali ga može promijeniti prije pisanja: budi konkretan i pošten, pisanje poslije je izvršavanje plana, ne izmišljanje.',
@@ -99,7 +119,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     '',
     ...(input.changeRequest?.trim() ? [
       `STUDENT TRAŽI PROMJENU PLANA: ${input.changeRequest.trim()}`,
-      ...(input.previousPlan ? ['PRETHODNI PLAN (primijeni promjenu i vrati cijeli novi plan):', JSON.stringify({ thesis: input.previousPlan.thesis, question: input.previousPlan.question, perspectives: input.previousPlan.perspectives, chapters: input.previousPlan.chapters.map((chapter) => ({ title: chapter.title, role: chapter.role, pages: chapter.pages, content: chapter.content, visuals: chapter.visuals })) })] : []),
+      ...(input.previousPlan ? ['PRETHODNI PLAN (primijeni promjenu i vrati cijeli novi plan):', previousPlanText(input.previousPlan, limits.previousPlanChars)] : []),
       '',
     ] : []),
     `Vrati ISKLJUČIVO JSON blok između ${PLAN_JSON_OPEN} i ${PLAN_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
@@ -116,47 +136,43 @@ export interface ChapterInstructionInput {
   plan?: AutopilotPlan | null
   section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>
   previous?: { title: string; text: string } | null
+  /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
+  limits?: Readonly<Pick<ContextLimits, 'previousChars' | 'planChars'>>
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, limits = FULL_LIMITS }: ChapterInstructionInput): string {
   const parts = [base]
   if (plan) {
     if (plan.thesis) parts.push(`TEZA RADA (iz plana, provlači se kroz poglavlja): ${plan.thesis}`)
     if (plan.question) parts.push(`ISTRAŽIVAČKO PITANJE: ${plan.question}`)
     const outline = plan.chapters.map((chapter, index) => `${index + 1}. ${chapter.title}`).join('; ')
-    if (outline) parts.push(`PLAN POGLAVLJA: ${outline}`)
+    if (outline && limits.planChars > 0) parts.push(`PLAN POGLAVLJA: ${clip(outline, limits.planChars)}`)
     const chapter = planChapterFor(plan, section)
     if (chapter) {
       parts.push(`Plan za ovo poglavlje: ${chapter.content || ROLE_CONTENT[chapter.role]}`)
-      if (chapter.visuals.length) parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke): ${chapter.visuals.join('; ')}`)
+      if (chapter.visuals.length && limits.planChars > 0) parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke): ${clip(chapter.visuals.join('; '), limits.planChars)}`)
       if (chapter.pages > 0) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
     }
   }
-  if (previous?.text) parts.push(`Prethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${fenceData('kraj prethodnog poglavlja', previous.text)}`)
+  // slice(-0) bi vratio cijeli tekst: proračun 0 znači bez prethodnog poglavlja.
+  const previousTail = previous?.text && limits.previousChars > 0 ? previous.text.slice(-limits.previousChars) : ''
+  if (previous && previousTail.trim()) parts.push(`Prethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${fenceData('kraj prethodnog poglavlja', previousTail)}`)
   return parts.join('\n\n')
 }
 
 
-function fitBody(body: BodyText[], budget: number): string {
-  if (!body.length) return ''
-  const each = Math.max(400, Math.floor(budget / body.length))
-  return body.map((item) => {
-    const text = item.text.length > each ? `${item.text.slice(0, Math.floor(each * 0.7)).trimEnd()} [...] ${item.text.slice(-Math.floor(each * 0.3)).trimStart()}` : item.text
-    return `### ${item.title}\n${text}`
-  }).join('\n\n')
-}
 
 /** Uputa za sažetak: piše se zadnji, samo iz gotovih poglavlja. */
-export function buildSummaryInstruction({ plan, body }: { plan?: AutopilotPlan | null; body: BodyText[] }): string {
+export function buildSummaryInstruction({ plan, body, bodyChars = FULL_LIMITS.bodyChars }: { plan?: AutopilotPlan | null; body: BodyText[]; bodyChars?: number }): string {
   return [
     'Napiši sažetak rada (oko 150 do 250 riječi, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. Navedi istraživačko pitanje, glavnu tezu, što je rad napravio i do kojeg zaključka dolazi, istim riječima kao u tekstu. Ako nešto nije u poglavljima, ne dodaj to. Piši samo tekst sažetka, bez naslova.',
-    `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${body.map((item) => item.title).join('; ')}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi.`,
+    `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${clip(body.map((item) => item.title).join('; '), 2_000)}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi.`,
     ...(plan?.thesis ? [`TEZA IZ PLANA: ${plan.thesis}`] : []),
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
     '',
     'POGLAVLJA (nacrti, neka su još bez odluke autora):',
-    fenceData('poglavlja rada', fitBody(body, 14000)),
+    fenceData('poglavlja rada', fitBody(body, bodyChars) || '[poglavlja izostavljena zbog ograničenja konteksta]'),
   ].join('\n')
 }
 
@@ -181,7 +197,7 @@ export function buildStatementInstruction({ need, evidence, draftedChapters, tot
 const AUDIT_SCHEMA = `{"summary":"jedna do dvije rečenice ukupne ocjene sadržaja","findings":[{"severity":"kriticno|vazno|sitno","place":"poglavlje i odlomak","quote":"doslovan citat problematičnog mjesta, najviše 200 znakova","note":"što je problem i konkretna preporuka","fix":"mehanicki|treba_autora"}]}`
 
 /** Poruke za "Završni pregled": doktrina review sažeta u jedan poziv (capability contextual_ai). */
-export function buildAuditMessages({ manuscript, plan, body, profile, overlay }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null }): Array<{ role: 'user'; content: string }> {
+export function buildAuditMessages({ manuscript, plan, body, profile, overlay, bodyChars = FULL_LIMITS.bodyChars }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; bodyChars?: number }): Array<{ role: 'user'; content: string }> {
   const lines = [
     'ZAVRŠNI PREGLED (sadržajna recenzija, kao mentor koji poznaje temu). Ne provjeravaš format dokumenta: margine, fontove, stilove, polja, sadržaj, numeraciju ni bibliografsku mehaniku provjerava isključivo Lekta. Ne izdaješ ocjenu usklađenosti ni tehnički rezultat.',
     '',
@@ -205,7 +221,7 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay }:
     '',
     DATA_RULE,
     'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
-    fenceData('poglavlja rada', fitBody(body, 22000) || '[nema teksta]'),
+    fenceData('poglavlja rada', fitBody(body, bodyChars) || (body.length ? '[poglavlja izostavljena zbog ograničenja konteksta]' : '[nema teksta]')),
     '',
     `Vrati ISKLJUČIVO JSON blok između ${AUDIT_JSON_OPEN} i ${AUDIT_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
     AUDIT_JSON_OPEN,

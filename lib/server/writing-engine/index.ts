@@ -15,6 +15,7 @@ import {
   buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildPlanMessages,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
+import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, type ContextLimits, type LimitKey } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { fenceData } from './fence'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
@@ -22,6 +23,7 @@ import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
+export { TASK_INPUT_CAP } from './budget'
 
 export type TaskMessage = { role: 'user'; content: string }
 
@@ -84,48 +86,90 @@ const SECTION_ACTION: Partial<Record<WritingTaskKind, ManuscriptAiAction>> = {
   next: 'next',
 }
 
-/** Sastavi poruke za jedan zadatak. Čisto i determinističko; profil i sloj razrješava pozivatelj. */
+/** Odlomci po proračunu: najboljih `top` (do EVIDENCE_TOP) i `extra` iza njih, redom kako ih je klijent rangirao. */
+function evidenceFor(passages: ParsedWritingTask['evidence'], limits: Readonly<ContextLimits>): ParsedWritingTask['evidence'] {
+  return [...passages.slice(0, Math.min(EVIDENCE_TOP, limits.evidenceTop)), ...passages.slice(EVIDENCE_TOP, EVIDENCE_TOP + limits.evidenceExtra)]
+}
+
+/** Redoslijed rezanja konteksta, najniži prioritet prvi (budget.ts). */
+const SECTION_ORDER: readonly LimitKey[] = ['materialsChars', 'evidenceExtra', 'previousChars', 'planChars', 'outlineChars', 'sourcesChars', 'evidenceTop']
+const BODY_ORDER: readonly LimitKey[] = ['materialsChars', 'evidenceExtra', 'outlineChars', 'sourcesChars', 'evidenceTop', 'bodyChars']
+const PLAN_ORDER: readonly LimitKey[] = ['outlineChars', 'sourcesChars', 'previousPlanChars']
+
+const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } = {
+  default: 'Tekst aktivne sekcije (ili označeni tekst) predug je za jedan AI zadatak. Označi kraći dio teksta ili podijeli sekciju na manje dijelove.',
+  citation_check: 'Poglavlje je predugo za jednu provjeru citata. Podijeli ga na manje dijelove i provjeri svaki posebno.',
+  summary_en: 'Hrvatski sažetak predug je za prijevod u jednom zadatku. Skrati ga pa pokušaj ponovno.',
+  plan_revision: 'Opis promjene plana predug je za jedan AI zadatak. Skrati ga pa pokušaj ponovno.',
+  plan: 'Podaci rada preveliki su za plan u jednom AI zadatku.',
+  ai_statement: 'Podaci rada preveliki su za izjavu u jednom AI zadatku.',
+  final_review: 'Podaci rada preveliki su za završni pregled u jednom AI zadatku.',
+}
+
+/**
+ * Sastavi poruke za jedan zadatak. Čisto i determinističko; profil i sloj razrješava pozivatelj.
+ * Poruke uvijek stanu pod TASK_INPUT_CAP (granica /api/chat): kontekst se reže po prioritetu, a ako
+ * ne stane ni sam tekst sekcije s uputom, baca WritingTaskInputError (400) umjesto da ruta vrati 413.
+ */
 export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
+  try {
+    return buildFitted(task, ctx)
+  } catch (error) {
+    if (error instanceof ContextTooLargeError) throw new WritingTaskInputError(TOO_LONG[task.kind] ?? TOO_LONG.default)
+    throw error
+  }
+}
+
+function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
   const { manuscript, profile, overlay, discipline } = ctx
   const sectionId = task.sectionId ?? ''
   const section = manuscript.sections.find((item) => item.id === sectionId)
-  const evidenceContext = formatEvidence(ctx.evidence)
-  const common = { manuscript, sectionId, profile, overlay, discipline, materialContext: ctx.materials, evidenceContext, selectionText: task.selection }
+  const common = (limits: Readonly<ContextLimits>) => ({
+    manuscript, sectionId, profile, overlay, discipline, limits,
+    materialContext: ctx.materials,
+    evidenceContext: formatEvidence(evidenceFor(ctx.evidence, limits)),
+    selectionText: task.selection,
+  })
 
   switch (task.kind) {
     case 'plan':
-      return buildPlanMessages({ manuscript, profile, overlay, discipline })
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, limits }), PLAN_ORDER)
     case 'plan_revision':
-      return buildPlanMessages({ manuscript, profile, overlay, discipline, changeRequest: task.instruction, previousPlan: ctx.plan })
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER)
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
-      const previous = ctx.previousChapter?.text.trim() ? { title: ctx.previousChapter.title, text: ctx.previousChapter.text.slice(-1400) } : null
-      const instruction = buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous })
-      return buildSectionMessages({ ...common, action: 'draft', instruction })
+      const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
+      return fitToCap((limits) => buildSectionMessages({
+        ...common(limits),
+        action: 'draft',
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, limits }),
+      }), SECTION_ORDER)
     }
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
       if (!body.length) throw new WritingTaskInputError('Nema poglavlja iz kojih bi se pisao sažetak.')
-      return buildSectionMessages({ ...common, action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body }) })
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body, bodyChars: limits.bodyChars }) }), BODY_ORDER)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)
       if (!croatian) throw new WritingTaskInputError('Nema hrvatskog sažetka za prijevod.')
-      return buildSectionMessages({ ...common, action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) })
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) }), SECTION_ORDER)
     }
     case 'citation_check':
-      return buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay })
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, sourcesChars: limits.sourcesChars }), ['sourcesChars'])
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')
-      return [{ role: 'user', content }]
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [])
     }
-    case 'final_review':
-      return buildAuditMessages({ manuscript, plan: ctx.plan, body: assembleBody(manuscript, ctx.proposed, { includeSummary: true }), profile, overlay })
+    case 'final_review': {
+      const body = assembleBody(manuscript, ctx.proposed, { includeSummary: true })
+      return fitToCap((limits) => buildAuditMessages({ manuscript, plan: ctx.plan, body, profile, overlay, bodyChars: limits.bodyChars }), ['bodyChars'])
+    }
     default: {
       const action = SECTION_ACTION[task.kind]
       if (!action || !section) throw new WritingTaskInputError('Nepodržan zadatak.')
-      return buildSectionMessages({ ...common, action, instruction: task.instruction })
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction: task.instruction }), SECTION_ORDER)
     }
   }
 }

@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   validateCostCeiling: vi.fn(),
   estimateChatCharge: vi.fn(),
   maxAffordableOutputTokens: vi.fn(),
-  AI_COST_LIMITS: { maxDailyCharge: 100_000 },
+  AI_COST_LIMITS: { maxInputChars: 20_000, maxDailyCharge: 100_000 },
   AI_MODEL_COST_MULTIPLIERS: { 'claude-sonnet-5': 1 },
 }))
 
@@ -938,6 +938,7 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       ['a section that is not in the manuscript', taskBody({ kind: 'expand', sectionId: 'nema' }), 400],
       ['evidence over the cap', { ...taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }), context: { manuscript: snapshot(), evidence: [{ sourceId: 's', pageLabel: null, pageKind: 'none', passage: 1, text: 'x'.repeat(12_001) }] } }, 413],
       ['a summary with no written chapters', taskBody({ kind: 'summary_en', sectionId: 'analiza' }), 400],
+      ['an active section longer than the input cap on its own', (() => { const body = taskBody({ kind: 'review_section', sectionId: 'uvod' }); body.context.manuscript.sections[0].text = 'Rečenica rada. '.repeat(1_500); return body })(), 400],
     ])('rejects %s before any reservation or provider call', async (_label, body, status) => {
       setupPolicyCase()
 
