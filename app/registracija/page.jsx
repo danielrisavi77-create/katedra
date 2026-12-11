@@ -8,6 +8,8 @@ import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth
 import { signUpErrorMessage } from '@/lib/auth/auth-error-messages'
 import LegalSummaryModal from '../legal-summary-modal'
 import { ThemeToggle } from '../theme-toggle'
+import BrandMark from '../brand-mark'
+import GoogleAuthButton from '../google-auth-button'
 import '../katedra-scoped.css'
 import '../auth.css'
 
@@ -99,7 +101,7 @@ export default function RegistracijaPage() {
       <div className="k-auth-simple">
         <div className="theme-page-control"><ThemeToggle /></div>
         <div className="onb-card k-auth-card">
-          <div className="logo-badge k-auth-badge" aria-hidden="true">K</div>
+          <BrandMark size="lg" className="k-auth-badge" />
           <h1 className="k-auth-title">Registracija</h1>
           <p className="onb-sub">Napravi Katedra račun i nastavi tamo gdje si stao.</p>
           <p className="onb-project-note">Ako si rad već započeo bez računa, nakon registracije i potvrde e-maila nastavljaš isti projekt, sa svim dosadašnjim koracima.</p>
@@ -149,18 +151,25 @@ export default function RegistracijaPage() {
             </div>
             {error && <p id="registration-error" role="alert" aria-live="assertive" className="k-form-error">{error}</p>}
             {!agree && (
-              <p id="registration-consent-hint" className="k-auth-hint">
+              <p id="registration-consent-hint" className="k-visually-hidden">
                 Gumb postaje aktivan kad označiš da se slažeš s Uvjetima korištenja i Politikom privatnosti.
               </p>
             )}
             <button
               type="submit"
-              className="copy-btn"
+              className="copy-btn k-auth-primary-btn"
               disabled={submitDisabled}
               aria-describedby={!agree ? 'registration-consent-hint' : undefined}
             >
               {loading ? 'Stvaram račun…' : 'Registriraj se'}
             </button>
+            <GoogleAuthButton
+              placement="bottom"
+              getRedirect={resolveRegistrationRedirect}
+              disabled={!agree || loading}
+              describedBy={!agree ? 'registration-consent-hint' : undefined}
+              onError={setError}
+            />
           </form>
           <p className="onb-note">
             Već imaš račun? <Link href="/prijava" className="k-auth-link">Prijavi se</Link>

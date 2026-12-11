@@ -19,3 +19,25 @@
 .katedra-page .k-auth-spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--acc);animation:k-auth-spin .8s linear infinite}
 @keyframes k-auth-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.katedra-page .k-auth-spinner{animation:none}}
+
+/* Logo: isti znak kao u aplikaciji (v. brand-mark.jsx), centriran na karticama. */
+.katedra-page .k-auth-simple .k-auth-badge.k-brand-mark{display:grid;margin:0 auto}
+
+/* Glavni gumbi auth stranica: jasno onemogućeno stanje. */
+.katedra-page .copy-btn.k-auth-primary-btn:disabled{
+  background:var(--card2);color:var(--mut);border:1px dashed var(--line2);
+  box-shadow:none;cursor:not-allowed;opacity:.85;transform:none}
+.katedra-page .copy-btn.k-auth-primary-btn:disabled:active{transform:none}
+.katedra-page .copy-btn.k-auth-primary-btn:not(:disabled):hover{filter:brightness(1.06)}
+.katedra-page .copy-btn.k-auth-primary-btn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px}
+
+/* "Nastavi s Googleom" (vidljivo samo uz NEXT_PUBLIC_KATEDRA_GOOGLE_AUTH_ENABLED=true). */
+.katedra-page .k-auth-google{margin-top:var(--sp-3,12px)}
+.katedra-page .k-auth-google--top{margin:20px 0 0}
+.katedra-page .k-auth-google-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:11px 14px;background:var(--card);color:var(--txt);border:1px solid var(--line2);border-radius:12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.katedra-page .k-auth-google-btn:hover:not(:disabled){border-color:var(--acc)}
+.katedra-page .k-auth-google-btn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.katedra-page .k-auth-google-btn:disabled{opacity:.55;cursor:not-allowed}
+.katedra-page .k-auth-divider{display:flex;align-items:center;gap:10px;margin:16px 0 0;color:var(--mut);font-size:12px}
+.katedra-page .k-auth-google--bottom .k-auth-divider{margin:14px 0 12px}
+.katedra-page .k-auth-divider::before,.katedra-page .k-auth-divider::after{content:'';flex:1;height:1px;background:var(--line)}

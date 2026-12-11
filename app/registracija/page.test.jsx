@@ -123,3 +123,30 @@ describe('/registracija', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/pisi'))
   })
 })
+
+describe('/registracija disabled state and Google sign-in', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('marks the primary button with the disabled-style class and styles it', () => {
+    renderPage()
+    expect(screen.getByRole('button', { name: 'Registriraj se' }).className).toContain('k-auth-primary-btn')
+    const css = readFileSync(resolve(process.cwd(), 'app/auth.css'), 'utf8')
+    expect(css).toContain('.k-auth-primary-btn:disabled')
+    expect(document.getElementById('registration-consent-hint').className).toContain('k-visually-hidden')
+  })
+
+  it('hides Google sign-in unless the flag is exactly true', () => {
+    vi.stubEnv('NEXT_PUBLIC_KATEDRA_GOOGLE_AUTH_ENABLED', 'false')
+    renderPage()
+    expect(screen.queryByRole('button', { name: /Googleom/ })).toBeNull()
+  })
+
+  it('keeps Google registration disabled until terms are accepted', () => {
+    vi.stubEnv('NEXT_PUBLIC_KATEDRA_GOOGLE_AUTH_ENABLED', 'true')
+    renderPage()
+    const google = screen.getByRole('button', { name: /Nastavi s Googleom/ })
+    expect(google.disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('Slažem se s'))
+    expect(google.disabled).toBe(false)
+  })
+})

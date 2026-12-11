@@ -169,7 +169,7 @@ export default function ZaboravljenaLozinkaPage() {
               />
             </div>
             <ErrorMessage id="forgot-error" error={error} retryAt={retryAt} />
-            <button type="submit" className="copy-btn" disabled={loading}>
+            <button type="submit" className="copy-btn k-auth-primary-btn" disabled={loading}>
               {loading ? 'Šaljem…' : 'Pošalji link'}
             </button>
           </form>

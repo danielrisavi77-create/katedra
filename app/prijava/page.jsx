@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
 import { ThemeToggle } from '../theme-toggle'
+import BrandMark from '../brand-mark'
+import GoogleAuthButton from '../google-auth-button'
 import '../katedra-scoped.css'
 import '../auth.css'
 
@@ -43,11 +45,11 @@ function PrijavaForm() {
   }
 
   return (
-    <div className="katedra-page auth-page" data-skin="kreda">
+    <div className="katedra-page auth-page">
       <div className="auth-shell">
         <header className="auth-header">
           <Link href="/" className="auth-brand">
-            <div className="logo-badge">K</div>
+            <BrandMark size="lg" />
             <div>
               <strong className="auth-brand-title">Katedra</strong>
               <span className="auth-brand-subtitle">Od teme do obrane</span>
@@ -75,6 +77,7 @@ function PrijavaForm() {
               <h2>Prijava</h2>
               <p>Prijavi se na svoj Katedra račun.</p>
             </div>
+            <GoogleAuthButton placement="top" getRedirect={() => redirect} onError={setError} />
             <form onSubmit={submit} className="auth-form">
           <div className="fld">
             <label htmlFor="login-email">E-mail</label>
@@ -95,7 +98,7 @@ function PrijavaForm() {
               )}
             </p>
           )}
-          <button type="submit" className="copy-btn" disabled={loading}>
+          <button type="submit" className="copy-btn k-auth-primary-btn" disabled={loading}>
             {loading ? 'Prijavljujem…' : 'Prijavi se'}
           </button>
         </form>
@@ -117,10 +120,10 @@ function PrijavaForm() {
 
 function PrijavaLoading() {
   return (
-    <main id="main-content" className="katedra-page" data-skin="kreda">
+    <main id="main-content" className="katedra-page">
       <div className="k-auth-simple">
         <div className="onb-card k-auth-card">
-          <div className="logo-badge k-auth-badge" aria-hidden="true">K</div>
+          <BrandMark size="lg" className="k-auth-badge" />
           <h1 className="k-auth-title">Prijava</h1>
           <p className="k-auth-loading" role="status">
             <span className="k-auth-spinner" aria-hidden="true" />
