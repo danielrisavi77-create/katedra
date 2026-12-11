@@ -211,3 +211,26 @@ button.lws-task-row:hover .lws-task-title { text-decoration: underline; text-und
 .lws-cta .lws-btn { height: auto; padding: 10px 14px; line-height: 1.25; text-align: left; }
 
 .lws-task[data-active] .lws-task-row { background: var(--pis-paper); box-shadow: 0 0 0 1px var(--pis-line); }
+
+/* Autopilot: pretpostavke, plan, izjava, završni pregled */
+.lws-assumptions, .lws-plan, .lws-statement, .lws-audit { margin: 0 0 28px; padding: 14px 16px; border: 1px solid var(--pis-line-strong); border-radius: 2px; background: var(--pis-paper-deep); font-family: var(--pis-sans); }
+.lws-assumptions { border-left: 3px solid var(--pis-yellow); }
+.lws-assumptions h3, .lws-card-head h3 { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pis-muted); }
+.lws-assumptions ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: .8125rem; line-height: 1.5; }
+.lws-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.lws-plan-line { margin: 6px 0 0; font-size: .875rem; line-height: 1.55; }
+.lws-plan-chapters { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: .875rem; }
+.lws-plan-title { font-weight: 700; }
+.lws-plan-pages { color: var(--pis-muted); }
+.lws-plan-content { display: block; margin-top: 2px; color: var(--pis-ink); line-height: 1.5; }
+.lws-plan .lws-edit label { display: block; margin-bottom: 6px; font-size: .8125rem; font-weight: 600; }
+.lws-audit-group h4 { margin: 14px 0 0; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+.lws-audit-cta { margin: 14px 0 0; font-size: .8125rem; color: var(--pis-muted); }
+.lws-audit-cta a { display: inline-flex; align-items: center; text-decoration: none; }
+.lws-card-head { flex-wrap: wrap; }
+.lws-card-head-side { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.lws-card-head-side .lws-btn { min-height: 28px; padding: 0 10px; font-size: .75rem; }
+.lws-plan-details { margin-top: 10px; }
+.lws-plan-details > summary { cursor: pointer; font-size: .8125rem; font-weight: 700; color: var(--pis-muted); }
+.lws-plan-details > summary:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.lws-plan-details[open] > summary { margin-bottom: 4px; }

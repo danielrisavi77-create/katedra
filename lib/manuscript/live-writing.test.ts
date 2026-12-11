@@ -202,3 +202,60 @@ describe('citation check sub-state', () => {
     expect(rewritten.chapters.c1.citations).toBeUndefined()
   })
 })
+
+describe('live writing reducer (autopilot)', () => {
+  const full: LiveTask[] = [
+    { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' },
+    { id: 'c1', kind: 'chapter', title: '1. Uvod', status: 'pending', sectionId: 's1' },
+    { id: 'sum', kind: 'summary', title: 'Sažetak', status: 'pending', sectionId: 's9' },
+    { id: 'statement', kind: 'statement', title: 'Izjava o korištenju AI alata', status: 'pending' },
+    { id: 'audit', kind: 'audit', title: 'Završni pregled', status: 'pending' },
+    { id: 'review', kind: 'review', title: 'Tvoj pregled', status: 'pending' },
+  ]
+  const start = () => run([{ type: 'init', source: 'chat', tasks: full }])
+
+  it('treats the summary as a decidable chapter and keeps statement and audit as plain steps', () => {
+    const session = run([{ type: 'start_task', taskId: 'sum' }, { type: 'append_text', taskId: 'sum', delta: 'Sažetak.' }, { type: 'finish_chapter', taskId: 'sum' }], start())
+    expect(Object.keys(session.chapters)).toEqual(['c1', 'sum'])
+    expect(undecidedChapterIds(session)).toEqual(['sum'])
+    const plain = run([{ type: 'start_task', taskId: 'statement' }, { type: 'complete_task', taskId: 'statement', note: 'ok' }], start())
+    expect(status(plain, 'statement')).toBe('done')
+    expect(plain.chapters.statement).toBeUndefined()
+  })
+
+  it('stores the streaming plan, assumptions, statement and audit on the session and resets them on init', () => {
+    const plan = { thesis: 'T', question: 'Q', perspectives: [], chapters: [], visuals: [], origin: 'ai' as const }
+    const session = run([
+      { type: 'set_plan', plan, streaming: true },
+      { type: 'set_assumptions', items: ['Nema izvora.'] },
+      { type: 'set_statement', text: 'Izjava', verify: true },
+      { type: 'set_audit', audit: { status: 'done', findings: [] } },
+    ], start())
+    expect(session.plan).toEqual({ plan, streaming: true })
+    expect(session.assumptions).toEqual(['Nema izvora.'])
+    expect(session.statement).toMatchObject({ text: 'Izjava', verify: true })
+    expect(session.audit?.status).toBe('done')
+    expect(run([{ type: 'init', source: 'chat', tasks: full }], session).plan).toBeUndefined()
+  })
+
+  it('replaces the task list after the plan was applied, keeping finished steps and creating chapters for new sections', () => {
+    const session = run([{ type: 'start_task', taskId: 'plan' }, { type: 'complete_task', taskId: 'plan' }], start())
+    const next = liveReducer(session, { type: 'replace_tasks', tasks: [full[0], { id: 'chapter:n1', kind: 'chapter', title: '1. Novo', status: 'pending', sectionId: 'n1' }, { id: 'chapter:n2', kind: 'chapter', title: '2. Novo', status: 'pending', sectionId: 'n2' }, full[5]] })
+    expect(next.tasks.map((task) => task.id)).toEqual(['plan', 'chapter:n1', 'chapter:n2', 'review'])
+    expect(status(next, 'plan')).toBe('done')
+    expect(Object.keys(next.chapters)).toEqual(['chapter:n1', 'chapter:n2'])
+  })
+
+  it('reset_task sends a running plan step back to pending', () => {
+    const running = liveReducer(start(), { type: 'start_task', taskId: 'plan' })
+    const reset = liveReducer(running, { type: 'reset_task', taskId: 'plan' })
+    expect(status(reset, 'plan')).toBe('pending')
+    expect(reset.activeTaskId).toBeNull()
+  })
+
+  it('records a policy failure as its own error kind', () => {
+    const failed = run([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'AI politika.', kind: 'policy' }], start())
+    expect(failed.phase).toBe('failed')
+    expect(failed.error?.kind).toBe('policy')
+  })
+})

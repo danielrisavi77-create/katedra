@@ -5,24 +5,41 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { ChatStreamError, streamChatText } from '../../../../lib/manuscript/chat-stream'
+import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildPlanMessages, buildStatementInstruction, buildSummaryInstruction, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { buildCitationCheckMessages, mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { buildAiMessages, capabilityForAction } from '../../../../lib/manuscript/context'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import type { DoctrineProfileHint } from '../../../../lib/agents/doctrine'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
+import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
+import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 
 const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim provjerenim izvorima. Piši samo tekst sekcije, bez naslova i bez uvodnih rečenica o sebi. Ne izmišljaj izvore ni citate.'
 const HOLD_MS = 450
+/** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
+const PLAN_GRACE_MS = 6000
+/** After cancelling a plan change the window reopens for at least this long. */
+const PLAN_RELEASE_MIN_MS = 1500
+
+interface GraceControl {
+  remaining: number
+  startedAt: number
+  held: boolean
+  timer: ReturnType<typeof setTimeout> | undefined
+  finish: (value: 'timeout' | 'revise' | 'abort') => void
+  hold?: () => void
+  release?: () => void
+}
 /** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
 const PROFILE_TIMEOUT_MS = 2500
 
 export type LiveChapterAcceptance = { sectionId: string; text: string }
 
-/** Sections the live run will write: chapters and conclusion that have no text yet. */
+/** Sections the live run will write: chapters and conclusion that have no text yet (sažetak ide zadnji, kao zaseban korak). */
 export function writableSections(manuscript: ManuscriptV1): ManuscriptSectionV1[] {
-  return manuscript.sections.filter((section) => (section.kind === 'chapter' || section.kind === 'conclusion') && countDocumentWords(section.content) === 0)
+  return chapterSectionsToWrite(manuscript)
 }
 
 export function buildChatLiveTasks(manuscript: ManuscriptV1): LiveTask[] {
@@ -31,6 +48,10 @@ export function buildChatLiveTasks(manuscript: ManuscriptV1): LiveTask[] {
     { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' },
     { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' },
     ...sections.map((section): LiveTask => ({ id: `chapter:${section.id}`, kind: 'chapter', title: section.title, status: 'pending', sectionId: section.id })),
+    // Sažetak se piše zadnji, iz gotovih poglavlja; engleski se prevodi iz hrvatskog.
+    ...summarySectionsToWrite(manuscript).map(({ section }): LiveTask => ({ id: `summary:${section.id}`, kind: 'summary', title: section.title, status: 'pending', sectionId: section.id })),
+    { id: 'statement', kind: 'statement', title: 'Izjava o korištenju AI alata', status: 'pending' },
+    { id: 'audit', kind: 'audit', title: 'Završni pregled', status: 'pending' },
     { id: 'review', kind: 'review', title: 'Tvoj pregled', status: 'pending' },
   ]
 }
@@ -39,9 +60,22 @@ export function classifyChatError(error: unknown): { kind: LiveErrorKind; messag
   if (error instanceof ChatStreamError) {
     if (error.status === 401) return { kind: 'auth', message: error.message }
     if (error.status === 402) return { kind: /limit/i.test(error.message) ? 'limit' : 'billing', message: error.message }
+    // Institucijska politika: fakultet ne dopušta AI tekst. Ne zaobilazi se, pisanje staje.
+    if (error.status === 403) return { kind: 'policy', message: error.message }
     return { kind: 'generic', message: error.message }
   }
   return { kind: 'generic', message: error instanceof Error ? error.message : 'Pisanje nije uspjelo.' }
+}
+
+/** Hrvatski sažetak iz kojeg se prevodi engleski: prijedlog iz studija (ne odbačen) ili tekst iz rukopisa. */
+function summarySourceText(manuscript: ManuscriptV1, session: LiveSession, proposed: Record<string, string>): string {
+  for (const section of manuscript.sections) {
+    if (sectionRole(section.title, section.kind) !== 'sazetak') continue
+    const text = (proposed[section.id] ?? '').trim() || assembleBody({ sections: [section] }, {}, { includeSummary: true }).map((item) => item.text).join('\n\n')
+    if (text) return text
+  }
+  void session
+  return ''
 }
 
 function hold(ms: number, signal: AbortSignal): Promise<void> {
@@ -51,11 +85,28 @@ function hold(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
+export interface PolicyBlockInfo {
+  taskId: string
+  message: string
+  capability?: string
+  stance?: string
+  /** Server says a mentor permission can lift the block. */
+  mentorUnlockable: boolean
+  /** Parsed 403 body for the mentor-permission dialog; null when the body was not a well-formed policy block. */
+  block: AcademicPolicyBlock | null
+}
+
 export interface ChatLiveWritingOptions {
+  /** Called when /api/chat answers 403 (institution policy): the studio stops and shows why; the host may offer a mentor-permission dialog. */
+  onPolicyBlock?: (info: PolicyBlockInfo) => void
   manuscript: ManuscriptV1 | null
   signedIn: boolean
   /** Writes accepted chapters into the manuscript (after a version snapshot). Resolves false when nothing was saved. */
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
+  /** Commits the plan-derived structure to the workspace (after a version snapshot). Resolves false when nothing was saved. */
+  onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
+  /** Window for "Promijeni plan" before the plan becomes the structure; 0 skips it. */
+  planGraceMs?: number
   onNeedPass?: () => void
   onLedgerChange?: () => void
 }
@@ -69,6 +120,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const controllerRef = useRef<AbortController | null>(null)
   const pauseRef = useRef(false)
   const runningRef = useRef(false)
+  const policyRef = useRef(false)
+  const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
+  const trackResponse = useCallback((response: Response) => { forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null }, [])
+  const changeRef = useRef('')
+  const graceRef = useRef<GraceControl | null>(null)
   const ledgerRef = useRef(new Map<string, ReturnType<typeof createAiLedgerAttempt>>())
 
   const apply = useCallback((action: Parameters<typeof liveReducer>[1]) => {
@@ -76,7 +132,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     dispatch(action)
   }, [])
 
-  const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length : 0, [options.manuscript])
+  const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
   /** Local scan first (instant), then one AI call. Returns true when the run must stop (billing, auth, limit). */
   const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal, profile: DoctrineProfileHint | null = null): Promise<boolean> => {
@@ -105,48 +161,218 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     }
   }, [apply])
 
+  const waitGrace = useCallback((ms: number, signal: AbortSignal) => new Promise<'timeout' | 'revise' | 'abort'>((resolve) => {
+    if (ms <= 0) { resolve('timeout'); return }
+    const ctl: GraceControl = { remaining: ms, startedAt: Date.now(), held: false, timer: undefined, finish: () => {} }
+    const arm = () => { ctl.startedAt = Date.now(); ctl.timer = setTimeout(() => ctl.finish('timeout'), ctl.remaining) }
+    ctl.finish = (value) => { clearTimeout(ctl.timer); graceRef.current = null; resolve(value) }
+    // While the student types a change, the window stays open; on cancel it resumes with a little time to spare.
+    ctl.hold = () => { if (ctl.held) return; ctl.held = true; clearTimeout(ctl.timer); ctl.remaining = Math.max(0, ctl.remaining - (Date.now() - ctl.startedAt)) }
+    ctl.release = () => { if (!ctl.held) return; ctl.held = false; ctl.remaining = Math.max(ctl.remaining, PLAN_RELEASE_MIN_MS); arm() }
+    graceRef.current = ctl
+    arm()
+    signal.addEventListener('abort', () => ctl.finish('abort'), { once: true })
+  }), [])
+
+  /** Texts the session holds for finished or proposed chapters (rejected ones are left out), keyed by section. */
+  const proposedTexts = useCallback((): Record<string, string> => {
+    const out: Record<string, string> = {}
+    for (const item of sessionRef.current.tasks) {
+      const chapter = isChapterTask(item) ? sessionRef.current.chapters[item.id] : undefined
+      if (chapter?.text.trim() && chapter.decision !== 'rejected') out[chapter.sectionId] = chapter.text
+    }
+    return out
+  }, [])
+
   const run = useCallback(async () => {
     if (runningRef.current) return
-    const manuscript = optionsRef.current.manuscript
-    if (!manuscript) return
+    let working = optionsRef.current.manuscript
+    if (!working) return
     runningRef.current = true
     const controller = new AbortController()
     controllerRef.current = controller
     pauseRef.current = false
+    const signal = controller.signal
     // Profil fakulteta (Lekta projekcija) za brief i citatni dijalekt; bez njega struka i zadani dijalekt.
     const profile = await Promise.race([
-      loadProfileHint(manuscript.meta.profileId).catch(() => null),
+      loadProfileHint(working.meta.profileId).catch(() => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
     ])
+    let seen = optionsRef.current.manuscript
+    // The workspace manuscript moves on (accepted chapters, applied plan); take it once it still holds every section we work with.
+    const freshest = () => {
+      const latest = optionsRef.current.manuscript
+      if (latest && latest !== seen) {
+        seen = latest
+        const current = working as ManuscriptV1
+        if (current.sections.every((section) => latest.sections.some((item) => item.id === section.id))) working = latest
+      }
+      return working as ManuscriptV1
+    }
+    const fail = async (taskId: string, error: unknown): Promise<void> => {
+      const classified = classifyChatError(error)
+      apply({ type: 'fail_task', taskId, message: classified.message, kind: classified.kind })
+      if (classified.kind === 'policy') {
+        policyRef.current = true
+        const body = await (forbiddenRef.current ?? Promise.resolve(null))
+        optionsRef.current.onPolicyBlock?.({ taskId, message: classified.message, capability: typeof body?.capability === 'string' ? body.capability : undefined, stance: typeof body?.stance === 'string' ? body.stance : undefined, mentorUnlockable: body?.mentorUnlockable === true, block: parseAcademicPolicyBlock(body) })
+      }
+      if (classified.kind === 'billing') optionsRef.current.onNeedPass?.()
+    }
+    const aborted = (error: unknown) => signal.aborted || (error instanceof DOMException && error.name === 'AbortError')
+    /** True when the run must stop: pausing leaves nothing to resume when no work is left, so it finishes instead. */
+    const settlePause = (): boolean => {
+      if (!pauseRef.current) return false
+      const workLeft = sessionRef.current.tasks.some((item) => item.kind !== 'review' && (item.status === 'pending' || item.status === 'error'))
+      apply({ type: workLeft ? 'pause' : 'finish' })
+      return true
+    }
     try {
-      while (!controller.signal.aborted) {
+      if (!sessionRef.current.assumptions) apply({ type: 'set_assumptions', items: buildAssumptions({ manuscript: working, profile }) })
+      while (!signal.aborted) {
+        const manuscript = freshest()
         const taskId = nextPendingTaskId(sessionRef.current)
         const task = sessionRef.current.tasks.find((item) => item.id === taskId)
         if (!task) { apply({ type: 'finish' }); return }
         if (task.kind === 'review') { apply({ type: 'finish' }); return }
         if (task.kind === 'plan') {
-          apply({ type: 'start_task', taskId: task.id, activity: 'Ređam poglavlja prema tvom outlineu…' })
-          await hold(HOLD_MS, controller.signal)
-          if (controller.signal.aborted) return
-          const chapters = sessionRef.current.tasks.filter(isChapterTask).length
-          apply({ type: 'complete_task', taskId: task.id, note: `${chapters} ${chapters === 1 ? 'poglavlje' : 'poglavlja'} za pisanje, po redu iz outlinea.` })
+          let revisions = 0
+          for (;;) {
+            const request = changeRef.current
+            changeRef.current = ''
+            const previousPlan = sessionRef.current.plan?.plan ?? null
+            apply({ type: 'start_task', taskId: task.id, activity: request ? 'Mijenjam plan prema tvojoj želji…' : 'Planiram rad: teza, pitanje i poglavlja…' })
+            apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
+            let raw = ''
+            try {
+              raw = await streamChatText({
+                messages: buildPlanMessages({ manuscript, profile, changeRequest: request, previousPlan }),
+                projectId: manuscript.projectId,
+                capability: capabilityForAction('review'),
+                signal,
+                onResponse: trackResponse,
+                onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
+              })
+            } catch (error) {
+              if (aborted(error)) return
+              await fail(task.id, error)
+              apply({ type: 'set_plan', plan: previousPlan, streaming: false })
+              return
+            }
+            const parsed = parsePlan(raw, { workType: manuscript.workType, profile })
+            const plan = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
+            apply({ type: 'set_plan', plan, streaming: false })
+            apply({ type: 'set_activity', taskId: task.id, activity: 'Plan je prihvaćen i primjenjuje se sam. Možeš ga promijeniti prije pisanja.' })
+            const outcome = await waitGrace(optionsRef.current.planGraceMs ?? PLAN_GRACE_MS, signal)
+            if (outcome === 'abort' || signal.aborted) return
+            if (outcome === 'revise' && changeRef.current && revisions++ < 5) continue
+            let finalPlan = plan
+            let applied = false
+            if (planApplicability(manuscript) === 'apply' && optionsRef.current.onApplyPlan) {
+              const application = applyPlanToManuscript(manuscript, plan)
+              if (application.applied && await optionsRef.current.onApplyPlan(application.manuscript, manuscript)) {
+                working = application.manuscript
+                finalPlan = application.plan
+                applied = true
+              }
+            }
+            if (!applied) finalPlan = attachPlanToSections(plan, working)
+            apply({ type: 'set_plan', plan: finalPlan, streaming: false })
+            if (applied) apply({ type: 'replace_tasks', tasks: buildChatLiveTasks(working) })
+            const pages = finalPlan.chapters.filter((chapter) => chapter.role !== 'literatura').reduce((sum, chapter) => sum + chapter.pages, 0)
+            const count = finalPlan.chapters.length
+            apply({ type: 'complete_task', taskId: task.id, note: [
+              `${count} ${count === 1 ? 'dio' : 'dijelova'}, oko ${pages} str.`,
+              finalPlan.origin === 'fallback' ? 'Plan nije bio čitljiv: uzeta je kanonska struktura struke.' : '',
+              applied ? 'Struktura rada postavljena je prema planu.' : 'Struktura rukopisa ostaje kakva jest, plan je kontekst.',
+            ].filter(Boolean).join(' ') })
+            break
+          }
+          if (settlePause()) return
           continue
         }
         if (task.kind === 'sources') {
           const sources = manuscript.sources
           apply({ type: 'start_task', taskId: task.id, activity: sources.length ? `Čitam popis izvora (${sources.length})…` : 'Provjeravam što imam od izvora…' })
-          await hold(HOLD_MS, controller.signal)
-          if (controller.signal.aborted) return
+          await hold(HOLD_MS, signal)
+          if (signal.aborted) return
           const verified = sources.filter((source) => source.verified).length
           apply({ type: 'complete_task', taskId: task.id, note: sources.length ? `${sources.length} izvora na popisu, ${verified} tvoje provjereno. Ne dodajem izvore koje nemaš.` : 'Nema dodanih izvora. Pišem bez citata; dodaj izvore pa ih ubaci ručno.' })
+          if (settlePause()) return
+          continue
+        }
+        if (!optionsRef.current.signedIn) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'fail_task', taskId: task.id, message: 'Prijavi se kako bi Katedra mogla pisati.', kind: 'auth' }); return }
+        const plan = sessionRef.current.plan?.plan ?? null
+        if (task.kind === 'statement') {
+          const { need, evidence } = aiStatementNeed(profile)
+          const chapterTasks = sessionRef.current.tasks.filter((item) => item.kind === 'chapter')
+          const drafted = chapterTasks.filter((item) => sessionRef.current.chapters[item.id]?.text.trim()).length
+          apply({ type: 'start_task', taskId: task.id, activity: 'Pišem prijedlog izjave o korištenju AI alata…' })
+          apply({ type: 'set_statement', text: '', verify: need !== 'required', streaming: true })
+          try {
+            const text = await streamChatText({
+              messages: [{ role: 'user', content: [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: drafted, total: chapterTasks.length })].join('\n') }],
+              projectId: manuscript.projectId,
+              capability: capabilityForAction('review'),
+              signal,
+              onResponse: trackResponse,
+              onText: (full) => apply({ type: 'set_statement', text: full, verify: need !== 'required', streaming: true }),
+            })
+            if (!text.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
+            apply({ type: 'set_statement', text: text.trim(), verify: need !== 'required' })
+            apply({ type: 'complete_task', taskId: task.id, note: need === 'required' ? 'Profil fakulteta traži izjavu: prijedlog je podloga, vrijedi obrazac fakulteta.' : 'Provjeri traži li fakultet izjavu o korištenju AI alata.' })
+          } catch (error) {
+            if (aborted(error)) return
+            apply({ type: 'set_statement', text: sessionRef.current.statement?.text ?? '', verify: need !== 'required' })
+            await fail(task.id, error)
+            return
+          }
+          if (settlePause()) return
+          continue
+        }
+        if (task.kind === 'audit') {
+          const body = assembleBody(manuscript, proposedTexts(), { includeSummary: true })
+          apply({ type: 'start_task', taskId: task.id, activity: 'Čitam rad kao mentor…' })
+          if (!body.length) {
+            apply({ type: 'set_audit', audit: { status: 'done', findings: [], summary: 'Nema teksta za pregled.' } })
+            apply({ type: 'complete_task', taskId: task.id, note: 'Nema teksta za pregled.' })
+            continue
+          }
+          apply({ type: 'set_audit', audit: { status: 'running', findings: [] } })
+          try {
+            const raw = await streamChatText({ messages: buildAuditMessages({ manuscript, plan, body, profile }), projectId: manuscript.projectId, capability: capabilityForAction('review'), signal, onResponse: trackResponse, onText: () => {} })
+            const parsed = parseAuditResponse(raw)
+            if (!parsed.ok) throw new Error('Završni pregled nije stigao u čitljivom obliku. Pokušaj ponovno.')
+            apply({ type: 'set_audit', audit: { status: 'done', findings: parsed.findings, summary: parsed.summary } })
+            apply({ type: 'complete_task', taskId: task.id, note: parsed.findings.length ? `${parsed.findings.length} nalaza.` : 'Bez nalaza. To nije potvrda da je rad dobar, samo da pregled nije našao problem.' })
+          } catch (error) {
+            if (aborted(error)) return
+            apply({ type: 'set_audit', audit: { status: 'failed', findings: [], message: error instanceof Error ? error.message : 'Pregled nije uspio.' } })
+            await fail(task.id, error)
+            return
+          }
+          if (settlePause()) return
           continue
         }
         const sectionId = task.sectionId as string
-        if (!optionsRef.current.signedIn) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'fail_task', taskId: task.id, message: 'Prijavi se kako bi Katedra mogla pisati.', kind: 'auth' }); return }
+        const section = manuscript.sections.find((item) => item.id === sectionId)
+        let instruction = DRAFT_INSTRUCTION
+        if (task.kind === 'summary') {
+          const role = section ? sectionRole(section.title, section.kind) : 'sazetak'
+          if (role === 'summary') {
+            const croatian = summarySourceText(manuscript, sessionRef.current, proposedTexts())
+            if (!croatian) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'complete_task', taskId: task.id, note: 'Nema hrvatskog sažetka za prijevod.' }); continue }
+            instruction = buildEnglishSummaryInstruction(croatian)
+          } else {
+            const body = assembleBody(manuscript, proposedTexts())
+            if (!body.length) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'complete_task', taskId: task.id, note: 'Nema poglavlja iz kojih bi se pisao sažetak.' }); continue }
+            instruction = buildSummaryInstruction({ plan, body })
+          }
+        } else if (section) {
+          const previous = sessionRef.current.tasks.filter((item) => item.kind === 'chapter' && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
+          instruction = buildChapterInstruction({ base: DRAFT_INSTRUCTION, plan, section, previous: previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null })
+        }
         apply({ type: 'start_task', taskId: task.id, activity: `Pišem ${task.title}…` })
-        const previous = sessionRef.current.tasks.filter((item) => isChapterTask(item) && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
-        const previousText = previous ? sessionRef.current.chapters[previous.id].text.slice(-1400) : ''
-        const instruction = previousText ? `${DRAFT_INSTRUCTION}\n\nPrethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${previousText}` : DRAFT_INSTRUCTION
         const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
         const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
         ledgerRef.current.set(task.id, attempt)
@@ -157,8 +383,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             messages: buildAiMessages({ manuscript, sectionId, action: 'draft', instruction, profile }),
             projectId: manuscript.projectId,
             capability: capabilityForAction('draft'),
-            signal: controller.signal,
-            onResponse: (response) => attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')),
+            signal,
+            onResponse: (response) => { trackResponse(response); attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')) },
             onText: (full) => { if (full.length > shown) { apply({ type: 'append_text', taskId: task.id, delta: full.slice(shown) }); shown = full.length } },
           })
           if (!text.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
@@ -166,39 +392,35 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           attempt.complete()
           apply({ type: 'finish_chapter', taskId: task.id })
         } catch (error) {
-          if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return
+          if (aborted(error)) return
           attempt.fail()
-          const classified = classifyChatError(error)
-          apply({ type: 'fail_task', taskId: task.id, message: classified.message, kind: classified.kind })
-          if (classified.kind === 'billing') optionsRef.current.onNeedPass?.()
+          await fail(task.id, error)
           return
         } finally {
           attempt.cancel()
           optionsRef.current.onLedgerChange?.()
         }
-        if (!controller.signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
-          const fatal = await checkCitations(manuscript, task.id, sectionId, controller.signal, profile)
+        if (task.kind === 'chapter' && !signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
+          const fatal = await checkCitations(manuscript, task.id, sectionId, signal, profile)
           if (fatal) return
         }
-        if (controller.signal.aborted) return
-        if (pauseRef.current) {
-          // Nothing left to write: pausing would leave a session with nothing to resume, so finish it.
-          const writingLeft = sessionRef.current.tasks.some((item) => isChapterTask(item) && (item.status === 'pending' || item.status === 'error'))
-          apply({ type: writingLeft ? 'pause' : 'finish' })
-          return
-        }
+        if (signal.aborted) return
+        if (settlePause()) return
       }
     } finally {
       runningRef.current = false
+      graceRef.current = null
       if (controllerRef.current === controller) controllerRef.current = null
     }
-  }, [apply, checkCitations])
+  }, [apply, checkCitations, proposedTexts, trackResponse, waitGrace])
 
   const start = useCallback(() => {
     const manuscript = optionsRef.current.manuscript
     if (!manuscript || runningRef.current) return
     const tasks = buildChatLiveTasks(manuscript)
-    if (tasks.every((task) => !isChapterTask(task))) return
+    if (tasks.every((task) => !isChapterTask(task)) && planApplicability(manuscript) !== 'apply') return
+    policyRef.current = false
+    changeRef.current = ''
     apply({ type: 'init', source: 'chat', tasks })
     void run()
   }, [apply, run])
@@ -210,8 +432,32 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     apply({ type: 'stop' })
   }, [apply])
   const resume = useCallback(() => {
+    // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
+    if (policyRef.current) return
     if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
     if (runningRef.current) return
+    apply({ type: 'resume' })
+    void run()
+  }, [apply, run])
+
+  /** The student opened the change form: the plan window stays open until they submit or cancel. */
+  const holdPlan = useCallback(() => { graceRef.current?.hold?.() }, [])
+  const releasePlan = useCallback(() => { graceRef.current?.release?.() }, [])
+
+  /** Re-runs the plan step with the student's change request; only possible before the plan becomes the structure. */
+  const revisePlan = useCallback((request: string) => {
+    const text = request.trim()
+    if (!text) return
+    changeRef.current = text
+    if (graceRef.current) { graceRef.current.finish('revise'); return }
+    const plan = sessionRef.current.tasks.find((item) => item.kind === 'plan')
+    if (!runningRef.current && plan?.status === 'pending' && !policyRef.current) { apply({ type: 'resume' }); void run() }
+  }, [apply, run])
+
+  /** Host calls this after a mentor permission lifted the policy block: the stopped step is tried again. */
+  const resumeAfterPolicyUnlock = useCallback(() => {
+    if (runningRef.current) return
+    policyRef.current = false
     apply({ type: 'resume' })
     void run()
   }, [apply, run])
@@ -255,7 +501,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   }), [apply, decideLedger, guarded])
 
   const retry = useCallback((taskId: string) => {
-    if (runningRef.current || acceptingRef.current) return
+    if (runningRef.current || acceptingRef.current || policyRef.current) return
     apply({ type: 'retry_task', taskId })
     apply({ type: 'resume' })
     void run()
@@ -274,5 +520,5 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
-  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting }
+  return { session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, holdPlan, releasePlan, resumeAfterPolicyUnlock }
 }

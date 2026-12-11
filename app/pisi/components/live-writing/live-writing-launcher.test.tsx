@@ -8,6 +8,7 @@ import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { useState } from 'react'
 import { LiveWritingLauncher, LiveWritingLauncherView } from './live-writing-launcher'
 import { useChatLiveWriting } from './use-chat-live-writing'
+import { callsOf, json, routeFetch, streamOf } from './test-fetch'
 
 const encoder = new TextEncoder()
 const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text } })}\n\n`)
@@ -29,7 +30,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('LiveWritingLauncher', () => {
   it('offers the Pass instead of writing when there is no active Pass', () => {
     const onOpenPass = vi.fn()
-    render(<LiveWritingLauncher manuscript={manuscript()} passActive={false} signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
+    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive={false} signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
     expect(screen.queryByRole('button', { name: /Napiši rad uživo/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Pogledaj Pass' }))
     expect(onOpenPass).toHaveBeenCalled()
@@ -37,19 +38,22 @@ describe('LiveWritingLauncher', () => {
   })
 
   it('writes every section through /api/chat in order and enters the manuscript only after acceptance', async () => {
-    fetchMock.mockImplementation(async () => streamResponse(['Prvi ', 'odlomak.']))
+    routeFetch(fetchMock, { draft: () => streamOf('Prvi ', 'odlomak.') })
     const onAccept = vi.fn(async () => true)
-    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
+    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy(), { timeout: 5000 })
-    // per chapter: one draft call, then one citation check call
-    expect(fetchMock).toHaveBeenCalledTimes(4)
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('/api/chat')
-    expect(JSON.parse(init.body)).toMatchObject({ projectId: 'p1', capability: 'generate_large_sections' })
-    expect(JSON.parse(init.body).messages[0].content).toContain('AKTIVNA SEKCIJA: 1. Uvod')
-    expect(JSON.parse(fetchMock.mock.calls[2][1].body).messages[0].content).toContain('AKTIVNA SEKCIJA: 2. Teorija')
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ capability: 'contextual_ai' })
+    // plan first, then per chapter one draft and one citation check, then statement and final review
+    expect(fetchMock.mock.calls.every((call) => call[0] === '/api/chat')).toBe(true)
+    expect(callsOf(fetchMock, 'plan')).toHaveLength(1)
+    expect(callsOf(fetchMock, 'check')).toHaveLength(2)
+    const drafts = callsOf(fetchMock, 'draft')
+    expect(drafts).toHaveLength(2)
+    expect(drafts[0].capability).toBe('generate_large_sections')
+    expect(drafts[0].messages[0].content).toContain('AKTIVNA SEKCIJA: 1. Uvod')
+    expect(drafts[1].messages[0].content).toContain('AKTIVNA SEKCIJA: 2. Teorija')
+    expect(callsOf(fetchMock, 'check')[0].capability).toBe('contextual_ai')
+    expect(callsOf(fetchMock, 'audit')).toHaveLength(1)
     expect(onAccept).not.toHaveBeenCalled()
     fireEvent.click(screen.getAllByRole('button', { name: 'Prihvati u rukopis' })[0])
     await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1))
@@ -57,9 +61,9 @@ describe('LiveWritingLauncher', () => {
   }, 10000)
 
   it('stops on a billing error, shows it in the studio and asks for the Pass', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ reason: 'no-pass' }), { status: 402 }))
+    routeFetch(fetchMock, { plan: () => json(402, { reason: 'no-pass' }) })
     const onOpenPass = vi.fn()
-    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
+    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Aktiviraj Pass za ovaj projekt.'), { timeout: 5000 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -67,10 +71,10 @@ describe('LiveWritingLauncher', () => {
   }, 10000)
 
   it('accepts a chapter once even when single and bulk accept are triggered before the save resolves', async () => {
-    fetchMock.mockImplementation(async () => streamResponse(['Tekst.']))
+    routeFetch(fetchMock)
     let release: (value: boolean) => void = () => {}
     const onAccept = vi.fn(() => new Promise<boolean>((resolve) => { release = resolve }))
-    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
+    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy(), { timeout: 5000 })
     fireEvent.click(screen.getAllByRole('button', { name: 'Prihvati u rukopis' })[0])
@@ -83,31 +87,29 @@ describe('LiveWritingLauncher', () => {
     expect(onAccept).toHaveBeenCalledTimes(1)
   }, 10000)
 
-  it('finishes instead of pausing when the pause lands on the last chapter', async () => {
+  it('pauses after the last chapter while the statement and final review are still pending, and resumes to finish them', async () => {
     const base = manuscript()
     const single = { ...base, sections: base.sections.slice(0, 1) }
     let finish: () => void = () => {}
-    fetchMock.mockImplementationOnce(async () => new Response(new ReadableStream<Uint8Array>({
+    routeFetch(fetchMock, { draft: () => new Response(new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(sse('Dio ')); finish = () => { controller.enqueue(sse('teksta.')); controller.close() } },
-    }), { status: 200 }))
-    fetchMock.mockImplementation(async () => streamResponse(['<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->']))
-    render(<LiveWritingLauncher manuscript={single} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
+    }), { status: 200 }) })
+    render(<LiveWritingLauncher planGraceMs={0} manuscript={single} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
-    const pause = await screen.findByRole('button', { name: 'Pauziraj' }, { timeout: 5000 })
-    fireEvent.click(pause)
-    await waitFor(() => expect(typeof finish).toBe('function'))
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await waitFor(() => expect(callsOf(fetchMock, 'draft')).toHaveLength(1), { timeout: 5000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Pauziraj' }))
     finish()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati u rukopis' })).toBeTruthy(), { timeout: 5000 })
-    expect(screen.queryByRole('button', { name: 'Nastavi pisanje' })).toBeNull()
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Sve je'))
-  }, 10000)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nastavi pisanje' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Sve je'), { timeout: 5000 })
+    expect(callsOf(fetchMock, 'audit')).toHaveLength(1)
+  }, 15000)
 
   it('keeps unaccepted proposals when the launcher view unmounts and returns', async () => {
-    fetchMock.mockImplementation(async () => streamResponse(['Tekst.']))
+    routeFetch(fetchMock)
     function Harness() {
       const [shown, setShown] = useState(true)
-      const live = useChatLiveWriting({ manuscript: manuscript(), signedIn: true, onAccept: async () => true })
+      const live = useChatLiveWriting({ planGraceMs: 0, manuscript: manuscript(), signedIn: true, onAccept: async () => true })
       return <>
         <button type="button" onClick={() => setShown((value) => !value)}>toggle</button>
         {shown && <LiveWritingLauncherView manuscript={manuscript()} live={live} passActive signedIn onOpenPass={() => {}} />}
@@ -121,15 +123,15 @@ describe('LiveWritingLauncher', () => {
     fireEvent.click(screen.getByRole('button', { name: 'toggle' }))
     fireEvent.click(screen.getByRole('button', { name: 'Otvori radnu ploču' }))
     expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy()
-    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(callsOf(fetchMock, 'draft')).toHaveLength(2)
   }, 10000)
 
   it('lets partial text from a failed stream be accepted', async () => {
-    fetchMock.mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    routeFetch(fetchMock, { draft: () => new Response(new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(sse('Pola ')); setTimeout(() => controller.error(new Error('mreza')), 20) },
-    }), { status: 200 }))
+    }), { status: 200 }) })
     const onAccept = vi.fn(async () => true)
-    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
+    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     const accept = await screen.findByRole('button', { name: 'Prihvati u rukopis' }, { timeout: 5000 })
     expect(screen.getAllByRole('button', { name: 'Pokušaj ponovno' }).length).toBeGreaterThan(0)

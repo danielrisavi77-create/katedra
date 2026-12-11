@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FocusTrap } from '../focus-trap'
+import { lektaUrl } from '../project-drawer'
 import { LiveWritingStudio } from './live-writing-studio'
 import { useChatLiveWriting, type LiveChapterAcceptance } from './use-chat-live-writing'
 
@@ -24,11 +25,14 @@ export interface LiveWritingLauncherViewProps {
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   onLedgerChange?: () => void
+  onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
+  planGraceMs?: number
+  onPolicyBlock?: Parameters<typeof useChatLiveWriting>[0]['onPolicyBlock']
 }
 
 /** Convenience wrapper that owns the session itself; the workspace uses the view with a lifted session instead. */
-export function LiveWritingLauncher({ onAccept, onLedgerChange, ...props }: LiveWritingLauncherProps) {
-  const live = useChatLiveWriting({ manuscript: props.manuscript, signedIn: props.signedIn, onAccept, onNeedPass: props.onOpenPass, onLedgerChange })
+export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onPolicyBlock, planGraceMs, ...props }: LiveWritingLauncherProps) {
+  const live = useChatLiveWriting({ manuscript: props.manuscript, signedIn: props.signedIn, onAccept, onNeedPass: props.onOpenPass, onLedgerChange, onApplyPlan, onPolicyBlock, planGraceMs })
   return <LiveWritingLauncherView {...props} live={live} />
 }
 
@@ -92,6 +96,10 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onEdit={live.edit}
             onAcceptAll={() => void live.acceptAll()}
             onRetry={live.retry}
+            onRevisePlan={live.revisePlan}
+            onHoldPlan={live.holdPlan}
+            onReleasePlan={live.releasePlan}
+            lektaHref={lektaUrl(manuscript)}
             acceptBusy={live.accepting}
           />
         </FocusTrap>,

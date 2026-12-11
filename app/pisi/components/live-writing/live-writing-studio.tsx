@@ -1,7 +1,8 @@
 'use client'
 
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { planTotalPages, pagesToWords, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { PROBLEM_LABEL, SEVERITY_LABEL, citationSummaryLine, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveChapter, type LiveSession, type LiveTask, type LiveTaskStatus } from '../../../../lib/manuscript/live-writing'
 import './live-writing.css'
@@ -35,6 +36,13 @@ export interface LiveWritingStudioProps {
   onEdit?: (taskId: string, text: string) => void
   onAcceptAll?: () => void
   onRetry?: (taskId: string) => void
+  /** "Promijeni plan": student upisuje što želi promijeniti, plan se ponovno izrađuje prije pisanja. */
+  onRevisePlan?: (request: string) => void
+  /** The change form is open: the plan window must not close under the student's hands. */
+  onHoldPlan?: () => void
+  onReleasePlan?: () => void
+  /** Veza na Lektu za provjeru forme; bez nje se prikazuje samo tekst. */
+  lektaHref?: string
   /** A save of accepted chapters is in flight; decisions that write to the manuscript wait for it. */
   acceptBusy?: boolean
 }
@@ -129,6 +137,109 @@ function CitationPanel({ chapter }: { chapter: LiveChapter }) {
   )
 }
 
+
+function PlanCard({ plan, streaming, canRevise, compact, onRevise, onHold, onRelease }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; onHold?: () => void; onRelease?: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [request, setRequest] = useState('')
+  const pages = planTotalPages(plan)
+  const openForm = () => { setOpen(true); onHold?.() }
+  const closeForm = () => { setOpen(false); onRelease?.() }
+  // Closing the studio with the form open must not leave the plan window held.
+  const releaseRef = useRef(onRelease)
+  useEffect(() => { releaseRef.current = onRelease })
+  const openRef = useRef(open)
+  useEffect(() => { openRef.current = open })
+  useEffect(() => () => { if (openRef.current) releaseRef.current?.() }, [])
+  return (
+    <section className="lws-plan" id="lws-card-plan" aria-label="Plan rada" aria-busy={streaming} data-origin={plan.origin}>
+      <header className="lws-card-head">
+        <h3>Plan rada</h3>
+        <span className="lws-card-head-side">
+          {canRevise && onRevise && !open && <button type="button" className="lws-btn" onClick={openForm}>Promijeni plan</button>}
+          <span className="lws-badge" data-status={streaming ? 'running' : 'done'}>{streaming ? 'Nastaje' : plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prihvaćen'}</span>
+        </span>
+      </header>
+      {plan.note && <p className="lws-note">{plan.note}</p>}
+      {plan.thesis && <p className="lws-plan-line"><strong>Teza.</strong> {plan.thesis}</p>}
+      {plan.question && <p className="lws-plan-line"><strong>Istraživačko pitanje.</strong> {plan.question}</p>}
+      {plan.perspectives.length > 0 && <p className="lws-plan-line"><strong>Perspektive.</strong> {plan.perspectives.map((item) => item.label).join('; ')}</p>}
+      {plan.chapters.length > 0 && (
+        <details className="lws-plan-details" open={!compact}>
+          <summary>Poglavlja plana ({plan.chapters.length})</summary>
+        <ol className="lws-plan-chapters" aria-label="Poglavlja plana">
+          {plan.chapters.map((chapter, index) => (
+            <li key={`${index}-${chapter.title}`}>
+              <span className="lws-plan-title">{chapter.title}</span>
+              {chapter.pages > 0 && chapter.role !== 'literatura' && <span className="lws-plan-pages"> · oko {chapter.pages} str. ({pagesToWords(chapter.pages)} riječi)</span>}
+              {chapter.content && <span className="lws-plan-content">{chapter.content}</span>}
+              {chapter.visuals.length > 0 && <span className="lws-plan-content">Prikazi: {chapter.visuals.join('; ')}</span>}
+            </li>
+          ))}
+        </ol>
+              </details>
+      )}
+      {!streaming && pages > 0 && <p className="lws-meta">Ukupno oko {pages} stranica.</p>}
+      {canRevise && onRevise && open && (
+        <div className="lws-edit">
+          <label htmlFor="lws-plan-change">Što želiš promijeniti u planu?</label>
+          <textarea id="lws-plan-change" value={request} rows={3} onChange={(event) => setRequest(event.target.value)} />
+          <div className="lws-actions">
+            <button type="button" className="lws-btn is-primary" disabled={!request.trim()} onClick={() => { onRevise(request.trim()); setRequest(''); setOpen(false) }}>Primijeni i ponovno planiraj</button>
+            <button type="button" className="lws-btn" onClick={closeForm}>Odustani</button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+const AUDIT_SEVERITY: Record<string, string> = { kriticno: 'Kritično', vazno: 'Važno', sitno: 'Sitno' }
+
+function AuditCard({ session, lektaHref }: { session: LiveSession; lektaHref?: string }) {
+  const audit = session.audit
+  if (!audit) return null
+  const groups = (['kriticno', 'vazno', 'sitno'] as const).map((severity) => ({ severity, items: audit.findings.filter((item) => item.severity === severity) })).filter((group) => group.items.length)
+  return (
+    <section className="lws-audit" id="lws-card-audit" aria-label="Završni pregled" aria-busy={audit.status === 'running'}>
+      <header className="lws-card-head"><h3>Završni pregled</h3></header>
+      <p className="lws-cite-scope">Sadržajni pregled (teza, dokazi, proturječja). Ne tvrdi ništa o formi dokumenta: nju provjerava samo Lekta.</p>
+      {audit.status === 'running' && <p className="lws-note">Čitam rad kao mentor…</p>}
+      {audit.status === 'failed' && <p className="lws-note is-error">{audit.message || 'Pregled nije uspio.'}</p>}
+      {audit.status === 'done' && audit.summary && <p className="lws-plan-line">{audit.summary}</p>}
+      {audit.status === 'done' && audit.findings.length === 0 && <p className="lws-note">Nema nalaza. To nije potvrda da je rad dobar, samo da pregled nije našao problem.</p>}
+      {groups.map((group) => (
+        <div key={group.severity} className="lws-audit-group" data-severity={group.severity}>
+          <h4>{AUDIT_SEVERITY[group.severity]} ({group.items.length})</h4>
+          <ul className="lws-cite-list">
+            {group.items.map((item, index) => (
+              <li key={index} className="lws-cite-item" data-severity={item.severity}>
+                <div className="lws-cite-tags"><span className="lws-chip" data-severity={item.severity}>{AUDIT_SEVERITY[item.severity]}</span>{item.place && <span className="lws-cite-problem">{item.place}</span>}<span className="lws-cite-problem">{item.fix === 'mehanicki' ? 'može se popraviti automatski' : 'treba autora'}</span></div>
+                {item.quote && <blockquote className="lws-cite-quote">{item.quote}</blockquote>}
+                <p className="lws-cite-note">{item.note}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {audit.status === 'done' && (
+        <p className="lws-audit-cta">{lektaHref ? <a className="lws-btn is-primary" href={lektaHref} target="_blank" rel="noopener">Provjeri formu u Lekti</a> : 'Formu dokumenta (margine, fontove, polja, popis literature) provjeri u Lekti.'}</p>
+      )}
+    </section>
+  )
+}
+
+function StatementCard({ session }: { session: LiveSession }) {
+  const statement = session.statement
+  if (!statement) return null
+  return (
+    <section className="lws-statement" id="lws-card-statement" aria-label="Izjava o korištenju AI alata" aria-busy={statement.streaming}>
+      <header className="lws-card-head"><h3>Izjava o korištenju AI alata</h3></header>
+      <p className="lws-cite-scope">{statement.verify ? 'Provjeri traži li fakultet izjavu o korištenju AI alata. Ovo je samo prijedlog i nije dodan u rukopis.' : 'Profil fakulteta traži izjavu. Ovo je podloga i nije dodana u rukopis: vrijedi obrazac fakulteta.'}</p>
+      <div className="lws-prose" data-streaming={statement.streaming || undefined}><Prose text={statement.text} caret={Boolean(statement.streaming)} /></div>
+    </section>
+  )
+}
+
 function ChapterView({ task, chapter, active, interactive, busy, onAccept, onReject, onRetry, onEdit, editing, setEditing }: {
   task: LiveTask
   chapter: LiveChapter
@@ -166,6 +277,8 @@ function ChapterView({ task, chapter, active, interactive, busy, onAccept, onRej
         <div className="lws-prose" data-streaming={streaming || undefined}><Prose text={chapter.text} caret={streaming} findings={chapter.citations?.findings} /></div>
       ) : task.status === 'error' ? (
         <p className="lws-note is-error">{task.error || 'Poglavlje nije napisano.'}</p>
+      ) : task.status === 'done' && !chapter.text ? (
+        <p className="lws-note">{task.activity || 'Ovaj dio je preskočen.'}</p>
       ) : (
         <div className="lws-skeleton" aria-hidden="true"><i /><i /><i /></div>
       )}
@@ -199,24 +312,27 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const follow = useAutoFollow(scrollRef, `${activeChapter?.text.length ?? 0}:${session.activeTaskId}`, reduced)
   const progress = liveProgress(session)
   const undecided = undecidedChapterIds(session)
-  const chapterTasks = useMemo(() => session.tasks.filter(isChapterTask), [session.tasks])
+  // Autopilot: the outline is replaced once the plan is applied, so the old placeholders stay hidden until then.
+  const planOpen = session.tasks.some((task) => task.kind === 'plan' && task.status !== 'done') && Boolean(session.plan)
+  const chapterTasks = useMemo(() => planOpen ? [] : session.tasks.filter(isChapterTask), [session.tasks, planOpen])
   const live = session.phase === 'running' || session.phase === 'pausing'
   const needsAttention = session.tasks.find((task) => task.status === 'needs_decision' || task.status === 'error')
   const checking = chapterTasks.find((task) => session.chapters[task.id]?.citations?.status === 'running')
   const headline = active?.activity || (checking ? `Provjeravam citate: ${checking.title}…` : '') || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
   const showFooterAcceptAll = !decisionsElsewhere && session.phase === 'completed' && undecided.length > 1 && Boolean(props.onAcceptAll)
+  const chapterStarted = chapterTasks.some((task) => task.status !== 'pending')
   const nextPending = session.tasks.some((task) => task.status === 'pending' || task.status === 'error')
 
   const jumpTo = (taskId: string) => {
     follow.pause()
     setStripOpen(false)
-    const element = scrollRef.current?.ownerDocument.getElementById(`lws-chapter-${taskId}`)
+    const element = scrollRef.current?.ownerDocument.getElementById(`lws-chapter-${taskId}`) ?? scrollRef.current?.ownerDocument.getElementById(`lws-card-${taskId}`)
     element?.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })
   }
 
   const rail = (
     <ol className="lws-tasks" aria-label="Koraci izrade rada">
-      {session.tasks.map((task) => {
+      {session.tasks.filter((task) => !(planOpen && isChapterTask(task))).map((task) => {
         const chapter = session.chapters[task.id]
         const isActive = task.id === session.activeTaskId
         const body = (
@@ -233,7 +349,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         )
         return (
           <li key={task.id} className="lws-task" data-status={task.status} data-kind={task.kind} data-active={isActive || undefined} aria-current={isActive ? 'step' : undefined}>
-            {chapter ? <button type="button" className="lws-task-row" onClick={() => jumpTo(task.id)}>{body}</button> : <div className="lws-task-row">{body}</div>}
+            {chapter || (task.id === 'plan' && session.plan?.plan) || (task.id === 'audit' && session.audit) || (task.id === 'statement' && session.statement) ? <button type="button" className="lws-task-row" onClick={() => jumpTo(task.id)}>{body}</button> : <div className="lws-task-row">{body}</div>}
           </li>
         )
       })}
@@ -251,7 +367,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         <div className="lws-controls">
           {session.phase === 'running' && props.onPause && <button type="button" className="lws-btn" onClick={props.onPause}>Pauziraj</button>}
           {session.phase === 'pausing' && <button type="button" className="lws-btn" disabled>Pauziram nakon poglavlja…</button>}
-          {(session.phase === 'paused' || session.phase === 'stopped' || session.phase === 'failed') && nextPending && props.onResume && <button type="button" className="lws-btn is-primary" onClick={props.onResume}>Nastavi pisanje</button>}
+          {(session.phase === 'paused' || session.phase === 'stopped' || session.phase === 'failed') && nextPending && session.error?.kind !== 'policy' && props.onResume && <button type="button" className="lws-btn is-primary" onClick={props.onResume}>Nastavi pisanje</button>}
           {live && props.onStop && <button type="button" className="lws-btn is-quiet" onClick={props.onStop}>Zaustavi</button>}
           {props.onClose && <button type="button" className="lws-btn is-quiet" onClick={props.onClose}>{variant === 'overlay' ? 'Zatvori' : 'Sakrij'}</button>}
         </div>
@@ -275,9 +391,16 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
 
         <div className="lws-stage">
           <p className="lws-statusline" role="status" aria-live="polite">{headline}</p>
-          {session.error && <div className="lws-banner" role="alert" data-kind={session.error.kind}><strong>{session.error.kind === 'billing' ? 'Treba Pass' : session.error.kind === 'auth' ? 'Treba prijava' : session.error.kind === 'limit' ? 'Limit je dosegnut' : 'Pisanje je stalo'}</strong><span>{session.error.message}</span></div>}
+          {session.error && <div className="lws-banner" role="alert" data-kind={session.error.kind}><strong>{session.error.kind === 'billing' ? 'Treba Pass' : session.error.kind === 'auth' ? 'Treba prijava' : session.error.kind === 'limit' ? 'Limit je dosegnut' : session.error.kind === 'policy' ? 'Fakultet ne dopušta AI tekst' : 'Pisanje je stalo'}</strong><span>{session.error.message}</span></div>}
           <div className="lws-scroll" ref={scrollRef} tabIndex={0} aria-label="Dokument koji nastaje">
             <div className="lws-sheet">
+              {session.assumptions && session.assumptions.length > 0 && (
+                <aside className="lws-assumptions" aria-label="Pretpostavke">
+                  <h3>Pretpostavke</h3>
+                  <ul>{session.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
+                </aside>
+              )}
+              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} onHold={props.onHoldPlan} onRelease={props.onReleasePlan} />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {
                 const chapter = session.chapters[task.id]
@@ -286,6 +409,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                   editing={editingId === task.id} setEditing={(value) => setEditingId(value ? task.id : null)}
                   onAccept={() => props.onAccept?.(task.id)} onRetry={props.onRetry ? () => props.onRetry?.(task.id) : undefined} onReject={() => props.onReject?.(task.id)} onEdit={(text) => props.onEdit?.(task.id, text)} />
               })}
+              <StatementCard session={session} />
+              <AuditCard session={session} lektaHref={props.lektaHref} />
               {props.footerNote && <div className="lws-footnote">{props.footerNote}</div>}
               {showFooterAcceptAll && (
                 <div className="lws-finish">
