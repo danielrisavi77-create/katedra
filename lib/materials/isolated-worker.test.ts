@@ -121,6 +121,19 @@ describe('self-contained worker bundle (what ships to production)', () => {
       )
       expect(pdfResult.text.trim()).toBe('Tekst iz PDF-a')
       expect(pdfResult.pageCount).toBe(1)
+      // /api/sources/fetch: stavke po stranici za dokaze (pdfjs se ne smije pokretati u bundleu rute).
+      const items = await runInTerminableWorker<{ pages: Array<Array<{ str: string; transform: number[] }>>; labels: string[] | null }>(
+        { kind: 'pdf-items', buffer: minimalPdf('Tekst iz PDF-a'), maxPdfPages: 200, maxTextChars: 1000 },
+        { timeoutMs: 20_000, workerFile: bundle },
+      )
+      expect(items.pages).toHaveLength(1)
+      expect(items.pages[0].map((i) => i.str).join('')).toBe('Tekst iz PDF-a')
+      expect(items.pages[0][0].transform).toHaveLength(6)
+      const capped = await runInTerminableWorker<{ tooMuchText?: boolean }>(
+        { kind: 'pdf-items', buffer: minimalPdf('Tekst iz PDF-a'), maxPdfPages: 200, maxTextChars: 5 },
+        { timeoutMs: 20_000, workerFile: bundle },
+      )
+      expect(capped).toEqual({ tooMuchText: true })
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

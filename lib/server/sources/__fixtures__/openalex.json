@@ -1,0 +1,33 @@
+{
+  "results": [
+    {
+      "id": "https://openalex.org/W111",
+      "doi": "https://doi.org/10.1000/Euro.1",
+      "title": "Euroskepticism in Croatia after accession",
+      "publication_year": 2021,
+      "type": "article",
+      "language": "en",
+      "cited_by_count": 40,
+      "authorships": [{ "author": { "display_name": "Ivan Horvat" } }, { "author": { "display_name": "Marija Kovač" } }],
+      "primary_location": { "source": { "display_name": "Croatian Political Science Review", "type": "journal" }, "landing_page_url": "https://example.org/a/1" },
+      "best_oa_location": { "pdf_url": "https://repo.example.org/files/euro1.pdf" },
+      "open_access": { "is_oa": true, "oa_url": "https://repo.example.org/files/euro1.pdf" },
+      "abstract_inverted_index": { "Euroskepticism": [0], "in": [1], "Croatia": [2], "is": [3], "studied": [4] }
+    },
+    {
+      "id": "https://openalex.org/W222",
+      "doi": null,
+      "title": "Working paper on EU attitudes",
+      "publication_year": 2020,
+      "type": "preprint",
+      "language": "en",
+      "cited_by_count": 2,
+      "authorships": [{ "author": { "display_name": "Ana Babić" } }],
+      "primary_location": { "source": { "display_name": "SSRN", "type": "repository" } },
+      "best_oa_location": null,
+      "open_access": { "is_oa": false },
+      "abstract_inverted_index": null
+    },
+    { "id": "https://openalex.org/W333", "title": "", "publication_year": 2020 }
+  ]
+}

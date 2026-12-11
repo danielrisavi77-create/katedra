@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<PubmedArticleSet>
+<PubmedArticle><MedlineCitation><PMID Version="1">111</PMID><Article><Abstract>
+<AbstractText Label="BACKGROUND">Vaccination matters.</AbstractText>
+<AbstractText Label="RESULTS">Attitudes are <i>mixed</i> &amp; changing.</AbstractText>
+</Abstract></Article></MedlineCitation></PubmedArticle>
+<PubmedArticle><MedlineCitation><PMID Version="1">222</PMID><Article></Article></MedlineCitation></PubmedArticle>
+</PubmedArticleSet>

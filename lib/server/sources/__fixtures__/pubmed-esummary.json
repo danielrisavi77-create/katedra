@@ -1,0 +1,16 @@
+{
+  "result": {
+    "uids": ["111", "222"],
+    "111": {
+      "uid": "111",
+      "title": "Vaccination attitudes in Croatia.",
+      "authors": [{ "name": "Horvat I" }, { "name": "Van Der Berg JK" }],
+      "pubdate": "2021 Mar 4",
+      "fulljournalname": "Croatian Medical Journal",
+      "articleids": [{ "idtype": "pubmed", "value": "111" }, { "idtype": "doi", "value": "10.3325/cmj.2021.62.1" }],
+      "pubtype": ["Journal Article"],
+      "lang": ["eng"]
+    },
+    "222": { "uid": "222", "title": "Preprint on vaccines", "authors": [], "pubdate": "2022", "fulljournalname": "medRxiv", "articleids": [], "pubtype": ["Preprint"], "lang": ["eng"] }
+  }
+}
