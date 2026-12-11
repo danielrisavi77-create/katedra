@@ -6,6 +6,7 @@ import { buildWritingBrief } from '../../academic/writing-brief'
 import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../manuscript/context'
 import { documentText } from '../../manuscript/model'
 import type { ManuscriptV1 } from '../../manuscript/types'
+import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, fitLines, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
@@ -96,6 +97,7 @@ export function buildSectionMessages({
     '',
     'ZADATAK:',
     instruction?.trim() || ACTION_INSTRUCTIONS[action],
+    ...(briefMode === 'write' ? ['', TYPOGRAPHY_PROMPT_LINE] : []),
     '',
     'Vrati samo prijedlog za ovaj zadatak. Jasno označi što korisnik mora ručno provjeriti. Ne tvrdi da si tehnički provjerio DOCX.',
   ].join('\n')
