@@ -31,7 +31,19 @@ export type FormatSource = 'profil' | 'student' | 'zadano'
 export interface Sourced<T> { value: T; source: FormatSource }
 
 export type CitationLayout = 'autor-godina' | 'biljeske' | 'brojcani' | 'nepoznato'
-export type TocPosition = 'nakon-naslovnice' | 'nakon-uvodnih-dijelova'
+/** Vrsta dijela rada za usporedbu redoslijeda iz profila s poglavljima rukopisa. */
+export type PartKey = 'izjava' | 'sazetak' | 'summary' | 'kljucne' | 'uvod' | 'tijelo' | 'zakljucak' | 'literatura' | 'popis' | 'prilozi' | 'zivotopis'
+
+/**
+ * Gdje ide sadržaj: iza dijelova koje profil navodi prije "sadržaj", ispred onih koje navodi iza.
+ * Prazno `before` znači odmah iza naslovnice.
+ */
+export interface TocPlacement {
+  before: PartKey[]
+  after: PartKey[]
+  /** Oznake iz profila ispred sadržaja, za prikaz studentu. */
+  beforeLabels: string[]
+}
 
 export interface Margins { top: number; right: number; bottom: number; left: number }
 
@@ -45,7 +57,7 @@ export interface DocumentFormat {
   justified: Sourced<boolean>
   pageNumbers: Sourced<{ position: 'dolje-desno'; titlePageNumbered: false }>
   headingNumbering: Sourced<boolean>
-  tocPosition: Sourced<TocPosition>
+  tocPosition: Sourced<TocPlacement>
   citation: Sourced<{ key: string | null; layout: CitationLayout }>
   bibliographyHangingCm: Sourced<number>
   titlePage: Sourced<'opci-predlozak'>
@@ -96,12 +108,39 @@ function citationKeyFromStudent(value: string | undefined): string | null {
   return null
 }
 
-/** Profil stavlja sadržaj iza sažetka kad u popisu dijelova ispred "sadržaj" stoji barem jedan dio. */
-function tocAfterFrontParts(sections: readonly string[] | undefined): boolean | null {
+/**
+ * Vrste dijela iz naslova ili oznake profila ("sažetak / abstract" je i sažetak i summary).
+ * Naslovnica i sam sadržaj nemaju vrstu; nepoznat naslov je dio tijela rada.
+ */
+export function partKeys(label: string): PartKey[] {
+  const t = normalizeSectionTitle(label)
+  if (!t || /^(naslovn|sadrzaj|kazalo)/.test(t)) return []
+  if (/^izjava/.test(t)) return ['izjava']
+  if (/^popis (slika|tablica|tabela|ilustracija|grafikona|grafickih|slikovnih)/.test(t)) return ['popis']
+  if (/zivotopis|biografija/.test(t)) return ['zivotopis']
+  if (/^(prilog|prilozi|dodatak|dodaci|appendix)/.test(t)) return ['prilozi']
+  if (/literatur|bibliograf|referenc|^izvori|^references?\b/.test(t)) return ['literatura']
+  const keys: PartKey[] = []
+  if (/sazet|kartica/.test(t) && !/^abstract|summary|engl/.test(t)) keys.push('sazetak')
+  if (/abstract|summary/.test(t)) keys.push('summary')
+  if (/kljucn|keywords|key words/.test(t)) keys.push('kljucne')
+  if (keys.length) return keys
+  if (/^uvod/.test(t)) return ['uvod']
+  if (/^zakljuc/.test(t)) return ['zakljucak']
+  return ['tijelo']
+}
+
+/** Položaj sadržaja iz redoslijeda dijelova u profilu; null kad profil sadržaj ne navodi. */
+function tocPlacementFromProfile(sections: readonly string[] | undefined): TocPlacement | null {
   if (!sections?.length) return null
   const index = sections.findIndex((label) => /^(sadrzaj|kazalo)\b/.test(normalizeSectionTitle(label)))
   if (index < 0) return null
-  return index > 0
+  const beforeLabels = sections.slice(0, index).filter((label) => partKeys(label).length > 0)
+  return {
+    before: [...new Set(beforeLabels.flatMap(partKeys))],
+    after: [...new Set(sections.slice(index + 1).flatMap(partKeys))],
+    beforeLabels,
+  }
 }
 
 export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyle?: string } = {}): DocumentFormat {
@@ -116,7 +155,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
       ? { value: { key: studentKey, layout: citationLayout(studentKey) }, source: 'student' }
       : zadano({ key: null, layout: 'nepoznato' })
 
-  const tocAfter = tocAfterFrontParts(facts.sections)
+  const toc = tocPlacementFromProfile(facts.sections)
   return {
     font: fromProfile(facts.font, FORMAT_DEFAULTS.font),
     size: fromProfile(facts.size, FORMAT_DEFAULTS.size),
@@ -126,7 +165,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     justified: zadano(true),
     pageNumbers: zadano({ position: 'dolje-desno', titlePageNumbered: false }),
     headingNumbering: zadano(true),
-    tocPosition: tocAfter === null ? zadano('nakon-naslovnice') : { value: tocAfter ? 'nakon-uvodnih-dijelova' : 'nakon-naslovnice', source: 'profil' },
+    tocPosition: toc ? { value: toc, source: 'profil' } : zadano({ before: [], after: [], beforeLabels: [] }),
     citation,
     bibliographyHangingCm: zadano(citation.value.layout === 'brojcani' ? 0 : FORMAT_DEFAULTS.bibliographyHangingCm),
     titlePage: zadano('opci-predlozak'),
@@ -168,7 +207,7 @@ export function formatReport(format: DocumentFormat): FormatReportLine[] {
     { key: 'justified', label: 'Poravnanje teksta', value: format.justified.value ? 'obostrano' : 'lijevo', source: format.justified.source },
     { key: 'pageNumbers', label: 'Brojevi stranica', value: 'dolje desno, naslovnica bez broja', source: format.pageNumbers.source },
     { key: 'headingNumbering', label: 'Numeracija naslova', value: format.headingNumbering.value ? '1., 1.1., 1.1.1.' : 'bez numeracije', source: format.headingNumbering.source },
-    { key: 'tocPosition', label: 'Položaj sadržaja', value: format.tocPosition.value === 'nakon-naslovnice' ? 'odmah iza naslovnice' : 'iza sažetka i uvodnih dijelova', source: format.tocPosition.source },
+    { key: 'tocPosition', label: 'Položaj sadržaja', value: format.tocPosition.value.beforeLabels.length ? `iza dijelova: ${format.tocPosition.value.beforeLabels.join(', ')}` : 'odmah iza naslovnice', source: format.tocPosition.source },
     { key: 'citation', label: 'Citatni stil', value: citation.key ? `${citation.key} (${LAYOUT_TEXT[citation.layout]})` : 'nije zadan', source: format.citation.source },
     { key: 'bibliographyHangingCm', label: 'Popis literature', value: format.bibliographyHangingCm.value ? `viseća uvlaka ${decimal(format.bibliographyHangingCm.value)} cm` : 'bez viseće uvlake', source: format.bibliographyHangingCm.source },
     { key: 'titlePage', label: 'Naslovnica', value: 'opći predložak (ustanova, autor, naslov, vrsta rada, mentor, mjesto i godina)', source: format.titlePage.source },

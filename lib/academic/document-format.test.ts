@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { cityFromInstitution, citationLayout, FORMAT_DEFAULTS, formatNotes, formatReport, resolveDocumentFormat, SOURCE_LABEL } from './document-format'
+import { cityFromInstitution, citationLayout, partKeys, FORMAT_DEFAULTS, formatNotes, formatReport, resolveDocumentFormat, SOURCE_LABEL } from './document-format'
 
 describe('resolveDocumentFormat', () => {
   it('uzima font, veličinu, prored i citatni stil iz profila, ostalo ostaje zadano', () => {
@@ -12,7 +12,7 @@ describe('resolveDocumentFormat', () => {
     expect(format.size).toEqual({ value: 11, source: 'profil' })
     expect(format.lineSpacing).toEqual({ value: 1.15, source: 'profil' })
     expect(format.citation).toEqual({ value: { key: 'vancouver', layout: 'brojcani' }, source: 'profil' })
-    expect(format.tocPosition).toEqual({ value: 'nakon-uvodnih-dijelova', source: 'profil' })
+    expect(format.tocPosition).toEqual({ value: { before: ['sazetak'], after: ['uvod'], beforeLabels: ['sažetak'] }, source: 'profil' })
     expect(format.marginsCm).toEqual({ value: FORMAT_DEFAULTS.marginsCm, source: 'zadano' })
     expect(format.bibliographyHangingCm.value).toBe(0)
   })
@@ -40,8 +40,21 @@ describe('resolveDocumentFormat', () => {
   })
 
   it('sadržaj odmah iza naslovnice kad profil počinje sa sadržajem ili ga ne navodi', () => {
-    expect(resolveDocumentFormat({ profileFound: true, sections: ['sadržaj', 'uvod'] }).tocPosition).toEqual({ value: 'nakon-naslovnice', source: 'profil' })
+    expect(resolveDocumentFormat({ profileFound: true, sections: ['naslovnica', 'sadržaj', 'uvod'] }).tocPosition).toEqual({ value: { before: [], after: ['uvod'], beforeLabels: [] }, source: 'profil' })
     expect(resolveDocumentFormat({ profileFound: true, sections: ['uvod', 'zaključak'] }).tocPosition.source).toBe('zadano')
+  })
+
+  it('razvrstava oznake dijelova iz kataloga', () => {
+    expect(partKeys('sažetak / abstract')).toEqual(['sazetak', 'summary'])
+    expect(partKeys('abstract (sažetak na engleskom)')).toEqual(['summary'])
+    expect(partKeys('Sažetak i ključne riječi')).toEqual(['sazetak', 'kljucne'])
+    expect(partKeys('izjava o izvornosti')).toEqual(['izjava'])
+    expect(partKeys('Popis literature')).toEqual(['literatura'])
+    expect(partKeys('popis tablica')).toEqual(['popis'])
+    expect(partKeys('Razrada teme')).toEqual(['tijelo'])
+    expect(partKeys('naslovna stranica')).toEqual([])
+    const report = formatReport(resolveDocumentFormat({ profileFound: true, sections: ['izjava o izvornosti', 'sadržaj', 'uvod'] }))
+    expect(report.find((line) => line.key === 'tocPosition')?.value).toBe('iza dijelova: izjava o izvornosti')
   })
 
   it('svaki citatni ključ iz kataloga ima poznat raspored ili ga otvoreno ne zna', () => {

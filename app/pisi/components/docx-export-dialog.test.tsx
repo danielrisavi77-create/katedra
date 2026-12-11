@@ -33,7 +33,7 @@ describe('DocxExportDialog', () => {
   })
 
   it('exports with the resolved format and title page, then offers the project-bound Lekta check', async () => {
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3 }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0 }))
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={exportDocx} now={() => new Date('2026-12-11T10:00:00Z')} />)
     await userEvent.type(await screen.findByLabelText('Ime i prezime'), 'Ivo Ivić')
     await userEvent.click(screen.getByRole('button', { name: 'Preuzmi Word' }))

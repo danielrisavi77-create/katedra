@@ -207,6 +207,67 @@ describe('Word po fakultetu: struktura paketa', () => {
     for (const line of ['Rad istražuje stavove.', 'Uvodni odlomak.', 'Slika 1: Kretanje potpore', 'Zaključni odlomak.', 'Horvat, A. (2020). Naslov. Zagreb: Izdavač.']) expect(texts.has(line), line).toBe(true)
   })
 
+  it('sadržaj stoji točno gdje ga profil navodi: iza izjave, prije sažetaka (pravo-socijalni-rad-zavrsni)', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections = [
+      { ...manuscript.sections[0], id: 'i', title: 'Izjava o izvornosti', kind: 'frontmatter', order: 0, content: doc(para('Izjavljujem.')) },
+      { ...manuscript.sections[0], id: 'a', title: 'Sažetak', kind: 'frontmatter', order: 1, content: doc(para('Sažetak rada.')) },
+      { ...manuscript.sections[0], id: 'b', title: 'Abstract', kind: 'frontmatter', order: 2, content: doc(para('Abstract text.')) },
+      ...manuscript.sections.slice(1).map((section, index) => ({ ...section, order: index + 3 })),
+    ]
+    const sections = ['izjava o izvornosti', 'sadržaj', 'sažetak na hrvatskom', 'abstract na engleskom', 'ključne riječi', 'keywords', 'uvod', 'zaključak', 'literatura']
+    const { facts } = await render(manuscript, { ...FPZG, sections })
+    const texts = facts.bodyParagraphs.map(textOf)
+    expect(texts.indexOf('Izjava o izvornosti')).toBeLessThan(texts.indexOf('Sadržaj'))
+    expect(texts.indexOf('Sadržaj')).toBeLessThan(texts.indexOf('Sažetak'))
+    expect(texts.indexOf('Sadržaj')).toBeLessThan(texts.indexOf('Abstract'))
+  })
+
+  it('sadržaj iza literature kad ga profil stavlja na kraj (math-uniri-zavrsni)', async () => {
+    const sections = ['Sažetak i ključne riječi', 'Uvod', 'Razrada teme', 'Zaključak', 'Popis literature', 'Sadržaj']
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(para('Bez natpisa.'))
+    const { facts } = await render(manuscript, { ...FPZG, sections })
+    const texts = facts.bodyParagraphs.map(textOf)
+    expect(texts.indexOf('Literatura')).toBeLessThan(texts.indexOf('Sadržaj'))
+    expect(texts.indexOf('Zaključak')).toBeLessThan(texts.indexOf('Sadržaj'))
+  })
+
+  it('numerirani podnaslov zadržava kurziv i poveznicu, skida se samo ručni broj', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc({ type: 'heading', attrs: { level: 2 }, content: [
+      { type: 'text', text: '2.1. Pojam ' },
+      { type: 'text', text: 'demokracije', marks: [{ type: 'italic' }] },
+      { type: 'text', text: ' prema izvoru', marks: [{ type: 'link', attrs: { href: 'https://example.org/izvor' } }] },
+    ] })
+    const { facts } = await render(manuscript, FPZG)
+    const sub = headingParagraphs(facts.bodyParagraphs).find((p) => textOf(p).startsWith('Pojam')) as Element
+    expect(textOf(sub)).toBe('Pojam demokracije prema izvoru')
+    expect(numbered(sub)).toBe(true)
+    const italic = all(sub, 'r').find((run) => all(run, 'i').some((node) => attr(node, 'val') !== 'false' && attr(node, 'val') !== '0'))
+    expect(italic && textOf(italic)).toBe('demokracije')
+    expect(all(sub, 'hyperlink')).toHaveLength(1)
+  })
+
+  it('postojeći popis tablica i sadržaj (npr. ponovno uvezen izvoz) zamjenjuju se poljem, bez dupliciranja', async () => {
+    const manuscript = sampleManuscript()
+    const base = manuscript.sections[0]
+    manuscript.sections = [
+      { ...base, id: 'toc', title: 'Sadržaj', kind: 'frontmatter', order: 0, content: doc(para('1. Uvod 3'), para('2. Teorijski okvir 4')) },
+      ...manuscript.sections.map((section, index) => ({ ...section, order: index + 1 })),
+      { ...base, id: 'lt', title: 'Popis tablica', kind: 'chapter', order: 9, content: doc(para('Tablica 1. Potpora po godinama 5')) },
+    ]
+    const { facts } = await render(manuscript, FPZG)
+    const texts = facts.bodyParagraphs.map(textOf)
+    expect(texts.filter((text) => text === 'Popis tablica')).toHaveLength(1)
+    expect(texts.filter((text) => text === 'Sadržaj')).toHaveLength(1)
+    expect(texts).not.toContain('Tablica 1. Potpora po godinama 5')
+    expect(texts).not.toContain('1. Uvod 3')
+    expect(facts.bodyFieldInstructions.filter((instr) => instr.includes('NatpisTablice'))).toHaveLength(1)
+    // Polje stoji na mjestu studentovog popisa, a ne još jednom iza literature.
+    expect(texts.indexOf('Literatura')).toBeLessThan(texts.indexOf('Popis tablica'))
+  })
+
   it('negativna kontrola: obični docx bez polja i odjeljaka čitač prepoznaje kao takav', async () => {
     const plain = new Document({ sections: [{ children: [new Paragraph('Samo tekst.')] }] })
     const facts = inspect(await Packer.toBuffer(plain))

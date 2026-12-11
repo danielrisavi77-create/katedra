@@ -316,6 +316,10 @@ Izvoz ide kroz dijalog `app/pisi/components/docx-export-dialog.tsx`; dokument sl
 - Word polja: sadržaj (`TOC \o "1-3"`), popis tablica i slika (`TOC \t` nad stilovima
   `NatpisTablice` i `NatpisSlike`, samo kad rad ima natpise), `PAGE` u podnožju; `updateFields` u
   postavkama pa Word polja ažurira pri otvaranju. Naslovnica je zaseban odjeljak bez podnožja.
+- Položaj sadržaja slijedi redoslijed dijelova u profilu: ispred prvog dijela koji profil navodi iza
+  sadržaja, inače iza zadnjeg koji navodi ispred njega (npr. sadržaj iza literature). Studentov dio
+  "Sadržaj" i popisi tablica i slika (npr. iz ponovno uvezenog izvoza) zamjenjuju se poljem, bez
+  dupliciranja.
 - Zadane vrijednosti su sloj dokumenta specifikacije rada; žive izvan `paper-spec` jer je paper-spec
   samo za server, a izvoz radi u pregledniku.
 - Nakon preuzimanja dijalog nudi provjeru u Lekti preko postojeće veze projekta (`lektaUrl`, isti

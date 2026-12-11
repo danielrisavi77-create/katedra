@@ -17,7 +17,7 @@ import {
 } from 'docx'
 
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
-import type { DocumentFormat } from '../academic/document-format'
+import { partKeys, type DocumentFormat, type PartKey, type TocPlacement } from '../academic/document-format'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
 
@@ -37,6 +37,8 @@ export interface ManuscriptDocumentSummary {
   hasTableCaptions: boolean
   hasFigureCaptions: boolean
   numberedSections: number
+  /** Studentovi dijelovi "Sadržaj" koje je zamijenilo polje sadržaja. */
+  replacedSections: number
 }
 
 export const CAPTION_STYLES = { tablica: 'NatpisTablice', slika: 'NatpisSlike' } as const
@@ -79,6 +81,32 @@ export function captionKind(text: string): keyof typeof CAPTION_STYLES | null {
 
 const blockText = (block: ExportBlock): string => block.runs.map((run) => run.text).join('')
 
+/** Skida ručni broj s početka naslova iz postojećih odsječaka; oznake (kurziv, poveznica) ostaju. */
+export function stripRunsNumber(runs: ExportRun[]): ExportRun[] {
+  const full = runs.map((run) => run.text).join('')
+  let cut = full.length - stripHeadingNumber(full).length
+  if (!cut) return runs
+  const out: ExportRun[] = []
+  for (const run of runs) {
+    if (cut >= run.text.length) { cut -= run.text.length; continue }
+    out.push(cut ? { ...run, text: run.text.slice(cut) } : run)
+    cut = 0
+  }
+  return out
+}
+
+export type ListKind = keyof typeof CAPTION_STYLES
+
+/** Studentov dio koji je i sam popis (npr. iz ponovno uvezenog izvoza): zamjenjuje ga generirano polje. */
+export function generatedPartOf(title: string): { toc: true } | { lists: ListKind[] } | null {
+  const t = normalizeSectionTitle(title)
+  if (/^(sadrzaj|kazalo)$/.test(t)) return { toc: true }
+  const lists: ListKind[] = []
+  if (/^popis\b.*\b(tablica|tabela)\b/.test(t)) lists.push('tablica')
+  if (/^popis\b.*\b(slika|ilustracija|grafikona|grafickih prikaza|slikovnih priloga)\b/.test(t)) lists.push('slika')
+  return lists.length ? { lists } : null
+}
+
 function runToChildren(run: ExportRun): Array<TextRun | ExternalHyperlink> {
   const text = new TextRun({ text: run.text, bold: run.bold, italics: run.italic })
   return run.link ? [new ExternalHyperlink({ link: run.link, children: [text] })] : [text]
@@ -97,9 +125,7 @@ function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
     const sub = (block.level ?? 2) >= 3 ? 2 : 1
     return new Paragraph({
       heading: sub === 1 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
-      children: ctx.numbered && ctx.format.headingNumbering.value
-        ? [new TextRun({ text: stripHeadingNumber(blockText(block)), bold: true })]
-        : children,
+      children: ctx.numbered && ctx.format.headingNumbering.value ? stripRunsNumber(block.runs).flatMap(runToChildren) : children,
       numbering: ctx.numbered && ctx.format.headingNumbering.value ? { reference: HEADING_NUMBERING, level: sub } : undefined,
       outlineLevel: sub,
     })
@@ -151,6 +177,28 @@ function tocBlock(title: string, field: TableOfContents, pageBreakBefore: boolea
   return [new Paragraph({ style: 'NaslovSadrzaja', pageBreakBefore, children: [new TextRun(title)] }), field]
 }
 
+function sectionKeys(section: { title: string; kind: ManuscriptV1['sections'][number]['kind'] }): PartKey[] {
+  if (section.kind === 'references') return ['literatura']
+  return partKeys(section.title)
+}
+
+/**
+ * Indeks poglavlja ispred kojeg ide sadržaj. Bez dijelova ispred sadržaja u profilu: odmah iza
+ * naslovnice. Inače ispred prvog dijela koji profil navodi iza sadržaja, a kad takvog nema, iza
+ * zadnjeg dijela koji navodi ispred njega.
+ */
+export function tocIndex(sections: ReadonlyArray<{ keys: PartKey[] }>, placement: TocPlacement): number {
+  // Profil koji sadržaj navodi prvi (ili ga ne navodi) stavlja ga odmah iza naslovnice.
+  if (!placement.before.length) return 0
+  const before = new Set(placement.before)
+  const after = new Set(placement.after.filter((key) => !before.has(key)))
+  const firstAfter = sections.findIndex((section) => section.keys.some((key) => after.has(key)))
+  if (firstAfter >= 0) return firstAfter
+  let lastBefore = -1
+  sections.forEach((section, index) => { if (section.keys.some((key) => before.has(key))) lastBefore = index })
+  return lastBefore + 1
+}
+
 const TOC_HINT = 'Ako se popis ne prikazuje, desnom tipkom klikni ovdje i odaberi Ažuriraj polje.'
 
 /**
@@ -172,10 +220,19 @@ export function buildManuscriptDocument(
     margin: { top: cm(margins.top), right: cm(margins.right), bottom: cm(margins.bottom), left: cm(margins.left) },
   }
 
-  const sections = model.sections.map((section) => ({ ...section, numbered: isNumberedSection(section) }))
-  const allBlocks = sections.flatMap((section) => section.blocks).filter((block) => block.type === 'paragraph')
-  const hasTableCaptions = allBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
-  const hasFigureCaptions = allBlocks.some((block) => captionKind(blockText(block)) === 'slika')
+  // Studentov "Sadržaj" (zastarjeli ispis polja) ispada: sadržaj daje polje. Studentov popis tablica
+  // ili slika postaje polje na istom mjestu kad rad ima natpise te vrste, inače ostaje kakav jest.
+  const sections = model.sections
+    .filter((section) => { const generated = generatedPartOf(section.title); return !(generated && 'toc' in generated) })
+    .map((section) => ({ ...section, numbered: isNumberedSection(section), keys: sectionKeys(section) }))
+  const removedSections = model.sections.length - sections.length
+  const captionBlocks = sections
+    .filter((section) => !generatedPartOf(section.title))
+    .flatMap((section) => section.blocks)
+    .filter((block) => block.type === 'paragraph')
+  const hasTableCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
+  const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
+  const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
 
   const body: Array<Paragraph | TableOfContents> = []
   let first = true
@@ -201,19 +258,22 @@ export function buildManuscriptDocument(
     }), !first))
     first = false
   }
-  const pushLists = () => {
-    if (hasTableCaptions) {
-      body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: 'Popis tablica', bold: true })] }))
-      body.push(new TableOfContents('Popis tablica', { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES.tablica, 1)], contentChildren: [new Paragraph(TOC_HINT)] }))
-      first = false
-    }
-    if (hasFigureCaptions) {
-      body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: 'Popis slika', bold: true })] }))
-      body.push(new TableOfContents('Popis slika', { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES.slika, 1)], contentChildren: [new Paragraph(TOC_HINT)] }))
-      first = false
-    }
+  const LIST_TITLE: Record<ListKind, string> = { tablica: 'Popis tablica', slika: 'Popis slika' }
+  const placedLists = new Set<ListKind>()
+  const pushList = (kind: ListKind, title = LIST_TITLE[kind]) => {
+    if (!hasCaptions[kind] || placedLists.has(kind)) return
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: title, bold: true })] }))
+    body.push(new TableOfContents(title, { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES[kind], 1)], contentChildren: [new Paragraph(TOC_HINT)] }))
+    placedLists.add(kind)
+    first = false
   }
+  const pushLists = () => { pushList('tablica'); pushList('slika') }
   const pushSection = (section: typeof sections[number]) => {
+    const generated = generatedPartOf(section.title)
+    if (generated && 'lists' in generated && generated.lists.some((kind) => hasCaptions[kind])) {
+      generated.lists.forEach((kind, index) => pushList(kind, index === 0 && generated.lists.length === 1 ? section.title : undefined))
+      return false
+    }
     const bibliography = section.kind === 'references' || sectionRole(section.title, section.kind) === 'literatura'
     body.push(sectionHeading(section.title, section.numbered))
     const ctx: BodyContext = { format, numbered: section.numbered, bibliography, line }
@@ -221,16 +281,19 @@ export function buildManuscriptDocument(
     return bibliography
   }
 
-  const firstNumbered = sections.findIndex((section) => section.numbered)
-  const leading = format.tocPosition.value === 'nakon-uvodnih-dijelova' && firstNumbered > 0 ? sections.slice(0, firstNumbered) : []
-  leading.forEach(pushSection)
-  pushToc()
-  let listsPlaced = false
-  for (const section of sections.slice(leading.length)) {
+  const tocAt = tocIndex(sections, format.tocPosition.value)
+  // Popisi idu iza literature, osim kad ih student već ima na svom mjestu.
+  const studentLists = new Set(sections.flatMap((section) => {
+    const generated = generatedPartOf(section.title)
+    return generated && 'lists' in generated ? generated.lists : []
+  }))
+  sections.forEach((section, index) => {
+    if (index === tocAt) pushToc()
     const wasBibliography = pushSection(section)
-    if (wasBibliography && !listsPlaced) { pushLists(); listsPlaced = true }
-  }
-  if (!listsPlaced) pushLists()
+    if (wasBibliography) (['tablica', 'slika'] as ListKind[]).filter((kind) => !studentLists.has(kind)).forEach((kind) => pushList(kind))
+  })
+  if (tocAt >= sections.length) pushToc()
+  pushLists()
 
   const heading = (pt: number) => ({
     run: { font, size: halfPoints(pt), bold: true, color: '000000' },
@@ -291,7 +354,7 @@ export function buildManuscriptDocument(
 
   return {
     document,
-    summary: { hasTableCaptions, hasFigureCaptions, numberedSections: sections.filter((section) => section.numbered).length },
+    summary: { hasTableCaptions, hasFigureCaptions, numberedSections: sections.filter((section) => section.numbered).length, replacedSections: removedSections },
   }
 }
 
