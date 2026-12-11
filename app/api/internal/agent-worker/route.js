@@ -6,7 +6,7 @@ import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
 import { packProfileHint } from '@/lib/agents/pack-profile.server'
-import { resolveCapability } from '@/lib/academic-suite/process-facts'
+import { isAgentGenerationPolicyBlocked } from '@/lib/agents/policy-gate'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { runAgentWorkerLoop } from '@/lib/agents/worker-loop'
 import { createSupabaseRunPayloadManifestStore, loadRunMaterialContexts } from '@/lib/agents/run-context-loader'
@@ -149,14 +149,21 @@ async function handlePost(req, requestId) {
     runId,
     sourcePolicy: run.source_policy,
     loadProfileHint: (manuscript) => packProfileHint(manuscript.meta?.profileId),
-    loadPolicyBlocked: async (manuscript) => {
-      const facts = await loadProcessFactsFromDisk()
-      // Nepročitan paket pravila nije "nema pravila": ostaje blokirano.
-      if (!facts) return true
-      const resolved = resolveCapability(facts, manuscript.meta?.unitId || '', 'generate_large_sections')
-      // Mentorov unlock ovdje namjerno ne vrijedi: agent run nema ack tok.
-      return resolved.effective === 'blocked'
-    },
+    // Isto kao /api/chat: fakultet i mentorova potvrda dolaze iz spremljenog
+    // retka projekta; svaki kvar ostaje blokirano (lib/agents/policy-gate).
+    loadPolicyBlocked: (manuscript) => isAgentGenerationPolicyBlocked({
+      loadFacts: loadProcessFactsFromDisk,
+      loadProjectRow: async () => {
+        const { data, error } = await db.from('katedra_projects')
+          .select('unit_id, gen')
+          .eq('user_id', run.user_id)
+          .eq('project_id', run.project_id)
+          .maybeSingle()
+        if (error) throw new Error('Pravila projekta nije moguće učitati.')
+        return data
+      },
+      fallbackUnitId: manuscript.meta?.unitId || '',
+    }),
     runMode: run.mode,
     loadMaterials: () => loadRunMaterialContexts(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET }),
     loadResults: () => loadAgentRunResults(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET }),

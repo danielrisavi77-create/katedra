@@ -273,13 +273,24 @@ export interface MentorGateDecision {
  * exact fact it was given against: a changed rule (new sourceFactId) needs a
  * fresh confirmation. `ack` must come from the server-saved project row,
  * never from the request body.
+ *
+ * Only the shape that /api/projects/ai-ack writes counts: a server-stamped
+ * `at` and the current statement version. The legacy `{ factId, ackedAt }`
+ * shape was written by the client through /api/state and is not a record of
+ * the student ticking the current confirmation, so it never unlocks; nor does
+ * a confirmation of an older statement wording.
  */
 export function applyMentorAcknowledgement(resolved: ResolvedCapability, ack: unknown): MentorGateDecision {
   const mentorUnlockable = isMentorUnlockable(resolved)
-  const ackFactId = ack && typeof ack === 'object' && !Array.isArray(ack)
-    ? (ack as { factId?: unknown }).factId
+  const record = ack && typeof ack === 'object' && !Array.isArray(ack)
+    ? ack as { factId?: unknown; at?: unknown; statementVersion?: unknown }
     : undefined
-  const mentorUnlocked = mentorUnlockable && typeof ackFactId === 'string' && ackFactId === resolved.sourceFactId
+  const mentorUnlocked = mentorUnlockable
+    && typeof record?.factId === 'string'
+    && record.factId === resolved.sourceFactId
+    && record.statementVersion === MENTOR_ACK_STATEMENT_VERSION
+    && typeof record.at === 'string'
+    && Number.isFinite(Date.parse(record.at))
   return {
     effective: resolved.effective === 'allowed' || mentorUnlocked ? 'allowed' : 'blocked',
     mentorUnlockable,

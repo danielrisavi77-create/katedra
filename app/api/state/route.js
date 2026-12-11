@@ -527,6 +527,29 @@ async function handlePUT(req) {
     patch[column] = value
   }
 
+  // Mentor-permission confirmations (gen.aiAck) are written ONLY by
+  // /api/projects/ai-ack, which re-resolves the faculty rule and stamps the
+  // time. A state sync replaces the whole gen column, so it must neither set
+  // nor wipe them: drop whatever the client sent and carry over the stored
+  // value. A concurrent ai-ack write that lands between this read and the
+  // upsert is lost; that fails closed (the student confirms again).
+  if (patch.gen) {
+    const { aiAck: _clientAck, ...clientGen } = patch.gen
+    let storedAck
+    if (project) {
+      const stored = await supabase
+        .from('katedra_projects')
+        .select('gen')
+        .eq('user_id', user.id)
+        .eq('project_id', project.projectId)
+        .maybeSingle()
+      if (stored.error) return privateJson({ error: 'Učitavanje projekta nije uspjelo.' }, { status: 503 })
+      const ack = stored.data?.gen?.aiAck
+      if (ack && typeof ack === 'object' && !Array.isArray(ack)) storedAck = ack
+    }
+    patch.gen = storedAck ? { ...clientGen, aiAck: storedAck } : clientGen
+  }
+
   const { data: row, error } = await supabase
     .from('katedra_projects')
     .upsert(patch, { onConflict: 'user_id,guest_project_id' })

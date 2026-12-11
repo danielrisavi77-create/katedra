@@ -66,55 +66,71 @@ async function handlePOST(req, requestId) {
   const project = projectLookup.value
   if (!project) return privateJson({ error: 'Projekt nije pronađen za ovaj račun.' }, { status: 404 })
 
-  const { data: row, error: readError } = await supabase
-    .from('katedra_projects')
-    .select('unit_id, gen')
-    .eq('user_id', user.id)
-    .eq('project_id', project.projectId)
-    .maybeSingle()
-  if (readError) return privateJson({ error: 'Učitavanje projekta nije uspjelo.' }, { status: 503 })
-  if (!row) return privateJson({ error: 'Stanje projekta nije pronađeno.' }, { status: 404 })
-
   const facts = await loadProcessFactsFromDisk()
   if (!facts) return privateJson({ error: 'Pravila fakulteta trenutno nije moguće provjeriti.' }, { status: 503 })
-  const unitId = typeof row.unit_id === 'string' ? row.unit_id : ''
-  const requested = resolveCapability(facts, unitId, capability)
-  if (!isMentorUnlockable(requested)) {
-    return privateJson({ error: 'Za ovu AI mogućnost potvrda mentora nije potrebna.', reason: 'ACK_NOT_REQUIRED' }, { status: 409 })
-  }
-  if (requested.sourceFactId !== factId) {
-    return privateJson({
-      error: 'Pravilo fakulteta se promijenilo. Pročitaj ga ponovno i potvrdi.',
-      reason: 'POLICY_CHANGED',
-      sourceFactId: requested.sourceFactId,
-    }, { status: 409 })
-  }
 
-  // One confirmation per rule: every generation capability gated by this
-  // same verified fact is acknowledged together.
-  const at = new Date().toISOString()
-  const acknowledged = []
-  const stances = {}
-  const gen = row.gen && typeof row.gen === 'object' && !Array.isArray(row.gen) ? row.gen : {}
-  const existingAcks = gen.aiAck && typeof gen.aiAck === 'object' && !Array.isArray(gen.aiAck) ? gen.aiAck : {}
-  const nextAcks = { ...existingAcks }
-  for (const candidate of MENTOR_UNLOCKABLE_CAPABILITIES) {
-    const resolved = candidate === capability ? requested : resolveCapability(facts, unitId, candidate)
-    if (!isMentorUnlockable(resolved) || resolved.sourceFactId !== factId) continue
-    nextAcks[candidate] = { factId, at, statementVersion: MENTOR_ACK_STATEMENT_VERSION }
-    acknowledged.push(candidate)
-    stances[candidate] = resolved.stance
-  }
+  // gen is one jsonb column that /api/state also rewrites whole. Write only
+  // if the row is still the one we read (updated_at is bumped by the
+  // katedra_projects_shared_sync trigger on every write), so a concurrent
+  // state sync is never overwritten with stale gen; re-read and retry once.
+  let outcome = null
+  for (let attempt = 0; attempt < 2 && !outcome; attempt += 1) {
+    const { data: row, error: readError } = await supabase
+      .from('katedra_projects')
+      .select('unit_id, gen, updated_at')
+      .eq('user_id', user.id)
+      .eq('project_id', project.projectId)
+      .maybeSingle()
+    if (readError) return privateJson({ error: 'Učitavanje projekta nije uspjelo.' }, { status: 503 })
+    if (!row) return privateJson({ error: 'Stanje projekta nije pronađeno.' }, { status: 404 })
+    if (typeof row.updated_at !== 'string' || !row.updated_at) {
+      return privateJson({ error: 'Učitavanje projekta nije uspjelo.' }, { status: 503 })
+    }
 
-  const { data: written, error: writeError } = await supabase
-    .from('katedra_projects')
-    .update({ gen: { ...gen, aiAck: nextAcks } })
-    .eq('user_id', user.id)
-    .eq('project_id', project.projectId)
-    .select('project_id')
-    .maybeSingle()
-  // No returned row means nothing was written (e.g. RLS): never report success.
-  if (writeError || !written) return privateJson({ error: 'Spremanje potvrde nije uspjelo.' }, { status: 500 })
+    const unitId = typeof row.unit_id === 'string' ? row.unit_id : ''
+    const requested = resolveCapability(facts, unitId, capability)
+    if (!isMentorUnlockable(requested)) {
+      return privateJson({ error: 'Za ovu AI mogućnost potvrda mentora nije potrebna.', reason: 'ACK_NOT_REQUIRED' }, { status: 409 })
+    }
+    if (requested.sourceFactId !== factId) {
+      return privateJson({
+        error: 'Pravilo fakulteta se promijenilo. Pročitaj ga ponovno i potvrdi.',
+        reason: 'POLICY_CHANGED',
+        sourceFactId: requested.sourceFactId,
+      }, { status: 409 })
+    }
+
+    // One confirmation per rule: every generation capability gated by this
+    // same verified fact is acknowledged together.
+    const at = new Date().toISOString()
+    const acknowledged = []
+    const stances = {}
+    const gen = row.gen && typeof row.gen === 'object' && !Array.isArray(row.gen) ? row.gen : {}
+    const existingAcks = gen.aiAck && typeof gen.aiAck === 'object' && !Array.isArray(gen.aiAck) ? gen.aiAck : {}
+    const nextAcks = { ...existingAcks }
+    for (const candidate of MENTOR_UNLOCKABLE_CAPABILITIES) {
+      const resolved = candidate === capability ? requested : resolveCapability(facts, unitId, candidate)
+      if (!isMentorUnlockable(resolved) || resolved.sourceFactId !== factId) continue
+      nextAcks[candidate] = { factId, at, statementVersion: MENTOR_ACK_STATEMENT_VERSION }
+      acknowledged.push(candidate)
+      stances[candidate] = resolved.stance
+    }
+
+    const { data: written, error: writeError } = await supabase
+      .from('katedra_projects')
+      .update({ gen: { ...gen, aiAck: nextAcks } })
+      .eq('user_id', user.id)
+      .eq('project_id', project.projectId)
+      .eq('updated_at', row.updated_at)
+      .select('project_id')
+      .maybeSingle()
+    if (writeError) return privateJson({ error: 'Spremanje potvrde nije uspjelo.' }, { status: 500 })
+    // No returned row: the row changed since the read (or RLS refused it).
+    // Never report success for a write that did not happen.
+    if (written) outcome = { at, acknowledged, stances }
+  }
+  if (!outcome) return privateJson({ error: 'Spremanje potvrde nije uspjelo. Pokušaj ponovno.' }, { status: 409 })
+  const { at, acknowledged, stances } = outcome
 
   console.info(JSON.stringify({
     eventName: 'academic_policy_mentor_ack', requestId, userId: user.id, projectId: project.projectId,

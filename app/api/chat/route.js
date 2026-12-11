@@ -358,8 +358,16 @@ async function handlePOST(req, requestContext = {}) {
   // project row (gen.aiAck[capability].factId === sourceFactId), never by a
   // claim in the request body; a changed rule needs a fresh confirmation.
   let policyBlocked = false
+  // Defense in depth for a client that omits or misreports `capability`
+  // (e.g. sends contextual_ai and asks for a whole chapter): when this
+  // project's generation is blocked and not mentor-unlocked, a non-generation
+  // request still streams, but with ACADEMIC_POLICY_GUARD in the system prompt.
+  let policyGuard = false
   let policyHeaders = {}
   const policyCapability = POLICY_GATED_CHAT_CAPABILITIES.has(capability) ? capability : null
+  if (!policyCapability && projectId && !adminOverride) {
+    policyGuard = await isGenerationGuardNeeded(db, { userId, canonicalProjectId, guestProjectId: project.guestProjectId })
+  }
   if (policyCapability && projectId && !adminOverride) {
     let row = null
     let rowReadFailed = false
@@ -453,7 +461,7 @@ async function handlePOST(req, requestContext = {}) {
         model,
         max_tokens: requestMaxOutputTokens,
         stream: true,
-        system: policyBlocked ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY,
+        system: policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY,
         messages,
       }),
       signal: upstreamController.signal,
@@ -637,6 +645,30 @@ async function handlePOST(req, requestContext = {}) {
       ...policyHeaders,
     },
   })
+}
+
+// True when generation is blocked for this project (verified faculty rule,
+// no matching saved mentor confirmation). Any read failure answers true: the
+// guard only narrows what the model may write, it never refuses the request.
+async function isGenerationGuardNeeded(db, { userId, canonicalProjectId, guestProjectId }) {
+  try {
+    const facts = await loadProcessFactsFromDisk()
+    if (!facts) return true
+    const byProject = await db.from('katedra_projects').select('unit_id, gen')
+      .eq('user_id', userId).eq('project_id', canonicalProjectId).maybeSingle()
+    if (byProject.error) return true
+    let row = byProject.data
+    if (!row && guestProjectId) {
+      const byGuest = await db.from('katedra_projects').select('unit_id, gen')
+        .eq('user_id', userId).eq('guest_project_id', guestProjectId).maybeSingle()
+      if (byGuest.error) return true
+      row = byGuest.data
+    }
+    const resolved = resolveCapability(facts, row?.unit_id || '', 'generate_large_sections')
+    return applyMentorAcknowledgement(resolved, row?.gen?.aiAck?.generate_large_sections).effective === 'blocked'
+  } catch {
+    return true
+  }
 }
 
 // Auditable record of WHY a gated generation request was allowed: the

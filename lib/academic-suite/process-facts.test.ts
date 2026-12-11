@@ -73,6 +73,20 @@ describe('institutional capability evidence', () => {
     }
   })
 
+  it('unlocks only with the server-written confirmation shape, never a legacy client-written ack', () => {
+    const answer = resolveCapability(pack({ aiPolicy: 'banned' }), 'unit-1', 'generate_large_sections', now)
+    for (const notServerRecorded of [
+      { factId: 'policy-1' },
+      { factId: 'policy-1', ackedAt: 1_765_000_000_000 },
+      { factId: 'policy-1', at: '2026-12-11T10:00:00.000Z' },
+      { factId: 'policy-1', at: '2026-12-11T10:00:00.000Z', statementVersion: 'mentor-ai-v0' },
+      { factId: 'policy-1', at: 'jucer', statementVersion: 'mentor-ai-v1' },
+      { factId: 'policy-1', statementVersion: 'mentor-ai-v1' },
+    ]) {
+      expect(applyMentorAcknowledgement(answer, notServerRecorded)).toEqual({ effective: 'blocked', mentorUnlockable: true, mentorUnlocked: false })
+    }
+  })
+
   it('never offers a mentor unlock for a non-generation capability', () => {
     const answer = resolveCapability(pack({ aiCapabilities: { research_discovery: { stance: 'banned' } } }), 'unit-1', 'research_discovery', now)
     expect(answer.effective).toBe('blocked')

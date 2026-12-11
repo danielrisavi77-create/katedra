@@ -36,9 +36,13 @@ const validBody = (overrides = {}) => ({
   ...overrides,
 })
 
-function setup({ user = { id: 'user-1' }, row = { unit_id: 'fpzg', gen: { f_fakultet: 'FPZG' } }, facts = pack([VERIFIED_BAN]), writeResult } = {}) {
+const READ_AT = '2026-12-11T09:59:00.123456+00:00'
+
+function setup({ user = { id: 'user-1' }, row = { unit_id: 'fpzg', gen: { f_fakultet: 'FPZG' }, updated_at: READ_AT }, rows, facts = pack([VERIFIED_BAN]), writeResult, writeResults } = {}) {
   const updates = []
   const filters = []
+  const reads = rows ? [...rows] : null
+  const writes = writeResults ? [...writeResults] : null
   const client = {
     auth: { getUser: vi.fn().mockResolvedValue({ data: { user } }) },
     from(table) {
@@ -48,8 +52,8 @@ function setup({ user = { id: 'user-1' }, row = { unit_id: 'fpzg', gen: { f_faku
         update(value) { mode = 'update'; updates.push({ table, value }); return query },
         eq(column, value) { filters.push([mode, column, value]); return query },
         async maybeSingle() {
-          if (mode === 'update') return writeResult ?? { data: { project_id: PROJECT.projectId }, error: null }
-          return { data: row, error: null }
+          if (mode === 'update') return (writes ? writes.shift() : writeResult) ?? { data: { project_id: PROJECT.projectId }, error: null }
+          return { data: reads ? reads.shift() : row, error: null }
         },
       }
       return query
@@ -89,7 +93,9 @@ describe('POST /api/projects/ai-ack', () => {
     expect(updates).toEqual([{ table: 'katedra_projects', value: { gen: { f_fakultet: 'FPZG', aiAck: {
       paraphrase_for_submission: ack, generate_submission_text: ack, generate_large_sections: ack,
     } } } }])
-    expect(filters).toEqual(expect.arrayContaining([['update', 'user_id', 'user-1'], ['update', 'project_id', PROJECT.projectId]]))
+    expect(filters).toEqual(expect.arrayContaining([
+      ['update', 'user_id', 'user-1'], ['update', 'project_id', PROJECT.projectId], ['update', 'updated_at', READ_AT],
+    ]))
   })
 
   it('rejects a stale fact id so a changed rule needs a fresh confirmation', async () => {
@@ -155,7 +161,37 @@ describe('POST /api/projects/ai-ack', () => {
     setup({ facts: null })
     expect((await POST(request(validBody()))).status).toBe(503)
 
-    setup({ writeResult: { data: null, error: null } })
+    setup({ writeResult: { data: null, error: { code: 'PGRST000' } } })
     expect((await POST(request(validBody()))).status).toBe(500)
+  })
+
+  it('never overwrites a concurrent state sync with stale gen: re-reads and writes on top of it', async () => {
+    const LATER = '2026-12-11T09:59:30.000001+00:00'
+    const { updates, filters } = setup({
+      rows: [
+        { unit_id: 'fpzg', gen: { f_fakultet: 'FPZG' }, updated_at: READ_AT },
+        { unit_id: 'fpzg', gen: { f_fakultet: 'FPZG', f_kolegij: 'Javne politike' }, updated_at: LATER },
+      ],
+      writeResults: [{ data: null, error: null }, { data: { project_id: PROJECT.projectId }, error: null }],
+    })
+
+    const response = await POST(request(validBody()))
+
+    expect(response.status).toBe(200)
+    expect(filters.filter(([mode, column]) => mode === 'update' && column === 'updated_at')).toEqual([
+      ['update', 'updated_at', READ_AT], ['update', 'updated_at', LATER],
+    ])
+    expect(updates.at(-1).value.gen).toMatchObject({ f_fakultet: 'FPZG', f_kolegij: 'Javne politike' })
+  })
+
+  it('reports failure, not success, when the row keeps changing or the write is refused', async () => {
+    const { updates } = setup({ writeResult: { data: null, error: null } })
+    const info = vi.mocked(console.info)
+
+    const response = await POST(request(validBody()))
+
+    expect(response.status).toBe(409)
+    expect(updates).toHaveLength(2)
+    expect(info.mock.calls.some(([line]) => String(line).includes('academic_policy_mentor_ack'))).toBe(false)
   })
 })

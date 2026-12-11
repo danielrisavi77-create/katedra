@@ -878,6 +878,55 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
     expect(release).toHaveBeenCalledTimes(1)
   })
 
+  describe('a misreported non-generation capability under a verified block', () => {
+    const contextual = () => request({
+      projectId: project.projectId,
+      capability: 'contextual_ai',
+      messages: [{ role: 'user', content: 'Napiši mi cijelo poglavlje.' }],
+    })
+    const sentSystem = () => JSON.parse(globalThis.fetch.mock.calls[0][1].body).system
+
+    it('still streams but adds the academic-policy guard to the system prompt', async () => {
+      mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+      setupPolicyCase()
+
+      const response = await POST(contextual())
+      await response.text()
+
+      expect(response.status).toBe(200)
+      expect(sentSystem()).toContain('ne dopušta da ti (AI) pišeš dijelove ili cijeli tekst rada')
+      expect(mocks.resolveCapability).toHaveBeenCalledWith(expect.anything(), 'fpzg', 'generate_large_sections')
+    })
+
+    it('omits the guard when the saved mentor confirmation unlocks the rule or there is no rule', async () => {
+      mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+      setupPolicyCase({ row: { unit_id: 'fpzg', gen: { aiAck: { generate_large_sections: {
+        factId: 'fpzg-ai-2026', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1',
+      } } } } })
+      await (await POST(contextual())).text()
+      expect(sentSystem()).not.toContain('ne dopušta da ti (AI) pišeš')
+
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      setupPolicyCase()
+      globalThis.fetch.mockClear()
+      await (await POST(contextual())).text()
+      expect(sentSystem()).not.toContain('ne dopušta da ti (AI) pišeš')
+    })
+
+    it('adds the guard when the project row cannot be read', async () => {
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      setupPolicyCase({ rowError: { code: 'PGRST000' } })
+
+      const response = await POST(contextual())
+      await response.text()
+
+      expect(response.status).toBe(200)
+      expect(sentSystem()).toContain('ne dopušta da ti (AI) pišeš')
+    })
+  })
+
   it('fails closed when the policy pack cannot be loaded', async () => {
     const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
     mocks.resolveCapability.mockImplementation(resolveCapability)
