@@ -162,7 +162,7 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     expect(response.headers.get('x-request-id')).toBe('worker-request-1')
     expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({
       apiKey: 'provider-secret',
-      model: 'claude-sonnet-5',
+      model: 'claude-opus-5-5',
       timeoutMs: 150_000,
     }))
     expect(mocks.runAgentWorkerLoop).toHaveBeenCalledWith(
@@ -170,6 +170,23 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
       expect.objectContaining({ execute: expect.any(Function), verify: expect.any(Function) }),
       { maxSteps: 1 },
     )
+  })
+
+  it('picks each agent model through the server-side router by role', async () => {
+    vi.stubEnv('GEMINI_API_KEY', 'gemini-secret')
+    mocks.createAnthropicAgentProvider.mockImplementation(({ id, model }) => ({ id, model, capabilities: ['text'] }))
+    const { POST } = await loadRoute()
+
+    await POST(request())
+
+    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'anthropic', model: 'claude-opus-5-5' }))
+    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'anthropic-checks', model: 'claude-haiku-5-5' }))
+    const { providers, assignments } = mocks.createProviderRouter.mock.calls[0][0]
+    expect(assignments).toEqual({
+      intake: 'anthropic-checks', sources: 'anthropic-checks', structure: 'anthropic', planning: 'anthropic',
+      writing: 'anthropic', citation: 'anthropic-checks', review: 'google-final_review', export: 'anthropic-checks',
+    })
+    expect(providers.find((provider) => provider.id === 'google-final_review')).toMatchObject({ model: 'gemini-4-carbon' })
   })
 
   it('routes citation and review steps to a separately approved verifier gateway', async () => {

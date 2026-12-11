@@ -6,6 +6,11 @@
   },
   "include": [
     "lib/ai/cost-policy.ts",
+    "lib/server/ai/model-registry.ts",
+    "lib/server/ai/model-router.ts",
+    "lib/server/ai/providers.ts",
+    "lib/server/ai/cost-estimate.ts",
+    "lib/agents/model-agent-provider.ts",
     "lib/agents/worker-config.ts",
     "lib/agents/run-context-access.ts",
     "lib/stripe/entitlement-replay.ts",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from './cost-policy'
+import { chargeUnitsForUsage, estimateChatCharge, legacyChargeUnits, maxAffordableOutputTokens, registryChargeUnits, validateCostCeiling } from './cost-policy'
 
 const base = {
   balance: 10_000,
@@ -61,22 +61,52 @@ describe('validateCostCeiling', () => {
 })
 
 describe('estimateChatCharge', () => {
-  it('uses a bounded full-output estimate and the model multiplier', () => {
-    expect(estimateChatCharge({
-      inputChars: 4_000,
-      attachmentChars: 0,
-      model: 'claude-sonnet-5',
-      maxOutputTokens: 2_000,
-      outputWeight: 5,
-    })).toBe(11_000)
+  const at = new Date('2026-12-11T12:00:00Z')
 
-    expect(estimateChatCharge({
-      inputChars: 4_000,
-      attachmentChars: 0,
-      model: 'claude-haiku-4-5-20251001',
-      maxOutputTokens: 2_000,
-      outputWeight: 5,
-    })).toBe(3_667)
+  it('keeps today\'s charge (input + 5 x output) for a model outside the registry', () => {
+    expect(estimateChatCharge({ inputChars: 4_000, attachmentChars: 0, model: 'claude-sonnet-5', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(11_000)
+  })
+
+  it('prices a cheaper registry model below today\'s charge and never above it', () => {
+    // haiku: (1.000 x 0,10 + 2.000 x 0,50) / 1M USD = 0,0011 USD = 366,67 jedinica
+    expect(estimateChatCharge({ inputChars: 4_000, model: 'claude-haiku-5-5', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(367)
+    // opus 5.5 (4/20) je skuplji od kalibracije (3/15): naplata ostaje danasnja
+    expect(estimateChatCharge({ inputChars: 4_000, model: 'claude-opus-5-5', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(11_000)
+    expect(estimateChatCharge({ inputChars: 4_000, model: 'gpt-6.2-astra', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(11_000)
+  })
+
+  it('reserves for the most expensive model of a failover chain', () => {
+    const one = (model: string) => estimateChatCharge({ inputChars: 4_000, model, maxOutputTokens: 2_000, outputWeight: 5, at })
+    expect(estimateChatCharge({ inputChars: 4_000, model: ['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-5'], maxOutputTokens: 2_000, outputWeight: 5, at }))
+      .toBe(Math.max(one('claude-haiku-5-5'), one('gemini-3.8-flash'), one('claude-sonnet-5-5')))
+    expect(one('claude-sonnet-5-5')).toBe(7_334)
+  })
+})
+
+describe('chargeUnitsForUsage', () => {
+  it('bills the actual usage at the served model price, capped by today\'s charge, at least 1 unit', () => {
+    const usage = { inputTokens: 12, outputTokens: 4 }
+    expect(legacyChargeUnits(usage)).toBe(32)
+    expect(chargeUnitsForUsage('claude-sonnet-5-5', usage)).toBe(22)
+    expect(chargeUnitsForUsage('claude-haiku-5-5', usage)).toBe(2)
+    expect(chargeUnitsForUsage('claude-opus-5-5', usage)).toBe(32)
+    expect(chargeUnitsForUsage('unknown-model', usage)).toBe(32)
+    expect(chargeUnitsForUsage('claude-haiku-5-5', { inputTokens: 1, outputTokens: 0 })).toBe(1)
+    expect(chargeUnitsForUsage('claude-haiku-5-5', { inputTokens: 0, outputTokens: 0 })).toBe(0)
+  })
+
+  it('passes cache-read discounts on actual usage through to the charge', () => {
+    const full = chargeUnitsForUsage('claude-sonnet-5-5', { inputTokens: 30_000, outputTokens: 100 })
+    const cached = chargeUnitsForUsage('claude-sonnet-5-5', { inputTokens: 30_000, cachedInputTokens: 29_000, outputTokens: 100 })
+    expect(full).toBe(20_334)
+    expect(cached).toBe(1_967)
+  })
+
+  it('follows the dated price switch of gemini-3.8-flash', () => {
+    const usage = { inputTokens: 10, outputTokens: 20 }
+    expect(registryChargeUnits('gemini-3.8-flash', usage, new Date('2026-12-31T12:00:00Z'))).toBeCloseTo(27.5, 10)
+    expect(chargeUnitsForUsage('gemini-3.8-flash', usage, new Date('2026-12-31T12:00:00Z'))).toBe(28)
+    expect(chargeUnitsForUsage('gemini-3.8-flash', usage, new Date('2027-01-01T00:00:00Z'))).toBe(55)
   })
 })
 
@@ -101,5 +131,15 @@ describe('maxAffordableOutputTokens', () => {
       outputWeight: 5,
       maxOutputTokens: 8_192,
     })).toBe(8_192)
+  })
+
+  it('lets a cheaper model use more of the same budget and binds a chain to its strictest model', () => {
+    const base = { balance: 5_000, minimumBalance: 2_000, inputChars: 100, outputWeight: 5, maxOutputTokens: 8_192, at: new Date('2026-12-11T12:00:00Z') }
+    const sonnet = maxAffordableOutputTokens({ ...base, model: 'claude-sonnet-5-5' })
+    expect(sonnet).toBe(895)
+    expect(maxAffordableOutputTokens({ ...base, model: 'claude-haiku-5-5' })).toBe(8_192)
+    expect(maxAffordableOutputTokens({ ...base, model: ['claude-haiku-5-5', 'claude-sonnet-5-5'] })).toBe(sonnet)
+    expect(estimateChatCharge({ ...base, model: 'claude-sonnet-5-5', maxOutputTokens: sonnet })).toBeLessThanOrEqual(3_000)
+    expect(estimateChatCharge({ ...base, model: 'claude-sonnet-5-5', maxOutputTokens: sonnet + 1 })).toBeGreaterThan(3_000)
   })
 })

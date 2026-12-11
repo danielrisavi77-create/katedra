@@ -1,7 +1,9 @@
+import { ROLE_DEFAULT_CHAINS } from '../server/ai/model-router'
 import type { AgentEvent, AgentInput, AgentProvider, UsageRecord } from './contracts'
 
 const DEFAULT_ENDPOINT = 'https://api.anthropic.com/v1/messages'
-const DEFAULT_MODEL = 'claude-sonnet-4-5-20250929'
+// Zadani model dolazi iz routera (uloga pisanja); worker ga inace bira po ulozi agenta.
+const DEFAULT_MODEL = ROLE_DEFAULT_CHAINS.writing[0]
 const ANTHROPIC_VERSION = '2023-06-01'
 const DEFAULT_TIMEOUT_MS = 90_000
 
@@ -67,11 +69,14 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   const candidate = event as {
     type?: unknown
     delta?: { type?: unknown, text?: unknown }
-    message?: { usage?: { input_tokens?: unknown, output_tokens?: unknown } }
-    usage?: { input_tokens?: unknown, output_tokens?: unknown }
+    message?: { usage?: AnthropicUsage }
+    usage?: AnthropicUsage
   }
+  const rawUsage = candidate.message?.usage ?? candidate.usage
+  // Uz prompt caching input_tokens ne sadrzi cache tokene; ukupni ulaz ih ukljucuje.
+  const cacheTokens = cacheCount(rawUsage?.cache_read_input_tokens) + cacheCount(rawUsage?.cache_creation_input_tokens)
   const usage = {
-    inputTokens: Number(candidate.message?.usage?.input_tokens ?? candidate.usage?.input_tokens),
+    inputTokens: rawUsage?.input_tokens === undefined ? Number.NaN : Number(rawUsage.input_tokens) + cacheTokens,
     outputTokens: Number(candidate.message?.usage?.output_tokens ?? candidate.usage?.output_tokens),
   }
   const validUsage = {
@@ -89,6 +94,13 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   return { usage: validUsage }
 }
 
+type AnthropicUsage = { input_tokens?: unknown, output_tokens?: unknown, cache_read_input_tokens?: unknown, cache_creation_input_tokens?: unknown }
+
+function cacheCount(value: unknown) {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? number : 0
+}
+
 function statusMessage(status: number) {
   if (status === 429) return 'AI usluga je trenutačno zauzeta. Pokušajte ponovno za trenutak.'
   return 'AI usluga trenutačno nije dostupna. Pokušajte ponovno kasnije.'
@@ -100,6 +112,7 @@ function requestFailureMessage(error: unknown) {
 }
 
 export function createAnthropicAgentProvider({
+  id = 'anthropic',
   apiKey,
   fetchImpl = fetch,
   model = DEFAULT_MODEL,
@@ -107,6 +120,7 @@ export function createAnthropicAgentProvider({
   timeoutMs = DEFAULT_TIMEOUT_MS,
   enableVision = false,
 }: {
+  id?: string
   apiKey: string
   fetchImpl?: FetchImplementation
   model?: string
@@ -115,7 +129,7 @@ export function createAnthropicAgentProvider({
   enableVision?: boolean
 }): AgentProvider {
   return {
-    id: 'anthropic',
+    id,
     model,
     capabilities: enableVision ? ['text', 'vision'] : ['text'],
     async *run(input: AgentInput): AsyncIterable<AgentEvent> {
@@ -151,7 +165,9 @@ export function createAnthropicAgentProvider({
               model,
               stream: true,
               max_tokens: maxTokens ?? 4096,
-              ...(system ? { system } : {}),
+              // Stabilni system prefiks (doktrina agenta) oznacen za prompt caching; ispod minimalne
+              // duljine Anthropic ga jednostavno ne cacheira.
+              ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),
               messages: providerMessages,
             }),
             signal: requestTimeout.signal,

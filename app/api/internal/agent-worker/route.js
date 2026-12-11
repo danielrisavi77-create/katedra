@@ -2,6 +2,9 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createAnthropicAgentProvider } from '@/lib/agents/anthropic-provider'
+import { createModelAgentProvider } from '@/lib/agents/model-agent-provider'
+import { PROVIDER_KEY_ENV } from '@/lib/server/ai/model-registry'
+import { AGENT_ROLE, resolveModelChain } from '@/lib/server/ai/model-router'
 import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
@@ -89,14 +92,23 @@ async function handlePost(req, requestId) {
   if (run.status === 'paused') return privateJson({ status: run.status, stepsProcessed: 0 })
   if (!['pending', 'running'].includes(run.status)) return privateJson({ status: run.status, stepsProcessed: 0 }, { status: 409 })
 
-  const provider = createAnthropicAgentProvider({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    model: workerConfig.model,
-    timeoutMs: 150_000,
-    enableVision: process.env.KATEDRA_ANTHROPIC_VISION_ENABLED === 'true',
-  })
-  const providers = [provider]
-  const assignments = Object.fromEntries(AGENT_IDS.map((agent) => [agent, provider.id]))
+  // Model po ulozi agenta bira isti router kao /api/chat (prvi upotrebljivi model lanca; bez
+  // failovera unutar koraka jer je model dio identiteta naplate koraka). KATEDRA_AGENT_MODEL
+  // ostaje obvezni release gate workera, ali vise ne bira model.
+  const roleProviders = {}
+  for (const role of ['writing', 'checks', 'final_review']) {
+    const spec = resolveModelChain(role, process.env).models[0]
+    if (!spec) continue
+    const id = role === 'writing' && spec.provider === 'anthropic' ? 'anthropic' : `${spec.provider}-${role}`
+    const apiKey = process.env[PROVIDER_KEY_ENV[spec.provider]] || ''
+    const enableVision = process.env.KATEDRA_ANTHROPIC_VISION_ENABLED === 'true'
+    roleProviders[role] = spec.provider === 'anthropic'
+      ? createAnthropicAgentProvider({ id, apiKey, model: spec.id, timeoutMs: 150_000, enableVision })
+      : createModelAgentProvider({ id, model: spec, apiKey, timeoutMs: 150_000 })
+  }
+  if (!roleProviders.writing) return privateJson({ error: 'AI provider nije konfiguriran.' }, { status: 503 })
+  const providers = [...new Set(Object.values(roleProviders))]
+  const assignments = Object.fromEntries(AGENT_IDS.map((agent) => [agent, (roleProviders[AGENT_ROLE[agent]] || roleProviders.writing).id]))
   if (run.source_policy === 'web_research' && isResearchGatewayConfigured(process.env)) {
     const researchProvider = createGatewayAgentProvider({
       id: 'configured-research-gateway',

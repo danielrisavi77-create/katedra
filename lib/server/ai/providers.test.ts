@@ -1,0 +1,171 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { createTextDeltaParser } from '../../manuscript/client-sse'
+import { getModelSpec, type ModelSpec } from './model-registry'
+import { encodeStopFrame, encodeTextDeltaFrame, ModelStreamError, openModelStream, type ModelStream } from './providers'
+
+const model = (id: string): ModelSpec => {
+  const spec = getModelSpec(id)
+  if (!spec) throw new Error(id)
+  return spec
+}
+
+/** Odgovor ciji su bajtovi razrezani na proizvoljnim mjestima (i usred UTF-8 znaka). */
+function chunked(text: string, cuts: number[] = [7, 31, 64]): Response {
+  const bytes = new TextEncoder().encode(text)
+  const parts: Uint8Array[] = []
+  let last = 0
+  for (const cut of [...cuts, bytes.length]) {
+    if (cut > last && cut <= bytes.length) { parts.push(bytes.slice(last, cut)); last = cut }
+  }
+  return new Response(new ReadableStream({
+    start(controller) { for (const part of parts) controller.enqueue(part); controller.close() },
+  }), { status: 200 })
+}
+
+async function collect(stream: ModelStream) {
+  let text = ''
+  for await (const delta of stream.text) text += delta
+  return { text, usage: stream.usage() }
+}
+
+async function open(id: string, body: string, extra: Partial<Parameters<typeof openModelStream>[0]> = {}) {
+  const fetchImpl = vi.fn().mockResolvedValue(chunked(body))
+  const stream = await openModelStream({
+    model: model(id), apiKey: 'key-value', system: 'Sustav.', messages: [{ role: 'user', content: 'Pitanje' }],
+    maxOutputTokens: 300, fetchImpl, ...extra,
+  })
+  if (!stream.ok) throw new Error('expected ok')
+  return { stream, fetchImpl, sent: () => JSON.parse(fetchImpl.mock.calls[0][1].body) }
+}
+
+describe('Anthropic adapter', () => {
+  it('normalizes text and usage, counting cache reads and writes into the input', async () => {
+    const { stream, fetchImpl, sent } = await open('claude-haiku-5-5', [
+      'event: message_start\r\ndata: {"type":"message_start","message":{"usage":{"input_tokens":40,"cache_read_input_tokens":900,"cache_creation_input_tokens":60,"output_tokens":1}}}\r\n\r\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Čak "}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"i ćevapi"}}\n\n',
+      'data: {"type":"message_delta","usage":{"output_tokens":9}}\n\n',
+      'data: {"type":"message_stop"}',
+    ].join(''))
+
+    expect(await collect(stream)).toEqual({
+      text: 'Čak i ćevapi',
+      usage: { inputTokens: 1_000, outputTokens: 9, cachedInputTokens: 900, cacheWriteInputTokens: 60 },
+    })
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages')
+    expect(fetchImpl.mock.calls[0][1].headers).toMatchObject({ 'x-api-key': 'key-value', 'anthropic-version': '2023-06-01' })
+    expect(sent()).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 300, stream: true, system: 'Sustav.' })
+  })
+
+  it('marks the system prefix with cache_control only when asked', async () => {
+    const { sent } = await open('claude-opus-5-5', 'data: {"type":"message_stop"}\n\n', { cacheSystemPrompt: true })
+    expect(sent().system).toEqual([{ type: 'text', text: 'Sustav.', cache_control: { type: 'ephemeral' } }])
+  })
+
+  it('throws on a provider error event and on malformed JSON, keeping the usage seen so far', async () => {
+    const { stream } = await open('claude-haiku-5-5', 'data: {"type":"message_start","message":{"usage":{"input_tokens":5}}}\n\ndata: {"type":"error","error":{"type":"overloaded_error"}}\n\n')
+    await expect(collect(stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(stream.usage().inputTokens).toBe(5)
+    const broken = await open('claude-haiku-5-5', 'data: {"type":\n\n')
+    await expect(collect(broken.stream)).rejects.toMatchObject({ code: 'malformed' })
+  })
+})
+
+describe('OpenAI Responses adapter', () => {
+  it('streams output_text deltas and reads usage with cached tokens from response.completed', async () => {
+    const { stream, fetchImpl, sent } = await open('gpt-6.2-sol', [
+      'event: response.created\ndata: {"type":"response.created","response":{}}\n\n',
+      'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"Dobar "}\n\n',
+      'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"dan."}\n\n',
+      'event: response.completed\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":1200,"input_tokens_details":{"cached_tokens":1024},"output_tokens":50,"output_tokens_details":{"reasoning_tokens":20}}}}\n\n',
+    ].join(''), {
+      messages: [
+        { role: 'user', content: [{ type: 'text', text: 'Pogledaj' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'BBBB' } }] },
+        { role: 'assistant', content: 'Vidim.' },
+      ],
+    })
+
+    expect(await collect(stream)).toEqual({ text: 'Dobar dan.', usage: { inputTokens: 1_200, outputTokens: 50, cachedInputTokens: 1_024, cacheWriteInputTokens: 0 } })
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses')
+    expect(fetchImpl.mock.calls[0][1].headers).toMatchObject({ authorization: 'Bearer key-value' })
+    expect(sent()).toEqual({
+      model: 'gpt-6.2-sol', instructions: 'Sustav.', max_output_tokens: 300, stream: true, store: false,
+      input: [
+        { role: 'user', content: [
+          { type: 'input_text', text: 'Pogledaj' },
+          { type: 'input_image', image_url: 'data:image/png;base64,AAAA' },
+          { type: 'input_file', filename: 'prilog.pdf', file_data: 'data:application/pdf;base64,BBBB' },
+        ] },
+        { role: 'assistant', content: 'Vidim.' },
+      ],
+    })
+  })
+
+  it('treats response.failed as a provider error', async () => {
+    const { stream } = await open('gpt-6.2-sol', 'data: {"type":"response.failed","response":{}}\n\n')
+    await expect(collect(stream)).rejects.toMatchObject({ code: 'provider_error' })
+  })
+})
+
+describe('Gemini adapter', () => {
+  it('streams candidate text, skips thought parts and bills thinking tokens as output', async () => {
+    const { stream, fetchImpl, sent } = await open('gemini-4-carbon', [
+      'data: {"candidates":[{"content":{"parts":[{"text":"razmišljam","thought":true}]}}],"usageMetadata":{"promptTokenCount":800,"thoughtsTokenCount":30}}\r\n\r\n',
+      'data: {"candidates":[{"content":{"parts":[{"text":"Recenzija "}]}}],"usageMetadata":{"promptTokenCount":800,"candidatesTokenCount":2,"thoughtsTokenCount":30}}\r\n\r\n',
+      'data: {"candidates":[{"content":{"parts":[{"text":"gotova."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":800,"cachedContentTokenCount":500,"candidatesTokenCount":6,"thoughtsTokenCount":30}}\r\n\r\n',
+    ].join(''), { messages: [{ role: 'user', content: 'Rad' }, { role: 'assistant', content: 'Ok' }, { role: 'user', content: [{ type: 'text', text: 'Još' }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'CCCC' } }] }] })
+
+    expect(await collect(stream)).toEqual({ text: 'Recenzija gotova.', usage: { inputTokens: 800, outputTokens: 36, cachedInputTokens: 500, cacheWriteInputTokens: 0 } })
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-4-carbon:streamGenerateContent?alt=sse')
+    expect(fetchImpl.mock.calls[0][1].headers).toMatchObject({ 'x-goog-api-key': 'key-value' })
+    expect(String(fetchImpl.mock.calls[0][0])).not.toContain('key-value')
+    expect(sent()).toEqual({
+      systemInstruction: { parts: [{ text: 'Sustav.' }] },
+      contents: [
+        { role: 'user', parts: [{ text: 'Rad' }] },
+        { role: 'model', parts: [{ text: 'Ok' }] },
+        { role: 'user', parts: [{ text: 'Još' }, { inline_data: { mime_type: 'application/pdf', data: 'CCCC' } }] },
+      ],
+      generationConfig: { maxOutputTokens: 300 },
+    })
+  })
+
+  it('treats a blocked prompt as a provider error', async () => {
+    const { stream } = await open('gemini-3.8-flash', 'data: {"promptFeedback":{"blockReason":"SAFETY"}}\n\n')
+    await expect(collect(stream)).rejects.toMatchObject({ code: 'provider_error' })
+  })
+})
+
+describe('opening a stream', () => {
+  it('reports a non-2xx response as an open failure without reading its body', async () => {
+    const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('secret echo')); controller.close() } })
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(body, { status: 529 }))
+    const result = await openModelStream({ model: model('claude-opus-5-5'), apiKey: 'k', system: 's', messages: [{ role: 'user', content: 'x' }], maxOutputTokens: 10, fetchImpl })
+    expect(result).toEqual({ ok: false, model: model('claude-opus-5-5'), status: 529, code: 'http' })
+  })
+
+  it('reports network failures and aborts separately', async () => {
+    const base = { model: model('gpt-6.2-sol'), apiKey: 'k', system: 's', messages: [{ role: 'user' as const, content: 'x' }], maxOutputTokens: 10 }
+    expect(await openModelStream({ ...base, fetchImpl: vi.fn().mockRejectedValue(new TypeError('fetch failed')) })).toMatchObject({ ok: false, status: null, code: 'network' })
+    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' })
+    expect(await openModelStream({ ...base, fetchImpl: vi.fn().mockRejectedValue(abort) })).toMatchObject({ ok: false, code: 'aborted' })
+  })
+
+  it('cancels the upstream body when the stream is cancelled before reading', async () => {
+    const cancel = vi.fn()
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(new ReadableStream({ pull() {}, cancel }), { status: 200 }))
+    const stream = await openModelStream({ model: model('claude-haiku-5-5'), apiKey: 'k', system: 's', messages: [{ role: 'user', content: 'x' }], maxOutputTokens: 10, fetchImpl })
+    if (!stream.ok) throw new Error('expected ok')
+    await stream.cancel()
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('client frame', () => {
+  it('encodes a text delta in the frame the existing client parser reads', () => {
+    const parser = createTextDeltaParser()
+    expect(parser.push(encodeTextDeltaFrame('Ćao "x"\n') + encodeTextDeltaFrame('dalje') + encodeStopFrame()) + parser.flush()).toBe('Ćao "x"\ndalje')
+    expect(encodeTextDeltaFrame('Ćao "x"')).toBe('event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Ćao \\"x\\""}}\n\n')
+  })
+})

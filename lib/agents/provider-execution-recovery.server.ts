@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { AI_MODEL_COST_MULTIPLIERS, estimateChatCharge } from '../ai/cost-policy'
+import { chargeUnitsForUsage, estimateChatCharge } from '../ai/cost-policy'
 import { releaseRateLimitReservation, reserveDistributedRequest } from '../ai/rate-limit.js'
 import type { UsageRecord } from './contracts'
 import { AgentBillingReconciliationError } from './billing-errors'
@@ -75,8 +75,8 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
       validateLocation(start, identity)
       const result = await input.execute()
       const usage = normalizeUsage(result.usage)
-      const charged = usage ? Math.max(1, Math.round((usage.inputTokens + OUTPUT_WEIGHT * usage.outputTokens)
-        * (AI_MODEL_COST_MULTIPLIERS[input.model] ?? 1))) : null
+      // Cijena modela iz registra, ogranicena danasnjom naplatom (lib/ai/cost-policy).
+      const charged = usage ? Math.max(1, chargeUnitsForUsage(input.model, usage, new Date(), OUTPUT_WEIGHT)) : null
       const envelope = {
         schemaVersion: 1, kind: 'agent-provider-response', executionId: start.executionId, identity,
         value: result.value, usage, charged, pricingVersion: PRICING_VERSION,

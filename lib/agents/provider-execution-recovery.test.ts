@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { executionContextFixture, executionRecoveryFixture } from './execution-recovery.fixture'
 import { executeRecoveredProviderOperation } from './provider-execution-recovery.server'
-import { AI_MODEL_COST_MULTIPLIERS } from '../ai/cost-policy'
 
 function operation() {
   return { userId: 'user-1', projectId: 'project-1', runId: 'run-1', requestId: 'original-request',
@@ -101,11 +100,20 @@ describe('original provider response recovery', () => {
     expect(fixture.debitCount()).toBe(1)
   })
   it('uses the original price after a pricing change', async () => {
-    const fixture = executionRecoveryFixture(), input = operation()
-    const first = await executeRecoveredProviderOperation(fixture.db, input)
-    AI_MODEL_COST_MULTIPLIERS[input.model] = 10
-    try { expect(await executeRecoveredProviderOperation(fixture.db, input)).toEqual(first) }
-    finally { delete AI_MODEL_COST_MULTIPLIERS[input.model] }
+    // gemini-3.8-flash: promotivna cijena do 2026-12-31, od 2027-01-01 dvostruka (registar).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-31T12:00:00Z'))
+      const fixture = executionRecoveryFixture(), input = { ...operation(), model: 'gemini-3.8-flash' }
+      const first = await executeRecoveredProviderOperation(fixture.db, input)
+      expect(first.charged).toBe(28)
+      vi.setSystemTime(new Date('2027-01-02T12:00:00Z'))
+      expect(await executeRecoveredProviderOperation(fixture.db, input)).toEqual(first)
+      const fresh = executionRecoveryFixture()
+      expect((await executeRecoveredProviderOperation(fresh.db, { ...input, requestId: 'after-switch' })).charged).toBe(55)
+    } finally {
+      vi.useRealTimers()
+    }
   })
   it('does not treat provider timeouts as a new retryable attempt', async () => {
     const fixture = executionRecoveryFixture(), input = { ...operation(), execute: vi.fn(async () => { throw Error('timeout') }) }
