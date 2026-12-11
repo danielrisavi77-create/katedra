@@ -30,8 +30,8 @@ function profileProvenance(profile?: DoctrineProfileHint | null): Provenance {
   return profile?.status === 'verified' ? 'profil:verified' : 'profil:partial'
 }
 
-const FRONT_ORDER: PaperSectionRole[] = ['izjava', 'sazetak', 'summary', 'kljucne_rijeci', 'sadrzaj']
-const BODY_NONE: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'literatura', 'prilozi'])
+const FRONT_ORDER: PaperSectionRole[] = ['pomocni', 'izjava', 'sazetak', 'summary', 'kljucne_rijeci', 'sadrzaj']
+const BODY_NONE: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni', 'literatura', 'prilozi'])
 
 interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'struka' }
 
@@ -41,6 +41,8 @@ function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
   if (/^izjava\b/.test(norm)) return [{ title: 'Izjava o autorstvu', role: 'izjava', source: 'profil' }]
   if (/^sadrzaj\b|^kazalo\b/.test(norm)) return [{ title: 'Sadržaj', role: 'sadrzaj', source: 'profil' }]
   if (/^kljucne rijeci\b|^keywords\b/.test(norm)) return [{ title: 'Ključne riječi', role: 'kljucne_rijeci', source: 'profil' }]
+  // Naslovnica, životopis, popisi ilustracija i kratica, zahvala: dijelovi dokumenta bez vlastitih riječi.
+  if (/^(naslovn|zivotopis|popis (tablica|slika|grafikona|ilustracija|kratica|priloga)|zahval|posveta|kazalo|indeks|ovitak|korice)/.test(norm)) return [{ title: label.trim(), role: 'pomocni', source: 'profil' }]
   if (/sazetak/.test(norm) && /(abstract|summary)/.test(norm)) {
     return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, { title: 'Summary', role: 'summary', source: 'profil' }]
   }
@@ -59,7 +61,13 @@ function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile
   const merged = [...base]
   const have = new Set(merged.map((part) => part.role))
   // Profil obvezuje i izvan svoje strukture: uvod, zaključak i literatura uvijek postoje.
-  for (const part of canonical) if (!have.has(part.role) && ['uvod', 'zakljucak', 'literatura'].includes(part.role)) { merged.push(part); have.add(part.role) }
+  for (const part of canonical) {
+    if (have.has(part.role) || !['uvod', 'zakljucak', 'literatura'].includes(part.role)) continue
+    // Uvod stoji ispred poglavlja profila, zaključak i literatura iza njih.
+    if (part.role === 'uvod') merged.unshift(part)
+    else merged.push(part)
+    have.add(part.role)
+  }
   // Obvezni dijelovi profila ulaze i kad tijelo dolazi iz struke; isti naslov uloge ne duplicira.
   for (const part of fromProfile) {
     if (have.has(part.role) && part.role !== 'razrada') {
@@ -92,7 +100,7 @@ function overlayRanks(labels: readonly string[] | null | undefined): Map<string,
 }
 
 function orderByOverlay(parts: Part[], ranks: Map<string, number>): Part[] {
-  const frontRoles: PaperSectionRole[] = ['izjava', 'sadrzaj', 'kljucne_rijeci']
+  const frontRoles: PaperSectionRole[] = ['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni']
   const rank = (part: Part): number => {
     if (frontRoles.includes(part.role)) return -1
     return ranks.get(part.role) ?? ranks.get('body') ?? 0
@@ -305,11 +313,13 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
 }
 
 /** Dio specifikacije za sekciju rukopisa: točan naslov, inače jedina sekcija iste uloge. */
-export function specSectionFor(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof sectionRole>[1] }): PaperSpecSection | null {
+/** `all`: sve sekcije rukopisa; uloga se podudara samo ako je takva sekcija u rukopisu jedna, inače bi svaka dobila cijeli proračun uloge. */
+export function specSectionFor(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof sectionRole>[1] }, all?: ReadonlyArray<{ title: string; kind?: Parameters<typeof sectionRole>[1] }>): PaperSpecSection | null {
   const wanted = normalizeSectionTitle(section.title)
   const byTitle = spec.sections.find((item) => normalizeSectionTitle(item.title) === wanted)
   if (byTitle) return byTitle
   const role = sectionRole(section.title, section.kind, spec.discipline)
+  if (all && all.filter((item) => sectionRole(item.title, item.kind, spec.discipline) === role).length > 1) return null
   const sameRole = spec.sections.filter((item) => item.role === role)
   return sameRole.length === 1 ? sameRole[0] : null
 }

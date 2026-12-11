@@ -89,3 +89,19 @@ describe('sloj fakulteta i specifikacija', () => {
     expect(text).toContain('NAPOMENE USTANOVE')
   })
 })
+
+describe('chapter_draft uz dvije sekcije iste uloge', () => {
+  it('zadržava opseg iz plana umjesto cijelog proračuna uloge', () => {
+    const doc = manuscript()
+    doc.sections = [
+      { id: 'a1', title: 'Analiza intervjua', kind: 'chapter', text: '' },
+      { id: 'a2', title: 'Analiza ankete', kind: 'chapter', text: '' },
+    ]
+    const plan = { thesis: 'T', question: 'Q', perspectives: [], chapters: [{ title: 'Analiza intervjua', role: 'analiza', kind: 'chapter', pages: 4, content: 'x', visuals: [], sectionId: 'a1' }], visuals: [], origin: 'ai' }
+    const parsed = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'chapter_draft', sectionId: 'a1' }, context: { manuscript: doc, plan } })
+    if (!parsed.ok) throw new Error('parse')
+    const text = buildTaskMessages(parsed.value.task, { ...parsed.value, profile: PROFILE, overlay: null })[0].content
+    expect(text).not.toContain('SPECIFIKACIJA ZA OVAJ DIO')
+    expect(text).toContain('Opseg prema planu: oko 4 stranica')
+  })
+})

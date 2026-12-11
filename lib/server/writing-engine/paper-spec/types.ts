@@ -10,7 +10,7 @@ import type { LegacyWorkType } from '../../../manuscript/types'
 export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:sloj' | 'struka' | 'zadano'
 
 /** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti. */
-export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci'
+export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci' | 'pomocni'
 export type PaperSectionRole = SectionRole | FrontRole
 
 export interface PaperSpecSection {
@@ -36,6 +36,8 @@ export interface ResearchSource {
   role: SourceRole
   access: 'otvoreno' | 'institucijski'
   note: string
+  /** Preprint ili radni materijal: nije recenzirano i ne ulazi u kvotu recenziranih izvora. */
+  preprint?: boolean
 }
 
 export interface SourceMix {

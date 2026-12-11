@@ -142,14 +142,16 @@ export interface ChapterInstructionInput {
   section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>
   previous?: { title: string; text: string } | null
   spec?: PaperSpec | null
+  /** Sve sekcije rukopisa, za jednoznačno podudaranje s dijelom specifikacije. */
+  sections?: ReadonlyArray<Pick<ManuscriptSectionV1, 'title' | 'kind'>>
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
   limits?: Readonly<Pick<ContextLimits, 'previousChars' | 'planChars'>>
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, limits = FULL_LIMITS }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS }: ChapterInstructionInput): string {
   const parts = [base]
-  const specLines = spec ? formatSpecForSection(spec, section) : []
+  const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
     if (plan.thesis) parts.push(`TEZA RADA (iz plana, provlači se kroz poglavlja): ${plan.thesis}`)
     if (plan.question) parts.push(`ISTRAŽIVAČKO PITANJE: ${plan.question}`)

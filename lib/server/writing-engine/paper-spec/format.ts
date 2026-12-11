@@ -15,7 +15,7 @@ const ROLE_LABEL: Record<SourceRole, string> = { primarni: 'primarni i službeni
 
 /** Bez riječi i bez poglavlja plana: izjava, sadržaj, ključne riječi. */
 export function isPlanSection(section: PaperSpecSection): boolean {
-  return section.role !== 'izjava' && section.role !== 'sadrzaj' && section.role !== 'kljucne_rijeci'
+  return section.role !== 'izjava' && section.role !== 'sadrzaj' && section.role !== 'kljucne_rijeci' && section.role !== 'pomocni'
 }
 
 export function wordsToPages(words: number): number {
@@ -42,17 +42,18 @@ export function formatSpecForPlan(spec: PaperSpec): string {
     ...(noPlan.length ? [`OBVEZNI DIJELOVI IZVAN PLANA (bez poglavlja i riječi, samo ih navedi u bilješci plana): ${noPlan.join(', ')} [${PROV_LABEL[p.requiredParts]}]`] : []),
     `CITIRANJE: ${spec.citation.key}${dialect ? ` (${dialect})` : ''} [${PROV_LABEL[p.citation]}${spec.citation.confirmed ? '' : '; student mora potvrditi u službenim uputama'}]`,
     `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: primarni i službeni ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).`,
-    `REDOSLIJED TRAŽENJA IZVORA: ${spec.researchPlan.databases.map((source) => `${source.order}. ${source.name} (${ROLE_LABEL[source.role]}${source.access === 'institucijski' ? ', institucijski pristup' : ''})`).join('; ')}.`,
+    `REDOSLIJED TRAŽENJA IZVORA: ${spec.researchPlan.databases.map((source) => `${source.order}. ${source.name} (${source.preprint ? 'preprint ili radni materijal, nije recenzirano i ne ulazi u kvotu recenziranih' : ROLE_LABEL[source.role]}${source.access === 'institucijski' ? ', institucijski pristup' : ''})`).join('; ')}.`,
   ]
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
   if (spec.researchPlan.queries.en.length) lines.push(`UPITI (engleski): ${spec.researchPlan.queries.en.slice(0, 3).join(' | ')}`)
+  lines.push(`ISKLJUČI: ${spec.researchPlan.exclusion.join('; ')}.`)
   lines.push(`KRITERIJI UKLJUČIVANJA: ${spec.researchPlan.inclusion.slice(0, 3).join('; ')}.`)
   return lines.join('\n')
 }
 
 /** Kratki blok za jedno poglavlje: opseg dijela, citiranje i minimum izvora. Prazno kad dio nije u specifikaciji. */
-export function formatSpecForSection(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }): string[] {
-  const match = specSectionFor(spec, section)
+export function formatSpecForSection(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }, all?: ReadonlyArray<{ title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }>): string[] {
+  const match = specSectionFor(spec, section, all)
   if (!match || !match.wordTarget) return []
   const dialect = citationDialectText(spec.citation.key)
   return [

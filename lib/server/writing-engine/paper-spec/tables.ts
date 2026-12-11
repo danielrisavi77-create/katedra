@@ -93,7 +93,7 @@ export const RESEARCH_PLAN: Record<DisciplineId, readonly ResearchSource[]> = {
     { order: 0, name: 'HNB', role: 'podaci', access: 'otvoreno', note: 'monetarna i financijska statistika, biltene' },
     { order: 0, name: 'Eurostat', role: 'podaci', access: 'otvoreno', note: 'usporedivi podaci EU' },
     HRCAK,
-    { order: 0, name: 'SSRN', role: 'recenzirani', access: 'otvoreno', note: 'radni materijali (nisu recenzirani, označi kao takve)' },
+    { order: 0, name: 'SSRN', role: 'recenzirani', access: 'otvoreno', note: 'radni materijali (nisu recenzirani, označi kao takve)', preprint: true },
     OPENALEX, NSK,
   ],
   pravo: [
@@ -116,7 +116,7 @@ export const RESEARCH_PLAN: Record<DisciplineId, readonly ResearchSource[]> = {
   tehnika: [
     { order: 0, name: 'IEEE Xplore', role: 'recenzirani', access: 'institucijski', note: 'konferencije i časopisi' },
     { order: 0, name: 'ACM Digital Library', role: 'recenzirani', access: 'institucijski', note: 'računarstvo' },
-    { order: 0, name: 'arXiv', role: 'recenzirani', access: 'otvoreno', note: 'preprinti (nisu recenzirani, označi kao takve)' },
+    { order: 0, name: 'arXiv', role: 'recenzirani', access: 'otvoreno', note: 'preprinti (nisu recenzirani, označi kao takve)', preprint: true },
     { order: 0, name: 'norme i tehnička dokumentacija', role: 'primarni', access: 'otvoreno', note: 'HZN, ISO, IEC, službena dokumentacija alata' },
     HRCAK,
   ],

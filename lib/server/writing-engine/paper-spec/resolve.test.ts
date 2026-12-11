@@ -232,3 +232,38 @@ describe('sloj fakulteta u specifikaciji', () => {
     expect(own.provenance.structure).toBe('profil:verified')
   })
 })
+
+describe('regresije pregleda PR-a', () => {
+  it('naslovnica i slični dijelovi dokumenta nemaju riječi i nisu poglavlja plana', () => {
+    const spec = resolvePaperSpec({ profile: packProfile('ufzg-diplomski'), discipline: 'drustvene', workType: 'd' })
+    const cover = spec.sections.find((s) => s.title === 'Naslovna stranica')
+    expect(cover).toMatchObject({ role: 'pomocni', wordTarget: 0 })
+    expect(spec.sections[0].title).toBe('Naslovna stranica')
+    expect(countedSum(spec)).toBe(spec.totalWords.target)
+    expect(formatSpecForPlan(spec)).not.toMatch(/\d\. Naslovna stranica \|/)
+    expect(formatSpecForPlan(spec)).toContain('Naslovna stranica')
+  })
+
+  it('uvod koji profil ne navodi stoji ispred poglavlja profila', () => {
+    const spec = resolvePaperSpec({ profile: packProfile('dizajn-diplomski'), discipline: 'umjetnost', workType: 'd' })
+    expect(spec.sections.map((s) => s.title)).toEqual(['Uvod', 'Istrazivacko-teorijski dio', 'Projektni dio', 'Zaključak', 'Literatura'])
+  })
+
+  it('preprinti i radni materijali ne ulaze u kvotu recenziranih izvora i imaju upozorenje u promptu', () => {
+    for (const [discipline, name] of [['tehnika', 'arXiv'], ['ekonomija', 'SSRN']] as const) {
+      const spec = resolvePaperSpec({ discipline, workType: 'z' })
+      const text = formatSpecForPlan(spec)
+      expect(text).toMatch(new RegExp(`${name} \\(preprint ili radni materijal, nije recenzirano`))
+      expect(text).not.toContain(`${name} (recenzirani`)
+      expect(text).toContain('ISKLJUČI:')
+    }
+  })
+
+  it('dvije sekcije iste uloge u rukopisu ne dobivaju cijeli proračun uloge', () => {
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd' })
+    const all = [{ title: 'Analiza intervjua' }, { title: 'Analiza ankete' }]
+    expect(specSectionFor(spec, all[0], all)).toBeNull()
+    expect(formatSpecForSection(spec, all[0], all)).toEqual([])
+    expect(specSectionFor(spec, all[0], [all[0]])?.role).toBe('analiza')
+  })
+})
