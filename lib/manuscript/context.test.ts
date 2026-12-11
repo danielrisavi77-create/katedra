@@ -71,3 +71,37 @@ describe('AI manuscript context', () => {
 function paragraph(text: string) {
   return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }
 }
+
+describe('AI manuscript context: writing brief', () => {
+  it('prepends the brief for draft, expand, improve and review only', () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    const sectionId = manuscript.sections[0].id
+    for (const action of ['draft', 'expand', 'improve', 'review'] as const) {
+      const prompt = String(buildAiMessages({ manuscript, sectionId, action })[0].content)
+      expect(prompt.startsWith('BRIEF')).toBe(true)
+      expect(prompt.indexOf('BRIEF')).toBeLessThan(prompt.indexOf('RAD:'))
+    }
+    for (const action of ['question', 'shorten', 'mentor', 'coach', 'next'] as const) {
+      expect(String(buildAiMessages({ manuscript, sectionId, action })[0].content)).not.toContain('BRIEF')
+    }
+  })
+
+  it('uses the profile citation and detects discipline from meta', () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    manuscript.meta.institution = 'Medicinski fakultet'
+    const prompt = String(buildAiMessages({
+      manuscript,
+      sectionId: manuscript.sections[0].id,
+      action: 'draft',
+      profile: { citation: 'ieee' },
+    })[0].content)
+    expect(prompt).toContain('Medicina i zdravstvo')
+    expect(prompt).toContain('IEEE numerički')
+  })
+
+  it('lets an explicit discipline override detection', () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    const prompt = String(buildAiMessages({ manuscript, sectionId: manuscript.sections[0].id, action: 'draft', discipline: 'pravo' })[0].content)
+    expect(prompt).toContain('struka: Pravo')
+  })
+})

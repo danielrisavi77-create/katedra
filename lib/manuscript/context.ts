@@ -1,3 +1,6 @@
+import type { DoctrineProfileHint } from '../agents/doctrine'
+import type { DisciplineId } from '../academic/disciplines'
+import { buildWritingBrief } from '../academic/writing-brief'
 import { documentText } from './model'
 import type { ManuscriptV1 } from './types'
 
@@ -30,6 +33,14 @@ const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
   next: 'Predloži jednu sljedeću radnju koja najviše pomiče ovaj rad naprijed.',
 }
 
+/** Akcije koje dobivaju brief: pisanje (draft, expand, improve) i prilagođena recenzija. */
+const BRIEF_MODE: Partial<Record<ManuscriptAiAction, 'write' | 'review'>> = {
+  draft: 'write',
+  expand: 'write',
+  improve: 'write',
+  review: 'review',
+}
+
 export function buildAiMessages({
   manuscript,
   sectionId,
@@ -37,6 +48,8 @@ export function buildAiMessages({
   selectionText,
   instruction,
   materialContext,
+  profile,
+  discipline,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
@@ -44,6 +57,10 @@ export function buildAiMessages({
   selectionText?: string
   instruction?: string
   materialContext?: ManuscriptMaterialContext[]
+  /** Lektin profil kao hint; bez njega brief koristi samo rukopis i struku. */
+  profile?: DoctrineProfileHint | null
+  /** Struka; bez nje se određuje iz manuscript.meta i profila. */
+  discipline?: DisciplineId
 }) {
   const section = manuscript.sections.find((item) => item.id === sectionId)
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
@@ -53,7 +70,10 @@ export function buildAiMessages({
     : '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext)
+  const briefMode = BRIEF_MODE[action]
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode }) : null
   const prompt = [
+    ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
     `VRSTA: ${manuscript.workType}`,
     `AKTIVNA SEKCIJA: ${section.title}`,

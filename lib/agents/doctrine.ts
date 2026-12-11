@@ -70,7 +70,9 @@ export const MARKERS = {
   checkGazette: '[PROVJERI NN BR.]',
 } as const
 
-const CITATION_DIALECTS: Record<string, string> = {
+const LEGAL_FOOTNOTE = 'pravni fusnotni stil: nadredni broj fusnote; fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom.'
+
+export const CITATION_DIALECTS: Record<string, string> = {
   'autor-godina': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
   fpzg: 'FPZG autor-godina: u tekstu (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", godina bez točke; popis s uvlakom: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
   'apa-hr': 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
@@ -79,10 +81,22 @@ const CITATION_DIALECTS: Record<string, string> = {
   harvard: 'Harvard autor-godina: u tekstu (Prezime godina, str. N); popis abecedno.',
   ieee: 'IEEE numerički: u tekstu [1], [2, 3], [4] do [6]; popis po redoslijedu prvog citiranja.',
   vancouver: 'Vancouver numerički: u tekstu (12), (12, 15), (12 do 15) u ovalnim zagradama prije interpunkcije; popis po redoslijedu prvog pojavljivanja, "i sur." nakon šest autora.',
-  'legal-footnote': 'pravni fusnotni stil: nadredni broj fusnote; fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom.',
+  'legal-footnote': LEGAL_FOOTNOTE,
+  'pravo-fusnote': LEGAL_FOOTNOTE,
+  'pravo-fusnota': LEGAL_FOOTNOTE,
+  apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina, str. N); popis abecedno po prezimenu.',
+  'chicago-notes': 'Chicago fusnote: nadredni broj; prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno.',
+  'chicago-author': 'Chicago autor-godina: u tekstu (Prezime godina, N); popis abecedno po prezimenu.',
+  'pravo-social-author': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
 }
 
-function citationLine(profile?: DoctrineProfileHint | null): string {
+/** Tekst dijalekta za ključ ili undefined ako ključ nije poznat. */
+export function citationDialectText(key?: string | null): string | undefined {
+  const k = String(key || '').toLowerCase().trim()
+  return k && Object.hasOwn(CITATION_DIALECTS, k) ? CITATION_DIALECTS[k] : undefined
+}
+
+export function citationLine(profile?: DoctrineProfileHint | null): string {
   const key = String(profile?.citation || '').toLowerCase().trim()
   const known = key ? CITATION_DIALECTS[key] : undefined
   if (known) return `Citatni dijalekt ovog rada: ${known}`
@@ -112,7 +126,7 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
   return lines.join('\n')
 }
 
-function levelBlock(level: DoctrineLevel, reader?: DoctrineReader): string {
+export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader): string {
   const byLevel: Record<DoctrineLevel, string> = {
     'preddiplomski-1-2': 'RAZINA preddiplomski 1. do 2. godina: rad više objašnjava i manje tvrdi. Definiraj svaki stručni pojam pri prvom pojavljivanju, kraće i izravnije rečenice, omjer teorija naspram analize oko 60:40. Niža razina ne dopušta manje izvora ni slabiju provjeru.',
     'preddiplomski-3': 'RAZINA završni rad (3. godina): prijelomna razina, rad prvi put mora tvrditi. Osnovni pojmovi struke se pretpostavljaju, uži pojmovi se definiraju, omjer teorija naspram analize oko 50:50, očekuje se barem jedna vlastita tablica ili izračun.',
