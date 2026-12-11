@@ -990,17 +990,14 @@
   .katedra-page.landing-page .landing-brand,
   .katedra-page.landing-page .landing-brand-title,
   .katedra-page.landing-page .landing-brand-subtitle{
-    color:var(--gold)!important;
+    color:var(--txt)!important;
   }
-  .katedra-page.landing-page .landing-brand .logo-badge{
-    color:var(--gold);
-    border-color:var(--gold);
-    transition:transform .4s cubic-bezier(.22,.8,.24,1),box-shadow .3s ease;
+  .katedra-page.landing-page .landing-brand .k-brand-mark{
+    transition:transform .4s cubic-bezier(.22,.8,.24,1);
     will-change:transform;
   }
-  .katedra-page.landing-page .landing-brand:hover .logo-badge{
+  .katedra-page.landing-page .landing-brand:hover .k-brand-mark{
     transform:rotate(-7deg) translateY(-2px);
-    box-shadow:0 0 0 3px var(--paper),0 9px 24px rgba(var(--shadow-rgb),.28);
   }
   .katedra-page.landing-page .landing-brand-subtitle{
     transition:transform .3s ease,color .3s ease;
@@ -1013,7 +1010,7 @@
     padding-bottom:16px;
     border-bottom:1px solid var(--line);
   }
-  .katedra-page.landing-page .landing-header > div:first-child{min-width:220px}
+  .katedra-page.landing-page .landing-header > div:first-child{min-width:0}
   .katedra-page.landing-page .landing-header > a{
     padding:7px 2px;
     color:var(--acc)!important;
@@ -1038,8 +1035,8 @@
     width:min(180px,30%);
     height:2px;
     margin:clamp(38px,5vw,56px) auto 0;
-    background:var(--gold);
-    box-shadow:0 0 16px rgba(var(--warn-rgb),.2);
+    background:var(--acc);
+    box-shadow:none;
     opacity:.86;
     transform-origin:center;
     animation:landing-rule-in .7s ease-out .35s both;
@@ -1215,40 +1212,6 @@
   .katedra-page.landing-page .landing-pass-includes li{position:relative;padding-left:13px}
   .katedra-page.landing-page .landing-pass-includes li::before{content:'+';position:absolute;left:0;color:var(--acc);font-weight:800}
   .katedra-page.landing-page .landing-pass-term{margin-top:10px;color:var(--mut2);font-size:10px;letter-spacing:.04em;text-transform:uppercase}
-  .katedra-page.landing-page .landing-steps,
-  .katedra-page.landing-page .landing-pricing{
-    margin-bottom:58px!important;
-  }
-  .katedra-page.landing-page .landing-steps > h3,
-  .katedra-page.landing-page .landing-pricing > h3{
-    margin-bottom:24px!important;
-  }
-  .katedra-page.landing-page .landing-step-grid,
-  .katedra-page.landing-page .landing-price-grid{
-    gap:18px!important;
-  }
-  .katedra-page.landing-page .landing-step-grid > div{
-    padding:2px 4px 4px;
-    text-align:center;
-  }
-  .katedra-page.landing-page .landing-step-grid > div + div{
-    border-left:1px solid var(--line);
-    padding-left:22px;
-  }
-  .katedra-page.landing-page .landing-step-grid > div > div:first-child{
-    width:32px!important;
-    height:32px!important;
-    margin:0 auto 12px!important;
-    background:var(--bg2);
-    box-shadow:none;
-    font-size:13px!important;
-  }
-  .katedra-page.landing-page .landing-step-grid p{
-    max-width:34ch;
-    margin-left:auto;
-    margin-right:auto;
-    line-height:1.58!important;
-  }
   .katedra-page.landing-page .landing-pass-card{
     min-height:164px;
     padding:20px 16px!important;
@@ -1291,8 +1254,6 @@
     opacity:1;
     transform:none;
   }
-  .katedra-page.landing-page[data-motion-ready="true"] .landing-step-grid > div:nth-child(2){transition-delay:.08s}
-  .katedra-page.landing-page[data-motion-ready="true"] .landing-step-grid > div:nth-child(3){transition-delay:.16s}
   .katedra-page.landing-page[data-motion-ready="true"] .landing-price-grid > a:nth-child(2){transition-delay:.08s}
   .katedra-page.landing-page[data-motion-ready="true"] .landing-price-grid > a:nth-child(3){transition-delay:.16s}
   @keyframes landing-rule-in{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:.78}}
@@ -1303,8 +1264,6 @@
     .katedra-page.landing-page .landing-proof-flow > li:nth-child(3),
     .katedra-page.landing-page .landing-proof-flow > li:nth-child(4){padding-top:14px;border-bottom:1px solid var(--line)}
     .katedra-page.landing-page .landing-proof-flow > div:last-child{border-bottom:0}
-    .katedra-page.landing-page .landing-step-grid{grid-template-columns:1fr!important}
-    .katedra-page.landing-page .landing-step-grid > div + div{border-left:0;border-top:1px solid var(--line);padding:18px 4px 4px}
     .katedra-page.landing-page .landing-comparison{grid-template-columns:1fr;gap:22px;margin-bottom:46px}
     .katedra-page.landing-page .landing-comparison-intro p:not(.landing-proof-kicker){max-width:none}
   }
@@ -1486,18 +1445,14 @@
     display:flex;
     align-items:center;
     gap:12px;
-    min-width:220px;
-    color:var(--gold)!important;
+    min-width:0;
+    color:var(--txt)!important;
     text-decoration:none;
   }
-  .katedra-page.auth-page .auth-brand .logo-badge{
-    width:44px;
-    height:44px;
-    color:var(--gold);
-    border-color:var(--gold);
-  }
   .katedra-page.auth-page .auth-brand-title,
-  .katedra-page.auth-page .auth-brand-subtitle{display:block;color:var(--gold)}
+  .katedra-page.auth-page .auth-brand-subtitle{display:block}
+  .katedra-page.auth-page .auth-brand-title{color:var(--txt)}
+  .katedra-page.auth-page .auth-brand-subtitle{color:var(--mut)}
   .katedra-page.auth-page .auth-brand-title{font-size:20px;line-height:1.1}
   .katedra-page.auth-page .auth-brand-subtitle{font-size:12px;margin-top:3px}
   .katedra-page.auth-page .auth-header-link,
@@ -1517,7 +1472,7 @@
   }
   .katedra-page.auth-page .auth-intro{max-width:520px}
   .katedra-page.auth-page .auth-kicker{
-    color:var(--gold);
+    color:var(--acc);
     font-size:11px;
     font-weight:800;
     letter-spacing:.14em;
@@ -1551,9 +1506,9 @@
     width:28px;
     height:28px;
     flex:0 0 28px;
-    border:1px solid var(--gold);
+    border:1px solid var(--acc);
     border-radius:50%;
-    color:var(--gold);
+    color:var(--acc);
     font-family:var(--serif);
     font-weight:800;
   }
