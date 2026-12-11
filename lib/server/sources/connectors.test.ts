@@ -93,13 +93,13 @@ describe('konektori: zahtjevi i odgovori (bez mreze)', () => {
 
   it('OpenAlex API kljuc (obvezan od 2026.) ide u zaglavlje, nikad u URL', async () => {
     const log: Array<{ url: string; headers: Record<string, string> }> = []
-    const env = { OPENALEX_API_KEY: 'test-kljuc-123' }
+    const env = { OPENALEX_API_KEY: 'xxxxxxxx' }
     await openalex.search('euro', ctxFor([{ match: 'api.openalex.org/works', body: json('openalex.json') }], env, log))
     await openalexOaByDoi(testClient([{ match: 'api.openalex.org/works/doi', body: { best_oa_location: null } }], env, log), '10.1000/a', env)
     expect(log).toHaveLength(2)
     for (const entry of log) {
-      expect(entry.headers.authorization).toBe('Bearer test-kljuc-123')
-      expect(entry.url).not.toContain('test-kljuc-123')
+      expect(entry.headers.authorization).toBe('Bearer xxxxxxxx')
+      expect(entry.url).not.toContain('xxxxxxxx')
     }
   })
 

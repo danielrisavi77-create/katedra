@@ -6,3 +6,6 @@ a72b698448cc9e8f624e73f4e96027713330d602:.env.example:generic-api-key:7
 
 # Testna oznaka rukopisa u route.runtime.test.js (varijabla je u 21e863e preimenovana; ostaje samo u povijesti commita 77a30a1). Nije tajna.
 77a30a11e64efa7f7abce8768146a98b7ffa85f6:app/api/chat/route.runtime.test.js:generic-api-key:961
+# Test placeholder for OPENALEX_API_KEY in connectors.test.ts (PR #86), never a credential;
+# the value was replaced with a low-entropy placeholder in the following commit.
+03815c1b7d8403c03ad78cdea3998415d50d63fa:lib/server/sources/connectors.test.ts:generic-api-key:96
