@@ -35,7 +35,7 @@ import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
 import type { AgentCitationCheckV1, AgentProvider, AgentResultV1, UsageRecord, VerificationResultV1 } from './contracts'
 import { executeBilledAgentProvider, type BillingDatabase } from './billed-provider-execution'
-import { AcademicPolicyBlockedError, policyBlockFact, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
+import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
 import type { ProviderExecutionContext } from './provider-execution-recovery.server'
 import type { AgentStepRecord } from './run-state'
@@ -305,6 +305,12 @@ export interface AutopilotExecutorInput {
   executeBilled?: typeof executeBilledAgentProvider
   /** Sat workera (ms od epohe); testovi ga zadaju da budzet leasea bude ponovljiv. */
   now?: () => number
+  /**
+   * Prekidac vlasnika (KATEDRA_SERVER_AUTOPILOT), citan pri svakoj odluci o NOVOM pozivu providera.
+   * Iskljucen ne zove providera i ne naplacuje, ali odgovor koji je pod istim kljucem vec nastao i
+   * naplacen i dalje se isporucuje (oporavak), umjesto da se odbaci. Bez polja je ukljucen.
+   */
+  serverWritingEnabled?: () => boolean
 }
 
 function requestIdFor(candidate: string, prefix: string): string {
@@ -330,7 +336,9 @@ const CITATION_CHECK_UNFINISHED = 'AI provjera citata nije dovršena; prikazani 
 const CITATION_CHECK_NO_TIME = 'AI provjera citata nije pokrenuta jer korak pisanja nema dovoljno vremena do isteka; prikazani su nalazi lokalne provjere.'
 const CITATION_CHECK_POLICY_BLOCKED = 'AI provjera citata nije pokrenuta jer pravila fakulteta sada ne dopuštaju nove AI korake; prikazani su nalazi lokalne provjere.'
 const CITATION_CHECK_POLICY_UNKNOWN = 'AI provjera citata nije pokrenuta jer pravila fakulteta trenutno nije moguće provjeriti; prikazani su nalazi lokalne provjere.'
-export const PRODUCED_BEFORE_POLICY_BLOCK = 'Ovaj tekst nastao je i naplaćen prije nego što su pravila fakulteta zaustavila pisanje. Prije nego što ga prihvatiš, provjeri smiješ li ga koristiti.'
+const CITATION_CHECK_SERVER_OFF = 'AI provjera citata nije pokrenuta jer je pisanje na serveru isključeno; prikazani su nalazi lokalne provjere.'
+export const SERVER_AUTOPILOT_OFF = 'Pisanje na serveru je isključeno. Pokreni pisanje ponovno iz studija.'
+export { PRODUCED_BEFORE_POLICY_BLOCK }
 
 /**
  * Lease koraka (Lekta 0078: claim_agent_step daje 5 minuta). Nacrt (do 150 s) i provjera citata
@@ -384,6 +392,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   const unbilled = new WeakSet<object>()
   const executeBilled = input.executeBilled ?? executeBilledAgentProvider
   const now = input.now ?? Date.now
+  const serverWritingEnabled = input.serverWritingEnabled ?? (() => true)
+  const serverWritingOff = () => new AgentStepBlockedError('provider_capability_unavailable', SERVER_AUTOPILOT_OFF)
 
   const executionFor = (step: AgentStepRecord): ProviderExecutionContext => ({
     contextRevision: input.contextRevision, stepId: step.id,
@@ -427,6 +437,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       throw error
     }
     const authorizeStart = async () => {
+      if (!serverWritingEnabled()) throw new CitationCheckNotStarted(CITATION_CHECK_SERVER_OFF)
       const evaluation = await policy()
       if (evaluation.state === 'blocked') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_BLOCKED)
       if (evaluation.state !== 'allowed') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_UNKNOWN)
@@ -474,6 +485,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const section = step.sectionId ? input.manuscript.sections.find((item) => item.id === step.sectionId) : undefined
     const scope = section ? { sectionId: section.id, baseRevision: section.updatedAt } : {}
     if (plan.mode === 'deterministic') {
+      // Korak bez modela nema sto oporaviti; iskljucen prekidac zaustavlja run kao i prije.
+      if (!serverWritingEnabled()) throw serverWritingOff()
       const result = { output: plan.output, citations: [], provider: AUTOPILOT_PROVIDER, usage: { inputTokens: 0, outputTokens: 0 }, ...scope }
       unbilled.add(result)
       return result
@@ -503,6 +516,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       maxOutputTokens: plan.maxOutputTokens,
       providerOptions: { structuredEvidence: false },
       authorizeStart: async () => {
+        // Prekidac kao i pravilo vrijedi samo za novo pokretanje: naplaceni odgovor ovog pokusaja
+        // vraca se i kad je pisanje na serveru u meduvremenu iskljuceno.
+        if (!serverWritingEnabled()) throw serverWritingOff()
         const evaluation = await policy()
         if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
         if (evaluation.state !== 'allowed') throw new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')
