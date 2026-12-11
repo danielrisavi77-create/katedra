@@ -5,9 +5,11 @@ import { SourceError } from './types'
 export const DEFAULT_TIMEOUT_MS = 12_000
 export const DEFAULT_MAX_JSON_BYTES = 2 * 1024 * 1024
 
+export const CROSSREF_PUBLIC_INTERVAL_MS = 1100
+
 /** Najmanji razmak izmedu poziva (ms) po kljucu ogranicenja. */
 export const DEFAULT_INTERVALS: Record<string, number> = {
-  openalex: 120, crossref: 120, semanticscholar: 1100, pubmed: 340, europepmc: 150,
+  openalex: 120, crossref: 400, semanticscholar: 1100, pubmed: 340, europepmc: 150,
   unpaywall: 120, core: 1000, doaj: 600, robots: 100, download: 300,
 }
 
@@ -62,7 +64,8 @@ const MAX_REDIRECTS = 4
 export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   const fetchImpl = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
   const env = options.env ?? process.env
-  const intervals = { ...DEFAULT_INTERVALS, ...options.intervals }
+  // Crossref: javni bazen (bez mailto-a) 1 zahtjev u sekundi i 1 istodobno; uljudni bazen (s mailto-om) 3 u sekundi i 3 istodobno.
+  const intervals = { ...DEFAULT_INTERVALS, ...(env.KATEDRA_CONTACT_EMAIL?.trim() ? {} : { crossref: CROSSREF_PUBLIC_INTERVAL_MS }), ...options.intervals }
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const now = options.now ?? (() => Date.now())
   const userAgent = buildUserAgent(env)
@@ -85,6 +88,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   /** Odgovor i `finish` koji gasi brojac: timeout vrijedi i za citanje tijela, ne samo do zaglavlja. */
   async function request(url: string, opt: RequestOptions, binary: boolean): Promise<{ response: Response; finalUrl: string; finish(): void }> {
     let current = url
+    let retried429 = false
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       let parsed: URL
       try { parsed = new URL(current) } catch { throw new SourceError('bad_url', 'Neispravna adresa.') }
@@ -107,6 +111,15 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
           await response.body?.cancel().catch(() => undefined)
           if (!location) throw new SourceError('bad_redirect', 'Preusmjeravanje bez odredista.')
           current = new URL(location, current).toString()
+          continue
+        }
+        if (response.status === 429 && !retried429) {
+          // Jedan ponovni pokusaj nakon Retry-After (najvise 3 s): registri dijele ogranicenje po IP-u.
+          retried429 = true
+          const after = Number(response.headers.get('retry-after'))
+          await response.body?.cancel().catch(() => undefined)
+          await sleep(Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 3000) : 1200)
+          hop -= 1
           continue
         }
         if (!response.ok) throw new SourceError(response.status === 429 ? 'rate_limited' : 'http_error', `HTTP ${response.status}`)

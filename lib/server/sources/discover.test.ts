@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allocate, balance, bucketOf, dedupe, discoverSources, filtersFromSpec, mergeCandidates, passesFilters, type RankedSource } from './discover'
+import { allocate, balance, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, mergeCandidates, passesFilters, type RankedSource } from './discover'
 import { normalizeCrossrefItem } from './connectors/crossref'
 import { normalizeOpenAlexWork } from './connectors/openalex'
 import { normalizeS2Paper } from './connectors/semanticscholar'
@@ -192,10 +192,98 @@ describe('discoverSources', () => {
   })
 })
 
+describe('upiti iz teme (regresija: cijela recenica kao jedini upit)', () => {
+  const LONG = 'Prisutnost i intenzitet populizma u komunikaciji vodećih političara na društvenim mrežama tijekom kampanje za hrvatske parlamentarne izbore 2024.'
+  const longSpec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: LONG })
+  const pop = cand({ id: 'doi:10.1/pop', doi: '10.1/pop', title: 'Populism and social media: how politicians communicate', abstract: 'populism politicians communication campaign', language: 'en' })
+
+  it('registri dobivaju kratke hrvatske i engleske upite, nikad samo cijelu recenicu', async () => {
+    const openalex = fake('openalex', [pop])
+    const res = await discoverSources({ spec: longSpec, topic: LONG, now: NOW, env: {}, connectors: { openalex, crossref: fake('crossref', []) } })
+    expect(res.queries.length).toBeGreaterThanOrEqual(4)
+    expect(res.queries).not.toContain(LONG)
+    expect(openalex.calls.every((q) => q.split(/\s+/).length <= 5)).toBe(true)
+    expect(res.queries.some((q) => /populism/.test(q))).toBe(true)
+    expect(res.queries.some((q) => /populizam/.test(q))).toBe(true)
+  })
+
+  it('engleski rad prolazi relevantnost zahvaljujuci engleskim upitima graditelja', async () => {
+    const res = await discoverSources({ spec: longSpec, topic: LONG, now: NOW, env: {}, connectors: { openalex: fake('openalex', [pop]), crossref: fake('crossref', []) } })
+    expect(res.candidates.map((c) => c.id)).toContain('doi:10.1/pop')
+  })
+
+  it('istrazivacko pitanje se predaje graditelju; model dopunjuje, ne zamjenjuje', async () => {
+    const openalex = fake('openalex', [])
+    const res = await discoverSources({ spec: longSpec, topic: LONG, researchQuestion: 'Koliko je zastupljena retorika elite?', now: NOW, env: {}, connectors: { openalex, crossref: fake('crossref', []) }, expand: async () => ['Mudde populism ideational approach'] })
+    expect(res.queries).toContain('Mudde populism ideational approach')
+    expect(res.queries.some((q) => /retorika/.test(q))).toBe(true)
+  })
+
+  it('negativna kontrola: tema bez pojmova ne salje cijelu recenicu', async () => {
+    const openalex = fake('openalex', [])
+    const res = await discoverSources({ spec: longSpec, topic: 'u i na za', now: NOW, env: {}, connectors: { openalex, crossref: fake('crossref', []) } })
+    expect(res.queries).not.toContain('u i na za')
+    expect(res.queries.every((q) => !/\bna za\b/.test(q))).toBe(true)
+  })
+})
+
+describe('hrvatski udio i upiti modela u relevantnosti', () => {
+  const ranked = (id: string, language: string, score: number): RankedSource => ({ ...cand({ id, title: id, language }), score, relevance: 0.5, bucket: 'peerReviewed' })
+  const filters = { yearFrom: null, languages: ['hr', 'en'], requireAuthor: false, minRelevance: 0.1 }
+  const pool = [...Array.from({ length: 10 }, (_, i) => ranked(`en${i}`, 'en', 1 - i / 100)), ranked('hr1', 'hr', 0.2), ranked('hr2', 'hr', 0.19), ranked('hr3', 'hr', 0.18), ranked('hr4', 'hr', 0.17)]
+
+  it('kad filtar dopusta hr, bar petina popisa (najmanje 3) je hrvatska; zamjenjuju se najslabiji nehrvatski', () => {
+    const picked = ensureLanguageShare(pool.slice(0, 10), pool, filters, 10)
+    expect(picked).toHaveLength(10)
+    expect(picked.filter((p) => p.language === 'hr').map((p) => p.id)).toEqual(['hr1', 'hr2', 'hr3'])
+    expect(picked.map((p) => p.id)).toContain('en0')
+    expect(picked.map((p) => p.id)).not.toContain('en9')
+  })
+  it('negativna kontrola: bez hr u filtru ili bez hr kandidata popis se ne mijenja', () => {
+    const head = pool.slice(0, 10)
+    expect(ensureLanguageShare(head, pool, { ...filters, languages: ['en'] }, 10)).toBe(head)
+    expect(ensureLanguageShare(head, head, filters, 10)).toBe(head)
+  })
+  it('hrvatski rad zamjenjuje samo unutar svoje kosare: sourceMix kvote ostaju', () => {
+    const books = Array.from({ length: 4 }, (_, i) => ({ ...ranked(`bk${i}`, 'en', 0.5 - i / 100), bucket: 'books' as const }))
+    const arts = Array.from({ length: 6 }, (_, i) => ranked(`ar${i}`, 'en', 1 - i / 100))
+    const hrArticle = [ranked('hrA', 'hr', 0.2), ranked('hrB', 'hr', 0.19), ranked('hrC', 'hr', 0.18)]
+    const picked = [...arts, ...books]
+    const out = ensureLanguageShare(picked, [...picked, ...hrArticle], filters, 10)
+    expect(out.filter((p) => p.bucket === 'books')).toHaveLength(4) // staro ponasanje je ispraznilo knjige
+    expect(out.filter((p) => p.bucket === 'peerReviewed')).toHaveLength(6)
+    expect(out.filter((p) => p.language === 'hr')).toHaveLength(3)
+  })
+  it('kandidat iz kosare koje nema medu odabranima ne ulazi (nema zamjene preko kosara)', () => {
+    const picked = Array.from({ length: 10 }, (_, i) => ranked(`ar${i}`, 'en', 1 - i / 100))
+    const hrBook = { ...ranked('hrBook', 'hr', 0.9), bucket: 'books' as const }
+    expect(ensureLanguageShare(picked, [...picked, hrBook], filters, 10).map((p) => p.id)).not.toContain('hrBook')
+  })
+  it('temeljni radovi o pojmu teme dobivaju zajamceno mjesto po citiranosti, unutar svoje kosare', () => {
+    const t = (id: string, title: string, score: number, citedBy: number): RankedSource => ({ ...ranked(id, 'en', score), title, citedBy })
+    const topical = Array.from({ length: 10 }, (_, i) => t(`s${i}`, `Social media campaigns number ${i}`, 1 - i / 100, 5))
+    const theory = [t('th1', 'Populism: An Ideational Approach', 0.2, 900), t('th2', 'Populist communication in Europe', 0.19, 300), t('th3', 'Book review: Populism', 0.18, 999)]
+    const topicalPop = topical.map((c, i) => (i < 3 ? { ...c, title: `Populism and social media ${i}` } : c))
+    const out = ensureTheoryShare(topicalPop, [...topicalPop, ...theory], ['populi'], 10, ['social', 'media'])
+    expect(out.map((p) => p.id)).toEqual(expect.arrayContaining(['th1', 'th2']))
+    expect(out.map((p) => p.id)).not.toContain('th3') // recenzija knjige nije temeljni rad
+    expect(out).toHaveLength(10)
+    expect(ensureTheoryShare(topical, [...topical, ...theory], [], 10)).toBe(topical)
+    // primijenjeni radovi o pojmu (isti pojam + drugi pojmovi teme) ne ispunjavaju kvotu pa je mjesto zajamceno
+    expect(topicalPop.slice(0, 3).map((p) => p.id).every((id) => out.map((o) => o.id).includes(id))).toBe(true) // negativna kontrola: bez pojma nema promjene
+  })
+  it('upit modela koji rad ima u naslovu daje mu relevantnost (temeljni rad izvan hrvatskih pojmova teme)', async () => {
+    const mudde = cand({ id: 'doi:10.1/m', doi: '10.1/m', title: 'Populism: An Ideational Approach', abstract: null })
+    const run = (expand?: () => Promise<string[]>) => discoverSources({ spec: resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Komunikacija političara na društvenim mrežama' }), topic: 'Komunikacija političara na društvenim mrežama', now: NOW, env: {}, limit: 5, connectors: { openalex: fake('openalex', [mudde]), crossref: fake('crossref', []) }, expand })
+    expect((await run(async () => ['populism ideational approach'])).candidates.map((c) => c.id)).toContain('doi:10.1/m')
+    expect((await run()).candidates.map((c) => c.id)).not.toContain('doi:10.1/m')
+  })
+})
+
 describe('AI kuke', () => {
   const a = cand({ id: 'doi:10.1/a', doi: '10.1/a', title: 'Euroskepticizam u Hrvatskoj A', abstract: 'Hrvatska' })
   const b = cand({ id: 'doi:10.1/b', doi: '10.1/b', title: 'Euroskepticizam u Hrvatskoj B', abstract: 'Hrvatska' })
-  const connectors = { openalex: fake('openalex', [a, b]) }
+  const connectors = { openalex: fake('openalex', [a, b]), crossref: fake('crossref', []) }
   const base = { spec, topic: TOPIC, now: NOW, env: {}, connectors, limit: 5 }
 
   it('screener smije samo ocijeniti dane id-ove: izmisljeni id se odbacuje i ne postaje izvor', async () => {
@@ -218,7 +306,7 @@ describe('AI kuke', () => {
 
   it('prosireni upiti su samo tekst: URL-ovi, duplikati i netekst se odbacuju; idu u registre', async () => {
     const oa = fake('openalex', [a])
-    await discoverSources({ ...base, connectors: { openalex: oa }, expand: async () => ['populizam Hrvatska', 'http://evil.example/x', 42, 'populizam hrvatska', 'ab'] })
+    await discoverSources({ ...base, connectors: { ...connectors, openalex: oa }, expand: async () => ['populizam Hrvatska', 'http://evil.example/x', 42, 'populizam hrvatska', 'ab'] })
     expect(oa.calls).toContain('populizam Hrvatska')
     expect(oa.calls.some((q) => q.includes('evil'))).toBe(false)
   })
@@ -229,7 +317,7 @@ describe('zastita od curenja (popis izuzeca)', () => {
   const other = cand({ id: 'doi:10.1000/drugi', title: 'Euroskepticizam i izbori u Hrvatskoj', doi: '10.1000/drugi' })
   const run = (exclude?: import('./exclusion').SourceExclusion) => discoverSources({
     spec, topic: TOPIC, now: NOW, env: {}, limit: 10, filters: { minRelevance: 0 },
-    connectors: { openalex: fake('openalex', [original, other]) },
+    connectors: { openalex: fake('openalex', [original, other]), crossref: fake('crossref', []) },
     exclude,
   })
 

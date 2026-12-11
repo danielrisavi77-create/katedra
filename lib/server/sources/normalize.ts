@@ -32,7 +32,8 @@ export function splitName(full: string): SourceAuthor {
 export function normalizeLanguage(raw: unknown): string | null {
   if (typeof raw !== 'string' || !raw.trim()) return null
   const v = raw.trim().toLowerCase()
-  if (v === 'hrv' || v === 'hr' || v.startsWith('hr-')) return 'hr'
+  // OpenAlex hrvatske radove cesto oznacava kao srpskohrvatske (sh/hbs); za filtar jezika to je hrvatski.
+  if (v === 'hrv' || v === 'hr' || v.startsWith('hr-') || v === 'sh' || v === 'hbs' || v === 'scr') return 'hr'
   if (v === 'eng' || v === 'en' || v.startsWith('en-')) return 'en'
   return v.length === 3 || v.length === 2 ? v.slice(0, 2) : v
 }
