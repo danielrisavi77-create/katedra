@@ -7,6 +7,7 @@ import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../manusc
 import { documentText } from '../../manuscript/model'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { DATA_RULE, fenceData } from './fence'
 
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
   question: 'Odgovori na moje pitanje jasno i korisno za aktivnu sekciju. Ako nedostaju podaci, reci što treba provjeriti umjesto da nagađaš.',
@@ -71,6 +72,7 @@ export function buildSectionMessages({
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
     `VRSTA: ${manuscript.workType}`,
     `AKTIVNA SEKCIJA: ${section.title}`,
+    DATA_RULE,
     '',
     'OUTLINE:',
     outline,
@@ -81,7 +83,7 @@ export function buildSectionMessages({
     ...(attachedMaterials ? ['', 'PRILOŽENI MATERIJALI:', attachedMaterials] : []),
     '',
     selectionText?.trim() ? 'OZNAČENI TEKST:' : 'TEKST AKTIVNE SEKCIJE:',
-    target,
+    fenceData(selectionText?.trim() ? 'označeni tekst' : 'tekst aktivne sekcije', target),
     '',
     'ZADATAK:',
     instruction?.trim() || ACTION_INSTRUCTIONS[action],
@@ -109,7 +111,7 @@ function formatMaterialContext(materials?: ManuscriptMaterialContext[]): string 
     const truncated = Boolean(text && availableText.length < text.length)
     const lines = [`- ${name}`]
     if (warnings) lines.push(`  Upozorenja: ${warnings}`)
-    if (availableText) lines.push(`  Sadržaj:\n${availableText}`)
+    if (availableText) lines.push(`  Sadržaj:\n${fenceData(name, availableText)}`)
     if (truncated) lines.push('  Napomena: sadržaj je skraćen zbog sigurnosnog ograničenja konteksta.')
     const block = lines.join('\n')
     formatted.push(block)

@@ -5,6 +5,7 @@ import { citationLine, DOCTRINE_BY_AGENT } from '../../agents/doctrine'
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN } from '../../manuscript/citation-check'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { DATA_RULE, fenceData } from './fence'
 
 /** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
 export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay }: { manuscript: ManuscriptV1; sectionId: string; chapterText: string; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null }) {
@@ -23,8 +24,9 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     'POPIS IZVORA (jedini dopušteni izvori; nemaš pristup njihovu sadržaju, pa potporu procjenjuješ po onome što je u popisu i u tekstu):',
     sourceList,
     '',
+    DATA_RULE,
     'TEKST POGLAVLJA:',
-    chapterText,
+    fenceData('tekst poglavlja', chapterText),
     '',
     'ZADATAK:',
     'Prođi tekst rečenicu po rečenicu i izdvoji samo rečenice koje imaju problem s potporom: činjenična tvrdnja bez izvora, izvor koji tvrdnju ne podupire, brojka za koju ne možeš utvrditi da stoji u citiranom izvoru, stranica koju treba provjeriti, citat čiji izvor nije na popisu. Rečenice bez problema ne navodi. Ne dodaješ nove izvore i ne ispravljaš tekst.',

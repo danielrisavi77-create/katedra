@@ -97,7 +97,7 @@ describe('buildTaskMessages per task kind', () => {
   })
 
   it('editor actions keep the brief only for writing and review, and use the student words as the task', () => {
-    expect(prompt({ kind: 'expand', sectionId: 'uvod', selection: 'Označeno.' })).toContain('OZNAČENI TEKST:\nOznačeno.')
+    expect(prompt({ kind: 'expand', sectionId: 'uvod', selection: 'Označeno.' })).toContain('OZNAČENI TEKST:\n<<<PODACI: označeni tekst>>>\nOznačeno.\n<<<KRAJ PODATAKA>>>')
     expect(prompt({ kind: 'improve', sectionId: 'uvod' }).startsWith('BRIEF PISANJA')).toBe(true)
     expect(prompt({ kind: 'review_section', sectionId: 'uvod' }).startsWith('BRIEF RECENZIJE')).toBe(true)
     for (const kind of ['question', 'shorten', 'mentor', 'coach', 'next'] as const) {
@@ -133,7 +133,7 @@ describe('buildTaskMessages per task kind', () => {
   })
 
   it('summary_en translates the Croatian summary from the studio draft and refuses when there is none', () => {
-    expect(prompt({ kind: 'summary_en', sectionId: 'summary' }, { proposed: { sazetak: 'Hrvatski sažetak rada.' } })).toContain('HRVATSKI SAŽETAK:\nHrvatski sažetak rada.')
+    expect(prompt({ kind: 'summary_en', sectionId: 'summary' }, { proposed: { sazetak: 'Hrvatski sažetak rada.' } })).toContain('HRVATSKI SAŽETAK:\n<<<PODACI: hrvatski sažetak>>>\nHrvatski sažetak rada.\n<<<KRAJ PODATAKA>>>')
     const none = contextFor({ kind: 'summary_en', sectionId: 'summary' })
     expect(() => buildTaskMessages(none.task, none.ctx)).toThrow('Nema hrvatskog sažetka')
   })

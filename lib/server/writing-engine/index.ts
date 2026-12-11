@@ -16,6 +16,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { buildCitationCheckMessages } from './citation-prompt'
+import { fenceData } from './fence'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
@@ -59,7 +60,7 @@ export async function resolveEngineProfile(input: { profileId?: string; unitId?:
 export function formatEvidence(passages: ParsedWritingTask['evidence']): string | null {
   if (!passages.length) return null
   const lines = passages.map((passage) => `[${evidenceLocator(passage)}] "${passage.text}"`)
-  return `${EVIDENCE_RULES}\n\n${lines.join('\n')}`
+  return `${EVIDENCE_RULES}\n\n${fenceData('odlomci izvora', lines.join('\n'))}`
 }
 
 /** Hrvatski sažetak iz kojeg se prevodi engleski: nacrt iz studija ili tekst iz rukopisa. */

@@ -13,6 +13,7 @@ import {
 import { countDocumentWords } from '../../manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { DATA_RULE, fenceData } from './fence'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
 export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType']): string[] {
@@ -132,7 +133,7 @@ export function buildChapterInstruction({ base, plan, section, previous }: Chapt
       if (chapter.pages > 0) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
     }
   }
-  if (previous?.text) parts.push(`Prethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${previous.text}`)
+  if (previous?.text) parts.push(`Prethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${fenceData('kraj prethodnog poglavlja', previous.text)}`)
   return parts.join('\n\n')
 }
 
@@ -155,13 +156,13 @@ export function buildSummaryInstruction({ plan, body }: { plan?: AutopilotPlan |
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
     '',
     'POGLAVLJA (nacrti, neka su još bez odluke autora):',
-    fitBody(body, 14000),
+    fenceData('poglavlja rada', fitBody(body, 14000)),
   ].join('\n')
 }
 
 
 export function buildEnglishSummaryInstruction(croatianSummary: string): string {
-  return `Prevedi ovaj hrvatski sažetak na engleski (Summary). Prevedi samo ono što piše: isti sadržaj, isti redoslijed, bez dodavanja i izostavljanja tvrdnji. Piši samo englesku verziju, bez naslova.\n\nHRVATSKI SAŽETAK:\n${croatianSummary}`
+  return `Prevedi ovaj hrvatski sažetak na engleski (Summary). Prevedi samo ono što piše: isti sadržaj, isti redoslijed, bez dodavanja i izostavljanja tvrdnji. Piši samo englesku verziju, bez naslova.\n\nHRVATSKI SAŽETAK:\n${fenceData('hrvatski sažetak', croatianSummary)}`
 }
 
 
@@ -202,8 +203,9 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay }:
     '6. Sažetak naspram tijela rada, ako postoji.',
     'Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje: "mehanicki") ili treba autora (nedostaje izvor, sadržajna odluka: "treba_autora"). Kriterij za koji nemaš materijal je nepoznat, nikad ispunjen.',
     '',
+    DATA_RULE,
     'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
-    fitBody(body, 22000) || '[nema teksta]',
+    fenceData('poglavlja rada', fitBody(body, 22000) || '[nema teksta]'),
     '',
     `Vrati ISKLJUČIVO JSON blok između ${AUDIT_JSON_OPEN} i ${AUDIT_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
     AUDIT_JSON_OPEN,

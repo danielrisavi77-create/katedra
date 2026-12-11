@@ -948,6 +948,34 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(globalThis.fetch).not.toHaveBeenCalled()
     })
 
+    it('never logs the manuscript snapshot, instruction or materials, also when billing settlement fails', async () => {
+      const spies = ['log', 'info', 'warn', 'error', 'debug'].map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
+      try {
+        // Mentor-unlocked verified block plus a settlement failure: the noisiest logging path
+        // (academic_policy_mentor_unlock, billing_pending_reconciliation, finalization logs).
+        mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
+        setupPolicyCase({ row: { unit_id: 'fpzg', gen: { aiAck: { generate_large_sections: { factId: 'fpzg-ai-2026', at: '2026-12-11T09:00:00.000Z', statementVersion: 'mentor-ai-v1' } } } } })
+        const db = mocks.createAdminClient()
+        db.rpc.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'down' } })
+        mocks.createAdminClient.mockReturnValue(db)
+        const secret = 'TAJNI-RUKOPIS-7f3a'
+        const body = taskBody({ kind: 'improve', sectionId: 'uvod', instruction: `${secret}-uputa` })
+        body.context.manuscript.sections[0].text = `${secret}-sekcija`
+        body.context.materials = [{ name: `${secret}-materijal.pdf`, text: `${secret}-sadrzaj` }]
+
+        const response = await POST(request(body))
+        await response.text().catch(() => '')
+
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(globalThis.fetch.mock.calls[0][1].body).messages[0].content).toContain(`${secret}-sekcija`)
+        const logged = spies.flatMap((spy) => spy.mock.calls.map((call) => call.map((part) => (typeof part === 'string' ? part : JSON.stringify(part))).join(' '))).join('\n')
+        expect(logged.length).toBeGreaterThan(0)
+        expect(logged).not.toContain(secret)
+      } finally {
+        for (const spy of spies) spy.mockRestore()
+      }
+    })
+
     it('releases the reservation when a task request fails after reserving (Pass lookup unavailable)', async () => {
       const { release } = setupPolicyCase()
       mocks.lookupActiveProjectPass.mockResolvedValue({ ok: false, error: 'entitlements unavailable' })

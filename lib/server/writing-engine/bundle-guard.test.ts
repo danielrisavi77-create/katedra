@@ -1,6 +1,7 @@
 // Gard granice: doktrina pisanja (kako rad nastaje) ne smije u preglednički paket.
 // Statički graf uvoza od svake 'use client' datoteke (app/** i lib/**) ne smije dosegnuti
-// lib/agents/doctrine, lib/academic/writing-brief ni lib/server/writing-engine. Uvozi samo tipa
+// lib/agents/doctrine, lib/academic/writing-brief, lib/server/writing-engine ni lib/evidence/select
+// (EVIDENCE_RULES, pravila citiranja iz odlomaka, ide u upute modelu). Uvozi samo tipa
 // računaju se jednako: preseljeni tipovi žive u neutralnim datotekama (lib/academic/profile-hint.ts).
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,10 +9,10 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const BANNED = ['lib/agents/doctrine', 'lib/academic/writing-brief', 'lib/server/writing-engine/']
+const BANNED = ['lib/agents/doctrine', 'lib/academic/writing-brief', 'lib/server/writing-engine/', 'lib/evidence/select']
 const CODE_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs']
 const CLIENT_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/
-const SPECIFIER = /(?:^|[^\w.$])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"]+)['"]|(?:import|require)\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+const SPECIFIER = /(?:^|[^\w.$])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"]+)['"]|(?:import|require)\s*\(\s*(?:['"]([^'"]+)['"]|`([^`$]+)`)\s*\)/g
 
 function walk(dir: string, out: string[] = []): string[] {
   let entries: string[]
@@ -60,7 +61,7 @@ export function forbiddenClientImports(root: string, entries = clientEntries(roo
       }
       const source = readFileSync(file, 'utf8')
       for (const match of source.matchAll(SPECIFIER)) {
-        const next = resolveImport(root, file, match[1] ?? match[2])
+        const next = resolveImport(root, file, match[1] ?? match[2] ?? match[3])
         if (next && !parent.has(next)) { parent.set(next, file); queue.push(next) }
       }
     }
@@ -75,7 +76,7 @@ describe('client bundle guard: writing doctrine stays on the server', () => {
     expect(entries).toContain('app/pisi/components/workspace-client.tsx')
   })
 
-  it('no client component reaches doctrine, writing-brief or the writing engine', () => {
+  it('no client component reaches doctrine, writing-brief, the writing engine or the evidence prompt rules', () => {
     expect(forbiddenClientImports(process.cwd())).toEqual([])
   })
 
@@ -86,6 +87,9 @@ describe('client bundle guard: writing doctrine stays on the server', () => {
       write('lib/agents/doctrine.ts', 'export const DOCTRINE = 1\n')
       write('lib/academic/writing-brief.ts', 'export type Brief = string\n')
       write('lib/server/writing-engine/index.ts', 'export const engine = 1\n')
+      write('lib/evidence/select.ts', "export const EVIDENCE_RULES = 'DOKAZI'\n")
+      write('app/d/evidence.tsx', "'use client'\nimport { EVIDENCE_RULES } from '@/lib/evidence/select'\nexport const w = EVIDENCE_RULES\n")
+      write('app/e/template.tsx', "'use client'\nexport const t = () => import(`../../lib/agents/doctrine`)\n")
       write('lib/helper.ts', "import { DOCTRINE } from '@/lib/agents/doctrine'\nexport const x = DOCTRINE\n")
       write('app/a/page.tsx', "'use client'\nimport { x } from '../../lib/helper'\nexport default x\n")
       write('app/b/view.tsx', "// komentar\n\"use client\"\nimport type { Brief } from '@/lib/academic/writing-brief'\nexport const y: Brief = ''\n")
@@ -96,6 +100,8 @@ describe('client bundle guard: writing doctrine stays on the server', () => {
         expect.stringContaining('app/a/page.tsx -> lib/helper.ts -> lib/agents/doctrine.ts'),
         expect.stringContaining('app/b/view.tsx -> lib/academic/writing-brief.ts'),
         expect.stringContaining('app/c/lazy.tsx -> lib/server/writing-engine/index.ts'),
+        expect.stringContaining('app/d/evidence.tsx -> lib/evidence/select.ts'),
+        expect.stringContaining('app/e/template.tsx -> lib/agents/doctrine.ts'),
       ]))
       expect(violations.some((violation) => violation.includes('app/api/route.ts'))).toBe(false)
     } finally {
