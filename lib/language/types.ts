@@ -27,8 +27,6 @@ export interface LinterProfile {
   disabledRules?: string[]
   /** `razmak` (zadano): 12 % uz nerazdvojni razmak. `bez`: kućni stil 12% se ne dira. */
   percentSpacing?: 'razmak' | 'bez'
-  /** Ciljni oblik za ravne i engleske navodnike: `niski` „…“ (zadano) ili `francuski` »…«. */
-  quoteStyle?: 'niski' | 'francuski'
 }
 
 export interface LintOptions {
