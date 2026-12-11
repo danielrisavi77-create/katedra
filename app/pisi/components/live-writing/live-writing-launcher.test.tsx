@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createManuscript, createSection } from '../../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LiveWritingLauncher, LiveWritingLauncherView } from './live-writing-launcher'
 import { useChatLiveWriting } from './use-chat-live-writing'
 import { callsOf, json, routeFetch, sectionTitleOf, streamOf } from './test-fetch'
@@ -125,6 +125,19 @@ describe('LiveWritingLauncher', () => {
     expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy()
     expect(callsOf(fetchMock, 'draft')).toHaveLength(2)
   }, 10000)
+
+  it('opens the studio when it mounts with an open request already raised, and reports it handled once', async () => {
+    routeFetch(fetchMock)
+    const handled = vi.fn()
+    function Harness() {
+      const live = useChatLiveWriting({ planGraceMs: 0, manuscript: manuscript(), signedIn: true, onAccept: async () => true })
+      useEffect(() => { live.start() }, [])
+      return <LiveWritingLauncherView manuscript={manuscript()} live={live} passActive signedIn onOpenPass={() => {}} openRequest={1} onOpenRequestHandled={handled} />
+    }
+    render(<Harness />)
+    expect(await screen.findByRole('button', { name: 'Zatvori' })).toBeTruthy()
+    expect(handled).toHaveBeenCalledTimes(1)
+  })
 
   it('lets partial text from a failed stream be accepted', async () => {
     routeFetch(fetchMock, { draft: () => new Response(new ReadableStream<Uint8Array>({

@@ -91,7 +91,10 @@ export function useStudioChanges(options: StudioChangesOptions) {
         const history = [text]
         const sectionId = chapter.sectionId
         for (const step of steps) {
-          if (controller.signal.aborted) return { ok: false, message: 'Izmjena je prekinuta.' }
+          if (controller.signal.aborted) {
+            if (history.length > 1) setPrevious((current) => ({ ...current, [task.id]: [...(current[task.id] || []), history[0]] }))
+            return { ok: false, message: 'Izmjena je prekinuta.' }
+          }
           setProgress({ step: done + 1, steps: changeable.length * steps.length, chapter: chapter.title })
           // Isti rukopis, ali s tekstom prijedloga: server dobiva ono što student zaista vidi.
           const working: ManuscriptV1 = { ...manuscript, sections: manuscript.sections.map((section) => section.id === sectionId ? { ...section, content: plainTextDocument(text) } : section) }
@@ -111,7 +114,11 @@ export function useStudioChanges(options: StudioChangesOptions) {
             editChapter(task.id, text)
           } catch (error) {
             attempt.cancel()
-            if (error instanceof DOMException && error.name === 'AbortError') return { ok: false, message: 'Izmjena je prekinuta.' }
+            if (error instanceof DOMException && error.name === 'AbortError') {
+              // Već primijenjeni koraci ostaju kao prijedlog; izvorni tekst mora ostati dostupan za povrat.
+              if (history.length > 1) setPrevious((current) => ({ ...current, [task.id]: [...(current[task.id] || []), history[0]] }))
+              return { ok: false, message: 'Izmjena je prekinuta.' }
+            }
             attempt.fail()
             if (error instanceof ChatStreamError && error.status === 402) onNeedPass?.()
             // Što je do sada primijenjeno ostaje kao prijedlog; prethodni tekst je spremljen za povrat.

@@ -3,6 +3,7 @@
 import type { LiveSession } from '../../../../lib/manuscript/live-writing'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { summarizeFinished } from './studio-stats'
+import { AuditCard } from './live-writing-studio'
 
 function plural(count: number, one: string, few: string, many: string): string {
   const mod10 = count % 10
@@ -62,6 +63,8 @@ export function MobileFinished({ session, manuscript, title, onBack, onShow, lek
         {summary.minutes > 0 && <li>Pročitaj rad jednom do kraja, oko {summary.minutes} minuta.</li>}
         {summary.words === 0 && <li>Pričekaj da se napiše bar jedno poglavlje.</li>}
       </ol>
+
+      <AuditCard session={session} lektaHref={lektaHref} />
 
       <div className="pis-mf-foot">
         {onExportDocx && <button type="button" className="pis-mf-btn" onClick={onExportDocx}>Preuzmi Word (.docx) <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" aria-hidden="true"><path d="M12 4v13M6 11l6 6 6-6M5 21h14" /></svg></button>}

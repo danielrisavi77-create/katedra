@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
@@ -9,6 +9,7 @@ import { chapterFootnotes } from './studio-changes'
 import { wordCount } from './studio-stats'
 import { useStudioChanges } from './use-studio-changes'
 import { MobileFinished } from './mobile-finished'
+import { CitationPanel } from './live-writing-studio'
 
 export interface MobileStudioProps {
   session: LiveSession
@@ -27,6 +28,8 @@ export interface MobileStudioProps {
   onAcceptAll?: () => void
   onRevisePlan?: (request: string) => void
   onNeedPass?: () => void
+  onHoldPlan?: () => void
+  onReleasePlan?: () => void
   lektaHref?: string
   acceptBusy?: boolean
   onExportDocx?: () => void
@@ -52,7 +55,19 @@ const ERROR_TITLE: Record<string, string> = { billing: 'Treba Pass', auth: 'Treb
 export function MobileStudio(props: MobileStudioProps) {
   const { session, manuscript, decisionsElsewhere = false } = props
   const [screen, setScreen] = useState<'studio' | 'done'>('studio')
-  const [changeOpen, setChangeOpen] = useState(false)
+  const [changeOpen, setChangeOpenState] = useState(false)
+  const { onHoldPlan, onReleasePlan } = props
+  // Prozor za promjenu plana ne smije isteći dok je dijalog otvoren (kao PlanCard na desktopu).
+  const setChangeOpen = (open: boolean) => {
+    setChangeOpenState(open)
+    if (!canChangePlan) return
+    holdRef.current = open
+    if (open) onHoldPlan?.(); else onReleasePlan?.()
+  }
+  const holdRef = useRef(false)
+  const releaseRef = useRef(onReleasePlan)
+  useEffect(() => { releaseRef.current = onReleasePlan })
+  useEffect(() => () => { if (holdRef.current) releaseRef.current?.() }, [])
   const [viewId, setViewId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -108,7 +123,7 @@ export function MobileStudio(props: MobileStudioProps) {
         lektaHref={props.lektaHref}
         onExportDocx={props.onExportDocx}
         onPrepareDefense={props.onPrepareDefense}
-        onAcceptAll={!decisionsElsewhere ? props.onAcceptAll : undefined}
+        onAcceptAll={!decisionsElsewhere && session.phase === 'completed' ? props.onAcceptAll : undefined}
         acceptBusy={props.acceptBusy}
       />
     )
@@ -183,6 +198,7 @@ export function MobileStudio(props: MobileStudioProps) {
         ) : (
           <p className="pis-mst-p pis-mst-muted">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>
         )}
+        {chapter && !editing && <CitationPanel chapter={chapter} />}
       </div>
 
       <div className="pis-mst-foot">

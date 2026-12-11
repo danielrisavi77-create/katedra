@@ -106,7 +106,7 @@ function Prose({ text, caret, findings = [] }: { text: string; caret: boolean; f
   ))}</>
 }
 
-function CitationPanel({ chapter }: { chapter: LiveChapter }) {
+export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
   const check = chapter.citations
   if (!check) return null
   const summary = citationSummaryLine({ status: check.status, counts: check.counts, aiFailed: check.aiFailed })
@@ -204,7 +204,7 @@ function PlanCard({ plan, streaming, canRevise, compact, onRevise, onHold, onRel
 
 const AUDIT_SEVERITY: Record<string, string> = { kriticno: 'Kritično', vazno: 'Važno', sitno: 'Sitno' }
 
-function AuditCard({ session, lektaHref }: { session: LiveSession; lektaHref?: string }) {
+export function AuditCard({ session, lektaHref }: { session: LiveSession; lektaHref?: string }) {
   const audit = session.audit
   if (!audit) return null
   const groups = (['kriticno', 'vazno', 'sitno'] as const).map((severity) => ({ severity, items: audit.findings.filter((item) => item.severity === severity) })).filter((group) => group.items.length)
@@ -389,6 +389,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         onClose={props.onClose}
         onAccept={props.onAccept}
         onReject={props.onReject}
+        onHoldPlan={props.onHoldPlan}
+        onReleasePlan={props.onReleasePlan}
         onEdit={props.onEdit}
         onAcceptAll={props.onAcceptAll}
         onRevisePlan={props.onRevisePlan}
