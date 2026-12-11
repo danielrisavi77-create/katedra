@@ -27,6 +27,7 @@ import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
 export { TASK_INPUT_CAP } from './budget'
 export { resolvePaperSpec, type PaperSpec } from './paper-spec'
+export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../language'
 
 export type TaskMessage = { role: 'user'; content: string }
 
