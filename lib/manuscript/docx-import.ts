@@ -11,6 +11,14 @@ export const DOCX_IMPORT_LIMITS = {
   maxSections: 80,
 } as const
 
+/** Gornja granica rukopisa iz `backup-validation.ts`; rukopis iznad nje se ne može ponovno učitati. */
+export const MANUSCRIPT_MAX_SECTIONS = 100
+
+/** Dodavanje ne smije prijeći granicu cijelog rukopisa, iako svaki uvoz zasebno prolazi. */
+export function canAppendImportedSections(manuscript: ManuscriptV1, imported: ManuscriptSectionV1[]): boolean {
+  return manuscript.sections.length + imported.length <= MANUSCRIPT_MAX_SECTIONS
+}
+
 export const DOCX_IMPORT_MEDIA_NOTE = 'Tablice i slike nisu uvezene; ostaju u tvom Word dokumentu.'
 export const DOCX_IMPORT_NOTES_NOTE = 'Fusnote i bilješke na kraju nisu uvezene; ostaju u tvom Word dokumentu.'
 const PREAMBLE_TITLE = 'Početak dokumenta'
@@ -69,7 +77,8 @@ function normalizeTitle(title: string): string {
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/đ/g, 'd')
-    .replace(/^[\s\d.ivxlc)\-–—]+(?=[a-z])/g, '')
+    .replace(/^\s*(?:\d+(?:\.\d+)*[.)]?|[ivxlc]+[.)])[\s\-–—]+(?=[a-z])/, '')
+    .replace(/^\s*\d+(?:\.\d+)*[.)]?(?=[a-z])/, '')
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -278,6 +287,7 @@ export function applyImportedSections(
   now = new Date().toISOString(),
 ): ManuscriptV1 {
   if (!imported.length) return manuscript
+  if (mode === 'append' && !canAppendImportedSections(manuscript, imported)) return manuscript
   if (mode === 'replace') {
     const sections = imported.map((section, order) => ({ ...section, order }))
     return { ...manuscript, sections, activeSectionId: sections[0].id, updatedAt: now }

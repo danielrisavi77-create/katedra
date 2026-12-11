@@ -106,6 +106,24 @@ describe('OnboardingFlow', () => {
     expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ importedSections: sections }))
   })
 
+  it('ne dopušta nastavak dok se Word dokument još čita', async () => {
+    const user = userEvent.setup()
+    const onComplete = vi.fn()
+    vi.mocked(importDocxFile).mockReturnValue(new Promise(() => undefined))
+    render(<ThemeProvider><OnboardingFlow onComplete={onComplete} /></ThemeProvider>)
+
+    await user.click(screen.getByRole('button', { name: /imam tekst/i }))
+    await user.click(screen.getByRole('button', { name: /završni/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.click(screen.getByRole('button', { name: /pišem nacrt/i }))
+    await user.click(screen.getByRole('button', { name: /dalje/i }))
+    await user.upload(screen.getByLabelText(/učitaj word dokument/i), new File(['x'], 'rad.docx'))
+
+    const next = screen.getByRole('button', { name: /dalje/i }) as HTMLButtonElement
+    expect(next.disabled).toBe(true)
+    expect(onComplete).not.toHaveBeenCalled()
+  })
+
   it('defaults an existing-text project to the draft state', async () => {
     const user = userEvent.setup()
     render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)

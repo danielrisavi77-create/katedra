@@ -124,6 +124,8 @@ export function OnboardingFlow({
     setStep(2)
   }
 
+  const docxLoading = docxStatus?.kind === 'loading'
+
   const loadDocx = async (file: File) => {
     setDocxStatus({ kind: 'loading', message: 'Čitam Word dokument…' })
     const result = await importDocxFile(file)
@@ -139,6 +141,8 @@ export function OnboardingFlow({
   const resolvedState: ProjectCurrentState = resolveOnboardingState(currentState, title)
 
   const finish = () => {
+    // Ne završavaj dok se Word dokument još čita, inače bi se odabrani dokument tiho izgubio.
+    if (docxLoading) return
     if (!workType) return
     onComplete({
       startMode: startMode || 'new',
@@ -281,7 +285,7 @@ export function OnboardingFlow({
           </fieldset>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(2)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" disabled={!currentState} onClick={() => setStep(4)}>Dalje →</button>
+            <button type="button" className="pis-primary-button" disabled={!currentState || docxLoading} onClick={() => setStep(4)}>Dalje →</button>
           </div>
           {!currentState && <p className="pis-catalog-note" role="status">Odaberi što najbolje opisuje tvoj rad.</p>}
         </section>
@@ -334,7 +338,7 @@ export function OnboardingFlow({
           </div>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(3)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" onClick={() => setStep(5)}>Dalje →</button>
+            <button type="button" className="pis-primary-button" disabled={docxLoading} onClick={() => setStep(5)}>Dalje →</button>
           </div>
         </section>
       )}
@@ -352,7 +356,7 @@ export function OnboardingFlow({
           <p className="pis-onboarding-lead">Nakon otvaranja dobit ćeš lokalni Completion Scan i tri preporučena sljedeća koraka.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(4)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" onClick={finish}>Otvori projekt →</button>
+            <button type="button" className="pis-primary-button" disabled={docxLoading} onClick={finish}>{docxLoading ? 'Čitam Word dokument…' : 'Otvori projekt →'}</button>
           </div>
         </section>
       )}

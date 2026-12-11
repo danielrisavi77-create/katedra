@@ -11,6 +11,8 @@ import {
   docxMammothOptions,
   manuscriptHasContent,
   sectionKindForTitle,
+  canAppendImportedSections,
+  MANUSCRIPT_MAX_SECTIONS,
   validateDocxImportFile,
 } from './docx-import'
 import { countDocumentWords, createManuscript } from './model'
@@ -108,5 +110,26 @@ describe('docx import', () => {
     const tail = appended.sections.slice(-2)
     expect(tail.map((s) => s.kind)).toEqual(['chapter', 'chapter'])
     expect(base.sections).toHaveLength(5)
+  })
+})
+
+describe('docx import: regresije iz pregleda', () => {
+  it('naslovi koji počinju slovima rimskih brojeva ostaju netaknuti', () => {
+    expect(sectionKindForTitle('Literatura')).toBe('references')
+    expect(sectionKindForTitle('Izvori')).toBe('references')
+    expect(sectionKindForTitle('Introduction')).toBe('frontmatter')
+    expect(sectionKindForTitle('Conclusion')).toBe('conclusion')
+    expect(sectionKindForTitle('II. Zaključak')).toBe('conclusion')
+    expect(sectionKindForTitle('1. Uvod')).toBe('frontmatter')
+  })
+
+  it('dodavanje ne prelazi granicu rukopisa koju validacija može ponovno učitati', () => {
+    const manuscript = createManuscript({ projectId: 'p1', workType: 's', now: '2026-01-01T00:00:00.000Z' })
+    const make = (count: number) => Array.from({ length: count }, (_, index) => ({ ...manuscript.sections[0], id: `imp-${index}`, title: `Poglavlje ${index}` }))
+    const room = MANUSCRIPT_MAX_SECTIONS - manuscript.sections.length
+    expect(canAppendImportedSections(manuscript, make(room))).toBe(true)
+    expect(canAppendImportedSections(manuscript, make(room + 1))).toBe(false)
+    const unchanged = applyImportedSections(manuscript, make(room + 1), 'append')
+    expect(unchanged).toBe(manuscript)
   })
 })

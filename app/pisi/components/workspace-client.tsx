@@ -19,7 +19,7 @@ import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydrat
 import { appendPlainText, countDocumentWords, createSection, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
 import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
-import { applyImportedSections, manuscriptHasContent, type DocxImportResult, type ImportMode } from '../../../lib/manuscript/docx-import'
+import { applyImportedSections, canAppendImportedSections, manuscriptHasContent, MANUSCRIPT_MAX_SECTIONS, type DocxImportResult, type ImportMode } from '../../../lib/manuscript/docx-import'
 import { docxImportErrorMessage, importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { DocxImportDialog, type PendingDocxImport } from './docx-import-dialog'
 import { validateManuscriptBackup } from '../../../lib/manuscript/backup-validation'
@@ -677,6 +677,10 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setVersionRevision((value) => value + 1)
       if (!isRestoreSnapshotSafe(safety) && !window.confirm('Sigurnosna kopija trenutnog teksta nije se mogla spremiti u lokalnu povijest verzija. Uvozom možeš izgubiti postojeći tekst. Prvo preuzmi backup (JSON) ako ga želiš zadržati. Uvesti svejedno?')) return
       await storeRef.current?.snapshot(manuscript, `Prije uvoza Word dokumenta: ${info.fileName}`).catch(() => undefined)
+    }
+    if (mode === 'append' && !canAppendImportedSections(manuscript, sections)) {
+      window.alert(`Rukopis bi imao više od ${MANUSCRIPT_MAX_SECTIONS} poglavlja. Odaberi „Zamijeni postojeći tekst” ili uvezi kraći dokument.`)
+      return
     }
     clearAiContext()
     updateManuscript((current) => ({ ...applyImportedSections(current, sections, mode) }))
