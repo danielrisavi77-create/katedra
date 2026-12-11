@@ -58,6 +58,7 @@ import { OutlinePanel } from './outline-panel'
 import { chatResponseMessage } from '../../../lib/manuscript/chat-stream'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
+import { appendSources } from '../../../lib/manuscript/source-discovery'
 import { PassDialog, isPassSellable } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
@@ -692,10 +693,19 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return true
   }
 
+  /** Autopilot: izvori iz registara koje student nije uklonio ulaze na popis literature (samo dodavanje). */
+  const applyLiveSources = async (sources: ManuscriptSourceV1[], projectId: string): Promise<boolean> => {
+    const current = manuscriptRef.current
+    if (!current || current.projectId !== projectId) return false
+    updateManuscript((latest) => latest.projectId !== projectId ? latest : { ...latest, sources: appendSources(latest.sources, sources) })
+    appendProcessLog(projectId, `Izvori iz registara (autopilot): ${sources.length}`, current.activeSectionId)
+    return true
+  }
+
   const [mentorBlock, setMentorBlock] = useState<AcademicPolicyBlock | null>(null)
 
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
-  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current

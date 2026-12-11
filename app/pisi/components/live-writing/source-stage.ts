@@ -1,0 +1,125 @@
+/**
+ * Korak "Izvori" u autopilotu: nakon plana Katedra traži izvore u registrima, student u kratkom
+ * prozoru može ukloniti one koje ne želi, odabrani ulaze u rad (porijeklo registar), a za izvore s
+ * otvorenim pristupom dohvaća se puni tekst i odlomci se spremaju lokalno (lib/evidence). Pisanje
+ * poglavlja zatim šalje najbolje odlomke kao dokaze. Bez modela i bez naplate (upiti su
+ * deterministički); s manje izvora od minimuma struke autopilot staje i ne piše.
+ */
+
+import { sectionEvidence } from '../../../../lib/evidence/snapshot'
+import type { EvidenceStore } from '../../../../lib/evidence/store'
+import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import {
+  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, fullTextTargets, newCandidates, requestDiscover, sourceVerdict,
+  type DiscoverResponse,
+} from '../../../../lib/manuscript/source-discovery'
+import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+
+/** Prozor u kojem student može ukloniti pronađene izvore prije nego što uđu u rad. */
+export const SOURCE_GRACE_MS = 8000
+
+export type SourceStageResult =
+  | { kind: 'ok'; manuscript: ManuscriptV1; note: string }
+  | { kind: 'pause'; message: string }
+  | { kind: 'aborted' }
+
+export interface SourceStageInput {
+  manuscript: ManuscriptV1
+  plan: AutopilotPlan | null
+  signal: AbortSignal
+  graceMs: number
+  setActivity: (text: string) => void
+  /** Sprema dodane izvore u rukopis (domaćin, nakon verzije); false kad ništa nije spremljeno. */
+  addSources: (sources: ManuscriptSourceV1[], projectId: string) => Promise<boolean>
+  evidenceStore: EvidenceStore
+  fetchImpl?: typeof fetch
+}
+
+const plural = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many)
+
+export async function runSourceStage(input: SourceStageInput): Promise<SourceStageResult> {
+  const { manuscript, signal } = input
+  const projectId = manuscript.projectId
+  const fetchImpl = input.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
+  foundSources.set(projectId, { candidates: [], excluded: [], fullText: {}, queries: [], phase: 'searching', message: undefined })
+  input.setActivity('Tražim izvore u bibliografskim registrima (OpenAlex, Crossref, Hrčak)…')
+
+  const body = discoverRequestBody(manuscript, input.plan)
+  let found: DiscoverResponse | null = null
+  let searchError = ''
+  if (body.topic.length < 3) searchError = 'Rad nema temu ni naslov, pa pretraga registara nije moguća.'
+  else {
+    try { found = await requestDiscover(body, { fetchImpl, signal }) } catch (error) {
+      if (signal.aborted) return { kind: 'aborted' }
+      searchError = error instanceof Error ? error.message : 'Pretraga izvora trenutno nije dostupna.'
+    }
+  }
+  if (signal.aborted) return { kind: 'aborted' }
+
+  const fresh = found ? newCandidates(found.candidates, manuscript.sources) : []
+  if (fresh.length) {
+    foundSources.set(projectId, { candidates: fresh, queries: found?.queries ?? [], phase: 'review' })
+    input.setActivity(`Pronađeno ${fresh.length} ${plural(fresh.length, 'izvor', 'izvora', 'izvora')} u registrima. Ukloni one koje ne želiš; nastavljam za nekoliko sekundi.`)
+    await foundSources.waitReview(projectId, input.graceMs, signal)
+    if (signal.aborted) return { kind: 'aborted' }
+  }
+
+  const chosen = newCandidates(fresh, manuscript.sources, new Set(foundSources.get(projectId).excluded))
+  const added = chosen.map(candidateToManuscriptSource)
+  let next = manuscript
+  if (added.length) {
+    if (!(await input.addSources(added, projectId))) {
+      foundSources.set(projectId, { phase: 'done', message: 'Izvore nije bilo moguće spremiti u rad.' })
+      return { kind: 'pause', message: 'Pronađene izvore nije bilo moguće spremiti u rad. Pokušaj ponovno.' }
+    }
+    next = { ...manuscript, sources: [...manuscript.sources, ...added] }
+  }
+
+  const verdict = sourceVerdict(next.sources.length, found?.minSources ?? null)
+  if (verdict.ok === false) {
+    const message = searchError ? `${verdict.message} (Pretraga: ${searchError})` : verdict.message
+    foundSources.set(projectId, { phase: 'done', message })
+    return { kind: 'pause', message }
+  }
+
+  // Otvoreni puni tekst: samo zakoniti OA (ruta ponovno pita registre za DOI), odlomci ostaju na uređaju.
+  const targets = fullTextTargets(chosen, new Set(next.sources.map((source) => source.id)))
+  let read = 0
+  if (targets.length) {
+    foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, ...Object.fromEntries(targets.map((target) => [target.id, 'pending' as const])) } }))
+    input.setActivity(`Dohvaćam otvoreni puni tekst za ${targets.length} ${plural(targets.length, 'izvor', 'izvora', 'izvora')}…`)
+    const result = await fetchFullTexts(projectId, targets, {
+      fetchImpl, signal,
+      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok ? 'read' : 'none' } })),
+    })
+    if (signal.aborted) return { kind: 'aborted' }
+    for (const record of result.records) {
+      try { await input.evidenceStore.put(projectId, record); read += 1 } catch {
+        foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [record.sourceId]: 'none' } }))
+      }
+    }
+    foundSources.set(projectId, (current) => ({ fullText: Object.fromEntries(Object.entries(current.fullText).map(([id, state]) => [id, state === 'pending' ? 'none' : state])) }))
+  }
+  foundSources.set(projectId, { phase: 'done' })
+  const note = [
+    added.length ? `Dodano ${added.length} ${plural(added.length, 'izvor', 'izvora', 'izvora')} iz registara (metapodaci iz registra, provjeri ih).` : 'Registri nisu dali nove izvore.',
+    targets.length ? `Puni tekst pročitan za ${read} od ${targets.length}.` : '',
+    `Na popisu ${next.sources.length}.`,
+    searchError ? `Pretraga: ${searchError}` : '',
+  ].filter(Boolean).join(' ')
+  return { kind: 'ok', manuscript: next, note }
+}
+
+/**
+ * Odlomci za poglavlje: zapisi iz lokalnog evidence storea (dohvaćeni ili studentovi PDF-ovi) samo
+ * za izvore na popisu rada, rangirani prema naslovu, planu dijela, temi i upitima pretrage.
+ */
+export async function chapterEvidence(store: EvidenceStore, manuscript: ManuscriptV1, sectionId: string, plan: AutopilotPlan | null): Promise<EvidenceSnapshot[]> {
+  if (!manuscript.sources.length) return []
+  const section = manuscript.sections.find((item) => item.id === sectionId)
+  if (!section) return []
+  let records
+  try { records = await store.list(manuscript.projectId) } catch { return [] }
+  return sectionEvidence({ records, sourceIds: manuscript.sources.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries })
+}

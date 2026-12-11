@@ -1,0 +1,235 @@
+/**
+ * Izvori iz registara u radu (autopilot i panel "Pronađeni izvori"): zahtjevi prema
+ * /api/sources/discover i /api/sources/fetch, odabir kandidata, prag najmanjeg broja izvora i
+ * zajedničko stanje pronađenih izvora po projektu. Bez uputa modelu; kandidati dolaze samo iz
+ * registara, a sažetak i odlomci punog teksta su podaci (ograđuje ih server u uputi).
+ */
+
+import { detectDiscipline } from '../academic/disciplines'
+import { recordForSource } from '../evidence/snapshot'
+import type { EvidenceSourceRecord } from '../evidence/types'
+import { candidateToManuscriptSource, type SourceCandidate } from '../server/sources/types'
+import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
+
+export { candidateToManuscriptSource }
+export type { SourceCandidate }
+
+/** Najviše DOI-ja za dohvat punog teksta u jednom prolazu autopilota (ruta: 2 po pozivu, 4 poziva u minuti). */
+export const FULLTEXT_MAX_DOIS = 6
+export const FULLTEXT_BATCH = 2
+/** Koliko kandidata autopilot traži od registara. */
+export const DISCOVER_LIMIT = 25
+
+export interface DiscoverResponse {
+  candidates: SourceCandidate[]
+  queries: string[]
+  warnings: string[]
+  /** Najmanji broj izvora za ovu vrstu rada (paper spec na serveru). */
+  minSources: number | null
+}
+
+export interface FullTextResponseItem {
+  doi: string
+  ok: boolean
+  record?: EvidenceSourceRecord
+  code?: string
+}
+
+export class SourceRequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+    this.name = 'SourceRequestError'
+  }
+}
+
+const clip = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().slice(0, max)
+
+/** Tema za pretragu: naslov rada, inače teza ili pitanje iz plana (ruta traži 3 do 300 znakova). */
+export function discoverTopic(manuscript: Pick<ManuscriptV1, 'title'>, plan?: { thesis?: string; question?: string } | null): string {
+  for (const candidate of [manuscript.title, plan?.question, plan?.thesis]) {
+    const topic = clip(candidate ?? '', 300)
+    if (topic.length >= 3) return topic
+  }
+  return ''
+}
+
+export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: string; question?: string } | null, limit = DISCOVER_LIMIT) {
+  const discipline = detectDiscipline({ unitId: manuscript.meta?.unitId, institution: manuscript.meta?.institution, program: manuscript.meta?.program })
+  const question = clip(plan?.question ?? '', 500)
+  return {
+    projectId: manuscript.projectId,
+    topic: discoverTopic(manuscript, plan),
+    discipline,
+    workType: manuscript.workType,
+    limit,
+    ...(question ? { researchQuestion: question } : {}),
+  }
+}
+
+function doiOf(value: string | undefined | null): string | null {
+  const match = /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(value ?? '')
+  return match ? match[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null
+}
+
+const titleKey = (title: string) => title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Kandidati koji još nisu na popisu rada (isti id, DOI ili naslov), redom registra, bez isključenih. */
+export function newCandidates(candidates: readonly SourceCandidate[], existing: readonly ManuscriptSourceV1[], excluded: ReadonlySet<string> = new Set()): SourceCandidate[] {
+  const ids = new Set(existing.map((source) => source.id))
+  const dois = new Set(existing.map((source) => doiOf(source.urlOrDoi)).filter(Boolean) as string[])
+  const titles = new Set(existing.map((source) => titleKey(source.title)).filter(Boolean))
+  const out: SourceCandidate[] = []
+  for (const candidate of candidates) {
+    if (excluded.has(candidate.id) || ids.has(candidate.id) || (candidate.doi && dois.has(candidate.doi.toLowerCase())) || titles.has(titleKey(candidate.title))) continue
+    ids.add(candidate.id)
+    if (candidate.doi) dois.add(candidate.doi.toLowerCase())
+    titles.add(titleKey(candidate.title))
+    out.push(candidate)
+  }
+  return out
+}
+
+/** Popis izvora rada uz dodane kandidate (porijeklo registar, sažetak, časopis, vrsta). */
+export function withCandidates(sources: readonly ManuscriptSourceV1[], candidates: readonly SourceCandidate[]): ManuscriptSourceV1[] {
+  return [...sources, ...newCandidates(candidates, sources).map(candidateToManuscriptSource)]
+}
+
+/** DOI-ji za dohvat punog teksta: izvori s popisa koji imaju DOI, prvo oni za koje registar zna otvorenu kopiju. */
+export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
+  const withDoi = candidates.filter((candidate) => candidate.doi && sourceIds.has(candidate.id))
+  const open = withDoi.filter((candidate) => candidate.oaPdfUrl)
+  const rest = withDoi.filter((candidate) => !candidate.oaPdfUrl)
+  return [...open, ...rest].slice(0, Math.max(0, max))
+}
+
+export type SourceVerdict = { ok: true; total: number } | { ok: false; total: number; message: string }
+
+/** Prag prije pisanja: nikad 0 izvora, a uz poznat minimum struke ne manje od njega. */
+export function sourceVerdict(total: number, minSources: number | null): SourceVerdict {
+  if (total === 0) return { ok: false, total, message: 'Nema nijednog izvora: registri nisu vratili ništa upotrebljivo, a bez izvora ne pišem. Dodaj izvore u Literaturi (ili pokušaj ponovno) pa nastavi.' }
+  if (minSources !== null && total < minSources) return { ok: false, total, message: `Imam ${total} od najmanje ${minSources} izvora koje traži ova vrsta rada. Dodaj izvore u Literaturi (ili pokušaj ponovno) pa nastavi; ne pišem s premalo izvora.` }
+  return { ok: true, total }
+}
+
+async function postJson(fetchImpl: typeof fetch, url: string, body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const response = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
+  let data: unknown = null
+  try { data = await response.json() } catch { data = null }
+  const record = data && typeof data === 'object' ? data as Record<string, unknown> : {}
+  if (!response.ok) throw new SourceRequestError(response.status, typeof record.error === 'string' ? record.error : 'Pretraga izvora trenutno nije dostupna.')
+  return record
+}
+
+const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
+
+function isCandidate(value: unknown): value is SourceCandidate {
+  if (!value || typeof value !== 'object') return false
+  const row = value as Record<string, unknown>
+  return typeof row.id === 'string' && typeof row.title === 'string' && Array.isArray(row.authors) && Array.isArray(row.provider)
+}
+
+export async function requestDiscover(body: ReturnType<typeof discoverRequestBody>, options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<DiscoverResponse> {
+  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/discover', body, options.signal)
+  const min = typeof data.minSources === 'number' && Number.isInteger(data.minSources) && data.minSources > 0 ? data.minSources : null
+  return { candidates: (Array.isArray(data.candidates) ? data.candidates : []).filter(isCandidate), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min }
+}
+
+function isRecord(value: unknown): value is EvidenceSourceRecord {
+  if (!value || typeof value !== 'object') return false
+  const row = value as Record<string, unknown>
+  return typeof row.sourceId === 'string' && Array.isArray(row.passages)
+}
+
+export async function requestFullText(projectId: string, dois: string[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<FullTextResponseItem[]> {
+  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois }, options.signal)
+  return (Array.isArray(data.results) ? data.results : []).flatMap((item): FullTextResponseItem[] => {
+    if (!item || typeof item !== 'object') return []
+    const row = item as Record<string, unknown>
+    if (typeof row.doi !== 'string') return []
+    return [{ doi: row.doi, ok: row.ok === true && isRecord(row.record), ...(row.ok === true && isRecord(row.record) ? { record: row.record } : {}), ...(typeof row.code === 'string' ? { code: row.code } : {}) }]
+  })
+}
+
+/**
+ * Dohvat otvorenog punog teksta za kandidate (po FULLTEXT_BATCH DOI-ja u pozivu, redom). Zapisi se
+ * vraćaju pod id-om izvora iz rada. Odbijen poziv (ograničenje, poslužitelj) zaustavlja dohvat, a
+ * ono što je već stiglo ostaje.
+ */
+export async function fetchFullTexts(projectId: string, targets: readonly SourceCandidate[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal; onResult?: (candidateId: string, ok: boolean) => void } = {}): Promise<{ records: EvidenceSourceRecord[]; failed: number; stoppedEarly: boolean }> {
+  const records: EvidenceSourceRecord[] = []
+  let failed = 0
+  const byDoi = new Map(targets.filter((target) => target.doi).map((target) => [(target.doi as string).toLowerCase(), target]))
+  const dois = [...byDoi.keys()]
+  for (let at = 0; at < dois.length; at += FULLTEXT_BATCH) {
+    if (options.signal?.aborted) return { records, failed, stoppedEarly: true }
+    const batch = dois.slice(at, at + FULLTEXT_BATCH)
+    let results: FullTextResponseItem[]
+    try { results = await requestFullText(projectId, batch, options) } catch {
+      return { records, failed: failed + (dois.length - at), stoppedEarly: true }
+    }
+    for (const doi of batch) {
+      const target = byDoi.get(doi) as SourceCandidate
+      const hit = results.find((item) => item.doi.toLowerCase() === doi)
+      if (hit?.ok && hit.record && hit.record.passages.length > 0) {
+        records.push(recordForSource(hit.record, target.id))
+        options.onResult?.(target.id, true)
+      } else {
+        failed += 1
+        options.onResult?.(target.id, false)
+      }
+    }
+  }
+  return { records, failed, stoppedEarly: false }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pronađeni izvori po projektu: dijele ih autopilot (studio) i panel u Literaturi. Samo u memoriji
+// kartice; popis izvora rada je u rukopisu, a odlomci u lokalnom evidence storeu.
+
+export type FullTextState = 'pending' | 'read' | 'none'
+
+export interface FoundSourcesState {
+  candidates: SourceCandidate[]
+  /** Kandidati koje je student uklonio prije nego što su ušli u rad. */
+  excluded: string[]
+  fullText: Record<string, FullTextState>
+  queries: string[]
+  /** `review`: autopilot čeka kratki prozor u kojem student može ukloniti izvore. */
+  phase: 'idle' | 'searching' | 'review' | 'done'
+  message?: string
+}
+
+const EMPTY: FoundSourcesState = { candidates: [], excluded: [], fullText: {}, queries: [], phase: 'idle' }
+const states = new Map<string, FoundSourcesState>()
+const listeners = new Set<() => void>()
+const skips = new Map<string, () => void>()
+
+export const foundSources = {
+  get(projectId: string): FoundSourcesState { return states.get(projectId) ?? EMPTY },
+  set(projectId: string, update: Partial<FoundSourcesState> | ((current: FoundSourcesState) => Partial<FoundSourcesState>)) {
+    const current = states.get(projectId) ?? EMPTY
+    states.set(projectId, { ...current, ...(typeof update === 'function' ? update(current) : update) })
+    listeners.forEach((listener) => listener())
+  },
+  exclude(projectId: string, candidateId: string, excluded = true) {
+    foundSources.set(projectId, (current) => ({ excluded: excluded ? [...new Set([...current.excluded, candidateId])] : current.excluded.filter((id) => id !== candidateId) }))
+  },
+  subscribe(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener) } },
+  /** Autopilot čeka prozor za pregled; `skip` ga završava odmah ("Nastavi"). */
+  waitReview(projectId: string, ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); skips.delete(projectId); resolve() }
+      const timer = setTimeout(done, Math.max(0, ms))
+      skips.set(projectId, done)
+      signal?.addEventListener('abort', done, { once: true })
+    })
+  },
+  skip(projectId: string) { skips.get(projectId)?.() },
+  resetForTests() { states.clear(); skips.clear(); listeners.forEach((listener) => listener()) },
+}
+
+/** Dodani izvori na kraj popisa, bez dvostrukih id-ova (domaćin sprema u rukopis). */
+export function appendSources(existing: readonly ManuscriptSourceV1[], added: readonly ManuscriptSourceV1[]): ManuscriptSourceV1[] {
+  const ids = new Set(existing.map((source) => source.id))
+  return [...existing, ...added.filter((source) => !ids.has(source.id) && ids.add(source.id))]
+}

@@ -6,22 +6,16 @@
 // određuju evidenceTop i evidenceExtra (redoslijed rezanja u index.ts ostaje isti).
 import { MARKERS } from '../../academic/markers'
 import type { SectionRole } from '../../academic/section-roles'
-import { rankPassages } from '../../evidence/select'
+import { rankPassages } from '../../evidence/rank'
 import { tokenize } from '../../evidence/text'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
+import { isInitials, normalizeAuthor, splitName } from '../sources/normalize'
+import { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
 import { clip } from './budget'
 import { fenceData } from './fence'
 
-export type SourceProvenance = 'registry' | 'student'
-
-export const PROVENANCE_LABEL: Readonly<Record<SourceProvenance, string>> = {
-  registry: 'pronađeno u registru (metapodaci provjereni)',
-  student: 'student priložio',
-}
-export const FULL_TEXT_LABEL = 'puni tekst pročitan'
-export const METADATA_ONLY = 'samo metapodaci: ne pripisuj tvrdnje'
-export const NOT_IN_LIST = 'nije na popisu izvora rada'
+export { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
 /** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. */
 export const ABSTRACT_EXCERPT_CHARS = 600
@@ -30,12 +24,6 @@ const PASSAGE_QUOTE_CHARS = 700
 const TITLE_CHARS = 220
 const VENUE_CHARS = 120
 const LOCATOR_CHARS = 120
-
-/**
- * Id-ovi koje daje otkrivanje izvora (SourceCandidate.id). Porijeklo "registry" vrijedi samo uz
- * takav id: klijentov zapis bez njega ostaje studentov, pa oznaka ne može tvrditi više nego što zna.
- */
-const REGISTRY_ID = /^(doi|openalex|crossref|semanticscholar|pubmed|europepmc|core|doaj|hrcak|eurlex|narodne-novine|data-link):\S/
 
 const TYPE_LABEL: Readonly<Record<string, string>> = {
   article: 'članak',
@@ -49,24 +37,30 @@ const TYPE_LABEL: Readonly<Record<string, string>> = {
   dataset: 'skup podataka',
 }
 
-export function sourceProvenance(source: Pick<ManuscriptSourceV1, 'id' | 'origin'>): SourceProvenance {
-  return source.origin === 'registry' && REGISTRY_ID.test(source.id) ? 'registry' : 'student'
+/** "Prezime, Ime" a ne popis punih imena: prezime je jedna riječ ili počinje česticom, ili ime ima inicijale. */
+function familyGivenPair(pieces: string[]): boolean {
+  if (pieces.length !== 2) return false
+  const family = pieces[0].split(' ')
+  const given = pieces[1].split(' ')
+  return family.length === 1 || given.length === 1 || /^\p{Ll}/u.test(family[0]) || given.some((token) => isInitials(token))
 }
 
-/** Prezimena iz "Prezime, Ime; Prezime, Ime" ili studentova zapisa ("Ime Prezime, Ime Prezime"). */
+/**
+ * Prezimena iz "Prezime, Ime; Prezime, Ime" ili studentova zapisa ("Ime Prezime, Ime Prezime").
+ * Čestice ostaju u prezimenu ("de Vreese"), a inicijali nikad nisu prezime ("Hopster, Jeroen K. G.").
+ */
 export function familyNames(authors: string | undefined): string[] {
   const raw = (authors ?? '').replace(/\s+/g, ' ').trim()
   if (!raw) return []
   const listed = /;/.test(raw)
   const out: string[] = []
   for (const part of raw.split(/;|&|\s+and\s+/i).map((item) => item.trim()).filter(Boolean)) {
-    if (!part.includes(',')) { out.push(part.split(' ').at(-1) ?? part); continue }
+    if (!part.includes(',')) { out.push(splitName(part).family); continue }
     const pieces = part.split(',').map((item) => item.trim()).filter(Boolean)
-    // "Prezime, Ime" (jedan zarez, kratko ime ili inicijali); inače popis punih imena odvojenih zarezom.
-    if (listed || (pieces.length === 2 && pieces[1].split(' ').length === 1)) out.push(pieces[0])
-    else for (const name of pieces) out.push(name.split(' ').at(-1) ?? name)
+    if (listed || familyGivenPair(pieces)) out.push(normalizeAuthor({ family: pieces[0], given: pieces.slice(1).join(' ') }).family)
+    else for (const name of pieces) out.push(splitName(name).family)
   }
-  return out.filter(Boolean)
+  return out.filter((family) => family && !isInitials(family))
 }
 
 /** Ključ za citat po hrvatskoj konvenciji: do tri prezimena, a za više od tri prvo prezime i "i sur.". */

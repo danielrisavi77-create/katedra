@@ -5,7 +5,10 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { sectionEvidence } from '../../evidence/snapshot'
+import type { EvidenceSourceRecord } from '../../evidence/types'
 import type { SourceSnapshot } from '../../manuscript/ai-task-contract'
+import type { ManuscriptSectionKind } from '../../manuscript/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/autopilot'
 import type { SourceCandidate } from '../../server/sources/types'
@@ -147,6 +150,8 @@ export interface PipelineResult {
   steps: Array<{ step: string; role: ModelRole; model: string; usd: number | null; usageEstimated: boolean; independence: ReviewIndependence | null }>
   planOrigin?: 'ai' | 'fallback'
   citationChecks: Record<string, string>
+  /** Broj odlomaka punog teksta poslanih uz svako poglavlje. */
+  evidencePassages: Record<string, number>
 }
 
 type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: SourceSnapshot[]; meta: { citationStyle?: string; unitId?: string } }
@@ -155,8 +160,15 @@ type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: stri
  * Pisanje Katedrina rada korak po korak: plan, poglavlja (s prethodnim poglavljem), provjera citata, sažetak.
  * Redoslijed je onaj iz stvarnog toka (plan, pa poglavlja jedno po jedno). Staje na prvom koraku bez odgovora.
  */
-export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[]): PipelineResult {
-  const result: PipelineResult = { status: 'ceka', pending: [], steps: [], citationChecks: {} }
+export interface PaperEvidence {
+  /** Zapisi punog teksta pod id-om izvora (fulltext.ts). */
+  records: readonly EvidenceSourceRecord[]
+  /** Upiti pretrage (isti fokus kao u pregledniku). */
+  queries?: readonly string[]
+}
+
+export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }): PipelineResult {
+  const result: PipelineResult = { status: 'ceka', pending: [], steps: [], citationChecks: {}, evidencePassages: {} }
   const sections = spec.sections.filter((s) => s.wordTarget > 0).map((s, i) => ({ id: `s${i + 1}`, title: s.title, role: s.role, kind: KIND_BY_ROLE[s.role] ?? 'chapter', text: '', targetWords: s.wordTarget }))
   const snapshot = (): Snapshot => ({
     title: testCase.title, workType: testCase.workType,
@@ -192,7 +204,10 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   for (const section of drafted) {
     n += 1
     const tag = String(n).padStart(2, '0')
-    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous }))
+    // Odlomci punog teksta kroz isti odabir kao u pregledniku (lib/evidence/snapshot.ts).
+    const passages = sectionEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), section: { id: section.id, title: section.title, kind: section.kind as ManuscriptSectionKind }, plan, workTitle: testCase.title, queries: evidence.queries })
+    result.evidencePassages[section.title] = passages.length
+    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous, ...(passages.length ? { evidence: passages } : {}) }))
     if (!answer) return result
     section.text = answer.text.trim()
     previous = { title: section.title, text: section.text }

@@ -1,0 +1,52 @@
+// Puni tekst za benchmark: isti put kao produkcija (/api/sources/fetch): samo DOI, OA lokacija iz
+// registara (trustCandidateUrl: false), ekstrakcija u izoliranoj niti, zapis pod id-om izvora iz rada.
+// Odlomci zatim idu kroz sectionEvidence (lib/evidence/snapshot.ts) kao u pregledniku.
+import { recordForSource } from '../../evidence/snapshot'
+import type { EvidenceSourceRecord } from '../../evidence/types'
+import { fullTextTargets } from '../../manuscript/source-discovery'
+import { ingestOpenFullText, type IngestFullTextResult } from '../../server/sources/fulltext'
+import type { SourceCandidate } from '../../server/sources/types'
+
+/** Kao autopilot u pregledniku (FULLTEXT_MAX_DOIS), ali benchmark smije više jer nema ograničenja rute. */
+export const BENCHMARK_FULLTEXT_MAX = 12
+
+export interface FullTextReport {
+  /** Izvori s DOI-jem za koje je dohvat pokušan. */
+  attempted: number
+  /** Izvori za koje su odlomci izvučeni. */
+  withPassages: number
+  passages: number
+  failures: Record<string, number>
+  sources: Array<{ id: string; ok: boolean; passages: number; code?: string; via?: string }>
+}
+
+export interface CaseFullText { records: EvidenceSourceRecord[]; report: FullTextReport }
+
+export type IngestFn = (candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'>, options: { trustCandidateUrl: false; deadline: number }) => Promise<IngestFullTextResult>
+
+export async function fetchCaseFullText(input: { candidates: readonly SourceCandidate[]; max?: number; ingest?: IngestFn; deadlineMsPerSource?: number; clock?: () => number }): Promise<CaseFullText> {
+  const ingest: IngestFn = input.ingest ?? ((candidate, options) => ingestOpenFullText(candidate, options))
+  const clock = input.clock ?? (() => Date.now())
+  const targets = fullTextTargets(input.candidates, new Set(input.candidates.map((candidate) => candidate.id)), input.max ?? BENCHMARK_FULLTEXT_MAX)
+  const records: EvidenceSourceRecord[] = []
+  const report: FullTextReport = { attempted: targets.length, withPassages: 0, passages: 0, failures: {}, sources: [] }
+  for (const target of targets) {
+    let got: IngestFullTextResult
+    try {
+      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
+    } catch {
+      got = { ok: false, code: 'fetch_failed', attempts: [] }
+    }
+    if (got.ok && got.record.passages.length > 0) {
+      records.push(recordForSource(got.record, target.id))
+      report.withPassages += 1
+      report.passages += got.record.passages.length
+      report.sources.push({ id: target.id, ok: true, passages: got.record.passages.length, via: got.location.via })
+    } else {
+      const code = got.ok === false ? got.code : 'empty'
+      report.failures[code] = (report.failures[code] ?? 0) + 1
+      report.sources.push({ id: target.id, ok: false, passages: 0, code })
+    }
+  }
+  return { records, report }
+}

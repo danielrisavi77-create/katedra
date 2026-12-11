@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { FoundSourcesPanel } from '../sources/found-sources-panel'
 import { ChangeDialog } from './change-dialog'
 import { chapterFootnotes } from './studio-changes'
 import { wordCount } from './studio-stats'
@@ -199,6 +200,7 @@ export function MobileStudio(props: MobileStudioProps) {
           <p className="pis-mst-p pis-mst-muted">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>
         )}
         {chapter && !editing && <CitationPanel chapter={chapter} />}
+        {!chapter && <FoundSourcesPanel manuscript={manuscript} variant="studio" />}
       </div>
 
       <div className="pis-mst-foot">

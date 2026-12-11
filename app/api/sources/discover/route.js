@@ -48,8 +48,9 @@ async function handle(req) {
   }
   try {
     const spec = resolvePaperSpec({ discipline: input.discipline, workType: input.workType, topic: input.topic })
-    const result = await discoverSources({ spec, topic: input.topic, extraQueries: input.extraQueries, limit: input.limit, deadlineMs: 40_000 })
-    return privateJson({ ...result, projectId: lookup.value.projectId })
+    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, limit: input.limit, deadlineMs: 40_000 })
+    // minSources: prag struke za vrstu rada; autopilot ne pise s manje izvora (bez profila: zadano struke).
+    return privateJson({ ...result, minSources: spec.minSources.total, projectId: lookup.value.projectId })
   } catch {
     return privateJson({ error: 'Pretraga izvora trenutno nije dostupna.' }, { status: 502 })
   } finally {

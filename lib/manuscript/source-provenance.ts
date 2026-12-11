@@ -1,0 +1,23 @@
+// Porijeklo izvora i oznake koje vide i student (sučelje) i model (uputa na serveru): isti tekst
+// na oba mjesta, da sučelje ne tvrdi više od upute. Bez uputa modelu (to je samo vokabular oznaka).
+import type { ManuscriptSourceV1 } from './types'
+
+export type SourceProvenance = 'registry' | 'student'
+
+export const PROVENANCE_LABEL: Readonly<Record<SourceProvenance, string>> = {
+  registry: 'pronađeno u registru (metapodaci provjereni)',
+  student: 'student priložio',
+}
+export const FULL_TEXT_LABEL = 'puni tekst pročitan'
+export const METADATA_ONLY = 'samo metapodaci: ne pripisuj tvrdnje'
+export const NOT_IN_LIST = 'nije na popisu izvora rada'
+
+/**
+ * Id-ovi koje daje otkrivanje izvora (SourceCandidate.id). Porijeklo "registry" vrijedi samo uz
+ * takav id: klijentov zapis bez njega ostaje studentov, pa oznaka ne može tvrditi više nego što zna.
+ */
+const REGISTRY_ID = /^(doi|openalex|crossref|semanticscholar|pubmed|europepmc|core|doaj|hrcak|eurlex|narodne-novine|data-link):\S/
+
+export function sourceProvenance(source: Pick<ManuscriptSourceV1, 'id' | 'origin'>): SourceProvenance {
+  return source.origin === 'registry' && REGISTRY_ID.test(source.id) ? 'registry' : 'student'
+}
