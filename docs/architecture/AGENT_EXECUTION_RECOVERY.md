@@ -20,6 +20,15 @@ An uncertain start or a provider response lost before durable evidence remains
 unresolved. Missing usage is not estimated. Upload ambiguity waits for canonical
 upload reconciliation; content is never overwritten to make a retry succeed.
 
+A caller-side decision about a new call (faculty rule, remaining step lease) is an
+optional `authorizeStart` hook that runs only when the canonical claim reports no
+earlier start under the request ID, before reservation and start. An existing
+response is always replayed without asking it, so a changed decision can neither
+discard nor charge again a response that already exists. A refused start leaves
+only the short claim lease, with no reservation, start or debit. A per-call
+provider timeout travels as an abort signal outside the input fingerprint, so it
+does not change the execution identity.
+
 Worker reconciliation errors leave the same attempt available after lease expiry,
 without storing an empty failed placeholder or terminally completing the run.
 The same rule applies to uncertain final-result storage. Independent verification

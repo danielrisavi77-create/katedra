@@ -12,6 +12,17 @@ describe('canonical agent backend contract', () => {
       ok: true, value: { executionLease: { workerId: 'worker-1', claimedAt: '2026-09-08T18:00:00.123456+00:00' } },
     })
   })
+  it('carries the database lease expiry so the step can budget its provider calls', async () => {
+    const row = {
+      step_id: 'step-1', agent: 'writing', verifier: 'writing_verifier', step_order: 5, attempt: 1, status: 'running',
+      lease_owner: 'worker-1', claimed_at: '2026-09-08T18:00:00.123456+00:00', lease_expires_at: '2026-09-08T18:05:00.123456+00:00',
+    }
+    const claimed = await claimAgentStep({ rpc: vi.fn().mockResolvedValue({ data: row }) }, { runId: 'run-1', workerId: 'worker-1' })
+    expect(claimed).toMatchObject({ ok: true, value: { executionLease: { leaseExpiresAt: '2026-09-08T18:05:00.123456+00:00' } } })
+    // Negativna kontrola: necitljivo vrijeme se ne prenosi (izvrsitelj tada racuna iz claimed_at).
+    const invalid = await claimAgentStep({ rpc: vi.fn().mockResolvedValue({ data: { ...row, lease_expires_at: 'sutra' } }) }, { runId: 'run-1', workerId: 'worker-1' })
+    expect(invalid.ok && invalid.value?.executionLease).toEqual({ workerId: 'worker-1', claimedAt: '2026-09-08T18:00:00.123456+00:00' })
+  })
   it('creates a run through the Lekta RPC and normalizes its id', async () => {
     const rpc = vi.fn().mockResolvedValue({ data: { run_id: 'run-1' }, error: null })
     await expect(createAgentRun({ rpc }, {

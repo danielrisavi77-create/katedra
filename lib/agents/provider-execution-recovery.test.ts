@@ -34,6 +34,29 @@ describe('original provider response recovery', () => {
     expect(input.execute).toHaveBeenCalledTimes(1)
     expect(fixture.debitCount()).toBe(1)
   })
+  it('asks the caller before a new start only, and never before replaying an existing response', async () => {
+    const fixture = executionRecoveryFixture(), input = operation()
+    const authorizeStart = vi.fn(async () => {})
+    fixture.faults.add('settle_agent_provider_execution:after')
+    await expect(executeRecoveredProviderOperation(fixture.db, { ...input, authorizeStart })).rejects.toBeDefined()
+    expect(authorizeStart).toHaveBeenCalledTimes(1)
+    // Oporavak istog kljuca: odluka o novom pozivu (npr. pravilo fakulteta) vise se ne pita, a
+    // odbijanje ne smije odbaciti ni ponovno naplatiti odgovor koji vec postoji.
+    const refuse = vi.fn(async () => { throw new Error('refused') })
+    await expect(executeRecoveredProviderOperation(fixture.db, { ...input, authorizeStart: refuse })).resolves.toMatchObject({ value: { output: 'Original answer' } })
+    expect(refuse).not.toHaveBeenCalled()
+    expect(input.execute).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+  })
+  it('passes a refused new start through unchanged, before any reservation, start or provider call', async () => {
+    const fixture = executionRecoveryFixture(), input = operation()
+    class Refused extends Error {}
+    const refused = new Refused('not now')
+    await expect(executeRecoveredProviderOperation(fixture.db, { ...input, authorizeStart: () => { throw refused } })).rejects.toBe(refused)
+    expect(fixture.rpc.mock.calls.map(([name]) => name)).toEqual(['claim_agent_provider_execution'])
+    expect(input.execute).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(0)
+  })
   it('rejects changed input without making a second provider call', async () => {
     const fixture = executionRecoveryFixture(), input = operation()
     await executeRecoveredProviderOperation(fixture.db, input)

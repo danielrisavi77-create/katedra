@@ -111,9 +111,19 @@ isključen i studio piše iz preglednika kao i dosad.
   `autopilot` uz rukopis. Pokretanje s tim planom je studentova potvrda plana; worker provjerava
   da plan i rukopis iz konteksta odgovaraju reviziji, a promjena konteksta za takav run se odbija.
 - Mogućnost Passa je `full_generation` (kao `chapter_draft` u `/api/chat`), a pravilo fakulteta i
-  mentorova potvrda provjeravaju se pri pokretanju (isti 403 kao chat) i prije svakog koraka koji
-  piše tekst. Blokada zaključuje korak kao `blocked` s kodom `academic_policy_block`, bez poziva
+  mentorova potvrda provjeravaju se pri pokretanju (isti 403 kao chat) i prije svakog novog poziva
+  modela. Blokada zaključuje korak kao `blocked` s kodom `academic_policy_block`, bez poziva
   providera i bez naplate; nečitljiva pravila vraćaju korak u red, nikad dopuštenje.
+- Provjera pravila ide tek nakon kanonskog claima ključa koraka (`run:step:attempt`), kroz
+  `authorizeStart` (`lib/agents/provider-execution-recovery.server.ts`). Odgovor koji je pod tim
+  ključem već nastao vraća se bez nje: nečitljivo pravilo inače bi povećalo pokušaj (novi ključ,
+  novo pisanje i druga naplata istog poglavlja), a blokada bi odbacila već plaćeni tekst. Takav
+  odgovor uz pravilo koje sada blokira isporučuje se s oznakom `policyNotice`
+  (`produced_before_policy_block`, poruka za studenta) u rezultatu koraka; sljedeći korak koji
+  zove model blokira se kao i inače. Kad stanje claima nije poznato (greška RPC-a), korak ostaje
+  na istom pokušaju do isteka leasea (`reconciliation_pending`), nikad novi pokušaj. Povećanje
+  pokušaja kod nečitljivog pravila ostaje samo kad pod ključem ništa nije pokrenuto, pa nema troška.
+  Studio oznaku još ne prikazuje (zaseban zadatak za `lib/manuscript/server-autopilot.ts`).
 - Raspored koraka ostaje Lektin: `intake`, `sources`, `structure`, `planning` i `citation` su
   deterministički (provider `katedra-autopilot`, bez naplate; worker ih verificira bez potrošnje samo
   kad ih je proizveo izvršitelj autopilota), `writing` po sekciji je `chapter_draft`, `summary` ili
@@ -147,6 +157,19 @@ isključen i studio piše iz preglednika kao i dosad.
   poglavlje ili greska izvodenja (provider, naplata, lease) daju vidljiv `failed` uz poglavlje. Kod
   greske izvodenja isti kljuc se cita jos jednom, pa izgubljena potvrda vraca izvorni odgovor bez novog
   poziva; zapoceto izvodenje bez spremljenog odgovora ostaje kanonski nerijeseno, a korak se ipak zakljucuje.
+- Nacrt (do 150 s) i provjera citata dijele lease koraka (5 minuta od `claim_agent_step`). Nova
+  provjera dobiva samo ostatak leasea umanjen za 30 s pricuve (naplata, pohrana rezultata,
+  zakljucenje koraka), najvise 150 s, kao signal prekida izvan otiska ulaza. Kad je ostatak manji
+  od 45 s, provjera se ne pokrece i uz poglavlje stoji razlog; vec postojeca provjera pod istim
+  kljucem vraca se bez obzira na ostatak. Lease se cita iz `lease_expires_at`, a bez njega iz
+  `claimed_at` uz 5 minuta.
+- Otvoreno, ceka koordiniranu odluku s Lektom o rasporedu koraka (ne implementira se u Katedri):
+  kad pravilo blokira `review` ili `export` nakon sto su svi koraci pisanja isporuceni, student
+  nakon mentorove potvrde nema kako nastaviti. Nastavak (`autopilot.excludeSectionIds`) preskace
+  sva isporucena poglavlja, pa novi run nema sto pisati (`prepareAutopilotSpec` vraca 400), a
+  raspored koraka zadaje Lektin `create_agent_run` i Katedra ga ne mijenja. Rjesenje trazi Lektin
+  raspored koji smije poceti od pregleda ili izjave (run bez koraka pisanja) ili zaseban ulaz za
+  samo pregled i izjavu, s istom naplatom i oporavkom po koraku.
 - Upute sustava za korake autopilota ne ovise o trenutnom stanju pravila fakulteta: run se pokrece
   samo uz `allowed`, a svaki kasniji poziv modela (i pregled i izjava) trazi svjeze `allowed`
   (`blocked` je blokada, kvar citanja je ponovni pokusaj). Ulaz koraka je zato isti nakon pada i

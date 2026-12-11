@@ -26,6 +26,13 @@ export async function executeBilledAgentProvider(
     execution: ProviderExecutionContext
     maxOutputTokens?: number
     providerOptions?: AgentProviderExecutionOptions
+    /** Vidi RecoverableOperation.authorizeStart: samo za novo pokretanje, nikad za oporavak. */
+    authorizeStart?: () => Promise<void> | void
+    /**
+     * Najdulje trajanje poziva providera, racunano u trenutku poziva. Signal ide samo provideru, ne u
+     * otisak ulaza, pa ne mijenja identitet izvodenja ni oporavak.
+     */
+    providerTimeoutMs?: () => number | undefined
   },
 ): Promise<Omit<AgentResultV1, 'agent'>> {
   const billed = await executeBilledOperation(db, {
@@ -41,9 +48,25 @@ export async function executeBilledAgentProvider(
     projectId: input.projectId,
     requestId: input.requestId,
     maxOutputTokens: input.maxOutputTokens,
+    authorizeStart: input.authorizeStart,
     execute: async () => {
-      const result = await executeAgentProvider(input.provider, input.agentInput, input.providerOptions)
-      return { value: result, usage: result.usage }
+      const timeoutMs = input.providerTimeoutMs?.()
+      if (timeoutMs === undefined) {
+        const result = await executeAgentProvider(input.provider, input.agentInput, input.providerOptions)
+        return { value: result, usage: result.usage }
+      }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), Math.max(1, Math.floor(timeoutMs)))
+      try {
+        const payload = input.agentInput.payload
+        const withSignal = payload && typeof payload === 'object' && !Array.isArray(payload)
+          ? { ...input.agentInput, payload: { ...(payload as Record<string, unknown>), signal: controller.signal } }
+          : input.agentInput
+        const result = await executeAgentProvider(input.provider, withSignal, input.providerOptions)
+        return { value: result, usage: result.usage }
+      } finally {
+        clearTimeout(timer)
+      }
     },
   })
   return { ...billed.value, usage: billed.usage, billingState: billed.billingState }

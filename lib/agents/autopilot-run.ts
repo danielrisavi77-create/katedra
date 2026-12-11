@@ -64,7 +64,7 @@ export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, num
 /**
  * Upute sustava za svaki korak autopilota koji zove model. Ne ovise o trenutnom stanju pravila
  * fakulteta: run se pokrece samo kad je generiranje dopusteno (POST /api/agent-runs inace vraca 403
- * ili 503), a svako kasnije stanje osim `allowed` zaustavlja korak prije poziva providera. Ulaz
+ * ili 503), a svako kasnije stanje osim `allowed` zaustavlja novo pokretanje providera. Ulaz
  * koraka je zato isti i nakon pada, pa oporavak vraca izvorni odgovor umjesto sukoba identiteta
  * naplate (ulaz je dio identiteta izvodenja).
  */
@@ -303,6 +303,8 @@ export interface AutopilotExecutorInput {
   loadGenerationPolicy: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation>
   billing: { db: BillingDatabase }
   executeBilled?: typeof executeBilledAgentProvider
+  /** Sat workera (ms od epohe); testovi ga zadaju da budzet leasea bude ponovljiv. */
+  now?: () => number
 }
 
 function requestIdFor(candidate: string, prefix: string): string {
@@ -325,6 +327,42 @@ export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRe
 
 const CITATION_CHECK_UNAVAILABLE = 'AI provjera citata na serveru nije konfigurirana; prikazani su nalazi lokalne provjere.'
 const CITATION_CHECK_UNFINISHED = 'AI provjera citata nije dovršena; prikazani su nalazi lokalne provjere.'
+const CITATION_CHECK_NO_TIME = 'AI provjera citata nije pokrenuta jer korak pisanja nema dovoljno vremena do isteka; prikazani su nalazi lokalne provjere.'
+const CITATION_CHECK_POLICY_BLOCKED = 'AI provjera citata nije pokrenuta jer pravila fakulteta sada ne dopuštaju nove AI korake; prikazani su nalazi lokalne provjere.'
+const CITATION_CHECK_POLICY_UNKNOWN = 'AI provjera citata nije pokrenuta jer pravila fakulteta trenutno nije moguće provjeriti; prikazani su nalazi lokalne provjere.'
+export const PRODUCED_BEFORE_POLICY_BLOCK = 'Ovaj tekst nastao je i naplaćen prije nego što su pravila fakulteta zaustavila pisanje. Prije nego što ga prihvatiš, provjeri smiješ li ga koristiti.'
+
+/**
+ * Lease koraka (Lekta 0078: claim_agent_step daje 5 minuta). Nacrt (do 150 s) i provjera citata
+ * (do 150 s) dijele isti lease, pa provjera dobiva samo ono sto ostane nakon nacrta, umanjeno za
+ * pricuvu za naplatu, pohranu rezultata i zakljucenje koraka. Kad ostatak nije dovoljan za smislenu
+ * provjeru, provjera se ne pokrece (vidljiv razlog uz poglavlje) umjesto poziva koji bi istekao.
+ */
+export const AUTOPILOT_STEP_LEASE_MS = 300_000
+export const CITATION_CHECK_RESERVE_MS = 30_000
+export const CITATION_CHECK_MIN_MS = 45_000
+export const CITATION_CHECK_MAX_MS = 150_000
+
+/** Odluka da se novo izvodenje ne pokrene; nikad ne vrijedi za odgovor koji vec postoji. */
+class CitationCheckNotStarted extends Error {
+  constructor(message: string) { super(message); this.name = 'CitationCheckNotStarted' }
+}
+
+function leaseEndMs(step: AgentStepRecord): number | null {
+  const lease = step.executionLease
+  if (!lease) return null
+  const explicit = lease.leaseExpiresAt ? Date.parse(lease.leaseExpiresAt) : NaN
+  if (Number.isFinite(explicit)) return explicit
+  const claimed = Date.parse(lease.claimedAt)
+  return Number.isFinite(claimed) ? claimed + AUTOPILOT_STEP_LEASE_MS : null
+}
+
+/** Vrijeme koje provjera citata smije potrositi od `now`; null kad lease nije poznat. */
+export function citationCheckBudgetMs(step: AgentStepRecord, now: number): number | null {
+  const end = leaseEndMs(step)
+  if (end === null) return null
+  return Math.min(CITATION_CHECK_MAX_MS, end - CITATION_CHECK_RESERVE_MS - now)
+}
 
 function addUsage(a: UsageRecord | undefined, b: UsageRecord | undefined): UsageRecord {
   const sum = (x?: number, y?: number) => (x ?? 0) + (y ?? 0)
@@ -345,20 +383,38 @@ function addUsage(a: UsageRecord | undefined, b: UsageRecord | undefined): Usage
 export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   const unbilled = new WeakSet<object>()
   const executeBilled = input.executeBilled ?? executeBilledAgentProvider
+  const now = input.now ?? Date.now
 
   const executionFor = (step: AgentStepRecord): ProviderExecutionContext => ({
     contextRevision: input.contextRevision, stepId: step.id,
     workerId: step.executionLease?.workerId ?? '', stepClaimedAt: step.executionLease?.claimedAt ?? '',
   })
 
+  /** Jedna svjeza evaluacija pravila po izvodenju koraka; kvar citanja je `unavailable`, nikad dopustenje. */
+  const policyReader = () => {
+    let cached: Promise<AgentGenerationPolicyEvaluation> | null = null
+    return () => {
+      cached ??= input.loadGenerationPolicy().then(
+        (loaded): AgentGenerationPolicyEvaluation => typeof loaded === 'string' ? { state: loaded } : loaded,
+        (): AgentGenerationPolicyEvaluation => ({ state: 'unavailable' }),
+      )
+      return cached
+    }
+  }
+
   /**
    * Provjera citata poglavlja kroz isti stroj za upute i istu naplatu kao /api/chat (citation_check).
    * Neuspjeh koji ne ovisi o vremenu (nema modela, predugo poglavlje) je vidljiv rezultat uz poglavlje
    * i ne obara korak, pa poglavlje ne pise ponovno ni ne naplacuje drugi put. Isto vrijedi za greske
    * izvodenja provjere (provider, naplata, lease): nakon jednog ponovnog citanja istog kljuca provjera je
-   * iskren neuspjeh uz isporuceno poglavlje, nikad zadrzan korak.
+   * iskren neuspjeh uz isporuceno poglavlje, nikad zadrzan korak. Vec postojeca provjera pod istim
+   * kljucem uvijek se vraca; novu pokrece samo `allowed` pravilo i dovoljan ostatak leasea.
    */
-  const checkCitations = async (step: AgentStepRecord, sectionId: string, chapterText: string, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }): Promise<{ check: AgentCitationCheckV1; usage?: UsageRecord }> => {
+  const checkCitations = async (
+    step: AgentStepRecord, sectionId: string, chapterText: string,
+    engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null },
+    policy: () => Promise<AgentGenerationPolicyEvaluation>,
+  ): Promise<{ check: AgentCitationCheckV1; usage?: UsageRecord }> => {
     const provider = input.providerForRole('checks')
     if (!provider) return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
     const plan = model({ kind: 'citation_check', sectionId }, { chapterText }, false)
@@ -369,6 +425,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     } catch (error) {
       if (error instanceof AgentStepBlockedError) return { check: { status: 'failed', message: error.message } }
       throw error
+    }
+    const authorizeStart = async () => {
+      const evaluation = await policy()
+      if (evaluation.state === 'blocked') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_BLOCKED)
+      if (evaluation.state !== 'allowed') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_UNKNOWN)
+      const budget = citationCheckBudgetMs(step, now())
+      if (budget === null || budget < CITATION_CHECK_MIN_MS) throw new CitationCheckNotStarted(CITATION_CHECK_NO_TIME)
     }
     const run = () => executeBilled(input.billing.db, {
       provider,
@@ -381,11 +444,15 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       model: provider.model || provider.id,
       maxOutputTokens: plan.maxOutputTokens,
       providerOptions: { structuredEvidence: false },
+      authorizeStart,
+      // Ostatak budzeta od trenutka poziva, ne od odluke o pokretanju (rezervacija i start traju).
+      providerTimeoutMs: () => Math.max(1, citationCheckBudgetMs(step, now()) ?? 1),
     })
     let result: Awaited<ReturnType<typeof run>>
     try {
       result = await run()
-    } catch {
+    } catch (error) {
+      if (error instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: error.message } }
       // Nacrt je vec naplacen. Greska provjere ne smije zadrzati poglavlje: zapoceto izvodenje bez
       // spremljenog odgovora (pad providera, istek leasea) kanonski ostaje nerijeseno zauvijek, pa bi
       // korak zapeo u rekoncilijaciji, a student platio poglavlje koje nikad ne dobije. Isti kljuc se
@@ -393,7 +460,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       // poziva modela; RPC nikad ne generira ponovno pod potrosenim kljucem.
       try {
         result = await run()
-      } catch {
+      } catch (retryError) {
+        if (retryError instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: retryError.message } }
         return { check: { status: 'failed', message: CITATION_CHECK_UNFINISHED } }
       }
     }
@@ -410,17 +478,19 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       unbilled.add(result)
       return result
     }
-    // Pravilo fakulteta provjerava se prije svakog poziva modela, ne samo na pocetku: mentorova
-    // potvrda moze se povuci ili pravilo promijeniti dok run tece. Svako stanje osim `allowed`
-    // zaustavlja korak prije providera (i pregled i izjavu), pa upute ne ovise o tom stanju.
-    const loaded = await input.loadGenerationPolicy()
-    const evaluation: AgentGenerationPolicyEvaluation = typeof loaded === 'string' ? { state: loaded } : loaded
-    if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
-    if (evaluation.state !== 'allowed') throw new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')
     const provider = input.providerForRole(plan.role)
     if (!provider) throw new AgentStepBlockedError('provider_capability_unavailable', 'AI model za ovaj korak nije konfiguriran.')
     const engine = await input.loadEngineProfile(input.manuscript)
     const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+    const policy = policyReader()
+    // Pravilo fakulteta provjerava se prije svakog NOVOG poziva modela, ne samo na pocetku: mentorova
+    // potvrda moze se povuci ili pravilo promijeniti dok run tece. Svako stanje osim `allowed`
+    // zaustavlja novo pokretanje (i pregled i izjavu), pa upute ne ovise o tom stanju. Provjera ide
+    // tek nakon kanonskog claima istog kljuca: odgovor koji je vec nastao pod ovim pokusajem vraca
+    // se bez nje. Inace bi `unavailable` povecao pokusaj (novi kljuc, novi poziv i druga naplata
+    // istog poglavlja), a `blocked` odbacio vec naplaceni tekst. Nepoznato stanje claima je
+    // AgentBillingReconciliationError: korak ostaje na istom pokusaju do isteka leasea.
+    let started = false
     const result = await executeBilled(input.billing.db, {
       provider,
       agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
@@ -432,13 +502,24 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       model: provider.model || provider.id,
       maxOutputTokens: plan.maxOutputTokens,
       providerOptions: { structuredEvidence: false },
+      authorizeStart: async () => {
+        const evaluation = await policy()
+        if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
+        if (evaluation.state !== 'allowed') throw new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')
+        started = true
+      },
     })
     const output = typeof result.output === 'string' ? result.output.trim() : ''
+    // Oporavljen odgovor nastao je uz `allowed`. Ako pravilo sada blokira, tekst se ne odbacuje (vec
+    // je placen) nego isporucuje s oznakom; sljedeci korak koji zove model blokira se kao i inace.
+    const notice = !started && (await policy()).state === 'blocked'
+      ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } }
+      : {}
     if (plan.task.kind === 'chapter_draft' && output && step.sectionId) {
-      const checked = await checkCitations(step, step.sectionId, output, engine)
-      return { ...result, output, citations: [], ...scope, usage: addUsage(result.usage, checked.usage), citationCheck: checked.check }
+      const checked = await checkCitations(step, step.sectionId, output, engine, policy)
+      return { ...result, output, citations: [], ...scope, usage: addUsage(result.usage, checked.usage), citationCheck: checked.check, ...notice }
     }
-    return { ...result, output, citations: [], ...scope }
+    return { ...result, output, citations: [], ...scope, ...notice }
   }
 
   const allowUnbilledVerified = (_step: AgentStepRecord, result: Omit<AgentResultV1, 'agent'>) => unbilled.has(result)

@@ -33,6 +33,26 @@ describe('billed provider execution', () => {
     expect(input.provider.run).toHaveBeenCalledTimes(1)
     expect(fixture.debitCount()).toBe(1)
   })
+  it('bounds the provider call with a signal that is not part of the execution identity', async () => {
+    const fixture = executionRecoveryFixture(), input = operation()
+    let seen: unknown
+    const hanging = vi.fn(async function* (agentInput: { payload: unknown }) {
+      const signal = (agentInput.payload as { signal?: AbortSignal }).signal
+      seen = signal
+      await new Promise((resolve) => signal?.addEventListener('abort', resolve, { once: true }))
+      yield { type: 'error' as const, message: 'aborted' }
+    })
+    const bounded = { ...input, provider: { ...input.provider, run: hanging } as AgentProvider, requestId: 'bounded-request' }
+    await expect(executeBilledAgentProvider(fixture.db, { ...bounded, providerTimeoutMs: () => 5 })).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
+    expect(seen).toBeInstanceOf(AbortSignal)
+    expect((seen as AbortSignal).aborted).toBe(true)
+    // Isti ulaz bez ogranicenja daje isti otisak: signal ne ulazi u identitet izvodenja.
+    await executeBilledAgentProvider(fixture.db, input)
+    const shas = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution')
+      .map(([, params]) => (params as { p_identity: { inputSha256: string } }).p_identity.inputSha256)
+    expect(new Set(shas).size).toBe(1)
+    expect(fixture.debitCount()).toBe(1)
+  })
   it('retains unknown usage without estimating a debit', async () => {
     const fixture = executionRecoveryFixture(), input = operation({ inputTokens: 0, outputTokens: 0 })
     await expect(executeBilledAgentProvider(fixture.db, input)).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
