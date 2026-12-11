@@ -102,6 +102,28 @@ LEKTA SUPABASE
 
 Database migrations za shared Core i Katedra-owned tablice žive samo u Lekta repou.
 
+## AI sloj — isključivo preko API-ja (odluka vlasnika, 11. 12. 2026.)
+
+Pisanje i sve AI provjere idu kroz dva sloja: deterministički sloj (profil fakulteta, struka,
+specifikacija rada, budžeti, provjere) određuje što se piše i u kojim granicama; AI sloj piše tekst
+unutar te specifikacije, isključivo preko plaćenih API poziva.
+
+1. **Samo API, nikad potrošačke pretplate.** Katedra koristi isključivo komercijalne API račune
+   (Anthropic Console, OpenAI Platform, Google Gemini API na plaćenom tieru). ChatGPT, Claude Pro/Max,
+   Gemini aplikacija i slične pretplate vlasnika ili bilo koga drugog nikad se ne koriste za
+   generiranje sadržaja za korisnike: njihovi uvjeti dopuštaju samo osobnu upotrebu i zabranjuju
+   automatizirani pristup, dijeljenje računa i preprodaju.
+2. **Dopušteni dobavljači:** Anthropic (Claude), OpenAI, Google (Gemini). Drugi dobavljači ne.
+3. **Model bira server**, po ulozi zadatka (pisanje, provjere, neovisni završni pregled), iz registra
+   modela s cijenama; klijent nikad ne bira model. Promjena modela je promjena postavke
+   (`KATEDRA_MODEL_*`), ne koda; novi model ulazi tek nakon probe na testnom radu.
+4. **Ključevi** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) žive samo u tajnama
+   hostinga (Netlify), nikad u kodu, repozitoriju, logovima ili razgovoru.
+5. **Upute i doktrina** (promptovi, slojevi fakulteta) žive samo na serveru; preglednik šalje zadatak,
+   ne prompt. Tekst koji korisnik priloži ulazi u prompt ograđen kao podatak, ne kao uputa.
+6. **Trošak:** naplata se računa po stvarnom modelu i stvarnoj potrošnji tokena; cilj je najbolji
+   rezultat uz najmanji trošak (skupi model za pisanje, jeftini za provjere, priručna memorija gdje može).
+
 ## Commerce
 
 Academic Suite **ne stvara drugi entitlement sustav**.
