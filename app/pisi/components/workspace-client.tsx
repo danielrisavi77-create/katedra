@@ -140,9 +140,16 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [passOpen, setPassOpen] = useState(false)
   const [checkoutNotice, setCheckoutNotice] = useState('')
   const [lektaSummary, setLektaSummary] = useState<LektaWorkspaceSummary>({ score: null, checkedAt: '', fixedTotal: 0, issues: [] })
-  const archiveManuscriptVersion = useCallback((value: ManuscriptV1, label: string) => {
-    recordManuscriptVersion(getBrowserStorage(), value, { reason: 'before_restore', label })
-    setVersionRevision((revision) => revision + 1)
+  // Verzija koja gubi u konfliktu sprema se u povijest verzija (localStorage, do 400.000 znakova)
+  // i u IndexedDB snimku (bez te granice). Uspjeh barem jednog je uvjet za zamjenu.
+  const archiveManuscriptVersion = useCallback(async (value: ManuscriptV1, label: string): Promise<boolean> => {
+    const recorded = isRestoreSnapshotSafe(recordManuscriptVersion(getBrowserStorage(), value, { reason: 'before_restore', label }))
+    if (recorded) setVersionRevision((revision) => revision + 1)
+    let snapshotted = false
+    if (storeRef.current) {
+      try { await storeRef.current.snapshot(value, label); snapshotted = true } catch { snapshotted = false }
+    }
+    return recorded || snapshotted
   }, [])
   const applyRemoteManuscript = useCallback((remote: ManuscriptV1) => {
     const storage = getBrowserStorage()
@@ -806,7 +813,16 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   if (booting || !manuscript) return <div className="pis-boot"><span className="pis-brand-mark">K</span><p>Otvaram tvoj rukopis…</p></div>
   if (showOnboarding) return <>
     <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} onComplete={completeOnboarding} />
-    {cloudSync.enabled && cloudSync.remoteProjects.length > 0 && <div className="pis-cloud-remote-wrap"><RemoteProjectsList projects={cloudSync.remoteProjects} localProjectId={manuscript?.projectId} /></div>}
+    {cloudSync.available && cloudSync.remoteProjects.length > 0 && <div className="pis-cloud-remote-wrap">
+      {cloudSync.enabled
+        ? <RemoteProjectsList projects={cloudSync.remoteProjects} localProjectId={manuscript?.projectId} />
+        : <section className="pis-cloud-remote" aria-labelledby="pis-cloud-offer-title">
+            <p className="pis-kicker">Spremljeno na računu</p>
+            <h2 id="pis-cloud-offer-title">Na računu imaš spremljene radove</h2>
+            <p className="pis-cloud-offer-copy">Uključi spremanje na račun i na ovom uređaju da ih otvoriš i nastaviš ovdje.</p>
+            <CloudSyncControl status={cloudSync.status} lastSyncedAt={cloudSync.lastSyncedAt} notice={cloudSync.notice} loggedIn onEnable={cloudSync.enable} onDisable={cloudSync.disable} />
+          </section>}
+    </div>}
   </>
   if (completionScan) return <FreeProjectPlan projectId={manuscript.projectId} title={manuscript.title} scan={completionScan} authenticated={Boolean(user)} onContinue={() => setCompletionScan(null)} />
   if (agenticPassActive && !effectiveProjectMode) return <div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div>
@@ -916,7 +932,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   return (
     <>
       {bootError && <div className="pis-storage-warning" role="status">{bootError}</div>}
-      <CloudSyncConflictDialog conflict={cloudSync.conflict} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
+      <CloudSyncConflictDialog conflict={cloudSync.conflict} notice={cloudSync.notice} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
       <WorkspaceShell
         manuscript={manuscript}
         saveStatus={saveStatus}

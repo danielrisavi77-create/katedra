@@ -86,8 +86,9 @@ export function CloudSyncControl({ status, lastSyncedAt, notice = '', loggedIn, 
 }
 
 /** Odluka kad su na dva uređaja nastale različite verzije. Ništa se ne briše bez izbora. */
-export function CloudSyncConflictDialog({ conflict, onResolve }: {
+export function CloudSyncConflictDialog({ conflict, notice = '', onResolve }: {
   conflict: CloudSyncConflict | null
+  notice?: string
   onResolve: (choice: 'remote' | 'local') => void
 }) {
   if (!conflict) return null
@@ -98,6 +99,7 @@ export function CloudSyncConflictDialog({ conflict, onResolve }: {
         <p className="pis-kicker">Spremanje na račun</p>
         <h2 id="pis-cloud-conflict-title">Ovaj rad je mijenjan i na drugom uređaju.</h2>
         <p>Na računu je verzija{when ? ` spremljena ${when}` : ''}, a ovdje imaš izmjene koje tamo nisu. Odaberi koju verziju nastavljaš. Druga se sprema u lokalnu povijest verzija na ovom uređaju, pa se ništa ne gubi.</p>
+        {notice && <p className="pis-cloud-notice" role="alert">{notice}</p>}
         <div className="pis-cloud-actions">
           <button type="button" className="pis-cloud-primary" onClick={() => onResolve('remote')}>Učitaj verziju s računa</button>
           <button type="button" onClick={() => onResolve('local')}>Zadrži verziju s ovog uređaja</button>

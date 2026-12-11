@@ -25,6 +25,7 @@ export type PutResult =
   | { status: 'conflict'; revision: number; updatedAt: string }
   | { status: 'missing' }
   | { status: 'limit' }
+  | { status: 'opted_out' }
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 

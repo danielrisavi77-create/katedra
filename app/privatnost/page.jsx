@@ -124,9 +124,9 @@ export default function PrivatnostPage() {
           </p>
           <ul>
             <li><b>Tko vidi kopiju:</b> samo ti, nakon prijave. Pristup je ograničen na tvoj račun pravilima baze; kopija se ne šalje AI dobavljaču niti koristi za treniranje modela.</li>
-            <li><b>Što se čuva:</b> jedna, zadnja verzija po radu. Starije lokalne verzije ostaju samo u pregledniku na uređaju na kojem su nastale.</li>
+            <li><b>Što se čuva:</b> jedna, zadnja verzija po radu, najviše 50 radova po računu. Starije lokalne verzije ostaju samo u pregledniku na uređaju na kojem su nastale.</li>
             <li><b>Dva uređaja:</b> ako je rad mijenjan na dva uređaja, Katedra ništa ne prepisuje sama; pita te koju verziju zadržavaš, a drugu sprema u lokalnu povijest verzija.</li>
-            <li><b>Isključivanje i brisanje:</b> spremanje možeš isključiti u svakom trenutku; pri isključivanju možeš odabrati i brisanje svih kopija s računa. Brisanjem računa kopije se brišu automatski. Rukopis na tvom uređaju pritom ostaje.</li>
+            <li><b>Isključivanje i brisanje:</b> spremanje možeš isključiti u svakom trenutku; pri isključivanju možeš odabrati i brisanje svih kopija s računa; tada i drugi tvoji uređaji prestaju spremati rukopis na račun dok ga na njima ponovno ne uključiš. Brisanjem računa kopije se brišu automatski. Rukopis na tvom uređaju pritom ostaje.</li>
             <li><b>Rok:</b> kopija se čuva dok je spremanje uključeno i dok postoji račun. Sigurnosne kopije dobavljača: [PROVJERITI rok isteka sigurnosnih kopija Supabase].</li>
           </ul>
 

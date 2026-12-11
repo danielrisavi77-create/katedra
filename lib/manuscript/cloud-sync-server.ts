@@ -99,7 +99,7 @@ export async function writeSyncedManuscript(supabase: SupabaseLike, user: SyncUs
   })
   if (error) return { status: 503, body: { error: 'Spremanje na račun trenutačno nije uspjelo.' } }
   const result = (data && typeof data === 'object' ? data : {}) as Json
-  if (!['saved', 'unchanged', 'conflict', 'missing', 'limit'].includes(String(result.status))) {
+  if (!['saved', 'unchanged', 'conflict', 'missing', 'limit', 'opted_out'].includes(String(result.status))) {
     return { status: 502, body: { error: 'Neočekivan odgovor sinkronizacije.' } }
   }
   return { status: 200, body: result }
@@ -118,7 +118,8 @@ export async function deleteSyncedManuscript(supabase: SupabaseLike, user: SyncU
 export async function deleteAllSyncedManuscripts(supabase: SupabaseLike, user: SyncUser | null, enabled = manuscriptSyncEnabled()): Promise<SyncResponse> {
   const blocked = guard(user, enabled)
   if (blocked) return blocked
-  const { error } = await supabase.from(TABLE).delete().eq('user_id', user!.id)
+  // RPC atomski briše sve kopije i bilježi odjavu, pa uređaji sa starijim pristankom ne vraćaju kopije.
+  const { error } = await supabase.rpc('katedra_delete_all_manuscripts', {})
   if (error) return { status: 503, body: { error: 'Brisanje kopija s računa trenutačno nije uspjelo.' } }
   return { status: 200, body: { status: 'deleted' } }
 }

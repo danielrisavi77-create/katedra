@@ -77,11 +77,9 @@ describe('čitanje', () => {
 describe('pregled: dodatne granice', () => {
   it('brisanje svih kopija briše sve korisnikove retke, ne samo poznati popis', async () => {
     const { deleteAllSyncedManuscripts } = await import('./cloud-sync-server')
-    const { client, calls } = fakeSupabase()
+    const { client, rpc } = fakeSupabase({ rpcData: { status: 'deleted', removed: 3 } })
     expect((await deleteAllSyncedManuscripts(client, user, true)).status).toBe(200)
-    expect(calls).toContainEqual(['delete'])
-    expect(calls).toContainEqual(['eq', 'user_id', user.id])
-    expect(calls.some(([name, column]) => name === 'eq' && column === 'project_key')).toBe(false)
+    expect(rpc).toHaveBeenCalledWith('katedra_delete_all_manuscripts', {})
   })
   it('prosljeđuje granicu broja radova', async () => {
     const manuscript = createManuscript({ projectId: 'p1', workType: 's', now: '2026-01-01T00:00:00.000Z' })
