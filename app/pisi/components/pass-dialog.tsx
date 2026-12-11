@@ -101,12 +101,17 @@ function OpenPassDialog({
         <button type="button" className="pis-pass-close" aria-label="Zatvori" onClick={onClose} disabled={busy}>×</button>
         <p className="pis-kicker">Project Pass</p>
         <h2 id="pis-pass-title">{pkg.name} za ovaj projekt</h2>
-        <div className="pis-pass-product">
-          <div><b>{pkg.name}</b><span>za ovaj konkretan akademski projekt</span></div>
-          <strong>{sellable ? pkg.price : 'Uskoro'}</strong>
-        </div>
+        <table className="pis-pass-invoice" aria-label="Narudžba">
+          <tbody>
+            <tr className="pis-pass-invoice-product">
+              <td><b>{pkg.name}</b><span>za ovaj konkretan akademski projekt</span></td>
+              <td>jednokratno</td>
+            </tr>
+            {PASS_INCLUDES[workType].map((item) => <tr key={item} className="pis-pass-invoice-included"><td>{item}</td><td>uključeno</td></tr>)}
+            <tr className="pis-pass-invoice-total"><th scope="row">Ukupno</th><td><strong>{sellable ? pkg.price : 'Uskoro'}</strong></td></tr>
+          </tbody>
+        </table>
         <p id="pis-pass-description" className="pis-pass-copy">Pass otključava Katedrina uređivanja za ovaj rukopis. Rukopis je spremljen u lokalnoj pohrani ovog preglednika i ne sinkronizira se s računom. Na poslužitelj i AI dobavljača odlazi samo ono što pošalješ AI pisanju ili učitaš kao materijal, a privremene kopije se brišu najkasnije nakon 72 sata. Stripe obrađuje plaćanje.</p>
-        <ul className="pis-pass-includes" aria-label="Uključeno u Pass">{PASS_INCLUDES[workType].map((item) => <li key={item}>{item}</li>)}</ul>
         <div className="pis-pass-summary" aria-label="Sažetak projekta">
           <div><span>Projekt</span><b>{projectTitle}</b></div>
           <div><span>Fakultet / smjer</span><b>{[institution, program].filter(Boolean).join(' · ') || 'Nije uneseno'}</b></div>

@@ -12,6 +12,25 @@ export type AcademicProfile = {
   unitId: string
   label: string
   workTypes: string[]
+  /** Status pravila iz Lektina paketa (verified | partial | research | generic); izostavljen ako ga paket nema. */
+  status?: string
+}
+
+export type UnitRuleStatus = 'verified' | 'official' | 'none'
+
+/** Kratki natpis uz fakultet u pretrazi: što o pravilima zaista znamo. */
+export const UNIT_RULE_STATUS_LABEL: Record<UnitRuleStatus, string> = {
+  verified: 'pravila potvrđena',
+  official: 'službene upute',
+  none: 'bez potvrđenih pravila',
+}
+
+/** Najbolji status među profilima ustanove: potvrđena pravila, službene upute ili ništa potvrđeno. */
+export function unitRuleStatus(catalog: AcademicCatalog, unitId: string): UnitRuleStatus {
+  const statuses = catalog.profiles.filter((profile) => profile.unitId === unitId).map((profile) => profile.status)
+  if (statuses.includes('verified')) return 'verified'
+  if (statuses.includes('partial')) return 'official'
+  return 'none'
 }
 
 export type AcademicCatalog = {
@@ -99,6 +118,7 @@ function toProfile(value: unknown): AcademicProfile[] {
     unitId: value.unitId,
     label: value.label,
     workTypes: Array.isArray(value.workTypes) ? value.workTypes.filter(isNonEmptyString) : [],
+    ...(isNonEmptyString(value.status) ? { status: value.status } : {}),
   }]
 }
 
