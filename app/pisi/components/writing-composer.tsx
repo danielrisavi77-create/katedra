@@ -106,7 +106,7 @@ export function WritingComposer({
 
   return (
     <div className="pis-writing-composer-area">
-      {selectionText && <blockquote className="pis-selection-preview">„{selectionText.slice(0, 180)}{selectionText.length > 180 ? '…' : ''}”</blockquote>}
+      {selectionText && <blockquote className="pis-selection-preview">{'"'}{selectionText.slice(0, 180)}{selectionText.length > 180 ? '…' : ''}{'"'}</blockquote>}
       <form className="pis-writing-composer" onSubmit={submit}>
         <div className="pis-writing-composer-heading">
           <label htmlFor="pis-writing-prompt">Pitaj Katedru</label>

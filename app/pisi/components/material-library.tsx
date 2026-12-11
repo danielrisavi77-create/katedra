@@ -91,7 +91,7 @@ export function MaterialLibrary({ projectId, onUploaded, onMaterialsChange }: { 
   }
 
   const deleteMaterial = async (material: MaterialAssetV1) => {
-    if (busy || !window.confirm(`Povući pristanak i obrisati materijal „${material.name}”? Ako ga koristi tijek, zaustavit će se i zatražit će se brisanje njegovih privremenih kopija. Lokalni rukopis ostaje sačuvan.`)) return
+    if (busy || !window.confirm(`Povući pristanak i obrisati materijal "${material.name}"? Ako ga koristi tijek, zaustavit će se i zatražit će se brisanje njegovih privremenih kopija. Lokalni rukopis ostaje sačuvan.`)) return
     setBusy(true)
     setDeletingId(material.id)
     setMessage('')

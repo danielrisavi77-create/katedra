@@ -41,7 +41,7 @@ function DesktopPlan({ projectId, title, scan, authenticated = false, onContinue
       <section className="pis-onboarding-step">
         <p className="pis-kicker">Completion Scan</p>
         <h1 id="free-plan-title">Znaš gdje si. Evo što slijedi.</h1>
-        <p className="pis-onboarding-lead">{title ? `Za rad „${title}“` : 'Za tvoj projekt'} izdvojili smo ono što već imaš i tri najkorisnija sljedeća koraka.</p>
+        <p className="pis-onboarding-lead">{title ? `Za rad "${title}"` : 'Za tvoj projekt'} izdvojili smo ono što već imaš i tri najkorisnija sljedeća koraka.</p>
 
         {scan.strengths.length > 0 && (
           <section className="pis-scan-section" aria-labelledby="scan-strengths-title">

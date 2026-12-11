@@ -73,7 +73,7 @@ const quoteTipografski: RuleDef = {
   safe: true,
   quoteRule: true,
   hardGuard: true,
-  message: 'Navodnici su ravni kao na hrvatskoj tipkovnici: " (a unutarnji \'), ne „ “ ni tipografski.',
+  message: 'Navodnici su ravni kao na hrvatskoj tipkovnici: " (a unutarnji \'), ne niski ni zakrivljeni.',
   run(text) {
     const out: RawHit[] = []
     for (let i = 0; i < text.length; i++) {
@@ -159,7 +159,7 @@ const godineBezTocke: RuleDef = {
   id: 'rednicka-tocka',
   severity: 'greska',
   safe: true,
-  message: 'Godina i redni broj pišu se s točkom: „2019. godine“, „u 21. stoljeću“.',
+  message: 'Godina i redni broj pišu se s točkom: "2019. godine", "u 21. stoljeću".',
   run(text) {
     const a = scan(text, rx(`(?<![\\d.,/\\-–])(${YEAR_RE}) (godine|godini|godinu|godinom)(?![${LET}\\d])`), (m) => ({
       start: m.index, end: m.index + m[0].length, fix: `${m[1]}. ${m[2]}`,
@@ -349,7 +349,7 @@ const pravopisSigurno: RuleDef = {
         })
         const fix = matchCase(word, replaced)
         if (fix === word) return null
-        return { start: m.index, end: m.index + word.length, fix, message: `Pravopisna pogreška: „${word}“ piše se „${fix}“.` }
+        return { start: m.index, end: m.index + word.length, fix, message: `Pravopisna pogreška: "${word}" piše se "${fix}".` }
       }))
     }
     return out
@@ -363,7 +363,7 @@ const kraticeBezTocke: RuleDef = {
   message: 'Kratica se piše s točkom.',
   run(text) {
     return scan(text, rx(`${NOT_WORD_BEFORE}(npr|tj|itd|tzv|usp|tzn)(?![${LET}\\d.])(?=[ \\t]+[${LOW}])`, 'gi'), (m) => {
-      return { start: m.index, end: m.index + m[0].length, fix: `${m[1]}.`, message: `Kratica „${m[1]}“ piše se s točkom: „${m[1]}.“` }
+      return { start: m.index, end: m.index + m[0].length, fix: `${m[1]}.`, message: `Kratica "${m[1]}" piše se s točkom: "${m[1]}."` }
     })
   },
 }
@@ -372,12 +372,12 @@ const neSpojeno: RuleDef = {
   id: 'ne-spojeno',
   severity: 'greska',
   safe: true,
-  message: 'Niječnica „ne“ piše se odvojeno od glagola.',
+  message: 'Niječnica "ne" piše se odvojeno od glagola.',
   run(text) {
     return scan(text, rx(`${NOT_WORD_BEFORE}(ne)(znam|mogu|smije|treba|može|postoji|moraju)${NOT_WORD_AFTER}`, 'gi'), (m) => {
       const word = m[0]
       const fix = `${m[1]} ${m[2]}`
-      return { start: m.index, end: m.index + word.length, fix, message: `Niječnica se piše odvojeno: „${fix}“.` }
+      return { start: m.index, end: m.index + word.length, fix, message: `Niječnica se piše odvojeno: "${fix}".` }
     })
   },
 }
@@ -389,7 +389,7 @@ const pravopisProvjeri: RuleDef = {
   message: 'Moguća pravopisna pogreška; provjeri.',
   run(text) {
     const list: Array<[string, string]> = [
-      ['slijedeć\\w*', 'Ako znači „idući“, piše se „sljedeći“ (slijedeći je participski oblik glagola slijediti).'],
+      ['slijedeć\\w*', 'Ako znači "idući", piše se "sljedeći" (slijedeći je participski oblik glagola slijediti).'],
     ]
     const out: RawHit[] = []
     for (const [pat, msg] of list) {
@@ -409,13 +409,13 @@ function grammarRule(id: string, source: string, message: string, flags = 'g', s
 }
 
 const gramatika: RuleDef[] = [
-  grammarRule('da-li', `${NOT_WORD_BEFORE}da\\s+li${NOT_WORD_AFTER}`, 'U hrvatskom standardu upitna čestica je „je li“, ne „da li“.', 'gi'),
-  grammarRule('obzirom-na', `(?<!s )${NOT_WORD_BEFORE}obzirom\\s+na${NOT_WORD_AFTER}`, 'Piše se „s obzirom na“, ne „obzirom na“.', 'gi'),
-  grammarRule('u-vezi-toga', `${NOT_WORD_BEFORE}u\\s+vezi\\s+(?:toga|ovoga|njega|čega)${NOT_WORD_AFTER}`, 'Piše se „u vezi s tim“ / „u vezi s time“, ne „u vezi toga“.', 'gi'),
-  grammarRule('da-prezent', `${NOT_WORD_BEFORE}(?:${MODALNI})\\s+da\\s+(?:se\\s+)?[${LET}]+`, 'Uz modalni glagol ide infinitiv, ne „da + prezent“ („treba napraviti“, ne „treba da se napravi“).', 'gi'),
-  grammarRule('sa-umjesto-s', `${NOT_WORD_BEFORE}sa\\s+(?!ks|ps|mnom${NOT_WORD_AFTER}|[sšzž])[${LOW}]{2,}`, 'Prijedlog „sa“ piše se samo ispred riječi na s, š, z, ž, ks, ps i ispred „mnom“; inače „s“.'),
-  grammarRule('s-umjesto-sa', `(?<![${LET}.])s\\s+[sšzžSŠZŽ][${LOW}]{2,}`, 'Ispred riječi koja počinje na s, š, z ili ž ide „sa“.'),
-  grammarRule('postotaka', `${NOT_WORD_BEFORE}\\d+(?:[.,]\\d+)?\\s+postotaka${NOT_WORD_AFTER}`, 'Uz broj ide „posto“ ili znak %; razlika dviju stopa izražava se u „postotnim bodovima“.', 'gi'),
+  grammarRule('da-li', `${NOT_WORD_BEFORE}da\\s+li${NOT_WORD_AFTER}`, 'U hrvatskom standardu upitna čestica je "je li", ne "da li".', 'gi'),
+  grammarRule('obzirom-na', `(?<!s )${NOT_WORD_BEFORE}obzirom\\s+na${NOT_WORD_AFTER}`, 'Piše se "s obzirom na", ne "obzirom na".', 'gi'),
+  grammarRule('u-vezi-toga', `${NOT_WORD_BEFORE}u\\s+vezi\\s+(?:toga|ovoga|njega|čega)${NOT_WORD_AFTER}`, 'Piše se "u vezi s tim" / "u vezi s time", ne "u vezi toga".', 'gi'),
+  grammarRule('da-prezent', `${NOT_WORD_BEFORE}(?:${MODALNI})\\s+da\\s+(?:se\\s+)?[${LET}]+`, 'Uz modalni glagol ide infinitiv, ne "da + prezent" ("treba napraviti", ne "treba da se napravi").', 'gi'),
+  grammarRule('sa-umjesto-s', `${NOT_WORD_BEFORE}sa\\s+(?!ks|ps|mnom${NOT_WORD_AFTER}|[sšzž])[${LOW}]{2,}`, 'Prijedlog "sa" piše se samo ispred riječi na s, š, z, ž, ks, ps i ispred "mnom"; inače "s".'),
+  grammarRule('s-umjesto-sa', `(?<![${LET}.])s\\s+[sšzžSŠZŽ][${LOW}]{2,}`, 'Ispred riječi koja počinje na s, š, z ili ž ide "sa".'),
+  grammarRule('postotaka', `${NOT_WORD_BEFORE}\\d+(?:[.,]\\d+)?\\s+postotaka${NOT_WORD_AFTER}`, 'Uz broj ide "posto" ili znak %; razlika dviju stopa izražava se u "postotnim bodovima".', 'gi'),
   {
     id: 'enklitika-na-pocetku',
     severity: 'greska',
@@ -438,7 +438,7 @@ function lexiconRule(id: string, severity: FindingSeverity, message: string, ent
       const out: RawHit[] = []
       for (const [pat, advice] of entries) {
         out.push(...scan(text, rx(`${NOT_WORD_BEFORE}(?:${pat})${NOT_WORD_AFTER}`, 'gi'), (m) => ({
-          start: m.index, end: m.index + m[0].length, fix: null, message: `${message} „${m[0]}“: ${advice}`,
+          start: m.index, end: m.index + m[0].length, fix: null, message: `${message} "${m[0]}": ${advice}`,
         })))
       }
       return out
@@ -447,41 +447,41 @@ function lexiconRule(id: string, severity: FindingSeverity, message: string, ent
 }
 
 const srbizmi = lexiconRule('srbizam', 'upozorenje', 'Izraz izvan hrvatskog standarda.', [
-  ['evrop[a-zčćžšđ]*', 'piše se „Europa“, „europski“.'],
-  ['tačn[a-zčćžšđ]*', '„točan“.'],
-  ['tačk[a-zčćžšđ]*', '„točka“.'],
-  ['hiljad[a-zčćžšđ]*', '„tisuća“.'],
-  ['vazduh[a-zčćžšđ]*', '„zrak“.'],
-  ['univerzitet[a-zčćžšđ]*', '„sveučilište“.'],
-  ['istorij[a-zčćžšđ]*', '„povijest“, „povijesni“.'],
-  ['sedmic[a-zčćžšđ]*', '„tjedan“.'],
-  ['neophodn[a-zčćžšđ]*', '„nužan“, „potreban“.'],
-  ['saradnj[a-zčćžšđ]*', '„suradnja“.'],
-  ['sarađiv[a-zčćžšđ]*', '„surađivati“.'],
-  ['vjerovatn[a-zčćžšđ]*', '„vjerojatan“.'],
-  ['procenat[a-zčćžšđ]*|procent[a-zčćžšđ]*', '„postotak“.'],
-  ['uslov[a-zčćžšđ]*', '„uvjet“.'],
-  ['sistem[a-zčćžšđ]*', '„sustav“.'],
+  ['evrop[a-zčćžšđ]*', 'piše se "Europa", "europski".'],
+  ['tačn[a-zčćžšđ]*', '"točan".'],
+  ['tačk[a-zčćžšđ]*', '"točka".'],
+  ['hiljad[a-zčćžšđ]*', '"tisuća".'],
+  ['vazduh[a-zčćžšđ]*', '"zrak".'],
+  ['univerzitet[a-zčćžšđ]*', '"sveučilište".'],
+  ['istorij[a-zčćžšđ]*', '"povijest", "povijesni".'],
+  ['sedmic[a-zčćžšđ]*', '"tjedan".'],
+  ['neophodn[a-zčćžšđ]*', '"nužan", "potreban".'],
+  ['saradnj[a-zčćžšđ]*', '"suradnja".'],
+  ['sarađiv[a-zčćžšđ]*', '"surađivati".'],
+  ['vjerovatn[a-zčćžšđ]*', '"vjerojatan".'],
+  ['procenat[a-zčćžšđ]*|procent[a-zčćžšđ]*', '"postotak".'],
+  ['uslov[a-zčćžšđ]*', '"uvjet".'],
+  ['sistem[a-zčćžšđ]*', '"sustav".'],
 ])
 
 const kalkovi = lexiconRule('kalk', 'stil', 'Anglizam ili kalk.', [
-  ['bazira[a-zčćžšđ]*|baziran[a-zčćžšđ]*', 'koristi „temeljiti se“, „utemeljen“.'],
-  ['adresira[a-zčćžšđ]*', 'koristi „obraditi“, „baviti se“, „riješiti“.'],
-  ['apliciraj[a-zčćžšđ]*|aplicira[a-zčćžšđ]*', 'koristi „primijeniti“ ili „prijaviti se“.'],
-  ['po\\s+pitanju', 'koristi „u pogledu“, „glede“, „što se tiče“.'],
-  ['na\\s+(?:dnevnoj|tjednoj|mjesečnoj|godišnjoj)\\s+bazi', 'koristi prilog („svakodnevno“, „godišnje“).'],
-  ['na\\s+kraju\\s+dana', 'koristi „naposljetku“, „u konačnici“.'],
-  ['kao\\s+rezultat\\s+(?:toga|čega)', 'koristi „stoga“, „zbog toga“.'],
-  ['(?:je|su|sam|smo|ste|bi|bio|bila|bili)\\s+u\\s+mogućnosti', 'koristi „moći“.'],
-  ['ukoliko', 'koristi „ako“.'],
+  ['bazira[a-zčćžšđ]*|baziran[a-zčćžšđ]*', 'koristi "temeljiti se", "utemeljen".'],
+  ['adresira[a-zčćžšđ]*', 'koristi "obraditi", "baviti se", "riješiti".'],
+  ['apliciraj[a-zčćžšđ]*|aplicira[a-zčćžšđ]*', 'koristi "primijeniti" ili "prijaviti se".'],
+  ['po\\s+pitanju', 'koristi "u pogledu", "glede", "što se tiče".'],
+  ['na\\s+(?:dnevnoj|tjednoj|mjesečnoj|godišnjoj)\\s+bazi', 'koristi prilog ("svakodnevno", "godišnje").'],
+  ['na\\s+kraju\\s+dana', 'koristi "naposljetku", "u konačnici".'],
+  ['kao\\s+rezultat\\s+(?:toga|čega)', 'koristi "stoga", "zbog toga".'],
+  ['(?:je|su|sam|smo|ste|bi|bio|bila|bili)\\s+u\\s+mogućnosti', 'koristi "moći".'],
+  ['ukoliko', 'koristi "ako".'],
 ])
 
 const administrativni = lexiconRule('administrativni-stil', 'stil', 'Administrativni stil.', [
   ['od\\s+strane\\s+[a-zčćžšđA-ZČĆŽŠĐ]+', 'napiši aktivnom rečenicom.'],
-  ['vrši(?:ti|m|š|mo|te)?\\s+[a-zčćžšđ]+|vrše\\s+[a-zčćžšđ]+|vršen[a-zčćžšđ]*\\s+[a-zčćžšđ]+', 'glagol umjesto perifraze („analizirati“, ne „vršiti analizu“).'],
-  ['putem\\s+[a-zčćžšđ]+', 'provjeri može li stajati instrumental ili „preko“.'],
-  ['radi\\s+toga\\s+što', 'uzrok je „zbog“, namjera je „radi“.'],
-  ['u\\s+cilju', 'koristi „radi“ ili „s ciljem“.'],
+  ['vrši(?:ti|m|š|mo|te)?\\s+[a-zčćžšđ]+|vrše\\s+[a-zčćžšđ]+|vršen[a-zčćžšđ]*\\s+[a-zčćžšđ]+', 'glagol umjesto perifraze ("analizirati", ne "vršiti analizu").'],
+  ['putem\\s+[a-zčćžšđ]+', 'provjeri može li stajati instrumental ili "preko".'],
+  ['radi\\s+toga\\s+što', 'uzrok je "zbog", namjera je "radi".'],
+  ['u\\s+cilju', 'koristi "radi" ili "s ciljem".'],
 ])
 
 // ---------- AI tikovi ----------
@@ -512,11 +512,11 @@ const aiFraze: RuleDef = {
     for (const [pat, label] of AI_PHRASES) {
       out.push(...scan(text, rx(`${NOT_WORD_BEFORE}(?:${pat})${NOT_WORD_AFTER}`, 'gi'), (m) => ({
         start: m.index, end: m.index + m[0].length, fix: null,
-        message: `Generička fraza „${label}“: izbaci je ili zamijeni konkretnom tvrdnjom.`,
+        message: `Generička fraza "${label}": izbaci je ili zamijeni konkretnom tvrdnjom.`,
       })))
     }
     out.push(...scan(text, rx(`(?:(?<![\\s\\S])|(?<=[.!?]\\s))Time se(?![${LET}\\d])`), (m) => ({
-      start: m.index, end: m.index + m[0].length, fix: null, message: 'Generička fraza „Time se“: izbaci je ili zamijeni konkretnom tvrdnjom.',
+      start: m.index, end: m.index + m[0].length, fix: null, message: 'Generička fraza "Time se": izbaci je ili zamijeni konkretnom tvrdnjom.',
     })))
     return out
   },

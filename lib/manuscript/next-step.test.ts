@@ -17,7 +17,7 @@ describe('computeNextStep', () => {
     m.meta = { materials: ['upute'] }
     const step = computeNextStep(m)
     expect(step).toMatchObject({ kind: 'draft_section', destination: 'writing', sectionId: m.sections[0].id })
-    expect(step.title).toBe(`Napiši nacrt sekcije „${m.sections[0].title}”.`)
+    expect(step.title).toBe(`Napiši nacrt sekcije "${m.sections[0].title}".`)
   })
 
   it('counts a local source as material', () => {

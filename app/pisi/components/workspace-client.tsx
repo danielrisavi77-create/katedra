@@ -779,7 +779,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       await storeRef.current?.snapshot(manuscript, `Prije uvoza Word dokumenta: ${info.fileName}`).catch(() => undefined)
     }
     if (mode === 'append' && !canAppendImportedSections(manuscript, sections)) {
-      window.alert(`Rukopis bi imao više od ${MANUSCRIPT_MAX_SECTIONS} poglavlja. Odaberi „Zamijeni postojeći tekst” ili uvezi kraći dokument.`)
+      window.alert(`Rukopis bi imao više od ${MANUSCRIPT_MAX_SECTIONS} poglavlja. Odaberi "Zamijeni postojeći tekst" ili uvezi kraći dokument.`)
       return
     }
     clearAiContext()
