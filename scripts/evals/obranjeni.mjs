@@ -220,8 +220,6 @@ function priceOf(lib, model, usage) {
   return spec && usage ? lib.costUsd(spec, usage) : 0
 }
 
-const authorsOf = (c) => c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')
-
 async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate, izvoriDir, started }) {
   const pending = (reason, steps) => ({ entry: { ...entry, status: 'ceka', reason, pending: steps } })
   const fresh = !existsSync(join(outDir, 'zahtjevi', c.id))
@@ -242,7 +240,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     }
     // Drugi sloj zaštite: i dostavljeni izvori prolaze popis izuzeća.
     const kept = lib.applyExclusion(candidates, exclusion).kept
-    const sources = kept.map((s) => ({ id: s.id, title: s.title, authors: authorsOf(s), year: s.year ? String(s.year) : undefined, verified: Boolean(s.doi || s.url), doi: s.doi ?? undefined, url: s.url ?? undefined }))
+    const sources = kept.map((s) => lib.pipelineSourceFromCandidate(s))
     const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, spec, sources)
     steps = paper.steps
     if (paper.status === 'ceka') return pending(`čeka odgovore: ${paper.pending.join(', ')}`, paper.pending)

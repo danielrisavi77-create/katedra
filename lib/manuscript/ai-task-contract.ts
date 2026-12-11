@@ -5,7 +5,7 @@
  */
 
 import type { AutopilotPlan } from './autopilot'
-import type { LegacyWorkType, ManuscriptSectionKind } from './types'
+import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
 
 export const WRITING_TASK_KINDS = [
   'plan',
@@ -56,6 +56,12 @@ export interface SourceSnapshot {
   title: string
   authors?: string
   year?: string
+  urlOrDoi?: string
+  venue?: string
+  type?: string
+  /** Sažetak iz registra, skraćen na sourceAbstractChars. */
+  abstract?: string
+  origin?: ManuscriptSourceOrigin
   verified: boolean
 }
 
@@ -124,6 +130,10 @@ export const WRITING_TASK_LIMITS = {
   sectionTitleChars: 300,
   sources: 500,
   sourceFieldChars: 1_000,
+  /** Sažetak jednog izvora i zbroj sažetaka svih izvora. */
+  sourceAbstractChars: 3_000,
+  sourceAbstractsChars: 150_000,
+  sourceTypeChars: 40,
   metaFieldChars: 300,
   /** Zbroj teksta svih sekcija rukopisa. */
   manuscriptChars: 400_000,

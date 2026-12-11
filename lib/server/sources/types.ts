@@ -64,7 +64,13 @@ export class SourceError extends Error {
   }
 }
 
-/** Predlozak ManuscriptSourceV1: verified je uvijek false dok student/Lekta ne potvrde. */
+/** Sažetak koji ide uz izvor u rukopis (isto kao WRITING_TASK_LIMITS.sourceAbstractChars). */
+const ABSTRACT_CHARS = 3_000
+
+/**
+ * Predlozak ManuscriptSourceV1: verified je uvijek false dok student/Lekta ne potvrde. Porijeklo je
+ * registar, pa uputa modelu kaže "pronađeno u registru", nikad da ga je korisnik provjerio.
+ */
 export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourceV1 {
   return {
     id: c.id,
@@ -72,6 +78,10 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     authors: c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ') || undefined,
     year: c.year === null ? undefined : String(c.year),
     urlOrDoi: c.doi ? `https://doi.org/${c.doi}` : c.url ?? undefined,
+    ...(c.venue ? { venue: c.venue } : {}),
+    type: c.type,
+    ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
+    origin: 'registry',
     verified: false,
   }
 }

@@ -94,6 +94,7 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
       updatedAt: '',
     }
   })
+  let abstracts = 0
   const sources: ManuscriptSourceV1[] = list(snapshot.sources, L.sources, 'sources').map((item) => {
     if (!isObject(item)) bad('Neispravan izvor.')
     const row = item as Record<string, unknown>
@@ -104,8 +105,20 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     }
     const authors = text(row.authors, L.sourceFieldChars, 'source.authors')
     const year = text(row.year, 40, 'source.year')
+    const urlOrDoi = text(row.urlOrDoi, L.sourceFieldChars, 'source.urlOrDoi').trim()
+    const venue = text(row.venue, L.sourceFieldChars, 'source.venue').trim()
+    const type = text(row.type, L.sourceTypeChars, 'source.type').trim()
+    const abstract = text(row.abstract, L.sourceAbstractChars, 'source.abstract').trim()
+    abstracts += abstract.length
+    if (abstracts > L.sourceAbstractsChars) tooBig('Sažeci izvora su preveliki.')
     if (authors) source.authors = authors
     if (year) source.year = year
+    if (urlOrDoi) source.urlOrDoi = urlOrDoi
+    if (venue) source.venue = venue
+    if (type) source.type = type
+    if (abstract) source.abstract = abstract
+    // Nepoznato porijeklo se ne odbija, samo ne vrijedi: izvor tada nosi studentovu oznaku.
+    if (row.origin === 'registry' || row.origin === 'student') source.origin = row.origin
     return source
   })
   const metaRaw = snapshot.meta === undefined || snapshot.meta === null ? {} : isObject(snapshot.meta) ? snapshot.meta : bad('Neispravni podaci rada.')

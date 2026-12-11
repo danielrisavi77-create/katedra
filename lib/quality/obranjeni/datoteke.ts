@@ -5,7 +5,10 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { SourceSnapshot } from '../../manuscript/ai-task-contract'
+import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/autopilot'
+import type { SourceCandidate } from '../../server/sources/types'
 import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
 import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { buildTaskMessages, parseWritingTaskRequest, type TaskMessage } from '../../server/writing-engine'
@@ -112,7 +115,29 @@ export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 const KIND_BY_ROLE: Record<string, 'conclusion' | 'references' | 'frontmatter'> = { zakljucak: 'conclusion', literatura: 'references', sazetak: 'frontmatter', summary: 'frontmatter' }
 
 export interface PaperCase { id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string }
-export interface PipelineSource extends ObranjeniSource { id: string; title: string }
+export interface PipelineSource extends ObranjeniSource {
+  id: string
+  title: string
+  venue?: string
+  type?: string
+  abstract?: string
+  /** Porijeklo kakvo vidi uputa modelu; izvori iz otkrivanja su 'registry', nikad "korisnik provjerio". */
+  origin?: 'registry' | 'student'
+}
+
+/**
+ * Izvor iz otkrivanja (SourceCandidate iz izvori/<id>.json) u oblik za Katedrin rad. `verified` znači
+ * da registar daje DOI ili poveznicu (tvrda provjera "svi provjereni"), a uputa modelu iz porijekla
+ * kaže samo "pronađeno u registru": student ih nije provjerio.
+ */
+export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource {
+  const authors = c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')
+  return {
+    id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
+    verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
+    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), origin: 'registry',
+  }
+}
 export interface PipelineResult {
   status: 'gotovo' | 'ceka'
   /** Koraci koji čekaju odgovor (zahtjevi su zapisani). */
@@ -123,7 +148,7 @@ export interface PipelineResult {
   citationChecks: Record<string, string>
 }
 
-type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: Array<{ id: string; title: string; authors?: string; year?: string; verified: boolean }>; meta: { citationStyle?: string; unitId?: string } }
+type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: SourceSnapshot[]; meta: { citationStyle?: string; unitId?: string } }
 
 /**
  * Pisanje Katedrina rada korak po korak: plan, poglavlja (s prethodnim poglavljem), provjera citata, sažetak.
@@ -135,7 +160,11 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   const snapshot = (): Snapshot => ({
     title: testCase.title, workType: testCase.workType,
     sections: sections.map(({ id, title, kind, text, targetWords }) => ({ id, title, kind, text, targetWords })),
-    sources: sources.map((s) => ({ id: s.id, title: s.title, authors: s.authors, year: s.year, verified: Boolean(s.verified) })),
+    // Isti put kao produkcijski klijent (manuscriptSnapshot): porijeklo, sažetak i lokator idu do stroja.
+    sources: sourceSnapshots(sources.map((s) => ({
+      id: s.id, title: s.title, authors: s.authors, year: s.year, verified: Boolean(s.verified),
+      urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url, venue: s.venue, type: s.type, abstract: s.abstract, origin: s.origin,
+    }))),
     meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
   })
   const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {

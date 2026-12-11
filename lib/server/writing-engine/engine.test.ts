@@ -106,16 +106,17 @@ describe('buildTaskMessages per task kind', () => {
     expect(prompt({ kind: 'question', sectionId: 'uvod', instruction: 'Je li teza jasna?' })).toContain('ZADATAK:\nJe li teza jasna?')
   })
 
-  it('formats evidence passages with locators and the evidence rules', () => {
+  it('puts evidence passages under their source with passage ids, page labels and the source rules', () => {
     const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { evidence: [{ sourceId: 's1', pageLabel: '45', pageKind: 'printed', passage: 2, text: 'Prihod je porastao.' }] })
-    expect(text).toContain('DOKAZI IZ IZVORA')
-    expect(text).toContain('[src:s1 str. 45] "Prihod je porastao."')
+    expect(text).toContain('PRAVILA ZA IZVORE')
+    expect(text).toContain('[I1] Horvat (2020) | Politika Europske unije | student priložio; puni tekst pročitan\n  [I1.1, str. 45] "Prihod je porastao."')
   })
 
   it('citation_check carries the citation doctrine, the chapter and the JSON contract', () => {
     const text = prompt({ kind: 'citation_check', sectionId: 'analiza' }, { chapterText: 'Prihod je porastao 40 %.' }, {}, { profile: { citation: 'vancouver' } })
     expect(text).toContain('ZADATAK citation')
-    expect(text).toContain('Horvat, Ana (2020) Politika Europske unije')
+    expect(text).toContain('[I1] Horvat (2020) | Politika Europske unije | student priložio')
+    expect(text).not.toContain('korisnik provjerio')
     expect(text).toContain('Prihod je porastao 40 %.')
     expect(text).toContain('<!-- CITATI:JSON -->')
     expect(text).toContain('Vancouver')

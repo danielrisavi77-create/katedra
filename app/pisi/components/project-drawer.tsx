@@ -92,6 +92,7 @@ export function ProjectDrawer({
       id: `source-${crypto.randomUUID?.() || Date.now().toString(36)}`,
       title: sourceTitle.trim(),
       urlOrDoi: sourceUrl.trim() || undefined,
+      origin: 'student',
       verified: false,
     })
     setSourceTitle('')

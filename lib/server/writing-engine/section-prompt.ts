@@ -1,15 +1,18 @@
 // Poruka za rad nad jednom sekcijom (urednik i nacrt poglavlja). Preseljeno iz
 // lib/manuscript/context.ts: doktrina pisanja živi samo na serveru.
 import type { DisciplineId } from '../../academic/disciplines'
+import { sectionRole } from '../../academic/section-roles'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { buildWritingBrief } from '../../academic/writing-brief'
+import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../manuscript/context'
 import { documentText } from '../../manuscript/model'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import type { FacultyOverlay } from './faculties/types'
-import { clip, fitLines, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
+import { clip, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
+import { formatSourceSection, type SourceFocus } from './source-context'
 
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
   question: 'Odgovori na moje pitanje jasno i korisno za aktivnu sekciju. Ako nedostaju podaci, reci što treba provjeriti umjesto da nagađaš.',
@@ -41,7 +44,8 @@ export function buildSectionMessages({
   selectionText,
   instruction,
   materialContext,
-  evidenceContext,
+  evidence,
+  sourceFocus,
   profile,
   discipline,
   overlay,
@@ -54,8 +58,10 @@ export function buildSectionMessages({
   /** Sastavljena uputa zadatka (server) ili studentove riječi; bez nje vrijedi zadana uputa akcije. */
   instruction?: string
   materialContext?: ManuscriptMaterialContext[]
-  /** Već formatiran blok odlomaka izvora (formatEvidence). */
-  evidenceContext?: string | null
+  /** Odlomci izvora već odabrani po proračunu (evidenceTop/evidenceExtra), najbolji prvi. */
+  evidence?: readonly EvidenceSnapshot[]
+  /** Za rangiranje izvora: plan dijela i uloga (teorija ili analiza); bez njega naslov i uloga sekcije. */
+  sourceFocus?: SourceFocus
   profile?: DoctrineProfileHint | null
   discipline?: DisciplineId
   overlay?: FacultyOverlay | null
@@ -66,13 +72,16 @@ export function buildSectionMessages({
   const section = manuscript.sections[index]
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const outline = outlineAround(manuscript.sections.map((item) => item.title), index, limits.outlineChars) || '(outline izostavljen zbog ograničenja konteksta)'
-  const sourceList = manuscript.sources.length
-    ? fitLines(
-      manuscript.sources.map((source) => `- ${source.title}${source.year ? ` (${source.year})` : ''}${source.verified ? ' [korisnik provjerio]' : ' [neprovjereno]'}`),
-      limits.sourcesChars,
-      (count) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta)`,
-    )
-    : '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
+  const sourceList = formatSourceSection({
+    sources: manuscript.sources,
+    passages: evidence,
+    focus: {
+      title: sourceFocus?.title ?? section.title,
+      text: sourceFocus?.text ?? manuscript.title,
+      role: sourceFocus?.role ?? sectionRole(section.title, section.kind, discipline),
+    },
+    budget: limits.sourcesChars,
+  })
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
@@ -89,7 +98,6 @@ export function buildSectionMessages({
     '',
     'DOSTUPNI IZVORI:',
     sourceList,
-    ...(evidenceContext ? ['', evidenceContext] : []),
     ...(attachedMaterials ? ['', 'PRILOŽENI MATERIJALI:', attachedMaterials] : []),
     '',
     selectionText?.trim() ? 'OZNAČENI TEKST:' : 'TEKST AKTIVNE SEKCIJE:',
