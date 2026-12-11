@@ -9,6 +9,7 @@ import { isSafeManuscriptHref } from '../../../lib/manuscript/links'
 import type { ManuscriptV1, TiptapNode } from '../../../lib/manuscript/types'
 import type { AgenticWorkspacePhase } from '../../../lib/manuscript/workspace-view'
 import { AgentPlanApproval } from './agent-plan-approval'
+import { AgenticLiveView } from './live-writing/agentic-live-view'
 import { AgenticTimeline, projectAgentStatus, type AgenticTimelineStep } from './agentic-timeline'
 import { AgenticReview, type AgenticReviewClaim, type AgenticReviewDraft, type AgenticReviewEvidence, type AgenticReviewSupport } from './agentic-review'
 import { AgenticEventFeed } from './agentic-event-feed'
@@ -32,11 +33,12 @@ type AutonomousMergeStatus = { state: AutonomousMergeState; scope: string }
 
 const DRAFT_STORAGE_PREFIX = 'katedra_agent_draft_v1:'
 
-export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase, onReset, onIntervention, onAcceptDraft, onOpenSection, onOpenAssistant }: { runId: string; projectId: string; manuscript: ManuscriptV1; requestedPhase?: AgenticWorkspacePhase; onReset?: () => void; onIntervention?: () => void; onAcceptDraft?: (draft: AgenticDraftV1, sectionIds?: string[]) => Promise<boolean>; onOpenSection?: (sectionId: string) => void; onOpenAssistant?: (sectionId?: string) => void }) {
+export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase, onReset, onIntervention, onAcceptDraft, onOpenSection, onOpenAssistant, liveView = false }: { liveView?: boolean; runId: string; projectId: string; manuscript: ManuscriptV1; requestedPhase?: AgenticWorkspacePhase; onReset?: () => void; onIntervention?: () => void; onAcceptDraft?: (draft: AgenticDraftV1, sectionIds?: string[]) => Promise<boolean>; onOpenSection?: (sectionId: string) => void; onOpenAssistant?: (sectionId?: string) => void }) {
   const [run, setRun] = useState<AgenticRun | null>(null)
   const [draft, setDraft] = useState<AgenticReviewDraft | null>(null)
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
+  const [liveVisible, setLiveVisible] = useState(true)
   const [retryable, setRetryable] = useState(false)
   const [runResults, setRunResults] = useState<Record<string, unknown>[]>([])
   const [autonomousMerge, setAutonomousMerge] = useState<AutonomousMergeStatus>({ state: 'idle', scope: '' })
@@ -124,6 +126,7 @@ export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase,
     results: runResults,
     sections: manuscript.sections.map((section) => ({ id: section.id, title: section.title })),
   }), [manuscript.sections, run, runResults])
+  const liveSections = useMemo(() => manuscript.sections.map((section) => ({ id: section.id, title: section.title })), [manuscript.sections])
   const studioStatus = useMemo(() => currentRunStudioStatus(studioEvents), [studioEvents])
   const usageLedger = useMemo(() => buildAiUsageLedger({
     projectId,
@@ -245,6 +248,9 @@ export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase,
       {blocked && <button type="button" className="is-primary" onClick={() => onIntervention?.()}>Uredi kontekst i nastavi</button>}
     </div>}
     {blocked && <p className="pis-agentic-blocked" role="alert"><strong><span>Potrebna je intervencija</span> — tvoja odluka</strong> Uredi materijale ili plan, zatim nastavi od zadnjeg checkpointa.</p>}
+    {liveView && run && run.steps.length > 0 && (liveVisible
+      ? <AgenticLiveView steps={run.steps} results={runResults} sections={liveSections} onHide={() => setLiveVisible(false)} />
+      : <button type="button" onClick={() => setLiveVisible(true)}>Prikaži rad uživo</button>)}
     <div className="pis-agentic-studio-grid">
       <div className="pis-agentic-studio-primary">
         <AgenticEventFeed events={studioEvents} onOpenSection={onOpenSection} />

@@ -51,7 +51,10 @@ import { AgentStudioShell } from './agent-studio-shell'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
-import { PassDialog } from './pass-dialog'
+import { chatResponseMessage } from '../../../lib/manuscript/chat-stream'
+import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
+import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
+import { PassDialog, isPassSellable } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FreeProjectPlan } from './free-project-plan'
@@ -601,7 +604,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
       ledgerAttempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id'))
       if (response.status === 402) setPassOpen(true)
-      if (!response.ok || !response.body) throw new Error(await responseMessage(response))
+      if (!response.ok || !response.body) throw new Error(await chatResponseMessage(response))
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       const parser = createTextDeltaParser()
@@ -635,6 +638,36 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       }
     }
   }
+
+  /** Chapters from "Napiši rad uživo" enter the manuscript only here, after the user accepted them, behind a restore point. */
+  const acceptLiveChapters = async (items: Array<{ sectionId: string; text: string }>): Promise<boolean> => {
+    const current = manuscriptRef.current
+    if (!current || items.length === 0) return false
+    if (items.some((item) => !current.sections.some((section) => section.id === item.sectionId))) {
+      setAssistantError('Poglavlje više ne postoji u rukopisu pa ga nije moguće prihvatiti.')
+      return false
+    }
+    try {
+      await storeRef.current?.snapshot(current, 'Prije prihvata AI poglavlja (rad uživo)')
+    } catch {
+      setAssistantError('Prijedlog nije moguće spremiti u lokalnu verziju.')
+      return false
+    }
+    clearAiContext()
+    const now = new Date().toISOString()
+    updateManuscript((latest) => ({
+      ...latest,
+      sections: latest.sections.map((section) => {
+        const item = items.find((entry) => entry.sectionId === section.id)
+        return item ? { ...section, content: appendPlainText(section.content, item.text), status: section.status === 'empty' ? 'draft' as const : section.status, updatedAt: now } : section
+      }),
+    }))
+    items.forEach((item) => appendProcessLog(current.projectId, 'AI poglavlje (rad uživo)', item.sectionId))
+    return true
+  }
+
+  // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), onAccept: acceptLiveChapters, onNeedPass: () => setPassOpen(true) })
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current
@@ -975,7 +1008,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} />
         </>}
-        assistant={<div className="pis-assistant-composer"><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}
@@ -1084,19 +1117,6 @@ function persistWorkspaceView(projectId: string, view: WorkspaceViewPreference) 
 function persistAgenticWorkspacePhase(projectId: string, phase: AgenticWorkspacePhase) {
   if (!projectId) return
   writeStorage(getBrowserStorage(), `${AGENTIC_PHASE_PREFIX}${projectId}`, phase)
-}
-
-async function responseMessage(response: Response): Promise<string> {
-  const requestId = response.headers.get('x-request-id')
-  const withReference = (message: string) => requestId ? `${message} Referenca: ${requestId}` : message
-  try {
-    const body = await response.json()
-    if (response.status === 401) return withReference('Prijavi se za korištenje Katedrina urednika.')
-    if (response.status === 402) return withReference(body.reason === 'cap-reached' ? 'Dosegnut je sigurnosni limit projekta. Javi se podršci.' : 'Aktiviraj Pass za ovaj projekt.')
-    if (response.status === 403) return withReference(body.error || 'AI politika ustanove dopušta samo vođenje pitanjima.')
-    if (response.status === 429) return withReference(body.error || 'Pričekaj završetak prethodnog odgovora.')
-    return withReference(body.error || 'Katedra trenutačno nije dostupna.')
-  } catch { return withReference('Katedra trenutačno nije dostupna.') }
 }
 
 function appendProcessLog(projectId: string, action: string, sectionId: string) {

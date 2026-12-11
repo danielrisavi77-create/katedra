@@ -1,0 +1,184 @@
+/* Radna ploča "Rad uživo". Samo --pis-* tokeni, svijetla i tamna tema dolaze iz njih. */
+.lws {
+  --lws-gap: 16px;
+  --lws-rail: 300px;
+  --lws-ink-wet: var(--pis-blue-dark);
+  container: lws / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--pis-bg);
+  color: var(--pis-ink);
+  font-family: var(--pis-sans);
+}
+.lws[data-variant='overlay'] { position: fixed; inset: 0; z-index: 80; }
+.lws[data-variant='inline'] { height: min(760px, 82vh); border: 1px solid var(--pis-line-strong); border-radius: 4px; overflow: hidden; }
+
+/* Zaglavlje */
+.lws-header {
+  position: relative;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 14px 24px 16px;
+  background: var(--pis-bar-surface);
+  border-bottom: 1px solid var(--pis-line);
+}
+.lws-title h2 { margin: 2px 0 0; font: 700 1.25rem/1.2 var(--pis-serif); }
+.lws-sub { margin: 2px 0 0; font-size: .8125rem; color: var(--pis-muted); }
+.lws-kicker { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .6875rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--pis-muted); }
+.lws-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pis-line-strong); }
+.lws-live-dot[data-live] { background: var(--pis-red); animation: lws-pulse 1.6s ease-in-out infinite; }
+.lws-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.lws-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: transparent; overflow: hidden; }
+.lws-progress i { display: block; height: 100%; background: var(--pis-blue); transform-origin: left center; transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+
+/* Gumbi: pecat, radijus 2px */
+.lws-btn {
+  min-height: var(--pis-control-height); padding: 0 14px;
+  border: 1px solid var(--pis-line-strong); border-radius: 2px;
+  background: var(--pis-paper); color: var(--pis-ink);
+  font: 600 .8125rem/1 var(--pis-sans); cursor: pointer;
+}
+.lws-btn:hover:not(:disabled) { background: var(--pis-hover-surface); border-color: var(--pis-ink); }
+.lws-btn:focus-visible, .lws-task-row:focus-visible, .lws-scroll:focus-visible, .lws-strip-toggle:focus-visible, .lws-follow:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.lws-btn:disabled { opacity: .6; cursor: default; }
+.lws-btn.is-primary { background: var(--pis-blue-dark); border-color: var(--pis-blue-dark); color: var(--pis-on-accent); }
+.lws-btn.is-primary:hover:not(:disabled) { background: var(--pis-blue); border-color: var(--pis-blue); }
+.lws-btn.is-quiet { border-color: transparent; background: transparent; color: var(--pis-muted); }
+.lws-btn.is-quiet:hover:not(:disabled) { color: var(--pis-ink); border-color: var(--pis-line-strong); }
+
+/* Tijelo */
+.lws-body { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--lws-rail) minmax(0, 1fr); }
+.lws-rail { overflow-y: auto; padding: 22px 20px 24px 24px; border-right: 1px solid var(--pis-line); background: var(--pis-paper-deep); }
+.lws-rail-note { margin: 22px 0 0; font-size: .75rem; line-height: 1.5; color: var(--pis-muted); }
+
+/* Popis zadataka s niti koja ih spaja */
+.lws-tasks { list-style: none; margin: 0; padding: 0; }
+.lws-task { position: relative; }
+.lws-task:not(:last-child)::before { content: ''; position: absolute; left: 10px; top: 28px; bottom: -4px; width: 1px; background: var(--pis-line-strong); }
+.lws-task[data-status='done']:not(:last-child)::before { background: var(--pis-success); }
+.lws-task-row { display: flex; gap: 12px; width: 100%; padding: 6px 8px 10px 0; margin-left: -4px; padding-left: 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: 2px; }
+button.lws-task-row { cursor: pointer; }
+button.lws-task-row:hover .lws-task-title { text-decoration: underline; text-underline-offset: 3px; }
+.lws-task-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 1px; }
+.lws-task-title { font-size: .875rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.lws-task[data-status='pending'] .lws-task-title { color: var(--pis-muted); font-weight: 500; }
+.lws-task-state { font-size: .6875rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pis-muted); }
+.lws-task-state[data-status='running'] { color: var(--pis-blue-dark); }
+.lws-task-state[data-status='done'] { color: var(--pis-success); }
+.lws-task-state[data-status='needs_decision'] { color: var(--pis-blue-dark); }
+.lws-task-state[data-status='error'] { color: var(--pis-red); }
+.lws-task-activity { font-size: .8125rem; line-height: 1.4; color: var(--pis-muted); }
+.lws-task-activity.is-error { color: var(--pis-red); }
+.lws-task[data-active] .lws-task-activity { color: var(--pis-ink); }
+
+.lws-node { position: relative; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--pis-line-strong); background: var(--pis-bg); color: var(--pis-on-accent); }
+.lws-node svg { width: 14px; height: 14px; }
+.lws-node[data-status='running'] { border-color: var(--pis-line-strong); background: var(--pis-paper); }
+.lws-node[data-status='running']::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--pis-blue); animation: lws-pulse 1.6s ease-in-out infinite; }
+.lws-node-arc { position: absolute; inset: -1.5px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: var(--pis-blue); animation: lws-spin 1s linear infinite; }
+.lws-node[data-status='done'] { background: var(--pis-success); border-color: var(--pis-success); }
+.lws-node[data-status='needs_decision'] { background: var(--pis-yellow); border-color: var(--pis-yellow); color: var(--pis-ink); }
+.lws-node[data-status='error'] { background: var(--pis-red); border-color: var(--pis-red); }
+
+/* Pozornica */
+.lws-stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.lws-statusline { margin: 0; padding: 12px 32px 0; font-size: .8125rem; color: var(--pis-muted); min-height: 1.4em; }
+.lws-banner { margin: 10px 32px 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--pis-red); border-radius: 2px; background: var(--pis-paper); font-size: .875rem; }
+.lws-banner strong { color: var(--pis-red); font-size: .6875rem; letter-spacing: .08em; text-transform: uppercase; }
+.lws-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 32px 96px; overscroll-behavior: contain; scroll-padding-top: 16px; }
+.lws-sheet {
+  max-width: 760px; margin: 0 auto; padding: 36px 48px 40px;
+  background: var(--pis-paper); border: 1px solid var(--pis-line); border-radius: 2px;
+  box-shadow: 0 1px 0 var(--pis-line), 0 18px 40px -28px color-mix(in srgb, var(--pis-ink), transparent 40%);
+}
+.lws-empty { margin: 0; color: var(--pis-muted); font-family: var(--pis-serif); }
+
+/* Poglavlja */
+.lws-chapter + .lws-chapter { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--pis-line); }
+.lws-chapter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.lws-chapter-head h3 { margin: 0; font: 700 1.375rem/1.25 var(--pis-serif); overflow-wrap: anywhere; }
+.lws-chapter[data-status='pending'] .lws-chapter-head h3 { color: var(--pis-muted); }
+.lws-badge { flex: none; padding: 2px 8px; border: 1px solid var(--pis-line-strong); border-radius: 999px; font-size: .6875rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--pis-muted); }
+.lws-badge[data-status='running'] { color: var(--pis-blue-dark); border-color: var(--pis-blue); }
+.lws-badge[data-status='needs_decision'] { color: var(--pis-ink); background: var(--pis-yellow); border-color: var(--pis-yellow); }
+.lws-badge[data-status='done'] { color: var(--pis-success); border-color: var(--pis-success); }
+.lws-badge[data-decision='rejected'] { color: var(--pis-muted); border-style: dashed; }
+.lws-badge[data-status='error'] { color: var(--pis-red); border-color: var(--pis-red); }
+
+/* Tinta se suši: tekst koji se piše je plav, a kad poglavlje završi, posivi u tintu dokumenta. */
+.lws-prose { font: 400 1.0625rem/1.75 var(--pis-serif); color: var(--pis-ink); transition: color 1.4s ease; }
+.lws-prose[data-streaming] { color: var(--lws-ink-wet); }
+.lws-p { margin: 0 0 1em; overflow-wrap: anywhere; }
+.lws-p:last-child { margin-bottom: 0; }
+.lws-caret { display: inline-block; width: 2px; height: 1.15em; margin-left: 2px; vertical-align: text-bottom; background: var(--pis-blue); animation: lws-blink 1.05s steps(1) infinite; }
+.lws-chapter[data-decision='rejected'] .lws-prose { color: var(--pis-muted); text-decoration: line-through; text-decoration-color: var(--pis-line-strong); }
+.lws-skeleton { display: grid; gap: 10px; }
+.lws-skeleton i { display: block; height: 9px; border-radius: 2px; background: var(--pis-line); }
+.lws-skeleton i:nth-child(2) { width: 88%; }
+.lws-skeleton i:nth-child(3) { width: 62%; }
+.lws-meta { margin: 10px 0 0; font: 500 .75rem/1.4 var(--pis-sans); color: var(--pis-muted); }
+.lws-note { margin: 10px 0 0; font-size: .8125rem; color: var(--pis-muted); }
+.lws-note.is-error { color: var(--pis-red); }
+.lws-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.lws-edit textarea { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--pis-line-strong); border-radius: 2px; background: var(--pis-bg); color: var(--pis-ink); font: 400 1rem/1.7 var(--pis-serif); resize: vertical; }
+.lws-edit textarea:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.lws-footnote { margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--pis-line-strong); font-size: .8125rem; color: var(--pis-muted); }
+.lws-finish { margin-top: 36px; padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; border: 1px solid var(--pis-line-strong); border-radius: 2px; background: var(--pis-paper-deep); }
+.lws-finish p { margin: 0; flex: 1 1 280px; font-size: .875rem; line-height: 1.5; }
+.lws-follow { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); min-height: 36px; padding: 0 16px; border: 1px solid var(--pis-blue-dark); border-radius: 2px; background: var(--pis-blue-dark); color: var(--pis-on-accent); font: 600 .8125rem/1 var(--pis-sans); cursor: pointer; box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .5); }
+
+/* Mobilna traka napretka */
+.lws-strip { display: none; }
+
+@keyframes lws-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@keyframes lws-spin { to { transform: rotate(360deg); } }
+@keyframes lws-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+@container lws (max-width: 820px) {
+  .lws-header { flex-wrap: nowrap; padding: 10px 12px 10px 16px; }
+  .lws-sub, .lws-progress { display: none; }
+  .lws-title { min-width: 0; }
+  .lws-title h2 { font-size: 1.0625rem; }
+  .lws-body { grid-template-columns: minmax(0, 1fr); }
+  .lws-rail { display: none; }
+  .lws-strip { display: block; position: relative; z-index: 2; border-bottom: 1px solid var(--pis-line); background: var(--pis-paper-deep); }
+  .lws-strip-toggle { display: grid; gap: 4px; width: 100%; padding: 10px 16px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .lws-strip-segments { display: flex; gap: 3px; }
+  .lws-strip-segments i { flex: 1; height: 4px; border-radius: 1px; background: var(--pis-line-strong); }
+  .lws-strip-segments i[data-status='done'] { background: var(--pis-success); }
+  .lws-strip-segments i[data-status='running'] { background: var(--pis-blue); animation: lws-pulse 1.4s ease-in-out infinite; }
+  .lws-strip-segments i[data-status='needs_decision'] { background: var(--pis-yellow); }
+  .lws-strip-segments i[data-status='error'] { background: var(--pis-red); }
+  .lws-strip-line { font-size: .875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lws-strip-activity { font-size: .75rem; color: var(--pis-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lws-strip-panel { position: absolute; left: 0; right: 0; top: 100%; max-height: 55vh; overflow-y: auto; padding: 12px 16px 6px; border-bottom: 1px solid var(--pis-line-strong); background: var(--pis-paper-deep); box-shadow: 0 20px 30px -20px rgba(0, 0, 0, .45); }
+  .lws-statusline { display: none; }
+  .lws-banner { margin: 10px 14px 0; }
+  .lws-scroll { padding: 12px 12px 88px; }
+  .lws-sheet { padding: 22px 18px 28px; }
+  .lws-chapter-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .lws-chapter-head h3 { font-size: 1.1875rem; }
+  .lws-prose { font-size: 1rem; line-height: 1.7; }
+  .lws-controls { flex-wrap: nowrap; gap: 2px; }
+  .lws-btn { min-height: 40px; padding: 0 10px; }
+  .lws-actions .lws-btn { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lws *, .lws *::before, .lws *::after { animation: none !important; transition: none !important; }
+  .lws-node-arc { border-top-color: var(--pis-blue); border-color: var(--pis-blue); }
+  .lws-caret { opacity: 1; }
+}
+.lws[data-reduced-motion] *, .lws[data-reduced-motion] *::before, .lws[data-reduced-motion] *::after { animation: none !important; transition: none !important; }
+
+/* Ulazna kartica u radnom prostoru */
+.lws-cta { display: grid; gap: 8px; margin: 0 0 14px; padding: 16px; border: 1px solid var(--pis-line-strong); border-radius: 2px; background: var(--pis-paper); color: var(--pis-ink); font-family: var(--pis-sans); }
+.lws-cta h3 { margin: 0; font: 700 1.125rem/1.25 var(--pis-serif); }
+.lws-cta p { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--pis-muted); }
+.lws-cta .lws-cta-kicker { font-size: .6875rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--pis-blue-dark); }
+.lws-cta[data-running] .lws-cta-kicker { color: var(--pis-red); }
+.lws-cta .lws-cta-note { color: var(--pis-ink); }
+.lws-cta-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.lws-cta .lws-btn { height: auto; padding: 10px 14px; line-height: 1.25; text-align: left; }
+
+.lws-task[data-active] .lws-task-row { background: var(--pis-paper); box-shadow: 0 0 0 1px var(--pis-line); }
