@@ -38,7 +38,15 @@ export interface ServerRunResult {
   /** Revizija sekcije u zamrznutom rukopisu runa; prihvat poglavlja po njoj provjerava da se sekcija nije mijenjala. */
   baseRevision?: string
   citationCheck?: ServerCitationCheck
+  /**
+   * Odgovor je nastao i naplacen dok je pravilo fakulteta dopustalo pisanje, a isporucen je nakon
+   * sto ga je pravilo zaustavilo (oporavak istog koraka). Studio ga prikazuje uz tekst.
+   */
+  policyNotice?: string
 }
+
+/** Zamjenski tekst kad server oznaci odgovor bez citljive poruke (ista tvrdnja kao na serveru). */
+export const PRODUCED_BEFORE_POLICY_BLOCK_NOTE = 'Ovaj tekst nastao je i naplaćen prije nego što su pravila fakulteta zaustavila pisanje. Prije nego što ga prihvatiš, provjeri smiješ li ga koristiti.'
 
 export interface ServerAutopilotRun {
   runId: string
@@ -82,11 +90,13 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
     const verification = isRecord(row.verification) ? row.verification : null
     if (verification?.status !== 'verified') return []
     const check = readCitationCheck(row.citationCheck)
+    const notice = readPolicyNotice(row.policyNotice)
     return [{
       stepId: str(row.stepId), output: str(row.output), provider: str(row.provider), attempt: typeof row.attempt === 'number' ? row.attempt : 1,
       ...(str(row.sectionId) ? { sectionId: str(row.sectionId) } : {}),
       ...(str(row.baseRevision) ? { baseRevision: str(row.baseRevision) } : {}),
       ...(check ? { citationCheck: check } : {}),
+      ...(notice ? { policyNotice: notice } : {}),
     }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
@@ -98,6 +108,11 @@ function readCitationCheck(value: unknown): ServerCitationCheck | null {
   if (value.status === 'done' && str(value.output)) return { status: 'done', output: str(value.output) }
   if (value.status === 'failed' && str(value.message)) return { status: 'failed', message: str(value.message) }
   return null
+}
+
+function readPolicyNotice(value: unknown): string | null {
+  if (!isRecord(value) || value.kind !== 'produced_before_policy_block') return null
+  return str(value.message).trim() || PRODUCED_BEFORE_POLICY_BLOCK_NOTE
 }
 
 /**
@@ -136,6 +151,8 @@ export interface ServerAutopilotView {
   revisions: Record<string, string>
   /** AI provjera citata poglavlja sa servera, po id-u zadatka (samo poglavlja s tekstom). */
   checks: Record<string, ServerCitationCheck>
+  /** Napomena uz tekst nastao prije blokade pravilom fakulteta, po id-u zadatka (poglavlja, sazeci, `statement`). */
+  notices: Record<string, string>
   /** Pravilo fakulteta koje je zaustavilo run; studio po njemu nudi mentorovu potvrdu. */
   policyBlock: AcademicPolicyBlock | null
   plan: AutopilotPlan | null
@@ -194,6 +211,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const texts: Record<string, string> = {}
   const revisions: Record<string, string> = {}
   const checks: Record<string, ServerCitationCheck> = {}
+  const notices: Record<string, string> = {}
 
   const structure = output(byAgent('structure'))
   tasks.push({ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'done', activity: structure?.output || undefined })
@@ -220,6 +238,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
       texts[id] = text
       if (result?.baseRevision) revisions[id] = result.baseRevision
       if (kind === 'chapter' && result?.citationCheck) checks[id] = result.citationCheck
+      if (result?.policyNotice) notices[id] = result.policyNotice
     }
     const status = alreadyWritten && step.status === 'verified' ? 'done' : stepStatus(step, Boolean(text), deterministic)
     if (status === 'error' && !failure) failure = { step, taskId: id }
@@ -231,7 +250,9 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   }
 
   const exportStep = byAgent('export')
-  const statement = output(exportStep)?.output.trim() || null
+  const statementResult = output(exportStep)
+  const statement = statementResult?.output.trim() || null
+  if (statement && statementResult?.policyNotice) notices.statement = statementResult.policyNotice
   if (exportStep) {
     const status = stepStatus(exportStep, false, true)
     if (status === 'error' && !failure) failure = { step: exportStep, taskId: 'statement' }
@@ -255,7 +276,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     ? { message: blockedStep?.issue?.message || 'Pisanje na serveru je stalo.', kind: errorKind(blockedStep?.issue), ...(failure ? { taskId: failure.taskId } : {}) }
     : null
   const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
-  return { tasks, texts, revisions, checks, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+  return { tasks, texts, revisions, checks, notices, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
 }
 
 export function serverAutopilotStorageKey(projectId: string): string {

@@ -14,7 +14,11 @@ export interface AgentStepRecord {
   attempt: 1 | 2 | 3
   status: AgentStepStatus
   lastVerification?: VerificationResultV1
-  executionLease?: { workerId: string; claimedAt: string }
+  /**
+   * Lease koraka iz claim_agent_step. `leaseExpiresAt` je vrijeme baze (Lekta 0078: claim + 5 min);
+   * kad ga redak nema, izvrsitelj ga racuna iz `claimedAt`.
+   */
+  executionLease?: { workerId: string; claimedAt: string; leaseExpiresAt?: string }
 }
 
 export interface AgentRunState {

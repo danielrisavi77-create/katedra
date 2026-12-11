@@ -1,0 +1,73 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
+import { createManuscript } from '../../../../lib/manuscript/model'
+import { foundSources, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
+import { FULL_TEXT_LABEL, PROVENANCE_LABEL } from '../../../../lib/manuscript/source-provenance'
+import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { FoundSourcesPanel, provenanceLabels } from './found-sources-panel'
+
+const c = (n: number, extra: Partial<SourceCandidate> = {}): SourceCandidate => ({
+  id: `doi:10.1000/p${n}`, title: `Populizam ${n}`, authors: [{ family: 'de Vreese', given: 'Claes H.' }], year: 2018, venue: 'IJPP', type: 'article',
+  doi: `10.1000/p${n}`, url: null, oaPdfUrl: null, abstract: null, language: 'en', citedBy: 1, provider: ['openalex'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00.000Z', ...extra,
+})
+
+const fetchMock = vi.fn()
+beforeEach(() => { fetchMock.mockReset(); foundSources.resetForTests() })
+afterEach(() => cleanup())
+
+describe('Pronađeni izvori (Literatura)', () => {
+  it('searches with the work title, shows provenance and adds a source with its full text', async () => {
+    const manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Populizam u kampanji', workType: 'd' }), sources: [] }
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { topic?: string; dois?: string[] }
+      if (url === '/api/sources/discover') return new Response(JSON.stringify({ candidates: [c(1), c(2)], queries: [], warnings: [], minSources: 30 }), { status: 200 })
+      return new Response(JSON.stringify({ results: (body.dois ?? []).map((doi) => ({ doi, ok: true, record: { sourceId: 'src', fileName: 'x.pdf', pageCount: 1, pageKind: 'printed', hints: {}, textChars: 1, ingestedAt: 'x', passages: [{ id: 'a', sourceId: 'src', pageLabel: '1', pageKind: 'printed', passage: 1, text: 'Tekst.', charStart: 0, charEnd: 6 }] } })) }), { status: 200 })
+    })
+    const onAddSource = vi.fn()
+    const evidenceStore = createMemoryEvidenceStore()
+    render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} fetchImpl={fetchMock as unknown as typeof fetch} evidenceStore={evidenceStore} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pronađi izvore' }))
+    await screen.findByText('Populizam 1')
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ topic: 'Populizam u kampanji', workType: 'd' })
+    expect(screen.getAllByText(PROVENANCE_LABEL.registry)).toHaveLength(2)
+    expect(screen.getAllByText(/de Vreese · \(2018\)/)).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 1' }))
+    expect(onAddSource).toHaveBeenCalledWith(expect.objectContaining({ id: 'doi:10.1000/p1', origin: 'registry', verified: false }))
+    await waitFor(() => expect(foundSources.get('p1').fullText['doi:10.1000/p1']).toBe('read'))
+    expect((await evidenceStore.list('p1')).map((r) => r.sourceId)).toEqual(['doi:10.1000/p1'])
+  })
+
+  it('a source already in the work can be removed; the studio variant hides when nothing was found', () => {
+    foundSources.set('p1', { candidates: [c(1)], phase: 'done' })
+    const manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'T', workType: 'd' }), sources: [{ id: 'doi:10.1000/p1', title: 'Populizam 1', origin: 'registry', verified: false }] }
+    const onRemoveSource = vi.fn()
+    render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onRemoveSource={onRemoveSource} evidenceStore={createMemoryEvidenceStore()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ukloni iz rada Populizam 1' }))
+    expect(onRemoveSource).toHaveBeenCalledWith('doi:10.1000/p1')
+    cleanup()
+    foundSources.resetForTests()
+    const { container } = render(<FoundSourcesPanel manuscript={manuscript} variant="studio" />)
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('a publication the student already entered with the same DOI counts as in the work (no duplicate add)', () => {
+    foundSources.set('p1', { candidates: [c(1)], phase: 'done' })
+    const manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'T', workType: 'd' }), sources: [{ id: 'source-moj', title: 'Ručno', urlOrDoi: 'https://doi.org/10.1000/P1', origin: 'student', verified: false }] }
+    const onRemoveSource = vi.fn()
+    render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onRemoveSource={onRemoveSource} evidenceStore={createMemoryEvidenceStore()} />)
+    expect(screen.queryByRole('button', { name: 'Dodaj u rad Populizam 1' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ukloni iz rada Populizam 1' }))
+    expect(onRemoveSource).toHaveBeenCalledWith('source-moj')
+  })
+
+  it('labels never claim more than is known', () => {
+    expect(provenanceLabels(c(1), 'read')).toEqual([PROVENANCE_LABEL.registry, FULL_TEXT_LABEL])
+    expect(provenanceLabels(c(1), undefined)[1]).toContain('puni tekst nije pročitan')
+    expect(provenanceLabels(c(1, { abstract: 'S.' }), 'none')[1]).toContain('sažetak iz registra')
+  })
+})

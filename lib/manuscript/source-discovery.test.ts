@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { EvidenceSourceRecord } from '../evidence/types'
+import { createManuscript } from './model'
+import { discoverRequestBody, fetchFullTexts, foundSources, fullTextTargets, newCandidates, requestDiscover, sourceVerdict, withCandidates, type SourceCandidate } from './source-discovery'
+
+export function candidate(id: string, extra: Partial<SourceCandidate> = {}): SourceCandidate {
+  return {
+    id, title: `Naslov ${id}`, authors: [{ family: 'Vreese', given: 'Claes H. de' }], year: 2018, venue: 'Journal', type: 'article',
+    doi: id.startsWith('doi:') ? id.slice(4) : null, url: null, oaPdfUrl: null, abstract: 'Sažetak.', language: 'en', citedBy: 1,
+    provider: ['openalex'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00.000Z', ...extra,
+  }
+}
+
+const record = (sourceId: string): EvidenceSourceRecord => ({
+  sourceId, fileName: 'x.pdf', pageCount: 1, pageKind: 'printed', hints: {}, textChars: 10, ingestedAt: '2026-12-11T00:00:00.000Z',
+  passages: [{ id: 'p1', sourceId, pageLabel: '3', pageKind: 'printed', passage: 1, text: 'Odlomak.', charStart: 0, charEnd: 8 }],
+})
+
+afterEach(() => foundSources.resetForTests())
+
+describe('discover request from the autopilot', () => {
+  it('sends topic, research question, discipline and work type; never a prompt', () => {
+    const manuscript = createManuscript({ projectId: 'p1', title: 'Populizam u kampanji 2024.', workType: 'd' })
+    const body = discoverRequestBody(manuscript, { question: 'Koliko populizma?', thesis: 'Teza.' })
+    expect(body).toMatchObject({ projectId: 'p1', topic: 'Populizam u kampanji 2024.', workType: 'd', researchQuestion: 'Koliko populizma?', limit: 25 })
+    expect(typeof body.discipline).toBe('string')
+    expect(JSON.stringify(body)).not.toMatch(/system|messages|prompt/i)
+  })
+
+  it('falls back to the plan question when the work has no title', () => {
+    const manuscript = createManuscript({ projectId: 'p1', title: '', workType: 'z' })
+    expect(discoverRequestBody(manuscript, { question: 'Što je populizam?' }).topic).toBe('Što je populizam?')
+  })
+
+  it('parses the route answer and ignores malformed candidates', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ candidates: [candidate('doi:10.1000/a'), { id: 1 }], queries: ['populizam'], warnings: [], minSources: 15 }), { status: 200 }))
+    const out = await requestDiscover(discoverRequestBody(createManuscript({ projectId: 'p1', title: 'Tema rada', workType: 'z' })), { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(out.candidates.map((c) => c.id)).toEqual(['doi:10.1000/a'])
+    expect(out.minSources).toBe(15)
+  })
+})
+
+describe('candidates into the manuscript', () => {
+  it('adds registry candidates with origin, abstract, venue and type, skipping duplicates by id, DOI or title', () => {
+    const existing = [{ id: 's1', title: 'Naslov doi:10.1000/c', verified: true }, { id: 's2', title: 'Drugo', urlOrDoi: 'https://doi.org/10.1000/b', verified: false }]
+    const merged = withCandidates(existing, [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c'), candidate('doi:10.1000/a')])
+    expect(merged.map((s) => s.id)).toEqual(['s1', 's2', 'doi:10.1000/a'])
+    expect(merged[2]).toMatchObject({ origin: 'registry', verified: false, venue: 'Journal', type: 'article', abstract: 'Sažetak.', urlOrDoi: 'https://doi.org/10.1000/a' })
+  })
+
+  it('removed candidates stay out', () => {
+    expect(newCandidates([candidate('doi:10.1000/a'), candidate('doi:10.1000/b')], [], new Set(['doi:10.1000/a'])).map((c) => c.id)).toEqual(['doi:10.1000/b'])
+  })
+
+  it('full text targets: only sources on the list with a DOI, open copies first, capped', () => {
+    const list = [candidate('doi:10.1000/a'), candidate('doi:10.1000/b', { oaPdfUrl: 'https://x.org/b.pdf' }), candidate('openalex:W1'), candidate('doi:10.1000/c')]
+    expect(fullTextTargets(list, new Set(['doi:10.1000/a', 'doi:10.1000/b', 'openalex:W1'])).map((c) => c.id)).toEqual(['doi:10.1000/b', 'doi:10.1000/a'])
+    expect(fullTextTargets(list, new Set(list.map((c) => c.id)), 1)).toHaveLength(1)
+  })
+})
+
+describe('source threshold before writing', () => {
+  it('never zero, never below the minimum when it is known', () => {
+    expect(sourceVerdict(0, null)).toMatchObject({ ok: false })
+    expect(sourceVerdict(0, 0)).toMatchObject({ ok: false })
+    expect(sourceVerdict(14, 15)).toMatchObject({ ok: false, message: expect.stringContaining('14 od najmanje 15') })
+    expect(sourceVerdict(15, 15)).toEqual({ ok: true, total: 15 })
+    expect(sourceVerdict(3, null)).toEqual({ ok: true, total: 3 })
+  })
+})
+
+describe('full text fetch', () => {
+  it('batches DOIs by two, files records under the manuscript source id and counts failures', async () => {
+    const calls: string[][] = []
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
+      calls.push(dois)
+      return new Response(JSON.stringify({ results: dois.map((doi) => (doi.endsWith('a') ? { doi, ok: true, record: record('src_x') } : { doi, ok: false, code: 'not_open_access' })) }), { status: 200 })
+    })
+    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')], { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(calls).toEqual([['10.1000/a', '10.1000/b'], ['10.1000/c']])
+    expect(out.records.map((r) => r.sourceId)).toEqual(['doi:10.1000/a'])
+    expect(out.records[0].passages[0].sourceId).toBe('doi:10.1000/a')
+    expect(out.failed).toBe(2)
+  })
+
+  it('a refused call (rate limit) stops the fetch and keeps what arrived', async () => {
+    let n = 0
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      n += 1
+      if (n > 1) return new Response(JSON.stringify({ error: 'Previše dohvata' }), { status: 429 })
+      const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
+      return new Response(JSON.stringify({ results: dois.map((doi) => ({ doi, ok: true, record: record('src') })) }), { status: 200 })
+    })
+    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')], { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(out).toMatchObject({ stoppedEarly: true, failed: 1 })
+    expect(out.records).toHaveLength(2)
+  })
+})
+
+describe('found sources store', () => {
+  it('review window ends on skip', async () => {
+    let done = false
+    const wait = foundSources.waitReview('p1', 60_000).then(() => { done = true })
+    foundSources.skip('p1')
+    await wait
+    expect(done).toBe(true)
+  })
+
+  it('exclude and include notify subscribers', () => {
+    const listener = vi.fn()
+    const off = foundSources.subscribe(listener)
+    foundSources.exclude('p1', 'doi:a')
+    expect(foundSources.get('p1').excluded).toEqual(['doi:a'])
+    foundSources.exclude('p1', 'doi:a', false)
+    expect(foundSources.get('p1').excluded).toEqual([])
+    expect(listener).toHaveBeenCalledTimes(2)
+    off()
+  })
+})

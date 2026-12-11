@@ -171,6 +171,21 @@ describe('author keys (FPZG and Croatian convention)', () => {
     expect(authorKey(familyNames(''))).toBeNull()
   })
 
+  it('keeps surname particles and never turns initials into a family name', () => {
+    // Registar (OpenAlex) daje jednog autora s inicijalima: prije "Hopster i G.".
+    expect(authorKey(familyNames('Hopster, Jeroen K. G.'))).toBe('Hopster')
+    // Čestica na kraju imena iz registra ide u prezime.
+    expect(authorKey(familyNames('Vreese, Claes H. de; Esser, Frank'))).toBe('de Vreese i Esser')
+    expect(authorKey(familyNames('Claes H. de Vreese'))).toBe('de Vreese')
+    expect(authorKey(familyNames('van der Berg, Ludwig; Di Maggio, Ana; da Silva, Ivo'))).toBe('van der Berg, Di Maggio i da Silva')
+    expect(authorKey(familyNames('G., Hopster'))).toBe('Hopster')
+    // Negativna kontrola: popis punih imena bez inicijala ostaje dva autora.
+    expect(authorKey(familyNames('Ana Horvat, Ivo Ivić'))).toBe('Horvat i Ivić')
+    expect(authorKey(familyNames('J. Smith, A. Jones'))).toBe('Smith i Jones')
+    expect(authorKey(familyNames('Ana Horvat, I. Ivić'))).toBe('Horvat i Ivić')
+    expect(authorKey(familyNames('Smith, J. K.'))).toBe('Smith')
+  })
+
   it('abstracts lose registry markup', () => {
     expect(cleanAbstract('<jats:p>Media &amp; politics</jats:p>')).toBe('Media & politics')
     expect(cleanAbstract('izbori\u200E 2020.')).toBe('izbori 2020.')

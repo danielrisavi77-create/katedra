@@ -31,6 +31,18 @@ export interface RecoverableOperation<T> {
   payload?: unknown
   maxOutputTokens?: number
   execute: () => Promise<{ value: T; usage?: UsageRecord }>
+  /**
+   * Zove se samo kad kanonski claim kaze da pod ovim `requestId` jos nista nije pokrenuto, prije
+   * rezervacije i poziva providera. Postojece izvodenje (spremljen ili naplacen odgovor) uvijek se
+   * vraca bez ove provjere: odluka o novom pozivu (pravilo fakulteta, vremenski budzet) ne smije
+   * odbaciti ni ponovno naplatiti odgovor koji vec postoji. Greska prolazi do pozivatelja nepromijenjena.
+   */
+  authorizeStart?: () => Promise<void> | void
+}
+
+/** Omotac odbijenog pokretanja: razlikuje odluku pozivatelja od nesigurnog stanja naplate. */
+class ProviderStartRefused {
+  constructor(readonly reason: unknown) {}
 }
 
 type Metadata = Record<string, unknown>
@@ -58,6 +70,14 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     const owner = randomUUID()
     const claimed = await rpc(db, 'claim_agent_provider_execution', { p_identity: identity, p_owner: owner })
     if (claimed.status !== 'claimed') return await recover<T>(db, claimed, identity)
+    if (input.authorizeStart) {
+      try {
+        await input.authorizeStart()
+      } catch (reason) {
+        // Claim bez pokretanja nema rezervaciju ni naplatu; njegov kratki lease istjece sam.
+        throw new ProviderStartRefused(reason)
+      }
+    }
 
     // Rezervacija i naplata koriste isti trenutak cijene (promjena cijene u ponoc UTC usred koraka).
     const pricedAt = new Date()
@@ -106,6 +126,7 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     // Never let an uncertain provider start become an automatically retryable
     // provider error. No raw provider/RPC error or content crosses this boundary.
     if (error instanceof AgentBillingReconciliationError) throw error
+    if (error instanceof ProviderStartRefused) throw error.reason
     throw pending()
   }
 }

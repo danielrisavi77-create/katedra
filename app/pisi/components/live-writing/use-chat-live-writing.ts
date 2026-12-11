@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
+import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
+import { chapterEvidence, runSourceStage, SOURCE_GRACE_MS } from './source-stage'
 import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
@@ -15,7 +17,7 @@ import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../
 import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { ManuscriptSectionV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 
@@ -121,6 +123,16 @@ export interface ChatLiveWritingOptions {
    * ukljuci, plan nastaje ovdje, a pisanje poglavlja tece na serveru i kad zatvori karticu.
    */
   serverAutopilot?: boolean
+  /**
+   * Korak "Izvori" traži izvore u registrima, dohvaća otvoreni puni tekst i ne pušta pisanje s
+   * premalo izvora (source-stage.ts). Domaćin sprema dodane izvore kroz onAddSources.
+   */
+  sourceDiscovery?: boolean
+  onAddSources?: (sources: ManuscriptSourceV1[], projectId: string) => Promise<boolean>
+  /** Prozor za uklanjanje pronađenih izvora; 0 ga preskače. */
+  sourceGraceMs?: number
+  /** Lokalni odlomci izvora (zadano IndexedDB, u testovima memorija). */
+  evidenceStore?: EvidenceStore
 }
 
 /** Adapter A: one streamed `/api/chat` draft per section, in order, fed into the live session model. */
@@ -151,6 +163,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const changeRef = useRef('')
   const graceRef = useRef<GraceControl | null>(null)
   const ledgerRef = useRef(new Map<string, ReturnType<typeof createAiLedgerAttempt>>())
+  const evidenceStoreRef = useRef<EvidenceStore | null>(null)
+  const evidenceStore = useCallback((): EvidenceStore => {
+    if (optionsRef.current.evidenceStore) return optionsRef.current.evidenceStore
+    evidenceStoreRef.current ??= createEvidenceStore()
+    return evidenceStoreRef.current
+  }, [])
 
   const apply = useCallback((action: Parameters<typeof liveReducer>[1]) => {
     sessionRef.current = liveReducer(sessionRef.current, action)
@@ -265,6 +283,20 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       apply({ type: workLeft ? 'pause' : 'finish' })
       return true
     }
+    /** Korak izvora iz registara; true kad run mora stati (prekid ili premalo izvora). */
+    const sourceStep = async (taskId: string, manuscript: ManuscriptV1): Promise<boolean> => {
+      apply({ type: 'start_task', taskId, activity: 'Tražim izvore…' })
+      const stage = await runSourceStage({
+        manuscript, plan: sessionRef.current.plan?.plan ?? null, signal, graceMs: optionsRef.current.sourceGraceMs ?? SOURCE_GRACE_MS, evidenceStore: evidenceStore(),
+        setActivity: (activity) => apply({ type: 'set_activity', taskId, activity }),
+        addSources: (sources, projectId) => optionsRef.current.onAddSources ? optionsRef.current.onAddSources(sources, projectId) : Promise.resolve(false),
+      })
+      if (stage.kind === 'aborted') return true
+      if (stage.kind === 'pause') { apply({ type: 'fail_task', taskId, message: stage.message, kind: 'generic' }); return true }
+      working = stage.manuscript
+      apply({ type: 'complete_task', taskId, note: stage.note })
+      return false
+    }
     try {
       if (!sessionRef.current.assumptions) apply({ type: 'set_assumptions', items: buildAssumptions({ manuscript: working, profile }) })
       while (!signal.aborted) {
@@ -328,6 +360,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             committedPlan = finalPlan
             break
           }
+          // Izvori prije predaje serveru: server pise iz rukopisa koji dobije, pa izvori moraju biti u njemu.
+          if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && optionsRef.current.sourceDiscovery && !signal.aborted) {
+            const sourcesTask = sessionRef.current.tasks.find((item) => item.kind === 'sources' && item.status === 'pending')
+            if (sourcesTask && await sourceStep(sourcesTask.id, working as ManuscriptV1)) return
+          }
           // Autopilot na serveru: plan je potvrden ovdje, poglavlja pise server i kad se kartica zatvori.
           if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && !signal.aborted) {
             const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan, signal)
@@ -356,6 +393,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             }
             apply({ type: 'set_activity', taskId: task.id, activity: 'Pisanje na serveru trenutno nije dostupno, pa pišem ovdje. Ostavi karticu otvorenom.' })
           }
+          if (settlePause()) return
+          continue
+        }
+        if (task.kind === 'sources' && optionsRef.current.sourceDiscovery && optionsRef.current.signedIn) {
+          if (await sourceStep(task.id, manuscript)) return
           if (settlePause()) return
           continue
         }
@@ -443,6 +485,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         } else if (section) {
           const previous = sessionRef.current.tasks.filter((item) => item.kind === 'chapter' && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
           context = { plan, previousChapter: previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null }
+          // Odlomci punog teksta izvora s popisa (dohvaćeni OA ili studentovi PDF-ovi), unutar granica zahtjeva.
+          const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
+          if (evidence.length) context = { ...context, evidence }
+          if (signal.aborted) return
         }
         apply({ type: 'start_task', taskId: task.id, activity: `Pišem ${task.title}…` })
         const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
@@ -484,7 +530,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       graceRef.current = null
       if (controllerRef.current === controller) controllerRef.current = null
     }
-  }, [apply, checkCitations, proposedTexts, trackResponse, waitGrace])
+  }, [apply, checkCitations, evidenceStore, proposedTexts, trackResponse, waitGrace])
 
   const start = useCallback(() => {
     const manuscript = optionsRef.current.manuscript

@@ -35,6 +35,18 @@ describe('LiveWritingStudio', () => {
     expect(screen.getByRole('status').textContent).toBe('Pišem 2.1 Teorijski okvir…')
   })
 
+  it('shows the produced-before-block notice next to a recovered server chapter and statement', () => {
+    const notice = 'Ovaj tekst nastao je i naplaćen prije nego što su pravila fakulteta zaustavila pisanje.'
+    const serverTasks: LiveTask[] = [...tasks.slice(1, 3).map((task) => ({ ...task, status: 'needs_decision' as const })), { id: 'statement', kind: 'statement', title: 'Izjava', status: 'done' }]
+    const session = build([{ type: 'sync_server', tasks: serverTasks, texts: { c1: 'Uvod sa servera.', c2: 'Okvir sa servera.' }, notices: { c1: notice, statement: notice }, phase: 'completed', error: null, statement: 'Izjava sa servera.' }])
+    render(<LiveWritingStudio session={session} />)
+    const notes = screen.getAllByRole('note').map((note) => note.textContent)
+    // Staro ponasanje: nijedna napomena; oporavljeni tekst izgledao je kao obican prijedlog.
+    expect(notes).toEqual([notice, notice])
+    expect(within(document.getElementById('lws-chapter-c1') as HTMLElement).getByRole('note').textContent).toBe(notice)
+    expect(within(document.getElementById('lws-chapter-c2') as HTMLElement).queryByRole('note')).toBeNull()
+  })
+
   it('renders an error state with its message', () => {
     const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing' }])
     render(<LiveWritingStudio session={session} />)

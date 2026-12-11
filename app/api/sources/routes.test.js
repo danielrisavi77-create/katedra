@@ -49,6 +49,8 @@ describe('POST /api/sources/discover', () => {
     [{ ...VALID, limit: 1000 }],
     [{ ...VALID, extraQueries: Array(6).fill('a b c') }],
     [{ ...VALID, extraQueries: [42] }],
+    [{ ...VALID, researchQuestion: 42 }],
+    [{ ...VALID, researchQuestion: 'x'.repeat(501) }],
     [{ ...VALID, projectId: '' }],
     [[]],
   ])('validira ulaz: %j', async (body) => {
@@ -75,6 +77,17 @@ describe('POST /api/sources/discover', () => {
     expect(arg.limit).toBe(20)
     expect(arg.extraQueries).toEqual(['populizam'])
     expect(arg.spec.researchPlan.databases.length).toBeGreaterThan(0)
+    expect(arg.researchQuestion).toBeUndefined()
+  })
+
+  it('istrazivacko pitanje ide u pretragu, a odgovor nosi najmanji broj izvora iz speca na serveru', async () => {
+    const res = await discover(post('discover', { ...VALID, researchQuestion: '  Koliko   populizma?  ' }))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    const arg = mocks.discoverSources.mock.calls[0][0]
+    expect(arg.researchQuestion).toBe('Koliko populizma?')
+    expect(body.minSources).toBe(arg.spec.minSources.total)
+    expect(body.minSources).toBeGreaterThan(0)
   })
 
   it('ogranicava ucestalost po korisniku (429)', async () => {

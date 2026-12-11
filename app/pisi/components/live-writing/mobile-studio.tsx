@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { FoundSourcesPanel } from '../sources/found-sources-panel'
 import { ChangeDialog } from './change-dialog'
 import { chapterFootnotes } from './studio-changes'
 import { wordCount } from './studio-stats'
@@ -183,6 +184,7 @@ export function MobileStudio(props: MobileStudioProps) {
             ) : (
               <p className="pis-mst-p pis-mst-muted">Ovo poglavlje još čeka pisanje.</p>
             )}
+            {chapter.text && chapter.policyNotice && <p className="pis-mst-note" role="note">{chapter.policyNotice}</p>}
             {chapter.text && !editing && <p className="pis-mst-count">{wordCount(chapter.text)} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && viewTask.status !== 'running' && !decisionsElsewhere ? ' · prijedlog, još nije u rukopisu' : chapter.decision === 'accepted' ? ' · u rukopisu' : ''}</p>}
           </article>
         ) : planOpen && session.plan?.plan ? (
@@ -199,6 +201,7 @@ export function MobileStudio(props: MobileStudioProps) {
           <p className="pis-mst-p pis-mst-muted">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>
         )}
         {chapter && !editing && <CitationPanel chapter={chapter} />}
+        {session.tasks.some((task) => task.kind === 'sources' && task.status === 'running') && <FoundSourcesPanel manuscript={manuscript} variant="studio" />}
       </div>
 
       <div className="pis-mst-foot">

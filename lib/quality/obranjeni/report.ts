@@ -15,16 +15,25 @@ export interface CaseEntry {
   judgeModel?: string
   judgeIndependence?: 'same-provider' | 'cross-provider' | null
   models?: string[]
+  /** Otvoreni puni tekst odabranih izvora (fulltext.ts) i odlomci poslani uz poglavlja. */
+  fullText?: { attempted: number; withPassages: number; passages: number; failures: Record<string, number>; passagesPerChapter?: Record<string, number> }
+}
+
+/** "4/12 izvora, 380 odlomaka" (izvori s odlomcima od pokušanih); '-' kad dohvat nije pokrenut. */
+export function fullTextCell(fullText: CaseEntry['fullText']): string {
+  if (!fullText) return '-'
+  const sent = fullText.passagesPerChapter ? Object.values(fullText.passagesPerChapter).reduce((a, b) => a + b, 0) : null
+  return `${fullText.withPassages}/${fullText.attempted} izvora, ${fullText.passages} odlomaka${sent === null ? '' : `, poslano uz poglavlja ${sent}`}`
 }
 
 export function renderMarkdown(report: { label: string; generatedAt: string; mode: string; judgeSameProvider?: boolean; cases: CaseEntry[]; matrix?: MatrixReport; budget?: { maxUsd: number | null; spentUsd: number; estimateUsd: number | null } }): string {
   const L: string[] = [`# Izvješće: Katedra naspram obranjenih radova (${report.label})`, '', `Generirano: ${report.generatedAt}. Način: ${report.mode}.`, '']
   if (report.budget) L.push(`Proračun: potrošeno ${report.budget.spentUsd.toFixed(2)} USD${report.budget.maxUsd !== null ? ` od ${report.budget.maxUsd} USD` : ''}; procjena ${report.budget.estimateUsd === null ? 'nepoznata' : `${report.budget.estimateUsd.toFixed(2)} USD`}.`, '')
   if (report.judgeSameProvider) L.push('UPOZORENJE: sudac je istog davatelja kao pisac (router je uzeo drugi model istog davatelja jer nema ključa drugog). Neovisnost suda je slabija; slijepa ocjena mentora je mjerodavnija.', '')
-  L.push('## Slučajevi', '', '| Slučaj | Stanje | Tvrde provjere | Sličnost | Pobjede/neriješeno/porazi | Trošak |', '|---|---|---|---|---|---|')
+  L.push('## Slučajevi', '', '| Slučaj | Stanje | Puni tekst | Tvrde provjere | Sličnost | Pobjede/neriješeno/porazi | Trošak |', '|---|---|---|---|---|---|---|')
   for (const c of report.cases) {
     const state = c.status === 'izmjereno' ? 'izmjereno' : `${c.status}${c.reason ? `: ${c.reason}` : ''}`
-    L.push(`| ${c.id} | ${state} | ${c.hard ? (c.hard.ok ? 'prošle' : `pale (${c.hard.failed.join(', ')})`) : '-'} | ${c.similarity ? `${(c.similarity.coverage * 100).toFixed(1)}%${c.similarity.flagged ? ' OZNAČENO' : ''}` : '-'} | ${c.pairwise ? (c.pairwise.ok ? `${c.pairwise.tally.win}/${c.pairwise.tally.tie}/${c.pairwise.tally.loss}` : 'nevaljan sud') : '-'} | ${c.cost ? `${c.cost.usd === null ? '?' : c.cost.usd.toFixed(2)} USD${c.cost.basis ? ` (${c.cost.basis})` : ''}${c.cost.seconds === null ? '' : `, ${c.cost.seconds.toFixed(0)} s`}` : '-'} |`)
+    L.push(`| ${c.id} | ${state} | ${fullTextCell(c.fullText)} | ${c.hard ? (c.hard.ok ? 'prošle' : `pale (${c.hard.failed.join(', ')})`) : '-'} | ${c.similarity ? `${(c.similarity.coverage * 100).toFixed(1)}%${c.similarity.flagged ? ' OZNAČENO' : ''}` : '-'} | ${c.pairwise ? (c.pairwise.ok ? `${c.pairwise.tally.win}/${c.pairwise.tally.tie}/${c.pairwise.tally.loss}` : 'nevaljan sud') : '-'} | ${c.cost ? `${c.cost.usd === null ? '?' : c.cost.usd.toFixed(2)} USD${c.cost.basis ? ` (${c.cost.basis})` : ''}${c.cost.seconds === null ? '' : `, ${c.cost.seconds.toFixed(0)} s`}` : '-'} |`)
   }
   if (report.matrix) {
     const m = report.matrix
