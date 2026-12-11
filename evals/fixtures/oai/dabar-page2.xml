@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<ListRecords>
+<record><header><identifier>oai:fixture:5</identifier><datestamp>2026-02-01</datestamp></header><metadata><oai_dc:dc>
+<dc:title>Sintetički diplomski naslov C (fixture)</dc:title><dc:creator>Test, Petra</dc:creator>
+<dc:publisher>Sveučilište u Zagrebu, Fakultet političkih znanosti</dc:publisher><dc:subject>Politologija</dc:subject><dc:date>2026-02-01</dc:date>
+<dc:type>info:eu-repo/semantics/masterThesis</dc:type><dc:language>eng</dc:language>
+<dc:rights>info:eu-repo/semantics/openAccess</dc:rights><dc:identifier>http://hdl.handle.net/11142/fix5</dc:identifier><dc:identifier>https://repozitorij.example.hr/islandora/object/fix:5</dc:identifier></metadata></record>
+<record><header><identifier>oai:fixture:6</identifier><datestamp>2026-02-02</datestamp></header><metadata><oai_dc:dc>
+<dc:title>Nepoznata ustanova (fixture)</dc:title><dc:creator>Nitko, Nikola</dc:creator>
+<dc:publisher>Nepostojeći fakultet bez profila</dc:publisher><dc:date>2025</dc:date>
+<dc:type>završni rad</dc:type><dc:language>hrv</dc:language>
+<dc:rights>info:eu-repo/semantics/openAccess</dc:rights><dc:identifier>https://repozitorij.example.hr/islandora/object/fix:6</dc:identifier></metadata></record>
+<resumptionToken/>
+</ListRecords></OAI-PMH>

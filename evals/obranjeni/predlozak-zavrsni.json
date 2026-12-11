@@ -1,0 +1,38 @@
+{
+  "template": true,
+  "repository": {
+    "name": "TODO: Dabar | ZIR | repozitorij ustanove",
+    "url": "https://TODO.example/TODO"
+  },
+  "language": "hr",
+  "year": 2000,
+  "title": "TODO naslov obranjenog rada",
+  "topic": "TODO tema vlastitim rijecima, jedna do dvije recenice",
+  "researchQuestion": "TODO istrazivacko pitanje vlastitim rijecima",
+  "exclusion": {
+    "titles": [
+      "TODO naslov izvornika"
+    ],
+    "authors": [
+      "TODO Prezime, Ime"
+    ],
+    "identifiers": [
+      "TODO handle, URN ili DOI"
+    ],
+    "repositoryUrls": [
+      "https://TODO.example/TODO"
+    ],
+    "doi": ""
+  },
+  "notes": "PREDLOZAK s TODO vrijednostima. Ne sadrzi stvarni rad. Kopiraj, popuni metapodatke i makni polje template. Izvornik (PDF) ide u lokalnu mapu izvan gita (KATEDRA_OBRANJENI_DIR).",
+  "id": "predlozak-zavrsni",
+  "faculty": "FPZG",
+  "profileId": "fpzg-politologija-zavrsni",
+  "programme": "Politologija",
+  "workType": "z",
+  "wordCount": {
+    "min": 8000,
+    "max": 16000
+  },
+  "discipline": "drustvene"
+}
