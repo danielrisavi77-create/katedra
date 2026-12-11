@@ -17,7 +17,7 @@ function activeRules(options: LintOptions): RuleDef[] {
 }
 
 function blocked(rule: RuleDef, start: number, end: number, a: Analysis): boolean {
-  if (rule.quoteRule) return false
+  if (rule.quoteRule) return rule.hardGuard === true && overlaps(a.hard, start, end)
   return overlaps(a.hard, start, end) || overlaps(a.quotes.soft, start, end)
 }
 

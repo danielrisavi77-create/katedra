@@ -21,6 +21,8 @@ export interface RuleDef {
   message: string
   /** Pravilo smije dirati navodnike (samo njihove graničnike). */
   quoteRule?: boolean
+  /** Pravilo o navodnicima koje ipak ne smije dirati tvrda zaštićena područja (URL, citati, literatura, engleski dijelovi). */
+  hardGuard?: boolean
   /** Leksičko pravilo: isključuje se u `tolerant` narječju. */
   lexical?: boolean
   run(text: string, ctx: RuleContext): RawHit[]
@@ -60,52 +62,28 @@ function matchCase(original: string, replacement: string): string {
 
 // ---------- navodnici ----------
 
-function quoteTarget(options: LintOptions): [string, string] {
-  return options.profile?.quoteStyle === 'francuski' ? ['»', '«'] : ['„', '“']
-}
+// Odluka vlasnika (2026-12-11): navodnici u izlazu Katedre su točno kako se tipkaju na hrvatskoj tipkovnici,
+// ravni " (i ' za unutarnje). Tipografski navodnici se vraćaju u ravne; ravni se nikad ne mijenjaju.
+const TIPOGRAFSKI_DVOSTRUKI = new Set(['„', '“', '”', '″', '«', '»'])
+const TIPOGRAFSKI_JEDNOSTRUKI = new Set(['‚', '‘', '’'])
 
-const quoteRavni: RuleDef = {
-  id: 'navodnici-ravni',
-  severity: 'greska',
-  safe: true,
-  quoteRule: true,
-  message: 'Hrvatski navodnici su „ i “, ne ravni ".',
-  run(_text, ctx) {
-    const [open, close] = quoteTarget(ctx.options)
-    return ctx.quotes.pairs.filter((p) => p.kind === 'ravni').map((p) => ({ start: p.start, end: p.end, fix: open + p.inner + close }))
-  },
-  validate: (quote, fix) => quote.slice(1, -1) === fix.slice(1, -1),
-}
-
-const quoteNeparni: RuleDef = {
-  id: 'navodnici-neparni',
-  severity: 'greska',
-  safe: false,
-  quoteRule: true,
-  message: 'Ravni navodnici nisu u paru ili im razmak stoji uz granicu; provjeri ručno i zamijeni ih sa „ i “.',
-  run: (_t, ctx) => ctx.quotes.pairs.filter((p) => p.kind === 'neparan').map((p) => ({ start: p.start, end: p.end, fix: null })),
-}
-
-const quoteEngleski: RuleDef = {
-  id: 'navodnici-engleski',
+const quoteTipografski: RuleDef = {
+  id: 'navodnici-tipografski',
   severity: 'upozorenje',
   safe: true,
   quoteRule: true,
-  message: 'Engleski navodnici “…” zamijeni hrvatskima „…“.',
-  run(_text, ctx) {
-    const [open, close] = quoteTarget(ctx.options)
-    return ctx.quotes.pairs.filter((p) => p.kind === 'engleski').map((p) => ({ start: p.start, end: p.end, fix: open + p.inner + close }))
+  hardGuard: true,
+  message: 'Navodnici su ravni kao na hrvatskoj tipkovnici: " (a unutarnji \'), ne „ “ ni tipografski.',
+  run(text) {
+    const out: RawHit[] = []
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i]
+      if (TIPOGRAFSKI_DVOSTRUKI.has(ch)) out.push({ start: i, end: i + 1, fix: '"' })
+      else if (TIPOGRAFSKI_JEDNOSTRUKI.has(ch)) out.push({ start: i, end: i + 1, fix: "'" })
+    }
+    return out
   },
-  validate: (quote, fix) => quote.slice(1, -1) === fix.slice(1, -1),
-}
-
-const quoteUgnijezdeni: RuleDef = {
-  id: 'navodnici-ugnijezdeni',
-  severity: 'stil',
-  safe: false,
-  quoteRule: true,
-  message: 'Unutar navodnika koristi unutarnje navodnike ‚…‘, ne ravne " ili \'.',
-  run: (_t, ctx) => ctx.quotes.pairs.filter((p) => p.kind === 'ugnijezden').map((p) => ({ start: p.start, end: p.end, fix: null })),
+  validate: (quote, fix) => (fix === '"' && TIPOGRAFSKI_DVOSTRUKI.has(quote)) || (fix === "'" && TIPOGRAFSKI_JEDNOSTRUKI.has(quote)),
 }
 
 // ---------- brojevi ----------
@@ -581,7 +559,7 @@ const ponovljeniPocetci: RuleDef = {
 }
 
 export const RULES: readonly RuleDef[] = [
-  quoteRavni, quoteNeparni, quoteEngleski, quoteUgnijezdeni,
+  quoteTipografski,
   decimalnaTocka, tisuciceEngleske, rasponSpojnica, rasponGodine, godineBezTocke, datumRazmaci,
   crticaRazmak, crticaDuga,
   dvostrukiRazmak, razmakPredInterpunkcijom, razmakIzaZareza, trotocka,
