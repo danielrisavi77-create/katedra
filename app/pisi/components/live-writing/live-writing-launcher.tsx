@@ -20,6 +20,10 @@ export interface LiveWritingLauncherViewProps {
   passSellable?: boolean
   signedIn: boolean
   onOpenPass: () => void
+  /** Raste kad roditelj traži da se radna ploča otvori (npr. nakon "Napiši cijeli rad" na mobilnom planu). */
+  openRequest?: number
+  onExportDocx?: () => void
+  onPrepareDefense?: () => void
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
@@ -37,8 +41,13 @@ export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onP
 }
 
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass }: LiveWritingLauncherViewProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
+  const [seenRequest, setSeenRequest] = useState(openRequest)
+  if (seenRequest !== openRequest) {
+    setSeenRequest(openRequest)
+    if (openRequest > 0) setOpen(true)
+  }
   const { session } = live
   const started = session.tasks.length > 0
   const running = session.phase === 'running' || session.phase === 'pausing'
@@ -101,6 +110,11 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onReleasePlan={live.releasePlan}
             lektaHref={lektaUrl(manuscript)}
             acceptBusy={live.accepting}
+            manuscript={manuscript}
+            signedIn={signedIn}
+            onNeedPass={onOpenPass}
+            onExportDocx={onExportDocx}
+            onPrepareDefense={onPrepareDefense}
           />
         </FocusTrap>,
         document.body,

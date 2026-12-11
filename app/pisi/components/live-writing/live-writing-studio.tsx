@@ -8,6 +8,9 @@ import { isChapterTask, liveProgress, undecidedChapterIds, type LiveChapter, typ
 import './live-writing.css'
 import { useAutoFollow } from './use-auto-follow'
 import { usePrefersReducedMotion } from './use-reduced-motion'
+import { MobileStudio } from './mobile-studio'
+import { useMobileLayout } from '../../../../lib/hooks/use-mobile-layout'
+import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 
 export const TASK_STATUS_LABEL: Record<LiveTaskStatus, string> = {
   pending: 'Čeka',
@@ -45,6 +48,12 @@ export interface LiveWritingStudioProps {
   lektaHref?: string
   /** A save of accepted chapters is in flight; decisions that write to the manuscript wait for it. */
   acceptBusy?: boolean
+  /** Mobilni prikaz (< 820 px, samo overlay): rukopis i radnje potrebne za "Promijeni" i "Cijeli rad". */
+  manuscript?: ManuscriptV1
+  signedIn?: boolean
+  onNeedPass?: () => void
+  onExportDocx?: () => void
+  onPrepareDefense?: () => void
 }
 
 function StatusIcon({ status }: { status: LiveTaskStatus }) {
@@ -300,8 +309,19 @@ function ChapterView({ task, chapter, active, interactive, busy, onAccept, onRej
   )
 }
 
+/** Jedna rečenica o tome što se događa; dijele je stolni i mobilni prikaz. */
+export function liveHeadline(session: LiveSession, decisionsElsewhere = false): string {
+  const active = session.tasks.find((task) => task.id === session.activeTaskId)
+  const chapterTasks = session.tasks.filter(isChapterTask)
+  const checking = chapterTasks.find((task) => session.chapters[task.id]?.citations?.status === 'running')
+  const needsAttention = session.tasks.find((task) => task.status === 'needs_decision' || task.status === 'error')
+  const undecided = undecidedChapterIds(session)
+  return active?.activity || (checking ? `Provjeravam citate: ${checking.title}…` : '') || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
+}
+
 export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const { session, variant = 'inline', decisionsElsewhere = false } = props
+  const mobileLayout = useMobileLayout()
   const systemReduced = usePrefersReducedMotion()
   const reduced = props.reducedMotion ?? systemReduced
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -316,9 +336,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const planOpen = session.tasks.some((task) => task.kind === 'plan' && task.status !== 'done') && Boolean(session.plan)
   const chapterTasks = useMemo(() => planOpen ? [] : session.tasks.filter(isChapterTask), [session.tasks, planOpen])
   const live = session.phase === 'running' || session.phase === 'pausing'
-  const needsAttention = session.tasks.find((task) => task.status === 'needs_decision' || task.status === 'error')
-  const checking = chapterTasks.find((task) => session.chapters[task.id]?.citations?.status === 'running')
-  const headline = active?.activity || (checking ? `Provjeravam citate: ${checking.title}…` : '') || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
+  const headline = liveHeadline(session, decisionsElsewhere)
   const showFooterAcceptAll = !decisionsElsewhere && session.phase === 'completed' && undecided.length > 1 && Boolean(props.onAcceptAll)
   const chapterStarted = chapterTasks.some((task) => task.status !== 'pending')
   const nextPending = session.tasks.some((task) => task.status === 'pending' || task.status === 'error')
@@ -355,6 +373,33 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
       })}
     </ol>
   )
+
+  if (mobileLayout && variant === 'overlay' && props.manuscript) {
+    return (
+      <MobileStudio
+        session={session}
+        manuscript={props.manuscript}
+        title={props.subheading || props.manuscript.title || 'Rad bez naslova'}
+        decisionsElsewhere={decisionsElsewhere}
+        signedIn={Boolean(props.signedIn)}
+        reducedMotion={reduced}
+        headline={headline}
+        onPause={props.onPause}
+        onResume={props.onResume}
+        onClose={props.onClose}
+        onAccept={props.onAccept}
+        onReject={props.onReject}
+        onEdit={props.onEdit}
+        onAcceptAll={props.onAcceptAll}
+        onRevisePlan={props.onRevisePlan}
+        onNeedPass={props.onNeedPass}
+        lektaHref={props.lektaHref}
+        acceptBusy={props.acceptBusy}
+        onExportDocx={props.onExportDocx}
+        onPrepareDefense={props.onPrepareDefense}
+      />
+    )
+  }
 
   return (
     <section className="lws" data-variant={variant} data-reduced-motion={reduced || undefined} data-phase={session.phase} aria-label={props.heading || 'Rad uživo'}>
