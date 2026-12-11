@@ -42,12 +42,14 @@ describe('LiveWritingLauncher', () => {
     render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy(), { timeout: 5000 })
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // per chapter: one draft call, then one citation check call
+    expect(fetchMock).toHaveBeenCalledTimes(4)
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/chat')
     expect(JSON.parse(init.body)).toMatchObject({ projectId: 'p1', capability: 'generate_large_sections' })
     expect(JSON.parse(init.body).messages[0].content).toContain('AKTIVNA SEKCIJA: 1. Uvod')
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).messages[0].content).toContain('AKTIVNA SEKCIJA: 2. Teorija')
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).messages[0].content).toContain('AKTIVNA SEKCIJA: 2. Teorija')
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ capability: 'contextual_ai' })
     expect(onAccept).not.toHaveBeenCalled()
     fireEvent.click(screen.getAllByRole('button', { name: 'Prihvati u rukopis' })[0])
     await waitFor(() => expect(onAccept).toHaveBeenCalledTimes(1))
@@ -85,9 +87,10 @@ describe('LiveWritingLauncher', () => {
     const base = manuscript()
     const single = { ...base, sections: base.sections.slice(0, 1) }
     let finish: () => void = () => {}
-    fetchMock.mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+    fetchMock.mockImplementationOnce(async () => new Response(new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(sse('Dio ')); finish = () => { controller.enqueue(sse('teksta.')); controller.close() } },
     }), { status: 200 }))
+    fetchMock.mockImplementation(async () => streamResponse(['<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->']))
     render(<LiveWritingLauncher manuscript={single} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     const pause = await screen.findByRole('button', { name: 'Pauziraj' }, { timeout: 5000 })
@@ -97,7 +100,7 @@ describe('LiveWritingLauncher', () => {
     finish()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati u rukopis' })).toBeTruthy(), { timeout: 5000 })
     expect(screen.queryByRole('button', { name: 'Nastavi pisanje' })).toBeNull()
-    expect(screen.getByRole('status').textContent).toContain('Sve je')
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Sve je'))
   }, 10000)
 
   it('keeps unaccepted proposals when the launcher view unmounts and returns', async () => {
@@ -118,7 +121,7 @@ describe('LiveWritingLauncher', () => {
     fireEvent.click(screen.getByRole('button', { name: 'toggle' }))
     fireEvent.click(screen.getByRole('button', { name: 'Otvori radnu ploču' }))
     expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy()
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(4)
   }, 10000)
 
   it('lets partial text from a failed stream be accepted', async () => {

@@ -157,3 +157,48 @@ describe('agent reveal', () => {
     expect(isRevealing(revealed)).toBe(false)
   })
 })
+
+describe('citation check sub-state', () => {
+  const finding = { id: 'f1', quote: 'Tvrdnja.', problem: 'bez_izvora' as const, note: 'n', severity: 'vazno' as const, origin: 'local' as const, located: true }
+  const finished = () => run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Tvrdnja.' }, { type: 'finish_chapter', taskId: 'c1' }], init())
+
+  it('shows local findings at once, then the merged result, and restores the activity line', () => {
+    const running = liveReducer(finished(), { type: 'start_citation_check', taskId: 'c1', findings: [finding], uncitedSources: [] })
+    expect(running.chapters.c1.citations).toMatchObject({ status: 'running', counts: { total: 1, vazno: 1 } })
+    expect(running.tasks.find((task) => task.id === 'c1')?.activity).toBe('Provjeravam citate…')
+    const done = liveReducer(running, { type: 'citation_check_done', taskId: 'c1', findings: [finding, { ...finding, id: 'f2', quote: 'Druga.', severity: 'kriticno' }] })
+    expect(done.chapters.c1.citations).toMatchObject({ status: 'done', aiFailed: false, counts: { total: 2, kriticno: 1 } })
+    expect(done.tasks.find((task) => task.id === 'c1')?.activity).toBe('Poglavlje je spremno za tvoju odluku.')
+  })
+
+  it('keeps local findings and marks the AI check as failed, without touching the chapter decision', () => {
+    const failed = run([{ type: 'start_citation_check', taskId: 'c1', findings: [finding], uncitedSources: [] }, { type: 'citation_check_failed', taskId: 'c1', message: 'mreža' }], finished())
+    expect(failed.chapters.c1.citations).toMatchObject({ status: 'failed', aiFailed: true, counts: { total: 1 } })
+    expect(failed.chapters.c1.interrupted).toBe(false)
+    expect(failed.phase).toBe('running')
+    expect(liveReducer(failed, { type: 'accept', taskId: 'c1' }).chapters.c1.decision).toBe('accepted')
+  })
+
+  it('treats a billing failure like a failed draft for the run, but keeps the chapter decidable', () => {
+    const failed = run([{ type: 'start_citation_check', taskId: 'c1', findings: [], uncitedSources: [] }, { type: 'citation_check_failed', taskId: 'c1', message: 'Aktiviraj Pass.', kind: 'billing' }], finished())
+    expect(failed.phase).toBe('failed')
+    expect(failed.error).toMatchObject({ kind: 'billing', taskId: 'c1' })
+    expect(status(failed, 'c1')).toBe('needs_decision')
+    expect(failed.chapters.c1.interrupted).toBe(false)
+  })
+
+  it('fails a running check on stop and marks findings stale after an edit', () => {
+    const running = liveReducer(finished(), { type: 'start_citation_check', taskId: 'c1', findings: [], uncitedSources: [] })
+    const stopped = liveReducer(running, { type: 'stop' })
+    expect(stopped.chapters.c1.citations).toMatchObject({ status: 'failed', aiFailed: true })
+    expect(stopped.tasks.find((task) => task.id === 'c1')?.activity).toBe('Poglavlje je spremno za tvoju odluku.')
+    expect(liveReducer(finished(), { type: 'edit', taskId: 'c1', text: 'Novo.' }).chapters.c1.citations).toBeUndefined()
+    const edited = liveReducer(liveReducer(finished(), { type: 'start_citation_check', taskId: 'c1', findings: [], uncitedSources: [] }), { type: 'edit', taskId: 'c1', text: 'Novo.' })
+    expect(edited.chapters.c1.citations?.stale).toBe(true)
+  })
+
+  it('clears the previous check when the chapter is rewritten', () => {
+    const rewritten = liveReducer(liveReducer(finished(), { type: 'start_citation_check', taskId: 'c1', findings: [finding], uncitedSources: [] }), { type: 'start_task', taskId: 'c1' })
+    expect(rewritten.chapters.c1.citations).toBeUndefined()
+  })
+})
