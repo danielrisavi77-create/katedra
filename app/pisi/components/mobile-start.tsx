@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
-import { findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus, UNIT_RULE_STATUS_LABEL, type AcademicCatalog, type AcademicUnit, type UnitRuleStatus } from '../../../lib/manuscript/academic-catalog'
+import { findAcademicUnits, listProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus, UNIT_RULE_STATUS_LABEL, type AcademicCatalog, type AcademicUnit, type UnitRuleStatus } from '../../../lib/manuscript/academic-catalog'
 import type { LegacyWorkType } from '../../../lib/manuscript/types'
 import type { OnboardingInitialValues, OnboardingResult } from './onboarding-flow'
 
@@ -76,7 +76,7 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
     let program = initialValues?.program || ''
     if (catalog && activeUnitId) {
       // Samo kad je izbor jednoznačan; inače program ostaje prazan kao u čarobnjaku (nije obavezan).
-      const profiles = findProfilesForUnit(catalog, activeUnitId, workType)
+      const profiles = listProfilesForUnit(catalog, activeUnitId, workType)
       if (profiles.length === 1) { profileId = profiles[0].id; program = profiles[0].label } else { profileId = ''; program = '' }
     }
     const topic = suggestTopic ? '' : title.trim()

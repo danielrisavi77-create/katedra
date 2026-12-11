@@ -4,7 +4,11 @@
 //   node scripts/evals/obranjeni.mjs [--cases=evals/obranjeni] [--originals=<mapa>] [--manuscripts=<mapa>] [--out=evals/obranjeni-out]
 //        [--label=ime] [--only=id1,id2] [--client=<modul>] [--max-usd=N] [--dry] [--force] [--packet] [--seed=tekst]
 //        [--pack=public/katedra-pack.json] [--statuses=verified,partial] [--priority=verified]
-//        [--provider=datoteke [--available=anthropic] [--izvori=<mapa>]]
+//        [--provider=datoteke [--available=anthropic] [--izvori=<mapa>] [--puni-tekst=N|0]]
+// --puni-tekst: koliko izvora s DOI-jem dohvatiti kao otvoreni puni tekst (zadano 12, 0 iskljucuje); odlomci idu u upute
+// za poglavlja istim putem kao u pregledniku (lib/evidence/snapshot.ts), a broj je u izvjescu (fullText). Pokreni iz korijena repoa.
+// --puni-tekst-mreza=proxy: samo lokalno iza HTTPS proxyja (uz NODE_USE_ENV_PROXY=1): dohvat ide obicnim fetchom kroz proxy
+// umjesto vlastite veze na javne adrese (safe-fetch.ts); provjera adrese (assertPublicUrl) i robots.txt ostaju. Produkcija ne koristi ovo.
 // --provider=datoteke: bez API ključeva. Svaki korak modela zapisuje <out>/zahtjevi/<slučaj>/<korak>.json (uloga, model po routeru, system i
 // user poruke iz pravog writing-enginea, granica izlaza) i staje; odgovor dolazi u <out>/odgovori/<slučaj>/<korak>.txt (+ <korak>.usage.json).
 // Ponovno pokretanje nastavlja. Trošak je "procjena po cjeniku API-ja"; sudac istog davatelja označen je u izvješću.
@@ -129,7 +133,7 @@ async function main() {
     let usd = 0
 
     if (fileMode) {
-      const fe = await runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate: estimateOf(c).usd, izvoriDir: opt('izvori') ? resolve(ROOT, opt('izvori')) : null, started })
+      const fe = await runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate: estimateOf(c).usd, izvoriDir: opt('izvori') ? resolve(ROOT, opt('izvori')) : null, fullTextMax: Number(opt('puni-tekst', String(lib.BENCHMARK_FULLTEXT_MAX))), started })
       if (fe.stop) { stopped = true; entries.push(fe.entry); continue }
       if (fe.outcome) { push(outcomes, c.profileId, fe.outcome); writeFileSync(caseFile, JSON.stringify({ entry: fe.entry, outcome: fe.outcome }, null, 1)) }
       entries.push(fe.entry)
@@ -214,13 +218,31 @@ async function main() {
   if (bad.length) { console.error(`Pali: ${bad.map((e) => e.id).join(', ')}`); process.exitCode = 1 }
 }
 
+async function caseFullText({ lib, c, kept, outDir, max }) {
+  const empty = { records: [], report: { attempted: 0, withPassages: 0, passages: 0, failures: {}, sources: [] } }
+  if (!max) return empty
+  const cachePath = join(outDir, 'izvori', `${c.id}.puni-tekst.json`)
+  const ids = kept.map((k) => k.id).join('|')
+  if (existsSync(cachePath) && !flag('force')) {
+    const cached = readJson(cachePath)
+    if (cached.ids === ids && cached.max === max) return { records: cached.records, report: cached.report }
+  }
+  const viaProxy = opt('puni-tekst-mreza') === 'proxy'
+  const ingest = viaProxy ? (candidate, o) => lib.ingestOpenFullText(candidate, { ...o, http: lib.createHttpClient({ env: process.env }) }) : undefined
+  const got = await lib.fetchCaseFullText({ candidates: kept, max, ingest })
+  mkdirSync(join(outDir, 'izvori'), { recursive: true })
+  writeFileSync(cachePath, JSON.stringify({ ids, max, report: got.report, records: got.records }))
+  console.error(`Puni tekst (${c.id}): ${got.report.withPassages} od ${got.report.attempted} izvora s odlomcima, ${got.report.passages} odlomaka.`)
+  return got
+}
+
 function push(map, key, value) { const l = map.get(key) ?? []; l.push(value); map.set(key, l) }
 function priceOf(lib, model, usage) {
   const spec = lib.getModelSpec(model)
   return spec && usage ? lib.costUsd(spec, usage) : 0
 }
 
-async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate, izvoriDir, started }) {
+async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate, izvoriDir, fullTextMax, started }) {
   const pending = (reason, steps) => ({ entry: { ...entry, status: 'ceka', reason, pending: steps } })
   const fresh = !existsSync(join(outDir, 'zahtjevi', c.id))
   if (fresh && !guard.canStart(estimate)) return { stop: true, entry: { ...entry, status: 'zaustavljeno', reason: 'proračun iscrpljen; pokreni ponovno za nastavak' } }
@@ -247,7 +269,12 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     // Upiti u uputi za plan: graditelj + odgovor modela (isti kao u otkrivanju).
     const stored = existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) : null
     const planSpec = lib.withModelQueries(spec, found.modelQueries ?? stored?.modelQueries ?? { hr: [], en: [] })
-    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, planSpec, sources)
+    // Otvoreni puni tekst odabranih izvora (predmemorija po slucaju); odlomci idu u upute poglavlja kao u produkciji.
+    const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
+    entry.fullText = fullText.report
+    const queries = found.result?.queries ?? stored?.queries ?? []
+    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, planSpec, sources, { records: fullText.records, queries })
+    entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     steps = paper.steps
     const upitiStep = found.modelStep ?? (existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)).modelStep : null)
     if (upitiStep) steps.unshift(upitiStep)

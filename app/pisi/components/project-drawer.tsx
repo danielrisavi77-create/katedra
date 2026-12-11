@@ -3,6 +3,7 @@
 import { useState } from 'react'
 
 import { computeNextStep } from '../../../lib/manuscript/next-step'
+import { PROVENANCE_LABEL, sourceProvenance } from '../../../lib/manuscript/source-provenance'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/types'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
@@ -11,6 +12,7 @@ import type { VersionHistory } from '../../../lib/manuscript/versions-history'
 import { VersionHistoryPanel } from './version-history-panel'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
+import { FoundSourcesPanel } from './sources/found-sources-panel'
 import type { ProjectDrawerTab } from './project-navigation-routing'
 
 /** Drawer tabs that are primary navigation destinations and render as one panel without the tool tab strip. */
@@ -141,9 +143,10 @@ export function ProjectDrawer({
               <p className="pis-kicker">Lokalna biblioteka</p><h3>Literatura uz rukopis.</h3>
               <div className="pis-inline-form"><input value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} placeholder="Naslov izvora" /><input value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="DOI ili poveznica" /><button type="button" onClick={addSource}>Dodaj</button></div>
               <ul className="pis-tool-list">
-                {manuscript.sources.map((source) => <li key={source.id}><div><b>{source.title}</b><small>{source.urlOrDoi || 'Bez poveznice'} · {source.verified ? 'Identitet izvora provjeren' : 'provjeri prije uporabe'}</small></div><button type="button" onClick={() => onRemoveSource(source.id)}>Ukloni</button></li>)}
+                {manuscript.sources.map((source) => <li key={source.id}><div><b>{source.title}</b><small>{source.urlOrDoi || 'Bez poveznice'} · {PROVENANCE_LABEL[sourceProvenance(source)]} · {source.verified ? 'Identitet izvora provjeren' : 'provjeri prije uporabe'}</small></div><button type="button" onClick={() => onRemoveSource(source.id)}>Ukloni</button></li>)}
                 {!manuscript.sources.length && <li className="is-empty">Još nema dodanih izvora.</li>}
               </ul>
+              <FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} onRemoveSource={onRemoveSource} />
             </section>
           )}
 

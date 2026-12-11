@@ -11,6 +11,7 @@ import type { ManuscriptV1 } from '../../lib/manuscript/types'
 import { DocxExportDialog } from '../pisi/components/docx-export-dialog'
 import { LiveWritingStudio } from '../pisi/components/live-writing/live-writing-studio'
 import { useChatLiveWriting, type LiveChapterAcceptance } from '../pisi/components/live-writing/use-chat-live-writing'
+import { withAppliedPlan } from '../../lib/manuscript/source-list'
 import { PassDialog, isPassSellable } from '../pisi/components/pass-dialog'
 import { lektaUrl } from '../pisi/components/project-drawer'
 import { createDemoManuscript, DEMO_TITLE_PREFIX, summarizeDemo } from './demo-model'
@@ -161,7 +162,7 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
     const current = manuscriptRef.current
     if (!current || current.projectId !== next.projectId || !sameOutlineAndEmpty(current, baseline)) return false
     await store().snapshot(current, 'Prije plana rada (demo)').catch(() => undefined)
-    setManuscript({ ...next, title: current.title, sources: current.sources, meta: current.meta, updatedAt: new Date().toISOString() })
+    setManuscript({ ...withAppliedPlan(current, next, baseline), updatedAt: new Date().toISOString() })
     return true
   }, [setManuscript, store])
 

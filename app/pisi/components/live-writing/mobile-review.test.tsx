@@ -54,3 +54,23 @@ describe('mobile studio review access', () => {
     expect(screen.getByRole('button', { name: 'Prihvati sve' })).toBeTruthy()
   })
 })
+
+describe('mobile studio source review', () => {
+  it('shows the found sources while the sources step runs, even though chapter tasks already exist', async () => {
+    const { foundSources } = await import('../../../../lib/manuscript/source-discovery')
+    foundSources.set('p', { candidates: [{ id: 'doi:10.1000/x', title: 'Pronađeni rad', authors: [], year: 2020, venue: null, type: 'article', doi: '10.1000/x', url: null, oaPdfUrl: null, abstract: null, language: 'en', citedBy: null, provider: ['openalex'], peerReviewed: true, retrievedAt: '' }], phase: 'review' })
+    let s = createLiveSession('chat')
+    s = liveReducer(s, { type: 'init', source: 'chat', tasks: [
+      { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' },
+      { id: 't1', kind: 'chapter', title: '1. Uvod', status: 'pending', sectionId: 's1' },
+    ] })
+    s = liveReducer(s, { type: 'start_task', taskId: 'sources' })
+    mount(s)
+    expect(await screen.findByRole('button', { name: 'Ukloni izvor Pronađeni rad' })).toBeTruthy()
+    cleanup()
+    // Negativna kontrola: kad korak izvora ne radi, panel se ne prikazuje na mobitelu.
+    mount(liveReducer(s, { type: 'complete_task', taskId: 'sources' }))
+    expect(screen.queryByRole('button', { name: 'Ukloni izvor Pronađeni rad' })).toBeNull()
+    foundSources.resetForTests()
+  })
+})

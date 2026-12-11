@@ -1,0 +1,22 @@
+.pis-found { display: grid; gap: 10px; margin: 0 0 28px; padding: 14px 16px; border: 1px solid var(--pis-line-strong); border-left: 3px solid var(--pis-blue); border-radius: 2px; background: var(--pis-paper-deep); font-family: var(--pis-sans); color: var(--pis-ink); }
+.pis-found[data-variant='drawer'] { margin: 18px 0 0; border-left-width: 1px; }
+.pis-found-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pis-found-head h3 { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--pis-muted); }
+.pis-found-note, .pis-found-message { margin: 0; color: var(--pis-muted); font-size: 13px; line-height: 1.45; }
+.pis-found-error { margin: 0; color: var(--pis-red); font-size: 13px; }
+.pis-found-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pis-found-item { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--pis-line); }
+.pis-found-item[data-removed='true'] .pis-found-text { opacity: .55; }
+.pis-found-item[data-removed='true'] b { text-decoration: line-through; }
+.pis-found-text { display: grid; gap: 3px; min-width: 0; }
+.pis-found-text b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.pis-found-text small { color: var(--pis-muted); font-size: 12px; }
+.pis-found-labels { display: flex; flex-wrap: wrap; gap: 6px; }
+.pis-found-labels em { font-style: normal; font-size: 11px; padding: 1px 6px; border: 1px solid var(--pis-line-strong); border-radius: 999px; color: var(--pis-muted); }
+.pis-found button { flex: none; min-height: var(--pis-control-height); border: 1px solid var(--pis-line-strong); border-radius: 6px; background: transparent; color: var(--pis-ink); padding: 0 12px; font: 500 13px/1 var(--pis-sans); cursor: pointer; }
+.pis-found button.is-primary, .pis-found-continue, .pis-found-search { border-color: var(--pis-blue); background: var(--pis-blue); color: var(--pis-on-accent); }
+.pis-found button:disabled { opacity: .6; cursor: default; }
+.pis-found button:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.pis-found-state { flex: none; font-size: 12px; color: var(--pis-muted); }
+html[data-theme='dark'] .pis-found button.is-primary, html[data-theme='dark'] .pis-found-continue, html[data-theme='dark'] .pis-found-search { color: #101820; }
+@media (max-width: 640px) { .pis-found-item { flex-direction: column; } .pis-found button { width: 100%; } }

@@ -11,6 +11,7 @@ import { usePrefersReducedMotion } from './use-reduced-motion'
 import { MobileStudio } from './mobile-studio'
 import { useMobileLayout } from '../../../../lib/hooks/use-mobile-layout'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { FoundSourcesPanel } from '../sources/found-sources-panel'
 
 export const TASK_STATUS_LABEL: Record<LiveTaskStatus, string> = {
   pending: 'Čeka',
@@ -448,6 +449,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                 </aside>
               )}
               {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} onHold={props.onHoldPlan} onRelease={props.onReleasePlan} />}
+              {props.manuscript && <FoundSourcesPanel manuscript={props.manuscript} variant="studio" />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {
                 const chapter = session.chapters[task.id]
