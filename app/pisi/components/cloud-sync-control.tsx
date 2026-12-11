@@ -21,12 +21,13 @@ function formatTime(value: string): string {
 }
 
 /** Status sinkronizacije s izbornikom za uključivanje (uz pristanak) i isključivanje. */
-export function CloudSyncControl({ status, lastSyncedAt, loggedIn, onEnable, onDisable }: {
+export function CloudSyncControl({ status, lastSyncedAt, notice = '', loggedIn, onEnable, onDisable }: {
   status: CloudSyncState
   lastSyncedAt: string
+  notice?: string
   loggedIn: boolean
   onEnable: () => void
-  onDisable: (options: { deleteRemote: boolean }) => void | Promise<void>
+  onDisable: (options: { deleteRemote: boolean }) => boolean | void | Promise<boolean | void>
 }) {
   const [open, setOpen] = useState(false)
   const [agree, setAgree] = useState(false)
@@ -42,6 +43,7 @@ export function CloudSyncControl({ status, lastSyncedAt, loggedIn, onEnable, onD
       </button>
       {open && (
         <div className="pis-cloud-panel" role="dialog" aria-label="Spremanje rukopisa">
+          {notice && <p className="pis-cloud-notice" role="status">{notice}</p>}
           {status === 'unavailable' && !loggedIn && (
             <>
               <p className="pis-cloud-title">Rukopis je spremljen samo u ovom pregledniku.</p>
@@ -68,12 +70,11 @@ export function CloudSyncControl({ status, lastSyncedAt, loggedIn, onEnable, onD
             <>
               <p className="pis-cloud-title">{label}</p>
               {time && <p>Zadnje spremanje: {time}</p>}
-              {status === 'error' && <p>Pokušat ćemo ponovno pri sljedećoj izmjeni. Tvoj tekst je i dalje spremljen u ovom pregledniku.</p>}
               <div className="pis-cloud-actions">
                 <button type="button" disabled={busy} onClick={async () => { setBusy(true); await onDisable({ deleteRemote: false }); setBusy(false); setOpen(false) }}>Isključi spremanje</button>
                 <button type="button" disabled={busy} className="pis-cloud-danger" onClick={async () => {
                   if (!window.confirm('Isključiti spremanje i obrisati sve kopije rukopisa s računa? Rukopis na ovom uređaju ostaje.')) return
-                  setBusy(true); await onDisable({ deleteRemote: true }); setBusy(false); setOpen(false)
+                  setBusy(true); const ok = await onDisable({ deleteRemote: true }); setBusy(false); if (ok !== false) setOpen(false)
                 }}>Isključi i obriši s računa</button>
               </div>
             </>

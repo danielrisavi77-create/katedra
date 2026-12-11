@@ -25,6 +25,7 @@ function fakeClient(over: Partial<CloudSyncClient> = {}): CloudSyncClient {
     get: vi.fn(async () => null),
     put: vi.fn(async () => ({ status: 'saved' as const, revision: 1, updatedAt: 't1' })),
     remove: vi.fn(async () => undefined),
+    removeAll: vi.fn(async () => undefined),
     ...over,
   }
 }
@@ -103,9 +104,11 @@ describe('useCloudSync', () => {
     writeSyncConsent(storage, 'u1')
     writeSyncMeta(storage, 'p1', { revision: 3, hash: 'a'.repeat(64), syncedAt: '' })
     const local = { ...base, title: 'Ovaj uređaj' }
-    const { result } = renderHook(() => useCloudSync({ user, manuscript: local, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client }))
+    const archive = vi.fn()
+    const { result } = renderHook(() => useCloudSync({ user, manuscript: local, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), archive, client }))
     await waitFor(() => expect(result.current.status).toBe('conflict'))
     await act(async () => { await result.current.resolveConflict('local') })
+    expect(archive).toHaveBeenCalledWith(remote.manuscript, expect.stringContaining('Verzija s računa'))
     expect((client.put as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ baseRevision: 5, manuscript: local })
     expect(readSyncMeta(storage, 'p1')?.revision).toBe(6)
   })
@@ -117,8 +120,48 @@ describe('useCloudSync', () => {
     const { result } = renderHook(() => useCloudSync({ user, manuscript: base, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client }))
     await waitFor(() => expect(result.current.available).toBe(true))
     await act(async () => { await result.current.disable({ deleteRemote: true }) })
-    expect(client.remove).toHaveBeenCalledWith('p2')
-    expect(client.remove).toHaveBeenCalledWith('p1')
+    expect(client.removeAll).toHaveBeenCalledTimes(1)
     expect(result.current.status).toBe('off')
+  })
+
+  it('neuspjelo brisanje s računa javlja grešku i vraća false', async () => {
+    const client = fakeClient({ removeAll: vi.fn(async () => { throw new Error('x') }) })
+    const storage = memoryStorage()
+    writeSyncConsent(storage, 'u1')
+    const { result } = renderHook(() => useCloudSync({ user, manuscript: base, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client }))
+    await waitFor(() => expect(result.current.available).toBe(true))
+    let ok = true
+    await act(async () => { ok = await result.current.disable({ deleteRemote: true }) })
+    expect(ok).toBe(false)
+    expect(result.current.notice).toContain('nije uspjelo')
+  })
+
+  it('kopija obrisana s drugog uređaja ne vraća se sama: spremanje se isključuje', async () => {
+    const client = fakeClient({ get: vi.fn(async () => null), put: vi.fn(async () => ({ status: 'missing' as const })) })
+    const storage = memoryStorage()
+    writeSyncConsent(storage, 'u1')
+    writeSyncMeta(storage, 'p1', { revision: 2, hash: 'a'.repeat(64), syncedAt: '' })
+    const local = { ...base, title: 'Izmjena' }
+    const { result } = renderHook(() => useCloudSync({ user, manuscript: local, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client }))
+    await waitFor(() => expect(result.current.status).toBe('off'))
+    expect(client.put).toHaveBeenCalledTimes(1)
+    expect(result.current.notice).toContain('obrisane su s drugog uređaja')
+  })
+
+  it('prekinuto otvaranje (npr. dovršen onboarding) ponavlja se i ne gubi povlačenje', async () => {
+    const remoteManuscript = { ...base, title: 'S računa' }
+    const remote = await remoteOf(remoteManuscript, 4)
+    let release: (value: RemoteManuscript) => void = () => undefined
+    const get = vi.fn().mockImplementationOnce(() => new Promise<RemoteManuscript>((resolve) => { release = resolve })).mockResolvedValue(remote)
+    const client = fakeClient({ get })
+    const storage = memoryStorage()
+    writeSyncConsent(storage, 'u1')
+    const onRemote = vi.fn()
+    const { rerender } = renderHook((props: { ready: boolean }) => useCloudSync({ user, manuscript: base, ready: props.ready, hasLocalWork: false, storage: () => storage, onRemote, client }), { initialProps: { ready: false } })
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1))
+    rerender({ ready: true })
+    release(remote)
+    await waitFor(() => expect(onRemote).toHaveBeenCalledWith(remoteManuscript, 'pull'))
+    expect(get).toHaveBeenCalledTimes(2)
   })
 })

@@ -24,6 +24,7 @@ export type PutResult =
   | { status: 'saved' | 'unchanged'; revision: number; updatedAt: string }
   | { status: 'conflict'; revision: number; updatedAt: string }
   | { status: 'missing' }
+  | { status: 'limit' }
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -169,6 +170,10 @@ export function createCloudSyncClient(fetcher: Fetcher = (input, init) => fetch(
         keepalive: init.keepalive,
       })
       return await json<PutResult>(response)
+    },
+    async removeAll(): Promise<void> {
+      const response = await fetcher(base, { method: 'DELETE' })
+      if (!response.ok) throw new SyncUnavailableError(response.status)
     },
     async remove(projectKey: string): Promise<void> {
       const response = await fetcher(`${base}/${encodeURIComponent(projectKey)}`, { method: 'DELETE' })

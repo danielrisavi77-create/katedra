@@ -140,14 +140,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [passOpen, setPassOpen] = useState(false)
   const [checkoutNotice, setCheckoutNotice] = useState('')
   const [lektaSummary, setLektaSummary] = useState<LektaWorkspaceSummary>({ score: null, checkedAt: '', fixedTotal: 0, issues: [] })
-  const applyRemoteManuscript = useCallback((remote: ManuscriptV1, reason: 'pull' | 'conflict-remote') => {
+  const archiveManuscriptVersion = useCallback((value: ManuscriptV1, label: string) => {
+    recordManuscriptVersion(getBrowserStorage(), value, { reason: 'before_restore', label })
+    setVersionRevision((revision) => revision + 1)
+  }, [])
+  const applyRemoteManuscript = useCallback((remote: ManuscriptV1) => {
     const storage = getBrowserStorage()
-    const current = manuscriptRef.current
-    // Prije zamjene sačuvaj lokalnu verziju u povijest, da se ništa ne izgubi.
-    if (current && reason === 'conflict-remote') {
-      recordManuscriptVersion(storage, current, { reason: 'before_restore', label: 'Prije učitavanja verzije s računa' })
-      setVersionRevision((value) => value + 1)
-    }
     writeStorage(storage, `${READY_PREFIX}${remote.projectId}`, '1')
     writeStorage(storage, `${PROJECT_SETUP_PREFIX}${remote.projectId}`, '1')
     persistManifest(remote)
@@ -165,6 +163,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     hasLocalWork: localWork,
     storage: getBrowserStorage,
     onRemote: applyRemoteManuscript,
+    archive: archiveManuscriptVersion,
   })
   useEffect(() => {
     autosaveRef.current = createAutosaveController<ManuscriptV1>({
@@ -937,7 +936,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         projectHome={projectHome ? <ProjectHome manuscript={manuscript} passActive={passActive} syncStatus={syncStatus} onNavigate={navigateNextAction} /> : undefined}
         account={authLoading ? <span className="pis-account">Provjera računa…</span> : user ? (
           <div className="pis-account-group">
-            <CloudSyncControl status={cloudSync.status} lastSyncedAt={cloudSync.lastSyncedAt} loggedIn onEnable={cloudSync.enable} onDisable={cloudSync.disable} />
+            <CloudSyncControl status={cloudSync.status} lastSyncedAt={cloudSync.lastSyncedAt} notice={cloudSync.notice} loggedIn onEnable={cloudSync.enable} onDisable={cloudSync.disable} />
             <a className="pis-account" href="/racun">{user.email || 'Moj račun'}</a>
             <PassStatusButton status={effectivePassStatus} workType={manuscript.workType} sellablePasses={sellablePasses} onOpen={() => setPassOpen(true)} />
           </div>

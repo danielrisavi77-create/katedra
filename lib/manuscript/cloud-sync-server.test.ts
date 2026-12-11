@@ -73,3 +73,25 @@ describe('čitanje', () => {
     expect((await readSyncedManuscript(fakeSupabase({ row: { ...row, manuscript: { x: 1 } } }).client, user, 'p1', true)).status).toBe(422)
   })
 })
+
+describe('pregled: dodatne granice', () => {
+  it('brisanje svih kopija briše sve korisnikove retke, ne samo poznati popis', async () => {
+    const { deleteAllSyncedManuscripts } = await import('./cloud-sync-server')
+    const { client, calls } = fakeSupabase()
+    expect((await deleteAllSyncedManuscripts(client, user, true)).status).toBe(200)
+    expect(calls).toContainEqual(['delete'])
+    expect(calls).toContainEqual(['eq', 'user_id', user.id])
+    expect(calls.some(([name, column]) => name === 'eq' && column === 'project_key')).toBe(false)
+  })
+  it('prosljeđuje granicu broja radova', async () => {
+    const manuscript = createManuscript({ projectId: 'p1', workType: 's', now: '2026-01-01T00:00:00.000Z' })
+    const { client } = fakeSupabase({ rpcData: { status: 'limit' } })
+    expect((await writeSyncedManuscript(client, user, 'p1', { baseRevision: 0, manuscript, consent }, true)).body.status).toBe('limit')
+  })
+  it('provjera pristupa prije čitanja tijela', async () => {
+    const { syncAccessError } = await import('./cloud-sync-server')
+    expect(syncAccessError(null, true)?.status).toBe(401)
+    expect(syncAccessError(user, false)?.status).toBe(404)
+    expect(syncAccessError(user, true)).toBeNull()
+  })
+})

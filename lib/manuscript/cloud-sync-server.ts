@@ -36,6 +36,11 @@ function summary(row: any) {
   }
 }
 
+/** Provjera zastavice i računa prije čitanja tijela zahtjeva (rute je zovu prije readJsonBody). */
+export function syncAccessError(user: SyncUser | null, enabled = manuscriptSyncEnabled()): SyncResponse | null {
+  return guard(user, enabled)
+}
+
 function guard(user: SyncUser | null, enabled: boolean): SyncResponse | null {
   if (!enabled) return { status: 404, body: { code: 'disabled', error: 'Sinkronizacija rukopisa nije uključena.' } }
   if (!user) return { status: 401, body: { error: 'Prijavi se.' } }
@@ -94,7 +99,7 @@ export async function writeSyncedManuscript(supabase: SupabaseLike, user: SyncUs
   })
   if (error) return { status: 503, body: { error: 'Spremanje na račun trenutačno nije uspjelo.' } }
   const result = (data && typeof data === 'object' ? data : {}) as Json
-  if (!['saved', 'unchanged', 'conflict', 'missing'].includes(String(result.status))) {
+  if (!['saved', 'unchanged', 'conflict', 'missing', 'limit'].includes(String(result.status))) {
     return { status: 502, body: { error: 'Neočekivan odgovor sinkronizacije.' } }
   }
   return { status: 200, body: result }
@@ -106,5 +111,14 @@ export async function deleteSyncedManuscript(supabase: SupabaseLike, user: SyncU
   if (!isSyncableProjectKey(projectKey)) return { status: 400, body: { error: 'Neispravan projekt.' } }
   const { error } = await supabase.from(TABLE).delete().eq('user_id', user!.id).eq('project_key', projectKey)
   if (error) return { status: 503, body: { error: 'Brisanje kopije s računa trenutačno nije uspjelo.' } }
+  return { status: 200, body: { status: 'deleted' } }
+}
+
+/** Isključivanje uz brisanje: briše SVE korisnikove kopije na poslužitelju (ne samo poznati popis). */
+export async function deleteAllSyncedManuscripts(supabase: SupabaseLike, user: SyncUser | null, enabled = manuscriptSyncEnabled()): Promise<SyncResponse> {
+  const blocked = guard(user, enabled)
+  if (blocked) return blocked
+  const { error } = await supabase.from(TABLE).delete().eq('user_id', user!.id)
+  if (error) return { status: 503, body: { error: 'Brisanje kopija s računa trenutačno nije uspjelo.' } }
   return { status: 200, body: { status: 'deleted' } }
 }

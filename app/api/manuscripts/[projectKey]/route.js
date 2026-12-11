@@ -2,7 +2,7 @@
 // konkurentnošću (Lekta RPC katedra_put_manuscript) i brisanje kopije s računa.
 // Iza KATEDRA_MANUSCRIPT_SYNC_ENABLED; bez zastavice odgovor je 404 { code: 'disabled' }.
 import { createClient } from '@/lib/supabase/server'
-import { deleteSyncedManuscript, readSyncedManuscript, writeSyncedManuscript } from '@/lib/manuscript/cloud-sync-server'
+import { deleteSyncedManuscript, readSyncedManuscript, syncAccessError, writeSyncedManuscript } from '@/lib/manuscript/cloud-sync-server'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { privateJson } from '@/lib/observability/private-response.js'
@@ -31,9 +31,12 @@ export async function GET(req, { params }) {
 export async function PUT(req, { params }) {
   const rejected = originCheck(req)
   if (rejected) return rejected
+  const { supabase, user, projectKey } = await context(params)
+  // Zastavica i račun prije čitanja (do 6 MB) tijela zahtjeva.
+  const blocked = syncAccessError(user)
+  if (blocked) return respond(req, blocked)
   const parsed = await readJsonBody(req, JSON_BODY_LIMITS.manuscriptSync)
   if (!parsed.ok) return respond(req, { status: parsed.status, body: { error: parsed.error } })
-  const { supabase, user, projectKey } = await context(params)
   return respond(req, await writeSyncedManuscript(supabase, user, projectKey, parsed.value))
 }
 
