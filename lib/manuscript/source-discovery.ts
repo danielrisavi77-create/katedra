@@ -228,8 +228,5 @@ export const foundSources = {
   resetForTests() { states.clear(); skips.clear(); listeners.forEach((listener) => listener()) },
 }
 
-/** Dodani izvori na kraj popisa, bez dvostrukih id-ova (domaćin sprema u rukopis). */
-export function appendSources(existing: readonly ManuscriptSourceV1[], added: readonly ManuscriptSourceV1[]): ManuscriptSourceV1[] {
-  const ids = new Set(existing.map((source) => source.id))
-  return [...existing, ...added.filter((source) => !ids.has(source.id) && ids.add(source.id))]
-}
+/** Dodani izvori na kraj popisa, bez dvostrukih id-ova ni DOI-ja (domaćin sprema u rukopis). */
+export { mergeSourceLists as appendSources } from './source-list'

@@ -60,6 +60,7 @@ import { chatResponseMessage } from '../../../lib/manuscript/chat-stream'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
 import { appendSources } from '../../../lib/manuscript/source-discovery'
+import { withAppliedPlan } from '../../../lib/manuscript/source-list'
 import { PassDialog, isPassSellable } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
@@ -690,7 +691,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       return false
     }
     clearAiContext()
-    updateManuscript((latest) => !sameOutlineAndEmpty(latest, baseline) ? latest : { ...next, title: latest.title, sources: latest.sources, meta: latest.meta })
+    updateManuscript((latest) => !sameOutlineAndEmpty(latest, baseline) ? latest : withAppliedPlan(latest, next, baseline))
     appendProcessLog(current.projectId, 'Plan rada (autopilot)', next.activeSectionId)
     return true
   }
