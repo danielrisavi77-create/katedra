@@ -1142,6 +1142,10 @@ html[data-theme='dark'] .pis-pass-warning strong { color: var(--pis-yellow); }
   .pis-agent-studio-message { transition: none; animation: none; }
 }
 
+.pis-import-dialog h2 { margin: 7px 0 18px; font-size: clamp(24px, 4vw, 32px); }
+.pis-import-dialog ul { max-height: 180px; overflow-y: auto; margin: 10px 0; padding-left: 20px; }
+.pis-import-note { color: var(--pis-muted); font-size: 13px; }
+.pis-import-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 22px; }
 /* Writing assistant lives in the right column; the document stays the hero. */
 .pis-assistant-composer { padding: 16px 14px 28px; }
 .pis-assistant-composer .pis-writing-composer-area { width: 100%; margin: 0; }

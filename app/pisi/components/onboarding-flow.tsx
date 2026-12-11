@@ -4,7 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 
 import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
 import type { ProjectCurrentState } from '../../../lib/project/completion-scan'
-import type { LegacyWorkType } from '../../../lib/manuscript/types'
+import type { LegacyWorkType, ManuscriptSectionV1 } from '../../../lib/manuscript/types'
+import { DOCX_IMPORT_ERRORS } from '../../../lib/manuscript/docx-import'
+import { importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { ThemeToggle } from '../../theme-toggle'
 import { AgenticProcessPreview } from './agentic-process-preview'
 
@@ -19,6 +21,8 @@ export type OnboardingResult = {
   mentor: string
   deadline: string
   importedText: string
+  /** Sections read from an uploaded .docx; when present they become the manuscript's sections. */
+  importedSections?: ManuscriptSectionV1[]
   currentState: ProjectCurrentState
   materials: string[]
 }
@@ -65,6 +69,8 @@ export function OnboardingFlow({
   const [mentor, setMentor] = useState(initialValues?.mentor || '')
   const [deadline, setDeadline] = useState(initialValues?.deadline || '')
   const [importedText, setImportedText] = useState('')
+  const [docxImport, setDocxImport] = useState<{ fileName: string; sections: ManuscriptSectionV1[]; wordCount: number; notes: string[] } | null>(null)
+  const [docxStatus, setDocxStatus] = useState<{ kind: 'loading' | 'error'; message: string } | null>(null)
   const [currentState, setCurrentState] = useState<ProjectCurrentState | null>(initialValues?.currentState || null)
   const [materials, setMaterials] = useState<string[]>(initialValues?.materials || [])
 
@@ -118,10 +124,25 @@ export function OnboardingFlow({
     setStep(2)
   }
 
+  const docxLoading = docxStatus?.kind === 'loading'
+
+  const loadDocx = async (file: File) => {
+    setDocxStatus({ kind: 'loading', message: 'Čitam Word dokument…' })
+    const result = await importDocxFile(file)
+    if (result.ok === false) {
+      setDocxStatus({ kind: 'error', message: DOCX_IMPORT_ERRORS[result.reason] })
+      return
+    }
+    setDocxStatus(null)
+    setDocxImport({ fileName: file.name, sections: result.sections, wordCount: result.wordCount, notes: result.notes })
+  }
+
   // A typed topic always wins over "Još nemam temu"; no silent default may contradict it.
   const resolvedState: ProjectCurrentState = resolveOnboardingState(currentState, title)
 
   const finish = () => {
+    // Ne završavaj dok se Word dokument još čita, inače bi se odabrani dokument tiho izgubio.
+    if (docxLoading) return
     if (!workType) return
     onComplete({
       startMode: startMode || 'new',
@@ -133,7 +154,8 @@ export function OnboardingFlow({
       title: title.trim(),
       mentor: mentor.trim(),
       deadline,
-      importedText: importedText.trim(),
+      importedText: docxImport ? docxImport.sections.map((section) => section.title).join('\n') : importedText.trim(),
+      ...(docxImport ? { importedSections: docxImport.sections } : {}),
       currentState: resolvedState,
       materials,
     })
@@ -263,7 +285,7 @@ export function OnboardingFlow({
           </fieldset>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(2)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" disabled={!currentState} onClick={() => setStep(4)}>Dalje →</button>
+            <button type="button" className="pis-primary-button" disabled={!currentState || docxLoading} onClick={() => setStep(4)}>Dalje →</button>
           </div>
           {!currentState && <p className="pis-catalog-note" role="status">Odaberi što najbolje opisuje tvoj rad.</p>}
         </section>
@@ -278,11 +300,31 @@ export function OnboardingFlow({
             <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Može ostati radni naslov" />
           </label>
           {startMode === 'existing' && (
-            <label className="pis-field">
-              <span>Postojeći tekst</span>
-              <textarea value={importedText} onChange={(event) => setImportedText(event.target.value)} rows={8} placeholder="Zalijepi tekst ili ga kasnije uvezi iz .txt/.md datoteke." />
-              <small>Za tehničku provjeru izvornog DOCX-a koristi Lektu.</small>
-            </label>
+            <>
+              {docxImport ? (
+                <div className="pis-field" role="status">
+                  <span>Učitani Word dokument</span>
+                  <p><b>{docxImport.fileName}</b>: {docxImport.sections.length} {docxImport.sections.length === 1 ? 'poglavlje' : 'poglavlja'}, {docxImport.wordCount.toLocaleString('hr-HR')} riječi.</p>
+                  <ul>{docxImport.sections.map((section) => <li key={section.id}>{section.title}</li>)}</ul>
+                  {docxImport.notes.map((note) => <small key={note}>{note}</small>)}
+                  <button type="button" className="pis-text-button" onClick={() => setDocxImport(null)}>Ukloni i zalijepi tekst umjesto toga</button>
+                </div>
+              ) : (
+                <>
+                  <label className="pis-field">
+                    <span>Postojeći tekst</span>
+                    <textarea value={importedText} onChange={(event) => setImportedText(event.target.value)} rows={8} placeholder="Zalijepi tekst ili ga kasnije uvezi iz .txt/.md datoteke." />
+                    <small>Za tehničku provjeru izvornog DOCX-a koristi Lektu.</small>
+                  </label>
+                  <label className="pis-field">
+                    <span>Učitaj Word dokument (.docx)</span>
+                    <input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) void loadDocx(file) }} />
+                    <small>Čitamo samo tekst i naslove u tvom pregledniku; datoteka se nigdje ne šalje. Naslovi prve razine postaju poglavlja.</small>
+                  </label>
+                  {docxStatus && <p role={docxStatus.kind === 'error' ? 'alert' : 'status'}>{docxStatus.message}</p>}
+                </>
+              )}
+            </>
           )}
           <div className="pis-two-fields">
             <label className="pis-field">
@@ -296,7 +338,7 @@ export function OnboardingFlow({
           </div>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(3)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" onClick={() => setStep(5)}>Dalje →</button>
+            <button type="button" className="pis-primary-button" disabled={docxLoading} onClick={() => setStep(5)}>Dalje →</button>
           </div>
         </section>
       )}
@@ -314,7 +356,7 @@ export function OnboardingFlow({
           <p className="pis-onboarding-lead">Nakon otvaranja dobit ćeš lokalni Completion Scan i tri preporučena sljedeća koraka.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(4)}>← Natrag</button>
-            <button type="button" className="pis-primary-button" onClick={finish}>Otvori projekt →</button>
+            <button type="button" className="pis-primary-button" disabled={docxLoading} onClick={finish}>{docxLoading ? 'Čitam Word dokument…' : 'Otvori projekt →'}</button>
           </div>
         </section>
       )}
