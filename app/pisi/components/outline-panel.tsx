@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 
 import { countDocumentWords, documentText } from '../../../lib/manuscript/model'
+import { computeNextStep } from '../../../lib/manuscript/next-step'
 import type { ManuscriptSectionStatus, ManuscriptV1 } from '../../../lib/manuscript/types'
 
 const STATUS_LABELS: Record<ManuscriptSectionStatus, string> = {
@@ -78,16 +79,8 @@ export function OutlinePanel({
       <button type="button" className="pis-add-section" onClick={onAdd}><span>＋</span> Dodaj poglavlje</button>
       <div className="pis-outline-note">
         <b>Sljedeći korak</b>
-        <p>{nextStep(manuscript)}</p>
+        <p>{computeNextStep(manuscript).title}</p>
       </div>
     </div>
   )
-}
-
-function nextStep(manuscript: ManuscriptV1): string {
-  const firstEmpty = manuscript.sections.find((section) => section.status === 'empty')
-  if (firstEmpty) return `Napiši početni nacrt: ${firstEmpty.title}.`
-  const review = manuscript.sections.find((section) => section.status === 'draft')
-  if (review) return `Pregledaj argument i izvore u sekciji: ${review.title}.`
-  return 'Izvezi rad i provjeri DOCX u Lekti.'
 }

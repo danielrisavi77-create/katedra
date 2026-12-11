@@ -1,6 +1,6 @@
 'use client'
 
-import { resolveNextAction, type NextAction } from '../../../lib/project/next-action'
+import { computeNextStep } from '../../../lib/manuscript/next-step'
 import { createCompletionScan } from '../../../lib/project/completion-scan'
 import { countDocumentWords } from '../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
@@ -9,7 +9,9 @@ import { ProjectTimeline, type ProjectTimelineItem } from './project-timeline'
 import { AgenticProcessPreview } from './agentic-process-preview'
 import { DeadlineReminder } from './deadline-reminder'
 
-export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: NextAction['destination']) => void }) {
+export type ProjectHomeDestination = 'writing' | 'preparation' | 'sources' | 'review' | 'lekta'
+
+export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: ProjectHomeDestination, sectionId?: string) => void }) {
   const totalWords = manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0)
   const reviewSectionCount = manuscript.sections.filter((section) => section.status === 'review').length
   const materials = [
@@ -27,14 +29,7 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
     materials,
   })
   const stage = projectStage(scan.stage, totalWords, reviewSectionCount)
-  const action = resolveNextAction({
-    stage,
-    totalWords,
-    sectionCount: manuscript.sections.length,
-    reviewSectionCount,
-    hasMaterials,
-    passActive,
-  })
+  const action = computeNextStep(manuscript)
 
   return (
     <section className="pis-project-home" aria-labelledby="project-home-title">

@@ -51,7 +51,7 @@ import { PassDialog } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FreeProjectPlan } from './free-project-plan'
-import { ProjectHome } from './project-home'
+import { ProjectHome, type ProjectHomeDestination } from './project-home'
 import { ProjectModeOnboarding } from './project-mode-onboarding'
 import { ProjectDrawer } from './project-drawer'
 import { WritingComposer } from './writing-composer'
@@ -785,8 +785,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     setDrawerTab(destination.tab)
     setDrawerOpen(true)
   }
-  const navigateNextAction = (destination: 'writing' | 'preparation' | 'sources' | 'review' | 'lekta') => {
+  const navigateNextAction = (destination: ProjectHomeDestination, sectionId?: string) => {
     if (destination === 'writing') {
+      if (sectionId && sectionId !== manuscript.activeSectionId && manuscript.sections.some((section) => section.id === sectionId)) {
+        clearAiContext()
+        updateManuscript((current) => ({ ...current, activeSectionId: sectionId }))
+      }
       navigateProject('writing')
       return
     }

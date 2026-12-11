@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 
+import { computeNextStep } from '../../../lib/manuscript/next-step'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/types'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
@@ -116,7 +117,7 @@ export function ProjectDrawer({
             <section>
               <p className="pis-kicker">Plan i zadaci</p>
               <h3>Jedan jasan sljedeći korak.</h3>
-              <div className="pis-next-action"><span>→</span><b>{nextProjectAction(manuscript)}</b></div>
+              <div className="pis-next-action"><span>→</span><b>{computeNextStep(manuscript).title}</b></div>
               <dl className="pis-project-facts">
                 <div><dt>Aktivna faza</dt><dd>{projectStage(manuscript)}</dd></div>
                 <div><dt>Sekcije za pregled</dt><dd>{manuscript.sections.filter((section) => section.status === 'review').length}</dd></div>
@@ -242,14 +243,6 @@ function projectStage(manuscript: ManuscriptV1): string {
   if (manuscript.sections.some((section) => section.status === 'review')) return 'Recenzija'
   if (manuscript.sections.some((section) => section.status !== 'empty')) return 'Pisanje'
   return 'Plan'
-}
-
-function nextProjectAction(manuscript: ManuscriptV1): string {
-  const empty = manuscript.sections.find((section) => section.status === 'empty')
-  if (empty) return `Napravi nacrt sekcije „${empty.title}”.`
-  const draft = manuscript.sections.find((section) => section.status === 'draft')
-  if (draft) return `Pregledaj argument i izvore u sekciji „${draft.title}”.`
-  return 'Izvezi DOCX i pokreni Lekta provjeru.'
 }
 
 function formatLektaDate(value: string): string {
