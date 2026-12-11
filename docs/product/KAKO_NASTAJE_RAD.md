@@ -192,6 +192,7 @@ pokazati što je potvrđeno:
 3. Redoslijed: izjava, sažetak, summary, ključne riječi, sadržaj, tijelo, literatura, prilozi.
    Medicina i prirodne znanosti imaju IMRaD (sažetak, uvod, cilj, metode, rezultati, rasprava, zaključak).
 4. Izjava, sadržaj i ključne riječi nemaju riječi i nisu poglavlja plana.
+5. Sloj fakulteta (`structure` za vrstu rada) preuređuje dijelove: "poglavlja razrade" je mjesto tijela, ostalo (uvod, zaključak, literatura, prilozi, sažetak, summary) ide redom sloja; izjava, sadržaj i ključne riječi ostaju naprijed. Podrijetlo je `fakultet:sloj`. Poglavlja koja nabraja sam profil imaju prednost pred slojem. Plan ispisuje samo jedan popis strukture, onaj iz specifikacije.
 
 ### Opseg i raspodjela riječi
 

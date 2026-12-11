@@ -213,3 +213,22 @@ describe('format', () => {
     expect(formatSpecForSection(spec, { title: 'Nešto sasvim drugo' })).toEqual([])
   })
 })
+
+describe('sloj fakulteta u specifikaciji', () => {
+  const structure = ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)']
+  const profile = { status: 'verified', sections: ['izjava o autorstvu', 'sadržaj', 'uvod', 'zaključak', 'literatura', 'sažetak / abstract', 'ključne riječi / keywords'] }
+
+  it('redoslijed sloja preuređuje dijelove i označava podrijetlo strukture', () => {
+    const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z', overlayStructure: structure })
+    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Summary'])
+    expect(spec.provenance.structure).toBe('fakultet:sloj')
+    expect(countedSum(spec)).toBe(spec.totalWords.target)
+  })
+
+  it('bez sloja ili uz poglavlja iz profila redoslijed se ne mijenja', () => {
+    const plain = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z' })
+    expect(plain.provenance.structure).toBe('struka')
+    const own = resolvePaperSpec({ profile: { status: 'verified', sections: ['Uvod', 'Teorijski okvir', 'Empirijski dio', 'Zaključak', 'Literatura'] }, discipline: 'drustvene', workType: 'z', overlayStructure: structure })
+    expect(own.provenance.structure).toBe('profil:verified')
+  })
+})

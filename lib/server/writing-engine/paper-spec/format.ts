@@ -6,6 +6,7 @@ import type { PaperSpec, PaperSpecSection, Provenance, SourceRole } from './type
 const PROV_LABEL: Record<Provenance, string> = {
   'profil:verified': 'profil, potvrđeno',
   'profil:partial': 'profil, djelomično potvrđeno',
+  'fakultet:sloj': 'sloj fakulteta (izvedeno iz prakse ustanove)',
   struka: 'zadano po struci',
   zadano: 'zadano (nije potvrđeno)',
 }

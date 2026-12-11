@@ -19,6 +19,8 @@ export interface PaperSpecInput {
   level?: DoctrineLevel
   /** Citatni ključ koji je student ili sloj fakulteta zadao; vrijedi tek kad profil šuti. */
   metaCitation?: string | null
+  /** Redoslijed dijelova sloja fakulteta za ovu vrstu rada; "poglavlja razrade" označava mjesto tijela. */
+  overlayStructure?: readonly string[] | null
 }
 
 const STEP = 50
@@ -71,6 +73,33 @@ function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile
 }
 
 /** Dijelovi redom čitanja: prednji dio, tijelo (redoslijed ulaza), literatura, prilozi. */
+/** Rang uloge po redoslijedu sloja fakulteta; tijelo rada je jedno mjesto. Prazno kad sloj ne kaže ništa upotrebljivo. */
+function overlayRanks(labels: readonly string[] | null | undefined): Map<string, number> | null {
+  if (!labels?.length) return null
+  const ranks = new Map<string, number>()
+  labels.forEach((label, index) => {
+    const norm = normalizeSectionTitle(label)
+    const add = (role: string) => { if (!ranks.has(role)) ranks.set(role, index) }
+    if (/^poglavlja razrade|^razrada/.test(norm)) add('body')
+    else if (/^uvod/.test(norm)) add('uvod')
+    else if (/^zakljucak/.test(norm)) add('zakljucak')
+    else if (/^literatura/.test(norm)) add('literatura')
+    else if (/^prilozi?\b/.test(norm)) add('prilozi')
+    else if (/^sazetak/.test(norm)) add('sazetak')
+    else if (/^summary/.test(norm)) add('summary')
+  })
+  return ranks.size >= 3 && ranks.has('body') ? ranks : null
+}
+
+function orderByOverlay(parts: Part[], ranks: Map<string, number>): Part[] {
+  const frontRoles: PaperSectionRole[] = ['izjava', 'sadrzaj', 'kljucne_rijeci']
+  const rank = (part: Part): number => {
+    if (frontRoles.includes(part.role)) return -1
+    return ranks.get(part.role) ?? ranks.get('body') ?? 0
+  }
+  return parts.map((part, index) => ({ part, index })).sort((a, b) => rank(a.part) - rank(b.part) || a.index - b.index).map((item) => item.part)
+}
+
 function orderParts(parts: Part[]): Part[] {
   const front = FRONT_ORDER.flatMap((role) => parts.filter((part) => part.role === role))
   const body = parts.filter((part) => !FRONT_ORDER.includes(part.role) && part.role !== 'literatura' && part.role !== 'prilozi')
@@ -215,7 +244,8 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
 export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
   const level = input.level ?? DEFAULT_LEVEL[input.workType]
   const { parts: rawParts, bodyFromProfile } = structureParts(input)
-  const parts = orderParts(rawParts)
+  const ranks = bodyFromProfile ? null : overlayRanks(input.overlayStructure)
+  const parts = ranks ? orderByOverlay(orderParts(rawParts), ranks) : orderParts(rawParts)
   const total = resolveTotal(input)
   const prof = input.profile
   const profProv = profileProvenance(prof)
@@ -262,7 +292,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     sourceMix: { ...mix },
     researchPlan: { databases, keywords, queries: { hr: croatianQueries(keywords), en: englishQueries(keywords) }, inclusion, exclusion },
     provenance: {
-      structure: bodyFromProfile ? profProv : 'struka',
+      structure: bodyFromProfile ? profProv : ranks ? 'fakultet:sloj' : 'struka',
       requiredParts: prof?.sections?.length ? profProv : 'struka',
       totalWords: total.provenance,
       sectionWords: 'struka',

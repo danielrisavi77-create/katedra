@@ -7,7 +7,7 @@ import type { DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
 
 /** Podrijetlo vrijednosti: što je potvrđeno profilom, što je iz struke, što je zadano. */
-export type Provenance = 'profil:verified' | 'profil:partial' | 'struka' | 'zadano'
+export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:sloj' | 'struka' | 'zadano'
 
 /** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti. */
 export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci'

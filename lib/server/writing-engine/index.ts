@@ -135,6 +135,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
     topic: manuscript.title,
     level: DEFAULT_LEVEL[manuscript.workType],
     metaCitation: manuscript.meta?.citationStyle || overlay?.citation,
+    overlayStructure: overlay?.structure?.[manuscript.workType],
   })
   const sectionId = task.sectionId ?? ''
   const section = manuscript.sections.find((item) => item.id === sectionId)

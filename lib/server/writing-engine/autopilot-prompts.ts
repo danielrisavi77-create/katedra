@@ -18,11 +18,11 @@ import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, type PaperSpec } from './paper-spec'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
-export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType']): string[] {
+export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType'], options: { skipStructure?: boolean } = {}): string[] {
   if (!overlay) return []
   const lines = [`SLOJ FAKULTETA: ${overlay.label} (${overlay.source}).`]
   const order = overlay.structure?.[workType]
-  if (order?.length) lines.push(`REDOSLIJED DIJELOVA NA OVOJ USTANOVI: ${order.join(', ')}.`)
+  if (order?.length && !options.skipStructure) lines.push(`REDOSLIJED DIJELOVA NA OVOJ USTANOVI: ${order.join(', ')}.`)
   if (overlay.structureNotes?.length) lines.push(`NAPOMENE USTANOVE: ${overlay.structureNotes.join(' ')}`)
   if (overlay.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA: ${overlay.mentorExpectations.join(' ')}`)
   return lines
@@ -97,7 +97,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     `STRUKA: ${pack.label}`,
     ...(input.spec ? [] : [`KANONSKA STRUKTURA STRUKE: ${canonical}`]),
     ...planProfileLines(profile),
-    ...overlayPlanLines(input.overlay, manuscript.workType),
+    ...overlayPlanLines(input.overlay, manuscript.workType, { skipStructure: !!input.spec }),
     ...(manuscript.meta?.institution || manuscript.meta?.program ? [`USTANOVA I STUDIJ: ${[manuscript.meta.institution, manuscript.meta.program].filter(Boolean).join(', ')}`] : []),
     ...(mentor ? [`MENTOR: ${mentor}`] : []),
     level,

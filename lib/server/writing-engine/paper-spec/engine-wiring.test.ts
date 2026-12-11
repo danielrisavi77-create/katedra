@@ -75,3 +75,17 @@ describe('poglavlje i sažetak dobivaju svoj dio specifikacije', () => {
     expect(text).toMatch(/Napiši sažetak rada \(oko 250 riječi, raspon 150 do 350/)
   })
 })
+
+describe('sloj fakulteta i specifikacija', () => {
+  it('FPZG plan ima točno jedan popis strukture, onaj iz specifikacije', async () => {
+    const { FPZG_OVERLAY } = await import('../faculties/fpzg')
+    const parsed = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'plan' }, context: { manuscript: manuscript() } })
+    if (!parsed.ok) throw new Error('parse')
+    const text = buildTaskMessages(parsed.value.task, { ...parsed.value, profile: PROFILE, overlay: FPZG_OVERLAY })[0].content
+    expect(text).not.toContain('REDOSLIJED DIJELOVA NA OVOJ USTANOVI')
+    expect(text.match(/POGLAVLJA I OPSEG PO DIJELU/g)).toHaveLength(1)
+    expect(text).toContain('[sloj fakulteta')
+    expect(text.indexOf('Literatura | uloga')).toBeLessThan(text.indexOf('Sažetak | uloga'))
+    expect(text).toContain('NAPOMENE USTANOVE')
+  })
+})
