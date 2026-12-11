@@ -38,6 +38,8 @@ export interface RequestOptions {
   timeoutMs?: number
   /** Provjera svakog odredista (i nakon preusmjeravanja); baca SourceError za zabranjeno. */
   guard?: (url: URL) => void
+  /** Asinkrona provjera svakog skoka prije zahtjeva (npr. robots.txt odredista preusmjeravanja). */
+  beforeHop?: (url: URL) => Promise<void>
   accept?: string
 }
 
@@ -88,6 +90,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       try { parsed = new URL(current) } catch { throw new SourceError('bad_url', 'Neispravna adresa.') }
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new SourceError('bad_url', 'Dopusteni su samo http i https.')
       opt.guard?.(parsed)
+      await opt.beforeHop?.(parsed)
       await throttle(opt.limiter)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), opt.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS)

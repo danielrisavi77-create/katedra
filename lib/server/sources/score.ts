@@ -15,6 +15,11 @@ export function keywordTokens(topic: string, keywords: string[]): string[] {
   return [...new Set(tokenize(`${topic} ${keywords.join(' ')}`))]
 }
 
+/** Tokeni engleskih upita iz plana (bez booleovih operatora): engleski rad se mjeri engleskim pojmovima. */
+export function queryTokens(queries: string[]): string[] {
+  return [...new Set(tokenize(queries.join(' ').replace(/\b(AND|OR|NOT)\b/g, ' ')))]
+}
+
 /** Udio kljucnih tokena teme koji se pojavljuju u naslovu (tezina 0.7) i sazetku (0.3). */
 export function relevanceOf(candidate: SourceCandidate, tokens: string[]): number {
   if (!tokens.length) return 0
@@ -25,8 +30,14 @@ export function relevanceOf(candidate: SourceCandidate, tokens: string[]): numbe
   return round4(clamp01((inTitle / tokens.length) * 0.7 + (inAbstract / tokens.length) * 0.3))
 }
 
-export function scoreCandidate(candidate: SourceCandidate, tokens: string[], ctx: ScoreContext): ScoreParts {
-  const relevance = relevanceOf(candidate, tokens)
+/** Relevantnost prema vise skupova pojmova (hrvatski, engleski): vrijedi najbolji skup, ne prosjek. */
+export function relevanceAcross(candidate: SourceCandidate, tokenSets: string[][]): number {
+  return tokenSets.reduce((best, set) => (set.length ? Math.max(best, relevanceOf(candidate, set)) : best), 0)
+}
+
+export function scoreCandidate(candidate: SourceCandidate, tokens: string[] | string[][], ctx: ScoreContext): ScoreParts {
+  const sets = tokens.length && Array.isArray(tokens[0]) ? (tokens as string[][]) : [tokens as string[]]
+  const relevance = relevanceAcross(candidate, sets)
   const age = candidate.year === null ? ctx.recencyYears : Math.max(0, ctx.now.getUTCFullYear() - candidate.year)
   const recency = clamp01(1 - age / Math.max(1, ctx.recencyYears))
   const citations = clamp01(Math.log10(1 + Math.max(0, candidate.citedBy ?? 0)) / 3)

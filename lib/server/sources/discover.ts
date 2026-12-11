@@ -4,7 +4,7 @@ import type { PaperSpec, SourceMix } from '../writing-engine/paper-spec'
 import { CONNECTORS, connectorsForDatabase } from './connectors'
 import { createHttpClient, type HttpClient } from './http'
 import { plainQuery } from './normalize'
-import { keywordTokens, scoreCandidate } from './score'
+import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 
@@ -275,7 +275,8 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   }
 
   const groups = dedupe(entries)
-  const tokens = keywordTokens(topic, spec.researchPlan.keywords)
+  // Hrvatski pojmovi teme i engleski pojmovi iz plana: engleski upiti inace vracaju radove koji padnu na relevantnosti.
+  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens(spec.researchPlan.queries.en)]
   const recencyYears = filters.yearFrom !== null ? Math.max(1, now.getUTCFullYear() - filters.yearFrom) : 20
   const ranked: RankedSource[] = []
   const rowsOf = new Map<string, Set<number>>()

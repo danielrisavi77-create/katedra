@@ -70,6 +70,21 @@ describe('filtri iz specifikacije', () => {
   })
 })
 
+describe('bodovanje: engleski upiti iz plana', () => {
+  const EDU = 'Obrazovanje u školama'
+  const eduSpec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic: EDU })
+  const english = cand({ title: 'Education in schools', abstract: 'A study of education policy in primary schools.' })
+  it('engleski rad mjeri se engleskim pojmovima plana i prolazi prag relevantnosti', async () => {
+    expect(eduSpec.researchPlan.queries.en.length).toBeGreaterThan(0)
+    const res = await discoverSources({ spec: eduSpec, topic: EDU, now: NOW, http: undefined as never, env: {},
+      connectors: Object.fromEntries((['openalex', 'crossref', 'semanticscholar', 'pubmed', 'europepmc', 'core', 'doaj'] as ProviderId[]).map((id) => [id, fake(id, id === 'openalex' ? [english] : [])])) })
+    expect(res.candidates.map((c) => c.title)).toContain('Education in schools')
+  })
+  it('negativna kontrola: samo hrvatski pojmovi teme daju relevantnost 0', () => {
+    expect(relevanceOf(english, keywordTokens(EDU, eduSpec.researchPlan.keywords))).toBe(0)
+  })
+})
+
 describe('bodovanje', () => {
   const tokens = keywordTokens(TOPIC, spec.researchPlan.keywords)
   const ctx = { keywords: spec.researchPlan.keywords, now: NOW, recencyYears: 10 }

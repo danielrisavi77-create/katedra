@@ -16,6 +16,16 @@ describe('ogranicenje izvora po instanci', () => {
     expect(reserveSourceRequest('fetch', 'treci', 0)).toEqual({ allowed: false, reason: 'busy' })
   })
 
+  it('zahtjev aktivan preko granice prozora ne ostavlja korisnika trajno blokiranog', () => {
+    const w = SOURCE_LIMITS.fetch.windowMs
+    const first = reserveSourceRequest('fetch', 'u1', 0)
+    expect(first.allowed).toBe(true)
+    // Drugi poziv u novom prozoru dok je prvi jos aktivan: odbijen zbog istodobnosti.
+    expect(reserveSourceRequest('fetch', 'u1', w + 1)).toEqual({ allowed: false, reason: 'concurrency' })
+    if (first.allowed) first.release()
+    expect(reserveSourceRequest('fetch', 'u1', w + 2).allowed).toBe(true)
+  })
+
   it('istekle neaktivne kante se brisu, mapa ne raste bez granice', () => {
     for (let i = 0; i < 10_050; i += 1) {
       const r = reserveSourceRequest('discover', `u${i}`, 0)

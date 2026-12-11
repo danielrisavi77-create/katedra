@@ -65,7 +65,7 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
 - PDF najviše 20 MB (provjera zaglavlja `content-length` i brojanje toka), `content-type` mora biti PDF ili
   octet-stream, a sadržaj mora počinjati s `%PDF-`.
 - Izvan API domena (Unpaywall, OpenAlex, Europe PMC, CORE) poštuje se `robots.txt` (grupa `katedra`, pa `*`);
-  nedostupan robots.txt (osim 404/410) znači "ne dohvaćaj".
+  nedostupan robots.txt (osim 404/410) znači "ne dohvaćaj". Provjera vrijedi za svaki skok preusmjeravanja.
 - Zaštita od SSRF-a: samo http(s) na standardnim vratima, bez privatnih/lokalnih adresa i IP literala v6,
   provjera se ponavlja nakon svakog preusmjeravanja (najviše 4). Uz to se adresa provjerava pri spajanju
   (`safe-fetch.ts`, `lookup` veze): ime koje se razrješava u privatnu, link-local, CGNAT, ULA ili IPv4-mapped

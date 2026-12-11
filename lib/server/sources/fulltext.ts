@@ -128,10 +128,12 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
     const fail = (failure: FullTextFailure) => attempts.push({ via: location.via, host: url.hostname, failure })
     const left = () => (options.deadline === undefined ? Infinity : options.deadline - clock())
     if (left() <= 1000) { fail('deadline'); break }
-    if (!(await robotsOk(url, http, robotsCache))) { fail('robots_disallowed'); continue }
-    if (left() <= 1000) { fail('deadline'); break }
+    // robots.txt se provjerava za SVAKI skok, i za odrediste preusmjeravanja (drugi put ili drugi host).
+    const robotsGate = async (hop: URL) => {
+      if (!(await robotsOk(hop, http, robotsCache))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
+    }
     try {
-      const res = await http.getBytes(location.url, { limiter: 'download', maxBytes, timeoutMs: Math.min(30_000, left()), guard: assertPublicUrl, accept: 'application/pdf' })
+      const res = await http.getBytes(location.url, { limiter: 'download', maxBytes, timeoutMs: Math.min(30_000, left()), guard: assertPublicUrl, beforeHop: robotsGate, accept: 'application/pdf' })
       const isPdfType = res.contentType.startsWith('application/pdf')
       const magic = new TextDecoder().decode(res.bytes.slice(0, 5)) === '%PDF-'
       if (!magic || !(isPdfType || res.contentType.startsWith('application/octet-stream'))) { fail('wrong_content_type'); continue }
@@ -139,7 +141,7 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
       return { ok: true, bytes: res.bytes, fileName: `${slug}.pdf`, contentType: res.contentType, location, retrievedAt: (options.now ?? new Date()).toISOString() }
     } catch (error) {
       const code = (error as SourceError).code
-      fail(code === 'too_large' ? 'too_large' : code === 'forbidden_url' ? 'forbidden_url' : 'fetch_failed')
+      fail(code === 'too_large' || code === 'forbidden_url' || code === 'robots_disallowed' ? code : 'fetch_failed')
     }
   }
   return { ok: false, code: attempts[attempts.length - 1]?.failure ?? 'not_open_access', attempts }

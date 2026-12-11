@@ -60,6 +60,21 @@ describe('fetchOpenFullText: samo zakonito otvoren pristup', () => {
     expect(await fetchOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { http: testClient([uw, ...oaMiss, down, pdfRoute], ENV), env: ENV })).toMatchObject({ ok: false, code: 'robots_disallowed' })
   })
 
+  it('robots.txt vrijedi i za odrediste preusmjeravanja (isti host drugi put, drugi host)', async () => {
+    const robots: FakeRoute = { match: 'repo.example.org/robots.txt', body: 'User-agent: *\nDisallow: /private/' }
+    const hop: FakeRoute = { match: 'repo.example.org/files/euro1.pdf', status: 302, headers: { location: 'https://repo.example.org/private/paper.pdf' }, body: '' }
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const res = await fetchOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { http: testClient([uw, ...oaMiss, robots, hop, { match: 'repo.example.org/private/paper.pdf', body: PDF }], ENV, log), env: ENV })
+    expect(res).toMatchObject({ ok: false, code: 'robots_disallowed' })
+    expect(log.some((l) => l.url.includes('/private/paper.pdf'))).toBe(false)
+    const cross: FakeRoute = { ...hop, headers: { location: 'https://mirror.example.net/paper.pdf' } }
+    const res2 = await fetchOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { http: testClient([uw, ...oaMiss, robotsMissing, cross, { match: 'mirror.example.net/robots.txt', body: 'User-agent: *\nDisallow: /' }, { match: 'mirror.example.net/paper.pdf', body: PDF }], ENV), env: ENV })
+    expect(res2).toMatchObject({ ok: false, code: 'robots_disallowed' })
+    // Negativna kontrola: odrediste koje robots dopusta se preuzima.
+    const res3 = await fetchOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { http: testClient([uw, ...oaMiss, robotsMissing, cross, { match: 'mirror.example.net/robots.txt', status: 404, body: '' }, { match: 'mirror.example.net/paper.pdf', body: PDF }], ENV), env: ENV })
+    expect(res3.ok).toBe(true)
+  })
+
   it('europepmc.org (API domena) ne trazi robots.txt', async () => {
     const epmc: FakeRoute = { match: 'europepmc/webservices', body: { resultList: { result: [{ id: '1', source: 'MED', doi: '10.3325/x', pmcid: 'PMC9', title: 'T', pubYear: '2021', isOpenAccess: 'Y' }] } } }
     const res = await fetchOpenFullText({ doi: '10.3325/x', oaPdfUrl: null, title: 't' }, { http: testClient([{ match: 'api.openalex.org', body: { best_oa_location: null } }, epmc, { match: 'ptpmcrender.fcgi', body: PDF }], {}), env: {} })

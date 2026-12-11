@@ -28,9 +28,11 @@ export function reserveSourceRequest(kind: keyof typeof SOURCE_LIMITS, userId: s
   const limit: SourceLimit = SOURCE_LIMITS[kind]
   const key = `${kind}:${userId}`
   prune(now)
-  const cur = buckets.get(key)
-  const bucket = !cur || now - cur.start >= limit.windowMs ? { start: now, count: 0, active: cur?.active ?? 0 } : cur
-  buckets.set(key, bucket)
+  // Novi prozor resetira samo brojac na ISTOJ kanti: release() zatvara kantu, pa zamjena objekta
+  // ostavila bi `active` zauvijek zauzet (korisnik trajno blokiran do restarta instance).
+  let bucket = buckets.get(key)
+  if (!bucket) { bucket = { start: now, count: 0, active: 0 }; buckets.set(key, bucket) }
+  else if (now - bucket.start >= limit.windowMs) { bucket.start = now; bucket.count = 0 }
   if (bucket.count >= limit.max) return { allowed: false, reason: 'rate' }
   if (bucket.active >= limit.maxActive) return { allowed: false, reason: 'concurrency' }
   if ((globalActive.get(kind) ?? 0) >= limit.globalMaxActive) return { allowed: false, reason: 'busy' }
