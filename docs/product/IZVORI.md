@@ -91,8 +91,8 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
 
 ## API
 
-`POST /api/sources/discover` `{ projectId, topic, discipline, workType: 's'|'z'|'d', extraQueries?: string[<=5], limit?: 1..60 }`
-vraća `{ candidates, coverage, mix, queries, filters, meetsMinSources, warnings, retrievedAt, projectId }`.
+`POST /api/sources/discover` `{ projectId, topic, discipline, workType: 's'|'z'|'d', researchQuestion?: string[<=500], extraQueries?: string[<=5], limit?: 1..60 }`
+vraća `{ candidates, coverage, mix, queries, filters, meetsMinSources, minSources, warnings, retrievedAt, projectId }`.
 Prijava, isti origin, projekt pripada korisniku, ograničenje 6/min i 1 istodobno po korisniku (u memoriji
 instance). Specifikaciju (`PaperSpec`) server gradi sam iz teme, struke i vrste rada; profil fakulteta se ne
 šalje, pa minimum izvora dolazi iz struke (`provenance` = `struka`).
@@ -103,6 +103,26 @@ Kodovi: `not_open_access`, `too_large`, `wrong_content_type`, `robots_disallowed
 3 istodobna dohvata po instanci (`busy` daje 429); zajednički rok 40 s za sve DOI-je u zahtjevu.
 
 Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: false` dok student/Lekta ne potvrde).
+
+## Izvori u autopilotu i u Literaturi
+
+- Autopilot u pregledniku (`use-chat-live-writing.ts`, korak "Izvori", `source-stage.ts`): nakon plana zove
+  `/api/sources/discover` s naslovom rada, istraživačkim pitanjem iz plana, strukom i vrstom rada. Upiti su
+  deterministički (ruta nema put naplate, pa nema sirenja upita modelom). Pronađeni izvori prikazuju se u studiju
+  ("Pronađeni izvori") i student ih u kratkom prozoru (8 s, gumb "Nastavi s ovim izvorima") može ukloniti; ostali
+  ulaze na popis rada (porijeklo registar, sažetak, časopis, vrsta). Zatim se za najviše 6 izvora s DOI-jem zove
+  `/api/sources/fetch` (po 2 DOI-ja), a odlomci se spremaju u lokalni evidence store pod id-om izvora iz rada.
+- Prag: s 0 izvora, ili s manje od `minSources` koji vraća ruta, korak staje s porukom i nijedno poglavlje se ne
+  piše (ponovni pokušaj nakon dodavanja izvora u Literaturi).
+- Pisanje poglavlja šalje `context.evidence`: najbolji odlomci za dio (`sectionEvidence` u `lib/evidence/snapshot.ts`),
+  samo izvora s popisa rada, najviše 3 po izvoru, unutar granica zahtjeva (40 odlomaka, 12 000 znakova), najbolji
+  odlomak svakog izvora prvi. Popisi literature iz PDF-a nisu dokaz.
+- Autopilot na serveru: korak izvora radi se u pregledniku prije predaje serveru, pa server dobiva rukopis s
+  izvorima (metapodaci i sažeci). Odlomci punog teksta na serveru još nisu dostupni (nema pohrane na serveru).
+- Literatura u projektu: panel "Pronađeni izvori" (pretraga po naslovu rada, "Dodaj u rad" s dohvatom punog teksta,
+  "Ukloni") s istim oznakama porijekla kao uputa modelu (`lib/manuscript/source-provenance.ts`).
+- Benchmark (`scripts/evals/obranjeni.mjs`, `--puni-tekst=N`): isti dohvat (`ingestOpenFullText`, samo DOI) i isti
+  odabir odlomaka; izvješće bilježi izvore s odlomcima i odlomke poslane uz poglavlja.
 
 ## Što je ručno ili nije napravljeno
 

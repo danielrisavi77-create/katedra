@@ -8,10 +8,9 @@ import { createGatewayAgentProvider } from '@/lib/agents/provider-gateway'
 import { createProviderRouter } from '@/lib/agents/provider-router'
 import { createProviderBackedExecutor } from '@/lib/agents/provider-worker'
 import { packProfileHint } from '@/lib/agents/pack-profile.server'
-import { evaluateAgentGenerationPolicy, isAgentGenerationPolicyBlocked } from '@/lib/agents/policy-gate'
+import { evaluateAgentGenerationPolicy } from '@/lib/agents/policy-gate'
 import { createAutopilotExecutor, readAutopilotSpec, verifyAutopilotResult } from '@/lib/agents/autopilot-run'
 import { resolveEngineProfile } from '@/lib/server/writing-engine'
-import { AgentStepBlockedError } from '@/lib/agents/step-errors'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { runAgentWorkerLoop } from '@/lib/agents/worker-loop'
 import { createSupabaseRunPayloadManifestStore, loadRunMaterialContexts } from '@/lib/agents/run-context-loader'
@@ -204,7 +203,8 @@ async function handlePost(req, requestId) {
     runId,
     sourcePolicy: run.source_policy,
     loadProfileHint: (manuscript) => packProfileHint(manuscript.meta?.profileId),
-    loadPolicyBlocked: (manuscript) => isAgentGenerationPolicyBlocked(policyGateInput(manuscript)),
+    // Puna evaluacija: blokada koraka pisanja nosi pravilo da studio otvori mentorov dijalog.
+    loadGenerationPolicy: (manuscript) => evaluateAgentGenerationPolicy(policyGateInput(manuscript)),
     runMode: run.mode,
     loadMaterials: () => loadRunMaterialContexts(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET }),
     loadResults: () => loadAgentRunResults(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET }),
@@ -269,11 +269,10 @@ async function handlePost(req, requestId) {
     const { manuscript, artifacts, planApproval, results, contextRevision, autopilot } = await loadGateContext({ step })
     const spec = readAutopilotSpec(autopilot, manuscript)
     if (spec) {
-      // Zastavica je i prekidac: kad je vlasnik iskljuci, runovi koji vec teku ne zovu providera i
-      // ne naplacuju; korak se zakljucuje kao blokiran, a studio nudi pisanje iz preglednika.
-      if (process.env.KATEDRA_SERVER_AUTOPILOT !== 'true') {
-        throw new AgentStepBlockedError('provider_capability_unavailable', 'Pisanje na serveru je isključeno. Pokreni pisanje ponovno iz studija.')
-      }
+      // Zastavica je i prekidac: kad je vlasnik iskljuci, runovi koji vec teku ne pokrecu novi poziv
+      // providera i ne naplacuju; korak se zakljucuje kao blokiran, a studio nudi pisanje iz
+      // preglednika. Prekidac se provjerava tek nakon kanonskog claima izvodenja (u izvrsitelju), pa
+      // se odgovor koji je ovaj pokusaj vec platio isporucuje umjesto da se odbaci.
       autopilotExecutor = createAutopilotExecutor({
         projectId: run.project_id, runId, userId: run.user_id, contextRevision, manuscript, spec, results,
         providerForRole: (role) => roleProviders[role] || (role === 'checks' ? roleProviders.writing : undefined),
@@ -281,6 +280,7 @@ async function handlePost(req, requestId) {
         // Puna evaluacija: blokada nosi pravilo i verziju izjave da studio otvori mentorov dijalog.
         loadGenerationPolicy: () => evaluateAgentGenerationPolicy(policyGateInput(manuscript)),
         billing: { db },
+        serverWritingEnabled: () => process.env.KATEDRA_SERVER_AUTOPILOT === 'true',
       })
       return autopilotExecutor.execute(step)
     }

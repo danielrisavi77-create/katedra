@@ -143,10 +143,15 @@ Posljedice:
   izvore i rad koji student razumije i brani.
 - Izjava o korištenju AI alata i uvid mentora u način nastanka rada ostaju uključeni za studente. Ne
   postoji postavka ni način rada za studente koji ih isključuje.
-- Demo način rada namijenjen je isključivo prezentacijama za fakultete. Uključuje se samo postavkom
-  poslužitelja i samo za popis računa prezentatora; zadano je isključen. Nije put prema studentskom
-  proizvodu i ne mijenja ništa u pravilima iz točke 2.
-- Sve što se o Ducturi kaže u demonstraciji piše vlasnik; Katedra ne iznosi tvrdnje o Ducturi koje
+- Demo način rada namijenjen je isključivo prezentacijama za fakultete. To je stranica `/demo`, koja
+  se uključuje samo postavkom poslužitelja `KATEDRA_DEMO_MODE=true` i samo za potvrđene e-mail
+  adrese prezentatora iz `KATEDRA_DEMO_ACCOUNTS`; zadano je isključena i tada vraća 404. Nije put
+  prema studentskom proizvodu i ne mijenja ništa u pravilima iz točke 2.
+- Demonstracija ne daje nikakvu posebnu ovlast: projekt nastaje postojećim putem (`/api/state`) na
+  računu prezentatora, s nazivom koji počinje s "DEMO", a pisanje se naplaćuje normalno, s Passa
+  projekta ili iz novčanika računa.
+- Sve što se o Ducturi kaže u demonstraciji piše vlasnik, u jednoj datoteci (`app/demo/ductura-tekst.ts`);
+  dok je ne popuni, panel pokazuje vidljivu oznaku TODO. Katedra ne iznosi tvrdnje o Ducturi koje
   vlasnik nije potvrdio.
 
 ## Commerce

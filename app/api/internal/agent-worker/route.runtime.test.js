@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   storeAgentStepResult: vi.fn(),
   loadAgentRunResults: vi.fn(),
   packProfileHint: vi.fn(),
+  executeBilledAgentProvider: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient }))
@@ -36,7 +37,10 @@ vi.mock('@/lib/agents/run-context-access', () => ({ loadActiveRunManuscriptConte
 vi.mock('@/lib/agents/run-context', () => ({ runContextStoragePaths: mocks.runContextStoragePaths }))
 vi.mock('@/lib/agents/verifier', () => ({ verifyAgentResult: mocks.verifyAgentResult }))
 vi.mock('@/lib/agents/run-result-storage', () => ({ storeAgentStepResult: mocks.storeAgentStepResult, loadAgentRunResults: mocks.loadAgentRunResults }))
-vi.mock('@/lib/agents/pack-profile.server', () => ({ packProfileHint: mocks.packProfileHint }))
+vi.mock('@/lib/agents/pack-profile.server', () => ({ packProfileHint: mocks.packProfileHint, packProfileRecord: async () => null }))
+// Kanonsko izvodenje (claim, oporavak, naplata) ima vlastite testove; ovdje se zamjenjuje da test
+// zada je li pod kljucem vec postojao naplaceni odgovor (oporavak) ili je ovo novo pokretanje.
+vi.mock('@/lib/agents/billed-provider-execution', async (importOriginal) => ({ ...(await importOriginal()), executeBilledAgentProvider: mocks.executeBilledAgentProvider }))
 
 const run = {
   run_id: 'run-1',
@@ -510,14 +514,49 @@ describe('server autopilot runs', () => {
     const { manuscript, spec } = await autopilotContext()
     mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1', autopilot: spec })
     mocks.loadAgentRunResults.mockResolvedValue([])
+    // Novo pokretanje: kanonski claim prolazi, a odluku o pozivu providera donosi izvrsitelj.
+    const provider = vi.fn()
+    mocks.executeBilledAgentProvider.mockImplementation(async (_db, billed) => {
+      await billed.authorizeStart?.()
+      provider()
+      return { output: 'Ne smije nastati.', citations: [], provider: 'anthropic', usage: { inputTokens: 1, outputTokens: 1 } }
+    })
     const { POST } = await loadRoute()
     await POST(request())
     const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
     const { AgentStepBlockedError } = await import('@/lib/agents/step-errors')
-    const step = { id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0] }
+    const step = { id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0], executionLease: { workerId: 'w', claimedAt: new Date().toISOString() } }
     await expect(handlers.execute(step)).rejects.toBeInstanceOf(AgentStepBlockedError)
+    await expect(handlers.execute(step)).rejects.toThrow(/isključeno/)
+    expect(provider).not.toHaveBeenCalled()
     await expect(handlers.execute({ id: 'intake', agent: 'intake', order: 1, attempt: 1 })).rejects.toThrow(/isključeno/)
     expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
+  })
+
+  it('still delivers the response this attempt already paid for after the flag is switched off', async () => {
+    vi.stubEnv('KATEDRA_SERVER_AUTOPILOT', '')
+    const { manuscript, spec } = await autopilotContext()
+    mocks.loadActiveRunContextSnapshot.mockResolvedValue({ manuscript, contextRevision: 'context-1', autopilot: spec })
+    mocks.loadAgentRunResults.mockResolvedValue([])
+    const paid = { output: 'Placeno poglavlje.', citations: [], provider: 'anthropic', usage: { inputTokens: 120, outputTokens: 340 }, billingState: 'settled' }
+    const citationStart = vi.fn()
+    // Oporavak: claim vraca vec spremljen odgovor pa se authorizeStart ne zove; provjera citata je
+    // novo pokretanje pod vlastitim kljucem i prekidac je odbija prije providera.
+    mocks.executeBilledAgentProvider.mockImplementation(async (_db, billed) => {
+      if (billed.agent !== 'citation') return paid
+      await billed.authorizeStart?.()
+      citationStart()
+      return paid
+    })
+    const { POST } = await loadRoute()
+    await POST(request())
+    const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
+    const step = { id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0], executionLease: { workerId: 'w', claimedAt: new Date().toISOString() } }
+    // Staro ponasanje: AgentStepBlockedError prije izvrsitelja, pa je naplaceno poglavlje odbaceno.
+    const result = await handlers.execute(step)
+    expect(result).toMatchObject({ output: 'Placeno poglavlje.', usage: { inputTokens: 120, outputTokens: 340 }, citationCheck: { status: 'failed', message: expect.stringMatching(/isključeno/) } })
+    expect(citationStart).not.toHaveBeenCalled()
+    expect(await handlers.verify({ ...result, agent: 'writing' }, { step })).toMatchObject({ status: 'verified' })
   })
 
   it('stops instead of switching flows when the frozen plan was changed', async () => {

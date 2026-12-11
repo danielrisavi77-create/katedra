@@ -1,0 +1,76 @@
+/* Demonstracija za fakultete. Samo --pis-* tokeni (svijetla i tamna tema dolaze iz pisi.css).
+   Literata za tekst koji se čita, system-ui za sučelje; gumbi 4px; oznake u kapitalicama;
+   tanke linije. Bez sjena, prijelaza boja i "pilula". */
+.demo-page { min-height: 100vh; background: var(--pis-bg); color: var(--pis-ink); font-family: var(--pis-sans); }
+.demo-wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 96px; }
+.demo-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--pis-line); }
+
+.demo-label { margin: 0; font: 600 .75rem/1.3 var(--pis-sans); font-variant-caps: all-small-caps; letter-spacing: .08em; color: var(--pis-muted); }
+.demo-reading { font-family: var(--pis-serif); }
+
+.demo-header { padding: 28px 0 8px; }
+.demo-header h1, .demo-denied h1 { margin: 0 0 10px; font: 700 clamp(1.6rem, 3.4vw, 2.2rem)/1.15 var(--pis-serif); }
+.demo-header > p { max-width: 68ch; margin: 0; font-size: 1.0625rem; line-height: 1.6; color: var(--pis-muted); }
+.demo-billing { margin-top: 20px; padding: 14px 0; border-top: 1px solid var(--pis-line); border-bottom: 1px solid var(--pis-line); }
+.demo-billing p { max-width: 72ch; margin: 6px 0 0; font-size: .9375rem; line-height: 1.55; }
+
+.demo-denied { padding: 32px 0; }
+.demo-denied p { margin: 0 0 16px; color: var(--pis-muted); }
+
+.demo-setup, .demo-project, .demo-end { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--pis-line-strong); }
+.demo-setup h2, .demo-end h2 { margin: 0 0 16px; font: 700 1.375rem/1.2 var(--pis-serif); }
+.demo-project h2 { margin: 4px 0 4px; font-size: 1.375rem; line-height: 1.25; }
+.demo-end-title { margin: -8px 0 16px; font-size: 1.0625rem; color: var(--pis-muted); }
+.demo-meta { margin: 0; color: var(--pis-muted); font-size: .875rem; }
+.demo-pass { margin: 10px 0 0; padding-left: 10px; border-left: 2px solid var(--pis-line-strong); font-size: .875rem; line-height: 1.5; }
+
+.demo-field { display: grid; gap: 6px; max-width: 640px; margin: 0 0 16px; padding: 0; border: 0; }
+.demo-field select, .demo-field input:not([type='radio']) {
+  min-height: var(--pis-control-height); padding: 0 10px;
+  border: 1px solid var(--pis-line-strong); border-radius: 4px;
+  background: var(--pis-paper); color: var(--pis-ink); font: 400 .9375rem/1.2 var(--pis-sans);
+}
+.demo-field select:focus-visible, .demo-field input:focus-visible { outline: 2px solid var(--pis-blue); outline-offset: 2px; }
+.demo-work-types { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.demo-work-types legend { margin-bottom: 6px; }
+.demo-radio { display: inline-flex; align-items: center; gap: 6px; font-size: .9375rem; }
+.demo-hint { margin: 4px 0 0; color: var(--pis-muted); font-size: .8125rem; line-height: 1.5; }
+.demo-error { margin: 10px 0 0; padding-left: 10px; border-left: 2px solid var(--pis-red); color: var(--pis-ink); font-size: .875rem; }
+.demo-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.demo-resume { margin: 0 0 18px; padding: 0 0 6px; border-bottom: 1px solid var(--pis-line); }
+
+.demo-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.demo-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--pis-control-height); padding: 0 16px;
+  border: 1px solid var(--pis-line-strong); border-radius: 4px;
+  background: var(--pis-paper); color: var(--pis-ink);
+  font: 600 .875rem/1 var(--pis-sans); text-decoration: none; cursor: pointer;
+}
+.demo-btn.is-primary { border-color: var(--pis-blue-dark); background: var(--pis-blue-dark); color: var(--pis-on-accent); }
+.demo-btn:disabled { opacity: .5; cursor: not-allowed; }
+.demo-btn:focus-visible { outline: 2px solid var(--pis-blue); outline-offset: 2px; }
+
+.demo-run .lws { margin-top: 20px; }
+
+.demo-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0; margin: 0; border-top: 1px solid var(--pis-line); }
+.demo-metric { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--pis-line); }
+.demo-metric dd { margin: 4px 0 0; }
+.demo-metric-value { display: block; font: 700 1.375rem/1.2 var(--pis-serif); }
+.demo-metric-note { display: block; margin-top: 2px; color: var(--pis-muted); font-size: .8125rem; }
+
+.demo-block { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--pis-line); }
+.demo-block > p { max-width: 72ch; margin: 8px 0 0; line-height: 1.55; }
+.demo-table { width: 100%; max-width: 760px; margin-top: 12px; border-collapse: collapse; font-size: .875rem; }
+.demo-table caption { padding-bottom: 6px; text-align: left; }
+.demo-table th, .demo-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--pis-line); text-align: left; vertical-align: top; }
+.demo-table thead th { font-weight: 600; color: var(--pis-muted); }
+.demo-table tbody th { font-weight: 500; }
+.demo-table tr[data-source='zadano'] td:last-child { color: var(--pis-red); }
+
+.demo-ductura p.demo-reading { font-size: 1.0625rem; }
+.demo-todo { padding: 10px 12px; border: 1px dashed var(--pis-red); border-radius: 4px; color: var(--pis-ink); font: 600 .875rem/1.5 var(--pis-sans); }
+
+@media (max-width: 640px) {
+  .demo-wrap { padding: 20px 14px 72px; }
+}

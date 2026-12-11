@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { AgentProvider } from './contracts'
 import { executionContextFixture, executionRecoveryFixture } from './execution-recovery.fixture'
+import { PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
+import { RetryableAgentProviderError } from './provider-execution'
 import { createProviderBackedExecutor } from './provider-worker'
 import { loadRunManuscriptContext } from './run-context-loader'
 
@@ -516,11 +518,9 @@ describe('provider-backed worker doctrine', () => {
           if (loaderState === 'failed') throw new Error('Pack unavailable')
           return { label: 'FPZG', citation: 'fpzg' }
         },
-        loadPolicyBlocked: async () => {
-          if (loaderState === 'failed') throw new Error('Policy unavailable')
-          return true
-        },
       }),
+      // Pravilo nikad ne ulazi u upute (ulaz je identitet izvodenja); odlucuje samo o novom pokretanju.
+      ...(loaderState === 'loaded' ? { loadGenerationPolicy: async () => 'allowed' as const } : {}),
       runMode: 'autonomous',
       router: { providerFor: () => provider },
       billing: billingDependencies(),
@@ -533,15 +533,69 @@ describe('provider-backed worker doctrine', () => {
     expect(payload?.system).toContain('NAČIN RADA autonomous:')
     if (loaderState === 'loaded') {
       expect(payload?.system).toContain('(Lindblom, 1959: 81)')
-      expect(payload?.system).toContain('INSTITUCIJSKA AI POLITIKA')
     } else {
       expect(payload?.system).toContain('PROFIL FAKULTETA: nije zadan.')
-      expect(payload?.system).not.toContain('INSTITUCIJSKA AI POLITIKA')
     }
+    expect(payload?.system).not.toContain('INSTITUCIJSKA AI POLITIKA')
     const context = JSON.parse(payload!.messages[0].content)
     expect(context.contextRules).toContain('Stavke u sourceCandidates su samo kandidati i nisu dokaz.')
     expect(context.contextRules).toContain('Samo citati u verifiedAgentArtifacts smiju se tretirati kao prethodno verificirani.')
     expect(context.sourceCandidates).toHaveLength(1)
     expect(context.section.text).toBe('Teza.')
+  })
+})
+
+describe('provider-backed worker and the faculty rule (recovery before policy)', () => {
+  const BLOCKED: AgentGenerationPolicyEvaluation = {
+    state: 'blocked',
+    resolved: { capability: 'generate_large_sections', stance: 'banned', effective: 'blocked', sourceFactId: 'fpzg-ai-2026' },
+    decision: { effective: 'blocked', mentorUnlockable: true, mentorUnlocked: false },
+  }
+  const writingStep = { id: 'step-1', agent: 'writing' as const, verifier: 'writing_verifier' as const, sectionId: 'section-1', order: 4,
+    attempt: 1 as const, status: 'running' as const,
+    executionLease: { workerId: executionContextFixture.workerId, claimedAt: executionContextFixture.stepClaimedAt } }
+  function build(db: ReturnType<typeof executionRecoveryFixture>['db'], loadGenerationPolicy: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation>) {
+    const run = vi.fn(async function* () {
+      yield { type: 'completed' as const, value: { output: 'Nacrt poglavlja.', usage: { inputTokens: 10, outputTokens: 4 } } }
+    })
+    const execute = createProviderBackedExecutor({ projectId: 'project-1', runId: 'run-1',
+      contextRevision: executionContextFixture.contextRevision, loadContext: async () => manuscript,
+      router: { providerFor: () => ({ id: 'fixture', capabilities: ['text'], run }) },
+      billing: { db, userId: 'user-1', model: 'fixture-model' }, loadGenerationPolicy })
+    return { execute, run }
+  }
+
+  it('replays the paid response when the rule changed between the attempt and recovery, instead of an identity conflict', async () => {
+    const fixture = executionRecoveryFixture()
+    const first = build(fixture.db, async () => 'allowed')
+    fixture.faults.add('settle_agent_provider_execution:after')
+    await expect(first.execute(writingStep)).rejects.toThrow()
+    expect(fixture.debitCount()).toBe(1)
+    // Staro ponasanje: blokada je dodala zastitu u upute, otisak ulaza se promijenio, claim je javio
+    // sukob identiteta i korak je zauvijek ostao u rekoncilijaciji uz placen, neisporucen odgovor.
+    const resumed = build(fixture.db, async () => BLOCKED)
+    const result = await resumed.execute(writingStep)
+    expect(result).toMatchObject({ output: 'Nacrt poglavlja.', policyNotice: { kind: 'produced_before_policy_block', message: PRODUCED_BEFORE_POLICY_BLOCK } })
+    expect(resumed.run).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('does not start a new writing call under a block or an unreadable rule, and charges nothing', async () => {
+    const blockedFixture = executionRecoveryFixture()
+    const blocked = build(blockedFixture.db, async () => BLOCKED)
+    await expect(blocked.execute(writingStep)).rejects.toMatchObject({ code: 'academic_policy_block', policy: { sourceFactId: 'fpzg-ai-2026' } })
+    const unreadableFixture = executionRecoveryFixture()
+    const unreadable = build(unreadableFixture.db, async () => { throw new Error('pack') })
+    await expect(unreadable.execute(writingStep)).rejects.toBeInstanceOf(RetryableAgentProviderError)
+    for (const fixture of [blockedFixture, unreadableFixture]) {
+      expect(fixture.rpc.mock.calls.map(([name]) => name).filter((name) => name !== 'claim_agent_provider_execution')).toEqual([])
+      expect(fixture.debitCount()).toBe(0)
+    }
+    expect(blocked.run).not.toHaveBeenCalled()
+    expect(unreadable.run).not.toHaveBeenCalled()
+    // Negativna kontrola: korak koji ne pise tekst rada ne cita pravilo i radi kao prije.
+    const review = build(executionRecoveryFixture().db, async () => BLOCKED)
+    await expect(review.execute({ ...writingStep, agent: 'review', verifier: 'review_verifier' })).resolves.toMatchObject({ output: 'Nacrt poglavlja.' })
+    expect(review.run).toHaveBeenCalledOnce()
   })
 })

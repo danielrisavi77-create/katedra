@@ -65,7 +65,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   const fetchImpl = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
   const env = options.env ?? process.env
   // Crossref: javni bazen (bez mailto-a) 1 zahtjev u sekundi i 1 istodobno; uljudni bazen (s mailto-om) 3 u sekundi i 3 istodobno.
-  const intervals = { ...DEFAULT_INTERVALS, ...(env.KATEDRA_CONTACT_EMAIL?.trim() ? {} : { crossref: CROSSREF_PUBLIC_INTERVAL_MS }), ...options.intervals }
+  const intervals: Record<string, number> = { ...DEFAULT_INTERVALS, ...(env.KATEDRA_CONTACT_EMAIL?.trim() ? {} : { crossref: CROSSREF_PUBLIC_INTERVAL_MS }), ...options.intervals }
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const now = options.now ?? (() => Date.now())
   const userAgent = buildUserAgent(env)

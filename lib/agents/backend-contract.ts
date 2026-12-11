@@ -242,7 +242,11 @@ function normalizeStep(row: Record<string, unknown>): AgentStepRecord | null {
     lastVerification: row.last_verification as AgentStepRecord['lastVerification'],
     ...(typeof row.lease_owner === 'string' && row.lease_owner.trim()
       && typeof row.claimed_at === 'string' && Number.isFinite(Date.parse(row.claimed_at))
-      ? { executionLease: { workerId: row.lease_owner, claimedAt: row.claimed_at } } : {}),
+      ? { executionLease: {
+        workerId: row.lease_owner,
+        claimedAt: row.claimed_at,
+        ...(typeof row.lease_expires_at === 'string' && Number.isFinite(Date.parse(row.lease_expires_at)) ? { leaseExpiresAt: row.lease_expires_at } : {}),
+      } } : {}),
   }
 }
 

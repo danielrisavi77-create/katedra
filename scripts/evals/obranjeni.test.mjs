@@ -110,7 +110,8 @@ describe('obranjeni-odabir.mjs', () => {
 })
 
 describe('obranjeni.mjs --provider=datoteke', () => {
-  const FILES = ['--provider=datoteke']
+  // Bez mreze u testovima: dohvat punog teksta iskljucen (--puni-tekst=0); put punog teksta testira lib/quality/obranjeni.
+  const FILES = ['--provider=datoteke', '--puni-tekst=0']
   const candidates = Array.from({ length: 12 }, (_, i) => ({ id: `doi:10.1000/s${i}`, title: `Sintetički izvor ${i} o povjerenju`, authors: [{ family: 'Izvor', given: `A${i}` }], year: 2020, venue: null, type: 'article', doi: `10.1000/s${i}`, url: null, oaPdfUrl: null, abstract: null, language: 'hr', citedBy: 0, provider: ['openalex'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00Z' }))
   const plan = { thesis: 'Povjerenje varira među državama.', question: 'Koliko varira povjerenje?', perspectives: [], chapters: [
     { title: 'Uvod', role: 'uvod', pages: 3, content: 'Uvod u temu', visuals: [] }, { title: 'Teorijski okvir', role: 'razrada', pages: 8, content: 'Teorija', visuals: [] },
@@ -188,8 +189,9 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     writeFileSync(join(w.out, 'izvori', 'c1.json'), JSON.stringify(candidates))
     run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, '--label=d', ...FILES])
     const c = JSON.parse(readFileSync(join(w.out, 'd.json'), 'utf8')).cases[0]
-    expect(c).toMatchObject({ status: 'ceka', pending: ['plan'] })
+    expect(c).toMatchObject({ status: 'ceka', pending: ['plan'], fullText: { attempted: 0, withPassages: 0 } })
     expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['plan.json'])
+    expect(existsSync(join(w.out, 'izvori', 'c1.puni-tekst.json'))).toBe(false)
   })
   it('bez izvora slucaj ceka na korak "upiti" (Haiku, uloga checks) i ne ide u plan', () => {
     const w = workspace()
