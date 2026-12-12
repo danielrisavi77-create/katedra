@@ -12,6 +12,7 @@
 // Pokrivenost se računa kao na serveru (measureCoverage), uz odlomke punog teksta koje poglavlje dobiva.
 // Izvori prije plana (katedra-pkg katedra-lite plan.md, isto kao studio): otkrivanje i puni tekst idu prije ovog toka
 // (scripts/evals/obranjeni.mjs), pa uputa za plan nosi otkrivene izvore s ključevima I1, I2 ... i plan ih raspoređuje.
+import { legalReference } from '../../academic/legal-source'
 import {
   acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
@@ -331,7 +332,9 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       texts.set(section.id, splitAnswerNotes(answer.text).body)
     }
   }
-  const referencesText = sources.map((s) => [s.authors, s.year ? `(${s.year})` : '', s.title, s.doi ? `https://doi.org/${s.doi}` : s.url ?? ''].filter(Boolean).join(' ')).join('\n')
+  // Pravni izvor bez autora (ugovor EU) ide u popis punim nazivom i glasilom, kao što ga tekst citira kraticom.
+  const referencesText = sources.map((s) => legalReference({ title: s.title, authors: s.authors, year: s.year, type: s.type, venue: s.venue, urlOrDoi: s.url ?? undefined })
+    ?? [s.authors, s.year ? `(${s.year})` : '', s.title, s.doi ? `https://doi.org/${s.doi}` : s.url ?? ''].filter(Boolean).join(' ')).join('\n')
   result.manuscript = {
     title: testCase.title, researchQuestion: plan.question || testCase.researchQuestion, thesis: plan.thesis || undefined,
     sections: manuscript.sections.map((s) => {

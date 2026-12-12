@@ -5,6 +5,7 @@
  * to je iskljucivo posao Lekte.
  */
 
+import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { MARKERS } from '../academic/markers'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
@@ -200,12 +201,29 @@ function findCitations(sentence: string, allowParenNumbers: boolean): { citation
 // Autor se traži u polju autora; naslov samo kad autor nije upisan (riječ iz naslova nije identitet autora).
 function authorHaystack(source: ManuscriptSourceV1): string { return fold(source.authors?.trim() ? source.authors : source.title) }
 
+// Vrsta izvora (pravni bez autora) računa se jednom po izvoru, ne za svaki citat dugog poglavlja.
+const LEGAL_CACHE = new WeakMap<ManuscriptSourceV1, boolean>()
+function authorlessLegal(source: ManuscriptSourceV1): boolean {
+  let value = LEGAL_CACHE.get(source)
+  if (value === undefined) { value = isAuthorlessLegal(source); LEGAL_CACHE.set(source, value) }
+  return value
+}
+
 function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
   if (citation.kind === 'numeric') return null
   const surnames = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
   if (!surnames.length) return null
   let mismatch: { index: number; yearMismatch: string } | null = null
   for (let index = 0; index < sources.length; index += 1) {
+    // Pravni izvor bez autora (UEU, UFEU, propis): citat ga mora imenovati kraticom ili naslovom, ne jednom riječju
+    // naslova, inače bi "(UFEU, 2016)" pao na UEU jer oba naslova imaju riječ "Ugovor".
+    if (authorlessLegal(sources[index])) {
+      if (!matchesLegalKey(citation.author ?? '', sources[index])) continue
+      const legalYear = sources[index].year?.trim().slice(0, 4)
+      if (!legalYear || legalYear === citation.year) return { index }
+      mismatch = mismatch ?? { index, yearMismatch: legalYear }
+      continue
+    }
     const haystack = authorHaystack(sources[index])
     const hits = surnames.filter((surname) => new RegExp(`(?:^|[^\\p{L}])${surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^\\p{L}]|$)`, 'u').test(haystack))
     if (hits.length === 0) continue
@@ -243,7 +261,7 @@ function sourceLabel(source: ManuscriptSourceV1): string {
 // Narativni citat "Horvat (2020)", "Horvat i Kovač (2020: 45)", "Prema Horvat i sur. (2020)" (port
 // CITE_AY_NARRATIVE_RE iz rad-audit common.py). Služi samo vezi rečenice s izvorom (brojke, redoslijed
 // citiranja i necitirani izvori); citat koji se ne poveže s popisom ovdje se ne prijavljuje.
-const NARRATIVE = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*)\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?(?:\s*[:,]\s*(?:str\.|s\.|p\.|pp\.)?\s*[\dxivlcdmXIVLCDM]+(?:\s*[-–]\s*[\dxivlcdmXIVLCDM]+)?)?\)/gu
+const NARRATIVE = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*)\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?(?:\s*[:,]\s*(?:str\.|s\.|p\.|pp\.|čl\.)?\s*[\dxivlcdmXIVLCDM]+(?:\s*[-–]\s*[\dxivlcdmXIVLCDM]+)?)?\)/gu
 const INTRO_WORDS = new Set(['prema', 'sukladno', 'kako', 'kao', 'poput', 'usporedi', 'vidi', 'npr', 'primjerice', 'slicno', 'za', 'uz', 'kod', 'po', 'u', 'na', 'o', 'iz', 'sa', 's', 'i', 'te', 'no', 'dok', 'ako', 'jer', 'iako', 'buduci', 'istrazivanje', 'studija', 'analiza', 'autor', 'autori', 'autorica', 'rad', 'radovi', 'podaci', 'rezultati', 'tablica', 'grafikon', 'slika', 'prilog', 'poglavlje', 'dio', 'uvod', 'zakljucak', 'metodologija', 'rasprava', 'sazetak'])
 
 function findNarrative(sentence: string): Array<ParsedCitation & { at: number; length: number }> {

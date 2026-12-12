@@ -98,7 +98,8 @@ export interface MaterialSnapshot {
 export interface EvidenceSnapshot {
   sourceId: string
   pageLabel: string | null
-  pageKind: 'printed' | 'physical' | 'none'
+  /** `article`: službeni tekst propisa (server, lib/server/legal-texts); pageLabel je broj članka. Klijent ga ne šalje. */
+  pageKind: 'printed' | 'physical' | 'none' | 'article'
   passage: number
   text: string
 }

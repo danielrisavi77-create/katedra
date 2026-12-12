@@ -1,0 +1,940 @@
+{
+ "version": 1,
+ "note": "Doslovni tekst članaka iz službenog XHTML-a (Cellar); generira scripts/legal-texts/eu-treaties.mjs, ne uređuje se rukom.",
+ "acts": [
+  {
+   "celex": "12016M/TXT",
+   "key": "UEU",
+   "title": "Ugovor o Europskoj uniji (pročišćena verzija)",
+   "language": "hr",
+   "version": "pročišćena verzija, Službeni list Europske unije C 202, 7.6.2016.",
+   "manifestation": "C_2016202HR.01000101",
+   "sourceUrl": "https://publications.europa.eu/resource/celex/12016M%2FTXT",
+   "eurlexUrl": "https://eur-lex.europa.eu/legal-content/HR/TXT/?uri=CELEX:12016M/TXT",
+   "obtainedAt": "2026-12-12",
+   "licence": "Odluka Komisije 2011/833/EU o ponovnoj uporabi dokumenata Komisije: ponovna uporaba dopuštena uz navođenje izvora, bez iskrivljavanja izvornog smisla. Vjerodostojan je samo tekst objavljen u Službenom listu Europske unije.",
+   "attribution": "Izvor: EUR-Lex (Ured za publikacije EU), Ugovor o Europskoj uniji (pročišćena verzija), CELEX 12016M/TXT, preuzeto 2026-12-12.",
+   "articles": [
+    {
+     "number": 13,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Unija ima institucionalni okvir čiji je cilj promicati njezine vrijednosti, zalagati se za njezine ciljeve, služiti njezinim interesima, interesima njezinih građana i interesima država članica te osigurati koherentnost, učinkovitost i kontinuitet njezinih politika i djelovanja. Institucije Unije su: — Europski parlament, — Europsko vijeće, — Vijeće, — Europska komisija (dalje u tekstu: \"Komisija\"), — Sud Europske unije, — Europska središnja banka, — Revizorski sud."
+      },
+      {
+       "n": 2,
+       "text": "2. Svaka institucija djeluje u granicama ovlasti koje su joj dodijeljene u Ugovorima i u skladu s njima određenim postupcima, uvjetima i ciljevima. Institucije međusobno održavaju lojalnu suradnju."
+      },
+      {
+       "n": 3,
+       "text": "3. Odredbe koje se odnose na Europsku središnju banku i Revizorski sud te detaljne odredbe o ostalim institucijama određene su Ugovorom o funkcioniranju Europske unije."
+      },
+      {
+       "n": 4,
+       "text": "4. Europskom parlamentu, Vijeću i Komisiji pomažu Gospodarski i socijalni odbor te Odbor regija, koji imaju savjetodavnu ulogu."
+      }
+     ]
+    },
+    {
+     "number": 14,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Europski parlament, zajedno s Vijećem, izvršava zakonodavne i proračunske funkcije. On izvršava funkcije političkog nadzora i savjetovanja kako je utvrđeno u Ugovorima. On bira predsjednika Komisije."
+      },
+      {
+       "n": 2,
+       "text": "2. Europski parlament sastavljen je od predstavnika građana Unije. Njihov broj ne smije biti veći od sedam stotina pedeset, ne računajući predsjednika. Zastupljenost građana je degresivno proporcionalna, a minimalni prag je šest članova iz svake države članice. Nijednoj državi članici ne dodjeljuje se više od devedeset šest mjesta. Europsko vijeće, na inicijativu Europskog parlamenta i uz njegovu suglasnost, jednoglasno usvaja odluku kojom se utvrđuje sastav Europskog parlamenta, poštujući načela iz prvog podstavka."
+      },
+      {
+       "n": 3,
+       "text": "3. Članovi Europskog parlamenta biraju se na razdoblje od pet godina slobodnim i tajnim glasovanjem na općim neposrednim izborima."
+      },
+      {
+       "n": 4,
+       "text": "4. Europski parlament iz redova svojih članova bira predsjednika i predsjedništvo."
+      }
+     ]
+    },
+    {
+     "number": 15,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Europsko vijeće daje Uniji potreban poticaj za njezin razvoj i utvrđuje opće političke smjernice i prioritete tog razvoja. Europsko vijeće ne izvršava zakonodavne funkcije."
+      },
+      {
+       "n": 2,
+       "text": "2. Europsko vijeće sastoji se od šefova država ili vlada država članica zajedno s njegovim predsjednikom i s predsjednikom Komisije. Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku sudjeluje u njegovu radu."
+      },
+      {
+       "n": 3,
+       "text": "3. Europsko vijeće sastaje se dvaput svakih šest mjeseci na poziv svojeg predsjednika. Kada to nalaže dnevni red, članovi Europskog vijeća mogu odlučiti da svakome od njih pomaže ministar, a u slučaju predsjednika Komisije, član Komisije. Kada to nalaže situacija, predsjednik saziva izvanredni sastanak Europskog vijeća."
+      },
+      {
+       "n": 4,
+       "text": "4. Osim ako je Ugovorima drukčije predviđeno, odluke Europskog vijeća donose se konsenzusom."
+      },
+      {
+       "n": 5,
+       "text": "5. Europsko vijeće bira svojeg predsjednika kvalificiranom većinom na razdoblje od dvije i pol godine koje se može jednom obnoviti. U slučaju spriječenosti ili teže povrede dužnosti, Europsko vijeće može okončati mandat predsjednika u skladu s istim postupkom."
+      },
+      {
+       "n": 6,
+       "text": "6. Predsjednik Europskog vijeća: (a) predsjeda i potiče njegov rad; (b) osigurava pripremu i kontinuitet rada Europskog vijeća u suradnji s predsjednikom Komisije i na temelju rada Vijeća za opće poslove; (c) nastoji omogućiti koheziju i postizanje konsenzusa u okviru Europskog vijeća; (d) podnosi izvješće Europskom parlamentu nakon svakog sastanka Europskog vijeća. Predsjednik Europskog vijeća, na svojoj razini i u tom svojstvu, osigurava vanjsko predstavljanje Unije kada je riječ o pitanjima koja se odnose na njezinu zajedničku vanjsku i sigurnosnu politiku, ne dovodeći u pitanje ovlasti Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku. Predsjednik Europskog vijeća ne obnaša nacionalnu dužnost."
+      }
+     ]
+    },
+    {
+     "number": 16,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Vijeće zajedno s Europskim parlamentom izvršava zakonodavne i proračunske funkcije. Ono obavlja funkcije utvrđivanja politika i koordinacije, kako je utvrđeno u Ugovorima."
+      },
+      {
+       "n": 2,
+       "text": "2. Vijeće se sastoji od po jednog predstavnika svake države članice na ministarskoj razini, koji smije preuzimati obveze u ime vlade dotične države članice i glasovati."
+      },
+      {
+       "n": 3,
+       "text": "3. Vijeće odlučuje kvalificiranom većinom, osim ako je u Ugovorima drukčije predviđeno."
+      },
+      {
+       "n": 4,
+       "text": "4. Od 1. studenoga 2014. kvalificirana većina utvrđuje se kao većina koju čini najmanje 55 % članova Vijeća, sačinjena od najmanje petnaest članova i kojom su predstavljene države članice koje zajedno čine najmanje 65 % stanovništva Unije. Blokirajuća manjina mora uključivati najmanje četiri člana Vijeća; u protivnome se smatra da je kvalificirana većina postignuta. Ostali aranžmani kojima se uređuje kvalificirana većina utvrđeni su u članku 238. stavku 2. Ugovora o funkcioniranju Europske unije."
+      },
+      {
+       "n": 5,
+       "text": "5. Prijelazne odredbe koje se odnose na definiciju kvalificirane većine koje se primjenjuju do 31. listopada 2014. i odredbe koje se primjenjuju od 1. studenoga 2014. do 31. ožujka 2017. utvrđene su u Protokolu o prijelaznim odredbama."
+      },
+      {
+       "n": 6,
+       "text": "6. Vijeće zasjeda u različitim sastavima čiji se popis usvaja u skladu s člankom 236. Ugovora o funkcioniranju Europske unije. Vijeće za opće poslove osigurava dosljednost u radu različitih sastava Vijeća. Ono priprema i osigurava nastavno postupanje nakon sastanka Europskog vijeća, u suradnji s predsjednikom Europskog vijeća i Komisijom. Vijeće za vanjske poslove na temelju strateških smjernica koje utvrđuje Europsko vijeće, oblikuje vanjsko djelovanje Unije i osigurava dosljednost djelovanja Unije."
+      },
+      {
+       "n": 7,
+       "text": "7. Odbor stalnih predstavnika vlada država članica odgovoran je za pripremu rada Vijeća."
+      },
+      {
+       "n": 8,
+       "text": "8. Vijeće se sastaje javno kada raspravlja i glasuje o nacrtu zakonodavnog akta. U tu je svrhu svaki sastanak Vijeća podijeljen na dva dijela, na način da je jedan dio posvećen raspravi zakonodavnih akata Unije, a drugi aktivnostima koje nisu zakonodavne."
+      },
+      {
+       "n": 9,
+       "text": "9. Dužnost predsjedanja sastavima Vijeća, osim kada je riječ o sastavu Vijeća za vanjske poslove, obnašaju predstavnici država članica u Vijeću na temelju ravnopravne rotacije, u skladu s uvjetima utvrđenima u skladu s člankom 236. Ugovora o funkcioniranju Europske unije."
+      }
+     ]
+    },
+    {
+     "number": 17,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Komisija promiče opći interes Unije i u tu svrhu poduzima odgovarajuće inicijative. Osigurava primjenu Ugovorâ i mjera koje na temelju njih donose institucije. Ona nadzire primjenu prava Unije pod kontrolom Suda Europske unije. Izvršava proračun i upravlja programima. Izvršava koordinacijske, izvršne i upravljačke funkcije, kako je utvrđeno u Ugovorima. Osim u slučaju zajedničke vanjske i sigurnosne politike i u drugim slučajevima predviđenima u Ugovorima, ona osigurava vanjsko predstavljanje Unije. Pokreće godišnje i višegodišnje planiranje programa Unije radi ostvarivanja međuinstitucionalnih sporazuma."
+      },
+      {
+       "n": 2,
+       "text": "2. Zakonodavni akti Unije mogu se donijeti samo na temelju prijedloga Komisije, osim ako je Ugovorima drukčije predviđeno. Ostali se akti donose na temelju prijedloga Komisije ako je to predviđeno Ugovorima."
+      },
+      {
+       "n": 3,
+       "text": "3. Mandat Komisije traje pet godina. Članovi Komisije biraju se na temelju njihove opće sposobnosti i europskog opredjeljenja, iz redova osoba čija je neovisnost neupitna. U obavljanju svojih zaduženja Komisija je u potpunosti neovisna. Ne dovodeći u pitanje članak 18. stavak 2., članovi Komisije ne traže i ne primaju naputke od bilo koje vlade ili koje druge institucije, tijela, ureda ili subjekta. Suzdržavaju se od svakog djelovanja koje je nespojivo s njihovim dužnostima ili obavljanjem njihovih zadaća."
+      },
+      {
+       "n": 4,
+       "text": "4. Komisija imenovana u razdoblju od dana stupanja na snagu Ugovora iz Lisabona do 31. listopada 2014. sastoji se od po jednog državljanina svake države članice, uključujući njezina predsjednika i Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku koji je jedan od njezinih potpredsjednika."
+      },
+      {
+       "n": 5,
+       "text": "5. Od 1. studenoga 2014. Komisija se sastoji od onog broja članova, uključujući njezina predsjednika i Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku, koji odgovara dvjema trećinama broja država članica, osim ako Europsko vijeće jednoglasno odluči taj broj izmijeniti. Članovi Komisije biraju se među državljanima država članica na temelju sustava strogo ravnopravne rotacije među državama članicama koji odražava demografski i zemljopisni spektar svih država članica. Sustav se uspostavlja jednoglasnom odlukom Europskog vijeća u skladu s člankom 244. Ugovora o funkcioniranju Europske unije."
+      },
+      {
+       "n": 6,
+       "text": "6. Predsjednik Komisije: (a) utvrđuje smjernice u okviru kojih Komisija treba raditi; (b) odlučuje o unutarnjem ustroju Komisije, osiguravajući da ona djeluje dosljedno, učinkovito i kao kolegijalno tijelo; (c) imenuje potpredsjednike, osim Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku, iz redova članova Komisije. Član Komisije podnosi ostavku ako to zatraži predsjednik. Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku podnosi ostavku u skladu s postupkom određenim u članku 18. stavku 1., ako to zatraži predsjednik."
+      },
+      {
+       "n": 7,
+       "text": "7. Uzimajući u obzir izbore za Europski parlament te nakon održavanja odgovarajućih savjetovanja, Europsko vijeće, odlučujući kvalificiranom većinom, predlaže Europskom parlamentu kandidata za predsjednika Komisije. Europski parlament bira toga kandidata većinom glasova svojih članova. Ako kandidat ne dobije potrebnu većinu glasova, Europsko vijeće, odlučujući kvalificiranom većinom, u roku od jednog mjeseca predlaže novog kandidata kojeg Europski parlament bira prema istom postupku. Vijeće, zajedničkom suglasnošću s izabranim predsjednikom, utvrđuje popis ostalih osoba koje predlaže za imenovanje članovima Komisije. Izbor tih osoba obavlja se na temelju prijedloga država članica u skladu s kriterijima određenima u stavku 3. drugom podstavku i stavku 5. drugom podstavku. Predsjednika, Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku i ostale članove Komisije kolektivno, kao tijelo, glasovanjem potvrđuje Europski parlament. Na temelju takve potvrde Komisiju imenuje Europsko vijeće, odlučujući kvalificiranom većinom."
+      },
+      {
+       "n": 8,
+       "text": "8. Komisija je kolektivno, kao tijelo, odgovorna Europskom parlamentu. U skladu s člankom 234. Ugovora o funkcioniranju Europske unije, Europski parlament može glasovati o nepovjerenju Komisiji. U slučaju izglasavanja nepovjerenja, članovi Komisije kolektivno, kao tijelo, podnose ostavku, a Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku podnosi ostavku na dužnosti koje obavlja u Komisiji."
+      }
+     ]
+    },
+    {
+     "number": 18,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Europsko vijeće, odlučujući kvalificiranom većinom uz suglasnost predsjednika Komisije, imenuje Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku. Europsko vijeće može okončati njegov mandat istim postupkom."
+      },
+      {
+       "n": 2,
+       "text": "2. Visoki predstavnik vodi zajedničku vanjsku i sigurnosnu politiku Unije. Svojim prijedlozima doprinosi razvoju te politike koju provodi u skladu s mandatom koji mu dodjeljuje Vijeće. Isto se primjenjuje i na zajedničku sigurnosnu i obrambenu politiku."
+      },
+      {
+       "n": 3,
+       "text": "3. Visoki predstavnik predsjeda Vijećem za vanjske poslove."
+      },
+      {
+       "n": 4,
+       "text": "4. Visoki predstavnik jedan je od potpredsjednika Komisije. On osigurava dosljednost vanjskog djelovanja Unije. U Komisiji je odgovoran za njezine obveze u pogledu vanjskih odnosa i za usklađivanje drugih aspekata vanjskog djelovanja Unije. Pri izvršavanju tih zaduženja u Komisiji, i samo za potrebe tih zaduženja, Visokog predstavnika obvezuju postupci Komisije u mjeri u kojoj je to u skladu sa stavcima 2. i 3."
+      }
+     ]
+    },
+    {
+     "number": 19,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Sud Europske unije obuhvaća Sud, Opći sud i specijalizirane sudove. On osigurava poštovanje prava pri tumačenju i primjeni Ugovorâ. Države članice osiguravaju pravne lijekove dostatne za osiguranje učinkovite pravne zaštite u područjima obuhvaćenima pravom Unije."
+      },
+      {
+       "n": 2,
+       "text": "2. Sud se sastoji od po jednog suca po državi članici. Pomažu mu nezavisni odvjetnici. Opći sud uključuje najmanje jednog suca po državi članici. Suci i nezavisni odvjetnici Suda te suci Općeg suda biraju se iz redova osoba čija je neovisnost neupitna i koje ispunjavaju uvjete određene člancima 253. i 254. Ugovora o funkcioniranju Europske unije. Imenuju ih vlade država članica zajedničkom suglasnošću na razdoblje od šest godina. Suci i nezavisni odvjetnici kojima je istekla dužnost mogu biti ponovno imenovani."
+      },
+      {
+       "n": 3,
+       "text": "3. Sud Europske unije, u skladu s Ugovorima: (a) donosi odluke u postupcima koje pokreću države članice, institucije ili fizičke ili pravne osobe; (b) odlučuje o prethodnim pitanjima, na zahtjev sudova država članica, o tumačenju prava Unije ili valjanosti akata koje su usvojile institucije; (c) donosi odluke u ostalim slučajevima predviđenima Ugovorima."
+      }
+     ]
+    },
+    {
+     "number": 21,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Djelovanje Unije na međunarodnoj sceni vodi se načelima koja su nadahnjivala njezino stvaranje, razvoj i proširenje i koja ona nastoji promicati u ostatku svijeta: demokraciji, vladavini prava, univerzalnosti i nedjeljivosti ljudskih prava i temeljnih sloboda, poštovanju ljudskog dostojanstva, načelima jednakosti i solidarnosti te poštovanju načelâ Povelje Ujedinjenih naroda i međunarodnog prava. Unija nastoji razvijati odnose i graditi partnerstva s trećim zemljama i međunarodnim, regionalnim ili globalnim organizacijama s kojima dijeli načela iz prvog podstavka. Ona promiče multilateralna rješenja zajedničkih problema, osobito u okviru Ujedinjenih naroda."
+      },
+      {
+       "n": 2,
+       "text": "2. Unija utvrđuje i provodi zajedničke politike i djelovanja i nastoji ostvariti visok stupanj suradnje u svim područjima međunarodnih odnosa radi: (a) zaštite svojih vrijednosti, temeljnih interesa, sigurnosti, neovisnosti i cjelovitosti; (b) učvršćivanja i podrške demokraciji, vladavini prava, ljudskim pravima i načelima međunarodnog prava; (c) očuvanja mira, sprečavanja sukoba i jačanja međunarodne sigurnosti u skladu s ciljevima i načelima Povelje Ujedinjenih naroda, načelima Helsinškoga završnog akta i ciljevima Pariške povelje, uključujući i one koji se odnose na vanjske granice; (d) podupiranja održivog gospodarskog i socijalnog razvoja te razvoja zaštite okoliša u zemljama u razvoju, prvenstveno radi iskorjenjivanja siromaštva; (e) poticanja integracije svih zemalja u svjetsko gospodarstvo, uključujući i postupnim ukidanjem ograničenja u međunarodnoj trgovini; (f) pružanja pomoći razvoju međunarodnih mjera za očuvanje i poboljšanje kvalitete okoliša i održivog upravljanja svjetskim prirodnim bogatstvima, kako bi osigurala održivi razvoj; (g) pružanja pomoći stanovništvu, zemljama i regijama pogođenima prirodnim nepogodama ili nesrećama izazvanima ljudskim djelovanjem; te (h) promicanja međunarodnog sustava utemeljenog na snažnijoj multilateralnoj suradnji i dobrom globalnom upravljanju."
+      },
+      {
+       "n": 3,
+       "text": "3. Unija poštuje načela i ostvaruje ciljeve određene u stavcima 1. i 2. u razvoju i provedbi različitih područja vanjskog djelovanja Unije koja su obuhvaćena ovom glavom i dijelom petim Ugovora o funkcioniranju Europske unije i vanjskih aspekata svojih drugih politika. Unija osigurava koherentnost među različitim područjima svojeg vanjskog djelovanja, kao i između njih i svojih drugih politika. Vijeće i Komisija, uz pomoć Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku, osiguravaju tu koherentnost i surađuju u tu svrhu."
+      }
+     ]
+    },
+    {
+     "number": 22,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Na temelju načela i ciljeva određenih u članku 21., Europsko vijeće utvrđuje strateške interese i ciljeve Unije. Odluke Europskog vijeća o strateškim interesima i ciljevima Unije odnose se na zajedničku vanjsku i sigurnosnu politiku te na ostala područja vanjskog djelovanja Unije. Takve se odluke mogu odnositi na odnose Unije s određenom zemljom ili regijom ili mogu biti tematske prirode. U njima se utvrđuje njihovo trajanje te sredstva koja su Unija i države članice dužne osigurati. Europsko vijeće odlučuje jednoglasno, na preporuku Vijeća, usvojenu od strane potonjeg na temelju aranžmana utvrđenih za svako područje. Odluke Europskog vijeća provode se u skladu s postupcima predviđenima u Ugovorima."
+      },
+      {
+       "n": 2,
+       "text": "2. Vijeću mogu zajedničke prijedloge podnositi Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku, za područje zajedničke vanjske i sigurnosne politike, a Komisija za ostala područja vanjskog djelovanja."
+      }
+     ]
+    },
+    {
+     "number": 23,
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Djelovanje Unije na međunarodnoj sceni, na temelju ovog poglavlja, rukovodi se načelima i ostvaruje ciljeve općih odredaba utvrđenih u poglavlju 1. te se provodi u skladu s tim odredbama."
+      }
+     ]
+    },
+    {
+     "number": 24,
+     "former": "(bivši članak 11. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Nadležnost Unije u pitanjima zajedničke vanjske i sigurnosne politike obuhvaća sva područja vanjske politike i sva pitanja koja se odnose na sigurnost Unije, uključujući i postupno oblikovanje zajedničke obrambene politike koja bi mogla voditi prema zajedničkoj obrani. Zajednička vanjska i sigurnosna politika podliježe posebnim pravilima i postupcima. Utvrđuju je i provode Europsko vijeće i Vijeće, odlučujući jednoglasno, osim ako je Ugovorima drukčije predviđeno. Usvajanje zakonodavnih akata je isključeno. Zajedničku vanjsku i sigurnosnu politiku provode Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku i države članice u skladu s Ugovorima. Posebna uloga Europskog parlamenta i Komisije u tom području utvrđena je Ugovorima. Sud Europske unije nema nadležnost u odnosu na te odredbe, izuzev nadležnosti za praćenje usklađenosti s člankom 40. ovog Ugovora i ispitivanja zakonitosti određenih odluka kako je predviđeno člankom 275. stavkom drugim Ugovora o funkcioniranju Europske unije."
+      },
+      {
+       "n": 2,
+       "text": "2. U okviru načela i ciljeva svojeg vanjskog djelovanja, Unija vodi, utvrđuje i provodi zajedničku vanjsku i sigurnosnu politiku na temelju razvoja uzajamne političke solidarnosti među državama članicama, identifikacije pitanja od općeg interesa i ostvarenja sve većeg stupnja konvergencije djelovanja država članica."
+      },
+      {
+       "n": 3,
+       "text": "3. Države članice aktivno i bez zadrške podupiru vanjsku i sigurnosnu politiku Unije u duhu lojalnosti i uzajamne solidarnosti i u skladu su s djelovanjem Unije u tom području. Države članice zajednički rade na jačanju i razvijanju svoje uzajamne političke solidarnosti. One se suzdržavaju od svakog djelovanja koje je suprotno interesima Unije ili koje bi moglo narušiti njezinu učinkovitost kao kohezivne snage u međunarodnim odnosima. Vijeće i Visoki predstavnik osiguravaju usklađenost s tim načelima."
+      }
+     ]
+    },
+    {
+     "number": 25,
+     "former": "(bivši članak 12. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Unija vodi zajedničku vanjsku i sigurnosnu politiku: (a) utvrđivanjem općih smjernica; (b) donošenjem odluka kojima se utvrđuju: i. djelovanja koje Unija treba poduzeti; ii. stajališta koja Unija treba zauzeti; iii. aranžmani za provedbu odluka iz točaka i. i ii.; te (c) jačanjem sustavne suradnje među državama članicama u vođenju politike."
+      }
+     ]
+    },
+    {
+     "number": 26,
+     "former": "(bivši članak 13. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Europsko vijeće prepoznaje strateške interese Unije, određuje ciljeve i utvrđuje opće smjernice zajedničke vanjske i sigurnosne politike, uključujući za pitanja s implikacijama u području obrane. Ono donosi potrebne odluke. Ako to nalaže međunarodni razvoj događaja, predsjednik Europskog vijeća saziva izvanredni sastanak Europskog vijeća radi utvrđivanja strateških odrednica politike Unije u odnosu na takav razvoj događaja."
+      },
+      {
+       "n": 2,
+       "text": "2. Vijeće oblikuje zajedničku vanjsku i sigurnosnu politiku i donosi odluke potrebne za njezino utvrđivanje i provedbu na temelju općih smjernica i strateških odrednica utvrđenih od strane Europskog vijeća. Vijeće i Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku osiguravaju jedinstvo, koherentnost i učinkovitost djelovanja Unije."
+      },
+      {
+       "n": 3,
+       "text": "3. Zajedničku vanjsku i sigurnosnu politiku provode Visoki predstavnik i države članice, koristeći nacionalna sredstva i sredstva Unije."
+      }
+     ]
+    },
+    {
+     "number": 27,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku, koji predsjeda Vijećem za vanjske poslove, svojim prijedlozima doprinosi razvoju zajedničke vanjske i sigurnosne politike i osigurava provedbu odluka koje donose Europsko vijeće i Vijeće."
+      },
+      {
+       "n": 2,
+       "text": "2. Visoki predstavnik predstavlja Uniju u pitanjima koja se odnose na zajedničku vanjsku i sigurnosnu politiku. On u ime Unije vodi politički dijalog s trećima i izražava stajalište Unije u međunarodnim organizacijama i na međunarodnim konferencijama."
+      },
+      {
+       "n": 3,
+       "text": "3. U ispunjavanju njegovog mandata, Visokom predstavniku pomaže Europska služba za vanjsko djelovanje. Ta služba surađuje s diplomatskim službama država članica i sastavljena je od dužnosnika iz odgovarajućih odjela Glavnog tajništva Vijeća i Komisije kao i osoblja upućenog iz nacionalnih diplomatskih službi država članica. Ustroj i funkcioniranje Europske službe za vanjsko djelovanje utvrđuje se odlukom Vijeća. Vijeće odlučuje na prijedlog Visokog predstavnika nakon savjetovanja s Europskim parlamentom i uz prethodnu suglasnost Komisije."
+      }
+     ]
+    },
+    {
+     "number": 28,
+     "former": "(bivši članak 14. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Kada međunarodna situacija zahtijeva operativno djelovanje Unije, Vijeće donosi potrebne odluke. U njima se utvrđuju njihovi ciljevi, područje primjene, sredstva koja Uniji stoje na raspolaganju, ako je potrebno i njihovo trajanje, te uvjeti za njihovu provedbu. Ako se promijene okolnosti koje bitno utječu na pitanje koje je predmetom takve odluke, Vijeće preispituje načela i ciljeve te odluke i donosi potrebne odluke."
+      },
+      {
+       "n": 2,
+       "text": "2. Odluke iz stavka 1. obvezuju države članice u pogledu stajališta koja one zauzimaju i u pogledu njihovog djelovanja."
+      },
+      {
+       "n": 3,
+       "text": "3. Kada se planira usvajanje nacionalnog stajališta ili djelovanje na nacionalnoj razini na temelju odluke iz stavka 1., potrebno je da države članice na vrijeme dostave obavijest o tome kako bi se, ako je potrebno, omogućilo prethodno savjetovanje u Vijeću. Obveza dostavljanja prethodne obavijesti ne odnosi se na mjere koje samo predstavljaju prenošenje odluka Vijeća na nacionalnu razinu."
+      },
+      {
+       "n": 4,
+       "text": "4. U slučaju neodoljive potrebe koja proizlazi iz promijenjene situacije, a u nedostatku preispitivanja odluke Vijeća iz stavka 1., države članice mogu hitno poduzeti potrebne mjere, vodeći računa o općim ciljevima te odluke. Dotična država članica odmah obavješćuje Vijeće o svim takvim mjerama."
+      },
+      {
+       "n": 5,
+       "text": "5. U slučaju bilo kakvih značajnih poteškoća u provedbi odluke iz ovog članka, država članica ih je dužna uputiti Vijeću, koje o njima raspravlja i traži odgovarajuća rješenja. Ta rješenja ne smiju biti u suprotnosti s ciljevima odluke iz stavka 1. ili narušavati njezinu učinkovitost."
+      }
+     ]
+    },
+    {
+     "number": 29,
+     "former": "(bivši članak 15. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Vijeće donosi odluke koje utvrđuju pristup Unije pojedinom pitanju zemljopisne ili tematske naravi. Države članice osiguravaju da njihove nacionalne politike budu u skladu sa stajalištima Unije."
+      }
+     ]
+    },
+    {
+     "number": 30,
+     "former": "(bivši članak 22. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Bilo koja država članica, Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku ili Visoki predstavnik uz potporu Komisije mogu Vijeću uputiti pitanje koje se odnosi na zajedničku vanjsku i sigurnosnu politiku te mu mogu podnositi inicijative ili prijedloge, ako je to primjereno."
+      },
+      {
+       "n": 2,
+       "text": "2. U slučajevima koji zahtijevaju brzu odluku, Visoki predstavnik, po službenoj dužnosti ili na zahtjev države članice, saziva izvanredni sastanak Vijeća u roku od četrdeset osam sati ili, u slučaju hitnosti, u kraćem roku."
+      }
+     ]
+    },
+    {
+     "number": 31,
+     "former": "(bivši članak 23. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Odluke na temelju ovog poglavlja donose Europsko vijeće i Vijeće, odlučujući jednoglasno, osim ako je ovim poglavljem predviđeno drukčije. Donošenje zakonodavnih akata je isključeno. Ako glasuje suzdržano, svaki član Vijeća može obrazložiti svoju suzdržanost davanjem formalne izjave na temelju ovog podstavka. U tom slučaju nije obvezan primjenjivati tu odluku, ali prihvaća da ona obvezuje Uniju. U duhu uzajamne solidarnosti dotična država članica suzdržava se od svakog djelovanja koje bi moglo biti u suprotnosti ili onemogućavati djelovanje Unije na temelju te odluke, a ostale države članice poštuju njezino stajalište. Ako članovi Vijeća koji na taj način obrazlože svoju suzdržanost predstavljaju najmanje jednu trećinu država članica koje zajedno čine najmanje jednu trećinu stanovništva Unije, odluka se ne donosi."
+      },
+      {
+       "n": 2,
+       "text": "2. Odstupajući od odredaba stavka 1., Vijeće odlučuje kvalificiranom većinom: — pri donošenju odluke kojom se utvrđuje djelovanje ili stajalište Unije na temelju odluke Europskog vijeća koja se odnosi na strateške interese i ciljeve Unije, kako je navedeno u članku 22. stavku 1., — pri donošenju odluke kojom se utvrđuje djelovanje ili stajalište Unije, na prijedlog koji Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku predstavi nakon posebnog zahtjeva Europskog vijeća, podnesenog na vlastitu inicijativu ili na inicijativu Visokog predstavnika, — pri donošenju svih odluka kojima se provodi odluka kojom se utvrđuje djelovanje ili stajalište Unije, — kada se imenuje posebni predstavnik u skladu s člankom 33. Ako član Vijeća izjavi da se zbog ključnih i navedenih razloga nacionalne politike namjerava suprotstaviti donošenju odluke o kojoj se odlučuje kvalificiranom većinom, glasovanje se ne provodi. Visoki predstavnik će u neposrednom savjetovanju s državom članicom o kojoj je riječ tražiti rješenje koje je za nju prihvatljivo. Ako on u tome ne uspije, Vijeće može, odlučujući kvalificiranom većinom, zatražiti da se to pitanje uputi Europskom vijeću na jednoglasno odlučivanje."
+      },
+      {
+       "n": 3,
+       "text": "3. Europsko vijeće može jednoglasno donijeti odluku kojom se određuje da Vijeće odlučuje kvalificiranom većinom u slučajevima koji nisu slučajevi iz stavka 2."
+      },
+      {
+       "n": 4,
+       "text": "4. Stavci 2. i 3. ne primjenjuju se na odluke koje imaju implikacije u području vojske ili obrane."
+      },
+      {
+       "n": 5,
+       "text": "5. O postupovnim pitanjima Vijeće odlučuje većinom glasova svojih članova."
+      }
+     ]
+    },
+    {
+     "number": 32,
+     "former": "(bivši članak 16. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Kako bi se utvrdio zajednički pristup, države se članice međusobno u okviru Europskog vijeća i Vijeća savjetuju o svakom pitanju vanjske i sigurnosne politike koje je od općeg interesa. Prije poduzimanja bilo kakvog djelovanja na međunarodnoj sceni ili preuzimanja bilo koje obveze koja bi mogla utjecati na interese Unije, svaka država članica savjetuje se s ostalim državama članicama u okviru Europskog vijeća ili Vijeća. Države članice konvergencijom svojih djelovanja osiguravaju da Unija može afirmirati svoje interese i vrijednosti na međunarodnoj sceni. Države članice pokazuju međusobnu solidarnost. Kada Europsko vijeće ili Vijeće utvrdi zajednički pristup Unije u smislu prvog stavka, Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku i ministri vanjskih poslova država članica koordiniraju svoje aktivnosti unutar Vijeća. Diplomatske misije država članica i misije Unije u trećim zemljama i međunarodnim organizacijama surađuju i doprinose oblikovanju i provedbi zajedničkog pristupa."
+      }
+     ]
+    },
+    {
+     "number": 33,
+     "former": "(bivši članak 18. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Vijeće može, na prijedlog Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku, imenovati posebnog predstavnika s mandatom u pogledu nekog posebnog političkog pitanja. Posebni predstavnik je u izvršavanju svojeg mandata odgovoran Visokom predstavniku."
+      }
+     ]
+    },
+    {
+     "number": 34,
+     "former": "(bivši članak 19. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Države članice koordiniraju svoje djelovanje u međunarodnim organizacijama i na međunarodnim konferencijama. U tim forumima one podržavaju stajališta Unije. Tu koordinaciju organizira Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku. U međunarodnim organizacijama i na međunarodnim konferencijama, gdje ne sudjeluju sve države članice, one koje sudjeluju podržavaju stajališta Unije."
+      },
+      {
+       "n": 2,
+       "text": "2. U skladu s člankom 24. stavkom 3., države članice zastupljene u međunarodnim organizacijama ili na međunarodnim konferencijama u kojima ne sudjeluju sve države članice, redovito obavješćuju ostale države članice i Visokog predstavnika o svim pitanjima od zajedničkog interesa. Države članice koje su ujedno članice Vijeća sigurnosti Ujedinjenih naroda uskladit će svoje djelovanje i u potpunosti obavješćivati ostale države članice i Visokog predstavnika. Države članice koje su članice Vijeća sigurnosti brane u obavljanju svojih funkcija stajališta i interese Unije, ne dovodeći u pitanje svoje obveze prema odredbama Povelje Ujedinjenih naroda. Kada Unija utvrdi stajalište o određenom pitanju koje je na dnevnom redu Vijeća sigurnosti Ujedinjenih naroda, države članice koje su članice Vijeća sigurnosti zahtijevaju da Visoki predstavnik bude pozvan da iznese stajalište Unije."
+      }
+     ]
+    },
+    {
+     "number": 35,
+     "former": "(bivši članak 20. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Diplomatske i konzularne misije država članica i delegacije Unije u trećim zemljama i na međunarodnim konferencijama te njihova predstavništva pri međunarodnim organizacijama surađuju kako bi osigurali poštovanje i provođenje odluka o utvrđivanju stajališta i djelovanja Unije koje su donesene na temelju ovog poglavlja. Svoju suradnju oni unapređuju razmjenom podataka i provođenjem zajedničkih procjena. One doprinose provedbi prava građana Unije na zaštitu na državnom području trećih zemalja iz članka 20. stavka 2. točke (c) Ugovora o funkcioniranju Europske unije i mjerama usvojenim na temelju članka 23. tog Ugovora."
+      }
+     ]
+    },
+    {
+     "number": 36,
+     "former": "(bivši članak 21. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku redovito se savjetuje s Europskim parlamentom o glavnim aspektima i osnovnim opredjeljenjima zajedničke vanjske i sigurnosne politike te zajedničke sigurnosne i obrambene politike i informira ga o razvoju tih politika. On osigurava da se stavovi Europskog parlamenta na odgovarajući način uzmu u razmatranje. Posebni predstavnici smiju sudjelovati u informiranju Europskog parlamenta. Europski parlament može upućivati pitanja ili davati preporuke Vijeću ili Visokom predstavniku. Europski parlament dvaput godišnje održava raspravu o napretku u provedbi zajedničke vanjske i sigurnosne politike uključujući zajedničku sigurnosnu i obrambenu politiku."
+      }
+     ]
+    },
+    {
+     "number": 37,
+     "former": "(bivši članak 24. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Unija može sklapati sporazume s jednom ili više država ili međunarodnih organizacija u područjima obuhvaćenima ovim poglavljem."
+      }
+     ]
+    },
+    {
+     "number": 38,
+     "former": "(bivši članak 25. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Ne dovodeći u pitanje članak 240. Ugovora o funkcioniranju Europske zajednice, Politički i sigurnosni odbor prati međunarodnu situaciju u područjima obuhvaćenima zajedničkom vanjskom i sigurnosnom politikom i doprinosi utvrđivanju politika davanjem mišljenja Vijeću, na zahtjev Vijeća ili Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku ili na vlastitu inicijativu. Također nadzire provedbu usuglašenih politika, ne dovodeći u pitanje ovlasti Visokog predstavnika. U okviru područja primjene ovog poglavlja, Politički i sigurnosni odbor u sklopu odgovornosti Vijeća i Visokog predstavnika provodi politički nadzor i strateški usmjerava operacije upravljanja krizama iz članka 43. Vijeće može ovlastiti Odbor da za potrebe i za vrijeme trajanja operacije upravljanja krizama, kako ih utvrdi Vijeće, donosi odgovarajuće odluke o političkom nadzoru i strateškom usmjeravanju operacije."
+      }
+     ]
+    },
+    {
+     "number": 39,
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "U skladu s člankom 16. Ugovora o funkcioniranju Europske unije i odstupajući od njegova stavka 2., Vijeće usvaja odluku u kojoj se utvrđuju pravila o zaštiti pojedinaca s obzirom na obradu osobnih podataka od strane država članica pri obavljanju aktivnosti u području primjene ovog poglavlja i pravila o slobodnom kretanju takvih podataka. Poštovanje tih pravila podliježe nadzoru neovisnih tijela."
+      }
+     ]
+    },
+    {
+     "number": 40,
+     "former": "(bivši članak 47. UEU-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Provedba zajedničke vanjske i sigurnosne politike ne utječe na primjenu postupaka i opseg ovlasti institucija utvrđenih Ugovorima za izvršavanje nadležnosti Unije iz članaka od 3. do 6. Ugovora o funkcioniranju Europske unije. Slično tomu, provedba politika navedenih u tim člancima ne utječe na primjenu postupaka i opseg ovlasti institucija utvrđenih Ugovorima za izvršavanje nadležnosti Unije temeljem ovog poglavlja."
+      }
+     ]
+    },
+    {
+     "number": 41,
+     "former": "(bivši članak 28. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Administrativni izdaci koji za institucije nastanu zbog provedbe ovog poglavlja terete proračun Unije."
+      },
+      {
+       "n": 2,
+       "text": "2. Operativni izdaci koji nastanu pri provedbi ovog poglavlja također terete proračun Unije, osim izdataka koji nastanu pri operacijama koje imaju implikacije u području vojske ili obrane te u slučajevima kada Vijeće jednoglasno odluči drukčije. U slučajevima kada izdaci ne terete proračun Unije, oni terete države članice prema ključu bruto nacionalnog proizvoda, osim ako Vijeće jednoglasno odluči drukčije. Kada je riječ o izdacima koji nastanu pri operacijama koje imaju implikacije u području vojske ili obrane, države članice čiji su predstavnici u Vijeću dali formalnu izjavu na temelju članka 31. stavka 1. drugog podstavka, nisu obvezne doprinijeti njihovu financiranju."
+      },
+      {
+       "n": 3,
+       "text": "3. Vijeće donosi odluku u kojoj se utvrđuju posebni postupci koji jamče brzi pristup odobrenim proračunskim sredstvima u proračunu Unije za žurno financiranje inicijativa u okviru zajedničke vanjske i sigurnosne politike, a osobito za pripremne aktivnosti za zadaće iz članka 42. stavka 1. i članka 43. Vijeće odlučuje nakon savjetovanja s Europskim parlamentom. Pripremne aktivnosti za zadaće iz članka 42. stavka 1. i članka 43. koje ne terete proračun Unije, financiraju se iz početnog fonda koji čine doprinosi država članica. Na prijedlog Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku, Vijeće kvalificiranom većinom donosi odluke kojima se utvrđuju: (a) postupci osnivanja i financiranja početnog fonda, osobito iznosi koji se dodjeljuju fondu; (b) postupci upravljanja početnim fondom; (c) postupci financijskog nadzora. Kada zadaća planirana u skladu s člankom 42. stavkom 1. i člankom 43. ne može teretiti proračun Unije, Vijeće daje ovlaštenje Visokom predstavniku Unije da upotrijebi sredstva fonda. Visoki predstavnik izvješćuje Vijeće o provedbi te doznake."
+      }
+     ]
+    },
+    {
+     "number": 42,
+     "former": "(bivši članak 17. UEU-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Zajednička sigurnosna i obrambena politika sastavni je dio zajedničke vanjske i sigurnosne politike. Ona Uniji osigurava operativnu sposobnost koja se oslanja na civilna i vojna sredstva. Unija ih može koristiti u misijama izvan Unije za očuvanje mira, sprečavanje sukoba i jačanje međunarodne sigurnosti u skladu s načelima Povelje Ujedinjenih naroda. Izvršavanje tih zadaća obavlja se korištenjem kapaciteta koje osiguravaju države članice."
+      },
+      {
+       "n": 2,
+       "text": "2. Zajednička sigurnosna i obrambena politika uključuje postupno oblikovanje zajedničke obrambene politike Unije. To će dovesti do zajedničke obrane, kada Europsko vijeće jednoglasno tako odluči. Ono u tom slučaju preporučuje državama članicama da donesu takvu odluku u skladu sa svojim ustavnim odredbama. Politika Unije u skladu s ovim odjeljkom ne dovodi u pitanje poseban karakter sigurnosne i obrambene politike određenih država članica te poštuje obveze pojedinih država članica na temelju Sjevernoatlantskog ugovora, koje svoju zajedničku obranu ostvaruju u okviru Organizacije Sjevernoatlantskog ugovora (NATO) i u skladu je sa zajedničkom sigurnosnom i obrambenom politikom utvrđenom unutar tog okvira."
+      },
+      {
+       "n": 3,
+       "text": "3. Države članice Uniji stavljaju na raspolaganje civilne i vojne kapacitete za provedbu zajedničke sigurnosne i obrambene politike, kako bi doprinijele ostvarivanju ciljeva koje je utvrdilo Vijeće. Države članice koje zajednički uspostave multinacionalne snage mogu ih staviti na raspolaganje zajedničkoj sigurnosnoj i obrambenoj politici. Države članice obvezuju se postupno poboljšati svoje vojne kapacitete. Agencija u području razvoja obrambenih kapaciteta, istraživanja, nabave i naoružanja (dalje u tekstu „Europska obrambena agencija”) utvrđuje operativne potrebe, promiče mjere za zadovoljavanje tih potreba te doprinosi utvrđivanju i, prema potrebi, provedbi bilo koje mjere potrebne za jačanje industrijskih i tehnoloških temelja u obrambenom sektoru, sudjeluje pri utvrđivanju europske politike kapacitetâ i naoružanja te pomaže Vijeću pri procjeni poboljšanja vojnih kapaciteta."
+      },
+      {
+       "n": 4,
+       "text": "4. Odluke koje se odnose na zajedničku sigurnosnu i obrambenu politiku, uključujući one kojima se pokreće misija navedena u ovom članku, Vijeće donosi odlučujući jednoglasno, na prijedlog Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku ili na inicijativu države članice. Visoki predstavnik može, prema potrebi, zajedno s Komisijom, predložiti korištenje nacionalnih sredstava i instrumenata Unije."
+      },
+      {
+       "n": 5,
+       "text": "5. Vijeće može izvršenje zadaće, u okviru Unije, povjeriti skupini država članica u svrhu zaštite vrijednosti Unije i služenja njezinim interesima. Izvršenje takve zadaće uređeno je člankom 44."
+      },
+      {
+       "n": 6,
+       "text": "6. Države članice čiji vojni kapaciteti ispunjavaju više kriterije i koje su se u ovom području uzajamno više obvezale radi obavljanja najzahtjevnijih misija, uspostavljaju stalnu strukturiranu suradnju u okviru Unije. Takva je suradnja uređena člankom 46. Suradnja ne utječe na odredbe članka 43."
+      },
+      {
+       "n": 7,
+       "text": "7. Ako je država članica žrtva oružane agresije na svoje državno područje, ostale države članice obvezne su pružiti joj pomoć i potporu svim sredstvima kojima raspolažu, u skladu s člankom 51. Povelje Ujedinjenih naroda. To ni na koji način ne dovodi u pitanje poseban karakter sigurnosne i obrambene politike određenih država članica. Obveze i suradnja u ovom području moraju biti u skladu s obvezama preuzetima u okviru Organizacije Sjevernoatlantskog ugovora, koja, za države koje su njezine članice, ostaje temelj njihove kolektivne obrane i forum za njezinu provedbu."
+      }
+     ]
+    },
+    {
+     "number": 43,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Zadaće iz članka 42. stavka 1. tijekom kojih Unija može koristiti civilna i vojna sredstva uključuju zajedničke operacije razoružavanja, humanitarne zadaće i zadaće spašavanja, zadaće vojnog savjetovanja i pružanja pomoći, zadaće sprečavanja sukoba i očuvanja mira, zadaće borbenih snaga u upravljanju krizama, uključujući uspostavu mira i stabilizaciju nakon sukoba. Sve te zadaće mogu doprinijeti borbi protiv terorizma, među ostalim i pružanjem potpore trećim zemljama u suzbijanju terorizma na njihovim državnim područjima."
+      },
+      {
+       "n": 2,
+       "text": "2. Vijeće donosi odluke o zadaćama iz stavka 1. kojima se utvrđuju njihovi ciljevi i opseg te opći uvjeti njihove provedbe. Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku, pod nadzorom Vijeća te u bliskom i stalnom kontaktu s Političkim i sigurnosnim odborom, osigurava koordinaciju civilnih i vojnih aspekata tih zadaća."
+      }
+     ]
+    },
+    {
+     "number": 44,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. U okviru odluka donesenih u skladu s člankom 43., Vijeće može povjeriti provedbu neke zadaće skupini država članica koje su voljne i imaju potrebne sposobnosti za takvu zadaću. Te se države članice, u suradnji s Visokim predstavnikom Unije za vanjske poslove i sigurnosnu politiku, međusobno dogovaraju o načinu upravljanja zadaćom."
+      },
+      {
+       "n": 2,
+       "text": "2. Države članice koje sudjeluju u zadaći redovito obavješćuju Vijeće o njezinom napretku, na vlastitu inicijativu ili na zahtjev druge države članice. Te članice odmah obavješćuju Vijeće, ako dovršenje zadaće dovodi do znatnih posljedica ili zahtijeva izmjenu cilja, opsega ili uvjeta određenih za zadaću u odlukama iz stavka 1. U tim slučajevima Vijeće donosi potrebne odluke."
+      }
+     ]
+    },
+    {
+     "number": 45,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Europska obrambena agencija iz članka 42. stavka 3. koja je u odgovornosti Vijeća ima za zadaću: (a) doprinijeti utvrđivanju ciljeva vojnih kapaciteta država članica i ocjeni poštovanja obveza povezanih sa sposobnostima koje su preuzele države članice; (b) promicati usklađivanje operativnih potreba i usvajanje učinkovitih i usklađenih metoda nabave; (c) predlagati multilateralne projekte radi ispunjenja ciljeva u smislu vojnih kapaciteta, osigurati koordinaciju programa koje provode države članice te upravljanje posebnim programima suradnje; (d) podupirati istraživanja obrambene tehnologije te koordinirati i planirati zajedničke istraživačke aktivnosti i proučavanje tehničkih rješenja za buduće operativne potrebe; (e) doprinositi prepoznavanju, a po potrebi, i provedbi svih korisnih mjera za jačanje industrijske i tehnološke osnove obrambenog sektora i za poboljšanje učinkovitosti vojnih izdataka."
+      },
+      {
+       "n": 2,
+       "text": "2. Europska obrambena agencija otvorena je svim državama članicama koje žele sudjelovati u njezinu radu. Vijeće, odlučujući kvalificiranom većinom, donosi odluku kojom se utvrđuju statut, sjedište i pravila poslovanja Agencije. U toj je odluci potrebno uzeti u obzir razinu učinkovitog sudjelovanja u aktivnostima Agencije. U okviru Agencije osnivaju se posebne skupine koje okupljaju države članice koje rade na zajedničkim projektima. Prema potrebi, Agencija svoje zadaće obavlja u suradnji s Komisijom."
+      }
+     ]
+    },
+    {
+     "number": 46,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Države članice koje žele sudjelovati u stalnoj strukturiranoj suradnji iz članka 42. stavka 6., koje ispunjavaju kriterije i koje su preuzele obveze povezane s vojnim kapacitetima određenima u Protokolu o stalnoj strukturiranoj suradnji, o svojoj namjeri obavješćuju Vijeće i Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku."
+      },
+      {
+       "n": 2,
+       "text": "2. U roku od tri mjeseca nakon obavijesti iz stavka 1., Vijeće usvaja odluku kojom se uspostavlja stalna strukturirana suradnja i utvrđuje popis država članica koje u njoj sudjeluju. Vijeće odlučuje kvalificiranom većinom, nakon savjetovanja s Visokim predstavnikom."
+      },
+      {
+       "n": 3,
+       "text": "3. Svaka država članica koja naknadno poželi sudjelovati u stalnoj strukturiranoj suradnji o svojoj namjeri obavješćuje Vijeće i Visokog predstavnika. Vijeće usvaja odluku kojom se potvrđuje sudjelovanje dotične države članice koja ispunjava kriterije i preuzima obveze iz članaka 1. i 2. Protokola o stalnoj strukturiranoj suradnji. Vijeće odlučuje kvalificiranom većinom, nakon savjetovanja s Visokim predstavnikom. U glasovanju sudjeluju samo članovi Vijeća koji predstavljaju države članice sudionice. Kvalificirana se većina utvrđuje u skladu s člankom 238. stavkom 3. točkom (a) Ugovora o funkcioniranju Europske unije."
+      },
+      {
+       "n": 4,
+       "text": "4. Ako država članica sudionica više ne ispunjava kriterije ili više nije u mogućnosti ispunjavati obveze iz članaka 1. i 2. Protokola o stalnoj strukturiranoj suradnji, Vijeće može donijeti odluku kojom se suspendira sudjelovanje dotične države članice. Vijeće odlučuje kvalificiranom većinom. U glasovanju sudjeluju samo članovi Vijeća koji predstavljaju države članice sudionice, uz iznimku dotične države članice. Kvalificirana se većina utvrđuje u skladu s člankom 238. stavkom 3. točkom (a) Ugovora o funkcioniranju Europske unije."
+      },
+      {
+       "n": 5,
+       "text": "5. Svaka država članica sudionica koja se želi povući iz stalne strukturirane suradnje o svojoj namjeri obavješćuje Vijeće, koje prima na znanje da je dotična država članica prestala sudjelovati."
+      },
+      {
+       "n": 6,
+       "text": "6. Odluke i preporuke Vijeća u okviru stalne strukturirane suradnje, osim onih koje su predviđene u stavcima od 2. do 5., donose se jednoglasno. Za potrebe ovog stavka, jednoglasnost podrazumijeva samo glasove predstavnika država članica sudionica."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "celex": "12016E/TXT",
+   "key": "UFEU",
+   "title": "Ugovor o funkcioniranju Europske unije (pročišćena verzija)",
+   "language": "hr",
+   "version": "pročišćena verzija, Službeni list Europske unije C 202, 7.6.2016.",
+   "manifestation": "C_2016202HR.01000101",
+   "sourceUrl": "https://publications.europa.eu/resource/celex/12016E%2FTXT",
+   "eurlexUrl": "https://eur-lex.europa.eu/legal-content/HR/TXT/?uri=CELEX:12016E/TXT",
+   "obtainedAt": "2026-12-12",
+   "licence": "Odluka Komisije 2011/833/EU o ponovnoj uporabi dokumenata Komisije: ponovna uporaba dopuštena uz navođenje izvora, bez iskrivljavanja izvornog smisla. Vjerodostojan je samo tekst objavljen u Službenom listu Europske unije.",
+   "attribution": "Izvor: EUR-Lex (Ured za publikacije EU), Ugovor o funkcioniranju Europske unije (pročišćena verzija), CELEX 12016E/TXT, preuzeto 2026-12-12.",
+   "articles": [
+    {
+     "number": 205,
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Djelovanje Unije na međunarodnoj sceni na temelju ovog dijela vodi se načelima, ostvaruje ciljeve i provodi se u skladu s općim odredbama utvrđenima u poglavlju 1. glave V. Ugovora o Europskoj uniji."
+      }
+     ]
+    },
+    {
+     "number": 206,
+     "former": "(bivši članak 131. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Uspostavom carinske unije u skladu s člancima od 28. do 32., Unija u zajedničkom interesu doprinosi skladnom razvoju svjetske trgovine, postupnom ukidanju ograničenja međunarodne trgovine i izravnih stranih ulaganja te smanjenju carinskih i ostalih prepreka."
+      }
+     ]
+    },
+    {
+     "number": 207,
+     "former": "(bivši članak 133. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Zajednička trgovinska politika temelji se na jedinstvenim načelima, osobito u odnosu na promjene carinskih stopa, sklapanje carinskih i trgovinskih sporazuma o trgovini robom i uslugama te komercijalne aspekte intelektualnog vlasništva, izravna strana ulaganja i postizanje ujednačenosti mjera liberalizacije, izvoznu politiku i mjere za zaštitu trgovine poput onih koje se poduzimaju u slučaju dampinga ili subvencija. Zajednička trgovinska politika vodi se u kontekstu načela i ciljeva vanjskog djelovanja Unije."
+      },
+      {
+       "n": 2,
+       "text": "2. Europski parlament i Vijeće, odlučujući uredbama u skladu s redovnim zakonodavnim postupkom, usvajaju mjere kojima se utvrđuje okvir za provedbu zajedničke trgovinske politike."
+      },
+      {
+       "n": 3,
+       "text": "3. Kada je potrebno pregovarati o sporazumima s jednom ili više trećih zemalja ili međunarodnih organizacija i te sporazume sklapati primjenjuje se članak 218., pridržavajući se posebnih odredaba ovog članka. Komisija daje preporuke Vijeću, koje ju ovlašćuje da započne potrebne pregovore. Vijeće i Komisija odgovorni su za osiguravanje usklađenosti sporazuma o kojima se pregovara s unutarnjim politikama i pravilima Unije. Te pregovore vodi Komisija uz savjetovanje s posebnim odborom koji imenuje Vijeće i koji pomaže Komisiji u obavljanju te zadaće te u okviru direktiva koje joj može uputiti Vijeće. O tijeku pregovora Komisija redovito izvješćuje posebni odbor i Europski parlament."
+      },
+      {
+       "n": 4,
+       "text": "4. U pogledu pregovora i sklapanja sporazumâ iz stavka 3. Vijeće odlučuje kvalificiranom većinom. U pogledu pregovora i sklapanja sporazumâ u područjima trgovine uslugama i komercijalnih aspekata intelektualnog vlasništva kao i izravnih stranih ulaganja, Vijeće odlučuje jednoglasno ako ti sporazumi sadržavaju odredbe za koje je potrebna jednoglasnost pri donošenju unutarnjih pravila. Vijeće odlučuje jednoglasno i u pogledu pregovora i sklapanja sporazumâ: (a) u području trgovine kulturnim i audiovizualnim uslugama ako postoji opasnost da bi ti sporazumi mogli dovesti u pitanje kulturnu i jezičnu raznolikost Unije; (b) u području trgovine socijalnim, obrazovnim i zdravstvenim uslugama ako postoji opasnost da bi ti sporazumi mogli ozbiljno narušiti nacionalno uređenje tih usluga i dovesti u pitanje odgovornost država članica za njihovo pružanje."
+      },
+      {
+       "n": 5,
+       "text": "5. Pregovori i sklapanje međunarodnih sporazuma u području prometa podliježu glavi VI. dijela trećeg i članku 218."
+      },
+      {
+       "n": 6,
+       "text": "6. Izvršavanje nadležnosti dodijeljenih ovim člankom u području zajedničke trgovinske politike ne utječe na razgraničenje nadležnosti između Unije i država članica te ne dovodi do usklađivanja zakonskih i drugih odredaba država članica ako je Ugovorima isključeno takvo usklađivanje."
+      }
+     ]
+    },
+    {
+     "number": 208,
+     "former": "(bivši članak 177. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Politika Unije u području razvojne suradnje provodi se u okviru načela i ciljeva vanjskog djelovanja Unije. Politika razvojne suradnje Unije i politike razvojne suradnje država članica međusobno se dopunjuju i jačaju. Glavni cilj politike razvojne suradnje Unije je smanjenje i dugoročno iskorjenjivanje siromaštva. Unija uzima u obzir ciljeve razvojne suradnje u politikama koje provodi, a koje bi mogle utjecati na zemlje u razvoju."
+      },
+      {
+       "n": 2,
+       "text": "2. Unija i države članice poštuju preuzete obveze i vode računa o ciljevima koje su odobrile u okviru Ujedinjenih naroda i ostalih nadležnih međunarodnih organizacija."
+      }
+     ]
+    },
+    {
+     "number": 209,
+     "former": "(bivši članak 179. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Europski parlament i Vijeće, odlučujući u skladu s redovnim zakonodavnim postupkom, usvajaju mjere potrebne za provedbu politike razvojne suradnje, koje se mogu odnositi na višegodišnje programe suradnje sa zemljama u razvoju ili na tematski usmjerene programe."
+      },
+      {
+       "n": 2,
+       "text": "2. Unija može s trećim zemljama i nadležnim međunarodnim organizacijama sklopiti bilo kakav sporazum kojim se pomaže postizanje ciljeva iz članka 21. Ugovora o Europskoj uniji i članka 208. ovog Ugovora. Prvim podstavkom ne dovodi se u pitanje nadležnost država članica za vođenje pregovora u okviru međunarodnih tijela i sklapanje sporazumâ."
+      },
+      {
+       "n": 3,
+       "text": "3. Europska investicijska banka doprinosi provedbi mjera iz stavka 1., sukladno pravilima utvrđenima njezinim Statutom."
+      }
+     ]
+    },
+    {
+     "number": 210,
+     "former": "(bivši članak 180. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Radi promicanja komplementarnosti i učinkovitosti njihova djelovanja, Unija i države članice koordiniraju svoje politike razvojne suradnje i međusobno se savjetuju, uključujući i u okviru međunarodnih organizacija i međunarodnih konferencija, o svojim programima pomoći. One mogu poduzeti zajedničke aktivnosti. Države članice doprinose, ako je to potrebno, provedbi programa pomoći Unije."
+      },
+      {
+       "n": 2,
+       "text": "2. Komisija može pokrenuti svaku korisnu inicijativu radi promicanja koordinacije iz stavka 1."
+      }
+     ]
+    },
+    {
+     "number": 211,
+     "former": "(bivši članak 181. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "U okviru svojih nadležnosti Unija i države članice surađuju s trećim zemljama i nadležnim međunarodnim organizacijama."
+      }
+     ]
+    },
+    {
+     "number": 212,
+     "former": "(bivši članak 181.a UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Ne dovodeći u pitanje ostale odredbe Ugovorâ, osobito članke od 208. do 211., Unija provodi mjere gospodarske, financijske i tehničke suradnje, uključujući pružanje pomoći, osobito financijske pomoći, trećim zemljama koje nisu zemlje u razvoju. Te su mjere u skladu s razvojnom politikom Unije i provode se u okviru načela i ciljeva njezinog vanjskog djelovanja. Djelovanja Unije i država članica međusobno se dopunjuju i jačaju."
+      },
+      {
+       "n": 2,
+       "text": "2. Europski parlament i Vijeće, odlučujući u skladu s redovnim zakonodavnim postupkom, usvajaju mjere potrebne za provedbu stavka 1."
+      },
+      {
+       "n": 3,
+       "text": "3. Unija i države članice surađuju s trećim zemljama i nadležnim međunarodnim organizacijama, svaka u okviru svojih nadležnosti. Pojedinosti suradnje Unije mogu biti predmetom sporazuma između Unije i dotičnih trećih strana. Prethodnim podstavkom ne dovodi se u pitanje nadležnost država članica za vođenje pregovora u okviru međunarodnih tijela i sklapanje međunarodnih sporazuma."
+      }
+     ]
+    },
+    {
+     "number": 213,
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Kada situacija u nekoj trećoj zemlji zahtijeva žurnu financijsku pomoć Unije, Vijeće, na prijedlog Komisije, usvaja potrebne odluke."
+      }
+     ]
+    },
+    {
+     "number": 214,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Aktivnosti Unije u području humanitarne pomoći provode se u okviru načela i ciljeva vanjskog djelovanja Unije. Te su aktivnosti namijenjene pružanju ad hoc pomoći i potpore i zaštite ljudima u trećim zemljama koji su žrtve prirodnih nepogoda i nesreća izazvanih ljudskim djelovanjem, radi ispunjavanja humanitarnih potreba koje proizlaze iz tih različitih situacija. Mjere Unije i država članica međusobno se dopunjuju i jačaju."
+      },
+      {
+       "n": 2,
+       "text": "2. Aktivnosti humanitarne pomoći provode se u skladu s načelima međunarodnog prava i načelima nepristranosti, neutralnosti i zabrane diskriminacije."
+      },
+      {
+       "n": 3,
+       "text": "3. Europski parlament i Vijeće, odlučujući u skladu s redovnim zakonodavnim postupkom, utvrđuju mjere kojima se određuje okvir u kojem se provode aktivnosti humanitarne pomoći Unije."
+      },
+      {
+       "n": 4,
+       "text": "4. Unija može s trećim zemljama i nadležnim međunarodnim organizacijama sklopiti bilo kakav sporazum kojim se pomaže postizanje ciljeva iz stavka 1. i članka 21. Ugovora o Europskoj uniji. Prvim podstavkom ne dovodi se u pitanje nadležnost država članica za vođenje pregovora u okviru međunarodnih tijela i sklapanje sporazuma."
+      },
+      {
+       "n": 5,
+       "text": "5. Radi uspostave okvira za zajedničke doprinose mladih Europljana aktivnostima humanitarne pomoći Unije osniva se Europsko volontersko tijelo za humanitarnu pomoć. Europski parlament i Vijeće, uredbama donesenima u skladu s redovnim zakonodavnim postupkom, utvrđuju pravila i postupke za djelovanje Tijela."
+      },
+      {
+       "n": 6,
+       "text": "6. Komisija može pokrenuti svaku inicijativu korisnu za promicanje koordinacije između djelovanja Unije i djelovanja država članica kako bi povećala učinkovitost i komplementarnost mjera humanitarne pomoći na razini Unije i na nacionalnoj razini."
+      },
+      {
+       "n": 7,
+       "text": "7. Unija osigurava da su njezine aktivnosti humanitarne pomoći koordinirane i usklađene s aktivnostima međunarodnih organizacija i tijela, osobito onih koji su sastavni dio sustava Ujedinjenih naroda."
+      }
+     ]
+    },
+    {
+     "number": 215,
+     "former": "(bivši članak 301. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Kada se odlukom usvojenom u skladu s poglavljem 2. glave V. Ugovora o Europskoj uniji predviđa prekid ili djelomično ili potpuno smanjenje gospodarskih i financijskih odnosa s jednom ili više trećih zemalja, Vijeće, odlučujući kvalificiranom većinom na zajednički prijedlog Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku i Komisije, usvaja potrebne mjere. O tome izvješćuje Europski parlament."
+      },
+      {
+       "n": 2,
+       "text": "2. Kada je to predviđeno odlukom donesenom u skladu s poglavljem 2. glave V. Ugovora o Europskoj uniji, Vijeće može usvojiti mjere ograničavanja na temelju postupka iz stavka 1. protiv fizičkih ili pravnih osoba i skupina ili nedržavnih subjekata."
+      },
+      {
+       "n": 3,
+       "text": "3. Akti iz ovog članka uključuju potrebne odredbe o pravnim jamstvima."
+      }
+     ]
+    },
+    {
+     "number": 216,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Unija može sklopiti sporazum s jednom ili više trećih zemalja ili međunarodnih organizacija ako se tako predviđa Ugovorima ili ako je sklapanje sporazuma potrebno radi postizanja nekog od ciljeva iz Ugovorâ, u okviru politika Unije, ili ako je to predviđeno nekim pravno obvezujućim aktom Unije ili bi moglo utjecati na zajednička pravila ili promijeniti njihovo područje primjene."
+      },
+      {
+       "n": 2,
+       "text": "2. Sporazumi koje sklapa Unija obvezujući su za institucije Unije i za njezine države članice."
+      }
+     ]
+    },
+    {
+     "number": 217,
+     "former": "(bivši članak 310. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": null,
+       "text": "Unija može s jednom ili više trećih zemalja ili međunarodnih organizacija sklapati sporazume o pridruživanju koji uključuju uzajamna prava i obveze, zajedničko djelovanje i posebne postupke."
+      }
+     ]
+    },
+    {
+     "number": 218,
+     "former": "(bivši članak 300. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Ne dovodeći u pitanje posebne odredbe utvrđene u članku 207., pregovori o sporazumima između Unije i trećih zemalja ili međunarodnih organizacija i njihovo sklapanje provode se u skladu sa sljedećim postupkom."
+      },
+      {
+       "n": 2,
+       "text": "2. Vijeće odobrava otvaranje pregovora, donosi pregovaračke smjernice, odobrava potpisivanje sporazuma i sklapa ih."
+      },
+      {
+       "n": 3,
+       "text": "3. Komisija ili Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku, kada se predviđeni sporazum odnosi isključivo ili poglavito na zajedničku vanjsku i sigurnosnu politiku, daje preporuke Vijeću koje donosi odluku kojom se odobrava otvaranje pregovora i kojom se, ovisno o predmetu predviđenog sporazuma, imenuje pregovarač Unije ili voditelj pregovaračkog tima Unije."
+      },
+      {
+       "n": 4,
+       "text": "4. Vijeće može pregovaraču uputiti smjernice i odrediti poseban odbor u savjetovanju s kojim se pregovori moraju voditi."
+      },
+      {
+       "n": 5,
+       "text": "5. Vijeće na prijedlog pregovarača donosi odluku kojom se odobrava potpisivanje sporazuma i, prema potrebi, njegova privremena primjena prije stupanja na snagu."
+      },
+      {
+       "n": 6,
+       "text": "6. Vijeće na prijedlog pregovarača donosi odluku o sklapanju sporazuma. Osim kada se sporazumi odnose isključivo na zajedničku vanjsku i sigurnosnu politiku, Vijeće donosi odluku o sklapanju sporazuma: (a) uz prethodnu suglasnost Europskog parlamenta u sljedećim slučajevima: i. sporazumâ o pridruživanju; ii. sporazuma o pristupanju Unije Europskoj konvenciji za zaštitu ljudskih prava i temeljnih sloboda; iii. sporazumâ kojima se utvrđivanjem postupaka suradnje uspostavlja poseban institucionalni okvir; iv. sporazumâ sa znatnim proračunskim implikacijama za Uniju; v. sporazumâ kojima se pokrivaju područja na koja se primjenjuje ili redovni zakonodavni postupak ili posebni zakonodavni postupak kada je potrebna suglasnost Europskog parlamenta. Europski parlament i Vijeće mogu se u hitnim slučajevima dogovoriti o roku za davanje suglasnosti; (b) nakon savjetovanja s Europskim parlamentom u ostalim slučajevima. Europski parlament daje svoje mišljenje u roku koji Vijeće može odrediti s obzirom na žurnost predmeta. Ako Europski parlament u tom roku ne da mišljenje, Vijeće može odlučivati."
+      },
+      {
+       "n": 7,
+       "text": "7. Pri sklapanju sporazuma Vijeće može, odstupajući od stavaka 5., 6. i 9., ovlastiti pregovarača da odobri izmjene sporazuma u ime Unije ako je njime predviđeno da se one usvajaju pojednostavnjenim postupkom ili ako ih usvaja tijelo osnovano sporazumom. Vijeće za takvo ovlaštenje može postaviti posebne uvjete."
+      },
+      {
+       "n": 8,
+       "text": "8. Vijeće tijekom čitavog postupka odlučuje kvalificiranom većinom. Međutim, Vijeće odlučuje jednoglasno kada se sporazum odnosi na područje za koje je za donošenje akta Unije potrebna jednoglasna odluka kao i za sporazume o pridruživanju i sporazume iz članka 212. s državama koje su kandidatkinje za pristupanje. Vijeće odlučuje jednoglasno i u pogledu sporazuma o pristupanju Unije Europskoj konvenciji za zaštitu ljudskih prava i temeljnih sloboda; odluka o sklapanju tog sporazuma stupa na snagu nakon što je odobre države članice u skladu sa svojim odgovarajućim ustavnim odredbama."
+      },
+      {
+       "n": 9,
+       "text": "9. Vijeće na prijedlog Komisije ili Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku donosi odluku kojom se suspendira primjena sporazuma i utvrđuju stajališta koja u ime Unije treba donijeti tijelo osnovano na temelju sporazuma kada je to tijelo pozvano donositi akte koji proizvode pravne učinke, uz iznimku akata kojima se dopunjuje ili mijenja institucionalni okvir sporazuma."
+      },
+      {
+       "n": 10,
+       "text": "10. Europski se parlament odmah i u potpunosti izvješćuje o svim fazama tog postupka."
+      },
+      {
+       "n": 11,
+       "text": "11. Država članica, Europski parlament, Vijeće ili Komisija mogu pribaviti mišljenje Suda o tome je li predviđeni sporazum u skladu s Ugovorima. Ako je mišljenje Suda negativno, predviđeni sporazum može stupiti na snagu samo ako se izmijeni ili ako se revidiraju Ugovori."
+      }
+     ]
+    },
+    {
+     "number": 219,
+     "former": "(bivši članak 111. stavci od 1. do 3. te stavak 5. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Odstupajući od članka 218., Vijeće može, ili na preporuku Europske središnje banke ili na preporuku Komisije i nakon savjetovanja s Europskom središnjom bankom, u nastojanju da postigne konsenzus u skladu s ciljem očuvanja stabilnosti cijena, sklopiti formalne sporazume o deviznom tečaju eura u odnosu na valute trećih država. Vijeće odlučuje jednoglasno nakon savjetovanja s Europskim parlamentom i u skladu s postupkom predviđenim u stavku 3. Vijeće može ili na preporuku Europske središnje banke ili na preporuku Komisije i nakon savjetovanja s Europskom središnjom bankom, u nastojanju da postigne konsenzus sukladno cilju očuvanja stabilnosti cijena uvesti, prilagoditi ili odustati od središnjih tečajeva eura unutar sustava deviznog tečaja. Predsjednik Vijeća obavješćuje Europski parlament o uvođenju, prilagodbi ili odustajanju od središnjih tečajeva eura."
+      },
+      {
+       "n": 2,
+       "text": "2. U nedostatku sustava deviznog tečaja u odnosu na jednu ili više valuta trećih zemalja iz stavka 1., Vijeće, na preporuku Komisije i nakon savjetovanja s Europskom središnjom bankom ili na preporuku Europske središnje banke, može oblikovati opća usmjerenja za tečajnu politiku u odnosu na te valute. Ta opća usmjerenja ne dovode u pitanje glavni cilj ESSB-a, očuvanje stabilnosti cijena."
+      },
+      {
+       "n": 3,
+       "text": "3. Odstupajući od članka 218., kada Unija treba s jednom trećom državom ili međunarodnom organizacijom ili s više njih pregovarati o sporazumima koji se odnose na pitanja povezana s pitanjima monetarnog ili deviznog režima, Vijeće, na preporuku Komisije i nakon savjetovanja s Europskom središnjom bankom, odlučuje o modalitetima za vođenje pregovora i sklapanje takvih sporazuma. Tim se modalitetima osigurava jedinstveno stajalište Unije. Komisija je u potpunosti uključena u pregovore."
+      },
+      {
+       "n": 4,
+       "text": "4. Države članice mogu voditi pregovore u okviru međunarodnih tijela i sklapati međunarodne sporazume, ne dovodeći pritom u pitanje nadležnost i sporazume Unije u odnosu na ekonomsku i monetarnu uniju."
+      }
+     ]
+    },
+    {
+     "number": 220,
+     "former": "(bivši članci od 302. do 304. UEZ-a)",
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Unija uspostavlja odgovarajuće oblike suradnje s tijelima Ujedinjenih naroda i njihovim specijaliziranim agencijama, Vijećem Europe, Organizacijom za sigurnost i suradnju u Europi i Organizacijom za gospodarsku suradnju i razvoj. Unija također, ako je to primjereno, održava takve odnose s drugim međunarodnim organizacijama."
+      },
+      {
+       "n": 2,
+       "text": "2. Visoki predstavnik Unije za vanjske poslove i sigurnosnu politiku i Komisija provode ovaj članak."
+      }
+     ]
+    },
+    {
+     "number": 221,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Uniju u trećim zemljama i pri međunarodnim organizacijama zastupaju delegacije Unije."
+      },
+      {
+       "n": 2,
+       "text": "2. Delegacije Unije pod vodstvom su Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku. One djeluju u bliskoj suradnji s diplomatskim i konzularnim misijama država članica."
+      }
+     ]
+    },
+    {
+     "number": 222,
+     "paragraphs": [
+      {
+       "n": 1,
+       "text": "1. Unija i njezine države članice zajednički djeluju u duhu solidarnosti ako je neka država članica meta terorističkog napada, žrtva prirodne nepogode ili nesreće izazvane ljudskim djelovanjem. Unija pokreće sve instrumente s kojima raspolaže, uključujući vojna sredstva koja su joj na raspolaganje stavile države članice, kako bi: (a) — spriječila terorističku prijetnju na državnom području država članica, — zaštitila demokratske institucije i civilno stanovništvo od bilo kakvog terorističkog napada, — pomogla nekoj državi članici na njezinu državnom području, na zahtjev njezinih političkih tijela, u slučaju terorističkog napada; (b) pomogla nekoj državi članici na njezinu državnom području, na zahtjev njezinih političkih tijela, u slučaju prirodne nepogode ili nesreće izazvane ljudskim djelovanjem."
+      },
+      {
+       "n": 2,
+       "text": "2. Ako neka država članica postane metom terorističkog napada ili žrtvom prirodne nepogode ili nesreće izazvane ljudskim djelovanjem, ostale joj države članice pomažu na zahtjev njezinih političkih tijela. U tu se svrhu države članice međusobno koordiniraju u Vijeću."
+      },
+      {
+       "n": 3,
+       "text": "3. Aranžmani Unije za provedbu klauzule solidarnosti utvrđuju se odlukom koju donosi Vijeće odlučujući na zajednički prijedlog Komisije i Visokog predstavnika Unije za vanjske poslove i sigurnosnu politiku. Vijeće odlučuje u skladu s člankom 31. stavkom 1. Ugovora o Europskoj uniji kada se ta odluka odnosi na obrambena pitanja. O tome se obavješćuje Europski parlament. Za potrebe ovog stavka i ne dovodeći u pitanje članak 240., Vijeću pomaže Politički i sigurnosni odbor uz potporu struktura oblikovanih u kontekstu zajedničke sigurnosne i obrambene politike te Odbor iz članka 71.; ta dva odbora prema potrebi dostavljaju zajednička mišljenja."
+      },
+      {
+       "n": 4,
+       "text": "4. Europsko vijeće redovito ocjenjuje prijetnje s kojima se suočava Unija kako bi Uniji i njezinim državama članicama omogućilo učinkovito djelovanje."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -61,6 +61,8 @@ export interface PaperMethod {
   /** `poglavlje`: zaseban dio specifikacije; `uvod`: odjeljak unutar Uvoda; `profil`: struktura profila odlučuje gdje. */
   placement: 'poglavlje' | 'uvod' | 'profil'
   sections: ReadonlyArray<{ title: string; answers: string }>
+  /** Zašto je rad te vrste (research-kind.ts); nedostaje u specifikacijama izrađenim prije te odluke. */
+  basis?: string
 }
 
 export interface PaperSpec {

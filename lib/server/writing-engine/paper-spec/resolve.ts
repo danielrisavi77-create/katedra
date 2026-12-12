@@ -9,9 +9,10 @@ import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import { statedLength } from './profile-length'
 import {
   ABSTRACT_WORDS, ANALYSIS_ROLES, APPROACH_SECTIONS, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
-  METHOD_SECTIONS, OWN_RESEARCH_ROLES, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORETICAL_DISCIPLINES, THEORY_ROLES,
+  METHOD_SECTIONS, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES,
   THEORY_SHARE, WORDS_PER_PAGE, CHARS_PER_CARD, CHARS_PER_WORD,
 } from './tables'
+import { classifyResearch } from './research-kind'
 import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
 
 export interface PaperSpecInput {
@@ -25,10 +26,16 @@ export interface PaperSpecInput {
   /** Redoslijed dijelova sloja fakulteta za ovu vrstu rada; "poglavlja razrade" označava mjesto tijela. */
   overlayStructure?: readonly string[] | null
   /**
-   * Vrsta istraživanja kad je student zada. Bez nje: teorijski za pravo i humanistiku (metodologija.md §7),
-   * inače empirijski kad struktura ima vlastitu analizu ili rezultate (dijelovi.json, dio analiza).
+   * Vrsta istraživanja kad je student zada. Bez nje odlučuje classifyResearch (research-kind.ts): struka,
+   * priloženi podaci, struktura profila, tema i pitanje; bez signala završni u društvenim znanostima je teorijski.
    */
   research?: 'empirijski' | 'teorijski' | null
+  /** Naslov rada; signal vrste istraživanja uz temu i pitanje. */
+  title?: string | null
+  /** Istraživačko pitanje kad je poznato prije plana; signal vrste istraživanja. */
+  researchQuestion?: string | null
+  /** Student je priložio skup podataka (hasStudentData): rad s vlastitim podacima je empirijski. */
+  hasData?: boolean
 }
 
 const STEP = 50
@@ -102,28 +109,26 @@ function overlayAbstractParts(labels: readonly string[] | null | undefined, have
   return out
 }
 
-function researchKind(input: PaperSpecInput, parts: readonly Part[]): 'empirijski' | 'teorijski' {
-  if (input.research) return input.research
-  if (THEORETICAL_DISCIPLINES.has(input.discipline)) return 'teorijski'
-  return parts.some((part) => OWN_RESEARCH_ROLES.has(part.role as SectionRole)) ? 'empirijski' : 'teorijski'
-}
-
 /**
  * metodologija.md: rad s vlastitim istraživanjem dobiva Metodologiju s osam odjeljaka (ispred analize),
  * teorijski rad odjeljak o pristupu i građi u Uvodu. Struktura profila se ne mijenja: tada plan smješta dio.
  */
 function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boolean): { parts: Part[]; method: PaperMethod } {
-  const kind = researchKind(input, parts)
-  if (kind === 'teorijski') return { parts, method: { kind, title: 'Pristup i građa', placement: bodyFromProfile ? 'profil' : 'uvod', sections: APPROACH_SECTIONS } }
+  const { kind, basis } = classifyResearch(input, parts)
+  if (kind === 'teorijski') {
+    // Metodologija iz kanonske strukture struke ne ostaje u teorijskom radu; ona iz profila ostaje (profil obvezuje).
+    const kept = parts.filter((part) => part.role !== 'metodologija' || part.source !== 'struka')
+    return { parts: kept, method: { kind, title: 'Pristup i građa', placement: bodyFromProfile ? 'profil' : 'uvod', sections: APPROACH_SECTIONS, basis } }
+  }
   const existing = parts.find((part) => part.role === 'metodologija')
-  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: METHOD_SECTIONS } }
-  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: METHOD_SECTIONS } }
+  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: METHOD_SECTIONS, basis } }
+  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: METHOD_SECTIONS, basis } }
   const next = [...parts]
   const analysis = next.findIndex((part) => part.role === 'analiza' || part.role === 'rezultati' || part.role === 'rasprava')
   const conclusion = next.findIndex((part) => part.role === 'zakljucak')
   const at = analysis >= 0 ? analysis : conclusion >= 0 ? conclusion : next.length
   next.splice(at, 0, { title: 'Metodologija', role: 'metodologija', source: 'struka' })
-  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: METHOD_SECTIONS } }
+  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: METHOD_SECTIONS, basis } }
 }
 
 /** Dijelovi redom čitanja: prednji dio, tijelo (redoslijed ulaza), literatura, prilozi. */
