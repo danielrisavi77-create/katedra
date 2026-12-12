@@ -4,7 +4,7 @@
 import { recordForSource } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { fullTextTargets } from '../../manuscript/source-discovery'
-import { ingestOpenFullText, type IngestFullTextResult } from '../../server/sources/fulltext'
+import { ingestOpenFullText, type FullTextCandidate, type IngestFullTextResult } from '../../server/sources/fulltext'
 import type { SourceCandidate } from '../../server/sources/types'
 
 /** Kao autopilot u pregledniku (FULLTEXT_MAX_DOIS), ali benchmark smije više jer nema ograničenja rute. */
@@ -17,12 +17,13 @@ export interface FullTextReport {
   withPassages: number
   passages: number
   failures: Record<string, number>
-  sources: Array<{ id: string; ok: boolean; passages: number; code?: string; via?: string }>
+  /** version: verzija otvorene kopije (OpenAlex/Unpaywall); pagination dropped = druga verzija, odlomci bez stranica. */
+  sources: Array<{ id: string; ok: boolean; passages: number; code?: string; via?: string; version?: string | null; pagination?: 'listed' | 'dropped'; attempts?: Array<{ via: string; host: string; failure: string }> }>
 }
 
 export interface CaseFullText { records: EvidenceSourceRecord[]; report: FullTextReport }
 
-export type IngestFn = (candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'>, options: { trustCandidateUrl: false; deadline: number }) => Promise<IngestFullTextResult>
+export type IngestFn = (candidate: FullTextCandidate, options: { trustCandidateUrl: false; deadline: number }) => Promise<IngestFullTextResult>
 
 export async function fetchCaseFullText(input: { candidates: readonly SourceCandidate[]; max?: number; ingest?: IngestFn; deadlineMsPerSource?: number; clock?: () => number }): Promise<CaseFullText> {
   const ingest: IngestFn = input.ingest ?? ((candidate, options) => ingestOpenFullText(candidate, options))
@@ -33,7 +34,7 @@ export async function fetchCaseFullText(input: { candidates: readonly SourceCand
   for (const target of targets) {
     let got: IngestFullTextResult
     try {
-      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
+      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, firstPage: target.firstPage ?? null }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
     } catch {
       got = { ok: false, code: 'fetch_failed', attempts: [] }
     }
@@ -41,11 +42,11 @@ export async function fetchCaseFullText(input: { candidates: readonly SourceCand
       records.push(recordForSource(got.record, target.id))
       report.withPassages += 1
       report.passages += got.record.passages.length
-      report.sources.push({ id: target.id, ok: true, passages: got.record.passages.length, via: got.location.via })
+      report.sources.push({ id: target.id, ok: true, passages: got.record.passages.length, via: got.location.via, version: got.location.version, pagination: got.pagination })
     } else {
       const code = got.ok === false ? got.code : 'empty'
       report.failures[code] = (report.failures[code] ?? 0) + 1
-      report.sources.push({ id: target.id, ok: false, passages: 0, code })
+      report.sources.push({ id: target.id, ok: false, passages: 0, code, ...(got.ok === false && got.attempts.length ? { attempts: got.attempts } : {}) })
     }
   }
   return { records, report }

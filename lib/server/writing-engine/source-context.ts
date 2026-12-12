@@ -20,7 +20,7 @@ import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { firstPageOf } from '../sources/normalize'
 import { sourceQualityClass, type QualityClass } from '../sources/screen'
 import { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
-import { clip } from './budget'
+import { clip, clipAtWord } from './budget'
 import { fenceData } from './fence'
 
 export { firstPageOf } from '../sources/normalize'
@@ -29,9 +29,16 @@ export { authorKey, cleanAbstract, familyNames } from '../../academic/source-nam
 export { citationKeyOf } from '../../academic/legal-source'
 export { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
-/** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. */
+/** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. Rez je na granici riječi, nikad usred riječi. */
 export const ABSTRACT_EXCERPT_CHARS = 600
 const ABSTRACT_SHORT_CHARS = 280
+/** Sažetak do ovoliko iznad granice prikazuje se cijel: bolje 20% duži izvadak nego izgubljena zadnja rečenica. */
+export const ABSTRACT_GRACE = 1.2
+
+/** Izvadak sažetka: cijel ako je tek malo iznad granice, inače rez na kraju rečenice ili riječi. */
+export function abstractExcerpt(text: string, max: number): string {
+  return text.length <= Math.round(max * ABSTRACT_GRACE) ? text : clipAtWord(text, max)
+}
 const PASSAGE_QUOTE_CHARS = 700
 const TITLE_CHARS = 220
 const VENUE_CHARS = 120
@@ -170,7 +177,7 @@ function passageLines(entry: Entry): string[] {
 }
 
 function render(entry: Entry, abstractChars: number, fullText: boolean): string {
-  const abstract = abstractChars > 0 && entry.abstract ? clip(entry.abstract, abstractChars) : ''
+  const abstract = abstractChars > 0 && entry.abstract ? abstractExcerpt(entry.abstract, abstractChars) : ''
   // Prva stranica članka vrijedi samo za tvrdnju iz sažetka, pa stoji samo uz prikazan sažetak.
   const lines = [headOf(entry, fullText, Boolean(abstract))]
   if (abstract) lines.push(`  sažetak (izvadak): ${abstract}`)
@@ -409,7 +416,7 @@ export function buildCitedSourceBlock({ sources, cited, passages = [], budget, u
   const abstractOf = new Map<Entry, number>()
   const passageCount = new Map<Entry, number>()
   const lines = (entry: Entry) => {
-    const abstract = abstractOf.has(entry) ? clip(entry.abstract, abstractOf.get(entry) ?? 0) : ''
+    const abstract = abstractOf.has(entry) ? abstractExcerpt(entry.abstract, abstractOf.get(entry) ?? 0) : ''
     const shownPassages = passageCount.get(entry) ?? 0
     const head = headOf({ ...entry, passages: entry.passages.slice(0, shownPassages) }, shownPassages > 0, Boolean(abstract))
     const out = [abstract || shownPassages ? head : `${head} | ${METADATA_ONLY}`]

@@ -198,6 +198,20 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
   12 s, ograničena memorija), jer unutar Next bundlea rute pada (DOMMatrix, "fake worker"). Odlomke slaže
   `recordFromPdfPages` iz `lib/evidence/ingest`, isti kod kao u pregledniku; odlomci imaju tiskane oznake
   stranica (`pageKind: printed`) ili fizičke brojeve. `sourceId` je stabilan po DOI-ju.
+- Sve otvorene kopije, ne samo "najbolja" (PR 141): OpenAlex `locations` i Unpaywall `oa_locations` (samo `is_oa`),
+  najviše 8, redom: izdavačka verzija, prihvaćeni rukopis, nepoznata verzija, preprint/radna verzija. Izdavačev PDF iza 403
+  (npr. Wiley) ne zaustavlja dohvat: probava se autorova kopija u repozitoriju. Nakon 403, 418 ili 429 se na istom hostu
+  ne probava druga adresa (poštujemo odbijanje, bez zaobilaženja). Zaglavlje `Accept` je kao u običnom pregledniku
+  (`application/pdf,...,*/*;q=0.1`), jer neki repozitoriji vrate 404 na "samo PDF".
+- Stranica repozitorija umjesto PDF-a: čita se samo standardna meta oznaka `citation_pdf_url` (jedan skok, uz isti
+  SSRF i `robots.txt` nadzor). Nema ulaska u skripte, forme ni prijavu.
+- Prosudba teksta: PDF s manje od 4000 znakova (naslovnica izdavača, stranica s uvjetima) nije tekst rada (`incomplete`)
+  i ide se na iduću kopiju. Piechowicz (2015) u svim repozitorijima ima samo naslovnicu od jedne stranice; to se više
+  ne broji kao puni tekst.
+- Druga verzija rada: oznake stranica vrijede samo za izdavačku verziju ili kad tiskane oznake odgovaraju prvoj stranici
+  iz metapodataka (bez nje: prva oznaka nije 1). Radna verzija, preprint i prihvaćeni rukopis imaju vlastitu paginaciju,
+  pa im odlomci dobivaju `pageKind: none` i `pageLabel: null` (`pagination: dropped`; ruta to vraća u `openAccess`). Pisac
+  ih citira bez stranice (uz oznaku za provjeru), nikad stranicom iz preprinta kao stranicom časopisa.
 - Ograničenje: **server ništa ne pohranjuje** (nema tablice; nema produkcijskog DDL-a u Katedri). Ruta vraća
   `EvidenceSourceRecord` klijentu, koji ga sprema kroz postojeći evidence store. Na serveru je granica
   1 MB teksta po izvoru i najviše 2 DOI-ja po zahtjevu (odgovor funkcije ima gornju granicu veličine).

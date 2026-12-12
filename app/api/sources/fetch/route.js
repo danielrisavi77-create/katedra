@@ -52,7 +52,7 @@ async function handle(req) {
       if (got.ok) {
         results.push({
           doi, ok: true, record: got.record, retrievedAt: got.retrievedAt,
-          openAccess: { via: got.location.via, license: got.location.license, oaStatus: got.location.oaStatus, version: got.location.version },
+          openAccess: { via: got.location.via, license: got.location.license, oaStatus: got.location.oaStatus, version: got.location.version, pagination: got.pagination },
         })
       } else {
         results.push({ doi, ok: false, code: got.code })

@@ -123,3 +123,32 @@ export async function openalexOaByDoi(http: SearchContext['http'], doi: string, 
   const pdf = json.best_oa_location?.pdf_url
   return { pdfUrl: isHttpUrl(pdf) ? pdf : null, license: json.best_oa_location?.license ?? null }
 }
+
+/** Jedna otvorena kopija rada (OpenAlex `locations` ili Unpaywall `oa_locations`): PDF i/ili stranica repozitorija. */
+export interface OaCopy { pdfUrl: string | null; landingUrl: string | null; license: string | null; version: string | null; oaStatus?: string | null }
+
+interface OpenAlexLocation { is_oa?: boolean | null; pdf_url?: string | null; landing_page_url?: string | null; license?: string | null; version?: string | null }
+
+/**
+ * Sve otvorene kopije rada, ne samo "najbolja": cesto je izdavacev PDF iza zastite (403), a autorova prihvacena verzija
+ * u repozitoriju slobodna. Samo lokacije koje registar oznacava kao otvorene (is_oa); zatvorene se ne uzimaju.
+ */
+export async function openalexOaCopiesByDoi(http: SearchContext['http'], doi: string, env: SearchContext['env']): Promise<OaCopy[]> {
+  const email = env.KATEDRA_CONTACT_EMAIL?.trim()
+  const params = new URLSearchParams({ select: 'best_oa_location,locations' })
+  if (email) params.set('mailto', email)
+  const json = await http.getJson<{ best_oa_location?: OpenAlexLocation | null; locations?: OpenAlexLocation[] | null }>(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?${params}`, { limiter: 'openalex', headers: openalexHeaders(env) })
+  const out: OaCopy[] = []
+  const seen = new Set<string>()
+  const all = [json.best_oa_location, ...(json.locations ?? [])]
+  for (const loc of all) {
+    if (!loc || loc.is_oa === false) continue
+    const pdfUrl = isHttpUrl(loc.pdf_url) ? loc.pdf_url : null
+    const landingUrl = isHttpUrl(loc.landing_page_url) ? loc.landing_page_url : null
+    const key = pdfUrl ?? landingUrl
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({ pdfUrl, landingUrl, license: loc.license ?? null, version: loc.version ?? null })
+  }
+  return out
+}
