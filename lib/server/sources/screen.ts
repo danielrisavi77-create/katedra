@@ -139,6 +139,10 @@ export type ScreenVerdict = 'yes' | 'maybe' | 'no'
 
 export interface ScreenRequest {
   topic: string
+  /** Istrazivacko pitanje: model veze razlog uz dio pitanja ili temu. */
+  researchQuestion?: string
+  /** Pojmovi teme (jezgra) iz concepts.ts: model kaze koji dio rada izvor nosi. */
+  aspects?: string[]
   inclusion: string[]
   exclusion: string[]
   items: Array<{ id: string; title: string; abstract: string | null; year: number | null }>
@@ -152,16 +156,24 @@ export type ExpandFn = (request: ExpandRequest) => Promise<unknown>
 
 const VERDICTS: ReadonlySet<string> = new Set(['yes', 'maybe', 'no'])
 
-export interface ScreenOutcome { verdicts: Map<string, ScreenVerdict>; ignored: number }
+export interface ScreenOutcome { verdicts: Map<string, ScreenVerdict>; reasons: Map<string, string>; ignored: number }
+
+/** Model jos nije odgovorio (datoteke-nacin): otkrivanje staje i ceka, umjesto da nastavi bez ocjene. */
+export class ScreenPending extends Error {
+  constructor(readonly step: string) { super(`čeka odgovor: ${step}`); this.name = 'ScreenPending' }
+}
+
+const REASON_MAX = 300
 
 export async function screenCandidates(
   candidates: readonly SourceCandidate[],
   fn: ScreenFn,
-  info: { topic: string; inclusion: string[]; exclusion: string[] },
+  info: { topic: string; researchQuestion?: string; aspects?: string[]; inclusion: string[]; exclusion: string[] },
 ): Promise<ScreenOutcome> {
   // Ono što pravila ISKLJUČI isključuju deterministički ne ide modelu i dobiva "no" bez obzira na odgovor.
   const ruled = applyRuleExclusion(candidates, info.exclusion)
   const verdicts = new Map<string, ScreenVerdict>(ruled.excluded.map((item) => [item.id, 'no']))
+  const reasons = new Map<string, string>(ruled.excluded.map((item) => [item.id, `Isključeno pravilom: ${item.reason}.`]))
   const given = new Set(ruled.kept.map((c) => c.id))
   const raw = ruled.kept.length ? await fn({ ...info, items: ruled.kept.map((c) => ({ id: c.id, title: c.title, abstract: c.abstract, year: c.year })) }) : []
   let ignored = 0
@@ -171,8 +183,10 @@ export async function screenCandidates(
     const verdict = (entry as { verdict?: unknown })?.verdict
     if (typeof id !== 'string' || !given.has(id) || typeof verdict !== 'string' || !VERDICTS.has(verdict) || verdicts.has(id)) { ignored += 1; continue }
     verdicts.set(id, verdict as ScreenVerdict)
+    const reason = (entry as { reason?: unknown })?.reason
+    if (typeof reason === 'string' && reason.trim()) reasons.set(id, reason.replace(/\s+/g, ' ').trim().slice(0, REASON_MAX))
   }
-  return { verdicts, ignored }
+  return { verdicts, reasons, ignored }
 }
 
 /** Prošireni upiti: samo kratki tekstovi bez adresa; idu u stvarne registre, ne postaju izvori. */

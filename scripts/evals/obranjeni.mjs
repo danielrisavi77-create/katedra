@@ -267,13 +267,17 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const cached = existsSync(srcCache) ? readJson(srcCache) : null
     const supplied = izvoriDir && existsSync(join(izvoriDir, `${c.id}.json`)) ? readJson(join(izvoriDir, `${c.id}.json`)) : null
     // Isti put kao u produkciji: korak modela "upiti" (checks) pa registri. Bez odgovora ili s premalo izvora slucaj staje (ceka).
-    const found = await lib.runDiscoveryStep({ provider: fileProvider, testCase: c, spec, exclusion, supplied, cached })
+    // Skup kandidata (mreza gotova) se cuva, da zahtjev za ocjenu modelom ("probir") bude isti pri nastavku.
+    const poolPath = join(outDir, 'izvori', `${c.id}.bazen.json`)
+    const cachedPool = existsSync(poolPath) ? readJson(poolPath) : null
+    const found = await lib.runDiscoveryStep({ provider: fileProvider, testCase: c, spec, exclusion, supplied, cached, cachedPool })
+    if (found.pool && !cachedPool) { mkdirSync(join(outDir, 'izvori'), { recursive: true }); writeFileSync(poolPath, JSON.stringify(found.pool, null, 1)) }
     if (found.status === 'ceka') return pending(found.reason, found.pending)
     const candidates = found.candidates
     if (found.origin === 'registri') {
       mkdirSync(join(outDir, 'izvori'), { recursive: true })
       writeFileSync(srcCache, JSON.stringify(candidates, null, 1))
-      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, modelQueries: found.modelQueries }, null, 1))
+      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, screenStep: found.screenStep, modelQueries: found.modelQueries, concepts: found.result.concepts, maybe: found.result.maybe }, null, 1))
     }
     // Drugi sloj zaštite: i dostavljeni izvori prolaze popis izuzeća.
     const kept = lib.applyExclusion(candidates, exclusion).kept
@@ -291,7 +295,9 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     entry.plan = paper.plan
     entry.chapters = paper.chapters.map(lib.chapterEntry)
     steps = paper.steps
-    const upitiStep = found.modelStep ?? (existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)).modelStep : null)
+    const upitiStep = found.modelStep ?? stored?.modelStep ?? null
+    const probirStep = found.screenStep ?? stored?.screenStep ?? null
+    if (probirStep) steps.unshift(probirStep)
     if (upitiStep) steps.unshift(upitiStep)
     if (paper.status === 'ceka') return pending(`čeka odgovore: ${paper.pending.join(', ')}`, paper.pending)
     if (paper.status === 'plan-odbijen') {

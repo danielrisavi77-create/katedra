@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import {
-  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, requestDiscover,
+  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, relevanceReasonOf, requestDiscover,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
 import { sourceDoi } from '../../../../lib/manuscript/source-list'
@@ -63,7 +63,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     foundSources.set(projectId, { phase: 'searching', message: undefined })
     try {
       const found = await requestDiscover(body, { fetchImpl })
-      foundSources.set(projectId, (current) => ({ candidates: found.candidates, queries: found.queries, phase: 'done', excluded: current.excluded }))
+      foundSources.set(projectId, (current) => ({ candidates: found.candidates, maybe: found.maybe, queries: found.queries, phase: 'done', excluded: current.excluded }))
     } catch (cause) {
       foundSources.set(projectId, { phase: 'done' })
       setError(cause instanceof Error ? cause.message : 'Pretraga izvora trenutno nije dostupna.')
@@ -120,6 +120,27 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
             )
           })}
         </ul>
+      )}
+      {variant === 'drawer' && (state.maybe?.length ?? 0) > 0 && (
+        <details className="pis-found-maybe">
+          <summary>Možda relevantno ({state.maybe?.length}): ne ulaze u rad dok ih ne dodaš</summary>
+          <ul className="pis-found-list">
+            {(state.maybe ?? []).map((candidate) => {
+              const added = workSourceId(candidate) !== null
+              const reason = relevanceReasonOf(candidate)
+              return (
+                <li key={candidate.id} className="pis-found-item" data-in-work={added ? 'true' : 'false'}>
+                  <div className="pis-found-text">
+                    <b>{candidate.title}</b>
+                    <small>{authorLine(candidate)}</small>
+                    {reason && <small className="pis-found-reason">{reason}</small>}
+                  </div>
+                  {added ? <span className="pis-found-state">U radu</span> : <button type="button" onClick={() => void add(candidate)} aria-label={`Dodaj u rad ${candidate.title}`}>Dodaj u rad</button>}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
       )}
       {variant === 'drawer' && !state.candidates.length && state.phase !== 'searching' && <p className="pis-found-note">Pretraga koristi naslov rada. Pronađeni izvori ne ulaze u rad dok ih ne dodaš.</p>}
     </section>

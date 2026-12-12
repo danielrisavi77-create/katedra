@@ -59,17 +59,21 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
   })
 }
 
-export const openalex: SourceConnector = {
-  id: 'openalex',
-  label: 'OpenAlex',
-  async search(query: string, ctx: SearchContext) {
+/** Pretraga OpenAlexa; `language` suzuje na jezik rada (npr. hrvatski radovi iz Hrčka koje OpenAlex indeksira). */
+export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string } = {}) {
     const params = new URLSearchParams({ search: plainQuery(query), 'per-page': String(Math.min(ctx.limit, 50)) })
-    if (ctx.yearFrom) params.set('filter', `from_publication_date:${ctx.yearFrom}-01-01`)
+    const filters = [ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', options.language && /^[a-z]{2}$/.test(options.language) ? `language:${options.language}` : ''].filter(Boolean)
+    if (filters.length) params.set('filter', filters.join(','))
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)
     const json = await ctx.http.getJson<{ results?: OpenAlexWork[] }>(`https://api.openalex.org/works?${params}`, { limiter: 'openalex', headers: openalexHeaders(ctx.env) })
     return { candidates: (json.results ?? []).map((w) => normalizeOpenAlexWork(w, ctx.now)).filter((c): c is SourceCandidate => c !== null) }
-  },
+}
+
+export const openalex: SourceConnector = {
+  id: 'openalex',
+  label: 'OpenAlex',
+  search: (query: string, ctx: SearchContext) => openalexSearch(query, ctx),
 }
 
 /** OpenAlex od veljace 2026. trazi API kljuc (bez njega mali dnevni budzet po IP-u; mailto se ignorira).

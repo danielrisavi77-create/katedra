@@ -22,6 +22,8 @@ export const DISCOVER_LIMIT = 25
 
 export interface DiscoverResponse {
   candidates: SourceCandidate[]
+  /** "Mozda relevantno": djelomicno pogadaju temu; ne ulaze u rad sami, student ih moze dodati. */
+  maybe: SourceCandidate[]
   queries: string[]
   warnings: string[]
   /** Najmanji broj izvora za ovu vrstu rada (paper spec na serveru). */
@@ -131,7 +133,8 @@ function isCandidate(value: unknown): value is SourceCandidate {
 export async function requestDiscover(body: ReturnType<typeof discoverRequestBody>, options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<DiscoverResponse> {
   const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/discover', body, options.signal)
   const min = typeof data.minSources === 'number' && Number.isInteger(data.minSources) && data.minSources > 0 ? data.minSources : null
-  return { candidates: (Array.isArray(data.candidates) ? data.candidates : []).filter(isCandidate), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min }
+  const list = (value: unknown) => (Array.isArray(value) ? value : []).filter(isCandidate)
+  return { candidates: list(data.candidates), maybe: list(data.maybe), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min }
 }
 
 function isRecord(value: unknown): value is EvidenceSourceRecord {
@@ -190,6 +193,8 @@ export type FullTextState = 'pending' | 'read' | 'none'
 
 export interface FoundSourcesState {
   candidates: SourceCandidate[]
+  /** "Mozda relevantno" iz zadnje pretrage: prikaz s obrazlozenjem, u rad samo kad ih student doda. */
+  maybe?: SourceCandidate[]
   /** Kandidati koje je student uklonio prije nego što su ušli u rad. */
   excluded: string[]
   fullText: Record<string, FullTextState>
@@ -230,3 +235,10 @@ export const foundSources = {
 
 /** Dodani izvori na kraj popisa, bez dvostrukih id-ova ni DOI-ja (domaćin sprema u rukopis). */
 export { mergeSourceLists as appendSources } from './source-list'
+
+/** Obrazlozenje presude o relevantnosti iz registra (polje servera `relevanceReason`), kad postoji. */
+export function relevanceReasonOf(candidate: SourceCandidate): string | null {
+  const reason = (candidate as SourceCandidate & { relevanceReason?: unknown }).relevanceReason
+  return typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 400) : null
+}
+
