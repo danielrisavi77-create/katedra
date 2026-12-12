@@ -1,6 +1,6 @@
 // Proračun konteksta: sastavljene poruke zadatka moraju stati pod gornju granicu ulaza koju
-// /api/chat provjerava prije rezervacije (AI_COST_LIMITS.maxInputChars, broji se samo `messages`,
-// ne system). Granice se ne mijenjaju ovdje; stroj prilagođava kontekst granici.
+// /api/chat provjerava prije rezervacije (AI_COST_LIMITS.maxInputChars broji sve što model dobije kao tekst:
+// poruke i najdulji system, MAX_SYSTEM_PROMPT_CHARS). Granice se ne mijenjaju ovdje; stroj prilagođava kontekst granici.
 //
 // Redoslijed rezanja određuje pozivatelj (najniži prioritet prvi). Za rad nad sekcijom (RP3,
 // katedra-pkg pisanje.md §1.1 i rad-orchestrator: svaki korak čita stanje prethodnog): materijali,
@@ -10,8 +10,10 @@
 // ostalog konteksta ne stanu, zadatak se odbija jasnom porukom (400), ne s 413.
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
 import { WRITING_TASK_LIMITS } from '../../manuscript/ai-task-contract'
+import { MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
 
-export const TASK_INPUT_CAP: number = AI_COST_LIMITS.maxInputChars
+/** Granica poruka zadatka: granica ulaza umanjena za najdulji system, pa poruke uz system nikad ne dobiju 413. */
+export const TASK_INPUT_CAP: number = AI_COST_LIMITS.maxInputChars - MAX_SYSTEM_PROMPT_CHARS
 
 /**
  * Koliko najboljih odlomaka izvora ostaje dok se ne potroši sve ostalo. Uz granicu od 60.000 znakova (odluka vlasnika

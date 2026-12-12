@@ -1,6 +1,7 @@
 /**
  * Provjera citata dugog poglavlja u dijelovima. Jedan poziv provjere ima ulaz ograničen na
- * TASK_INPUT_CAP (60000 znakova od odluke vlasnika 2026-12-12, s uputom i popisom izvora), a poglavlje
+ * TASK_INPUT_CAP (granica ulaza od 60000 znakova od odluke vlasnika 2026-12-12 umanjena za system, oko 58500,
+ * s uputom i popisom izvora), a poglavlje
  * od 8000 i više riječi ima oko 56000 znakova. Poglavlje se zato dijeli na granicama odlomaka; svaki dio je zaseban
  * naplaćeni poziv provjere, a nalazi se spajaju deterministički u jedan CITATI:JSON blok koji
  * studio čita istim parserom kao i odgovor jednog poziva.

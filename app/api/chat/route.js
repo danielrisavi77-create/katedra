@@ -35,16 +35,16 @@ import { getRequestId, withRequestId } from '../../../lib/observability/request-
 import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
-import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY } from '@/lib/server/writing-engine/system-boundary'
+import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from '@/lib/server/writing-engine/system-boundary'
 import { buildTaskMessages, capabilityForTask, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
 // granicu po opsegu dijela (taskOutputTokens), nikad manju od ove ni vecu od izlaza modela lanca.
 const MAX_TOKENS = 8192
-// Granica ulaza (AI_COST_LIMITS.maxInputChars) broji samo poruke, ali provider naplaćuje i system. Procjena za
-// rezervaciju i granicu izlaza zato dodaje najdulji system koji ruta šalje (granica proizvoda i čuvar politike), pa
-// rezervacija uz ulaz do 60.000 znakova i dalje pokriva naplatu (lib/ai/cost-policy.ts estimateChatCharge).
-const RESERVATION_SYSTEM_CHARS = (KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD).length
+// Provider naplaćuje i system, a granica ulaza (AI_COST_LIMITS.maxInputChars) broji sve što model dobije. Provjera 413,
+// procjena za rezervaciju i granica izlaza po walletu zato porukama dodaju najdulji system koji ruta šalje (granica
+// proizvoda i čuvar politike); stvarni system odlučuje se tek nakon rezervacije i nikad nije dulji.
+const RESERVATION_SYSTEM_CHARS = MAX_SYSTEM_PROMPT_CHARS
 const MIN_OUTPUT_TOKENS = 128
 // Težina izlaza u današnjoj (gornjoj) naplati: interna jedinica = ulazni token naslijeđenog
 // zadanog modela, izlaz = 5 jedinica; paketi (app/api/checkout) kalibrirani su na tu jedinicu.
@@ -182,6 +182,8 @@ async function handlePOST(req, requestContext = {}) {
 
   const inputChars = countChatInputChars(messages)
   const attachmentChars = countChatAttachmentChars(messages)
+  // Sve što model dobije kao tekst: poruke i najdulji system (granica ulaza, rezervacija, granica izlaza po walletu).
+  const billedInputChars = inputChars + RESERVATION_SYSTEM_CHARS
   const inputPolicy = validateCostCeiling({
     balance: Number.MAX_SAFE_INTEGER,
     minimumBalance: 0,
@@ -189,7 +191,7 @@ async function handlePOST(req, requestContext = {}) {
     dailyUsed: 0,
     dailyCeiling: Number.MAX_SAFE_INTEGER,
     activeStreams: 0,
-    inputChars,
+    inputChars: billedInputChars,
     attachmentChars,
   })
   if (!inputPolicy.ok) return json(inputPolicy.status, { error: 'Zahtjev je prevelik.', reason: inputPolicy.reason })
@@ -230,7 +232,6 @@ async function handlePOST(req, requestContext = {}) {
   // The later wallet limit can only reduce provider output. Reserving a
   // smaller baseline would understate the atomic cross-instance daily cap
   // and the pending-reconciliation estimate when usage is unavailable.
-  const billedInputChars = inputChars + RESERVATION_SYSTEM_CHARS
   const reservationEstimatedCharge = estimateChatCharge({
     inputChars: billedInputChars,
     model: chainModelIds,
@@ -367,7 +368,7 @@ async function handlePOST(req, requestContext = {}) {
     dailyUsed: 0,
     dailyCeiling: AI_COST_LIMITS.maxDailyCharge,
     activeStreams: 0,
-    inputChars,
+    inputChars: billedInputChars,
     attachmentChars,
   })
   if (!adminOverride && (!costPolicy.ok || requestMaxOutputTokens < MIN_OUTPUT_TOKENS)) {
@@ -509,6 +510,7 @@ async function handlePOST(req, requestContext = {}) {
   // mreže, ne-2xx odgovor ili odgovor bez tijela. Čim tok krene, nema prebacivanja.
   const upstreamController = new AbortController()
   const upstreamTimeout = setTimeout(() => upstreamController.abort(), 90_000)
+  // Isti tekst kao routeSystemPrompt (system-boundary.ts), čija duljina s čuvarom je MAX_SYSTEM_PROMPT_CHARS.
   const system = policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY
   let upstream = null
   for (const [index, spec] of modelChain.models.entries()) {

@@ -101,6 +101,14 @@ kraj prethodnog poglavlja od 4.200 znakova i veći rezervirani minimum za outlin
 pozivu u procjeni je zato 15.000 tokena umjesto 5.000. Na istom diplomskom radu (budget.test.ts) nacrt
 praznog poglavlja nosi 27 odlomaka i 40 izvadaka sažetaka umjesto 3 i 13.
 
+Granica od 60.000 znakova broji sve što model dobije kao tekst: poruke zadatka (`TASK_INPUT_CAP`, granica
+umanjena za najdulji system) i system. `/api/chat` isto broji u provjeri 413, u rezervaciji i u granici izlaza
+po walletu. Rezervacija procjenjuje ulaz s 3 znaka po tokenu (`RESERVATION_CHARS_PER_TOKEN`; izmjereni hrvatski je
+oko 3,0, engleski oko 4), pa uz izlaz do granice ne pada ispod naplate; naplata je i dalje stvarna potrošnja. Najveća
+granica izlaza po opsegu (`MAX_SIZED_OUTPUT_TOKENS`) je zato 11.264 umjesto 16.384: autopilot rezervira po JSON
+omotnici, a u najgorem slučaju (svaki znak poruka escapean) rezervacija mora stati pod strop od 100.000 jedinica.
+Dulja poglavlja autopilot piše po potpoglavljima.
+
 Procjena ispod je gornja (svaki nacrt potpoglavlja puni cijelu granicu); rad s malo izvora i bez
 punog teksta troši manje. Usporedba "prije" koristi isti model troška (s nacrtom po potpoglavlju)
 uz staru granicu, pa se razlikuje od tablice prije ove promjene, koja je brojala jedan nacrt po
@@ -147,24 +155,36 @@ Seminarski rad      $0.809    $1.210     202588     302850
 Završni rad         $1.297    $2.048     324630     512575
 Diplomski rad       $1.639    $2.529     410230     632848
 
+Konzervativno: 2.2 tokena/riječ za sav hrvatski tekst (kontekst do 20625 tokena po pozivu), zadani modeli
+Vrsta rada             USD   Jedinice
+Seminarski rad      $1.622     406062
+Završni rad         $2.775     694380
+Diplomski rad       $3.436     859746
+
 Pokriće proračuna Passa uz granicu 20.000 znakova (prije): naplaćene jedinice, zadani modeli; 1.6 i 2.2 tokena/riječ
 Vrsta rada         Proračun   Jed./rad   Radova   Jed./rad 2.2   Radova
-Seminarski rad      1000000     202588      4.9         235688      4.2
-Završni rad         1500000     324630      4.6         384210      3.9
-Diplomski rad       2000000     410230      4.9         489394      4.1
+Seminarski rad      1000000     202588      4.9         268203      3.7
+Završni rad         1500000     324630      4.6         435970      3.4
+Diplomski rad       2000000     410230      4.9         553655      3.6
 
 Pokriće proračuna Passa uz granicu 60.000 znakova (sada): naplaćene jedinice, zadani modeli; 1.6 i 2.2 tokena/riječ
 Vrsta rada         Proračun   Jed./rad   Radova   Jed./rad 2.2   Radova
-Seminarski rad      1000000     302850      3.3         341950      2.9
-Završni rad         1500000     512575      2.9         573355      2.6
-Diplomski rad       2000000     632848      3.2         715630      2.8
+Seminarski rad      1000000     302850      3.3         406062      2.5
+Završni rad         1500000     512575      2.9         694380      2.2
+Diplomski rad       2000000     632848      3.2         859746      2.3
 ```
 
+Konzervativni stupac (2,2 tokena po riječi) od pregleda PR-a #127 skalira sav hrvatski tekst, ne samo izlaz:
+kontekst do granice zadan je u znakovima, pa uz skuplju tokenizaciju i on raste (60.000 znakova je tada oko
+20.600 tokena, oko 2,9 znaka po tokenu, blizu procjene rezervacije od 3 znaka po tokenu u `lib/ai/cost-policy.ts`).
+Benchmark nacrta mjeri oko 2,1 tokena po riječi (`lib/server/writing-engine/output-cap.ts`), pa je konzervativni
+stupac bliži stvarnom trošku od zadanih 1,6.
+
 **Odluka vlasnika (otvoreno): proračun Passa.** Prijedlog iz Lekta 0215 (1,0M / 1,5M / 2,0M jedinica)
-uz granicu od 60.000 znakova pokriva oko 3 rada (2,9 do 3,3 uz 1,6 tokena po riječi, 2,6 do 2,9 uz
-konzervativnih 2,2), a ne oko četiri kao uz 20.000 (3,9 do 4,9). Za oko četiri rada uz 2,2 tokena po
-riječi proračun bi trebao biti oko 1,4M / 2,3M / 2,9M jedinica (najgori stvarni trošak oko 5,6 / 9,2 /
-11,6 USD po Passu uz 4,00 USD po 1M jedinica). Mijenja se u bazi Lekte
+uz granicu od 60.000 znakova pokriva 2,9 do 3,3 rada uz 1,6 tokena po riječi i 2,2 do 2,5 uz konzervativnih
+2,2, a ne oko četiri kao uz 20.000 (4,6 do 4,9 uz 1,6; 3,4 do 3,7 uz 2,2). Za oko četiri rada uz 2,2 tokena po
+riječi proračun bi trebao biti oko 1,6M / 2,8M / 3,4M jedinica (najgori stvarni trošak oko 6,5 / 11,1 /
+13,8 USD po Passu uz 4,00 USD po 1M jedinica). Mijenja se u bazi Lekte
 (`update public.katedra_pass_budgets set budget_units = ... where work_type = ...`), ne u Katedri.
 
 Od 2027-01-01 gemini-3.8-flash u usporedbi raste na 0.520 / 0.857 / 1.059 USD; zadane uloge ga

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
-import { CURRENT_ASSUMPTIONS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, paperCalls, PASS_BUDGET_UNITS, passCoverage, SUBCHAPTER_WORDS } from './cost-estimate'
+import { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CURRENT_ASSUMPTIONS, estimatePaper, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, paperCalls, PASS_BUDGET_UNITS, passCoverage, SUBCHAPTER_WORDS } from './cost-estimate'
 
 describe('cost per paper estimate', () => {
   const at = new Date('2026-12-11T12:00:00Z')
@@ -60,5 +60,20 @@ describe('cost per paper estimate', () => {
       expect(row.papersConservative).toBeLessThan(row.papers)
     }
     expect(passCoverage(at, LEGACY_20K_ASSUMPTIONS).every((row, index) => row.papers > coverage[index].papers)).toBe(true)
+  })
+
+  // Konzervativna tokenizacija vrijedi za sav hrvatski tekst: kontekst do granice je u znakovima, pa uz 2,2 tokena po
+  // riječi i on raste. Prije je pokriće Passa uz 2,2 mijenjalo samo izlaz, a kontekst (najveći dio troška) ostao na 1,6.
+  it('konzervativno pokriće Passa skalira i kontekst, ne samo izlaz (negativna kontrola: samo tokensPerWord)', () => {
+    const conservative = conservativeAssumptions()
+    expect(conservative.tokensPerWord).toBe(CONSERVATIVE_TOKENS_PER_WORD)
+    expect(conservative.contextCapTokens).toBe(Math.round(CURRENT_ASSUMPTIONS.contextCapTokens * CONSERVATIVE_TOKENS_PER_WORD / CURRENT_ASSUMPTIONS.tokensPerWord))
+    // Kontekst do granice uz konzervativnu stopu nije manji od procjene rezervacije (3 znaka po tokenu) za više od 5 %.
+    expect(conservative.contextCapTokens).toBeGreaterThan(0.95 * AI_COST_LIMITS.maxInputChars / 3)
+    for (const row of passCoverage(at)) {
+      const outputOnly = estimatePaper(row.type, at, { ...CURRENT_ASSUMPTIONS, tokensPerWord: CONSERVATIVE_TOKENS_PER_WORD }).routedUnits
+      expect(row.unitsPerPaperConservative).toBe(estimatePaper(row.type, at, conservative).routedUnits)
+      expect(row.unitsPerPaperConservative).toBeGreaterThan(outputOnly)
+    }
   })
 })

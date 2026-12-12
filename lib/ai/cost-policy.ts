@@ -1,9 +1,10 @@
 import { costUsd, getModelSpec, type TokenUsage } from '../server/ai/model-registry'
 
 export const AI_COST_LIMITS = {
-  // Granica ulaza jednog poziva (zbroj teksta poruka, bez system). Odluka vlasnika 2026-12-12: 20.000 -> 60.000, da
-  // model dobije cijelu metodu (doktrinu pisanja) i više građe izvora. Stroj pisanja (lib/server/writing-engine/budget.ts)
-  // izvodi svoju granicu odavde; rezervacija raste s ulazom (estimateChatCharge), pa i dalje pokriva naplatu.
+  // Granica ulaza jednog poziva: sve što model dobije kao tekst (poruke i system). Odluka vlasnika 2026-12-12:
+  // 20.000 -> 60.000, da model dobije cijelu metodu (doktrinu pisanja) i više građe izvora. Stroj pisanja
+  // (lib/server/writing-engine/budget.ts) izvodi granicu poruka odavde, umanjenu za najdulji system; rezervacija
+  // raste s ulazom (estimateChatCharge, RESERVATION_CHARS_PER_TOKEN), pa i dalje pokriva naplatu.
   maxInputChars: 60_000,
   maxAttachmentChars: 28_000_000,
   maxDailyCharge: 100_000,
@@ -48,8 +49,20 @@ export function chargeUnitsForUsage(model: string, usage: TokenUsage, at: Date =
   return Math.max(1, Math.ceil(units))
 }
 
-const estimatedInputTokens = (inputChars: number, attachmentChars?: number) =>
-  Math.ceil((Math.max(0, inputChars) + Math.max(0, attachmentChars ?? 0)) / 4)
+/**
+ * Znakova po tokenu u procjeni ulaza za rezervaciju i granicu izlaza po budžetu (nikad za naplatu: naplata je
+ * stvarna potrošnja providera). Hrvatski tekst je skuplji od engleskih 4 znaka po tokenu: benchmark nacrta daje
+ * oko 2,1 tokena po riječi (8192 tokena za oko 3880 riječi, lib/server/writing-engine/output-cap.ts, konzervativno
+ * 2,2), a stvarno poglavlje (lib/quality/style/fixtures/poglavlje-02.txt) ima 6,7 znakova po riječi, tj. oko 3,0
+ * znaka po tokenu. Uz 4 znaka po tokenu rezervacija bi uz pun izlaz bila oko četvrtinu ulaza ispod naplate.
+ */
+export const RESERVATION_CHARS_PER_TOKEN = 3
+
+/** Procjena ulaznih tokena za rezervaciju (zaokruženo naviše, fail-safe za hrvatski). */
+export function reservationInputTokens(inputChars: number, attachmentChars?: number): number {
+  return Math.ceil((Math.max(0, inputChars) + Math.max(0, attachmentChars ?? 0)) / RESERVATION_CHARS_PER_TOKEN)
+}
+const estimatedInputTokens = reservationInputTokens
 
 const modelList = (model: string | readonly string[]) => (typeof model === 'string' ? [model] : model.length ? [...model] : [''])
 

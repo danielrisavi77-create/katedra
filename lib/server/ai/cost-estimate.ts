@@ -2,7 +2,8 @@
 // scripts/cost-per-paper.mjs i docs/product/MODELI_I_TROSAK.md. Bez '@/' uvoza.
 //
 // Pretpostavke (namjerno eksplicitne, mijenjaju se ovdje):
-// - hrvatski tekst ~1,6 tokena po rijeci;
+// - hrvatski tekst ~1,6 tokena po rijeci (benchmark nacrta mjeri oko 2,1, lib/server/writing-engine/output-cap.ts:
+//   konzervativna varijanta, conservativeAssumptions, računa 2,2 za sav tekst, i kontekst i izlaz);
 // - opseg tijela rada po vrsti rada i broj poglavlja (PAPER_TYPES); kad paper-spec
 //   (lib/server/writing-engine/paper-spec) stigne na master, uskladiti brojeve s njim;
 // - ulaz jednog zadatka ograničen je granicom /api/chat (AI_COST_LIMITS.maxInputChars: 60.000 znakova ~ 15.000
@@ -171,11 +172,26 @@ export interface PassCoverage {
   papersConservative: number
 }
 
-/** Pokriće proračuna Passa: koliko radova stane u PASS_BUDGET_UNITS, uz 1,6 i uz 2,2 tokena po riječi. */
+/**
+ * Iste pretpostavke uz konzervativnu tokenizaciju hrvatskog (2,2 tokena po riječi umjesto 1,6). Skuplja tokenizacija
+ * vrijedi za sav hrvatski tekst, ne samo za izlaz: kontekst do granice (znakovi), režija upute i građa izvora rastu u
+ * istom omjeru (60.000 znakova je tada oko 20.600 tokena, tj. oko 2,9 znaka po tokenu, blizu RESERVATION_CHARS_PER_TOKEN).
+ */
+export function conservativeAssumptions(assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): CostAssumptions {
+  const scale = CONSERVATIVE_TOKENS_PER_WORD / assumptions.tokensPerWord
+  return {
+    tokensPerWord: CONSERVATIVE_TOKENS_PER_WORD,
+    promptOverheadTokens: Math.round(assumptions.promptOverheadTokens * scale),
+    contextCapTokens: Math.round(assumptions.contextCapTokens * scale),
+    sourceContextTokens: Math.round(assumptions.sourceContextTokens * scale),
+  }
+}
+
+/** Pokriće proračuna Passa: koliko radova stane u PASS_BUDGET_UNITS, uz 1,6 i uz 2,2 tokena po riječi (conservativeAssumptions). */
 export function passCoverage(at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): PassCoverage[] {
   return (Object.keys(PAPER_TYPES) as PaperType[]).map((type) => {
     const unitsPerPaper = estimatePaper(type, at, assumptions).routedUnits
-    const unitsPerPaperConservative = estimatePaper(type, at, { ...assumptions, tokensPerWord: CONSERVATIVE_TOKENS_PER_WORD }).routedUnits
+    const unitsPerPaperConservative = estimatePaper(type, at, conservativeAssumptions(assumptions)).routedUnits
     const budgetUnits = PASS_BUDGET_UNITS[type]
     return { type, budgetUnits, unitsPerPaper, unitsPerPaperConservative, papers: budgetUnits / unitsPerPaper, papersConservative: budgetUnits / unitsPerPaperConservative }
   })

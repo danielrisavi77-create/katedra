@@ -8,6 +8,7 @@ import { AI_COST_LIMITS } from '../../ai/cost-policy'
 import { WRITING_TASK_KINDS, type WritingTask, type WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { EVIDENCE_TOP, fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, PREVIOUS_FLOOR, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
 import { buildTaskMessages, engineOverlay, resolveEngineProfile, SECTION_ORDER, WritingTaskInputError, type EngineContext } from './index'
+import { MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
 import { parseWritingTaskRequest } from './request'
 import { buildChapterInstruction } from './autopilot-prompts'
 import { buildSectionMessages, DRAFT_INSTRUCTION, fitMetadataLines } from './section-prompt'
@@ -87,14 +88,17 @@ async function engineContext(task: WritingTask, overrides: { activeText?: string
 
 describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   it('derives the cap from the billing cost policy instead of a constant', () => {
-    expect(TASK_INPUT_CAP).toBe(AI_COST_LIMITS.maxInputChars)
+    // Granica ulaza broji sve što model dobije: poruke zadatka dobivaju granicu umanjenu za najdulji system.
+    expect(TASK_INPUT_CAP).toBe(AI_COST_LIMITS.maxInputChars - MAX_SYSTEM_PROMPT_CHARS)
+    expect(MAX_SYSTEM_PROMPT_CHARS).toBeGreaterThan(1_000)
     expect(Object.keys(TASKS).sort()).toEqual([...WRITING_TASK_KINDS].sort())
   })
 
   it.each(WRITING_TASK_KINDS)('%s on a full diploma thesis fits under the cap', async (kind) => {
     const { task, ctx } = await engineContext(TASKS[kind])
     const messages = buildTaskMessages(task, ctx)
-    expect(countChatInputChars(messages)).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
+    expect(countChatInputChars(messages)).toBeLessThanOrEqual(TASK_INPUT_CAP)
+    expect(countChatInputChars(messages) + MAX_SYSTEM_PROMPT_CHARS).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
     const text = messages.map((message) => message.content).join('\n')
     // Ono što se nikad ne reže: studentova uputa i tekst nad kojim zadatak radi.
     if (task.instruction) expect(text).toContain(task.instruction.trim())
@@ -147,7 +151,8 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   // RP2) je fiksni dio briefa i smanjila je sobu za poboljšanje na FPZG radu s 15.000 na oko 13.200
   // znakova; RP3 je vraća na oko 14.300: kad u uputi ne ostane nijedan izvor, pravila za izvore
   // zamjenjuje jedan redak. Uz granicu od 60.000 (odluka vlasnika 2026-12-12) i punu doktrinu kohezije
-  // soba je oko 52.900 (izmjereno: 52.913). Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
+  // soba je bila oko 52.900; od pregleda #127 granica poruka je umanjena za najdulji system (MAX_SYSTEM_PROMPT_CHARS),
+  // pa je soba oko 51.400 (izmjereno: 51.420). Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
   it('an active section just under the room still goes through with the context trimmed away', async () => {
     const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', ROOM_FIXTURE) })
     const messages = buildTaskMessages(task, ctx)
@@ -158,7 +163,7 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   })
 })
 
-const ROOM_FIXTURE = 52_850
+const ROOM_FIXTURE = 51_350
 
 // RP3 (katedra-pkg pisanje.md §1.1 i §1.2, rad-orchestrator: svaki korak čita stanje prethodnog): slučaj
 // fpzg-populizam-2024, poglavlje 2. Od 29 izvora 22 su "samo metapodaci"; prije RP3 proračun je izbacio
@@ -226,7 +231,8 @@ describe('chapter context before metadata-only sources (RP3)', () => {
   const LEGACY_ORDER: readonly CutStep[] = ['materialsChars', 'evidenceExtra', 'previousChars', 'planChars', 'outlineChars', 'sourcesChars', 'evidenceTop']
   const OUTLINE = '1. Uvod\n2. Teorijski okvir\n3. Analiza\n4. Zaključak\n5. Literatura'
   // Uz granicu od 60.000 znakova razlika redoslijeda vidi se kad aktivni tekst zauzme veći dio granice: od oko 40.000 do
-  // 48.500 znakova novi redoslijed zadržava outline, plan i kraj prethodnog poglavlja, a stari ih gubi (izmjereno).
+  // 48.500 znakova novi redoslijed zadržava outline, plan i kraj prethodnog poglavlja, a stari ih gubi (izmjereno; uz granicu
+  // poruka umanjenu za system, pregled #127, prozor je oko 1.500 znakova niže i 44.000 je i dalje unutra).
   // Prije (granica 20.000) isti prozor bio je oko 4.990.
   const ACTIVE = 44_000
 
@@ -355,7 +361,7 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     const { task, ctx, previous } = await draftContext(' ')
     const text = buildTaskMessages(task, ctx)[0].content
     expect(text.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
-    expect(TASK_INPUT_CAP).toBe(60_000)
+    expect(AI_COST_LIMITS.maxInputChars).toBe(60_000)
     const now = measure(text, previous)
     expect(now.passages).toBeGreaterThanOrEqual(20)
     expect(now.abstracts).toBe(40)

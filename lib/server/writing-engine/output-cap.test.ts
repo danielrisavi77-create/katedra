@@ -8,7 +8,7 @@ import { AUTOPILOT_SYSTEM } from '../../agents/autopilot-run'
 import { canonicalJson } from '../../manuscript/cloud-sync'
 import { messagesChars } from './budget'
 import { buildTaskMessages, TASK_INPUT_CAP, taskOutputTokens, type EngineContext } from './index'
-import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY } from './system-boundary'
+import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
 import { BASE_OUTPUT_TOKENS, chainOutputCeiling, MAX_SIZED_OUTPUT_TOKENS, OUTPUT_HEADROOM, outputTokensForWords, sizedOutputTokens, TOKENS_PER_WORD } from './output-cap'
 import { resolvePaperSpec } from './paper-spec'
 import { parseWritingTaskRequest } from './request'
@@ -80,7 +80,7 @@ describe('granica izlaza po opsegu poglavlja', () => {
     // Nikad ispod zadane granice, nikad iznad stropa modela.
     expect(sizedOutputTokens({ targetWords: 100, ceiling: 128_000 })).toBe(BASE_OUTPUT_TOKENS)
     expect(sizedOutputTokens({ targetWords: null, ceiling: 128_000 })).toBe(BASE_OUTPUT_TOKENS)
-    expect(sizedOutputTokens({ targetWords: 100_000, ceiling: 12_288 })).toBe(12_288)
+    expect(sizedOutputTokens({ targetWords: 100_000, ceiling: 10_240 })).toBe(10_240)
     // Mjerenje nikad iznad stropa rezervacije, ni kad model smije više.
     expect(sizedOutputTokens({ targetWords: 100_000, ceiling: 65_536 })).toBe(MAX_SIZED_OUTPUT_TOKENS)
   })
@@ -92,11 +92,14 @@ describe('granica izlaza po opsegu poglavlja', () => {
     expect(chainOutputCeiling([{ maxOutputTokens: 0 }])).toBe(BASE_OUTPUT_TOKENS)
   })
 
-  it('teorijski okvir (raspon do 5100 riječi) dobiva granicu po gornjem rubu raspona, a uvod zadržava 8192', () => {
+  it('teorijski okvir (raspon do 5100 riječi) dobiva granicu po gornjem rubu raspona do stropa, a uvod zadržava 8192', () => {
     const ceiling = chainOutputCeiling(writingChain)
     const theory = context({ kind: 'chapter_draft', sectionId: 'teorija' })
-    expect(taskOutputTokens(theory.task, theory.ctx, { ceiling })).toBe(outputTokensForWords(5100))
-    expect(taskOutputTokens(theory.task, theory.ctx, { ceiling })).toBe(14_336)
+    // Gornji rub s rezervom traži 14336; strop rezervacije (MAX_SIZED_OUTPUT_TOKENS) ga svodi na 11264, što uz
+    // izmjerenih 2,11 tokena po riječi i dalje nosi 5.100 riječi (bez rezerve od 25 %).
+    expect(outputTokensForWords(5100)).toBe(14_336)
+    expect(taskOutputTokens(theory.task, theory.ctx, { ceiling })).toBe(MAX_SIZED_OUTPUT_TOKENS)
+    expect(Math.ceil(5100 * 2.11)).toBeLessThanOrEqual(MAX_SIZED_OUTPUT_TOKENS)
     const intro = context({ kind: 'chapter_draft', sectionId: 'uvod' })
     expect(taskOutputTokens(intro.task, intro.ctx, { ceiling })).toBe(BASE_OUTPUT_TOKENS)
     // Strop modela reže: lanac s modelom bez provjerene granice ostaje na 8192.
@@ -112,8 +115,10 @@ describe('granica izlaza po opsegu poglavlja', () => {
     }
     const noSpec = { ...context({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan } as never) }
     const ctx: EngineContext = { ...noSpec.ctx, spec: { ...SPEC, sections: [] } }
-    // 12 stranica = 3600 riječi, gornji rub 4320.
-    expect(taskOutputTokens(noSpec.task, ctx, { ceiling: 128_000 })).toBe(outputTokensForWords(4320))
+    // 12 stranica = 3600 riječi, gornji rub 4320 (s rezervom 12288, strop 11264); 10 stranica = 3000, gornji rub 3600.
+    expect(taskOutputTokens(noSpec.task, ctx, { ceiling: 128_000 })).toBe(Math.min(outputTokensForWords(4320), MAX_SIZED_OUTPUT_TOKENS))
+    const tenPages = context({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: { ...plan, chapters: [{ ...plan.chapters[0], pages: 10 }] } } as never)
+    expect(taskOutputTokens(tenPages.task, { ...tenPages.ctx, spec: { ...SPEC, sections: [] } }, { ceiling: 128_000 })).toBe(outputTokensForWords(3600))
     // 20 stranica (gornji rub 7200) bi bez stropa trazilo 20480 tokena; strop rezervacije ga reze.
     const longPlan = { ...plan, chapters: [{ ...plan.chapters[0], pages: 20 }] }
     const longCtx = context({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: longPlan } as never)
@@ -161,24 +166,31 @@ describe('granica izlaza po opsegu poglavlja', () => {
     expect(messagesChars(messages)).toBeLessThanOrEqual(TASK_INPUT_CAP)
     const cap = sizedOutputTokens({ targetWords: longest, ceiling: chainOutputCeiling(writingChain) })
     expect(cap).toBe(MAX_SIZED_OUTPUT_TOKENS)
-    const envelope = canonicalJson({ payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: cap }, maxOutputTokens: cap })
-    // JSON escape i system ne smiju pojesti više od oko 15 % granice (ovdje oko 6 %); inače se rezervacija približi stropu.
-    expect(envelope.length).toBeLessThanOrEqual(TASK_INPUT_CAP * 1.15)
+    const envelope = (list: ReadonlyArray<{ role: string; content: string }>, maxOutputTokens: number) =>
+      canonicalJson({ payload: { system: AUTOPILOT_SYSTEM, messages: list, maxTokens: maxOutputTokens }, maxOutputTokens }).length
     const reserve = (inputChars: number, maxOutputTokens: number) => estimateChatCharge({ inputChars, model: ids, maxOutputTokens, outputWeight: 5, at })
     // Negativna kontrola: granica bez stropa traži rezervaciju koju RPC nikad ne prihvati.
-    expect(reserve(envelope.length, outputTokensForWords(longest))).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
-    expect(reserve(envelope.length, cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
-    // /api/chat: poruke do granice i najdulji system koji ruta šalje (granica proizvoda i čuvar politike).
+    expect(reserve(envelope(messages, outputTokensForWords(longest)), outputTokensForWords(longest))).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
+    expect(reserve(envelope(messages, cap), cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
+    // Najgori slučaj JSON escapea: iste poruke do granice, a svaki znak je navodnik (u omotnici dva znaka, kao kosa
+    // crta i prijelom retka). Omotnica je tada oko dvostruka granica; rezervacija mora i dalje stati pod strop.
+    const total = messagesChars(messages)
+    const worst = messages.map((message, index) => ({ ...message, content: '"'.repeat(message.content.length + (index === messages.length - 1 ? TASK_INPUT_CAP - total : 0)) }))
+    expect(messagesChars(worst)).toBe(TASK_INPUT_CAP)
+    expect(envelope(worst, cap)).toBeGreaterThan(2 * TASK_INPUT_CAP)
+    expect(reserve(envelope(worst, cap), cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
+    // Negativna kontrola: stari strop (16384) uz isti najgori slučaj ne stane, pa ga je trebalo spustiti.
+    expect(reserve(envelope(worst, 16_384), 16_384)).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
+    // Strop je najveći korak od 1024 koji još stane: sljedeći korak više ne stane.
+    expect(reserve(envelope(worst, cap + 1_024), cap + 1_024)).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
+    // /api/chat: poruke do granice i najdulji system koji ruta šalje (granica proizvoda i čuvar politike); ruta
+    // broji tekst bez escapea, kao i provider. Ukupno je točno granica ulaza.
     const routeSystem = (KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD).length
+    expect(routeSystem).toBe(MAX_SYSTEM_PROMPT_CHARS)
+    expect(TASK_INPUT_CAP + routeSystem).toBe(AI_COST_LIMITS.maxInputChars)
     expect(reserve(TASK_INPUT_CAP + routeSystem, cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
-    // Rezerva do stropa uz najveći izlaz: koliko ulaza još stane (u znakovima). Granica ulaza ostavlja barem 10 %.
-    const room = (AI_COST_LIMITS.maxDailyCharge - 5 * cap) * 4
-    expect(room).toBeGreaterThanOrEqual(TASK_INPUT_CAP * 1.1)
-    // Negativna kontrola: stara procjena omotnice (dvostruka granica, svaki znak escapean) uz granicu od 60.000 više ne stane,
-    // pa jamstvo sada nosi izmjerena omotnica, ne najgori slučaj (vidi izvještaj PR-a).
-    expect(reserve(2 * TASK_INPUT_CAP, cap)).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
-    // Strop ne dira poglavlje iz benchmarka ni zadanu granicu.
-    expect(MAX_SIZED_OUTPUT_TOKENS).toBeGreaterThanOrEqual(outputTokensForWords(5100))
+    // Strop ne dira poglavlje iz benchmarka uz izmjerenu stopu ni zadanu granicu; dulje poglavlje ide po potpoglavljima.
+    expect(Math.ceil(5100 * 2.11)).toBeLessThanOrEqual(MAX_SIZED_OUTPUT_TOKENS)
     expect(sizedOutputTokens({ targetWords: 100, base: BASE_OUTPUT_TOKENS, ceiling: 128_000 })).toBe(BASE_OUTPUT_TOKENS)
   })
 })

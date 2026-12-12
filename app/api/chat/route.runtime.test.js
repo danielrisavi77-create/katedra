@@ -595,6 +595,9 @@ describe('POST /api/chat runtime guards', () => {
       }))
       // Rezervacija i granica izlaza po walletu računaju ulaz s najduljim systemom (granica proizvoda i čuvar politike).
       for (const [input] of mocks.estimateChatCharge.mock.calls) expect(input.inputChars).toBeGreaterThanOrEqual(3 + systemText.length)
+      // Granica ulaza (413) broji sve što model dobije: poruke i najdulji system, ne samo poruke.
+      expect(mocks.validateCostCeiling.mock.calls.length).toBeGreaterThan(0)
+      for (const [input] of mocks.validateCostCeiling.mock.calls) expect(input.inputChars).toBeGreaterThanOrEqual(3 + systemText.length)
     })
     expect(response.headers.get('cache-control')).toContain('private')
     expect(response.headers.get('cache-control')).toContain('no-store')
@@ -983,9 +986,10 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       await response.text()
       expect(response.status).toBe(200)
       const reservation = mocks.estimateChatCharge.mock.calls[0][0]
-      expect(reservation.maxOutputTokens).toBe(14_336)
-      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(14_336)
-      expect(sent().max_tokens).toBe(14_336)
+      // Gornji rub (5100 riječi) s rezervom traži 14336; strop rezervacije (MAX_SIZED_OUTPUT_TOKENS) ga svodi na 11264.
+      expect(reservation.maxOutputTokens).toBe(11_264)
+      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(11_264)
+      expect(sent().max_tokens).toBe(11_264)
       expect(sent().max_tokens).toBeLessThanOrEqual(reservation.maxOutputTokens)
 
       // Negativne kontrole: kratko poglavlje i slobodno pitanje zadržavaju granicu rute.

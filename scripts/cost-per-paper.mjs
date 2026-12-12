@@ -13,7 +13,7 @@ if (Number.isNaN(at.getTime())) {
 }
 
 const jiti = createJiti(import.meta.url)
-const { CONSERVATIVE_TOKENS_PER_WORD, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, passCoverage, SUBCHAPTER_WORDS, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
+const { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, passCoverage, SUBCHAPTER_WORDS, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
 const estimates = estimateAllPapers(at)
 
 if (args.includes('--json')) {
@@ -50,6 +50,12 @@ console.log(`${pad('Vrsta rada', 16)}${lpad('USD 20k', 10)}${lpad('USD 60k', 10)
 for (const [index, estimate] of estimates.entries()) {
   console.log(`${pad(estimate.label, 16)}${lpad(money(before[index].routedUsd), 10)}${lpad(money(estimate.routedUsd), 10)}${lpad(before[index].routedUnits, 11)}${lpad(estimate.routedUnits, 11)}`)
 }
+
+const conservative = conservativeAssumptions()
+const heavy = estimateAllPapers(at, conservative)
+console.log(`\nKonzervativno: ${CONSERVATIVE_TOKENS_PER_WORD} tokena/riječ za sav hrvatski tekst (kontekst do ${conservative.contextCapTokens} tokena po pozivu), zadani modeli`)
+console.log(`${pad('Vrsta rada', 16)}${lpad('USD', 10)}${lpad('Jedinice', 11)}`)
+for (const estimate of heavy) console.log(`${pad(estimate.label, 16)}${lpad(money(estimate.routedUsd), 10)}${lpad(estimate.routedUnits, 11)}`)
 
 for (const [title, coverage] of [['20.000 znakova (prije)', passCoverage(at, LEGACY_20K_ASSUMPTIONS)], ['60.000 znakova (sada)', passCoverage(at)]]) {
   console.log(`\nPokriće proračuna Passa uz granicu ${title}: naplaćene jedinice, zadani modeli; ${TOKENS_PER_WORD} i ${CONSERVATIVE_TOKENS_PER_WORD} tokena/riječ`)
