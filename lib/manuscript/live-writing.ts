@@ -61,6 +61,11 @@ export interface LiveChapter {
   policyNotice?: string
   /** RP7: sadrzajne provjere nacrta (isporuceno naspram provjereno, RUCNO PROVJERI, pitanja za autora). */
   checks?: AutopilotChecksV1
+  /**
+   * Napomene nakon teksta (RUCNO PROVJERI) iz odgovora modela, odvojene od teksta (lib/academic/answer-notes): studio ih
+   * prikazuje uz poglavlje, a ne idu u rukopis, izvoz, opseg ni provjere.
+   */
+  notes?: string[]
   /** RP7: student je uredio tekst nakon provjera; nalazi vrijede za izvorni nacrt, a "provjereno" vise ne vrijedi. */
   checksStale?: boolean
 }
@@ -112,11 +117,13 @@ export type LiveAction =
   | { type: 'set_plan'; plan: AutopilotPlan | null; streaming?: boolean }
   | { type: 'set_assumptions'; items: string[] }
   | { type: 'replace_tasks'; tasks: LiveTask[] }
+  /** Napomene nakon teksta uz poglavlje (zamjenjuju prethodne; prazno ih brise). */
+  | { type: 'set_notes'; taskId: string; notes: string[] }
   | { type: 'reset_task'; taskId: string }
   | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
   | { type: 'set_audit'; audit: AuditResult }
   /** Autopilot na serveru: stanje runa (lib/manuscript/server-autopilot) uz lokalne odluke o poglavljima. */
-  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; contentChecks?: Record<string, AutopilotChecksV1>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
+  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; contentChecks?: Record<string, AutopilotChecksV1>; answerNotes?: Record<string, string[]>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
@@ -290,6 +297,12 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const chapter = session.chapters[action.taskId]
       return chapter ? { ...session, chapters: { ...session.chapters, [action.taskId]: { ...chapter, checks: action.checks, checksStale: undefined } } } : session
     }
+    case 'set_notes': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter) return session
+      const { notes: _previous, ...rest } = chapter
+      return { ...session, chapters: { ...session.chapters, [action.taskId]: action.notes.length ? { ...rest, notes: action.notes } : rest } }
+    }
     case 'reveal': return revealText(session, action.chars)
     case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming) } }
     case 'set_assumptions': return { ...session, assumptions: action.items }
@@ -357,7 +370,10 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
     // Provjere sa servera vrijede za tekst sa servera: uz lokalno uredeno ili vec odluceno poglavlje ostaju lokalne
     // provjere (i oznaka da su zastarjele), da sljedece citanje runa ne vrati "provjereno" tekstu koji nije provjeren.
     const checks = keepLocal ? previous?.checks : action.contentChecks?.[task.id] ?? previous?.checks
-    chapters[task.id] = checks && noticed.checks !== checks ? { ...noticed, checks } : noticed
+    const checked = checks && noticed.checks !== checks ? { ...noticed, checks } : noticed
+    // Napomene sa servera idu uz tekst sa servera; uz lokalno odluceno ili uredeno poglavlje ostaju lokalne.
+    const notes = keepLocal ? previous?.notes : action.answerNotes?.[task.id] ?? previous?.notes
+    chapters[task.id] = notes?.length && checked.notes !== notes ? { ...checked, notes } : checked
     return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
   })
   const active = tasks.find((task) => task.status === 'running')

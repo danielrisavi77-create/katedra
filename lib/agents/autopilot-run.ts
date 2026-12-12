@@ -44,6 +44,7 @@ import {
   planTotalPages, summarySectionsToWrite, type AutopilotPlan,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
+import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved } from '../academic/plan-gate'
 import {
   acceptFix, acceptRevision, coverageBlocks, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
@@ -728,6 +729,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     let usage: UsageRecord | undefined
     let newCalls = 0
     let started = false
+    /** Napomene nakon teksta iz odgovora ovog koraka (dijelovi, popravak), redom, bez ponavljanja. */
+    let notes: string[] = []
     /** Najkasnije kanonsko pokretanje dijela ovog pokusaja (ms); granica odgode zbog necitljivih pravila. */
     let lastPaidAt: number | null = null
     const call = async (plan: Extract<AutopilotStepPlan, { mode: 'model' }>, requestId: string, minMs: number) => {
@@ -768,7 +771,10 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         },
       })
       usage = usage ? addUsage(usage, result.usage) : result.usage
-      return { result, output: typeof result.output === 'string' ? result.output.trim() : '' }
+      // Popis napomena nakon teksta (RUCNO PROVJERI) nije dio rada: tijelo ide u poglavlje, napomene uz poglavlje.
+      const split = splitAnswerNotes(typeof result.output === 'string' ? result.output : '')
+      notes = mergeAnswerNotes(notes, split.notes)
+      return { result, output: split.body }
     }
 
     const parts = draftParts(input.spec.plan, section)
@@ -902,7 +908,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       }))], notRun: [...checked.notRun, `pisanje prekinuto prije ${missing.length} od ${parts?.length ?? missing.length} potpoglavlja`] }
     }
     const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) })
-    return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: stopped || Boolean(unwritten), autopilotChecks }
+    return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: stopped || Boolean(unwritten), autopilotChecks, notes }
   }
 
   const execute = async (step: AgentStepRecord): Promise<Omit<AgentResultV1, 'agent'>> => {
@@ -925,7 +931,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       const notice = (!drafted.started || drafted.interrupted) && (await policyReader()()).state === 'blocked'
         ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } }
         : {}
-      const base = { ...drafted.first, output: drafted.text, citations: [], ...scope, usage: drafted.usage ?? drafted.first.usage, autopilotChecks: drafted.autopilotChecks, ...notice }
+      const base = { ...drafted.first, output: drafted.text, citations: [], ...scope, usage: drafted.usage ?? drafted.first.usage, autopilotChecks: drafted.autopilotChecks, ...notice, ...(drafted.notes.length ? { answerNotes: drafted.notes } : {}) }
       // AI provjera citata ide nad konacnim tekstom, samo kad je poglavlje isporuceno i ne ceka ponovno pisanje.
       if (drafted.text && !worstCategory(drafted.autopilotChecks.hard)) {
         const checked = await checkCitations(step, section.id, drafted.text, engine, policy)
@@ -965,7 +971,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         started = true
       },
     })
-    const output = typeof result.output === 'string' ? result.output.trim() : ''
+    // Tekst rada (poglavlje bez RP7, sazetak, summary) bez popisa napomena nakon teksta; napomene idu uz rezultat.
+    const writes = plan.task.kind === 'chapter_draft' || plan.task.kind === 'summary' || plan.task.kind === 'summary_en'
+    const split = splitAnswerNotes(typeof result.output === 'string' ? result.output : '')
+    const output = writes ? split.body : typeof result.output === 'string' ? result.output.trim() : ''
+    const answerNotes = writes && split.notes.length ? { answerNotes: split.notes } : {}
     // Oporavljen odgovor nastao je uz `allowed`. Ako pravilo sada blokira, tekst se ne odbacuje (vec
     // je placen) nego isporucuje s oznakom; sljedeci korak koji zove model blokira se kao i inace.
     const notice = !started && (await policy()).state === 'blocked'
@@ -973,9 +983,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       : {}
     if (plan.task.kind === 'chapter_draft' && output && step.sectionId) {
       const checked = await checkCitations(step, step.sectionId, output, engine, policy)
-      return { ...result, output, citations: [], ...scope, usage: addUsage(result.usage, checked.usage), citationCheck: checked.check, ...notice }
+      return { ...result, output, citations: [], ...scope, usage: addUsage(result.usage, checked.usage), citationCheck: checked.check, ...notice, ...answerNotes }
     }
-    return { ...result, output, citations: [], ...scope, ...notice }
+    return { ...result, output, citations: [], ...scope, ...notice, ...answerNotes }
   }
 
   const allowUnbilledVerified = (_step: AgentStepRecord, result: Omit<AgentResultV1, 'agent'>) => unbilled.has(result)

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { summarizeChecks } from '../agents/autopilot-checks'
+import { createLiveSession, liveReducer } from './live-writing'
 import { mapServerAutopilot, parseServerRun } from './server-autopilot'
 
 const sections = [{ id: 'sec-a', title: '2. Analiza', kind: 'chapter' as const }]
@@ -69,5 +70,24 @@ describe('server autopilot: izvori prije plana', () => {
     const run = parseServerRun(raw)
     if (!run) throw new Error('run nije procitan')
     expect(mapServerAutopilot(run, sections).tasks.slice(0, 2).map((task) => task.kind)).toEqual(['sources', 'plan'])
+  })
+})
+
+describe('server autopilot: napomene nakon teksta', () => {
+  it('napomene rezultata idu uz poglavlje u studiju, ne u tekst', () => {
+    const run = parseServerRun({ ...body({ verification: { status: 'verified' }, answerNotes: ['[PROVJERI STR.] uz Horvat (2020).'] }), run: { run_id: 'run-1', status: 'completed' } })
+    if (!run) throw new Error('run nije procitan')
+    const view = mapServerAutopilot(run, sections)
+    expect(view.answerNotes['chapter:sec-a']).toEqual(['[PROVJERI STR.] uz Horvat (2020).'])
+    expect(view.texts['chapter:sec-a']).not.toContain('Horvat (2020).\n')
+    let session = liveReducer(createLiveSession('chat'), { type: 'sync_server', tasks: view.tasks, texts: view.texts, answerNotes: view.answerNotes, phase: view.phase, error: view.error })
+    expect(session.chapters['chapter:sec-a'].notes).toEqual(['[PROVJERI STR.] uz Horvat (2020).'])
+    session = liveReducer(session, { type: 'set_notes', taskId: 'chapter:sec-a', notes: [] })
+    expect(session.chapters['chapter:sec-a']).not.toHaveProperty('notes')
+  })
+
+  it('negativna kontrola: neispravne napomene se ne citaju', () => {
+    const run = parseServerRun({ ...body({ verification: { status: 'verified' }, answerNotes: [42] }), run: { run_id: 'run-1', status: 'completed' } })
+    expect(run && mapServerAutopilot(run, sections).answerNotes).toEqual({})
   })
 })

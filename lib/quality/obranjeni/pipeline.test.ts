@@ -213,3 +213,23 @@ describe('benchmark: izvori prije plana i planirani izvori potpoglavlja', () => 
     expect(keys('poglavlje-02-dio-2')[0]).toBe('I1')
   })
 })
+
+// Kao produkcija: popis napomena nakon teksta ne ide u rukopis, opseg, stil ni provjeru citata (živi test kvalitete).
+describe('benchmark: napomene nakon teksta', () => {
+  const NOTES = '\n\nRUČNO PROVJERI:\n- [PROVJERI STR.] uz Horvat (2020): tvrdnja je iz sažetka.'
+  it('tijelo ide u rukopis i provjeru citata, napomene u izvješće poglavlja', () => {
+    const h = harness({ ...FULL, 'poglavlje-02-dio-2': PART_2 + NOTES, sazetak: `${FULL.sazetak}${NOTES}` })
+    const result = h.drive()
+    const analiza = result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text ?? ''
+    expect(analiza).toContain(PART_2)
+    expect(analiza).not.toContain('RUČNO PROVJERI')
+    expect(result.manuscript?.sections.find((s) => s.role === 'sazetak')?.text).toBe(FULL.sazetak)
+    expect(result.chapters.find((c) => c.title.endsWith('Analiza'))?.notes).toEqual(['[PROVJERI STR.] uz Horvat (2020): tvrdnja je iz sažetka.'])
+    const checkStep = h.requested().find((step) => step.startsWith('provjera-citata-02'))
+    expect(checkStep && h.content(checkStep)).not.toContain('tvrdnja je iz sažetka')
+  })
+  it('negativna kontrola: bez popisa poglavlje nema napomena', () => {
+    const result = harness(FULL).drive()
+    expect(result.chapters.every((c) => c.notes === undefined)).toBe(true)
+  })
+})

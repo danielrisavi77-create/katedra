@@ -13,7 +13,7 @@ import { MobileStudio } from './mobile-studio'
 import { useMobileLayout } from '../../../../lib/hooks/use-mobile-layout'
 import type { LegacyWorkType, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
-import { ChapterChecks } from './chapter-checks'
+import { ChapterChecks, ChapterNotes } from './chapter-checks'
 
 export const TASK_STATUS_LABEL: Record<LiveTaskStatus, string> = {
   pending: 'Čeka',
@@ -55,7 +55,7 @@ export interface LiveWritingStudioProps {
   onClose?: () => void
   onAccept?: (taskId: string) => void
   onReject?: (taskId: string) => void
-  onEdit?: (taskId: string, text: string) => void
+  onEdit?: (taskId: string, text: string, notes?: string[]) => void
   onAcceptAll?: () => void
   onRetry?: (taskId: string) => void
   /** "Promijeni plan": student upisuje što želi promijeniti, plan se ponovno izrađuje prije pisanja. */
@@ -361,6 +361,7 @@ function ChapterView({ task, chapter, active, interactive, busy, onAccept, onRej
       {chapter.text && task.status === 'error' && <p className="lws-note is-error">{task.error}</p>}
       {chapter.policyNotice && chapter.text && <p className="lws-note is-warning" role="note">{chapter.policyNotice}</p>}
       {chapter.text && !editing && <ChapterChecks checks={chapter.checks} stale={chapter.checksStale} />}
+      {chapter.text && !editing && <ChapterNotes notes={chapter.notes} />}
       {chapter.interrupted && task.status !== 'error' && <p className="lws-note">Pisanje je prekinuto, pa je ovo samo dio poglavlja. Prije prihvata provjeri je li dovoljan.</p>}
       {chapter.text && (
         <p className="lws-meta">{words} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && task.status !== 'running' && interactive ? ' · prijedlog, još nije u rukopisu' : ''}</p>
