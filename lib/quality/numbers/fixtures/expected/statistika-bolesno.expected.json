@@ -1,0 +1,120 @@
+{
+ "brojke_u_tekstu": {
+  "tvrdnji": 0,
+  "tvrdnje": [],
+  "proturjecja": []
+ },
+ "izracuni": [],
+ "statistika": {
+  "proturjecje": [
+   {
+    "p": "p = 0,03",
+    "prag": 0.05,
+    "opis": "neznačajno",
+    "recenica": "REZULTATI Hi-kvadrat test pokazao je da povezanost nije statistički značajna (p = 0,03)."
+   },
+   {
+    "p": "p = 0,32",
+    "prag": 0.05,
+    "opis": "značajno",
+    "recenica": "Druga razlika je statistički značajna (p = 0,32)."
+   }
+  ],
+  "nemoguc_p": [
+   {
+    "p": "p = 0,000",
+    "recenica": "Treća je značajna (p = 0,000).",
+    "zasto": "nula nije vjerojatnost; prijavljuje se p < 0,001"
+   }
+  ],
+  "bez_testa": [
+   "Treća je značajna (p = 0,000)."
+  ],
+  "ukupno_p": 4,
+  "test_imenovan_u_radu": true,
+  "deklarirana_alfa": 0.05,
+  "primijenjeni_prag": 0.05
+ },
+ "hipoteze": {
+  "postavljene": [
+   1,
+   2,
+   3
+  ],
+  "spomen": {
+   "1": 3,
+   "2": 3,
+   "3": 2
+  },
+  "presudene": [
+   1,
+   2
+  ],
+  "bez_presude": [
+   3
+  ],
+  "rupe": [],
+  "ima_poglavlje": false,
+  "ciljeva_nadeno": 0
+ },
+ "tablice": {
+  "tablica_ukupno": 1,
+  "brojcanih": 1,
+  "pregled": [
+   "Tablica 1: 4×3, brojčanih stupaca 2"
+  ],
+  "nalazi": [
+   {
+    "tablica": 1,
+    "stupac": "n",
+    "vrsta": "ukupno_ne_zbraja",
+    "prijavljeno": 140.0,
+    "zbroj": 130.0,
+    "razlika": 10.0,
+    "natpis": "Tablica 1. Spol ispitanika (N = 150)"
+   },
+   {
+    "tablica": 1,
+    "stupac": "n",
+    "vrsta": "n_ne_odgovara",
+    "n_natpis": 150,
+    "zbroj": 130.0,
+    "natpis": "Tablica 1. Spol ispitanika (N = 150)"
+   },
+   {
+    "tablica": 1,
+    "stupac": "%",
+    "vrsta": "ukupno_ne_zbraja",
+    "prijavljeno": 100.0,
+    "zbroj": 86.7,
+    "razlika": 13.3,
+    "natpis": "Tablica 1. Spol ispitanika (N = 150)"
+   }
+  ]
+ },
+ "inventar": {
+  "domena": "generic",
+  "bodovi": {
+   "celik": 0,
+   "elektro": 0,
+   "strojarstvo": 0,
+   "it": 0
+  },
+  "zbrojevi": [],
+  "uzorci": []
+ },
+ "rasprava": {
+  "rezultati_prazno": false,
+  "tvrdnje_prazno": false,
+  "p_decimale": {
+   "tvrdi": 2,
+   "nadjeno": [
+    2,
+    3
+   ],
+   "prekrsaji": [
+    3
+   ]
+  }
+ }
+}

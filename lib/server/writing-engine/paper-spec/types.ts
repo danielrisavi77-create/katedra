@@ -17,8 +17,8 @@ export interface PaperSpecSection {
   title: string
   role: PaperSectionRole
   required: boolean
-  /** Odakle dio dolazi: obvezni dio profila ili kanonska struktura struke. */
-  source: 'profil' | 'struka'
+  /** Odakle dio dolazi: obvezni dio profila, sloj fakulteta (praksa ustanove) ili kanonska struktura struke. */
+  source: 'profil' | 'sloj' | 'struka'
   wordTarget: number
   wordMin: number
   wordMax: number
@@ -48,12 +48,26 @@ export interface SourceMix {
   other: number
 }
 
+/**
+ * Metodološki dio rada (metodologija.md): empirijski rad dobiva poglavlje s osam odjeljaka, teorijski
+ * odjeljak o pristupu i građi unutar Uvoda. Planira se u planu (mod 1), ne pri pisanju.
+ */
+export interface PaperMethod {
+  kind: 'empirijski' | 'teorijski'
+  title: string
+  /** `poglavlje`: zaseban dio specifikacije; `uvod`: odjeljak unutar Uvoda; `profil`: struktura profila odlučuje gdje. */
+  placement: 'poglavlje' | 'uvod' | 'profil'
+  sections: ReadonlyArray<{ title: string; answers: string }>
+}
+
 export interface PaperSpec {
   version: 1
   discipline: DisciplineId
   workType: LegacyWorkType
   level: DoctrineLevel
   sections: PaperSpecSection[]
+  /** Metodologija ili pristup i građa; nedostaje samo u specifikacijama izrađenim prije RP4. */
+  method?: PaperMethod
   totalWords: { min: number; max: number; target: number; basis: string }
   citation: { key: string; known: boolean; confirmed: boolean }
   minSources: { total: number; books: number | null; mixCounts: { primary: number; peerReviewed: number; books: number; other: number } }

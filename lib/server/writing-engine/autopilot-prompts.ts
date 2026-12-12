@@ -4,7 +4,8 @@
 import { DISCIPLINES, type DisciplineId } from '../../academic/disciplines'
 import { MARKERS } from '../../academic/markers'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
-import { citationDialectText, citationLine, DEFAULT_LEVEL, levelBlock, WORK_TYPE_LABEL } from '../../agents/doctrine'
+import { levelPromptLines } from '../../academic/level-registry'
+import { citationDialectText, citationLine, DEFAULT_LEVEL, WORK_TYPE_LABEL } from '../../agents/doctrine'
 import {
   AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, ROLE_CONTENT, WORDS_PER_PAGE,
   disciplineFor, pagesToWords, planChapterFor, targetPages,
@@ -60,13 +61,36 @@ export interface PlanMessageInput {
 
 /** Prethodni plan za promjenu: puni oblik, pa bez opisa i prikaza, pa skraćen. */
 function previousPlanText(plan: AutopilotPlan, budget: number): string {
-  const full = JSON.stringify({ thesis: plan.thesis, question: plan.question, perspectives: plan.perspectives, chapters: plan.chapters.map((chapter) => ({ title: chapter.title, role: chapter.role, pages: chapter.pages, content: chapter.content, visuals: chapter.visuals })) })
+  const full = JSON.stringify({
+    thesis: plan.thesis, question: plan.question, perspectives: plan.perspectives,
+    chapters: plan.chapters.map((chapter) => ({
+      title: chapter.title, role: chapter.role, pages: chapter.pages, content: chapter.content,
+      ...(chapter.sources?.length ? { sources: chapter.sources } : {}),
+      ...(chapter.additionalSources?.length ? { additionalSources: chapter.additionalSources } : {}),
+      ...(chapter.subchapters?.length ? { subchapters: chapter.subchapters } : {}),
+      visuals: chapter.visuals,
+    })),
+    ...(plan.methodWarnings?.length ? { methodWarnings: plan.methodWarnings } : {}),
+    ...(plan.taskComponents?.length ? { taskComponents: plan.taskComponents } : {}),
+  })
   if (full.length <= budget) return full
   const compact = JSON.stringify({ thesis: plan.thesis, question: plan.question, chapters: plan.chapters.map((chapter) => ({ title: chapter.title, role: chapter.role, pages: chapter.pages })) })
   return clip(compact, budget)
 }
 
-const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi i zašto je relevantna"}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
+const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi","why":"zašto je relevantna za pitanje","sources":["I2"]}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","sources":["I1","I4"],"additionalSources":["[D] vrsta izvora koju tek treba naći","[E] empirijska građa koju treba prikupiti"],"subchapters":[{"title":"naslov potpoglavlja bez numeracije","words":600,"content":"1 do 2 rečenice što točno ide unutra","sources":["I4"],"additionalSources":[]}],"visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"methodWarnings":[{"claim":"brojka ili tvrdnja koja se ne smije koristiti bez ograde","procedure":"postupak"}],"taskComponents":[{"name":"komponenta koju uputa izrijekom traži","needles":["riječ po kojoj se prepozna u tekstu"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
+
+/** Student je priložio podatke (izvor vrste dataset): tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
+export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'>): boolean {
+  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')
+}
+
+/** plan.md §3: koje sekcije plana nosi koja vrsta rada (seminarski skraćeno, diplomski s proširenom sekcijom 8). */
+const PLAN_SCOPE: Record<ManuscriptV1['workType'], string> = {
+  s: 'OPSEG PLANA (plan.md §3, seminarski: skraćeno): teza, struktura s opsegom, program po potpoglavljima s izvorima i literatura po poglavljima. Metodološka upozorenja i komponente zadatka samo ako ih tema ili uputa stvarno traže.',
+  z: 'OPSEG PLANA (plan.md §3, završni: sve sekcije): teza s dokazima, perspektive, struktura s opsegom, program po potpoglavljima s izvorima, plan prikaza, literatura po poglavljima, metodološka upozorenja i komponente zadatka.',
+  d: 'OPSEG PLANA (plan.md §3, diplomski: sve sekcije, metodološka upozorenja prošireno): kao završni, a metodološka upozorenja za svaku spornu brojku, promjenu definicije pokazatelja, neusporedivu osnovu, medijski nepotvrđen podatak i preklapajući zbroj, svako s postupkom.',
+}
 
 /** Poruke za korak "Plan rada": doktrina structure + planning u sažetom obliku, jedan poziv (capability contextual_ai). */
 export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'; content: string }> {
@@ -76,7 +100,8 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const pack = DISCIPLINES[discipline]
   const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
   const pages = targetPages(manuscript.workType, profile)
-  const level = levelBlock(DEFAULT_LEVEL[manuscript.workType])
+  const level = levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData: hasStudentData(manuscript) })
+  const big = manuscript.workType !== 's'
   const sourceList = formatSourceSection({ sources: manuscript.sources, focus: { title: manuscript.title }, budget: limits.sourcesChars })
   const existing = fitLines(
     manuscript.sections.map((section, index) => `${index + 1}. ${section.title} (${countDocumentWords(section.content)} riječi)`),
@@ -85,7 +110,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   )
   const mentor = manuscript.meta?.mentor?.trim()
   const lines = [
-    'PLAN RADA (prvi korak autopilota). Student ne odobrava plan unaprijed, ali ga može promijeniti prije pisanja: budi konkretan i pošten, pisanje poslije je izvršavanje plana, ne izmišljanje.',
+    'PLAN RADA (prvi korak autopilota). Nijedno poglavlje se ne piše dok student plan izričito ne odobri; prije odobrenja ga može mijenjati. Plan prolazi provjeru (teza, potpoglavlja s opisom i izvorima, perspektive) i bez nje se ne može odobriti: budi konkretan i pošten, pisanje poslije je izvršavanje plana, ne izmišljanje.',
     '',
     `RAD: ${manuscript.title || 'rad bez konačnog naslova (predloži radni naslov kroz tezu)'}`,
     `VRSTA: ${WORK_TYPE_LABEL[manuscript.workType]}`,
@@ -95,7 +120,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     ...overlayPlanLines(input.overlay, manuscript.workType, { skipStructure: !!input.spec }),
     ...(manuscript.meta?.institution || manuscript.meta?.program ? [`USTANOVA I STUDIJ: ${[manuscript.meta.institution, manuscript.meta.program].filter(Boolean).join(', ')}`] : []),
     ...(mentor ? [`MENTOR: ${mentor}`] : []),
-    level,
+    ...level,
     citationLine(profile?.citation ? profile : { citation: manuscript.meta?.citationStyle || input.overlay?.citation }),
     ...(input.spec
       ? [formatSpecForPlan(input.spec)]
@@ -108,15 +133,22 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     'DOSTUPNI IZVORI:',
     sourceList,
     '',
+    PLAN_SCOPE[manuscript.workType],
     'PRAVILA PLANA:',
-    '1. Perspektive: za završni i diplomski rad najmanje dvije različite perspektive na temu (što tvrde, zašto su relevantne); za seminarski je jedna dovoljna.',
+    big
+      ? '1. Perspektive (prije strukture): najmanje dvije međusobno različite argumentacijske perspektive; za svaku oznaka, stav ("position"), zašto je relevantna za pitanje ("why") i ključevi izvora iz konteksta koji je mogu poduprijeti ("sources", prazno ako ih nema).'
+      : '1. Perspektive: jedna je dovoljna; ako je navedeš, daj oznaku, stav ("position") i zašto je relevantna ("why").',
     '2. Teza: jedna obranjiva tvrdnja koja se provlači kroz sva poglavlja i zatvara u zaključku. Test: može li se netko s njom ne složiti? Ako tema ne daje dovoljno, napiši radnu tezu i označi je "[RADNA TEZA]".',
     '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima.',
     '4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); teorija se vezuje uz analizu, ne stoji kao zaseban blok; zaključak odgovara na pitanje iz uvoda.',
-    '5. Sažetak i Summary uvrsti samo ako ih struka ili profil traže (vidi kanonsku strukturu i obvezne dijelove); oni se pišu zadnji.',
-    '6. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži (vlastiti izračun gdje je moguće), s poglavljem i izvorom.',
-    `7. Ništa se ne izmišlja: izvor, brojku ni pravilo fakulteta kojih nema u kontekstu označi s ${MARKERS.needsSource} umjesto da ih izmisliš.`,
-    '8. Samo sadržaj i proces: ne tvrdi ništa o formatu dokumenta (margine, fontovi, polja); to provjerava Lekta.',
+    '5. Program po potpoglavljima (jezgra plana): svako poglavlje razrade podijeli na potpoglavlja podjednake duljine; za svako potpoglavlje naslov, opseg u riječima ("words", zbroj blizu opsega poglavlja), što točno ide unutra i kojim izvorima. Potpoglavlje je jedinica jednog ciklusa pisanja.',
+    '6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3"), nikad izmišljen izvor; izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.',
+    '7. Sažetak i Summary uvrsti ako ih specifikacija, struka ili profil traže; oni se pišu zadnji.',
+    '8. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži, s poglavljem i izvorom; vlastiti izračun samo nad podacima koje je student priložio, inače prikaz građe ili plan analize.',
+    '9. Metodološka upozorenja ("methodWarnings"): brojke i tvrdnje koje se ne smiju koristiti bez ograde (promjena definicije pokazatelja, neusporediva osnova, medijski nepotvrđen podatak, preklapajući zbrojevi), svaka s postupkom.',
+    '10. Komponente zadatka ("taskComponents"): samo ono što uputa, profil ili mentor izrijekom traže, s riječima po kojima se dio prepozna u tekstu ("needles"); bez upute prazan popis.',
+    `11. Ništa se ne izmišlja: izvor, brojku ni pravilo fakulteta kojih nema u kontekstu označi s ${MARKERS.needsSource} umjesto da ih izmisliš.`,
+    '12. Samo sadržaj i proces: ne tvrdi ništa o formatu dokumenta (margine, fontovi, polja); to provjerava Lekta.',
     '',
     ...(input.changeRequest?.trim() ? [
       `STUDENT TRAŽI PROMJENU PLANA: ${input.changeRequest.trim()}`,
@@ -156,6 +188,11 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
     const chapter = planChapterFor(plan, section)
     if (chapter) {
       parts.push(`Plan za ovo poglavlje: ${chapter.content || ROLE_CONTENT[chapter.role]}`)
+      if (chapter.subchapters?.length && limits.planChars > 0) {
+        const subs = chapter.subchapters.map((sub, index) => `${index + 1}. ${sub.title}${sub.words > 0 ? ` (oko ${sub.words} riječi)` : ''}: ${sub.content}${sub.sources.length ? ` [izvori: ${sub.sources.join(', ')}]` : ''}`)
+        parts.push(`Potpoglavlja prema planu (redom): ${clip(subs.join(' | '), limits.planChars)}`)
+      }
+      if (chapter.sources?.length && limits.planChars > 0) parts.push(`Planirani izvori poglavlja (ključevi iz popisa izvora): ${chapter.sources.join(', ')}`)
       if (chapter.visuals.length && limits.planChars > 0) parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke): ${clip(chapter.visuals.join('; '), limits.planChars)}`)
       if (chapter.pages > 0 && !specLines.length) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
     }

@@ -1,0 +1,129 @@
+{
+ "sazetak": {
+  "poglavlja": 3,
+  "naslovi": [
+   "1. Uvod",
+   "2. Rezultati",
+   "3. Zaključak"
+  ],
+  "rijeci_sazetka": 28,
+  "kljucne_rijeci": [],
+  "nalazi": [
+   {
+    "vrsta": "vrsta sažetka",
+    "poruka": "sažetak je STRUKTURIRAN, ne deskriptivan: 29 % tokena nosi brojku (8 od 28). Sažetak diplomskog opisuje o čemu je rad; rezultati idu u JEDNU rečenicu na kraju, ne kroz cijeli odlomak. Ako fakultet traži strukturirani sažetak (IMRAD), zanemari."
+   },
+   {
+    "vrsta": "pojam",
+    "poruka": "3 pojmova iz sažetka ne pojavljuje se u tijelu",
+    "detalj": "Prosjek, glasalo, starijih"
+   },
+   {
+    "vrsta": "brojka",
+    "poruka": "brojka iz sažetka ne pojavljuje se u tijelu rada",
+    "detalj": "0,322, 0,38, 1,12, 4,1, 5,2, 73,8"
+   },
+   {
+    "vrsta": "zaključak",
+    "poruka": "1 tvrdnji iz sažetka nema parnjaka u zaključku",
+    "detalj": "Prosjek mlađih iznosi 5,2, a starijih 4,1."
+   }
+  ],
+  "obavijesti": [],
+  "parovi": [
+   {
+    "sazetak": "Prosjek mlađih iznosi 5,2, a starijih 4,1.",
+    "tijelo": [
+     {
+      "tekst": "Rad opisuje izlaznost birača.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.0
+     },
+     {
+      "tekst": "Uzorak je 147 ispitanika (M = 4,64).",
+      "poglavlje": "2. Rezultati",
+      "poklapanje": 0.0
+     }
+    ]
+   }
+  ]
+ },
+ "engleski": {
+  "bez": {
+   "hr_rijeci": 15,
+   "en_rijeci": 5,
+   "hr_kljucne": 0,
+   "en_kljucne": 1,
+   "hr_kljucne_popis": [],
+   "en_kljucne_popis": [
+    "turnout"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "❌",
+     "poruka": "brojke se razilaze između sažetaka",
+     "detalji": [
+      "u hrvatskom, nema u engleskom: 0,322, 0,38, 1,12, 4,1, 4,64, 5,2, 73,8",
+      "u engleskom, nema u hrvatskom: 4.64"
+     ]
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "❌",
+     "poruka": "različit broj ključnih riječi: hrvatski 0, engleski 1",
+     "detalji": [
+      "hr: —",
+      "en: turnout"
+     ]
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak je 0.33× duljine hrvatskog (5 prema 15 riječi)",
+     "detalji": [
+      "engleski je od hrvatskoga tipično 5–15 % dulji; veliko odstupanje znači da je tekst skraćen ili dopisan, a ne preveden"
+     ]
+    }
+   ]
+  },
+  "trazi": {
+   "hr_rijeci": 15,
+   "en_rijeci": 5,
+   "hr_kljucne": 0,
+   "en_kljucne": 1,
+   "hr_kljucne_popis": [],
+   "en_kljucne_popis": [
+    "turnout"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "❌",
+     "poruka": "brojke se razilaze između sažetaka",
+     "detalji": [
+      "u hrvatskom, nema u engleskom: 0,322, 0,38, 1,12, 4,1, 4,64, 5,2, 73,8",
+      "u engleskom, nema u hrvatskom: 4.64"
+     ]
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "❌",
+     "poruka": "različit broj ključnih riječi: hrvatski 0, engleski 1",
+     "detalji": [
+      "hr: —",
+      "en: turnout"
+     ]
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak je 0.33× duljine hrvatskog (5 prema 15 riječi)",
+     "detalji": [
+      "engleski je od hrvatskoga tipično 5–15 % dulji; veliko odstupanje znači da je tekst skraćen ili dopisan, a ne preveden"
+     ]
+    }
+   ]
+  }
+ }
+}

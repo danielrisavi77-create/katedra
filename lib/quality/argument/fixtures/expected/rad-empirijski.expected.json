@@ -1,0 +1,728 @@
+{
+ "zadano": {
+  "metodologija": {
+   "type": "generic",
+   "source": "default"
+  },
+  "rijeci": 367,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 57,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 79,
+    "citati": 3
+   },
+   {
+    "naslov": "3. Metodologija",
+    "rijeci": 55,
+    "citati": 1
+   },
+   {
+    "naslov": "4. Rezultati",
+    "rijeci": 54,
+    "citati": 1
+   },
+   {
+    "naslov": "5. Rasprava",
+    "rijeci": 58,
+    "citati": 1
+   },
+   {
+    "naslov": "6. Zaključak",
+    "rijeci": 36,
+    "citati": 0
+   },
+   {
+    "naslov": "Popis literature",
+    "rijeci": 28,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "✅",
+    "brojka": "2 kandidata",
+    "redci": [
+     "KANDIDATI za tezu (nisu presuda — potvrdi ili odbaci ručno):",
+     "  „Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.\"",
+     "     veza: jer, stoga",
+     "  „Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021).\"",
+     "     veza: budući da"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "✅",
+    "brojka": "60 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: birača, obvezno, glasanje, izlaznost, učinak, podiže, povećava, trošak, ostanka, kuće",
+     "vraćaju se u zaključak: 6/10 (60 %)",
+     "ne pojavljuju se u zaključku: podiže, trošak, ostanka, kuće",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: istraživačko pitanje, polazna teza, teza rada",
+     "izravno pitanje: „Istraživačko pitanje glasi: u kojoj mjeri obvezno glasanje mijenja izlaznost mlađih birača u odnosu na starije birače?\""
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "4 poglavlja, medijan 56 rij.",
+    "redci": [
+     "metodologija: neutralna / neodređena metodologija",
+     "medijan poglavlja: 56 riječi · ukupno 246 riječi",
+     "  2. Teorijski okvir                                 79 rij.  32.1 %",
+     "  3. Metodologija                                    55 rij.  22.4 %",
+     "  4. Rezultati                                       54 rij.  22.0 %",
+     "  5. Rasprava                                        58 rij.  23.6 %"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "2/3 vlastitih",
+    "redci": [
+     "metodologija: neutralna / neodređena metodologija",
+     "prikaza s izvorom: 3 · vlastitih: 2 · prerađenih („prema…”): 0 · preuzetih: 1",
+     "  Izvor: izrada autora prema anketnim podacima.",
+     "  Izvor: izračun autora prema podacima ankete."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/5 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "7 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 7 · gustoća 20.6 na 1000 riječi",
+     "  1. Uvod                                          1 cit. ( 17.5/1000)",
+     "  2. Teorijski okvir                               3 cit. ( 38.0/1000)",
+     "  3. Metodologija                                  1 cit. ( 18.2/1000)",
+     "  4. Rezultati                                     1 cit. ( 18.5/1000)",
+     "  5. Rasprava                                      1 cit. ( 17.2/1000)",
+     "  6. Zaključak                                     0 cit. (  0.0/1000)",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 6. Zaključak"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [
+   "Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.",
+   "Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021)."
+  ],
+  "zakljucak": {
+   "udio": 60.0,
+   "pojmovi": [
+    "birača",
+    "obvezno",
+    "glasanje",
+    "izlaznost",
+    "učinak",
+    "podiže",
+    "povećava",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ],
+   "nedostaju": [
+    "podiže",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ]
+  },
+  "proporcije": {
+   "medijan": 56.5,
+   "odstupanja": [],
+   "metodologija": "generic"
+  },
+  "doprinos": {
+   "ukupno": 3,
+   "vlastiti": 2,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 5,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 7,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 0
+ },
+ "quantitative": {
+  "metodologija": {
+   "type": "quantitative",
+   "source": "cli"
+  },
+  "rijeci": 367,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 57,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 79,
+    "citati": 3
+   },
+   {
+    "naslov": "3. Metodologija",
+    "rijeci": 55,
+    "citati": 1
+   },
+   {
+    "naslov": "4. Rezultati",
+    "rijeci": 54,
+    "citati": 1
+   },
+   {
+    "naslov": "5. Rasprava",
+    "rijeci": 58,
+    "citati": 1
+   },
+   {
+    "naslov": "6. Zaključak",
+    "rijeci": 36,
+    "citati": 0
+   },
+   {
+    "naslov": "Popis literature",
+    "rijeci": 28,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "✅",
+    "brojka": "2 kandidata",
+    "redci": [
+     "KANDIDATI za tezu (nisu presuda — potvrdi ili odbaci ručno):",
+     "  „Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.\"",
+     "     veza: jer, stoga",
+     "  „Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021).\"",
+     "     veza: budući da"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "✅",
+    "brojka": "60 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: birača, obvezno, glasanje, izlaznost, učinak, podiže, povećava, trošak, ostanka, kuće",
+     "vraćaju se u zaključak: 6/10 (60 %)",
+     "ne pojavljuju se u zaključku: podiže, trošak, ostanka, kuće",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: istraživačko pitanje, polazna teza, teza rada",
+     "izravno pitanje: „Istraživačko pitanje glasi: u kojoj mjeri obvezno glasanje mijenja izlaznost mlađih birača u odnosu na starije birače?\""
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "4 poglavlja, medijan 56 rij.",
+    "redci": [
+     "metodologija: kvantitativna",
+     "medijan poglavlja: 56 riječi · ukupno 246 riječi",
+     "  2. Teorijski okvir                                 79 rij.  32.1 %",
+     "  3. Metodologija                                    55 rij.  22.4 %",
+     "  4. Rezultati                                       54 rij.  22.0 %",
+     "  5. Rasprava                                        58 rij.  23.6 %",
+     "teorija (do „4. Rezultati”): 134 rij. (54 %) · analiza: 112 rij. (46 %)"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "2/3 vlastitih",
+    "redci": [
+     "metodologija: kvantitativna",
+     "prikaza s izvorom: 3 · vlastitih: 2 · prerađenih („prema…”): 0 · preuzetih: 1",
+     "  Izvor: izrada autora prema anketnim podacima.",
+     "  Izvor: izračun autora prema podacima ankete."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/5 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "7 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 7 · gustoća 20.6 na 1000 riječi",
+     "  1. Uvod                                          1 cit. ( 17.5/1000)",
+     "  2. Teorijski okvir                               3 cit. ( 38.0/1000)",
+     "  3. Metodologija                                  1 cit. ( 18.2/1000)",
+     "  4. Rezultati                                     1 cit. ( 18.5/1000)",
+     "  5. Rasprava                                      1 cit. ( 17.2/1000)",
+     "  6. Zaključak                                     0 cit. (  0.0/1000)",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 6. Zaključak"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [
+   "Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.",
+   "Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021)."
+  ],
+  "zakljucak": {
+   "udio": 60.0,
+   "pojmovi": [
+    "birača",
+    "obvezno",
+    "glasanje",
+    "izlaznost",
+    "učinak",
+    "podiže",
+    "povećava",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ],
+   "nedostaju": [
+    "podiže",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ]
+  },
+  "proporcije": {
+   "medijan": 56.5,
+   "odstupanja": [],
+   "metodologija": "quantitative",
+   "teorija_udio": 54.5
+  },
+  "doprinos": {
+   "ukupno": 3,
+   "vlastiti": 2,
+   "adaptirani": 0,
+   "display_expectation": "expected"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 5,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 7,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 0
+ },
+ "theoretical": {
+  "metodologija": {
+   "type": "theoretical",
+   "source": "cli"
+  },
+  "rijeci": 367,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 57,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 79,
+    "citati": 3
+   },
+   {
+    "naslov": "3. Metodologija",
+    "rijeci": 55,
+    "citati": 1
+   },
+   {
+    "naslov": "4. Rezultati",
+    "rijeci": 54,
+    "citati": 1
+   },
+   {
+    "naslov": "5. Rasprava",
+    "rijeci": 58,
+    "citati": 1
+   },
+   {
+    "naslov": "6. Zaključak",
+    "rijeci": 36,
+    "citati": 0
+   },
+   {
+    "naslov": "Popis literature",
+    "rijeci": 28,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "✅",
+    "brojka": "2 kandidata",
+    "redci": [
+     "KANDIDATI za tezu (nisu presuda — potvrdi ili odbaci ručno):",
+     "  „Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.\"",
+     "     veza: jer, stoga",
+     "  „Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021).\"",
+     "     veza: budući da"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "✅",
+    "brojka": "60 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: birača, obvezno, glasanje, izlaznost, učinak, podiže, povećava, trošak, ostanka, kuće",
+     "vraćaju se u zaključak: 6/10 (60 %)",
+     "ne pojavljuju se u zaključku: podiže, trošak, ostanka, kuće",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: istraživačko pitanje, polazna teza, teza rada",
+     "izravno pitanje: „Istraživačko pitanje glasi: u kojoj mjeri obvezno glasanje mijenja izlaznost mlađih birača u odnosu na starije birače?\""
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "4 poglavlja, medijan 56 rij.",
+    "redci": [
+     "metodologija: teorijska / konceptualna",
+     "medijan poglavlja: 56 riječi · ukupno 246 riječi",
+     "  2. Teorijski okvir                                 79 rij.  32.1 %",
+     "  3. Metodologija                                    55 rij.  22.4 %",
+     "  4. Rezultati                                       54 rij.  22.0 %",
+     "  5. Rasprava                                        58 rij.  23.6 %"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "2/3 vlastitih",
+    "redci": [
+     "metodologija: teorijska / konceptualna",
+     "prikaza s izvorom: 3 · vlastitih: 2 · prerađenih („prema…”): 0 · preuzetih: 1",
+     "  Izvor: izrada autora prema anketnim podacima.",
+     "  Izvor: izračun autora prema podacima ankete."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/5 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "7 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 7 · gustoća 20.6 na 1000 riječi",
+     "  1. Uvod                                          1 cit. ( 17.5/1000)",
+     "  2. Teorijski okvir                               3 cit. ( 38.0/1000)",
+     "  3. Metodologija                                  1 cit. ( 18.2/1000)",
+     "  4. Rezultati                                     1 cit. ( 18.5/1000)",
+     "  5. Rasprava                                      1 cit. ( 17.2/1000)",
+     "  6. Zaključak                                     0 cit. (  0.0/1000)",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 6. Zaključak"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [
+   "Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.",
+   "Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021)."
+  ],
+  "zakljucak": {
+   "udio": 60.0,
+   "pojmovi": [
+    "birača",
+    "obvezno",
+    "glasanje",
+    "izlaznost",
+    "učinak",
+    "podiže",
+    "povećava",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ],
+   "nedostaju": [
+    "podiže",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ]
+  },
+  "proporcije": {
+   "medijan": 56.5,
+   "odstupanja": [],
+   "metodologija": "theoretical"
+  },
+  "doprinos": {
+   "ukupno": 3,
+   "vlastiti": 2,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 5,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 7,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 0
+ },
+ "doctrinal_legal": {
+  "metodologija": {
+   "type": "doctrinal_legal",
+   "source": "cli"
+  },
+  "rijeci": 367,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 57,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 79,
+    "citati": 3
+   },
+   {
+    "naslov": "3. Metodologija",
+    "rijeci": 55,
+    "citati": 1
+   },
+   {
+    "naslov": "4. Rezultati",
+    "rijeci": 54,
+    "citati": 1
+   },
+   {
+    "naslov": "5. Rasprava",
+    "rijeci": 58,
+    "citati": 1
+   },
+   {
+    "naslov": "6. Zaključak",
+    "rijeci": 36,
+    "citati": 0
+   },
+   {
+    "naslov": "Popis literature",
+    "rijeci": 28,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "✅",
+    "brojka": "2 kandidata",
+    "redci": [
+     "KANDIDATI za tezu (nisu presuda — potvrdi ili odbaci ručno):",
+     "  „Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.\"",
+     "     veza: jer, stoga",
+     "  „Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021).\"",
+     "     veza: budući da"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "✅",
+    "brojka": "60 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: birača, obvezno, glasanje, izlaznost, učinak, podiže, povećava, trošak, ostanka, kuće",
+     "vraćaju se u zaključak: 6/10 (60 %)",
+     "ne pojavljuju se u zaključku: podiže, trošak, ostanka, kuće",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: istraživačko pitanje, polazna teza, teza rada",
+     "izravno pitanje: „Istraživačko pitanje glasi: u kojoj mjeri obvezno glasanje mijenja izlaznost mlađih birača u odnosu na starije birače?\""
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "4 poglavlja, medijan 56 rij.",
+    "redci": [
+     "metodologija: doktrinarno-pravna",
+     "medijan poglavlja: 56 riječi · ukupno 246 riječi",
+     "  2. Teorijski okvir                                 79 rij.  32.1 %",
+     "  3. Metodologija                                    55 rij.  22.4 %",
+     "  4. Rezultati                                       54 rij.  22.0 %",
+     "  5. Rasprava                                        58 rij.  23.6 %"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "2/3 vlastitih",
+    "redci": [
+     "metodologija: doktrinarno-pravna",
+     "prikaza s izvorom: 3 · vlastitih: 2 · prerađenih („prema…”): 0 · preuzetih: 1",
+     "  Izvor: izrada autora prema anketnim podacima.",
+     "  Izvor: izračun autora prema podacima ankete."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/5 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "7 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 7 · gustoća 20.6 na 1000 riječi",
+     "  1. Uvod                                          1 cit. ( 17.5/1000)",
+     "  2. Teorijski okvir                               3 cit. ( 38.0/1000)",
+     "  3. Metodologija                                  1 cit. ( 18.2/1000)",
+     "  4. Rezultati                                     1 cit. ( 18.5/1000)",
+     "  5. Rasprava                                      1 cit. ( 17.2/1000)",
+     "  6. Zaključak                                     0 cit. (  0.0/1000)",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 6. Zaključak"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [
+   "Obvezno glasanje podiže izlaznost jer povećava trošak ostanka kod kuće, stoga se njegov učinak ne može objasniti samo navikom birača.",
+   "Polazna teza rada je da je učinak veći među mlađim biračima, budući da oni imaju slabiju stranačku vezanost (Marković, 2021)."
+  ],
+  "zakljucak": {
+   "udio": 60.0,
+   "pojmovi": [
+    "birača",
+    "obvezno",
+    "glasanje",
+    "izlaznost",
+    "učinak",
+    "podiže",
+    "povećava",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ],
+   "nedostaju": [
+    "podiže",
+    "trošak",
+    "ostanka",
+    "kuće"
+   ]
+  },
+  "proporcije": {
+   "medijan": 56.5,
+   "odstupanja": [],
+   "metodologija": "doctrinal_legal"
+  },
+  "doprinos": {
+   "ukupno": 3,
+   "vlastiti": 2,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 5,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 7,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 0
+ }
+}

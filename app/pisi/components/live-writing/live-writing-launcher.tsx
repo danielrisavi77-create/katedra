@@ -32,13 +32,12 @@ export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewPr
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   onLedgerChange?: () => void
   onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
-  planGraceMs?: number
   onPolicyBlock?: Parameters<typeof useChatLiveWriting>[0]['onPolicyBlock']
 }
 
 /** Convenience wrapper that owns the session itself; the workspace uses the view with a lifted session instead. */
-export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onPolicyBlock, planGraceMs, ...props }: LiveWritingLauncherProps) {
-  const live = useChatLiveWriting({ manuscript: props.manuscript, signedIn: props.signedIn, onAccept, onNeedPass: props.onOpenPass, onLedgerChange, onApplyPlan, onPolicyBlock, planGraceMs })
+export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onPolicyBlock, ...props }: LiveWritingLauncherProps) {
+  const live = useChatLiveWriting({ manuscript: props.manuscript, signedIn: props.signedIn, onAccept, onNeedPass: props.onOpenPass, onLedgerChange, onApplyPlan, onPolicyBlock })
   return <LiveWritingLauncherView {...props} live={live} />
 }
 
@@ -118,8 +117,8 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onAcceptAll={() => void live.acceptAll()}
             onRetry={live.retry}
             onRevisePlan={live.revisePlan}
-            onHoldPlan={live.holdPlan}
-            onReleasePlan={live.releasePlan}
+            onApprovePlan={live.approvePlan}
+            planAwaitingApproval={live.awaitingPlanApproval}
             lektaHref={lektaUrl(manuscript)}
             acceptBusy={live.accepting}
             manuscript={manuscript}

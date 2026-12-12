@@ -8,13 +8,13 @@ import type { AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-
 import { createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { MENTOR_PERMISSION_COPY, MentorPermissionDialog } from '../policy/mentor-permission-dialog'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { callsOf, json, routeFetch, sectionTitleOf, streamOf } from './test-fetch'
+import { callsOf, json, routeFetch, sectionTitleOf, streamOf, useApprovedPlan } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
-const PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni.","question":"Je li?","perspectives":[{"label":"A","position":"a"},{"label":"B","position":"b"}],"chapters":[
+const PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni.","question":"Je li?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Sažetak","role":"sazetak","pages":0.5,"content":"s"},
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst i pitanje."},
-{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu."},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu.","subchapters":[{"title":"Prihod","words":1200,"content":"Prihod po godinama.","sources":[],"additionalSources":["[E] statistika prihoda"]}]},
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
 const AUDIT = '<!-- PREGLED:JSON -->{"summary":"Teza stoji.","findings":[{"severity":"vazno","place":"Analiza","quote":"x","note":"Nedostaje izvor.","fix":"treba_autora"}]}<!-- /PREGLED:JSON -->'
 
@@ -27,7 +27,7 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
   it('runs the whole pipeline in order and uses the plan as context for every draft', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: (index) => streamOf(`Tekst dijela ${index}.`), audit: () => streamOf(AUDIT) })
     const applied: ManuscriptV1[] = []
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async (next) => { applied.push(next); return true } }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async (next) => { applied.push(next); return true } })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
 
@@ -59,19 +59,27 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     expect(session.audit?.findings[0].severity).toBe('vazno')
   }, 15000)
 
-  it('falls back to the canonical structure when the plan is unreadable and says so', async () => {
-    routeFetch(fetchMock)
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+  it('an unreadable plan falls back to the canonical structure, which cannot be approved without a thesis', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf('nije plan') })
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
     act(() => result.current.start())
-    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    await waitFor(() => expect(result.current.awaitingPlanApproval).toBe(true), { timeout: 5000 })
     expect(result.current.session.plan?.plan?.origin).toBe('fallback')
-    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('kanonska struktura')
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('Plan još ne može biti odobren')
+    // PLAN GATE: neuspio gate ne smije odobriti plan (plan.md §4), pa se ne piše nijedno poglavlje.
+    let approved = true
+    act(() => { approved = result.current.approvePlan() })
+    expect(approved).toBe(false)
+    expect(result.current.awaitingPlanApproval).toBe(true)
+    expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
+    act(() => result.current.stop())
+    await waitFor(() => expect(result.current.awaitingPlanApproval).toBe(false))
   }, 15000)
 
   it('does not restructure a manuscript that already has chapters: the plan stays context', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
     const onApplyPlan = vi.fn(async () => true)
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: { ...fixed, sections: fixed.sections.map((section, index) => index === 0 ? { ...section, title: 'Moj uvod' } : section) }, signedIn: true, onAccept: async () => true, onApplyPlan }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: { ...fixed, sections: fixed.sections.map((section, index) => index === 0 ? { ...section, title: 'Moj uvod' } : section) }, signedIn: true, onAccept: async () => true, onApplyPlan })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
     expect(onApplyPlan).not.toHaveBeenCalled()
@@ -80,9 +88,9 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
 
   it('re-runs the plan with the change request while the plan is still open to changes', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 4000, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
     act(() => result.current.start())
-    await waitFor(() => expect(result.current.session.plan?.streaming === false && result.current.session.plan.plan?.chapters.length).toBeTruthy(), { timeout: 5000 })
+    await waitFor(() => expect(result.current.awaitingPlanApproval).toBe(true), { timeout: 5000 })
     expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
     act(() => result.current.revisePlan('Dodaj metodologiju'))
     await waitFor(() => expect(callsOf(fetchMock, 'plan')).toHaveLength(2), { timeout: 5000 })
@@ -94,7 +102,7 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
   it('stops on a policy block, reports it to the host and refuses to resume around it', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: () => json(403, { error: 'AI politika ustanove ne dopušta tekst.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', mentorUnlockable: true }) })
     const onPolicyBlock = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true, onPolicyBlock }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true, onPolicyBlock })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 8000 })
     expect(result.current.session.error?.kind).toBe('policy')
@@ -113,7 +121,7 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
   it('stops and asks for the Pass when the plan call hits billing', async () => {
     routeFetch(fetchMock, { plan: () => json(402, { reason: 'no-pass' }) })
     const onNeedPass = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onNeedPass }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onNeedPass })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 5000 })
     expect(result.current.session.error?.kind).toBe('billing')
@@ -125,7 +133,7 @@ describe('autopilot: plan window, availability and mentor permission', () => {
   it('passes the planning baseline to onApplyPlan so the host can revalidate the outline', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
     const onApplyPlan = vi.fn(async () => false)
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan })))
     act(() => result.current.start())
     await waitFor(() => expect(onApplyPlan).toHaveBeenCalled(), { timeout: 5000 })
     expect((onApplyPlan.mock.calls[0] as unknown[])[1]).toBe(fixed)
@@ -134,17 +142,26 @@ describe('autopilot: plan window, availability and mentor permission', () => {
     act(() => result.current.stop())
   }, 15000)
 
-  it('holds the plan window while the change form is open and reopens it on cancel', async () => {
+  it('stops after the plan and waits for the explicit approval: no timeout, no chapter before it', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 300, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    expect(result.current.approvePlan()).toBe(false)
     act(() => result.current.start())
-    await waitFor(() => expect(result.current.session.plan?.streaming === false && result.current.session.plan.plan?.chapters.length).toBeTruthy(), { timeout: 5000 })
-    act(() => result.current.holdPlan())
+    await waitFor(() => expect(result.current.awaitingPlanApproval).toBe(true), { timeout: 5000 })
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('čeka tvoje odobrenje')
     await new Promise((resolve) => setTimeout(resolve, 900))
     expect(result.current.session.tasks.find((task) => task.id === 'plan')?.status).toBe('running')
+    expect(result.current.session.plan?.plan?.approval).toBeUndefined()
     expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
-    act(() => result.current.releasePlan())
+    let approved = false
+    act(() => { approved = result.current.approvePlan() })
+    expect(approved).toBe(true)
     await waitFor(() => expect(result.current.session.tasks.find((task) => task.id === 'plan')?.status).toBe('done'), { timeout: 6000 })
+    expect(result.current.session.plan?.plan?.approval).toMatchObject({ actor: 'student' })
+    expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('Plan si odobrio.')
+    await waitFor(() => expect(callsOf(fetchMock, 'draft').length).toBeGreaterThan(0), { timeout: 6000 })
+    // Plan putuje s odobrenjem, pa server vidi da je odobren upravo ovaj plan.
+    expect((callsOf(fetchMock, 'draft')[0].context.plan as { approval?: { actor: string } } | undefined)?.approval?.actor).toBe('student')
     act(() => result.current.stop())
   }, 15000)
 
@@ -154,7 +171,7 @@ describe('autopilot: plan window, availability and mentor permission', () => {
       { ...written.sections[0], title: 'Sažetak', kind: 'frontmatter' as const },
       ...written.sections.slice(1).map((section) => ({ ...section, content: plainTextDocument('Napisano.') })),
     ]
-    const { result } = renderHook(() => useChatLiveWriting({ manuscript: written, signedIn: true, onAccept: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: written, signedIn: true, onAccept: async () => true })))
     expect(result.current.available).toBe(1)
   })
 
@@ -169,7 +186,7 @@ describe('autopilot: plan window, availability and mentor permission', () => {
       const [block, setBlock] = useState<AcademicPolicyBlock | null>(null)
       // like the workspace, the host keeps the applied outline so a resumed run still finds its sections
       const [current, setCurrent] = useState(fixed)
-      const live = useChatLiveWriting({ planGraceMs: 0, manuscript: current, signedIn: true, onAccept: async () => true, onApplyPlan: async (next) => { setCurrent(next); return true }, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setBlock(info.block) } })
+      const live = useApprovedPlan(useChatLiveWriting({ manuscript: current, signedIn: true, onAccept: async () => true, onApplyPlan: async (next) => { setCurrent(next); return true }, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setBlock(info.block) } }))
       return <>
         <button type="button" onClick={() => live.start()}>start</button>
         <output data-testid="phase">{live.session.phase}</output>
@@ -191,7 +208,7 @@ describe('autopilot: plan window, availability and mentor permission', () => {
   it('keeps the plain banner state when the block cannot be unlocked by a mentor', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: () => json(403, { error: 'Zabranjeno.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', stance: 'banned', mentorUnlockable: false }) })
     const onPolicyBlock = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true, onPolicyBlock }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true, onPolicyBlock })))
     act(() => result.current.start())
     await waitFor(() => expect(onPolicyBlock).toHaveBeenCalled(), { timeout: 8000 })
     expect(onPolicyBlock.mock.calls[0][0].block?.mentorUnlockable).toBe(false)

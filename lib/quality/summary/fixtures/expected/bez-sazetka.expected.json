@@ -1,0 +1,35 @@
+{
+ "sazetak": {
+  "greska": "ne nalazim sažetak — traži se odlomak pod naslovom „Sažetak” ili „Sažetak i ključne riječi”"
+ },
+ "engleski": {
+  "bez": {
+   "hr_rijeci": 0,
+   "en_rijeci": 0,
+   "hr_kljucne": 0,
+   "en_kljucne": 0,
+   "nalazi": [
+    {
+     "provjera": "postoji",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak nije nađen; profil ga izrijekom ne traži — provjeri Upute prije nego zaključiš da nije potreban",
+     "detalji": []
+    }
+   ]
+  },
+  "trazi": {
+   "hr_rijeci": 0,
+   "en_rijeci": 0,
+   "hr_kljucne": 0,
+   "en_kljucne": 0,
+   "nalazi": [
+    {
+     "provjera": "postoji",
+     "stanje": "❌",
+     "poruka": "profil traži engleski sažetak, a nijedan naslov „Summary\"/„Abstract\" nije nađen",
+     "detalji": []
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,28 @@
+{
+  "proturjecje": [
+    {"claim_id": "c1", "text": "Izlaznost na izborima iznosi 62 %.", "location": {"chapter": "3. Rezultati"}},
+    {"claim_id": "c2", "text": "Izlaznost na izborima iznosi 58 %.", "location": {"chapter": "5. Rasprava"}},
+    {"claim_id": "c3", "text": "Ishod je bio pozitivan.", "location": {"chapter": "3. Rezultati"}},
+    {"claim_id": "c4", "text": "Ishod nije bio pozitivan.", "location": {"chapter": "6. Zaključak"}},
+    {"claim_id": "c5", "text": "Uzorak je imao 1.234 ispitanika.", "location": {"chapter": "2. Metodologija"}},
+    {"claim_id": "c6", "text": "Uzorak je imao 1234 ispitanika.", "location": {"chapter": "5. Rasprava"}}
+  ],
+  "uredno": [
+    {"claim_id": "a1", "text": "Izlaznost na izborima iznosi 62 %.", "location": {"chapter": "3. Rezultati"}},
+    {"claim_id": "a2", "text": "Izlaznost na izborima iznosi 62,0 %.", "location": {"chapter": "5. Rasprava"}},
+    {"claim_id": "a3", "text": "Ishod je bio pozitivan.", "location": {"chapter": "3. Rezultati"}},
+    {"claim_id": "a4", "text": "Ishod je bio pozitivan.", "location": {"chapter": "6. Zaključak"}}
+  ],
+  "nedovoljno": [
+    {"claim_id": "b1", "text": "Izlaznost na izborima iznosi 62 %.", "location": {"chapter": "3. Rezultati"}},
+    {"claim_id": "b2", "text": "Izlaznost na izborima iznosi 58 %.", "location": {"chapter": "3. Rezultati"}}
+  ],
+  "model": {
+    "proturjecje": {"zene_udio_uzorak": 55.2, "muskarci_udio_uzorak": 46.0, "ukupno": 147},
+    "uredno": {"zene_udio_uzorak": 55.0, "muskarci_udio_uzorak": 45.0}
+  },
+  "slojevi_dodatno": {
+    "sazetak": ["Rad na uzorku od 147 ispitanika pokazuje da je udio 41,4 posto, a 63 ispitanika podržava tezu."],
+    "alt": ["Grafikon prikazuje udio od 62 posto i 99 ispitanika."]
+  }
+}

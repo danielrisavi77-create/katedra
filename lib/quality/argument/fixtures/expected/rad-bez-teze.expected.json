@@ -1,0 +1,697 @@
+{
+ "zadano": {
+  "metodologija": {
+   "type": "generic",
+   "source": "default"
+  },
+  "rijeci": 185,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 32,
+    "citati": 0
+   },
+   {
+    "naslov": "2. Pojmovi",
+    "rijeci": 68,
+    "citati": 0
+   },
+   {
+    "naslov": "3. Sustavi",
+    "rijeci": 28,
+    "citati": 0
+   },
+   {
+    "naslov": "4. Povijest",
+    "rijeci": 49,
+    "citati": 0
+   },
+   {
+    "naslov": "5. Zaključak",
+    "rijeci": 8,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "0 kandidata",
+    "redci": [
+     "U uvodu nema nijedne rečenice koja iznosi tvrdnju s obrazloženjem.",
+     "Sve prepoznate rečenice ili najavljuju sadržaj rada („u ovom radu se analizira\") ili ne nose vezno sredstvo tvrdnje.",
+     "Provjeri ručno: teza mora biti rečenica s kojom se netko može ne složiti."
+    ],
+    "nalaz": "nema kandidata za tezu u uvodu"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "10 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati, različite",
+     "vraćaju se u zaključak: 1/10 (10 %)",
+     "ne pojavljuju se u zaključku: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": "zaključak se slabo vraća na pojmove iz uvoda"
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: cilj rada"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "3 poglavlja, medijan 49 rij.",
+    "redci": [
+     "metodologija: neutralna / neodređena metodologija",
+     "medijan poglavlja: 49 riječi · ukupno 145 riječi",
+     "  2. Pojmovi                                         68 rij.  46.9 %",
+     "  3. Sustavi                                         28 rij.  19.3 %",
+     "  4. Povijest                                        49 rij.  33.8 %"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „neutralna / neodređena metodologija” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "75 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 3/4 (75 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Belgija ima obvezno glasanje od 1893. godine. Australija ga ima od 1924. godine. Luksemburg ga ima na nacional…",
+     "  primjer za ručnu provjeru: Prvi sustavi nastali su krajem devetnaestog stoljeća. Poslije su se proširili na druge države, a neki su ih uk…",
+     "  primjer za ručnu provjeru: Navedeni primjeri pokazuju da postoji više različitih rješenja.…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "❌",
+    "brojka": "0 citata, 1 poglavlje bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 0 · gustoća 0.0 na 1000 riječi",
+     "  1. Uvod                                          0 cit. (  0.0/1000)",
+     "  2. Pojmovi                                       0 cit. (  0.0/1000)  ← nijedan citat",
+     "  3. Sustavi                                       0 cit. (  0.0/1000)",
+     "  4. Povijest                                      0 cit. (  0.0/1000)",
+     "  5. Zaključak                                     0 cit. (  0.0/1000)",
+     "U cijelom radu nije prepoznat nijedan citat za deklarirani stil „autor-godina”. Provjeri je li stil točno deklariran i postoje li reference u dokumentu.",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 1. Uvod; 3. Sustavi; 4. Povijest; 5. Zaključak",
+     "Poglavlje bez ijednog citata: svaka tvrdnja u njemu stoji na autorovu autoritetu. Provjeri je li to namjerno (vlastita analiza) ili je izostala potpora."
+    ],
+    "nalaz": "bez citata: 2. Pojmovi"
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {
+   "udio": 10.0,
+   "pojmovi": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati",
+    "različite"
+   ],
+   "nedostaju": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati"
+   ]
+  },
+  "proporcije": {
+   "medijan": 49,
+   "odstupanja": [],
+   "metodologija": "generic"
+  },
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 75.0,
+   "udio_bez_analitickog_signala": 75.0,
+   "odlomaka": 4,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 0,
+   "bez_citata": [
+    "2. Pojmovi"
+   ],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ },
+ "quantitative": {
+  "metodologija": {
+   "type": "quantitative",
+   "source": "cli"
+  },
+  "rijeci": 185,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 32,
+    "citati": 0
+   },
+   {
+    "naslov": "2. Pojmovi",
+    "rijeci": 68,
+    "citati": 0
+   },
+   {
+    "naslov": "3. Sustavi",
+    "rijeci": 28,
+    "citati": 0
+   },
+   {
+    "naslov": "4. Povijest",
+    "rijeci": 49,
+    "citati": 0
+   },
+   {
+    "naslov": "5. Zaključak",
+    "rijeci": 8,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "0 kandidata",
+    "redci": [
+     "U uvodu nema nijedne rečenice koja iznosi tvrdnju s obrazloženjem.",
+     "Sve prepoznate rečenice ili najavljuju sadržaj rada („u ovom radu se analizira\") ili ne nose vezno sredstvo tvrdnje.",
+     "Provjeri ručno: teza mora biti rečenica s kojom se netko može ne složiti."
+    ],
+    "nalaz": "nema kandidata za tezu u uvodu"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "10 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati, različite",
+     "vraćaju se u zaključak: 1/10 (10 %)",
+     "ne pojavljuju se u zaključku: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": "zaključak se slabo vraća na pojmove iz uvoda"
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: cilj rada"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "3 poglavlja, medijan 49 rij.",
+    "redci": [
+     "metodologija: kvantitativna",
+     "medijan poglavlja: 49 riječi · ukupno 145 riječi",
+     "  2. Pojmovi                                         68 rij.  46.9 %",
+     "  3. Sustavi                                         28 rij.  19.3 %",
+     "  4. Povijest                                        49 rij.  33.8 %",
+     "Za metodologiju „kvantitativna” nije prepoznato poglavlje čiji naslov upućuje na analizu/nalaze/rezultate. To je signal za ručnu provjeru, ne presuda.",
+     "Udio teorije nije izračunljiv: ispred prvog poglavlja koje se po naslovu čita kao analitičko nema teksta (analitički dio nije prepoznat ili je prvo poglavlje). Prag od 65 % zato nije provjeren.",
+     "Što napraviti: prebroji ručno koliko rada otpada na teoriju, a koliko na analizu, ili preimenuj poglavlja tako da se teorijski dio razlikuje od analize."
+    ],
+    "nalaz": "nije prepoznat metodološki očekivan analitički dio · udio teorije nije izračunljiv"
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "⚠️",
+    "brojka": "nema redaka „Izvor:”",
+    "redci": [
+     "Metodologija „kvantitativna” često ima podatkovne ili numeričke prikaze, ali njihovo odsustvo nije dokaz da vlastiti doprinos ne postoji.",
+     "Provjeri ručno jesu li vlastita obrada, model, izračun ili rezultati jasno vidljivi u tekstu ili drugim artefaktima."
+    ],
+    "nalaz": "kvantitativna: vlastiti empirijski doprinos nije vidljiv kroz prikaze"
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "75 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 3/4 (75 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Belgija ima obvezno glasanje od 1893. godine. Australija ga ima od 1924. godine. Luksemburg ga ima na nacional…",
+     "  primjer za ručnu provjeru: Prvi sustavi nastali su krajem devetnaestog stoljeća. Poslije su se proširili na druge države, a neki su ih uk…",
+     "  primjer za ručnu provjeru: Navedeni primjeri pokazuju da postoji više različitih rješenja.…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "❌",
+    "brojka": "0 citata, 1 poglavlje bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 0 · gustoća 0.0 na 1000 riječi",
+     "  1. Uvod                                          0 cit. (  0.0/1000)",
+     "  2. Pojmovi                                       0 cit. (  0.0/1000)  ← nijedan citat",
+     "  3. Sustavi                                       0 cit. (  0.0/1000)",
+     "  4. Povijest                                      0 cit. (  0.0/1000)",
+     "  5. Zaključak                                     0 cit. (  0.0/1000)",
+     "U cijelom radu nije prepoznat nijedan citat za deklarirani stil „autor-godina”. Provjeri je li stil točno deklariran i postoje li reference u dokumentu.",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 1. Uvod; 3. Sustavi; 4. Povijest; 5. Zaključak",
+     "Poglavlje bez ijednog citata: svaka tvrdnja u njemu stoji na autorovu autoritetu. Provjeri je li to namjerno (vlastita analiza) ili je izostala potpora."
+    ],
+    "nalaz": "bez citata: 2. Pojmovi"
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {
+   "udio": 10.0,
+   "pojmovi": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati",
+    "različite"
+   ],
+   "nedostaju": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati"
+   ]
+  },
+  "proporcije": {
+   "medijan": 49,
+   "odstupanja": [],
+   "metodologija": "quantitative"
+  },
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "expected"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 75.0,
+   "udio_bez_analitickog_signala": 75.0,
+   "odlomaka": 4,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 0,
+   "bez_citata": [
+    "2. Pojmovi"
+   ],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 6
+ },
+ "theoretical": {
+  "metodologija": {
+   "type": "theoretical",
+   "source": "cli"
+  },
+  "rijeci": 185,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 32,
+    "citati": 0
+   },
+   {
+    "naslov": "2. Pojmovi",
+    "rijeci": 68,
+    "citati": 0
+   },
+   {
+    "naslov": "3. Sustavi",
+    "rijeci": 28,
+    "citati": 0
+   },
+   {
+    "naslov": "4. Povijest",
+    "rijeci": 49,
+    "citati": 0
+   },
+   {
+    "naslov": "5. Zaključak",
+    "rijeci": 8,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "0 kandidata",
+    "redci": [
+     "U uvodu nema nijedne rečenice koja iznosi tvrdnju s obrazloženjem.",
+     "Sve prepoznate rečenice ili najavljuju sadržaj rada („u ovom radu se analizira\") ili ne nose vezno sredstvo tvrdnje.",
+     "Provjeri ručno: teza mora biti rečenica s kojom se netko može ne složiti."
+    ],
+    "nalaz": "nema kandidata za tezu u uvodu"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "10 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati, različite",
+     "vraćaju se u zaključak: 1/10 (10 %)",
+     "ne pojavljuju se u zaključku: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": "zaključak se slabo vraća na pojmove iz uvoda"
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: cilj rada"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "3 poglavlja, medijan 49 rij.",
+    "redci": [
+     "metodologija: teorijska / konceptualna",
+     "medijan poglavlja: 49 riječi · ukupno 145 riječi",
+     "  2. Pojmovi                                         68 rij.  46.9 %",
+     "  3. Sustavi                                         28 rij.  19.3 %",
+     "  4. Povijest                                        49 rij.  33.8 %"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „teorijska / konceptualna” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "75 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 3/4 (75 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Belgija ima obvezno glasanje od 1893. godine. Australija ga ima od 1924. godine. Luksemburg ga ima na nacional…",
+     "  primjer za ručnu provjeru: Prvi sustavi nastali su krajem devetnaestog stoljeća. Poslije su se proširili na druge države, a neki su ih uk…",
+     "  primjer za ručnu provjeru: Navedeni primjeri pokazuju da postoji više različitih rješenja.…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "❌",
+    "brojka": "0 citata, 1 poglavlje bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 0 · gustoća 0.0 na 1000 riječi",
+     "  1. Uvod                                          0 cit. (  0.0/1000)",
+     "  2. Pojmovi                                       0 cit. (  0.0/1000)  ← nijedan citat",
+     "  3. Sustavi                                       0 cit. (  0.0/1000)",
+     "  4. Povijest                                      0 cit. (  0.0/1000)",
+     "  5. Zaključak                                     0 cit. (  0.0/1000)",
+     "U cijelom radu nije prepoznat nijedan citat za deklarirani stil „autor-godina”. Provjeri je li stil točno deklariran i postoje li reference u dokumentu.",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 1. Uvod; 3. Sustavi; 4. Povijest; 5. Zaključak",
+     "Poglavlje bez ijednog citata: svaka tvrdnja u njemu stoji na autorovu autoritetu. Provjeri je li to namjerno (vlastita analiza) ili je izostala potpora."
+    ],
+    "nalaz": "bez citata: 2. Pojmovi"
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {
+   "udio": 10.0,
+   "pojmovi": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati",
+    "različite"
+   ],
+   "nedostaju": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati"
+   ]
+  },
+  "proporcije": {
+   "medijan": 49,
+   "odstupanja": [],
+   "metodologija": "theoretical"
+  },
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 75.0,
+   "udio_bez_analitickog_signala": 75.0,
+   "odlomaka": 4,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 0,
+   "bez_citata": [
+    "2. Pojmovi"
+   ],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ },
+ "doctrinal_legal": {
+  "metodologija": {
+   "type": "doctrinal_legal",
+   "source": "cli"
+  },
+  "rijeci": 185,
+  "poglavlja": [
+   {
+    "naslov": "1. Uvod",
+    "rijeci": 32,
+    "citati": 0
+   },
+   {
+    "naslov": "2. Pojmovi",
+    "rijeci": 68,
+    "citati": 0
+   },
+   {
+    "naslov": "3. Sustavi",
+    "rijeci": 28,
+    "citati": 0
+   },
+   {
+    "naslov": "4. Povijest",
+    "rijeci": 49,
+    "citati": 0
+   },
+   {
+    "naslov": "5. Zaključak",
+    "rijeci": 8,
+    "citati": 0
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "0 kandidata",
+    "redci": [
+     "U uvodu nema nijedne rečenice koja iznosi tvrdnju s obrazloženjem.",
+     "Sve prepoznate rečenice ili najavljuju sadržaj rada („u ovom radu se analizira\") ili ne nose vezno sredstvo tvrdnje.",
+     "Provjeri ručno: teza mora biti rečenica s kojom se netko može ne složiti."
+    ],
+    "nalaz": "nema kandidata za tezu u uvodu"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "10 % preklapanja",
+    "redci": [
+     "top pojmovi uvoda: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati, različite",
+     "vraćaju se u zaključak: 1/10 (10 %)",
+     "ne pojavljuju se u zaključku: poglavlju, radu, analizira, obvezno, glasanje, država, cilj, rada, prikazati",
+     "Provjeri: pojam koji je uvod najavio, a zaključak ne spominje, znak je da rad nije zatvorio krug — ili da uvod obećava previše."
+    ],
+    "nalaz": "zaključak se slabo vraća na pojmove iz uvoda"
+   },
+   {
+    "dimenzija": "istraživačko pitanje",
+    "stanje": "✅",
+    "brojka": "izrečeno",
+    "redci": [
+     "formulacije u uvodu: cilj rada"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "✅",
+    "brojka": "3 poglavlja, medijan 49 rij.",
+    "redci": [
+     "metodologija: doktrinarno-pravna",
+     "medijan poglavlja: 49 riječi · ukupno 145 riječi",
+     "  2. Pojmovi                                         68 rij.  46.9 %",
+     "  3. Sustavi                                         28 rij.  19.3 %",
+     "  4. Povijest                                        49 rij.  33.8 %"
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „doktrinarno-pravna” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "75 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 3/4 (75 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Belgija ima obvezno glasanje od 1893. godine. Australija ga ima od 1924. godine. Luksemburg ga ima na nacional…",
+     "  primjer za ručnu provjeru: Prvi sustavi nastali su krajem devetnaestog stoljeća. Poslije su se proširili na druge države, a neki su ih uk…",
+     "  primjer za ručnu provjeru: Navedeni primjeri pokazuju da postoji više različitih rješenja.…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "❌",
+    "brojka": "0 citata, 1 poglavlje bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 0 · gustoća 0.0 na 1000 riječi",
+     "  1. Uvod                                          0 cit. (  0.0/1000)",
+     "  2. Pojmovi                                       0 cit. (  0.0/1000)  ← nijedan citat",
+     "  3. Sustavi                                       0 cit. (  0.0/1000)",
+     "  4. Povijest                                      0 cit. (  0.0/1000)",
+     "  5. Zaključak                                     0 cit. (  0.0/1000)",
+     "U cijelom radu nije prepoznat nijedan citat za deklarirani stil „autor-godina”. Provjeri je li stil točno deklariran i postoje li reference u dokumentu.",
+     "Poglavlja kraća od 60 riječi ne ulaze u nalaz o citatima: 1. Uvod; 3. Sustavi; 4. Povijest; 5. Zaključak",
+     "Poglavlje bez ijednog citata: svaka tvrdnja u njemu stoji na autorovu autoritetu. Provjeri je li to namjerno (vlastita analiza) ili je izostala potpora."
+    ],
+    "nalaz": "bez citata: 2. Pojmovi"
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {
+   "udio": 10.0,
+   "pojmovi": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati",
+    "različite"
+   ],
+   "nedostaju": [
+    "poglavlju",
+    "radu",
+    "analizira",
+    "obvezno",
+    "glasanje",
+    "država",
+    "cilj",
+    "rada",
+    "prikazati"
+   ]
+  },
+  "proporcije": {
+   "medijan": 49,
+   "odstupanja": [],
+   "metodologija": "doctrinal_legal"
+  },
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 75.0,
+   "udio_bez_analitickog_signala": 75.0,
+   "odlomaka": 4,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 0,
+   "bez_citata": [
+    "2. Pojmovi"
+   ],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ }
+}

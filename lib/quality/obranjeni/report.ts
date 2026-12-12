@@ -6,7 +6,7 @@ export interface CaseEntry {
   profileId: string
   status: 'izmjereno' | 'preskoceno' | 'predlozak' | 'zaustavljeno' | 'ceka'
   reason?: string
-  hard?: { ok: boolean; failed: string[]; counts: Record<string, number> }
+  hard?: { ok: boolean; failed: string[]; counts: Record<string, number>; signals?: Array<{ source: string; id: string; message: string }>; band?: string; skipped?: string[] }
   similarity?: { coverage: number; longestRun: number; flagged: boolean }
   pairwise?: { ok: boolean; tally: { win: number; tie: number; loss: number }; lostCriteria: string[]; positionBiased: number; errors: string[] }
   /** U načinu datoteke trošak je procjena po cjeniku API-ja (basis), ne stvarni račun. */
@@ -34,6 +34,17 @@ export function renderMarkdown(report: { label: string; generatedAt: string; mod
   for (const c of report.cases) {
     const state = c.status === 'izmjereno' ? 'izmjereno' : `${c.status}${c.reason ? `: ${c.reason}` : ''}`
     L.push(`| ${c.id} | ${state} | ${fullTextCell(c.fullText)} | ${c.hard ? (c.hard.ok ? 'prošle' : `pale (${c.hard.failed.join(', ')})`) : '-'} | ${c.similarity ? `${(c.similarity.coverage * 100).toFixed(1)}%${c.similarity.flagged ? ' OZNAČENO' : ''}` : '-'} | ${c.pairwise ? (c.pairwise.ok ? `${c.pairwise.tally.win}/${c.pairwise.tally.tie}/${c.pairwise.tally.loss}` : 'nevaljan sud') : '-'} | ${c.cost ? `${c.cost.usd === null ? '?' : c.cost.usd.toFixed(2)} USD${c.cost.basis ? ` (${c.cost.basis})` : ''}${c.cost.seconds === null ? '' : `, ${c.cost.seconds.toFixed(0)} s`}` : '-'} |`)
+  }
+  const withSignals = report.cases.filter((c) => c.hard && ((c.hard.signals?.length ?? 0) > 0 || (c.hard.skipped?.length ?? 0) > 0))
+  if (withSignals.length) {
+    L.push('', '## Signali determinističkih provjera (savjetodavno)', '', 'SIGNAL ne obara slučaj; HARD nalazi su u stupcu "Tvrde provjere". Preskočena provjera nije prošla.', '')
+    for (const c of withSignals) {
+      L.push(`### ${c.id}`, '')
+      if (c.hard?.band) L.push(`- pojas rubrike iz artefakata: ${c.hard.band}`)
+      for (const s of c.hard?.signals ?? []) if (!(c.hard?.band && s.id === 'rubrika-pojas')) L.push(`- [${s.source}] ${s.id}: ${s.message}`)
+      for (const k of c.hard?.skipped ?? []) L.push(`- PRESKOČENO: ${k}`)
+      L.push('')
+    }
   }
   if (report.matrix) {
     const m = report.matrix

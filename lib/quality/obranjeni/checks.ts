@@ -1,17 +1,46 @@
 // Tvrde provjere nad Katedrinim radom: izvori, specifikacija, linter, opseg i curenje izvornika kroz popis literature.
 import { lintReport } from '../../language/croatian'
+import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
+import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import type { SourceCandidate } from '../../server/sources/types'
-import { countWords, runRubric, type QualityManuscript, type QualitySource, type QualitySpec } from '../rubric'
+import { chapterEvidence, type ChapterEvidence, type CoveragePlanChapter } from '../../server/writing-engine/evidence-coverage'
+import { checkArgument } from '../argument'
+import { checkNumbers } from '../numbers'
+import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
+import { checkStyle } from '../style'
+import { checkSummary } from '../summary'
 import type { ObranjeniCase } from './case'
 
 export interface ObranjeniSource extends QualitySource { verified?: boolean; doi?: string; url?: string }
 export interface ObranjeniManuscript extends Omit<QualityManuscript, 'sources'> { sources: ObranjeniSource[] }
 export interface HardCheck { name: string; ok: boolean; detail: string }
+/** SIGNAL nalaz determinističkih provjera: izvješće ga navodi, a tvrde provjere ga ne broje kao pad. */
+export interface BenchmarkSignal { source: string; id: string; message: string }
+/** Dodatni ulazi koje benchmark ima samo kad ih je korak proizveo (plan i odlomci punog teksta, artefakti pojasa). */
+export interface HardChecksExtras {
+  /** Plan poglavlja (AutopilotPlan.chapters); bez njega pokrivenost nije izmjerena i to se navodi u `skipped`. */
+  plan?: { chapters: readonly CoveragePlanChapter[] } | null
+  passages?: readonly EvidenceSnapshot[]
+  /** Artefakti koje rukopis sam ne daje (zadatak, predaja, evidence_gate...); spajaju se na izvedene. */
+  artifacts?: RubricArtifacts
+}
 export interface HardChecksResult {
   ok: boolean
   checks: HardCheck[]
-  counts: { sources: number; verifiedSources: number; sourcesWithLocator: number; words: number; lintTotal: number; lintErrors: number; rubricFails: number; leakedSources: number }
+  counts: {
+    sources: number; verifiedSources: number; sourcesWithLocator: number; words: number; lintTotal: number; lintErrors: number; rubricFails: number; leakedSources: number
+    /** HARD i SIGNAL nalazi novih provjera (stil, brojke, argument, sazetak, pokrivenost). */
+    hardFindings: number; signalFindings: number
+  }
+  /** Samo SIGNAL: ne obaraju slučaj, ali idu u izvješće. */
+  signals: BenchmarkSignal[]
+  /** Pojas rubrike iz artefakata; `nepoznato` kad ključni kriterij nema artefakt (to nije prolaz). */
+  band: Pick<BandResult, 'pojas' | 'drzi' | 'razlog'>
+  /** Presude pokrivenosti po poglavlju plana (prazno bez plana). */
+  coverage: Array<Pick<ChapterEvidence, 'title' | 'verdict' | 'counts' | 'plannedWords' | 'recommendedWords'>>
+  /** Provjere koje se nisu mogle provesti; preskočeno nikad nije prošlo. */
+  skipped: string[]
 }
 
 function toCandidate(s: ObranjeniSource): SourceCandidate {
@@ -30,7 +59,17 @@ export function leakedSources(sources: readonly ObranjeniSource[], exclusion: So
   return sources.filter((s) => matchExclusion(toCandidate(s), exclusion) !== null)
 }
 
-export function runHardChecks(manuscript: ObranjeniManuscript, testCase: ObranjeniCase, spec: QualitySpec & { minSources?: { total: number } }, exclusion: SourceExclusion): HardChecksResult {
+interface RawFinding { id: string; level: 'HARD' | 'SIGNAL'; message: string; excerpt?: string; chapter?: string }
+
+const normTitle = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^[\d.\s]+/, '').replace(/\s+/g, ' ').trim()
+/** Najmanji broj riječi poglavlja koje se računa kao "napisano" uz presudu treba_autora. */
+export const WRITTEN_CHAPTER_MIN_WORDS = 100
+
+export function manuscriptMarkdown(manuscript: Pick<ObranjeniManuscript, 'sections'>): string {
+  return manuscript.sections.map((s) => `# ${s.title.trim()}\n\n${s.text}`).join('\n\n')
+}
+
+export function runHardChecks(manuscript: ObranjeniManuscript, testCase: ObranjeniCase, spec: QualitySpec & { minSources?: { total: number } }, exclusion: SourceExclusion, extras: HardChecksExtras = {}): HardChecksResult {
   const text = manuscript.sections.map((s) => s.text).join('\n\n')
   const words = countWords(text)
   const sources = manuscript.sources
@@ -50,8 +89,63 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   add('specifikacija: bez pada rubrike', rubricFails === 0, `${rubricFails} nalaza razine fail`)
   add('linter: bez grešaka', lint.bySeverity.greska === 0, `${lint.bySeverity.greska} grešaka`)
   add('curenje: izvornik nije u literaturi', leaks.length === 0, `${leaks.length} izvora odgovara izvorniku`)
+
+  // Nove determinističke provjere (RP5, RP6, RP1): HARD nalaz obara slučaj, SIGNAL ide u izvješće.
+  const markdown = manuscriptMarkdown(manuscript)
+  const signals: BenchmarkSignal[] = []
+  const skipped: string[] = []
+  let hardFindings = 0
+  const take = (source: string, label: string, findings: readonly RawFinding[]) => {
+    const hard = findings.filter((f) => f.level === 'HARD')
+    hardFindings += hard.length
+    for (const f of findings) if (f.level === 'SIGNAL') signals.push({ source, id: f.id, message: f.message })
+    add(`${label}: bez HARD nalaza`, hard.length === 0, hard.map((f) => `${f.id}${f.chapter ? ` [${f.chapter}]` : ''}: ${f.message}`).join('; '))
+  }
+  // Provjera koja se nije mogla izvesti nije prošla: pad s razlogom, ne tiho zeleno.
+  const attempt = (source: string, label: string, run: () => readonly RawFinding[]) => {
+    try { take(source, label, run()) } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      skipped.push(`${label}: ${reason}`)
+      add(`${label}: provedena`, false, reason)
+    }
+  }
+  attempt('stil', 'stil', () => checkStyle(markdown).findings)
+  attempt('brojke', 'brojke', () => checkNumbers(markdown).findings)
+  attempt('argument', 'argument', () => checkArgument(markdown).findings)
+  attempt('sazetak', 'sazetak', () => checkSummary(markdown).findings)
+
+  const coverage: HardChecksResult['coverage'] = []
+  if (extras.plan?.chapters?.length) {
+    const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ?? s.url } : {}) }))
+    const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(s.text)]))
+    const stopped: RawFinding[] = []
+    for (const chapter of extras.plan.chapters) {
+      const evidence = chapterEvidence(chapter, msources, extras.passages ?? [])
+      coverage.push({ title: evidence.title, verdict: evidence.verdict, counts: evidence.counts, plannedWords: evidence.plannedWords, recommendedWords: evidence.recommendedWords })
+      const wrote = written.get(normTitle(chapter.title)) ?? 0
+      if (evidence.verdict === 'treba_autora' && wrote >= WRITTEN_CHAPTER_MIN_WORDS) {
+        stopped.push({ id: 'pokrivenost-treba-autora', level: 'HARD', chapter: chapter.title, message: `poglavlje je napisano (${wrote} riječi) iako presuda glasi treba_autora: ${evidence.reasons[0] ?? 'nema građe'}` })
+      } else if (evidence.verdict === 'smanjen_opseg') {
+        const over = evidence.recommendedWords !== null && wrote > evidence.recommendedWords * 1.25
+        stopped.push({ id: over ? 'pokrivenost-opseg-iznad-gradje' : 'pokrivenost-smanjen-opseg', level: 'SIGNAL', chapter: chapter.title, message: `${chapter.title}: smanjen opseg${evidence.recommendedWords !== null ? `, preporuka oko ${evidence.recommendedWords} riječi` : ''}${over ? `, napisano ${wrote}` : ''}` })
+      }
+    }
+    take('pokrivenost', 'pokrivenost', stopped)
+  } else {
+    skipped.push('pokrivenost: nema plana poglavlja, presude nisu izmjerene')
+  }
+
+  const artifacts: RubricArtifacts = { ...deriveArtifacts(manuscript as QualityManuscript), ...(extras.artifacts ?? {}) }
+  const band = bandFromArtifacts(artifacts)
+  const signalFindings = signals.length
+  signals.push({ source: 'rubrika', id: 'rubrika-pojas', message: `pojas ${band.pojas}${band.drzi.length ? ` (drži: ${band.drzi.join(', ')})` : ''}: ${band.razlog}` })
+
   return {
     ok: checks.every((c) => c.ok), checks,
-    counts: { sources: sources.length, verifiedSources: verified, sourcesWithLocator: located, words, lintTotal: lint.total, lintErrors: lint.bySeverity.greska, rubricFails, leakedSources: leaks.length },
+    counts: { sources: sources.length, verifiedSources: verified, sourcesWithLocator: located, words, lintTotal: lint.total, lintErrors: lint.bySeverity.greska, rubricFails, leakedSources: leaks.length, hardFindings, signalFindings },
+    signals,
+    band: { pojas: band.pojas, drzi: band.drzi, razlog: band.razlog },
+    coverage,
+    skipped,
   }
 }

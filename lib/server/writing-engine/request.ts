@@ -5,7 +5,7 @@ import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
   type EvidenceSnapshot, type MaterialSnapshot, type WritingTask, type WritingTaskKind,
 } from '../../manuscript/ai-task-contract'
-import type { AutopilotPlan, PlanChapter, PlanPerspective } from '../../manuscript/autopilot'
+import type { AutopilotPlan, PlanApproval, PlanChapter, PlanMethodWarning, PlanPerspective, PlanSubchapter, PlanTaskComponent } from '../../manuscript/autopilot'
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 
@@ -141,6 +141,33 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
   }
 }
 
+/** Popis kratkih tekstova (izvori, igle); ne-tekst se preskače kao kod prikaza. */
+function strings(value: unknown, max: number, chars: number, field: string): string[] {
+  return list(value, max, field).filter((item): item is string => typeof item === 'string').map((item) => item.slice(0, chars)).filter((item) => item.trim())
+}
+
+/**
+ * Polja plana iz RP4 (izvori, potpoglavlja, upozorenja, komponente, odobrenje) ulaze samo kad postoje:
+ * stari plan daje isti objekt kao prije, pa se revizija plana (autopilotPlanRevision) ne mijenja.
+ */
+function parsePlanSubchapters(value: unknown): PlanSubchapter[] {
+  return list(value, 20, 'plan.subchapters').flatMap((item) => {
+    if (!isObject(item)) return []
+    const title = text(item.title, L.sectionTitleChars, 'plan.subchapter').trim()
+    if (!title) return []
+    const words = typeof item.words === 'number' && Number.isFinite(item.words) && item.words >= 0 ? Math.min(Math.round(item.words), 20_000) : 0
+    const additional = strings(item.additionalSources, 30, 300, 'plan.subchapter.additionalSources')
+    return [{ title, words, content: text(item.content, 2_000, 'plan.subchapter.content'), sources: strings(item.sources, 30, 300, 'plan.subchapter.sources'), ...(additional.length ? { additionalSources: additional } : {}) }]
+  })
+}
+
+function parsePlanApproval(value: unknown): PlanApproval | null {
+  if (!isObject(value) || value.actor !== 'student') return null
+  const at = text(value.at, 40, 'plan.approval.at')
+  const fingerprint = text(value.fingerprint, 100, 'plan.approval.fingerprint')
+  return at && fingerprint ? { actor: 'student', at, fingerprint } : null
+}
+
 function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
   if (raw === undefined || raw === null) return null
   if (!isObject(raw)) bad('Neispravan plan.')
@@ -149,7 +176,10 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
   const perspectives: PlanPerspective[] = list(plan.perspectives, 20, 'plan.perspectives').flatMap((item) => {
     if (!isObject(item)) return []
     const label = text(item.label, 500, 'plan.perspective').trim()
-    return label ? [{ label, position: text(item.position, 2_000, 'plan.perspective') }] : []
+    if (!label) return []
+    const why = text(item.why, 2_000, 'plan.perspective.why')
+    const sources = strings(item.sources, 30, 300, 'plan.perspective.sources')
+    return [{ label, position: text(item.position, 2_000, 'plan.perspective'), ...(why ? { why } : {}), ...(sources.length ? { sources } : {}) }]
   })
   const chapters: PlanChapter[] = list(plan.chapters, L.planChapters, 'plan.chapters').flatMap((item) => {
     if (!isObject(item)) return []
@@ -160,9 +190,29 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
     const pages = typeof item.pages === 'number' && Number.isFinite(item.pages) && item.pages >= 0 ? Math.min(item.pages, 200) : 0
     const visuals = list(item.visuals, 30, 'plan.visuals').filter((visual): visual is string => typeof visual === 'string').map((visual) => visual.slice(0, 500))
     const sectionId = text(item.sectionId, 200, 'plan.sectionId')
-    return [{ title, role, kind, pages, content: text(item.content, 2_000, 'plan.content'), visuals, ...(sectionId ? { sectionId } : {}) }]
+    const sources = strings(item.sources, 30, 300, 'plan.sources')
+    const additional = strings(item.additionalSources, 30, 300, 'plan.additionalSources')
+    const subchapters = parsePlanSubchapters(item.subchapters)
+    return [{
+      title, role, kind, pages, content: text(item.content, 2_000, 'plan.content'), visuals,
+      ...(sources.length ? { sources } : {}),
+      ...(additional.length ? { additionalSources: additional } : {}),
+      ...(subchapters.length ? { subchapters } : {}),
+      ...(sectionId ? { sectionId } : {}),
+    }]
   })
   const visuals = list(plan.visuals, 60, 'plan.visuals').filter((visual): visual is string => typeof visual === 'string').map((visual) => visual.slice(0, 500))
+  const methodWarnings: PlanMethodWarning[] = list(plan.methodWarnings, 30, 'plan.methodWarnings').flatMap((item) => {
+    if (!isObject(item)) return []
+    const claim = text(item.claim, 1_000, 'plan.methodWarning').trim()
+    return claim ? [{ claim, procedure: text(item.procedure, 1_000, 'plan.methodWarning') }] : []
+  })
+  const taskComponents: PlanTaskComponent[] = list(plan.taskComponents, 30, 'plan.taskComponents').flatMap((item) => {
+    if (!isObject(item)) return []
+    const name = text(item.name, 500, 'plan.taskComponent').trim()
+    return name ? [{ name, needles: strings(item.needles, 10, 200, 'plan.taskComponent.needles') }] : []
+  })
+  const approval = parsePlanApproval(plan.approval)
   return {
     thesis: text(plan.thesis, 2_000, 'plan.thesis'),
     question: text(plan.question, 2_000, 'plan.question'),
@@ -170,6 +220,9 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
     chapters,
     visuals,
     origin: plan.origin === 'fallback' ? 'fallback' : 'ai',
+    ...(methodWarnings.length ? { methodWarnings } : {}),
+    ...(taskComponents.length ? { taskComponents } : {}),
+    ...(approval ? { approval } : {}),
   }
 }
 

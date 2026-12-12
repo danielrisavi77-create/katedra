@@ -7,10 +7,11 @@ import type { LegacyWorkType } from '../../../manuscript/types'
 import { buildQueries } from '../../sources/queries'
 import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import {
-  ABSTRACT_WORDS, ANALYSIS_ROLES, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
-  RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES, THEORY_SHARE, WORDS_PER_PAGE,
+  ABSTRACT_WORDS, ANALYSIS_ROLES, APPROACH_SECTIONS, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
+  METHOD_SECTIONS, OWN_RESEARCH_ROLES, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORETICAL_DISCIPLINES, THEORY_ROLES,
+  THEORY_SHARE, WORDS_PER_PAGE,
 } from './tables'
-import type { PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
+import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
 
 export interface PaperSpecInput {
   profile?: DoctrineProfileHint | null
@@ -22,6 +23,11 @@ export interface PaperSpecInput {
   metaCitation?: string | null
   /** Redoslijed dijelova sloja fakulteta za ovu vrstu rada; "poglavlja razrade" označava mjesto tijela. */
   overlayStructure?: readonly string[] | null
+  /**
+   * Vrsta istraživanja kad je student zada. Bez nje: teorijski za pravo i humanistiku (metodologija.md §7),
+   * inače empirijski kad struktura ima vlastitu analizu ili rezultate (dijelovi.json, dio analiza).
+   */
+  research?: 'empirijski' | 'teorijski' | null
 }
 
 const STEP = 50
@@ -34,7 +40,7 @@ function profileProvenance(profile?: DoctrineProfileHint | null): Provenance {
 const FRONT_ORDER: PaperSectionRole[] = ['pomocni', 'izjava', 'sazetak', 'summary', 'kljucne_rijeci', 'sadrzaj']
 const BODY_NONE: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni', 'literatura', 'prilozi'])
 
-interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'struka' }
+interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'sloj' | 'struka' }
 
 /** Oznaka dijela iz profila u jedan ili dva dijela (sažetak / abstract znači Sažetak i Summary). */
 function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
@@ -79,6 +85,44 @@ function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile
     if (BODY_NONE.has(part.role) || part.role === 'sazetak' || part.role === 'summary' || part.role === 'uvod' || part.role === 'zakljucak') { merged.push(part); have.add(part.role) }
   }
   return { parts: merged, bodyFromProfile }
+}
+
+/**
+ * Sažetak i Summary iz sloja fakulteta (npr. FPZG: "Sažetak s ključnim riječima", "Summary s ključnim
+ * riječima"): ulaze u specifikaciju kad ih profil ili struka nemaju.
+ */
+function overlayAbstractParts(labels: readonly string[] | null | undefined, have: ReadonlySet<PaperSectionRole>): Part[] {
+  const out: Part[] = []
+  for (const label of labels ?? []) {
+    const norm = normalizeSectionTitle(label)
+    if (/^sazetak/.test(norm) && !have.has('sazetak') && !out.some((part) => part.role === 'sazetak')) out.push({ title: 'Sažetak', role: 'sazetak', source: 'sloj' })
+    else if (/^(summary|abstract)/.test(norm) && !have.has('summary') && !out.some((part) => part.role === 'summary')) out.push({ title: 'Summary', role: 'summary', source: 'sloj' })
+  }
+  return out
+}
+
+function researchKind(input: PaperSpecInput, parts: readonly Part[]): 'empirijski' | 'teorijski' {
+  if (input.research) return input.research
+  if (THEORETICAL_DISCIPLINES.has(input.discipline)) return 'teorijski'
+  return parts.some((part) => OWN_RESEARCH_ROLES.has(part.role as SectionRole)) ? 'empirijski' : 'teorijski'
+}
+
+/**
+ * metodologija.md: rad s vlastitim istraživanjem dobiva Metodologiju s osam odjeljaka (ispred analize),
+ * teorijski rad odjeljak o pristupu i građi u Uvodu. Struktura profila se ne mijenja: tada plan smješta dio.
+ */
+function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boolean): { parts: Part[]; method: PaperMethod } {
+  const kind = researchKind(input, parts)
+  if (kind === 'teorijski') return { parts, method: { kind, title: 'Pristup i građa', placement: bodyFromProfile ? 'profil' : 'uvod', sections: APPROACH_SECTIONS } }
+  const existing = parts.find((part) => part.role === 'metodologija')
+  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: METHOD_SECTIONS } }
+  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: METHOD_SECTIONS } }
+  const next = [...parts]
+  const analysis = next.findIndex((part) => part.role === 'analiza' || part.role === 'rezultati' || part.role === 'rasprava')
+  const conclusion = next.findIndex((part) => part.role === 'zakljucak')
+  const at = analysis >= 0 ? analysis : conclusion >= 0 ? conclusion : next.length
+  next.splice(at, 0, { title: 'Metodologija', role: 'metodologija', source: 'struka' })
+  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: METHOD_SECTIONS } }
 }
 
 /** Dijelovi redom čitanja: prednji dio, tijelo (redoslijed ulaza), literatura, prilozi. */
@@ -240,7 +284,8 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
     'izravno odgovara na istraživačko pitanje, ne samo na temu',
   ]
   const exclusion = [
-    'tekstovi bez autora ili izvora, enciklopedijski sažeci i studentski radovi kao izvor tvrdnje',
+    // Ocjenski radovi (završni, diplomski, doktorski) su dopušteni izvori (odluka vlasnika 2026-12-12); nose oznaku vrste.
+    'tekstovi bez autora ili izvora i enciklopedijski sažeci kao izvor tvrdnje',
     'izvor koji se ne može otvoriti i provjeriti (ne citiraj po sjećanju ni po sekundarnom navodu bez oznake)',
   ]
   if (input.discipline === 'medicina') inclusion.push('razina dokaza: sustavni pregledi i RCT prije opservacijskih studija; smjernice u aktualnoj verziji')
@@ -252,7 +297,11 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
 
 export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
   const level = input.level ?? DEFAULT_LEVEL[input.workType]
-  const { parts: rawParts, bodyFromProfile } = structureParts(input)
+  const structured = structureParts(input)
+  const bodyFromProfile = structured.bodyFromProfile
+  const { parts: methodParts, method } = withMethod(structured.parts, input, bodyFromProfile)
+  const fromOverlay = overlayAbstractParts(input.overlayStructure, new Set(methodParts.map((part) => part.role)))
+  const rawParts = [...methodParts, ...fromOverlay]
   const ranks = bodyFromProfile ? null : overlayRanks(input.overlayStructure)
   const parts = ranks ? orderByOverlay(orderParts(rawParts), ranks) : orderParts(rawParts)
   const total = resolveTotal(input)
@@ -275,7 +324,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     const wordMax = counted[index] ? Math.max(wordTarget, round50(wordTarget * scaleMax)) : isAbstract ? abstractMax : 0
     const requiredCanonical = ['uvod', 'zakljucak', 'literatura'].includes(part.role) || part.source === 'struka'
     return {
-      title: part.title, role: part.role, required: part.source === 'profil' || requiredCanonical, source: part.source,
+      title: part.title, role: part.role, required: part.source === 'profil' || part.source === 'sloj' || requiredCanonical, source: part.source,
       wordTarget, wordMin, wordMax, protocol: part.role, outsideTotal: isAbstract,
     }
   })
@@ -298,6 +347,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     workType: input.workType,
     level,
     sections,
+    method,
     totalWords: { min: total.min, max: total.max, target: total.target, basis: total.basis },
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
@@ -305,7 +355,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     researchPlan: { databases, keywords, queries, inclusion, exclusion },
     provenance: {
       structure: bodyFromProfile ? profProv : ranks ? 'fakultet:sloj' : 'struka',
-      requiredParts: prof?.sections?.length ? profProv : 'struka',
+      requiredParts: prof?.sections?.length ? profProv : fromOverlay.length ? 'fakultet:sloj' : 'struka',
       totalWords: total.provenance,
       sectionWords: 'struka',
       citation: citation.provenance,

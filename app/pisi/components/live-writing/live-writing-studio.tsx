@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { planTotalPages, pagesToWords, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import { evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS } from '../../../../lib/academic/plan-gate'
 import { PROBLEM_LABEL, SEVERITY_LABEL, citationSummaryLine, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveChapter, type LiveSession, type LiveTask, type LiveTaskStatus } from '../../../../lib/manuscript/live-writing'
 import './live-writing.css'
@@ -10,7 +11,7 @@ import { useAutoFollow } from './use-auto-follow'
 import { usePrefersReducedMotion } from './use-reduced-motion'
 import { MobileStudio } from './mobile-studio'
 import { useMobileLayout } from '../../../../lib/hooks/use-mobile-layout'
-import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { LegacyWorkType, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
 
 export const TASK_STATUS_LABEL: Record<LiveTaskStatus, string> = {
@@ -58,9 +59,10 @@ export interface LiveWritingStudioProps {
   onRetry?: (taskId: string) => void
   /** "Promijeni plan": student upisuje što želi promijeniti, plan se ponovno izrađuje prije pisanja. */
   onRevisePlan?: (request: string) => void
-  /** The change form is open: the plan window must not close under the student's hands. */
-  onHoldPlan?: () => void
-  onReleasePlan?: () => void
+  /** Izričito odobrenje plana; false kad plan ne prolazi provjeru. Bez odobrenja se ne piše nijedno poglavlje. */
+  onApprovePlan?: () => boolean
+  /** Plan čeka studentovu odluku (odobri ili promijeni). */
+  planAwaitingApproval?: boolean
   /** Veza na Lektu za provjeru forme; bez nje se prikazuje samo tekst. */
   lektaHref?: string
   /** A save of accepted chapters is in flight; decisions that write to the manuscript wait for it. */
@@ -164,31 +166,38 @@ export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
 }
 
 
-function PlanCard({ plan, streaming, canRevise, compact, onRevise, onHold, onRelease }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; onHold?: () => void; onRelease?: () => void }) {
+function planBadge(plan: AutopilotPlan, streaming: boolean, awaiting: boolean): string {
+  if (streaming) return 'Nastaje'
+  if (plan.approval) return 'Odobren'
+  if (awaiting) return 'Čeka tvoje odobrenje'
+  return plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prijedlog'
+}
+
+const sourcesLine = (sources: readonly string[] = [], extra: readonly string[] = []) => [
+  sources.length ? `izvori ${sources.join(', ')}` : '',
+  extra.length ? `tek naći ili prikupiti: ${extra.join('; ')}` : '',
+].filter(Boolean).join('; ')
+
+function PlanCard({ plan, streaming, canRevise, compact, onRevise, workType, awaiting, onApprove }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; workType?: LegacyWorkType; awaiting: boolean; onApprove?: () => boolean }) {
   const [open, setOpen] = useState(false)
   const [request, setRequest] = useState('')
   const pages = planTotalPages(plan)
-  const openForm = () => { setOpen(true); onHold?.() }
-  const closeForm = () => { setOpen(false); onRelease?.() }
-  // Closing the studio with the form open must not leave the plan window held.
-  const releaseRef = useRef(onRelease)
-  useEffect(() => { releaseRef.current = onRelease })
-  const openRef = useRef(open)
-  useEffect(() => { openRef.current = open })
-  useEffect(() => () => { if (openRef.current) releaseRef.current?.() }, [])
+  const decide = awaiting && !streaming && !plan.approval && Boolean(workType)
+  // PLAN GATE (plan_gate.py): razlozi su vidljivi studentu, a plan koji ne prolazi ne može se odobriti.
+  const gate = useMemo(() => decide && workType ? evaluatePlanGate(plan, workType) : null, [decide, plan, workType])
   return (
-    <section className="lws-plan" id="lws-card-plan" aria-label="Plan rada" aria-busy={streaming} data-origin={plan.origin}>
+    <section className="lws-plan" id="lws-card-plan" aria-label="Plan rada" aria-busy={streaming} data-origin={plan.origin} data-approved={plan.approval ? true : undefined}>
       <header className="lws-card-head">
         <h3>Plan rada</h3>
         <span className="lws-card-head-side">
-          {canRevise && onRevise && !open && <button type="button" className="lws-btn" onClick={openForm}>Promijeni plan</button>}
-          <span className="lws-badge" data-status={streaming ? 'running' : 'done'}>{streaming ? 'Nastaje' : plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prihvaćen'}</span>
+          {canRevise && onRevise && !open && <button type="button" className="lws-btn" onClick={() => setOpen(true)}>Promijeni plan</button>}
+          <span className="lws-badge" data-status={streaming ? 'running' : decide ? 'needs_decision' : 'done'}>{planBadge(plan, streaming, awaiting)}</span>
         </span>
       </header>
       {plan.note && <p className="lws-note">{plan.note}</p>}
       {plan.thesis && <p className="lws-plan-line"><strong>Teza.</strong> {plan.thesis}</p>}
       {plan.question && <p className="lws-plan-line"><strong>Istraživačko pitanje.</strong> {plan.question}</p>}
-      {plan.perspectives.length > 0 && <p className="lws-plan-line"><strong>Perspektive.</strong> {plan.perspectives.map((item) => item.label).join('; ')}</p>}
+      {plan.perspectives.length > 0 && <p className="lws-plan-line"><strong>Perspektive.</strong> {plan.perspectives.map((item) => item.why ? `${item.label} (${item.why})` : item.label).join('; ')}</p>}
       {plan.chapters.length > 0 && (
         <details className="lws-plan-details" open={!compact}>
           <summary>Poglavlja plana ({plan.chapters.length})</summary>
@@ -198,6 +207,19 @@ function PlanCard({ plan, streaming, canRevise, compact, onRevise, onHold, onRel
               <span className="lws-plan-title">{chapter.title}</span>
               {chapter.pages > 0 && chapter.role !== 'literatura' && <span className="lws-plan-pages"> · oko {chapter.pages} str. ({pagesToWords(chapter.pages)} riječi)</span>}
               {chapter.content && <span className="lws-plan-content">{chapter.content}</span>}
+              {sourcesLine(chapter.sources, chapter.additionalSources) && <span className="lws-plan-content">Izvori: {sourcesLine(chapter.sources, chapter.additionalSources)}</span>}
+              {chapter.subchapters && chapter.subchapters.length > 0 && (
+                <ol className="lws-plan-subchapters" aria-label={`Potpoglavlja: ${chapter.title}`}>
+                  {chapter.subchapters.map((sub, subIndex) => (
+                    <li key={`${subIndex}-${sub.title}`}>
+                      <span className="lws-plan-title">{sub.title}</span>
+                      {sub.words > 0 && <span className="lws-plan-pages"> · oko {sub.words} riječi</span>}
+                      {sub.content && <span className="lws-plan-content">{sub.content}</span>}
+                      {sourcesLine(sub.sources, sub.additionalSources) && <span className="lws-plan-content">Izvori: {sourcesLine(sub.sources, sub.additionalSources)}</span>}
+                    </li>
+                  ))}
+                </ol>
+              )}
               {chapter.visuals.length > 0 && <span className="lws-plan-content">Prikazi: {chapter.visuals.join('; ')}</span>}
             </li>
           ))}
@@ -205,13 +227,39 @@ function PlanCard({ plan, streaming, canRevise, compact, onRevise, onHold, onRel
               </details>
       )}
       {!streaming && pages > 0 && <p className="lws-meta">Ukupno oko {pages} stranica.</p>}
+      {plan.methodWarnings && plan.methodWarnings.length > 0 && (
+        <details className="lws-plan-details">
+          <summary>Metodološka upozorenja ({plan.methodWarnings.length})</summary>
+          <ul>{plan.methodWarnings.map((item, index) => <li key={index}>{item.claim}{item.procedure ? `: ${item.procedure}` : ''}</li>)}</ul>
+        </details>
+      )}
+      {plan.taskComponents && plan.taskComponents.length > 0 && <p className="lws-plan-line"><strong>Što uputa traži.</strong> {plan.taskComponents.map((item) => item.name).join('; ')}</p>}
+      {gate && !gate.passed && (
+        <div className="lws-note" role="alert">
+          <p><strong>Plan još ne može biti odobren.</strong> Promijeni ga tako da riješiš ovo:</p>
+          <ul aria-label="Razlozi provjere plana">{gate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+        </div>
+      )}
+      {decide && workType && (
+        <details className="lws-plan-details">
+          <summary>Pitanja za provjeru plana prije odobrenja</summary>
+          <p className="lws-meta">{GRILL_NOTE[workType]} Pitanja su savjetodavna i ne blokiraju odobrenje.</p>
+          <ol>{GRILL_QUESTIONS.map((item) => <li key={item.question}><strong>{item.category}.</strong> {item.question}</li>)}</ol>
+        </details>
+      )}
+      {decide && onApprove && !open && (
+        <div className="lws-actions">
+          <button type="button" className="lws-btn is-primary" disabled={!gate?.passed} onClick={() => { onApprove() }}>Odobri plan i počni pisati</button>
+          <p className="lws-meta">Nijedno poglavlje se ne piše dok ne odobriš plan.</p>
+        </div>
+      )}
       {canRevise && onRevise && open && (
         <div className="lws-edit">
           <label htmlFor="lws-plan-change">Što želiš promijeniti u planu?</label>
           <textarea id="lws-plan-change" value={request} rows={3} onChange={(event) => setRequest(event.target.value)} />
           <div className="lws-actions">
             <button type="button" className="lws-btn is-primary" disabled={!request.trim()} onClick={() => { onRevise(request.trim()); setRequest(''); setOpen(false) }}>Primijeni i ponovno planiraj</button>
-            <button type="button" className="lws-btn" onClick={closeForm}>Odustani</button>
+            <button type="button" className="lws-btn" onClick={() => setOpen(false)}>Odustani</button>
           </div>
         </div>
       )}
@@ -408,8 +456,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         onClose={props.onClose}
         onAccept={props.onAccept}
         onReject={props.onReject}
-        onHoldPlan={props.onHoldPlan}
-        onReleasePlan={props.onReleasePlan}
+        onApprovePlan={props.onApprovePlan}
+        planAwaitingApproval={props.planAwaitingApproval}
         onEdit={props.onEdit}
         onAcceptAll={props.onAcceptAll}
         onRevisePlan={props.onRevisePlan}
@@ -467,7 +515,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                   <ul>{session.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
                 </aside>
               )}
-              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} onHold={props.onHoldPlan} onRelease={props.onReleasePlan} />}
+              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} workType={props.manuscript?.workType} awaiting={Boolean(props.planAwaitingApproval)} onApprove={props.onApprovePlan} />}
               {props.manuscript && <FoundSourcesPanel manuscript={props.manuscript} variant="studio" />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {

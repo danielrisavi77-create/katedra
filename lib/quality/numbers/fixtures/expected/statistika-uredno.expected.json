@@ -1,0 +1,66 @@
+{
+ "brojke_u_tekstu": {
+  "tvrdnji": 0,
+  "tvrdnje": [],
+  "proturjecja": []
+ },
+ "izracuni": [],
+ "statistika": {
+  "proturjecje": [],
+  "nemoguc_p": [],
+  "bez_testa": [],
+  "ukupno_p": 3,
+  "test_imenovan_u_radu": true,
+  "deklarirana_alfa": 0.05,
+  "primijenjeni_prag": 0.05
+ },
+ "hipoteze": {
+  "postavljene": [
+   1,
+   2
+  ],
+  "spomen": {
+   "1": 3,
+   "2": 3
+  },
+  "presudene": [
+   1,
+   2
+  ],
+  "bez_presude": [],
+  "rupe": [],
+  "ima_poglavlje": false,
+  "ciljeva_nadeno": 0
+ },
+ "tablice": {
+  "tablica_ukupno": 1,
+  "brojcanih": 1,
+  "pregled": [
+   "Tablica 1: 4×3, brojčanih stupaca 2"
+  ],
+  "nalazi": []
+ },
+ "inventar": {
+  "domena": "generic",
+  "bodovi": {
+   "celik": 0,
+   "elektro": 0,
+   "strojarstvo": 0,
+   "it": 0
+  },
+  "zbrojevi": [],
+  "uzorci": []
+ },
+ "rasprava": {
+  "rezultati_prazno": false,
+  "tvrdnje_prazno": false,
+  "p_decimale": {
+   "tvrdi": 3,
+   "nadjeno": [
+    2,
+    3
+   ],
+   "prekrsaji": []
+  }
+ }
+}

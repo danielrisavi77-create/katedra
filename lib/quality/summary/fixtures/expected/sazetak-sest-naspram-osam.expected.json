@@ -1,0 +1,194 @@
+{
+ "sazetak": {
+  "poglavlja": 8,
+  "naslovi": [
+   "1. Uvod",
+   "2. Teorijski okvir",
+   "3. Metodologija",
+   "4. Rezultati",
+   "5. Rasprava",
+   "6. Ograničenja",
+   "7. Preporuke",
+   "8. Zaključak"
+  ],
+  "rijeci_sazetka": 43,
+  "kljucne_rijeci": [
+   "obvezno glasanje",
+   "izlaznost",
+   "anticipacija",
+   "birači"
+  ],
+  "nalazi": [
+   {
+    "vrsta": "struktura",
+    "poruka": "sažetak tvrdi „šest poglavlja”, a rad ima 8 naslova prve razine",
+    "detalj": "1. Uvod · 2. Teorijski okvir · 3. Metodologija · 4. Rezultati · 5. Rasprava · 6. Ograničenja · 7. Preporuke · 8. Zaključak"
+   },
+   {
+    "vrsta": "pojam",
+    "poruka": "9 pojmova iz sažetka ne pojavljuje se u tijelu",
+    "detalj": "anticipacija, cjelina, dugotrajnoj, nemoguća, poglavlja, sigurnosnoj, terminala, ukapljeni, zauzimaju"
+   },
+   {
+    "vrsta": "brojka",
+    "poruka": "brojka iz sažetka ne pojavljuje se u tijelu rada",
+    "detalj": "73,8"
+   },
+   {
+    "vrsta": "ključne riječi",
+    "poruka": "ključna riječ ne pojavljuje se u tijelu rada",
+    "detalj": "anticipacija"
+   },
+   {
+    "vrsta": "zaključak",
+    "poruka": "1 tvrdnji iz sažetka nema parnjaka u zaključku",
+    "detalj": "Analiza polazi od terminala za ukapljeni plin kao dokaza da anticipacija nije bila nemoguća, uz zaključak o du"
+   }
+  ],
+  "obavijesti": [],
+  "parovi": [
+   {
+    "sazetak": "Rad izlaže argument u pet cjelina koje zauzimaju šest poglavlja i pokazuje da je izlaznost mlađih birača 73,8 % kad je glasanje obvezno.",
+    "tijelo": [
+     {
+      "tekst": "Rad je pokazao da obvezno glasanje ima ograničen učinak na izlaznost mlađih birača.",
+      "poglavlje": "8. Zaključak",
+      "poklapanje": 0.56
+     },
+     {
+      "tekst": "Obvezno glasanje mijenja izlaznost birača.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.44
+     }
+    ]
+   },
+   {
+    "sazetak": "Analiza polazi od terminala za ukapljeni plin kao dokaza da anticipacija nije bila nemoguća, uz zaključak o dugotrajnoj sigurnosnoj agendi.",
+    "tijelo": [
+     {
+      "tekst": "Obvezno glasanje mijenja izlaznost birača.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.0
+     },
+     {
+      "tekst": "Rad analizira izlaznost mlađih birača u odnosu na starije birače.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.0
+     }
+    ]
+   }
+  ]
+ },
+ "engleski": {
+  "bez": {
+   "hr_rijeci": 41,
+   "en_rijeci": 23,
+   "hr_kljucne": 4,
+   "en_kljucne": 3,
+   "hr_kljucne_popis": [
+    "obvezno glasanje",
+    "izlaznost",
+    "anticipacija",
+    "birači"
+   ],
+   "en_kljucne_popis": [
+    "compulsory voting",
+    "turnout",
+    "young voters"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "❌",
+     "poruka": "brojke se razilaze između sažetaka",
+     "detalji": [
+      "u hrvatskom, nema u engleskom: 73,8",
+      "u engleskom, nema u hrvatskom: 70.1"
+     ]
+    },
+    {
+     "provjera": "brojevi_rijecima",
+     "stanje": "⚠️",
+     "poruka": "brojevi ispisani riječima se razilaze",
+     "detalji": [
+      "hrvatski: 5, 6",
+      "engleski: 5, 8",
+      "nije nužno pogreška (jezici drukčije slažu rečenicu), ali „pet cjelina\" naspram „eight chapters\" jest — pogledaj oba sažetka rečenicu po rečenicu"
+     ]
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "❌",
+     "poruka": "različit broj ključnih riječi: hrvatski 4, engleski 3",
+     "detalji": [
+      "hr: obvezno glasanje, izlaznost, anticipacija, birači",
+      "en: compulsory voting, turnout, young voters"
+     ]
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak je 0.56× duljine hrvatskog (23 prema 41 riječi)",
+     "detalji": [
+      "engleski je od hrvatskoga tipično 5–15 % dulji; veliko odstupanje znači da je tekst skraćen ili dopisan, a ne preveden"
+     ]
+    }
+   ]
+  },
+  "trazi": {
+   "hr_rijeci": 41,
+   "en_rijeci": 23,
+   "hr_kljucne": 4,
+   "en_kljucne": 3,
+   "hr_kljucne_popis": [
+    "obvezno glasanje",
+    "izlaznost",
+    "anticipacija",
+    "birači"
+   ],
+   "en_kljucne_popis": [
+    "compulsory voting",
+    "turnout",
+    "young voters"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "❌",
+     "poruka": "brojke se razilaze između sažetaka",
+     "detalji": [
+      "u hrvatskom, nema u engleskom: 73,8",
+      "u engleskom, nema u hrvatskom: 70.1"
+     ]
+    },
+    {
+     "provjera": "brojevi_rijecima",
+     "stanje": "⚠️",
+     "poruka": "brojevi ispisani riječima se razilaze",
+     "detalji": [
+      "hrvatski: 5, 6",
+      "engleski: 5, 8",
+      "nije nužno pogreška (jezici drukčije slažu rečenicu), ali „pet cjelina\" naspram „eight chapters\" jest — pogledaj oba sažetka rečenicu po rečenicu"
+     ]
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "❌",
+     "poruka": "različit broj ključnih riječi: hrvatski 4, engleski 3",
+     "detalji": [
+      "hr: obvezno glasanje, izlaznost, anticipacija, birači",
+      "en: compulsory voting, turnout, young voters"
+     ]
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak je 0.56× duljine hrvatskog (23 prema 41 riječi)",
+     "detalji": [
+      "engleski je od hrvatskoga tipično 5–15 % dulji; veliko odstupanje znači da je tekst skraćen ili dopisan, a ne preveden"
+     ]
+    }
+   ]
+  }
+ }
+}

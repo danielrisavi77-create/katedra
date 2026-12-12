@@ -2,6 +2,16 @@
 // Mjeri samo ono što se može izbrojati u tekstu (struktura, oznake, citati, opseg, ponavljanje,
 // ritam). Ne ocjenjuje argumentaciju ni sadržaj; to je posao suca (judge.ts) uz obvezne citate.
 // Informativno: formu dokumenta (margine, fontovi, polja) provjerava samo Lekta.
+//
+// RP6: uz brojcane dimenzije rubrika daje i POJAS, ali ga izvodi ISKLJUCIVO iz artefakata deterministickih provjera
+// (port `katedra-lite/scripts/rubrika.py`). Kljucni kriterij bez artefakta daje "nepoznato", pa se pojas ne procjenjuje:
+// nedostatak dokaza nije dokaz. Pojas nikad ne dolazi iz dojma modela, i po `prioriteti.md` je SIGNAL, ne ocjena.
+
+import { checkArgument } from './argument/check-argument'
+import { cmp } from './numbers/common'
+import { checkCalculations } from './numbers/calculations'
+import { checkEnglish } from './summary/english'
+import { checkSummary, rowsFromSections } from './summary/summary'
 
 export const RUBRIC_DIMENSIONS = [
   'thesis',
@@ -63,10 +73,14 @@ export interface RubricResult {
   overall: number
   findings: RubricFinding[]
   stats: { words: number; sentences: number; paragraphs: number; citations: number; markers: number }
+  /** Pojas samo iz artefakata (SIGNAL); "nepoznato" kad kljucni kriterij nema artefakt. */
+  band: BandResult
 }
 
 export interface RubricOptions {
   spec?: QualitySpec | null
+  /** Artefakti drugih alata (zadatak, evidence_gate, zamjerke...); nadjacavaju artefakte izvedene iz rukopisa. */
+  artifacts?: RubricArtifacts
 }
 
 const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0)
@@ -485,6 +499,374 @@ function checkFillers(manuscript: QualityManuscript, words: number, findings: Ru
 }
 
 // ---------------------------------------------------------------------------------------------
+// Pojas iz artefakata (port `katedra-lite/scripts/rubrika.py`)
+
+export type BandStatus = 'ispunjeno' | 'djelomicno' | 'neispunjeno' | 'nepoznato' | 'ne-primjenjuje-se'
+export type BandValue = 'nepoznato' | '3' | '4' | '4–5' | '5'
+
+type Json = Record<string, unknown>
+
+/** Artefakti kakve pisu alati paketa (`arg.json`, `zadatak.json`...). Stanje smije biti emoji iz paketa ili `ok`/`upozorenje`/`greska`. */
+export interface RubricArtifacts {
+  arg?: Json | null
+  zadatak?: Json | null
+  predaja?: Json | null
+  evidence_gate?: Json | null
+  izvori?: Json | unknown[] | null
+  dijelovi?: Json | null
+  stanje?: Json | null
+  pravila?: Json | null
+  stil?: Json | null
+  sazetak?: Json | null
+  engleski?: Json | null
+  zamjerke?: Json | unknown[] | null
+  razina?: Json | null
+  jezik?: Json | null
+  izracuni?: Json | null
+  fusnote?: Json | null
+}
+
+export interface BandCriterion {
+  kriterij: string
+  naziv: string
+  tezina: number
+  kljucni: boolean
+  status: BandStatus
+  dokaz: string
+  kakoRucno: string
+}
+
+export interface BandResult {
+  /** Rad prepoznat kao empirijski (odluka autora u `stanje`, rezerva `dijelovi`). */
+  empirijski: boolean
+  kriteriji: BandCriterion[]
+  pojas: BandValue
+  drzi: string[]
+  razlog: string
+  /** Uvijek SIGNAL: pojas nije ocjena i ne blokira predaju (`prioriteti.md`). */
+  level: 'SIGNAL'
+}
+
+type Reading = [BandStatus, string]
+
+const isRec = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x)
+const rec = (x: unknown): Json => (isRec(x) ? x : {})
+const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : [])
+/** Python istinitost: prazan niz, objekt, nula i prazan niz znakova su neistiniti. */
+const truthy = (x: unknown): boolean => (Array.isArray(x) ? x.length > 0 : isRec(x) ? Object.keys(x).length > 0 : Boolean(x))
+const show = (x: unknown): string => (x === undefined || x === null ? 'None' : String(x))
+const orElse = (x: unknown, d: unknown): unknown => (truthy(x) ? x : d)
+
+/** Stanje iz paketa (emoji) ili iz ovog koda (`ok`/`upozorenje`/`greska`). */
+function normState(x: unknown): 'ok' | 'upozorenje' | 'greska' | null {
+  if (x === '✅' || x === 'ok') return 'ok'
+  if (x === '⚠️' || x === '⚠' || x === 'upozorenje') return 'upozorenje'
+  if (x === '❌' || x === 'greska') return 'greska'
+  return null
+}
+
+const dimOf = (a: Json, ime: string): Json | null => arr(a.dimenzije).map(rec).find((d) => d.dimenzija === ime) ?? null
+
+function readThesis(a: Json | null | undefined): Reading {
+  if (!truthy(a)) return ['nepoznato', 'nema arg.json — pokreni check_argument.py --json']
+  const teza = dimOf(a!, 'teza')
+  const krug = dimOf(a!, 'zaključak zatvara krug')
+  if (!teza) return ['nepoznato', 'arg.json nema dimenziju „teza"']
+  const st = normState(teza.stanje)
+  const sk = krug ? normState(krug.stanje) : null
+  const dokaz = `teza ${show(teza.stanje)} (${show(teza.brojka)}), zaključak ${truthy(krug?.stanje) ? show(krug?.stanje) : '—'}`
+  if (st === 'greska') return ['neispunjeno', dokaz]
+  if (st === 'ok' && sk === 'ok') return ['ispunjeno', dokaz]
+  return ['djelomicno', dokaz]
+}
+
+function readContribution(a: Json | null | undefined): Reading {
+  if (!truthy(a)) return ['nepoznato', 'nema arg.json']
+  const d = rec(orElse(a!.doprinos, {}))
+  const desk = rec(orElse(a!.deskriptivnost, {}))
+  const vlastiti = d.vlastiti ?? 0
+  const signal = desk.signal
+  const dokaz = `${show(vlastiti)} vlastitih prikaza od ${show(d.ukupno ?? 0)}; deskriptivnost ${show(desk.udio_bez_analitickog_signala ?? '?')} % (signal: ${show(signal)})`
+  if (truthy(vlastiti) && signal !== 'high') return ['ispunjeno', dokaz]
+  if (signal === 'high' && !truthy(vlastiti)) return ['neispunjeno', dokaz]
+  return ['djelomicno', `${dokaz} — alat doprinos može opovrgnuti, ne potvrditi`]
+}
+
+function readAssignment(z: Json | null | undefined, predaja: Json | null | undefined): Reading {
+  if (!truthy(z)) return ['nepoznato', 'nema .katedra/zadatak.json — komponente koje uputa traži nisu nigdje zapisane (pravilo 14)']
+  const kom = arr(orElse(z!.komponente, [])).map(rec)
+  if (!kom.length) return ['nepoznato', 'zadatak.json nema nijednu komponentu']
+  const imena = kom.map((k) => show(k.naziv ?? '?'))
+  const nalaz = orElse(rec(predaja).zadatak, {})
+  if (isRec(nalaz) && truthy(nalaz.provjeren)) {
+    const poImenu = new Map(arr(orElse(nalaz.komponente, [])).map(rec).map((n) => [n.naziv, n] as const))
+    const strane = imena.filter((n) => !poImenu.has(n))
+    if (strane.length) return ['djelomicno', `predaja.json ne poznaje ${strane.length} komponentu iz zadatak.json — nalaz je stariji od zadatka: ${strane.slice(0, 3).join('; ')}`]
+    const nema = imena.filter((n) => poImenu.get(n)!.status === 'nema_u_radu')
+    if (nema.length) return ['neispunjeno', `provjeri_predaju.py: ${nema.length} komponenti zadatak traži, a u radu ih nema: ${nema.slice(0, 3).join('; ')}`]
+    const neprovjerljive = imena.filter((n) => poImenu.get(n)!.status === 'nije_strojno_provjerljivo')
+    if (neprovjerljive.length) {
+      return ['djelomicno', `${kom.length} komponenti; ${neprovjerljive.length} bez igala i bez zapisanog nalaza provjere: ${neprovjerljive.slice(0, 3).join('; ')}`]
+    }
+    const alatom = imena.filter((n) => poImenu.get(n)!.status === 'provjereno_alatom').length
+    return ['ispunjeno', `${kom.length} komponenti, sve potvrđene nalazom provjeri_predaju.py (${alatom} kroz zapisan nalaz alata)`]
+  }
+  const bez = kom.filter((k) => !(truthy(k.igle) || truthy(k.provjereno))).map((k) => show(k.naziv ?? '?'))
+  if (bez.length) return ['djelomicno', `${kom.length} komponenti zapisano, ${bez.length} bez igala i bez zapisanog nalaza provjere: ${bez.slice(0, 3).join('; ')}`]
+  const sProvjerom = kom.filter((k) => truthy(k.provjereno)).length
+  if (sProvjerom === kom.length) {
+    return ['ispunjeno', `${kom.length} komponenti, sve sa zapisanim nalazom provjere (nema predaja.json — prisutnost u dokumentu nije neovisno provjerena)`]
+  }
+  return ['djelomicno', `${kom.length} komponenti zapisano, ${kom.length - sProvjerom} pokriveno samo iglama — prisutnost u radu nije provjerena; pokreni provjeri_predaju.py --json .katedra/predaja.json`]
+}
+
+function readEvidence(a: Json | null | undefined, eg: Json | null | undefined, izv: Json | unknown[] | null | undefined): Reading {
+  if (truthy(eg)) {
+    const s = rec(eg!.summary)
+    const blok = Number(s.blocked ?? 0)
+    const dokaz = `${show(s.claims ?? 0)} tvrdnji, ${show(s.passed ?? 0)} s potporom, ${blok} blokirano (${show(eg!.policy)})`
+    if (truthy(eg!.passed) && !blok) return ['ispunjeno', dokaz]
+    return [blok ? 'neispunjeno' : 'djelomicno', dokaz]
+  }
+  if (!truthy(izv)) {
+    const pokr = isRec(a) ? rec(a.citati).pokrivenost : null
+    if (isRec(pokr) && truthy(pokr.popis_stavki)) {
+      const sir = arr(pokr.sirocad)
+      const bez = arr(pokr.citat_bez_reference)
+      const dokaz = `numerički popis (${show(pokr.stil)}): ${show(pokr.popis_stavki)} stavki, ${sir.length} siročadi, ${bez.length} citata bez reference — bez claim ledgera, slabiji dokaz`
+      return [sir.length || bez.length ? 'neispunjeno' : 'djelomicno', dokaz]
+    }
+    return ['nepoznato', 'nema ni evidence_gate.json ni izvori.json']
+  }
+  const zapisi = Array.isArray(izv) ? izv : orElse(orElse(rec(izv).izvori, rec(izv).sources), [])
+  if (!Array.isArray(zapisi) || !zapisi.length) return ['nepoznato', 'izvori.json ne sadrži popis izvora u očekivanom obliku']
+  const lose = zapisi.filter((z) => isRec(z) && (z.status === 'conflict' || z.status === 'invalid'))
+  const dokaz = `${zapisi.length} izvora, ${lose.length} conflict/invalid — bez claim ledgera, slabiji dokaz`
+  return [lose.length ? 'neispunjeno' : 'djelomicno', dokaz]
+}
+
+function readParts(d: Json | null | undefined): Reading {
+  if (!truthy(d)) return ['nepoznato', 'nema .katedra/dijelovi.json — pokreni dijelovi.py --sij']
+  const trazeni = Object.values(rec(orElse(d!.dijelovi, {}))).map(rec).filter((v) => v.trazi_profil === 'da')
+  const gotovi = trazeni.filter((v) => v.status === 'napravljeno' || v.status === 'provjereno')
+  const dokaz = `${gotovi.length}/${trazeni.length} obaveznih dijelova gotovo`
+  if (!trazeni.length) return ['nepoznato', 'nijedan dio nije označen kao obavezan']
+  if (gotovi.length === trazeni.length) return ['ispunjeno', dokaz]
+  return [gotovi.length ? 'djelomicno' : 'neispunjeno', dokaz]
+}
+
+function readMethodologyPart(d: Json | null | undefined): Reading {
+  if (!truthy(d)) return ['nepoznato', 'nema .katedra/dijelovi.json']
+  const m = rec(orElse(d!.dijelovi, {})).metodologija
+  if (!truthy(m)) return ['nepoznato', 'registar dijelova nema `metodologija`']
+  const mm = rec(m)
+  if (mm.status === 'ne-primjenjuje-se') return ['ne-primjenjuje-se', String(truthy(mm.napomena) ? mm.napomena : 'označeno kao neprimjenjivo, bez obrazloženja')]
+  if (mm.trazi_profil === 'provjeri' && mm.status === 'nije-napravljeno') {
+    return ['nepoznato', 'nije odlučeno ima li rad vlastito istraživanje — odluči s Uputama u ruci (references/metodologija.md)']
+  }
+  if (mm.status === 'provjereno') return ['ispunjeno', `potpunost osam odjeljaka je provjerena${truthy(mm.napomena) ? `; ${show(mm.napomena)}` : ''}`]
+  if (mm.status === 'napravljeno') {
+    return ['djelomicno', 'poglavlje postoji; potpunost osam odjeljaka provjerava čovjek (references/metodologija.md §9), pa se status nakon toga postavlja na `provjereno`']
+  }
+  return ['neispunjeno', `status: ${show(mm.status)}`]
+}
+
+function readRules(p: Json | null | undefined): Reading {
+  if (!truthy(p)) return ['nepoznato', 'nema pravila.json — pokreni check_rules.py --json']
+  const redci = arr(orElse(p!.redci, [])).map(rec)
+  const krs = redci.filter((r) => r.severity === 'krsenje')
+  const prov = redci.filter((r) => r.severity === 'za_provjeru')
+  let dokaz = `${krs.length} kršenja, ${prov.length} za provjeru, od ${redci.length} pravila`
+  if (truthy(p!.nalazi_su_advisory)) {
+    dokaz += ' (profil nije admitiran — nalazi su savjetodavni)'
+    return ['djelomicno', dokaz]
+  }
+  if (krs.length) return ['neispunjeno', dokaz]
+  return [prov.length ? 'djelomicno' : 'ispunjeno', dokaz]
+}
+
+function readStyle(s: Json | null | undefined): Reading {
+  if (!truthy(s)) return ['nepoznato', 'nema stil.json — pokreni check_ai_style.py --json']
+  const nalazi = arr(orElse(s!.nalazi, []))
+  const dokaz = `${nalazi.length} stilskih nalaza`
+  if (!nalazi.length) return ['ispunjeno', dokaz]
+  return [nalazi.length >= 3 ? 'neispunjeno' : 'djelomicno', dokaz]
+}
+
+function readSummary(s: Json | null | undefined, e: Json | null | undefined): Reading {
+  if (!truthy(s)) return ['nepoznato', 'nema sazetak.json — pokreni provjeri_sazetak.py --json']
+  const nS = arr(orElse(s!.nalazi, [])).length
+  const nE = arr(orElse(rec(e).nalazi, [])).map(rec).filter((x) => normState(x.stanje) === 'greska').length
+  const dokaz = `sažetak: ${nS} nalaza${truthy(e) ? `; engleski: ${nE} kršenja` : '; engleski nije provjeren'}`
+  if (nS || nE) return [nS + nE >= 3 ? 'neispunjeno' : 'djelomicno', dokaz]
+  return ['ispunjeno', dokaz]
+}
+
+function readObjections(z: Json | unknown[] | null | undefined): Reading {
+  if (!truthy(z)) return ['ne-primjenjuje-se', 'nema zamjerki mentora (prvi krug)']
+  const stavke = Array.isArray(z) ? z : orElse(rec(z).zamjerke, [])
+  if (!Array.isArray(stavke)) return ['nepoznato', 'zamjerke.json nije u očekivanom obliku']
+  const otv = stavke.filter((s) => isRec(s) && s.status === 'otvoreno')
+  const djel = stavke.filter((s) => isRec(s) && s.status === 'djelomicno')
+  const dokaz = `${stavke.length} zamjerki, ${otv.length} otvorenih, ${djel.length} djelomičnih`
+  if (otv.length) return ['neispunjeno', dokaz]
+  return [djel.length ? 'djelomicno' : 'ispunjeno', dokaz]
+}
+
+function readLevel(z: Json | null | undefined): Reading {
+  if (!truthy(z) || !truthy(z!.razina)) return ['nepoznato', 'nema .katedra/razina.json — dubina objašnjavanja se pogađa (references/razina.md)']
+  const dijelovi = [`razina ${show(z!.razina)}`]
+  if (truthy(z!.citatelj)) dijelovi.push(`čitatelj ${show(z!.citatelj)}`)
+  if (z!.tema_poznata_citatelju !== undefined && z!.tema_poznata_citatelju !== null) dijelovi.push(truthy(z!.tema_poznata_citatelju) ? 'temu poznaje' : 'tema izvan uže specijalnosti')
+  if (!truthy(z!.citatelj)) return ['djelomicno', `${dijelovi.join('; ')} — čitatelj nije zadan`]
+  return ['ispunjeno', dijelovi.join('; ')]
+}
+
+function readLanguage(j: Json | null | undefined): Reading {
+  if (!truthy(j)) return ['nepoznato', 'nema jezik.json — pokreni provjeri_jezik.py --json']
+  const nalazi = arr(orElse(j!.nalazi, [])).map(rec)
+  const lose = nalazi.filter((n) => normState(n.stanje) === 'greska').length
+  const upoz = nalazi.filter((n) => normState(n.stanje) === 'upozorenje').length
+  const dokaz = `${lose} pravopisnih/gramatičkih, ${upoz} stilskih nalaza`
+  if (lose === 0) return ['ispunjeno', dokaz]
+  return [lose >= 5 ? 'neispunjeno' : 'djelomicno', dokaz]
+}
+
+function readCalculations(z: Json | null | undefined): Reading {
+  if (!truthy(z)) return ['nepoznato', 'nema izracuni.json — pokreni provjeri_izracune.py --json']
+  const n = arr(orElse(z!.nalazi, [])).map(rec)
+  const lose = n.filter((x) => normState(x.stanje) === 'greska').length
+  const upoz = n.filter((x) => normState(x.stanje) === 'upozorenje').length
+  const dokaz = `${lose} kršenja, ${upoz} nedeklariranih izbora`
+  if (lose) return ['neispunjeno', dokaz]
+  return [upoz ? 'djelomicno' : 'ispunjeno', dokaz]
+}
+
+function readFootnotes(z: Json | null | undefined): Reading {
+  if (!truthy(z)) return ['nepoznato', 'nema fusnote.json — pokreni provjeri_fusnote.py --json']
+  if (truthy(z!.prazno)) return ['ne-primjenjuje-se', 'dokument nema fusnota']
+  const lose = arr(orElse(z!.nalazi, [])).map(rec).filter((n) => normState(n.stanje) === 'greska').length
+  const dokaz = `${show(z!.fusnota)} fusnota, ${lose} kršenja`
+  return [lose ? 'neispunjeno' : 'ispunjeno', dokaz]
+}
+
+interface RegistryEntry {
+  id: string
+  naziv: string
+  tezina: number
+  kljucni: boolean
+  uvjetnoKljucni: boolean
+  artefakt: string
+  citac: string
+  kakoRucno: string
+}
+
+/** `references/rubrika.json` paketa: kriteriji, tezine i koji su kljucni (redoslijed je izvorni). */
+export const BAND_REGISTRY: readonly RegistryEntry[] = [
+  { id: "teza", naziv: "Teza i zatvaranje kruga", tezina: 5, kljucni: true, uvjetnoKljucni: false, artefakt: "arg.json", citac: "arg_teza", kakoRucno: "Test: može li se s tezom ne složiti? „Pandemija je utjecala na turoperatore\" nije teza. Zaključak koji ne odgovara na pitanje iz uvoda je najčešći razlog zašto formalno uredan rad dobije četvorku." },
+  { id: "doprinos", naziv: "Vlastiti doprinos i analitičnost", tezina: 5, kljucni: true, uvjetnoKljucni: false, artefakt: "arg.json", citac: "arg_doprinos", kakoRucno: "Rad bez ijedne vlastite tablice čita se kao seminar. Deskriptivnost je od B09 soft signal, ne presuda — teorijski i pravni radovi nemaju uzročne markere po naravi, pa se visok udio opisnih odlomaka ondje čita drukčije." },
+  { id: "zadatak", naziv: "Odgovor na zadatak predmeta", tezina: 5, kljucni: true, uvjetnoKljucni: false, artefakt: "zadatak.json", citac: "zadatak_komponente", kakoRucno: "Zapiši komponente u modu 1, dok je uputa pred očima. Rad koji prođe sve formalne provjere a izostavi traženu komponentu pada na sadržaju (željezno pravilo 14)." },
+  { id: "izvori", naziv: "Izvori i dokazna potpora", tezina: 4, kljucni: true, uvjetnoKljucni: false, artefakt: "evidence_gate.json", citac: "evidence", kakoRucno: "Bez claim ledgera: svaki izvor citiran barem jednom i svaki citat ima izvor (`verify_sources.py --pokrivenost`). `unverified` nije dokaz nepostojanja i ide u RUČNO PROVJERI." },
+  { id: "struktura", naziv: "Struktura i obavezni dijelovi", tezina: 3, kljucni: false, uvjetnoKljucni: false, artefakt: "dijelovi.json", citac: "dijelovi", kakoRucno: "`dijelovi.py --status --opsirno`. Dio razine `nepokriveno` nitko ne provjerava — v. references/dijelovi.md." },
+  { id: "metodologija", naziv: "Metodologija", tezina: 4, kljucni: false, uvjetnoKljucni: true, artefakt: "dijelovi.json", citac: "dio_metodologija", kakoRucno: "Osam odjeljaka iz references/metodologija.md §1. Poglavlje koje preskoči operacionalizaciju ili ograničenja izgleda potpuno dok ga ne pročita netko tko poznaje temu." },
+  { id: "forma", naziv: "Usklađenost s kućnim stilom", tezina: 2, kljucni: false, uvjetnoKljucni: false, artefakt: "pravila.json", citac: "pravila", kakoRucno: "`check_rules.py --json`. Mehanička kršenja ispravlja `fix_rules.py`, ne student klik po klik." },
+  { id: "jezik_stil", naziv: "Jezik i povezanost teksta", tezina: 2, kljucni: false, uvjetnoKljucni: false, artefakt: "stil.json", citac: "stil", kakoRucno: "`check_ai_style.py`. „Zvuči robotski\" nije jedna mana nego četiri neovisne — pipeline je u references/stil_pipeline.md." },
+  { id: "sazetak", naziv: "Sažetak i engleski sloj", tezina: 2, kljucni: false, uvjetnoKljucni: false, artefakt: "sazetak.json", citac: "sazetak", kakoRucno: "Mentor sažetak čita prvi, a engleski nakon predaje ostaje javan u repozitoriju. Aritmetička netočnost na prvoj stranici skuplja je od bilo koje u tijelu." },
+  { id: "zamjerke", naziv: "Zamjerke mentora", tezina: 4, kljucni: true, uvjetnoKljucni: false, artefakt: "zamjerke.json", citac: "zamjerke", kakoRucno: "`zamjerke.py provjeri`. Zamjerka spomenuta u intakeu pa zaboravljena je najskuplja greška u procesu." },
+  { id: "razina", naziv: "Razina i publika", tezina: 3, kljucni: false, uvjetnoKljucni: false, artefakt: "razina.json", citac: "razina", kakoRucno: "references/razina.md. Niža razina nije lošiji rad nego rad koji više objašnjava i manje tvrdi; nedefiniran pojam na prvoj godini i definicija poznatog pojma na diplomskom su ista pogreška u dva smjera." },
+  { id: "jezik", naziv: "Pravopis i gramatika", tezina: 3, kljucni: false, uvjetnoKljucni: false, artefakt: "jezik.json", citac: "jezik", kakoRucno: "provjeri_jezik.py. Pravilna jezgra je namjerno uska (visoka preciznost); rječnički prolaz je neobavezan i savjetodavan jer nad akademskim tekstom prijavi svaki stručni termin." },
+  { id: "izracuni", naziv: "Izbor formule i brojke", tezina: 4, kljucni: false, uvjetnoKljucni: true, artefakt: "izracuni.json", citac: "izracuni", kakoRucno: "references/izracuni.md — šest pogrešaka i test za svaku. Aritmetiku pokrivaju model.json i replikacija-pspp; ovdje je izbor formule." },
+  { id: "fusnote", naziv: "Disciplina fusnota", tezina: 3, kljucni: false, uvjetnoKljucni: true, artefakt: "fusnote.json", citac: "fusnote", kakoRucno: "references/fusnote.md. Rad bez fusnota nije nalaz — je li fusnota TREBALA postojati zna profil, ne alat." },
+]
+
+const READERS: Record<string, (x: RubricArtifacts) => Reading> = {
+  arg_teza: (x) => readThesis(x.arg),
+  arg_doprinos: (x) => readContribution(x.arg),
+  zadatak_komponente: (x) => readAssignment(x.zadatak, x.predaja),
+  evidence: (x) => readEvidence(x.arg, x.evidence_gate, x.izvori),
+  dijelovi: (x) => readParts(x.dijelovi),
+  dio_metodologija: (x) => readMethodologyPart(x.dijelovi),
+  pravila: (x) => readRules(x.pravila),
+  stil: (x) => readStyle(x.stil),
+  sazetak: (x) => readSummary(x.sazetak, x.engleski),
+  zamjerke: (x) => readObjections(x.zamjerke),
+  razina: (x) => readLevel(x.razina),
+  jezik: (x) => readLanguage(x.jezik),
+  izracuni: (x) => readCalculations(x.izracuni),
+  fusnote: (x) => readFootnotes(x.fusnote),
+}
+
+/** Ima li rad vlastito istrazivanje: odluka autora u `stanje`, rezerva je registar dijelova (samo preko `analiza`). */
+export function isEmpirical(artifacts: RubricArtifacts): boolean {
+  const odluka = rec(artifacts.stanje).vlastito_istrazivanje
+  if (typeof odluka === 'boolean') return odluka
+  if (typeof odluka === 'string' && ['da', 'ne'].includes(odluka.trim().toLowerCase())) return odluka.trim().toLowerCase() === 'da'
+  const dijelovi = rec(orElse(rec(artifacts.dijelovi).dijelovi, {}))
+  if (rec(dijelovi.metodologija).status === 'ne-primjenjuje-se') return false
+  const status = rec(dijelovi.analiza).status
+  return status === 'napravljeno' || status === 'provjereno'
+}
+
+/** Gornja granica koju rad u ovom stanju moze dosegnuti. Nepoznato na kljucnom kriteriju NE daje pojas. */
+export function bandOf(redci: BandCriterion[]): Pick<BandResult, 'pojas' | 'drzi' | 'razlog'> {
+  const kljucni = redci.filter((r) => r.kljucni)
+  const nepoznati = kljucni.filter((r) => r.status === 'nepoznato')
+  if (nepoznati.length) {
+    return { pojas: 'nepoznato', drzi: nepoznati.map((r) => r.naziv), razlog: 'ključni kriterij nema artefakt — pojas se ne procjenjuje. Nedostatak dokaza nije dokaz.' }
+  }
+  const pali = kljucni.filter((r) => r.status === 'neispunjeno')
+  if (pali.length) return { pojas: '3', drzi: pali.map((r) => r.naziv), razlog: 'ključni kriterij nije ispunjen' }
+  const polovicni = kljucni.filter((r) => r.status === 'djelomicno')
+  if (polovicni.length) return { pojas: '4', drzi: polovicni.map((r) => r.naziv), razlog: 'ključni kriterij je na pola' }
+  const slabi = redci.filter((r) => !r.kljucni && (r.status === 'neispunjeno' || r.status === 'nepoznato'))
+  if (slabi.length) return { pojas: '4–5', drzi: slabi.map((r) => r.naziv), razlog: 'ključno stoji; sporedni kriteriji još odvlače' }
+  return { pojas: '5', drzi: [], razlog: 'svi kriteriji za koje postoji artefakt su ispunjeni' }
+}
+
+/** `ocijeni`: pojas iz artefakata, ne iz dojma. Bez artefakata svaki kljucni kriterij je "nepoznato". */
+export function bandFromArtifacts(artifacts: RubricArtifacts): BandResult {
+  const empirijski = isEmpirical(artifacts)
+  const redci: BandCriterion[] = BAND_REGISTRY.map((k) => {
+    const [status, dokaz] = READERS[k.citac](artifacts)
+    return {
+      kriterij: k.id,
+      naziv: k.naziv,
+      tezina: k.tezina,
+      kljucni: k.kljucni || (k.uvjetnoKljucni && empirijski),
+      status,
+      dokaz,
+      kakoRucno: k.kakoRucno,
+    }
+  })
+  redci.sort((a, b) => Number(b.kljucni) - Number(a.kljucni) || b.tezina - a.tezina || cmp(a.naziv, b.naziv))
+  return { empirijski, kriteriji: redci, ...bandOf(redci), level: 'SIGNAL' }
+}
+
+const ISSUE_STATE = { greska: 'greska', upozorenje: 'upozorenje', ok: 'ok' } as const
+
+/** Artefakti koje rubrika moze izvesti iz samog rukopisa (deterministicke provjere RP6); ostale zadaje pozivatelj. */
+export function deriveArtifacts(manuscript: QualityManuscript): RubricArtifacts {
+  const out: RubricArtifacts = {}
+  const markdown = manuscript.sections.map((s) => `# ${s.title.trim()}\n\n${s.text}`).join('\n\n')
+  const body = manuscript.sections.filter((s) => s.text.trim()).length
+  if (body) {
+    try {
+      out.arg = checkArgument(markdown) as unknown as Json
+    } catch {
+      // Nema proznog teksta: artefakt ne postoji, kriterij ostaje "nepoznato".
+    }
+    const sazetak = checkSummary(rowsFromSections(manuscript.sections))
+    if (!sazetak.greska) {
+      out.sazetak = sazetak as unknown as Json
+      out.engleski = checkEnglish(rowsFromSections(manuscript.sections)) as unknown as Json
+    }
+    const calc = checkCalculations({ text: markdown })
+    out.izracuni = { nalazi: calc.nalazi.map((n) => ({ stanje: ISSUE_STATE[n.stanje], pravilo: n.pravilo })) }
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------
 
 export function runRubric(manuscript: QualityManuscript, options: RubricOptions = {}): RubricResult {
   const findings: RubricFinding[] = []
@@ -520,5 +902,6 @@ export function runRubric(manuscript: QualityManuscript, options: RubricOptions 
     overall,
     findings,
     stats: { words: totalBody, sentences: sentences.length, paragraphs: paragraphs.length, citations: scan.total, markers: markers.count },
+    band: bandFromArtifacts({ ...deriveArtifacts(manuscript), ...options.artifacts }),
   }
 }

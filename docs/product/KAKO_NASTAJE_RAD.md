@@ -110,9 +110,9 @@ Protokoli dijelova (iz katedra-lite; struka ih može zamijeniti):
 
 ## Autopilot — zadani način za korisnika s Passom
 
-Nakon plaćanja tijek F0 do F8 ide sam, korak po korak, uživo u studiju. Student ne mora ništa odobravati:
+Nakon plaćanja tijek F0 do F8 ide sam, korak po korak, uživo u studiju. Jedina odluka koju student mora donijeti prije pisanja je odobrenje plana:
 - F0 popunjava iz onboardinga i profila; što nedostaje postaje deklarirana pretpostavka, vidljiva u studiju.
-- F3 plan se prihvaća automatski i prikazuje; student u svakom trenutku može reći "promijeni" (tezu, strukturu, ton, izgled).
+- F3 plan se prikazuje i autopilot staje (odluka vlasnika 12. 12. 2026.): student ga mijenja ("promijeni") ili izričito odobrava. Odobriti se može samo plan koji prolazi PLAN GATE (`lib/academic/plan-gate.ts`, port `plan_gate.py`: teza, potpoglavlja s opisom i planiranim izvorima, dvije perspektive za završni i diplomski); razlozi neuspjeha i banka pitanja iz `grill_me.py` prikazuju se uz plan. Odobrenje se veže na sadržaj plana; nijedno poglavlje se ne piše bez njega, a predaja autopilotu na serveru ide tek nakon odobrenja.
 - F4: PDF-ove može dodati kad hoće; što više izvora, to više citata potvrđenih do stranice.
 - F5 do F7 idu poglavlje po poglavlje s provjerom citata; sažetak zadnji; audit na kraju.
 

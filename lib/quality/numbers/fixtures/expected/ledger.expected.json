@@ -1,0 +1,274 @@
+{
+ "proturjecje": {
+  "schema_version": 1,
+  "check_kind": "deterministic_claim_consistency",
+  "read_only": true,
+  "coverage_status": "sufficient",
+  "graph": {
+   "nodes": [
+    {
+     "chapter": "2. Metodologija",
+     "claims": 1
+    },
+    {
+     "chapter": "3. Rezultati",
+     "claims": 2
+    },
+    {
+     "chapter": "5. Rasprava",
+     "claims": 2
+    },
+    {
+     "chapter": "6. Zaključak",
+     "claims": 1
+    }
+   ],
+   "edges": [
+    {
+     "kind": "shared_claim_anchor",
+     "anchor": "ishod bio pozitivan",
+     "chapters": [
+      "3. Rezultati",
+      "6. Zaključak"
+     ],
+     "claim_ids": [
+      "c3",
+      "c4"
+     ]
+    },
+    {
+     "kind": "shared_claim_anchor",
+     "anchor": "izlaznost na izborima iznosi",
+     "chapters": [
+      "3. Rezultati",
+      "5. Rasprava"
+     ],
+     "claim_ids": [
+      "c1",
+      "c2"
+     ]
+    },
+    {
+     "kind": "shared_claim_anchor",
+     "anchor": "uzorak imao ispitanika",
+     "chapters": [
+      "2. Metodologija",
+      "5. Rasprava"
+     ],
+     "claim_ids": [
+      "c5",
+      "c6"
+     ]
+    }
+   ]
+  },
+  "findings": [
+   {
+    "type": "numeric_conflict",
+    "severity": "blocking",
+    "anchor": "izlaznost na izborima iznosi",
+    "chapters": [
+     "3. Rezultati",
+     "5. Rasprava"
+    ],
+    "claim_ids": [
+     "c1",
+     "c2"
+    ],
+    "details": "isti claim-anchor kroz poglavlja koristi različite brojčane vrijednosti"
+   },
+   {
+    "type": "polarity_conflict",
+    "severity": "blocking",
+    "anchor": "ishod bio pozitivan",
+    "chapters": [
+     "3. Rezultati",
+     "6. Zaključak"
+    ],
+    "claim_ids": [
+     "c3",
+     "c4"
+    ],
+    "details": "isti claim-anchor pojavljuje se s eksplicitno obrnutom negacijom"
+   }
+  ],
+  "summary": {
+   "chapters": 4,
+   "edges": 3,
+   "findings": 2,
+   "blocking": 2
+  }
+ },
+ "uredno": {
+  "schema_version": 1,
+  "check_kind": "deterministic_claim_consistency",
+  "read_only": true,
+  "coverage_status": "sufficient",
+  "graph": {
+   "nodes": [
+    {
+     "chapter": "3. Rezultati",
+     "claims": 2
+    },
+    {
+     "chapter": "5. Rasprava",
+     "claims": 1
+    },
+    {
+     "chapter": "6. Zaključak",
+     "claims": 1
+    }
+   ],
+   "edges": [
+    {
+     "kind": "shared_claim_anchor",
+     "anchor": "ishod bio pozitivan",
+     "chapters": [
+      "3. Rezultati",
+      "6. Zaključak"
+     ],
+     "claim_ids": [
+      "a3",
+      "a4"
+     ]
+    },
+    {
+     "kind": "shared_claim_anchor",
+     "anchor": "izlaznost na izborima iznosi",
+     "chapters": [
+      "3. Rezultati",
+      "5. Rasprava"
+     ],
+     "claim_ids": [
+      "a1",
+      "a2"
+     ]
+    }
+   ]
+  },
+  "findings": [],
+  "summary": {
+   "chapters": 3,
+   "edges": 2,
+   "findings": 0,
+   "blocking": 0
+  }
+ },
+ "nedovoljno": {
+  "schema_version": 1,
+  "check_kind": "deterministic_claim_consistency",
+  "read_only": true,
+  "coverage_status": "insufficient",
+  "graph": {
+   "nodes": [
+    {
+     "chapter": "3. Rezultati",
+     "claims": 2
+    }
+   ],
+   "edges": []
+  },
+  "findings": [],
+  "summary": {
+   "chapters": 1,
+   "edges": 0,
+   "findings": 0,
+   "blocking": 0
+  }
+ },
+ "model": {
+  "proturjecje": [
+   {
+    "pravilo": "udjeli_zbroj",
+    "stanje": "❌",
+    "poruka": "udjeli u skupini „uzorak” daju 101.20, ne 100. Zbroj se računa iz PRIKAZANIH (zaokruženih) vrijednosti — v. rad-docx/references/brojke.md",
+    "recenica": "zene_udio_uzorak=55.2, muskarci_udio_uzorak=46.0"
+   }
+  ],
+  "uredno": []
+ },
+ "propagacija": {
+  "slojevi": {
+   "rukopis": [
+    "# 1. UVOD",
+    "Prema Kovačević (2019) obvezno glasanje podiže izlaznost. Isti nalaz potvrđuje i Marković (2021), dok Markov (2021) nudi drukčije tumačenje — razlika koju rad ne razrješava.",
+    "# 2. METODOLOGIJA",
+    "Istraživanje je obuhvatilo 147 ispitanika iz tri županije. Anketa je provedena na uzorku koji pokriva 45% populacije, a terenski dio je trajao od ožujka do lipnja... Mjerni instrument bio je formata 80 x 80 mm.",
+    "# 3. REZULTATI",
+    "U analizu je ušlo 152 ispitanika. Od ukupno 152 odgovora, 63 su bila potvrdna, 47 niječna, 28 suzdržana i 14 nevažećih. Udio potvrdnih iznosi 62 % ukupnog uzorka.",
+    "Autor navodi da je \"razlika statistički značajna\" [TREBA IZVOR].",
+    "# 4. ZAKLJUČAK",
+    "Rezultati potvrđuju polaznu tezu (Marković, 2021).",
+    "# POPIS LITERATURE",
+    "Marković, I. (2021). Izlaznost i obveza. Zagreb: Naklada A.",
+    "Markov, P. (2021). Druga strana obveze. Split: Naklada B.",
+    "Horvat, S. (2018). Nikad citirana jedinica. Rijeka: Naklada C."
+   ],
+   "sazetak": [
+    "Rad na uzorku od 147 ispitanika pokazuje da je udio 41,4 posto, a 63 ispitanika podržava tezu."
+   ],
+   "alt": [
+    "Grafikon prikazuje udio od 62 posto i 99 ispitanika."
+   ]
+  },
+  "zajednicke": [
+   {
+    "vrijednost": "147",
+    "slojevi": [
+     "rukopis",
+     "sazetak"
+    ],
+    "konteksti": {
+     "rukopis": [
+      "Istraživanje je obuhvatilo «147» ispitanika iz tri župani"
+     ],
+     "sazetak": [
+      "Rad na uzorku od «147» ispitanika pokazuje da j"
+     ]
+    }
+   },
+   {
+    "vrijednost": "62",
+    "slojevi": [
+     "rukopis",
+     "alt"
+    ],
+    "konteksti": {
+     "rukopis": [
+      "a i 14 nevažećih. Udio potvrdnih iznosi «62» % ukupnog uzorka."
+     ],
+     "alt": [
+      "Grafikon prikazuje udio od «62» posto i 99 ispitanika."
+     ]
+    }
+   },
+   {
+    "vrijednost": "63",
+    "slojevi": [
+     "rukopis",
+     "sazetak"
+    ],
+    "konteksti": {
+     "rukopis": [
+      "152 ispitanika. Od ukupno 152 odgovora, «63» su bila potvrdna, 47 nij"
+     ],
+     "sazetak": [
+      "anika pokazuje da je udio 41,4 posto, a «63» ispitanika podržava tezu"
+     ]
+    }
+   }
+  ],
+  "osamljene": [
+   {
+    "vrijednost": "99",
+    "sloj": "alt",
+    "kontekst": "Grafikon prikazuje udio od 62 posto i «99» ispitanika."
+   },
+   {
+    "vrijednost": "41,4",
+    "sloj": "sazetak",
+    "kontekst": "u od 147 ispitanika pokazuje da je udio «41,4» posto, a 63 ispitanika p"
+   }
+  ]
+ }
+}
