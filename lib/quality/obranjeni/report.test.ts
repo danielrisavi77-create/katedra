@@ -25,3 +25,20 @@ describe('renderMarkdown: signali determinističkih provjera', () => {
     expect(md).toContain('[rubrika] rubrika-pojas: pojas nepoznato')
   })
 })
+
+describe('renderMarkdown: otkrivanje izvora', () => {
+  const web = { mode: 'Web pretraga u benchmarku ide kroz pretplatnički alat WebSearch agenta petlje (model claude-haiku-5-5), NE kroz API alat web_search', model: 'claude-haiku-5-5', queries: ['a b', 'c d'], searches: 2, overLimit: 0, results: 14, hits: 6, rejected: 1, confirmed: 4, titles: [] }
+  it('web pretraga nosi oznaku nacina (pretplatnicki alat, ne API), a probir oznaku bez potpisa', () => {
+    const md = renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: 'claude-haiku-5-5', web, screening: 'Probir modelom bez potpisa presuda', accepted: 12 } }] })
+    expect(md).toContain('## Otkrivanje izvora (kao u produkciji)')
+    expect(md).toContain('NAČIN WEB PRETRAGE: Web pretraga u benchmarku ide kroz pretplatnički alat WebSearch')
+    expect(md).toContain('2 pretraga, 14 rezultata, 6 prihvaćenih pogodaka, 1 odbačenih')
+    expect(md).toContain('potvrđeno u registru 4')
+    expect(md).toContain('izvora u radu nakon probira: 12')
+  })
+  it('upozorava kad je agent premasio granicu pretraga; bez podataka nema odjeljka', () => {
+    const md = renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: null, web: { ...web, overLimit: 3 }, screening: 'x', accepted: 1 } }] })
+    expect(md).toContain('UPOZORENJE: agent je izveo 3 pretraga više')
+    expect(renderMarkdown({ ...base, cases: [entry(undefined)] })).not.toContain('Otkrivanje izvora')
+  })
+})

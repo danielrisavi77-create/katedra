@@ -215,13 +215,26 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['plan.json'])
     expect(existsSync(join(w.out, 'izvori', 'c1.puni-tekst.json'))).toBe(false)
   })
-  it('bez izvora slucaj ceka na korak "upiti" (Haiku, uloga checks) i ne ide u plan', () => {
+  it('bez izvora slucaj ceka na korak "pojmovi" (Haiku, uloga checks) i ne ide u plan', () => {
     const w = workspace()
     run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, '--label=d', ...FILES])
     const c = JSON.parse(readFileSync(join(w.out, 'd.json'), 'utf8')).cases[0]
-    expect(c).toMatchObject({ status: 'ceka', pending: ['upiti'] })
-    expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['upiti.json'])
-    expect(JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', 'upiti.json'), 'utf8'))).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 300 })
+    expect(c).toMatchObject({ status: 'ceka', pending: ['pojmovi'] })
+    expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['pojmovi.json'])
+    expect(JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', 'pojmovi.json'), 'utf8'))).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 700 })
+  })
+  it('nakon odgovora "pojmovi" slucaj ceka na "web-pretraga" (Haiku) s uputom za WebSearch; nema plana ni puno teksta', () => {
+    const w = workspace()
+    mkdirSync(join(w.out, 'odgovori', 'c1'), { recursive: true })
+    writeFileSync(join(w.out, 'odgovori', 'c1', 'pojmovi.txt'), '{"pojmovi":[{"hr":"povjerenje","en":"trust","jak":true}]}')
+    run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, '--label=d', ...FILES])
+    const c = JSON.parse(readFileSync(join(w.out, 'd.json'), 'utf8')).cases[0]
+    expect(c).toMatchObject({ status: 'ceka', pending: ['web-pretraga'] })
+    expect(readdirSync(join(w.out, 'zahtjevi', 'c1')).sort()).toEqual(['pojmovi.json', 'web-pretraga.json'])
+    const req = JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', 'web-pretraga.json'), 'utf8'))
+    expect(req).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5' })
+    expect(req.system).toContain('WebSearch')
+    expect(req.answerPath).toMatch(/web-pretraga\.txt$/)
   })
   it('premalo izvora (dostavljeno) staje slucaj s jasnim razlogom umjesto nastavka u plan s malo izvora', () => {
     const w = workspace()

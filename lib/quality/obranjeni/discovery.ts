@@ -1,24 +1,69 @@
-// Korak otkrivanja izvora u datoteke-nacinu: isti put kao u produkciji (upiti modelom "checks", pa registri),
-// ali model je datoteka. Cekanje na odgovor "upiti" staje slucaj (pending); premalo izvora takoder staje slucaj
-// s jasnim razlogom, umjesto da se nastavi u plan s 0 izvora.
+// Korak otkrivanja izvora u datoteke-nacinu: isti put kao u produkciji nakon PR-ova 134, 137 i 138:
+//   pojmovi (source_concepts) -> web pretraga (source_web_search) -> mreza: registri potvrduju web pogotke i dopunjuju
+//   -> probir (source_screen) -> odabir; puni tekst samo za prihvacene (runFiles). Model je datoteka; cekanje na odgovor
+//   staje slucaj (pending); premalo izvora takoder staje slucaj s jasnim razlogom, umjesto da se nastavi u plan s 0 izvora.
+// Web pretragu u datoteke-nacinu radi agent petlje pretplatnickim alatom WebSearch (websearch.ts), ne API alatom.
+// Presude probira: server u produkciji potpisuje presude (verdict-token.ts, kljuc iz tajne). Benchmark ih NE potpisuje i ne cita
+// nikakav kljuc: koristi istu logiku odluke (unsignedScreenRows) bez potpisa; paritet s potpisivanjem dokazuje test
+// (kratkotrajni kljuc samo u testu).
 import { applyExclusion, type SourceExclusion } from '../../server/sources/exclusion'
-import { buildExpandPrompt, interleaveAnswer, parseExpandAnswer, EXPAND_ROLE } from '../../server/sources/expand'
 import { gatherPool, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
 import { screenCandidates } from '../../server/sources/screen'
-import { buildScreenPrompt, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
+import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
+import { SCREEN_REASON_MIN, type ScreenAnswerRow } from '../../manuscript/source-screening'
 import type { SourceCandidate } from '../../server/sources/types'
 import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import { listPriceUsd, type FileProvider } from './datoteke'
+import { buildWebSearchFilePrompt, webAnswerFromFile, WEB_SEARCH_MODE_LABEL, WEB_STEP, type WebFileAnswer } from './websearch'
 
-export const UPITI_STEP = 'upiti'
+/** Korak prijedloga pojmova teme (source_concepts, uloga checks). */
+export const POJMOVI_STEP = 'pojmovi'
+export { WEB_STEP }
+
+/** Oznaka u izvjescu: presude probira nisu potpisane (produkcija ih potpisuje serverskim kljucem). */
+export const SCREENING_MODE_LABEL = 'Probir modelom (source_screen) bez potpisa presuda: benchmark ne koristi serverski ključ, odluka (da s razlogom, inače možda; ne ispada) je ista kao na serveru.'
 
 export interface ModelStepCost { step: string; role: string; model: string; usd: number | null; usageEstimated: boolean; independence: null }
+
+/** Sto je web pretraga dala u benchmarku (za izvjesce); nacin pretrage je uvijek oznacen. */
+export interface WebStepReport {
+  mode: string
+  model: string
+  queries: string[]
+  searches: number
+  overLimit: number
+  results: number
+  hits: number
+  rejected: number
+  /** Koliko je pogodaka registar potvrdio (Hrčak, Crossref, OpenAlex); iz retka pokrivenosti. */
+  confirmed: number | null
+  titles: string[]
+}
+
+/**
+ * Odluka probira kao na serveru (signScreenAnswer u verdict-token.ts), ali bez potpisa i bez kljuca: samo id-ovi koji su dani,
+ * id s tocno jednom ocjenom, a "da" s razlogom kracim od SCREEN_REASON_MIN postaje "mozda".
+ */
+export function unsignedScreenRows(candidates: ReadonlyArray<{ id: string }>, answer: string): ScreenAnswerRow[] {
+  const rows = parseScreenAnswer(answer)
+  const counts = new Map<string, number>()
+  for (const row of rows) counts.set(row.id, (counts.get(row.id) ?? 0) + 1)
+  const out: ScreenAnswerRow[] = []
+  for (const candidate of candidates) {
+    if (counts.get(candidate.id) !== 1) continue
+    const row = rows.find((item) => item.id === candidate.id)
+    if (!row) continue
+    const reason = row.reason.trim().slice(0, 300)
+    out.push({ id: candidate.id, verdict: row.verdict === 'yes' && reason.length < SCREEN_REASON_MIN ? 'maybe' : row.verdict, reason })
+  }
+  return out
+}
 
 export interface DiscoveryCase { id: string; topic: string; researchQuestion?: string }
 
 export type DiscoveryStep =
   | { status: 'ceka'; reason: string; pending: string[]; pool?: DiscoverPool }
-  | { status: 'gotovo'; candidates: SourceCandidate[]; origin: 'dostavljeno' | 'predmemorija' | 'registri'; result?: DiscoverResult; modelStep?: ModelStepCost; screenStep?: ModelStepCost; modelQueries?: { hr: string[]; en: string[] }; pool?: DiscoverPool }
+  | { status: 'gotovo'; candidates: SourceCandidate[]; origin: 'dostavljeno' | 'predmemorija' | 'registri'; result?: DiscoverResult; modelStep?: ModelStepCost; webStep?: ModelStepCost; webReport?: WebStepReport; screenStep?: ModelStepCost; modelQueries?: { hr: string[]; en: string[] }; pool?: DiscoverPool }
 
 export interface DiscoveryInput {
   provider: FileProvider
@@ -54,35 +99,52 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
   }
   if (input.cached && enough(input.cached)) return { status: 'gotovo', candidates: input.cached, origin: 'predmemorija' }
 
-  const prompt = buildExpandPrompt({ topic: testCase.topic, researchQuestion: testCase.researchQuestion })
-  const ask = provider.call({ caseId: testCase.id, step: UPITI_STEP, role: EXPAND_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
-  if (ask.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${UPITI_STEP}`, pending: [UPITI_STEP] }
-  const answer = parseExpandAnswer(ask.answer.text)
-  const expand = async () => interleaveAnswer(answer)
-  const upiti: ModelStepCost = { step: UPITI_STEP, role: EXPAND_ROLE, model: ask.answer.pick.model, usd: listPriceUsd(ask.answer.pick.model, ask.answer.usage), usageEstimated: ask.answer.usageEstimated, independence: null }
-  const options: DiscoverOptions = { spec, topic: testCase.topic, researchQuestion: testCase.researchQuestion, exclude: exclusion, expand, http: input.http, connectors: input.connectors, env: input.env }
+  // (1) Pojmovi teme (source_concepts): server ih u gatherPool provjerava deterministicki (concepts.ts).
+  const conceptPrompt = buildConceptPrompt({ topic: testCase.topic, researchQuestion: testCase.researchQuestion })
+  const conceptAsk = provider.call({ caseId: testCase.id, step: POJMOVI_STEP, role: SCREEN_ROLE, messages: conceptPrompt.messages, system: conceptPrompt.system, maxOutputTokens: conceptPrompt.maxOutputTokens })
+  if (conceptAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${POJMOVI_STEP}`, pending: [POJMOVI_STEP] }
+  const proposedConcepts = parseConceptAnswer(conceptAsk.answer.text)
+  const cost = (step: string, ask: { answer: { pick: { model: string }; usage: { inputTokens: number; outputTokens: number }; usageEstimated: boolean } }): ModelStepCost => ({ step, role: SCREEN_ROLE, model: ask.answer.pick.model, usd: listPriceUsd(ask.answer.pick.model, ask.answer.usage), usageEstimated: ask.answer.usageEstimated, independence: null })
+  const pojmovi = cost(POJMOVI_STEP, conceptAsk)
+
+  // (2) Web pretraga (source_web_search): prvi put do izvora; poveznice samo iz rezultata pretrage koje je agent upisao.
+  const webPrompt = buildWebSearchFilePrompt({ topic: testCase.topic, researchQuestion: testCase.researchQuestion, concepts: proposedConcepts.map((c) => c.hr), discipline: spec.discipline, language: 'hr' })
+  const webAsk = provider.call({ caseId: testCase.id, step: WEB_STEP, role: SCREEN_ROLE, messages: webPrompt.messages, system: webPrompt.system, maxOutputTokens: webPrompt.maxOutputTokens })
+  if (webAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${WEB_STEP}`, pending: [WEB_STEP] }
+  const webAnswer: WebFileAnswer = webAnswerFromFile(webAsk.answer.text)
+  const webStep = cost(WEB_STEP, webAsk)
+
+  const options: DiscoverOptions = { spec, topic: testCase.topic, researchQuestion: testCase.researchQuestion, proposedConcepts, web: webAnswer.hits, exclude: exclusion, http: input.http, connectors: input.connectors, env: input.env }
   let result: DiscoverResult
   let pool: DiscoverPool | undefined
   let screenStep: ModelStepCost | undefined
   try {
     if (input.discover) result = await input.discover(options)
     else {
-      // Kao u produkciji s putom naplate: mreza, pa ocjena relevantnosti modelom ("probir", uloga checks), pa odabir.
-      // U rad ide samo izvor koji je relevantan po pojmovima teme I koji model prihvati s razlogom.
+      // Kao u produkciji: mreza (web pogoci potvrdeni u registrima + registri), pa ocjena relevantnosti modelom ("probir",
+      // uloga checks), pa odabir. U rad ide samo izvor koji je relevantan po pojmovima teme I koji model prihvati s razlogom.
       pool = input.cachedPool ?? await gatherPool(options)
       const items = screenItems(pool, Math.max(30, spec.minSources.total))
       const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: spec.researchPlan.inclusion, exclusion: spec.researchPlan.exclusion }
       const prompt = buildScreenPrompt({ ...info, items: items.map((c) => ({ id: c.id, title: c.title, abstract: c.abstract, year: c.year })) })
       const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
       if (screenAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${SCREEN_STEP}`, pending: [SCREEN_STEP], pool }
-      const screening = await screenCandidates(items, async () => parseScreenAnswer(screenAsk.answer.text), info)
-      screenStep = { step: SCREEN_STEP, role: SCREEN_ROLE, model: screenAsk.answer.pick.model, usd: listPriceUsd(screenAsk.answer.pick.model, screenAsk.answer.usage), usageEstimated: screenAsk.answer.usageEstimated, independence: null }
+      // Presude bez potpisa (vidi zaglavlje): ista odluka kao na serveru, ne cita se nikakav kljuc.
+      const rows = unsignedScreenRows(items, screenAsk.answer.text)
+      const screening = await screenCandidates(items, async () => rows, info)
+      screenStep = cost(SCREEN_STEP, screenAsk)
       result = selectFromPool(pool, { spec, screening })
     }
   } catch (error) {
     return { status: 'ceka', pending: [], reason: `nema izvora (otkrivanje nije uspjelo: ${(error as Error).message}); dostavi izvori/${testCase.id}.json` }
   }
+  const webRow = result.coverage.find((row) => row.connector === 'web')
+  const confirmed = webRow ? Number(/(\d+) od \d+ potvrđeno/.exec(webRow.note ?? '')?.[1] ?? NaN) : NaN
+  const webReport: WebStepReport = {
+    mode: WEB_SEARCH_MODE_LABEL, model: webAsk.answer.pick.model, queries: webAnswer.queries, searches: webAnswer.searches, overLimit: webAnswer.overLimit,
+    results: webAnswer.resultCount, hits: webAnswer.hits.length, rejected: webAnswer.rejected, confirmed: Number.isFinite(confirmed) ? confirmed : null, titles: webAnswer.hits.map((h) => h.title),
+  }
   const kept = applyExclusion(result.candidates, exclusion).kept
   if (kept.length < spec.minSources.total) return { ...tooFew(kept.length, spec, `upiti: ${result.queries.join(' | ')}`), ...(pool ? { pool } : {}) }
-  return { status: 'gotovo', candidates: result.candidates, origin: 'registri', result, modelQueries: answer, modelStep: upiti, ...(screenStep ? { screenStep } : {}), ...(pool ? { pool } : {}) }
+  return { status: 'gotovo', candidates: result.candidates, origin: 'registri', result, modelStep: pojmovi, webStep, webReport, ...(screenStep ? { screenStep } : {}), ...(pool ? { pool } : {}) }
 }
