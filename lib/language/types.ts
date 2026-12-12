@@ -4,9 +4,16 @@
 
 export type FindingSeverity = 'greska' | 'upozorenje' | 'stil'
 
+/**
+ * Razina po `prioriteti.md` paketa katedra-pkg: SIGNAL je heuristika koja traži pregled i sama ne blokira predaju,
+ * HARD je integritet. Pravila lektora su savjetodavni sloj pisanja i uvijek su SIGNAL; HARD nosi samo `lib/quality/style`.
+ */
+export type FindingLevel = 'SIGNAL' | 'HARD'
+
 export interface LanguageFinding {
   ruleId: string
   severity: FindingSeverity
+  level: FindingLevel
   /** UTF-16 pomak početka u ulaznom tekstu. */
   start: number
   /** UTF-16 pomak kraja (isključivo). */
@@ -27,6 +34,11 @@ export interface LinterProfile {
   disabledRules?: string[]
   /** `razmak` (zadano): 12 % uz nerazdvojni razmak. `bez`: kućni stil 12% se ne dira. */
   percentSpacing?: 'razmak' | 'bez'
+  /**
+   * Umetnute crtice (broj) u ostatku rada izvan ovog teksta. Kućni stil FPZG-a dopušta najviše dvije umetnute crtice
+   * u cijelom radu (`glas_fpzg.md` §7), pa se pravilo `crtica-umetnuta` broji nad cijelim radom, ne nad jednim poglavljem.
+   */
+  asideDashesElsewhere?: number
 }
 
 export interface LintOptions {
@@ -41,4 +53,6 @@ export interface LintReport {
   byRule: Record<string, number>
   /** Koliko nalaza ima sigurnu automatsku zamjenu. */
   safeFixable: number
+  /** Umetnute crtice u tekstu (en ili duga crtica s razmacima, spojnica kao umetak), bez oznaka i raspona. */
+  asideDashes: number
 }

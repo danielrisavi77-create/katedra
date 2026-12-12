@@ -1,5 +1,5 @@
 import { analyzeQuotes, findHardSpans, mergeSpans, overlaps, type QuoteAnalysis, type Span } from './protect'
-import { RULES, SAFE_RULE_IDS, type RuleDef } from './rules'
+import { asideDashHits, RULES, SAFE_RULE_IDS, type RuleDef } from './rules'
 import type { FindingSeverity, LanguageFinding, LintOptions, LintReport } from './types'
 
 const SEVERITY_ORDER: Record<FindingSeverity, number> = { greska: 0, upozorenje: 1, stil: 2 }
@@ -35,7 +35,7 @@ export function lintCroatian(text: string, options: LintOptions = {}): LanguageF
   const out: LanguageFinding[] = []
   const seen = new Set<string>()
   for (const rule of activeRules(options)) {
-    for (const hit of rule.run(text, { quotes: a.quotes, options })) {
+    for (const hit of rule.run(text, { quotes: a.quotes, options, isProtected: (s, e) => blocked(rule, s, e, a) })) {
       if (hit.end < hit.start || hit.start < 0 || hit.end > text.length) continue
       if (blocked(rule, hit.start, hit.end, a)) continue
       const quote = text.slice(hit.start, hit.end)
@@ -44,7 +44,7 @@ export function lintCroatian(text: string, options: LintOptions = {}): LanguageF
       const key = `${rule.id}:${hit.start}:${hit.end}`
       if (seen.has(key)) continue
       seen.add(key)
-      out.push({ ruleId: rule.id, severity: rule.severity, start: hit.start, end: hit.end, quote, message: hit.message ?? rule.message, fix })
+      out.push({ ruleId: rule.id, severity: rule.severity, level: rule.level ?? 'SIGNAL', start: hit.start, end: hit.end, quote, message: hit.message ?? rule.message, fix })
     }
   }
   return out.sort(compareFindings)
@@ -96,6 +96,14 @@ export function fixCroatian(text: string, options: LintOptions = {}): { text: st
   return { text: current, rounds: 4 }
 }
 
+/** Umetnute crtice u tekstu izvan zaštićenih područja (isto brojilo kao pravilo `crtica-umetnuta`). */
+export function countAsideDashes(text: string): number {
+  if (!text) return 0
+  const a = analyze(text)
+  const rule = RULES.find((r) => r.id === 'crtica-umetnuta')
+  return asideDashHits(text, rule ? (s, e) => blocked(rule, s, e, a) : undefined).length
+}
+
 export function lintReport(text: string, options: LintOptions = {}): LintReport {
   const findings = lintCroatian(text, options)
   const bySeverity: Record<FindingSeverity, number> = { greska: 0, upozorenje: 0, stil: 0 }
@@ -107,7 +115,7 @@ export function lintReport(text: string, options: LintOptions = {}): LintReport 
     if (f.fix !== null && SAFE_RULE_IDS.has(f.ruleId)) safeFixable++
   }
   const words = (text.match(/[A-Za-zÀ-ɏ\d]+/g) ?? []).length
-  return { total: findings.length, words, bySeverity, byRule, safeFixable }
+  return { total: findings.length, words, bySeverity, byRule, safeFixable, asideDashes: countAsideDashes(text) }
 }
 
 export { SAFE_RULE_IDS, RULE_IDS } from './rules'
