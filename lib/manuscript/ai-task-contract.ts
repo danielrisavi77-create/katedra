@@ -66,6 +66,8 @@ export interface SourceSnapshot {
   type?: string
   /** Sažetak iz registra, skraćen na sourceAbstractChars. */
   abstract?: string
+  /** Prva stranica članka iz registra (neobavezno; server prihvaća samo valjan oblik, firstPageOf). */
+  firstPage?: string
   origin?: ManuscriptSourceOrigin
   verified: boolean
 }
@@ -144,6 +146,8 @@ export const WRITING_TASK_LIMITS = {
   sourceAbstractChars: 3_000,
   sourceAbstractsChars: 150_000,
   sourceTypeChars: 40,
+  /** Prva stranica članka ("338", "e1234"). */
+  sourceFirstPageChars: 20,
   metaFieldChars: 300,
   /** Zbroj teksta svih sekcija rukopisa. */
   manuscriptChars: 400_000,

@@ -85,6 +85,8 @@ export function baseCandidate(provider: ProviderId, nativeId: string, now: Date,
     url: fields.url ?? null,
     oaPdfUrl: fields.oaPdfUrl ?? null,
     abstract: fields.abstract ?? null,
+    // Neobavezno polje: samo kad je registar dao prvu stranicu (stari kandidati i ostali konektori bez njega).
+    ...(fields.firstPage ? { firstPage: fields.firstPage } : {}),
     language: fields.language ?? null,
     citedBy: fields.citedBy ?? null,
     provider: [provider],
@@ -103,3 +105,12 @@ export function plainQuery(query: string): string {
 }
 
 export const PEER_TYPES: ReadonlySet<SourceType> = new Set(['article', 'conference'])
+
+/**
+ * Prva stranica iz zapisa stranica u metapodacima (Crossref `page` "338-355", OpenAlex `biblio.first_page`,
+ * "338–355", "e1234"); null kad nije jasna. FPZG pravilo stranice iz sažetka članka (source-context.ts).
+ */
+export function firstPageOf(pages: string | null | undefined): string | null {
+  const first = String(pages ?? '').trim().split(/\s*[-–]\s*/)[0]
+  return /^[A-Za-z]?\d{1,6}$/.test(first) ? first : null
+}

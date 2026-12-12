@@ -39,6 +39,7 @@ export function sourceSnapshots(sources: readonly ManuscriptSourceV1[]): SourceS
       ...(venue ? { venue } : {}),
       ...(type ? { type } : {}),
       ...(abstract ? { abstract } : {}),
+      ...(source.firstPage?.trim() ? { firstPage: source.firstPage.trim().slice(0, WRITING_TASK_LIMITS.sourceFirstPageChars) } : {}),
       ...(source.origin === 'registry' || source.origin === 'student' ? { origin: source.origin } : {}),
       verified: source.verified,
     }

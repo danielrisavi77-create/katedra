@@ -39,6 +39,8 @@ export interface ManuscriptSourceV1 {
   type?: string
   /** Sažetak iz registra; model smije tvrditi o izvoru samo ono što piše u sažetku ili odlomcima. */
   abstract?: string
+  /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`); FPZG stranica tvrdnje iz sažetka. */
+  firstPage?: string
   /** Porijeklo zapisa; bez njega se izvor smatra studentovim (nikad "provjerenim"). */
   origin?: ManuscriptSourceOrigin
   /** Identitet izvora potvrđen (prikaz u sučelju); ne govori tko ga je potvrdio. */

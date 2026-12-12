@@ -15,12 +15,13 @@ import { rankPassages } from '../../evidence/rank'
 import { tokenize } from '../../evidence/text'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
-import { isInitials, normalizeAuthor, splitName } from '../sources/normalize'
+import { firstPageOf, isInitials, normalizeAuthor, splitName } from '../sources/normalize'
 import { sourceQualityClass, type QualityClass } from '../sources/screen'
 import { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
 import { clip } from './budget'
 import { fenceData } from './fence'
 
+export { firstPageOf } from '../sources/normalize'
 export { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
 /** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. */
@@ -179,7 +180,7 @@ function headOf(entry: Entry, fullText: boolean, withFirstPage = false): string 
     ...(cleanAbstract(source.venue) ? [clip(cleanAbstract(source.venue), VENUE_CHARS)] : []),
     ...(source.type && TYPE_LABEL[source.type] ? [TYPE_LABEL[source.type]] : []),
     ...(locatorOf(source.urlOrDoi) ? [locatorOf(source.urlOrDoi) as string] : []),
-    ...(withFirstPage && entry.firstPage ? [`prva str. ${entry.firstPage}`] : []),
+    ...(withFirstPage && entry.firstPage ? [`${FIRST_PAGE_TAG.slice(2)}${entry.firstPage}`] : []),
     ...(entry.quality ? [QUALITY_LABEL[entry.quality]] : []),
     [PROVENANCE_LABEL[sourceProvenance(source)], ...(fullText ? [FULL_TEXT_LABEL] : [])].join('; '),
   ]
@@ -228,6 +229,8 @@ export interface SourceBlockInput {
   unitId?: string | null
   /** Prva stranica članka iz metapodataka, po id-u izvora (npr. Crossref `page` "338-355" daje "338"). */
   firstPages?: ReadonlyMap<string, string>
+  /** Izvori (indeksi u popisu) koji se ovdje ne prikazuju jer su u drugom bloku upute; ključevi ostaju isti. */
+  exclude?: ReadonlySet<number>
 }
 
 /** fpzg-diplomski stranice-i-izvori.md §2 vrijedi za FPZG (odluka vlasnika: specifičniji izvor). */
@@ -235,11 +238,6 @@ export function usesAbstractFirstPage(unitId: string | null | undefined): boolea
   return String(unitId ?? '').trim().toLowerCase() === 'fpzg'
 }
 
-/** Prva stranica iz zapisa stranica u metapodacima ("338-355", "338–355", "e1234"); null kad nije jasna. */
-export function firstPageOf(pages: string | null | undefined): string | null {
-  const first = String(pages ?? '').trim().split(/\s*[-–]\s*/)[0]
-  return /^[A-Za-z]?\d{1,6}$/.test(first) ? first : null
-}
 
 /** Pravila koja idu uz blok izvora (izvan ograde, jer su uputa, ne podaci). */
 const PAGE_RULE = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi samo iz oznake "str." uz odlomak; za tvrdnju iz sažetka, iz odlomka bez paginacije ili sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice.`
@@ -259,10 +257,17 @@ export const SOURCE_RULES = [
 
 const NO_SOURCES = '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
 
-/** Pravila za izvore za ovaj rad: FPZG pravilo prve stranice i pravilo klase samo kad vrijede. */
-export function sourceRules(options: { unitId?: string | null; withQualityClass?: boolean } = {}): string {
+/** Oznaka prve stranice u retku izvora (headOf); pravilo prve stranice vrijedi samo kad je barem jedna prikazana. */
+export const FIRST_PAGE_TAG = '| prva str. '
+
+/**
+ * Pravila za izvore za ovaj rad: FPZG pravilo prve stranice i pravilo klase samo kad vrijede. Pravilo prve
+ * stranice ide samo uz blok u kojem je barem jedan izvadak sažetka s prvom stranicom (`block`): bez toga ono
+ * ne mijenja ništa, a trošilo bi sobu teksta sekcije.
+ */
+export function sourceRules(options: { unitId?: string | null; withQualityClass?: boolean; block?: string } = {}): string {
   let rules = SOURCE_RULES
-  if (usesAbstractFirstPage(options.unitId)) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
+  if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules
 }
 
@@ -274,15 +279,8 @@ export interface SourceParts {
   metadataOnly: string
 }
 
-/**
- * Blok izvora za uputu u dva dijela. Redoslijed: izvori s odlomcima, zatim po relevantnosti za dio (BM25 nad
- * naslovom, sažetkom i odlomcima, uz pojmove uloge), zatim redom popisa. Svaki izvor bez odlomaka prvo dobiva
- * kratak redak dok stane u proračun; ostatak sažima jedan redak. Zatim se redom ranga dodaju izvaci sažetaka
- * (puni, pa kraći) dok stanu, a izvor koji dobije sažetak dobiva i puni redak. Izvor kojem u uputi nije ostao ni
- * sažetak ni odlomak ostaje kratak redak s METADATA_ONLY, na kraju. U načinu `compact` (provjera citata) svi
- * izvori imaju puni redak bez sažetka, redom ranga, kao i prije.
- */
-export function buildSourceParts({ sources, passages = [], focus = {}, budget, compact = false, unitId, firstPages }: SourceBlockInput): SourceParts {
+/** Unosi izvora s odlomcima; odlomci izvora kojeg nema na popisu dobivaju vlastiti unos (X1, X2 ...). */
+function entriesOf({ sources, passages = [], compact = false, unitId, firstPages }: SourceBlockInput): Entry[] {
   const pageRule = usesAbstractFirstPage(unitId)
   const byId = new Map<string, Entry>()
   const entries: Entry[] = sources.map((source, index) => {
@@ -302,6 +300,23 @@ export function buildSourceParts({ sources, passages = [], focus = {}, budget, c
     }
     entry.passages.push(passage)
   }
+  return entries
+}
+
+const omittedNote = (count: number) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih i ne pripisuj im tvrdnje)`
+
+/**
+ * Blok izvora za uputu u dva dijela. Redoslijed: izvori s odlomcima, zatim po relevantnosti za dio (BM25 nad
+ * naslovom, sažetkom i odlomcima, uz pojmove uloge), zatim redom popisa. Izvaci sažetaka dijele se redom ranga
+ * prije kratkih redaka (puni izvadak dok stane, zatim kraći), i to bez preskakanja: čim izvor ne dobije izvadak,
+ * ne dobiva ga ni izvor nižeg ranga, pa niže rangirani sažetak nikad ne istisne bolje rangirani. Izvor koji dobije
+ * sažetak dobiva i puni redak. Ostatak proračuna ide kratkim retcima (METADATA_ONLY) izvora bez građe, redom
+ * ranga, na kraju; neprikazane sažima jedan redak. U načinu `compact` svi izvori imaju puni redak bez sažetka,
+ * redom ranga, kao i prije.
+ */
+export function buildSourceParts(input: SourceBlockInput): SourceParts {
+  const { budget, compact = false, focus = {}, exclude } = input
+  const entries = entriesOf(input).filter((entry) => !(entry.source && exclude?.has(entry.index)))
   if (!entries.length) return { evidence: NO_SOURCES, metadataOnly: '' }
   rank(entries, focus)
   const ordered = [...entries].sort((a, b) => Number(b.passages.length > 0) - Number(a.passages.length > 0) || b.score - a.score || a.index - b.index)
@@ -312,41 +327,126 @@ export function buildSourceParts({ sources, passages = [], focus = {}, budget, c
   const baseLine = (entry: Entry) => (compact || fullText(entry) ? render(entry, 0, fullText(entry)) : compactLine(entry))
 
   // Izvori s odlomcima su izvan proračuna (broj odlomaka već je ograničen); ostali ulaze dok stanu.
-  const shown = ordered.filter((entry) => entry.passages.length > 0)
+  const withPassages = ordered.filter((entry) => entry.passages.length > 0)
   const rest = ordered.filter((entry) => entry.passages.length === 0)
-  const omittedNote = (count: number) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih i ne pripisuj im tvrdnje)`
-  let used = 0
-  let index = 0
-  for (; index < rest.length; index += 1) {
-    const cost = baseLine(rest[index]).length + 1
-    const note = index + 1 < rest.length ? omittedNote(rest.length - index - 1).length + 1 : 0
-    if (used + cost + note > budget) break
-    used += cost
-    shown.push(rest[index])
-  }
-  const omitted = rest.length - index
-  if (omitted) used += omittedNote(omitted).length + 1
-
-  // Izvaci sažetaka redom ranga dok stanu u preostali proračun.
   const abstractChars = new Map<Entry, number>()
+  let used = 0
+
   if (!compact) {
-    const ranked = shown.filter((entry) => entry.abstract).sort(byRank)
+    // Izvaci sažetaka redom ranga, prije kratkih redaka. Uz njih se drži mjesto za napomenu o neprikazanima.
+    const reserve = rest.length ? omittedNote(rest.length).length + 1 : 0
+    const cost = (entry: Entry, size: number) => render(entry, size, fullText(entry)).length + 1 - (fullText(entry) || abstractChars.has(entry) ? render(entry, abstractChars.get(entry) ?? 0, fullText(entry)).length + 1 : 0)
+    const candidates = ordered.filter((entry) => entry.abstract)
     for (const size of [ABSTRACT_EXCERPT_CHARS, ABSTRACT_SHORT_CHARS]) {
-      for (const entry of ranked) {
+      for (const entry of candidates) {
         if (abstractChars.has(entry)) continue
-        const extra = render(entry, size, fullText(entry)).length - baseLine(entry).length
-        if (used + extra > budget) continue
+        const extra = cost(entry, size)
+        if (used + extra + reserve > budget) break
         used += extra
         abstractChars.set(entry, size)
       }
     }
   }
 
-  const withEvidence = (entry: Entry) => compact || fullText(entry) || abstractChars.has(entry)
-  const evidence = shown.filter(withEvidence).sort(byRank).map((entry) => (abstractChars.has(entry) ? render(entry, abstractChars.get(entry) ?? 0, fullText(entry)) : baseLine(entry)))
-  const metadataOnly = shown.filter((entry) => !withEvidence(entry)).sort(byRank).map(compactLine)
+  // Kratki retci (u načinu compact puni retci) izvora bez građe, redom ranga, dok stanu.
+  const lined = rest.filter((entry) => !abstractChars.has(entry))
+  const listed: Entry[] = []
+  let index = 0
+  for (; index < lined.length; index += 1) {
+    const lineCost = baseLine(lined[index]).length + 1
+    const note = index + 1 < lined.length ? omittedNote(lined.length - index - 1).length + 1 : 0
+    if (used + lineCost + note > budget) break
+    used += lineCost
+    listed.push(lined[index])
+  }
+  const omitted = lined.length - index
+
+  const withEvidence = [...withPassages, ...rest.filter((entry) => abstractChars.has(entry)), ...(compact ? listed : [])].sort(byRank)
+  const evidence = withEvidence.map((entry) => (abstractChars.has(entry) ? render(entry, abstractChars.get(entry) ?? 0, fullText(entry)) : baseLine(entry)))
+  const metadataOnly = compact ? [] : listed.sort(byRank).map(compactLine)
   if (omitted) metadataOnly.push(omittedNote(omitted))
+  // U načinu compact napomena ide uz popis (nema odvojenog dijela bez građe).
   return { evidence: evidence.join('\n'), metadataOnly: metadataOnly.join('\n') }
+}
+
+export interface CitedSourceBlockInput {
+  sources: readonly ManuscriptSourceV1[]
+  /** Indeksi citiranih izvora u popisu, redom prvog citata (citedSourceOrder). */
+  cited: readonly number[]
+  /** Odlomci punog teksta; ulaze samo odlomci citiranih izvora. */
+  passages?: readonly EvidenceSnapshot[]
+  /** Znakovi za retke, izvatke sažetaka i odlomke citiranih izvora. */
+  budget: number
+  unitId?: string | null
+  firstPages?: ReadonlyMap<string, string>
+}
+
+const citedOmittedNote = (count: number) => `- (još ${count} citiranih izvora nije prikazano zbog ograničenja konteksta: njihovu potporu ne procjenjuj)`
+
+/**
+ * Građa izvora koje dio poglavlja citira, za provjeru citata (RP8, katedra-pkg rad-audit faza D): redom prvog
+ * citata, svaki s punim retkom, pa izvacima sažetaka (puni, zatim kraći) i odlomcima punog teksta dok stanu u
+ * proračun. Raspodjela ide redom citiranja i bez preskakanja, kao u buildSourceParts. Citirani izvor kojem
+ * nije ostalo ni sažetka ni odlomka nosi METADATA_ONLY: njegovu potporu model ne procjenjuje.
+ */
+export function buildCitedSourceBlock({ sources, cited, passages = [], budget, unitId, firstPages }: CitedSourceBlockInput): string {
+  const pageRule = usesAbstractFirstPage(unitId)
+  const entries: Entry[] = []
+  for (const index of cited) {
+    const source = sources[index]
+    if (!source || entries.some((entry) => entry.index === index)) continue
+    const firstPage = pageRule && source.type === 'article' ? firstPageOf(firstPages?.get(source.id)) : null
+    entries.push({ key: `I${index + 1}`, index, source, passages: passages.filter((passage) => passage.sourceId === source.id), abstract: cleanAbstract(source.abstract), score: 0, quality: qualityOf(source), firstPage })
+  }
+  if (!entries.length) return ''
+  const abstractOf = new Map<Entry, number>()
+  const passageCount = new Map<Entry, number>()
+  const lines = (entry: Entry) => {
+    const abstract = abstractOf.has(entry) ? clip(entry.abstract, abstractOf.get(entry) ?? 0) : ''
+    const shownPassages = passageCount.get(entry) ?? 0
+    const head = headOf({ ...entry, passages: entry.passages.slice(0, shownPassages) }, shownPassages > 0, Boolean(abstract))
+    const out = [abstract || shownPassages ? head : `${head} | ${METADATA_ONLY}`]
+    if (abstract) out.push(`  sažetak (izvadak): ${abstract}`)
+    out.push(...passageLines({ ...entry, passages: entry.passages.slice(0, shownPassages) }))
+    return out.join('\n')
+  }
+  const shown = new Set<Entry>()
+  const omittedCount = () => entries.length - shown.size
+  const render = () => [...entries.filter((entry) => shown.has(entry)).map(lines), ...(omittedCount() ? [citedOmittedNote(omittedCount())] : [])].join('\n')
+  const fits = () => render().length <= budget
+  /** Primijeni promjenu; ako blok više ne stane, vrati je i javi neuspjeh. */
+  const attempt = (apply: () => void, undo: () => void) => { apply(); if (fits()) return true; undo(); return false }
+
+  // Izvaci sažetaka redom citiranja (puni, pa kraći), prije redaka ostalih citiranih izvora i bez preskakanja:
+  // čim izvor ne dobije izvadak, ne dobiva ga ni izvor citiran kasnije.
+  for (const chars of [ABSTRACT_EXCERPT_CHARS, ABSTRACT_SHORT_CHARS]) {
+    for (const entry of entries) {
+      if (!entry.abstract || abstractOf.has(entry)) continue
+      const wasShown = shown.has(entry)
+      if (!attempt(() => { abstractOf.set(entry, chars); shown.add(entry) }, () => { abstractOf.delete(entry); if (!wasShown) shown.delete(entry) })) break
+    }
+  }
+  // Retci ostalih citiranih izvora (bez građe ili bez mjesta za izvadak) redom citiranja dok stanu.
+  for (const entry of entries) {
+    if (shown.has(entry)) continue
+    if (!attempt(() => shown.add(entry), () => shown.delete(entry))) break
+  }
+  // Odlomci punog teksta naizmjence po prikazanom izvoru, redom citiranja, dok stanu.
+  for (let round = 0, added = true; added; round += 1) {
+    added = false
+    for (const entry of entries) {
+      if (!shown.has(entry) || entry.passages.length <= round) continue
+      if (!attempt(() => passageCount.set(entry, round + 1), () => passageCount.set(entry, round))) return render()
+      added = true
+    }
+  }
+  return render()
+}
+
+
+/** Prve stranice članaka iz metapodataka izvora rada (ManuscriptSourceV1.firstPage), po id-u izvora. */
+export function firstPagesOf(sources: readonly ManuscriptSourceV1[]): Map<string, string> {
+  return new Map(sources.filter((source) => source.firstPage).map((source) => [source.id, source.firstPage as string]))
 }
 
 /** Blok izvora za uputu: izvori s građom, zatim kratki retci izvora bez građe (buildSourceParts). */
@@ -359,5 +459,6 @@ export function buildSourceBlock(input: SourceBlockInput): string {
 export function formatSourceSection(input: SourceBlockInput): string {
   if (!input.sources.length && !input.passages?.length) return NO_SOURCES
   const withQualityClass = input.sources.some((source) => qualityOf(source) !== null)
-  return `${sourceRules({ unitId: input.unitId, withQualityClass })}\n${fenceData('izvori rada', buildSourceBlock(input))}`
+  const block = buildSourceBlock(input)
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block })}\n${fenceData('izvori rada', block)}`
 }

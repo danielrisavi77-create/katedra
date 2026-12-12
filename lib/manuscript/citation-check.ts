@@ -6,6 +6,7 @@
  */
 
 import { MARKERS } from '../academic/markers'
+import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export type CitationProblem =
@@ -18,6 +19,17 @@ export type CitationProblem =
   | 'oznaka'
   /** Lokalno: brojka ili postotak bez citata u blizini. */
   | 'brojka_bez_izvora'
+  /** Lokalno (number-in-source): brojke nema u građi citiranog izvora, a ima je u građi drugog izvora rada. */
+  | 'brojka_iz_drugog_izvora'
+  /** Lokalno (number-in-source): brojke nema u prikazanoj građi citiranog izvora (sažetak, odlomci). */
+  | 'brojka_nije_u_gradi'
+
+/**
+ * Odnos građe citiranog izvora prema tvrdnji (katedra-pkg pisanje_dokazi.md §2.1): `contextualizes` nije
+ * isto što i `supports`, a `contradicts` se čuva i iznosi, ne briše. `unknown`: za izvor nije prikazana
+ * građa (samo metapodaci), pa potpora nije procijenjena.
+ */
+export type CitationRelation = 'supports' | 'contextualizes' | 'contradicts' | 'unknown'
 
 export type CitationSeverity = 'kriticno' | 'vazno' | 'sitno'
 export type CitationOrigin = 'local' | 'ai' | 'both'
@@ -32,6 +44,10 @@ export interface CitationFinding {
   origin: CitationOrigin
   /** Citat je pronadjen u tekstu poglavlja pa ga je moguce istaknuti. */
   located: boolean
+  /** Odnos citiranog izvora prema tvrdnji, kad ga je provjera utvrdila. */
+  relation?: CitationRelation
+  /** Ključ citiranog izvora u uputi ("I3"), kad ga je provjera navela. */
+  sourceKey?: string
 }
 
 export interface CitationCounts {
@@ -58,7 +74,17 @@ export const PROBLEM_LABEL: Record<CitationProblem, string> = {
   izvor_nije_na_popisu: 'Izvor nije na popisu',
   oznaka: 'Oznaka u tekstu',
   brojka_bez_izvora: 'Brojka bez izvora',
+  brojka_iz_drugog_izvora: 'Brojka iz drugog izvora',
+  brojka_nije_u_gradi: 'Brojka nije u građi izvora',
 }
+
+export const RELATION_LABEL: Record<CitationRelation, string> = {
+  supports: 'Izvor podupire tvrdnju',
+  contextualizes: 'Izvor samo kontekstualizira tvrdnju',
+  contradicts: 'Izvor proturječi tvrdnji',
+  unknown: 'Građa izvora nije prikazana',
+}
+export const RELATIONS: ReadonlySet<string> = new Set<string>(['supports', 'contextualizes', 'contradicts', 'unknown'])
 
 export const SEVERITY_LABEL: Record<CitationSeverity, string> = { kriticno: 'Kritično', vazno: 'Važno', sitno: 'Sitno' }
 const SEVERITY_RANK: Record<CitationSeverity, number> = { kriticno: 0, vazno: 1, sitno: 2 }
@@ -164,7 +190,7 @@ function findCitations(sentence: string, allowParenNumbers: boolean): { citation
 // Autor se traži u polju autora; naslov samo kad autor nije upisan (riječ iz naslova nije identitet autora).
 function authorHaystack(source: ManuscriptSourceV1): string { return fold(source.authors?.trim() ? source.authors : source.title) }
 
-function matchSource(citation: ParsedCitation, sources: ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
+function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
   if (citation.kind === 'numeric') return null
   const surnames = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
   if (!surnames.length) return null
@@ -204,18 +230,107 @@ function sourceLabel(source: ManuscriptSourceV1): string {
   return [author, source.year, source.title].filter(Boolean).join(', ') || source.title
 }
 
-/** Deterministicko lokalno skeniranje poglavlja. Ne zove model i ne mijenja tekst. */
-export function scanChapterCitations(chapterText: string, sources: ManuscriptSourceV1[]): LocalCitationScan {
+// Narativni citat "Horvat (2020)", "Horvat i Kovač (2020: 45)", "Prema Horvat i sur. (2020)" (port
+// CITE_AY_NARRATIVE_RE iz rad-audit common.py). Služi samo vezi rečenice s izvorom (brojke, redoslijed
+// citiranja i necitirani izvori); citat koji se ne poveže s popisom ovdje se ne prijavljuje.
+const NARRATIVE = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*)\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?(?:\s*[:,]\s*(?:str\.|s\.|p\.|pp\.)?\s*[\dxivlcdmXIVLCDM]+(?:\s*[-–]\s*[\dxivlcdmXIVLCDM]+)?)?\)/gu
+const INTRO_WORDS = new Set(['prema', 'sukladno', 'kako', 'kao', 'poput', 'usporedi', 'vidi', 'npr', 'primjerice', 'slicno', 'za', 'uz', 'kod', 'po', 'u', 'na', 'o', 'iz', 'sa', 's', 'i', 'te', 'no', 'dok', 'ako', 'jer', 'iako', 'buduci', 'istrazivanje', 'studija', 'analiza', 'autor', 'autori', 'autorica', 'rad', 'radovi', 'podaci', 'rezultati', 'tablica', 'grafikon', 'slika', 'prilog', 'poglavlje', 'dio', 'uvod', 'zakljucak', 'metodologija', 'rasprava', 'sazetak'])
+
+function findNarrative(sentence: string): Array<ParsedCitation & { at: number; length: number }> {
+  const out: Array<ParsedCitation & { at: number; length: number }> = []
+  for (const match of sentence.matchAll(NARRATIVE)) {
+    const words = match[1].split(/[\s,]+/).filter(Boolean)
+    while (words.length && INTRO_WORDS.has(fold(words[0]).replace(/\.$/, ''))) words.shift()
+    if (!words.length) continue
+    out.push({ raw: match[0], kind: 'author-year', author: words.join(' '), year: match[2], at: match.index ?? 0, length: match[0].length })
+  }
+  return out
+}
+
+/** Tekst rečenice za brojke: bez citata (lokator nije podatak), oznaka i "str. N". */
+function claimTextOf(stripped: string, narrative: ReadonlyArray<{ raw: string }>): string {
+  let text = stripped
+  for (const citation of narrative) text = text.replace(citation.raw.slice(citation.raw.lastIndexOf('(')), ' ')
+  return text.replace(markerPattern, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
+}
+
+interface SentenceCitations {
+  sentence: string
+  citations: ParsedCitation[]
+  stripped: string
+  /** Izvori s popisa koje rečenica citira (indeksi), redom pojave; samo sigurne veze (bez razlike u godini). */
+  sources: number[]
+  claimText: string
+}
+
+/** Rečenice poglavlja s citatima i izvorima koje citiraju (isti parser kao lokalna provjera). */
+function sentenceCitations(chapterText: string, sources: readonly ManuscriptSourceV1[]): SentenceCitations[] {
   const sentences = splitSentences(chapterText)
   const scanned = sentences.map((sentence) => ({ sentence, ...findCitations(sentence, false) }))
   const hasAuthorYear = scanned.some((item) => item.citations.some((citation) => citation.kind === 'author-year'))
   const parsed = hasAuthorYear ? scanned : sentences.map((sentence) => ({ sentence, ...findCitations(sentence, true) }))
+  return parsed.map((item) => {
+    const narrative = findNarrative(item.sentence)
+    const positioned: Array<{ at: number; indexes: number[] }> = []
+    for (const citation of item.citations) {
+      const at = Math.max(0, item.sentence.indexOf(citation.raw))
+      if (citation.kind === 'numeric') positioned.push({ at, indexes: (citation.numbers ?? []).filter((n) => n >= 1 && n <= sources.length).map((n) => n - 1) })
+      else {
+        const match = matchSource(citation, sources)
+        if (match && !match.yearMismatch) positioned.push({ at, indexes: [match.index] })
+      }
+    }
+    for (const citation of narrative) {
+      const match = matchSource(citation, sources)
+      if (match && !match.yearMismatch) positioned.push({ at: citation.at, indexes: [match.index] })
+    }
+    const ordered = positioned.sort((a, b) => a.at - b.at).flatMap((entry) => entry.indexes)
+    return { ...item, sources: Array.from(new Set(ordered)), claimText: claimTextOf(item.stripped, narrative) }
+  })
+}
+
+/**
+ * Izvori s popisa koje tekst citira, redom prvog citata (indeksi u popisu). Uputa provjere citata šalje građu
+ * (sažetak, odlomke) baš tih izvora, tim redom.
+ */
+export function citedSourceOrder(chapterText: string, sources: readonly ManuscriptSourceV1[]): number[] {
+  const seen = new Set<number>()
+  for (const item of sentenceCitations(chapterText, sources)) for (const index of item.sources) seen.add(index)
+  return Array.from(seen)
+}
+
+/** Odlomak punog teksta izvora (EvidenceSnapshot), dovoljno za provjeru brojki. */
+export interface CitationPassage { sourceId: string; text: string }
+
+function numberFinding(finding: NumberFinding, label: (id: string) => string): CitationFinding {
+  const cited = finding.cited.map(label).join('; ')
+  if (finding.verdict === 'krivi_izvor') {
+    return makeFinding({
+      quote: finding.sentence, problem: 'brojka_iz_drugog_izvora', severity: 'kriticno', origin: 'local',
+      note: `Brojka ${finding.number} nije u građi izvora koji rečenica citira (${cited}), a stoji u građi izvora ${finding.foundIn.map(label).join('; ')}. Provjeri kojem izvoru brojka pripada.`,
+    })
+  }
+  return makeFinding({
+    quote: finding.sentence, problem: 'brojka_nije_u_gradi', severity: finding.citedFullText ? 'vazno' : 'sitno', origin: 'local',
+    note: finding.citedFullText
+      ? `Brojke ${finding.number} nema u sažetku ni u pročitanim odlomcima izvora ${cited}. Provjeri je u izvoru ili je ukloni.`
+      : `Brojke ${finding.number} nema u sažetku izvora ${cited}; puni tekst nije pročitan, pa je provjeri u izvoru.`,
+  })
+}
+
+/**
+ * Deterministicko lokalno skeniranje poglavlja. Ne zove model i ne mijenja tekst. Uz odlomke punog teksta
+ * (i sažetke s popisa izvora) provjerava i je li brojka u građi izvora koji je rečenica citira (number-in-source).
+ */
+export function scanChapterCitations(chapterText: string, sources: ManuscriptSourceV1[], passages: readonly CitationPassage[] = []): LocalCitationScan {
+  const parsed = sentenceCitations(chapterText, sources)
   const findings: CitationFinding[] = []
   const cited = new Set<number>()
   let citationsInText = 0
 
   parsed.forEach((item, position) => {
     const { sentence, citations, stripped } = item
+    for (const index of item.sources) cited.add(index)
     for (const marker of new Set(sentence.match(markerPattern) ?? [])) {
       findings.push(makeFinding({ quote: sentence, problem: 'oznaka', note: MARKER_NOTE[marker], severity: MARKER_SEVERITY[marker], origin: 'local' }))
     }
@@ -236,10 +351,16 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
       }
     }
     if (hasStatNumber(stripped) && !sentence.match(markerPattern)) {
-      const near = [parsed[position - 1], item, parsed[position + 1]].some((other) => other && other.citations.length > 0)
+      const near = [parsed[position - 1], item, parsed[position + 1]].some((other) => other && (other.citations.length > 0 || other.sources.length > 0))
       if (!near) findings.push(makeFinding({ quote: sentence, problem: 'brojka_bez_izvora', note: 'Brojka ili postotak bez citata u blizini. Dodaj izvor u kojem ta brojka stvarno stoji ili je ukloni.', severity: 'vazno', origin: 'local' }))
     }
   })
+
+  // Brojka mora biti u građi izvora koji rečenica citira (port check_tvrdnja_izvor.py).
+  const byId = new Map(sources.map((source) => [source.id, source]))
+  const numberInput: CitedSentence[] = parsed.map((item) => ({ sentence: item.sentence, claimText: item.claimText, cited: item.sources.map((index) => sources[index].id) }))
+  const numbers = checkNumbersInSources(numberInput, sourceMaterials(sources, passages))
+  for (const finding of numbers.findings) findings.push(numberFinding(finding, (id) => { const source = byId.get(id); return source ? sourceLabel(source) : id }))
 
   const uncitedSources = sources.map((source, index) => (cited.has(index) ? null : sourceLabel(source))).filter((label): label is string => Boolean(label))
   return { findings: mergeFindings(findings, []), uncitedSources, citationsInText }
@@ -257,7 +378,9 @@ export function mergeFindings(local: CitationFinding[], ai: CitationFinding[]): 
     const lead = SEVERITY_RANK[finding.severity] < SEVERITY_RANK[existing.severity] ? finding : existing
     const other = lead === existing ? finding : existing
     const note = lead.note.includes(other.note) || other.note.trim() === '' ? lead.note : `${lead.note} ${other.note}`
-    byQuote.set(key, { ...lead, note, origin: ORIGIN_JOIN(existing.origin, finding.origin), located: existing.located || finding.located })
+    const relation = lead.relation ?? other.relation
+    const sourceKey = lead.sourceKey ?? other.sourceKey
+    byQuote.set(key, { ...lead, note, origin: ORIGIN_JOIN(existing.origin, finding.origin), located: existing.located || finding.located, ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}) })
   }
   const order = new Map<string, number>()
   Array.from(byQuote.keys()).forEach((key, index) => order.set(key, index))
@@ -310,8 +433,12 @@ export function parseCitationCheckResponse(raw: string, chapterText: string): Ci
     const problem = typeof row.problem === 'string' ? row.problem : ''
     if (!quote || !AI_PROBLEMS.has(problem)) continue
     const severity: CitationSeverity = row.severity === 'kriticno' || row.severity === 'vazno' || row.severity === 'sitno' ? row.severity : 'vazno'
-    const note = typeof row.note === 'string' && row.note.trim() ? row.note.trim().slice(0, 400) : PROBLEM_LABEL[problem as CitationProblem]
-    findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')) }))
+    const relation = typeof row.relation === 'string' && RELATIONS.has(row.relation) ? row.relation as CitationRelation : undefined
+    const sourceKey = typeof row.source === 'string' && /^[IX]\d{1,4}$/.test(row.source.trim()) ? row.source.trim() : undefined
+    const base = typeof row.note === 'string' && row.note.trim() ? row.note.trim().slice(0, 400) : PROBLEM_LABEL[problem as CitationProblem]
+    // Kontekstualizacija i proturječje vidljivi su u bilješci (sučelje prikazuje bilješku), a ne samo u polju.
+    const note = relation === 'contextualizes' || relation === 'contradicts' ? `${RELATION_LABEL[relation]}${sourceKey ? ` (${sourceKey})` : ''}. ${base}` : base
+    findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')), ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}) }))
   }
   // Model je vratio nalaze, ali nijedan nije razumljiv: to nije "bez nalaza", nego neuspjela provjera.
   if (list.length > 0 && findings.length === 0) return { ok: false, reason: 'Nalazi provjere nisu u očekivanom obliku.' }

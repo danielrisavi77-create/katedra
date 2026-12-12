@@ -7,6 +7,8 @@ import { citationCheckParts } from '../../manuscript/citation-chunks'
 import { TASK_INPUT_CAP } from '../../server/writing-engine'
 import { resolvePaperSpec } from '../../server/writing-engine/paper-spec'
 import type { EvidenceSourceRecord } from '../../evidence/types'
+import type { DoctrineProfileHint } from '../../academic/profile-hint'
+import { packProfileHintOf } from '../../agents/pack-profile.server'
 import { createFileProvider, extractRouteConstants, pipelineSourceFromCandidate, routerPick, runKatedraPaper } from './datoteke'
 import { fetchCaseFullText, type IngestFn } from './fulltext'
 import { fullTextCell } from './report'
@@ -83,11 +85,11 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
 
 describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/chat)', () => {
   // Prije RP3 benchmark je slao overlay: null, pa FPZG rad nije vidio SLOJ FAKULTETA, KUĆNI STIL ni PISANJE NA USTANOVI.
-  function chapterRequest(unitId: string): { plan: string; chapter: string } {
+  function chapterRequest(unitId: string, profileHint: DoctrineProfileHint | null = null): { plan: string; chapter: string } {
     const out = mkdtempSync(path.join(tmpdir(), 'sloj-'))
     const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
-    const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId }
+    const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId, profileHint }
     const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const }
     expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
@@ -102,6 +104,13 @@ describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/
     expect(plan).toContain('SLOJ FAKULTETA: Fakultet političkih znanosti')
     expect(chapter).toContain('KUĆNI STIL (Fakultet političkih znanosti')
     expect(chapter).toContain('PISANJE NA USTANOVI:')
+  })
+
+  // RP3 nalaz (RP8): benchmark je slao profile: null, a ruta stroju daje hint Lektina profila (packProfileRecord).
+  it('hint Lektina profila stiže do upute kao u ruti; bez profila (negativna kontrola) ne stiže', () => {
+    const pack = { id: 'p', unitId: 'fpzg', citation: 'vancouver', label: 'FPZG test profil' }
+    expect(chapterRequest('fpzg', packProfileHintOf(pack)).chapter).toContain('Vancouver')
+    expect(chapterRequest('fpzg').chapter).not.toContain('Vancouver')
   })
 
   it('negativna kontrola: slučaj bez jedinice nema sloja', () => {

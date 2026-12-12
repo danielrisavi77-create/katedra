@@ -208,14 +208,14 @@ describe('source budget', () => {
     }
   })
 
-  it('a tight budget lists sources first, then gives abstracts to the best ranked; the rest stay metadata only', () => {
-    const block = buildSourceBlock({ sources: many, budget: 7_000, focus: { title: 'Uvod' } })
-    const heads = block.split('\n').filter((line) => line.startsWith('['))
-    expect(heads).toHaveLength(30)
-    const withAbstract = block.split('\n').filter((line) => line.startsWith('  sažetak'))
+  it('a tight budget gives abstracts to the best ranked first, then short lines; the rest are one note', () => {
+    const parts = buildSourceParts({ sources: many, budget: 7_000, focus: { title: 'Uvod' } })
+    const withAbstract = parts.evidence.split('\n').filter((line) => line.startsWith('  sažetak'))
     expect(withAbstract.length).toBeGreaterThan(0)
     expect(withAbstract.length).toBeLessThan(30)
-    expect(heads.filter((line) => line.endsWith(METADATA_ONLY))).toHaveLength(30 - withAbstract.length)
+    const short = parts.metadataOnly.split('\n').filter((line) => line.endsWith(METADATA_ONLY))
+    const note = parts.metadataOnly.match(/još (\d+) izvora nije prikazano/)
+    expect(withAbstract.length + short.length + Number(note?.[1] ?? 0)).toBe(30)
   })
 
   it('a budget below the list drops the tail with one note, not silently', () => {
@@ -311,5 +311,37 @@ describe('metadata-only sources, first page from the abstract and quality class 
     // Negativna kontrola: recenzirani članak nema klasu iz same vrste, pa ni pravila klase.
     const plain = formatSourceSection({ sources: [REGISTRY], budget: 5_000 })
     expect(plain).not.toContain('klasa ')
+  })
+})
+
+// RP3 nalaz (RP8): kratki retci su trošili proračun prije sažetaka, a izvadak se preskakao kad ne stane, pa je
+// kratki sažetak nižeg ranga ostajao dok je bolje rangirani ispadao. Sažeci se sada dijele redom ranga prvi.
+describe('abstracts by rank first (RP3 finding)', () => {
+  const top: ManuscriptSourceV1 = { id: 'top', title: 'Populizam teorija ideologija stil', authors: 'Prvi, Ana', year: '2020', abstract: `Populizam teorija ideologija. ${'Populizam je stil i ideologija. '.repeat(40)}`, origin: 'registry', verified: false }
+  const low: ManuscriptSourceV1 = { id: 'low', title: 'Gospodarski rast', authors: 'Drugi, Ivo', year: '2019', abstract: 'Kratak sažetak o rastu.', origin: 'registry', verified: false }
+  const filler: ManuscriptSourceV1[] = Array.from({ length: 8 }, (_, index) => ({ id: `f${index}`, title: `Izvor bez sažetka ${index}`, authors: `Treći${index}, Ime`, year: '2018', origin: 'registry', verified: false }))
+  const focus = { title: 'Populizam teorija ideologija' }
+  const has = (block: string, key: string) => new RegExp(`^\\[${key}\\][^\\n]*\\n  sažetak`, 'm').test(block)
+
+  it('the better ranked source is first with a full budget', () => {
+    const block = buildSourceBlock({ sources: [low, top, ...filler], budget: 50_000, focus })
+    expect(block.indexOf('[I2] Prvi')).toBeLessThan(block.indexOf('[I1] Drugi'))
+  })
+
+  it('at no budget does a lower ranked abstract survive while the better ranked one is dropped', () => {
+    let both = 0
+    for (let budget = 100; budget <= 3_000; budget += 10) {
+      const block = buildSourceBlock({ sources: [low, top, ...filler], budget, focus })
+      expect(block.length, String(budget)).toBeLessThanOrEqual(budget)
+      if (has(block, 'I1')) expect(has(block, 'I2'), String(budget)).toBe(true)
+      if (has(block, 'I1') && has(block, 'I2')) both += 1
+    }
+    expect(both).toBeGreaterThan(0)
+  })
+
+  it('negative control: ranked the other way, the short abstract is the one that comes first', () => {
+    const block = buildSourceBlock({ sources: [low, top, ...filler], budget: 400, focus: { title: 'Gospodarski rast' } })
+    expect(has(block, 'I1')).toBe(true)
+    expect(has(block, 'I2')).toBe(false)
   })
 })
