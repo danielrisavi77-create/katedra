@@ -9,6 +9,7 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import { foundSources, proposedConceptCache, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
 import { WEB_SEARCH_FAILED_NOTE, type WebHit } from '../../../../lib/manuscript/source-web'
 import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
+import { signedScreen } from '../../../../lib/server/sources/__fixtures__/signed-screen'
 import { runSourceStage } from './source-stage'
 
 afterEach(() => { foundSources.resetForTests(); proposedConceptCache.resetForTests() })
@@ -39,7 +40,7 @@ function setup(searchWeb?: (s: SourceScreenSnapshot) => Promise<string>, screen?
     manuscript: createManuscript({ projectId: 'p-web', title: TOPIC, workType: 'd' }), plan: null, signal: new AbortController().signal, graceMs: 0,
     setActivity: () => {}, addSources: async (sources) => { added.push(...sources); return true }, evidenceStore: createMemoryEvidenceStore(), fetchImpl,
     proposeConcepts: async () => '{"pojmovi":[]}',
-    screenSources: async (s) => { screened.push(s); return (screen ?? (async () => JSON.stringify({ ocjene: (s.candidates ?? []).map((c) => ({ id: c.id, ocjena: 'da', razlog: 'teorijski okvir: tema rada' })) })))(s) },
+    screenSources: async (s) => { screened.push(s); return signedScreen(screen ?? (async () => JSON.stringify({ ocjene: (s.candidates ?? []).map((c) => ({ id: c.id, ocjena: 'da', razlog: 'teorijski okvir: tema rada' })) })))(s) },
     ...(searchWeb ? { searchWeb } : {}),
   })
   return { run, discoverBodies, added, screened }

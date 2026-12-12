@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { countDocumentWords, createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { SERVER_AUTOPILOT_PROVIDER, serverAutopilotStorageKey } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { json, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
+import { json, screenedTestSource, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
 import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
@@ -18,7 +18,8 @@ const PLAN = `<!-- PLAN:JSON -->{"thesis":"Teza.","question":"Pitanje?","perspec
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
 
 // Izvor sa sažetkom: tijelo rada bez ikakve građe staje prije pisanja (pokrivenost dokazima).
-const fixed: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' }), sources: [TEST_SOURCE] }
+// Izvor s presudom probira za temu: samo takav ide serveru (manuscriptForAi) i daje odlomke.
+const fixed: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' }), sources: [screenedTestSource('Turizam')] }
 const fetchMock = vi.fn()
 beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); window.localStorage.clear() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -112,6 +113,28 @@ describe('server autopilot in the studio', () => {
     expect(window.localStorage.getItem(serverAutopilotStorageKey('p1'))).toBe('run-1')
   }, 15000)
 
+  it('a source without a relevance verdict for the topic is neither sent to the server run nor used for its passages', async () => {
+    const store = createMemoryEvidenceStore()
+    const passage = 'Glavni nalaz analize turizma potvrđuje vrijednosni oporavak.'
+    await store.put('p1', {
+      sourceId: TEST_SOURCE.id, fileName: 'h.pdf', pageCount: 1, pageKind: 'printed', hints: {}, textChars: passage.length, ingestedAt: '2026-12-11T00:00:00.000Z',
+      passages: [{ id: 'a', sourceId: TEST_SOURCE.id, pageLabel: '4', pageKind: 'printed', passage: 1, text: passage, charStart: 0, charEnd: passage.length }],
+    })
+    const { sent } = routeServer()
+    const unscreened = { ...fixed, sources: [TEST_SOURCE] }
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: unscreened, signedIn: true, serverAutopilot: true, evidenceStore: store, onAccept: async () => true, onApplyPlan: async () => true })))
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    const create = sent.find((call) => call.url.startsWith('/api/agent-runs?') && call.method === 'POST')
+    expect((create?.body?.manuscript as ManuscriptV1).sources).toEqual([])
+    expect(create?.body?.autopilot).not.toHaveProperty('evidence')
+    // Lokalna provjera citata koristi isti popis (i iste redne brojeve) kao run: neprovjeren izvor nije ni "necitiran".
+    const checked = Object.values(result.current.session.chapters).filter((chapter) => chapter.citations)
+    expect(checked.length).toBeGreaterThan(0)
+    expect(checked.flatMap((chapter) => chapter.citations?.uncitedSources ?? [])).toEqual([])
+  }, 20000)
+
   it('freezes the full-text passages of each chapter with the run, and sends none when the device has none (negative control)', async () => {
     const store = createMemoryEvidenceStore()
     const passage = 'Glavni nalaz analize turizma potvrđuje vrijednosni oporavak.'
@@ -127,6 +150,7 @@ describe('server autopilot in the studio', () => {
     const create = sent.find((call) => call.url.startsWith('/api/agent-runs?') && call.method === 'POST')
     const evidence = (create?.body?.autopilot as { evidence?: Record<string, Array<{ sourceId: string; text: string }>> }).evidence ?? {}
     expect(Object.values(evidence).flat().map((item) => [item.sourceId, item.text])).toContainEqual([TEST_SOURCE.id, passage])
+    expect((create?.body?.manuscript as ManuscriptV1).sources.map((source) => source.id)).toEqual([TEST_SOURCE.id])
     cleanup()
     window.localStorage.clear()
 

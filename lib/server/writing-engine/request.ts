@@ -129,6 +129,10 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     if (firstPage) source.firstPage = firstPage
     // Nepoznato porijeklo se ne odbija, samo ne vrijedi: izvor tada nosi studentovu oznaku.
     if (row.origin === 'registry' || row.origin === 'student') source.origin = row.origin
+    // Potpisana presuda probira: neispravan oblik se ne odbija, samo ne vrijedi (izvor je tada neprovjeren i ruta ga
+    // odbija u admitSources). Prikazna polja presude server ne prima; vjeruje samo tokenu.
+    const screening = parseScreening(row.screening)
+    if (screening) source.screening = screening
     return source
   })
   const metaRaw = snapshot.meta === undefined || snapshot.meta === null ? {} : isObject(snapshot.meta) ? snapshot.meta : bad('Neispravni podaci rada.')
@@ -152,6 +156,13 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     createdAt: '',
     updatedAt: '',
   }
+}
+
+/** Token i obrazloženje iz snimka izvora; `verdict`, `reason` i `topicKey` dolaze iz tokena (verdict-token.ts). */
+function parseScreening(raw: unknown): ManuscriptSourceV1['screening'] {
+  if (!isObject(raw) || typeof raw.token !== 'string' || !raw.token || raw.token.length > L.screeningTokenChars) return undefined
+  const override = typeof raw.override === 'string' ? raw.override.replace(/\s+/g, ' ').trim().slice(0, L.overrideChars) : ''
+  return { token: raw.token, verdict: 'maybe', reason: '', topicKey: '', at: '', ...(override ? { override: { justification: override, at: '' } } : {}) }
 }
 
 /** Popis kratkih tekstova (izvori, igle); ne-tekst se preskače kao kod prikaza. */
@@ -348,7 +359,8 @@ function parseSourceScreen(raw: unknown, kind: WritingTaskKind): SourceScreenSna
     const year = c.year === undefined || c.year === null ? 0 : int(c.year, 1000, 2100, 'sourceScreen.candidates.year')
     const abstract = text(c.abstract, L.screenAbstractChars, 'sourceScreen.candidates.abstract').trim()
     if (c.foundational !== undefined && typeof c.foundational !== 'boolean') bad('Neispravan kandidat za probir.')
-    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}) }
+    if (c.origin !== undefined && c.origin !== 'registry' && c.origin !== 'student') bad('Neispravan kandidat za probir.')
+    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}), ...(c.origin === 'student' ? { origin: 'student' as const } : {}) }
   })
   return { topic, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(candidates.length ? { candidates } : {}), ...(languageRaw ? { language: languageRaw as string } : {}) }
 }

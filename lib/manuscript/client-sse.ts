@@ -1,4 +1,8 @@
-export function createTextDeltaParser() {
+/**
+ * Tekst iz SSE odgovora /api/chat. `onEvent` dobiva okvire koji nisu tekst ni kraj (npr. potpisane presude probira,
+ * `katedra_source_verdicts`); provider ih nikad ne šalje, samo ruta.
+ */
+export function createTextDeltaParser(onEvent?: (event: unknown) => void) {
   let pending = ''
 
   const parseCompleteLines = (flush = false): string => {
@@ -14,6 +18,8 @@ export function createTextDeltaParser() {
         const event = JSON.parse(value)
         if (event?.type === 'content_block_delta' && typeof event?.delta?.text === 'string') {
           text += event.delta.text
+        } else if (onEvent && typeof event?.type === 'string' && event.type.startsWith('katedra_')) {
+          onEvent(event)
         }
       } catch {
         // Invalid provider events are ignored; a valid text response or the

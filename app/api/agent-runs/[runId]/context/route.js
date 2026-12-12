@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { admitSources, refusalMessage, screeningKey } from '@/lib/server/sources/verdict-token'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { readProjectLock, validateLockedProjectMutation } from '@/lib/academic-suite/project-lock'
 import { lookupActiveProjectPassForProduct } from '@/lib/academic-suite/repositories/entitlements'
@@ -74,6 +75,14 @@ async function handlePost(req, { params }) {
   if (!validatedContext.ok) {
     const status = validatedContext.reason === 'project_mismatch' ? 403 : validatedContext.reason === 'too_large' ? 413 : 400
     return Response.json({ error: validatedContext.error }, { status })
+  }
+  // Zamjena konteksta ne smije unijeti izvor bez potpisane presude probira za temu (verdict-token.ts), isto kao start runa.
+  const admission = admitSources(validatedContext.manuscript, { userId: user.id, projectId: run.project_id }, screeningKey())
+  if (!admission.ok && admission.reason === 'unavailable') {
+    return Response.json({ error: 'Provjera relevantnosti izvora trenutno nije konfigurirana, pa Katedra ne koristi izvore.', reason: 'source_screening_unavailable' }, { status: 503 })
+  }
+  if (!admission.ok) {
+    return Response.json({ error: refusalMessage(admission.refused), reason: 'source_screening_required', sources: admission.refused.map((item) => ({ id: item.id, code: item.code })) }, { status: 409 })
   }
   const lockValidation = validateLockedProjectMutation(lock.lock, {
     topic: validatedContext.manuscript.title,

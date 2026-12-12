@@ -161,6 +161,24 @@ export async function checkDocx(buffer, expectedText, JSZip) {
   return { ok: true, detail: `${Object.keys(zip.files).length} dijelova` }
 }
 
+/**
+ * Izvori s potpisanom presudom "da" iz odgovora probira (okvir `katedra_source_verdicts`), u obliku snimke za /api/chat:
+ * token ide uz izvor, izvori bez "da" ispadaju. `verdicts` je broj presuda u okviru (0 kad okvira nema).
+ */
+export function screenedSources(raw, sources) {
+  let frame = null
+  for (const line of String(raw).replace(/\r/g, '').split('\n')) {
+    if (!line.startsWith('data:')) continue
+    try {
+      const event = JSON.parse(line.slice(5).trim())
+      if (event?.type === 'katedra_source_verdicts' && Array.isArray(event.verdicts)) frame = event
+    } catch { /* drugi okviri */ }
+  }
+  if (!frame) return { verdicts: 0, sources: [] }
+  const yes = new Map(frame.verdicts.filter((row) => row.verdict === 'yes' && typeof row.token === 'string').map((row) => [row.id, row.token]))
+  return { verdicts: frame.verdicts.length, sources: sources.filter((source) => yes.has(source.id)).map((source) => ({ ...source, screening: { token: yes.get(source.id) } })) }
+}
+
 /** Izvori iz otkrivanja (SourceCandidate) u obliku snimke rukopisa za /api/chat. */
 export function sourcesFromCandidates(candidates, max = 3) {
   return (Array.isArray(candidates) ? candidates : []).slice(0, max).map((candidate) => ({

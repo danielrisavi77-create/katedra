@@ -238,6 +238,71 @@ deterministički sažetak (bez drugog, dvostrukog probira istog popisa); vidi "�
 `/api/sources/discover` (besplatna ruta) ostaje deterministička: ne zove model, sumnjive izvore označava "možda", a uz
 odabir vraća `reserve` i `concepts` za probir.
 
+## Presuda probira na serveru (svaki izvor mora biti relevantan)
+
+Odluka vlasnika 2026-12-12: "Nerelevantnih izvora mora biti uvijek 0 %. Doslovno svaki izvor mora biti relevantan."
+
+**Dizajn: potpisana presuda u zapisu izvora, bez sheme baze.** Presudu daje i potpisuje samo server
+(`lib/server/sources/verdict-token.ts`), u `/api/chat` na zadatku `source_screen`, i to tek nakon uspješne naplate
+(okvir SSE `katedra_source_verdicts` ide iza teksta modela i ispred `message_stop`; pad naplate znači da okvira nema i
+nijedan izvor ne ulazi). Token `ks1.<podaci>.<HMAC-SHA256>` veže korisnika (sesija), kanonski projekt, normaliziranu
+temu (naslov rada), identitet izvora (id, naslov, godina), porijeklo (registar ili student), presudu, model i vrijeme.
+Korisnik i projekt nisu zapisani u tokenu (nema identifikatora u izvozu rukopisa), nego ulaze u potpis iz zahtjeva.
+Token se sprema u izvor rukopisa (`ManuscriptSourceV1.screening`, `lib/manuscript/source-verdict.ts`) uz prikazna
+polja (presuda, razlog, ključ teme); server vjeruje samo tokenu.
+
+Zašto ne tablica: rukopis je local-first (IndexedDB), a izvori do servera dolaze u svakom zahtjevu, pa potpis u zapisu
+izvora daje istu sigurnost bez nove migracije, bez novog stanja na serveru i bez puta brisanja. Lekta migracija nije
+potrebna.
+
+**Ključ.** Izveden (HMAC s oznakom `katedra/source-screening/v1`) iz postojeće tajne `SUPABASE_SERVICE_ROLE_KEY`
+(obvezna u produkciji, samo server); vlasnik ne postavlja novu tajnu. Bez nje `source_screen` i svaki zadatak s izvorima
+vraćaju 503 (`source_screening_unavailable`), nikad prolaz bez provjere. Rotacija tog ključa poništava sve presude:
+izvori postaju neprovjereni i ponovno se provjeravaju (naplaćeno).
+
+**Gdje server provjerava.** `admitSources` u `/api/chat` za svaki zadatak osim `source_concepts` i `source_screen`
+(plan, promjena plana, poglavlje, provjera citata, sažetak, izjava, pregled, pitanja), prije rezervacije i bez naplate,
+i u `POST /api/agent-runs` pri zamrzavanju runa (autopilot i ostali runovi) te pri zamjeni konteksta pauziranog runa
+(`POST /api/agent-runs/:runId/context`). Izvor bez valjanog potpisa za tog
+korisnika, projekt i temu daje 409 `source_screening_required` s popisom id-ova i kodom (`unscreened`, `invalid`,
+`stale_topic`, `not_relevant`). Izvor iz registra prolazi samo s "da" (s razlogom od bar 8 znakova; "da" bez razloga
+server potpisuje kao "možda"). Krivotvoren, izmijenjen ili prenesen token, token drugog projekta, korisnika ili teme te
+izmijenjen naslov ili godina izvora ne prolaze (`verdict-token.mutation.test.ts`).
+
+**Tema.** Tema probira je naslov rada (`screenTopic`): server traži da je `sourceScreen.topic` jednak naslovu iz
+istog zahtjeva (inače 400 `source_screening_topic`), pa model uvijek sudi za temu na koju se presuda veže. Promjena
+naslova (osim razmaka, interpunkcije i velikih slova) poništava sve presude. Istraživačko pitanje nije u potpisu: nastaje
+u planu, koji se gradi tek nad provjerenim izvorima, pa bi ga potpis prije plana ionako morao izostaviti.
+
+**Klijent.** `aiTaskRequest` i start runa na serveru šalju samo izvore koje Katedra smije koristiti (`sourcesForAi`:
+"da" za sadašnju temu ili studentov izvor uz obrazloženje) i samo njihove odlomke; neprovjereni i blokirani izvori
+ostaju u rukopisu i u Literaturi s vidljivim stanjem. Izvor s valjanom presudom za istu temu ne šalje se ponovno na
+probir (nema dvostruke naplate za isti izvor i temu).
+
+**Tri rupe iz pregleda PR-a 134:**
+1. Server bilježi i provjerava presudu (gore). Izmijenjeni klijent ne može krivotvoriti presudu ni koristiti
+   neprovjeren izvor.
+2. Literatura, "Pronađeni izvori", "Dodaj u rad": klik pokreće naplaćen probir jednog kandidata (gornja procjena
+   `SCREEN_CALL_COST_LABEL`, oko 0,003 USD, piše uz panel prije klika); izvor ulazi samo uz potpisano "da" s razlogom,
+   inače uz kandidata piše "Nije dodano" i razlog.
+3. Stari rukopisi: prije plana autopilot provjerava sve izvore bez presude za temu (`screenExistingSources`, po 40 u
+   pozivu). Izvor iz registra bez "da" izlazi iz rada; bilješka koraka (i lokalna povijest projekta) imenuje svaki
+   uklonjeni izvor s razlogom. Isto radi gumb "Provjeri relevantnost izvora" u Literaturi, s istom bilješkom.
+
+**Studentovi izvori (ručni unos, datoteka, stari rukopisi): odluka.** I oni se provjeravaju (ručno dodan izvor odmah,
+naplaćeno, uz vidljivu cijenu), jer pravilo vlasnika vrijedi za svaki izvor. Ali studentov izvor se nikad ne briše sam:
+s "ne" ili "možda" ostaje u Literaturi, vidljivo blokiran ("Ne koristi se u radu"), i Katedra ga ne koristi. Student ga
+može zadržati samo pisanim obrazloženjem (bar 40 znakova); obrazloženje ide uz izvor serveru, a server ga u izjavi o
+korištenju AI alata (`ai_statement` u `/api/chat` i korak izjave autopilota na serveru) deterministički dodaje iza
+teksta modela (model ga ne može izostaviti). Za izvor iz
+registra obrazloženje ne postoji. Porijeklo veže potpis, pa izvor iz registra preimenovan u studentov ne prolazi.
+Web pogodak (PR 138), i onaj koji registar nije potvrdio (`web:`), vrijedi kao Katedrin nalaz: prolazi isti potpisani
+probir kao kandidati registara, bez "da" izlazi iz rada i nema studentova obrazloženja (`sourceOrigin`).
+
+**Preostali rizik (namjerno).** Porijeklo i metapodatke kandidata šalje klijent: izmijenjeni klijent može izvor iz
+registra prijaviti kao studentov prije probira. Takav izvor tada i dalje treba potpisano "da" ili studentovo
+obrazloženje koje ide u izjavu o AI-ju, dakle isto što i pošten student. Server ne potpisuje izlaz `/api/sources/discover`.
+
 ## AI kuke (sučelja)
 
 - `expand(request) => string[]`: proširenje upita. Prihvaća se samo kratki tekst bez adresa; ide u registre
@@ -286,7 +351,8 @@ Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: fa
   odlomak svakog izvora prvi. Popisi literature iz PDF-a nisu dokaz.
 - Autopilot na serveru: korak izvora radi se u pregledniku prije predaje serveru, pa server dobiva rukopis s
   izvorima (metapodaci i sažeci). Odlomci punog teksta na serveru još nisu dostupni (nema pohrane na serveru).
-- Literatura u projektu: panel "Pronađeni izvori" (pretraga po naslovu rada, "Dodaj u rad" s dohvatom punog teksta,
+- Literatura u projektu: panel "Pronađeni izvori" (pretraga po naslovu rada, "Dodaj u rad" s naplaćenim probirom
+  relevantnosti i dohvatom punog teksta,
   "Ukloni") s istim oznakama porijekla kao uputa modelu (`lib/manuscript/source-provenance.ts`).
 - Benchmark (`scripts/evals/obranjeni.mjs`, `--puni-tekst=N`): isti dohvat (`ingestOpenFullText`, samo DOI) i isti
   odabir odlomaka; izvješće bilježi izvore s odlomcima i odlomke poslane uz poglavlja.
@@ -294,20 +360,12 @@ Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: fa
 ## Što je ručno ili nije napravljeno
 
 Probir modelom na serveru: autopilot na serveru ne pretražuje registre, pa nema ni naplaćenog koraka probira; izvori
-koje run piše prošli su probir u koraku izvora u pregledniku. Izvori dodani prije ovog vala (stari rukopisi) i izvori
-koje student sam doda iz panela "Pronađeni izvori" ne prolaze probir modelom (studentov izbor).
+koje run piše prošli su probir u pregledniku, a server pri zamrzavanju runa provjerava njihove potpisane presude.
+Izvori dodani prije ovog vala (stari rukopisi) i ručno uneseni izvori provjeravaju se prije plana ili u Literaturi
+(odjeljak "Presuda probira na serveru").
 
-Granica zahtjeva vlasnika "0 % nerelevantnih izvora" (pregled PR-a 134, 2026-12-12), za odluku vlasnika:
-- Probir se provodi samo u pregledniku. Server ne bilježi presudu probira uz izvor i ne odbija zamrznuti ni koristiti
-  izvor iz registra bez nje: izmijenjeni klijent može dodati neprobrane izvore kao i ručni unos. Zapis presude na
-  serveru traži polje ili tablicu u rukopisu (stanje kroz `/api/state`, shema u Lekti), pa nije dio ovog vala.
-- Pretraga u Literaturi ("Pronađi izvore") vraća neprobrane kandidate registra s gumbom "Dodaj u rad"; prikazuju se
-  kao pronađeni, ne kao probrani. Probir modelom tamo bio bi naplaćen klik na gumb (odluka o naplati).
-- Stari rukopisi: izvori iz registra dodani prije ovog vala nemaju presudu; autopilot ih koristi kakve jesu (ne
-  uklanja studentove izvore bez pitanja). Probir postojećih izvora prije plana traži zapis presude (gore).
-- Model koji je izvor odbio ("ne") ne vraća ga na "možda" ni iz popisa registra. Pravi Haiku nije
-pokrenut nad živim kandidatima u ovom valu (okolina razvoja nema ključ providera); probir je pokriven testovima sa
-snimljenim odgovorima u formatu modela.
+Zahtjev vlasnika "0 % nerelevantnih izvora" (pregled PR-a 134 nabrojao je tri rupe; vlasnik je 2026-12-12 izabrao
+zatvoriti sve tri). Stanje nakon zatvaranja: odjeljak "Presuda probira na serveru" gore.
 
 Web pretraga modelom: živi poziv nije pokrenut u ovom valu (okolina nema ključ); snimke toka su složene po
 dokumentiranom obliku API-ja (`lib/server/sources/__fixtures__/web-search/README.md`). Pretpostavku tokena po pretrazi

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { approvePlan } from '@/lib/academic/plan-gate'
 import { createManuscript } from '@/lib/manuscript/model'
+import { screenedSource, TEST_SCREENING_ENV } from '@/lib/server/sources/__fixtures__/signed-screen'
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -60,6 +61,7 @@ const startBody = (overrides = {}) => ({
 
 beforeEach(() => {
   vi.stubEnv('KATEDRA_AGENT_RUNS_ENABLED', 'true')
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', TEST_SCREENING_ENV.SUPABASE_SERVICE_ROLE_KEY)
   const query = { select() { return this }, eq() { return this }, order() { return this }, async maybeSingle() { return { data: { run_id: 'run-1', status: 'pending' }, error: null } }, then(resolve) { return resolve({ data: [], error: null }) } }
   mocks.createClient.mockResolvedValue({ rpc: vi.fn(async () => ({ error: null })), from: vi.fn(() => query), auth: { getUser: async () => ({ data: { user: { id: 'user-1' } } }) } })
   mocks.resolveOwnedProjectResult.mockResolvedValue({ ok: true, value: { projectId: PROJECT } })
@@ -106,7 +108,7 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
   })
 
   it('freezes the full-text passages of a chapter with the spec, and refuses passages of a source not on the list before creating a run', async () => {
-    const withSource = { ...manuscript, sources: [{ id: 'src-1', title: 'Izvor', authors: 'Horvat, Ana', year: '2020', verified: true }] }
+    const withSource = { ...manuscript, sources: [screenedSource({ id: 'src-1', title: 'Izvor', authors: 'Horvat, Ana', year: '2020', verified: true }, 'Turizam', 'yes', { userId: 'user-1', projectId: PROJECT })] }
     const passage = { sourceId: 'src-1', pageLabel: '7', pageKind: 'printed', passage: 2, text: 'Odlomak punog teksta.' }
     const { POST } = await import('./route')
     const response = await POST(request(startBody({ manuscript: withSource, autopilot: { plan, evidence: { [chapterIds[0]]: [passage] } } })))
@@ -119,6 +121,25 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
     expect(forged.status).toBe(400)
     expect(mocks.createAgentRun).not.toHaveBeenCalled()
     expect(mocks.storeAgentRunContext).not.toHaveBeenCalled()
+  })
+
+  it('refuses to freeze a run with a source without a valid signed relevance verdict for this user, project and topic', async () => {
+    const registry = { id: 'doi:10.1000/r1', title: 'Održivi turizam', year: '2020', origin: 'registry', verified: false }
+    const { POST } = await import('./route')
+    for (const [label, sources] of [
+      ['bez presude', [registry]],
+      ['presuda drugog projekta', [screenedSource(registry, 'Turizam', 'yes', { userId: 'user-1', projectId: '22222222-2222-4222-8222-222222222222' })]],
+      ['presuda "ne"', [screenedSource(registry, 'Turizam', 'no', { userId: 'user-1', projectId: PROJECT })]],
+    ]) {
+      const response = await POST(request(startBody({ manuscript: { ...manuscript, sources } })))
+      expect(response.status, label).toBe(409)
+      expect(await response.json()).toMatchObject({ reason: 'source_screening_required' })
+      expect(mocks.createAgentRun, label).not.toHaveBeenCalled()
+      expect(mocks.storeAgentRunContext, label).not.toHaveBeenCalled()
+    }
+    // Negativna kontrola: valjan "da" za isti izvor prolazi.
+    const ok = await POST(request(startBody({ manuscript: { ...manuscript, sources: [screenedSource(registry, 'Turizam', 'yes', { userId: 'user-1', projectId: PROJECT })] } })))
+    expect(ok.status).toBe(200)
   })
 
   it('refuses a plan without a valid approval before creating a run (server-side plan_gate approval_is_valid)', async () => {

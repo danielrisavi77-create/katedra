@@ -3,7 +3,6 @@
 import { useState } from 'react'
 
 import { computeNextStep } from '../../../lib/manuscript/next-step'
-import { PROVENANCE_LABEL, sourceProvenance } from '../../../lib/manuscript/source-provenance'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/types'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
@@ -14,6 +13,8 @@ import { VersionHistoryPanel } from './version-history-panel'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FoundSourcesPanel } from './sources/found-sources-panel'
+import { WorkSources } from './sources/work-sources'
+import type { SourceScreeningUpdate } from '../../../lib/manuscript/source-verdict'
 import type { ProjectDrawerTab } from './project-navigation-routing'
 
 /** Drawer tabs that are primary navigation destinations and render as one panel without the tool tab strip. */
@@ -32,6 +33,8 @@ export function ProjectDrawer({
   onMetaChange,
   onAddSource,
   onRemoveSource,
+  onUpdateSources,
+  onReplaceSource,
   onAddMentorTask,
   onToggleMentorTask,
   onBackup,
@@ -58,6 +61,10 @@ export function ProjectDrawer({
   onMetaChange: (field: keyof ManuscriptV1['meta'], value: string) => void
   onAddSource: (source: ManuscriptSourceV1) => void
   onRemoveSource: (id: string) => void
+  /** Presude probira relevantnosti i uklanjanje izvora iz registra koje probir nije potvrdio. */
+  onUpdateSources?: (update: SourceScreeningUpdate) => void
+  /** Zamjena jednog izvora (studentovo obrazloženje za izvor bez potvrđene relevantnosti). */
+  onReplaceSource?: (source: ManuscriptSourceV1) => void
   onAddMentorTask: (text: string) => void
   onToggleMentorTask: (id: string) => void
   onBackup: () => void
@@ -77,8 +84,6 @@ export function ProjectDrawer({
   const requestedDrawerTab = requestedTab === 'defense' && manuscript.workType === 's' ? 'plan' : requestedTab
   const [uncontrolledTab, setUncontrolledTab] = useState<ProjectDrawerTab>(requestedDrawerTab || 'plan')
   const tab = requestedDrawerTab || uncontrolledTab
-  const [sourceTitle, setSourceTitle] = useState('')
-  const [sourceUrl, setSourceUrl] = useState('')
   const [mentorText, setMentorText] = useState('')
   const completedLegacy = Object.values(legacyChecks).filter(Boolean).length
 
@@ -88,19 +93,6 @@ export function ProjectDrawer({
   }
 
   if (!open) return null
-
-  const addSource = () => {
-    if (!sourceTitle.trim()) return
-    onAddSource({
-      id: `source-${crypto.randomUUID?.() || Date.now().toString(36)}`,
-      title: sourceTitle.trim(),
-      urlOrDoi: sourceUrl.trim() || undefined,
-      origin: 'student',
-      verified: false,
-    })
-    setSourceTitle('')
-    setSourceUrl('')
-  }
 
   return (
     <div className="pis-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
@@ -142,11 +134,7 @@ export function ProjectDrawer({
           {tab === 'sources' && (
             <section>
               <p className="pis-kicker">Lokalna biblioteka</p><h3>Literatura uz rukopis.</h3>
-              <div className="pis-inline-form"><input value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} placeholder="Naslov izvora" /><input value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="DOI ili poveznica" /><button type="button" onClick={addSource}>Dodaj</button></div>
-              <ul className="pis-tool-list">
-                {manuscript.sources.map((source) => <li key={source.id}><div><b>{source.title}</b><small>{source.urlOrDoi || 'Bez poveznice'} · {PROVENANCE_LABEL[sourceProvenance(source)]} · {source.verified ? 'Identitet izvora provjeren' : 'provjeri prije uporabe'}</small></div><button type="button" onClick={() => onRemoveSource(source.id)}>Ukloni</button></li>)}
-                {!manuscript.sources.length && <li className="is-empty">Još nema dodanih izvora.</li>}
-              </ul>
+              <WorkSources manuscript={manuscript} onAddSource={onAddSource} onRemoveSource={onRemoveSource} onUpdateSources={onUpdateSources} onReplaceSource={onReplaceSource} />
               <FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} onRemoveSource={onRemoveSource} />
             </section>
           )}

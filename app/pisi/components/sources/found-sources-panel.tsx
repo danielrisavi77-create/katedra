@@ -4,9 +4,12 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import {
-  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, relevanceReasonOf, requestDiscover,
+  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, relevanceReasonOf, requestDiscover, screenSnapshot,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
+import { SCREEN_REASON_MIN } from '../../../../lib/manuscript/source-screening'
+import { SCREEN_CALL_COST_LABEL, screeningFromRow, screenTopic, topicKey, VERDICT_LABEL } from '../../../../lib/manuscript/source-verdict'
+import { defaultScreenCall, type ScreenCall } from './work-sources'
 import { sourceDoi } from '../../../../lib/manuscript/source-list'
 import { FULL_TEXT_LABEL, PROVENANCE_LABEL } from '../../../../lib/manuscript/source-provenance'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
@@ -41,12 +44,24 @@ export interface FoundSourcesPanelProps {
   onRemoveSource?: (id: string) => void
   fetchImpl?: typeof fetch
   evidenceStore?: EvidenceStore
+  /** Naplaćen probir jednog kandidata prije dodavanja (zadano /api/chat source_screen). */
+  screenCall?: ScreenCall
 }
 
-export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSource, fetchImpl, evidenceStore }: FoundSourcesPanelProps) {
+/** Cijena jednog klika "Dodaj u rad" (probir relevantnosti jednog kandidata, gornja procjena). */
+export const ADD_COST_NOTE = `"Dodaj u rad" najprije provjerava relevantnost izvora za temu (naplaćen AI poziv iz proračuna Passa, ${SCREEN_CALL_COST_LABEL}); u rad ulazi samo izvor kojem provjera potvrdi relevantnost s razlogom.`
+
+export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSource, fetchImpl, evidenceStore, screenCall = defaultScreenCall }: FoundSourcesPanelProps) {
   const projectId = manuscript.projectId
   const state = useFoundSources(projectId)
   const [error, setError] = useState('')
+  /** Ishod probira po kandidatu (odbijen s razlogom) i kandidat koji se upravo provjerava. */
+  const [verdicts, setVerdicts] = useState<Record<string, string>>({})
+  const [screening, setScreening] = useState<string | null>(null)
+  /** Kandidati kojima je probir za ovu temu već rekao "ne" ili "možda": ponovni klik ne naplaćuje isti probir. */
+  const [rejected, setRejected] = useState<Record<string, string>>({})
+  const topicNow = topicKey(manuscript.title)
+  const isRejected = (id: string) => rejected[id] === topicNow
   const store = useMemo(() => evidenceStore ?? (variant === 'drawer' ? createEvidenceStore() : null), [evidenceStore, variant])
   /** Izvor u radu po id-u ili DOI-ju (student je mogao isti rad unijeti ručno pod drugim id-om). */
   const workSourceId = (candidate: SourceCandidate): string | null => {
@@ -70,9 +85,33 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     }
   }
 
+  /**
+   * "Dodaj u rad" (Literatura): naplaćen probir relevantnosti jednog kandidata za temu rada; u rad samo uz potpisano "da"
+   * s razlogom. "Ne" ili "možda" ostaje vidljivo uz kandidata, izvor ne ulazi.
+   */
   const add = async (candidate: SourceCandidate) => {
+    setError('')
+    const topic = screenTopic(manuscript.title)
+    if (topic.replace(/[^\p{L}\p{N}]+/gu, '').length < 3) { setError('Relevantnost izvora provjerava se za naslov rada. Upiši naslov rada pa pokušaj ponovno.'); return }
+    setScreening(candidate.id)
+    let screened
+    try {
+      const { frame } = await screenCall(manuscript, screenSnapshot({ topic, concepts: [], candidates: [{ ...candidate, foundational: false }] }))
+      const row = frame?.verdicts.find((item) => item.id === candidate.id)
+      if (!frame || !row) { setVerdicts((current) => ({ ...current, [candidate.id]: 'Provjera nije dala presudu, pa izvor nije dodan. Pokušaj ponovno.' })); return }
+      if (row.verdict !== 'yes' || row.reason.trim().length < SCREEN_REASON_MIN) {
+        setRejected((current) => ({ ...current, [candidate.id]: frame.topicKey }))
+        setVerdicts((current) => ({ ...current, [candidate.id]: `Nije dodano: ${VERDICT_LABEL[row.verdict]}${row.reason ? ` (${row.reason})` : ''}.` }))
+        return
+      }
+      screened = screeningFromRow(row, frame)
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : 'Provjera relevantnosti trenutno nije dostupna.')
+      return
+    } finally { setScreening(null) }
+    setVerdicts((current) => ({ ...current, [candidate.id]: '' }))
     foundSources.exclude(projectId, candidate.id, false)
-    onAddSource?.(candidateToManuscriptSource(candidate))
+    onAddSource?.({ ...candidateToManuscriptSource(candidate), screening: screened })
     if (!candidate.doi || !store) return
     foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [candidate.id]: 'pending' } }))
     const result = await fetchFullTexts(projectId, [candidate], { fetchImpl })
@@ -94,6 +133,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
           ? 'Ovo su izvori iz bibliografskih registara. Ukloni one koje ne želiš; ostali ulaze u rad za nekoliko sekundi.'
           : 'Metapodaci su iz registara (OpenAlex, Crossref, Hrčak); nitko ih nije pročitao umjesto tebe. Prije predaje provjeri svaki izvor.'}
       </p>
+      {variant === 'drawer' && <p className="pis-found-note">{ADD_COST_NOTE}</p>}
       {state.message && <p className="pis-found-message" role="status">{state.message}</p>}
       {error && <p className="pis-found-error" role="alert">{error}</p>}
       {state.candidates.length > 0 && (
@@ -109,13 +149,14 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
                   <small>{authorLine(candidate)}</small>
                   <span className="pis-found-labels">{provenanceLabels(candidate, state.fullText[candidate.id]).map((label) => <em key={label}>{label}</em>)}</span>
                   {candidate.provider.includes('hrcak') && candidate.url ? <small className="pis-found-attribution"><a href={candidate.url} target="_blank" rel="noopener noreferrer">Izvor metapodataka: Hrčak</a></small> : null}
+                  {verdicts[candidate.id] && <small className="pis-found-reason" role="status">{verdicts[candidate.id]}</small>}
                 </div>
                 {reviewing
                   ? <button type="button" onClick={() => foundSources.exclude(projectId, candidate.id, !removed)} aria-label={`${removed ? 'Vrati' : 'Ukloni'} izvor ${candidate.title}`}>{removed ? 'Vrati' : 'Ukloni'}</button>
                   : variant === 'drawer'
                     ? added
                       ? <button type="button" onClick={() => { foundSources.exclude(projectId, candidate.id); onRemoveSource?.(workId as string) }} aria-label={`Ukloni iz rada ${candidate.title}`}>Ukloni</button>
-                      : <button type="button" className="is-primary" onClick={() => void add(candidate)} aria-label={`Dodaj u rad ${candidate.title}`}>Dodaj u rad</button>
+                      : <button type="button" className="is-primary" disabled={screening !== null || isRejected(candidate.id)} onClick={() => void add(candidate)} aria-label={`${isRejected(candidate.id) ? 'Nije relevantan za temu' : 'Dodaj u rad'} ${candidate.title}`}>{screening === candidate.id ? 'Provjeravam…' : isRejected(candidate.id) ? 'Nije relevantan' : 'Dodaj u rad'}</button>
                     : <span className="pis-found-state">{added ? 'U radu' : 'Nije u radu'}</span>}
               </li>
             )
@@ -135,8 +176,9 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
                     <b>{candidate.title}</b>
                     <small>{authorLine(candidate)}</small>
                     {reason && <small className="pis-found-reason">{reason}</small>}
+                    {verdicts[candidate.id] && <small className="pis-found-reason" role="status">{verdicts[candidate.id]}</small>}
                   </div>
-                  {added ? <span className="pis-found-state">U radu</span> : <button type="button" onClick={() => void add(candidate)} aria-label={`Dodaj u rad ${candidate.title}`}>Dodaj u rad</button>}
+                  {added ? <span className="pis-found-state">U radu</span> : <button type="button" disabled={screening !== null || isRejected(candidate.id)} onClick={() => void add(candidate)} aria-label={`${isRejected(candidate.id) ? 'Nije relevantan za temu' : 'Dodaj u rad'} ${candidate.title}`}>{screening === candidate.id ? 'Provjeravam…' : isRejected(candidate.id) ? 'Nije relevantan' : 'Dodaj u rad'}</button>}
                 </li>
               )
             })}

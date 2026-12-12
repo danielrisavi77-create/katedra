@@ -1,0 +1,13 @@
+/* Literatura: stanje probira relevantnosti uz izvor rada (work-sources.tsx). */
+.pis-screen-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--pis-line-strong); border-radius: 8px; }
+.pis-screen-banner p { margin: 0; flex: 1 1 240px; font-size: 13px; }
+.pis-screen-banner button, .pis-screen-override button, .pis-work-sources li > div > button { min-height: var(--pis-control-height); border: 1px solid var(--pis-line-strong); border-radius: 6px; background: transparent; color: var(--pis-ink); padding: 0 12px; font: 500 13px/1 var(--pis-sans); cursor: pointer; }
+.pis-screen-banner button:disabled, .pis-screen-override button:disabled { opacity: .6; cursor: default; }
+.pis-screen-banner button:focus-visible, .pis-screen-override button:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.pis-screen-note { font-size: 13px; margin: 8px 0; }
+.pis-screen-state { display: block; font-size: 12px; color: var(--pis-muted); overflow-wrap: anywhere; }
+.pis-work-sources li[data-screening='blocked'] .pis-screen-state, .pis-work-sources li[data-screening='unscreened'] .pis-screen-state { color: var(--pis-ink); }
+.pis-screen-override { margin-top: 6px; font-size: 13px; }
+.pis-screen-override > summary { cursor: pointer; }
+.pis-screen-override label { display: grid; gap: 4px; margin: 6px 0; }
+.pis-screen-override textarea { width: 100%; font: inherit; }

@@ -6,6 +6,7 @@ import { AgentTeamSelector, type AgentRunMode, type AgentSourcePolicy } from './
 import { AgenticProcessPreview } from './agentic-process-preview'
 import { MaterialLibrary } from './material-library'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+import { manuscriptForAi } from '../../../lib/manuscript/ai-task-client'
 import { SNAPSHOT_CONSENT_VERSION } from '../../../lib/agents/snapshot-consent'
 
 const workTypeLabels: Record<ManuscriptV1['workType'], string> = {
@@ -63,7 +64,8 @@ export function AgenticPreparation({
       const response = await fetch(`/api/agent-runs?projectId=${encodeURIComponent(projectId)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mode, sourcePolicy, sectionIds, materialIds, manuscript,
+        // Samo izvori s presudom probira relevantnosti za temu (server provjerava potpis pri zamrzavanju runa).
+        body: JSON.stringify({ mode, sourcePolicy, sectionIds, materialIds, manuscript: manuscriptForAi(manuscript),
           snapshotConsent: { accepted: true, version: SNAPSHOT_CONSENT_VERSION } }),
       })
       const body = await response.json().catch(() => ({}))
