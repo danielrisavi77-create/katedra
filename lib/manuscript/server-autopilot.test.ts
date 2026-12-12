@@ -61,3 +61,13 @@ describe('server autopilot: blokiran nacrt nakon treceg pokusaja', () => {
     expect(view.tasks.find((task) => task.id === 'chapter:sec-a')?.status).toBe('running')
   })
 })
+
+describe('server autopilot: izvori prije plana', () => {
+  it('studio prikazuje korak izvora prije plana, istim redom kao koraci runa', () => {
+    const raw = body({ verification: { status: 'verified' } })
+    raw.steps.unshift({ step_id: 'step-sources', agent: 'sources', step_order: 0, status: 'verified' } as (typeof raw.steps)[number])
+    const run = parseServerRun(raw)
+    if (!run) throw new Error('run nije procitan')
+    expect(mapServerAutopilot(run, sections).tasks.slice(0, 2).map((task) => task.kind)).toEqual(['sources', 'plan'])
+  })
+})

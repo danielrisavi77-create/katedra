@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { manuscriptSnapshot } from '../../manuscript/ai-task-client'
 import type { AutopilotPlan } from '../../manuscript/autopilot'
 import { createManuscript, createSection } from '../../manuscript/model'
-import { buildTaskMessages, parseWritingTaskRequest, taskOutputTokens } from './index'
+import { buildTaskMessages, parseWritingTaskRequest, plannedFirst, taskOutputTokens } from './index'
 
 const NOW = '2026-12-12T10:00:00.000Z'
 const m = (() => {
@@ -85,3 +85,41 @@ describe('ciljana revizija potpoglavlja (dio B)', () => {
   })
 })
 
+
+// Izvori prije plana: izvori koje plan dodjeljuje potpoglavlju stoje u bloku izvora koraka prvi, a njihov najbolji
+// odlomak je medu prvima koje proracun cuva (zivi test: planirani I2, I29, I30, I9 nisu bili u kontekstu koraka).
+describe('planirani izvori potpoglavlja u kontekstu koraka', () => {
+  const many = Array.from({ length: 30 }, (_, index) => ({
+    id: `src-${index + 1}`, title: `Analiza stavova građana ${index + 1}`, authors: `Autor${index + 1}, Ana`, year: '2021', origin: 'registry' as const, verified: false,
+    abstract: `Stavovi građana o socijalnoj Europi i potpori ${index + 1}. `.repeat(10),
+  }))
+  const withSources = { ...m, sources: many }
+  const planWith = (subSources: string[]): AutopilotPlan => ({
+    ...plan,
+    chapters: [{ ...plan.chapters[0], sources: ['I3'], subchapters: [{ ...plan.chapters[0].subchapters![0], sources: subSources }, { ...plan.chapters[0].subchapters![1], sources: ['I4'] }] }],
+  })
+  const promptFor = (planned: AutopilotPlan, evidence: unknown[] = []) => {
+    const parsed = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'chapter_draft', sectionId: 'sec-a', part: 1 }, context: { manuscript: manuscriptSnapshot(withSources), plan: planned, evidence } })
+    if (parsed.ok === false) throw new Error(parsed.error)
+    return { parsed: parsed.value, content: buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null }).map((message) => message.content).join('\n') }
+  }
+  const keyLines = (content: string) => content.split('\n').filter((line) => /^\[I\d+\]/.test(line)).map((line) => /^\[(I\d+)\]/.exec(line)?.[1])
+
+  it('izvori potpoglavlja pa izvori poglavlja stoje prvi u bloku izvora', () => {
+    expect(keyLines(promptFor(planWith(['I29', 'I30', 'I9'])).content).slice(0, 4)).toEqual(['I29', 'I30', 'I9', 'I3'])
+  })
+
+  it('najbolji odlomak planiranog izvora ide naprijed, ostali redom klijenta', () => {
+    const passage = (sourceId: string, n: number) => ({ sourceId, pageLabel: '1', pageKind: 'printed', passage: n, text: `Odlomak ${sourceId} ${n}.` })
+    const evidence = [passage('src-1', 1), passage('src-2', 1), passage('src-30', 1), passage('src-30', 2)]
+    const { parsed } = promptFor(planWith(['I30']), evidence)
+    const engineModule = plannedFirst(parsed.evidence, ['I30', 'I3'], withSources.sources)
+    expect(engineModule.map((item) => `${item.sourceId}:${item.passage}`)).toEqual(['src-30:1', 'src-1:1', 'src-2:1', 'src-30:2'])
+  })
+
+  it('negativna kontrola: bez izvora u planu redoslijed ide po relevantnosti, ne po planu', () => {
+    const noPlan: AutopilotPlan = { ...plan, chapters: [{ ...plan.chapters[0], sources: undefined, subchapters: plan.chapters[0].subchapters!.map((sub) => ({ ...sub, sources: [] })) }] }
+    expect(keyLines(promptFor(noPlan).content).slice(0, 3)).not.toEqual(['I29', 'I30', 'I9'])
+    expect(plannedFirst([], ['I1'], many)).toEqual([])
+  })
+})

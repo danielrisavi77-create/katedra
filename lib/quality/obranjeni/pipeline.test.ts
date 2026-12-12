@@ -193,3 +193,23 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     expect(evaluatePlanGate(parsed.plan, 'z')).toMatchObject({ passed: true })
   })
 })
+
+// Izvori prije plana (katedra-pkg katedra-lite plan.md): benchmark otkriva izvore i puni tekst prije plana, pa uputa za
+// plan nosi otkrivene izvore s ključevima, a korak potpoglavlja prikazuje izvore koje mu plan dodjeljuje prve.
+describe('benchmark: izvori prije plana i planirani izvori potpoglavlja', () => {
+  const extra = (n: number): PipelineSource => ({ ...SOURCE, id: `doi:10.1000/x${n}`, doi: `10.1000/x${n}`, title: `Drugi izvor ${n}`, authors: `Kovač${n}, Ivo`, abstract: `Sažetak drugog izvora ${n} o temi rada.` })
+  const plan = { ...PLAN, chapters: PLAN.chapters.map((chapter) => chapter.title === 'Analiza'
+    ? { ...chapter, subchapters: chapter.subchapters?.map((sub, index) => ({ ...sub, sources: index === 0 ? ['I3'] : ['I1'] })) }
+    : chapter) }
+
+  it('uputa za plan nosi otkrivene izvore s ključevima, a potpoglavlje svoj planirani izvor prvi', () => {
+    const h = harness({ ...FULL, plan: JSON.stringify(plan) }, { sources: [SOURCE, extra(2), extra(3)] })
+    h.drive()
+    const planPrompt = h.content('plan')
+    for (const key of ['[I1]', '[I2]', '[I3]']) expect(planPrompt).toContain(key)
+    const keys = (step: string) => h.content(step).split('\n').filter((line) => /^\[I\d+\]/.test(line)).map((line) => /^\[(I\d+)\]/.exec(line)?.[1])
+    expect(keys('poglavlje-02-dio-1')[0]).toBe('I3')
+    // Negativna kontrola: drugo potpoglavlje ima I1 kao planirani izvor, ne I3.
+    expect(keys('poglavlje-02-dio-2')[0]).toBe('I1')
+  })
+})

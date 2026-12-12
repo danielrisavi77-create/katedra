@@ -1,5 +1,5 @@
 /**
- * Korak "Izvori" u autopilotu: nakon plana Katedra traži izvore u registrima, student u kratkom
+ * Korak "Izvori" u autopilotu: prije plana (plan imenuje izvore po poglavlju) Katedra traži izvore u registrima, student u kratkom
  * prozoru može ukloniti one koje ne želi, odabrani ulaze u rad (porijeklo registar), a za izvore s
  * otvorenim pristupom dohvaća se puni tekst i odlomci se spremaju lokalno (lib/evidence). Pisanje
  * poglavlja zatim šalje najbolje odlomke kao dokaze. Bez modela i bez naplate (upiti su

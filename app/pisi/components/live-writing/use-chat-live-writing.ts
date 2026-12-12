@@ -7,6 +7,7 @@ import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
+import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { ChatStreamError, readBudgetHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
@@ -54,9 +55,13 @@ export function writableSections(manuscript: ManuscriptV1): ManuscriptSectionV1[
 
 export function buildChatLiveTasks(manuscript: ManuscriptV1): LiveTask[] {
   const sections = writableSections(manuscript)
+  const sources: LiveTask = { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' }
+  const plan: LiveTask = { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' }
   return [
-    { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' },
-    { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' },
+    // Izvori prije plana (katedra-pkg katedra-lite plan.md: plan imenuje izvore po poglavlju i potpoglavlju): plan
+    // vidi otkrivene izvore s ključevima I1, I2 ... i može ih rasporediti; plan nastao prije izvora to ne može.
+    // Rad bez naslova nema temu za pretragu registara, pa tada pretraga čeka pitanje i tezu iz plana (stari red).
+    ...(discoverTopic(manuscript) ? [sources, plan] : [plan, sources]),
     ...sections.map((section): LiveTask => ({ id: `chapter:${section.id}`, kind: 'chapter', title: section.title, status: 'pending', sectionId: section.id })),
     // Sažetak se piše zadnji, iz gotovih poglavlja; engleski se prevodi iz hrvatskog.
     ...summarySectionsToWrite(manuscript).map(({ section }): LiveTask => ({ id: `summary:${section.id}`, kind: 'summary', title: section.title, status: 'pending', sectionId: section.id })),
@@ -390,7 +395,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             committedPlan = finalPlan
             break
           }
-          // Izvori prije predaje serveru: server pise iz rukopisa koji dobije, pa izvori moraju biti u njemu.
+          // Izvori su vec u rukopisu: korak izvora ide prije plana (buildChatLiveTasks), pa server dobiva rukopis s izvorima.
+          // Sesija iz starije verzije (plan gotov, izvori jos cekaju) dovrsava korak izvora prije predaje serveru.
           if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && optionsRef.current.sourceDiscovery && !signal.aborted) {
             const sourcesTask = sessionRef.current.tasks.find((item) => item.kind === 'sources' && item.status === 'pending')
             if (sourcesTask && await sourceStep(sourcesTask.id, working as ManuscriptV1)) return

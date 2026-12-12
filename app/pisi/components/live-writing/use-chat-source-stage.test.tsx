@@ -75,14 +75,20 @@ function hook(extra: { onAddSources?: (sources: ManuscriptSourceV1[], projectId:
 }
 
 describe('autopilot source stage', () => {
-  it('adds registry sources after the plan, reads open full text and sends passages as evidence to chapter drafts', async () => {
+  it('adds registry sources before the plan, reads open full text and sends passages as evidence to chapter drafts', async () => {
     const sent = route()
     const { result, added, evidenceStore } = hook()
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
 
+    // Izvori prije plana: pretraga ide iz naslova rada (plana jos nema), a plan vidi otkrivene izvore.
     const discover = sent.find((call) => call.url === '/api/sources/discover')
-    expect(discover?.body).toMatchObject({ projectId: 'p1', topic: 'Turizam i prihod', workType: 'z', researchQuestion: 'Koliko turizam donosi prihoda?' })
+    expect(discover?.body).toMatchObject({ projectId: 'p1', topic: 'Turizam i prihod', workType: 'z' })
+    expect(discover?.body).not.toHaveProperty('researchQuestion')
+    const planCall = sent.findIndex((call) => (call.body as { task?: { kind?: string } }).task?.kind === 'plan')
+    expect(planCall).toBeGreaterThan(sent.findIndex((call) => call.url === '/api/sources/fetch'))
+    const planManuscript = (sent[planCall].body as { context: { manuscript: { sources: Array<{ id: string }> } } }).context.manuscript
+    expect(planManuscript.sources.map((source) => source.id)).toEqual(['doi:10.1000/t1', 'doi:10.1000/t2', 'doi:10.1000/t3'])
     expect(added).toHaveLength(1)
     expect(added[0].map((source) => source.id)).toEqual(['doi:10.1000/t1', 'doi:10.1000/t2', 'doi:10.1000/t3'])
     expect(added[0][0]).toMatchObject({ origin: 'registry', venue: 'Acta Turistica', type: 'article', abstract: 'Sažetak 1.', verified: false })

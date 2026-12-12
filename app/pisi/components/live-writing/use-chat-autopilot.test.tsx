@@ -37,7 +37,7 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     expect(applied[0].sections[2].targetWords).toBe(1200)
 
     const { session } = result.current
-    expect(session.tasks.map((task) => `${task.kind}:${task.status === 'needs_decision' ? 'decide' : task.status}`)).toEqual(['plan:done', 'sources:done', 'chapter:decide', 'chapter:decide', 'chapter:decide', 'summary:decide', 'statement:done', 'audit:done', 'review:decide'])
+    expect(session.tasks.map((task) => `${task.kind}:${task.status === 'needs_decision' ? 'decide' : task.status}`)).toEqual(['sources:done', 'plan:done', 'chapter:decide', 'chapter:decide', 'chapter:decide', 'summary:decide', 'statement:done', 'audit:done', 'review:decide'])
     expect(session.plan?.plan?.thesis).toContain('vrijednosni')
 
     const drafts = callsOf(fetchMock, 'draft')
