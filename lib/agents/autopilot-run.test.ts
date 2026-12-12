@@ -9,9 +9,9 @@ import { chargeUnitsForUsage } from '../ai/cost-policy'
 import { parseCitationCheckResponse } from '../manuscript/citation-check'
 import { citationCheckParts } from '../manuscript/citation-chunks'
 import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/plan-gate'
-import { isAutopilotChecks, summarizeChecks } from './autopilot-checks'
+import { isAutopilotChecks, REVISION_NOT_FINISHED, summarizeChecks } from './autopilot-checks'
 import {
-  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
+  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_RULES_DEFERRAL_MAX_MS, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
   autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId,
   CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
   prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
@@ -942,7 +942,7 @@ function writer7(outputs: { one?: string; two?: string; fix?: string; whole?: st
   return { provider, run, calls, inputs: () => run.mock.calls.map(([input]) => input) }
 }
 
-function executor7(db: AutopilotExecutorInput['billing']['db'], options: { writer?: ReturnType<typeof writer7>; m?: ManuscriptV1; plan?: AutopilotPlan; now?: () => number; policy?: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation>; evidence?: unknown } = {}) {
+function executor7(db: AutopilotExecutorInput['billing']['db'], options: { writer?: ReturnType<typeof writer7>; m?: ManuscriptV1; plan?: AutopilotPlan; now?: () => number; policy?: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation>; evidence?: unknown; previousAttempts?: AgentStepResultPayloadV1[] } = {}) {
   const m = options.m ?? manuscript7()
   const writer = options.writer ?? writer7()
   const checker = fakeProvider('anthropic-checks', CHECK_OUTPUT)
@@ -954,6 +954,7 @@ function executor7(db: AutopilotExecutorInput['billing']['db'], options: { write
     loadGenerationPolicy: options.policy ?? (async () => 'allowed'),
     billing: { db },
     now: options.now ?? (() => CLAIMED_AT + 20_000),
+    ...(options.previousAttempts ? { previousAttempts: options.previousAttempts } : {}),
   })
   return { ...built, writer, checker }
 }
@@ -1357,6 +1358,164 @@ describe('dokazi svugdje: odlomci iz koraka izvora na serveru', () => {
     expect(uvod.mode === 'model' && 'evidence' in uvod.context).toBe(false)
     const analiza = planAutopilotStep({ agent: 'writing', sectionId: 'sec-analiza', order: 6 }, { manuscript: m, spec: s, results: [], runId: RUN })
     expect(analiza.mode === 'model' && analiza.context.evidence).toEqual(EVIDENCE['sec-analiza'])
+  })
+})
+
+// ------------------------------------------------------------------------------------- ciljana revizija (dio B)
+// Pokušaj nakon blokirajućeg nalaza prepisuje samo potpoglavlje s nalazom; ostala preuzima iz spremljenog rezultata.
+
+const REV_NOTE = 'Napomena za studenta: dopuni ovo primjerom iz Hrvatske.'
+const PREVIOUS_TEXT = `2.1. Stavovi građana\n\n${PART_ONE}\n\n2.2. Uvjetna potpora\n\n${PART_TWO} ${REV_NOTE}`
+
+function previousAttempt(findings: Array<Record<string, unknown>>, overrides: Partial<AgentStepResultPayloadV1> = {}): AgentStepResultPayloadV1 {
+  const checks = summarizeChecks({ text: PREVIOUS_TEXT, run: { findings: findings as never, questions: [], failed: [], notRun: [], notApplicable: [] }, coverage: null, parts: null, fix: null })
+  return {
+    schemaVersion: 1, kind: 'agent-step-result', materialId: `agent-result:${analizaStep().id}:1`, projectId: PROJECT, runId: RUN,
+    stepId: analizaStep().id, agent: 'writing', verifier: 'writing_verifier', stepOrder: 6, sectionId: 'sec-analiza', attempt: 1,
+    output: PREVIOUS_TEXT, citations: [], verification: { status: 'needs_revision', issues: [], evidence: [] }, provider: 'anthropic',
+    usage: { inputTokens: 10, outputTokens: 20 }, createdAt: NOW, expiresAt: '2099-01-01T00:00:00.000Z', autopilotChecks: checks, ...overrides,
+  }
+}
+const NOTE_FINDING = { id: 'napomena-autoru', source: 'stil', level: 'HARD', category: 'mehanicko', message: 'napomena autoru stoji usred proze rada', excerpt: REV_NOTE, part: 2 }
+const claimedKeys = (fixture: ReturnType<typeof executionRecoveryFixture>) => fixture.rpc.mock.calls
+  .filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+
+describe('dio B: revizija koja stane usred poglavlja', () => {
+  it('ne gubi prethodni tekst nedovršenog cilja ni preuzeta potpoglavlja (nalaz pregleda PR-a #118)', async () => {
+    const fixture = executionRecoveryFixture()
+    let state: 'allowed' | 'unavailable' = 'allowed'
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      // Prvi cilj je napisan i placen; za drugi pravila fakulteta ostaju necitljiva dulje od granice odgode.
+      state = 'unavailable'
+      clock = Date.now() + AUTOPILOT_RULES_DEFERRAL_MAX_MS + 1
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const findings = [{ ...NOTE_FINDING, id: 'prvi-dio', excerpt: '1200 ispitanika', part: 1 }, NOTE_FINDING]
+    const built = executor7(fixture.db, { writer, policy: async () => ({ state }), now: () => clock, previousAttempts: [previousAttempt(findings)] })
+    const result = await built.execute(analizaStep(2))
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(result.output).toBe(PREVIOUS_TEXT)
+    expect(result.autopilotChecks?.manual.some((item) => item.id === 'potpoglavlje-prekinuto')).toBe(false)
+    expect(result.autopilotChecks?.revision?.rewritten).toEqual([
+      { part: 1, applied: true, reasons: [] },
+      { part: 2, applied: false, reasons: [REVISION_NOT_FINISHED] },
+    ])
+    expect(fixture.debitCount()).toBe(1)
+  })
+})
+
+describe('dio B: ciljana revizija umjesto slijepog ponovnog pisanja', () => {
+  it('drugi pokušaj prepisuje samo potpoglavlje s nalazom; prvo ostaje iz prethodnog pokušaja bez poziva i bez naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { previousAttempts: [previousAttempt([NOTE_FINDING])] })
+    const result = await built.execute(analizaStep(2))
+    expect(built.writer.calls).toEqual(['two'])
+    expect(result.output).toBe(`2.1. Stavovi građana\n\n${PART_ONE}\n\n2.2. Uvjetna potpora\n\n${PART_TWO}`)
+    const payload = payloadText(built.writer.inputs()[0])
+    expect(payload).toContain('CILJANA REVIZIJA')
+    expect(payload).toContain('napomena autoru stoji usred proze rada')
+    expect(payload).toContain(REV_NOTE)
+    // Kraj preuzetog prvog dijela je kontekst drugog, kao da je upravo napisan.
+    expect(payload).toContain('1200 ispitanika')
+    const keys = claimedKeys(fixture)
+    expect(keys).toContain(autopilotPartRequestId(RUN, analizaStep(2), 2))
+    expect(keys).not.toContain(autopilotPartRequestId(RUN, analizaStep(2), 1))
+    expect(fixture.debitCount()).toBe(2)
+    expect(result.autopilotChecks?.revision).toEqual({ fromAttempt: 1, kept: [1], rewritten: [{ part: 2, applied: true, reasons: [] }] })
+    expect(verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep(2) }).status).toBe('verified')
+  })
+
+  it('negativna kontrola: bez prethodnog pokušaja, uz nalaz bez mjesta ili uz tuđi rezultat poglavlje se piše cijelo', async () => {
+    for (const previousAttempts of [[], [previousAttempt([{ ...NOTE_FINDING, part: undefined }])], [previousAttempt([NOTE_FINDING], { stepId: 'drugi-korak' })], [previousAttempt([NOTE_FINDING], { attempt: 2 })]]) {
+      const built = executor7(executionRecoveryFixture().db, { previousAttempts })
+      await built.execute(analizaStep(2))
+      expect(built.writer.calls).toEqual(['one', 'two'])
+    }
+  })
+
+  it('revizija koja izgubi citat se odbija: ostaje prethodni tekst potpoglavlja i nalaz traži sljedeći pokušaj', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { writer: writer7({ two: 'Potpora ovisi o povjerenju u institucije. Razlike među skupinama su umjerene.' }), previousAttempts: [previousAttempt([NOTE_FINDING])] })
+    const result = await built.execute(analizaStep(2))
+    expect(result.output).toBe(PREVIOUS_TEXT)
+    expect(result.autopilotChecks?.revision?.rewritten).toEqual([{ part: 2, applied: false, reasons: expect.arrayContaining([expect.stringContaining('citati')]) }])
+  })
+
+  it('oporavak revizije vraća isti odgovor pod istim ključem i istim ulazom, bez druge naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    const previousAttempts = [previousAttempt([NOTE_FINDING])]
+    const first = executor7(fixture.db, { previousAttempts })
+    fixture.faults.add('settle_agent_provider_execution:after')
+    await expect(first.execute(analizaStep(2))).rejects.toThrow()
+    const second = executor7(fixture.db, { previousAttempts })
+    const result = await second.execute(analizaStep(2))
+    expect(second.writer.run).not.toHaveBeenCalled()
+    const third = executor7(fixture.db, { previousAttempts })
+    expect((await third.execute(analizaStep(2))).output).toBe(result.output)
+    expect(third.writer.run).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(2)
+  })
+
+  it('kratko nedostupna pravila fakulteta između potpoglavlja odgađaju korak na isti pokušaj umjesto prekida poglavlja', async () => {
+    const fixture = executionRecoveryFixture()
+    let state: 'allowed' | 'unavailable' = 'allowed'
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      state = 'unavailable'
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const first = executor7(fixture.db, { writer, policy: async () => ({ state }) })
+    await expect(first.execute(analizaStep())).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    expect(fixture.debitCount()).toBe(1)
+    // Kratki lease claima odbijenog dijela istjece (bez rezervacije i naplate); nastavak istog pokusaja kad su pravila
+    // opet citljiva: prvi dio se vraca bez naplate, pise se samo drugi.
+    for (const [key, execution] of fixture.executions) if (execution.status === 'claimed') fixture.executions.delete(key)
+    state = 'allowed'
+    const resumed = executor7(fixture.db, { policy: async () => ({ state }) })
+    const result = await resumed.execute(analizaStep())
+    expect(resumed.writer.calls).toEqual(['two'])
+    expect(result.autopilotChecks?.manual.some((item) => item.id === 'potpoglavlje-prekinuto')).toBe(false)
+    expect(fixture.debitCount()).toBe(3)
+  })
+
+  it('odgoda zbog necitljivih pravila je ograničena: nakon granice plaćeni dio se isporučuje uz popis nenapisanih', async () => {
+    const fixture = executionRecoveryFixture()
+    let state: 'allowed' | 'unavailable' = 'allowed'
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      state = 'unavailable'
+      // Pravila ostaju necitljiva dulje od granice, mjereno od kanonskog pokretanja placenog dijela.
+      clock = Date.now() + AUTOPILOT_RULES_DEFERRAL_MAX_MS + 1
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const built = executor7(fixture.db, { writer, policy: async () => ({ state }), now: () => clock })
+    const result = await built.execute(analizaStep())
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(result.output).toContain(PART_ONE)
+    const missing = result.autopilotChecks?.manual.find((item) => item.id === 'potpoglavlje-prekinuto')
+    expect(missing?.advice).toContain('Pravila fakulteta dulje vrijeme nije moguće provjeriti')
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('odgoda zbog pravila bez plaćenog dijela u pokušaju (samo preuzeti) ide workeru kao ponovni pokušaj bez troška', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { policy: async () => ({ state: 'unavailable' }), previousAttempts: [previousAttempt([NOTE_FINDING])] })
+    const error = await built.execute(analizaStep(2)).catch((caught: unknown) => caught)
+    expect(error).not.toBeInstanceOf(AutopilotStepDeferredError)
+    expect((error as { retryable?: boolean }).retryable).toBe(true)
+    expect(fixture.debitCount()).toBe(0)
+  })
+
+  it('negativna kontrola: nedostupna pravila prije prvog dijela ostaju ponovni pokušaj bez troška', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { policy: async () => ({ state: 'unavailable' }) })
+    const error = await built.execute(analizaStep()).catch((caught: unknown) => caught)
+    expect(error).not.toBeInstanceOf(AutopilotStepDeferredError)
+    expect((error as { retryable?: boolean }).retryable).toBe(true)
+    expect(fixture.debitCount()).toBe(0)
   })
 })
 

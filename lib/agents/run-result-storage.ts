@@ -192,12 +192,17 @@ async function storageValueToBytes(value: unknown): Promise<Uint8Array> {
 export async function loadAgentRunResults(
   manifests: RunPayloadManifestStore,
   storage: RunPayloadStorage,
-  input: { runId: string; projectId: string; userId?: string; bucket?: string; now?: number; excludeStepId?: string },
+  input: {
+    runId: string; projectId: string; userId?: string; bucket?: string; now?: number; excludeStepId?: string
+    /** Samo raniji pokušaji jednog koraka (ciljana revizija autopilota); tekući i kasniji pokušaji se ne čitaju. */
+    stepAttempts?: { stepId: string; before: number }
+  },
 ): Promise<AgentStepResultPayloadV1[]> {
   if (!input.userId || !input.bucket) return []
   const entries = await manifests.list(input.runId, input.projectId)
   const resultEntries = entries.filter((entry) => entry.materialId.startsWith(RESULT_PREFIX)
     && (!input.excludeStepId || !entry.materialId.startsWith(`${RESULT_PREFIX}${safeSegment(input.excludeStepId)}:`))
+    && (!input.stepAttempts || isEarlierAttempt(entry.materialId, input.stepAttempts))
     && isScopedAgentPayload(entry, { userId: input.userId, projectId: input.projectId, runId: input.runId, bucket: input.bucket }))
   if (resultEntries.length > MAX_RESULT_ENTRIES) throw new Error('Popis rezultata agenta je prevelik za sigurno učitavanje.')
   const budget = { totalBytes: 0 }
@@ -223,6 +228,13 @@ async function parseJson(storage: RunPayloadStorage, path: string, maxBytes: num
   const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid result payload.')
   return parsed as Record<string, unknown>
+}
+
+function isEarlierAttempt(materialId: string, scope: { stepId: string; before: number }): boolean {
+  const prefix = `${RESULT_PREFIX}${safeSegment(scope.stepId)}:`
+  if (!materialId.startsWith(prefix)) return false
+  const attempt = Number(materialId.slice(prefix.length))
+  return Number.isInteger(attempt) && attempt >= 1 && attempt < scope.before
 }
 
 function validatePayload(value: Record<string, unknown>, entry: RunPayloadManifest, now: number): AgentStepResultPayloadV1 | null {

@@ -269,6 +269,10 @@ async function handlePost(req, requestId) {
     const { manuscript, artifacts, planApproval, results, contextRevision, autopilot } = await loadGateContext({ step })
     const spec = readAutopilotSpec(autopilot, manuscript)
     if (spec) {
+      // Ciljana revizija: raniji pokusaji ovog koraka (spremljeni rezultati); tekuci pokusaj se ne cita.
+      const previousAttempts = step.attempt > 1
+        ? await loadAgentRunResults(manifestStore, payloadStorage, { runId, projectId: run.project_id, userId: run.user_id, bucket: BUCKET, stepAttempts: { stepId: step.id, before: step.attempt } })
+        : []
       // Zastavica je i prekidac: kad je vlasnik iskljuci, runovi koji vec teku ne pokrecu novi poziv
       // providera i ne naplacuju; korak se zakljucuje kao blokiran, a studio nudi pisanje iz
       // preglednika. Prekidac se provjerava tek nakon kanonskog claima izvodenja (u izvrsitelju), pa
@@ -281,6 +285,7 @@ async function handlePost(req, requestId) {
         loadGenerationPolicy: () => evaluateAgentGenerationPolicy(policyGateInput(manuscript)),
         billing: { db },
         serverWritingEnabled: () => process.env.KATEDRA_SERVER_AUTOPILOT === 'true',
+        previousAttempts,
       })
       return autopilotExecutor.execute(step)
     }

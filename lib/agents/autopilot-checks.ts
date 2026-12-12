@@ -19,7 +19,7 @@ import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../manuscript/type
 import { checkArgument } from '../quality/argument'
 import { checkNumbers } from '../quality/numbers'
 import { checkStyle, type CitationStyle } from '../quality/style'
-import { verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
+import { numberTokens, verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
 export const AUTOPILOT_CHECKS_SCHEMA_VERSION = 1
 /** plan_state.py cmd_mark: ispod 70 % ili iznad 140 % planiranog opsega traži zapisano odstupanje. */
@@ -92,6 +92,11 @@ export interface AutopilotChecksV1 {
   coverage: { verdict: CoverageInput['verdict'] | 'nije_izmjereno' | 'ne_trazi_se'; recommendedWords: number | null; toRead: string[] }
   parts: Array<{ title: string; words: number; plannedWords: number | null }>
   fix: { attempted: boolean; applied: boolean; reasons: string[] } | null
+  /**
+   * Ciljana revizija (dio B): pokušaj nakon blokirajućeg nalaza prepisao je samo potpoglavlja s nalazom, a ostala
+   * preuzeo iz prethodnog pokušaja. Bez polja poglavlje je napisano cijelo.
+   */
+  revision?: { fromAttempt: number; kept: number[]; rewritten: Array<{ part: number; applied: boolean; reasons: string[] }> }
 }
 
 // ------------------------------------------------------------------ potpoglavlja (pisanje.md §1.2)
@@ -364,6 +369,7 @@ export function summarizeChecks(input: {
   coverage: CoverageState
   parts: ChapterCheckInput['parts']
   fix: AutopilotChecksV1['fix']
+  revision?: AutopilotChecksV1['revision']
 }): AutopilotChecksV1 {
   const bounded = (item: AutopilotCheckFinding): AutopilotCheckFinding => ({ ...item, message: clip(item.message, 400), ...(item.advice ? { advice: clip(item.advice, 400) } : {}) })
   const rank: Record<FindingCategory, number> = { treba_autora: 0, strukturno: 1, mehanicko: 2 }
@@ -394,6 +400,7 @@ export function summarizeChecks(input: {
     coverage,
     parts: (input.parts ?? []).map(({ part, text }) => ({ title: part.heading, words: wordCount(cleanPartText(text, part)), plannedWords: part.plannedWords || null })),
     fix: input.fix,
+    ...(input.revision ? { revision: input.revision } : {}),
   }
 }
 
@@ -434,6 +441,109 @@ export function acceptFix(before: string, after: string, options: { citationStyl
 /** Kratki razlozi odbijanja popravka za trag uz poglavlje (bez teksta rada). */
 export function rewriteReasons(report: RewriteReport): string[] {
   return report.findings.filter((item) => item.level === 'x').map((item) => item.message).slice(0, 8)
+}
+
+// ------------------------------------------------------------------ ciljana revizija (dio B)
+
+/**
+ * Obrnuto od stitchParts: tekst svakog potpoglavlja iz složenog poglavlja. Naslovi se traže kao cijeli retci, redom;
+ * null kad složeni tekst nije točno ono što bi stitchParts dao (ručno uređen ili tuđi tekst), pa se tada ne pogađa.
+ */
+export function splitStitched(text: string, parts: readonly DraftPart[]): Array<{ part: DraftPart; text: string }> | null {
+  const lines = text.replace(/\r\n?/g, '\n').trim().split('\n')
+  const starts: number[] = []
+  let from = 0
+  for (const part of parts) {
+    const at = lines.findIndex((line, index) => index >= from && line === part.heading)
+    if (at < 0) return null
+    starts.push(at)
+    from = at + 1
+  }
+  if (starts[0] !== 0) return null
+  const out = parts.map((part, index) => ({ part, text: lines.slice(starts[index] + 1, index + 1 < starts.length ? starts[index + 1] : lines.length).join('\n').trim() }))
+  return stitchParts(out) === lines.join('\n') ? out : null
+}
+
+export interface RevisionPart {
+  part: DraftPart
+  /** Nalazi prethodnog pokušaja za ovo potpoglavlje (podaci za model). */
+  findings: string[]
+  /** Prethodni tekst potpoglavlja (prazno kad nije napisano). */
+  previous: string
+  /** Brojke koje nalaz izričito označava (verify-rewrite --namjerno): samo njih revizija smije promijeniti. */
+  intended: Record<string, string>
+}
+
+export interface RevisionPlanV1 {
+  fromAttempt: number
+  /** Potpoglavlja bez nalaza: tekst iz prethodnog pokušaja, bez poziva modela i bez naplate. */
+  kept: Map<number, string>
+  /** Potpoglavlja s nalazom: jedan poziv modela po potpoglavlju, uz nalaze i prethodni tekst kao podatke. */
+  rewrite: Map<number, RevisionPart>
+}
+
+/**
+ * Plan ciljane revizije iz prethodnog pokušaja koraka. Vrijedi samo kad je svaki blokirajući nalaz mehanički ili
+ * strukturni i vezan uz jedno potpoglavlje, a prethodni tekst se dade točno rastaviti na potpoglavlja plana. Inače
+ * null: poglavlje se piše cijelo (nalaz bez mjesta ne kaže koji dio treba prepisati).
+ */
+export function revisionPlan(parts: readonly DraftPart[] | null, previous: { attempt: number; text: string; checks: AutopilotChecksV1 } | null): RevisionPlanV1 | null {
+  if (!parts?.length || !previous) return null
+  const hard = previous.checks.hard.filter((item) => item.level === 'HARD')
+  if (!hard.length) return null
+  if (hard.some((item) => (item.category !== 'mehanicko' && item.category !== 'strukturno') || typeof item.part !== 'number' || item.part < 1 || item.part > parts.length)) return null
+  const split = splitStitched(previous.text, parts)
+  if (!split) return null
+  const kept = new Map<number, string>()
+  const rewrite = new Map<number, RevisionPart>()
+  for (const { part, text } of split) {
+    const own = hard.filter((item) => item.part === part.index)
+    if (!own.length) { kept.set(part.index, text); continue }
+    const intended: Record<string, string> = {}
+    for (const item of own) {
+      if (item.source !== 'brojke' || !item.excerpt) continue
+      for (const token of numberTokens(item.excerpt).keys()) intended[token] = clip(item.message, 200)
+    }
+    rewrite.set(part.index, { part, previous: text, intended, findings: own.slice(0, MAX_FIX_FINDINGS).map((item) => clip(`${item.message}${item.excerpt ? ` | mjesto: "${item.excerpt}"` : ''}${item.advice ? ` | ${item.advice}` : ''}`, 480)) })
+  }
+  return { fromAttempt: previous.attempt, kept, rewrite }
+}
+
+/** Razlog u tragu revizije za potpoglavlje koje revizija nije stigla prepisati. */
+export const REVISION_NOT_FINISHED = 'revizija nije dovršena, ostao je prethodni tekst'
+
+/**
+ * Revizija koja stane usred poglavlja (pad poziva nakon plaćenog dijela): potpoglavlja od `from` dalje dobivaju tekst
+ * prethodnog pokušaja (preuzeti tekst ili prethodni tekst cilja), redom plana, da isporuka ne izgubi dijelove koji
+ * već postoje. Prazan tekst znači da ga ni prethodni pokušaj nije imao.
+ */
+export function revisionRemainder(revision: Pick<RevisionPlanV1, 'kept' | 'rewrite'>, parts: readonly DraftPart[], from: number): Array<{ part: DraftPart; text: string; rewrite: boolean }> {
+  return parts.slice(from).map((part) => {
+    const target = revision.rewrite.get(part.index)
+    return { part, text: revision.kept.get(part.index) ?? target?.previous ?? '', rewrite: Boolean(target) }
+  })
+}
+
+/**
+ * Prihvat revizije potpoglavlja (verify_rewrite.py --zahvat stil --namjerno): ne smije izgubiti ni dodati brojku,
+ * citat, oznaku ni naslov, osim brojki koje nalaz izričito označava. Nenapisano potpoglavlje nema što izgubiti.
+ */
+export function acceptRevision(revision: Pick<RevisionPart, 'previous' | 'intended'>, after: string, options: { citationStyle?: string }): RewriteReport {
+  if (!after.trim()) return { safe: false, blocking: 1, findings: [{ level: 'x', check: 'prazno', message: 'revizija nije vratila tekst', details: [] }] }
+  if (!revision.previous.trim()) return { safe: true, blocking: 0, findings: [] }
+  // Ispravak brojke iz nalaza mijenja jedan token drugim: nova brojka smije doći samo umjesto izgubljene označene,
+  // i najviše onoliko puta koliko je označenih nestalo (verify_rewrite --namjerno za oba tokena zamjene).
+  const before = numberTokens(revision.previous)
+  const now = numberTokens(after)
+  const delta = (a: Map<string, number>, b: Map<string, number>) => [...a].map(([key, n]) => [key, n - (b.get(key) ?? 0)] as const).filter(([, n]) => n > 0)
+  const lost = delta(before, now)
+  const added = delta(now, before)
+  const replaced = lost.filter(([key]) => key in revision.intended).reduce((sum, [, n]) => sum + n, 0)
+  const intended = { ...revision.intended }
+  if (lost.every(([key]) => key in revision.intended) && added.reduce((sum, [, n]) => sum + n, 0) <= replaced) {
+    for (const [key] of added) intended[key] ??= `ispravak brojke iz nalaza (${lost.map(([item]) => item).join(', ')})`
+  }
+  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: options.citationStyle, intended })
 }
 
 // ------------------------------------------------------------------ oblik za pohranu i studio

@@ -234,7 +234,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision }),
       }), SECTION_ORDER)
     }
     case 'summary': {

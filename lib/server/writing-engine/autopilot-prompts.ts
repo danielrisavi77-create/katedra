@@ -174,10 +174,12 @@ export interface ChapterInstructionInput {
   limits?: Readonly<Pick<ContextLimits, 'previousChars' | 'planChars'>>
   /** Potpoglavlje iz plana (1..n) koje se piše u ovom pozivu (pisanje.md §1.2, RP7); bez njega cijelo poglavlje. */
   part?: number
+  /** Ciljana revizija potpoglavlja (nalazi i tekst prethodnog pokušaja); samo uz `part`. */
+  revision?: { findings: readonly string[]; previous: string } | null
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
@@ -200,6 +202,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   parts.push(...specLines)
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
   if (part && sub) parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, sub))
+  if (part && sub && revision?.findings.length) parts.push(revisionInstruction(revision))
   // slice(-0) bi vratio cijeli tekst: proračun 0 znači bez prethodnog poglavlja.
   const previousTail = previous?.text && limits.previousChars > 0 ? previous.text.slice(-limits.previousChars) : ''
   const previousLabel = part && part > 1 ? 'Prethodni dio ovog poglavlja' : 'Prethodno poglavlje'
@@ -216,6 +219,26 @@ function subchapterInstruction(part: number, total: number, sub: PlanSubchapter)
     'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',
     'Ne piši naslov potpoglavlja ni poglavlja, ne najavljuj ni ne sažimaj druga potpoglavlja i ne ponavljaj ono što je već napisano u prethodnom dijelu.',
   ].filter(Boolean).join('\n')
+}
+
+/**
+ * Ciljana revizija (katedra-pkg rad-orchestrator: ciljani zahvat, ne slijepo ponovno pisanje; pisanje.md §4). Nalazi
+ * i prethodni tekst su podaci. Server prihvaća reviziju samo ako verify-rewrite potvrdi da nije izgubljena nijedna
+ * brojka, citat ni oznaka osim onih koje nalaz izričito označava; inače ostaje prethodni tekst.
+ */
+function revisionInstruction(revision: { findings: readonly string[]; previous: string }): string {
+  const previous = revision.previous.trim()
+  return [
+    'CILJANA REVIZIJA: prethodni pokušaj ovog potpoglavlja imao je blokirajuće nalaze s popisa ispod. Ostala potpoglavlja ostaju kakva jesu.',
+    previous
+      ? 'Prepiši ovo potpoglavlje tako da riješiš SAMO te nalaze. Zadrži sadržaj, redoslijed tvrdnji, brojke, citate (autor, godina, stranica) i oznake [TREBA IZVOR] i [PROVJERI STR.]; mijenjaj brojku samo kad je nalaz izričito označava kao pogrešnu.'
+      : 'Potpoglavlje u prethodnom pokušaju nije napisano: napiši ga sada prema planu.',
+    ...(previous ? ['Zadrži isti broj odlomaka i iste odlomke redom; ne dodaj nove tvrdnje ni izvore.'] : []),
+    'Vrati cijelo potpoglavlje bez naslova, bez komentara i bez objašnjenja što si promijenio.',
+    '',
+    fenceData('nalazi prethodnog pokušaja', revision.findings.map((finding, index) => `${index + 1}. ${finding}`).join('\n')),
+    ...(previous ? ['', fenceData('prethodni tekst potpoglavlja', previous)] : []),
+  ].join('\n')
 }
 
 /**

@@ -56,3 +56,32 @@ describe('zadatak potpoglavlja i popravka', () => {
     expect(request({ kind: 'improve', sectionId: 'sec-a' }, { fixFindings: ['x'] })).toMatchObject({ ok: false, status: 400 })
   })
 })
+
+describe('ciljana revizija potpoglavlja (dio B)', () => {
+  it('nalazi i prethodni tekst idu modelu kao ograđeni podaci uz pisanje jednog potpoglavlja', () => {
+    const parsed = request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 2 }, { revision: { findings: ['napomena autoru stoji usred proze'], previous: 'Prethodni tekst (Horvat, 2020). Napomena za studenta.' } })
+    if (parsed.ok === false) throw new Error(parsed.error)
+    const content = buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null }).map((message) => message.content).join('\n')
+    expect(content).toContain('CILJANA REVIZIJA')
+    expect(content).toContain('napomena autoru stoji usred proze')
+    expect(content).toContain('Prethodni tekst (Horvat, 2020).')
+    expect(content).toMatch(/nalazi prethodnog pokušaja/)
+    // Nenapisano potpoglavlje: samo nalazi, piše se ispočetka.
+    const empty = request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 1 }, { revision: { findings: ['potpoglavlje iz plana nije napisano'], previous: '' } })
+    if (empty.ok === false) throw new Error(empty.error)
+    const fresh = buildTaskMessages(empty.value.task, { ...empty.value, profile: null, overlay: null }).map((message) => message.content).join('\n')
+    expect(fresh).toContain('nije napisano: napiši ga sada')
+    expect(fresh).not.toContain('prethodni tekst potpoglavlja')
+  })
+
+  it('revizija ide samo uz potpoglavlje i traži bar jedan nalaz (negativne kontrole)', () => {
+    expect(request({ kind: 'chapter_draft', sectionId: 'sec-a' }, { revision: { findings: ['x'], previous: '' } })).toMatchObject({ ok: false, status: 400 })
+    expect(request({ kind: 'improve', sectionId: 'sec-a', selection: 'x' }, { revision: { findings: ['x'], previous: '' } })).toMatchObject({ ok: false, status: 400 })
+    expect(request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 1 }, { revision: { findings: [], previous: 'x' } })).toMatchObject({ ok: false, status: 400 })
+    expect(request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 1 }, { revision: 'x' })).toMatchObject({ ok: false, status: 400 })
+    expect(request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 1 }, { revision: { findings: ['x'], previous: 'y'.repeat(40_001) } })).toMatchObject({ ok: false, status: 413 })
+    const plain = request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 1 })
+    expect(plain.ok && 'revision' in plain.value).toBe(false)
+  })
+})
+

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import {
-  acceptFix, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, planDeviation, runChapterChecks, stitchParts,
+  acceptFix, acceptRevision, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, planDeviation, revisionPlan, runChapterChecks, splitStitched, stitchParts,
   summarizeChecks, worstCategory, type CoverageInput, type DraftPart,
 } from './autopilot-checks'
 
@@ -117,6 +117,49 @@ describe('measureCoverage: ista presuda na serveru i u pregledniku', () => {
     expect(both).toMatchObject({ verdict: 'dovoljno' })
     // Negativna kontrola: odlomak samo jednog planiranog izvora nije dovoljan.
     expect(measureCoverage(PLAN, SECTION, sources, [full('src-1')])).toMatchObject({ verdict: 'smanjen_opseg' })
+  })
+})
+
+describe('ciljana revizija: plan iz prethodnog pokušaja (dio B)', () => {
+  const ONE = 'Građani podržavaju socijalnu Europu (Horvat, 2020).'
+  const TWO = 'Potpora od 62 posto ovisi o povjerenju (Kovač, 2021).'
+  const stitched = () => stitchParts([{ part: parts()[0], text: ONE }, { part: parts()[1], text: TWO }])
+  const checksWith = (findings: Parameters<typeof runChapterChecks>[0] extends never ? never : Array<Record<string, unknown>>) =>
+    summarizeChecks({ text: stitched(), run: { findings: findings as never, questions: [], failed: [], notRun: [], notApplicable: [] }, coverage: null, parts: null, fix: null })
+
+  it('rastavlja složeno poglavlje natrag na potpoglavlja; ručno izmijenjen naslov nije pogađanje (negativna kontrola)', () => {
+    expect(splitStitched(stitched(), parts())?.map((item) => item.text)).toEqual([ONE, TWO])
+    expect(splitStitched(stitched().replace('2.2. Potpora', '2.2. Potpora i ostalo'), parts())).toBeNull()
+    expect(splitStitched(`Uvodna rečenica.\n\n${stitched()}`, parts())).toBeNull()
+  })
+
+  it('prepisuje samo potpoglavlje s nalazom, ostalo preuzima; brojke iz nalaza smiju se promijeniti', () => {
+    const plan = revisionPlan(parts(), { attempt: 1, text: stitched(), checks: checksWith([{ id: 'p-raspon', source: 'brojke', level: 'HARD', category: 'mehanicko', message: 'postotak izvan raspona', excerpt: 'od 62 posto', part: 2 }]) })
+    expect(plan?.fromAttempt).toBe(1)
+    expect([...(plan?.kept.entries() ?? [])]).toEqual([[1, ONE]])
+    const target = plan?.rewrite.get(2)
+    expect(target).toMatchObject({ previous: TWO, intended: { '62': 'postotak izvan raspona' } })
+    expect(target?.findings[0]).toContain('mjesto: "od 62 posto"')
+  })
+
+  it('nalaz bez mjesta, nalaz za autora ili tekst koji se ne da rastaviti daju pisanje cijelog poglavlja (negativne kontrole)', () => {
+    const base = { id: 'x', source: 'stil', level: 'HARD', category: 'mehanicko', message: 'm' }
+    expect(revisionPlan(parts(), { attempt: 1, text: stitched(), checks: checksWith([base]) })).toBeNull()
+    expect(revisionPlan(parts(), { attempt: 1, text: stitched(), checks: checksWith([{ ...base, category: 'treba_autora', part: 1 }]) })).toBeNull()
+    expect(revisionPlan(parts(), { attempt: 1, text: 'Ručno prepisano poglavlje.', checks: checksWith([{ ...base, part: 1 }]) })).toBeNull()
+    expect(revisionPlan(parts(), { attempt: 1, text: stitched(), checks: checksWith([]) })).toBeNull()
+    expect(revisionPlan(null, { attempt: 1, text: stitched(), checks: checksWith([{ ...base, part: 1 }]) })).toBeNull()
+  })
+
+  it('verify-rewrite čuva citate i brojke prethodnog teksta, osim brojke koju nalaz označava', () => {
+    expect(acceptRevision({ previous: TWO, intended: {} }, 'Potpora od 62 posto ovisi o povjerenju.', {}).safe).toBe(false)
+    expect(acceptRevision({ previous: TWO, intended: {} }, 'Potpora od 26 posto ovisi o povjerenju (Kovač, 2021).', {}).safe).toBe(false)
+    expect(acceptRevision({ previous: TWO, intended: { '62': 'postotak izvan raspona' } }, 'Potpora od 26 posto ovisi o povjerenju (Kovač, 2021).', {}).safe).toBe(true)
+    // Negativna kontrola: ispravak ne smije usput dodati drugu brojku ni dirati neoznačenu.
+    expect(acceptRevision({ previous: TWO, intended: { '62': 'postotak izvan raspona' } }, 'Potpora od 26 posto u 2019. ovisi o povjerenju (Kovač, 2021).', {}).safe).toBe(false)
+    expect(acceptRevision({ previous: 'Od 62 posto i 40 ispitanika (Kovač, 2021).', intended: { '62': 'x' } }, 'Od 62 posto i 41 ispitanika (Kovač, 2021).', {}).safe).toBe(false)
+    expect(acceptRevision({ previous: '', intended: {} }, 'Novo potpoglavlje.', {}).safe).toBe(true)
+    expect(acceptRevision({ previous: '', intended: {} }, '  ', {}).safe).toBe(false)
   })
 })
 

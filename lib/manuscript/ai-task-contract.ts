@@ -125,6 +125,12 @@ export interface WritingTaskContext {
    * uputu za popravak gradi server; tekst koji se popravlja ide u `selection`.
    */
   fixFindings?: string[]
+  /**
+   * Samo chapter_draft s potpoglavljem: ciljana revizija (dokazi svugdje, dio B). Prethodni pokušaj ovog potpoglavlja
+   * imao je blokirajuće nalaze; model prepisuje samo ovo potpoglavlje. Podaci, ne uputa: uputu gradi server.
+   * `previous` je prazan kad potpoglavlje u prethodnom pokušaju nije napisano.
+   */
+  revision?: { findings: string[]; previous: string }
 }
 
 export interface WritingTaskRequest {
@@ -165,4 +171,6 @@ export const WRITING_TASK_LIMITS = {
   parts: 20,
   fixFindings: 20,
   fixFindingChars: 500,
+  /** Prethodni tekst potpoglavlja u ciljanoj reviziji. */
+  revisionPreviousChars: 40_000,
 } as const

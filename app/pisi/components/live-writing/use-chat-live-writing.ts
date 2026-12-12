@@ -23,7 +23,7 @@ import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, Manuscrip
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedChapter } from './checked-chapter'
-import { MAX_CHECK_ATTEMPTS, worstCategory } from '../../../../lib/agents/autopilot-checks'
+import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
 /** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
@@ -518,11 +518,13 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           optionsRef.current.onLedgerChange?.()
           const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
           let delivered = false
+          // Dio B: krug nakon blokirajućeg nalaza prepisuje samo potpoglavlja s nalazom (ostala ostaju iz prošlog kruga).
+          let lastRound: { attempt: number; text: string; checks: AutopilotChecksV1 } | null = null
           try {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, sources: manuscript.sources, citationStyle: manuscript.meta?.citationStyle, isFatal,
+                section, plan, previousChapter, evidence, sources: manuscript.sources, citationStyle: manuscript.meta?.citationStyle, isFatal, previous: lastRound,
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
                 stream: (request, context, onText) => streamAiTask({
                   manuscript, task: request, context, signal,
@@ -551,6 +553,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               apply({ type: 'set_checks', taskId: task.id, checks: result.checks })
               const worst = worstCategory(result.checks.hard)
               if (!worst) break
+              lastRound = { attempt: round, text: result.text, checks: result.checks }
               if (worst === 'treba_autora' || round === MAX_CHECK_ATTEMPTS) {
                 attempt.complete()
                 delivered = true

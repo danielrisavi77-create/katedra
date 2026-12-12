@@ -24,6 +24,17 @@ describe('agent result payload storage', () => {
     expect(download).not.toHaveBeenCalled()
     await expect(loadAgentRunResults({ list: async () => [{ ...entry, materialId: 'agent-result:prior-step:1' }] }, { download }, scope)).rejects.toThrow()
   })
+  it('reads only earlier attempts of one step for a targeted revision, never the current or another step', async () => {
+    const entry = (materialId: string) => ({ materialId, userId: 'user-1', projectId: 'project-1', runId: 'run-1',
+      storageBucket: 'katedra-temporary-materials', storagePath: `user-1/project-1/run-1/results/${materialId}.json`, manifestPath: `user-1/project-1/run-1/results/${materialId}.manifest.json` })
+    const download = vi.fn(async () => { throw Error('descriptor incomplete') })
+    const scope = { userId: 'user-1', projectId: 'project-1', runId: 'run-1', bucket: 'katedra-temporary-materials', stepAttempts: { stepId: 'step-a', before: 2 } }
+    // Tekuci pokusaj (mozda djelomicno spremljen), kasniji i drugi korak se ne citaju.
+    await expect(loadAgentRunResults({ list: async () => [entry('agent-result:step-a:2'), entry('agent-result:step-a:3'), entry('agent-result:step-b:1')] }, { download }, scope)).resolves.toEqual([])
+    expect(download).not.toHaveBeenCalled()
+    // Negativna kontrola: raniji pokusaj istog koraka se cita (i pokvaren obara citanje, ne skriva se).
+    await expect(loadAgentRunResults({ list: async () => [entry('agent-result:step-a:1')] }, { download }, scope)).rejects.toThrow()
+  })
   it('never uploads bytes when canonical allocation fails', async () => {
     const upload = vi.fn(async () => ({ error: null }))
     const rpc = vi.fn(async () => ({ error: { message: 'consent revoked' } }))
