@@ -9,7 +9,7 @@ it('surfaces the server request reference when an AI request fails', () => {
   const shared = readFileSync(resolve(process.cwd(), 'lib/manuscript/chat-stream.ts'), 'utf8')
 
   expect(source).toContain("response.headers.get('x-request-id')")
-  expect(source).toContain('chatResponseMessage')
+  expect(source).toContain('chatResponseFailure')
   expect(shared).toContain("response.headers.get('x-request-id')")
   expect(shared).toContain('Referenca:')
 })

@@ -1,4 +1,5 @@
 import { buildAiEnv, resolveAiSimulation } from '../server/ai/simulation'
+import { isBillingRpcContractEnabled } from '../ai/billing-rpc-contract.mjs'
 
 type RuntimeEnvironment = Record<string, unknown>
 
@@ -41,7 +42,7 @@ const REQUIRED_CONFIG = [
  */
 export function isAgenticWorkspaceAvailable(env: RuntimeEnvironment = process.env): boolean {
   if (REQUIRED_TRUE_FLAGS.some((key) => env[key] !== 'true')) return false
-  if (env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') return false
+  if (!isBillingRpcContractEnabled(env)) return false
   if (env.KATEDRA_RATE_LIMIT_STORE !== 'supabase') return false
   if (env.KATEDRA_MATERIAL_DELETE_RPC_CONTRACT !== 'v1') return false
   const simulation = aiSimulationMode(env)

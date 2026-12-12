@@ -11,7 +11,7 @@ it('keeps chat behind project ownership, bounded input, and observable billing f
   expect(source).toContain('validateChatRequest')
   expect(source).toContain('billing_finalization_failed')
   expect(source).toContain('wallet_lookup_failed')
-  expect(source).toContain('KATEDRA_BILLING_RPC_CONTRACT')
+  expect(source).toContain('const billingContractEnabled = isBillingRpcContractEnabled()')
   expect(source).toContain('buildBillingConsumeParams')
   expect(source).toContain('reserveDistributedRequest')
   expect(source).toContain('authorizeProjectAiRequest')

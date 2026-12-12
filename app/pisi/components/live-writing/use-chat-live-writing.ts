@@ -7,7 +7,8 @@ import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, runSourceStage, SOURCE_GRACE_MS } from './source-stage'
-import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
+import { ChatStreamError, readBudgetHeaders } from '../../../../lib/manuscript/chat-stream'
+import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
@@ -68,6 +69,7 @@ export function buildChatLiveTasks(manuscript: ManuscriptV1): LiveTask[] {
 export function classifyChatError(error: unknown): { kind: LiveErrorKind; message: string } {
   if (error instanceof ChatStreamError) {
     if (error.status === 401) return { kind: 'auth', message: error.message }
+    if (error.reason === 'budget') return { kind: 'limit', message: error.message }
     if (error.status === 402) return { kind: /limit/i.test(error.message) ? 'limit' : 'billing', message: error.message }
     // Institucijska politika: fakultet ne dopušta AI tekst. Ne zaobilazi se, pisanje staje.
     if (error.status === 403) return { kind: 'policy', message: error.message }
@@ -159,7 +161,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [continueTick, setContinueTick] = useState(0)
   const continueHandledRef = useRef(0)
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
-  const trackResponse = useCallback((response: Response) => { forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null }, [])
+  /** Preostali proracun Passa iz zadnjeg uspjesnog odgovora (Lekta 0215, ugovor v3); null bez podatka. */
+  const [budget, setBudget] = useState<StudioBudget | null>(null)
+  const trackResponse = useCallback((response: Response) => {
+    forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null
+    if (response.ok) { const next = readBudgetHeaders(response); if (next) setBudget(next) }
+  }, [])
   const changeRef = useRef('')
   const graceRef = useRef<GraceControl | null>(null)
   const ledgerRef = useRef(new Map<string, ReturnType<typeof createAiLedgerAttempt>>())
@@ -758,5 +765,6 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   return {
     session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, holdPlan, releasePlan, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
+    budget,
   }
 }

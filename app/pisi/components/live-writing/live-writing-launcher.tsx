@@ -105,6 +105,7 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
           <LiveWritingStudio
             variant="overlay"
             session={session}
+            budget={live.budget}
             heading="Pišem rad uživo"
             subheading={manuscript.title || 'Rad bez naslova'}
             onPause={live.pause}

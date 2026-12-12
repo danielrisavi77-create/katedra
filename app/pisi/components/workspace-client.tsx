@@ -56,7 +56,7 @@ import { AgentStudioShell } from './agent-studio-shell'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
-import { chatResponseMessage } from '../../../lib/manuscript/chat-stream'
+import { chatResponseFailure } from '../../../lib/manuscript/chat-stream'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
 import { appendSources } from '../../../lib/manuscript/source-discovery'
@@ -615,8 +615,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       })
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
       ledgerAttempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id'))
-      if (response.status === 402) setPassOpen(true)
-      if (!response.ok || !response.body) throw new Error(await chatResponseMessage(response))
+      if (!response.ok || !response.body) {
+        const failure = await chatResponseFailure(response)
+        // Iskoristen proracun Passa ne trazi novi Pass (projekt ga vec ima), samo poruku.
+        if (response.status === 402 && failure.reason !== 'budget') setPassOpen(true)
+        throw new Error(failure.message)
+      }
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       const parser = createTextDeltaParser()

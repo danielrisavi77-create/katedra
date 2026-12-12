@@ -3,6 +3,7 @@ import { ThemeToggle } from '../theme-toggle'
 import { LegalDraftBanner } from '../legal-draft-banner'
 import '../katedra-scoped.css'
 import '../legal.css'
+import { isBillingRpcContractEnabled } from '../../lib/ai/billing-rpc-contract.mjs'
 
 export const metadata = {
   title: 'Otkaži pretplatu — Katedra',
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic'
 // Poveznica se prikazuje samo kad je uključen postojeći billing ugovor (isto stanje koje
 // otključava checkout) I kad je podešena adresa Stripe portala. Stranica nikad ne poziva Stripe.
 function resolvePortalUrl(env = process.env) {
-  if (env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') return null
+  if (!isBillingRpcContractEnabled(env)) return null
   const raw = env.KATEDRA_STRIPE_PORTAL_URL
   if (typeof raw !== 'string') return null
   try {
