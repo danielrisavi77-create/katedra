@@ -345,3 +345,37 @@ describe('abstracts by rank first (RP3 finding)', () => {
     expect(has(block, 'I2')).toBe(false)
   })
 })
+
+// Živi test kvalitete: izvori koje plan dodjeljuje potpoglavlju (I2, I29, I30, I9) ispali su iz konteksta koraka jer
+// su bili nisko po relevantnosti, a proračun reže od kraja. Planirani izvori dijela idu prvi i izvan proračuna.
+describe('planned sources of the part first (izvori-prije-plana)', () => {
+  const bare = Array.from({ length: 32 }, (_, index): ManuscriptSourceV1 => ({
+    id: `src-${index + 1}`, title: `Gospodarski rast i turizam ${index + 1}`, authors: `Autor${index + 1}, Ana`, year: '2020', origin: 'registry', verified: false,
+    ...(index % 2 === 0 ? { abstract: `Gospodarski rast i turizam u regiji ${index + 1}. `.repeat(12) } : {}),
+  }))
+  const lineOf = (block: string, key: string) => block.split('\n').findIndex((line) => line.startsWith(`[${key}]`))
+  const planned = ['I2', 'I29', 'I30', 'I9']
+
+  it('shows every planned source first, in plan order, even on a tight budget', () => {
+    const parts = buildSourceParts({ sources: bare, budget: 600, focus: { title: 'Gospodarski rast', planned } })
+    const positions = planned.map((key) => lineOf(parts.evidence, key))
+    expect(positions.every((at) => at >= 0)).toBe(true)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+    expect(positions[0]).toBe(0)
+    // Ostali izvori i dalje stoje redom ranga, nakon planiranih.
+    const others = parts.evidence.split('\n').filter((line) => /^\[I\d+\]/.test(line)).slice(planned.length)
+    expect(others.every((line) => !planned.some((key) => line.startsWith(`[${key}]`)))).toBe(true)
+  })
+
+  it('accepts source ids and bracketed keys and skips unknown entries', () => {
+    const parts = buildSourceParts({ sources: bare, budget: 600, focus: { title: 'Gospodarski rast', planned: ['src-30', '[I29]', 'nepostojeci'] } })
+    expect(lineOf(parts.evidence, 'I30')).toBe(0)
+    expect(lineOf(parts.evidence, 'I29')).toBeGreaterThan(0)
+  })
+
+  it('negative control: without planned sources a tight budget drops low ranked sources from the block', () => {
+    const parts = buildSourceParts({ sources: bare, budget: 600, focus: { title: 'Gospodarski rast' } })
+    const block = [parts.evidence, parts.metadataOnly].join('\n')
+    expect(planned.some((key) => lineOf(block, key) < 0)).toBe(true)
+  })
+})

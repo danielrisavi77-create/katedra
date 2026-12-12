@@ -82,6 +82,7 @@ export function buildSectionMessages({
       title: sourceFocus?.title ?? section.title,
       text: sourceFocus?.text ?? manuscript.title,
       role: sourceFocus?.role ?? sectionRole(section.title, section.kind, discipline),
+      ...(sourceFocus?.planned?.length ? { planned: sourceFocus.planned } : {}),
     },
     budget: limits.sourcesChars,
     // FPZG pravilo prve stranice (RP1) treba unitId rada (Lektin profil ima prednost, kao u sloju fakulteta)

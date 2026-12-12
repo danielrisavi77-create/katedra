@@ -10,6 +10,8 @@
 // - blokirajući nalaz koji ostane nakon jedinog popravka ne pokreće novi nacrt (produkcija dopušta do MAX_CHECK_ATTEMPTS
 //   pokušaja); poglavlje ostaje s nalazom i bez provjere citata, kao na serveru.
 // Pokrivenost se računa kao na serveru (measureCoverage), uz odlomke punog teksta koje poglavlje dobiva.
+// Izvori prije plana (katedra-pkg katedra-lite plan.md, isto kao studio): otkrivanje i puni tekst idu prije ovog toka
+// (scripts/evals/obranjeni.mjs), pa uputa za plan nosi otkrivene izvore s ključevima I1, I2 ... i plan ih raspoređuje.
 import {
   acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,

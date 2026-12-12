@@ -88,7 +88,15 @@ export interface SourceFocus {
   /** Plan za ovaj dio i tema rada. */
   text?: string
   role?: SectionRole | null
+  /**
+   * Izvori koje plan dodjeljuje ovom dijelu (id izvora ili ključ "I3"), redom plana: prikazuju se prvi i uvijek
+   * (redak izvora izvan proračuna, izvadak sažetka prvi), pa proračun ne može izbaciti izvor koji dio mora koristiti.
+   */
+  planned?: readonly string[]
 }
+
+/** Najviše planiranih izvora po dijelu koji idu izvan proračuna (plan potpoglavlja ih ima nekoliko). */
+export const PLANNED_SOURCES_MAX = 12
 
 interface Entry {
   key: string
@@ -256,6 +264,27 @@ function entriesOf({ sources, passages = [], compact = false, unitId, firstPages
   return entries
 }
 
+/** Položaj planiranih izvora u planu (id izvora ili ključ "I3" / "[I3]"); nepoznati zapisi se preskaču. */
+function plannedOrder(entries: readonly Entry[], planned: readonly string[] | undefined): Map<Entry, number> {
+  const out = new Map<Entry, number>()
+  if (!planned?.length) return out
+  const byId = new Map<string, Entry>()
+  const byKey = new Map<string, Entry>()
+  for (const entry of entries) {
+    if (!entry.source) continue
+    if (!byId.has(entry.source.id)) byId.set(entry.source.id, entry)
+    byKey.set(entry.key, entry)
+  }
+  for (const raw of planned) {
+    if (out.size >= PLANNED_SOURCES_MAX) break
+    const item = raw.trim()
+    const key = /^\[?(I\d+)\]?$/.exec(item)?.[1]
+    const entry = byId.get(item) ?? (key ? byKey.get(key) : undefined)
+    if (entry && !out.has(entry)) out.set(entry, out.size)
+  }
+  return out
+}
+
 const omittedNote = (count: number) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih i ne pripisuj im tvrdnje)`
 
 /**
@@ -272,16 +301,20 @@ export function buildSourceParts(input: SourceBlockInput): SourceParts {
   const entries = entriesOf(input).filter((entry) => !(entry.source && exclude?.has(entry.index)))
   if (!entries.length) return { evidence: NO_SOURCES, metadataOnly: '' }
   rank(entries, focus)
-  const ordered = [...entries].sort((a, b) => Number(b.passages.length > 0) - Number(a.passages.length > 0) || b.score - a.score || a.index - b.index)
+  const plannedAt = plannedOrder(entries, focus.planned)
+  const isPlanned = (entry: Entry) => plannedAt.has(entry)
+  // Planirani izvori dijela prvi (redom plana), zatim izvori s odlomcima, zatim po relevantnosti, zatim redom popisa.
+  const ordered = [...entries].sort((a, b) => (plannedAt.get(a) ?? Infinity) - (plannedAt.get(b) ?? Infinity)
+    || Number(b.passages.length > 0) - Number(a.passages.length > 0) || b.score - a.score || a.index - b.index)
   const position = new Map(ordered.map((entry, at) => [entry, at]))
   const byRank = (a: Entry, b: Entry) => (position.get(a) ?? 0) - (position.get(b) ?? 0)
   const fullText = (entry: Entry) => entry.passages.length > 0
   // Redak izvora bez sažetka: kratak za izvor bez odlomaka (osim u načinu provjere citata), inače puni.
   const baseLine = (entry: Entry) => (compact || fullText(entry) ? render(entry, 0, fullText(entry)) : compactLine(entry))
 
-  // Izvori s odlomcima su izvan proračuna (broj odlomaka već je ograničen); ostali ulaze dok stanu.
-  const withPassages = ordered.filter((entry) => entry.passages.length > 0)
-  const rest = ordered.filter((entry) => entry.passages.length === 0)
+  // Izvori s odlomcima i planirani izvori dijela su izvan proračuna (broj je već ograničen); ostali ulaze dok stanu.
+  const withPassages = ordered.filter((entry) => entry.passages.length > 0 || isPlanned(entry))
+  const rest = ordered.filter((entry) => entry.passages.length === 0 && !isPlanned(entry))
   const abstractChars = new Map<Entry, number>()
   let used = 0
 
@@ -315,6 +348,7 @@ export function buildSourceParts(input: SourceBlockInput): SourceParts {
   const omitted = lined.length - index
 
   const withEvidence = [...withPassages, ...rest.filter((entry) => abstractChars.has(entry)), ...(compact ? listed : [])].sort(byRank)
+  // Planirani izvor bez sažetka i odlomaka stoji kao kratki redak, ali u bloku građe (ne reže ga metadataOnlyChars).
   const evidence = withEvidence.map((entry) => (abstractChars.has(entry) ? render(entry, abstractChars.get(entry) ?? 0, fullText(entry)) : baseLine(entry)))
   const metadataOnly = compact ? [] : listed.sort(byRank).map(compactLine)
   if (omitted) metadataOnly.push(omittedNote(omitted))

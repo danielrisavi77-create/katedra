@@ -241,13 +241,14 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const notices: Record<string, string> = {}
   const contentChecks: Record<string, AutopilotChecksV1> = {}
 
-  const structure = output(byAgent('structure'))
-  tasks.push({ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'done', activity: structure?.output || undefined })
+  // Isti red kao u studiju i u koracima runa: izvori prije plana (plan imenuje izvore po poglavlju i potpoglavlju).
   const sources = byAgent('sources')
   if (sources) {
     const result = output(sources)
     tasks.push({ id: 'sources', kind: 'sources', title: 'Izvori', status: stepStatus(sources, false, true), activity: result?.output || undefined })
   }
+  const structure = output(byAgent('structure'))
+  tasks.push({ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'done', activity: structure?.output || undefined })
 
   let failure: { step: ServerRunStep; taskId: string } | null = null
   for (const step of run.steps.filter((item) => item.agent === 'writing' && item.sectionId)) {

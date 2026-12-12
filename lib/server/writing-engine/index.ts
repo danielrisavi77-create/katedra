@@ -202,6 +202,36 @@ export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineCon
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
 
+/**
+ * Izvori koje plan dodjeljuje dijelu, redom plana: potpoglavlje (`part`) svoje izvore pa izvore poglavlja; cijelo
+ * poglavlje izvore poglavlja pa izvore svih potpoglavlja. U bloku izvora idu prvi i izvan proračuna (source-context).
+ */
+export function plannedSourcesFor(chapter: ReturnType<typeof planChapterFor>, part?: number): string[] {
+  if (!chapter) return []
+  const subs = chapter.subchapters ?? []
+  const own = part ? subs[part - 1]?.sources ?? [] : subs.flatMap((sub) => sub.sources ?? [])
+  const list = part ? [...own, ...(chapter.sources ?? [])] : [...(chapter.sources ?? []), ...own]
+  return [...new Set(list.map((item) => item.trim()).filter(Boolean))]
+}
+
+/**
+ * Odlomci s najboljim odlomkom svakog planiranog izvora dijela naprijed (redom plana), ostali redom klijenta. evidenceFor
+ * uvijek zadrži prve, pa proračun ne izbaci građu izvora koji plan dodjeljuje dijelu. Bez planiranih isti redoslijed.
+ */
+export function plannedFirst(passages: ParsedWritingTask['evidence'], planned: readonly string[], sources: ReadonlyArray<{ id: string }>): ParsedWritingTask['evidence'] {
+  if (!planned.length || !passages.length) return passages
+  const ids = planned.map((item) => {
+    const key = /^\[?I(\d+)\]?$/.exec(item)
+    return key ? sources[Number(key[1]) - 1]?.id ?? item : item
+  })
+  const leads: ParsedWritingTask['evidence'] = []
+  for (const id of new Set(ids)) {
+    const lead = passages.find((passage) => passage.sourceId === id)
+    if (lead) leads.push(lead)
+  }
+  return leads.length ? [...leads, ...passages.filter((passage) => !leads.includes(passage))] : passages
+}
+
 function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
   const { manuscript, profile, overlay } = ctx
   const discipline = ctx.discipline
@@ -210,15 +240,17 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
   const section = manuscript.sections.find((item) => item.id === sectionId)
   // Izvori se rangiraju za ovaj dio: plan poglavlja i njegova uloga (teorija ili analiza) imaju prednost.
   const chapter = section ? planChapterFor(ctx.plan, section) : null
+  const planned = plannedSourcesFor(chapter, task.kind === 'chapter_draft' ? task.part : undefined)
   const sourceFocus = section ? {
     title: section.title,
     text: [chapter?.content, manuscript.title].filter(Boolean).join(' '),
     role: chapter?.role ?? sectionRole(section.title, section.kind, discipline),
+    ...(planned.length ? { planned } : {}),
   } : undefined
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
-    evidence: evidenceFor(ctx.evidence, limits),
+    evidence: evidenceFor(plannedFirst(ctx.evidence, planned, manuscript.sources), limits),
     sourceFocus,
     selectionText: task.selection,
   })
