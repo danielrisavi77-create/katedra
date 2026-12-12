@@ -63,7 +63,10 @@ export interface SourcePolicyRow {
      */
     automated: boolean
     modes: readonly SourceAccessMode[]
-    /** Točne domene (dopušten je i prefiks "www."); poddomene se ne podrazumijevaju. */
+    /**
+     * Točni hostovi. Ni poddomene ni prefiks "www." se ne podrazumijevaju: varijanta s "www." se navodi
+     * izričito, samo gdje stvarno postoji (npr. clarin.si preusmjerava na www.clarin.si).
+     */
     domains: readonly string[]
     /** Dopušteni prefiksi putanje (doslovan prefiks, počinje znakom "/"). */
     pathPrefixes: readonly string[]
@@ -113,7 +116,7 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     access: {
       automated: true,
       modes: ['html', 'file_download'],
-      domains: ['sabor.hr'],
+      domains: ['sabor.hr', 'www.sabor.hr'],
       pathPrefixes: ['/'],
       minIntervalMs: 2 * SECOND,
       contentTypes: ['text/html', 'application/pdf'],
@@ -163,7 +166,7 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     access: {
       automated: true,
       modes: ['file_download'],
-      domains: ['sabor.hr'],
+      domains: ['sabor.hr', 'www.sabor.hr'],
       pathPrefixes: ['/sites/default/files/uploads/inline-files/DIP_'],
       minIntervalMs: 2 * SECOND,
       contentTypes: ['application/pdf'],
@@ -206,7 +209,7 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     licence: 'CC BY 4.0 (urednički sadržaj); podaci za komercijalnu i nekomercijalnu uporabu uz navođenje',
     conditions: [
       'Navesti izvor s kodom skupa i datumom preuzimanja.',
-      'Iznimke: podaci trećih strana, zemlje izvan EU/EFTA/kandidata, dio švicarskih i austrijskih trgovinskih podataka.',
+      'Iznimke: materijal trećih strana traži dozvolu nositelja; podaci zemalja izvan EU/EFTA/kandidata i izvora izvan Eurostata samo za nekomercijalnu ponovnu uporabu; trgovinski podaci koje prijavljuju Švicarska i Lihtenštajn te Austrija (CN8) se ne prodaju.',
     ],
     attribution: 'Izvor: Eurostat, {dataset}, preuzeto {date}.',
     robots: ROBOTS_UNCHECKED,
@@ -310,7 +313,7 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     attribution: 'Izvor: European Social Survey, {dataset} (CC BY-NC-SA 4.0), preuzeo autor {date}.',
     robots: ROBOTS_UNCHECKED,
     tdm: NO_TDM('Studentovo preuzimanje pod licencom; Katedra ne dohvaća.'),
-    access: { automated: false, modes: [], domains: ['europeansocialsurvey.org'], pathPrefixes: [], minIntervalMs: 0, contentTypes: [] },
+    access: { automated: false, modes: [], domains: ['europeansocialsurvey.org', 'www.europeansocialsurvey.org'], pathPrefixes: [], minIntervalMs: 0, contentTypes: [] },
     retention: 'delete_on_submit',
     ownerDecisions: ['14.1', '14.7'],
   },
@@ -330,7 +333,7 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     attribution: 'Izvor: GESIS, {dataset}, DOI skupa, preuzeo autor {date}.',
     robots: ROBOTS_UNCHECKED,
     tdm: NO_TDM('Studentovo preuzimanje pod pravilima uporabe; Katedra ne dohvaća.'),
-    access: { automated: false, modes: [], domains: ['gesis.org', 'europeanvaluesstudy.eu'], pathPrefixes: [], minIntervalMs: 0, contentTypes: [] },
+    access: { automated: false, modes: [], domains: ['gesis.org', 'www.gesis.org', 'europeanvaluesstudy.eu', 'www.europeanvaluesstudy.eu'], pathPrefixes: [], minIntervalMs: 0, contentTypes: [] },
     retention: 'delete_on_submit',
     ownerDecisions: ['14.1', '14.7'],
   },
@@ -425,7 +428,7 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     access: {
       automated: true,
       modes: ['file_download'],
-      domains: ['clarin.si'],
+      domains: ['clarin.si', 'www.clarin.si'],
       pathPrefixes: ['/repository/xmlui/'],
       minIntervalMs: 5 * SECOND,
       contentTypes: ['application/octet-stream', 'application/gzip', 'application/x-gzip', 'application/zip', 'application/x-xz'],
@@ -512,14 +515,10 @@ function normalHost(hostname: string): string {
   return hostname.toLowerCase().replace(/\.+$/, '')
 }
 
-/** Host pripada domeni retka (točno ili s prefiksom "www."; završna točka i velika slova se zanemaruju). */
+/** Host je jedan od točno navedenih hostova retka (završna točka i velika slova se zanemaruju). */
 export function hostInPolicy(row: SourcePolicyRow, hostname: string): boolean {
   const host = normalHost(hostname)
-  return row.access.domains.some((domain) => hostMatchesExact(host, normalHost(domain)))
-}
-
-function hostMatchesExact(host: string, domain: string): boolean {
-  return host === domain || host === `www.${domain}`
+  return row.access.domains.some((domain) => host === normalHost(domain))
 }
 
 function hostMatchesWithSubdomains(host: string, domain: string): boolean {
@@ -561,9 +560,24 @@ function refuse(reason: SourceRefusalReason, detail: string, extra: Partial<Extr
 }
 
 /**
+ * Putanja koju server može protumačiti drukčije nego ovaj prefiks: kodirana točka, kosa ili obrnuta kosa
+ * crta, kodirani znak "%" (dvostruko kodiranje), NUL, obrnuta kosa crta i segment s parametrom (".;" i
+ * "..;", Tomcat i slični). Parser URL-a već razrješava "." i ".." te "%2e"; ostalo bi prošlo provjeru
+ * prefiksa, a server bi ga mogao dekodirati u izlaz iz dopuštene putanje.
+ */
+function pathIsAmbiguous(pathname: string): boolean {
+  if (/%(?:2e|2f|5c|25|00)/i.test(pathname) || pathname.includes('\\')) return true
+  return pathname.split('/').some((segment) => /^\.{1,2}(?:;|%3b)/i.test(segment))
+}
+
+/**
  * Smije li Katedra automatski dohvatiti `rawUrl` danim načinom. Redoslijed je bitan: zastavica, oblik
- * URL-a, zabrana (ima prednost pred svakim dopuštenjem), dopuštenje, potpunost retka, automatski
- * pristup, putanja, način. Sve što nije izričito dopušteno je odbijeno.
+ * URL-a, zabrana (ima prednost pred svakim dopuštenjem), dopuštenje, izbor izvora, potpunost retka,
+ * automatski pristup, putanja, način. Sve što nije izričito dopušteno je odbijeno.
+ *
+ * Preusmjeravanja (WP-C1, WP-C2): odluka vrijedi za jedan URL. Konektor dohvaća s `redirect: 'manual'`
+ * i provjerava svaki skok, i nakon preusmjeravanja; `sourceAccessGuard` je gotova provjera za `guard`
+ * klijenta iz lib/server/sources/http.ts. Licenca stavke dolazi iz retka zadnjeg skoka.
  */
 export function evaluateSourceAccess(rawUrl: string, options: EvaluateOptions): SourceAccessDecision {
   if (!empiricalModuleEnabled(options.env)) return refuse('module_disabled', 'Empirijski modul je isključen (KATEDRA_EMPIRICAL_MODULE).')
@@ -588,33 +602,57 @@ export function evaluateSourceAccess(rawUrl: string, options: EvaluateOptions): 
     }
   }
 
-  const candidates = register.rows.filter((row) => row.access.domains.some((domain) => hostMatchesExact(host, normalHost(domain))))
+  const candidates = register.rows.filter((row) => hostInPolicy(row, host))
   if (!candidates.length) return refuse('not_in_policy', 'Izvor nije u registru politika izvora.')
+  if (pathIsAmbiguous(url.pathname)) return refuse('path_not_allowed', 'Putanja ima kodirane ili dvosmislene segmente.', { sourcePolicyId: candidates[0].id })
 
-  // Više izvora može dijeliti domenu (npr. DIP datoteke na sabor.hr): pobjeđuje najdulji prefiks putanje.
-  const ids = [...new Set(candidates.map((row) => row.id))]
-  let pathMatched: { row: SourcePolicyRow; prefixLength: number } | null = null
-  let firstEffective: SourcePolicyRow | null = null
-  let sawStudentOnly: SourcePolicyId | null = null
-  for (const id of ids) {
-    const row = effectivePolicy(id, { register, asOf: day })
-    if (!row) continue
-    if (!row.access.domains.some((domain) => hostMatchesExact(host, normalHost(domain)))) continue
-    firstEffective ??= row
-    if (!row.access.automated) { sawStudentOnly ??= row.id; continue }
-    for (const prefix of row.access.pathPrefixes) {
+  // Izbor izvora PRIJE provjere uvjeta. Više izvora može dijeliti domenu (DIP datoteke na sabor.hr): URL
+  // pripada izvoru s najduljim prefiksom koji je ikad naveo za taj host (i u starijim, budućim ili
+  // nepotpunim redcima; redak bez putanje polaže pravo na cijeli host). Tek tada vrijede uvjeti tog
+  // izvora: kad se specifičniji izvor postroži (student, nepotpun redak), URL se ne vraća pod šire
+  // dopuštenje drugog izvora s tuđom licencom. Neriješen izbor (dva izvora, isti prefiks) je odbijanje.
+  let longest = -1
+  let claimants = new Set<SourcePolicyId>()
+  for (const candidate of candidates) {
+    const prefixes = candidate.access.pathPrefixes.length ? candidate.access.pathPrefixes : ['/']
+    for (const prefix of prefixes) {
       if (!url.pathname.startsWith(prefix)) continue
-      if (!pathMatched || prefix.length > pathMatched.prefixLength) pathMatched = { row, prefixLength: prefix.length }
+      if (prefix.length > longest) { longest = prefix.length; claimants = new Set([candidate.id]) }
+      else if (prefix.length === longest) claimants.add(candidate.id)
     }
   }
-  if (!firstEffective) return refuse('unverified_row', 'Redak izvora nema provjerene uvjete (verifiedAt, adresa uvjeta, licenca).', { sourcePolicyId: candidates[0].id })
-  if (!pathMatched) {
-    if (sawStudentOnly) return refuse('student_only', 'Izvor donosi student; Katedra ga ne dohvaća automatski.', { sourcePolicyId: sawStudentOnly })
-    return refuse('path_not_allowed', 'Putanja nije među dopuštenima za izvor.', { sourcePolicyId: firstEffective.id })
+  if (!claimants.size) return refuse('path_not_allowed', 'Putanja nije među dopuštenima za izvor.', { sourcePolicyId: candidates[0].id })
+  if (claimants.size > 1) return refuse('path_not_allowed', 'Više izvora jednako polaže pravo na putanju; izbor nije jednoznačan.', { sourcePolicyId: [...claimants][0] })
+  const id = [...claimants][0]
+
+  const row = effectivePolicy(id, { register, asOf: day })
+  if (!row) return refuse('unverified_row', 'Redak izvora nema provjerene uvjete (verifiedAt, adresa uvjeta, licenca).', { sourcePolicyId: id })
+  if (!hostInPolicy(row, host)) return refuse('path_not_allowed', 'Važeći redak izvora više ne pokriva ovaj host.', { sourcePolicyId: id })
+  if (!row.access.automated) return refuse('student_only', 'Izvor donosi student; Katedra ga ne dohvaća automatski.', { sourcePolicyId: id })
+  if (!row.access.pathPrefixes.some((prefix) => url.pathname.startsWith(prefix))) return refuse('path_not_allowed', 'Putanja nije među dopuštenima za izvor.', { sourcePolicyId: id })
+  if (!row.access.modes.includes(options.mode)) return refuse('mode_not_allowed', `Način "${options.mode}" nije dopušten za izvor.`, { sourcePolicyId: id })
+  return { allowed: true, sourcePolicyId: id, policy: row, minIntervalMs: row.access.minIntervalMs, requiresRobotsCheck: true }
+}
+
+/** Odbijanje registra kao greška, za `guard` HTTP klijenta. */
+export class SourceAccessRefusedError extends Error {
+  readonly decision: Extract<SourceAccessDecision, { allowed: false }>
+  constructor(decision: Extract<SourceAccessDecision, { allowed: false }>) {
+    super(`Registar politika izvora: ${decision.reason}`)
+    this.name = 'SourceAccessRefusedError'
+    this.decision = decision
   }
-  const row = pathMatched.row
-  if (!row.access.modes.includes(options.mode)) return refuse('mode_not_allowed', `Način "${options.mode}" nije dopušten za izvor.`, { sourcePolicyId: row.id })
-  return { allowed: true, sourcePolicyId: row.id, policy: row, minIntervalMs: row.access.minIntervalMs, requiresRobotsCheck: true }
+}
+
+/**
+ * Provjera za `guard` iz lib/server/sources/http.ts: klijent je zove prije svakog skoka, i nakon
+ * preusmjeravanja, pa preusmjeravanje na http, drugi host ili putanju izvan prefiksa ruši dohvat.
+ */
+export function sourceAccessGuard(options: EvaluateOptions): (url: URL) => void {
+  return (url: URL) => {
+    const decision = evaluateSourceAccess(url.toString(), options)
+    if (decision.allowed !== true) throw new SourceAccessRefusedError(decision as Extract<SourceAccessDecision, { allowed: false }>)
+  }
 }
 
 /** Je li vrsta sadržaja odgovora dopuštena za redak (parametri poput charset se zanemaruju). */
@@ -647,7 +685,7 @@ export function validateRegister(register: SourceRegister): string[] {
       if (!prefix.startsWith('/')) errors.push(`${key}: prefiks putanje "${prefix}" mora počinjati s "/"`)
     }
     for (const domain of row.access.domains) {
-      if (domain !== normalHost(domain) || domain.startsWith('www.') || domain.includes('/') || domain.includes(':')) errors.push(`${key}: domena "${domain}" nije u kanonskom obliku`)
+      if (domain !== normalHost(domain) || !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)) errors.push(`${key}: domena "${domain}" nije u kanonskom obliku`)
       for (const deny of register.deny) {
         if (deny.domains.some((d) => hostMatchesWithSubdomains(domain, d) || hostMatchesWithSubdomains(d, domain))) {
           errors.push(`${key}: domena "${domain}" preklapa se sa zabranom "${deny.id}"`)

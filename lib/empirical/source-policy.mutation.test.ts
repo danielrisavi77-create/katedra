@@ -4,8 +4,11 @@
 // Bez ovih provjera gard bi mogao tiho propustiti novinski portal s pridržajem rudarenja.
 import { describe, expect, it } from 'vitest'
 
+import { createHttpClient, createThrottleState } from '../server/sources/http'
 import {
   evaluateSourceAccess,
+  SourceAccessRefusedError,
+  sourceAccessGuard,
   SOURCE_DENY_ROWS,
   SOURCE_POLICY_ROWS,
   SOURCE_REGISTER,
@@ -105,11 +108,116 @@ describe('mutacije registra', () => {
 
   it('M8: preniska učestalost i nekanonska domena padaju na validatoru', () => {
     expect(validateRegister({ rows: [{ ...sabor, access: { ...sabor.access, minIntervalMs: 0 } }], deny: [] }).join('\n')).toMatch(/ispod 1 s/)
-    expect(validateRegister({ rows: [{ ...sabor, access: { ...sabor.access, domains: ['www.sabor.hr'] } }], deny: [] }).join('\n')).toMatch(/kanonskom/)
+    for (const domain of ['Sabor.HR', 'sabor.hr.', 'sabor.hr/x', 'sabor.hr:443', '*.sabor.hr']) {
+      expect(validateRegister({ rows: [{ ...sabor, access: { ...sabor.access, domains: [domain] } }], deny: [] }).join('\n'), domain).toMatch(/kanonskom/)
+    }
   })
 
   it('kontrola: nemutirani registar nema grešaka i dopušta provjeren izvor', () => {
     expect(validateRegister(SOURCE_REGISTER)).toEqual([])
     expect(evaluate('https://sabor.hr/hr/sjednice').allowed).toBe(true)
+  })
+})
+
+describe('zaobilaženje prefiksa putanje (nalaz pregleda PR-a 126)', () => {
+  const prefix = 'https://ec.europa.eu/eurostat/api/dissemination/'
+
+  it('kodirani izlaz iz prefiksa je odbijen: dvostruko kodiranje, kodirana kosa i obrnuta kosa crta, NUL, segment s parametrom', () => {
+    for (const url of [
+      `${prefix}%252e%252e/%252e%252e/web/x`,
+      `${prefix}..%2f..%2f..%2fweb/x`,
+      `${prefix}..%2F..%2Fweb/x`,
+      `${prefix}..%5c..%5cweb`,
+      `${prefix}x%00/`,
+      `${prefix}..;/..;/web/x`,
+      `${prefix}..%3b/web/x`,
+      'https://curia.europa.eu/juris/..;/admin',
+      'https://sabor.hr/sites/default/files/uploads/inline-files/DIP_x%2f..%2f..%2fuser',
+    ]) {
+      const mode = url.includes('curia') ? 'html' : url.includes('sabor') ? 'file_download' : 'api'
+      expect(evaluate(url, SOURCE_REGISTER, mode), url).toMatchObject({ allowed: false, reason: 'path_not_allowed' })
+    }
+    // Negativna kontrola: ista putanja bez kodiranih segmenata prolazi.
+    expect(evaluate(`${prefix}statistics/1.0/data/nama_10_gdp`, SOURCE_REGISTER, 'api').allowed).toBe(true)
+    expect(evaluate('https://curia.europa.eu/juris/liste.jsf', SOURCE_REGISTER, 'html').allowed).toBe(true)
+  })
+})
+
+describe('izbor izvora prije provjere uvjeta (nalaz pregleda PR-a 126)', () => {
+  const dip = row('dip')
+  const sabor = row('sabor')
+  const dipUrl = 'https://sabor.hr/sites/default/files/uploads/inline-files/DIP_Konacni_rezultati_parl_izbora_29_4_2024.pdf'
+
+  it('postroženi DIP (novi redak samo za studenta) ne pada natrag na Saborov "/" s tuđom licencom', () => {
+    const tightened: SourcePolicyRow = { ...dip, verifiedAt: '2026-12-13', access: { ...dip.access, automated: false } }
+    const register: SourceRegister = { rows: [...SOURCE_POLICY_ROWS, tightened], deny: SOURCE_DENY_ROWS }
+    expect(validateRegister(register)).toEqual([])
+    expect(evaluateSourceAccess(dipUrl, { mode: 'file_download', env: ON, asOf: '2026-12-13', register })).toMatchObject({ allowed: false, reason: 'student_only', sourcePolicyId: 'dip' })
+    // I bez putanje u novom retku: stariji redak DIP-a i dalje određuje komu putanja pripada.
+    const noPath: SourcePolicyRow = { ...tightened, access: { ...tightened.access, pathPrefixes: [] } }
+    expect(evaluateSourceAccess(dipUrl, { mode: 'file_download', env: ON, asOf: '2026-12-13', register: { rows: [...SOURCE_POLICY_ROWS, noPath], deny: [] } }))
+      .toMatchObject({ allowed: false, reason: 'student_only', sourcePolicyId: 'dip' })
+  })
+
+  it('nepotpun novi redak DIP-a ruši DIP, ne propušta ga pod Saborom', () => {
+    const broken = { ...dip, verifiedAt: '2026-12-13', licence: '' }
+    const register: SourceRegister = { rows: [...SOURCE_POLICY_ROWS, broken], deny: [] }
+    expect(evaluateSourceAccess(dipUrl, { mode: 'file_download', env: ON, asOf: '2026-12-13', register })).toMatchObject({ allowed: false, reason: 'unverified_row', sourcePolicyId: 'dip' })
+    // Kontrola: ostale Saborove stranice i dalje prolaze pod Saborom, a izvorni DIP pod DIP-om.
+    expect(evaluateSourceAccess('https://sabor.hr/hr/sjednice', { mode: 'html', env: ON, asOf: '2026-12-13', register })).toMatchObject({ allowed: true, sourcePolicyId: 'sabor' })
+    expect(evaluate(dipUrl, SOURCE_REGISTER, 'file_download')).toMatchObject({ allowed: true, sourcePolicyId: 'dip' })
+  })
+
+  it('dva izvora s istim prefiksom na istom hostu: izbor nije jednoznačan, odbijeno', () => {
+    const twin: SourcePolicyRow = { ...sabor, id: 'vlada' }
+    expect(evaluate('https://sabor.hr/hr/sjednice', { rows: [sabor, twin], deny: [] })).toMatchObject({ allowed: false, reason: 'path_not_allowed' })
+    expect(evaluate('https://sabor.hr/hr/sjednice', { rows: [sabor], deny: [] }).allowed).toBe(true)
+  })
+})
+
+describe('hostovi: "www." i poddomene se ne podrazumijevaju', () => {
+  it('www. ispred API hosta nije dopušten; izričito navedeni www hostovi jesu', () => {
+    for (const url of ['https://www.api.worldbank.org/v2/country/HR', 'https://www.ec.europa.eu/eurostat/api/dissemination/x', 'https://www.data.who.int/x', 'https://www.sdmx.oecd.org/public/rest/x', 'https://www.eutils.ncbi.nlm.nih.gov/entrez/eutils/x']) {
+      expect(evaluate(url, SOURCE_REGISTER, 'api'), url).toMatchObject({ allowed: false, reason: 'not_in_policy' })
+    }
+    expect(evaluate('https://www.sabor.hr/hr/sjednice').allowed).toBe(true)
+    // clarin.si preusmjerava na www.clarin.si, gdje su datoteke hrWaC-a.
+    expect(evaluate('https://www.clarin.si/repository/xmlui/bitstream/handle/11356/1064/hrWaC2.1.01.xml.gz?sequence=3&isAllowed=y', SOURCE_REGISTER, 'file_download'))
+      .toMatchObject({ allowed: true, sourcePolicyId: 'hrwac' })
+  })
+})
+
+describe('preusmjeravanja: registar na svakom skoku (ugovor za WP-C1 i WP-C2)', () => {
+  const start = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp'
+  const client = (location: string) => {
+    const seen: string[] = []
+    const fetchImpl = (async (input: string | URL | Request) => {
+      const url = String(input)
+      seen.push(url)
+      if (url === start) return new Response(null, { status: 302, headers: { location } })
+      return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } })
+    }) as typeof fetch
+    return { seen, http: createHttpClient({ fetchImpl, env: {}, throttleState: createThrottleState(), sleep: async () => undefined }) }
+  }
+  const guard = sourceAccessGuard({ mode: 'api', env: ON, asOf: DAY })
+
+  it('preusmjeravanje na http, drugi host, portal ili kodiranu putanju ruši dohvat prije zahtjeva', async () => {
+    for (const location of [
+      'http://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp',
+      'https://attacker.example/x',
+      'https://index.hr/vijesti/1',
+      '/eurostat/web/main/home',
+      '/eurostat/api/dissemination/..%2f..%2fweb/x',
+    ]) {
+      const { seen, http } = client(location)
+      await expect(http.getJson(start, { guard }), location).rejects.toBeInstanceOf(SourceAccessRefusedError)
+      expect(seen, location).toEqual([start])
+    }
+  })
+
+  it('kontrola: preusmjeravanje unutar dopuštenog prefiksa prolazi', async () => {
+    const { seen, http } = client('/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp?format=JSON')
+    await expect(http.getJson(start, { guard })).resolves.toEqual({ ok: true })
+    expect(seen).toHaveLength(2)
   })
 })

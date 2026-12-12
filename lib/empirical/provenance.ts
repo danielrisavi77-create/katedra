@@ -111,14 +111,18 @@ function checkArchive(archive: ProvenanceArchive | null): void {
 export async function createProvenanceRecord(input: ProvenanceInput, subtle?: SubtleCrypto): Promise<ProvenanceRecord> {
   const { policy } = input
   if (!policy?.licence?.trim() || !policy.verifiedAt) throw new Error('Podrijetlo traži redak registra s licencom i datumom provjere.')
-  if (!Number.isInteger(input.httpStatus) || input.httpStatus < 200 || input.httpStatus > 299) {
-    throw new Error('Zapis podrijetla nastaje samo za uspješan odgovor (2xx); pad dohvata ide u dnevnik.')
+  // Samo 200: 202 (npr. izazov zaštite od botova s praznim tijelom), 204 i 206 nisu cijeli sadržaj izvora.
+  if (input.httpStatus !== 200) {
+    throw new Error('Zapis podrijetla nastaje samo za odgovor 200 s cijelim sadržajem; pad dohvata ide u dnevnik.')
   }
   if (!MEDIA_TYPE.test(input.contentType)) throw new Error('Vrsta sadržaja nije valjan media type.')
   if (input.robots !== 'allowed' && input.robots !== 'not_found') throw new Error('Stanje robots.txt mora biti "allowed" ili "not_found".')
   if (!(input.body instanceof Uint8Array)) throw new Error('Sadržaj mora biti sirovi bajtovi (Uint8Array).')
+  if (input.body.byteLength === 0) throw new Error('Prazan odgovor nije dohvaćena stavka; pad dohvata ide u dnevnik.')
   checkArchive(input.archive)
   const url = canonicalUrl(input.url)
+  // Registar dopušta samo https; http URL znači preusmjeravanje na nižu razinu koje je promaknulo provjeri.
+  if (!url.startsWith('https://')) throw new Error('Podrijetlo dohvaćene stavke traži https URL.')
   // Licenca se prenosi iz retka, pa URL mora pripadati domeni tog retka; inače bi stavka dobila tuđu licencu.
   if (!hostInPolicy(policy, new URL(url).hostname)) throw new Error('URL ne pripada domeni retka registra; licenca se ne može prenijeti.')
   const sha256 = await sha256Hex(input.body, subtle)
@@ -144,12 +148,12 @@ export function provenanceProblems(record: ProvenanceRecord): string[] {
   if (!HEX64.test(record.itemId)) problems.push('itemId')
   if (!record.sourcePolicyId) problems.push('sourcePolicyId')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(record.policyVerifiedAt ?? '')) problems.push('policyVerifiedAt')
-  try { if (canonicalUrl(record.url) !== record.url) problems.push('url') } catch { problems.push('url') }
+  try { if (canonicalUrl(record.url) !== record.url || !record.url.startsWith('https://')) problems.push('url') } catch { problems.push('url') }
   if (!ISO_UTC.test(record.retrievedAt ?? '')) problems.push('retrievedAt')
-  if (!Number.isInteger(record.httpStatus) || record.httpStatus < 200 || record.httpStatus > 299) problems.push('httpStatus')
+  if (record.httpStatus !== 200) problems.push('httpStatus')
   if (!MEDIA_TYPE.test(record.contentType ?? '')) problems.push('contentType')
   if (!HEX64.test(record.sha256)) problems.push('sha256')
-  if (!Number.isInteger(record.bytes) || record.bytes < 0) problems.push('bytes')
+  if (!Number.isInteger(record.bytes) || record.bytes < 1) problems.push('bytes')
   try { checkArchive(record.archive) } catch { problems.push('archive') }
   if (!record.licence?.trim()) problems.push('licence')
   if (record.robots !== 'allowed' && record.robots !== 'not_found') problems.push('robots')

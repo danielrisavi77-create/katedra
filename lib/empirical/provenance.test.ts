@@ -74,7 +74,7 @@ describe('zapis podrijetla', () => {
   })
 
   it('odbija nepotpun ili sumnjiv ulaz', async () => {
-    await expect(createProvenanceRecord(input({ httpStatus: 404 }))).rejects.toThrow(/2xx/)
+    await expect(createProvenanceRecord(input({ httpStatus: 404 }))).rejects.toThrow(/odgovor 200/)
     await expect(createProvenanceRecord(input({ retrievedAt: '2026-12-12 10:00' }))).rejects.toThrow(/UTC/)
     await expect(createProvenanceRecord(input({ contentType: '=HYPERLINK("x")' }))).rejects.toThrow(/media type/)
     await expect(createProvenanceRecord(input({ archive: { kind: 'wayback', ref: 'https://example.org/snap' } }))).rejects.toThrow(/web.archive.org/)
@@ -86,6 +86,25 @@ describe('zapis podrijetla', () => {
     // Negativna kontrola: postojeća Wayback snimka je prihvaćena.
     const ok = await createProvenanceRecord(input({ archive: { kind: 'wayback', ref: 'https://web.archive.org/web/20261212000000/https://vlada.gov.hr/' } }))
     expect(ok.archive?.kind).toBe('wayback')
+  })
+
+  it('samo odgovor 200 s nepraznim tijelom preko https-a postaje stavka (izazov zaštite od botova nije stavka)', async () => {
+    // EUR-Lex iza CloudFronta vraća 202 s praznim tijelom i x-amzn-waf-action: challenge; to nije sadržaj izvora.
+    await expect(createProvenanceRecord(input({ httpStatus: 202, body: new Uint8Array() }))).rejects.toThrow(/odgovor 200/)
+    for (const httpStatus of [201, 202, 203, 204, 206]) {
+      await expect(createProvenanceRecord(input({ httpStatus })), String(httpStatus)).rejects.toThrow(/odgovor 200/)
+    }
+    await expect(createProvenanceRecord(input({ body: new Uint8Array() }))).rejects.toThrow(/Prazan odgovor/)
+    // Preusmjeravanje na http ne smije dobiti licencu https retka.
+    await expect(createProvenanceRecord(input({ url: 'http://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/x' }))).rejects.toThrow(/https/)
+    // Host koji nije točno naveden u retku (www. ispred API hosta) ne dobiva licencu retka.
+    await expect(createProvenanceRecord(input({ url: 'https://www.ec.europa.eu/eurostat/api/dissemination/x' }))).rejects.toThrow(/domeni retka/)
+    const r = await createProvenanceRecord(input())
+    expect(provenanceProblems({ ...r, httpStatus: 202 })).toContain('httpStatus')
+    expect(provenanceProblems({ ...r, bytes: 0 })).toContain('bytes')
+    expect(provenanceProblems({ ...r, url: 'http://ec.europa.eu/x' })).toContain('url')
+    // Negativna kontrola: isti ulaz s 200, tijelom i https-om je potpun.
+    expect(provenanceProblems(r)).toEqual([])
   })
 
   it('provenanceProblems hvata ručno pokvaren zapis', async () => {
