@@ -9,6 +9,8 @@ import { detectDiscipline } from '../academic/disciplines'
 import { recordForSource } from '../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../evidence/types'
 import { candidateToManuscriptSource, type SourceCandidate } from '../server/sources/types'
+import { WRITING_TASK_LIMITS, type ScreenCandidateSnapshot, type SourceScreenSnapshot } from './ai-task-contract'
+import type { ProposedConceptRow } from './source-screening'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export { candidateToManuscriptSource }
@@ -20,8 +22,15 @@ export const FULLTEXT_BATCH = 2
 /** Koliko kandidata autopilot traži od registara. */
 export const DISCOVER_LIMIT = 25
 
+/** Kandidat iz rute: polja presude registra (neobavezna, ruta ih salje uz SourceCandidate). */
+export type RankedCandidate = SourceCandidate & { relevanceReason?: string; foundational?: boolean }
+
 export interface DiscoverResponse {
-  candidates: SourceCandidate[]
+  candidates: RankedCandidate[]
+  /** Ostali izvori koji pogadaju jezgru teme: u rad samo uz "da" modela s razlogom (probir). */
+  reserve: RankedCandidate[]
+  /** Pojmovi teme po kojima je registar presudio (hrvatski oblici), za probir. */
+  concepts: string[]
   /** "Mozda relevantno": djelomicno pogadaju temu; ne ulaze u rad sami, student ih moze dodati. */
   maybe: SourceCandidate[]
   queries: string[]
@@ -55,7 +64,7 @@ export function discoverTopic(manuscript: Pick<ManuscriptV1, 'title'>, plan?: { 
   return ''
 }
 
-export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: string; question?: string } | null, limit = DISCOVER_LIMIT) {
+export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: string; question?: string } | null, limit = DISCOVER_LIMIT, concepts: readonly ProposedConceptRow[] = []) {
   const discipline = detectDiscipline({ unitId: manuscript.meta?.unitId, institution: manuscript.meta?.institution, program: manuscript.meta?.program })
   const question = clip(plan?.question ?? '', 500)
   return {
@@ -65,7 +74,43 @@ export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: 
     workType: manuscript.workType,
     limit,
     ...(question ? { researchQuestion: question } : {}),
+    ...(concepts.length ? { concepts: concepts.map((c) => ({ hr: c.hr, en: c.en, strong: c.strong })) } : {}),
   }
+}
+
+/**
+ * Podaci za probir (source_screen): odabir registra pa pricuva, najvise WRITING_TASK_LIMITS.screenCandidates, sazetak
+ * skracen na granicu. Temeljno djelo nosi oznaku (vremenski prozor kriterija za njega ne vrijedi).
+ */
+export function screenSnapshot(input: { topic: string; researchQuestion?: string; concepts: readonly string[]; candidates: readonly RankedCandidate[]; reserve?: readonly RankedCandidate[] }): SourceScreenSnapshot {
+  const seen = new Set<string>()
+  const candidates: ScreenCandidateSnapshot[] = []
+  for (const c of [...input.candidates, ...(input.reserve ?? [])]) {
+    if (seen.has(c.id) || candidates.length >= WRITING_TASK_LIMITS.screenCandidates) continue
+    seen.add(c.id)
+    const abstract = c.abstract?.replace(/\s+/g, ' ').trim().slice(0, WRITING_TASK_LIMITS.screenAbstractChars)
+    candidates.push({
+      id: c.id, title: c.title.replace(/\s+/g, ' ').trim().slice(0, WRITING_TASK_LIMITS.screenTitleChars),
+      ...(c.year !== null && c.year >= 1000 && c.year <= 2100 ? { year: c.year } : {}),
+      ...(abstract ? { abstract } : {}),
+      ...(c.foundational === true ? { foundational: true } : {}),
+    })
+  }
+  const question = clip(input.researchQuestion ?? '', WRITING_TASK_LIMITS.screenQuestionChars)
+  const concepts = input.concepts.map((item) => item.trim().slice(0, WRITING_TASK_LIMITS.screenConceptChars)).filter(Boolean).slice(0, WRITING_TASK_LIMITS.screenConcepts)
+  return { topic: clip(input.topic, WRITING_TASK_LIMITS.screenTopicChars), ...(question ? { researchQuestion: question } : {}), ...(concepts.length ? { concepts } : {}), candidates }
+}
+
+/**
+ * Pojmovi teme koje je predlozio model, po projektu, temi i pitanju (u memoriji kartice): ponovni pokusaj koraka izvora
+ * ne placa isti prijedlog drugi put. Server ih uvijek iznova provjerava (concepts.ts), pa predmemorija ne nosi povjerenje.
+ */
+const conceptCache = new Map<string, ProposedConceptRow[]>()
+const conceptKey = (projectId: string, topic: string, question: string) => `${projectId}\u0000${topic}\u0000${question}`
+export const proposedConceptCache = {
+  get(projectId: string, topic: string, question = ''): ProposedConceptRow[] | undefined { return conceptCache.get(conceptKey(projectId, topic, question)) },
+  set(projectId: string, topic: string, question: string, concepts: ProposedConceptRow[]) { conceptCache.set(conceptKey(projectId, topic, question), concepts) },
+  resetForTests() { conceptCache.clear() },
 }
 
 function doiOf(value: string | undefined | null): string | null {
@@ -133,8 +178,8 @@ function isCandidate(value: unknown): value is SourceCandidate {
 export async function requestDiscover(body: ReturnType<typeof discoverRequestBody>, options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<DiscoverResponse> {
   const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/discover', body, options.signal)
   const min = typeof data.minSources === 'number' && Number.isInteger(data.minSources) && data.minSources > 0 ? data.minSources : null
-  const list = (value: unknown) => (Array.isArray(value) ? value : []).filter(isCandidate)
-  return { candidates: list(data.candidates), maybe: list(data.maybe), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min }
+  const list = (value: unknown) => (Array.isArray(value) ? value : []).filter(isCandidate) as RankedCandidate[]
+  return { candidates: list(data.candidates), reserve: list(data.reserve), concepts: strings(data.concepts), maybe: list(data.maybe), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min }
 }
 
 function isRecord(value: unknown): value is EvidenceSourceRecord {

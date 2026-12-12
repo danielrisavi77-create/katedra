@@ -7,7 +7,10 @@
 // izbirna dok se ne odluci o naplati. Benchmark (--provider=datoteke) je koristi izravno.
 // Relevantnost je stroga i deterministicka (lib/server/sources/concepts.ts): `candidates` su samo izvori koji pogadaju
 // jezgru teme, svaki s `relevanceReason`; djelomicni pogoci su u `maybe` i ne ulaze u rad bez studenta.
-// Ocjena modelom (`screen`) ovdje nije ukljucena iz istog razloga kao `expand` (nema puta naplate).
+// Ocjena modelom (`screen`) ovdje nije ukljucena iz istog razloga kao `expand` (nema puta naplate). Probir modelom ide
+// naplaceno kroz /api/chat (zadaci source_concepts i source_screen) u koraku izvora autopilota: ruta zato vraca i
+// `reserve` (ostali izvori koji pogadaju jezgru teme) koje klijent smije uzeti samo uz "da" modela s razlogom, a prima
+// `concepts` (prijedlog pojmova modela) koje provjerava deterministicki (lib/server/sources/concepts.ts).
 // Ruta ne sprema nista: vraca kandidate i zapis pretrage; klijent odabire sto ide u rad.
 // ============================================================
 import { createClient } from '@/lib/supabase/server'
@@ -51,7 +54,7 @@ async function handle(req) {
   }
   try {
     const spec = resolvePaperSpec({ discipline: input.discipline, workType: input.workType, topic: input.topic })
-    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, limit: input.limit, deadlineMs: 40_000 })
+    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, proposedConcepts: input.concepts, limit: input.limit, deadlineMs: 40_000 })
     // minSources: prag struke za vrstu rada; autopilot ne pise s manje izvora (bez profila: zadano struke).
     return privateJson({ ...result, minSources: spec.minSources.total, projectId: lookup.value.projectId })
   } catch {

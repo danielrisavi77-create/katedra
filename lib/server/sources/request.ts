@@ -1,13 +1,15 @@
 // Validacija tijela zahtjeva za /api/sources/*. Klijentu se ne vjeruje nista osim teksta teme i odabira.
 import { DISCIPLINE_IDS, type DisciplineId } from '../../academic/disciplines'
 import type { LegacyWorkType } from '../../manuscript/types'
+import { CONCEPT_FORM_CHARS, CONCEPT_PROPOSAL_MAX } from '../../manuscript/source-screening'
+import type { ProposedConcept } from './concepts'
 import { cleanDoi } from './normalize'
 
 export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, researchQuestionMax: 500, queryMax: 160, extraQueries: 5, limitMax: 60, fetchMaxDois: 2 } as const
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number; researchQuestion?: string }
+export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number; researchQuestion?: string; concepts?: ProposedConcept[] }
 export interface FetchRequest { projectId: string; dois: string[] }
 
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
@@ -39,9 +41,20 @@ export function parseDiscoverRequest(body: unknown): Parsed<DiscoverRequest> {
   if (typeof rqRaw !== 'string') return fail('Neispravno istraživačko pitanje.')
   const researchQuestion = rqRaw.replace(/\s+/g, ' ').trim()
   if (researchQuestion.length > SOURCE_REQUEST_LIMITS.researchQuestionMax) return fail('Istraživačko pitanje je predugo.')
+  // Pojmovi koje je predlozio model (korak pojmova kroz /api/chat): ovdje samo oblik; sadrzaj provjerava concepts.ts.
+  const conceptsRaw = body.concepts === undefined || body.concepts === null ? [] : body.concepts
+  if (!Array.isArray(conceptsRaw) || conceptsRaw.length > CONCEPT_PROPOSAL_MAX) return fail('Neispravni pojmovi teme.')
+  const concepts: ProposedConcept[] = []
+  for (const c of conceptsRaw) {
+    if (!isObject(c) || typeof c.hr !== 'string' || typeof c.en !== 'string' || (c.strong !== undefined && typeof c.strong !== 'boolean')) return fail('Neispravni pojmovi teme.')
+    const hr = c.hr.replace(/\s+/g, ' ').trim()
+    const en = c.en.replace(/\s+/g, ' ').trim()
+    if (!hr || !en || hr.length > CONCEPT_FORM_CHARS || en.length > CONCEPT_FORM_CHARS) return fail('Neispravni pojmovi teme.')
+    concepts.push({ hr, en, strong: c.strong === true })
+  }
   const limit = body.limit === undefined ? 30 : body.limit
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > SOURCE_REQUEST_LIMITS.limitMax) return fail('Neispravno ograničenje broja izvora.')
-  return { ok: true, value: { projectId, topic, discipline: body.discipline as DisciplineId, workType: body.workType, extraQueries, limit, ...(researchQuestion ? { researchQuestion } : {}) } }
+  return { ok: true, value: { projectId, topic, discipline: body.discipline as DisciplineId, workType: body.workType, extraQueries, limit, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}) } }
 }
 
 export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {

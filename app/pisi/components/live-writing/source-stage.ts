@@ -2,8 +2,14 @@
  * Korak "Izvori" u autopilotu: prije plana (plan imenuje izvore po poglavlju) Katedra traži izvore u registrima, student u kratkom
  * prozoru može ukloniti one koje ne želi, odabrani ulaze u rad (porijeklo registar), a za izvore s
  * otvorenim pristupom dohvaća se puni tekst i odlomci se spremaju lokalno (lib/evidence). Pisanje
- * poglavlja zatim šalje najbolje odlomke kao dokaze. Bez modela i bez naplate (upiti su
- * deterministički); s manje izvora od minimuma struke autopilot staje i ne piše.
+ * poglavlja zatim šalje najbolje odlomke kao dokaze. S manje izvora od minimuma struke autopilot staje i ne piše.
+ *
+ * Probir modelom (odluka vlasnika 2026-12-12: 0 % nerelevantnih izvora u radu): dva naplaćena poziva kroz /api/chat,
+ * uloga "checks" (Haiku), isti put naplate kao provjera citata. (1) source_concepts: model predlaže pojmove teme s
+ * hrvatskim i engleskim oblikom; server ih u /api/sources/discover provjerava deterministički (concepts.ts), a bez
+ * prijedloga vrijedi rječnik. (2) source_screen: kandidati registra (odabir i pričuva) idu modelu kao ograđeni podaci;
+ * u rad ulazi SAMO izvor koji je relevantan po pojmovima teme I kojem model da "da" s razlogom. Pad probira znači da
+ * nijedan novi izvor ne ulazi u rad (autopilot staje), nikad dopuna sumnjivima ni prolaz bez ocjene.
  */
 
 import { sectionEvidence } from '../../../../lib/evidence/snapshot'
@@ -11,10 +17,12 @@ import type { EvidenceStore } from '../../../../lib/evidence/store'
 import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
+import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
-  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, fullTextTargets, newCandidates, requestDiscover, sourceVerdict,
-  type DiscoverResponse,
+  candidateToManuscriptSource, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
+  screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
+import { applyModelScreening, parseConceptAnswer, parseScreenAnswer, type ProposedConceptRow } from '../../../../lib/manuscript/source-screening'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 
 /** Prozor u kojem student može ukloniti pronađene izvore prije nego što uđu u rad. */
@@ -22,7 +30,7 @@ export const SOURCE_GRACE_MS = 8000
 
 export type SourceStageResult =
   | { kind: 'ok'; manuscript: ManuscriptV1; note: string }
-  | { kind: 'pause'; message: string }
+  | { kind: 'pause'; message: string; /** Greška poziva modela (naplata, prijava), da domaćin pokaže isti razlog kao drugdje. */ cause?: unknown }
   | { kind: 'aborted' }
 
 export interface SourceStageInput {
@@ -35,7 +43,15 @@ export interface SourceStageInput {
   addSources: (sources: ManuscriptSourceV1[], projectId: string) => Promise<boolean>
   evidenceStore: EvidenceStore
   fetchImpl?: typeof fetch
+  /** source_concepts kroz /api/chat (naplaćeno); vraća sirovi odgovor modela. */
+  proposeConcepts: (snapshot: SourceScreenSnapshot) => Promise<string>
+  /** source_screen kroz /api/chat (naplaćeno); vraća sirovi odgovor modela. */
+  screenSources: (snapshot: SourceScreenSnapshot) => Promise<string>
 }
+
+export const SCREEN_FAILED = 'Probir izvora modelom nije uspio, pa nijedan pronađeni izvor nije ušao u rad (bez probira izvori ne ulaze). Pokušaj ponovno ili dodaj izvore ručno u Literaturi.'
+
+const isAbort = (error: unknown, signal: AbortSignal) => signal.aborted || (error instanceof DOMException && error.name === 'AbortError')
 
 const plural = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many)
 
@@ -46,7 +62,29 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   foundSources.set(projectId, { candidates: [], excluded: [], fullText: {}, queries: [], phase: 'searching', message: undefined })
   input.setActivity('Tražim izvore u bibliografskim registrima (OpenAlex, Crossref, Hrčak)…')
 
-  const body = discoverRequestBody(manuscript, input.plan)
+  const topic = discoverTopic(manuscript, input.plan)
+  const question = (input.plan?.question ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)
+  // (1) Pojmovi teme modelom: predmemorija po projektu, temi i pitanju; pad ne zaustavlja pretragu (vrijedi rjecnik).
+  let concepts: ProposedConceptRow[] = []
+  let conceptNote = ''
+  if (topic.length >= 3) {
+    const cached = proposedConceptCache.get(projectId, topic, question)
+    if (cached) concepts = cached
+    else {
+      input.setActivity('Određujem pojmove teme za pretragu (hrvatski i engleski oblici)…')
+      try {
+        concepts = parseConceptAnswer(await input.proposeConcepts({ topic, ...(question ? { researchQuestion: question } : {}) }))
+        proposedConceptCache.set(projectId, topic, question, concepts)
+      } catch (error) {
+        if (isAbort(error, signal)) return { kind: 'aborted' }
+        conceptNote = 'Pojmove teme nije bilo moguće odrediti modelom; pretraga koristi rječnik struke.'
+      }
+      if (signal.aborted) return { kind: 'aborted' }
+    }
+  }
+  input.setActivity('Tražim izvore u bibliografskim registrima (OpenAlex, Crossref, Hrčak)…')
+
+  const body = discoverRequestBody(manuscript, input.plan, undefined, concepts)
   let found: DiscoverResponse | null = null
   let searchError = ''
   if (body.topic.length < 3) searchError = 'Rad nema temu ni naslov, pa pretraga registara nije moguća.'
@@ -58,13 +96,38 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   }
   if (signal.aborted) return { kind: 'aborted' }
 
-  const fresh = found ? newCandidates(found.candidates, manuscript.sources) : []
+  // (2) Probir modelom: samo novi kandidati (odabir pa pricuva); u rad samo "da" s razlogom, najvise koliko je ruta odabrala.
+  const pending = found ? newCandidates(found.candidates, manuscript.sources) : []
+  const reserve = found ? newCandidates(found.reserve, [...manuscript.sources, ...pending.map(candidateToManuscriptSource)]) : []
+  let fresh: typeof pending = []
+  let screenedMaybe: typeof pending = []
+  if (found && pending.length + reserve.length) {
+    input.setActivity(`Provjeravam relevantnost ${pending.length + reserve.length} pronađenih izvora za temu…`)
+    const snapshot = screenSnapshot({ topic, researchQuestion: question, concepts: found.concepts, candidates: pending, reserve })
+    let raw: string
+    try { raw = await input.screenSources(snapshot) } catch (error) {
+      if (isAbort(error, signal)) return { kind: 'aborted' }
+      foundSources.set(projectId, { phase: 'done', message: SCREEN_FAILED, maybe: found.maybe })
+      return { kind: 'pause', message: SCREEN_FAILED, cause: error }
+    }
+    if (signal.aborted) return { kind: 'aborted' }
+    const answer = parseScreenAnswer(raw)
+    if (!answer.length) {
+      foundSources.set(projectId, { phase: 'done', message: SCREEN_FAILED, maybe: found.maybe })
+      return { kind: 'pause', message: SCREEN_FAILED }
+    }
+    const screenedIds = new Set(snapshot.candidates?.map((c) => c.id))
+    const decided = applyModelScreening({ candidates: pending.filter((c) => screenedIds.has(c.id)), reserve: reserve.filter((c) => screenedIds.has(c.id)), answer, limit: Math.max(pending.length, 1) })
+    fresh = decided.accepted
+    screenedMaybe = decided.maybe
+  }
+  const maybeList = [...screenedMaybe, ...(found?.maybe ?? []).filter((m) => !screenedMaybe.some((x) => x.id === m.id) && !fresh.some((x) => x.id === m.id))]
   if (fresh.length) {
-    foundSources.set(projectId, { candidates: fresh, maybe: found?.maybe ?? [], queries: found?.queries ?? [], phase: 'review' })
-    input.setActivity(`Pronađeno ${fresh.length} ${plural(fresh.length, 'izvor', 'izvora', 'izvora')} u registrima. Ukloni one koje ne želiš; nastavljam za nekoliko sekundi.`)
+    foundSources.set(projectId, { candidates: fresh, maybe: maybeList, queries: found?.queries ?? [], phase: 'review' })
+    input.setActivity(`Pronađeno ${fresh.length} ${plural(fresh.length, 'izvor', 'izvora', 'izvora')} u registrima (probrano za temu). Ukloni one koje ne želiš; nastavljam za nekoliko sekundi.`)
     await foundSources.waitReview(projectId, input.graceMs, signal)
     if (signal.aborted) return { kind: 'aborted' }
-  }
+  } else if (found) foundSources.set(projectId, { maybe: maybeList, queries: found.queries })
 
   const chosen = newCandidates(fresh, manuscript.sources, new Set(foundSources.get(projectId).excluded))
   const added = chosen.map(candidateToManuscriptSource)
@@ -113,6 +176,7 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     targets.length ? `Puni tekst pročitan za ${read} od ${targets.length}.` : '',
     `Na popisu ${next.sources.length}.`,
     searchError ? `Pretraga: ${searchError}` : '',
+    conceptNote,
   ].filter(Boolean).join(' ')
   return { kind: 'ok', manuscript: next, note }
 }

@@ -36,6 +36,24 @@ const GLOSSARY: Array<[string, string]> = [
   ['rodn', 'gender'], ['zensk', 'women'], ['vodstv', 'leadership'], ['lider', 'leader'], ['populac', 'population'],
   ['latinsk', 'Latin American'], ['amerik', 'America'], ['integrac', 'integration'], ['legitim', 'legitimacy'], ['povjerenj', 'trust'],
   ['hrvatsk', 'Croatia'], ['skol', 'school'], ['euroskept', 'Euroscepticism'], ['intergovern', 'intergovernmentalism'], ['nadnacional', 'supranational'], ['supranacional', 'supranational'],
+  // Ekonomija (rjecnik struke, ne naslovi): pojmovni oblik za englesku literaturu.
+  ['inflac', 'inflation'], ['potros', 'consumption'], ['kucanst', 'households'], ['cijen', 'prices'], ['nezaposlen', 'unemployment'],
+  ['zaposlen', 'employment'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],
+  ['investic', 'investment'], ['porez', 'tax'], ['fiskal', 'fiscal'], ['monetar', 'monetary'], ['bankars', 'banking'], ['turiz', 'tourism'],
+  ['izvoz', 'exports'], ['uvoz', 'imports'], ['produktivn', 'productivity'], ['dohod', 'income'], ['siromas', 'poverty'], ['nejednak', 'inequality'],
+  // Pravo.
+  ['zaborav', 'forgotten'], ['privatnost', 'privacy'], ['podat', 'data'], ['osobn', 'personal'], ['presud', 'judgment'], ['sudsk', 'judicial'],
+  ['kazneno', 'criminal'], ['kaznen', 'criminal'], ['ugovorn', 'contractual'], ['odgovornost', 'liability'], ['vlasnist', 'property'], ['nasljed', 'inheritance'],
+  ['diskrimin', 'discrimination'], ['arbitra', 'arbitration'], ['izrazavanj', 'expression'], ['sloboda', 'freedom'], ['slobod', 'freedom'],
+  // Medicina.
+  ['telemedic', 'telemedicine'], ['telekonzult', 'teleconsultation'], ['zdravstv', 'health'], ['bolest', 'disease'], ['pacijent', 'patients'],
+  ['lijecnik', 'physicians'], ['ambulant', 'outpatient'], ['dijabet', 'diabetes'], ['hipertenz', 'hypertension'], ['terapij', 'therapy'],
+  ['cijeplj', 'vaccination'], ['prevenc', 'prevention'], ['depresi', 'depression'], ['pretil', 'obesity'], ['karcinom', 'cancer'], ['onkolo', 'oncology'],
+  ['kontroln', 'follow-up'], ['posjet', 'visits'],
+  // Tehnika i racunarstvo.
+  ['detekc', 'detection'], ['anomal', 'anomaly'], ['autoenkoder', 'autoencoder'], ['algorit', 'algorithm'], ['senzor', 'sensor'], ['energij', 'energy'],
+  ['obnovljiv', 'renewable'], ['optimiz', 'optimization'], ['klasifikac', 'classification'], ['predikc', 'prediction'], ['robot', 'robotics'],
+  ['racunal', 'computing'], ['softver', 'software'], ['kibernet', 'cybersecurity'], ['promet', 'traffic'], ['odziv', 'recall'], ['sintetick', 'synthetic'],
 ]
 const BIGRAMS: Array<[RegExp, string]> = [
   // Pojmovi EU: inace se raspadnu na opce rijeci ("security politics state") koje vracaju radove izvan teme.
@@ -48,7 +66,33 @@ const BIGRAMS: Array<[RegExp, string]> = [
   [/\bjavn\w*\s+mnijenj\w*/, 'public opinion'],
   [/\bjavn\w*\s+politik\w*/, 'public policy'],
   [/\bmedjunarodn\w*\s+odnos\w*/, 'international relations'],
+  // Visecrijecni pojmovi drugih struka (rjecnik struke): inace se raspadnu na opce rijeci.
+  [/\bpravo\w*\s+na\s+zaborav\w*/, 'right to be forgotten'],
+  [/\b(?:zastit\w*\s+)?osobn\w*\s+podat\w*/, 'personal data protection'],
+  [/\bslobod\w*\s+izrazavanj\w*/, 'freedom of expression'],
+  [/\bsud\w*\s+(?:europske\s+unije|eu)\b/, 'Court of Justice of the European Union'],
+  [/\bprimarn\w*\s+zdravstven\w*\s+zastit\w*/, 'primary health care'],
+  [/\bobiteljsk\w*\s+medicin\w*/, 'family medicine'],
+  [/\bstrojn\w*\s+ucenj\w*/, 'machine learning'],
+  [/\bdubok\w*\s+ucenj\w*/, 'deep learning'],
+  [/\bneuronsk\w*\s+mrez\w*/, 'neural networks'],
+  [/\bmrezn\w*\s+promet\w*/, 'network traffic'],
+  [/\bizolacijsk\w*\s+sum\w*/, 'isolation forest'],
+  [/\bpotrosnj\w*\s+kucanstav\w*/, 'household consumption'],
+  [/\brast\w*\s+cijen\w*/, 'price increases'],
+  [/\bminimaln\w*\s+plac\w*/, 'minimum wage'],
 ]
+
+/** Visecrijecni pojmovi rjecnika (svedeni tekst): za pojmovne skupine bez rjecnika struke (concepts.ts). */
+export function glossaryPhrases(text: string): Array<{ at: number; end: number; en: string; match: string }> {
+  const folded = foldDiacritics(text)
+  const out: Array<{ at: number; end: number; en: string; match: string }> = []
+  for (const [re, en] of BIGRAMS) {
+    const m = new RegExp(re.source, 'g')
+    for (let hit = m.exec(folded); hit; hit = m.exec(folded)) out.push({ at: hit.index, end: hit.index + hit[0].length, en, match: hit[0] })
+  }
+  return out.sort((a, b) => a.at - b.at)
+}
 
 /** Engleski pojam iz rjecnika za jednu (svedenu) hrvatsku rijec, ili null. */
 export function glossaryEnglish(word: string): string | null {

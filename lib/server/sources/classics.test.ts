@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { classicReason, findClassics } from './classics'
+import { classicReason, COCITED_SHARE, earliestEdition, findClassics, workKey } from './classics'
 import { topicConcepts } from './concepts'
 import { testClient } from './testing'
 
@@ -37,13 +37,23 @@ describe('temeljni radovi (snimljeni OpenAlex odgovori)', () => {
     expect(res.rows.every((r) => r.status === 'ok')).toBe(true)
   })
 
-  it('negativna kontrola: "Intergovernmental Panel", recenzija knjige i referenca bez pojma teme u naslovu ne postaju temeljni rad', async () => {
+  it('negativna kontrola: "Intergovernmental Panel", recenzija knjige i referenca bez ikakvog sidra u naslovu ne postaju temeljni rad', async () => {
     const res = await findClassics({ http: client([]), env: {}, concepts, now: NOW })
     const titles = res.hits.map((h) => h.candidate.title)
     expect(titles.some((t) => /Intergovernmental Panel/.test(t))).toBe(false)
     expect(titles.some((t) => /^Review/.test(t))).toBe(false)
-    expect(titles.some((t) => /Europe Before the Court/.test(t))).toBe(false) // pravna integracija: pojam teme nije u naslovu
-    expect(titles.some((t) => /two-level games/i.test(t))).toBe(false)
+    expect(titles.some((t) => /two-level games/i.test(t))).toBe(false) // bez pojma teme i bez Europe u naslovu
+  })
+
+  it('tema o EU: zajednicki citiran rad kojem je u naslovu samo Europa prolazi visi prag (8 %), izvan EU teme ne', async () => {
+    const eu = await findClassics({ http: client([]), env: {}, concepts, now: NOW })
+    const court = eu.hits.find((h) => /Europe Before the Court/.test(h.candidate.title))
+    expect(court?.evidence.kind).toBe('cocited')
+    expect((court?.evidence.count ?? 0) / (court?.evidence.seeds ?? 1)).toBeGreaterThanOrEqual(COCITED_SHARE.region)
+    // Negativna kontrola: isti snimljeni odgovori, tema bez EU: Europa u naslovu nije sidro.
+    const plain = { ...concepts, eu: false }
+    const other = await findClassics({ http: client([]), env: {}, concepts: plain, now: NOW })
+    expect(other.hits.some((h) => /Europe Before the Court/.test(h.candidate.title))).toBe(false)
   })
 
   it('kvar OpenAlexa daje redak s greskom, ne rusi otkrivanje; bez glavnog pojma nema poziva', async () => {
@@ -54,5 +64,23 @@ describe('temeljni radovi (snimljeni OpenAlex odgovori)', () => {
     const log: Array<{ url: string }> = []
     expect((await findClassics({ http: client(log), env: {}, concepts: topicConcepts(''), now: NOW })).hits).toEqual([])
     expect(log).toEqual([])
+  })
+})
+
+describe('isto djelo u vise izdanja (Hoffmann "Obstinate or Obsolete?")', () => {
+  const ed = (id: string, year: number, citedBy: number, title = 'Obstinate or Obsolete? The Fate of the Nation-State and the Case of Western Europe') => ({
+    id, title, authors: [{ family: 'Hoffmann', given: 'Stanley H.' }], year, venue: null, type: 'chapter' as const, doi: null, url: null, oaPdfUrl: null, abstract: null,
+    language: 'en', citedBy, provider: ['openalex' as const], peerReviewed: false, retrievedAt: '',
+  })
+  it('zapis djela je najranije izdanje, citati se zbrajaju, ostala izdanja su u napomeni', () => {
+    const merged = earliestEdition([ed('b', 2006, 279), ed('a', 1998, 336), ed('c', 2019, 10)])
+    expect(merged).toMatchObject({ id: 'a', year: 1998, citedBy: 625 })
+    expect(merged.registryNote).toContain('2006, 2019')
+  })
+  it('negativna kontrola: drugi autor ili drugi glavni naslov nije isto djelo; jedno izdanje ostaje bez napomene', () => {
+    expect(workKey(ed('a', 1998, 1))).toBe(workKey(ed('b', 2006, 1, 'Obstinate or obsolete? (reprint)')))
+    expect(workKey(ed('a', 1998, 1))).not.toBe(workKey({ ...ed('x', 1991, 1), authors: [{ family: 'Tranholm-Mikkelsen', given: 'Jeppe' }] }))
+    expect(workKey(ed('a', 1998, 1))).not.toBe(workKey(ed('y', 1998, 1, 'The European Sisyphus: Essays on Europe')))
+    expect(earliestEdition([ed('a', 1998, 336)]).registryNote).toBeUndefined()
   })
 })

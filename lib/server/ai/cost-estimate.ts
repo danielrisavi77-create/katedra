@@ -80,6 +80,16 @@ export interface EstimatedCall {
   outputTokens: number
 }
 
+/**
+ * Probir izvora modelom (korak izvora u autopilotu, uloga checks): jedan prijedlog pojmova i jedan probir po radu.
+ * Probir salje najvise WRITING_TASK_LIMITS.screenCandidates (40: odabir registra 25 i pricuva) kandidata s naslovom
+ * (do 300 znakova) i sazetkom (do 500), oko 220 tokena po kandidatu uz id i JSON; izlaz do 100 tokena po kandidatu
+ * (screenMaxOutputTokens). Ponovni pokusaj koraka placa probir ponovno; prijedlog pojmova je u predmemoriji kartice.
+ */
+export const SOURCE_SCREEN_CANDIDATES = 40
+export const SOURCE_SCREEN_TOKENS_PER_CANDIDATE = 220
+export const SOURCE_SCREEN_OUTPUT_PER_CANDIDATE = 90
+
 /** Pozivi potrebni za jedan rad (po vrsti zadatka). */
 export function paperCalls(type: PaperType, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): EstimatedCall[] {
   const { tokensPerWord, promptOverheadTokens, contextCapTokens, sourceContextTokens } = assumptions
@@ -92,6 +102,8 @@ export function paperCalls(type: PaperType, assumptions: Readonly<CostAssumption
   const parts = Math.max(1, Math.round(chapterWords / SUBCHAPTER_WORDS))
   const io = (input: number, output: number) => ({ inputTokens: promptOverheadTokens + input, outputTokens: output })
   return [
+    { task: 'source_concepts (pojmovi teme)', role: 'checks', calls: 1, ...io(400, 300) },
+    { task: 'source_screen (probir izvora)', role: 'checks', calls: 1, ...io(SOURCE_SCREEN_CANDIDATES * SOURCE_SCREEN_TOKENS_PER_CANDIDATE, SOURCE_SCREEN_CANDIDATES * SOURCE_SCREEN_OUTPUT_PER_CANDIDATE) },
     { task: 'plan', role: 'writing', calls: 1, ...io(2_000, 1_500) },
     { task: 'chapter_draft (po potpoglavlju)', role: 'writing', calls: n * parts, ...io(contextCapTokens, Math.round(chapterTokens / parts)) },
     { task: 'citation_check', role: 'checks', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), 800) },
@@ -124,6 +136,14 @@ export interface PaperEstimate {
   usdPerMillionUnits: number
   /** Trosak kad bi svaki poziv isao na isti model (usporedba). */
   allOnModel: Array<{ model: string; usd: number }>
+}
+
+/** Trosak probira izvora po radu sa zadanim modelom uloge checks (izdvojeno za cost-per-paper.mjs i dokumentaciju). */
+export function sourceScreenUsd(at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): { model: string; usd: number; byTask: Record<string, number> } {
+  const model = ROLE_DEFAULT_CHAINS.checks[0]
+  const calls = paperCalls('diplomski', assumptions).filter((call) => call.task.startsWith('source_'))
+  const byTask = Object.fromEntries(calls.map((call) => [call.task, call.calls * usd(model, call.inputTokens, call.outputTokens, at)]))
+  return { model, usd: Object.values(byTask).reduce((sum, value) => sum + value, 0), byTask }
 }
 
 export function estimatePaper(type: PaperType, at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): PaperEstimate {

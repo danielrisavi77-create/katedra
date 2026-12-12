@@ -10,7 +10,7 @@ import { buildQueries, coreConcept } from './queries'
 import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
-import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, type RelevanceLevel, type RelevanceVerdict } from './concepts'
+import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
@@ -53,6 +53,11 @@ export interface RankedSource extends SourceCandidate {
   classicRank?: number
   /** Glavni pojam teme je u naslovu ili sazetku (bez ocjene modelom uvjet za relevantnost). */
   headHit?: boolean
+  /**
+   * Temeljno djelo (korak temeljnih radova: najcitiraniji s pojmom ili zajednicko citiranje). Prozor godina iz
+   * kriterija ukljucivanja za njega ne vrijedi (paket: klasici su dopusteni kad su opravdani), ni u filtru ni u probiru.
+   */
+  foundational?: boolean
 }
 
 export interface MixReport {
@@ -76,6 +81,13 @@ export interface DiscoverResult {
   maybe: RankedSource[]
   /** Pojmovi teme po kojima se presudivalo (hrvatski oblici), glavni prvi. */
   concepts: string[]
+  /**
+   * Pricuva za probir modelom: ostali izvori koji pogadaju jezgru teme (i oni bez glavnog pojma), redom bodova, a nisu u
+   * `candidates`. Nikad ne ulaze u rad sami: klijent ih smije uzeti samo kad ih model prihvati ("da" s razlogom).
+   */
+  reserve: RankedSource[]
+  /** Prijedlog pojmova modela nakon provjere: prihvaceni (hrvatski oblici) i odbijeni s razlogom. Bez prijedloga nema polja. */
+  conceptProposal?: TopicConcepts['proposal']
 }
 
 /** Skup kandidata prije odabira (mreza je gotova): benchmark ga sprema da ocjena modelom bude ponovljiva. */
@@ -90,6 +102,7 @@ export interface DiscoverPool {
   concepts: string[]
   /** coverage indeksi po id-u kandidata (za brojac `kept`). */
   rows: Record<string, number[]>
+  conceptProposal?: TopicConcepts['proposal']
 }
 
 export interface DiscoverOptions {
@@ -97,6 +110,8 @@ export interface DiscoverOptions {
   topic: string
   /** Istrazivacko pitanje: dopunjuje pojmove upita iz teme. */
   researchQuestion?: string
+  /** Pojmovi koje je predlozio model (korak pojmova, naplacen kroz /api/chat); vrijede samo nakon provjere u concepts.ts. */
+  proposedConcepts?: readonly ProposedConcept[]
   extraQueries?: string[]
   limit?: number
   filters?: Partial<DiscoverFilters>
@@ -162,6 +177,7 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     provider,
     peerReviewed: !preprint && (a.peerReviewed || b.peerReviewed),
     ...(a.firstPage || b.firstPage ? { firstPage: a.firstPage || b.firstPage } : {}),
+    ...(a.registryNote || b.registryNote ? { registryNote: a.registryNote || b.registryNote } : {}),
   }
 }
 
@@ -254,11 +270,13 @@ function swapWithinBucket(picked: RankedSource[], incoming: RankedSource[], prot
 /** Hrvatski rad je ocekivan izvor hrvatskog fakulteta: kad filtar dopusta hr, bar petina popisa (najmanje 3) je hrvatska ako ih ima. */
 export function ensureLanguageShare(picked: RankedSource[], pool: RankedSource[], filters: DiscoverFilters, limit: number): RankedSource[] {
   if (!filters.languages?.includes('hr')) return picked
+  // Hrvatski RAD: primarni izvor (ugovor EU na hrvatskom iz kataloga) nije hrvatska literatura i ne puni udio.
+  const hrWork = (r: RankedSource) => r.language === 'hr' && r.bucket !== 'primary'
   const want = Math.max(3, Math.ceil(limit * 0.2))
-  const have = picked.filter((p) => p.language === 'hr').length
+  const have = picked.filter(hrWork).length
   if (have >= want) return picked
   const used = new Set(picked.map((p) => p.id))
-  const extra = pool.filter((r) => r.language === 'hr' && !used.has(r.id)).slice(0, want - have)
+  const extra = pool.filter((r) => hrWork(r) && !used.has(r.id)).slice(0, want - have)
   if (!extra.length) return picked
   return swapWithinBucket(picked, extra, new Set(picked.filter((p) => p.language === 'hr').map((p) => p.id)), (p) => p.language !== 'hr')
 }
@@ -322,6 +340,16 @@ export function ensureClassics(picked: RankedSource[], pool: RankedSource[], lim
   return out.sort(rankOrder)
 }
 
+export const GENERAL_REGISTRIES = 'Crossref i OpenAlex (opći registri, nadopuna plana)'
+
+/** Baze pretrage redom plana; bez OpenAlexa u planu dodaju se opci registri na kraj. */
+export function searchDatabases(spec: PaperSpec): PaperSpec['researchPlan']['databases'] {
+  const planned = [...spec.researchPlan.databases].sort((a, b) => a.order - b.order)
+  if (planned.some((db) => connectorsForDatabase(db.name).includes('openalex'))) return planned
+  const last = planned.reduce((max, db) => Math.max(max, db.order), 0)
+  return [...planned, { order: last + 1, name: GENERAL_REGISTRIES, role: 'recenzirani', access: 'otvoreno', note: 'Nadopuna: plan struke nema opći registar s API-jem.' }]
+}
+
 /** Mreza: upiti, registri, temeljni radovi, primarni izvori, izuzece, filtri i presuda o relevantnosti. Bez odabira. */
 export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const { spec, topic } = opts
@@ -334,7 +362,9 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const registry = { ...CONNECTORS, ...opts.connectors } as Record<ProviderId, SourceConnector>
   const started = Date.now()
   const warnings: string[] = []
-  const concepts = topicConcepts(topic, opts.researchQuestion)
+  const concepts = topicConcepts(topic, opts.researchQuestion, opts.proposedConcepts)
+  const refused = concepts.proposal?.rejected.filter((r) => r.reason !== 'već je pojam teme').length ?? 0
+  if (refused) warnings.push(`Odbijeno ${refused} predloženih pojmova teme (nisu u temi ni pitanju ili nisu prijevod iz rječnika).`)
 
   // Kratki kljucni upiti iz teme uvijek postoje (deterministicki); cijela recenica teme nikad nije jedini upit.
   const built = buildQueries({ topic, researchQuestion: opts.researchQuestion })
@@ -358,7 +388,11 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const ctxFor = { http, env, limit: perQuery, yearFrom: filters.yearFrom ?? undefined, now }
   let planHasOpenAlex = false
 
-  for (const db of [...spec.researchPlan.databases].sort((a, b) => a.order - b.order)) {
+  // Plan bez ijednog opceg registra (pravo: HeinOnline, sudska praksa; tehnika: IEEE, ACM, arXiv; medicina samo PubMed)
+  // ne bi dao nijedan automatski izvor. OpenAlex i Crossref pokrivaju sve struke, pa idu na kraj kao nadopuna plana
+  // (vidljivo u zapisu pretrage), nikad ispred baza koje plan struke navodi.
+  const databases = searchDatabases(spec)
+  for (const db of databases) {
     const ids = connectorsForDatabase(db.name)
     if (ids.includes('openalex')) planHasOpenAlex = true
     if (!ids.length) {
@@ -409,19 +443,30 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   }
 
   // Hrvatski radovi: Hrčak nema API za pretragu (OAI-PMH je samo za skupljanje, /pretraga je zabranjena u robots.txt),
-  // a OpenAlex indeksira hrvatske casopise i repozitorije. Pojmovni hrvatski upiti uz filtar jezika `hr`.
+  // a OpenAlex indeksira hrvatske casopise i repozitorije. Pojmovni hrvatski upiti uz filtar jezika `hr|sh` (OpenAlex
+  // hrvatske radove cesto vodi kao srpskohrvatske), te isti upiti u Crossrefu (Hrčak casopisi imaju DOI-je preko Srca).
   const hrAllowed = !filters.languages || filters.languages.includes('hr')
-  if (planHasOpenAlex && hrAllowed && !opts.connectors?.openalex) {
+  const crossrefInPlan = databases.some((db) => connectorsForDatabase(db.name).includes('crossref'))
+  if (hrAllowed && (planHasOpenAlex || crossrefInPlan)) {
+    const hrRuns: Array<{ database: string; connector: ProviderId; run: (q: string) => Promise<{ candidates: SourceCandidate[] }> }> = []
+    if (planHasOpenAlex && !opts.connectors?.openalex) hrRuns.push({ database: 'OpenAlex (hrvatski radovi)', connector: 'openalex', run: (q) => openalexSearch(q, ctxFor, { language: ['hr', 'sh'] }) })
+    if (crossrefInPlan) hrRuns.push({ database: 'Crossref (hrvatski radovi)', connector: 'crossref', run: (q) => registry.crossref.search(plainQuery(q), ctxFor) })
     for (const q of croatianQueries(concepts)) {
-      if (opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs) break
-      const row = coverage.push({ database: 'OpenAlex (hrvatski radovi)', connector: 'openalex', query: q, status: 'ok', hits: 0, passedFilters: 0, kept: 0 }) - 1
-      try {
-        const res = await openalexSearch(q, ctxFor, { language: 'hr' })
-        coverage[row].hits = res.candidates.length
-        for (const candidate of res.candidates) entries.push({ candidate, row })
-      } catch (error) {
-        coverage[row].status = 'error'
-        coverage[row].error = error instanceof SourceError ? error.code : 'unknown'
+      for (const r of hrRuns) {
+        if (opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs) break
+        // OpenAlex s filtrom jezika je drugi zahtjev od istog upita bez filtra; Crossref je isti zahtjev kao u petlji baza.
+        const key = `${r.connector}${r.connector === 'openalex' ? ':hr' : ''}\u0000${q}`
+        if (done.has(key)) continue
+        done.add(key)
+        const row = coverage.push({ database: r.database, connector: r.connector, query: q, status: 'ok', hits: 0, passedFilters: 0, kept: 0 }) - 1
+        try {
+          const res = await r.run(q)
+          coverage[row].hits = res.candidates.length
+          for (const candidate of res.candidates) entries.push({ candidate, row })
+        } catch (error) {
+          coverage[row].status = 'error'
+          coverage[row].error = error instanceof SourceError ? error.code : 'unknown'
+        }
       }
     }
   }
@@ -430,13 +475,13 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const classicByKey = new Map<string, { evidence: ClassicEvidence; rank: number }>()
   // Korak zove OpenAlex izravno (sort, filtri, referenced_works); kad je konektor OpenAlexa zamijenjen (testovi, usmjerivac), iskljucen je osim ako ga se izricito trazi.
   if ((opts.classics ?? (planHasOpenAlex && !opts.connectors?.openalex)) && concepts.head && !(opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs)) {
-    const res = await findClassics({ http, env, concepts, now })
-    const ordered = [...res.hits.filter((h) => h.evidence.kind === 'cocited'), ...res.hits.filter((h) => h.evidence.kind === 'mostCited')]
-    // Naizmjence: zajednicko citiranje pa najcitiraniji (oba dokaza dobiju mjesto).
-    const co = ordered.filter((h) => h.evidence.kind === 'cocited')
-    const mc = ordered.filter((h) => h.evidence.kind === 'mostCited')
-    const mixed: typeof ordered = []
-    for (let i = 0; i < Math.max(co.length, mc.length); i += 1) { if (co[i]) mixed.push(co[i]); if (mc[i]) mixed.push(mc[i]) }
+    const res = await findClassics({ http, env, concepts, now, discipline: spec.discipline })
+    // Zajednicko citiranje je jaci dokaz (paket: snowball unatrag do temeljnih tekstova): prva tri mjesta su njegova,
+    // zatim naizmjence s najcitiranijima, da oba dokaza dobiju mjesto.
+    const co = res.hits.filter((h) => h.evidence.kind === 'cocited')
+    const mc = res.hits.filter((h) => h.evidence.kind === 'mostCited')
+    const mixed: typeof res.hits = [...co.slice(0, 3)]
+    for (let i = 0; i < Math.max(co.length - 3, mc.length); i += 1) { if (co[3 + i]) mixed.push(co[3 + i]); if (mc[i]) mixed.push(mc[i]) }
     for (const r of res.rows) {
       const row = coverage.push({ database: 'OpenAlex (temeljni radovi)', connector: 'openalex', query: r.query, status: r.status, hits: r.hits, passedFilters: 0, kept: 0, ...(r.error ? { error: r.error } : {}) }) - 1
       if (r === res.rows[res.rows.length - 1]) for (const [rank, h] of mixed.entries()) {
@@ -486,13 +531,13 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     // Poredak: rad koji pogada vise pojmova teme (i glavni pojam) ide ispred rada s jednim pojmom.
     const cov = conceptCoverage(c, concepts)
     const score = Math.round((parts.score + 0.05 * Math.min(4, cov.groups) + (cov.head ? 0.1 : 0)) * 10_000) / 10_000
-    ranked.push({ ...c, score, relevance: parts.relevance, bucket: bucketOf(c), relevanceLevel: verdict.level, relevanceReason: verdict.reason, relevanceBasis: verdict.basis, headHit: cov.head, ...(classic ? { classicRank: classic.rank } : {}) })
+    ranked.push({ ...c, score, relevance: parts.relevance, bucket: bucketOf(c), relevanceLevel: verdict.level, relevanceReason: verdict.reason, relevanceBasis: verdict.basis, headHit: cov.head, ...(classic ? { classicRank: classic.rank, foundational: true } : {}) })
   }
   ranked.sort(rankOrder)
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.
   const seenTitles = new Set<string>()
   const unique = ranked.filter((r) => { const k = titleKey(r.title); if (seenTitles.has(k)) return false; seenTitles.add(k); return true })
-  return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: concepts.groups.map((g) => g.hr), rows }
+  return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: concepts.groups.map((g) => g.hr), rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}) }
 }
 
 /** Ocjena modelom za skup: relevantni (do 3 x limit) i najboljih `limit` "mozda", redom bodova. */
@@ -541,13 +586,16 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   for (const c of picked) for (const r of pool.rows[c.id] ?? []) if (coverage[r]) coverage[r].kept += 1
   const pickedIds = new Set(picked.map((p) => p.id))
   const maybe = judged.filter((r) => r.relevanceLevel === 'maybe' && !pickedIds.has(r.id)).slice(0, limit)
+  // Pricuva za probir modelom: po pojmovima (ili dokazu) relevantni iz skupa koji nisu odabrani, i oni koje je stroza
+  // presuda bez modela spustila na "mozda" (bez glavnog pojma). Model je jedini koji ih moze pustiti u rad.
+  const reserve = input.screening ? [] : pool.ranked.filter((r) => r.relevanceLevel === 'relevant' && !pickedIds.has(r.id)).slice(0, limit)
 
   const meetsMinSources = picked.length >= spec.minSources.total
   if (!meetsMinSources) warnings.push(`Pronađeno ${picked.length} relevantnih od najmanje ${spec.minSources.total} izvora: proširi upite, prihvati izvore s popisa "možda relevantno" ili dodaj izvore ručno.`)
   for (const b of BUCKETS) if (report.shortfall[b] > 0 && report.target[b] > 0) warnings.push(`Mješavina: nedostaje ${report.shortfall[b]} izvora vrste "${b}" (registri ih ne pokrivaju ili ih nema u rezultatima).`)
   const failed = coverage.filter((r) => r.status === 'error').length
   if (failed) warnings.push(`${failed} poziva registrima nije uspjelo; popis je možda nepotpun.`)
-  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts }
+  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
 }
 
 export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverResult> {

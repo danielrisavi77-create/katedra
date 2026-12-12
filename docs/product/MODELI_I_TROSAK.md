@@ -17,7 +17,7 @@ Kod:
 | Uloga | Vrste zadatka | Zadani model | Fallback redom |
 |---|---|---|---|
 | `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-5 | claude-sonnet-5-5, gpt-6.2-sol |
-| `checks` | citation_check, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
+| `checks` | citation_check, source_concepts, source_screen, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
 | `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-5) |
 
 Agent worker koristi isti router: structure, planning i writing idu u `writing`; intake, sources,
@@ -119,33 +119,43 @@ Procjena troška po radu (cijene na dan 2026-12-12, 1.6 tokena/riječ, kontekst 
 
 Vrsta rada      Uloga         Model                 Ulaz tok.  Izlaz tok.       USD
 Seminarski rad  writing       claude-opus-5-5          188100       18600    $1.124
-(5.000 rij.)    checks        claude-haiku-5-5          29000        3200    $0.004
+(5.000 rij.)    checks        claude-haiku-5-5          42700        7100    $0.008
                 final_review  gemini-4-carbon           10250        2000    $0.081
-                UKUPNO                                                       $1.210
-                jedinice: danas 346350, novo 302850; USD po 1M jedinica 4.00 (kalibracija 3.00)
+                UKUPNO                                                       $1.213
+                jedinice: danas 379550, novo 303958; USD po 1M jedinica 3.99 (kalibracija 3.00)
 
 Završni rad     writing       claude-opus-5-5          326900       31400    $1.936
-(9.000 rij.)    checks        claude-haiku-5-5          40650        4000    $0.006
+(9.000 rij.)    checks        claude-haiku-5-5          54350        7900    $0.009
                 final_review  gemini-4-carbon           16650        2000    $0.107
-                UKUPNO                                                       $2.048
-                jedinice: danas 571200, novo 512575; USD po 1M jedinica 4.00 (kalibracija 3.00)
+                UKUPNO                                                       $2.052
+                jedinice: danas 604400, novo 513683; USD po 1M jedinica 3.99 (kalibracija 3.00)
 
 Diplomski rad   writing       claude-opus-5-5          390098       42596    $2.412
-(12.500 rij.)   checks        claude-haiku-5-5          51498        4800    $0.008
+(12.500 rij.)   checks        claude-haiku-5-5          65198        8700    $0.011
                 final_review  gemini-4-carbon           17250        2000    $0.109
-                UKUPNO                                                       $2.529
-                jedinice: danas 705826, novo 632848; USD po 1M jedinica 4.00 (kalibracija 3.00)
+                UKUPNO                                                       $2.532
+                jedinice: danas 739026, novo 633956; USD po 1M jedinica 3.99 (kalibracija 3.00)
 
 Usporedba: cijeli rad na jednom modelu (USD)
 Model                 Seminarski rad     Završni rad   Diplomski rad
-claude-opus-5-5               $1.385          $2.285          $2.823
-claude-sonnet-5-5             $0.693          $1.142          $1.412
-claude-haiku-5-5              $0.035          $0.057          $0.071
-gpt-6.2-astra                 $2.771          $4.570          $5.647
-gpt-6.2-sol                   $0.693          $1.142          $1.412
-gemini-4-carbon               $1.385          $2.285          $2.823
-gemini-4-hydrogen             $0.520          $0.857          $1.059
-gemini-3.8-flash              $0.260          $0.428          $0.529
+claude-opus-5-5               $1.518          $2.418          $2.956
+claude-sonnet-5-5             $0.759          $1.209          $1.478
+claude-haiku-5-5              $0.038          $0.060          $0.074
+gpt-6.2-astra                 $3.036          $4.835          $5.912
+gpt-6.2-sol                   $0.759          $1.209          $1.478
+gemini-4-carbon               $1.518          $2.418          $2.956
+gemini-4-hydrogen             $0.569          $0.907          $1.109
+gemini-3.8-flash              $0.285          $0.453          $0.554
+```
+
+Probir izvora modelom u koraku izvora autopilota (dva poziva uloge `checks` po radu, uključeni u redak `checks`
+gore; `docs/product/IZVORI.md`, "Probir modelom u produkciji"):
+
+```
+Probir izvora modelom (po radu, isti za svaku vrstu rada; 40 kandidata, model claude-haiku-5-5)
+source_concepts (pojmovi teme)           2650         300   $0.0004
+source_screen (probir izvora)           11050        3600   $0.0029
+UKUPNO probir                                               $0.0033 (ponovni pokušaj koraka izvora plaća probir ponovno)
 ```
 
 ```
