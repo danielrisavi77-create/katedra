@@ -1,0 +1,145 @@
+{
+ "sazetak": {
+  "poglavlja": 6,
+  "naslovi": [
+   "1. Uvod",
+   "2. Teorijski okvir",
+   "3. Metodologija",
+   "4. Rezultati",
+   "5. Rasprava",
+   "6. Zaključak"
+  ],
+  "rijeci_sazetka": 32,
+  "kljucne_rijeci": [
+   "obvezno glasanje",
+   "izlaznost",
+   "birači"
+  ],
+  "nalazi": [
+   {
+    "vrsta": "pojam",
+    "poruka": "4 pojmova iz sažetka ne pojavljuje se u tijelu",
+    "detalj": "cjelina, opisuje, poglavlja, zauzimaju"
+   }
+  ],
+  "obavijesti": [],
+  "parovi": [
+   {
+    "sazetak": "Rad izlaže argument u pet cjelina koje zauzimaju šest poglavlja i opisuje izlaznost birača kad je glasanje obvezno.",
+    "tijelo": [
+     {
+      "tekst": "Obvezno glasanje mijenja izlaznost birača.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.44
+     },
+     {
+      "tekst": "Izlaznost mlađih birača i starijih birača gotovo je jednaka, a učinak obveznog glasanja pokazuje se ograničenim.",
+      "poglavlje": "4. Rezultati",
+      "poklapanje": 0.44
+     }
+    ]
+   },
+   {
+    "sazetak": "Analiza polazi od izlaznosti mlađih birača, a zaključuje da je učinak obveznog glasanja ograničen.",
+    "tijelo": [
+     {
+      "tekst": "Izlaznost mlađih birača i starijih birača gotovo je jednaka, a učinak obveznog glasanja pokazuje se ograničenim.",
+      "poglavlje": "4. Rezultati",
+      "poklapanje": 1.0
+     },
+     {
+      "tekst": "Nalazi upućuju na ograničen učinak obveznog glasanja na izlaznost mlađih birača.",
+      "poglavlje": "5. Rasprava",
+      "poklapanje": 1.0
+     }
+    ]
+   }
+  ]
+ },
+ "engleski": {
+  "bez": {
+   "hr_rijeci": 32,
+   "en_rijeci": 38,
+   "hr_kljucne": 3,
+   "en_kljucne": 3,
+   "hr_kljucne_popis": [
+    "obvezno glasanje",
+    "izlaznost",
+    "birači"
+   ],
+   "en_kljucne_popis": [
+    "compulsory voting",
+    "turnout",
+    "voters"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "✅",
+     "poruka": "0 brojki, poklapaju se",
+     "detalji": []
+    },
+    {
+     "provjera": "brojevi_rijecima",
+     "stanje": "✅",
+     "poruka": "2 ispisanih brojeva, poklapaju se",
+     "detalji": []
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "✅",
+     "poruka": "3 ključnih riječi na obje strane",
+     "detalji": []
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "✅",
+     "poruka": "38 prema 32 riječi (1.19×)",
+     "detalji": []
+    }
+   ]
+  },
+  "trazi": {
+   "hr_rijeci": 32,
+   "en_rijeci": 38,
+   "hr_kljucne": 3,
+   "en_kljucne": 3,
+   "hr_kljucne_popis": [
+    "obvezno glasanje",
+    "izlaznost",
+    "birači"
+   ],
+   "en_kljucne_popis": [
+    "compulsory voting",
+    "turnout",
+    "voters"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "✅",
+     "poruka": "0 brojki, poklapaju se",
+     "detalji": []
+    },
+    {
+     "provjera": "brojevi_rijecima",
+     "stanje": "✅",
+     "poruka": "2 ispisanih brojeva, poklapaju se",
+     "detalji": []
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "✅",
+     "poruka": "3 ključnih riječi na obje strane",
+     "detalji": []
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "✅",
+     "poruka": "38 prema 32 riječi (1.19×)",
+     "detalji": []
+    }
+   ]
+  }
+ }
+}

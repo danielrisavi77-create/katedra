@@ -1,0 +1,422 @@
+{
+ "zadano": {
+  "metodologija": {
+   "type": "generic",
+   "source": "default"
+  },
+  "rijeci": 59,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 59,
+    "citati": 2
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "struktura",
+    "stanje": "⚠️",
+    "brojka": "nema Heading 1",
+    "redci": [
+     "Dokument nema nijedan naslov u stilu Heading 1.",
+     "Poglavlja se ne mogu razdvojiti pa proporcije i citatna gustoća po poglavlju nisu mjerodavne."
+    ],
+    "nalaz": "nema strukture naslova"
+   },
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "nema uvoda",
+    "redci": [
+     "Uvod nije prepoznat (nema Heading 1 čiji naslov sadrži „uvod\")."
+    ],
+    "nalaz": "bez uvoda se teza ne može ni tražiti"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "nema: uvod",
+    "redci": [
+     "Poglavlje „uvod\" nije prepoznato po naslovu (Heading 1).",
+     "Bez oba dijela preklapanje pojmova se ne može izračunati."
+    ],
+    "nalaz": "uvod nije pronađen"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „neutralna / neodređena metodologija” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/2 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "2 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 2 · gustoća 33.9 na 1000 riječi",
+     "  (prije prvog poglavlja)                          2 cit. ( 33.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {},
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 2,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 2,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ },
+ "quantitative": {
+  "metodologija": {
+   "type": "quantitative",
+   "source": "cli"
+  },
+  "rijeci": 59,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 59,
+    "citati": 2
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "struktura",
+    "stanje": "⚠️",
+    "brojka": "nema Heading 1",
+    "redci": [
+     "Dokument nema nijedan naslov u stilu Heading 1.",
+     "Poglavlja se ne mogu razdvojiti pa proporcije i citatna gustoća po poglavlju nisu mjerodavne."
+    ],
+    "nalaz": "nema strukture naslova"
+   },
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "nema uvoda",
+    "redci": [
+     "Uvod nije prepoznat (nema Heading 1 čiji naslov sadrži „uvod\")."
+    ],
+    "nalaz": "bez uvoda se teza ne može ni tražiti"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "nema: uvod",
+    "redci": [
+     "Poglavlje „uvod\" nije prepoznato po naslovu (Heading 1).",
+     "Bez oba dijela preklapanje pojmova se ne može izračunati."
+    ],
+    "nalaz": "uvod nije pronađen"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "⚠️",
+    "brojka": "nema redaka „Izvor:”",
+    "redci": [
+     "Metodologija „kvantitativna” često ima podatkovne ili numeričke prikaze, ali njihovo odsustvo nije dokaz da vlastiti doprinos ne postoji.",
+     "Provjeri ručno jesu li vlastita obrada, model, izračun ili rezultati jasno vidljivi u tekstu ili drugim artefaktima."
+    ],
+    "nalaz": "kvantitativna: vlastiti empirijski doprinos nije vidljiv kroz prikaze"
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/2 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "2 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 2 · gustoća 33.9 na 1000 riječi",
+     "  (prije prvog poglavlja)                          2 cit. ( 33.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {},
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "expected"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 2,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 2,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 5
+ },
+ "theoretical": {
+  "metodologija": {
+   "type": "theoretical",
+   "source": "cli"
+  },
+  "rijeci": 59,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 59,
+    "citati": 2
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "struktura",
+    "stanje": "⚠️",
+    "brojka": "nema Heading 1",
+    "redci": [
+     "Dokument nema nijedan naslov u stilu Heading 1.",
+     "Poglavlja se ne mogu razdvojiti pa proporcije i citatna gustoća po poglavlju nisu mjerodavne."
+    ],
+    "nalaz": "nema strukture naslova"
+   },
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "nema uvoda",
+    "redci": [
+     "Uvod nije prepoznat (nema Heading 1 čiji naslov sadrži „uvod\")."
+    ],
+    "nalaz": "bez uvoda se teza ne može ni tražiti"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "nema: uvod",
+    "redci": [
+     "Poglavlje „uvod\" nije prepoznato po naslovu (Heading 1).",
+     "Bez oba dijela preklapanje pojmova se ne može izračunati."
+    ],
+    "nalaz": "uvod nije pronađen"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „teorijska / konceptualna” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/2 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "2 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 2 · gustoća 33.9 na 1000 riječi",
+     "  (prije prvog poglavlja)                          2 cit. ( 33.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {},
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 2,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 2,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ },
+ "doctrinal_legal": {
+  "metodologija": {
+   "type": "doctrinal_legal",
+   "source": "cli"
+  },
+  "rijeci": 59,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 59,
+    "citati": 2
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "struktura",
+    "stanje": "⚠️",
+    "brojka": "nema Heading 1",
+    "redci": [
+     "Dokument nema nijedan naslov u stilu Heading 1.",
+     "Poglavlja se ne mogu razdvojiti pa proporcije i citatna gustoća po poglavlju nisu mjerodavne."
+    ],
+    "nalaz": "nema strukture naslova"
+   },
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "nema uvoda",
+    "redci": [
+     "Uvod nije prepoznat (nema Heading 1 čiji naslov sadrži „uvod\")."
+    ],
+    "nalaz": "bez uvoda se teza ne može ni tražiti"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "nema: uvod",
+    "redci": [
+     "Poglavlje „uvod\" nije prepoznato po naslovu (Heading 1).",
+     "Bez oba dijela preklapanje pojmova se ne može izračunati."
+    ],
+    "nalaz": "uvod nije pronađen"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „doktrinarno-pravna” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "✅",
+    "brojka": "0 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 0/2 (0 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "2 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 2 · gustoća 33.9 na 1000 riječi",
+     "  (prije prvog poglavlja)                          2 cit. ( 33.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": {},
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 0.0,
+   "udio_bez_analitickog_signala": 0.0,
+   "odlomaka": 2,
+   "signal": "low"
+  },
+  "citati": {
+   "ukupno": 2,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ }
+}
