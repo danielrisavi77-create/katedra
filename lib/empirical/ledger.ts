@@ -310,6 +310,15 @@ const DIGIT_RUN = /(?<![\p{N}]|\p{Nd}[.,])\p{Nd}+(?:[.,]\p{Nd}+)*/gu
 /** Ostali brojevni znakovi: razlomci (½), eksponenti i indeksi (³¹²), rimski brojevi kao znak (Ⅻ). */
 const OTHER_NUMERIC = /[\p{No}\p{Nl}]+/gu
 const LABEL_BEFORE = /(?:\p{L}{2,}-|\p{L})$/u
+/** Predznak neposredno ispred broja, a ne crtica raspona ("45-50") ni spojnica oznake ("COVID-19"). */
+const SIGN_BEFORE = /(?<![\p{L}\p{N}.,])([-+\u2212\u2013])$/u
+
+/** Kanonski oblik s predznakom: "−0,46", "–0,46" i "-0,46" su isto; "+0,46" je "0,46"; "-0" je "0". */
+export function signedCanonical(raw: string): string {
+  const m = /^([-+\u2212\u2013]?)([^]*)$/u.exec(raw.trim()) as RegExpExecArray
+  const abs = canonicalNumber(m[2])
+  return m[1] && m[1] !== '+' && !/^0(?:\.0+)?%?$/u.test(abs) ? `-${abs}` : abs
+}
 const LOOKALIKE_PREFIX = /(?<![\p{L}])[lIO]$/u
 const SHORT_SUFFIX_LABEL = /^[A-HJ-NP-Z](?![\p{L}\p{N}])/u
 
@@ -408,7 +417,9 @@ export function dataNumbers(text: string): TextNumber[] {
     const after = scan.slice(i + m[0].length)
     if (LABEL_BEFORE.test(before) && !LOOKALIKE_PREFIX.test(before)) continue
     if (/^\p{L}/u.test(after) && /^\p{Nd}{1,2}$/u.test(m[0]) && SHORT_SUFFIX_LABEL.test(after)) continue
-    found.push({ raw: m[0], start: i, len: m[0].length })
+    // Predznak je dio brojke ("-0,46"): uređen tekst koji okrene smjer rezultata ne smije se pozvati na isti iznos.
+    const sign = SIGN_BEFORE.exec(scan.slice(Math.max(0, i - 2), i))?.[1] ?? ''
+    found.push({ raw: sign + m[0], start: i - sign.length, len: sign.length + m[0].length })
   }
   for (const m of masked.matchAll(OTHER_NUMERIC)) {
     const i = m.index ?? 0
@@ -430,7 +441,7 @@ export function dataNumbers(text: string): TextNumber[] {
  * put brojke u nacrt je oznaka.
  */
 export function strayNumberFindings(draft: string, chapter?: string): QualityFinding[] {
-  return dataNumbers(draft).map((n) => ({
+  return [...dataNumbers(draft).map((n): QualityFinding => ({
     id: 'knjiga-brojka-izvan-oznake',
     check: 'empirical_ledger',
     level: 'HARD',
@@ -439,11 +450,40 @@ export function strayNumberFindings(draft: string, chapter?: string): QualityFin
     advice: 'Zamijeni brojku oznakom retka knjige izračuna ili je ukloni; ako retka nema, vrijednost se mora izračunati u jezgri.',
     excerpt: n.excerpt,
     ...(chapter ? { chapter } : {}),
-  }))
+  })), ...gluedPlaceholderFindings(draft, chapter)]
+}
+
+/** Razdjelnik između dviju oznaka koji bi iz dvaju zapisa složio treći broj: ništa, "." ili "," ili sam razmak. */
+const GLUE = /^(?:[.,]?|[\s\p{Cf}*_~`]+)$/u
+
+/**
+ * Dvije oznake spojene tako da zamjena daje broj kojeg nema u knjizi ("{{ledger:A}}{{ledger:B}}" daje "1234",
+ * "{{ledger:A}},{{ledger:B}}" daje "12,34"). Svaki takav spoj je HARD nalaz.
+ */
+function gluedPlaceholderFindings(draft: string, chapter?: string): QualityFinding[] {
+  const src = normalizeCr(draft)
+  const { placeholders } = findPlaceholders(src)
+  const out: QualityFinding[] = []
+  for (let k = 1; k < placeholders.length; k++) {
+    const a = placeholders[k - 1]
+    const b = placeholders[k]
+    if (!GLUE.test(src.slice(a.end, b.start))) continue
+    out.push({
+      id: 'knjiga-spojene-oznake',
+      check: 'empirical_ledger',
+      level: 'HARD',
+      severity: 'greska',
+      message: `oznake {{ledger:${a.id}}} i {{ledger:${b.id}}} spojene su u jedan broj; zamjena bi dala brojku kojeg nema u knjizi izračuna`,
+      advice: 'Razdvoji oznake riječju ili interpunkcijom s razmakom, ili upotrijebi jedan redak knjige za tu vrijednost.',
+      excerpt: excerptAt(src, a.start, b.end - a.start),
+      ...(chapter ? { chapter } : {}),
+    })
+  }
+  return out
 }
 
 /** Broj u zapisu retka (`display`, n, p, granice): zapis knjige nikad nema oznaku ni riječ. */
-const DISPLAY_NUMBER = /\p{Nd}+(?:[.,]\p{Nd}+)*/gu
+const DISPLAY_NUMBER = /[-\u2212]?\p{Nd}+(?:[.,]\p{Nd}+)*/gu
 
 /** Sve brojke koje knjiga smije dati tekstu: `display`, n, p i granice intervala u zapisu retka. */
 export function ledgerNumbers(entries: readonly StatsLedgerEntry[] | LedgerIndex): Set<string> {
@@ -452,7 +492,7 @@ export function ledgerNumbers(entries: readonly StatsLedgerEntry[] | LedgerIndex
   for (const e of index.values()) {
     const decimals = /,(\d+)/.exec(e.display)?.[1].length ?? 0
     const shown = [e.display, formatHr(e.n, 0), ...(e.p !== undefined ? [formatP(e.p)] : []), ...(e.ci ? e.ci.map((b) => formatHr(b, decimals)) : [])]
-    for (const s of shown) for (const m of s.matchAll(DISPLAY_NUMBER)) out.add(canonicalNumber(m[0]))
+    for (const s of shown) for (const m of s.matchAll(DISPLAY_NUMBER)) out.add(signedCanonical(m[0]))
   }
   return out
 }
@@ -464,7 +504,7 @@ export function ledgerNumbers(entries: readonly StatsLedgerEntry[] | LedgerIndex
 export function untracedNumberFindings(text: string, entries: readonly StatsLedgerEntry[] | LedgerIndex, chapter?: string): QualityFinding[] {
   const allowed = ledgerNumbers(entries)
   return dataNumbers(text)
-    .filter((n) => !/^[0-9.,]+$/.test(n.raw) || !allowed.has(canonicalNumber(n.raw)))
+    .filter((n) => !/^[-+\u2212\u2013]?[0-9.,]+$/.test(n.raw) || !allowed.has(signedCanonical(n.raw)))
     .map((n) => ({
       id: 'knjiga-brojka-bez-retka',
       check: 'empirical_ledger',
@@ -502,7 +542,9 @@ export interface EmpiricalResultsReport {
 function claimsFrom(chapters: ReadonlyArray<{ chapter: string; text: string }>): LedgerClaim[] {
   const claims: LedgerClaim[] = []
   for (const c of chapters) {
-    const sentences = commonSentences(docParagraphs(c.text).join('\n'))
+    // Naslov nije tvrdnja: bez njega bi se spojio s prvom rečenicom i ista tvrdnja u dva poglavlja dobila bi različit tekst.
+    const body = normalizeCr(c.text).split('\n').filter((line) => !/^\s{0,3}#{1,6}(?:\s|$)/u.test(line)).join('\n')
+    const sentences = commonSentences(docParagraphs(body).join('\n'))
     sentences.forEach((sentence, i) => {
       if (dataNumbers(sentence).length) claims.push({ claim_id: `${c.chapter}#${i + 1}`, text: sentence, location: { chapter: c.chapter } })
     })

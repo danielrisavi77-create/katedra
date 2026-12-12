@@ -95,6 +95,48 @@ describe('legitiman tekst nije HARD (pregled #129)', () => {
   })
 })
 
+describe('nalazi Codex pregleda #129', () => {
+  const coef = ledgerEntry({ id: 'R1.b', method: 'ols_hc1', inputs: { datasetHash: HASH, variables: ['y', 'x'], filter: null, weights: null }, decisions: [], value: -0.4567, unit: null, n: 1180, ci: [-0.712, -0.201] }, { kind: 'number', decimals: 2 })
+  const a = ledgerEntry({ id: 'A', method: 'frequencies', inputs: { datasetHash: HASH, variables: ['a'], filter: null, weights: null }, decisions: [], value: 12, unit: null, n: 12 }, { kind: 'number', decimals: 0 })
+  const b = ledgerEntry({ id: 'B', method: 'frequencies', inputs: { datasetHash: HASH, variables: ['b'], filter: null, weights: null }, decisions: [], value: 34, unit: null, n: 34 }, { kind: 'number', decimals: 0 })
+
+  it('uređen tekst: okrenut predznak nije trag iz knjige; isti predznak (i tipografski minus) jest', () => {
+    for (const ok of ['Koeficijent iznosi -0,46.', 'Koeficijent iznosi \u22120,46 (od \u20130,71 do -0,20).']) expect(untracedNumberFindings(ok, [coef]), ok).toEqual([])
+    for (const bad of ['Koeficijent iznosi 0,46.', 'Koeficijent iznosi +0,46.', 'Granica je 0,71.']) {
+      const report = checkResultsAgainstLedger([{ chapter: 'Rezultati', text: bad }], [coef], 'edited')
+      expect(report.ledgerFindings.map((f) => f.id), bad).toEqual(['knjiga-brojka-bez-retka'])
+      expect(report.blocking).toBe(true)
+    }
+    // Raspon nije predznak: "12-34" su dvije brojke iz knjige.
+    expect(untracedNumberFindings('Raspon je 12-34.', [a, b])).toEqual([])
+  })
+
+  it('nacrt: spojene oznake koje bi složile novi broj su HARD; oznake razdvojene riječju ili ", " nisu', () => {
+    for (const glued of ['Broj izjava iznosi {{ledger:A}}{{ledger:B}}.', 'Udio je {{ledger:A}},{{ledger:B}}.', 'Udio je {{ledger:A}}.{{ledger:B}}.', 'Broj je {{ledger:A}} {{ledger:B}}.', 'Broj je {{ledger:A}}\u00A0{{ledger:B}}.', 'Broj je {{ledger:A}}\u200B{{ledger:B}}.']) {
+      const report = checkResultsAgainstLedger([{ chapter: 'Rezultati', text: glued }], [a, b])
+      expect(report.ledgerFindings.map((f) => f.id), glued).toEqual(['knjiga-spojene-oznake'])
+      expect(report.blocking).toBe(true)
+    }
+    for (const fine of ['Vrijednosti su {{ledger:A}}, {{ledger:B}} i ostale.', 'Od {{ledger:A}} do {{ledger:B}} jedinica.', 'Omjer je {{ledger:A}}/{{ledger:B}}.']) {
+      expect(strayNumberFindings(fine), fine).toEqual([])
+    }
+  })
+
+  it('naslovi poglavlja ne gase sukob iste tvrdnje kroz poglavlja (evaluateClaims)', () => {
+    const s1 = ledgerEntry({ ...pop, id: 'S.a' }, { kind: 'number', decimals: 1 })
+    const s2 = ledgerEntry({ ...pop, id: 'S.b', value: 38.2 }, { kind: 'number', decimals: 1 })
+    const chapters = (h1: string, h2: string) => [
+      { chapter: 'Rezultati', text: `${h1}Udio izjava s populističkim elementima iznosi 41,3 %.` },
+      { chapter: 'Rasprava', text: `${h2}Udio izjava s populističkim elementima iznosi 38,2 %.` },
+    ]
+    for (const [h1, h2] of [['', ''], ['## Rezultati\n\n', '## Rasprava\n\n'], ['# Rezultati\n', '### Rasprava\n']]) {
+      const report = checkResultsAgainstLedger(chapters(h1, h2), [s1, s2], 'edited')
+      expect(report.claims.findings.map((f) => f.type), JSON.stringify(h1)).toEqual(['numeric_conflict'])
+      expect(report.blocking).toBe(true)
+    }
+  })
+})
+
 describe('mutacije knjige', () => {
   it('krivo zaokružen, odsječen umjesto zaokružen, krivi predznak, jedinica ili decimalni znak nisu zapis vrijednosti', () => {
     for (const display of ['41,4 %', '41,2 %', '-41,3 %', '41,3', '41,3 pp', '41.3 %', '41,30 %x']) {
