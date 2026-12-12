@@ -98,7 +98,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const pack = DISCIPLINES[discipline]
   const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
   const pages = targetPages(manuscript.workType, profile)
-  const level = levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData: hasStudentData(manuscript) })
+  const level = levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData: hasStudentData(manuscript), research: input.spec?.method?.kind ?? null })
   const big = manuscript.workType !== 's'
   const sourceList = formatSourceSection({ sources: manuscript.sources, focus: { title: manuscript.title }, budget: limits.sourcesChars })
   const existing = fitLines(
