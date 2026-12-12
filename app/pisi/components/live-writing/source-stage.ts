@@ -19,7 +19,7 @@ import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manu
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
-  candidateToManuscriptSource, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
+  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
   screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
 import { applyModelScreening, parseConceptAnswer, type ProposedConceptRow, type ScreenAnswerRow } from '../../../../lib/manuscript/source-screening'
@@ -233,6 +233,7 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     existingNote,
     added.length ? `Dodano ${added.length} ${plural(added.length, 'izvor', 'izvora', 'izvora')} (web pretraga i registri; metapodaci iz registra ili web pretrage, provjeri ih).` : 'Registri nisu dali nove izvore.',
     targets.length ? `Puni tekst pročitan za ${read} od ${targets.length}.` : '',
+    chosen.length ? `Otvoren puni tekst vjerojatan za ${countOpenCopies(chosen)} od ${chosen.length} odabranih izvora (ostali se pišu prema sažetku, bez navoda stranica).` : '',
     `Na popisu ${next.sources.length}, Katedra koristi ${sourcesForAi(next).length} (relevantni za temu).`,
     searchError ? `Pretraga: ${searchError}` : '',
     webNote,

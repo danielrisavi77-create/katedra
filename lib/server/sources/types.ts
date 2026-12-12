@@ -26,6 +26,8 @@ export interface SourceCandidate {
   doi: string | null
   url: string | null
   oaPdfUrl: string | null
+  /** Registar (OpenAlex `open_access.is_oa`) javlja otvorenu kopiju, i kad nema izravnog PDF-a; samo `true`, nikad `false`. */
+  openAccess?: boolean
   abstract: string | null
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`), kad je poznata. */
   firstPage?: string | null

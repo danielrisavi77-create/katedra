@@ -1,5 +1,6 @@
 // Deterministicko bodovanje kandidata (bez modela): preklapanje tokena, svježina, citiranost, recenzija, OA.
 import { tokenize } from '../../evidence/text'
+import { registryOpen } from './open-access'
 import type { SourceCandidate } from './types'
 
 export const WEIGHTS = { relevance: 0.5, recency: 0.15, citations: 0.15, peerReviewed: 0.1, openAccess: 0.1 } as const
@@ -43,7 +44,7 @@ export function scoreCandidate(candidate: SourceCandidate, tokens: string[] | st
   const citations = clamp01(Math.log10(1 + Math.max(0, candidate.citedBy ?? 0)) / 3)
   const score = round4(
     WEIGHTS.relevance * relevance + WEIGHTS.recency * recency + WEIGHTS.citations * citations +
-    (candidate.peerReviewed ? WEIGHTS.peerReviewed : 0) + (candidate.oaPdfUrl ? WEIGHTS.openAccess : 0),
+    (candidate.peerReviewed ? WEIGHTS.peerReviewed : 0) + (registryOpen(candidate) ? WEIGHTS.openAccess : 0),
   )
   return { relevance, recency: round4(recency), citations: round4(citations), score }
 }

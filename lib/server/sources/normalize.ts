@@ -84,6 +84,7 @@ export function baseCandidate(provider: ProviderId, nativeId: string, now: Date,
     doi,
     url: fields.url ?? null,
     oaPdfUrl: fields.oaPdfUrl ?? null,
+    ...(fields.openAccess ? { openAccess: true } : {}),
     abstract: fields.abstract ?? null,
     // Neobavezno polje: samo kad je registar dao prvu stranicu (stari kandidati i ostali konektori bez njega).
     ...(fields.firstPage ? { firstPage: fields.firstPage } : {}),
