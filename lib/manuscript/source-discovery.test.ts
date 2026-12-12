@@ -119,3 +119,17 @@ describe('found sources store', () => {
     off()
   })
 })
+
+describe('probir: bibliografski podaci kandidata', () => {
+  it('snapshot nosi sazete autore, izdanje, vrstu, DOI i jezik; kandidat bez njih ih nema (nista izmisljeno)', async () => {
+    const { screenSnapshot } = await import('./source-discovery')
+    const full = candidate('doi:10.1/a', { authors: ['A', 'B', 'C', 'D'].map((family) => ({ family, given: 'X' })), venue: 'JCMS', language: 'hr' })
+    const bare = candidate('openalex:W1', { authors: [], venue: null, doi: null, language: null, type: 'other' })
+    const [a, b] = screenSnapshot({ topic: 'tema tema', concepts: [], candidates: [full, bare] }).candidates ?? []
+    expect(a).toMatchObject({ authors: 'A, B, C i sur.', venue: 'JCMS', type: 'article', doi: true, language: 'hr' })
+    expect(b).not.toHaveProperty('authors')
+    expect(b).not.toHaveProperty('venue')
+    expect(b).not.toHaveProperty('doi')
+    expect(b).not.toHaveProperty('language')
+  })
+})

@@ -8,6 +8,7 @@ import {
 import { planChapterFor, type AutopilotPlan, type PlanApproval, type PlanChapter, type PlanMethodWarning, type PlanPerspective, type PlanSubchapter, type PlanTaskComponent } from '../../manuscript/autopilot'
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
+import { isScreenSourceType } from '../../manuscript/screen-meta'
 import { firstPageOf } from '../sources/normalize'
 
 export interface ParsedWritingTask {
@@ -361,7 +362,12 @@ function parseSourceScreen(raw: unknown, kind: WritingTaskKind): SourceScreenSna
     if (c.foundational !== undefined && typeof c.foundational !== 'boolean') bad('Neispravan kandidat za probir.')
     const citedBy = c.citedBy === undefined || c.citedBy === null ? 0 : int(c.citedBy, 0, 100_000_000, 'sourceScreen.candidates.citedBy')
     if (c.origin !== undefined && c.origin !== 'registry' && c.origin !== 'student') bad('Neispravan kandidat za probir.')
-    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}), ...(citedBy ? { citedBy } : {}), ...(c.origin === 'student' ? { origin: 'student' as const } : {}) }
+    const authors = text(c.authors, L.screenAuthorsChars, 'sourceScreen.candidates.authors').replace(/\s+/g, ' ').trim()
+    const venue = text(c.venue, L.screenVenueChars, 'sourceScreen.candidates.venue').replace(/\s+/g, ' ').trim()
+    if (c.type !== undefined && c.type !== null && !isScreenSourceType(c.type)) bad('Neispravan kandidat za probir.')
+    if (c.doi !== undefined && c.doi !== null && c.doi !== true) bad('Neispravan kandidat za probir.')
+    if (c.language !== undefined && c.language !== null && (typeof c.language !== 'string' || !/^[a-z]{2}$/.test(c.language))) bad('Neispravan kandidat za probir.')
+    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(authors ? { authors } : {}), ...(venue ? { venue } : {}), ...(c.type ? { type: c.type as string } : {}), ...(c.doi === true ? { doi: true as const } : {}), ...(c.language ? { language: c.language as string } : {}), ...(c.foundational === true ? { foundational: true } : {}), ...(citedBy ? { citedBy } : {}), ...(c.origin === 'student' ? { origin: 'student' as const } : {}) }
   })
   return { topic, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(candidates.length ? { candidates } : {}), ...(languageRaw ? { language: languageRaw as string } : {}) }
 }

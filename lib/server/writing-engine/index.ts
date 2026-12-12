@@ -349,7 +349,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         : buildScreenPrompt({
           topic: screen.topic, researchQuestion: screen.researchQuestion, aspects: screen.concepts,
           inclusion: spec.researchPlan.inclusion, exclusion: spec.researchPlan.exclusion,
-          items: (screen.candidates ?? []).map((c) => ({ id: c.id, title: c.title, year: c.year ?? null, abstract: c.abstract ?? null, ...(c.foundational ? { foundational: true } : {}), ...(c.citedBy ? { citedBy: c.citedBy } : {}) })),
+          items: (screen.candidates ?? []).map((c) => ({ id: c.id, title: c.title, year: c.year ?? null, abstract: c.abstract ?? null, authors: c.authors ?? null, venue: c.venue ?? null, type: c.type ?? null, ...(c.doi ? { doi: true } : {}), language: c.language ?? null, ...(c.foundational ? { foundational: true } : {}), ...(c.citedBy ? { citedBy: c.citedBy } : {}) })),
         })
       const content = `${prompt.system}\n\n${prompt.messages.map((m) => m.content).join('\n\n')}`
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)

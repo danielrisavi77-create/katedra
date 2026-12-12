@@ -118,6 +118,16 @@ export interface ScreenCandidateSnapshot {
   citedBy?: number
   /** Porijeklo izvora (veže se u potpis presude); bez polja kandidat je iz registra. */
   origin?: ManuscriptSourceOrigin
+  /** Sažeti autori (prva tri prezimena + "i sur."/"et al."; lib/manuscript/screen-meta.ts). Ne ulazi u potpis presude. */
+  authors?: string
+  /** Časopis ili nakladnik. Ne ulazi u potpis presude. */
+  venue?: string
+  /** Vrsta izvora (SourceType); zatvoren popis. Ne ulazi u potpis presude. */
+  type?: string
+  /** Kandidat ima DOI (sam DOI se ne šalje). */
+  doi?: true
+  /** ISO 639-1 jezik rada kad ga registar javlja. */
+  language?: string
 }
 
 /** Podaci za source_concepts (tema i pitanje) i source_screen (uz to pojmovi teme i kandidati). */
@@ -219,11 +229,14 @@ export const WRITING_TASK_LIMITS = {
   revisionPreviousChars: 40_000,
   /**
    * Probir izvora: kandidati (odabir registra i pricuva), naslov i sazetak po kandidatu, pojmovi teme. Najveci zahtjev
-   * (40 x (300 + 500) znakova uz id i pojmove) stane pod TASK_INPUT_CAP u jednom pozivu (budget.test.ts).
+   * (40 x (300 + 500 + 100 + 80) znakova uz id i pojmove; 120 + 120 nije stalo) stane pod TASK_INPUT_CAP u jednom pozivu (budget.test.ts).
    */
   screenCandidates: 40,
   screenTitleChars: 300,
   screenAbstractChars: 500,
+  /** Sažeti autori i časopis/nakladnik po kandidatu (probir mora vidjeti autora i izdanje, v. screen-meta.ts). */
+  screenAuthorsChars: 100,
+  screenVenueChars: 80,
   screenTopicChars: 300,
   screenQuestionChars: 500,
   screenConcepts: 16,

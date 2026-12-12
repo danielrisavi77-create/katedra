@@ -80,3 +80,22 @@ describe('upute i granica izlaza', () => {
     expect(taskOutputTokens(task, ctx, { ceiling: 1_000, base: 8_192 })).toBe(1_000)
   })
 })
+
+describe('bibliografski podaci kandidata kroz zadatak probira', () => {
+  const meta = { authors: 'Moravcsik', venue: 'JCMS', type: 'article', doi: true, language: 'en' }
+  it('prolaze provjeru tijela do upute modelu (autori, izdanje, vrsta, doi, jezik)', () => {
+    const { task, ctx } = engine('source_screen', screen({ candidates: [cand(1, meta), cand(2)] }))
+    const lines = buildTaskMessages(task, ctx)[0].content.split('\n')
+    expect(JSON.parse(lines.find((l) => l.includes('doi:10.1/1"'))!)).toMatchObject({ autori: 'Moravcsik', izdanje: 'JCMS', vrsta: 'članak', doi: true, jezik: 'en' })
+    expect(JSON.parse(lines.find((l) => l.includes('doi:10.1/2"'))!)).toMatchObject({ autori: null, izdanje: null })
+  })
+  it('odbija predug zapis autora ili izdanja (413, ne reze tiho), nepoznatu vrstu, doi koji nije true i los jezik (400)', () => {
+    expect(parseWritingTaskRequest(body('source_screen', screen({ candidates: [cand(1, { authors: 'x'.repeat(L.screenAuthorsChars + 1) })] })))).toMatchObject({ ok: false, status: 413 })
+    expect(parseWritingTaskRequest(body('source_screen', screen({ candidates: [cand(1, { venue: 'x'.repeat(L.screenVenueChars + 1) })] })))).toMatchObject({ ok: false, status: 413 })
+    for (const bad of [{ type: 'knjiga' }, { doi: false }, { doi: 'da' }, { language: 'hrv' }]) {
+      expect(parseWritingTaskRequest(body('source_screen', screen({ candidates: [cand(1, bad)] }))), JSON.stringify(bad)).toMatchObject({ ok: false, status: 400 })
+    }
+    // Negativna kontrola: na samoj granici zahtjev prolazi.
+    expect(parseWritingTaskRequest(body('source_screen', screen({ candidates: [cand(1, { authors: 'x'.repeat(L.screenAuthorsChars), venue: 'x'.repeat(L.screenVenueChars) })] }))).ok).toBe(true)
+  })
+})

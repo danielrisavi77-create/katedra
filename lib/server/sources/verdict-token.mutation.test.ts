@@ -127,3 +127,11 @@ describe('web pogodak bez potvrde registra (PR 138)', () => {
     expect(admitSources({ title: TITLE, sources: [kept] }, TEST_BINDING, TEST_SCREENING_KEY)).toMatchObject({ ok: false, refused: [{ code: 'not_relevant' }] })
   })
 })
+
+describe('potpis presude ne ovisi o bibliografskim podacima probira (postojeci tokeni ostaju valjani)', () => {
+  const sign = (extra: Record<string, unknown>) => signScreenAnswer({ key: TEST_SCREENING_KEY, binding: BIND, candidates: [{ id: 'a', title: 'A', year: 2020, ...extra }], answer: JSON.stringify({ ocjene: [{ id: 'a', ocjena: 'da', razlog: 'teorijski okvir rada' }] }), model: 'm', at: 't' }).verdicts[0].token
+  it('isti id, naslov, godina i porijeklo daju isti token s metapodacima i bez njih; druga godina ga mijenja (negativna kontrola)', () => {
+    expect(sign({ authors: 'Horvat', venue: 'Acta', type: 'article', doi: true, language: 'hr' })).toBe(sign({}))
+    expect(sign({ year: 2021 })).not.toBe(sign({}))
+  })
+})

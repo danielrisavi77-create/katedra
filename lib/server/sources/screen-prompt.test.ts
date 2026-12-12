@@ -101,3 +101,27 @@ describe('prijedlog pojmova teme: upit', () => {
     expect(p.system).toContain('{"pojmovi":[{"hr":"...","en":"...","jak":true}]}')
   })
 })
+
+describe('bibliografski podaci u probiru (nalaz benchmarka: kriterij o autoru se nije mogao primijeniti)', () => {
+  const rule = { ...request, inclusion: ['jasan autor, godina i nakladnik ili časopis'], exclusion: ['tekstovi bez autora'] }
+  const full = { id: 'doi:10.1/full', title: 'Preferences and Power', abstract: null, year: 1993, authors: 'Moravcsik', venue: 'JCMS', type: 'article', doi: true, language: 'en' }
+  const legal = { id: 'eli:2012/326', title: 'Ugovor o funkcioniranju Europske unije', abstract: null, year: 2012, authors: null, venue: null, type: 'legal' }
+  const lineOf = (items: typeof rule.items | Array<Record<string, unknown>>, id: string) => buildScreenPrompt({ ...rule, items: items as typeof rule.items }).messages[0].content.split('\n').find((l) => l.includes(id))!
+  it('kandidat nosi autore, izdanje, vrstu (hrvatski naziv), DOI i jezik', () => {
+    const row = JSON.parse(lineOf([full], 'doi:10.1/full'))
+    expect(row).toMatchObject({ autori: 'Moravcsik', izdanje: 'JCMS', vrsta: 'članak', doi: true, jezik: 'en' })
+  })
+  it('negativna kontrola: podatak koji registar nema je izricito null (nije izostavljen), bez DOI-ja i jezika nema polja, "other" nema vrste', () => {
+    const row = JSON.parse(lineOf([legal, { ...full, id: 'x:other', type: 'other', doi: false, language: null }], 'eli:2012/326'))
+    expect(row).toMatchObject({ autori: null, izdanje: null, vrsta: 'pravni_akt' })
+    expect(row).not.toHaveProperty('doi')
+    expect(row).not.toHaveProperty('jezik')
+    expect(JSON.parse(lineOf([{ ...full, id: 'x:other', type: 'other', doi: false, language: null }], 'x:other'))).not.toHaveProperty('vrsta')
+  })
+  it('pravilo: bez autora je "ne" samo za nepravni izvor, pravni akti i sluzbeni dokumenti imaju institucionalno autorstvo, nedostajuci podatak je "mozda"', () => {
+    const { system } = buildScreenPrompt({ ...rule, items: [legal] })
+    expect(system).toMatch(/institucionalno autorstvo/)
+    expect(system).toMatch(/null znači da registar podatak nema: to je "mozda", nikad "ne"/)
+    expect(system).not.toContain('ili izvor bez autora ili koji se ne može provjeriti')
+  })
+})

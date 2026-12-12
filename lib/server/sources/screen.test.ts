@@ -80,3 +80,15 @@ describe('sourceQualityClass (only when proven)', () => {
     expect(sourceQualityClass({ title: 'Populizam u Hrvatskoj', type: 'article', verified: true })).toBeNull()
   })
 })
+
+describe('screenCandidates sends bibliographic metadata to the model', () => {
+  it('compact authors, venue, type, DOI presence and language; a candidate without authors gets null, not an invented value', async () => {
+    const many = cand({ id: 'doi:10.1/m', title: 'Many', authors: ['A', 'B', 'C', 'D'].map((family) => ({ family, given: 'X' })), venue: 'JCMS', type: 'article', doi: '10.1/m', language: 'en' })
+    const legal = cand({ id: 'eli:1', title: 'Uredba', authors: [], venue: null, type: 'legal', doi: null, language: null })
+    let items: Array<Record<string, unknown>> = []
+    await screenCandidates([many, legal], async (request) => { items = request.items as unknown as Array<Record<string, unknown>>; return [] }, { topic: 't', inclusion: [], exclusion: [] })
+    expect(items[0]).toMatchObject({ authors: 'A, B, C et al.', venue: 'JCMS', type: 'article', doi: true, language: 'en' })
+    expect(items[1]).toMatchObject({ authors: null, venue: null, type: 'legal' })
+    expect(items[1]).not.toHaveProperty('doi')
+  })
+})

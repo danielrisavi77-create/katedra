@@ -84,11 +84,11 @@ export interface EstimatedCall {
 /**
  * Probir izvora modelom (korak izvora u autopilotu, uloga checks): jedan prijedlog pojmova i jedan probir po radu.
  * Probir salje najvise WRITING_TASK_LIMITS.screenCandidates (40: odabir registra 25 i pricuva) kandidata s naslovom
- * (do 300 znakova) i sazetkom (do 500), oko 220 tokena po kandidatu uz id i JSON; ocekivani izlaz oko 90 tokena po kandidatu (granica i rezervacija vise, po duljini id-a)
+ * (do 300 znakova), sazetkom (do 500) i sazetim autorima, izdanjem, vrstom, DOI-jem i jezikom (tipicno oko 35 tokena, do 100 + 80 znakova), oko 255 tokena po kandidatu uz id i JSON; ocekivani izlaz oko 90 tokena po kandidatu (granica i rezervacija vise, po duljini id-a)
  * (screenMaxOutputTokens). Ponovni pokusaj koraka placa probir ponovno; prijedlog pojmova je u predmemoriji kartice.
  */
 export const SOURCE_SCREEN_CANDIDATES = 40
-export const SOURCE_SCREEN_TOKENS_PER_CANDIDATE = 220
+export const SOURCE_SCREEN_TOKENS_PER_CANDIDATE = 255
 export const SOURCE_SCREEN_OUTPUT_PER_CANDIDATE = 90
 
 /** Pozivi potrebni za jedan rad (po vrsti zadatka). */
