@@ -8,12 +8,12 @@ import { useState } from 'react'
 import { countDocumentWords, createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { SERVER_AUTOPILOT_PROVIDER, serverAutopilotStorageKey } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { json, streamOf } from './test-fetch'
+import { json, streamOf, useApprovedPlan } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
-const PLAN = `<!-- PLAN:JSON -->{"thesis":"Teza.","question":"Pitanje?","perspectives":[],"chapters":[
+const PLAN = `<!-- PLAN:JSON -->{"thesis":"Teza.","question":"Pitanje?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst."},
-{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi."},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi.","subchapters":[{"title":"Nalaz","words":1200,"content":"Glavni nalaz.","sources":[],"additionalSources":["[E] građa"]}]},
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
 
 const fixed: ManuscriptV1 = createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' })
@@ -91,7 +91,7 @@ const chatDrafts = (sent: Sent[]) => sent.filter((call) => call.url.startsWith('
 describe('server autopilot in the studio', () => {
   it('plans in the studio, then hands the chapters to the server and shows them for decision', async () => {
     const { sent } = routeServer()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
@@ -112,7 +112,7 @@ describe('server autopilot in the studio', () => {
 
   it('keeps writing in the browser when the server path is unavailable', async () => {
     const { sent } = routeServer({ create: () => json(503, { error: 'Pisanje na serveru još nije uključeno.', reason: 'server_autopilot_unavailable' }) })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
@@ -122,7 +122,7 @@ describe('server autopilot in the studio', () => {
 
   it('never contacts the server path while the flag is off (negative control)', async () => {
     const { sent } = routeServer()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: false, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: false, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
@@ -135,7 +135,7 @@ describe('server autopilot in the studio', () => {
     storedManuscript = withPlan
     window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
     const { sent } = routeServer({ runStatus: 'running' })
-    const { result } = renderHook(() => useChatLiveWriting({ manuscript: withPlan, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: withPlan, signedIn: true, serverAutopilot: true, onAccept: async () => true })))
     await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
     await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter' && task.status === 'needs_decision')).toBe(true))
     expect(result.current.session.phase).toBe('running')
@@ -144,7 +144,7 @@ describe('server autopilot in the studio', () => {
 
   it('does not offer again a chapter that is already in the manuscript (no duplicated text after reopening)', async () => {
     const { sent } = routeServer()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
@@ -154,7 +154,7 @@ describe('server autopilot in the studio', () => {
     storedManuscript = { ...created, sections: created.sections.map((section) => section.id === first.id ? { ...section, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Već u rukopisu.' }] }] } } : section) }
     cleanup()
     window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
-    const reopened = renderHook(() => useChatLiveWriting({ manuscript: storedManuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    const reopened = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: storedManuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true })))
     await waitFor(() => expect(reopened.result.current.session.tasks.length).toBeGreaterThan(0))
     const task = reopened.result.current.session.tasks.find((item) => item.sectionId === first.id)
     expect(task?.status).toBe('done')
@@ -163,7 +163,7 @@ describe('server autopilot in the studio', () => {
 
   it('cancels the server run when the student stops', async () => {
     const { sent } = routeServer({ runStatus: 'running' })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 8000 })
@@ -174,7 +174,7 @@ describe('server autopilot in the studio', () => {
   it('stops and reports the faculty rule when the server blocks a chapter mid-run', async () => {
     routeServer({ runStatus: 'blocked', blockAt: 1 })
     const onPolicyBlock = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 8000 })
@@ -190,7 +190,7 @@ describe('server autopilot in the studio', () => {
     storedManuscript = fixed
     window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
     routeServer({ runStatus: 'running' })
-    const { result, rerender } = renderHook(({ manuscript }: { manuscript: ManuscriptV1 | null }) => useChatLiveWriting({ manuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true }), { initialProps: { manuscript: null as ManuscriptV1 | null } })
+    const { result, rerender } = renderHook(({ manuscript }: { manuscript: ManuscriptV1 | null }) => useApprovedPlan(useChatLiveWriting({ manuscript, signedIn: true, serverAutopilot: true, onAccept: async () => true })), { initialProps: { manuscript: null as ManuscriptV1 | null } })
     rerender({ manuscript: fixed })
     await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
     await waitFor(() => expect(result.current.session.tasks.some((task) => task.kind === 'chapter')).toBe(true))
@@ -211,7 +211,7 @@ describe('server autopilot in the studio', () => {
       }
       return json(404, {})
     })
-    const { result } = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true })))
     await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 9000 })
     expect(details).toBeGreaterThanOrEqual(2)
   }, 15000)
@@ -227,7 +227,7 @@ describe('server autopilot in the studio', () => {
       }
       return base?.(url, init)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 8000 })
@@ -241,7 +241,7 @@ describe('server autopilot in the studio', () => {
       if (url.startsWith('/api/agent-runs?') && (init?.method ?? 'GET') === 'GET') return json(503, { error: 'Nedostupno.' })
       return base?.(url, init)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
@@ -262,7 +262,7 @@ describe('server autopilot in the studio', () => {
       }
       return base?.(url, init)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(release).not.toBeNull(), { timeout: 8000 })
@@ -278,7 +278,7 @@ describe('server autopilot in the studio', () => {
     let index = 0
     const checks: Record<string, Record<string, unknown>> = {}
     routeServer({ check: (sectionId) => (checks[sectionId] ??= index++ === 0 ? { status: 'done', output: AI_CHECK } : { status: 'failed', message: 'Poglavlje je predugo za jednu provjeru citata.' }) })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
@@ -294,7 +294,7 @@ describe('server autopilot in the studio', () => {
   it('shows the produced-before-block notice with a recovered chapter and statement, and keeps it after an edit', async () => {
     let first = true
     routeServer({ notice: (agent) => agent === 'export' || (agent === 'writing' && (first ? !(first = false) : false)) })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
@@ -311,7 +311,7 @@ describe('server autopilot in the studio', () => {
   it('opens the mentor dialog from the blocked step and continues only the unwritten sections after the decision', async () => {
     const { sent } = routeServer({ runStatus: 'blocked', blockAt: 1, policy: POLICY_FACT })
     const onPolicyBlock = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledTimes(1), { timeout: 8000 })
@@ -334,7 +334,7 @@ describe('server autopilot in the studio', () => {
     let posts = 0
     routeServer({ runStatus: 'blocked', blockAt: 0, policy: POLICY_FACT, create: () => (++posts === 1 ? json(200, { runId: 'run-1', autopilot: true }) : json(402, { error: 'Aktivan Pass za ovaj projekt je potreban.' })) })
     const onNeedPass = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onNeedPass, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onNeedPass, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 8000 })
@@ -356,7 +356,7 @@ describe('server autopilot in the studio', () => {
       if (url.startsWith('/api/agent-runs/run-1') && String(url).includes('flow=1')) return json(200, { ...serverRun(fixed, { status: 'running' }), flow: 'autopilot' })
       return base?.(url, init)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
@@ -381,7 +381,7 @@ describe('server autopilot in the studio', () => {
       ? json(403, { error: 'Pravilo fakulteta.', reason: 'ACADEMIC_POLICY_BLOCK', capability: 'generate_large_sections', stance: 'banned', sourceFactId: 'fpzg-ai-2026', mentorUnlockable: true })
       : json(200, { runId: 'run-1', autopilot: true })) })
     const onPolicyBlock = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(onPolicyBlock).toHaveBeenCalledTimes(1), { timeout: 8000 })
@@ -420,7 +420,7 @@ describe('server autopilot in the studio', () => {
   it('keeps every section a previous run of the chain delivered out of later continuations', async () => {
     const { sent, posts } = routeChain()
     const onPolicyBlock = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onPolicyBlock, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     const rejectDelivered = async (runs: number) => {
@@ -446,8 +446,8 @@ describe('server autopilot in the studio', () => {
     const onPolicyBlock = vi.fn()
     const { result } = renderHook(() => {
       const [manuscript, setManuscript] = useState<ManuscriptV1>(fixed)
-      return useChatLiveWriting({
-        planGraceMs: 0, manuscript, signedIn: true, serverAutopilot: true, onPolicyBlock,
+      return useApprovedPlan(useChatLiveWriting({
+        manuscript, signedIn: true, serverAutopilot: true, onPolicyBlock,
         onApplyPlan: async (next) => { setManuscript(next); return true },
         onAccept: async (items) => {
           setManuscript((current) => ({ ...current, sections: current.sections.map((section) => {
@@ -456,7 +456,7 @@ describe('server autopilot in the studio', () => {
           }) }))
           return true
         },
-      })
+      }))
     })
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
@@ -484,7 +484,7 @@ describe('server autopilot in the studio', () => {
       if (url.startsWith('/api/agent-runs/run-1') && String(url).includes('flow=1')) return json(200, { ...serverRun(fixed, { status: 'completed' }), flow: 'autopilot' })
       return base?.(url, init)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })
@@ -510,7 +510,7 @@ describe('server autopilot in the studio', () => {
       if (url.startsWith('/api/agent-runs/run-2/cancel')) { sent.push({ url, method: 'POST', body: null }); return json(200, { runId: 'run-2', status: 'cancelled' }) }
       return base?.(url, init)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.setServerMode(true))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.tasks.some((task) => task.status === 'error')).toBe(true), { timeout: 8000 })

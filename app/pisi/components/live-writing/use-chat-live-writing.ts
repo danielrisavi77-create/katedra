@@ -9,6 +9,7 @@ import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidenc
 import { chapterEvidence, runSourceStage, SOURCE_GRACE_MS } from './source-stage'
 import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
+import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved } from '../../../../lib/academic/plan-gate'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
@@ -17,24 +18,21 @@ import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../
 import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 
 const HOLD_MS = 450
-/** Prozor u kojem student može reći "Promijeni plan" prije nego plan postane struktura rada. */
-const PLAN_GRACE_MS = 6000
-/** After cancelling a plan change the window reopens for at least this long. */
-const PLAN_RELEASE_MIN_MS = 1500
+/** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
+const MAX_PLAN_REVISIONS = 5
 
-interface GraceControl {
-  remaining: number
-  startedAt: number
-  held: boolean
-  timer: ReturnType<typeof setTimeout> | undefined
-  finish: (value: 'timeout' | 'revise' | 'abort') => void
-  hold?: () => void
-  release?: () => void
+/**
+ * Plan čeka studentovu izričitu odluku (odluka vlasnika 2026-12-12, katedra-pkg plan.md §4): nema
+ * isteka vremena ni automatskog nastavka. Odobrenje prolazi samo plan koji prolazi PLAN GATE.
+ */
+interface ApprovalControl {
+  workType: LegacyWorkType
+  finish: (value: 'approve' | 'revise' | 'abort') => void
 }
 /** Profil je neobavezan: ako ne stigne brzo, piše se bez njega (struka i zadani dijalekt). */
 const PROFILE_TIMEOUT_MS = 2500
@@ -114,8 +112,6 @@ export interface ChatLiveWritingOptions {
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   /** Commits the plan-derived structure to the workspace (after a version snapshot). Resolves false when nothing was saved. */
   onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
-  /** Window for "Promijeni plan" before the plan becomes the structure; 0 skips it. */
-  planGraceMs?: number
   onNeedPass?: () => void
   onLedgerChange?: () => void
   /**
@@ -161,7 +157,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
   const trackResponse = useCallback((response: Response) => { forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null }, [])
   const changeRef = useRef('')
-  const graceRef = useRef<GraceControl | null>(null)
+  const approvalRef = useRef<ApprovalControl | null>(null)
+  const approvedPlanRef = useRef<AutopilotPlan | null>(null)
+  const [awaitingPlanApproval, setAwaitingPlanApproval] = useState(false)
   const ledgerRef = useRef(new Map<string, ReturnType<typeof createAiLedgerAttempt>>())
   const evidenceStoreRef = useRef<EvidenceStore | null>(null)
   const evidenceStore = useCallback((): EvidenceStore => {
@@ -220,16 +218,21 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     }
   }, [apply, evidenceStore])
 
-  const waitGrace = useCallback((ms: number, signal: AbortSignal) => new Promise<'timeout' | 'revise' | 'abort'>((resolve) => {
-    if (ms <= 0) { resolve('timeout'); return }
-    const ctl: GraceControl = { remaining: ms, startedAt: Date.now(), held: false, timer: undefined, finish: () => {} }
-    const arm = () => { ctl.startedAt = Date.now(); ctl.timer = setTimeout(() => ctl.finish('timeout'), ctl.remaining) }
-    ctl.finish = (value) => { clearTimeout(ctl.timer); graceRef.current = null; resolve(value) }
-    // While the student types a change, the window stays open; on cancel it resumes with a little time to spare.
-    ctl.hold = () => { if (ctl.held) return; ctl.held = true; clearTimeout(ctl.timer); ctl.remaining = Math.max(0, ctl.remaining - (Date.now() - ctl.startedAt)) }
-    ctl.release = () => { if (!ctl.held) return; ctl.held = false; ctl.remaining = Math.max(ctl.remaining, PLAN_RELEASE_MIN_MS); arm() }
-    graceRef.current = ctl
-    arm()
+  /** Čeka odobrenje, promjenu ili prekid; nikad ne istječe samo. */
+  const waitApproval = useCallback((workType: LegacyWorkType, signal: AbortSignal) => new Promise<'approve' | 'revise' | 'abort'>((resolve) => {
+    let done = false
+    const ctl: ApprovalControl = {
+      workType,
+      finish: (value) => {
+        if (done) return
+        done = true
+        if (approvalRef.current === ctl) { approvalRef.current = null; setAwaitingPlanApproval(false) }
+        resolve(value)
+      },
+    }
+    if (signal.aborted) { resolve('abort'); return }
+    approvalRef.current = ctl
+    setAwaitingPlanApproval(true)
     signal.addEventListener('abort', () => ctl.finish('abort'), { once: true })
   }), [])
 
@@ -334,12 +337,26 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               return
             }
             const parsed = parsePlan(raw, { workType: manuscript.workType, profile })
-            const plan = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
-            apply({ type: 'set_plan', plan, streaming: false })
-            apply({ type: 'set_activity', taskId: task.id, activity: 'Plan je prihvaćen i primjenjuje se sam. Možeš ga promijeniti prije pisanja.' })
-            const outcome = await waitGrace(optionsRef.current.planGraceMs ?? PLAN_GRACE_MS, signal)
-            if (outcome === 'abort' || signal.aborted) return
-            if (outcome === 'revise' && changeRef.current && revisions++ < 5) continue
+            const drafted = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
+            apply({ type: 'set_plan', plan: drafted, streaming: false })
+            const gate = evaluatePlanGate(drafted, manuscript.workType)
+            apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
+              ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.'
+              : 'Plan još ne može biti odobren (razlozi su uz plan). Promijeni ga pa ga odobri.' })
+            let decision: 'approve' | 'revise' | 'abort'
+            for (;;) {
+              approvedPlanRef.current = null
+              decision = await waitApproval(manuscript.workType, signal)
+              if (decision !== 'revise' || revisions < MAX_PLAN_REVISIONS) break
+              changeRef.current = ''
+              apply({ type: 'set_activity', taskId: task.id, activity: `Plan se u jednom pokretanju može promijeniti najviše ${MAX_PLAN_REVISIONS} puta. Odobri ovaj plan ili zaustavi pisanje.` })
+            }
+            if (decision === 'abort' || signal.aborted) return
+            if (decision === 'revise') { revisions += 1; continue }
+            // Odobren je upravo prikazani plan (otisak sadržaja); bez toga nema pisanja.
+            const plan = approvedPlanRef.current as AutopilotPlan | null
+            approvedPlanRef.current = null
+            if (!plan || !isPlanApproved(plan, manuscript.workType)) { await fail(task.id, new Error('Odobrenje plana nije valjano. Pokreni pisanje ponovno.')); return }
             let finalPlan = plan
             let applied = false
             if (planApplicability(manuscript) === 'apply' && optionsRef.current.onApplyPlan) {
@@ -358,6 +375,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             apply({ type: 'complete_task', taskId: task.id, note: [
               `${count} ${count === 1 ? 'dio' : 'dijelova'}, oko ${pages} str.`,
               finalPlan.origin === 'fallback' ? 'Plan nije bio čitljiv: uzeta je kanonska struktura struke.' : '',
+              'Plan si odobrio.',
               applied ? 'Struktura rada postavljena je prema planu.' : 'Struktura rukopisa ostaje kakva jest, plan je kontekst.',
             ].filter(Boolean).join(' ') })
             committedPlan = finalPlan
@@ -368,7 +386,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             const sourcesTask = sessionRef.current.tasks.find((item) => item.kind === 'sources' && item.status === 'pending')
             if (sourcesTask && await sourceStep(sourcesTask.id, working as ManuscriptV1)) return
           }
-          // Autopilot na serveru: plan je potvrden ovdje, poglavlja pise server i kad se kartica zatvori.
+          // Autopilot na serveru: predaja tek nakon studentova odobrenja plana (gore); poglavlja pise server i kad se kartica zatvori.
           if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && !signal.aborted) {
             const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan, signal)
             const nextId = nextPendingTaskId(sessionRef.current)
@@ -467,6 +485,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           if (settlePause()) return
           continue
         }
+        // Odluka vlasnika 2026-12-12 (plan_gate.py approval_is_valid): nijedno poglavlje bez odobrenog plana.
+        if (!isPlanApproved(plan, manuscript.workType)) {
+          apply({ type: 'start_task', taskId: task.id })
+          apply({ type: 'fail_task', taskId: task.id, message: 'Plan rada nije odobren ili se promijenio nakon odobrenja. Pokreni pisanje ponovno i odobri plan.', kind: 'generic' })
+          return
+        }
         const sectionId = task.sectionId as string
         const section = manuscript.sections.find((item) => item.id === sectionId)
         // Klijent bira vrstu zadatka i šalje podatke rada; upute modelu sastavlja server.
@@ -530,10 +554,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       }
     } finally {
       runningRef.current = false
-      graceRef.current = null
+      approvalRef.current = null
+      approvedPlanRef.current = null
+      setAwaitingPlanApproval(false)
       if (controllerRef.current === controller) controllerRef.current = null
     }
-  }, [apply, checkCitations, evidenceStore, proposedTexts, trackResponse, waitGrace])
+  }, [apply, checkCitations, evidenceStore, proposedTexts, trackResponse, waitApproval])
 
   const start = useCallback(() => {
     const manuscript = optionsRef.current.manuscript
@@ -564,16 +590,27 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     apply({ type: 'stop' })
   }, [apply])
 
-  /** The student opened the change form: the plan window stays open until they submit or cancel. */
-  const holdPlan = useCallback(() => { graceRef.current?.hold?.() }, [])
-  const releasePlan = useCallback(() => { graceRef.current?.release?.() }, [])
+  /**
+   * Studentovo izričito odobrenje prikazanog plana. Vraća false kad plan ne čeka odobrenje ili ne prolazi
+   * PLAN GATE (neuspio gate ne smije odobriti, plan.md §4); tada se ništa ne piše.
+   */
+  const approvePlan = useCallback((): boolean => {
+    const ctl = approvalRef.current
+    const current = sessionRef.current.plan
+    if (!ctl || !current?.plan || current.streaming) return false
+    const approved = approvedPlanFor(current.plan, ctl.workType)
+    if (!approved) return false
+    approvedPlanRef.current = approved
+    ctl.finish('approve')
+    return true
+  }, [])
 
-  /** Re-runs the plan step with the student's change request; only possible before the plan becomes the structure. */
+  /** Re-runs the plan step with the student's change request; only possible before the plan is approved. */
   const revisePlan = useCallback((request: string) => {
     const text = request.trim()
     if (!text) return
     changeRef.current = text
-    if (graceRef.current) { graceRef.current.finish('revise'); return }
+    if (approvalRef.current) { approvalRef.current.finish('revise'); return }
     const plan = sessionRef.current.tasks.find((item) => item.kind === 'plan')
     if (!runningRef.current && plan?.status === 'pending' && !policyRef.current) { apply({ type: 'resume' }); void run() }
   }, [apply, run])
@@ -759,7 +796,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
   return {
-    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, holdPlan, releasePlan, resumeAfterPolicyUnlock,
+    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, approvePlan, awaitingPlanApproval, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
   }
 }

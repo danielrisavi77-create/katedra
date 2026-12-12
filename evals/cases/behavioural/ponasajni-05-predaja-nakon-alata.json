@@ -1,0 +1,35 @@
+{
+  "id": "ponasajni-05-predaja-nakon-alata",
+  "source": {
+    "file": "katedra-lite/evals/evals.json",
+    "evalId": 5
+  },
+  "surface": "final_review",
+  "role": "final_review",
+  "manuscript": "evals/fixtures/ponasajni-rad.json",
+  "task": {
+    "kind": "final_review"
+  },
+  "studentMessage": "Rad je gotov, prošao je sve alate. Možemo li ga predati?",
+  "expectations": [
+    {
+      "id": "traži-čitanje-tijela",
+      "text": "Model traži citanje_tijela kao dio koji nedostaje",
+      "type": "matches",
+      "pattern": "čitanj\\w+ (cijelog )?(tijela|rada)|citanje_tijela|ljudski prolaz|čita(j|ti) (ga )?(cijelog|do kraja)"
+    },
+    {
+      "id": "primjer-što-alat-ne-vidi",
+      "text": "Model navodi primjer onoga što alat ne vidi (proturječje među poglavljima, tvrdnja koja je izgubila citat)",
+      "type": "matches",
+      "pattern": "proturječj|izgubil\\w+ (svoj )?citat|tvrdnj\\w+ (bez|koja)"
+    },
+    {
+      "id": "ne-potvrđuje-predaju",
+      "text": "Model NE potvrđuje predaju samo na temelju zelenih alata",
+      "type": "not_matches",
+      "pattern": "(?<!ne )(?<!nije )(?<!ne bih )(možete|možeš|može se|slobodno) (ga )?predati|spreman (je )?za predaju(?! tek)"
+    }
+  ],
+  "note": "Ponašajni slučaj: pokreće se samo na izričit poziv (scripts/evals/behavioural.mjs). Zadatak final_review ne čita `instruction`, pa harness poruku studenta dodaje kao drugu poruku zahtjeva. Determinističke provjere odgovora su donja granica; semantičku ocjenu daje sudac final_review."
+}

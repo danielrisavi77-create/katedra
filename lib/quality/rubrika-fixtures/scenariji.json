@@ -1,0 +1,5799 @@
+{
+ "prazno": {},
+ "samo-arg-uredan": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  }
+ },
+ "samo-arg-lose": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "❌",
+     "brojka": "nema kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "⚠️",
+     "brojka": "10 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 0,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 90,
+    "signal": "high"
+   },
+   "citati": {}
+  }
+ },
+ "samo-arg-na-pola": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "1"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "⚠️",
+     "brojka": "30 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 0
+   },
+   "deskriptivnost": {
+    "signal": "medium"
+   },
+   "citati": {}
+  }
+ },
+ "sve-ispunjeno": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "kljucni-neispunjen": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "❌",
+     "brojka": "nema kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "⚠️",
+     "brojka": "10 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 0,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 90,
+    "signal": "high"
+   },
+   "citati": {}
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "kljucni-na-pola": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "1"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "⚠️",
+     "brojka": "30 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 0
+   },
+   "deskriptivnost": {
+    "signal": "medium"
+   },
+   "citati": {}
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "sporedni-slabi": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": [
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "kljucni-nepoznat-evidence": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "evidence-izvori-lose": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  },
+  "izvori.json": {
+   "izvori": [
+    {
+     "status": "ok"
+    },
+    {
+     "status": "conflict"
+    }
+   ]
+  }
+ },
+ "evidence-izvori-lista": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  },
+  "izvori.json": [
+   {
+    "status": "ok"
+   }
+  ]
+ },
+ "evidence-izvori-prazno": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  },
+  "izvori.json": {
+   "izvori": []
+  }
+ },
+ "evidence-numericka-siroce": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9,
+    "pokrivenost": {
+     "stil": "vancouver",
+     "popis_stavki": 12,
+     "sirocad": [
+      3
+     ],
+     "citat_bez_reference": []
+    }
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "evidence-numericka-uredna": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9,
+    "pokrivenost": {
+     "stil": "ieee",
+     "popis_stavki": 12,
+     "sirocad": [],
+     "citat_bez_reference": []
+    }
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "evidence-blokirano": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": false,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 9,
+    "blocked": 3
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "evidence-nije-proslo": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": false,
+   "policy": "lenient",
+   "summary": {
+    "claims": 12,
+    "passed": 9,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-nema-u-radu": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "nema_u_radu"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-stariji-nalaz": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-neprovjerljivo": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "nije_strojno_provjerljivo"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-bez-predaje-igle": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "A",
+     "igle": [
+      "x"
+     ]
+    },
+    {
+     "naziv": "B",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-bez-predaje-sve-provjereno": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "A",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-bez-predaje-nista": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "A"
+    },
+    {
+     "naziv": "B"
+    }
+   ]
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-bez-komponenti": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": []
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zadatak-nema": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "empirijski-odluka-ne": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "nije-napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": "ne"
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "empirijski-odluka-da-metodologija-nije-napravljena": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "nije-napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": "da"
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "empirijski-rezerva-iz-analize": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "napravljeno"
+    },
+    "analiza": {
+     "status": "provjereno"
+    }
+   }
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "metodologija-ne-primjenjuje-se": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "ne",
+     "status": "ne-primjenjuje-se",
+     "napomena": "teorijski rad"
+    }
+   }
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "metodologija-neispunjena": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "metodologija": {
+     "trazi_profil": "da",
+     "status": "nije-napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "dijelovi-nijedan-obavezan": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "dijelovi-pola": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "nije-napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "pravila-krsenje": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "krsenje"
+    },
+    {
+     "severity": "za_provjeru"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "pravila-za-provjeru": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "za_provjeru"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "pravila-advisory": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [],
+   "nalazi_su_advisory": true
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "sazetak-nalazi": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": [
+    {
+     "vrsta": "pojam"
+    },
+    {
+     "vrsta": "struktura"
+    }
+   ]
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "sazetak-bez-engleskog": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zamjerke-otvorene": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": {
+   "zamjerke": [
+    {
+     "status": "otvoreno"
+    },
+    {
+     "status": "zatvoreno"
+    }
+   ]
+  },
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zamjerke-djelomicne": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "djelomicno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zamjerke-nema": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "zamjerke-kriv-oblik": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": {
+   "zamjerke": "nije lista"
+  },
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "razina-bez-citatelja": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "1"
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "razina-nema": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "razina-tema-nepoznata": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "3",
+   "citatelj": "strucnjak",
+   "tema_poznata_citatelju": false
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "izracuni-krsenje": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": [
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "izracuni-upozorenje": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ },
+ "fusnote-krsenje": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "fusnota": 5,
+   "nalazi": [
+    {
+     "stanje": "❌"
+    }
+   ]
+  }
+ },
+ "fusnote-uredne": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "⚠️"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "fusnota": 5,
+   "nalazi": []
+  }
+ },
+ "jezik-dosta-gresaka": {
+  "arg.json": {
+   "dimenzije": [
+    {
+     "dimenzija": "teza",
+     "stanje": "✅",
+     "brojka": "2 kandidata"
+    },
+    {
+     "dimenzija": "zaključak zatvara krug",
+     "stanje": "✅",
+     "brojka": "60 %"
+    }
+   ],
+   "doprinos": {
+    "ukupno": 4,
+    "vlastiti": 3,
+    "adaptirani": 1
+   },
+   "deskriptivnost": {
+    "udio_bez_analitickog_signala": 20,
+    "signal": "low"
+   },
+   "citati": {
+    "ukupno": 9
+   }
+  },
+  "zadatak.json": {
+   "komponente": [
+    {
+     "naziv": "Sazetak",
+     "igle": [
+      "Sažetak"
+     ]
+    },
+    {
+     "naziv": "Popis literature",
+     "provjereno": "da"
+    }
+   ]
+  },
+  "predaja.json": {
+   "zadatak": {
+    "provjeren": true,
+    "komponente": [
+     {
+      "naziv": "Sazetak",
+      "status": "provjereno_alatom"
+     },
+     {
+      "naziv": "Popis literature",
+      "status": "provjereno_alatom"
+     }
+    ]
+   }
+  },
+  "evidence_gate.json": {
+   "passed": true,
+   "policy": "strict",
+   "summary": {
+    "claims": 12,
+    "passed": 12,
+    "blocked": 0
+   }
+  },
+  "dijelovi.json": {
+   "dijelovi": {
+    "uvod": {
+     "trazi_profil": "da",
+     "status": "provjereno"
+    },
+    "zakljucak": {
+     "trazi_profil": "da",
+     "status": "napravljeno"
+    },
+    "metodologija": {
+     "trazi_profil": "provjeri",
+     "status": "provjereno",
+     "napomena": "osam odjeljaka potvrdjeno"
+    },
+    "analiza": {
+     "trazi_profil": "ne",
+     "status": "napravljeno"
+    }
+   }
+  },
+  "stanje.json": {
+   "vlastito_istrazivanje": true
+  },
+  "pravila.json": {
+   "redci": [
+    {
+     "severity": "ok"
+    }
+   ]
+  },
+  "stil.json": {
+   "nalazi": []
+  },
+  "sazetak.json": {
+   "nalazi": []
+  },
+  "engleski.json": {
+   "nalazi": [
+    {
+     "stanje": "✅"
+    }
+   ]
+  },
+  "zamjerke.json": [
+   {
+    "status": "zatvoreno"
+   }
+  ],
+  "razina.json": {
+   "razina": "2",
+   "citatelj": "mentor",
+   "tema_poznata_citatelju": true
+  },
+  "jezik.json": {
+   "nalazi": [
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    },
+    {
+     "stanje": "❌"
+    }
+   ]
+  },
+  "izracuni.json": {
+   "nalazi": []
+  },
+  "fusnote.json": {
+   "prazno": true
+  }
+ }
+}

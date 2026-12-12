@@ -44,6 +44,8 @@ export function formatSpecForPlan(spec: PaperSpec): string {
     `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: primarni i službeni ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).`,
     `REDOSLIJED TRAŽENJA IZVORA: ${spec.researchPlan.databases.map((source) => `${source.order}. ${source.name} (${source.preprint ? 'preprint ili radni materijal, nije recenzirano i ne ulazi u kvotu recenziranih' : ROLE_LABEL[source.role]}${source.access === 'institucijski' ? ', institucijski pristup' : ''})`).join('; ')}.`,
   ]
+  const method = methodPlanLine(spec)
+  if (method) lines.push(method)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
   if (spec.researchPlan.queries.en.length) lines.push(`UPITI (engleski): ${spec.researchPlan.queries.en.slice(0, 3).join(' | ')}`)
   lines.push(`ISKLJUČI: ${spec.researchPlan.exclusion.join('; ')}.`)
@@ -51,14 +53,39 @@ export function formatSpecForPlan(spec: PaperSpec): string {
   return lines.join('\n')
 }
 
+const PLACEMENT: Record<NonNullable<PaperSpec['method']>['placement'], string> = {
+  poglavlje: 'zaseban dio u strukturi gore',
+  uvod: 'odjeljak unutar Uvoda, ne zasebno poglavlje',
+  profil: 'smjesti ga u strukturu profila (poglavlje ili potpoglavlje), strukturu ne mijenjaj',
+}
+
+const sectionList = (sections: ReadonlyArray<{ title: string; answers: string }>) => sections.map((item, index) => `${index + 1}. ${item.title} (${item.answers})`).join('; ')
+
+/** metodologija.md: metodologija se planira u planu, ne pri pisanju; teorijski rad planira pristup i građu. */
+export function methodPlanLine(spec: PaperSpec): string | null {
+  const method = spec.method
+  if (!method) return null
+  if (method.kind === 'empirijski') {
+    return `METODOLOGIJA [rad s vlastitim istraživanjem; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka je obvezno, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative; uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja; operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.`
+  }
+  return `PRISTUP I GRAĐA [teorijski rad; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima.`
+}
+
 /** Kratki blok za jedno poglavlje: opseg dijela, citiranje i minimum izvora. Prazno kad dio nije u specifikaciji. */
 export function formatSpecForSection(spec: PaperSpec, section: { title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }, all?: ReadonlyArray<{ title: string; kind?: Parameters<typeof specSectionFor>[1]['kind'] }>): string[] {
   const match = specSectionFor(spec, section, all)
   if (!match || !match.wordTarget) return []
   const dialect = citationDialectText(spec.citation.key)
+  const method = spec.method
+  const methodLine = method && match.role === 'metodologija' && method.kind === 'empirijski'
+    ? [`Ovaj dio pokriva osam odjeljaka metodologije: ${sectionList(method.sections)}.`]
+    : method && match.role === 'uvod' && method.placement === 'uvod'
+      ? [`Uvod sadrži odjeljak "${method.title}": ${sectionList(method.sections)}.`]
+      : []
   return [
     `SPECIFIKACIJA ZA OVAJ DIO (vrijedi ispred opsega iz plana): cilj oko ${match.wordTarget} riječi, raspon ${match.wordMin} do ${match.wordMax}; ukupni rad oko ${spec.totalWords.target} riječi.`,
     `Citiranje: ${spec.citation.key}${dialect ? ` (${dialect})` : ''}. Rad kao cjelina traži najmanje ${spec.minSources.total} izvora${spec.minSources.books ? `, od toga ${spec.minSources.books} knjige` : ''}; ne izmišljaj izvore da bi se ispunio broj.`,
+    ...methodLine,
   ]
 }
 

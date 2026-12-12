@@ -1,0 +1,75 @@
+{
+ "brojke_u_tekstu": {
+  "tvrdnji": 0,
+  "tvrdnje": [],
+  "proturjecja": []
+ },
+ "izracuni": [],
+ "statistika": {
+  "proturjecje": [],
+  "nemoguc_p": [],
+  "bez_testa": [],
+  "ukupno_p": 0,
+  "test_imenovan_u_radu": false,
+  "deklarirana_alfa": null,
+  "primijenjeni_prag": 0.05
+ },
+ "hipoteze": {
+  "postavljene": [],
+  "spomen": {},
+  "presudene": [],
+  "bez_presude": [],
+  "rupe": [],
+  "ima_poglavlje": false,
+  "ciljeva_nadeno": 0
+ },
+ "tablice": {
+  "tablica_ukupno": 0,
+  "brojcanih": 0,
+  "pregled": [],
+  "nalazi": []
+ },
+ "inventar": {
+  "domena": "generic",
+  "bodovi": {
+   "celik": 0,
+   "elektro": 0,
+   "strojarstvo": 0,
+   "it": 0
+  },
+  "zbrojevi": [
+   {
+    "vrsta": "ZBROJ_KATEGORIJA",
+    "ukupno": 152,
+    "kategorije": [
+     63,
+     47,
+     28,
+     14
+    ],
+    "ima_uputnicu": false,
+    "poruka": "skup kategorija tvori cjelinu; provjeri da SVAKA kategorija ima vlastitu uputnicu i da sve dolaze iz ISTOGA izvora s navedenim danom presjeka. Kategorija izvedena oduzimanjem nosi [TREBA IZVOR] i kad se zbroj slaže.",
+    "recenica": "Od ukupno 152 odgovora, 63 su bila potvrdna, 47 niječna, 28 suzdržana i 14 nevažećih."
+   }
+  ],
+  "uzorci": [
+   {
+    "vrsta": "UZORAK_NESUGLASAN",
+    "pojam": "ispitan",
+    "vrijednosti": [
+     147,
+     152
+    ],
+    "recenice": [
+     "METODOLOGIJA Istraživanje je obuhvatilo 147 ispitanika iz tri županije.",
+     "REZULTATI U analizu je ušlo 152 ispitanika."
+    ]
+   }
+  ]
+ },
+ "rasprava": {
+  "rezultati_prazno": true,
+  "tvrdnje_prazno": true,
+  "p_decimale": null
+ }
+}

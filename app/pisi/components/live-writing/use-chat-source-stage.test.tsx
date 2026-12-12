@@ -9,12 +9,12 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import { foundSources, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
-import { json, kindOfTask, streamOf, type TaskBody } from './test-fetch'
+import { json, kindOfTask, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
-const PLAN = `<!-- PLAN:JSON -->{"thesis":"Turizam raste.","question":"Koliko turizam donosi prihoda?","perspectives":[],"chapters":[
+const PLAN = `<!-- PLAN:JSON -->{"thesis":"Turizam raste.","question":"Koliko turizam donosi prihoda?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst."},
-{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu od turizma."},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu od turizma.","subchapters":[{"title":"Prihod","words":1200,"content":"Prihod od turizma.","sources":[],"additionalSources":["[D] studija prihoda"]}]},
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
 
 const fixed: ManuscriptV1 = createManuscript({ projectId: 'p1', title: 'Turizam i prihod', workType: 'z' })
@@ -66,11 +66,11 @@ const drafts = (sent: Sent[]) => sent.filter((call) => call.url.startsWith('/api
 function hook(extra: { onAddSources?: (sources: ManuscriptSourceV1[], projectId: string) => Promise<boolean>; sourceGraceMs?: number } = {}) {
   const added: ManuscriptSourceV1[][] = []
   const evidenceStore = createMemoryEvidenceStore()
-  const rendered = renderHook(() => useChatLiveWriting({
-    planGraceMs: 0, sourceGraceMs: extra.sourceGraceMs ?? 0, manuscript: fixed, signedIn: true, sourceDiscovery: true, evidenceStore,
+  const rendered = renderHook(() => useApprovedPlan(useChatLiveWriting({
+    sourceGraceMs: extra.sourceGraceMs ?? 0, manuscript: fixed, signedIn: true, sourceDiscovery: true, evidenceStore,
     onAccept: async () => true, onApplyPlan: async () => true,
     onAddSources: extra.onAddSources ?? (async (sources) => { added.push(sources); return true }),
-  }))
+  })))
   return { ...rendered, added, evidenceStore }
 }
 
@@ -136,7 +136,7 @@ describe('autopilot source stage', () => {
 
   it('negative control: without sourceDiscovery the stage only reads the list (no registry calls)', async () => {
     const sent = route()
-    const { result } = renderHook(() => useChatLiveWriting({ planGraceMs: 0, manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
     expect(sent.some((call) => call.url.startsWith('/api/sources'))).toBe(false)

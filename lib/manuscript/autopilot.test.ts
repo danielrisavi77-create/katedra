@@ -188,3 +188,51 @@ describe('sameOutlineAndEmpty', () => {
     for (const changed of [renamed, reordered, added, removed, swapped, written]) expect(sameOutlineAndEmpty(changed, baseline)).toBe(false)
   })
 })
+
+describe('RP4: plan s potpoglavljima, izvorima i upozorenjima', () => {
+  const RICH = `<!-- PLAN:JSON -->
+{"thesis":"Populizam je u kampanji 2024. bio stil, ne ideologija.","question":"U kojoj su mjeri čelnici koristili populistički stil?",
+"perspectives":[{"label":"Ideacijska","position":"Populizam je tanka ideologija.","why":"Određuje što se kodira kao populizam.","sources":["[I1]","I2"]},{"label":"Stilska","position":"Populizam je stil komunikacije.","why":"Mjeri intenzitet, ne samo prisutnost.","sources":[]}],
+"chapters":[
+{"title":"1. Uvod","role":"uvod","pages":2,"content":"Kontekst i pitanje.","sources":["I1"]},
+{"title":"Metodologija","role":"metodologija","pages":4,"content":"Analiza sadržaja objava.","sources":["I3"],"additionalSources":["[E] Facebook objave pet čelnika"],
+ "subchapters":[{"title":"3.1 Uzorak objava","words":500,"content":"Razdoblje, čelnici, broj objava.","sources":["I3"]},{"title":"Kodna knjiga","words":600,"content":"Kategorije i pravila kodiranja.","sources":[],"additionalSources":["[D] kodna knjiga iz usporedive studije"]}]},
+{"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}
+],"methodWarnings":[{"claim":"broj objava po čelniku","procedure":"navesti razdoblje i izvor izvoza"}],"taskComponents":[{"name":"analiza sadržaja","needles":["analiza sadržaja"]}],"visuals":[]}
+<!-- /PLAN:JSON -->`
+
+  it('parsePlan čita nova polja i normalizira ključeve izvora', () => {
+    const parsed = parsePlan(RICH, ctx)
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const { plan } = parsed
+    expect(plan.perspectives[0]).toEqual({ label: 'Ideacijska', position: 'Populizam je tanka ideologija.', why: 'Određuje što se kodira kao populizam.', sources: ['I1', 'I2'] })
+    const method = plan.chapters.find((chapter) => chapter.role === 'metodologija')
+    expect(method?.sources).toEqual(['I3'])
+    expect(method?.additionalSources).toEqual(['[E] Facebook objave pet čelnika'])
+    expect(method?.subchapters?.map((sub) => [sub.title, sub.words])).toEqual([['Uzorak objava', 500], ['Kodna knjiga', 600]])
+    expect(method?.subchapters?.[1].additionalSources).toEqual(['[D] kodna knjiga iz usporedive studije'])
+    expect(plan.methodWarnings).toEqual([{ claim: 'broj objava po čelniku', procedure: 'navesti razdoblje i izvor izvoza' }])
+    expect(plan.taskComponents).toEqual([{ name: 'analiza sadržaja', needles: ['analiza sadržaja'] }])
+  })
+
+  it('stari oblik plana ostaje isti: bez novih ključeva', () => {
+    const parsed = parsePlan(PLAN_JSON, ctx)
+    if (!parsed.ok) throw new Error('plan')
+    for (const chapter of parsed.plan.chapters) {
+      expect(Object.keys(chapter).sort()).toEqual(['content', 'kind', 'pages', 'role', 'title', 'visuals'])
+    }
+    expect(parsed.plan.perspectives[0]).toEqual({ label: 'Ekonomska', position: 'Prihod raste.' })
+    expect('methodWarnings' in parsed.plan || 'taskComponents' in parsed.plan || 'approval' in parsed.plan).toBe(false)
+  })
+
+  it('parsePlanLoose ne čita potpoglavlja kao poglavlja i ne čita upozorenja iza poglavlja', () => {
+    const loose = parsePlanLoose(RICH)
+    expect(loose.chapters.map((chapter) => chapter.title)).toEqual(['Uvod', 'Metodologija', 'Zaključak'])
+    expect(loose.chapters[1].subchapters).toHaveLength(2)
+    expect(loose.perspectives.map((item) => item.label)).toEqual(['Ideacijska', 'Stilska'])
+    // Nedovršeno poglavlje s nedovršenim potpoglavljem: vidi se naslov i sadržaj poglavlja, ne potpoglavlja.
+    const partial = parsePlanLoose('<!-- PLAN:JSON -->{"thesis":"T","chapters":[{"title":"Uvod","content":"a"},{"title":"Analiza","content":"Nalazi","subchapters":[{"title":"Prvo potpoglavlje","content":"po')
+    expect(partial.chapters.map((chapter) => [chapter.title, chapter.content])).toEqual([['Uvod', 'a'], ['Analiza', 'Nalazi']])
+  })
+})

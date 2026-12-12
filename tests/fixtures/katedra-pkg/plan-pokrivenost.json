@@ -1,0 +1,19 @@
+{
+  "napomena": "Sintetički plan i izvori za provjeru presuda pokrivenosti (RP1) u benchmarku; bez stvarnih radova.",
+  "plan": {
+    "chapters": [
+      { "title": "Teorijski okvir", "pages": 6, "content": "Pojmovi i mjerila.", "sources": ["s-metapodaci-1", "s-metapodaci-2"] },
+      { "title": "Analiza", "pages": 6, "content": "Analiza objava.", "sources": ["s-odlomci", "s-sazetak"] },
+      { "title": "Rasprava", "pages": 4, "content": "Tumačenje.", "sources": ["s-odlomci"] }
+    ]
+  },
+  "sources": [
+    { "id": "s-metapodaci-1", "title": "Naslov bez sažetka A", "authors": "Prvi, Ana", "year": "2020", "verified": true },
+    { "id": "s-metapodaci-2", "title": "Naslov bez sažetka B", "authors": "Drugi, Ivo", "year": "2021", "verified": true },
+    { "id": "s-sazetak", "title": "Rad sa sažetkom", "authors": "Treći, Eva", "year": "2022", "abstract": "Rad istražuje komunikacijski stil političara na društvenim mrežama i razlikuje ideacijski i stilski pristup populizmu kroz kodiranje objava.", "verified": true },
+    { "id": "s-odlomci", "title": "Rad s punim tekstom", "authors": "Četvrti, Marko", "year": "2023", "verified": true }
+  ],
+  "passages": [
+    { "sourceId": "s-odlomci", "pageLabel": "12", "pageKind": "printed", "passage": 1, "text": "Odlomak punog teksta o mjerenju populizma." }
+  ]
+}

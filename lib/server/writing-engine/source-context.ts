@@ -160,6 +160,8 @@ function compactLine(entry: Entry): string {
   return [
     `[${entry.key}] ${author} (${year})`,
     clip(cleanAbstract(source.title) || 'naslov nepoznat', COMPACT_TITLE_CHARS),
+    // Ocjenski rad je dopušten izvor, ali se citira kao takav: vrsta ostaje vidljiva i u kratkom retku.
+    ...(source.type === 'thesis' ? [TYPE_LABEL.thesis] : []),
     ...(entry.quality ? [QUALITY_LABEL[entry.quality]] : []),
     METADATA_ONLY,
   ].join(' | ')

@@ -26,6 +26,8 @@ function authorLine(candidate: SourceCandidate): string {
 /** Oznake porijekla: isti rječnik kao uputa modelu (lib/manuscript/source-provenance.ts). */
 export function provenanceLabels(candidate: SourceCandidate, fullText: FoundSourcesState['fullText'][string] | undefined): string[] {
   return [
+    // Ocjenski rad je dopušten izvor (odluka vlasnika 2026-12-12); student vidi da je to ocjenski rad.
+    ...(candidate.type === 'thesis' ? ['ocjenski rad'] : []),
     PROVENANCE_LABEL.registry,
     fullText === 'read' ? FULL_TEXT_LABEL : fullText === 'pending' ? 'dohvaćam otvoreni puni tekst…' : candidate.abstract ? 'sažetak iz registra, puni tekst nije pročitan' : 'samo metapodaci, puni tekst nije pročitan',
   ]

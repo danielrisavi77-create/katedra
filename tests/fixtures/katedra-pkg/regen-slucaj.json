@@ -1,0 +1,17 @@
+{
+  "id": "sinteticki-populizam",
+  "repository": { "name": "Sintetički repozitorij", "url": "https://repozitorij.example.hr/object/sint:1" },
+  "language": "hr",
+  "year": 2026,
+  "title": "Sintetički naslov obranjenog rada o populizmu",
+  "topic": "Populizam u komunikaciji političara na društvenim mrežama.",
+  "researchQuestion": "U kojoj su mjeri političari koristili populistički stil u kampanji?",
+  "exclusion": { "titles": ["Sintetički naslov obranjenog rada o populizmu"], "authors": ["Izuzeti, Autor"], "identifiers": ["urn:nbn:hr:0:0"], "repositoryUrls": ["https://repozitorij.example.hr/object/sint:1"], "doi": "" },
+  "notes": "Sintetički slučaj za test regeneracije; nema stvarnog rada.",
+  "faculty": "FPZG",
+  "profileId": "fpzg-politologija-zavrsni",
+  "programme": "Politologija",
+  "workType": "z",
+  "wordCount": { "min": 6000, "max": 9000 },
+  "discipline": "drustvene"
+}

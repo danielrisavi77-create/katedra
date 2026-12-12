@@ -71,3 +71,11 @@ describe('Pronađeni izvori (Literatura)', () => {
     expect(provenanceLabels(c(1, { abstract: 'S.' }), 'none')[1]).toContain('sažetak iz registra')
   })
 })
+
+describe('oznaka ocjenskog rada', () => {
+  it('ocjenski rad je vidljivo označen, članak nije', () => {
+    const base = { id: 'x', title: 'T', authors: [], year: 2024, venue: null, doi: null, url: null, oaPdfUrl: null, abstract: null, language: 'hr', citedBy: 0, provider: ['openalex'], peerReviewed: false, retrievedAt: '2026-12-12T00:00:00Z' }
+    expect(provenanceLabels({ ...base, type: 'thesis' } as SourceCandidate, undefined)[0]).toBe('ocjenski rad')
+    expect(provenanceLabels({ ...base, type: 'article' } as SourceCandidate, undefined)).not.toContain('ocjenski rad')
+  })
+})

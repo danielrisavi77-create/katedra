@@ -1,0 +1,271 @@
+{
+ "brojke_u_tekstu": {
+  "tvrdnji": 5,
+  "tvrdnje": [
+   [
+    "korak",
+    "posljednjih",
+    3,
+    null,
+    "2.3",
+    "Posljednja tri koraka odnose se na provjeru podataka."
+   ],
+   [
+    "korak",
+    "od",
+    6,
+    7,
+    "5.4",
+    "Provjera je obavljena na šest od sedam koraka."
+   ],
+   [
+    "korak",
+    "od",
+    5,
+    7,
+    "5.4",
+    "U posljednjem ciklusu ostalo je pet od sedam koraka."
+   ],
+   [
+    "korak",
+    "posljednjih",
+    2,
+    null,
+    "6",
+    "Posljednja dva koraka nisu mijenjala nalaz."
+   ],
+   [
+    "korak",
+    "od",
+    6,
+    7,
+    "6",
+    "U šest od sedam koraka rezultat je ostao isti."
+   ]
+  ],
+  "proturjecja": [
+   {
+    "pojam": "korak",
+    "vrsta": "od",
+    "vrijednosti": [
+     {
+      "vrijednost": 6,
+      "od": 7,
+      "poglavlje": "5.4",
+      "recenica": "Provjera je obavljena na šest od sedam koraka."
+     },
+     {
+      "vrijednost": 5,
+      "od": 7,
+      "poglavlje": "5.4",
+      "recenica": "U posljednjem ciklusu ostalo je pet od sedam koraka."
+     },
+     {
+      "vrijednost": 6,
+      "od": 7,
+      "poglavlje": "6",
+      "recenica": "U šest od sedam koraka rezultat je ostao isti."
+     }
+    ]
+   },
+   {
+    "pojam": "korak",
+    "vrsta": "posljednjih",
+    "vrijednosti": [
+     {
+      "vrijednost": 3,
+      "od": null,
+      "poglavlje": "2.3",
+      "recenica": "Posljednja tri koraka odnose se na provjeru podataka."
+     },
+     {
+      "vrijednost": 2,
+      "od": null,
+      "poglavlje": "6",
+      "recenica": "Posljednja dva koraka nisu mijenjala nalaz."
+     }
+    ]
+   }
+  ]
+ },
+ "izracuni": [
+  {
+   "pravilo": "postotni_bod",
+   "stanje": "❌",
+   "poruka": "razlika dviju stopa izražava se u POSTOTNIM BODOVIMA, ne u postocima",
+   "recenica": "Udio je porastao s 20 % na 24 %, dakle za 4 %."
+  },
+  {
+   "pravilo": "osnovica",
+   "stanje": "⚠️",
+   "poruka": "rast bez navedene osnovice — u odnosu na koju godinu ili vrijednost?",
+   "recenica": "Udio je porastao s 20 % na 24 %, dakle za 4 %."
+  },
+  {
+   "pravilo": "realno",
+   "stanje": "⚠️",
+   "poruka": "rast novčane veličine bez oznake je li nominalan ili realan; bez deflacioniranja dio rasta je inflacija",
+   "recenica": "Prihod se povećao za 8 % u odnosu na 2019."
+  },
+  {
+   "pravilo": "realno",
+   "stanje": "⚠️",
+   "poruka": "rast novčane veličine bez oznake je li nominalan ili realan; bez deflacioniranja dio rasta je inflacija",
+   "recenica": "Prihodi su se povećali tijekom razdoblja."
+  },
+  {
+   "pravilo": "cagr",
+   "stanje": "⚠️",
+   "poruka": "„prosječna godišnja stopa” i CAGR nisu isto: aritmetički prosjek godišnjih stopa razlikuje se od složene stope. Napiši koju si upotrijebio",
+   "recenica": "Prosječna godišnja stopa rasta iznosila je 3 %."
+  },
+  {
+   "pravilo": "indeks",
+   "stanje": "⚠️",
+   "poruka": "indeks bez oznake je li bazni ili lančani — dva različita broja pod istim imenom",
+   "recenica": "Indeks cijena iznosi 105."
+  }
+ ],
+ "statistika": {
+  "proturjecje": [
+   {
+    "p": "p = 0,32",
+    "prag": 0.05,
+    "opis": "značajno",
+    "recenica": "Razlika između skupina je statistički značajna (t-test, p = 0,32)."
+   },
+   {
+    "p": "p = 0,001",
+    "prag": 0.05,
+    "opis": "neznačajno",
+    "recenica": "Razlika među spolovima nije statistički značajna (p = 0,001)."
+   }
+  ],
+  "nemoguc_p": [
+   {
+    "p": "p = 0,000",
+    "recenica": "Pogreška je zabilježena u jednoj mjeri (p = 0,000), a Pearsonov koeficijent (r = 0,38; p = 0,002) pokazuje korelaciju.",
+    "zasto": "nula nije vjerojatnost; prijavljuje se p < 0,001"
+   }
+  ],
+  "bez_testa": [
+   "Razina statističke značajnosti postavljena je na p < 0,05."
+  ],
+  "ukupno_p": 5,
+  "test_imenovan_u_radu": true,
+  "deklarirana_alfa": 0.05,
+  "primijenjeni_prag": 0.05
+ },
+ "hipoteze": {
+  "postavljene": [
+   1,
+   2,
+   3,
+   5
+  ],
+  "spomen": {
+   "1": 3,
+   "2": 2,
+   "3": 3,
+   "5": 2
+  },
+  "presudene": [
+   1,
+   3
+  ],
+  "bez_presude": [
+   2,
+   5
+  ],
+  "rupe": [
+   4
+  ],
+  "ima_poglavlje": false,
+  "ciljeva_nadeno": 0
+ },
+ "tablice": {
+  "tablica_ukupno": 1,
+  "brojcanih": 1,
+  "pregled": [
+   "Tablica 1: 5×3, brojčanih stupaca 2"
+  ],
+  "nalazi": [
+   {
+    "tablica": 1,
+    "stupac": "N",
+    "vrsta": "ukupno_ne_zbraja",
+    "prijavljeno": 150.0,
+    "zbroj": 145.0,
+    "razlika": 5.0,
+    "natpis": "Tablica 1. Struktura uzorka prema spolu (n = 147)"
+   },
+   {
+    "tablica": 1,
+    "stupac": "N",
+    "vrsta": "n_ne_odgovara",
+    "n_natpis": 147,
+    "zbroj": 145.0,
+    "natpis": "Tablica 1. Struktura uzorka prema spolu (n = 147)"
+   },
+   {
+    "tablica": 1,
+    "stupac": "Udio (%)",
+    "vrsta": "postoci_ne_daju_sto",
+    "zbroj": 98.6,
+    "natpis": "Tablica 1. Struktura uzorka prema spolu (n = 147)"
+   }
+  ]
+ },
+ "inventar": {
+  "domena": "generic",
+  "bodovi": {
+   "celik": 1,
+   "elektro": 0,
+   "strojarstvo": 0,
+   "it": 0
+  },
+  "zbrojevi": [
+   {
+    "vrsta": "ZBROJ_KATEGORIJA",
+    "ukupno": 152,
+    "kategorije": [
+     63,
+     47,
+     28,
+     14
+    ],
+    "ima_uputnicu": false,
+    "poruka": "skup kategorija tvori cjelinu; provjeri da SVAKA kategorija ima vlastitu uputnicu i da sve dolaze iz ISTOGA izvora s navedenim danom presjeka. Kategorija izvedena oduzimanjem nosi [TREBA IZVOR] i kad se zbroj slaže.",
+    "recenica": "Od ukupno 152 odgovora, 63 su bila potvrdna, 47 niječna, 28 suzdržana i 14 nevažećih."
+   }
+  ],
+  "uzorci": [
+   {
+    "vrsta": "UZORAK_NESUGLASAN",
+    "pojam": "ispitan",
+    "vrijednosti": [
+     147,
+     152
+    ],
+    "recenice": [
+     "METODOLOGIJA Istraživanje je obuhvatilo 147 ispitanika iz tri županije.",
+     "REZULTATI U analizu je ušlo 152 ispitanika."
+    ]
+   }
+  ]
+ },
+ "rasprava": {
+  "rezultati_prazno": false,
+  "tvrdnje_prazno": false,
+  "p_decimale": {
+   "tvrdi": 2,
+   "nadjeno": [
+    2,
+    3
+   ],
+   "prekrsaji": [
+    3
+   ]
+  }
+ }
+}
