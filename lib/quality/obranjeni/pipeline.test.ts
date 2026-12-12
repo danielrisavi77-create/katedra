@@ -1,0 +1,195 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { writeCheckedChapter } from '../../../app/pisi/components/live-writing/checked-chapter'
+import { evaluatePlanGate } from '../../academic/plan-gate'
+import { parsePlan } from '../../manuscript/autopilot'
+import { resolvePaperSpec } from '../../server/writing-engine/paper-spec'
+import { createFileProvider, extractPlanRevisionLimit, type PipelineSource } from './datoteke'
+import { planFixInstruction, runKatedraPaper, SIMULATED_APPROVAL_AT } from './pipeline'
+import { chapterEntry, renderFlow } from './report'
+
+const STUDIO = readFileSync(path.join(__dirname, '../../../app/pisi/components/live-writing/use-chat-live-writing.ts'), 'utf8')
+
+const PLAN = {
+  thesis: 'Potpora socijalnoj Europi u Hrvatskoj uvjetna je i ovisi o povjerenju u institucije.',
+  question: 'Koliko i pod kojim uvjetima građani podržavaju socijalnu Europu?',
+  perspectives: [
+    { label: 'Institucionalni pristup', position: 'Potpora ovisi o povjerenju u institucije.', why: 'Objašnjava razlike među skupinama.' },
+    { label: 'Pristup interesa', position: 'Potpora ovisi o očekivanoj koristi.', why: 'Objašnjava uvjetnost potpore.' },
+  ],
+  chapters: [
+    { title: 'Sažetak', role: 'sazetak', pages: 0.5, content: 'Sažetak rada.' },
+    { title: 'Summary', role: 'summary', pages: 0.5, content: 'Summary.' },
+    { title: 'Uvod', role: 'uvod', pages: 2, content: 'Uvod u temu, pitanje i tezu.' },
+    { title: 'Analiza', role: 'razrada', pages: 4, content: 'Analiza stavova građana.', subchapters: [
+      { title: 'Stavovi građana', words: 300, content: 'Stavovi građana o socijalnoj Europi.', sources: ['I1'] },
+      { title: 'Uvjeti potpore', words: 300, content: 'Uvjeti pod kojima je potpora veća.', sources: ['I1'] },
+    ] },
+    { title: 'Zaključak', role: 'zakljucak', pages: 2, content: 'Odgovor na pitanje.' },
+    { title: 'Literatura', role: 'literatura', pages: 1, content: '' },
+  ],
+}
+const PART_1 = 'Građani podržavaju socijalnu Europu (Horvat, 2020). Napomena za studenta: dopuni primjerom.'
+const PART_1_FIXED = 'Građani podržavaju socijalnu Europu (Horvat, 2020).'
+const PART_2 = 'Potpora je uvjetna i raste s povjerenjem u institucije (Horvat, 2020).'
+const SOURCE: PipelineSource = { id: 'doi:10.1000/h', title: 'Socijalna Europa i građani', authors: 'Horvat, Ana', year: '2020', verified: true, doi: '10.1000/h', origin: 'registry', abstract: 'Građani podržavaju socijalnu Europu uvjetno, ovisno o povjerenju u institucije i očekivanoj koristi.' }
+const CHECK_OK = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
+
+type Answers = Record<string, string | ((content: string) => string)>
+
+function harness(answers: Answers, options: { sources?: PipelineSource[]; maxPlanRevisions?: number } = {}) {
+  const out = mkdtempSync(path.join(tmpdir(), 'tok-'))
+  const provider = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 8192 } })
+  const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Socijalna Europa' })
+  const testCase = { id: 'c', title: 'Socijalna Europa', topic: 'Socijalna Europa', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
+  const dir = path.join(out, 'odgovori', 'c')
+  mkdirSync(dir, { recursive: true })
+  const content = (step: string) => (JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages as Array<{ content: string }>).map((m) => m.content).join('\n')
+  const run = () => runKatedraPaper(provider, testCase, spec, options.sources ?? [SOURCE], { records: [] }, { maxPlanRevisions: options.maxPlanRevisions ?? 5 })
+  /** Odgovara na sve što čeka dok tok ne završi ili ne naiđe na korak bez odgovora u fiksturi. */
+  const drive = () => {
+    let result = run()
+    for (let guard = 0; result.status === 'ceka' && guard < 30; guard += 1) {
+      const known = result.pending.filter((step) => step in answers || step.startsWith('provjera-citata'))
+      if (known.length !== result.pending.length) break
+      for (const step of known) {
+        const answer = answers[step] ?? CHECK_OK
+        writeFileSync(path.join(dir, `${step}.txt`), typeof answer === 'function' ? answer(content(step)) : answer)
+      }
+      result = run()
+    }
+    return result
+  }
+  return { out, dir, content, run, drive, requested: () => readdirSync(path.join(out, 'zahtjevi', 'c')).map((f) => f.replace(/\.json$/, '')) }
+}
+
+const FULL: Answers = {
+  plan: JSON.stringify(PLAN),
+  'poglavlje-01': 'Uvod postavlja pitanje o socijalnoj Europi (Horvat, 2020).',
+  'poglavlje-02-dio-1': PART_1,
+  'poglavlje-02-dio-2': PART_2,
+  'poglavlje-02-popravak': PART_1_FIXED,
+  'poglavlje-03': 'Zaključak odgovara na pitanje: potpora je uvjetna (Horvat, 2020).',
+  sazetak: 'Rad pokazuje da je potpora socijalnoj Europi uvjetna.',
+  summary: 'The paper shows that support for social Europe is conditional.',
+}
+
+describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
+  it('granica promjena plana dolazi iz studija; promijenjen oblik pada glasno', () => {
+    expect(extractPlanRevisionLimit(STUDIO)).toBe(5)
+    expect(() => extractPlanRevisionLimit('const x = 1')).toThrow(/MAX_PLAN_REVISIONS/)
+  })
+
+  it('plan koji ne prolazi PLAN GATE vodi u plan-popravak s razlozima provjere; popravljen plan se (simulirano) odobrava', () => {
+    const h = harness({ ...FULL, plan: 'bez plana', 'plan-popravak': JSON.stringify(PLAN) })
+    let result = h.run()
+    expect(result.pending).toEqual(['plan'])
+    writeFileSync(path.join(h.dir, 'plan.txt'), 'bez plana')
+    result = h.run()
+    expect(result.pending).toEqual(['plan-popravak'])
+    const reasons = result.plan.rounds[0].reasons
+    expect(result.plan.rounds[0]).toMatchObject({ step: 'plan', origin: 'fallback', passed: false })
+    expect(reasons.length).toBeGreaterThan(0)
+    // Uputa promjene je ono što bi student zatražio: razlozi provjere, uz prethodni plan kao kontekst.
+    expect(h.content('plan-popravak')).toContain(planFixInstruction(reasons).split('\n')[1])
+    result = h.drive()
+    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
+    expect(result.plan).toMatchObject({ revisions: 1, maxRevisions: 5, structure: 'apply', approval: { simulated: true, actor: 'student' } })
+    expect(result.plan.rounds.map((r) => [r.step, r.passed])).toEqual([['plan', false], ['plan-popravak', true]])
+    expect(result.approvedPlan?.approval?.at).toBe(SIMULATED_APPROVAL_AT)
+    expect(renderFlow({ id: 'c', plan: result.plan, chapters: result.chapters.map(chapterEntry) }).join('\n')).toContain('ODOBRENJE PLANA SIMULIRANO')
+  })
+
+  it('negativna kontrola: plan koji ne prođe ni nakon granice promjena ne piše nijedno poglavlje', () => {
+    const h = harness({ plan: 'bez plana', 'plan-popravak': 'bez plana', 'plan-popravak-2': 'bez plana' }, { maxPlanRevisions: 2 })
+    const result = h.drive()
+    expect(result.status).toBe('plan-odbijen')
+    expect(result.plan.revisions).toBe(2)
+    expect(result.approvedPlan).toBeNull()
+    expect(h.requested().sort()).toEqual(['plan', 'plan-popravak', 'plan-popravak-2'])
+  })
+
+  it('poglavlje po potpoglavlju: dio 2 vidi kraj dijela 1; popravak prihvaćen tek kad ga verify-rewrite propusti', () => {
+    const h = harness(FULL)
+    const result = h.drive()
+    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
+    expect(h.requested()).toEqual(expect.arrayContaining(['poglavlje-02-dio-1', 'poglavlje-02-dio-2', 'poglavlje-02-popravak', 'provjera-citata-02', 'sazetak', 'summary']))
+    expect(h.requested()).not.toContain('poglavlje-02')
+    expect(h.content('poglavlje-02-dio-2')).toContain('Građani podržavaju socijalnu Europu')
+    // Popravak: samo potpoglavlje s nalazom, nalaz kao podatkovni redak.
+    const fix = h.content('poglavlje-02-popravak')
+    expect(fix).toContain('napomena autoru stoji usred proze rada')
+    expect(fix).toContain(PART_1)
+    expect(fix).not.toContain(PART_2)
+    const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))
+    expect(analiza?.steps).toEqual(['poglavlje-02-dio-1', 'poglavlje-02-dio-2', 'poglavlje-02-popravak', 'provjera-citata-02'])
+    expect(analiza?.checks).toMatchObject({ delivered: true, hard: [], fix: { attempted: true, applied: true } })
+    expect(chapterEntry(analiza!)).toMatchObject({ fix: 'prihvacen', citationCheck: 'provedena', coverage: expect.stringMatching(/^smanjen_opseg/) })
+    const text = result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text ?? ''
+    expect(text).toContain('2.1. Stavovi građana')
+    expect(text).not.toContain('Napomena za studenta')
+    // summary prevodi hrvatski sažetak iz proposed
+    expect(h.content('summary')).toContain('Rad pokazuje da je potpora socijalnoj Europi uvjetna.')
+  })
+
+  it('popravak koji izgubi citat odbija se: ostaje nacrt, blokirajući nalaz i bez provjere citata (kao na serveru)', () => {
+    const h = harness({ ...FULL, 'poglavlje-02-popravak': 'Građani podržavaju socijalnu Europu.' })
+    const result = h.drive()
+    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
+    const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))!
+    expect(analiza.checks?.fix).toMatchObject({ attempted: true, applied: false })
+    expect(analiza.checks?.fix?.reasons.join(' ')).toMatch(/citati/)
+    expect(analiza.checks?.hard.map((f) => f.id)).toContain('meta-napomena')
+    expect(chapterEntry(analiza)).toMatchObject({ status: 'mehanicko', verified: false, citationCheck: 'preskočena: blokirajući nalaz (mehanicko)' })
+    expect(h.requested()).not.toContain('provjera-citata-02')
+    expect(result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text).toContain('Napomena za studenta')
+  })
+
+  it('treba_autora: poglavlje bez ikakve građe ne piše se (bez poziva modela) i to stoji u izvješću', () => {
+    const bare = { ...SOURCE, abstract: undefined }
+    const h = harness(FULL, { sources: [bare] })
+    const result = h.drive()
+    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
+    expect(h.requested().some((s) => s.startsWith('poglavlje-02'))).toBe(false)
+    const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))!
+    expect(chapterEntry(analiza)).toMatchObject({ written: false, delivered: false, status: 'treba_autora', citationCheck: 'preskočena: poglavlje nije pisano' })
+  })
+
+  it('promijenjen plan zastarijeva odgovore poglavlja (.zastarjelo), ne miješa ih s novim planom', () => {
+    const h = harness(FULL)
+    expect(h.drive().status).toBe('gotovo')
+    const changed = { ...PLAN, thesis: `${PLAN.thesis} Izmijenjeno.` }
+    writeFileSync(path.join(h.dir, 'plan.txt'), JSON.stringify(changed))
+    const result = h.run()
+    expect(result.pending).toEqual(['poglavlje-01'])
+    expect(existsSync(path.join(h.dir, 'poglavlje-01.txt.zastarjelo'))).toBe(true)
+  })
+
+  it('isti redoslijed, isti dijelovi i isti prihvat popravka kao studio (writeCheckedChapter)', async () => {
+    const h = harness(FULL)
+    const result = h.drive()
+    const plan = result.approvedPlan!
+    const section = { id: plan.chapters.find((c) => c.title === 'Analiza')!.sectionId!, title: '2. Analiza', kind: 'chapter' as const }
+    const calls: string[] = []
+    const studio = await writeCheckedChapter({
+      section, plan, previousChapter: null, citationStyle: undefined, show: () => {}, isFatal: () => true,
+      stream: async (task) => {
+        if (task.kind === 'improve') { calls.push(`popravak:${task.selection}`); return PART_1_FIXED }
+        calls.push(`dio-${task.part}`)
+        return task.part === 1 ? PART_1 : PART_2
+      },
+    })
+    expect(calls).toEqual(['dio-1', 'dio-2', `popravak:${PART_1}`])
+    if (studio.kind !== 'done') throw new Error('studio nije završio')
+    expect(result.manuscript?.sections.find((s) => s.id === section.id)?.text).toBe(studio.text)
+    expect(result.chapters.find((c) => c.title === section.title)?.checks?.fix).toEqual(studio.checks.fix)
+  })
+
+  it('plan iz fiksture prolazi PLAN GATE (fikstura nije sama po sebi neuspjeh)', () => {
+    const parsed = parsePlan(JSON.stringify(PLAN), { workType: 'z' })
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    expect(evaluatePlanGate(parsed.plan, 'z')).toMatchObject({ passed: true })
+  })
+})

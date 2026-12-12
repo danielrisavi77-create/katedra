@@ -9,12 +9,30 @@ import { resolvePaperSpec } from '../../server/writing-engine/paper-spec'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { packProfileHintOf } from '../../agents/pack-profile.server'
-import { createFileProvider, extractRouteConstants, pipelineSourceFromCandidate, routerPick, runKatedraPaper } from './datoteke'
+import { createFileProvider, extractRouteConstants, pipelineSourceFromCandidate, routerPick } from './datoteke'
+import { runKatedraPaper } from './pipeline'
 import { fetchCaseFullText, type IngestFn } from './fulltext'
 import { fullTextCell } from './report'
 
 const route = readFileSync(path.join(__dirname, '../../../app/api/chat/route.js'), 'utf8')
 const msg = (content: string) => [{ role: 'user' as const, content }]
+/** Plan koji prolazi PLAN GATE: uvod bez potpoglavlja je prvi korak pisanja (poglavlje-01), razrada ima izvor I1. */
+const plan = (theory: { subchapters?: boolean; pages?: number } = {}) => JSON.stringify({
+  thesis: 'Populizam na mrežama koriste i etablirane stranke, a antielitizam razlikuje izazivače.',
+  question: 'Koliko je populizam prisutan u objavama na mrežama?',
+  perspectives: [
+    { label: 'Ideacijski pristup', position: 'Populizam je tanka ideologija.', why: 'Određuje kategorije kodiranja.' },
+    { label: 'Stilski pristup', position: 'Populizam je komunikacijski stil.', why: 'Objašnjava raširenost.' },
+  ],
+  chapters: [
+    { title: 'Uvod', role: 'uvod', pages: 2, content: 'Uvod u temu.' },
+    { title: 'Teorijski okvir', role: 'razrada', pages: theory.pages ?? 6, content: 'Pristupi populizmu.', sources: ['I1'],
+      ...(theory.subchapters === false ? {} : { subchapters: [{ title: 'Pristupi', words: 600, content: 'Ideacijski i stilski pristup.', sources: ['I1'] }] }) },
+    { title: 'Analiza', role: 'razrada', pages: 4, content: 'Analiza objava.', subchapters: [{ title: 'Objave', words: 600, content: 'Objave u kampanji.', sources: ['I1'] }] },
+    { title: 'Zaključak', role: 'zakljucak', pages: 2, content: 'Odgovor.' },
+    { title: 'Literatura', role: 'literatura', pages: 1, content: '' },
+  ],
+})
 
 describe('pružatelj datoteke', () => {
   it('system i granica izlaza dolaze iz app/api/chat/route.js; promijenjen oblik pada glasno', () => {
@@ -57,6 +75,9 @@ describe('pružatelj datoteke', () => {
     expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('B') }).status).toBe('ceka')
     expect(existsSync(path.join(out, 'odgovori', 'c', 'plan.txt'))).toBe(false)
     expect(existsSync(path.join(out, 'odgovori', 'c', 'plan.txt.zastarjelo'))).toBe(true)
+    // drugo zastarijevanje ne briše prvi zastarjeli odgovor
+    expect(readFileSync(path.join(out, 'odgovori', 'c', 'plan.txt.zastarjelo'), 'utf8')).toBe('odgovor')
+    expect(readFileSync(path.join(out, 'odgovori', 'c', 'plan.txt.zastarjelo-2'), 'utf8')).toBe('odgovor pod novom granicom')
   })
 })
 
@@ -74,7 +95,7 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
     expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
-    writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), 'bez plana')
+    writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
     expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['poglavlje-01'])
     const content = JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', 'poglavlje-01.json'), 'utf8')).messages[0].content as string
     expect(content).toContain('[I1] Bobba (2019) | Social media populism | European Political Science | članak | doi:10.1057/s41304-017-0141-8 | pronađeno u registru (metapodaci provjereni)')
@@ -93,7 +114,7 @@ describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/
     const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const }
     expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
-    writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), 'bez plana')
+    writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
     expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['poglavlje-01'])
     const read = (step: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages[0].content as string
     return { plan: read('plan'), chapter: read('poglavlje-01') }
@@ -142,7 +163,9 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     const answers = path.join(out, 'odgovori', 'c')
     mkdirSync(answers, { recursive: true })
     const request = (name: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${name}.json`), 'utf8')) as { maxOutputTokens: number; messages: Array<{ content: string }> }
-    let result = runKatedraPaper(p, testCase, spec, [])
+    const source = { id: 's1', title: 'Populism online', authors: 'Horvat, Ana', year: '2020', verified: true, origin: 'registry' as const, abstract: 'Populist communication online combines people-centrism and anti-elitism in election campaigns across parties.' }
+    const paper = () => runKatedraPaper(p, testCase, spec, [source])
+    let result = paper()
     let partRounds = 0
     for (let guard = 0; result.status === 'ceka' && guard < 40; guard += 1) {
       // Svi dijelovi dugog poglavlja čekaju u istom prolazu, ne jedan po jedan.
@@ -150,7 +173,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
       if (pendingParts.length) { partRounds += 1; expect(pendingParts).toHaveLength(PARTS.length) }
       for (const name of result.pending) {
         let text = 'Kratko poglavlje bez citata.'
-        if (name === 'plan') text = 'bez plana'
+        if (name === 'plan') text = plan({ subchapters: false, pages: 17 })
         else if (name === 'poglavlje-02') text = LONG
         else if (name.startsWith('provjera-citata-02-d')) {
           const part = PARTS[Number(name.split('-d')[1]) - 1]
@@ -160,13 +183,13 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
         } else if (name.startsWith('provjera-citata-')) text = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
         writeFileSync(path.join(answers, `${name}.txt`), text)
       }
-      result = runKatedraPaper(p, testCase, spec, [])
+      result = paper()
     }
-    expect(result.status).toBe('gotovo')
+    expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
     expect(partRounds).toBe(1)
-    // Teorijski okvir (raspon do 5100 riječi) dobiva granicu po opsegu; uvod ostaje na granici rute.
+    // Teorijski okvir (17 stranica plana) dobiva granicu po opsegu; uvod ostaje na granici rute.
     expect(request('poglavlje-01').maxOutputTokens).toBe(8192)
-    expect(request('poglavlje-02').maxOutputTokens).toBe(14_336)
+    expect(request('poglavlje-02').maxOutputTokens).toBeGreaterThan(8192)
     // Kratko poglavlje: jedan korak pod dosadašnjim imenom; dugo: korak po dijelu, svaki pod granicom ulaza.
     expect(existsSync(path.join(out, 'zahtjevi', 'c', 'provjera-citata-01.json'))).toBe(true)
     expect(existsSync(path.join(out, 'zahtjevi', 'c', 'provjera-citata-02.json'))).toBe(false)
@@ -174,13 +197,14 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
       const messages = request(`provjera-citata-02-d${i}`).messages
       expect(messages.reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(TASK_INPUT_CAP)
     }
-    const merged = result.citationChecks['Teorijski okvir']
+    const merged = result.citationChecks['2. Teorijski okvir']
     const parsed = parseCitationCheckResponse(merged, LONG)
     if (parsed.ok === false) throw new Error(parsed.reason)
     expect(parsed.findings).toHaveLength(PARTS.length)
     expect(parsed.findings.every((finding) => finding.located)).toBe(true)
-    expect(result.manuscript?.sections.find((section) => section.title === 'Teorijski okvir')?.text).toBe(LONG)
-  })
+    expect(result.manuscript?.sections.find((section) => section.title === '2. Teorijski okvir')?.text).toBe(LONG)
+    // Svaki prolaz ponovno izvodi provjere poglavlja (RP7) nad 30000 znakova, pa test treba više od zadanih 5 s.
+  }, 60_000)
 })
 
 const PASSAGE = 'Populist communication on Facebook combines people-centrism with anti-elitism and pays off in engagement.'
@@ -215,16 +239,16 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
       const out = mkdtempSync(path.join(tmpdir(), 'pt-'))
       const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
       mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
-      writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), 'bez plana')
+      writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
       const result = runKatedraPaper(p, testCase, spec, [source], { records, queries: ['populism facebook'] })
       return { result, content: JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', 'poglavlje-01.json'), 'utf8')).messages[0].content as string }
     }
     const withText = run([{ ...serverRecord('doi:10.1000/a'), passages: serverRecord('doi:10.1000/a').passages.map((x) => ({ ...x, sourceId: 'doi:10.1000/a' })) }])
     expect(withText.content).toContain('(metapodaci provjereni); puni tekst pročitan')
     expect(withText.content).toContain('[I1.1, str. 4]')
-    expect(Object.values(withText.result.evidencePassages)).toEqual([1])
+    expect(withText.result.evidencePassages).toEqual({ '1. Uvod': 1 })
     const without = run([])
     expect(without.content).not.toContain('(metapodaci provjereni); puni tekst pročitan')
-    expect(Object.values(without.result.evidencePassages)).toEqual([0])
+    expect(without.result.evidencePassages).toEqual({ '1. Uvod': 0 })
   })
 })

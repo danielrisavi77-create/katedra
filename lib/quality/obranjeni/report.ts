@@ -1,12 +1,52 @@
 // Hrvatski markdown sazetak izvjesca obranjenih parova.
 import type { MatrixReport } from './matrix'
+import type { ChapterReport, PlanReport } from './pipeline'
+
+/** Poglavlje u izvješću: isporučeno naspram provjereno, HARD i SIGNAL nalazi, popravak, pokrivenost, provjera citata. */
+export interface ChapterEntry {
+  title: string
+  written: boolean
+  delivered: boolean
+  verified: boolean
+  status: string
+  hard: Array<{ id: string; category?: string; message: string; part?: number }>
+  signals: Array<{ id: string; source: string; message: string; part?: number }>
+  fix: 'nije trazen' | 'prihvacen' | `odbijen: ${string}`
+  coverage: string
+  citationCheck: string
+  notRun: string[]
+  failed: string[]
+  steps: string[]
+  note?: string
+}
+
+export function chapterEntry(report: ChapterReport): ChapterEntry {
+  const checks = report.checks
+  const fix = checks?.fix
+  return {
+    title: report.title,
+    written: report.written,
+    delivered: checks?.delivered ?? false,
+    verified: checks?.verified ?? false,
+    status: checks?.status ?? 'nepoznato',
+    hard: (checks?.hard ?? []).map((item) => ({ id: item.id, ...(item.category ? { category: item.category } : {}), message: item.message, ...(item.part ? { part: item.part } : {}) })),
+    signals: (checks?.manual ?? []).map((item) => ({ id: item.id, source: item.source, message: item.message, ...(item.part ? { part: item.part } : {}) })),
+    fix: !fix?.attempted ? 'nije trazen' : fix.applied ? 'prihvacen' : `odbijen: ${fix.reasons.join('; ') || 'bez razloga'}`,
+    coverage: checks ? `${checks.coverage.verdict}${checks.coverage.recommendedWords !== null ? ` (građa nosi oko ${checks.coverage.recommendedWords} riječi)` : ''}` : 'nepoznato',
+    citationCheck: report.citationCheck,
+    notRun: checks?.notRun ?? [],
+    failed: checks?.failed ?? [],
+    steps: report.steps,
+    ...(report.note ? { note: report.note } : {}),
+  }
+}
 
 export interface CaseEntry {
   id: string
   profileId: string
-  status: 'izmjereno' | 'preskoceno' | 'predlozak' | 'zaustavljeno' | 'ceka'
+  status: 'izmjereno' | 'preskoceno' | 'predlozak' | 'zaustavljeno' | 'ceka' | 'plan-odbijen'
   reason?: string
-  hard?: { ok: boolean; failed: string[]; counts: Record<string, number>; signals?: Array<{ source: string; id: string; message: string }>; band?: string; skipped?: string[] }
+  hard?: { ok: boolean; failed: string[]; counts: Record<string, number>; signals?: Array<{ source: string; id: string; message: string }>; band?: string; skipped?: string[]; coverage?: Array<{ title: string; verdict: string }> }
   similarity?: { coverage: number; longestRun: number; flagged: boolean }
   pairwise?: { ok: boolean; tally: { win: number; tie: number; loss: number }; lostCriteria: string[]; positionBiased: number; errors: string[] }
   /** U načinu datoteke trošak je procjena po cjeniku API-ja (basis), ne stvarni račun. */
@@ -17,6 +57,36 @@ export interface CaseEntry {
   models?: string[]
   /** Otvoreni puni tekst odabranih izvora (fulltext.ts) i odlomci poslani uz poglavlja. */
   fullText?: { attempted: number; withPassages: number; passages: number; failures: Record<string, number>; passagesPerChapter?: Record<string, number> }
+  /** PLAN GATE, promjene plana i (simulirano) odobrenje. */
+  plan?: PlanReport
+  chapters?: ChapterEntry[]
+}
+
+/** Tijek pisanja jednog slučaja: plan, odobrenje i poglavlja (prazno kad tijek nije pokrenut). */
+export function renderFlow(c: Pick<CaseEntry, 'id' | 'plan' | 'chapters'>): string[] {
+  if (!c.plan && !c.chapters?.length) return []
+  const L: string[] = [`### ${c.id}`, '']
+  if (c.plan) {
+    for (const round of c.plan.rounds) L.push(`- ${round.step} (${round.origin === 'ai' ? 'plan modela' : 'zamjenski plan struke'}): PLAN GATE ${round.passed ? 'prolazi' : `ne prolazi: ${round.reasons.join('; ')}`}`)
+    L.push(`- promjena plana: ${c.plan.revisions} od najviše ${c.plan.maxRevisions}`)
+    L.push(c.plan.approval ? `- ODOBRENJE PLANA SIMULIRANO (u produkciji ga daje student); otisak ${c.plan.approval.fingerprint}` : '- plan nije odobren: pisanje nije počelo')
+    if (c.plan.structure) L.push(`- struktura rada: ${c.plan.structure === 'apply' ? 'složena iz plana' : 'postojeće sekcije, plan kao kontekst'}`)
+  }
+  if (c.chapters?.length) {
+    L.push('', '| Poglavlje | Isporučeno | Provjereno | Stanje | HARD | SIGNAL | Popravak | Pokrivenost | Provjera citata |', '|---|---|---|---|---|---|---|---|---|')
+    for (const ch of c.chapters) {
+      L.push(`| ${ch.title} | ${ch.delivered ? 'da' : 'ne'} | ${ch.verified ? 'da' : 'ne'} | ${ch.status} | ${ch.hard.length ? ch.hard.map((h) => `${h.id}${h.category ? ` (${h.category})` : ''}`).join(', ') : '-'} | ${ch.signals.length} | ${ch.fix} | ${ch.coverage} | ${ch.citationCheck} |`)
+    }
+    const notes = c.chapters.filter((ch) => ch.note || ch.notRun.length || ch.failed.length)
+    if (notes.length) L.push('')
+    for (const ch of notes) {
+      if (ch.note) L.push(`- ${ch.title}: ${ch.note}`)
+      for (const item of ch.notRun) L.push(`- ${ch.title}: NIJE IZVEDENO: ${item}`)
+      for (const item of ch.failed) L.push(`- ${ch.title}: PUKLA PROVJERA: ${item}`)
+    }
+  }
+  L.push('')
+  return L
 }
 
 /** "4/12 izvora, 380 odlomaka" (izvori s odlomcima od pokušanih); '-' kad dohvat nije pokrenut. */
@@ -35,6 +105,8 @@ export function renderMarkdown(report: { label: string; generatedAt: string; mod
     const state = c.status === 'izmjereno' ? 'izmjereno' : `${c.status}${c.reason ? `: ${c.reason}` : ''}`
     L.push(`| ${c.id} | ${state} | ${fullTextCell(c.fullText)} | ${c.hard ? (c.hard.ok ? 'prošle' : `pale (${c.hard.failed.join(', ')})`) : '-'} | ${c.similarity ? `${(c.similarity.coverage * 100).toFixed(1)}%${c.similarity.flagged ? ' OZNAČENO' : ''}` : '-'} | ${c.pairwise ? (c.pairwise.ok ? `${c.pairwise.tally.win}/${c.pairwise.tally.tie}/${c.pairwise.tally.loss}` : 'nevaljan sud') : '-'} | ${c.cost ? `${c.cost.usd === null ? '?' : c.cost.usd.toFixed(2)} USD${c.cost.basis ? ` (${c.cost.basis})` : ''}${c.cost.seconds === null ? '' : `, ${c.cost.seconds.toFixed(0)} s`}` : '-'} |`)
   }
+  const flows = report.cases.flatMap((c) => renderFlow(c))
+  if (flows.length) L.push('', '## Tijek pisanja (kao u produkciji)', '', 'Isporučeno znači da poglavlje ima tekst; provjereno da su sve sadržajne provjere izvedene bez blokirajućeg nalaza i uz prošlu pokrivenost. Popravak je najviše jedan i primjenjuje se samo kad ga verify-rewrite prihvati.', '', ...flows)
   const withSignals = report.cases.filter((c) => c.hard && ((c.hard.signals?.length ?? 0) > 0 || (c.hard.skipped?.length ?? 0) > 0))
   if (withSignals.length) {
     L.push('', '## Signali determinističkih provjera (savjetodavno)', '', 'SIGNAL ne obara slučaj; HARD nalazi su u stupcu "Tvrde provjere". Preskočena provjera nije prošla.', '')
