@@ -171,10 +171,17 @@ async function fetchSeries(request: SeriesRequest, ctx: ConnectorContext = {}): 
     url.searchParams.set('per_page', String(PER_PAGE))
     if (pageNo > 1) url.searchParams.set('page', String(pageNo))
     if (query.timeFrom && query.timeTo) url.searchParams.set('date', `${query.timeFrom}:${query.timeTo}`)
+    // Izvor čija je licenca provjerena: pokazatelj može postojati u više izvora, a bez `source` API bira sam.
+    url.searchParams.set('source', meta.info.sourceId)
     const got = await run.json(url.toString(), { maxBytes: PAGE_MAX_BYTES })
     if (!got) return run.fail()
     const page = pageOf(got.data)
     if (!page) { run.reject('source_error', got.finalUrl); return run.fail() }
+    // Stranica mora biti tražena stranica poznatog ukupnog broja stranica, iz izvora provjerene licence;
+    // inače se skup ne zna dovršiti ili su podaci iz drugog izvora (zatvoreno pri kvaru, bez tihog skraćivanja).
+    const pages = Number(page.meta.pages)
+    if (!Number.isInteger(pages) || pages < 1 || Number(page.meta.page) !== pageNo) { run.reject('unexpected_shape', got.finalUrl); return run.fail() }
+    if (String(page.meta.sourceid ?? '') !== meta.info.sourceId) { run.reject('query_mismatch', got.finalUrl); return run.fail() }
     for (const raw of page.rows) {
       const row = asRecord(raw)
       const indicator = asString(asRecord(row?.indicator)?.id)
@@ -196,8 +203,7 @@ async function fetchSeries(request: SeriesRequest, ctx: ConnectorContext = {}): 
     }
     if (observations.length > MAX_OBSERVATIONS) { run.reject('too_many_observations', got.finalUrl); return run.fail() }
     run.accept(got, { archive: true })
-    const pages = Number(page.meta.pages)
-    if (!Number.isInteger(pages) || pageNo >= pages) {
+    if (pageNo >= pages) {
       if (!observationsMatchQuery(observations, query, observationField)) { run.reject('query_mismatch', got.finalUrl); return run.fail() }
       const notes = licenceNotes(meta.metatypes)
       if (!meta.metatypes.Unitofmeasure) notes.push('Metapodaci serije ne navode jedinicu; jedinica je dio naziva pokazatelja.')

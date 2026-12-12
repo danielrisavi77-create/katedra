@@ -6,10 +6,10 @@ import { provenanceProblems } from '../../../empirical/provenance'
 import { SOURCE_POLICY_ROWS, SOURCE_REGISTER, type SourceRegister } from '../../../empirical/source-policy'
 import { EmpiricalRequestError, type CachedCatalogue, type ConnectorResult } from './core'
 import { dzsConnector } from './dzs'
-import { eurostatConnector } from './eurostat'
+import { EUROSTAT_CATALOGUE_MAX_BYTES, EUROSTAT_CATALOGUE_URL, eurostatConnector, parseJsonStat } from './eurostat'
 import { statisticalConnector, STATISTICAL_CONNECTORS } from './index'
-import { oecdConnector } from './oecd'
-import { NO_ROBOTS, recorded, TEST_ENV, testContext, type FakeRoutes } from './testing'
+import { oecdConnector, parseSdmxJson } from './oecd'
+import { NO_ROBOTS, recorded, TEST_ENV, testContext, type FakeResponse, type FakeRoutes } from './testing'
 import { whoConnector } from './who'
 import { worldbankConnector } from './worldbank'
 
@@ -42,10 +42,14 @@ const EUROSTAT_SERIES = { dataset: 'nama_10_gdp', dimensions: { geo: ['HR', 'SI'
 
 describe('Eurostat (snimljeni odgovori)', () => {
   it('pretraga kataloga nalazi skup i bilježi podrijetlo kataloga', async () => {
-    const { ctx } = testContext(routes('eurostat-catalogue'), { catalogueCache: new Map() })
+    const { ctx, log } = testContext(routes('eurostat-catalogue'), { catalogueCache: new Map() })
     const result = await eurostatConnector.search('gross domestic product main components', ctx)
     expect(value(result).map((h) => h.code)).toEqual(['NAMA_10_GDP'])
-    expect(value(result)[0].updated).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    // Katalog je dataflow sa stubovima (oko 1,5 MB), ne puni dataflow od 20 MB; datum ažuriranja daje metadata.
+    expect(value(result)[0].updated).toBeNull()
+    expect(log.map((l) => l.url)).toContain(EUROSTAT_CATALOGUE_URL)
+    expect(EUROSTAT_CATALOGUE_URL).toMatch(/[?&]detail=allstubs(?:&|$)/)
+    expect(EUROSTAT_CATALOGUE_MAX_BYTES).toBeLessThanOrEqual(4 * 1024 * 1024)
     expectAllProvenanceComplete(result)
   })
 
@@ -292,5 +296,121 @@ describe('popis konektora', () => {
     expect(statisticalConnector('index')).toBeNull()
     expect(statisticalConnector('__proto__')).toBeNull()
     expect(statisticalConnector('toString')).toBeNull()
+  })
+})
+
+// Regresije iz pregleda PR-a #130: svaki test pada na kodu prije popravka.
+describe('pregled #130: Eurostat JSON-stat', () => {
+  const json = (body: unknown): FakeResponse => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const request = { dataset: 'demo_x', dimensions: { geo: ['HR'] }, timeFrom: '2020', timeTo: '2021' }
+  const url = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_x?format=JSON&lang=EN&geo=HR&sinceTimePeriod=2020&untilTimePeriod=2021'
+  const dataset = (extra: Record<string, unknown> = {}, geo: string[] = ['HR']) => ({
+    version: '2.0', class: 'dataset', label: 'Demo', id: ['geo', 'time'], size: [geo.length, 2],
+    dimension: { geo: { label: 'geo', category: { index: Object.fromEntries(geo.map((g, i) => [g, i])) } }, time: { label: 'time', category: { index: { 2020: 0, 2021: 1 } } } },
+    value: [42, null], ...extra,
+  })
+
+  it('ćelija bez vrijednosti ostaje opažanje s value null (gusti i rijetki zapis)', async () => {
+    for (const value of [[42, null], { 0: 42 }]) {
+      const { ctx } = testContext({ ...routes(), [url]: json(dataset({ value })) })
+      const data = (await eurostatConnector.fetchSeries(request, ctx))
+      expect(data.ok, JSON.stringify(data.log)).toBe(true)
+      if (!data.ok) continue
+      expect(data.value.observations.map((o) => [o.time, o.value])).toEqual([['2020', 42], ['2021', null]])
+    }
+  })
+
+  it('indeks dimenzije s rupom je unexpected_shape u dnevniku, ne iznimka', async () => {
+    const holey = dataset({ value: [1, 2] })
+    ;(holey.dimension.time.category as { index: Record<string, number> }).index = { 2020: 0, 2021: 0 }
+    const { ctx } = testContext({ ...routes(), [url]: json(holey) })
+    const result = await eurostatConnector.fetchSeries(request, ctx)
+    expect(result.ok).toBe(false)
+    expect(result.log).toEqual([expect.objectContaining({ reason: 'fetch_failed', code: 'unexpected_shape' })])
+    expect(result.provenance).toEqual([])
+    // Vrijednost izvan ćelija koje dimenzije određuju i prevelika veličina bez kodova su isto neočekivan oblik.
+    expect(parseJsonStat(dataset({ value: { 7: 1 } }))).toBeNull()
+    expect(parseJsonStat({ ...dataset(), size: [1, 1e9] })).toBeNull()
+  })
+
+  it('teritorij izvan EU, EFTA-e i kandidatkinja nosi napomenu o nekomercijalnoj uporabi', async () => {
+    const wide = { ...request, dimensions: { geo: ['HR', 'US', 'EU27_2020', 'HR03'] } }
+    const wideUrl = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_x?format=JSON&lang=EN&geo=HR&geo=US&geo=EU27_2020&geo=HR03&sinceTimePeriod=2020&untilTimePeriod=2021'
+    const { ctx } = testContext({ ...routes(), [wideUrl]: json(dataset({ value: [1, 2, 3, 4, 5, 6, 7, 8] }, ['HR', 'US', 'EU27_2020', 'HR03'])) })
+    const data = value(await eurostatConnector.fetchSeries(wide, ctx))
+    expect(data.notes.filter((n) => n.includes('nekomercijalno'))).toEqual([expect.stringContaining('(US)')])
+    // Kontrola: samo EU teritorij, agregat i NUTS regija nemaju napomenu.
+    const eu = testContext({ ...routes(), [url]: json(dataset()) })
+    expect(value(await eurostatConnector.fetchSeries(request, eu.ctx)).notes.some((n) => n.includes('izvan EU'))).toBe(false)
+  })
+
+  it('razdoblje opažanja uspoređuje se u punoj granulaciji (tromjesečje, mjesec)', async () => {
+    const quarterly = { ...request, timeFrom: '2023-Q3', timeTo: '2023-Q4' }
+    const qUrl = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_x?format=JSON&lang=EN&geo=HR&sinceTimePeriod=2023-Q3&untilTimePeriod=2023-Q4'
+    const body = (periods: string[]) => json({ ...dataset(), dimension: { ...dataset().dimension, time: { label: 'time', category: { index: Object.fromEntries(periods.map((p, i) => [p, i])) } } } })
+    const wrong = testContext({ ...routes(), [qUrl]: body(['2023-Q1', '2023-Q3']) })
+    expect((await eurostatConnector.fetchSeries(quarterly, wrong.ctx)).log).toEqual([expect.objectContaining({ code: 'query_mismatch' })])
+    const right = testContext({ ...routes(), [qUrl]: body(['2023-Q3', '2023-Q4']) })
+    expect((await eurostatConnector.fetchSeries(quarterly, right.ctx)).ok).toBe(true)
+  })
+})
+
+describe('pregled #130: Svjetska banka', () => {
+  const SERIES = { dataset: 'NY.GDP.MKTP.CD', dimensions: { country: ['HRV', 'SVN'] }, timeFrom: '2021', timeTo: '2023' }
+  const data = recorded('worldbank-data')
+  const withMeta = (change: (meta: Record<string, unknown>) => void): FakeResponse => {
+    const parsed = JSON.parse(new TextDecoder().decode(data.response.body as Uint8Array)) as [Record<string, unknown>, unknown[]]
+    change(parsed[0])
+    return { ...data.response, body: JSON.stringify(parsed) }
+  }
+
+  it('dohvat podataka traži izvor provjerene licence (source)', () => {
+    expect(new URL(data.url).searchParams.get('source')).toBe('2')
+  })
+
+  it('stranica bez broja stranica, kriva stranica ili drugi izvor ne daju skup', async () => {
+    for (const [change, code] of [
+      [(m: Record<string, unknown>) => { delete m.pages }, 'unexpected_shape'],
+      [(m: Record<string, unknown>) => { m.page = 2 }, 'unexpected_shape'],
+      [(m: Record<string, unknown>) => { m.sourceid = '11' }, 'query_mismatch'],
+    ] as const) {
+      const { ctx } = testContext({ ...routes('worldbank-indicator', 'worldbank-series-metadata'), [data.url]: withMeta(change) })
+      const result = await worldbankConnector.fetchSeries(SERIES, ctx)
+      expect(result.ok).toBe(false)
+      expect(result.log).toEqual([expect.objectContaining({ reason: 'fetch_failed', code })])
+      expect(result.archives).toEqual([])
+    }
+  })
+})
+
+describe('pregled #130: OECD', () => {
+  const SERIES = { dataset: 'OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0', dimensions: { REF_AREA: ['DEU'] } }
+
+  it('tok druge agencije (ESTAT) se odbija prije dohvata, i za metapodatke i za seriju', async () => {
+    const { ctx, log } = testContext(routes('oecd-structure', 'oecd-data'))
+    await expect(oecdConnector.metadata('ESTAT,SEEA_AEA_A,1.4', ctx)).rejects.toBeInstanceOf(EmpiricalRequestError)
+    await expect(oecdConnector.fetchSeries({ ...SERIES, dataset: 'IAEG-SDGs,DF_SDG_ALL,1.0' }, ctx)).rejects.toBeInstanceOf(EmpiricalRequestError)
+    expect(log).toHaveLength(0)
+  })
+
+  it('vrijednost s točkom ne pomiče SDMX ključ', async () => {
+    const { ctx, log } = testContext(routes('oecd-structure', 'oecd-data'))
+    await expect(oecdConnector.fetchSeries({ ...SERIES, dimensions: { REF_AREA: ['DEU.A'] } }, ctx)).rejects.toBeInstanceOf(EmpiricalRequestError)
+    expect(log).toHaveLength(0)
+  })
+
+  it('odgovor s više skupova podataka je neočekivan oblik', () => {
+    const parsed = JSON.parse(new TextDecoder().decode(recorded('oecd-data').response.body as Uint8Array)) as Record<string, unknown[]>
+    expect(parseSdmxJson(parsed)).not.toBeNull()
+    expect(parseSdmxJson({ ...parsed, dataSets: [parsed.dataSets[0], parsed.dataSets[0]] })).toBeNull()
+  })
+})
+
+describe('pregled #130: DZS dnevnik', () => {
+  it('slobodan tekst umjesto koda skupa ne ulazi u dnevnik', async () => {
+    const { ctx } = testContext(routes())
+    const result = await dzsConnector.metadata('https://web.dzs.hr/PXWeb/api/v1/hr/?q=tajno', ctx)
+    expect(result.log[0].datasetCode).toBeNull()
+    expect((await dzsConnector.metadata('PC_AXIS_1', ctx)).log[0].datasetCode).toBe('PC_AXIS_1')
   })
 })

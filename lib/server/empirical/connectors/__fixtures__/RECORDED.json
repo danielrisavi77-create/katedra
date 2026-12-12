@@ -11,15 +11,15 @@
    "file": "ec-europa-robots.txt"
   },
   "eurostat-catalogue": {
-   "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/all?format=JSON&lang=en",
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/all?format=JSON&lang=en&detail=allstubs",
    "status": 200,
    "contentType": "application/json",
-   "recordedAt": "2026-12-12T04:02:08.568Z",
-   "bytes": 20652534,
-   "originalSha256": "3c121b62eb340317367c667694118e06293b3c090d711c4b2e7fc251646586c7",
+   "recordedAt": "2026-12-12T05:25:00.000Z",
+   "bytes": 1566001,
+   "originalSha256": "2be85e5c4cb41bccad65fd3efc5118d2db4da5ef3c66fcd960f4d1dcd31436a7",
    "file": "eurostat-catalogue.json",
-   "trimmed": "12 od 8201 stavki (prvih 10, NAMA_10_GDP, PRC_HICP_AIND); ostala polja nepromijenjena",
-   "fixtureSha256": "2276f1d5d342528cdfeb45894020fdcaa761c6dac582c72d8739ac2d74e56ac3"
+   "trimmed": "12 od 8201 stavki (prvih 10, NAMA_10_GDP, PRC_HICP_AIND); ostala polja nepromijenjena. Snimljeno ponovno curlom pri pregledu PR-a #130 (detail=allstubs umjesto punog dataflowa od 20 MB).",
+   "fixtureSha256": "0d6ce1fd76a32fb34db3a191801c5cfca8c367add28afd028117e8aad6c0fe46"
   },
   "eurostat-dataflow": {
    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/nama_10_gdp?format=JSON&lang=en",
@@ -69,13 +69,14 @@
    "file": "worldbank-series-metadata.json"
   },
   "worldbank-data": {
-   "url": "https://api.worldbank.org/v2/country/HRV;SVN/indicator/NY.GDP.MKTP.CD?format=json&per_page=1000&date=2021%3A2023",
+   "url": "https://api.worldbank.org/v2/country/HRV;SVN/indicator/NY.GDP.MKTP.CD?format=json&per_page=1000&date=2021%3A2023&source=2",
    "status": 200,
    "contentType": "application/json",
-   "recordedAt": "2026-12-12T04:02:20.083Z",
+   "recordedAt": "2026-12-12T05:24:00.000Z",
    "bytes": 1337,
    "originalSha256": "99a10ee109d32602275811fbccf0507a50aec1a5ea4a75eb64420d4c3fa18fbc",
-   "file": "worldbank-data.json"
+   "file": "worldbank-data.json",
+   "note": "Snimljeno ponovno curlom s parametrom source=2 pri pregledu PR-a #130; bajtovi isti kao snimka bez parametra (isti originalSha256)."
   },
   "oecd-catalogue": {
    "url": "https://sdmx.oecd.org/public/rest/dataflow/all?detail=allstubs",

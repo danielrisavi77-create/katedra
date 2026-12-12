@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest'
 
 import { provenanceIdMatches, provenanceProblems } from '../../../empirical/provenance'
 import { SOURCE_POLICY_ROWS } from '../../../empirical/source-policy'
-import { contactEmail, empiricalUserAgent, fetchRegistered, isBotChallenge, normalizeSeriesRequest, type RegisteredFetchOutcome } from './core'
+import { createThrottleState } from '../../sources/http'
+import { createGuardedFetch } from '../../sources/safe-fetch'
+import { contactEmail, empiricalUserAgent, fetchRegistered, isBotChallenge, normalizeSeriesRequest, observationsMatchQuery, periodRange, type RegisteredFetchOutcome, type RobotsEntry } from './core'
 import { fixtureBytes, NO_ROBOTS, testContext, type FakeRoutes } from './testing'
 
 const API = 'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp?format=JSON&lang=EN&geo=HR'
@@ -224,5 +226,110 @@ describe('provjera zahtjeva serije', () => {
     expect(isBotChallenge(202, new Headers())).toBe(true)
     expect(isBotChallenge(200, new Headers({ 'x-amzn-waf-action': 'captcha' }))).toBe(true)
     expect(isBotChallenge(200, new Headers({ 'content-type': 'application/json' }))).toBe(false)
+  })
+})
+
+// Regresije iz pregleda PR-a #130.
+describe('pregled #130: robots.txt samo iz pravog odgovora', () => {
+  it('izazov zaštite od botova ili HTML umjesto robots.txt: robots_unavailable, API se ne dohvaća', async () => {
+    for (const robots_ of [
+      [{ status: 202, headers: { 'x-amzn-waf-action': 'challenge' }, body: '' }, 'waf_challenge'],
+      [{ status: 200, headers: { 'cf-mitigated': 'challenge', 'content-type': 'text/html' }, body: '<html>Just a moment</html>' }, 'waf_challenge'],
+      [{ status: 200, headers: { 'content-type': 'text/html' }, body: '<html>prijava</html>' }, 'robots_unavailable'],
+      [{ status: 404, headers: { 'cf-mitigated': 'challenge', 'content-type': 'text/html' }, body: '' }, 'waf_challenge'],
+    ] as const) {
+      const [robots, code] = [robots_[0], robots_[1]]
+      const { outcome, log } = await run({ [ROBOTS]: robots, [API]: ok })
+      expect(failure(outcome), JSON.stringify(robots.headers)).toMatchObject({ reason: 'fetch_failed', code })
+      expect(log.map((l) => l.url)).not.toContain(API)
+    }
+    // Kontrola: pravi robots.txt (200, text/plain) i obični 404 propuštaju dohvat.
+    expect((await run({ [ROBOTS]: eurostatRobots, [API]: ok })).outcome.ok).toBe(true)
+    expect((await run({ [ROBOTS]: NO_ROBOTS, [API]: ok })).outcome.ok).toBe(true)
+  })
+
+  it('preusmjeravanje robots.txt na port, korisničke podatke ili upit se odbija', async () => {
+    for (const location of ['https://ec.europa.eu:8443/robots.txt', 'https://u:p@ec.europa.eu/robots.txt', 'https://ec.europa.eu/robots.txt?x=1']) {
+      const { outcome, log } = await run({ [ROBOTS]: { status: 302, headers: { location } }, [API]: ok })
+      expect(failure(outcome), location).toMatchObject({ code: 'robots_unavailable' })
+      expect(log).toHaveLength(1)
+    }
+  })
+})
+
+describe('pregled #130: razdoblja u punoj granulaciji', () => {
+  const obs = (time: string) => ({ geo: 'HR', geoLabel: null, time, unit: null, unitLabel: null, value: 1, status: null, dimensions: {} })
+  const geo = (o: { geo: string | null }, d: string) => (d === 'geo' ? o.geo : undefined)
+  const q = (timeFrom: string | null, timeTo: string | null) => ({ dimensions: { geo: ['HR'] }, timeFrom, timeTo })
+
+  it('tromjesečje, mjesec i godina prema granicama', () => {
+    expect(observationsMatchQuery([obs('2023-Q1')], q('2023-Q3', '2023-Q4'), geo)).toBe(false)
+    expect(observationsMatchQuery([obs('2023-Q3'), obs('2023-Q4')], q('2023-Q3', '2023-Q4'), geo)).toBe(true)
+    expect(observationsMatchQuery([obs('2023-06')], q('2023-07', null), geo)).toBe(false)
+    expect(observationsMatchQuery([obs('2023M07')], q('2023-07', '2023-07'), geo)).toBe(true)
+    expect(observationsMatchQuery([obs('2021'), obs('2023')], q('2021', '2023'), geo)).toBe(true)
+    expect(observationsMatchQuery([obs('2024')], q('2021', '2023'), geo)).toBe(false)
+    // Nepoznat zapis razdoblja uz zadane granice: ne zna se je li unutar, pa se odbija.
+    expect(observationsMatchQuery([obs('zadnja')], q('2021', null), geo)).toBe(false)
+    expect(observationsMatchQuery([obs('zadnja')], q(null, null), geo)).toBe(true)
+  })
+
+  it('periodRange: ISO tjedan, nemoguć mjesec i tjedan, mješovite granice', () => {
+    const day = (iso: string) => Date.parse(iso) / 86_400_000
+    expect(periodRange('2026-W01')).toEqual([day('2025-12-29'), day('2026-01-04')])
+    expect(periodRange('2020-W53')).not.toBeNull()
+    expect(periodRange('2021-W53')).toBeNull()
+    expect(periodRange('2023-13')).toBeNull()
+    expect(periodRange('2023-02-30')).toBeNull()
+    expect(() => normalizeSeriesRequest({ dataset: 'x', dimensions: { geo: ['HR'] }, timeFrom: '2023-13' })).toThrow()
+    expect(normalizeSeriesRequest({ dataset: 'x', dimensions: { geo: ['HR'] }, timeFrom: '2023-Q3', timeTo: '2023' }).timeFrom).toBe('2023-Q3')
+    expect(() => normalizeSeriesRequest({ dataset: 'x', dimensions: { geo: ['HR'] }, timeFrom: '2024-Q1', timeTo: '2023' })).toThrow()
+  })
+})
+
+describe('pregled #130: SSRF s pravim klijentom i safe-fetch', () => {
+  const seeded = () => new Map<string, RobotsEntry>([['https://ec.europa.eu', { state: 'allowed', text: '' }]])
+
+  it('host iz registra koji se razrješava u privatnu adresu: forbidden_url, nema veze', async () => {
+    for (const address of ['169.254.169.254', '10.0.0.5', '127.0.0.1', '::1', '::ffff:192.168.1.1']) {
+      const fetchImpl = createGuardedFetch({ resolve: async () => [{ address, family: address.includes(':') ? 6 : 4 }] })
+      const { ctx } = testContext({}, { fetchImpl, robotsCache: seeded() })
+      expect(failure(await fetchRegistered('eurostat', API, opts, ctx)), address).toMatchObject({ reason: 'fetch_failed', code: 'forbidden_url' })
+      // Bez predmemorije robots.txt isti gard zaustavlja već robots.txt (zatvoreno pri kvaru).
+      const cold = testContext({}, { fetchImpl })
+      expect(failure(await fetchRegistered('eurostat', API, opts, cold.ctx))).toMatchObject({ code: 'robots_unavailable' })
+    }
+  })
+
+  it('negativna kontrola: s gardom koji sve dopušta ista adresa nije forbidden_url', async () => {
+    const fetchImpl = createGuardedFetch({ resolve: async () => [{ address: '127.0.0.1', family: 4 }], isAllowed: () => true })
+    const { ctx } = testContext({}, { fetchImpl, robotsCache: seeded(), timeoutMs: 2000 })
+    const log = failure(await fetchRegistered('eurostat', API, opts, ctx))
+    expect(log.reason).toBe('fetch_failed')
+    expect(log.code).not.toBe('forbidden_url')
+  })
+})
+
+describe('pregled #130: razmak zahtjeva dijeli se između istodobnih poziva', () => {
+  it('dva istodobna poziva s različitim kontekstima, zajedničko stanje: drugi API zahtjev čeka puni razmak', async () => {
+    const row = SOURCE_POLICY_ROWS.find((r) => r.id === 'eurostat')!
+    let clock = 5_000_000
+    const at: Array<{ url: string; t: number }> = []
+    const throttleState = createThrottleState()
+    const base = { [ROBOTS]: eurostatRobots, [API]: ok }
+    const make = () => {
+      const { ctx } = testContext(base, { throttleState, clock: () => clock, sleep: async (ms: number) => { clock += ms } })
+      const inner = ctx.fetchImpl!
+      return { ...ctx, robotsCache: new Map([['https://ec.europa.eu', { state: 'allowed' as const, text: '' }]]), fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => { at.push({ url: String(input), t: clock }); return inner(input, init) }) as typeof fetch }
+    }
+    const [a, b] = await Promise.all([fetchRegistered('eurostat', API, opts, make()), fetchRegistered('eurostat', API, opts, make())])
+    expect(a.ok && b.ok).toBe(true)
+    expect(at).toHaveLength(2)
+    expect(at[1].t - at[0].t).toBeGreaterThanOrEqual(row.access.minIntervalMs)
+    // Negativna kontrola: zasebna stanja (kao da stanje nije zajedničko) ne čekaju.
+    at.length = 0
+    const separate = () => ({ ...make(), throttleState: createThrottleState() })
+    await Promise.all([fetchRegistered('eurostat', API, opts, separate()), fetchRegistered('eurostat', API, opts, separate())])
+    expect(at[1].t - at[0].t).toBe(0)
   })
 })

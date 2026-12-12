@@ -148,6 +148,10 @@ export function isBotChallenge(status: number, headers: Headers | null): boolean
   return status === 202
 }
 
+function baseContentType(value: string | null): string {
+  return (value ?? '').split(';')[0].trim().toLowerCase()
+}
+
 interface RecordedResponse { status: number; headers: Headers }
 
 /** Omotač fetcha koji pamti status i zaglavlja svakog odgovora (klijent ih ne vraća). */
@@ -243,8 +247,9 @@ export async function fetchRegistered(sourcePolicyId: SourcePolicyId, rawUrl: st
   // robots.txt za svaki skok; datoteka se dohvaća samo s hosta retka i samo kao /robots.txt.
   const robotsCache = ctx.robotsCache ?? new Map<string, RobotsEntry>()
   const robotsStateByUrl = new Map<string, ProvenanceRobotsState>()
+  // Usporedba cijelog href-a: odbija http, port, korisničke podatke, upit i fragment jednom provjerom.
   const robotsGuard = (url: URL) => {
-    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.pathname !== '/robots.txt' || url.search || !hostInPolicy(row, url.hostname)) {
+    if (url.href !== `https://${url.hostname}/robots.txt` || !hostInPolicy(row, url.hostname)) {
       throw new SourceError('robots_unavailable', 'robots.txt preusmjerava izvan izvora.')
     }
   }
@@ -253,11 +258,18 @@ export async function fetchRegistered(sourcePolicyId: SourcePolicyId, rawUrl: st
     if (!entry) {
       try {
         const text = await http.getText(`${hop.origin}/robots.txt`, { limiter, maxBytes: 512 * 1024, guard: robotsGuard, headers: { 'user-agent': userAgent }, accept: 'text/plain' })
+        // Pravila vrijede samo iz pravog odgovora: 200, bez izazova zaštite od botova, text/plain. Izazov
+        // (AWS WAF 202, Cloudflare cf-mitigated) ili HTML stranica nemaju pravila, pa bi prazan ili HTML
+        // "robots.txt" tiho dopustio sve.
+        const answered = recorder.last()
+        if (!answered || answered.status !== 200 || isBotChallenge(answered.status, answered.headers) || baseContentType(answered.headers.get('content-type')) !== 'text/plain') {
+          throw new SourceError('robots_unavailable', 'robots.txt nije valjan odgovor.')
+        }
         entry = { state: 'allowed', text }
       } catch (error) {
         const status = httpStatusOf(error)
         // 404 i 410: nema pravila. Sve drugo: ne znamo, pa ne dohvaćamo (zatvoreno pri kvaru).
-        if ((error as SourceError)?.code === 'http_error' && (status === 404 || status === 410)) entry = { state: 'not_found', text: '' }
+        if ((error as SourceError)?.code === 'http_error' && (status === 404 || status === 410) && !isBotChallenge(status ?? 0, recorder.last()?.headers ?? null)) entry = { state: 'not_found', text: '' }
         else throw new SourceError('robots_unavailable', 'robots.txt nije dostupan.')
       }
       robotsCache.set(hop.origin, entry)
@@ -371,8 +383,8 @@ export function normalizeSeriesRequest(request: SeriesRequest, required: readonl
   for (const key of required) if (!dimensions[key]) throw new EmpiricalRequestError(`Serija traži izričitu dimenziju "${key}".`)
   const timeFrom = request.timeFrom ?? null
   const timeTo = request.timeTo ?? null
-  for (const period of [timeFrom, timeTo]) if (period !== null && !PERIOD.test(period)) throw new EmpiricalRequestError('Razdoblje mora biti oblika GGGG, GGGG-Qn, GGGG-Sn, GGGG-Wnn ili GGGG-MM.')
-  if (timeFrom && timeTo && timeFrom > timeTo) throw new EmpiricalRequestError('Početak razdoblja je iza kraja.')
+  for (const period of [timeFrom, timeTo]) if (period !== null && (typeof period !== 'string' || !PERIOD.test(period) || !periodRange(period))) throw new EmpiricalRequestError('Razdoblje mora biti oblika GGGG, GGGG-Qn, GGGG-Sn, GGGG-Wnn ili GGGG-MM.')
+  if (timeFrom && timeTo && periodRange(timeFrom)![0] > periodRange(timeTo)![1]) throw new EmpiricalRequestError('Početak razdoblja je iza kraja.')
   return { dimensions, timeFrom, timeTo }
 }
 
@@ -382,16 +394,59 @@ export function normalizeSeriesRequest(request: SeriesRequest, required: readonl
  * traženo i skup se ne koristi (`query_mismatch`).
  */
 export function observationsMatchQuery(observations: readonly TidyObservation[], query: TidyDatasetQuery, field: (observation: TidyObservation, dimension: string) => string | null | undefined): boolean {
+  const from = query.timeFrom ? periodRange(query.timeFrom) : null
+  const to = query.timeTo ? periodRange(query.timeTo) : null
+  if ((query.timeFrom && !from) || (query.timeTo && !to)) return false
   for (const observation of observations) {
     for (const [dimension, values] of Object.entries(query.dimensions)) {
       const actual = field(observation, dimension)
       if (actual === undefined || actual === null || !values.includes(actual)) return false
     }
-    const year = observation.time.slice(0, 4)
-    if (query.timeFrom && year < query.timeFrom.slice(0, 4)) return false
-    if (query.timeTo && year > query.timeTo.slice(0, 4)) return false
+    if (!from && !to) continue
+    // Razdoblje opažanja mora cijelo biti unutar granica, u punoj granulaciji (2023-Q1 nije u 2023-Q3 do 2023-Q4).
+    const period = typeof observation.time === 'string' ? periodRange(observation.time) : null
+    if (!period) return false
+    if (from && period[0] < from[0]) return false
+    if (to && period[1] > to[1]) return false
   }
   return true
+}
+
+const DAY_MS = 86_400_000
+const dayOf = (year: number, month: number, day: number) => Date.UTC(year, month - 1, day) / DAY_MS
+
+/**
+ * Razdoblje kao [prvi dan, zadnji dan] (dani od 1970.): godina, polugodište (S), tromjesečje (Q), mjesec
+ * (GGGG-MM ili GGGGMmm), ISO tjedan (W) i dan. null za nepoznat ili nemoguć zapis.
+ */
+export function periodRange(raw: string): [number, number] | null {
+  let m = /^(\d{4})$/.exec(raw)
+  if (m) { const y = Number(m[1]); return [dayOf(y, 1, 1), dayOf(y + 1, 1, 1) - 1] }
+  m = /^(\d{4})-?S([12])$/.exec(raw)
+  if (m) { const y = Number(m[1]); const s = Number(m[2]); return [dayOf(y, 6 * s - 5, 1), dayOf(y, 6 * s + 1, 1) - 1] }
+  m = /^(\d{4})-?Q([1-4])$/.exec(raw)
+  if (m) { const y = Number(m[1]); const q = Number(m[2]); return [dayOf(y, 3 * q - 2, 1), dayOf(y, 3 * q + 1, 1) - 1] }
+  m = /^(\d{4})-?M?(0[1-9]|1[0-2])$/.exec(raw)
+  if (m) { const y = Number(m[1]); const mo = Number(m[2]); return [dayOf(y, mo, 1), dayOf(y, mo + 1, 1) - 1] }
+  m = /^(\d{4})-?W(\d{2})$/.exec(raw)
+  if (m) {
+    const y = Number(m[1])
+    const w = Number(m[2])
+    // ISO 8601: 1. tjedan sadrži 4. siječnja; tjedan počinje ponedjeljkom.
+    const jan4 = dayOf(y, 1, 4)
+    const weekday = (new Date(jan4 * DAY_MS).getUTCDay() + 6) % 7
+    const start = jan4 - weekday + (w - 1) * 7
+    const weeksInYear = (() => { const dec28 = dayOf(y, 12, 28); const wd = (new Date(dec28 * DAY_MS).getUTCDay() + 6) % 7; return Math.round((dec28 - wd - (jan4 - weekday)) / 7) + 1 })()
+    return w >= 1 && w <= weeksInYear ? [start, start + 6] : null
+  }
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
+  if (m) {
+    const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3])
+    const day = dayOf(y, mo, d)
+    const back = new Date(day * DAY_MS)
+    return back.getUTCFullYear() === y && back.getUTCMonth() + 1 === mo && back.getUTCDate() === d ? [day, day] : null
+  }
+  return null
 }
 
 export function buildTidyDataset(input: {

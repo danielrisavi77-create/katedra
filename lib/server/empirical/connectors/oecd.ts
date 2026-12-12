@@ -38,11 +38,15 @@ const TIME = 'TIME_PERIOD'
 
 export interface OecdFlowRef { agency: string; id: string; version: string }
 
+/** Samo OECD-ove agencije: tokovi drugih agencija na istom hostu (ESTAT, IAEG-SDGs) nose tuđe uvjete. */
+const OECD_AGENCY = /^OECD(?:\.|$)/
+
 export function parseOecdFlow(code: string): OecdFlowRef {
   const parts = typeof code === 'string' ? code.split(',') : []
   if (parts.length !== 3 || !PART.test(parts[0]) || !PART.test(parts[1]) || !VERSION.test(parts[2])) {
     throw new EmpiricalRequestError('OECD skup se zadaje kao "AGENCIJA,DSD@DF,VERZIJA".')
   }
+  if (!OECD_AGENCY.test(parts[0])) throw new EmpiricalRequestError('Konektor OECD-a prima samo tokove OECD-ovih agencija (agencija "OECD..."); tok druge agencije nosi njezine uvjete, ne OECD-ove.')
   return { agency: parts[0], id: parts[1], version: parts[2] }
 }
 
@@ -59,7 +63,7 @@ export function oecdCatalogue(data: unknown): CatalogueEntry[] | null {
     const id = asString(flow?.id)
     const version = asString(flow?.version)
     const name = asString(flow?.name)
-    if (!agency || !id || !version || !name || !/^OECD(?:\.|$)/.test(agency)) continue
+    if (!agency || !id || !version || !name || !OECD_AGENCY.test(agency)) continue
     if (!PART.test(agency) || !PART.test(id) || !VERSION.test(version)) continue
     entries.push({ code: `${agency},${id},${version}`, title: name, updated: null })
   }
@@ -140,7 +144,8 @@ function components(list: unknown): SdmxComponent[] | null {
 export function parseSdmxJson(data: unknown): { title: string; dimensions: SdmxComponent[]; observations: Array<{ codes: string[]; value: number | null; attributes: Record<string, string | null> }>; datasetAttributes: Record<string, string | null> } | null {
   const root = asRecord(data)
   const structure = asRecord(root?.structure)
-  const dataSet = Array.isArray(root?.dataSets) ? asRecord(root.dataSets[0]) : null
+  // Točno jedan skup: drugi skup u istom odgovoru inače bi se tiho izostavio.
+  const dataSet = Array.isArray(root?.dataSets) && root.dataSets.length === 1 ? asRecord(root.dataSets[0]) : null
   const dims = components(asRecord(structure?.dimensions)?.observation)
   const attributes = asRecord(structure?.attributes)
   const obsAttributes = components(attributes?.observation ?? []) ?? []
@@ -184,6 +189,8 @@ async function fetchSeries(request: SeriesRequest, ctx: ConnectorContext = {}): 
   const ref = parseOecdFlow(request.dataset)
   const query = normalizeSeriesRequest({ ...request, dataset: ref.id })
   if (query.dimensions[TIME]) throw new EmpiricalRequestError('Razdoblje se zadaje kroz timeFrom i timeTo, ne kao dimenzija.')
+  // U SDMX ključu "." odvaja dimenzije, a "+" vrijednosti: vrijednost s točkom pomaknula bi ključ.
+  for (const values of Object.values(query.dimensions)) if (values.some((v) => v.includes('.'))) throw new EmpiricalRequestError('Vrijednost dimenzije OECD-a ne smije sadržavati točku.')
   const code = flowCode(ref)
   const run = new Collection(ID, 'series', code, ctx)
   const structure = await readStructure(run, ref)

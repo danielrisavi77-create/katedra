@@ -6,6 +6,19 @@
  * dohvat dobiva kao `not_in_policy` iz registra: uključuje ga tek novi redak registra (WP-A2) s
  * provjerenim uvjetima za taj host. Konektor ne zaobilazi registar ni ne mijenja host.
  *
+ * Provjera uvjeta pri pregledu PR-a #130 (12. 12. 2026.), zašto redak za GHO host NIJE dodan:
+ * - stranica "GHO OData API" (who.int/data/gho/info/gho-odata-api) navodi adresu API-ja, ali nema ni
+ *   licence ni uvjeta uporabe ni ograničenja učestalosti;
+ * - uvjeti data.who.int (CC BY 4.0, termsUrl retka `who`) spominju "naše API-je" općenito, ali ne imenuju
+ *   GHO ni host ghoapi.azureedge.net;
+ * - uvjeti za WHO podatkovne kompilacije na who.int (gdje GHO živi) nisu CC BY 4.0: pravo uporabe "for
+ *   public health purposes", izmjene osim manjih stilskih traže pisano odobrenje WHO-a, bez promocije
+ *   komercijalnog subjekta.
+ * Koji uvjeti vrijede za GHO OData nije jednoznačno, a dva kandidata se bitno razlikuju (izmjena podataka
+ * je upravo ono što tidy skup radi). To je odluka vlasnika (EMPIRIJSKI_MODUL.md, odjeljak 14), ne
+ * pretpostavka u registru. Redak `who` istog dana se ne može ni dopuniti (otisak zaključan, dvostruki
+ * redak za isti dan ruši validateRegister), pa novi redak nosi datum stvarne nove provjere.
+ *
  * Uvjet retka: zabrana deanonimizacije i spajanja s osobnim podacima; GHO daje samo agregate po
  * državi i skupini, a konektor ne prima ništa osobno.
  */
