@@ -90,7 +90,7 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
       id: `s${index}`, title: `Naslov izvora ${index} o populizmu i medijima`, authors: `${surname(index)}, Ime`, year: '2020', type: 'article',
       abstract: `SAZ${index}-${'Populism and media in Europe. '.repeat(90)}`, origin: 'registry', verified: false,
     }))
-    const paragraphs = Array.from({ length: 80 }, (_, n) => Array.from({ length: 8 }, (_, s) => `Tvrdnja ${n}.${s} o populizmu na društvenim mrežama (${surname((n * 8 + s) % 40)}, 2020).`).join(' '))
+    const paragraphs = Array.from({ length: 240 }, (_, n) => Array.from({ length: 8 }, (_, s) => `Tvrdnja ${n}.${s} o populizmu na društvenim mrežama (${surname((n * 8 + s) % 40)}, 2020).`).join(' '))
     const parts = citationCheckParts(paragraphs.join('\n\n'))
     expect(parts.length).toBeGreaterThan(1)
     for (const part of parts) {
@@ -101,8 +101,8 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
       expect(first).toBeGreaterThanOrEqual(0)
       expect(text, `prvi citirani izvor ${first}`).toContain(`SAZ${first}-`)
     }
-    // Poglavlje tik ispod granice jednog poziva koje citira jedan izvor: sažetak citiranog ostaje, popis ostalih ode.
-    const single = Array.from({ length: 200 }, (_, n) => `Tvrdnja ${n} o populizmu na društvenim mrežama (${surname(0)}, 2020).`).join(' ').slice(0, 15_000)
+    // Poglavlje koje ostavlja malo mjesta uz uputu i citira jedan izvor: sažetak citiranog ostaje, popis ostalih ode.
+    const single = Array.from({ length: 1_000 }, (_, n) => `Tvrdnja ${n} o populizmu na društvenim mrežama (${surname(0)}, 2020).`).join(' ').slice(0, TASK_INPUT_CAP - 5_000)
     const tight = prompt({ chapterText: single, sources: many })
     expect(tight.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     expect(tight).toContain('SAZ0-')

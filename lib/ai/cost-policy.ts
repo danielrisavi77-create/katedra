@@ -1,7 +1,10 @@
 import { costUsd, getModelSpec, type TokenUsage } from '../server/ai/model-registry'
 
 export const AI_COST_LIMITS = {
-  maxInputChars: 20_000,
+  // Granica ulaza jednog poziva (zbroj teksta poruka, bez system). Odluka vlasnika 2026-12-12: 20.000 -> 60.000, da
+  // model dobije cijelu metodu (doktrinu pisanja) i više građe izvora. Stroj pisanja (lib/server/writing-engine/budget.ts)
+  // izvodi svoju granicu odavde; rezervacija raste s ulazom (estimateChatCharge), pa i dalje pokriva naplatu.
+  maxInputChars: 60_000,
   maxAttachmentChars: 28_000_000,
   maxDailyCharge: 100_000,
   maxActiveStreams: 2,

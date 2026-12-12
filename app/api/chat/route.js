@@ -41,6 +41,10 @@ import { buildTaskMessages, capabilityForTask, chainOutputCeiling, isWritingTask
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
 // granicu po opsegu dijela (taskOutputTokens), nikad manju od ove ni vecu od izlaza modela lanca.
 const MAX_TOKENS = 8192
+// Granica ulaza (AI_COST_LIMITS.maxInputChars) broji samo poruke, ali provider naplaćuje i system. Procjena za
+// rezervaciju i granicu izlaza zato dodaje najdulji system koji ruta šalje (granica proizvoda i čuvar politike), pa
+// rezervacija uz ulaz do 60.000 znakova i dalje pokriva naplatu (lib/ai/cost-policy.ts estimateChatCharge).
+const RESERVATION_SYSTEM_CHARS = (KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD).length
 const MIN_OUTPUT_TOKENS = 128
 // Težina izlaza u današnjoj (gornjoj) naplati: interna jedinica = ulazni token naslijeđenog
 // zadanog modela, izlaz = 5 jedinica; paketi (app/api/checkout) kalibrirani su na tu jedinicu.
@@ -226,8 +230,9 @@ async function handlePOST(req, requestContext = {}) {
   // The later wallet limit can only reduce provider output. Reserving a
   // smaller baseline would understate the atomic cross-instance daily cap
   // and the pending-reconciliation estimate when usage is unavailable.
+  const billedInputChars = inputChars + RESERVATION_SYSTEM_CHARS
   const reservationEstimatedCharge = estimateChatCharge({
-    inputChars,
+    inputChars: billedInputChars,
     model: chainModelIds,
     attachmentChars,
     maxOutputTokens: outputCap,
@@ -335,7 +340,7 @@ async function handlePOST(req, requestContext = {}) {
   const requestMaxOutputTokens = maxAffordableOutputTokens({
     balance,
     minimumBalance: MIN_BALANCE,
-    inputChars,
+    inputChars: billedInputChars,
     attachmentChars,
     model: chainModelIds,
     outputWeight: OUTPUT_WEIGHT,
@@ -343,7 +348,7 @@ async function handlePOST(req, requestContext = {}) {
     at: pricedAt,
   })
   const estimatedCharge = estimateChatCharge({
-    inputChars,
+    inputChars: billedInputChars,
     attachmentChars,
     model: chainModelIds,
     maxOutputTokens: requestMaxOutputTokens,

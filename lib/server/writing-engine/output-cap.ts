@@ -22,7 +22,9 @@ const STEP = 1_024
  * rezervaciju iznad dnevnog stropa korisnika (AI_COST_LIMITS.maxDailyCharge, 100000). Bez ove granice
  * poglavlje s gornjim rubom iznad oko 6700 riječi (npr. diplomski u društvenim znanostima, 8700) traži
  * rezervaciju iznad stropa i nikad ne može krenuti, ni u praznom danu. 16384 x 5 = 81920 ostavlja mjesta
- * za ulaz i omotnicu autopilota; dulje poglavlje se reže kao i prije ove promjene.
+ * za ulaz i omotnicu autopilota; dulje poglavlje se reže kao i prije ove promjene. Uz granicu ulaza od 60.000
+ * znakova (2026-12-12) ostaje 18080 jedinica, tj. oko 72.000 znakova omotnice: izmjerena omotnica pune upute ima
+ * oko 62.700 znakova (output-cap.test.ts), pa rezervacija ostaje oko 2.400 jedinica ispod stropa.
  */
 export const MAX_SIZED_OUTPUT_TOKENS = 16_384
 

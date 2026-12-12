@@ -26,6 +26,9 @@ function longChapter(chars: number, paragraphChars = 900): string {
   return paragraphs.join('\n\n')
 }
 
+/** Dugo poglavlje: oko dvostruke granice jednog poziva (CITATION_SINGLE_MAX_CHARS), pa ide u najmanje tri dijela. */
+const LONG_CHARS = 2 * CITATION_SINGLE_MAX_CHARS - 3_000
+
 const block = (findings: unknown[]) => `${CITATION_JSON_OPEN}${JSON.stringify({ findings })}${CITATION_JSON_CLOSE}`
 const squash = (value: string) => value.replace(/\s+/g, '')
 
@@ -44,8 +47,8 @@ describe('dijelovi poglavlja za provjeru citata', () => {
     expect(citationCheckParts(edge)).toEqual([edge])
   })
 
-  it('poglavlje od 30000 znakova: dijelovi do granice, na granicama odlomaka, doslovni podnizovi, bez gubitka teksta', () => {
-    const text = longChapter(30_000)
+  it('dugo poglavlje (trostruka granica jednog poziva): dijelovi do granice, na granicama odlomaka, doslovni podnizovi, bez gubitka teksta', () => {
+    const text = longChapter(LONG_CHARS)
     const parts = citationCheckParts(text)
     expect(parts.length).toBeGreaterThanOrEqual(3)
     let cursor = 0
@@ -64,14 +67,14 @@ describe('dijelovi poglavlja za provjeru citata', () => {
   })
 
   it('negativna kontrola: rezanje na fiksnu širinu bi presjeklo odlomak, provjera to hvata', () => {
-    const text = longChapter(30_000)
+    const text = longChapter(LONG_CHARS)
     const naive: string[] = []
     for (let i = 0; i < text.length; i += CITATION_CHUNK_CHARS) naive.push(text.slice(i, i + CITATION_CHUNK_CHARS))
     expect(paragraphsIntact(text, naive)).toBe(false)
   })
 
   it('CRLF prijelomi su granice odlomaka kao i LF', () => {
-    const text = longChapter(30_000).replace(/\n/g, '\r\n')
+    const text = longChapter(LONG_CHARS).replace(/\n/g, '\r\n')
     const parts = citationCheckParts(text)
     expect(parts.length).toBeGreaterThan(1)
     expect(parts.every((part) => text.includes(part) && part.length <= CITATION_CHUNK_CHARS)).toBe(true)
@@ -99,7 +102,7 @@ describe('dijelovi poglavlja za provjeru citata', () => {
 })
 
 describe('spajanje nalaza po dijelovima', () => {
-  const text = longChapter(30_000)
+  const text = longChapter(LONG_CHARS)
   const parts = citationCheckParts(text)
   const firstSentence = (part: string) => part.split(/(?<=\.\)\.)\s/)[0]
 
@@ -155,7 +158,7 @@ describe('provjera po dijelovima (preglednik)', () => {
   })
 
   it('dugo poglavlje: poziv po dijelu redom, spojeni blok; greška poziva prekida bez ostalih poziva', async () => {
-    const text = longChapter(30_000)
+    const text = longChapter(LONG_CHARS)
     const parts = citationCheckParts(text)
     const seen: string[] = []
     const result = await checkCitationsInParts(text, async (part, index, total) => {

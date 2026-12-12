@@ -1,7 +1,7 @@
 /**
  * Provjera citata dugog poglavlja u dijelovima. Jedan poziv provjere ima ulaz ograničen na
- * TASK_INPUT_CAP (20000 znakova, s uputom i popisom izvora), a poglavlje od 4000 i više riječi
- * ima oko 28000 znakova. Poglavlje se zato dijeli na granicama odlomaka; svaki dio je zaseban
+ * TASK_INPUT_CAP (60000 znakova od odluke vlasnika 2026-12-12, s uputom i popisom izvora), a poglavlje
+ * od 8000 i više riječi ima oko 56000 znakova. Poglavlje se zato dijeli na granicama odlomaka; svaki dio je zaseban
  * naplaćeni poziv provjere, a nalazi se spajaju deterministički u jedan CITATI:JSON blok koji
  * studio čita istim parserom kao i odgovor jednog poziva.
  *
@@ -13,11 +13,15 @@ import { AI_PROBLEMS, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, extractCitationJs
 /**
  * Poglavlje do ovoliko znakova provjerava se jednim pozivom. Uputa bez izvora ima najmanje oko
  * 3350 znakova (od RP8 nosi i pravila odnosa izvora prema tvrdnji), a uz citatni dijalekt fakulteta
- * i redak o neprikazanim izvorima oko 3800, pa granica ostavlja rezervu za dulji naslov rada.
+ * i redak o neprikazanim izvorima oko 3800, pa granica ostavlja rezervu za dulji naslov rada i oko
+ * 8000 znakova građe citiranih izvora. Razmjerno granici ulaza (×3: 15500 -> 46500).
  */
-export const CITATION_SINGLE_MAX_CHARS = 15_500
-/** Najveći dio dugog poglavlja: ostavlja oko 5000 znakova za popis izvora uz uputu. */
-export const CITATION_CHUNK_CHARS = 12_000
+export const CITATION_SINGLE_MAX_CHARS = 46_500
+/**
+ * Najveći dio dugog poglavlja: ostavlja oko 20000 znakova za građu citiranih izvora uz uputu (×3: 12000 -> 36000).
+ * Izlaz jednog dijela raste s njim: AUTOPILOT_OUTPUT_CAPS.citation_check (lib/agents/autopilot-run.ts).
+ */
+export const CITATION_CHUNK_CHARS = 36_000
 
 interface Span { start: number; end: number }
 

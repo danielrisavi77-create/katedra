@@ -86,44 +86,88 @@ manju maržu, prebaciti pisanje na claude-sonnet-5-5 (env, bez koda) ili promije
 
 ## Trošak po radu
 
-`node scripts/cost-per-paper.mjs --at=2026-12-11` (pretpostavke u `lib/server/ai/cost-estimate.ts`:
+`node scripts/cost-per-paper.mjs --at=2026-12-12` (pretpostavke u `lib/server/ai/cost-estimate.ts`:
 1,6 tokena po riječi; seminar 5.000 riječi i 4 poglavlja, završni 9.000 i 5, diplomski 12.500 i 6;
-plan, poglavlja, provjera citata po poglavlju, sažetak, Summary, AI izjava, završna recenzija i
+plan, nacrt po potpoglavlju od oko 600 riječi (autopilot piše poglavlje po potpoglavljima, svaki poziv
+s punim kontekstom), provjera citata po poglavlju, sažetak, Summary, AI izjava, završna recenzija i
 jedan krug revizije; bez cache popusta). Kad paper-spec stigne na master, brojeve uskladiti s njim.
 
+### Granica ulaza 60.000 znakova (odluka vlasnika 2026-12-12)
+
+Granica ulaza jednog poziva (`AI_COST_LIMITS.maxInputChars`) podignuta je s 20.000 na 60.000 znakova,
+da model dobije cijelu metodu (puna doktrina kohezije s pragovima paketa) i više građe: do 60 odlomaka
+punog teksta (pet po izvoru, 36.000 znakova), šest najboljih odlomaka zaštićenih do kraja rezanja,
+kraj prethodnog poglavlja od 4.200 znakova i veći rezervirani minimum za outline i plan. Kontekst po
+pozivu u procjeni je zato 15.000 tokena umjesto 5.000. Na istom diplomskom radu (budget.test.ts) nacrt
+praznog poglavlja nosi 27 odlomaka i 40 izvadaka sažetaka umjesto 3 i 13.
+
+Procjena ispod je gornja (svaki nacrt potpoglavlja puni cijelu granicu); rad s malo izvora i bez
+punog teksta troši manje. Usporedba "prije" koristi isti model troška (s nacrtom po potpoglavlju)
+uz staru granicu, pa se razlikuje od tablice prije ove promjene, koja je brojala jedan nacrt po
+poglavlju (seminarski 0,699 USD / 174.988 jedinica, završni 1,021 / 255.630, diplomski 1,308 / 327.430).
+
 ```
+Procjena troška po radu (cijene na dan 2026-12-12, 1.6 tokena/riječ, kontekst do 15000 tokena po pozivu, nacrt po potpoglavlju od ~600 riječi, bez cache popusta)
+
 Vrsta rada      Uloga         Model                 Ulaz tok.  Izlaz tok.       USD
-Seminarski rad  writing       claude-opus-5-5           63900       18600    $0.628
-(5.000 rij.)    checks        claude-haiku-5-5          19600        3200    $0.004
-                final_review  gemini-4-carbon            6900        2000    $0.068
-                UKUPNO                                                       $0.699
-                jedinice: danas 209400, novo 174988; USD po 1M jedinica 3.99 (kalibracija 3.00)
+Seminarski rad  writing       claude-opus-5-5          188100       18600    $1.124
+(5.000 rij.)    checks        claude-haiku-5-5          29000        3200    $0.004
+                final_review  gemini-4-carbon           10250        2000    $0.081
+                UKUPNO                                                       $1.210
+                jedinice: danas 346350, novo 302850; USD po 1M jedinica 4.00 (kalibracija 3.00)
 
-Završni rad     writing       claude-opus-5-5           80100       31400    $0.948
-(9.000 rij.)    checks        claude-haiku-5-5          28900        4000    $0.005
-                final_review  gemini-4-carbon            6900        2000    $0.068
-                UKUPNO                                                       $1.021
-                jedinice: danas 302900, novo 255630; USD po 1M jedinica 3.99 (kalibracija 3.00)
+Završni rad     writing       claude-opus-5-5          326900       31400    $1.936
+(9.000 rij.)    checks        claude-haiku-5-5          40650        4000    $0.006
+                final_review  gemini-4-carbon           16650        2000    $0.107
+                UKUPNO                                                       $2.048
+                jedinice: danas 571200, novo 512575; USD po 1M jedinica 4.00 (kalibracija 3.00)
 
-Diplomski rad   writing       claude-opus-5-5           95498       42596    $1.234
-(12.500 rij.)   checks        claude-haiku-5-5          37398        4800    $0.006
-                final_review  gemini-4-carbon            6900        2000    $0.068
-                UKUPNO                                                       $1.308
-                jedinice: danas 386776, novo 327430; USD po 1M jedinica 3.99 (kalibracija 3.00)
+Diplomski rad   writing       claude-opus-5-5          390098       42596    $2.412
+(12.500 rij.)   checks        claude-haiku-5-5          51498        4800    $0.008
+                final_review  gemini-4-carbon           17250        2000    $0.109
+                UKUPNO                                                       $2.529
+                jedinice: danas 705826, novo 632848; USD po 1M jedinica 4.00 (kalibracija 3.00)
 
 Usporedba: cijeli rad na jednom modelu (USD)
 Model                 Seminarski rad     Završni rad   Diplomski rad
-claude-opus-5-5               $0.838          $1.212          $1.547
-claude-sonnet-5-5             $0.419          $0.606          $0.774
-claude-haiku-5-5              $0.021          $0.030          $0.039
-gpt-6.2-astra                 $1.675          $2.423          $3.094
-gpt-6.2-sol                   $0.419          $0.606          $0.774
-gemini-4-carbon               $0.838          $1.212          $1.547
-gemini-4-hydrogen             $0.314          $0.454          $0.580
-gemini-3.8-flash              $0.157          $0.227          $0.290
+claude-opus-5-5               $1.385          $2.285          $2.823
+claude-sonnet-5-5             $0.693          $1.142          $1.412
+claude-haiku-5-5              $0.035          $0.057          $0.071
+gpt-6.2-astra                 $2.771          $4.570          $5.647
+gpt-6.2-sol                   $0.693          $1.142          $1.412
+gemini-4-carbon               $1.385          $2.285          $2.823
+gemini-4-hydrogen             $0.520          $0.857          $1.059
+gemini-3.8-flash              $0.260          $0.428          $0.529
 ```
 
-Od 2027-01-01 gemini-3.8-flash u usporedbi raste na 0.314 / 0.454 / 0.580 USD; zadane uloge ga
+```
+Prije i poslije granice ulaza od 60.000 znakova (isti model troška, zadani modeli)
+Vrsta rada         USD 20k   USD 60k   Jed. 20k   Jed. 60k
+Seminarski rad      $0.809    $1.210     202588     302850
+Završni rad         $1.297    $2.048     324630     512575
+Diplomski rad       $1.639    $2.529     410230     632848
+
+Pokriće proračuna Passa uz granicu 20.000 znakova (prije): naplaćene jedinice, zadani modeli; 1.6 i 2.2 tokena/riječ
+Vrsta rada         Proračun   Jed./rad   Radova   Jed./rad 2.2   Radova
+Seminarski rad      1000000     202588      4.9         235688      4.2
+Završni rad         1500000     324630      4.6         384210      3.9
+Diplomski rad       2000000     410230      4.9         489394      4.1
+
+Pokriće proračuna Passa uz granicu 60.000 znakova (sada): naplaćene jedinice, zadani modeli; 1.6 i 2.2 tokena/riječ
+Vrsta rada         Proračun   Jed./rad   Radova   Jed./rad 2.2   Radova
+Seminarski rad      1000000     302850      3.3         341950      2.9
+Završni rad         1500000     512575      2.9         573355      2.6
+Diplomski rad       2000000     632848      3.2         715630      2.8
+```
+
+**Odluka vlasnika (otvoreno): proračun Passa.** Prijedlog iz Lekta 0215 (1,0M / 1,5M / 2,0M jedinica)
+uz granicu od 60.000 znakova pokriva oko 3 rada (2,9 do 3,3 uz 1,6 tokena po riječi, 2,6 do 2,9 uz
+konzervativnih 2,2), a ne oko četiri kao uz 20.000 (3,9 do 4,9). Za oko četiri rada uz 2,2 tokena po
+riječi proračun bi trebao biti oko 1,4M / 2,3M / 2,9M jedinica (najgori stvarni trošak oko 5,6 / 9,2 /
+11,6 USD po Passu uz 4,00 USD po 1M jedinica). Mijenja se u bazi Lekte
+(`update public.katedra_pass_budgets set budget_units = ... where work_type = ...`), ne u Katedri.
+
+Od 2027-01-01 gemini-3.8-flash u usporedbi raste na 0.520 / 0.857 / 1.059 USD; zadane uloge ga
 koriste samo kao fallback za `checks`.
 
 ## Tjedni pregled novih modela

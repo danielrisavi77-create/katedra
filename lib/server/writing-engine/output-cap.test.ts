@@ -4,7 +4,11 @@ import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableO
 import type { WritingTask, WritingTaskContext } from '../../manuscript/ai-task-contract'
 import { getModelSpec, listModels } from '../ai/model-registry'
 import { resolveModelChain } from '../ai/model-router'
+import { AUTOPILOT_SYSTEM } from '../../agents/autopilot-run'
+import { canonicalJson } from '../../manuscript/cloud-sync'
+import { messagesChars } from './budget'
 import { buildTaskMessages, TASK_INPUT_CAP, taskOutputTokens, type EngineContext } from './index'
+import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY } from './system-boundary'
 import { BASE_OUTPUT_TOKENS, chainOutputCeiling, MAX_SIZED_OUTPUT_TOKENS, OUTPUT_HEADROOM, outputTokensForWords, sizedOutputTokens, TOKENS_PER_WORD } from './output-cap'
 import { resolvePaperSpec } from './paper-spec'
 import { parseWritingTaskRequest } from './request'
@@ -28,6 +32,25 @@ function context(task: WritingTask, extra: Partial<Omit<WritingTaskContext, 'man
   const parsed = parseWritingTaskRequest({ projectId: 'p1', task, context: { manuscript, ...extra } })
   if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
   return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay: null, ...(withSpec ? { spec: SPEC } : {}) } }
+}
+
+/** Nacrt poglavlja s uputom popunjenom do granice: 40 izvora sa sažecima i 60 odlomaka do granica zahtjeva. */
+function filledChapterDraft(): { task: WritingTask; ctx: EngineContext } {
+  const prose = (tag: string, length: number) => {
+    let out = ''
+    for (let index = 0; out.length < length; index += 1) out += `${tag} rečenica ${index} kaže "populizam" i navodi\nstav građana. `
+    return out.slice(0, length)
+  }
+  const sources = Array.from({ length: 40 }, (_, index) => ({ id: `s${index}`, title: `Izvor ${index} o populizmu`, authors: `Prezime${index}, Ime`, year: '2020', verified: true, type: 'article', abstract: prose(`SAZ${index}`, 3_000) }))
+  const evidence = Array.from({ length: 60 }, (_, index) => ({ sourceId: `s${index % 40}`, pageLabel: String(10 + index), pageKind: 'printed', passage: index, text: prose(`ODL${index}`, 600) }))
+  const manuscript = {
+    title: 'Populizam na društvenim mrežama', workType: 'd',
+    sections: ['Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak'].map((title, index) => ({ id: `d${index}`, title, kind: index === 3 ? 'conclusion' : 'chapter', text: '' })),
+    sources, meta: {},
+  }
+  const parsed = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'chapter_draft', sectionId: 'd1' }, context: { manuscript, evidence } })
+  if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
+  return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay: null } }
 }
 
 const writingChain = resolveModelChain('writing', { ANTHROPIC_API_KEY: 'k', OPENAI_API_KEY: 'k' }).models
@@ -130,14 +153,30 @@ describe('granica izlaza po opsegu poglavlja', () => {
     const diplomski = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic: 'Populizam' })
     const longest = Math.max(...diplomski.sections.map((section) => Math.max(section.wordMax, section.wordTarget)))
     expect(longest).toBeGreaterThan(7_000)
-    // Ulaz autopilota je cijela omotnica (sustav, poruke, JSON), pa se uzima dvostruki TASK_INPUT_CAP.
-    const inputChars = 2 * TASK_INPUT_CAP
-    const reserve = (maxOutputTokens: number) => estimateChatCharge({ inputChars, model: ids, maxOutputTokens, outputWeight: 5, at })
-    // Negativna kontrola: granica bez stropa traži rezervaciju koju RPC nikad ne prihvati.
-    expect(reserve(outputTokensForWords(longest))).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
+    // Ulaz autopilota je cijela omotnica (sustav, poruke, JSON; provider-execution-recovery.server.ts). Mjeri se na
+    // uputi popunjenoj do granice od 60.000 znakova (40 izvora sa sažecima, 60 odlomaka s navodnicima i prijelomima).
+    const full = filledChapterDraft()
+    const messages = buildTaskMessages(full.task, full.ctx)
+    expect(messagesChars(messages)).toBeGreaterThan(TASK_INPUT_CAP * 0.95)
+    expect(messagesChars(messages)).toBeLessThanOrEqual(TASK_INPUT_CAP)
     const cap = sizedOutputTokens({ targetWords: longest, ceiling: chainOutputCeiling(writingChain) })
     expect(cap).toBe(MAX_SIZED_OUTPUT_TOKENS)
-    expect(reserve(cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
+    const envelope = canonicalJson({ payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: cap }, maxOutputTokens: cap })
+    // JSON escape i system ne smiju pojesti više od oko 15 % granice (ovdje oko 6 %); inače se rezervacija približi stropu.
+    expect(envelope.length).toBeLessThanOrEqual(TASK_INPUT_CAP * 1.15)
+    const reserve = (inputChars: number, maxOutputTokens: number) => estimateChatCharge({ inputChars, model: ids, maxOutputTokens, outputWeight: 5, at })
+    // Negativna kontrola: granica bez stropa traži rezervaciju koju RPC nikad ne prihvati.
+    expect(reserve(envelope.length, outputTokensForWords(longest))).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
+    expect(reserve(envelope.length, cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
+    // /api/chat: poruke do granice i najdulji system koji ruta šalje (granica proizvoda i čuvar politike).
+    const routeSystem = (KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD).length
+    expect(reserve(TASK_INPUT_CAP + routeSystem, cap)).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
+    // Rezerva do stropa uz najveći izlaz: koliko ulaza još stane (u znakovima). Granica ulaza ostavlja barem 10 %.
+    const room = (AI_COST_LIMITS.maxDailyCharge - 5 * cap) * 4
+    expect(room).toBeGreaterThanOrEqual(TASK_INPUT_CAP * 1.1)
+    // Negativna kontrola: stara procjena omotnice (dvostruka granica, svaki znak escapean) uz granicu od 60.000 više ne stane,
+    // pa jamstvo sada nosi izmjerena omotnica, ne najgori slučaj (vidi izvještaj PR-a).
+    expect(reserve(2 * TASK_INPUT_CAP, cap)).toBeGreaterThan(AI_COST_LIMITS.maxDailyCharge)
     // Strop ne dira poglavlje iz benchmarka ni zadanu granicu.
     expect(MAX_SIZED_OUTPUT_TOKENS).toBeGreaterThanOrEqual(outputTokensForWords(5100))
     expect(sizedOutputTokens({ targetWords: 100, base: BASE_OUTPUT_TOKENS, ceiling: 128_000 })).toBe(BASE_OUTPUT_TOKENS)

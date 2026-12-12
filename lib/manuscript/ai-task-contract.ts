@@ -160,11 +160,16 @@ export const WRITING_TASK_LIMITS = {
   /** Zbroj nacrta iz studija. */
   proposedChars: 400_000,
   chapterTextChars: 120_000,
-  previousChapterChars: 4_000,
+  /** Kraj prethodnog poglavlja; stroj ga koristi do ContextLimits.previousChars (4.200). */
+  previousChapterChars: 6_000,
   materials: 10,
   materialsChars: 120_000,
-  evidencePassages: 40,
-  evidenceChars: 12_000,
+  /**
+   * Odlomci punog teksta za jedan zadatak (broj i zbroj znakova). Uz granicu ulaza od 60.000 znakova (odluka vlasnika
+   * 2026-12-12) ×1,5 po broju i ×3 po znakovima: do pet odlomaka po izvoru (lib/evidence/snapshot.ts) po 700 znakova.
+   */
+  evidencePassages: 60,
+  evidenceChars: 36_000,
   planChars: 40_000,
   planChapters: 80,
   /** chapter_draft: najviši redni broj potpoglavlja (isto kao plan.subchapters). */
