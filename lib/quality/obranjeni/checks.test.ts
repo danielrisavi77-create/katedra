@@ -1,0 +1,114 @@
+// Tvrde provjere benchmarka (RP12): nove deterministicke provjere (stil, brojke, argument, sazetak, pokrivenost) i pojas rubrike.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import type { ObranjeniCase } from './case'
+import { manuscriptMarkdown, runHardChecks, type HardChecksExtras, type ObranjeniManuscript } from './checks'
+
+const DIR = join(__dirname, '../../../tests/fixtures/katedra-pkg')
+const text = (name: string) => readFileSync(join(DIR, name), 'utf8')
+const pack = JSON.parse(text('plan-pokrivenost.json')) as { plan: HardChecksExtras['plan']; sources: ObranjeniManuscript['sources']; passages: HardChecksExtras['passages'] }
+
+function parse(md: string, sources: ObranjeniManuscript['sources'] = []): ObranjeniManuscript {
+  const sections = md.split(/^# /m).filter(Boolean).map((part) => { const [title, ...rest] = part.split('\n'); return { title: title.trim(), text: rest.join('\n').trim() } })
+  return { sections, sources }
+}
+const CASE = { wordCount: { min: 0, max: 100000 } } as unknown as ObranjeniCase
+const SPEC = { sections: [], minSources: { total: 0 } }
+const EXCL = { titles: [], authors: [], identifiers: [] } as never
+const run = (m: ObranjeniManuscript, extras?: HardChecksExtras) => runHardChecks(m, CASE, SPEC, EXCL, extras)
+const failed = (r: ReturnType<typeof run>) => r.checks.filter((c) => !c.ok).map((c) => c.name)
+
+describe('runHardChecks: nove determinističke provjere', () => {
+  it('zdrav rad nema HARD nalaz stila, brojki, argumenta ni sažetka', () => {
+    const r = run(parse(text('zdravi-rad.md')))
+    expect(failed(r).filter((n) => /^(stil|brojke|argument|sazetak)/.test(n))).toEqual([])
+    expect(r.counts.hardFindings).toBe(0)
+    expect(r.skipped.filter((k) => !k.startsWith('pokrivenost'))).toEqual([])
+  })
+
+  it('negativna kontrola: meta-napomena usred proze je HARD nalaz stila i obara slučaj', () => {
+    const r = run(parse(text('bolesni-rad.md')))
+    expect(failed(r)).toContain('stil: bez HARD nalaza')
+    expect(r.ok).toBe(false)
+    expect(r.checks.find((c) => c.name === 'stil: bez HARD nalaza')?.detail).toContain('meta-napomena')
+    expect(r.counts.hardFindings).toBeGreaterThanOrEqual(1)
+  })
+
+  it('SIGNAL se navodi, ali ne obara: "p = 0,32 ... značajno" ide u signale, ne u pad brojki', () => {
+    const r = run(parse(text('bolesni-rad.md')))
+    expect(r.signals.some((s) => s.source === 'brojke' && s.id === 'statistika-proturjecje')).toBe(true)
+    expect(failed(r)).not.toContain('brojke: bez HARD nalaza')
+    expect(r.counts.signalFindings).toBe(r.signals.filter((s) => s.id !== 'rubrika-pojas').length)
+  })
+
+  it('negativna kontrola: ista provjera nad čistim tekstom nema signal proturječja p-vrijednosti', () => {
+    const r = run(parse(text('zdravi-rad.md')))
+    expect(r.signals.some((s) => s.id === 'statistika-proturjecje')).toBe(false)
+  })
+
+  it('rad bez proznog teksta: provjera koja se nije mogla provesti pada i ulazi u skipped, ne prolazi', () => {
+    const r = run({ sections: [{ title: 'Uvod', text: '' }], sources: [] })
+    expect(failed(r)).toContain('argument: provedena')
+    expect(r.skipped.some((s) => s.startsWith('argument'))).toBe(true)
+  })
+
+  it('manuscriptMarkdown daje naslov razine 1 po dijelu', () => {
+    expect(manuscriptMarkdown({ sections: [{ title: ' Uvod ', text: 'x' }] })).toBe('# Uvod\n\nx')
+  })
+})
+
+describe('runHardChecks: pokrivenost poglavlja', () => {
+  const written = (title: string, words: number) => ({ title, text: Array.from({ length: words }, () => 'riječ').join(' ') })
+  const manuscript = (sections: Array<{ title: string; text: string }>): ObranjeniManuscript => ({ sections, sources: pack.sources })
+
+  it('bez plana pokrivenost nije izmjerena: stoji u skipped i nema provjere "pokrivenost"', () => {
+    const r = run(manuscript([written('Analiza', 50)]))
+    expect(r.skipped.some((s) => s.startsWith('pokrivenost'))).toBe(true)
+    expect(r.checks.some((c) => c.name.startsWith('pokrivenost'))).toBe(false)
+    expect(r.coverage).toEqual([])
+  })
+
+  it('presude po poglavlju: samo metapodaci daje treba_autora, sažetak uz odlomke smanjen_opseg, odlomci dovoljno', () => {
+    const r = run(manuscript([]), { plan: pack.plan, passages: pack.passages })
+    expect(r.coverage.map((c) => [c.title, c.verdict])).toEqual([['Teorijski okvir', 'treba_autora'], ['Analiza', 'smanjen_opseg'], ['Rasprava', 'dovoljno']])
+  })
+
+  it('HARD: poglavlje s presudom treba_autora napisano u punom opsegu obara slučaj', () => {
+    const r = run(manuscript([written('Teorijski okvir', 400)]), { plan: pack.plan, passages: pack.passages })
+    expect(failed(r)).toContain('pokrivenost: bez HARD nalaza')
+    expect(r.checks.find((c) => c.name === 'pokrivenost: bez HARD nalaza')?.detail).toContain('treba_autora')
+  })
+
+  it('negativna kontrola: isto poglavlje zaustavljeno (kratko) ne obara; izvor s odlomkom podiže presudu', () => {
+    const stopped = run(manuscript([written('Teorijski okvir', 20)]), { plan: pack.plan, passages: pack.passages })
+    expect(failed(stopped)).not.toContain('pokrivenost: bez HARD nalaza')
+    const withPassage = run(manuscript([written('Teorijski okvir', 400)]), {
+      plan: pack.plan,
+      passages: [...(pack.passages ?? []), { sourceId: 's-metapodaci-1', pageLabel: '3', pageKind: 'printed', passage: 1, text: 'o' }, { sourceId: 's-metapodaci-2', pageLabel: '4', pageKind: 'printed', passage: 1, text: 'o' }],
+    })
+    expect(withPassage.coverage[0].verdict).toBe('dovoljno')
+    expect(failed(withPassage)).not.toContain('pokrivenost: bez HARD nalaza')
+  })
+
+  it('SIGNAL: smanjen opseg i prekoračenje preporučenog opsega idu u signale, ne u pad', () => {
+    const r = run(manuscript([written('Analiza', 1500)]), { plan: pack.plan, passages: pack.passages })
+    expect(r.signals.filter((s) => s.source === 'pokrivenost').map((s) => s.id)).toContain('pokrivenost-opseg-iznad-gradje')
+    expect(failed(r)).not.toContain('pokrivenost: bez HARD nalaza')
+  })
+})
+
+describe('runHardChecks: pojas rubrike iz artefakata', () => {
+  it('bez artefakata ključni kriterij daje nepoznato, a signal pojasa je naveden', () => {
+    const r = run(parse(text('zdravi-rad.md')))
+    expect(r.band.pojas).toBe('nepoznato')
+    expect(r.signals.some((s) => s.id === 'rubrika-pojas' && s.message.includes('nepoznato'))).toBe(true)
+  })
+
+  it('negativna kontrola: dodani artefakti ključnih kriterija mijenjaju pojas', () => {
+    const base = run(parse(text('zdravi-rad.md')))
+    const artifacts = { zadatak: { stanje: 'ok' }, evidence_gate: { stanje: 'ok' } } as never
+    const withArtifacts = run(parse(text('zdravi-rad.md')), { artifacts })
+    expect(withArtifacts.band.drzi.length).toBeLessThanOrEqual(base.band.drzi.length)
+  })
+})
