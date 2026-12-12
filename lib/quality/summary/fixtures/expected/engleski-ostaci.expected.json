@@ -1,0 +1,160 @@
+{
+ "sazetak": {
+  "poglavlja": 2,
+  "naslovi": [
+   "1. Uvod",
+   "2. Zaključak"
+  ],
+  "rijeci_sazetka": 34,
+  "kljucne_rijeci": [
+   "obvezno glasanje",
+   "izlaznost",
+   "birači"
+  ],
+  "nalazi": [
+   {
+    "vrsta": "pojam",
+    "poruka": "5 pojmova iz sažetka ne pojavljuje se u tijelu",
+    "detalj": "institucije, opisuje, povjerenju, stranačkoj, vezanosti"
+   },
+   {
+    "vrsta": "zaključak",
+    "poruka": "2 tvrdnji iz sažetka nema parnjaka u zaključku",
+    "detalj": "Rad opisuje izlaznost birača kad je glasanje obvezno i polazi od izlaznosti mlađih birača. || Analiza pokazuje da je učinak obveznog glasanja ograničen te da ovisi o stranačkoj vezanosti birača i o povjer"
+   }
+  ],
+  "obavijesti": [],
+  "parovi": [
+   {
+    "sazetak": "Rad opisuje izlaznost birača kad je glasanje obvezno i polazi od izlaznosti mlađih birača.",
+    "tijelo": [
+     {
+      "tekst": "Obvezno glasanje mijenja izlaznost birača.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.67
+     },
+     {
+      "tekst": "Učinak je ograničen.",
+      "poglavlje": "2. Zaključak",
+      "poklapanje": 0.0
+     }
+    ]
+   },
+   {
+    "sazetak": "Analiza pokazuje da je učinak obveznog glasanja ograničen te da ovisi o stranačkoj vezanosti birača i o povjerenju u institucije.",
+    "tijelo": [
+     {
+      "tekst": "Obvezno glasanje mijenja izlaznost birača.",
+      "poglavlje": "1. Uvod",
+      "poklapanje": 0.3
+     },
+     {
+      "tekst": "Učinak je ograničen.",
+      "poglavlje": "2. Zaključak",
+      "poklapanje": 0.2
+     }
+    ]
+   }
+  ]
+ },
+ "engleski": {
+  "bez": {
+   "hr_rijeci": 34,
+   "en_rijeci": 6,
+   "hr_kljucne": 3,
+   "en_kljucne": 2,
+   "hr_kljucne_popis": [
+    "obvezno glasanje",
+    "izlaznost",
+    "birači"
+   ],
+   "en_kljucne_popis": [
+    "obvezno glasanje",
+    "turnout"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "✅",
+     "poruka": "0 brojki, poklapaju se",
+     "detalji": []
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "❌",
+     "poruka": "različit broj ključnih riječi: hrvatski 3, engleski 2",
+     "detalji": [
+      "hr: obvezno glasanje, izlaznost, birači",
+      "en: obvezno glasanje, turnout"
+     ]
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak je 0.18× duljine hrvatskog (6 prema 34 riječi)",
+     "detalji": [
+      "engleski je od hrvatskoga tipično 5–15 % dulji; veliko odstupanje znači da je tekst skraćen ili dopisan, a ne preveden"
+     ]
+    },
+    {
+     "provjera": "ostaci",
+     "stanje": "⚠️",
+     "poruka": "2 riječi s hrvatskim dijakritikom u engleskom tekstu",
+     "detalji": [
+      "čak, šteta",
+      "riječi s velikim početnim slovom se ne prijavljuju (imena, ustanove, bibliografske jedinice)"
+     ]
+    }
+   ]
+  },
+  "trazi": {
+   "hr_rijeci": 34,
+   "en_rijeci": 6,
+   "hr_kljucne": 3,
+   "en_kljucne": 2,
+   "hr_kljucne_popis": [
+    "obvezno glasanje",
+    "izlaznost",
+    "birači"
+   ],
+   "en_kljucne_popis": [
+    "obvezno glasanje",
+    "turnout"
+   ],
+   "nalazi": [
+    {
+     "provjera": "brojke",
+     "stanje": "✅",
+     "poruka": "0 brojki, poklapaju se",
+     "detalji": []
+    },
+    {
+     "provjera": "kljucne",
+     "stanje": "❌",
+     "poruka": "različit broj ključnih riječi: hrvatski 3, engleski 2",
+     "detalji": [
+      "hr: obvezno glasanje, izlaznost, birači",
+      "en: obvezno glasanje, turnout"
+     ]
+    },
+    {
+     "provjera": "duljina",
+     "stanje": "⚠️",
+     "poruka": "engleski sažetak je 0.18× duljine hrvatskog (6 prema 34 riječi)",
+     "detalji": [
+      "engleski je od hrvatskoga tipično 5–15 % dulji; veliko odstupanje znači da je tekst skraćen ili dopisan, a ne preveden"
+     ]
+    },
+    {
+     "provjera": "ostaci",
+     "stanje": "⚠️",
+     "poruka": "2 riječi s hrvatskim dijakritikom u engleskom tekstu",
+     "detalji": [
+      "čak, šteta",
+      "riječi s velikim početnim slovom se ne prijavljuju (imena, ustanove, bibliografske jedinice)"
+     ]
+    }
+   ]
+  }
+ }
+}

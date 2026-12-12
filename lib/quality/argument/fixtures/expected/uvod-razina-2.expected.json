@@ -1,0 +1,434 @@
+{
+ "zadano": {
+  "metodologija": {
+   "type": "generic",
+   "source": "default"
+  },
+  "rijeci": 71,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 22,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 38,
+    "citati": 2
+   },
+   {
+    "naslov": "3. Zaključak",
+    "rijeci": 11,
+    "citati": 1
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Naslov „1. Uvod” postoji, ali kao Heading 2; poglavljem se broji samo Heading 1.",
+     "Ovo NIJE nalaz o tezi — dok je razina naslova kriva, teza se ne mjeri. Postavi naslov na Heading 1 i pokreni ponovno."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Isti uzrok kao gore: naslov „1. Uvod” je Heading 2.",
+     "Preklapanje uvod↔zaključak ne mjeri se dok se uvod ne prepozna."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „neutralna / neodređena metodologija” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "50 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 1/2 (50 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Rad je pokazao da obvezno glasanje povećava izlaznost birača (Downs, 1957).…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "3 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 3 · gustoća 61.2 na 1000 riječi",
+     "  2. Teorijski okvir                               2 cit. ( 52.6/1000)",
+     "  3. Zaključak                                     1 cit. ( 90.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": null,
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 50.0,
+   "udio_bez_analitickog_signala": 50.0,
+   "odlomaka": 2,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 3,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ },
+ "quantitative": {
+  "metodologija": {
+   "type": "quantitative",
+   "source": "cli"
+  },
+  "rijeci": 71,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 22,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 38,
+    "citati": 2
+   },
+   {
+    "naslov": "3. Zaključak",
+    "rijeci": 11,
+    "citati": 1
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Naslov „1. Uvod” postoji, ali kao Heading 2; poglavljem se broji samo Heading 1.",
+     "Ovo NIJE nalaz o tezi — dok je razina naslova kriva, teza se ne mjeri. Postavi naslov na Heading 1 i pokreni ponovno."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Isti uzrok kao gore: naslov „1. Uvod” je Heading 2.",
+     "Preklapanje uvod↔zaključak ne mjeri se dok se uvod ne prepozna."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "⚠️",
+    "brojka": "nema redaka „Izvor:”",
+    "redci": [
+     "Metodologija „kvantitativna” često ima podatkovne ili numeričke prikaze, ali njihovo odsustvo nije dokaz da vlastiti doprinos ne postoji.",
+     "Provjeri ručno jesu li vlastita obrada, model, izračun ili rezultati jasno vidljivi u tekstu ili drugim artefaktima."
+    ],
+    "nalaz": "kvantitativna: vlastiti empirijski doprinos nije vidljiv kroz prikaze"
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "50 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 1/2 (50 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Rad je pokazao da obvezno glasanje povećava izlaznost birača (Downs, 1957).…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "3 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 3 · gustoća 61.2 na 1000 riječi",
+     "  2. Teorijski okvir                               2 cit. ( 52.6/1000)",
+     "  3. Zaključak                                     1 cit. ( 90.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": null,
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "expected"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 50.0,
+   "udio_bez_analitickog_signala": 50.0,
+   "odlomaka": 2,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 3,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 5
+ },
+ "theoretical": {
+  "metodologija": {
+   "type": "theoretical",
+   "source": "cli"
+  },
+  "rijeci": 71,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 22,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 38,
+    "citati": 2
+   },
+   {
+    "naslov": "3. Zaključak",
+    "rijeci": 11,
+    "citati": 1
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Naslov „1. Uvod” postoji, ali kao Heading 2; poglavljem se broji samo Heading 1.",
+     "Ovo NIJE nalaz o tezi — dok je razina naslova kriva, teza se ne mjeri. Postavi naslov na Heading 1 i pokreni ponovno."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Isti uzrok kao gore: naslov „1. Uvod” je Heading 2.",
+     "Preklapanje uvod↔zaključak ne mjeri se dok se uvod ne prepozna."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „teorijska / konceptualna” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "50 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 1/2 (50 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Rad je pokazao da obvezno glasanje povećava izlaznost birača (Downs, 1957).…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "3 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 3 · gustoća 61.2 na 1000 riječi",
+     "  2. Teorijski okvir                               2 cit. ( 52.6/1000)",
+     "  3. Zaključak                                     1 cit. ( 90.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": null,
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 50.0,
+   "udio_bez_analitickog_signala": 50.0,
+   "odlomaka": 2,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 3,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ },
+ "doctrinal_legal": {
+  "metodologija": {
+   "type": "doctrinal_legal",
+   "source": "cli"
+  },
+  "rijeci": 71,
+  "poglavlja": [
+   {
+    "naslov": "(prije prvog poglavlja)",
+    "rijeci": 22,
+    "citati": 1
+   },
+   {
+    "naslov": "2. Teorijski okvir",
+    "rijeci": 38,
+    "citati": 2
+   },
+   {
+    "naslov": "3. Zaključak",
+    "rijeci": 11,
+    "citati": 1
+   }
+  ],
+  "dimenzije": [
+   {
+    "dimenzija": "teza",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Naslov „1. Uvod” postoji, ali kao Heading 2; poglavljem se broji samo Heading 1.",
+     "Ovo NIJE nalaz o tezi — dok je razina naslova kriva, teza se ne mjeri. Postavi naslov na Heading 1 i pokreni ponovno."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "zaključak zatvara krug",
+    "stanje": "❌",
+    "brojka": "„1. Uvod” je na razini 2, ne 1",
+    "redci": [
+     "Isti uzrok kao gore: naslov „1. Uvod” je Heading 2.",
+     "Preklapanje uvod↔zaključak ne mjeri se dok se uvod ne prepozna."
+    ],
+    "nalaz": "razina naslova, ne argument"
+   },
+   {
+    "dimenzija": "proporcije poglavlja",
+    "stanje": "⚠️",
+    "brojka": "1 poglavlje",
+    "redci": [
+     "Premalo poglavlja za usporedbu duljina."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "vlastiti doprinos",
+    "stanje": "✅",
+    "brojka": "prikazi nisu obvezan signal",
+    "redci": [
+     "Za metodologiju „doktrinarno-pravna” odsustvo tablice/grafikona nije nalaz.",
+     "Vlastiti doprinos može biti konceptualan, interpretativan, pravni, povijesni ili tekstualno-analitički i mora se provjeriti u sadržaju."
+    ],
+    "nalaz": ""
+   },
+   {
+    "dimenzija": "deskriptivnost",
+    "stanje": "⚠️",
+    "brojka": "50 % bez analitičkog signala",
+    "redci": [
+     "odlomaka bez prepoznatog analitičkog signala: 1/2 (50 %)",
+     "Ovo je leksički SIGNAL, ne dokaz deskriptivnosti: uzročnost, kontrast, konceptualno razlikovanje i inferencija mogu biti izraženi na više načina.",
+     "  primjer za ručnu provjeru: Rad je pokazao da obvezno glasanje povećava izlaznost birača (Downs, 1957).…"
+    ],
+    "nalaz": "visok udio odlomaka bez prepoznatog analitičkog signala"
+   },
+   {
+    "dimenzija": "citatna gustoća",
+    "stanje": "✅",
+    "brojka": "3 citata, 0 poglavlja bez citata",
+    "redci": [
+     "citata u tijelu rada (uvod uključen, bez popisa literature i priloga): 3 · gustoća 61.2 na 1000 riječi",
+     "  2. Teorijski okvir                               2 cit. ( 52.6/1000)",
+     "  3. Zaključak                                     1 cit. ( 90.9/1000)"
+    ],
+    "nalaz": ""
+   }
+  ],
+  "kandidati_za_tezu": [],
+  "zakljucak": null,
+  "proporcije": {},
+  "doprinos": {
+   "ukupno": 0,
+   "vlastiti": 0,
+   "adaptirani": 0,
+   "display_expectation": "optional"
+  },
+  "deskriptivnost": {
+   "udio_opisnih": 50.0,
+   "udio_bez_analitickog_signala": 50.0,
+   "odlomaka": 2,
+   "signal": "high"
+  },
+  "citati": {
+   "ukupno": 3,
+   "bez_citata": [],
+   "tipovi_izvora": {}
+  },
+  "broj_nalaza": 4
+ }
+}
