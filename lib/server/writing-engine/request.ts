@@ -179,6 +179,12 @@ function parsePlanApproval(value: unknown): PlanApproval | null {
   return at && fingerprint ? { actor: 'student', at, fingerprint } : null
 }
 
+/** Vrsta istraživanja za koju je plan izgrađen; ulazi u otisak odobrenja, pa se mora sačuvati i na serveru. */
+function parsePlanResearch(value: unknown): AutopilotPlan['research'] | null {
+  if (!isObject(value) || (value.kind !== 'empirijski' && value.kind !== 'teorijski')) return null
+  return { kind: value.kind, basis: text(value.basis, 600, 'plan.research.basis') }
+}
+
 function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
   if (raw === undefined || raw === null) return null
   if (!isObject(raw)) bad('Neispravan plan.')
@@ -224,6 +230,7 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
     return name ? [{ name, needles: strings(item.needles, 10, 200, 'plan.taskComponent.needles') }] : []
   })
   const approval = parsePlanApproval(plan.approval)
+  const research = parsePlanResearch(plan.research)
   return {
     thesis: text(plan.thesis, 2_000, 'plan.thesis'),
     question: text(plan.question, 2_000, 'plan.question'),
@@ -234,6 +241,7 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
     ...(methodWarnings.length ? { methodWarnings } : {}),
     ...(taskComponents.length ? { taskComponents } : {}),
     ...(approval ? { approval } : {}),
+    ...(research ? { research } : {}),
   }
 }
 

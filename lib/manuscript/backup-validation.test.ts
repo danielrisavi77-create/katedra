@@ -41,6 +41,12 @@ describe('validateManuscriptBackup', () => {
     expect(validateManuscriptBackup({ ...validBackup, sections: [{ ...validBackup.sections[0], content: { type: 'html', text: '<script>' } }] }, PROJECT_ID)).toMatchObject({ ok: false })
   })
 
+  it('accepts only empirijski or teorijski as meta.researchKind', () => {
+    expect(validateManuscriptBackup({ ...validBackup, meta: { ...validBackup.meta, researchKind: 'teorijski' } }, PROJECT_ID)).toMatchObject({ ok: true })
+    // Nepoznata vrsta bi zaobišla procjenu (classifyResearch bi je uzeo kao studentovu), pa se snimka odbija.
+    expect(validateManuscriptBackup({ ...validBackup, meta: { ...validBackup.meta, researchKind: 'mjesoviti' } }, PROJECT_ID)).toMatchObject({ ok: false })
+  })
+
   it('rejects empty and duplicate section or source ids', () => {
     expect(validateManuscriptBackup({
       ...validBackup,

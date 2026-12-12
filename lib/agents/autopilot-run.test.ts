@@ -921,6 +921,21 @@ function approved(plan: AutopilotPlan = PLAN7_DRAFT): AutopilotPlan {
   return value
 }
 
+describe('autopilot: plan s vrstom istraživanja prolazi poslužiteljsku provjeru odobrenja', () => {
+  it('odobrenje plana s research zapisom ostaje valjano nakon parsiranja na serveru', () => {
+    const plan = approved({ ...PLAN7_DRAFT, research: { kind: 'teorijski', basis: 'nema jasnog signala' } })
+    const prepared = prepareAutopilotSpec(plan, manuscript7(), {})
+    expect(prepared.ok).toBe(true)
+    if (prepared.ok) expect(prepared.spec.plan.research).toEqual({ kind: 'teorijski', basis: 'nema jasnog signala' })
+  })
+
+  it('kontrola: promijenjena vrsta u planu poništava odobrenje', () => {
+    const plan = approved({ ...PLAN7_DRAFT, research: { kind: 'teorijski', basis: 'x' } })
+    const prepared = prepareAutopilotSpec({ ...plan, research: { kind: 'empirijski', basis: 'x' } }, manuscript7(), {})
+    expect(prepared).toMatchObject({ ok: false, status: 409 })
+  })
+})
+
 function spec7(m = manuscript7(), plan = approved(), evidence?: unknown): AutopilotRunSpecV1 {
   const prepared = prepareAutopilotSpec(plan, m, evidence === undefined ? {} : { evidence })
   if (prepared.ok === false) throw new Error(prepared.error)
