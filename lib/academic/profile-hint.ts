@@ -13,4 +13,6 @@ export interface DoctrineProfileHint {
   sections?: string[]
   manualChecks?: string[]
   submissionFacts?: string[]
+  /** Kratke činjenice profila (npr. "5.000 do 6.000 riječi", "opseg 20 do 30 str."); iz njih se čita opseg kad profil nema polja. */
+  facts?: string[]
 }

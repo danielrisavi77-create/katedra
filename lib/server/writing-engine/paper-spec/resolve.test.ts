@@ -119,6 +119,52 @@ describe('resolvePaperSpec: opseg', () => {
     expect(countedSum(spec)).toBe(8250)
   })
 
+  it('opseg naveden samo tekstom profila vrijedi ispred struke, podrijetlo fakultet:profil', () => {
+    const profile = packProfile('ffzg-sociologija-diplomski')
+    expect(profile.wordMin ?? profile.wordMax ?? profile.pageMin ?? profile.pageMax).toBeUndefined()
+    const spec = resolvePaperSpec({ profile, discipline: 'humanistika', workType: 'd' })
+    expect(spec.totalWords).toMatchObject({ min: 13500, max: 18000, target: 15750 })
+    expect(spec.provenance.totalWords).toBe('fakultet:profil')
+    expect(spec.totalWords.basis).toContain('45 do 60 kartica')
+    expect(spec.totalWords.basis).toContain('1800')
+    expect(formatSpecForPlan(spec)).toContain('fakultet, navedeno u profilu')
+    expect(countedSum(spec)).toBe(15750)
+  })
+
+  it('stranice iz teksta profila pomnožene s 300, približna vrijednost daje raspon 90 do 110 posto', () => {
+    const pages = resolvePaperSpec({ profile: packProfile('agr-zavrsni'), discipline: 'prirodne', workType: 'z' })
+    expect(pages.totalWords).toMatchObject({ min: 6000, max: 9000, target: 7500 })
+    expect(pages.provenance.totalWords).toBe('fakultet:profil')
+    const approx = resolvePaperSpec({ profile: packProfile('pravo-integrirani-diplomski'), discipline: 'pravo', workType: 'd' })
+    expect(approx.totalWords).toMatchObject({ min: 8100, max: 9900, target: 9000 })
+  })
+
+  it('negativna kontrola: profil bez opsega zadržava zadano po struci', () => {
+    const profile = packProfile('fer-zavrsni')
+    expect(profile.wordMin ?? profile.wordMax ?? profile.pageMin ?? profile.pageMax).toBeUndefined()
+    const spec = resolvePaperSpec({ profile, discipline: 'tehnika', workType: 'z' })
+    const [a, b] = DEFAULT_WORDS.z.tehnika
+    expect(spec.totalWords).toMatchObject({ min: a, max: b })
+    expect(spec.provenance.totalWords).toBe('struka')
+  })
+
+  it('cijeli paket: svaki profil s opsegom (polje ili tekst) nadjačava struku, profil bez opsega ne', () => {
+    let fromFields = 0, fromText = 0, none = 0
+    for (const profile of PACK) {
+      const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z' })
+      const fields = Boolean(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax)
+      const prov = spec.provenance.totalWords
+      if (fields) { fromFields += 1; expect(prov, profile.id).toMatch(/^profil:/) }
+      else if (prov === 'fakultet:profil') fromText += 1
+      else { none += 1; expect(prov, profile.id).toBe('struka') }
+      expect(spec.totalWords.min, profile.id).toBeLessThanOrEqual(spec.totalWords.target)
+      expect(spec.totalWords.target, profile.id).toBeLessThanOrEqual(spec.totalWords.max)
+    }
+    expect(fromFields + fromText + none).toBe(PACK.length)
+    // Snimak paketa 2026-12: opseg samo u tekstu ima 21 profil; promjena broja znači novi paket ili novi parser.
+    expect(fromText).toBe(21)
+  })
+
   it('profil s riječima ima prednost pred stranicama', () => {
     const spec = resolvePaperSpec({ profile: { status: 'verified', wordMin: 5000, wordMax: 6000, pageMin: 40, pageMax: 50 }, discipline: 'drustvene', workType: 'z' })
     expect(spec.totalWords).toMatchObject({ min: 5000, max: 6000 })

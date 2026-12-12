@@ -9,7 +9,7 @@ import type { DoctrineProfileHint } from './doctrine'
 export interface PackProfile {
   id: string; unitId: string; label?: string; status?: string; citation?: unknown
   wordMin?: number; wordMax?: number; pageMin?: number; pageMax?: number; minReferences?: number
-  sections?: string[]; manualChecks?: string[]; submissionFacts?: string[]
+  sections?: string[]; manualChecks?: string[]; submissionFacts?: string[]; facts?: string[]
 }
 
 let cache: Promise<PackProfile[]> | null = null
@@ -79,6 +79,7 @@ export function packProfileHintOf(profile: PackProfile): DoctrineProfileHint {
   const { label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts } = profile
   return {
     label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts,
+    facts: Array.isArray(profile.facts) ? profile.facts.filter((item): item is string => typeof item === 'string') : undefined,
     citation: typeof profile.citation === 'string' ? profile.citation : undefined,
   }
 }

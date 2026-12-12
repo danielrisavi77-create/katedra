@@ -132,8 +132,8 @@ async function main() {
 
     const exclusion = lib.exclusionOf(c)
     const profile = pack.profiles.find((p) => p.id === c.profileId)
-    const overlay = lib.resolveFacultyOverlay({ unitId: profile?.unitId ?? '' })
-    const spec = lib.resolvePaperSpec({ profile: null, discipline: c.discipline, workType: c.workType, topic: c.topic, level: lib.DEFAULT_LEVEL[c.workType], metaCitation: c.citationStyle || overlay?.citation, overlayStructure: overlay?.structure?.[c.workType] })
+    // Profil ulazi u specifikaciju kao u produkciji: opseg fakulteta vrijedi ispred zadanog po struci.
+    const spec = lib.caseSpec(c, profile)
     const entry = { id: c.id, profileId: c.profileId, status: 'preskoceno' }
     const started = Date.now()
     let usd = 0
