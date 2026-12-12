@@ -11,6 +11,8 @@ export const CROSSREF_PUBLIC_INTERVAL_MS = 1100
 export const DEFAULT_INTERVALS: Record<string, number> = {
   openalex: 120, crossref: 400, semanticscholar: 1100, pubmed: 340, europepmc: 150,
   unpaywall: 120, core: 1000, doaj: 600, robots: 100, download: 300,
+  // Hrčak OAI-PMH GetRecord za pogotke web pretrage (jedan zapis po zahtjevu, pristojno: najvise jedan u sekundi).
+  hrcak: 1000,
 }
 
 export interface HttpClientOptions {

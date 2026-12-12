@@ -7,6 +7,11 @@ export type SourceType = 'article' | 'preprint' | 'book' | 'chapter' | 'conferen
 export type ProviderId =
   | 'openalex' | 'crossref' | 'semanticscholar' | 'pubmed' | 'europepmc' | 'core' | 'doaj'
   | 'hrcak' | 'eurlex' | 'narodne-novine' | 'data-link'
+  /** Web pretraga modelom (alat web_search providera); nije registar i nema konektor (lib/server/sources/web-resolve.ts). */
+  | 'web'
+
+/** Registri s konektorom (sve osim web pretrage modelom). */
+export type RegistryProviderId = Exclude<ProviderId, 'web'>
 
 export interface SourceAuthor { family: string; given: string }
 

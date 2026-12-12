@@ -11,6 +11,7 @@ import type { EvidenceSourceRecord } from '../evidence/types'
 import { candidateToManuscriptSource, type SourceCandidate } from '../server/sources/types'
 import { WRITING_TASK_LIMITS, type ScreenCandidateSnapshot, type SourceScreenSnapshot } from './ai-task-contract'
 import type { ProposedConceptRow } from './source-screening'
+import type { WebHit } from './source-web'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export { candidateToManuscriptSource }
@@ -64,7 +65,7 @@ export function discoverTopic(manuscript: Pick<ManuscriptV1, 'title'>, plan?: { 
   return ''
 }
 
-export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: string; question?: string } | null, limit = DISCOVER_LIMIT, concepts: readonly ProposedConceptRow[] = []) {
+export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: string; question?: string } | null, limit = DISCOVER_LIMIT, concepts: readonly ProposedConceptRow[] = [], web: readonly WebHit[] = []) {
   const discipline = detectDiscipline({ unitId: manuscript.meta?.unitId, institution: manuscript.meta?.institution, program: manuscript.meta?.program })
   const question = clip(plan?.question ?? '', 500)
   return {
@@ -75,6 +76,8 @@ export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: 
     limit,
     ...(question ? { researchQuestion: question } : {}),
     ...(concepts.length ? { concepts: concepts.map((c) => ({ hr: c.hr, en: c.en, strong: c.strong })) } : {}),
+    // Pogoci web pretrage modelom (prvi put do izvora); ruta ih potvrduje u registrima i filtrira kao ostale.
+    ...(web.length ? { web: web.map((hit) => ({ ...hit })) } : {}),
   }
 }
 

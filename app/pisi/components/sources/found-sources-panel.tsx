@@ -28,7 +28,7 @@ export function provenanceLabels(candidate: SourceCandidate, fullText: FoundSour
   return [
     // Ocjenski rad je dopušten izvor (odluka vlasnika 2026-12-12); student vidi da je to ocjenski rad.
     ...(candidate.type === 'thesis' ? ['ocjenski rad'] : []),
-    PROVENANCE_LABEL.registry,
+    candidate.id.startsWith('web:') ? PROVENANCE_LABEL.web : PROVENANCE_LABEL.registry,
     fullText === 'read' ? FULL_TEXT_LABEL : fullText === 'pending' ? 'dohvaćam otvoreni puni tekst…' : candidate.abstract ? 'sažetak iz registra, puni tekst nije pročitan' : 'samo metapodaci, puni tekst nije pročitan',
   ]
 }

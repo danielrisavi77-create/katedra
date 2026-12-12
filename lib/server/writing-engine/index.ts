@@ -26,6 +26,7 @@ import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 import { buildConceptPrompt, buildScreenPrompt, CONCEPT_MAX_OUTPUT_TOKENS, screenMaxOutputTokens } from '../sources/screen-prompt'
+import { buildWebSearchPrompt, WEB_SEARCH_MAX_OUTPUT_TOKENS } from '../sources/web-search'
 
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
 export { TASK_INPUT_CAP } from './budget'
@@ -224,6 +225,7 @@ export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineCon
   // Probir i pojmovi: izlaz je JSON po kandidatu, pa granica (i rezervacija) ide po broju kandidata, ne po zadanoj.
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
+  if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
 
@@ -348,6 +350,14 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
           inclusion: spec.researchPlan.inclusion, exclusion: spec.researchPlan.exclusion,
           items: (screen.candidates ?? []).map((c) => ({ id: c.id, title: c.title, year: c.year ?? null, abstract: c.abstract ?? null, ...(c.foundational ? { foundational: true } : {}) })),
         })
+      const content = `${prompt.system}\n\n${prompt.messages.map((m) => m.content).join('\n\n')}`
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
+    }
+    case 'source_web_search': {
+      const screen = ctx.sourceScreen
+      if (!screen) throw new WritingTaskInputError('Web pretraga traži temu.')
+      // Uputa i ograda iz lib/server/sources/web-search.ts; alat web_search i provjeru poveznica dodaje ruta.
+      const prompt = buildWebSearchPrompt({ topic: screen.topic, researchQuestion: screen.researchQuestion, concepts: screen.concepts, discipline: spec.discipline, language: screen.language })
       const content = `${prompt.system}\n\n${prompt.messages.map((m) => m.content).join('\n\n')}`
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
