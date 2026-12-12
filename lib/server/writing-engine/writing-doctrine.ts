@@ -4,7 +4,8 @@
 //
 // Izvor je katedra-pkg (f01e234), prenesen bez novih pravila:
 // - pisanje.md §3 (ton, prazne fraze i šavovi, bez popisa u tekstu) i §3.0a (tablica konstrukcija);
-// - stil_pipeline.md korak 1 (katalog tikova iz check_ai_style.py FRAZE) i korak 2 (kohezija: repertoar veznika i pragovi);
+// - stil_pipeline.md §1 i korak 1 (cijeli katalog tikova iz check_ai_style.py FRAZE), korak 2 (kohezija: repertoar veznika,
+//   pragovi iz PRAGOVI, nit među odlomcima) i korak 3 (duljina rečenice uz koheziju);
 // - check_ai_style.py ograde_na_1000_max 4.0 i savjet uz nju, zamke.md kvar 169;
 // - stil_autora.md (apozicija među crticama, ograde koje autori brišu);
 // - intake.md §0.7b (četiri oznake, bez ad hoc napomena u prozi);
@@ -20,20 +21,45 @@ export const WRITING_DOCTRINE_HEADER = 'DOKTRINA PISANJA:'
 const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticle, MARKERS.checkGazette].join(', ')
 
 /**
- * Kohezija (stil_pipeline.md korak 2, check_ai_style.py VEZNICI i PRAGOVI): zabrana šavova bez zamjene daje "niz
+ * Kohezija (stil_pipeline.md §1 i korak 2, check_ai_style.py PRAGOVI i VEZNICI): zabrana šavova bez zamjene daje "niz
  * nepovezanih tvrdnji". Prvi živi test (fpzg-populizam-2024): 6,6 do 10,5 veza na 1.000 riječi uz prag 15, malo
- * različitih veznika i dominantno "pa". Zato pozitivna uputa: stvaran odnos (uzrok, posljedica, suprotnost, dopuštanje)
- * i nijedan veznik dominantan (paket: nijedan iznad 2,5 na 1.000). Pragove mjeri deterministička provjera stila, ne
- * model; redak je kratak jer svaki znak fiksnog briefa na velikom radu ide na račun najboljeg odlomka izvora
- * (budget.test.ts: rezerva fiksnog dijela bila je manje od 40 znakova, pa su ostali retci sažeti). Prazni šavovi i ograde ("doduše") ostaju zabranjeni.
+ * različitih veznika i dominantno "pa". Do granice ulaza od 60.000 znakova (odluka vlasnika 2026-12-12) redak je bio
+ * sažet jer je svaki znak fiksnog briefa išao na račun najboljeg odlomka izvora; sada nosi cijelu uputu paketa s
+ * pragovima. Pragove i dalje mjeri deterministička provjera stila, ne model.
  */
 export const COHESION_RULE = 'Rečenice i odlomke veže stvaran odnos (jer, stoga, međutim, iako); nijedan veznik, ni "pa", ne prevladava.'
 
+/** Pragovi kohezije iz check_ai_style.py PRAGOVI (kohezija_na_1000, razlicitih_veznika_min, udio_jednog_veznika_max). */
+export const COHESION_THRESHOLDS = { perThousand: [15, 22], distinctMin: 20, singleMaxPerThousand: 2.5 } as const
+
+/**
+ * Repertoar veznih sredstava iz stil_pipeline.md korak 2 (isti kao check_ai_style.py VEZNICI), bez "doduše": ta riječ
+ * je u ovoj doktrini zabranjena ograda (stil_autora.md, autori je brišu), pa je repertoar ne smije nuditi.
+ */
+export const COHESION_REPERTOIRE: readonly string[] = [
+  'jer', 'budući da', 's obzirom na to da', 'zbog toga', 'zbog čega', 'stoga', 'tako da', 'pa', 'naime', 'utoliko',
+  'upravo zato', 'prema tome', 'međutim', 'no', 'ipak', 'nasuprot tome', 's druge strane', 'za razliku od toga', 'premda',
+  'iako', 'dok', 'umjesto toga', 'pritom', 'ujedno', 'istodobno', 'usto', 'zauzvrat', 'dakle', 'čime', 'doista', 'štoviše',
+]
+
+const [COHESION_LOW, COHESION_HIGH] = COHESION_THRESHOLDS.perThousand
+
+/** Cijela uputa kohezije s pragovima paketa (stil_pipeline.md korak 2, savjeti uz pragove u check_ai_style.py). */
+export const COHESION_LINES: readonly string[] = [
+  `${COHESION_RULE} Cilj je kohezija od ${COHESION_LOW} do ${COHESION_HIGH} na 1.000 riječi, s najmanje ${COHESION_THRESHOLDS.distinctMin} različitih veznih sredstava; nijedno ne prelazi oko ${String(COHESION_THRESHOLDS.singleMaxPerThousand).replace('.', ',')} na 1.000 riječi.`,
+  `Repertoar: ${COHESION_REPERTOIRE.join(', ')}.`,
+  'Vezno sredstvo stoji samo gdje odnos postoji: "Naime," ili "Dakle," bez sadržaja i "utoliko" ili "nasuprot tome" bez dopusnog ili suprotnog odnosa prazni su šavovi kao "Nadalje".',
+  'Barem polovica odlomaka u prvoj rečenici preuzima nit prethodnoga: ponovljenim ključnim pojmom, kontrastom ili posljedicom.',
+  'Kohezija ne smije produljiti rečenice: medijan oko 20 do 24 riječi, nijedna iznad 45; rečenicu dulju od 40 riječi prelomi na prijelazu s tvrdnje na tvrdnju i vezno sredstvo premjesti na početak nove.',
+]
+
 export const WRITING_DOCTRINE_LINES: readonly string[] = [
-  'Analitički ton, treće lice, precizni pojmovi; bez popisa s grafičkim oznakama.',
-  `Bez praznih fraza ("kroz povijest", "u današnje vrijeme", "neupitno je da"), šavova "Nadalje", "Osim toga", "Također" i tikova "Riječ je o", "Time se", "Iz toga proizlazi". ${COHESION_RULE}`,
-  'Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") samo gdje nosi (metodologija, prikaz, zaključak), najviše oko 4 na 1.000 riječi; mentorove ograde ostaju.',
-  'Bez apozicije između dviju crtica; nabrajanje zatvori novom rečenicom.',
+  'Analitički ton, treće lice, precizni pojmovi; povezani odlomci, bez popisa s grafičkim oznakama.',
+  'Bez praznih fraza ("kroz povijest", "u današnje vrijeme", "u suvremenom svijetu", "neupitno je da", "igra ključnu ulogu", "od iznimne je važnosti") i šavova "Nadalje", "Osim toga", "Također": zauzimaju mjesto veze, a ne nose je; vezu nosi pravi veznik.',
+  'Bez tikova "Riječ je o", "Time se", "Iz toga proizlazi" ili "slijedi", "što upućuje na to da", "čime se objašnjava", "se očituje u", pokazne zamjenice s "je" i imenicom na početku rečenice ("Taj je nalaz"), "ne samo da ... nego i" više od dvaput i mehaničkog "Prvo ... Drugo ... Treće" kroz više poglavlja.',
+  'Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") jednom gdje nosi (metodologija, prikaz, zaključak), najviše oko 4 na 1.000 riječi, nikad na kraju svakog odlomka; ograde koje traži mentor ostaju.',
+  ...COHESION_LINES,
+  'Bez apozicije između dviju crtica: zatvori nabrajanje i počni novu rečenicu.',
   `U prozi nema napomena studentu ("Napomena za studenta"); samo četiri oznake (${MARKER_LIST}), doslovno.`,
   'Ne definiraj suprotno razini: poznat pojam ne objašnjavaj, uži ne pretpostavljaj.',
 ]

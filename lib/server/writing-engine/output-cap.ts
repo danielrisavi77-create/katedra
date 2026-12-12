@@ -19,12 +19,21 @@ const STEP = 1_024
 /**
  * Najveća granica izlaza koju smije dati mjerenje po opsegu, neovisno o modelu. Rezervacija je ulaz
  * plus 5 x granica izlaza (lib/ai/cost-policy), a katedra_reserve_request (Lekta 0079) odbija svaku
- * rezervaciju iznad dnevnog stropa korisnika (AI_COST_LIMITS.maxDailyCharge, 100000). Bez ove granice
- * poglavlje s gornjim rubom iznad oko 6700 riječi (npr. diplomski u društvenim znanostima, 8700) traži
- * rezervaciju iznad stropa i nikad ne može krenuti, ni u praznom danu. 16384 x 5 = 81920 ostavlja mjesta
- * za ulaz i omotnicu autopilota; dulje poglavlje se reže kao i prije ove promjene.
+ * rezervaciju iznad dnevnog stropa korisnika (AI_COST_LIMITS.maxDailyCharge, 100000), pa jedan poziv
+ * u najgorem slučaju mora stati pod strop, inače nikad ne može krenuti, ni u praznom danu.
+ *
+ * Najgori slučaj od granice ulaza od 60.000 znakova (2026-12-12): autopilot rezervira po duljini JSON
+ * omotnice (provider-execution-recovery.server.ts, `fingerprint.length`), a u njoj je svaki navodnik,
+ * kosa crta i prijelom retka u porukama dva znaka. Poruke do TASK_INPUT_CAP od kojih je svaki znak takav
+ * daju omotnicu od oko 118.200 znakova, tj. oko 39.400 tokena uz 3 znaka po tokenu
+ * (RESERVATION_CHARS_PER_TOKEN). 11264 x 5 = 56320, ukupno oko 95.700, ispod stropa; 12288 bi bilo
+ * 100.846 (output-cap.test.ts). Prije je granica bila 16384 uz 4 znaka po tokenu i granicu od 20.000.
+ *
+ * 11264 tokena je oko 5.300 riječi uz izmjerenih 2,1 tokena po riječi: poglavlje iz benchmarka (gornji rub
+ * 5.100) stane, a dulje poglavlje autopilot piše po potpoglavljima (draftParts, lib/agents/autopilot-checks.ts),
+ * svako s vlastitom, puno manjom granicom. Poglavlje bez potpoglavlja dulje od toga reže se granicom izlaza.
  */
-export const MAX_SIZED_OUTPUT_TOKENS = 16_384
+export const MAX_SIZED_OUTPUT_TOKENS = 11_264
 
 /** Tokeni za tekst od `words` riječi, s rezervom, zaokruženo naviše na 1024. 0 za neispravan unos. */
 export function outputTokensForWords(words: number): number {

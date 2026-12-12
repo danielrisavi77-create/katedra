@@ -1,6 +1,6 @@
 // Proračun konteksta: sastavljene poruke zadatka moraju stati pod gornju granicu ulaza koju
-// /api/chat provjerava prije rezervacije (AI_COST_LIMITS.maxInputChars, broji se samo `messages`,
-// ne system). Granice se ne mijenjaju ovdje; stroj prilagođava kontekst granici.
+// /api/chat provjerava prije rezervacije (AI_COST_LIMITS.maxInputChars broji sve što model dobije kao tekst:
+// poruke i najdulji system, MAX_SYSTEM_PROMPT_CHARS). Granice se ne mijenjaju ovdje; stroj prilagođava kontekst granici.
 //
 // Redoslijed rezanja određuje pozivatelj (najniži prioritet prvi). Za rad nad sekcijom (RP3,
 // katedra-pkg pisanje.md §1.1 i rad-orchestrator: svaki korak čita stanje prethodnog): materijali,
@@ -9,11 +9,17 @@
 // Tekst aktivne sekcije (ili označeni tekst) i studentova uputa se nikad ne režu: ako ni bez
 // ostalog konteksta ne stanu, zadatak se odbija jasnom porukom (400), ne s 413.
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
+import { WRITING_TASK_LIMITS } from '../../manuscript/ai-task-contract'
+import { MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
 
-export const TASK_INPUT_CAP: number = AI_COST_LIMITS.maxInputChars
+/** Granica poruka zadatka: granica ulaza umanjena za najdulji system, pa poruke uz system nikad ne dobiju 413. */
+export const TASK_INPUT_CAP: number = AI_COST_LIMITS.maxInputChars - MAX_SYSTEM_PROMPT_CHARS
 
-/** Koliko najboljih odlomaka izvora ostaje dok se ne potroši sve ostalo. */
-export const EVIDENCE_TOP = 3
+/**
+ * Koliko najboljih odlomaka izvora ostaje dok se ne potroši sve ostalo. Uz granicu od 60.000 znakova (odluka vlasnika
+ * 2026-12-12) šest: najbolji odlomak svakog od prvih šest izvora (lib/evidence/snapshot.ts stavlja ih naprijed).
+ */
+export const EVIDENCE_TOP = 6
 
 export interface ContextLimits {
   /** Cijeli blok priloženih materijala (zaglavlja, upozorenja i sadržaj). */
@@ -40,12 +46,15 @@ export interface ContextLimits {
 
 export type LimitKey = keyof ContextLimits
 
-/** Polazne vrijednosti: ništa ne smije biti veće od same granice, a odlomaka je najviše 40. */
+/**
+ * Polazne vrijednosti: ništa ne smije biti veće od same granice, a odlomaka je najviše koliko ih zahtjev smije nositi
+ * (WRITING_TASK_LIMITS.evidencePassages). Kraj prethodnog poglavlja je ×3 uz granicu ×3 (1.400 -> 4.200 znakova).
+ */
 export const FULL_LIMITS: Readonly<ContextLimits> = {
   materialsChars: TASK_INPUT_CAP,
-  evidenceExtra: 40,
+  evidenceExtra: WRITING_TASK_LIMITS.evidencePassages,
   evidenceTop: EVIDENCE_TOP,
-  previousChars: 1_400,
+  previousChars: 4_200,
   planChars: TASK_INPUT_CAP,
   outlineChars: TASK_INPUT_CAP,
   sourcesChars: TASK_INPUT_CAP,
@@ -60,10 +69,13 @@ export const FULL_LIMITS: Readonly<ContextLimits> = {
  */
 export type CutStep = LimitKey | { key: LimitKey; floor: number }
 
-/** Rezervirani minimum za outline (naslovi dijelova), plan poglavlja i kraj prethodnog poglavlja. */
-export const OUTLINE_FLOOR = 600
-export const PLAN_FLOOR = 400
-export const PREVIOUS_FLOOR = 700
+/**
+ * Rezervirani minimum za outline (naslovi dijelova), plan poglavlja i kraj prethodnog poglavlja; razmjerno granici
+ * (×3 uz 20.000 -> 60.000 znakova).
+ */
+export const OUTLINE_FLOOR = 1_800
+export const PLAN_FLOOR = 1_200
+export const PREVIOUS_FLOOR = 2_100
 
 /** Isto brojanje kao countChatInputChars za poruke s tekstualnim sadržajem. */
 export function messagesChars(messages: ReadonlyArray<{ content: string }>): number {

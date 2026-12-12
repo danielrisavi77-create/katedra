@@ -8,6 +8,9 @@ import { MENTOR_ACK_STATEMENT_VERSION } from '../academic-suite/process-facts'
 import { chargeUnitsForUsage } from '../ai/cost-policy'
 import { parseCitationCheckResponse } from '../manuscript/citation-check'
 import { citationCheckParts } from '../manuscript/citation-chunks'
+import { TASK_INPUT_CAP } from '../server/writing-engine/budget'
+import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
+import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../manuscript/server-autopilot'
 import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/plan-gate'
 import { isAutopilotChecks, REVISION_NOT_FINISHED, summarizeChecks } from './autopilot-checks'
 import {
@@ -719,7 +722,8 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     }
     return paragraphs.join('\n\n')
   }
-  const LONG = longChapter(30_000)
+  // Dulje od CITATION_SINGLE_MAX_CHARS (46.500 od granice ulaza od 60.000 znakova), pa provjera ide u dijelovima.
+  const LONG = longChapter(90_000)
   const PARTS = citationCheckParts(LONG)
 
   /** Provjera koja vraća prvu rečenicu dijela koji je dobila (dio je doslovno u poruci). */
@@ -765,7 +769,7 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     for (const input of built.partChecker.inputs) {
       const payload = input.payload as { messages: Array<{ content: string }>; maxTokens: number }
       expect(payload.maxTokens).toBe(AUTOPILOT_OUTPUT_CAPS.citation_check)
-      expect(payload.messages[0].content.length).toBeLessThanOrEqual(20_000)
+      expect(payload.messages[0].content.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     }
     if (result.citationCheck?.status !== 'done') throw new Error('provjera nije dovršena')
     const parsed = parseCitationCheckResponse(result.citationCheck.output, String(result.output))
@@ -1293,13 +1297,14 @@ describe('dokazi svugdje: odlomci iz koraka izvora na serveru', () => {
     expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [passage(PASSAGE_A, 1, 'src-tudji')] } })).toMatchObject({ ok: false, status: 400 })
     expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [{ ...passage(PASSAGE_A, 1), pageKind: 'izmisljeno' }] } })).toMatchObject({ ok: false, status: 400 })
     expect(prepareAutopilotSpec(plan, m, { evidence: [passage(PASSAGE_A, 1)] })).toMatchObject({ ok: false, status: 400 })
-    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [passage('x'.repeat(12_001), 1)] } })).toMatchObject({ ok: false, status: 413 })
-    const many = Array.from({ length: 41 }, (_, index) => passage(PASSAGE_A, index))
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [passage('x'.repeat(WRITING_TASK_LIMITS.evidenceChars + 1), 1)] } })).toMatchObject({ ok: false, status: 413 })
+    const many = Array.from({ length: WRITING_TASK_LIMITS.evidencePassages + 1 }, (_, index) => passage(PASSAGE_A, index))
     expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': many } })).toMatchObject({ ok: false, status: 413 })
     // Zbroj preko granice runa: svaka sekcija je unutar granice zahtjeva, ali ukupno ne stane.
-    const sections = Array.from({ length: 31 }, (_, index) => ({ ...m.sections[2], id: `sec-dio-${index}`, title: `${index + 2}. Dio`, order: 10 + index }))
+    const chunk = [passage('y'.repeat(WRITING_TASK_LIMITS.evidenceChars - 1), 1)]
+    const count = Math.floor(SERVER_AUTOPILOT_EVIDENCE_CHARS / (WRITING_TASK_LIMITS.evidenceChars - 1)) + 1
+    const sections = Array.from({ length: count }, (_, index) => ({ ...m.sections[2], id: `sec-dio-${index}`, title: `${index + 2}. Dio`, order: 10 + index }))
     const big = { ...m, sections: [...m.sections, ...sections] }
-    const chunk = [passage('y'.repeat(11_999), 1)]
     const prepared = prepareAutopilotSpec(plan, big, { evidence: Object.fromEntries(sections.map((section) => [section.id, chunk])) })
     expect(prepared).toMatchObject({ ok: false, status: 413 })
   })

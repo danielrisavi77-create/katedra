@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
-import { evidenceForSection, looksLikeReferences, recordForSource, SNAPSHOT_PASSAGE_CHARS } from './snapshot'
+import { evidenceForSection, looksLikeReferences, recordForSource, SNAPSHOT_PASSAGE_CHARS, SNAPSHOT_PER_SOURCE } from './snapshot'
 import type { EvidenceSourceRecord } from './types'
 
 function record(sourceId: string, texts: string[]): EvidenceSourceRecord {
@@ -32,7 +32,13 @@ describe('evidence snapshot for a chapter (same path in the browser and the benc
     expect(out.every((p) => p.text.length <= SNAPSHOT_PASSAGE_CHARS)).toBe(true)
     expect(out.reduce((n, p) => n + p.text.length, 0)).toBeLessThanOrEqual(WRITING_TASK_LIMITS.evidenceChars)
     expect(out.length).toBeLessThanOrEqual(WRITING_TASK_LIMITS.evidencePassages)
-    for (const id of ['doi:a', 'doi:b', 'doi:c']) expect(out.filter((p) => p.sourceId === id).length).toBeLessThanOrEqual(3)
+    for (const id of ['doi:a', 'doi:b', 'doi:c']) expect(out.filter((p) => p.sourceId === id).length).toBeLessThanOrEqual(SNAPSHOT_PER_SOURCE)
+    // Od granice ulaza od 60.000 znakova po izvoru ide pet odlomaka (prije tri), a granice zahtjeva ostaju gornji rub.
+    expect(SNAPSHOT_PER_SOURCE).toBe(5)
+    for (const id of ['doi:a', 'doi:b', 'doi:c']) expect(out.filter((p) => p.sourceId === id).length).toBe(SNAPSHOT_PER_SOURCE)
+    // Negativna kontrola: s tri po izvoru isti ulaz daje manje građe.
+    const legacy = evidenceForSection({ records: [record('doi:a', many), record('doi:b', many), record('doi:c', many)], sourceIds: ['doi:a', 'doi:b', 'doi:c'], focus: { title: 'populism' }, perSource: 3, maxChars: 12_000 })
+    expect(legacy.length).toBeLessThan(out.length)
   })
 
   it('the best passage of each source comes first, so the server top keeps several sources', () => {

@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   validateCostCeiling: vi.fn(),
   estimateChatCharge: vi.fn(),
   maxAffordableOutputTokens: vi.fn(),
-  AI_COST_LIMITS: { maxInputChars: 20_000, maxDailyCharge: 100_000 },
+  AI_COST_LIMITS: { maxInputChars: 60_000, maxDailyCharge: 100_000 },
   packReadFails: false,
 }))
 
@@ -80,6 +80,10 @@ vi.mock('@/lib/ai/cost-policy', async (importOriginal) => ({
 }))
 
 import { POST } from './route'
+import { WRITING_TASK_LIMITS } from '@/lib/manuscript/ai-task-contract'
+
+/** Granica ulaza iz mocka AI_COST_LIMITS iznad (ista kao lib/ai/cost-policy.ts). */
+const INPUT_CAP = 60_000
 
 // Stvarni Anthropic SSE s potrošnjom (12 ulaz, 4 izlaz) i završnim message_stop; ruta ga normalizira i ponovno kodira.
 const USAGE_SSE = 'data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":0}}}\n\n'
@@ -579,6 +583,21 @@ describe('POST /api/chat runtime guards', () => {
         maxOutputTokens: payload.max_tokens,
         outputWeight: 5,
       }))
+      // Provider naplaćuje i system: procjena rezervacije broji najdulji system koji ruta šalje, ne samo poruke.
+      const systemText = Array.isArray(payload.system) ? payload.system.map((block) => block.text).join('') : payload.system
+      expect(systemText.length).toBeGreaterThan(1_000)
+      expect(reservationInputs[index].estimatedCharge).toBeGreaterThanOrEqual(estimateChatCharge({
+        inputChars: 3 + systemText.length,
+        attachmentChars: 0,
+        model: payload.model,
+        maxOutputTokens: payload.max_tokens,
+        outputWeight: 5,
+      }))
+      // Rezervacija i granica izlaza po walletu računaju ulaz s najduljim systemom (granica proizvoda i čuvar politike).
+      for (const [input] of mocks.estimateChatCharge.mock.calls) expect(input.inputChars).toBeGreaterThanOrEqual(3 + systemText.length)
+      // Granica ulaza (413) broji sve što model dobije: poruke i najdulji system, ne samo poruke.
+      expect(mocks.validateCostCeiling.mock.calls.length).toBeGreaterThan(0)
+      for (const [input] of mocks.validateCostCeiling.mock.calls) expect(input.inputChars).toBeGreaterThanOrEqual(3 + systemText.length)
     })
     expect(response.headers.get('cache-control')).toContain('private')
     expect(response.headers.get('cache-control')).toContain('no-store')
@@ -967,9 +986,10 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       await response.text()
       expect(response.status).toBe(200)
       const reservation = mocks.estimateChatCharge.mock.calls[0][0]
-      expect(reservation.maxOutputTokens).toBe(14_336)
-      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(14_336)
-      expect(sent().max_tokens).toBe(14_336)
+      // Gornji rub (5100 riječi) s rezervom traži 14336; strop rezervacije (MAX_SIZED_OUTPUT_TOKENS) ga svodi na 11264.
+      expect(reservation.maxOutputTokens).toBe(11_264)
+      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(11_264)
+      expect(sent().max_tokens).toBe(11_264)
       expect(sent().max_tokens).toBeLessThanOrEqual(reservation.maxOutputTokens)
 
       // Negativne kontrole: kratko poglavlje i slobodno pitanje zadržavaju granicu rute.
@@ -1011,9 +1031,9 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
     it.each([
       ['an unknown task kind', taskBody({ kind: 'write_everything' }), 400],
       ['a section that is not in the manuscript', taskBody({ kind: 'expand', sectionId: 'nema' }), 400],
-      ['evidence over the cap', { ...taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }), context: { manuscript: snapshot(), evidence: [{ sourceId: 's', pageLabel: null, pageKind: 'none', passage: 1, text: 'x'.repeat(12_001) }] } }, 413],
+      ['evidence over the cap', { ...taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }), context: { manuscript: snapshot(), evidence: [{ sourceId: 's', pageLabel: null, pageKind: 'none', passage: 1, text: 'x'.repeat(WRITING_TASK_LIMITS.evidenceChars + 1) }] } }, 413],
       ['a summary with no written chapters', taskBody({ kind: 'summary_en', sectionId: 'analiza' }), 400],
-      ['an active section longer than the input cap on its own', (() => { const body = taskBody({ kind: 'review_section', sectionId: 'uvod' }); body.context.manuscript.sections[0].text = 'Rečenica rada. '.repeat(1_500); return body })(), 400],
+      ['an active section longer than the input cap on its own', (() => { const body = taskBody({ kind: 'review_section', sectionId: 'uvod' }); body.context.manuscript.sections[0].text = 'Rečenica rada. '.repeat(Math.ceil(INPUT_CAP / 15) + 100); return body })(), 400],
     ])('rejects %s before any reservation or provider call', async (_label, body, status) => {
       setupPolicyCase()
 

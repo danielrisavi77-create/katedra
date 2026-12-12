@@ -2,20 +2,67 @@
 // scripts/cost-per-paper.mjs i docs/product/MODELI_I_TROSAK.md. Bez '@/' uvoza.
 //
 // Pretpostavke (namjerno eksplicitne, mijenjaju se ovdje):
-// - hrvatski tekst ~1,6 tokena po rijeci;
+// - hrvatski tekst ~1,6 tokena po rijeci (benchmark nacrta mjeri oko 2,1, lib/server/writing-engine/output-cap.ts:
+//   konzervativna varijanta, conservativeAssumptions, računa 2,2 za sav tekst, i kontekst i izlaz);
 // - opseg tijela rada po vrsti rada i broj poglavlja (PAPER_TYPES); kad paper-spec
 //   (lib/server/writing-engine/paper-spec) stigne na master, uskladiti brojeve s njim;
-// - ulaz jednog zadatka ograničen je granicom /api/chat (20.000 znakova ~ 5.000 tokena konteksta);
+// - ulaz jednog zadatka ograničen je granicom /api/chat (AI_COST_LIMITS.maxInputChars: 60.000 znakova ~ 15.000
+//   tokena konteksta od odluke vlasnika 2026-12-12; prije 20.000 ~ 5.000) i nacrt je puni do granice;
+// - nacrt ide po potpoglavlju (oko SUBCHAPTER_WORDS riječi), svaki poziv s punim kontekstom;
+// - građa izvora uz tekst poglavlja (provjera citata, revizija) raste razmjerno granici (1.000 -> 3.000 tokena);
+// - LEGACY_20K_ASSUMPTIONS su iste pretpostavke uz staru granicu, za usporedbu prije i poslije;
 // - bez cache popusta (konzervativno); 1 krug revizije = jedan `improve` po poglavlju.
-import { chargeUnitsForUsage, legacyChargeUnits } from '../../ai/cost-policy'
+import { AI_COST_LIMITS, chargeUnitsForUsage, legacyChargeUnits } from '../../ai/cost-policy'
 import { costUsd, getModelSpec, listModels } from './model-registry'
 import { ROLE_DEFAULT_CHAINS, type ModelRole } from './model-router'
 
 export const TOKENS_PER_WORD = 1.6
-/** System granica + doktrina/brief zadatka, po pozivu. */
-export const PROMPT_OVERHEAD_TOKENS = 1_900
-/** Kontekst (plan, odlomci izvora, prethodno poglavlje) do granice ulaza /api/chat. */
-export const CONTEXT_CAP_TOKENS = 5_000
+/** Konzervativna pretpostavka ugovora Passa (docs/architecture/KATEDRA_BILLING_RPC_CONTRACT.md, v3). */
+export const CONSERVATIVE_TOKENS_PER_WORD = 2.2
+/**
+ * Opseg jednog potpoglavlja: autopilot piše poglavlje po potpoglavljima (pisanje.md §1.2, draftParts u
+ * lib/agents/autopilot-checks.ts), svako u zasebnom pozivu s punim kontekstom. 600 je primjer iz sheme plana.
+ */
+export const SUBCHAPTER_WORDS = 600
+
+/** Pretpostavke jednog izračuna; mijenjaju se zajedno, da se stara i nova granica ulaza mogu usporediti. */
+export interface CostAssumptions {
+  /** Hrvatski tekst, tokena po riječi. */
+  tokensPerWord: number
+  /** System granica + doktrina/brief zadatka, po pozivu. */
+  promptOverheadTokens: number
+  /** Kontekst (plan, odlomci izvora, prethodno poglavlje) do granice ulaza /api/chat (~4 znaka po tokenu). */
+  contextCapTokens: number
+  /** Građa izvora uz tekst poglavlja u provjeri citata i reviziji. */
+  sourceContextTokens: number
+}
+
+/** Pretpostavke uz granicu ulaza iz AI_COST_LIMITS (60.000 znakova od odluke vlasnika 2026-12-12). */
+export const CURRENT_ASSUMPTIONS: Readonly<CostAssumptions> = {
+  tokensPerWord: TOKENS_PER_WORD,
+  // Puna doktrina kohezije (writing-doctrine.ts) dodaje oko 350 tokena briefa.
+  promptOverheadTokens: 2_250,
+  contextCapTokens: Math.ceil(AI_COST_LIMITS.maxInputChars / 4),
+  // Razmjerno granici: 1.000 tokena uz 20.000 znakova.
+  sourceContextTokens: Math.ceil(AI_COST_LIMITS.maxInputChars / 20),
+}
+
+/** Pretpostavke prije 2026-12-12 (granica 20.000 znakova, sažeta doktrina); samo za usporedbu prije i poslije. */
+export const LEGACY_20K_ASSUMPTIONS: Readonly<CostAssumptions> = {
+  tokensPerWord: TOKENS_PER_WORD,
+  promptOverheadTokens: 1_900,
+  contextCapTokens: 5_000,
+  sourceContextTokens: 1_000,
+}
+
+/** Kontekst po pozivu uz trenutnu granicu (zadržano zbog skripte i dokumentacije). */
+export const CONTEXT_CAP_TOKENS = CURRENT_ASSUMPTIONS.contextCapTokens
+
+/**
+ * Predloženi proračuni Passa u internim jedinicama (Lekta 0215, public.katedra_pass_budgets; vlasnik ih mijenja u bazi).
+ * Ovdje samo za provjeru koliko radova jedan Pass pokriva; izvor istine je baza.
+ */
+export const PASS_BUDGET_UNITS = { seminar: 1_000_000, zavrsni: 1_500_000, diplomski: 2_000_000 } as const
 
 export const PAPER_TYPES = {
   seminar: { label: 'Seminarski rad', bodyWords: 5_000, chapters: 4 },
@@ -34,18 +81,21 @@ export interface EstimatedCall {
 }
 
 /** Pozivi potrebni za jedan rad (po vrsti zadatka). */
-export function paperCalls(type: PaperType): EstimatedCall[] {
+export function paperCalls(type: PaperType, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): EstimatedCall[] {
+  const { tokensPerWord, promptOverheadTokens, contextCapTokens, sourceContextTokens } = assumptions
   const spec = PAPER_TYPES[type]
-  const chapterTokens = Math.round((spec.bodyWords / spec.chapters) * TOKENS_PER_WORD)
-  const bodyTokens = Math.round(spec.bodyWords * TOKENS_PER_WORD)
-  const context = Math.min(CONTEXT_CAP_TOKENS, bodyTokens)
+  const chapterWords = spec.bodyWords / spec.chapters
+  const chapterTokens = Math.round(chapterWords * tokensPerWord)
+  const bodyTokens = Math.round(spec.bodyWords * tokensPerWord)
+  const context = Math.min(contextCapTokens, bodyTokens)
   const n = spec.chapters
-  const io = (input: number, output: number) => ({ inputTokens: PROMPT_OVERHEAD_TOKENS + input, outputTokens: output })
+  const parts = Math.max(1, Math.round(chapterWords / SUBCHAPTER_WORDS))
+  const io = (input: number, output: number) => ({ inputTokens: promptOverheadTokens + input, outputTokens: output })
   return [
     { task: 'plan', role: 'writing', calls: 1, ...io(2_000, 1_500) },
-    { task: 'chapter_draft', role: 'writing', calls: n, ...io(CONTEXT_CAP_TOKENS, chapterTokens) },
-    { task: 'citation_check', role: 'checks', calls: n, ...io(Math.min(CONTEXT_CAP_TOKENS, chapterTokens + 1_000), 800) },
-    { task: 'improve (1 krug revizije)', role: 'writing', calls: n, ...io(Math.min(CONTEXT_CAP_TOKENS, chapterTokens + 1_000), chapterTokens) },
+    { task: 'chapter_draft (po potpoglavlju)', role: 'writing', calls: n * parts, ...io(contextCapTokens, Math.round(chapterTokens / parts)) },
+    { task: 'citation_check', role: 'checks', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), 800) },
+    { task: 'improve (1 krug revizije)', role: 'writing', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), chapterTokens) },
     { task: 'summary', role: 'writing', calls: 1, ...io(context, 400) },
     { task: 'summary_en', role: 'writing', calls: 1, ...io(600, 400) },
     { task: 'ai_statement', role: 'writing', calls: 1, ...io(1_500, 300) },
@@ -76,8 +126,8 @@ export interface PaperEstimate {
   allOnModel: Array<{ model: string; usd: number }>
 }
 
-export function estimatePaper(type: PaperType, at: Date): PaperEstimate {
-  const calls = paperCalls(type)
+export function estimatePaper(type: PaperType, at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): PaperEstimate {
+  const calls = paperCalls(type, assumptions)
   const roles: ModelRole[] = ['writing', 'checks', 'final_review']
   const byRole = roles.map((role) => {
     const model = ROLE_DEFAULT_CHAINS[role][0]
@@ -107,6 +157,42 @@ export function estimatePaper(type: PaperType, at: Date): PaperEstimate {
   }
 }
 
-export function estimateAllPapers(at: Date): PaperEstimate[] {
-  return (Object.keys(PAPER_TYPES) as PaperType[]).map((type) => estimatePaper(type, at))
+export function estimateAllPapers(at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): PaperEstimate[] {
+  return (Object.keys(PAPER_TYPES) as PaperType[]).map((type) => estimatePaper(type, at, assumptions))
+}
+
+export interface PassCoverage {
+  type: PaperType
+  budgetUnits: number
+  /** Naplaćene jedinice jednog rada (nova naplata, zadani modeli), uz zadanu i uz konzervativnu pretpostavku. */
+  unitsPerPaper: number
+  unitsPerPaperConservative: number
+  /** Koliko cijelih radova Pass pokriva (bez ponovnih pokušaja i dodatnih krugova revizije). */
+  papers: number
+  papersConservative: number
+}
+
+/**
+ * Iste pretpostavke uz konzervativnu tokenizaciju hrvatskog (2,2 tokena po riječi umjesto 1,6). Skuplja tokenizacija
+ * vrijedi za sav hrvatski tekst, ne samo za izlaz: kontekst do granice (znakovi), režija upute i građa izvora rastu u
+ * istom omjeru (60.000 znakova je tada oko 20.600 tokena, tj. oko 2,9 znaka po tokenu, blizu RESERVATION_CHARS_PER_TOKEN).
+ */
+export function conservativeAssumptions(assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): CostAssumptions {
+  const scale = CONSERVATIVE_TOKENS_PER_WORD / assumptions.tokensPerWord
+  return {
+    tokensPerWord: CONSERVATIVE_TOKENS_PER_WORD,
+    promptOverheadTokens: Math.round(assumptions.promptOverheadTokens * scale),
+    contextCapTokens: Math.round(assumptions.contextCapTokens * scale),
+    sourceContextTokens: Math.round(assumptions.sourceContextTokens * scale),
+  }
+}
+
+/** Pokriće proračuna Passa: koliko radova stane u PASS_BUDGET_UNITS, uz 1,6 i uz 2,2 tokena po riječi (conservativeAssumptions). */
+export function passCoverage(at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): PassCoverage[] {
+  return (Object.keys(PAPER_TYPES) as PaperType[]).map((type) => {
+    const unitsPerPaper = estimatePaper(type, at, assumptions).routedUnits
+    const unitsPerPaperConservative = estimatePaper(type, at, conservativeAssumptions(assumptions)).routedUnits
+    const budgetUnits = PASS_BUDGET_UNITS[type]
+    return { type, budgetUnits, unitsPerPaper, unitsPerPaperConservative, papers: budgetUnits / unitsPerPaper, papersConservative: budgetUnits / unitsPerPaperConservative }
+  })
 }

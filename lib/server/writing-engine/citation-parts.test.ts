@@ -29,16 +29,19 @@ function build(chapterText: string, options: { sources?: number; longTitles?: bo
   return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null })
 }
 
+/** Poglavlje od 1,5 granice ulaza (90.000 znakova uz granicu od 60.000; unutar WRITING_TASK_LIMITS.chapterTextChars). */
+const LONG = Math.round(TASK_INPUT_CAP * 1.5)
+
 const chars = (messages: Array<{ content: string }>) => messages.reduce((total, message) => total + message.content.length, 0)
 
 describe('provjera citata dugog poglavlja kroz stroj za upute', () => {
-  it('negativna kontrola: poglavlje od 30000 znakova ne stane u jednu provjeru (400 iz stroja)', () => {
-    expect(() => build(chapter(30_000))).toThrow(WritingTaskInputError)
-    expect(() => build(chapter(30_000))).toThrow(/predugo za jednu provjeru citata/)
+  it('negativna kontrola: poglavlje od 1,5 granice ulaza ne stane u jednu provjeru (400 iz stroja)', () => {
+    expect(() => build(chapter(LONG))).toThrow(WritingTaskInputError)
+    expect(() => build(chapter(LONG))).toThrow(/predugo za jednu provjeru citata/)
   })
 
   it('svaki dio stane pod granicu ulaza i zadržava popis izvora, i uz duge naslove i 40 izvora', () => {
-    const text = chapter(30_000)
+    const text = chapter(LONG)
     const parts = citationCheckParts(text)
     expect(parts.length).toBeGreaterThan(1)
     for (const options of [{}, { longTitles: true }]) {
