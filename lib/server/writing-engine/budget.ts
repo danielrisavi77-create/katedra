@@ -2,10 +2,12 @@
 // /api/chat provjerava prije rezervacije (AI_COST_LIMITS.maxInputChars, broji se samo `messages`,
 // ne system). Granice se ne mijenjaju ovdje; stroj prilagođava kontekst granici.
 //
-// Redoslijed rezanja određuje pozivatelj (najniži prioritet prvi): materijali, odlomci izvora
-// izvan najboljih, ostala poglavlja (prethodno poglavlje, plan, outline), popis izvora, najbolji
-// odlomci. Tekst aktivne sekcije (ili označeni tekst) i studentova uputa se nikad ne režu: ako
-// ni bez ostalog konteksta ne stanu, zadatak se odbija jasnom porukom (400), ne s 413.
+// Redoslijed rezanja određuje pozivatelj (najniži prioritet prvi). Za rad nad sekcijom (RP3,
+// katedra-pkg pisanje.md §1.1 i rad-orchestrator: svaki korak čita stanje prethodnog): materijali,
+// odlomci izvora izvan najboljih, kratki retci izvora bez građe, zatim prethodno poglavlje, plan i
+// outline do rezerviranog minimuma, izvaci sažetaka, pa tek onda ostatak rezerve i najbolji odlomci.
+// Tekst aktivne sekcije (ili označeni tekst) i studentova uputa se nikad ne režu: ako ni bez
+// ostalog konteksta ne stanu, zadatak se odbija jasnom porukom (400), ne s 413.
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
 
 export const TASK_INPUT_CAP: number = AI_COST_LIMITS.maxInputChars
@@ -26,8 +28,10 @@ export interface ContextLimits {
   planChars: number
   /** Outline rukopisa (naslovi ostalih sekcija). */
   outlineChars: number
-  /** Popis izvora. */
+  /** Popis izvora: retci izvora s građom i izvaci sažetaka (source-context.ts). */
   sourcesChars: number
+  /** Kratki retci izvora bez građe ("samo metapodaci"), buildSourceParts().metadataOnly. */
+  metadataOnlyChars: number
   /** Skraćeni prikaz poglavlja za sažetak i završni pregled. */
   bodyChars: number
   /** Prethodni plan kod promjene plana. */
@@ -45,9 +49,21 @@ export const FULL_LIMITS: Readonly<ContextLimits> = {
   planChars: TASK_INPUT_CAP,
   outlineChars: TASK_INPUT_CAP,
   sourcesChars: TASK_INPUT_CAP,
+  metadataOnlyChars: TASK_INPUT_CAP,
   bodyChars: TASK_INPUT_CAP,
   previousPlanChars: TASK_INPUT_CAP,
 }
+
+/**
+ * Korak rezanja: ključ ide na nulu, ili samo do `floor` (rezervirani minimum). Isti ključ smije se
+ * pojaviti dvaput: prvo do minimuma, kasnije (iza važnijeg konteksta) na nulu.
+ */
+export type CutStep = LimitKey | { key: LimitKey; floor: number }
+
+/** Rezervirani minimum za outline (naslovi dijelova), plan poglavlja i kraj prethodnog poglavlja. */
+export const OUTLINE_FLOOR = 600
+export const PLAN_FLOOR = 400
+export const PREVIOUS_FLOOR = 700
 
 /** Isto brojanje kao countChatInputChars za poruke s tekstualnim sadržajem. */
 export function messagesChars(messages: ReadonlyArray<{ content: string }>): number {
@@ -58,13 +74,13 @@ export class ContextTooLargeError extends Error {}
 
 /**
  * Sastavi poruke tako da stanu pod granicu. Najprije puni kontekst; ako ne stane, svaka stavka
- * redom (najniži prioritet prvi) ide na nulu, a prva s kojom poruke stanu dobiva najveću
- * vrijednost koja još stane (binarna pretraga). Ako ne stane ni bez svih stavki, baca
- * ContextTooLargeError: preostali su samo tekst sekcije, uputa i fiksne upute.
+ * redom (najniži prioritet prvi) ide na nulu ili na svoj rezervirani minimum, a prva s kojom
+ * poruke stanu dobiva najveću vrijednost koja još stane (binarna pretraga). Ako ne stane ni bez
+ * svih stavki, baca ContextTooLargeError: preostali su samo tekst sekcije, uputa i fiksne upute.
  */
 export function fitToCap<M extends { content: string }>(
   build: (limits: Readonly<ContextLimits>) => M[],
-  order: readonly LimitKey[],
+  order: readonly CutStep[],
   cap: number = TASK_INPUT_CAP,
 ): M[] {
   // Bez valjane granice usporedbe tiho prolaze (x <= undefined je false na oba mjesta): glasno pad.
@@ -72,12 +88,15 @@ export function fitToCap<M extends { content: string }>(
   let limits: ContextLimits = { ...FULL_LIMITS }
   let messages = build(limits)
   if (messagesChars(messages) <= cap) return messages
-  for (const key of order) {
+  for (const step of order) {
+    const key = typeof step === 'string' ? step : step.key
+    const floor = typeof step === 'string' ? 0 : Math.max(0, step.floor)
     const full = limits[key]
-    limits = { ...limits, [key]: 0 }
+    if (full <= floor) continue
+    limits = { ...limits, [key]: floor }
     messages = build(limits)
     if (messagesChars(messages) > cap) continue
-    let lo = 0
+    let lo = floor
     let hi = full
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2)

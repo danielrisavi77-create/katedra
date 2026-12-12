@@ -6,11 +6,11 @@ import { describe, expect, it } from 'vitest'
 import { countChatInputChars } from '../../chat/validation.js'
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
 import { WRITING_TASK_KINDS, type WritingTask, type WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, TASK_INPUT_CAP } from './budget'
-import { buildTaskMessages, resolveEngineProfile, WritingTaskInputError, type EngineContext } from './index'
+import { fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
+import { buildTaskMessages, engineOverlay, resolveEngineProfile, SECTION_ORDER, WritingTaskInputError, type EngineContext } from './index'
 import { parseWritingTaskRequest } from './request'
 import { buildChapterInstruction } from './autopilot-prompts'
-import { buildSectionMessages } from './section-prompt'
+import { buildSectionMessages, DRAFT_INSTRUCTION, fitMetadataLines } from './section-prompt'
 
 /** Raznolik tekst zadane duljine (ne ponavlja isti niz, da skraćivanje ne prođe slučajno). */
 function prose(tag: string, length: number): string {
@@ -144,13 +144,138 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   })
 
   // Soba za aktivnu sekciju je granica minus fiksni dio upute. Doktrina pisanja (writing-doctrine.ts,
-  // RP2) je fiksni dio briefa, pa je soba za poboljšanje na FPZG radu oko 13.200 znakova (prije 15.000).
-  // Duljina 12.950 ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
+  // RP2) je fiksni dio briefa i smanjila je sobu za poboljšanje na FPZG radu s 15.000 na oko 13.200
+  // znakova; RP3 je vraća na oko 14.300: kad u uputi ne ostane nijedan izvor, pravila za izvore
+  // zamjenjuje jedan redak. Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
   it('an active section just under the room still goes through with the context trimmed away', async () => {
-    const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', 12_950) })
+    const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', ROOM_FIXTURE) })
     const messages = buildTaskMessages(task, ctx)
     expect(countChatInputChars(messages)).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
-    expect(messages[0].content).toContain(prose('SKORO', 12_950))
+    expect(messages[0].content).toContain(prose('SKORO', ROOM_FIXTURE))
+    expect(messages[0].content).toContain('Nijedan od 40 izvora rada nije prikazan')
+    expect(messages[0].content).not.toContain('PRAVILA ZA IZVORE:')
+  })
+})
+
+const ROOM_FIXTURE = 14_250
+
+// RP3 (katedra-pkg pisanje.md §1.1 i §1.2, rad-orchestrator: svaki korak čita stanje prethodnog): slučaj
+// fpzg-populizam-2024, poglavlje 2. Od 29 izvora 22 su "samo metapodaci"; prije RP3 proračun je izbacio
+// outline, plan poglavlja i kraj prethodnog poglavlja, a zadržao 22 kratka retka bez građe.
+describe('chapter context before metadata-only sources (RP3)', () => {
+  const titles = ['Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak', 'Literatura']
+  const sectionIds = ['uvod', 'teorija', 'analiza', 'zakljucak', 'literatura']
+
+  function populismRequest(activeChars: number) {
+    const sources = Array.from({ length: 29 }, (_, index) => ({
+      id: `s${index}`,
+      title: `Populizam i društvene mreže, studija broj ${index} o komunikaciji političkih aktera u kampanji`,
+      authors: `Prezime${index}, Ime; Drugi${index}, Ime`,
+      year: String(2010 + (index % 15)),
+      verified: true,
+      urlOrDoi: `https://doi.org/10.1000/pop.${index}`,
+      venue: 'Politička misao',
+      type: 'article',
+      // Prvih 7 ima sažetak, ostalih 22 samo metapodatke.
+      ...(index < 7 ? { abstract: prose(`SAZETAK${index}`, 3_000) } : {}),
+      origin: 'registry',
+    }))
+    return {
+      projectId: 'p-rp3',
+      task: { kind: 'chapter_draft', sectionId: 'teorija' },
+      context: {
+        manuscript: {
+          title: 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine',
+          workType: 'z',
+          sections: titles.map((title, index) => ({ id: sectionIds[index], title, kind: index === 3 ? 'conclusion' : index === 4 ? 'references' : 'chapter', text: index === 1 ? prose('AKTIVNO', activeChars) : '' })),
+          sources,
+          meta: { unitId: 'fpzg' },
+        },
+        plan: {
+          thesis: 'Populizam je komunikacijski stil kojim se služe i etablirani akteri.',
+          question: 'U kojoj su mjeri objave sadržavale populističke elemente?',
+          perspectives: [],
+          chapters: titles.slice(0, 4).map((title, index) => ({ title, role: index === 0 ? 'uvod' : index === 3 ? 'zakljucak' : 'razrada', kind: 'chapter', pages: 6, content: `Plan dijela ${title}.`, visuals: [], sectionId: sectionIds[index] })),
+          visuals: [],
+          origin: 'ai',
+        },
+        previousChapter: { title: 'Uvod', text: `${prose('UVOD', 3_000)} KRAJ-PRETHODNOG-POGLAVLJA` },
+        evidence: [0, 1, 2].map((index) => ({ sourceId: `s${index}`, pageLabel: String(5 + index), pageKind: 'printed', passage: index, text: `ODLOMAK-${index}-${prose('dokaz', 600)}` })),
+      },
+    }
+  }
+
+  function populismContext(activeChars: number): { task: WritingTask; ctx: EngineContext } {
+    const parsed = parseWritingTaskRequest(populismRequest(activeChars))
+    if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay: engineOverlay(parsed.value.manuscript.meta) } }
+  }
+
+  /** Ista uputa kao chapter_draft u index.ts, uz zadani redoslijed rezanja. */
+  function draftWithOrder(ctx: EngineContext, order: readonly CutStep[]): string {
+    const section = ctx.manuscript.sections[1]
+    const previous = ctx.previousChapter ?? null
+    return fitToCap((limits: Readonly<ContextLimits>) => buildSectionMessages({
+      manuscript: ctx.manuscript, sectionId: section.id, action: 'draft', overlay: ctx.overlay, limits,
+      evidence: ctx.evidence.slice(0, limits.evidenceTop),
+      instruction: buildChapterInstruction({ base: DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, sections: ctx.manuscript.sections, limits }),
+    }), order)[0].content
+  }
+
+  const LEGACY_ORDER: readonly CutStep[] = ['materialsChars', 'evidenceExtra', 'previousChars', 'planChars', 'outlineChars', 'sourcesChars', 'evidenceTop']
+  const OUTLINE = '1. Uvod\n2. Teorijski okvir\n3. Analiza\n4. Zaključak\n5. Literatura'
+  const ACTIVE = 4_990
+
+  it('keeps OUTLINE, PLAN POGLAVLJA, the previous chapter tail and the FPZG layer under the cap', () => {
+    const { task, ctx } = populismContext(ACTIVE)
+    const text = buildTaskMessages(task, ctx)[0].content
+    expect(text.length).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
+    expect(text).toContain(`OUTLINE:\n${OUTLINE}`)
+    expect(text).toContain('PLAN POGLAVLJA: 1. Uvod; 2. Teorijski okvir; 3. Analiza; 4. Zaključak')
+    expect(text).toContain('KRAJ-PRETHODNOG-POGLAVLJA')
+    expect(text).toContain('PISANJE NA USTANOVI:')
+    expect(text).toContain('KUĆNI STIL (Fakultet političkih znanosti')
+    expect(text).toContain('VRSTA: završni rad\n')
+    // Kratki retci bez građe režu se prvi: najviše jedan zbirni redak umjesto 22.
+    expect(text.match(/\| samo metapodaci: ne pripisuj tvrdnje$/gm)?.length ?? 0).toBeLessThan(22)
+    expect(text).toMatch(/- \(još \d+ izvora nije prikazano zbog ograničenja konteksta/)
+    expect(text).toContain('ODLOMAK-0-')
+    expect(text).toContain(prose('AKTIVNO', ACTIVE))
+  })
+
+  it('negative control: the pre-RP3 order on the same fixture drops the outline and the chapter plan', () => {
+    const { ctx } = populismContext(ACTIVE)
+    const legacy = draftWithOrder(ctx, LEGACY_ORDER)
+    expect(legacy.length).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
+    expect(legacy).toContain('(outline izostavljen zbog ograničenja konteksta)')
+    expect(legacy).not.toContain('PLAN POGLAVLJA')
+    expect(legacy).not.toContain('KRAJ-PRETHODNOG-POGLAVLJA')
+    expect(legacy.match(/\| samo metapodaci: ne pripisuj tvrdnje$/gm)?.length).toBeGreaterThanOrEqual(22)
+    const current = draftWithOrder(ctx, SECTION_ORDER)
+    expect(current).toContain(OUTLINE)
+    expect(current).toContain('PLAN POGLAVLJA')
+  })
+
+  it('without the faculty layer (negative control) the brief has no FPZG house style', () => {
+    const { task, ctx } = populismContext(ACTIVE)
+    const text = buildTaskMessages(task, { ...ctx, overlay: null })[0].content
+    expect(text).not.toContain('PISANJE NA USTANOVI:')
+    expect(text).not.toContain('KUĆNI STIL')
+  })
+})
+
+describe('fitMetadataLines', () => {
+  const lines = Array.from({ length: 10 }, (_, index) => `[I${index + 1}] Autor (2020) | Naslov ${index} | samo metapodaci: ne pripisuj tvrdnje`)
+
+  it('keeps the best-ranked lines in budget and counts every omitted source once', () => {
+    const all = fitMetadataLines(lines.join('\n'), 10_000)
+    expect(all).toEqual({ text: lines.join('\n'), shown: 10 })
+    const some = fitMetadataLines(`${lines.join('\n')}\n- (još 4 izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih i ne pripisuj im tvrdnje)`, 400)
+    expect(some.text.length).toBeLessThanOrEqual(400)
+    expect(some.text.startsWith(lines[0])).toBe(true)
+    expect(some.text).toContain(`još ${14 - some.shown} izvora nije prikazano`)
+    expect(fitMetadataLines(lines.join('\n'), 0)).toEqual({ text: '- (još 10 izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih i ne pripisuj im tvrdnje)', shown: 0 })
+    expect(fitMetadataLines('', 0)).toEqual({ text: '', shown: 0 })
   })
 })
 
@@ -182,6 +307,15 @@ describe('budget helpers never exceed their budget', () => {
     const previous = { title: '3. Metodologija', text: 'KRAJ-PRETHODNOG' }
     expect(buildChapterInstruction({ base: 'B', section, previous, limits: { ...FULL_LIMITS, previousChars: 0 } })).not.toContain('KRAJ-PRETHODNOG')
     expect(buildChapterInstruction({ base: 'B', section, previous, limits: { ...FULL_LIMITS, previousChars: 7 } })).toContain('THODNOG')
+  })
+
+  it('fitToCap cuts a reserved key only to its floor, and to zero only at its later step', () => {
+    const build = (limits: Readonly<ContextLimits>) => [{ content: `${'p'.repeat(Math.min(limits.planChars, 1_000))}${'s'.repeat(Math.min(limits.sourcesChars, 1_000))}` }]
+    const floored = fitToCap(build, [{ key: 'planChars', floor: 300 }, 'sourcesChars', 'planChars'], 900)[0].content
+    expect(floored).toBe(`${'p'.repeat(300)}${'s'.repeat(600)}`)
+    // Bez minimuma isti redoslijed plan reže do nule prije izvora.
+    expect(fitToCap(build, ['planChars', 'sourcesChars'], 900)[0].content).toBe('s'.repeat(900))
+    expect(fitToCap(build, [{ key: 'planChars', floor: 300 }, 'sourcesChars', 'planChars'], 200)[0].content).toBe('p'.repeat(200))
   })
 
   it('fitToCap throws when nothing more can be trimmed', () => {
