@@ -180,10 +180,14 @@ Ulaz: profil (`public/katedra-pack.json` kroz `packProfileRecord`), struka (`det
 završni, `d` diplomski). Izlaz je `PaperSpec`; svako polje nosi podrijetlo (`provenance`), pa sučelje može
 pokazati što je potvrđeno:
 
+Usporedba s obranjenim radovima (`scripts/evals/obranjeni.mjs`, `caseSpec` u `lib/quality/obranjeni/spec.ts`) gradi
+specifikaciju iz istog profila paketa kao produkcija; bez profila mjerenje bi pisalo prema opsegu struke.
+
 | Podrijetlo | Značenje |
 |---|---|
 | `profil:verified` | vrijednost iz Lektina verificiranog profila |
 | `profil:partial` | vrijednost iz djelomično potvrđenog profila (student potvrđuje u uputama) |
+| `fakultet:profil` | opseg koji profil fakulteta navodi samo tekstom (napomene `facts`, `submissionFacts`), bez strukturiranog polja |
 | `struka` | zadana vrijednost struke iz tablica ispod |
 | `zadano` | vrijednost koju je zadao student ili sloj fakulteta (npr. `meta.citationStyle`), nije potvrđena |
 
@@ -206,8 +210,17 @@ Ukupni opseg ("tijelo rada", bez sažetka, summary i literature), prvi koji post
 
 1. profil `wordMin`/`wordMax` (cilj je sredina, zaokružena na 50);
 2. profil `pageMin`/`pageMax` pomnoženo s 300 riječi po stranici (pretvorba piše u `totalWords.basis`);
-3. jedna granica: samo donja L daje raspon L do 1,25 L i cilj 1,1 L; samo gornja U daje 0,75 U do U i cilj 0,9 U;
-4. zadano po vrsti rada i struci:
+3. opseg koji profil navodi samo tekstom (`profile-length.ts`, podrijetlo `fakultet:profil`, citat izraza u
+   `totalWords.basis`): napomene `facts`, pa `submissionFacts`, prva rečenica s opsegom. Pretvorba: 1 kartica =
+   1800 znakova s razmacima = 300 riječi = 1 stranica, dakle 6 znakova po riječi i 300 riječi po stranici.
+   Unutar rečenice: izraz izvan zagrada pred inačicom u zagradi, puni raspon pred jednom granicom, riječi pred
+   znakovima i karticama, a oni pred stranicama. Dio rečenice o sažetku, životopisu, citatima ili ključnim
+   riječima nije opseg rada; definicija kartice nije opseg; rečenica u kojoj se opseg razlikuje po odsjeku,
+   modelu ili varijanti rada, ili navodi dva opsega za različite vrste rada ("40 kartica za odsječni, 80 za
+   međuodsječni"), ne daje ništa. Približna vrijednost ("oko 50 kartica") daje raspon 90 do 110 posto
+   i cilj točno tu vrijednost;
+4. jedna granica (iz 1 do 3): samo donja L daje raspon L do 1,25 L i cilj 1,1 L; samo gornja U daje 0,75 U do U i cilj 0,9 U;
+5. zadano po vrsti rada i struci (samo kad profil ne navodi opseg ni poljem ni tekstom):
 
 | Struka | seminarski | završni | diplomski | min. izvora s / z / d | primarni / recenzirani / knjige / ostalo, % | prozor objave, god. |
 |---|---|---|---|---|---|---|

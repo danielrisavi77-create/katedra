@@ -6,10 +6,11 @@ import { CITATION_DIALECTS, DEFAULT_LEVEL, type DoctrineLevel } from '../../../a
 import type { LegacyWorkType } from '../../../manuscript/types'
 import { buildQueries } from '../../sources/queries'
 import { croatianQueries, englishQueries, topicKeywords } from './keywords'
+import { statedLength } from './profile-length'
 import {
   ABSTRACT_WORDS, ANALYSIS_ROLES, APPROACH_SECTIONS, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
   METHOD_SECTIONS, OWN_RESEARCH_ROLES, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORETICAL_DISCIPLINES, THEORY_ROLES,
-  THEORY_SHARE, WORDS_PER_PAGE,
+  THEORY_SHARE, WORDS_PER_PAGE, CHARS_PER_CARD, CHARS_PER_WORD,
 } from './tables'
 import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
 
@@ -162,7 +163,7 @@ function orderParts(parts: Part[]): Part[] {
 
 function resolveTotal(input: PaperSpecInput): { min: number; max: number; target: number; basis: string; provenance: Provenance } {
   const { profile, workType, discipline } = input
-  const prov = profileProvenance(profile)
+  let prov = profileProvenance(profile)
   const note = profile?.status === 'verified' ? 'profil' : 'profil (djelomično potvrđen)'
   let min: number | undefined
   let max: number | undefined
@@ -174,6 +175,19 @@ function resolveTotal(input: PaperSpecInput): { min: number; max: number; target
     min = profile.pageMin ? profile.pageMin * WORDS_PER_PAGE : undefined
     max = profile.pageMax ? profile.pageMax * WORDS_PER_PAGE : undefined
     basis = `${note}: stranice ${profile.pageMin ?? '?'} do ${profile.pageMax ?? '?'} pomnoženo s ${WORDS_PER_PAGE} riječi po stranici`
+  } else if (profile) {
+    // Opseg naveden samo tekstom profila (napomene): fakultet ga je rekao, pa vrijedi ispred struke.
+    const stated = statedLength([...(profile.facts ?? []), ...(profile.submissionFacts ?? [])])
+    if (stated) {
+      prov = 'fakultet:profil'
+      const conversion = stated.unit === 'stranice' ? `, ${WORDS_PER_PAGE} riječi po stranici` : stated.unit === 'znakovi' ? `, ${CHARS_PER_WORD} znakova po riječi (kartica ${CHARS_PER_CARD} znakova)` : ''
+      basis = `fakultet, navedeno u profilu${profile.status === 'verified' ? '' : ' (djelomično potvrđen)'}: "${stated.quote}"${conversion}`
+      if (stated.approx !== undefined) {
+        const target = Math.max(STEP, round50(stated.approx))
+        return { min: Math.round(stated.approx * 0.9), max: Math.round(stated.approx * 1.1), target, basis: `${basis} (približno: raspon 90 do 110 posto)`, provenance: prov }
+      }
+      min = stated.min; max = stated.max
+    }
   }
   if (min !== undefined || max !== undefined) {
     // Jedna granica: raspon se izvodi iz nje (donja: do 1,25 puta, gornja: od 0,75 puta).
