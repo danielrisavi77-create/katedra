@@ -9,6 +9,7 @@ import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
 import type { LektaWorkspaceSummary } from './workspace-client'
 import type { VersionHistory } from '../../../lib/manuscript/versions-history'
+import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
@@ -240,7 +241,7 @@ export function lektaUrl(manuscript: ManuscriptV1): string {
   const params = new URLSearchParams({ project: manuscript.projectId })
   if (manuscript.meta.unitId) params.set('unit', manuscript.meta.unitId)
   params.set('work', manuscript.workType === 's' ? 'seminarski' : manuscript.workType === 'd' ? 'diplomski' : 'zavrsni')
-  return `https://lektahr.netlify.app/?${params}`
+  return `${lektaOrigin()}/?${params}`
 }
 
 function projectStage(manuscript: ManuscriptV1): string {

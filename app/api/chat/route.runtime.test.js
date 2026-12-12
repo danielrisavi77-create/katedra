@@ -1260,4 +1260,63 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     expect(release).toHaveBeenCalledTimes(1)
     expect(rpc).not.toHaveBeenCalled()
   })
+
+  function stubSimulation(extra = {}) {
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    vi.stubEnv('KATEDRA_AI_SIMULATION', 'true')
+    vi.stubEnv('KATEDRA_ENV', 'staging')
+    vi.stubEnv('KATEDRA_AI_SIMULATION_LATENCY_MS', '0')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://bnyemcnsphlitjradrst.supabase.co')
+    for (const [name, value] of Object.entries(extra)) vi.stubEnv(name, value)
+  }
+
+  it('staging simulation streams a marked draft without keys or network and settles billing like a real provider', async () => {
+    const { consumed, release } = setupStreaming()
+    stubSimulation()
+    vi.stubGlobal('fetch', vi.fn())
+
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
+    const body = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-katedra-ai-simulation')).toBe('active')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-opus-5-5')
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(body).toContain('[SIMULACIJA: tekst nije napisao AI]')
+    expect(body).toContain('event: message_stop')
+    const [settled] = consumed()
+    expect(settled).toMatchObject({ p_model: 'claude-opus-5-5' })
+    expect(settled.p_in).toBeGreaterThan(0)
+    expect(settled.p_out).toBeGreaterThan(0)
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
+  it('staging simulation never uses real provider keys that exist on the deploy (e.g. injected by the host)', async () => {
+    setupStreaming()
+    stubSimulation({ ANTHROPIC_API_KEY: 'stvarni-kljuc-ne-smije-van', OPENAI_API_KEY: 'stvarni-kljuc-ne-smije-van', GEMINI_API_KEY: 'stvarni-kljuc-ne-smije-van' })
+    vi.stubGlobal('fetch', vi.fn())
+
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
+    const body = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-katedra-ai-simulation')).toBe('active')
+    expect(body).toContain('[SIMULACIJA: tekst nije napisao AI]')
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('refuses simulation on a production deploy with a clear 503 before any reservation or provider call', async () => {
+    const { rpc } = setupStreaming()
+    stubSimulation({ CONTEXT: 'production', ANTHROPIC_API_KEY: 'test-anthropic-key' })
+    vi.stubGlobal('fetch', vi.fn())
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
+
+    expect(response.status).toBe(503)
+    await expect(response.json()).resolves.toMatchObject({ code: 'ai_simulation_refused', error: expect.stringContaining('produkcijskom') })
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+    expect(mocks.reserveDistributedRequest).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
 })

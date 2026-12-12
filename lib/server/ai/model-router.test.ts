@@ -111,3 +111,41 @@ describe('resolveModelChain', () => {
     }
   })
 })
+
+describe('simulated provider "simulacija" (staging, owner decision 2026-12-11)', () => {
+  const STAGING = { KATEDRA_AI_SIMULATION: 'true', KATEDRA_ENV: 'staging', NEXT_PUBLIC_SUPABASE_URL: 'https://bnyemcnsphlitjradrst.supabase.co' }
+
+  it('serves the default registry chains without any provider key, marked as simulated', () => {
+    for (const role of ['writing', 'checks'] as const) {
+      const chain = resolveModelChain(role, STAGING)
+      expect(chain.models.map((model) => model.id)).toEqual([...ROLE_DEFAULT_CHAINS[role]])
+      expect(chain.simulation).toMatchObject({ mode: 'active' })
+    }
+    const review = resolveModelChain('final_review', STAGING)
+    expect(review.models[0].id).toBe('gemini-4-carbon')
+    expect(reviewIndependence(review, review.models[0])).toBe('cross-provider')
+    expect(providerApiKey('anthropic', STAGING)).toBe('simulacija-bez-kljuca')
+  })
+
+  it('wins over real keys on staging: no request may reach a paid provider', () => {
+    expect(resolveModelChain('writing', { ...STAGING, ...ALL_KEYS }).simulation).toMatchObject({ mode: 'active' })
+    expect(providerApiKey('anthropic', { ...STAGING, ...ALL_KEYS })).toBe('simulacija-bez-kljuca')
+  })
+
+  it('fails closed in production: empty chain and no key even when real keys exist', () => {
+    const production = { ...STAGING, ...ALL_KEYS, CONTEXT: 'production' }
+    for (const role of ['writing', 'checks', 'final_review'] as const) {
+      const chain = resolveModelChain(role, production)
+      expect(chain.models).toEqual([])
+      expect(chain.simulation).toMatchObject({ mode: 'refused', reason: 'production_context' })
+    }
+    expect(providerApiKey('anthropic', production)).toBe('')
+  })
+
+  it('negative control: without the flag the same keys route to real providers', () => {
+    const chain = resolveModelChain('writing', { ...ALL_KEYS, CONTEXT: 'production' })
+    expect(chain.models[0].id).toBe('claude-opus-5-5')
+    expect(chain.simulation).toBeUndefined()
+    expect(providerApiKey('anthropic', ALL_KEYS)).toBe('a')
+  })
+})

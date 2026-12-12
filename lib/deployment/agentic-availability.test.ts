@@ -4,6 +4,7 @@ import {
   isAgenticWorkspaceAvailable,
   isAgentVerifierProviderAvailable,
   isAgentWebResearchAvailable,
+  isServerAutopilotAvailable,
 } from './agentic-availability'
 
 const completeEnvironment = {
@@ -83,5 +84,43 @@ describe('server autopilot availability', () => {
     expect(isServerAutopilotAvailable(completeEnvironment)).toBe(false)
     expect(isServerAutopilotAvailable({ ...completeEnvironment, KATEDRA_SERVER_AUTOPILOT: '1' })).toBe(false)
     expect(isServerAutopilotAvailable({ KATEDRA_SERVER_AUTOPILOT: 'true' })).toBe(false)
+  })
+})
+
+describe('agentic availability with the simulated AI provider (staging)', () => {
+  const RESEARCH = {
+    KATEDRA_RESEARCH_POLICY_APPROVED: 'true',
+    KATEDRA_RESEARCH_PROVIDER_URL: 'https://research.example.test/run',
+    KATEDRA_RESEARCH_PROVIDER_KEY: 'research-secret',
+    KATEDRA_RESEARCH_PROVIDER_MODEL: 'research-model',
+  }
+  const withoutAiKeys = {
+    ...completeEnvironment,
+    ANTHROPIC_API_KEY: '',
+    KATEDRA_VERIFIER_POLICY_APPROVED: '',
+    KATEDRA_VERIFIER_PROVIDER_URL: '',
+    KATEDRA_VERIFIER_PROVIDER_KEY: '',
+    KATEDRA_VERIFIER_PROVIDER_MODEL: '',
+  }
+  const staging = { KATEDRA_AI_SIMULATION: 'true', KATEDRA_ENV: 'staging', NEXT_PUBLIC_SUPABASE_URL: 'https://bnyemcnsphlitjradrst.supabase.co' }
+
+  it('is available on staging without AI keys or verifier gateway, and never offers web research', () => {
+    expect(isAgenticWorkspaceAvailable({ ...withoutAiKeys, ...staging })).toBe(true)
+    expect(isServerAutopilotAvailable({ ...withoutAiKeys, ...staging, KATEDRA_SERVER_AUTOPILOT: 'true' })).toBe(true)
+    expect(isAgentWebResearchAvailable({ ...completeEnvironment, ...RESEARCH, ...staging })).toBe(false)
+  })
+
+  it('negative controls: without simulation, or with simulation refused in production, AI keys stay required', () => {
+    expect(isAgenticWorkspaceAvailable(withoutAiKeys)).toBe(false)
+    expect(isAgenticWorkspaceAvailable({ ...withoutAiKeys, ...staging, CONTEXT: 'production' })).toBe(false)
+    expect(isAgentWebResearchAvailable({ ...completeEnvironment, ...RESEARCH })).toBe(true)
+  })
+
+  it('refused simulation closes the workflow even with every real key, so no run is created that the worker refuses', () => {
+    expect(isAgenticWorkspaceAvailable(completeEnvironment)).toBe(true)
+    for (const refused of [{ ...staging, CONTEXT: 'production' }, { KATEDRA_AI_SIMULATION: 'true' }, { ...staging, KATEDRA_AI_SIMULATION: 'yes' }]) {
+      expect(isAgenticWorkspaceAvailable({ ...completeEnvironment, ...refused })).toBe(false)
+      expect(isServerAutopilotAvailable({ ...completeEnvironment, ...refused, KATEDRA_SERVER_AUTOPILOT: 'true' })).toBe(false)
+    }
   })
 })

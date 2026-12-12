@@ -2,6 +2,7 @@
 // streamGenerateContent. Svi vracaju isti tok: tekstualne delte + normaliziranu potrosnju
 // { inputTokens, outputTokens, cachedInputTokens }. Kljucevi se nikad ne logiraju niti vracaju.
 import type { ModelSpec, TokenUsage } from './model-registry'
+import { providerFetch } from './simulated-provider'
 
 export type ChatContentBlock =
   | { type: 'text'; text: string }
@@ -67,7 +68,8 @@ const count = (value: unknown): number => {
 /** Otvori tok kod providera modela. Neuspjeh prije prvog bajta vraca se kao vrijednost (za failover). */
 export async function openModelStream(request: ModelStreamRequest): Promise<ModelStream | ModelStreamOpenFailure> {
   const adapter = ADAPTERS[request.model.provider]
-  const fetchImpl = request.fetchImpl ?? fetch
+  // Bez izricitog fetchImpl: simulacija na stagingu, odbijanje kad je simulacija odbijena, inace mreza.
+  const fetchImpl = request.fetchImpl ?? providerFetch()
   const { url, init } = adapter.request(request)
   let response: Response
   try {

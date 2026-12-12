@@ -1,4 +1,21 @@
+import { buildAiEnv, resolveAiSimulation } from '../server/ai/simulation'
+
 type RuntimeEnvironment = Record<string, unknown>
+
+/**
+ * Staging sa simuliranim AI-jem (lib/server/ai/simulation.ts) nema AI kljuceva ni neovisnog
+ * verifikatora: tada ANTHROPIC_API_KEY i verifikator gateway nisu uvjet dostupnosti. Agentni tijek
+ * izvan autopilota u simulaciji staje na provjeri odlomaka (verifikator se ne simulira), zatvoreno.
+ */
+function aiSimulationMode(env: RuntimeEnvironment): 'off' | 'active' | 'refused' {
+  const text: Record<string, string | undefined> = {}
+  for (const [key, value] of Object.entries(env)) if (typeof value === 'string') text[key] = value
+  return resolveAiSimulation(text, buildAiEnv()).mode
+}
+
+function isAiSimulationActive(env: RuntimeEnvironment): boolean {
+  return aiSimulationMode(env) === 'active'
+}
 
 const REQUIRED_TRUE_FLAGS = [
   'KATEDRA_AGENT_RUNS_ENABLED',
@@ -27,7 +44,12 @@ export function isAgenticWorkspaceAvailable(env: RuntimeEnvironment = process.en
   if (env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') return false
   if (env.KATEDRA_RATE_LIMIT_STORE !== 'supabase') return false
   if (env.KATEDRA_MATERIAL_DELETE_RPC_CONTRACT !== 'v1') return false
-  if (REQUIRED_CONFIG.some((key) => !isConfigured(env[key]))) return false
+  const simulation = aiSimulationMode(env)
+  // Zatrazena a odbijena simulacija: agent worker odgovara 503 na svaki korak, pa run ne smije ni
+  // nastati (inace ostaje aktivan run sa spremljenim snapshotom koji nikad ne napreduje).
+  if (simulation === 'refused') return false
+  const simulated = simulation === 'active'
+  if (REQUIRED_CONFIG.some((key) => !(simulated && key === 'ANTHROPIC_API_KEY') && !isConfigured(env[key]))) return false
 
   try {
     if (new URL(String(env.KATEDRA_WORKER_APP_URL)).protocol !== 'https:') return false
@@ -38,6 +60,7 @@ export function isAgenticWorkspaceAvailable(env: RuntimeEnvironment = process.en
   // The worker now fails closed unless every claim passage has been assessed
   // by the separately configured verifier. Do not advertise a run that can
   // only reach a blocked checkpoint in production.
+  if (simulated) return true
   return isApprovedGatewayConfigured(env, {
     approvalKey: 'KATEDRA_VERIFIER_POLICY_APPROVED',
     urlKey: 'KATEDRA_VERIFIER_PROVIDER_URL',
@@ -78,6 +101,8 @@ function isApprovedGatewayAvailable(
   config: { approvalKey: string, urlKey: string, keyKey: string, modelKey: string },
 ): boolean {
   if (!isAgenticWorkspaceAvailable(env)) return false
+  // Simulacija ne zove vanjske gatewaye (agent worker), pa ih ni ne nudi.
+  if (isAiSimulationActive(env)) return false
   return isApprovedGatewayConfigured(env, config)
 }
 

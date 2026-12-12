@@ -1,6 +1,7 @@
 // Usmjeravanje modela po ulozi zadatka. Model bira iskljucivo server; klijent nikad.
 // Bez '@/' uvoza (scripts/cost-per-paper.mjs ga ucitava izravno).
 import { getModelSpec, PROVIDER_KEY_ENV, type ModelProvider, type ModelSpec } from './model-registry'
+import { buildAiEnv, resolveAiSimulation, SIMULATION_API_KEY, type AiSimulationMode } from './simulation'
 
 export type ModelRole = 'writing' | 'checks' | 'final_review'
 
@@ -74,6 +75,12 @@ export interface ModelChain {
   writerProvider?: ModelProvider
   /** Za final_review: model pisca; recenzent nikad nije isti model. */
   writerModel?: string
+  /**
+   * Simulirani provider "simulacija" (simulation.ts): 'active' znaci da lanac nosi stvarne modele
+   * registra (cijena i naplata kao inace), a odgovore daje simulated-provider.ts bez mreze. 'refused'
+   * znaci da je simulacija zatrazena izvan stagingu pa je lanac prazan (zatvoreno na kvar).
+   */
+  simulation?: Exclude<AiSimulationMode, { mode: 'off' }>
 }
 
 type Env = Record<string, string | undefined>
@@ -85,8 +92,19 @@ export function hasProviderKey(provider: ModelProvider, env: Env): boolean {
   return configured(env[PROVIDER_KEY_ENV[provider]])
 }
 
-/** Kljuc providera bez okolnih razmaka (isti oblik koji hasProviderKey provjerava); '' kad ga nema. */
+/** Nacin rada AI sloja za ovu okolinu (runtime env i vrijednosti iz builda). */
+export function aiSimulationFor(env: Env): AiSimulationMode {
+  return resolveAiSimulation(env, buildAiEnv())
+}
+
+/**
+ * Kljuc providera bez okolnih razmaka (isti oblik koji hasProviderKey provjerava); '' kad ga nema.
+ * U simulaciji zamjenski kljuc (nikad ne napusta proces), a kad je simulacija odbijena uvijek ''.
+ */
 export function providerApiKey(provider: ModelProvider, env: Env = process.env): string {
+  const simulation = aiSimulationFor(env)
+  if (simulation.mode === 'active') return SIMULATION_API_KEY
+  if (simulation.mode === 'refused') return ''
   const value = env[PROVIDER_KEY_ENV[provider]]
   return configured(value) ? value.trim() : ''
 }
@@ -103,7 +121,7 @@ export function candidateIds(role: ModelRole, env: Env): string[] {
   return [primary, ...fallbacks]
 }
 
-function filterChain(role: ModelRole, ids: string[], env: Env, excludeProvider?: ModelProvider): ModelChain {
+function filterChain(role: ModelRole, ids: string[], env: Env, excludeProvider?: ModelProvider, simulated = false): ModelChain {
   const models: ModelSpec[] = []
   const skipped: ModelChain['skipped'] = []
   const seen = new Set<string>()
@@ -112,7 +130,7 @@ function filterChain(role: ModelRole, ids: string[], env: Env, excludeProvider?:
     seen.add(id)
     const spec = getModelSpec(id)
     if (!spec) { skipped.push({ id, reason: 'unknown_model' }); continue }
-    if (!hasProviderKey(spec.provider, env)) { skipped.push({ id, reason: 'missing_provider_key' }); continue }
+    if (!simulated && !hasProviderKey(spec.provider, env)) { skipped.push({ id, reason: 'missing_provider_key' }); continue }
     if (excludeProvider && spec.provider === excludeProvider) { skipped.push({ id, reason: 'same_provider_as_writer' }); continue }
     models.push(spec)
   }
@@ -126,22 +144,27 @@ function filterChain(role: ModelRole, ids: string[], env: Env, excludeProvider?:
  * nikad sam model pisca. Prazan lanac ostaje samo kad nema nijednog kljuca.
  */
 export function resolveModelChain(role: ModelRole, env: Env = process.env): ModelChain {
-  if (role !== 'final_review') return filterChain(role, candidateIds(role, env), env)
-  const writer = filterChain('writing', candidateIds('writing', env), env).models[0]
+  const simulation = aiSimulationFor(env)
+  // Zatrazena simulacija izvan stagingu: nijedan model, ni pravi (zatvoreno na kvar).
+  if (simulation.mode === 'refused') return { role, models: [], skipped: [], simulation }
+  const simulated = simulation.mode === 'active'
+  const marked = (chain: ModelChain): ModelChain => (simulated ? { ...chain, simulation } : chain)
+  if (role !== 'final_review') return marked(filterChain(role, candidateIds(role, env), env, undefined, simulated))
+  const writer = filterChain('writing', candidateIds('writing', env), env, undefined, simulated).models[0]
   const candidates = candidateIds(role, env)
-  const chain = filterChain(role, candidates, env, writer?.provider)
-  if (!writer) return chain
+  const chain = filterChain(role, candidates, env, writer?.provider, simulated)
+  if (!writer) return marked(chain)
   // Konfigurirani recenzenti istog providera imaju prednost pred ugradenom listom.
   const sameProvider = [...candidates, ...SAME_PROVIDER_REVIEW_FALLBACKS]
     .map((id) => getModelSpec(id))
-    .find((spec): spec is ModelSpec => spec !== null && spec.provider === writer.provider && spec.id !== writer.id && hasProviderKey(spec.provider, env))
-  if (!sameProvider) return { ...chain, writerModel: writer.id }
-  return {
+    .find((spec): spec is ModelSpec => spec !== null && spec.provider === writer.provider && spec.id !== writer.id && (simulated || hasProviderKey(spec.provider, env)))
+  if (!sameProvider) return marked({ ...chain, writerModel: writer.id })
+  return marked({
     ...chain,
     models: [...chain.models, sameProvider],
     skipped: chain.skipped.filter((item) => item.id !== sameProvider.id),
     writerModel: writer.id,
-  }
+  })
 }
 
 /** Je li posluzeni recenzent drugog providera od pisca (zaglavlje x-katedra-review-independence). */

@@ -27,6 +27,7 @@ import { isDistributedRateLimitConfigured, releaseRateLimitReservation, reserveD
 import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
 import { providerApiKey, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
 import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
+import { SIMULATION_HEADER } from '@/lib/server/ai/simulation'
 import { countChatAttachmentChars, countChatInputChars, validateChatRequest } from '@/lib/chat/validation'
 import { getRequestId, withRequestId } from '../../../lib/observability/request-id.js'
 import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
@@ -182,6 +183,15 @@ async function handlePOST(req, requestContext = {}) {
   // čiji provider ima ključ; procjene ispod vrijede za najskuplji model lanca (failover).
   const modelRole = roleForTask(taskRequest?.task.kind)
   const modelChain = resolveModelChain(modelRole, process.env)
+  // Simulacija AI-ja zatrazena izvan stagingu (lib/server/ai/simulation.ts): jasan 503, bez
+  // rezervacije i bez ijednog poziva providera, ni pravog.
+  if (modelChain.simulation?.mode === 'refused') {
+    logAiEvent({
+      eventName: 'ai_simulation_refused', requestId, userId, projectId: project.projectId || projectId,
+      reason: modelChain.simulation.reason, outcome: 'failed',
+    }, 'error')
+    return json(503, { error: modelChain.simulation.message, code: 'ai_simulation_refused' })
+  }
   if (!modelChain.models.length) {
     logAiEvent({
       eventName: 'ai_model_chain_unavailable', requestId, userId, projectId: project.projectId || projectId,
@@ -664,6 +674,8 @@ async function handlePOST(req, requestContext = {}) {
       // kad drugi provider nema kljuc ili nije dostupan; odluka vlasnika 2026-12-11).
       ...(independence ? { 'x-katedra-review-independence': independence } : {}),
       'x-katedra-request-id': requestId,
+      // Staging: odgovor je dao simulirani provider, ne pravi AI (provjera scripts/staging/provjera.mjs).
+      ...(modelChain.simulation?.mode === 'active' ? { [SIMULATION_HEADER]: 'active' } : {}),
       ...(taskRequest ? { 'x-katedra-task': taskRequest.task.kind } : { 'x-katedra-deprecated': 'messages' }),
       ...policyHeaders,
     },
