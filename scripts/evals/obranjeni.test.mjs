@@ -112,10 +112,15 @@ describe('obranjeni-odabir.mjs', () => {
 describe('obranjeni.mjs --provider=datoteke', () => {
   // Bez mreze u testovima: dohvat punog teksta iskljucen (--puni-tekst=0); put punog teksta testira lib/quality/obranjeni.
   const FILES = ['--provider=datoteke', '--puni-tekst=0']
-  const candidates = Array.from({ length: 12 }, (_, i) => ({ id: `doi:10.1000/s${i}`, title: `Sintetički izvor ${i} o povjerenju`, authors: [{ family: 'Izvor', given: `A${i}` }], year: 2020, venue: null, type: 'article', doi: `10.1000/s${i}`, url: null, oaPdfUrl: null, abstract: null, language: 'hr', citedBy: 0, provider: ['openalex'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00Z' }))
+  const candidates = Array.from({ length: 12 }, (_, i) => ({ id: `doi:10.1000/s${i}`, title: `Sintetički izvor ${i} o povjerenju`, authors: [{ family: 'Izvor', given: `A${i}` }], year: 2020, venue: null, type: 'article', doi: `10.1000/s${i}`, url: null, oaPdfUrl: null, abstract: `Sažetak izvora ${i}: povjerenje u institucije razlikuje se među državama članicama Europske unije i kroz vrijeme.`, language: 'hr', citedBy: 0, provider: ['openalex'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00Z' }))
   const plan = { thesis: 'Povjerenje varira među državama.', question: 'Koliko varira povjerenje?', perspectives: [], chapters: [
     { title: 'Uvod', role: 'uvod', pages: 3, content: 'Uvod u temu', visuals: [] }, { title: 'Teorijski okvir', role: 'razrada', pages: 8, content: 'Teorija', visuals: [] },
     { title: 'Zaključak', role: 'zakljucak', pages: 3, content: 'Zaključak', visuals: [] }, { title: 'Literatura', role: 'literatura', pages: 2, content: '', visuals: [] }] }
+  // Prvi plan nema potpoglavlja ni perspektiva pa ne prolazi PLAN GATE; plan-popravak ih dodaje (kao studentova promjena).
+  const fixedPlan = { ...plan, perspectives: [
+    { label: 'Institucionalni pristup', position: 'Povjerenje ovisi o kvaliteti institucija.', why: 'Objašnjava razlike među državama.' },
+    { label: 'Kulturni pristup', position: 'Povjerenje ovisi o političkoj kulturi.', why: 'Objašnjava trajnost razlika.' }],
+  chapters: plan.chapters.map((ch) => ch.role === 'razrada' ? { ...ch, sources: ['I1'], subchapters: [{ title: 'Pojam povjerenja', words: 800, content: 'Pojam i mjerenje povjerenja.', sources: ['I1'] }, { title: 'Razlike među državama', words: 800, content: 'Razlike i objašnjenja.', sources: ['I2'] }] } : ch) }
 
   /** Odgovara na sve zahtjeve koji čekaju; vraća njihove nazive. */
   function answerAll(out, caseId) {
@@ -128,8 +133,10 @@ describe('obranjeni.mjs --provider=datoteke', () => {
       mkdirSync(join(out, 'odgovori', caseId), { recursive: true })
       let text
       if (req.step === 'plan') text = JSON.stringify(plan)
+      else if (req.step.startsWith('plan-popravak')) text = JSON.stringify(fixedPlan)
       else if (req.step.startsWith('provjera-citata')) text = 'Citati su usklađeni s popisom izvora.'
       else if (req.step === 'sazetak') text = 'Sažetak: rad pokazuje da povjerenje varira.'
+      else if (req.step === 'summary') text = 'Summary: trust varies.'
       else if (req.step.startsWith('poglavlje')) text = `Katedrin tekst ${req.step}: povjerenje u institucije razlikuje se među državama članicama (Izvor, 2020).`
       else {
         const body = req.messages[0].content
@@ -174,8 +181,23 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     expect(req('sud-1')).toMatchObject({ role: 'final_review', model: 'claude-sonnet-5-5', reviewIndependence: 'same-provider' })
     expect(req('plan').system).toContain('Katedra')
     expect(req('plan').messages[0].content.length).toBeGreaterThan(100)
-    // poglavlje 2 vidi prethodno poglavlje (pravi tok)
-    expect(req('poglavlje-02').messages[0].content).toContain('Katedrin tekst poglavlje-01')
+    // poglavlje 2 se piše po potpoglavlju i vidi prethodno poglavlje (pravi tok); dio 2 vidi kraj dijela 1
+    expect(req('poglavlje-02-dio-1').messages[0].content).toContain('Katedrin tekst poglavlje-01')
+    expect(req('poglavlje-02-dio-2').messages[0].content).toContain('Katedrin tekst poglavlje-02-dio-1')
+    expect(existsSync(join(w.out, 'zahtjevi', 'c1', 'poglavlje-02.json'))).toBe(false)
+    // PLAN GATE: prvi plan pada, plan-popravak nosi razloge, odobrenje je simulirano i označeno
+    expect(req('plan-popravak').messages[0].content).toContain('plan nema potpoglavlja')
+    expect(c.plan).toMatchObject({ revisions: 1, maxRevisions: 5, approval: { simulated: true }, structure: 'apply' })
+    expect(c.plan.rounds.map((r) => r.passed)).toEqual([false, true])
+    expect(c.chapters.map((ch) => ch.title)).toEqual(['1. Uvod', '2. Teorijski okvir', '3. Zaključak'])
+    expect(c.chapters[1]).toMatchObject({ written: true, delivered: true, fix: 'nije trazen', citationCheck: 'provedena', steps: ['poglavlje-02-dio-1', 'poglavlje-02-dio-2', 'provjera-citata-02'] })
+    // RP12: signali, pojas i preskočeno idu u entry.hard
+    expect(Array.isArray(c.hard.signals)).toBe(true)
+    expect(typeof c.hard.band).toBe('string')
+    expect(Array.isArray(c.hard.skipped)).toBe(true)
+    const md = readFileSync(join(w.out, 'd.md'), 'utf8')
+    expect(md).toContain('ODOBRENJE PLANA SIMULIRANO')
+    expect(md).toContain('| 2. Teorijski okvir | da |')
     // idempotentno: ponovno pokretanje nema novih zahtjeva ni promjena
     const before = readFileSync(join(w.out, 'zahtjevi', 'c1', 'sud-1.json'), 'utf8')
     const again = run(base)

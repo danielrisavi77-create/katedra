@@ -1,0 +1,334 @@
+// Katedrin rad u načinu datoteka kroz produkcijski tok RP7: plan, PLAN GATE (uz promjenu plana kao što bi je student
+// zatražio u studiju), odobrenje plana (simulirano, označeno u izvješću), poglavlja po potpoglavlju, iste determinističke
+// provjere nakon svakog poglavlja (lib/agents/autopilot-checks), najviše jedan ciljani popravak koji verify-rewrite mora
+// prihvatiti, provjera citata po dijelovima, sažetak i summary. Sve nakon poziva modela je pravi, dijeljeni kod.
+//
+// Odstupanja od produkcije su namjerna i vidljiva u izvješću:
+// - odobrenje plana je simulirano (u produkciji ga daje student; ovdje se bilježi kao `simulated`);
+// - poglavlje čija pokrivenost glasi treba_autora ne piše se (kao na serveru), ali benchmark nastavlja sa sljedećim
+//   poglavljem umjesto da run stane, da izvješće pokaže cijeli rad;
+// - blokirajući nalaz koji ostane nakon jedinog popravka ne pokreće novi nacrt (produkcija dopušta do MAX_CHECK_ATTEMPTS
+//   pokušaja); poglavlje ostaje s nalazom i bez provjere citata, kao na serveru.
+// Pokrivenost se računa kao na serveru (measureCoverage), uz odlomke punog teksta koje poglavlje dobiva.
+import {
+  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
+  rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
+} from '../../agents/autopilot-checks'
+import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
+import { sectionRole } from '../../academic/section-roles'
+import { sectionEvidence } from '../../evidence/snapshot'
+import type { EvidenceSourceRecord } from '../../evidence/types'
+import { sourceSnapshots } from '../../manuscript/ai-task-client'
+import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../manuscript/ai-task-contract'
+import {
+  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, fallbackPlan, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
+} from '../../manuscript/autopilot'
+import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
+import { createManuscript } from '../../manuscript/model'
+import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
+import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
+import { resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
+import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
+import type { PaperSpec } from '../../server/writing-engine/paper-spec'
+import type { QualityManuscript } from '../rubric'
+import type { ObranjeniSource } from './checks'
+import { listPriceUsd, type FileProvider, type PaperCase, type PipelineSource, type StepAnswer } from './datoteke'
+
+/** Stalni trenutak simuliranog odobrenja: plan s odobrenjem ide u upute, pa promjenjiv sat ne smije zastarjeti odgovore. */
+export const SIMULATED_APPROVAL_AT = '2000-01-01T00:00:00.000Z'
+/** Stalni trenutak za sekcije složene iz plana (isti razlog). */
+const FIXED_NOW = '2000-01-01T00:00:00.000Z'
+
+export interface PlanRound { step: string; origin: 'ai' | 'fallback'; passed: boolean; reasons: string[] }
+
+export interface PlanReport {
+  rounds: PlanRound[]
+  /** Broj zatraženih promjena plana (plan-popravak) i granica iz studija. */
+  revisions: number
+  maxRevisions: number
+  /** Odobrenje je simulirano: u produkciji ga daje student izričitim klikom. */
+  approval: { simulated: true; actor: 'student'; fingerprint: string } | null
+  /** `apply`: struktura rada složena je iz plana (prazan rukopis), `context`: plan je kontekst postojećim sekcijama. */
+  structure: 'apply' | 'context' | null
+}
+
+export interface ChapterReport {
+  title: string
+  /** Koraci modela ovog poglavlja redom (dijelovi, popravak, provjere citata). */
+  steps: string[]
+  /** Poglavlje nije pisano jer pokrivenost glasi treba_autora (bez poziva modela, kao na serveru). */
+  written: boolean
+  checks: AutopilotChecksV1 | null
+  citationCheck: 'provedena' | 'ceka' | `preskočena: ${string}`
+  note?: string
+}
+
+export interface PipelineResult {
+  status: 'gotovo' | 'ceka' | 'plan-odbijen'
+  /** Koraci koji čekaju odgovor (zahtjevi su zapisani). */
+  pending: string[]
+  manuscript?: QualityManuscript & { sources: ObranjeniSource[] }
+  steps: Array<{ step: string; role: ModelRole; model: string; usd: number | null; usageEstimated: boolean; independence: ReviewIndependence | null }>
+  planOrigin?: 'ai' | 'fallback'
+  plan: PlanReport
+  /** Odobreni plan (sa sekcijama rada); null dok plan nije odobren. */
+  approvedPlan: AutopilotPlan | null
+  chapters: ChapterReport[]
+  citationChecks: Record<string, string>
+  /** Broj odlomaka punog teksta poslanih uz svako poglavlje. */
+  evidencePassages: Record<string, number>
+  /** Svi odlomci poslani uz poglavlja (za pokrivenost u tvrdim provjerama). */
+  passages: EvidenceSnapshot[]
+}
+
+export interface PaperEvidence {
+  /** Zapisi punog teksta pod id-om izvora (fulltext.ts). */
+  records: readonly EvidenceSourceRecord[]
+  /** Upiti pretrage (isti fokus kao u pregledniku). */
+  queries?: readonly string[]
+}
+
+export interface PaperOptions {
+  /** Najviše promjena plana u jednom pokretanju (MAX_PLAN_REVISIONS iz studija, extractPlanRevisionLimit). */
+  maxPlanRevisions: number
+}
+
+type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: ReturnType<typeof sourceSnapshots>; meta: { citationStyle?: string; unitId?: string } }
+
+/** Izvor rada kakav ima rukopis u produkciji (porijeklo, sažetak, lokator); isti zapis ide u upute i u pokrivenost. */
+export function manuscriptSourceOf(s: PipelineSource): ManuscriptSourceV1 {
+  const urlOrDoi = s.doi ? `https://doi.org/${s.doi}` : s.url
+  return {
+    id: s.id, title: s.title, verified: Boolean(s.verified),
+    ...(s.authors ? { authors: s.authors } : {}), ...(s.year ? { year: s.year } : {}), ...(urlOrDoi ? { urlOrDoi } : {}),
+    ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}),
+    ...(s.firstPage ? { firstPage: s.firstPage } : {}), ...(s.origin ? { origin: s.origin } : {}),
+  }
+}
+
+/** Što bi student napisao u "Promijeni plan" kad plan ne prolazi PLAN GATE: razlozi provjere, ništa drugo. */
+export function planFixInstruction(reasons: readonly string[]): string {
+  const text = ['Plan ne prolazi provjeru plana, pa ga ne mogu odobriti. Promijeni ga tako da riješiš ove razloge, a ostalo zadrži:', ...reasons.map((reason) => `- ${reason}`)].join('\n')
+  return text.slice(0, WRITING_TASK_LIMITS.instructionChars)
+}
+
+const passageKey = (item: EvidenceSnapshot) => `${item.sourceId}\n${item.passage}`
+const wordCount = (text: string) => (text.match(/\S+/g) ?? []).length
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300)
+
+/**
+ * Pisanje Katedrina rada korak po korak istim redom kao studio i autopilot. Staje na prvom koraku bez odgovora
+ * (stanje `ceka`); koraci čiji ulaz ne ovisi jedan o drugome (dijelovi provjere citata) zapisuju se u istom prolazu.
+ */
+export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }, options: PaperOptions = { maxPlanRevisions: 5 }): PipelineResult {
+  const result: PipelineResult = {
+    status: 'ceka', pending: [], steps: [], citationChecks: {}, evidencePassages: {}, passages: [], chapters: [], approvedPlan: null,
+    plan: { rounds: [], revisions: 0, maxRevisions: options.maxPlanRevisions, approval: null, structure: null },
+  }
+  const msources = sources.map(manuscriptSourceOf)
+  const snapshotSources = sourceSnapshots(msources)
+  // Rukopis prije plana: novi projekt kao u produkciji (createManuscript, zadani outline vrste rada), bez teksta, s izvorima
+  // iz otkrivanja. Id-evi sekcija su deterministični (s1, s2...) da upute ne zastarijevaju između pokretanja.
+  const fresh = createManuscript({ projectId: `obranjeni-${testCase.id}`, title: testCase.title, workType: testCase.workType, now: FIXED_NOW })
+  const base: ManuscriptV1 = {
+    ...fresh,
+    sections: fresh.sections.map((section, index) => ({ ...section, id: `s${index + 1}` })),
+    sources: msources,
+    meta: { ...(testCase.citationStyle ? { citationStyle: testCase.citationStyle } : {}), ...(testCase.unitId ? { unitId: testCase.unitId } : {}) },
+  }
+  base.activeSectionId = base.sections[0].id
+  let manuscript: ManuscriptV1 = base
+  // Rukopis u uputama ostaje bez teksta poglavlja (kao zamrznuti rukopis na serveru i nepotvrđeni prijedlozi u studiju);
+  // napisano ide kroz previousChapter i proposed.
+  const snapshot = (): Snapshot => ({
+    title: testCase.title, workType: testCase.workType,
+    sections: manuscript.sections.map(({ id, title, kind, targetWords }) => ({ id, title, kind, text: '', ...(targetWords ? { targetWords } : {}) })),
+    sources: snapshotSources,
+    meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
+  })
+  const engineFor = (task: Record<string, unknown>, context: Record<string, unknown>) => {
+    const parsed = parseWritingTaskRequest({ projectId: `obranjeni-${testCase.id}`, task, context: { manuscript: snapshot(), ...context } })
+    if (!parsed.ok) throw new Error(`zahtjev odbijen: ${(parsed as { error: string }).error}`)
+    // Sloj fakulteta istim putem kao ruta (resolveEngineProfile): iz meta.unitId snimka.
+    const overlay = engineOverlay(parsed.value.manuscript.meta)
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile: testCase.profileHint ?? null, overlay, spec } }
+  }
+  const env = Object.fromEntries(provider.available.map((p) => [PROVIDER_KEY_ENV[p], 'datoteke']))
+  /** Kao /api/chat: uloga iz vrste zadatka, poruke iz stroja, granica izlaza po opsegu dijela rezana izlazom lanca uloge. */
+  const request = (task: Record<string, unknown>, context: Record<string, unknown>): { role: ModelRole; messages: TaskMessage[]; maxOutputTokens: number } => {
+    const built = engineFor(task, context)
+    const role = roleForTask(String(task.kind))
+    const maxOutputTokens = taskOutputTokens(built.task, built.ctx, { base: provider.constants.maxOutputTokens, ceiling: chainOutputCeiling(resolveModelChain(role, env).models) })
+    return { role, messages: buildTaskMessages(built.task, built.ctx), maxOutputTokens }
+  }
+  const call = (name: string, req: ReturnType<typeof request>): StepAnswer | null => {
+    const r = provider.call({ caseId: testCase.id, step: name, role: req.role, messages: req.messages, maxOutputTokens: req.maxOutputTokens })
+    if (r.status === 'ceka') { result.pending.push(name); return null }
+    result.steps.push({ step: name, role: req.role, model: r.answer.pick.model, usd: listPriceUsd(r.answer.pick.model, r.answer.usage), usageEstimated: r.answer.usageEstimated, independence: r.answer.pick.independence })
+    return r.answer
+  }
+  const step = (name: string, task: Record<string, unknown>, context: Record<string, unknown>) => call(name, request(task, context))
+
+  // 1. Plan i PLAN GATE. Plan koji ne prolazi ne može se odobriti; student traži promjenu (najviše kao u studiju).
+  const parse = (text: string): AutopilotPlan => {
+    const parsed = parsePlan(text, { workType: testCase.workType, profile: testCase.profileHint ?? null })
+    return parsed.ok ? parsed.plan : fallbackPlan(base, testCase.profileHint ?? null)
+  }
+  const planAnswer = step('plan', { kind: 'plan' }, {})
+  if (!planAnswer) return result
+  let drafted = parse(planAnswer.text)
+  let gate = evaluatePlanGate(drafted, testCase.workType)
+  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons })
+  while (!gate.passed && result.plan.revisions < options.maxPlanRevisions) {
+    const name = result.plan.revisions === 0 ? 'plan-popravak' : `plan-popravak-${result.plan.revisions + 1}`
+    const answer = step(name, { kind: 'plan_revision', instruction: planFixInstruction(gate.reasons) }, { plan: drafted })
+    if (!answer) return result
+    result.plan.revisions += 1
+    drafted = parse(answer.text)
+    gate = evaluatePlanGate(drafted, testCase.workType)
+    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons })
+  }
+  result.planOrigin = drafted.origin
+  const approved = gate.passed ? approvePlan(drafted, testCase.workType, SIMULATED_APPROVAL_AT) : null
+  if (!approved) { result.status = 'plan-odbijen'; return result }
+  result.plan.approval = { simulated: true, actor: 'student', fingerprint: approved.approval?.fingerprint ?? '' }
+
+  // 2. Primjena plana kao u studiju (applyPlanToManuscript); id-evi sekcija su deterministični da upute ne zastarijevaju.
+  const application = applyPlanToManuscript(base, approved, FIXED_NOW)
+  result.plan.structure = planApplicability(base)
+  const ids = new Map(application.manuscript.sections.map((s, i) => [s.id, application.applied ? `s${i + 1}` : s.id]))
+  manuscript = { ...application.manuscript, sections: application.manuscript.sections.map((s) => ({ ...s, id: ids.get(s.id) ?? s.id })) }
+  const plan: AutopilotPlan = { ...application.plan, chapters: application.plan.chapters.map((c) => (c.sectionId ? { ...c, sectionId: ids.get(c.sectionId) ?? c.sectionId } : c)) }
+  if (!isPlanApproved(plan, testCase.workType)) throw new Error('Odobrenje plana ne vrijedi nakon primjene na rukopis (otisak se promijenio).')
+  result.approvedPlan = plan
+
+  // 3. Poglavlja: po potpoglavlju, provjere, najviše jedan popravak, provjera citata.
+  const texts = new Map<string, string>()
+  let previous: { title: string; text: string } | null = null
+  let n = 0
+  for (const section of chapterSectionsToWrite(manuscript)) {
+    n += 1
+    const tag = String(n).padStart(2, '0')
+    const report: ChapterReport = { title: section.title, steps: [], written: true, checks: null, citationCheck: 'ceka' }
+    result.chapters.push(report)
+    const passages = sectionEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), section, plan, workTitle: testCase.title, queries: evidence.queries })
+    result.evidencePassages[section.title] = passages.length
+    const seen = new Set(result.passages.map(passageKey))
+    result.passages.push(...passages.filter((item) => !seen.has(passageKey(item))))
+    // Isto mjerenje kao autopilot na serveru i u pregledniku (odlomci izabrani za ovo poglavlje).
+    const coverage: CoverageState = measureCoverage(plan, section, msources, passages)
+    if (coverageBlocks(coverage)) {
+      const run = runChapterChecks({ text: '', section, plan, parts: null, coverage })
+      report.written = false
+      report.checks = summarizeChecks({ text: '', run, coverage, parts: null, fix: null })
+      report.citationCheck = 'preskočena: poglavlje nije pisano'
+      report.note = 'treba autora: poglavlje se ne piše (kao na serveru); u produkciji bi run ovdje stao do autorove građe'
+      continue
+    }
+    const evidenceContext = passages.length ? { evidence: passages } : {}
+    const ask = (name: string, task: Record<string, unknown>, context: Record<string, unknown>) => { report.steps.push(name); return step(name, task, context) }
+
+    const parts = draftParts(plan, section)
+    let written: Array<{ part: DraftPart; text: string }> | null = null
+    let text: string
+    if (parts) {
+      written = []
+      for (const part of parts) {
+        const stitched = stitchParts(written)
+        const prev = written.length ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) } : previous
+        const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan, previousChapter: prev, ...evidenceContext })
+        if (!answer) return result
+        written.push({ part, text: answer.text.trim() })
+      }
+      text = stitchParts(written)
+    } else {
+      const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous, ...evidenceContext })
+      if (!answer) return result
+      text = answer.text.trim()
+    }
+
+    const citationStyle = testCase.citationStyle
+    let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle })
+    let fix: AutopilotChecksV1['fix'] = null
+    if (text && worstCategory(checked.findings) === 'mehanicko') {
+      const unit = fixUnit(checked.findings, written)
+      const target = unit.part !== null && written ? written[unit.part - 1] : null
+      const before = target ? target.text : text
+      const headings = target ? [] : (written ?? []).map((item) => item.part.heading)
+      const name = `poglavlje-${tag}-popravak`
+      let req: ReturnType<typeof request> | null = null
+      try {
+        req = request({ kind: 'improve', sectionId: section.id, selection: before }, { fixFindings: fixFindings(checked.findings) })
+      } catch (error) {
+        // Kao AgentStepBlockedError na serveru: zahtjev koji stroj odbija je iskren neuspjeh popravka uz isporučeni nacrt.
+        fix = { attempted: true, applied: false, reasons: [errorText(error)] }
+      }
+      if (req) {
+        report.steps.push(name)
+        const answer = call(name, req)
+        if (!answer) return result
+        const output = answer.text.trim()
+        const verdict = acceptFix(before, output, { citationStyle, headings })
+        if (verdict.safe) {
+          if (target && written) { target.text = output; text = stitchParts(written) } else text = output
+          fix = { attempted: true, applied: true, reasons: [] }
+          checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle })
+        } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
+      }
+    }
+    report.checks = summarizeChecks({ text, run: checked, coverage, parts: written, fix })
+    if (text) {
+      texts.set(section.id, text)
+      previous = { title: section.title, text: text.slice(-PREVIOUS_PART_TAIL) }
+    }
+
+    // Provjera citata nad konačnim tekstom, samo kad nema preostalog blokirajućeg nalaza (kao na serveru).
+    if (!text) { report.citationCheck = 'preskočena: poglavlje nema teksta'; continue }
+    if (worstCategory(report.checks.hard)) { report.citationCheck = `preskočena: blokirajući nalaz (${worstCategory(report.checks.hard)})`; continue }
+    const chunks = citationCheckParts(text)
+    const outputs: string[] = []
+    let waiting = false
+    for (let index = 0; index < chunks.length; index += 1) {
+      const name = chunks.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
+      // Kao studio (RP8): dio poglavlja i odlomci citiranih izvora.
+      const check = ask(name, { kind: 'citation_check', sectionId: section.id }, { chapterText: chunks[index], ...evidenceContext })
+      if (!check) { waiting = true; continue }
+      outputs.push(check.text.trim())
+    }
+    if (waiting) return result
+    report.citationCheck = 'provedena'
+    if (outputs.length === 1) result.citationChecks[section.title] = outputs[0]
+    else {
+      const merged = mergeCitationCheckOutputs(outputs)
+      result.citationChecks[section.title] = merged.ok === false ? `nečitljiv odgovor provjere za dio ${merged.part}: ${merged.reason}` : merged.raw
+    }
+  }
+
+  // 4. Sažetak pa summary (prijevod hrvatskog sažetka), iz napisanih poglavlja kao `proposed`.
+  for (const { section, role } of summarySectionsToWrite(manuscript)) {
+    const proposed = Object.fromEntries(texts)
+    if (role === 'sazetak') {
+      if (!assembleBody(manuscript, proposed).length) continue
+      const answer = step('sazetak', { kind: 'summary', sectionId: section.id }, { plan, proposed })
+      if (!answer) return result
+      texts.set(section.id, answer.text.trim())
+    } else {
+      const croatian = manuscript.sections.some((item) => sectionRole(item.title, item.kind) === 'sazetak' && Boolean(proposed[item.id]?.trim()))
+      if (!croatian) continue
+      const answer = step('summary', { kind: 'summary_en', sectionId: section.id }, { proposed })
+      if (!answer) return result
+      texts.set(section.id, answer.text.trim())
+    }
+  }
+  const referencesText = sources.map((s) => [s.authors, s.year ? `(${s.year})` : '', s.title, s.doi ? `https://doi.org/${s.doi}` : s.url ?? ''].filter(Boolean).join(' ')).join('\n')
+  result.manuscript = {
+    title: testCase.title, researchQuestion: plan.question || testCase.researchQuestion, thesis: plan.thesis || undefined,
+    sections: manuscript.sections.map((s) => {
+      const role = planChapterFor(plan, s)?.role ?? sectionRole(s.title, s.kind)
+      return { id: s.id, title: s.title, role, text: role === 'literatura' ? referencesText : texts.get(s.id) ?? '' }
+    }).filter((s) => wordCount(s.text) > 0 || s.role === 'literatura'),
+    sources,
+  }
+  result.status = 'gotovo'
+  return result
+}

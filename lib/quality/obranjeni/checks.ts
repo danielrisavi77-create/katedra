@@ -4,7 +4,7 @@ import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import type { SourceCandidate } from '../../server/sources/types'
-import { chapterEvidence, type ChapterEvidence, type CoveragePlanChapter } from '../../server/writing-engine/evidence-coverage'
+import { chapterEvidence, type ChapterEvidence, type CoveragePlanChapter } from '../../academic/evidence-coverage'
 import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
 import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
@@ -12,7 +12,7 @@ import { checkStyle } from '../style'
 import { checkSummary } from '../summary'
 import type { ObranjeniCase } from './case'
 
-export interface ObranjeniSource extends QualitySource { verified?: boolean; doi?: string; url?: string }
+export interface ObranjeniSource extends QualitySource { verified?: boolean; doi?: string; url?: string; type?: string; abstract?: string }
 export interface ObranjeniManuscript extends Omit<QualityManuscript, 'sources'> { sources: ObranjeniSource[] }
 export interface HardCheck { name: string; ok: boolean; detail: string }
 /** SIGNAL nalaz determinističkih provjera: izvješće ga navodi, a tvrde provjere ga ne broje kao pad. */
@@ -116,7 +116,8 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
 
   const coverage: HardChecksResult['coverage'] = []
   if (extras.plan?.chapters?.length) {
-    const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ?? s.url } : {}) }))
+    // Sažetak i vrsta izvora ulaze kao u pisanju (pipeline.ts): bez njih bi izvor sa sažetkom ispao "bez građe".
+    const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}) }))
     const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(s.text)]))
     const stopped: RawFinding[] = []
     for (const chapter of extras.plan.chapters) {
