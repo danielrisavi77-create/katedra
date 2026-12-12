@@ -8,7 +8,7 @@
  * Čisto i bez serverskih uvoza: dijele ga preglednik (autopilot u studiju), autopilot na serveru i
  * benchmark u načinu datoteka, pa svi dijele poglavlje na iste dijelove.
  */
-import { AI_PROBLEMS, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, extractCitationJson } from './citation-check'
+import { AI_PROBLEMS, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, extractCitationJson, relationForProblem } from './citation-check'
 
 /**
  * Poglavlje do ovoliko znakova provjerava se jednim pozivom. Uputa bez izvora ima najmanje oko
@@ -120,8 +120,10 @@ export function mergeCitationCheckOutputs(outputs: readonly string[]): CitationM
       const row: Row = { quote: value.quote, problem: value.problem }
       if (typeof value.note === 'string') row.note = value.note
       if (typeof value.severity === 'string') row.severity = value.severity
-      // Odnos izvora prema tvrdnji (RP8) i ključ izvora prolaze spajanje; parser ih validira.
-      if (typeof value.relation === 'string') row.relation = value.relation
+      // Odnos izvora prema tvrdnji (RP8) i ključ izvora prolaze spajanje; odnos po istom pravilu kao parser
+      // (supports samo uz provjeri_stranicu), da spojeni blok ne nosi proturječan par.
+      const relation = relationForProblem(value.problem, value.relation)
+      if (relation) row.relation = relation
       if (typeof value.source === 'string') row.source = value.source
       const key = dedupeKey(row)
       if (seen.has(key)) continue

@@ -86,6 +86,16 @@ export const RELATION_LABEL: Record<CitationRelation, string> = {
 }
 export const RELATIONS: ReadonlySet<string> = new Set<string>(['supports', 'contextualizes', 'contradicts', 'unknown'])
 
+/**
+ * Odnos koji smije stajati uz problem. `supports` ide samo uz `provjeri_stranicu`: izvor nosi tvrdnju, nepotvrđena je
+ * samo stranica. Uz ostale probleme (npr. izvor_ne_podupire) `supports` je proturječan pa se odbacuje, a nalaz ostaje.
+ */
+export function relationForProblem(problem: string, relation: unknown): CitationRelation | undefined {
+  if (typeof relation !== 'string' || !RELATIONS.has(relation)) return undefined
+  if (relation === 'supports' && problem !== 'provjeri_stranicu') return undefined
+  return relation as CitationRelation
+}
+
 export const SEVERITY_LABEL: Record<CitationSeverity, string> = { kriticno: 'Kritično', vazno: 'Važno', sitno: 'Sitno' }
 const SEVERITY_RANK: Record<CitationSeverity, number> = { kriticno: 0, vazno: 1, sitno: 2 }
 /** Problemi koje smije prijaviti AI provjera (lokalni problemi nisu na popisu). */
@@ -433,11 +443,11 @@ export function parseCitationCheckResponse(raw: string, chapterText: string): Ci
     const problem = typeof row.problem === 'string' ? row.problem : ''
     if (!quote || !AI_PROBLEMS.has(problem)) continue
     const severity: CitationSeverity = row.severity === 'kriticno' || row.severity === 'vazno' || row.severity === 'sitno' ? row.severity : 'vazno'
-    const relation = typeof row.relation === 'string' && RELATIONS.has(row.relation) ? row.relation as CitationRelation : undefined
+    const relation = relationForProblem(problem, row.relation)
     const sourceKey = typeof row.source === 'string' && /^[IX]\d{1,4}$/.test(row.source.trim()) ? row.source.trim() : undefined
     const base = typeof row.note === 'string' && row.note.trim() ? row.note.trim().slice(0, 400) : PROBLEM_LABEL[problem as CitationProblem]
-    // Kontekstualizacija i proturječje vidljivi su u bilješci (sučelje prikazuje bilješku), a ne samo u polju.
-    const note = relation === 'contextualizes' || relation === 'contradicts' ? `${RELATION_LABEL[relation]}${sourceKey ? ` (${sourceKey})` : ''}. ${base}` : base
+    // Kontekstualizacija, proturječje i potpora uz nepotvrđenu stranicu vidljivi su u bilješci (sučelje prikazuje bilješku).
+    const note = relation === 'contextualizes' || relation === 'contradicts' || relation === 'supports' ? `${RELATION_LABEL[relation]}${sourceKey ? ` (${sourceKey})` : ''}. ${base}` : base
     findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')), ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}) }))
   }
   // Model je vratio nalaze, ali nijedan nije razumljiv: to nije "bez nalaza", nego neuspjela provjera.

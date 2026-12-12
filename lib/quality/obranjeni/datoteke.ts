@@ -11,6 +11,7 @@ import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../
 import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import type { TaskMessage } from '../../server/writing-engine'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../../server/writing-engine/system-boundary'
+import { renderForJudge } from '../judge-criteria'
 import type { QualityManuscript } from '../rubric'
 import type { ObranjeniSource } from './checks'
 
@@ -161,6 +162,6 @@ export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource 
 }
 /** Upit za sudačke korake: oba rukopisa pod neutralnim oznakama A i B. */
 export function buildPairwisePrompt(request: { instruction: string; a: QualityManuscript; b: QualityManuscript }): TaskMessage[] {
-  const render = (m: QualityManuscript) => m.sections.map((s) => `## ${s.title}\n\n${s.text}`).join('\n\n')
-  return [{ role: 'user', content: [request.instruction, '', '=== RUKOPIS A ===', render(request.a), '', '=== RUKOPIS B ===', render(request.b), '', 'Odgovori samo JSON-om.'].join('\n') }]
+  // Isti oblik (naslov "## Naslov") čita i provjera doslovnih citata suca (judgeCorpus).
+  return [{ role: 'user', content: [request.instruction, '', '=== RUKOPIS A ===', renderForJudge(request.a), '', '=== RUKOPIS B ===', renderForJudge(request.b), '', 'Odgovori samo JSON-om.'].join('\n') }]
 }

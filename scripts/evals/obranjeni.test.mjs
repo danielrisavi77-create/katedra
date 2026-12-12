@@ -144,7 +144,7 @@ describe('obranjeni.mjs --provider=datoteke', () => {
         const b = body.split('=== RUKOPIS B ===')[1]
         const pick = (t) => t.replace(/^\s*## [^\n]*\n\n/, '').trim().slice(0, 40)
         const katIsA = a.includes('Katedrin tekst')
-        const criteria = ['thesis', 'introElements', 'conclusionAnswers', 'markers', 'citationDensity', 'sourceConsistency', 'sectionWords', 'repetition', 'sentenceVariance', 'paragraphLength', 'fillers']
+        const criteria = ['thesis', 'introElements', 'conclusionAnswers', 'markers', 'citationDensity', 'sourceConsistency', 'sectionWords', 'repetition', 'sentenceVariance', 'paragraphLength', 'fillers', 'argument', 'sourceUse', 'methodologyFit']
         text = '```json\n' + JSON.stringify({ verdicts: criteria.map((c) => ({ criterion: c, winner: katIsA ? 'A' : 'B', rationale: 'jasnije', evidence: [{ side: 'A', quote: pick(a) }] })) }) + '\n```'
       }
       writeFileSync(req.answerPath, text)

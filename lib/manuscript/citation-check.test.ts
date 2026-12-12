@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MARKERS } from '../academic/markers'
-import { citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
+import { citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
 import { createManuscript, createSection } from './model'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -190,6 +190,23 @@ describe('odnos izvora prema tvrdnji u odgovoru provjere (supports, contextualiz
     expect(parsed.findings[1].note).toContain('Izvor proturječi tvrdnji (I1).')
     expect(parsed.findings[2].relation).toBeUndefined()
     expect(parsed.findings[2].sourceKey).toBeUndefined()
+  })
+
+  it('supports uz provjeri_stranicu: izvor nosi tvrdnju, nepotvrđena je samo stranica (prvi živi test)', () => {
+    const pageOnly = `<!-- CITATI:JSON -->${JSON.stringify({ findings: [
+      { quote: 'Populizam je tanka ideologija (Sardelić, 2020).', problem: 'provjeri_stranicu', relation: 'supports', source: 'I2', note: 'Tvrdnja je u izvatku sažetka; upiši stranicu iz punog teksta.', severity: 'sitno' },
+      // Negativna kontrola: supports uz izvor_ne_podupire je proturječan par; odnos se odbacuje, nalaz ostaje.
+      { quote: 'Stranka je izgubila potporu (Horvat, 2020).', problem: 'izvor_ne_podupire', relation: 'supports', source: 'I1', note: 'n', severity: 'vazno' },
+    ] })}<!-- /CITATI:JSON -->`
+    const parsed = parseCitationCheckResponse(pageOnly, text)
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    expect(parsed.findings[0]).toMatchObject({ problem: 'provjeri_stranicu', relation: 'supports', sourceKey: 'I2' })
+    expect(parsed.findings[0].note).toBe('Izvor podupire tvrdnju (I2). Tvrdnja je u izvatku sažetka; upiši stranicu iz punog teksta.')
+    expect(parsed.findings[1]).toMatchObject({ problem: 'izvor_ne_podupire', sourceKey: 'I1' })
+    expect(parsed.findings[1].relation).toBeUndefined()
+    expect(relationForProblem('provjeri_stranicu', 'supports')).toBe('supports')
+    expect(relationForProblem('bez_izvora', 'supports')).toBeUndefined()
+    expect(relationForProblem('izvor_ne_podupire', 'contextualizes')).toBe('contextualizes')
   })
 
   it('spajanje po citatu čuva odnos najozbiljnijeg nalaza', () => {

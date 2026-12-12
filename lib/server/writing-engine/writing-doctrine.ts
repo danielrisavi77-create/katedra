@@ -4,7 +4,7 @@
 //
 // Izvor je katedra-pkg (f01e234), prenesen bez novih pravila:
 // - pisanje.md §3 (ton, prazne fraze i šavovi, bez popisa u tekstu) i §3.0a (tablica konstrukcija);
-// - stil_pipeline.md korak 1 (katalog tikova iz check_ai_style.py FRAZE);
+// - stil_pipeline.md korak 1 (katalog tikova iz check_ai_style.py FRAZE) i korak 2 (kohezija: repertoar veznika i pragovi);
 // - check_ai_style.py ograde_na_1000_max 4.0 i savjet uz nju, zamke.md kvar 169;
 // - stil_autora.md (apozicija među crticama, ograde koje autori brišu);
 // - intake.md §0.7b (četiri oznake, bez ad hoc napomena u prozi);
@@ -19,11 +19,21 @@ export const WRITING_DOCTRINE_HEADER = 'DOKTRINA PISANJA:'
 
 const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticle, MARKERS.checkGazette].join(', ')
 
+/**
+ * Kohezija (stil_pipeline.md korak 2, check_ai_style.py VEZNICI i PRAGOVI): zabrana šavova bez zamjene daje "niz
+ * nepovezanih tvrdnji". Prvi živi test (fpzg-populizam-2024): 6,6 do 10,5 veza na 1.000 riječi uz prag 15, malo
+ * različitih veznika i dominantno "pa". Zato pozitivna uputa: stvaran odnos (uzrok, posljedica, suprotnost, dopuštanje)
+ * i nijedan veznik dominantan (paket: nijedan iznad 2,5 na 1.000). Pragove mjeri deterministička provjera stila, ne
+ * model; redak je kratak jer svaki znak fiksnog briefa na velikom radu ide na račun najboljeg odlomka izvora
+ * (budget.test.ts: rezerva fiksnog dijela bila je manje od 40 znakova, pa su ostali retci sažeti). Prazni šavovi i ograde ("doduše") ostaju zabranjeni.
+ */
+export const COHESION_RULE = 'Rečenice i odlomke veže stvaran odnos (jer, stoga, međutim, iako); nijedan veznik, ni "pa", ne prevladava.'
+
 export const WRITING_DOCTRINE_LINES: readonly string[] = [
-  'Analitički ton, treće lice, precizni pojmovi; povezani odlomci, bez popisa s grafičkim oznakama.',
-  'Bez praznih fraza ("kroz povijest", "u današnje vrijeme", "neupitno je da"), šavova "Nadalje", "Osim toga", "Također" i tikova "Riječ je o", "Time se", "Iz toga proizlazi"; vezu nosi pravi veznik.',
-  'Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") jednom gdje nosi (metodologija, prikaz, zaključak), najviše oko 4 na 1.000 riječi, nikad na kraju svakog odlomka; ograde koje traži mentor ostaju.',
-  'Bez apozicije između dviju crtica: zatvori nabrajanje i počni novu rečenicu.',
+  'Analitički ton, treće lice, precizni pojmovi; bez popisa s grafičkim oznakama.',
+  `Bez praznih fraza ("kroz povijest", "u današnje vrijeme", "neupitno je da"), šavova "Nadalje", "Osim toga", "Također" i tikova "Riječ je o", "Time se", "Iz toga proizlazi". ${COHESION_RULE}`,
+  'Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") samo gdje nosi (metodologija, prikaz, zaključak), najviše oko 4 na 1.000 riječi; mentorove ograde ostaju.',
+  'Bez apozicije između dviju crtica; nabrajanje zatvori novom rečenicom.',
   `U prozi nema napomena studentu ("Napomena za studenta"); samo četiri oznake (${MARKER_LIST}), doslovno.`,
   'Ne definiraj suprotno razini: poznat pojam ne objašnjavaj, uži ne pretpostavljaj.',
 ]

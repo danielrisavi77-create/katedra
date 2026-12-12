@@ -10,7 +10,7 @@
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
-import { chapterEvidence } from '../academic/evidence-coverage'
+import { chapterEvidence, COVERAGE_EXEMPT_ROLES } from '../academic/evidence-coverage'
 import { MARKERS } from '../academic/markers'
 import { sectionRole, type SectionRole } from '../academic/section-roles'
 import { pagesToWords, planChapterFor, type AutopilotPlan, type PlanChapter } from '../manuscript/autopilot'
@@ -276,7 +276,7 @@ export function coverageBlocks(coverage: CoverageState): boolean {
 export function coverageApplies(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): boolean {
   const chapter = planChapterFor(plan, section)
   const role = chapter?.role ?? sectionRole(section.title, section.kind)
-  if (UNNUMBERED_ROLES.has(role)) return false
+  if (COVERAGE_EXEMPT_ROLES.has(role)) return false
   const planned = [...(chapter?.sources ?? []), ...(chapter?.subchapters ?? []).flatMap((sub) => sub.sources)].filter((item) => item.trim())
   return !(FRAME_ROLES.has(role) && planned.length === 0)
 }

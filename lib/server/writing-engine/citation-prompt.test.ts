@@ -55,7 +55,10 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
     expect(text).not.toContain('SAZETAK-NECITIRAN')
     expect(text).toMatch(/OSTALI IZVORI S POPISA[^\n]*\n[^\n]*\n\[I2\] Kovač \(2018\) \| Electoral volatility/)
     expect(text).toContain('contextualizes (ista tema, ali građa ne nosi baš ovu tvrdnju')
-    expect(text).toContain('"relation":"contextualizes|contradicts|unknown"')
+    // Prvi živi test: bez supports u shemi nalaz "samo stranica" uz izvor koji tvrdnju nosi završavao je kao unknown.
+    expect(text).toContain('"relation":"supports|contextualizes|contradicts|unknown"')
+    expect(text).toContain('uz provjeri_stranicu kad je nepotvrđena samo stranica')
+    expect(text).toContain('"supports" samo uz provjeri_stranicu')
   })
 
   it('negativna kontrola: kad tekst citira i treći izvor, dobiva i njegov sažetak', () => {
