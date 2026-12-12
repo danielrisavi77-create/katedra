@@ -9,7 +9,7 @@ import { chargeUnitsForUsage } from '../ai/cost-policy'
 import { parseCitationCheckResponse } from '../manuscript/citation-check'
 import { citationCheckParts } from '../manuscript/citation-chunks'
 import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/plan-gate'
-import { isAutopilotChecks, summarizeChecks } from './autopilot-checks'
+import { isAutopilotChecks, REVISION_NOT_FINISHED, summarizeChecks } from './autopilot-checks'
 import {
   AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_RULES_DEFERRAL_MAX_MS, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
   autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId,
@@ -1379,6 +1379,32 @@ function previousAttempt(findings: Array<Record<string, unknown>>, overrides: Pa
 const NOTE_FINDING = { id: 'napomena-autoru', source: 'stil', level: 'HARD', category: 'mehanicko', message: 'napomena autoru stoji usred proze rada', excerpt: REV_NOTE, part: 2 }
 const claimedKeys = (fixture: ReturnType<typeof executionRecoveryFixture>) => fixture.rpc.mock.calls
   .filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+
+describe('dio B: revizija koja stane usred poglavlja', () => {
+  it('ne gubi prethodni tekst nedovršenog cilja ni preuzeta potpoglavlja (nalaz pregleda PR-a #118)', async () => {
+    const fixture = executionRecoveryFixture()
+    let state: 'allowed' | 'unavailable' = 'allowed'
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      // Prvi cilj je napisan i placen; za drugi pravila fakulteta ostaju necitljiva dulje od granice odgode.
+      state = 'unavailable'
+      clock = Date.now() + AUTOPILOT_RULES_DEFERRAL_MAX_MS + 1
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const findings = [{ ...NOTE_FINDING, id: 'prvi-dio', excerpt: '1200 ispitanika', part: 1 }, NOTE_FINDING]
+    const built = executor7(fixture.db, { writer, policy: async () => ({ state }), now: () => clock, previousAttempts: [previousAttempt(findings)] })
+    const result = await built.execute(analizaStep(2))
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(result.output).toBe(PREVIOUS_TEXT)
+    expect(result.autopilotChecks?.manual.some((item) => item.id === 'potpoglavlje-prekinuto')).toBe(false)
+    expect(result.autopilotChecks?.revision?.rewritten).toEqual([
+      { part: 1, applied: true, reasons: [] },
+      { part: 2, applied: false, reasons: [REVISION_NOT_FINISHED] },
+    ])
+    expect(fixture.debitCount()).toBe(1)
+  })
+})
 
 describe('dio B: ciljana revizija umjesto slijepog ponovnog pisanja', () => {
   it('drugi pokušaj prepisuje samo potpoglavlje s nalazom; prvo ostaje iz prethodnog pokušaja bez poziva i bez naplate', async () => {

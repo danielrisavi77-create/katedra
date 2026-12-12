@@ -7,7 +7,7 @@
 // autora, bez troška), a poglavlje s punim tekstom svih planiranih izvora može biti "provjereno" i u pregledniku.
 // Bez popisa izvora (stariji pozivatelj) pokrivenost ostaje "nije izmjerena", nikad "prošla".
 import {
-  acceptFix, acceptRevision, coverageBlocks, draftParts, revisionPlan, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
+  acceptFix, acceptRevision, coverageBlocks, draftParts, revisionPlan, revisionRemainder, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
   summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../../../lib/agents/autopilot-checks'
 import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
@@ -80,6 +80,8 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
         } else written.push({ part, text: output })
       } catch (error) {
         if (!paid) throw error
+        // Revizija ne gubi postojeci tekst: ostala potpoglavlja zadrzavaju tekst prethodnog kruga.
+        if (revision) written.push(...revisionRemainder(revision, parts, written.length).map(({ part: item, text: body }) => ({ part: item, text: body })))
         return { kind: 'partial', text: stitchParts(written), error }
       }
     }

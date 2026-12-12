@@ -46,7 +46,7 @@ import {
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { isPlanApproved } from '../academic/plan-gate'
 import {
-  acceptFix, acceptRevision, coverageBlocks, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, coverageBlocks, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { AgentBillingReconciliationError } from './billing-errors'
@@ -781,6 +781,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     let first: Awaited<ReturnType<typeof call>>['result'] | null = null
     /** Dijelovi ovog pokusaja koje je napisao model (naplaceni ili vraceni iz oporavka); preuzeti se ne broje. */
     let paid = 0
+    /** Pisanje je stalo zbog greske nakon placenog dijela (isporucuje se ono sto postoji). */
+    let stopped = false
     if (parts) {
       written = []
       for (const part of parts) {
@@ -823,7 +825,17 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           const rulesUnavailable = error instanceof FacultyRulesUnavailableError
           if (rulesUnavailable && paid && lastPaidAt !== null && now() - lastPaidAt < AUTOPILOT_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError()
           if (!paid || error instanceof AgentBillingReconciliationError) throw error
-          unwritten = { parts: parts.slice(written.length), reason: error instanceof AgentStepBlockedError ? error.message : rulesUnavailable ? RULES_UNAVAILABLE_PARTIAL : 'AI poziv nije uspio' }
+          stopped = true
+          const reason = error instanceof AgentStepBlockedError ? error.message : rulesUnavailable ? RULES_UNAVAILABLE_PARTIAL : 'AI poziv nije uspio'
+          if (revision) {
+            // Revizija ne gubi postojeci tekst: ostala potpoglavlja zadrzavaju tekst prethodnog pokusaja (preuzeti ili
+            // prethodni tekst cilja); nenapisanim ostaje samo ono sto ni prethodni pokusaj nije imao.
+            const rest = revisionRemainder(revision, parts, written.length)
+            for (const item of rest) if (item.rewrite) revisionTrace?.rewritten.push({ part: item.part.index, applied: false, reasons: [REVISION_NOT_FINISHED] })
+            written.push(...rest.map(({ part, text }) => ({ part, text })))
+            const missing = rest.filter((item) => !item.text.trim()).map((item) => item.part)
+            if (missing.length) unwritten = { parts: missing, reason }
+          } else unwritten = { parts: parts.slice(written.length), reason }
           break
         }
       }
@@ -890,7 +902,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       }))], notRun: [...checked.notRun, `pisanje prekinuto prije ${missing.length} od ${parts?.length ?? missing.length} potpoglavlja`] }
     }
     const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) })
-    return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: Boolean(unwritten), autopilotChecks }
+    return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: stopped || Boolean(unwritten), autopilotChecks }
   }
 
   const execute = async (step: AgentStepRecord): Promise<Omit<AgentResultV1, 'agent'>> => {

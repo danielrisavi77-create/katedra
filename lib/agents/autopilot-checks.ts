@@ -509,6 +509,21 @@ export function revisionPlan(parts: readonly DraftPart[] | null, previous: { att
   return { fromAttempt: previous.attempt, kept, rewrite }
 }
 
+/** Razlog u tragu revizije za potpoglavlje koje revizija nije stigla prepisati. */
+export const REVISION_NOT_FINISHED = 'revizija nije dovršena, ostao je prethodni tekst'
+
+/**
+ * Revizija koja stane usred poglavlja (pad poziva nakon plaćenog dijela): potpoglavlja od `from` dalje dobivaju tekst
+ * prethodnog pokušaja (preuzeti tekst ili prethodni tekst cilja), redom plana, da isporuka ne izgubi dijelove koji
+ * već postoje. Prazan tekst znači da ga ni prethodni pokušaj nije imao.
+ */
+export function revisionRemainder(revision: Pick<RevisionPlanV1, 'kept' | 'rewrite'>, parts: readonly DraftPart[], from: number): Array<{ part: DraftPart; text: string; rewrite: boolean }> {
+  return parts.slice(from).map((part) => {
+    const target = revision.rewrite.get(part.index)
+    return { part, text: revision.kept.get(part.index) ?? target?.previous ?? '', rewrite: Boolean(target) }
+  })
+}
+
 /**
  * Prihvat revizije potpoglavlja (verify_rewrite.py --zahvat stil --namjerno): ne smije izgubiti ni dodati brojku,
  * citat, oznaku ni naslov, osim brojki koje nalaz izričito označava. Nenapisano potpoglavlje nema što izgubiti.

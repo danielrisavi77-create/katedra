@@ -117,6 +117,13 @@ describe('ciljana revizija u pregledniku (dio B)', () => {
     expect(result).toMatchObject({ kind: 'done', text: `2.1. Stavovi\n\n${ONE}\n\n2.2. Potpora\n\n${TWO}`, checks: { hard: [], revision: { fromAttempt: 1, kept: [1], rewritten: [{ part: 2, applied: true }] } } })
   })
 
+  it('revizija koja stane nakon plaćenog dijela ne gubi tekst ostalih potpoglavlja', async () => {
+    const both = { ...previous, checks: summarizeChecks({ text: previousText, run: { findings: [{ ...finding, id: 'prvi', excerpt: ONE, part: 1 }, finding], questions: [], failed: [], notRun: [], notApplicable: [] }, coverage: null, parts: null, fix: null }) }
+    const { fn } = stream({ two: new Error('mreža') })
+    const result = await writeCheckedChapter({ ...base, stream: fn, previous: both })
+    expect(result).toMatchObject({ kind: 'partial', text: previousText })
+  })
+
   it('negativna kontrola: bez prethodnog kruga piše se cijelo poglavlje', async () => {
     const { fn, calls } = stream({})
     await writeCheckedChapter({ ...base, stream: fn, previous: null })
