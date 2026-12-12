@@ -60,6 +60,28 @@ export interface CaseEntry {
   /** PLAN GATE, promjene plana i (simulirano) odobrenje. */
   plan?: PlanReport
   chapters?: ChapterEntry[]
+  /** Kako su izvori otkriveni (pojmovi, web pretraga, probir); web pretraga u datoteke-nacinu nosi oznaku nacina. */
+  sources?: {
+    concepts: string | null
+    web: { mode: string; model: string; queries: string[]; searches: number; overLimit: number; results: number; hits: number; rejected: number; confirmed: number | null; titles: string[] } | null
+    screening: string
+    accepted: number
+  }
+}
+
+/** Odjeljak izvjesca "Otkrivanje izvora" za jedan slucaj (prazno kad nema podataka). */
+export function renderSources(c: Pick<CaseEntry, 'id' | 'sources'>): string[] {
+  const s = c.sources
+  if (!s) return []
+  const L: string[] = [`### ${c.id}`, '', `- pojmovi teme (source_concepts): model ${s.concepts ?? 'nepoznat'}`]
+  if (s.web) {
+    L.push(`- web pretraga (source_web_search), model ${s.web.model}: ${s.web.searches} pretraga, ${s.web.results} rezultata, ${s.web.hits} prihvaćenih pogodaka, ${s.web.rejected} odbačenih (poveznica nije među rezultatima ili blokirana domena), potvrđeno u registru ${s.web.confirmed ?? '?'}`)
+    L.push(`- NAČIN WEB PRETRAGE: ${s.web.mode}`)
+    if (s.web.overLimit) L.push(`- UPOZORENJE: agent je izveo ${s.web.overLimit} pretraga više od granice (max_uses u produkciji je ${s.web.searches})`)
+    if (s.web.queries.length) L.push(`- upiti: ${s.web.queries.join(' | ')}`)
+  }
+  L.push(`- probir (source_screen): ${s.screening}`, `- izvora u radu nakon probira: ${s.accepted}`, '')
+  return L
 }
 
 /** Tijek pisanja jednog slučaja: plan, odobrenje i poglavlja (prazno kad tijek nije pokrenut). */
@@ -107,6 +129,8 @@ export function renderMarkdown(report: { label: string; generatedAt: string; mod
   }
   const flows = report.cases.flatMap((c) => renderFlow(c))
   if (flows.length) L.push('', '## Tijek pisanja (kao u produkciji)', '', 'Isporučeno znači da poglavlje ima tekst; provjereno da su sve sadržajne provjere izvedene bez blokirajućeg nalaza i uz prošlu pokrivenost. Popravak je najviše jedan i primjenjuje se samo kad ga verify-rewrite prihvati.', '', ...flows)
+  const sourceFlows = report.cases.flatMap((c) => renderSources(c))
+  if (sourceFlows.length) L.push('', '## Otkrivanje izvora (kao u produkciji)', '', 'Tijek: pojmovi, web pretraga, potvrda u registrima, probir modelom, puni tekst samo za prihvaćene izvore.', '', ...sourceFlows)
   const withSignals = report.cases.filter((c) => c.hard && ((c.hard.signals?.length ?? 0) > 0 || (c.hard.skipped?.length ?? 0) > 0))
   if (withSignals.length) {
     L.push('', '## Signali determinističkih provjera (savjetodavno)', '', 'SIGNAL ne obara slučaj; HARD nalazi su u stupcu "Tvrde provjere". Preskočena provjera nije prošla.', '')

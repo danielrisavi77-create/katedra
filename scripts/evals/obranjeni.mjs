@@ -5,6 +5,10 @@
 //        [--label=ime] [--only=id1,id2] [--client=<modul>] [--max-usd=N] [--dry] [--force] [--packet] [--seed=tekst]
 //        [--pack=public/katedra-pack.json] [--statuses=verified,partial] [--priority=verified]
 //        [--provider=datoteke [--available=anthropic] [--izvori=<mapa>] [--puni-tekst=N|0]]
+// Izvori (kao produkcija nakon PR-ova 134, 137, 138): pojmovi (source_concepts) -> web-pretraga (source_web_search) -> registri potvrduju
+// web pogotke i dopunjuju -> probir (source_screen) -> puni tekst samo za prihvacene. Web pretragu radi agent petlje svojim
+// pretplatnickim alatom WebSearch (format odgovora je u uputi zahtjeva, lib/quality/obranjeni/websearch.ts), ne API alatom;
+// presude probira nisu potpisane (benchmark ne cita nikakav kljuc), logika odluke je ista kao na serveru.
 // --puni-tekst: koliko izvora s DOI-jem dohvatiti kao otvoreni puni tekst (zadano 12, 0 iskljucuje); odlomci idu u upute
 // za poglavlja istim putem kao u pregledniku (lib/evidence/snapshot.ts), a broj je u izvjescu (fullText). Pokreni iz korijena repoa.
 // --puni-tekst-mreza=proxy: samo lokalno iza HTTPS proxyja (uz NODE_USE_ENV_PROXY=1): dohvat ide obicnim fetchom kroz proxy
@@ -277,14 +281,14 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     if (found.origin === 'registri') {
       mkdirSync(join(outDir, 'izvori'), { recursive: true })
       writeFileSync(srcCache, JSON.stringify(candidates, null, 1))
-      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, screenStep: found.screenStep, modelQueries: found.modelQueries, concepts: found.result.concepts, maybe: found.result.maybe }, null, 1))
+      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, webStep: found.webStep, webReport: found.webReport, screenStep: found.screenStep, concepts: found.result.concepts, maybe: found.result.maybe }, null, 1))
     }
     // Drugi sloj zaštite: i dostavljeni izvori prolaze popis izuzeća.
     const kept = lib.applyExclusion(candidates, exclusion).kept
     const sources = kept.map((s) => lib.pipelineSourceFromCandidate(s))
     // Upiti u uputi za plan: graditelj + odgovor modela (isti kao u otkrivanju).
     const stored = existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) : null
-    const planSpec = lib.withModelQueries(spec, found.modelQueries ?? stored?.modelQueries ?? { hr: [], en: [] })
+    const planSpec = lib.withModelQueries(spec, { hr: [], en: [] })
     // Otvoreni puni tekst odabranih izvora (predmemorija po slucaju); odlomci idu u upute poglavlja kao u produkciji.
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
@@ -295,10 +299,15 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     entry.plan = paper.plan
     entry.chapters = paper.chapters.map(lib.chapterEntry)
     steps = paper.steps
-    const upitiStep = found.modelStep ?? stored?.modelStep ?? null
+    const pojmoviStep = found.modelStep ?? stored?.modelStep ?? null
+    const webStep = found.webStep ?? stored?.webStep ?? null
     const probirStep = found.screenStep ?? stored?.screenStep ?? null
     if (probirStep) steps.unshift(probirStep)
-    if (upitiStep) steps.unshift(upitiStep)
+    if (webStep) steps.unshift(webStep)
+    if (pojmoviStep) steps.unshift(pojmoviStep)
+    // Izvjesce: kako su izvori otkriveni (web pretraga pretplatnickim alatom je oznacena, probir bez potpisa).
+    const webReport = found.webReport ?? stored?.webReport ?? null
+    if (webReport || pojmoviStep) entry.sources = { concepts: pojmoviStep?.model ?? null, web: webReport, screening: lib.SCREENING_MODE_LABEL, accepted: candidates.length }
     if (paper.status === 'ceka') return pending(`čeka odgovore: ${paper.pending.join(', ')}`, paper.pending)
     if (paper.status === 'plan-odbijen') {
       const last = paper.plan.rounds[paper.plan.rounds.length - 1]
