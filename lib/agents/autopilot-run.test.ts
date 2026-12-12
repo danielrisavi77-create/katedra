@@ -13,8 +13,8 @@ import { isAutopilotChecks, summarizeChecks } from './autopilot-checks'
 import {
   AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
   autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId,
-  CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, planAutopilotStep,
-  prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
+  CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
+  prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
 import { executeBilledAgentProvider } from './billed-provider-execution'
 import type { AgentInput, AgentProvider } from './contracts'
@@ -1068,6 +1068,22 @@ describe('RP7: pisanje po potpoglavlju (pisanje.md §1.2)', () => {
     expect(fixture.debitCount()).toBe(3)
   })
 
+  it('dio se ne pokreće kad cijeli prozor providera ne stane u ostatak leasea (prekid nakon starta bi ostao nerijesen zauvijek)', async () => {
+    const fixture = executionRecoveryFixture()
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      // Ostaje 140 s budzeta: vise od starog praga (60 s), manje od prozora providera (150 s).
+      clock = CLAIMED_AT + 130_000
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const built = executor7(fixture.db, { writer, now: () => clock })
+    expect(stepBudgetMs(analizaStep(), CLAIMED_AT + 130_000)).toBeLessThan(PART_MAX_MS)
+    await expect(built.execute(analizaStep())).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+  })
+
   it('worker odgodu ostavlja na istom pokušaju (bez zaključenja i bez p_requeue)', async () => {
     const fixture = executionRecoveryFixture()
     let clock = CLAIMED_AT + 20_000
@@ -1175,6 +1191,32 @@ describe('RP7: provjere nakon nacrta i jedan ciljani popravak', () => {
     expect(built.checker.run).not.toHaveBeenCalled()
     const verification = verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep() })
     expect(verification).toMatchObject({ status: 'needs_revision', issues: [expect.objectContaining({ code: 'gate_finding', message: expect.stringContaining('pokušaj 2 od 3') })] })
+  })
+
+  it('popravak čiji ishod ostane nepotvrđen (pad providera nakon starta) ne zadržava plaćeni nacrt: isporučen je uz iskren neuspjeh popravka', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = writer7({ one: `${PART_ONE} ${NOTE}` })
+    const draft = writer.run.getMockImplementation()
+    writer.run.mockImplementation(async function* (input: AgentInput) {
+      const content = (input.payload as { messages: Array<{ content: string }> }).messages.map((message) => message.content).join('\n')
+      if (content.includes('MEHANIČKI POPRAVAK')) { writer.calls.push('fix'); throw new Error('provider prekinut nakon starta') }
+      yield* draft!(input)
+    })
+    const built = executor7(fixture.db, { writer })
+    const result = await built.execute(analizaStep())
+    expect(writer.calls).toEqual(['one', 'two', 'fix'])
+    expect(result.output).toContain(PART_ONE)
+    expect(result.autopilotChecks?.fix).toMatchObject({ attempted: true, applied: false, reasons: [expect.stringContaining('nije potvrđen')] })
+    // Dva potpoglavlja naplacena jednom; popravak se ne pokrece ponovno pod istim kljucem.
+    expect(fixture.debitCount()).toBe(2)
+
+    // Oporavak istog pokusaja (npr. izgubljena pohrana rezultata) daje isti ishod bez novog poziva i bez naplate.
+    const replay = executor7(fixture.db, { writer: writer7({ one: `${PART_ONE} ${NOTE}` }) })
+    const again = await replay.execute(analizaStep())
+    expect(replay.writer.run).not.toHaveBeenCalled()
+    expect(again.output).toBe(result.output)
+    expect(again.autopilotChecks?.fix).toEqual(result.autopilotChecks?.fix)
+    expect(fixture.debitCount()).toBe(2)
   })
 
   it('najviše jedan popravak: drugi popravak se ne poziva ni kad i popravljeni tekst ima nalaz', async () => {

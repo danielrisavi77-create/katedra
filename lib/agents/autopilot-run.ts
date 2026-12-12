@@ -425,12 +425,15 @@ export const CITATION_CHECK_MIN_MS = 45_000
 export const CITATION_CHECK_MAX_MS = 150_000
 
 /**
- * Potpoglavlje ili popravak (RP7) pokrece se samo s dovoljnim ostatkom leasea; najdulji poziv je 150 s (granica
- * streama). Kad ostatak nije dovoljan, korak se odgada na isti pokusaj: worker ga ostavlja za oporavak nakon isteka
+ * Potpoglavlje ili popravak (RP7) pokrece se samo kad cijeli prozor providera (150 s, granica streama) stane u
+ * ostatak leasea. Poziv koji bi se prekinuo prije toga ostao bi zapocet bez spremljenog odgovora, a takvo izvodenje
+ * kanonski ostaje nerijeseno zauvijek: korak bi zapeo u rekoncilijaciji i placeni dijelovi nikad ne bi stigli do
+ * studenta. Kad ostatak nije dovoljan, korak se odgada na isti pokusaj: worker ga ostavlja za oporavak nakon isteka
  * leasea (kao kod nepoznate naplate), a novi claim vraca vec naplacene dijelove pod istim kljucevima bez nove naplate.
+ * Kratki lease claima odbijenog dijela (60 s) istjece prije leasea koraka, pa ga novi claim ne vidi kao zauzetog.
  */
-export const PART_MIN_MS = 60_000
 export const PART_MAX_MS = 150_000
+export const PART_MIN_MS = PART_MAX_MS
 
 export class AutopilotStepDeferredError extends AgentBillingReconciliationError {
   constructor() {
@@ -453,7 +456,6 @@ function leaseEndMs(step: AgentStepRecord): number | null {
   return Number.isFinite(claimed) ? claimed + AUTOPILOT_STEP_LEASE_MS : null
 }
 
-/** Vrijeme koje provjera citata smije potrositi od `now`; null kad lease nije poznat. */
 /** Ostatak leasea koraka umanjen za pricuvu (naplata, pohrana, zakljucenje); null kad lease nije poznat. */
 export function stepBudgetMs(step: AgentStepRecord, now: number): number | null {
   const end = leaseEndMs(step)
@@ -462,6 +464,7 @@ export function stepBudgetMs(step: AgentStepRecord, now: number): number | null 
 
 const clipIssue = (message: string) => message.length <= 900 ? message : `${message.slice(0, 899)}…`
 
+/** Vrijeme koje provjera citata smije potrositi od `now`; null kad lease nije poznat. */
 export function citationCheckBudgetMs(step: AgentStepRecord, now: number): number | null {
   const end = leaseEndMs(step)
   if (end === null) return null
@@ -719,7 +722,20 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       let outcome: { applied: boolean; reasons: string[] }
       try {
         if (fixPlan.mode !== 'model') throw new AutopilotContextError('Popravak nema zadatak modela.')
-        const { output } = await call(fixPlan, autopilotFixRequestId(input.runId, step), PART_MIN_MS)
+        const repair = () => call(fixPlan, autopilotFixRequestId(input.runId, step), PART_MIN_MS)
+        let repaired: Awaited<ReturnType<typeof repair>>
+        try {
+          repaired = await repair()
+        } catch (error) {
+          // Popravak je dodatak vec placenom nacrtu, kao provjera citata. Zapoceto izvodenje popravka bez spremljenog
+          // odgovora (pad providera, istek prozora) kanonski ostaje nerijeseno zauvijek; kad bi ta greska isla workeru,
+          // korak bi zapeo u rekoncilijaciji i placeni nacrt nikad ne bi bio isporucen. Isti kljuc se pokusava jos
+          // jednom (izgubljena potvrda vraca izvorni odgovor bez novog poziva), zatim je to iskren neuspjeh popravka.
+          // Odgoda nije nesigurna naplata: popravak nije pokrenut i korak se nastavlja na istom pokusaju.
+          if (!(error instanceof AgentBillingReconciliationError) || error instanceof AutopilotStepDeferredError) throw error
+          repaired = await repair()
+        }
+        const { output } = repaired
         const verdict = acceptFix(before, output, { citationStyle, headings })
         if (verdict.safe) {
           if (target && written) {
@@ -729,9 +745,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           outcome = { applied: true, reasons: [] }
         } else outcome = { applied: false, reasons: rewriteReasons(verdict) }
       } catch (error) {
-        // Odgoda i nepoznata naplata cuvaju pokusaj; sve ostalo je iskren neuspjeh popravka uz isporuceni nacrt.
-        if (error instanceof AgentBillingReconciliationError) throw error
-        if (error instanceof AgentStepBlockedError && error.code === 'academic_policy_block') outcome = { applied: false, reasons: ['popravak nije pokrenut: pravila fakulteta ne dopuštaju nove AI korake'] }
+        // Samo odgoda cuva pokusaj; sve ostalo (i nerijesena naplata popravka nakon ponovnog citanja) je iskren
+        // neuspjeh popravka uz isporuceni nacrt.
+        if (error instanceof AutopilotStepDeferredError) throw error
+        if (error instanceof AgentBillingReconciliationError) outcome = { applied: false, reasons: ['popravak nije dovršen: njegov ishod nije potvrđen, pa je ostao izvorni nacrt'] }
+        else if (error instanceof AgentStepBlockedError && error.code === 'academic_policy_block') outcome = { applied: false, reasons: ['popravak nije pokrenut: pravila fakulteta ne dopuštaju nove AI korake'] }
         else if (error instanceof AgentStepBlockedError) outcome = { applied: false, reasons: [clipIssue(error.message)] }
         else outcome = { applied: false, reasons: ['popravak nije dovršen'] }
       }
@@ -847,7 +865,7 @@ export function verifyAutopilotResult(result: AgentResultV1, context: { step: Pi
     }
     if (worst) {
       const attempt = context.step.attempt ?? 1
-      const tail = attempt >= 3 ? 'Ovo je bio treći pokušaj; pisanje ovog poglavlja staje.' : `Pišem poglavlje ponovno (pokušaj ${attempt + 1} od 3).`
+      const tail = attempt >= 3 ? 'Ovo je bio treći pokušaj; pisanje ovog poglavlja staje, a zadnji nacrt s nalazima čeka tvoju odluku.' : `Pišem poglavlje ponovno (pokušaj ${attempt + 1} od 3).`
       return {
         status: 'needs_revision',
         issues: checks.hard.slice(0, 5).map((finding) => ({ code: 'gate_finding' as const, message: clipIssue(`${finding.category === 'strukturno' ? 'Rad ne prati plan' : 'Blokirajući nalaz'}: ${finding.message}. ${tail}`) })),

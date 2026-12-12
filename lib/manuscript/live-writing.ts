@@ -61,6 +61,8 @@ export interface LiveChapter {
   policyNotice?: string
   /** RP7: sadrzajne provjere nacrta (isporuceno naspram provjereno, RUCNO PROVJERI, pitanja za autora). */
   checks?: AutopilotChecksV1
+  /** RP7: student je uredio tekst nakon provjera; nalazi vrijede za izvorni nacrt, a "provjereno" vise ne vrijedi. */
+  checksStale?: boolean
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -184,7 +186,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const task = session.tasks.find((item) => item.id === action.taskId)
       if (!task) return session
       const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
-      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined }) : base
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined }) : base
     }
     case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
     case 'complete_task': {
@@ -257,7 +259,8 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const chapter = session.chapters[action.taskId]
       if (!chapter || chapter.decision !== 'pending') return session
       const citations = chapter.citations && !chapter.citations.stale ? { ...chapter.citations, stale: true } : chapter.citations
-      return patchChapter(session, action.taskId, { text: action.text, edited: true, citations })
+      // Sadrzajne provjere (RP7) odnose se na izvorni nacrt: nakon izmjene su zastarjele, kao i provjera citata.
+      return patchChapter(session, action.taskId, { text: action.text, edited: true, citations, ...(chapter.checks ? { checksStale: true } : {}) })
     }
     case 'accept_all': {
       if (session.phase !== 'completed') return session
@@ -285,7 +288,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     case 'sync_server': return syncServer(session, action)
     case 'set_checks': {
       const chapter = session.chapters[action.taskId]
-      return chapter ? { ...session, chapters: { ...session.chapters, [action.taskId]: { ...chapter, checks: action.checks } } } : session
+      return chapter ? { ...session, chapters: { ...session.chapters, [action.taskId]: { ...chapter, checks: action.checks, checksStale: undefined } } } : session
     }
     case 'reveal': return revealText(session, action.chars)
     case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming) } }
@@ -351,7 +354,9 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
       ? previous
       : { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: delivered || previous?.text || '', decision: 'pending', citations: previous?.citations, ...(action.revisions?.[task.id] ?? previous?.baseRevision ? { baseRevision: action.revisions?.[task.id] ?? previous?.baseRevision } : {}) }
     const noticed = policyNotice && chapter.policyNotice !== policyNotice ? { ...chapter, policyNotice } : chapter
-    const checks = action.contentChecks?.[task.id] ?? previous?.checks
+    // Provjere sa servera vrijede za tekst sa servera: uz lokalno uredeno ili vec odluceno poglavlje ostaju lokalne
+    // provjere (i oznaka da su zastarjele), da sljedece citanje runa ne vrati "provjereno" tekstu koji nije provjeren.
+    const checks = keepLocal ? previous?.checks : action.contentChecks?.[task.id] ?? previous?.checks
     chapters[task.id] = checks && noticed.checks !== checks ? { ...noticed, checks } : noticed
     return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
   })

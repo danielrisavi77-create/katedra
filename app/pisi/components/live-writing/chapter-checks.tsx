@@ -6,7 +6,9 @@ import type { AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const MAX_SHOWN = 8
 
-export function checksHeadline(checks: AutopilotChecksV1): string {
+export function checksHeadline(checks: AutopilotChecksV1, stale = false): string {
+  // Nakon studentove izmjene nalazi vrijede za izvorni nacrt; uredeni tekst nitko nije provjerio.
+  if (stale) return 'Tekst je uređen nakon provjera: nalazi ispod odnose se na izvorni nacrt, a uređeni tekst nije provjeren.'
   if (checks.status === 'treba_autora') return 'Poglavlje čeka tvoju odluku.'
   if (checks.status === 'mehanicko' || checks.status === 'strukturno') return 'Isporučeno s blokirajućim nalazom koji automatski popravak nije riješio.'
   if (checks.verified) return 'Sadržajne provjere (stil, brojke, argument, oznake, plan, pokrivenost izvorima) nisu našle blokirajući nalaz. To nije potvrda forme rada; formu provjerava Lekta.'
@@ -19,12 +21,12 @@ export function checksHeadline(checks: AutopilotChecksV1): string {
   return `Isporučeno, ali nije provjereno${why.length ? `: ${why.join('; ')}` : ''}.`
 }
 
-export function ChapterChecks({ checks, className = 'lws-note' }: { checks: AutopilotChecksV1 | undefined; className?: string }) {
+export function ChapterChecks({ checks, stale = false, className = 'lws-note' }: { checks: AutopilotChecksV1 | undefined; stale?: boolean; className?: string }) {
   if (!checks) return null
   const manual = checks.manual.slice(0, MAX_SHOWN)
   return (
-    <div className={className} role="note" data-checks-status={checks.status}>
-      <p>{checksHeadline(checks)}</p>
+    <div className={className} role="note" data-checks-status={stale ? 'zastarjelo' : checks.status}>
+      <p>{checksHeadline(checks, stale)}</p>
       {checks.questions.length > 0 && (
         <ul aria-label="Pitanja za autora">{checks.questions.map((question) => <li key={question}>{question}</li>)}</ul>
       )}

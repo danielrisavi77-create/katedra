@@ -179,7 +179,7 @@ export function MobileStudio(props: MobileStudioProps) {
               <p className="pis-mst-p pis-mst-muted">Ovo poglavlje još čeka pisanje.</p>
             )}
             {chapter.text && chapter.policyNotice && <p className="pis-mst-note" role="note">{chapter.policyNotice}</p>}
-            {chapter.text && !editing && <ChapterChecks checks={chapter.checks} className="pis-mst-note" />}
+            {chapter.text && !editing && <ChapterChecks checks={chapter.checks} stale={chapter.checksStale} className="pis-mst-note" />}
             {chapter.text && !editing && <p className="pis-mst-count">{wordCount(chapter.text)} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && viewTask.status !== 'running' && !decisionsElsewhere ? ' · prijedlog, još nije u rukopisu' : chapter.decision === 'accepted' ? ' · u rukopisu' : ''}</p>}
           </article>
         ) : planOpen && session.plan?.plan ? (
