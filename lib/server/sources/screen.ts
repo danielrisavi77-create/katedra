@@ -3,9 +3,10 @@
 // a sve ostalo se odbacuje.
 //
 // Prije modela ide deterministički filtar iz pravila ISKLJUČI specifikacije (katedra-pkg glas_fpzg.md §5 i
-// source_semantics.py): ocjenski rad kad spec isključuje studentske radove, Wikipedia kad isključuje
-// enciklopedijske sažetke, tekst bez autora kad isključuje tekstove bez autora. Ovdje je i klasa kvalitete A do X
-// (source_semantics.classify_quality): dodjeljuje se samo kad je dokazana, inače je nema.
+// source_semantics.py): Wikipedia kad isključuje enciklopedijske sažetke, tekst bez autora kad isključuje tekstove
+// bez autora. Ocjenski rad (vrsta `thesis`) je dopušten izvor (odluka vlasnika 2026-12-12) i ne ispada ni kad
+// starija specifikacija spominje studentske radove; u retku izvora nosi oznaku "ocjenski rad".
+// Ovdje je i klasa kvalitete A do X (source_semantics.classify_quality): dodjeljuje se samo kad je dokazana.
 import type { SourceCandidate } from './types'
 
 const fold = (s: string) => s.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -88,8 +89,6 @@ export function sourceQualityClass(fields: SourceSemanticsFields): QualityClass 
 
 /** Pravila iz ISKLJUČI specifikacije koja se mogu provjeriti bez modela. */
 export interface ExclusionRules {
-  /** "studentski radovi": vrsta `thesis` (ocjenski rad). */
-  studentWork: boolean
   /** "enciklopedijski sažeci": Wikipedia. */
   encyclopedia: boolean
   /** "tekstovi bez autora": nema autora (osim propisa, skupa podataka i izvještaja). */
@@ -99,13 +98,12 @@ export interface ExclusionRules {
 export function exclusionRules(exclusion: readonly string[]): ExclusionRules {
   const text = fold(exclusion.join(' | '))
   return {
-    studentWork: /studentsk\w* rad/.test(text),
     encyclopedia: /enciklopedijsk/.test(text),
     authorless: /bez autora/.test(text),
   }
 }
 
-export type RuleExclusionReason = 'studentski rad' | 'enciklopedija' | 'bez autora'
+export type RuleExclusionReason = 'enciklopedija' | 'bez autora'
 
 const AUTHORLESS_ALLOWED: ReadonlySet<string> = new Set(['legal', 'dataset', 'report'])
 
@@ -119,7 +117,6 @@ function candidateFields(candidate: SourceCandidate): SourceSemanticsFields {
 }
 
 export function ruleExclusionReason(candidate: SourceCandidate, rules: ExclusionRules): RuleExclusionReason | null {
-  if (rules.studentWork && candidate.type === 'thesis') return 'studentski rad'
   if (rules.encyclopedia && isWikipediaSource(candidateFields(candidate))) return 'enciklopedija'
   if (rules.authorless && !candidate.authors.some((author) => author.family.trim()) && !AUTHORLESS_ALLOWED.has(candidate.type)) return 'bez autora'
   return null

@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 
+import { evaluatePlanGate } from '../../../../lib/academic/plan-gate'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
@@ -29,8 +30,9 @@ export interface MobileStudioProps {
   onAcceptAll?: () => void
   onRevisePlan?: (request: string) => void
   onNeedPass?: () => void
-  onHoldPlan?: () => void
-  onReleasePlan?: () => void
+  /** Izričito odobrenje plana; bez njega se ne piše nijedno poglavlje. */
+  onApprovePlan?: () => boolean
+  planAwaitingApproval?: boolean
   lektaHref?: string
   acceptBusy?: boolean
   onExportDocx?: () => void
@@ -56,19 +58,7 @@ const ERROR_TITLE: Record<string, string> = { billing: 'Treba Pass', auth: 'Treb
 export function MobileStudio(props: MobileStudioProps) {
   const { session, manuscript, decisionsElsewhere = false } = props
   const [screen, setScreen] = useState<'studio' | 'done'>('studio')
-  const [changeOpen, setChangeOpenState] = useState(false)
-  const { onHoldPlan, onReleasePlan } = props
-  // Prozor za promjenu plana ne smije isteći dok je dijalog otvoren (kao PlanCard na desktopu).
-  const setChangeOpen = (open: boolean) => {
-    setChangeOpenState(open)
-    if (!canChangePlan) return
-    holdRef.current = open
-    if (open) onHoldPlan?.(); else onReleasePlan?.()
-  }
-  const holdRef = useRef(false)
-  const releaseRef = useRef(onReleasePlan)
-  useEffect(() => { releaseRef.current = onReleasePlan })
-  useEffect(() => () => { if (holdRef.current) releaseRef.current?.() }, [])
+  const [changeOpen, setChangeOpen] = useState(false)
   const [viewId, setViewId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -87,6 +77,9 @@ export function MobileStudio(props: MobileStudioProps) {
   const planOpen = Boolean(planTask && planTask.status !== 'done' && session.plan)
   const canChangePlan = Boolean(props.onRevisePlan) && Boolean(session.plan) && !session.plan?.streaming && Boolean(planTask && planTask.status === 'running') && !chapterTasks.some((task) => task.status !== 'pending')
   const nextPending = session.tasks.some((task) => task.status === 'pending' || task.status === 'error')
+  const planToApprove = Boolean(props.planAwaitingApproval && props.onApprovePlan && session.plan?.plan && !session.plan.streaming && !session.plan.plan.approval)
+  // PLAN GATE kao na stolnom studiju: razlozi su vidljivi, a plan koji ne prolazi ne može se odobriti.
+  const planGate = useMemo(() => planToApprove && session.plan?.plan ? evaluatePlanGate(session.plan.plan, manuscript.workType) : null, [planToApprove, session.plan, manuscript.workType])
 
   const [seenActive, setSeenActive] = useState(session.activeTaskId)
   if (seenActive !== session.activeTaskId) {
@@ -196,6 +189,17 @@ export function MobileStudio(props: MobileStudioProps) {
                 <li key={`${index}-${item.title}`}><span className="pis-mp-n">{index + 1}</span><span className="pis-mp-chapter">{item.title}</span><span className="pis-mp-leader" aria-hidden="true" /><span className="pis-mp-pages">{item.pages > 0 && item.role !== 'literatura' ? `${item.pages} str.` : ''}</span></li>
               ))}
             </ol>
+            {planGate && !planGate.passed && (
+              <div className="pis-mst-note" role="alert">
+                <p><strong>Plan još ne može biti odobren.</strong> Promijeni ga tako da riješiš ovo:</p>
+                <ul aria-label="Razlozi provjere plana">{planGate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+              </div>
+            )}
+            {planToApprove && (
+              <div className="pis-mst-links">
+                <button type="button" className="is-strong" disabled={!planGate?.passed} onClick={() => { props.onApprovePlan?.() }}>Odobri plan i počni pisati</button>
+              </div>
+            )}
           </div>
         ) : (
           <p className="pis-mst-p pis-mst-muted">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>

@@ -241,8 +241,8 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
           onAcceptAll={() => void live.acceptAll()}
           onRetry={live.retry}
           onRevisePlan={live.revisePlan}
-          onHoldPlan={live.holdPlan}
-          onReleasePlan={live.releasePlan}
+          onApprovePlan={live.approvePlan}
+          planAwaitingApproval={live.awaitingPlanApproval}
           lektaHref={lektaUrl(manuscript)}
           acceptBusy={live.accepting}
           manuscript={manuscript}

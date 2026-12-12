@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createManuscript, createSection } from '../../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { useChatLiveWriting } from './use-chat-live-writing'
-import { callsOf, json, routeFetch, streamOf } from './test-fetch'
+import { APPROVABLE_PLAN, callsOf, json, routeFetch, streamOf, useApprovedPlan } from './test-fetch'
 
 const stream = (text: string) => streamOf(text)
 
@@ -23,12 +23,11 @@ const fetchMock = vi.fn()
 beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const opts = { planGraceMs: 0 }
 
 describe('useChatLiveWriting citation check', () => {
   it('runs the check after the draft: local findings first, then the merged AI result', async () => {
     routeFetch(fetchMock, { draft: () => stream(DRAFT), check: () => stream(checkBlock('{"findings":[{"quote":"Tvrdnja (Dahl, 1961: 5).","problem":"izvor_ne_podupire","note":"Izvor ne govori o tome.","severity":"kriticno"}]}')) })
-    const { result } = renderHook(() => useChatLiveWriting({ ...opts, manuscript: fixed, signedIn: true, onAccept: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 5000 })
     expect(callsOf(fetchMock, 'draft')).toHaveLength(1)
@@ -49,7 +48,7 @@ describe('useChatLiveWriting citation check', () => {
 
   it('falls back to the local scan and says the AI check failed when the reply is garbage', async () => {
     routeFetch(fetchMock, { draft: () => stream(DRAFT), check: () => stream('nesto sasvim drugo') })
-    const { result } = renderHook(() => useChatLiveWriting({ ...opts, manuscript: fixed, signedIn: true, onAccept: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 5000 })
     const citations = Object.values(result.current.session.chapters)[0].citations
@@ -60,7 +59,7 @@ describe('useChatLiveWriting citation check', () => {
   it('asks for the Pass and stops when the check hits a billing error, keeping the draft decidable', async () => {
     routeFetch(fetchMock, { draft: () => stream(DRAFT), check: () => json(402, { reason: 'no-pass' }) })
     const onNeedPass = vi.fn()
-    const { result } = renderHook(() => useChatLiveWriting({ ...opts, manuscript: fixed, signedIn: true, onAccept: async () => true, onNeedPass }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onNeedPass })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('failed'), { timeout: 5000 })
     expect(onNeedPass).toHaveBeenCalled()
@@ -75,9 +74,9 @@ describe('useChatLiveWriting citation check', () => {
     fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
       const kind = JSON.parse(String(init.body)).task.kind as string
       if (kind === 'citation_check') { signal = init.signal as AbortSignal; return new Promise<Response>(() => {}) }
-      return kind === 'plan' ? stream('nije plan') : stream(DRAFT)
+      return kind === 'plan' ? stream(APPROVABLE_PLAN) : stream(DRAFT)
     })
-    const { result } = renderHook(() => useChatLiveWriting({ ...opts, manuscript: fixed, signedIn: true, onAccept: async () => true }))
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true })))
     act(() => result.current.start())
     await waitFor(() => expect(Object.values(result.current.session.chapters)[0].citations?.status).toBe('running'), { timeout: 5000 })
     expect(Object.values(result.current.session.tasks).find((task) => task.kind === 'chapter')?.activity).toBe('Provjeravam citate…')

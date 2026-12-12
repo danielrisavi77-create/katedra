@@ -1,0 +1,232 @@
+// PLAN GATE: port katedra-pkg katedra-lite/scripts/plan_gate.py i perspective_map.py (evaluate_map) nad
+// planom autopilota, uz fiksnu banku pitanja iz grill_me.py. Čista funkcija, bez modela i bez I/O.
+//
+// plan.md §4: neuspio gate ne smije odobriti plan; full auto ne preskače gate. Odobrenje se veže na
+// sadržaj plana (approval_payload, approval_hash): promjena teze, strukture, opisa, izvora ili vrste rada
+// poništava odobrenje, a status i broj napisanih riječi ne.
+//
+// Prilagodbe appu (paket radi nad .katedra/plan.json i perspectives.json):
+// - stanje.json i tip rada: app uvijek zna vrstu rada (s, z, d), pa provjere čitljivosti stanja otpadaju;
+// - perspektive su dio plana; `topic` mape nema zaseban zapis, pa se provjerava samo istraživačko pitanje;
+// - jedinica provjere je potpoglavlje kao u paketu; poglavlje tijela rada bez potpoglavlja provjerava se
+//   samo (uvod i zaključak bez potpoglavlja paket ne provjerava, pa ni ovdje);
+// - planirani izvor je id iz konteksta (`sources`) ili opis dodatnog ili empirijskog izvora
+//   (`additionalSources`, legenda [D] i [E] iz plan.md §2 t. 5).
+import type { LegacyWorkType } from '../manuscript/types'
+import type { AutopilotPlan, PlanChapter, PlanSubchapter } from '../manuscript/autopilot'
+
+/** perspective_map.py BIG_WORKS: završni i diplomski traže najmanje dvije perspektive. */
+const BIG_WORKS: ReadonlySet<LegacyWorkType> = new Set<LegacyWorkType>(['z', 'd'])
+
+/** Dijelovi bez vlastitog argumenta: ne planiraju se po sadržaju ni izvorima. */
+const APPARATUS_ROLES: ReadonlySet<string> = new Set(['literatura', 'prilozi', 'sazetak', 'summary'])
+const FRAME_ROLES: ReadonlySet<string> = new Set(['uvod', 'zakljucak'])
+const UNNUMBERED_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
+
+/** plan_gate.py PLACEHOLDER_KORIJENI: kratice koje nisu plan nego rezervirano mjesto. */
+export const PLACEHOLDER_ROOTS: ReadonlySet<string> = new Set(['x', 'xx', 'xxx', 'tbd', 'tba', 'tbc', 'todo', 'na', 'np', 'nema', 'nepoznato'])
+
+/** plan_gate.py _korijen(): mala slova i znamenke, bez interpunkcije, zagrada i razmaka. */
+function root(value: unknown): string {
+  const text = String(value ?? '').toLocaleLowerCase('hr')
+  return Array.from(text).filter((char) => /[\p{L}\p{N}]/u.test(char)).join('')
+}
+
+/** plan_gate.py je_sadrzajno(): true samo za stvaran plan, ne za rupu ("—", "?", "TBD.", "n / a"). */
+export function isSubstantive(value: unknown): boolean {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim()
+  if (!text) return false
+  const core = root(text)
+  if (!core) return false
+  return !PLACEHOLDER_ROOTS.has(core)
+}
+
+/** plan_gate.py izvori_planirani(): barem jedan planirani izvor je stvarno naveden. */
+export function sourcesPlanned(sources: unknown): boolean {
+  if (Array.isArray(sources)) return sources.some(isSubstantive)
+  return isSubstantive(sources)
+}
+
+export interface PerspectiveReport {
+  ready: boolean
+  count: number
+  distinct: number
+  reasons: string[]
+}
+
+const norm = (value: string) => value.replace(/\s+/g, ' ').trim().toLocaleLowerCase('hr')
+
+/** perspective_map.py evaluate_map() nad perspektivama plana. */
+export function evaluatePerspectives(plan: Pick<AutopilotPlan, 'question' | 'perspectives'>, workType: LegacyWorkType): PerspectiveReport {
+  const reasons: string[] = []
+  if (!String(plan.question ?? '').trim()) reasons.push('istraživačko pitanje je prazno')
+  const signatures = new Set<string>()
+  let valid = 0
+  plan.perspectives.forEach((item, index) => {
+    const label = String(item.label ?? '').trim()
+    const position = String(item.position ?? '').trim()
+    const why = String(item.why ?? '').trim()
+    if (!label || !position || !why) {
+      reasons.push(`perspektiva ${index + 1} mora imati oznaku, stav i zašto je važna`)
+      return
+    }
+    signatures.add(`${norm(label)}\n${norm(position)}`)
+    valid += 1
+  })
+  if (BIG_WORKS.has(workType)) {
+    if (valid < 2) reasons.push('završni i diplomski rad traže najmanje dvije perspektive')
+    else if (signatures.size < 2) reasons.push('perspektive moraju biti međusobno različite, ne duplikati iste pozicije')
+  } else if (plan.perspectives.length && valid < 1) {
+    reasons.push('plan nema valjanu perspektivu')
+  }
+  return { ready: reasons.length === 0, count: valid, distinct: signatures.size, reasons }
+}
+
+export interface PlanGateChecks {
+  thesis: boolean
+  outline: boolean
+  content_complete: boolean
+  sources_planned: boolean
+  perspective_map: boolean
+}
+
+export interface PlanGateResult {
+  passed: boolean
+  checks: PlanGateChecks
+  /** Konkretni razlozi za studenta; prazno kad gate prolazi. */
+  reasons: string[]
+  perspectives: PerspectiveReport
+}
+
+interface Unit { number: string; title: string; content: string; sources: readonly string[] }
+
+function chapterSources(chapter: Pick<PlanChapter, 'sources' | 'additionalSources'>): string[] {
+  return [...(chapter.sources ?? []), ...(chapter.additionalSources ?? [])]
+}
+
+function subchapterSources(sub: Pick<PlanSubchapter, 'sources' | 'additionalSources'>): string[] {
+  return [...sub.sources, ...(sub.additionalSources ?? [])]
+}
+
+/** Jedinice provjere: potpoglavlja, a poglavlje tijela rada bez potpoglavlja kao jedna jedinica. */
+function gateUnits(chapters: readonly PlanChapter[]): { units: Unit[]; subchapters: number } {
+  const units: Unit[] = []
+  let subchapters = 0
+  let number = 0
+  for (const chapter of chapters) {
+    if (UNNUMBERED_ROLES.has(chapter.role)) continue
+    number += 1
+    if (APPARATUS_ROLES.has(chapter.role)) continue
+    const subs = chapter.subchapters ?? []
+    if (subs.length) {
+      subs.forEach((sub, index) => units.push({ number: `${number}.${index + 1}`, title: sub.title, content: sub.content, sources: subchapterSources(sub) }))
+      subchapters += subs.length
+    } else if (!FRAME_ROLES.has(chapter.role)) {
+      units.push({ number: String(number), title: chapter.title, content: chapter.content, sources: chapterSources(chapter) })
+    }
+  }
+  return { units, subchapters }
+}
+
+const unitLabel = (unit: Unit) => `${unit.number} ${unit.title}`.trim()
+
+/** plan_gate.py evaluate_plan_gate(). Ne baca; neuspjeh je popis razloga. */
+export function evaluatePlanGate(plan: AutopilotPlan | null | undefined, workType: LegacyWorkType): PlanGateResult {
+  const empty: PerspectiveReport = { ready: false, count: 0, distinct: 0, reasons: [] }
+  if (!plan) {
+    return { passed: false, checks: { thesis: false, outline: false, content_complete: false, sources_planned: false, perspective_map: false }, reasons: ['plan ne postoji ili nije čitljiv'], perspectives: empty }
+  }
+  const reasons: string[] = []
+  const thesis = isSubstantive(plan.thesis)
+  if (!thesis) {
+    const visible = String(plan.thesis ?? '').replace(/\s+/g, ' ').trim()
+    reasons.push(visible ? `plan nema obranjivu tezu: "${visible.slice(0, 60)}" je rezervirano mjesto, a ne tvrdnja koja se brani` : 'plan nema obranjivu tezu')
+  }
+  const { units, subchapters } = gateUnits(plan.chapters)
+  const outline = subchapters > 0
+  if (!outline) reasons.push('plan nema potpoglavlja: za svako poglavlje razrade navedi potpoglavlja s opsegom, sadržajem i izvorima')
+  const missingContent = units.filter((unit) => !isSubstantive(unit.content)).map(unitLabel)
+  const missingSources = units.filter((unit) => !sourcesPlanned(unit.sources)).map(unitLabel)
+  if (missingContent.length) reasons.push(`poglavlja ili potpoglavlja bez opisa sadržaja: ${missingContent.join(', ')}`)
+  if (missingSources.length) reasons.push(`poglavlja ili potpoglavlja bez planiranih izvora: ${missingSources.join(', ')}`)
+  const perspectives = evaluatePerspectives(plan, workType)
+  const perspectiveRequired = BIG_WORKS.has(workType)
+  const perspectiveOk = perspectiveRequired ? perspectives.ready : true
+  if (perspectiveRequired && !perspectiveOk) reasons.push(...perspectives.reasons.map((reason) => `perspektive: ${reason}`))
+  return {
+    passed: reasons.length === 0,
+    checks: { thesis, outline, content_complete: missingContent.length === 0, sources_planned: missingSources.length === 0, perspective_map: perspectiveOk },
+    reasons,
+    perspectives,
+  }
+}
+
+/** plan_gate.py approval_payload(): kanonski dio plana na koji se odobrenje odnosi (uz vrstu rada). */
+export function approvalPayload(plan: AutopilotPlan, workType: LegacyWorkType): unknown {
+  return {
+    teza: plan.thesis,
+    tip: workType,
+    poglavlja: plan.chapters.map((chapter) => ({
+      naslov: chapter.title,
+      uloga: chapter.role,
+      stranice: chapter.pages,
+      sadrzaj: chapter.content,
+      izvori: chapterSources(chapter),
+      potpoglavlja: (chapter.subchapters ?? []).map((sub) => ({ naslov: sub.title, rijeci: sub.words, sadrzaj: sub.content, izvori: subchapterSources(sub) })),
+    })),
+  }
+}
+
+/**
+ * Otisak odobrenog sadržaja: dva neovisna 32-bitna sažetka (FNV-1a i djb2) nad kanonskim JSON-om.
+ * Služi za otkrivanje promjene plana nakon odobrenja, ne kao zaštita od namjerne krivotvorine.
+ */
+export function approvalFingerprint(plan: AutopilotPlan, workType: LegacyWorkType): string {
+  const text = JSON.stringify(approvalPayload(plan, workType))
+  let fnv = 0x811c9dc5
+  let djb = 5381
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    fnv = Math.imul(fnv ^ code, 0x01000193) >>> 0
+    djb = (Math.imul(djb, 33) + code) >>> 0
+  }
+  return `plan1:${fnv.toString(16).padStart(8, '0')}${djb.toString(16).padStart(8, '0')}`
+}
+
+/** Plan s izričitim odobrenjem studenta; null kad gate ne prolazi (neuspio gate ne smije odobriti). */
+export function approvePlan(plan: AutopilotPlan, workType: LegacyWorkType, at: string = new Date().toISOString()): AutopilotPlan | null {
+  if (!evaluatePlanGate(plan, workType).passed) return null
+  return { ...plan, approval: { actor: 'student', at, fingerprint: approvalFingerprint(plan, workType) } }
+}
+
+/** plan_gate.py approval_is_valid(): gate prolazi i odobrenje se odnosi na sadašnji plan. */
+export function isPlanApproved(plan: AutopilotPlan | null | undefined, workType: LegacyWorkType): boolean {
+  if (!plan?.approval) return false
+  if (plan.approval.fingerprint !== approvalFingerprint(plan, workType)) return false
+  return evaluatePlanGate(plan, workType).passed
+}
+
+export type GrillCategory = 'teza' | 'metodologija' | 'dokazi' | 'struktura' | 'doprinos' | 'obrana'
+
+/** grill_me.py PITANJA: sokratski stress-test plana (savjetodavno, ne blokira gate). */
+export const GRILL_QUESTIONS: ReadonlyArray<{ category: GrillCategory; question: string }> = [
+  { category: 'teza', question: 'Može li se s tvojom tezom NE složiti? Ako ne, to nije teza nego opis.' },
+  { category: 'teza', question: 'Koji je najjači protuargument tvojoj tezi, i zašto ga rad ipak nadglasava?' },
+  { category: 'teza', question: 'Koji jedan podatak, kad bi se pokazao netočnim, najviše bi oslabio tvoj zaključak?' },
+  { category: 'metodologija', question: 'Zašto baš ova metoda/pristup, a ne očita alternativa koju bi netko predložio?' },
+  { category: 'metodologija', question: 'Koje je najveće metodološko ograničenje, i kako ga rad priznaje umjesto da ga sakriva?' },
+  { category: 'dokazi', question: 'Koja tvrdnja u radu ima najslabiju izvornu potporu, i zašto je ipak ostala unutra?' },
+  { category: 'dokazi', question: 'Kad bi tvoj najvažniji izvor bio povučen/osporen, koji bi dio zaključka pao s njim?' },
+  { category: 'struktura', question: 'Koje bi se poglavlje moglo izbaciti bez da se argument sruši? Zašto ipak ostaje?' },
+  { category: 'struktura', question: 'Gdje je prijelaz između poglavlja najslabiji, gdje čitatelj mora sam popuniti prazninu?' },
+  { category: 'doprinos', question: 'Što je u radu stvarno novo, a što je sažetak tuđeg rada s tvojim komentarom?' },
+  { category: 'doprinos', question: 'Kad bi netko drugi imao isti materijal, bi li došao do istog zaključka? Zašto/zašto ne?' },
+  { category: 'obrana', question: 'Koje pitanje bi te najviše dovelo u nezgodnu poziciju na obrani, i imaš li već odgovor?' },
+]
+
+/** grill_me.py _TIP_NAPOMENA po vrsti rada. */
+export const GRILL_NOTE: Readonly<Record<LegacyWorkType, string>> = {
+  s: 'Za seminarski dovoljno je odgovoriti na teza + jedno pitanje iz dokazi/struktura.',
+  z: 'Preporučeno: sve kategorije, barem jedno pitanje po kategoriji.',
+  d: 'Preporučeno: sve kategorije, uključujući obranu, jer diplomski ide pred komisiju.',
+}

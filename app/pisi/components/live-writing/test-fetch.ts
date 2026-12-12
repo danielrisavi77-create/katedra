@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Mock } from 'vitest'
 
 const encoder = new TextEncoder()
@@ -38,11 +39,28 @@ export const EMPTY_AUDIT = '<!-- PREGLED:JSON -->{"summary":"","findings":[]}<!-
 /** Section title a task targets, from its own manuscript snapshot. */
 export const sectionTitleOf = (body: TaskBody) => body.context.manuscript.sections.find((section) => section.id === body.task.sectionId)?.title
 
-/** Routes /api/chat mock calls by task kind. Defaults: unreadable plan (canonical fallback), short statement, empty check and audit. */
+/**
+ * Plan koji prolazi PLAN GATE za seminarski, završni i diplomski rad (teza, dvije perspektive s razlogom,
+ * potpoglavlje s opisom i izvorom). Poglavlja su kanonska struktura društvenih znanosti za završni.
+ */
+export const APPROVABLE_PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni, ne volumni.","question":"Je li oporavak vrijednosni?","perspectives":[{"label":"Ekonomska","position":"Prihod raste.","why":"Mjeri vrijednost."},{"label":"Okolišna","position":"Pritisak raste.","why":"Mjeri trošak."}],"chapters":[
+{"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst i pitanje."},
+{"title":"Teorijski okvir","role":"teorija","pages":4,"content":"Pojmovi.","subchapters":[{"title":"Pojam oporavka","words":600,"content":"Vrijednosni i volumni oporavak.","sources":[],"additionalSources":["[D] pregledni članak o oporavku turizma"]}]},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu.","subchapters":[{"title":"Prihod i broj gostiju","words":600,"content":"Usporedba prihoda i dolazaka.","sources":[],"additionalSources":["[E] službena statistika dolazaka"]}]},
+{"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
+
+/** Studentovo odobrenje u testovima: čim plan čeka odluku, host ga odobri (kao klik na "Odobri plan"). */
+export function useApprovedPlan<T extends { awaitingPlanApproval: boolean; approvePlan: () => boolean }>(live: T): T {
+  const { awaitingPlanApproval, approvePlan } = live
+  useEffect(() => { if (awaitingPlanApproval) approvePlan() }, [awaitingPlanApproval, approvePlan])
+  return live
+}
+
+/** Routes /api/chat mock calls by task kind. Defaults: approvable plan, short statement, empty check and audit. */
 export function routeFetch(mock: Mock, handlers: Partial<Record<CallKind, Handler>> = {}) {
   const counts: Record<CallKind, number> = { plan: 0, statement: 0, audit: 0, check: 0, draft: 0 }
   const defaults: Record<CallKind, Handler> = {
-    plan: () => streamOf('nije plan'),
+    plan: () => streamOf(APPROVABLE_PLAN),
     statement: () => streamOf('Izjava.'),
     audit: () => streamOf(EMPTY_AUDIT),
     check: () => streamOf(EMPTY_CHECK),

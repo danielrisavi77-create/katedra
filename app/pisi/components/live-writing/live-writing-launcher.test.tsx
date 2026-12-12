@@ -8,7 +8,7 @@ import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { useEffect, useState } from 'react'
 import { LiveWritingLauncher, LiveWritingLauncherView } from './live-writing-launcher'
 import { useChatLiveWriting } from './use-chat-live-writing'
-import { callsOf, json, routeFetch, sectionTitleOf, streamOf } from './test-fetch'
+import { APPROVABLE_PLAN, callsOf, json, routeFetch, sectionTitleOf, streamOf, useApprovedPlan } from './test-fetch'
 
 const encoder = new TextEncoder()
 const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text } })}\n\n`)
@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 describe('LiveWritingLauncher', () => {
   it('offers the Pass instead of writing when there is no active Pass', () => {
     const onOpenPass = vi.fn()
-    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive={false} signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive={false} signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
     expect(screen.queryByRole('button', { name: /Napiši rad uživo/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Pogledaj Pass' }))
     expect(onOpenPass).toHaveBeenCalled()
@@ -40,8 +40,9 @@ describe('LiveWritingLauncher', () => {
   it('writes every section through /api/chat in order and enters the manuscript only after acceptance', async () => {
     routeFetch(fetchMock, { draft: () => streamOf('Prvi ', 'odlomak.') })
     const onAccept = vi.fn(async () => true)
-    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Odobri plan i počni pisati' }, { timeout: 5000 }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy(), { timeout: 5000 })
     // plan first, then per chapter one draft and one citation check, then statement and final review
     expect(fetchMock.mock.calls.every((call) => call[0] === '/api/chat')).toBe(true)
@@ -63,7 +64,7 @@ describe('LiveWritingLauncher', () => {
   it('stops on a billing error, shows it in the studio and asks for the Pass', async () => {
     routeFetch(fetchMock, { plan: () => json(402, { reason: 'no-pass' }) })
     const onOpenPass = vi.fn()
-    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={onOpenPass} onAccept={async () => true} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Aktiviraj Pass za ovaj projekt.'), { timeout: 5000 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -74,8 +75,9 @@ describe('LiveWritingLauncher', () => {
     routeFetch(fetchMock)
     let release: (value: boolean) => void = () => {}
     const onAccept = vi.fn(() => new Promise<boolean>((resolve) => { release = resolve }))
-    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Odobri plan i počni pisati' }, { timeout: 5000 }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Prihvati sve (2)' })).toBeTruthy(), { timeout: 5000 })
     fireEvent.click(screen.getAllByRole('button', { name: 'Prihvati u rukopis' })[0])
     fireEvent.click(screen.getAllByRole('button', { name: 'Prihvati u rukopis' })[0])
@@ -94,8 +96,9 @@ describe('LiveWritingLauncher', () => {
     routeFetch(fetchMock, { draft: () => new Response(new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(sse('Dio ')); finish = () => { controller.enqueue(sse('teksta.')); controller.close() } },
     }), { status: 200 }) })
-    render(<LiveWritingLauncher planGraceMs={0} manuscript={single} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
+    render(<LiveWritingLauncher manuscript={single} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Odobri plan i počni pisati' }, { timeout: 5000 }))
     await waitFor(() => expect(callsOf(fetchMock, 'draft')).toHaveLength(1), { timeout: 5000 })
     fireEvent.click(screen.getByRole('button', { name: 'Pauziraj' }))
     finish()
@@ -109,7 +112,7 @@ describe('LiveWritingLauncher', () => {
     routeFetch(fetchMock)
     function Harness() {
       const [shown, setShown] = useState(true)
-      const live = useChatLiveWriting({ planGraceMs: 0, manuscript: manuscript(), signedIn: true, onAccept: async () => true })
+      const live = useApprovedPlan(useChatLiveWriting({ manuscript: manuscript(), signedIn: true, onAccept: async () => true }))
       return <>
         <button type="button" onClick={() => setShown((value) => !value)}>toggle</button>
         {shown && <LiveWritingLauncherView manuscript={manuscript()} live={live} passActive signedIn onOpenPass={() => {}} />}
@@ -130,7 +133,7 @@ describe('LiveWritingLauncher', () => {
     routeFetch(fetchMock)
     const handled = vi.fn()
     function Harness() {
-      const live = useChatLiveWriting({ planGraceMs: 0, manuscript: manuscript(), signedIn: true, onAccept: async () => true })
+      const live = useApprovedPlan(useChatLiveWriting({ manuscript: manuscript(), signedIn: true, onAccept: async () => true }))
       useEffect(() => { live.start() }, [])
       return <LiveWritingLauncherView manuscript={manuscript()} live={live} passActive signedIn onOpenPass={() => {}} openRequest={1} onOpenRequestHandled={handled} />
     }
@@ -144,11 +147,37 @@ describe('LiveWritingLauncher', () => {
       start(controller) { controller.enqueue(sse('Pola ')); setTimeout(() => controller.error(new Error('mreza')), 20) },
     }), { status: 200 }) })
     const onAccept = vi.fn(async () => true)
-    render(<LiveWritingLauncher planGraceMs={0} manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={onAccept} />)
     fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Odobri plan i počni pisati' }, { timeout: 5000 }))
     const accept = await screen.findByRole('button', { name: 'Prihvati u rukopis' }, { timeout: 5000 })
     expect(screen.getAllByRole('button', { name: 'Pokušaj ponovno' }).length).toBeGreaterThan(0)
     fireEvent.click(accept)
     await waitFor(() => expect(onAccept).toHaveBeenCalledWith([{ sectionId: expect.any(String), text: expect.stringContaining('Pola') }]))
   }, 10000)
+
+  it('shows the plan for approval: gate reasons block the button until the plan passes, with the question bank beside it', async () => {
+    const weak = '<!-- PLAN:JSON -->{"thesis":"TBD","question":"Pitanje?","chapters":[{"title":"Uvod","role":"uvod","pages":2,"content":"a"},{"title":"Teorija","role":"teorija","pages":4,"content":"b"},{"title":"Zaključak","role":"zakljucak","pages":2,"content":"c"}]}<!-- /PLAN:JSON -->'
+    routeFetch(fetchMock, { plan: (index) => streamOf(index === 0 ? weak : APPROVABLE_PLAN) })
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
+    fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
+    const approve = await screen.findByRole('button', { name: 'Odobri plan i počni pisati' }, { timeout: 5000 })
+    expect((approve as HTMLButtonElement).disabled).toBe(true)
+    const reasons = screen.getByRole('list', { name: 'Razlozi provjere plana' }).textContent ?? ''
+    expect(reasons).toContain('rezervirano mjesto')
+    expect(reasons).toContain('plan nema potpoglavlja')
+    expect(screen.getByText('Pitanja za provjeru plana prije odobrenja')).toBeTruthy()
+    expect(screen.getByText(/Može li se s tvojom tezom NE složiti/)).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(callsOf(fetchMock, 'draft')).toHaveLength(0)
+    // Student mijenja plan; novi plan prolazi provjeru i tek tada se može odobriti.
+    fireEvent.click(screen.getByRole('button', { name: 'Promijeni plan' }))
+    fireEvent.change(screen.getByLabelText('Što želiš promijeniti u planu?'), { target: { value: 'Dodaj tezu i potpoglavlja.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Primijeni i ponovno planiraj' }))
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Odobri plan i počni pisati' }) as HTMLButtonElement).disabled).toBe(false), { timeout: 5000 })
+    expect(screen.queryByRole('list', { name: 'Razlozi provjere plana' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Odobri plan i počni pisati' }))
+    await waitFor(() => expect(callsOf(fetchMock, 'draft').length).toBeGreaterThan(0), { timeout: 5000 })
+    expect(screen.getByText('Odobren')).toBeTruthy()
+  }, 15000)
 })
