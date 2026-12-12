@@ -13,13 +13,14 @@ function operation() {
     execute: vi.fn(async () => ({ value: { output: 'x' }, usage: { inputTokens: 1, outputTokens: 1 } })) }
 }
 
-function withReservation(status: string) {
+function withReservation(initial: string) {
   const fixture = executionRecoveryFixture()
   const original = fixture.rpc.getMockImplementation()!
+  let status = initial
   fixture.rpc.mockImplementation(async (name: string, params: Record<string, any>) => name === 'katedra_reserve_request'
     ? { data: { status, scope: 'pass', budget: 200_000, spent: 190_000, remaining: 10_000 }, error: null }
     : original(name, params))
-  return fixture
+  return { ...fixture, setStatus: (next: string) => { status = next } }
 }
 
 afterEach(() => vi.unstubAllEnvs())
@@ -34,6 +35,21 @@ describe('proracun Passa u autopilotu na serveru', () => {
     const reserve = fixture.rpc.mock.calls.find(([name]) => name === 'katedra_reserve_request')
     expect(reserve?.[1]).toMatchObject({ p_project_id: 'project-1' })
     expect(input.execute).not.toHaveBeenCalled()
+  })
+
+  it('blokada ne naplacuje nista, a nakon dopune proracuna novi run normalno pise i naplacuje jednom', async () => {
+    vi.stubEnv('KATEDRA_BILLING_RPC_CONTRACT', 'v3')
+    const fixture = withReservation('budget'), blocked = operation()
+    await expect(executeRecoveredProviderOperation(fixture.db, blocked)).rejects.toBeInstanceOf(AgentStepBlockedError)
+    expect(fixture.debitCount()).toBe(0)
+    expect(fixture.rpc.mock.calls.some(([name]) => name === 'start_agent_provider_execution' || name === 'katedra_release_request')).toBe(false)
+
+    // Dopuna (vlasnik podigne budget_units): Lekta opet vraca 'reserved'. Novi run studija ima nove kljuceve.
+    fixture.setStatus('reserved')
+    const resumed = { ...operation(), runId: 'run-2', requestId: 'budget-request-2' }
+    const result = await executeRecoveredProviderOperation(fixture.db, resumed)
+    expect(resumed.execute).toHaveBeenCalledTimes(1)
+    expect(result.billingState).toBe('settled')
   })
 
   it('negativna kontrola: rate ostaje prolazna rezervacija (released), ne blokada', async () => {
