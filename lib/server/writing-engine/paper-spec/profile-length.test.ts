@@ -45,6 +45,11 @@ describe('statedLength: opseg iz teksta profila', () => {
     expect(statedLength(['Vrijednosti se razlikuju: Slikarski 5-15 kartica (Čl. 32); Kiparski 10-20 kartica (Čl. 39); Novi mediji 18000-30000 znakova, do 7000 riječi.'])).toBeNull()
   })
 
+  it('dva opsega za različite vrste rada izvan zagrada: ne bira se nijedan', () => {
+    expect(statedLength(['Preporučeni opseg je 40 kartica za odsječni, 80 kartica za međuodsječni rad (1 kartica = 1 800 znakova s bjelinama); preporuka.'])).toBeNull()
+    expect(statedLength(['Opseg je 40 kartica za odsječni rad.'])).toMatchObject({ approx: 12000 })
+  })
+
   it('opseg druge varijante rada ne vrijedi za ovu', () => {
     expect(statedLength(['Završni rad nosi 5 ECTS bodova; audiovizualna varijanta odgovara približno 150 sati rada, a tekstualna varijanta ima 5.000–6.000 riječi (Odluka 2026./2027.).'])).toBeNull()
   })

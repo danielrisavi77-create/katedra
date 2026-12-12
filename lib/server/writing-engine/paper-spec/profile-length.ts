@@ -69,15 +69,18 @@ function topLevelClauses(text: string): string[] {
   return out.map((part) => part.trim()).filter(Boolean)
 }
 
-interface Mention extends StatedLength { index: number; parens: boolean }
+/** `conditional`: izraz vrijedi samo za jednu vrstu rada ("40 kartica za odsječni"). */
+interface Mention extends StatedLength { index: number; parens: boolean; conditional: boolean }
 
 function mentionsIn(clause: string): Mention[] {
   const found: Mention[] = []
   const taken: Array<[number, number]> = []
   const free = (start: number, end: number) => taken.every(([a, b]) => end <= a || start >= b)
-  const push = (match: RegExpExecArray, mention: Omit<Mention, 'index' | 'parens' | 'quote'>) => {
-    taken.push([match.index, match.index + match[0].length])
-    found.push({ ...mention, quote: match[0].trim(), index: match.index, parens: inParens(clause, match.index) })
+  const push = (match: RegExpExecArray, mention: Omit<Mention, 'index' | 'parens' | 'quote' | 'conditional'>) => {
+    const end = match.index + match[0].length
+    taken.push([match.index, end])
+    const conditional = /^\s*(?:teksta\s+)?za\s/i.test(clause.slice(end))
+    found.push({ ...mention, quote: match[0].trim(), index: match.index, parens: inParens(clause, match.index), conditional })
   }
   for (const re of [MIN_MAX, RANGE]) {
     for (const match of clause.matchAll(re)) {
@@ -106,8 +109,9 @@ const UNIT_ORDER: readonly LengthUnit[] = ['rijeci', 'znakovi', 'stranice']
  * Prvi iskaz opsega cijelog rada u tekstu profila. Rečenice redom (napomene `facts`, pa `submissionFacts`);
  * prva rečenica koja daje opseg odlučuje. Unutar nje redom: izraz izvan zagrada pred izrazom u zagradi
  * (inačica ili napomena), puni raspon pred jednom granicom, pa riječi pred znakovima i karticama, a oni
- * pred stranicama (najtočnija mjera teksta); unutar iste jedinice prvi izraz. Dio rečenice o sažetku, životopisu, citatima ili ključnim riječima se preskače, a rečenica
- * u kojoj se opseg razlikuje po odsjeku ili modelu ne daje ništa. Bez iskaza: null.
+ * pred stranicama (najtočnija mjera teksta); unutar iste jedinice prvi izraz. Dio rečenice o sažetku,
+ * životopisu, citatima ili ključnim riječima se preskače. Rečenica u kojoj se opseg razlikuje po odsjeku,
+ * modelu ili varijanti, ili navodi dva opsega za različite vrste rada, ne daje ništa. Bez iskaza: null.
  */
 export function statedLength(texts: readonly string[]): StatedLength | null {
   for (const text of texts) {
@@ -119,12 +123,16 @@ export function statedLength(texts: readonly string[]): StatedLength | null {
       const mentions = mentionsIn(clauses.join('; '))
       if (!mentions.length) continue
       const outside = mentions.filter((mention) => !mention.parens)
+      // Dva različita opsega, svaki za svoju vrstu rada ("40 kartica za odsječni, 80 kartica za međuodsječni"):
+      // koji vrijedi nije poznato, pa se ne bira nijedan.
+      const conditional = new Set(outside.filter((mention) => mention.conditional).map((mention) => `${mention.min}|${mention.max}|${mention.approx}`))
+      if (conditional.size > 1) continue
       const pool = outside.length ? outside : mentions
       const complete = pool.filter((mention) => mention.approx !== undefined || (mention.min !== undefined && mention.max !== undefined))
       const ranked = complete.length ? complete : pool
       const chosen = UNIT_ORDER.map((unit) => ranked.find((mention) => mention.unit === unit)).find(Boolean)
       if (chosen) {
-        const { index: _index, parens: _parens, ...length } = chosen
+        const { index: _index, parens: _parens, conditional: _conditional, ...length } = chosen
         return length
       }
     }

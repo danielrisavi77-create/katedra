@@ -161,8 +161,8 @@ describe('resolvePaperSpec: opseg', () => {
       expect(spec.totalWords.target, profile.id).toBeLessThanOrEqual(spec.totalWords.max)
     }
     expect(fromFields + fromText + none).toBe(PACK.length)
-    // Snimak paketa 2026-12: opseg samo u tekstu ima 21 profil; promjena broja znači novi paket ili novi parser.
-    expect(fromText).toBe(21)
+    // Snimak paketa 2026-12: opseg samo u tekstu ima 20 profila; promjena broja znači novi paket ili novi parser.
+    expect(fromText).toBe(20)
   })
 
   it('profil s riječima ima prednost pred stranicama', () => {

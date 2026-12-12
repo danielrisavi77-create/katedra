@@ -216,7 +216,8 @@ Ukupni opseg ("tijelo rada", bez sažetka, summary i literature), prvi koji post
    Unutar rečenice: izraz izvan zagrada pred inačicom u zagradi, puni raspon pred jednom granicom, riječi pred
    znakovima i karticama, a oni pred stranicama. Dio rečenice o sažetku, životopisu, citatima ili ključnim
    riječima nije opseg rada; definicija kartice nije opseg; rečenica u kojoj se opseg razlikuje po odsjeku,
-   modelu ili varijanti rada ne daje ništa. Približna vrijednost ("oko 50 kartica") daje raspon 90 do 110 posto
+   modelu ili varijanti rada, ili navodi dva opsega za različite vrste rada ("40 kartica za odsječni, 80 za
+   međuodsječni"), ne daje ništa. Približna vrijednost ("oko 50 kartica") daje raspon 90 do 110 posto
    i cilj točno tu vrijednost;
 4. jedna granica (iz 1 do 3): samo donja L daje raspon L do 1,25 L i cilj 1,1 L; samo gornja U daje 0,75 U do U i cilj 0,9 U;
 5. zadano po vrsti rada i struci (samo kad profil ne navodi opseg ni poljem ni tekstom):
