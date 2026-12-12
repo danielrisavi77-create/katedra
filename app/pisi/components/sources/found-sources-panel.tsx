@@ -148,6 +148,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
                   <b>{candidate.title}</b>
                   <small>{authorLine(candidate)}</small>
                   <span className="pis-found-labels">{provenanceLabels(candidate, state.fullText[candidate.id]).map((label) => <em key={label}>{label}</em>)}</span>
+                  {candidate.provider.includes('hrcak') && candidate.url ? <small className="pis-found-attribution"><a href={candidate.url} target="_blank" rel="noopener noreferrer">Izvor metapodataka: Hrčak</a></small> : null}
                   {verdicts[candidate.id] && <small className="pis-found-reason" role="status">{verdicts[candidate.id]}</small>}
                 </div>
                 {reviewing
