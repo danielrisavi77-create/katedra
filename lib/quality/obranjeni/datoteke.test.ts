@@ -151,9 +151,10 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     return paragraphs.join('\n\n')
   }
 
-  it('poglavlje od 30000 znakova: granica izlaza po opsegu, provjera citata po dijelovima pod granicom ulaza, spojeni nalazi', () => {
-    const LONG = longChapter(30_000)
-    expect(LONG.length).toBeGreaterThanOrEqual(30_000)
+  it('poglavlje od 90000 znakova: granica izlaza po opsegu, provjera citata po dijelovima pod granicom ulaza, spojeni nalazi', () => {
+    // Dulje od CITATION_SINGLE_MAX_CHARS (46.500 uz granicu ulaza od 60.000), pa provjera ide u dijelovima.
+    const LONG = longChapter(90_000)
+    expect(LONG.length).toBeGreaterThanOrEqual(90_000)
     const PARTS = citationCheckParts(LONG)
     expect(PARTS.length).toBeGreaterThan(1)
     const out = mkdtempSync(path.join(tmpdir(), 'dugo-'))
@@ -203,7 +204,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     expect(parsed.findings).toHaveLength(PARTS.length)
     expect(parsed.findings.every((finding) => finding.located)).toBe(true)
     expect(result.manuscript?.sections.find((section) => section.title === '2. Teorijski okvir')?.text).toBe(LONG)
-    // Svaki prolaz ponovno izvodi provjere poglavlja (RP7) nad 30000 znakova, pa test treba više od zadanih 5 s.
+    // Svaki prolaz ponovno izvodi provjere poglavlja (RP7) nad 90000 znakova, pa test treba više od zadanih 5 s.
   }, 60_000)
 })
 

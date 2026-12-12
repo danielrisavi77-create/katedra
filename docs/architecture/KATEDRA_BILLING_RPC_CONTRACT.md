@@ -100,9 +100,20 @@ a later `supabase db push` does not overwrite them):
 
 | Pass | Budget (units) | Full paper estimate (units, 2.2 tokens/word) | Worst-case cost |
 |---|---|---|---|
-| seminarski | 1 000 000 | about 254 000 | about 4 USD |
-| zavrsni | 1 500 000 | about 373 000 | about 6 USD |
-| diplomski | 2 000 000 | about 479 000 | about 8 USD |
+| seminarski | 1 000 000 | about 406 000 (about 268 000 at the 20 000 limit) | about 4 USD |
+| zavrsni | 1 500 000 | about 694 000 (about 436 000 before) | about 6 USD |
+| diplomski | 2 000 000 | about 860 000 (about 554 000 before) | about 8 USD |
+
+Owner decision 2026-12-12 raised the per-call input limit from 20 000 to
+60 000 characters (`AI_COST_LIMITS.maxInputChars`). The paper estimate now
+counts one drafting call per subchapter, each with the full context
+(`lib/server/ai/cost-estimate.ts`, `node scripts/cost-per-paper.mjs`), so these
+budgets cover about 2 to 3 papers (2.2 to 2.5 at 2.2 tokens/word, 2.9 to 3.3 at
+1.6) instead of about four. The 2.2 column scales all Croatian text (context,
+prompt and output), not only the output. Keeping about four papers at 2.2
+tokens/word needs about 1.6M / 2.8M / 3.4M units; that is an open owner
+decision applied in the Lekta
+database, not in Katedra (see `docs/product/MODELI_I_TROSAK.md`).
 
 Katedra switches with `KATEDRA_BILLING_RPC_CONTRACT=v3` only after 0215 is
 applied in the Lekta database; `v3` is accepted everywhere `v2` is. Responses:

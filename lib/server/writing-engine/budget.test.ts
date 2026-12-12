@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { countChatInputChars } from '../../chat/validation.js'
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
 import { WRITING_TASK_KINDS, type WritingTask, type WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
+import { EVIDENCE_TOP, fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, PREVIOUS_FLOOR, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
 import { buildTaskMessages, engineOverlay, resolveEngineProfile, SECTION_ORDER, WritingTaskInputError, type EngineContext } from './index'
+import { MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
 import { parseWritingTaskRequest } from './request'
 import { buildChapterInstruction } from './autopilot-prompts'
 import { buildSectionMessages, DRAFT_INSTRUCTION, fitMetadataLines } from './section-prompt'
@@ -87,14 +88,17 @@ async function engineContext(task: WritingTask, overrides: { activeText?: string
 
 describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   it('derives the cap from the billing cost policy instead of a constant', () => {
-    expect(TASK_INPUT_CAP).toBe(AI_COST_LIMITS.maxInputChars)
+    // Granica ulaza broji sve što model dobije: poruke zadatka dobivaju granicu umanjenu za najdulji system.
+    expect(TASK_INPUT_CAP).toBe(AI_COST_LIMITS.maxInputChars - MAX_SYSTEM_PROMPT_CHARS)
+    expect(MAX_SYSTEM_PROMPT_CHARS).toBeGreaterThan(1_000)
     expect(Object.keys(TASKS).sort()).toEqual([...WRITING_TASK_KINDS].sort())
   })
 
   it.each(WRITING_TASK_KINDS)('%s on a full diploma thesis fits under the cap', async (kind) => {
     const { task, ctx } = await engineContext(TASKS[kind])
     const messages = buildTaskMessages(task, ctx)
-    expect(countChatInputChars(messages)).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
+    expect(countChatInputChars(messages)).toBeLessThanOrEqual(TASK_INPUT_CAP)
+    expect(countChatInputChars(messages) + MAX_SYSTEM_PROMPT_CHARS).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
     const text = messages.map((message) => message.content).join('\n')
     // Ono što se nikad ne reže: studentova uputa i tekst nad kojim zadatak radi.
     if (task.instruction) expect(text).toContain(task.instruction.trim())
@@ -146,7 +150,9 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   // Soba za aktivnu sekciju je granica minus fiksni dio upute. Doktrina pisanja (writing-doctrine.ts,
   // RP2) je fiksni dio briefa i smanjila je sobu za poboljšanje na FPZG radu s 15.000 na oko 13.200
   // znakova; RP3 je vraća na oko 14.300: kad u uputi ne ostane nijedan izvor, pravila za izvore
-  // zamjenjuje jedan redak. Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
+  // zamjenjuje jedan redak. Uz granicu od 60.000 (odluka vlasnika 2026-12-12) i punu doktrinu kohezije
+  // soba je bila oko 52.900; od pregleda #127 granica poruka je umanjena za najdulji system (MAX_SYSTEM_PROMPT_CHARS),
+  // pa je soba oko 51.400 (izmjereno: 51.420). Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
   it('an active section just under the room still goes through with the context trimmed away', async () => {
     const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', ROOM_FIXTURE) })
     const messages = buildTaskMessages(task, ctx)
@@ -157,7 +163,7 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   })
 })
 
-const ROOM_FIXTURE = 14_250
+const ROOM_FIXTURE = 51_350
 
 // RP3 (katedra-pkg pisanje.md §1.1 i §1.2, rad-orchestrator: svaki korak čita stanje prethodnog): slučaj
 // fpzg-populizam-2024, poglavlje 2. Od 29 izvora 22 su "samo metapodaci"; prije RP3 proračun je izbacio
@@ -224,7 +230,11 @@ describe('chapter context before metadata-only sources (RP3)', () => {
 
   const LEGACY_ORDER: readonly CutStep[] = ['materialsChars', 'evidenceExtra', 'previousChars', 'planChars', 'outlineChars', 'sourcesChars', 'evidenceTop']
   const OUTLINE = '1. Uvod\n2. Teorijski okvir\n3. Analiza\n4. Zaključak\n5. Literatura'
-  const ACTIVE = 4_990
+  // Uz granicu od 60.000 znakova razlika redoslijeda vidi se kad aktivni tekst zauzme veći dio granice: od oko 40.000 do
+  // 48.500 znakova novi redoslijed zadržava outline, plan i kraj prethodnog poglavlja, a stari ih gubi (izmjereno; uz granicu
+  // poruka umanjenu za system, pregled #127, prozor je oko 1.500 znakova niže i 44.000 je i dalje unutra).
+  // Prije (granica 20.000) isti prozor bio je oko 4.990.
+  const ACTIVE = 44_000
 
   it('keeps OUTLINE, PLAN POGLAVLJA, the previous chapter tail and the FPZG layer under the cap', () => {
     const { task, ctx } = populismContext(ACTIVE)
@@ -325,4 +335,74 @@ describe('budget helpers never exceed their budget', () => {
     expect(() => fitToCap(() => [{ content: '' }], ['materialsChars'], Number.NaN)).toThrow('neispravna granica')
     expect(fitToCap((limits) => [{ content: 'x'.repeat(Math.min(limits.materialsChars, 100)) }], ['materialsChars'], 10)[0].content).toHaveLength(10)
   })
+})
+
+// Odluka vlasnika 2026-12-12: granica ulaza 20.000 -> 60.000 znakova, da model dobije cijelu metodu i više građe.
+// Isti diplomski rad, nacrt praznog poglavlja s 60 odlomaka (granice zahtjeva: 60 odlomaka, 36.000 znakova) i
+// prethodnim poglavljem od 6.000 znakova. Izmjereno na masteru prije promjene (20.000, stare granice): 3 odlomka,
+// 13 izvadaka sažetaka, 700 znakova prethodnog poglavlja.
+describe('više građe pod granicom od 60.000 znakova', () => {
+  async function draftContext(activeText: string) {
+    const request = largeRequest(TASKS.chapter_draft, { activeText })
+    request.context.evidence = Array.from({ length: 60 }, (_, index) => ({ sourceId: `s${index % 40}`, pageLabel: String(10 + index), pageKind: 'printed', passage: index, text: `ODLOMAK-${index}-${prose('dokaz', 580)}` }))
+    request.context.previousChapter = { title: '3. Metodologija', text: prose('PRETHODNO', 6_000) }
+    const parsed = parseWritingTaskRequest(request)
+    if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
+    const { profile, overlay } = await resolveEngineProfile({ profileId: parsed.value.manuscript.meta.profileId })
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile, overlay }, previous: parsed.value.previousChapter?.text ?? '' }
+  }
+  const measure = (text: string, previous: string) => ({
+    passages: new Set(text.match(/ODLOMAK-\d+-/g) ?? []).size,
+    abstracts: (text.match(/sažetak \(izvadak\)/g) ?? []).length,
+    tail: [FULL_LIMITS.previousChars, PREVIOUS_FLOOR, 1_400, 700].find((size) => text.includes(previous.slice(-size))) ?? 0,
+  })
+
+  it('nacrt poglavlja nosi više odlomaka, sve sažetke, cijeli kraj prethodnog poglavlja i plan, pod granicom', async () => {
+    const { task, ctx, previous } = await draftContext(' ')
+    const text = buildTaskMessages(task, ctx)[0].content
+    expect(text.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
+    expect(AI_COST_LIMITS.maxInputChars).toBe(60_000)
+    const now = measure(text, previous)
+    expect(now.passages).toBeGreaterThanOrEqual(20)
+    expect(now.abstracts).toBe(40)
+    expect(now.tail).toBe(FULL_LIMITS.previousChars)
+    expect(text).toContain('PLAN POGLAVLJA')
+    expect(text).toContain('DOKTRINA PISANJA:')
+    expect(text).toContain('kohezija od 15 do 22 na 1.000 riječi')
+    // Najbolji odlomci (EVIDENCE_TOP) uvijek su u uputi.
+    for (let index = 0; index < EVIDENCE_TOP; index += 1) expect(text).toContain(`ODLOMAK-${index}-`)
+    // Negativna kontrola: isti rad i iste granice pod starom granicom ulaza nose bitno manje građe.
+    const old = measure(buildTaskMessages(task, ctx, 20_000)[0].content, previous)
+    expect(old.passages).toBeLessThanOrEqual(EVIDENCE_TOP)
+    expect(old.abstracts).toBeLessThan(10)
+    expect(old.tail).toBeLessThan(FULL_LIMITS.previousChars)
+    expect(now.passages).toBeGreaterThan(3 * old.passages)
+  })
+
+  it('granica mjerenja nikad ne prelazi granicu rute', async () => {
+    const { task, ctx } = await draftContext(' ')
+    expect(buildTaskMessages(task, ctx, 10 * TASK_INPUT_CAP)[0].content).toBe(buildTaskMessages(task, ctx)[0].content)
+  })
+
+  it('nijedna vrsta zadatka ni duljina aktivnog teksta ne prelazi granicu: ili stane, ili jasna 400', async () => {
+    const sizes = [0, 10_000, 30_000, 45_000, 52_000, 56_000, TASK_INPUT_CAP]
+    let fitted = 0
+    let refused = 0
+    for (const kind of ['chapter_draft', 'improve', 'review_section', 'expand', 'next'] as const) {
+      for (const size of sizes) {
+        const { task, ctx } = await engineContext(TASKS[kind], { activeText: size ? prose('AKTIVNO', size) : ' ' })
+        try {
+          expect(countChatInputChars(buildTaskMessages(task, ctx)), `${kind} ${size}`).toBeLessThanOrEqual(TASK_INPUT_CAP)
+          fitted += 1
+        } catch (error) {
+          expect(error, `${kind} ${size}`).toBeInstanceOf(WritingTaskInputError)
+          refused += 1
+        }
+      }
+    }
+    // Obje grane su stvarno izvedene: velik dio stane, a tekst veći od granice odbija se kao 400.
+    expect(fitted).toBeGreaterThan(20)
+    expect(refused).toBeGreaterThan(0)
+    // 35 sastavljanja s binarnom pretragom proračuna: pod opterećenjem gatea treba više od zadanih 5 s.
+  }, 60_000)
 })

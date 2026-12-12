@@ -92,7 +92,9 @@ export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, num
   summary_en: 2_048,
   final_review: 4_096,
   ai_statement: 1_024,
-  citation_check: 2_048,
+  // Dio poglavlja za provjeru citata je od granice ulaza od 60.000 znakova trostruko dulji (CITATION_CHUNK_CHARS
+  // 12.000 -> 36.000), pa i nalaza po dijelu može biti trostruko više: izlaz ×3, da JSON nalaza ne bude odrezan.
+  citation_check: 6_144,
 }
 
 /**

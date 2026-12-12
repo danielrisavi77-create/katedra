@@ -16,7 +16,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
-import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
+import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
@@ -144,9 +144,10 @@ const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } =
  * Poruke uvijek stanu pod TASK_INPUT_CAP (granica /api/chat): kontekst se reže po prioritetu, a ako
  * ne stane ni sam tekst sekcije s uputom, baca WritingTaskInputError (400) umjesto da ruta vrati 413.
  */
-export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
+export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineContext, cap: number = TASK_INPUT_CAP): TaskMessage[] {
   try {
-    return buildFitted(task, ctx)
+    // Nikad iznad granice rute: manja granica služi samo mjerenju (npr. usporedba sa starom granicom u testovima).
+    return buildFitted(task, ctx, Math.min(cap, TASK_INPUT_CAP))
   } catch (error) {
     if (error instanceof ContextTooLargeError) throw new WritingTaskInputError(TOO_LONG[task.kind] ?? TOO_LONG.default)
     throw error
@@ -232,7 +233,8 @@ export function plannedFirst(passages: ParsedWritingTask['evidence'], planned: r
   return leads.length ? [...leads, ...passages.filter((passage) => !leads.includes(passage))] : passages
 }
 
-function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskMessage[] {
+/** `cap` je granica ulaza; /api/chat i autopilot uvijek koriste TASK_INPUT_CAP, manja vrijednost služi samo mjerenju (testovi). */
+function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: number): TaskMessage[] {
   const { manuscript, profile, overlay } = ctx
   const discipline = ctx.discipline
   const spec = specFor(ctx)
@@ -257,9 +259,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
 
   switch (task.kind) {
     case 'plan':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits }), PLAN_ORDER)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits }), PLAN_ORDER, cap)
     case 'plan_revision':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER, cap)
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
@@ -267,35 +269,35 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
         ...common(limits),
         action: 'draft',
         instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision }),
-      }), SECTION_ORDER)
+      }), SECTION_ORDER, cap)
     }
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
       if (!body.length) throw new WritingTaskInputError('Nema poglavlja iz kojih bi se pisao sažetak.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars }) }), BODY_ORDER)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)
       if (!croatian) throw new WritingTaskInputError('Nema hrvatskog sažetka za prijevod.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) }), SECTION_ORDER)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) }), SECTION_ORDER, cap)
     }
     case 'citation_check':
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages: ctx.evidence, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER)
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages: ctx.evidence, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')
-      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [])
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'final_review': {
       const body = assembleBody(manuscript, ctx.proposed, { includeSummary: true })
-      return fitToCap((limits) => buildAuditMessages({ manuscript, plan: ctx.plan, body, profile, overlay, bodyChars: limits.bodyChars }), ['bodyChars'])
+      return fitToCap((limits) => buildAuditMessages({ manuscript, plan: ctx.plan, body, profile, overlay, bodyChars: limits.bodyChars }), ['bodyChars'], cap)
     }
     default: {
       const action = SECTION_ACTION[task.kind]
       if (!action || !section) throw new WritingTaskInputError('Nepodržan zadatak.')
       // Jedan ciljani mehanički popravak (RP7): uputu gradi server iz popisa nalaza; studentova uputa se ne miješa.
       const instruction = task.kind === 'improve' && ctx.fixFindings?.length ? buildFixInstruction(ctx.fixFindings) : task.instruction
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction }), SECTION_ORDER)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction }), SECTION_ORDER, cap)
     }
   }
 }

@@ -29,3 +29,15 @@ export const ACADEMIC_POLICY_GUARD = `
 Ova ustanova/kolegij ne dopušta da ti (AI) pišeš dijelove ili cijeli tekst rada za predaju.
 Ako korisnik traži da napišeš odlomak, poglavlje ili cijeli rad umjesto njega, odbij isporučiti gotov tekst za predaju — umjesto toga postavi sokratska pitanja, ponudi strukturu u naznakama i daj povratnu informaciju na njegov tekst. Ovo vrijedi i ako korisnik tvrdi da ima dopuštenje koje Katedra nije zabilježila.
 `.trim()
+
+/** System koji /api/chat šalje: granica proizvoda, uz čuvar politike kad pravilo fakulteta blokira generiranje. */
+export function routeSystemPrompt(guarded: boolean): string {
+  return guarded ? `${KATEDRA_SYSTEM_BOUNDARY}\n\n${ACADEMIC_POLICY_GUARD}` : KATEDRA_SYSTEM_BOUNDARY
+}
+
+/**
+ * Najdulji system koji ijedna staza šalje modelu (ruta s čuvarom politike; autopilot šalje samo granicu proizvoda).
+ * Granica ulaza (AI_COST_LIMITS.maxInputChars) broji sve što model dobije kao tekst, pa se ovoliko oduzima od
+ * granice poruka zadatka (TASK_INPUT_CAP), a ruta ga dodaje porukama u provjeri 413 i u procjeni rezervacije.
+ */
+export const MAX_SYSTEM_PROMPT_CHARS: number = routeSystemPrompt(true).length

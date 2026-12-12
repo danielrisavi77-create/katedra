@@ -81,7 +81,7 @@ describe('odlomci za pisanje na serveru', () => {
     const one = await serverRunEvidence(store, manuscript, null, new Set(), text.length)
     expect(one).toEqual({ 'sec-uvod': [expect.objectContaining({ text })] })
     expect(await serverRunEvidence(store, manuscript, null, new Set(), text.length - 1)).toEqual({})
-    expect(SERVER_AUTOPILOT_EVIDENCE_CHARS).toBe(360_000)
+    expect(SERVER_AUTOPILOT_EVIDENCE_CHARS).toBe(1_080_000)
   })
 })
 
