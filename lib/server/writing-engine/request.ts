@@ -135,6 +135,9 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     const value = text((metaRaw as Record<string, unknown>)[key], L.metaFieldChars, `meta.${key}`).trim()
     if (value) meta[key] = value
   }
+  // Vrsta istraživanja koju je student potvrdio: nepoznata vrijednost se ne odbija, samo ne vrijedi (odlučuje procjena).
+  const researchKind = (metaRaw as Record<string, unknown>).researchKind
+  if (researchKind === 'empirijski' || researchKind === 'teorijski') meta.researchKind = researchKind
   return {
     schemaVersion: 1,
     projectId,

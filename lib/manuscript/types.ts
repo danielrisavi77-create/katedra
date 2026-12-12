@@ -55,6 +55,8 @@ export interface ManuscriptMetaV1 {
   deadline?: string
   unitId?: string
   profileId?: string
+  /** Vrsta istraživanja koju je student potvrdio uz plan (empirijski ili teorijski); zadana vrijednost ima prednost pred procjenom. */
+  researchKind?: 'empirijski' | 'teorijski'
   currentState?: 'no_topic' | 'topic' | 'outline' | 'draft' | 'review' | 'almost_done'
   materials?: string[]
 }

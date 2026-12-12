@@ -118,6 +118,7 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onRetry={live.retry}
             onRevisePlan={live.revisePlan}
             onApprovePlan={live.approvePlan}
+            onChangeResearchKind={live.changeResearchKind}
             planAwaitingApproval={live.awaitingPlanApproval}
             lektaHref={lektaUrl(manuscript)}
             acceptBusy={live.accepting}

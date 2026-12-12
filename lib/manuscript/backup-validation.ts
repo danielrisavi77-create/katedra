@@ -88,7 +88,7 @@ function validateSection(value: unknown): value is ManuscriptSectionV1 {
 function validateSource(value: unknown): boolean {
   if (!isRecord(value) || !nonEmptyString(value.id, 200) || !validString(value.title, MAX_SECTION_TITLE_LENGTH) || typeof value.verified !== 'boolean') return false
   if (value.origin !== undefined && value.origin !== 'registry' && value.origin !== 'student') return false
-  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage'].every((field) => value[field] === undefined || validString(value[field]))
+  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage'].every((field) => value[field] === undefined || validString(value[field])) && (value.researchKind === undefined || value.researchKind === 'empirijski' || value.researchKind === 'teorijski')
 }
 
 function validateMeta(value: unknown): boolean {

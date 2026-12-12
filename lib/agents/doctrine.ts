@@ -49,6 +49,11 @@ export interface DoctrineOptions {
    * (usporedba §6 t. 4); bez podataka se planira metodologija, ne rezultati. Zadano: false.
    */
   hasData?: boolean
+  /**
+   * Vrsta istraživanja rada (research-kind.ts; studentova potvrda ima prednost). Teorijski rad nema metodologiju ni
+   * vlastito prikupljanje podataka; bez vrste vrijedi stari redak PODACI.
+   */
+  research?: 'empirijski' | 'teorijski' | null
 }
 
 export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
@@ -123,14 +128,14 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
  * (naziv, što definirati, što pretpostaviti), bez doprinosa i podataka, pa ni bez zahtjeva za
  * vlastitom tablicom; nije dulji od nekadašnjeg retka razine u briefu.
  */
-export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean } = {}): string {
+export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null } = {}): string {
   if (options.compact) {
     const g = levelGuidance(level, reader)
     const lines = [`RAZINA: ${g.razina_naziv}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`]
     if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
     return straightQuotes(lines.join('\n'))
   }
-  return levelPromptLines(level, { hasData: options.hasData === true, reader }).join('\n')
+  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null }).join('\n')
 }
 
 /** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */
@@ -159,6 +164,17 @@ GRANICA PROIZVODA (nepregovorljivo):
 8. Ako nešto ne možeš napraviti s onim što imaš, reci što ti nedostaje i nastavi u smanjenom opsegu. Ne blefiraj.
 9. Plan odobrava student, izričito i prije prvog poglavlja. Pokretanje runa, potpun PLAN blok ni odgovor modela nisu odobrenje.
 `.trim()
+
+/** Redak o vrsti istraživanja: teorijski rad nema metodologiju, uzorak ni kodiranje; empirijski ima poglavlje Metodologija. */
+export function researchKindBlock(research: DoctrineOptions['research']): string {
+  if (research === 'teorijski') {
+    return straightQuotes('VRSTA ISTRAŽIVANJA: teorijski rad. Nema vlastitog prikupljanja podataka: ne planiraj ni ne piši poglavlje Metodologija, uzorak, instrument, kodiranje ni analizu sadržaja i ne izmišljaj ih. Pristup i građa idu kao odjeljak u Uvodu (što se čita, po kojem kriteriju, kojim pojmovnim okvirom). Stavke doktrine o vlastitom istraživanju ovdje ne vrijede.')
+  }
+  if (research === 'empirijski') {
+    return straightQuotes('VRSTA ISTRAŽIVANJA: empirijski rad. Rad ima vlastito istraživanje, pa ima poglavlje Metodologija s osam odjeljaka; što student nije proveo ni priložio, ne izmišljaj.')
+  }
+  return ''
+}
 
 /** Doktrina po agentu. Preslikano s katedra-pkg modova: intake/sources/structure/planning
  *  su mod 1 (plan.md, istrazivanje.md, dijelovi.md), writing i citation mod 2 (pisanje.md,
@@ -291,7 +307,8 @@ export function buildAgentSystemPrompt(agent: AgentId, options: DoctrineOptions)
     DOCTRINE_COMMON,
     styleBlock(),
     `VRSTA RADA: ${WORK_TYPE_LABEL[options.workType]}.`,
-    levelBlock(level, options.reader, { hasData: options.hasData }),
+    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research }),
+    researchKindBlock(options.research),
     profileBlock(options.profile),
     DOCTRINE_BY_AGENT[agent],
     options.runMode ? RUN_MODE_BLOCK[options.runMode] : '',
