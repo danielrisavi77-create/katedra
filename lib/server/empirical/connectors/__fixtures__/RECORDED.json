@@ -1,0 +1,138 @@
+{
+ "note": "Stvarni odgovori snimljeni testom connectors.live.test.ts (URL-ove grade sami konektori) 2026-12-12 iz sandboxa kroz proxy. Skraceni katalozi zadrzavaju stvarne stavke; ostalo je bajtno isto.",
+ "responses": {
+  "ec-europa-robots": {
+   "url": "https://ec.europa.eu/robots.txt",
+   "status": 200,
+   "contentType": "text/plain; charset=UTF-8",
+   "recordedAt": "2026-12-12T04:01:50.525Z",
+   "bytes": 10827,
+   "originalSha256": "fc082fc26f8bfdd488e560b11a7e2cc4b774e03c7fd5b51a00bdd3e1e21f75e2",
+   "file": "ec-europa-robots.txt"
+  },
+  "eurostat-catalogue": {
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/all?format=JSON&lang=en&detail=allstubs",
+   "status": 200,
+   "contentType": "application/json",
+   "recordedAt": "2026-12-12T05:25:00.000Z",
+   "bytes": 1566001,
+   "originalSha256": "2be85e5c4cb41bccad65fd3efc5118d2db4da5ef3c66fcd960f4d1dcd31436a7",
+   "file": "eurostat-catalogue.json",
+   "trimmed": "12 od 8201 stavki (prvih 10, NAMA_10_GDP, PRC_HICP_AIND); ostala polja nepromijenjena. Snimljeno ponovno curlom pri pregledu PR-a #130 (detail=allstubs umjesto punog dataflowa od 20 MB).",
+   "fixtureSha256": "0d6ce1fd76a32fb34db3a191801c5cfca8c367add28afd028117e8aad6c0fe46"
+  },
+  "eurostat-dataflow": {
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/dataflow/ESTAT/nama_10_gdp?format=JSON&lang=en",
+   "status": 200,
+   "contentType": "application/json",
+   "recordedAt": "2026-12-12T04:02:10.057Z",
+   "bytes": 2135,
+   "originalSha256": "bec0ad570bf533acfe2642ce483fbf8397b79ba3d3f2ac92e22e6ffe971fc99c",
+   "file": "eurostat-dataflow.json"
+  },
+  "eurostat-data": {
+   "url": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_gdp?format=JSON&lang=EN&freq=A&geo=HR&geo=SI&na_item=B1GQ&unit=CP_MEUR&sinceTimePeriod=2022&untilTimePeriod=2025",
+   "status": 200,
+   "contentType": "application/json",
+   "recordedAt": "2026-12-12T04:02:12.031Z",
+   "bytes": 3145,
+   "originalSha256": "b6960f5d90d9b09298cfe2ac3a2fbe472f71c8041f3ab22f48b3484dfeb5c24c",
+   "file": "eurostat-data.json"
+  },
+  "worldbank-catalogue": {
+   "url": "https://api.worldbank.org/v2/sources/2/indicators?format=json&per_page=2000",
+   "status": 200,
+   "contentType": "application/json;charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:13.113Z",
+   "bytes": 1476812,
+   "originalSha256": "f92cb816bdfd887e2a6cfe1281e15981069d536896d170267bbf9e7a531adb77",
+   "file": "worldbank-catalogue.json",
+   "trimmed": "11 od 1498 pokazatelja (prvih 10 i NY.GDP.MKTP.CD); zaglavlje stranice nepromijenjeno; ostala polja nepromijenjena",
+   "fixtureSha256": "ff7747374bbb376cd1d5cb82b1f648e9b5ba014d795561bea6f48d760ed18a33"
+  },
+  "worldbank-indicator": {
+   "url": "https://api.worldbank.org/v2/indicator/NY.GDP.MKTP.CD?format=json",
+   "status": 200,
+   "contentType": "application/json;charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:15.096Z",
+   "bytes": 938,
+   "originalSha256": "51cec1e144a5bad8d92238630c0a305e20116e86d34ad95c7c315ed166255b28",
+   "file": "worldbank-indicator.json"
+  },
+  "worldbank-series-metadata": {
+   "url": "https://api.worldbank.org/v2/sources/2/series/NY.GDP.MKTP.CD/metadata?format=json",
+   "status": 200,
+   "contentType": "application/json;charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:16.185Z",
+   "bytes": 6081,
+   "originalSha256": "9654175273a367641961d2ece60b10cf746566b48587d0929a35c4dd13f4ec76",
+   "file": "worldbank-series-metadata.json"
+  },
+  "worldbank-data": {
+   "url": "https://api.worldbank.org/v2/country/HRV;SVN/indicator/NY.GDP.MKTP.CD?format=json&per_page=1000&date=2021%3A2023&source=2",
+   "status": 200,
+   "contentType": "application/json",
+   "recordedAt": "2026-12-12T05:24:00.000Z",
+   "bytes": 1337,
+   "originalSha256": "99a10ee109d32602275811fbccf0507a50aec1a5ea4a75eb64420d4c3fa18fbc",
+   "file": "worldbank-data.json",
+   "note": "Snimljeno ponovno curlom s parametrom source=2 pri pregledu PR-a #130; bajtovi isti kao snimka bez parametra (isti originalSha256)."
+  },
+  "oecd-catalogue": {
+   "url": "https://sdmx.oecd.org/public/rest/dataflow/all?detail=allstubs",
+   "status": 200,
+   "contentType": "application/json; charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:21.142Z",
+   "bytes": 1738434,
+   "originalSha256": "8490addd0410cd30b99299c10c63f950e24eb3796556750e2d636cfe026f3ce1",
+   "file": "oecd-catalogue.json",
+   "trimmed": "11 od 1557 tokova (prvih 10 i DSD_PRICES@DF_PRICES_ALL); ostala polja nepromijenjena",
+   "fixtureSha256": "c5afc01b3615f9e99c0015b2ea8dd3d71697e8f2c92c6c73d71d502bf14b7d0f"
+  },
+  "oecd-structure": {
+   "url": "https://sdmx.oecd.org/public/rest/dataflow/OECD.SDD.TPS/DSD_PRICES@DF_PRICES_ALL/1.0?references=datastructure",
+   "status": 200,
+   "contentType": "application/json; charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:23.127Z",
+   "bytes": 23549,
+   "originalSha256": "764cbab9f8f40c0de938d8a85120e02f3d8866c5646f2598c854e300a839b9f3",
+   "file": "oecd-structure.json"
+  },
+  "oecd-data": {
+   "url": "https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0/DEU+FRA.A.N.CPI.PA._T.N.GY?dimensionAtObservation=AllDimensions&startPeriod=2021&endPeriod=2023",
+   "status": 200,
+   "contentType": "application/json; charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:26.121Z",
+   "bytes": 3537,
+   "originalSha256": "cea77c25c0021e6b487f0a58e467380eb72c62be40c50a79a85ffb24f193be4a",
+   "file": "oecd-data.json"
+  },
+  "who-search": {
+   "url": "https://ghoapi.azureedge.net/api/Indicator?$filter=contains(IndicatorName%2C%27Life%20expectancy%27)",
+   "status": 200,
+   "contentType": "application/json; odata.metadata=minimal; odata.streaming=true; charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:27.181Z",
+   "bytes": 519,
+   "originalSha256": "378983d058918408540213a6307d91e3e26e743abc630f08b9788d630e281f63",
+   "file": "who-search.json"
+  },
+  "who-indicator": {
+   "url": "https://ghoapi.azureedge.net/api/Indicator?$filter=IndicatorCode%20eq%20%27WHOSIS_000001%27",
+   "status": 200,
+   "contentType": "application/json; odata.metadata=minimal; odata.streaming=true; charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:29.188Z",
+   "bytes": 184,
+   "originalSha256": "452c418be3505128bf6540d589b99bfc2854b87837b3b05e7849b3c070afb788",
+   "file": "who-indicator.json"
+  },
+  "who-data": {
+   "url": "https://ghoapi.azureedge.net/api/WHOSIS_000001?$filter=(SpatialDim%20eq%20%27HRV%27%20or%20SpatialDim%20eq%20%27SVN%27)%20and%20TimeDim%20ge%202019%20and%20TimeDim%20le%202021",
+   "status": 200,
+   "contentType": "application/json; odata.metadata=minimal; odata.streaming=true; charset=utf-8",
+   "recordedAt": "2026-12-12T04:02:30.186Z",
+   "bytes": 10703,
+   "originalSha256": "922e3bc8f6152825d992b2ca9bccc66620b7534e1bcc7bd95d3bb483fcff7bd4",
+   "file": "who-data.json"
+  }
+ }
+}

@@ -1,0 +1,447 @@
+{
+  "meta": {
+    "id": "IREF480780",
+    "test": false,
+    "schema": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+    "prepared": "2026-12-12T05:01:11Z",
+    "contentLanguages": [
+      "en"
+    ],
+    "sender": {
+      "id": "FusionRegistry"
+    }
+  },
+  "data": {
+    "dataStructures": [
+      {
+        "links": [
+          {
+            "rel": "self",
+            "type": "datastructure",
+            "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+            "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=OECD.SDD.TPS:DSD_PRICES(1.0)"
+          }
+        ],
+        "id": "DSD_PRICES",
+        "annotations": [
+          {
+            "title": "urn:sdmx:org.sdmx.infomodel.metadatastructure.MetadataStructure=OECD:MSD_REF_METADATA(1.0)",
+            "type": "METADATA"
+          },
+          {
+            "type": "NonFinalArtefact",
+            "text": "false",
+            "texts": {
+              "en": "false"
+            }
+          }
+        ],
+        "name": "Consumer price indices DSD",
+        "names": {
+          "en": "Consumer price indices DSD"
+        },
+        "version": "1.0",
+        "agencyID": "OECD.SDD.TPS",
+        "isExternalReference": false,
+        "dataStructureComponents": {
+          "attributeList": {
+            "links": [
+              {
+                "rel": "self",
+                "type": "attributedescriptor",
+                "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.AttributeDescriptor=OECD.SDD.TPS:DSD_PRICES(1.0).AttributeDescriptor"
+              }
+            ],
+            "id": "AttributeDescriptor",
+            "attributes": [
+              {
+                "usage": "mandatory",
+                "attributeRelationship": {
+                  "observation": {}
+                },
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dataattribute",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=OECD.SDD.TPS:DSD_PRICES(1.0).OBS_STATUS"
+                  }
+                ],
+                "id": "OBS_STATUS",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=SDMX:CL_OBS_STATUS(2.2)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).OBS_STATUS"
+              },
+              {
+                "usage": "optional",
+                "attributeRelationship": {
+                  "dataflow": {}
+                },
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dataattribute",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=OECD.SDD.TPS:DSD_PRICES(1.0).UNIT_MULT"
+                  }
+                ],
+                "id": "UNIT_MULT",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=SDMX:CL_UNIT_MULT(1.1)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).UNIT_MULT"
+              },
+              {
+                "usage": "optional",
+                "attributeRelationship": {
+                  "dimensions": [
+                    "UNIT_MEASURE"
+                  ]
+                },
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dataattribute",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=OECD.SDD.TPS:DSD_PRICES(1.0).BASE_PER"
+                  }
+                ],
+                "id": "BASE_PER",
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).BASE_PER"
+              },
+              {
+                "usage": "optional",
+                "attributeRelationship": {
+                  "dimensions": [
+                    "EXPENDITURE"
+                  ]
+                },
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dataattribute",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=OECD.SDD.TPS:DSD_PRICES(1.0).DURABILITY"
+                  }
+                ],
+                "id": "DURABILITY",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD.SDD.TPS:CL_DURABILITY(1.0)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).DURABILITY"
+              },
+              {
+                "usage": "optional",
+                "attributeRelationship": {
+                  "dimensions": [
+                    "EXPENDITURE",
+                    "ADJUSTMENT",
+                    "TRANSFORMATION",
+                    "REF_AREA",
+                    "FREQ",
+                    "METHODOLOGY",
+                    "MEASURE",
+                    "UNIT_MEASURE"
+                  ]
+                },
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dataattribute",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DataAttribute=OECD.SDD.TPS:DSD_PRICES(1.0).DECIMALS"
+                  }
+                ],
+                "id": "DECIMALS",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=SDMX:CL_DECIMALS(1.0)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).DECIMALS"
+              }
+            ]
+          },
+          "dimensionList": {
+            "links": [
+              {
+                "rel": "self",
+                "type": "dimensiondescriptor",
+                "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.DimensionDescriptor=OECD.SDD.TPS:DSD_PRICES(1.0).DimensionDescriptor"
+              }
+            ],
+            "id": "DimensionDescriptor",
+            "dimensions": [
+              {
+                "position": 1,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).REF_AREA"
+                  }
+                ],
+                "id": "REF_AREA",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD:CL_AREA(1.1)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).REF_AREA"
+              },
+              {
+                "position": 2,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).FREQ"
+                  }
+                ],
+                "id": "FREQ",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=SDMX:CL_FREQ(2.1)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).FREQ"
+              },
+              {
+                "position": 3,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).METHODOLOGY"
+                  }
+                ],
+                "id": "METHODOLOGY",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD.SDD.TPS:CL_METHODOLOGY_PRI(1.0)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).METHODOLOGY"
+              },
+              {
+                "position": 4,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).MEASURE"
+                  }
+                ],
+                "id": "MEASURE",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD.SDD.TPS:CL_MEASURE_PRI(1.0)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).MEASURE"
+              },
+              {
+                "position": 5,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).UNIT_MEASURE"
+                  }
+                ],
+                "id": "UNIT_MEASURE",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD:CL_UNIT_MEASURE(1.7)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).UNIT_MEASURE"
+              },
+              {
+                "position": 6,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).EXPENDITURE"
+                  }
+                ],
+                "id": "EXPENDITURE",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD:CL_COICOP_99(1.1)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).EXPENDITURE"
+              },
+              {
+                "position": 7,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).ADJUSTMENT"
+                  }
+                ],
+                "id": "ADJUSTMENT",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD:CL_ADJUSTMENT(1.0)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).ADJUSTMENT"
+              },
+              {
+                "position": 8,
+                "type": "Dimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "dimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=OECD.SDD.TPS:DSD_PRICES(1.0).TRANSFORMATION"
+                  }
+                ],
+                "id": "TRANSFORMATION",
+                "localRepresentation": {
+                  "enumeration": "urn:sdmx:org.sdmx.infomodel.codelist.Codelist=OECD:CL_TRANSFORMATION(1.0)"
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).TRANSFORMATION"
+              }
+            ],
+            "timeDimension": [
+              {
+                "position": 9,
+                "type": "TimeDimension",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "timedimension",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.TimeDimension=OECD.SDD.TPS:DSD_PRICES(1.0).TIME_PERIOD"
+                  }
+                ],
+                "id": "TIME_PERIOD",
+                "localRepresentation": {
+                  "format": {
+                    "textType": "ObservationalTimePeriod"
+                  }
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).TIME_PERIOD"
+              }
+            ]
+          },
+          "measureList": {
+            "links": [
+              {
+                "rel": "self",
+                "type": "measuredescriptor",
+                "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.MeasureDescriptor=OECD.SDD.TPS:DSD_PRICES(1.0).MeasureDescriptor"
+              }
+            ],
+            "id": "MeasureDescriptor",
+            "measures": [
+              {
+                "usage": "optional",
+                "links": [
+                  {
+                    "rel": "self",
+                    "type": "measure",
+                    "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+                    "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Measure=OECD.SDD.TPS:DSD_PRICES(1.0).OBS_VALUE"
+                  }
+                ],
+                "id": "OBS_VALUE",
+                "localRepresentation": {
+                  "format": {
+                    "textType": "Double"
+                  }
+                },
+                "conceptIdentity": "urn:sdmx:org.sdmx.infomodel.conceptscheme.Concept=OECD.SDD.TPS:PRI_CONCEPTS(1.0).OBS_VALUE"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "dataflows": [
+      {
+        "links": [
+          {
+            "rel": "self",
+            "type": "dataflow",
+            "uri": "https://raw.githubusercontent.com/sdmx-twg/sdmx-json/develop/structure-message/tools/schemas/2.0.0/sdmx-json-structure-schema.json",
+            "urn": "urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=OECD.SDD.TPS:DSD_PRICES@DF_PRICES_ALL(1.0)"
+          }
+        ],
+        "id": "DSD_PRICES@DF_PRICES_ALL",
+        "annotations": [
+          {
+            "type": "NonProductionDataflow",
+            "text": "true",
+            "texts": {
+              "en": "true"
+            }
+          },
+          {
+            "id": "@SDMX",
+            "title": "REF_AREA,EXPENDITURE,UNIT_MEASURE",
+            "type": "LAYOUT_ROW"
+          },
+          {
+            "id": "@SDMX",
+            "title": "TIME_PERIOD",
+            "type": "LAYOUT_COLUMN"
+          },
+          {
+            "id": "@SDMX",
+            "title": "MEASURE,METHODOLOGY,TRANSFORMATION,ADJUSTMENT",
+            "type": "LAYOUT_ROW_SECTION"
+          },
+          {
+            "id": "@SDMX",
+            "title": "OBS_STATUS=A,ADJUSTMENT=N,TRANSFORMATION=_Z,UNIT_MULT=0,REF_AREA=WXOECD",
+            "type": "NOT_DISPLAYED"
+          },
+          {
+            "id": "@SDMX",
+            "title": "FREQ=M,MEASURE=CPI,METHODOLOGY=N,UNIT_MEASURE=PA,TRANSFORMATION=GY,ADJUSTMENT=N,LASTNPERIODS=13,EXPENDITURE=_T",
+            "type": "DEFAULT"
+          },
+          {
+            "title": "COMBINED_MEASURE:MEASURE,METHODOLOGY,TRANSFORMATION;COMBINED_UNIT_MEASURE:UNIT_MEASURE,UNIT_MULT,ADJUSTMENT,BASE_PER",
+            "type": "COMBINED_CONCEPTS",
+            "text": "COMBINED_MEASURE:Measure;COMBINED_UNIT_MEASURE:Unit of measure",
+            "texts": {
+              "en": "COMBINED_MEASURE:Measure;COMBINED_UNIT_MEASURE:Unit of measure",
+              "fr": "COMBINED_MEASURE:Measure;COMBINED_UNIT_MEASURE:Unité de mesure"
+            }
+          },
+          {
+            "type": "NonFinalArtefact",
+            "text": "false",
+            "texts": {
+              "en": "false"
+            }
+          }
+        ],
+        "name": "Consumer price indices (CPIs, HICPs), COICOP 1999",
+        "names": {
+          "en": "Consumer price indices (CPIs, HICPs), COICOP 1999",
+          "fr": "Indices des prix à la consommation (IPCs, IPCHs), COICOP 1999"
+        },
+        "description": "This dataset contains statistics on Consumer Price Indices by COICOP 1999 divisions, including national CPIs, Harmonised Indices of Consumer Prices (HICPs) and their associated weights and contributions to national year-on-year inflation. For countries for which data are already available according to the COICOP 2018 classification statistics on Consumer Price Indices can be found in dataset <a href=\"https://data-explorer.oecd.org/vis?lc=en&pg=0&fs%5b0%5d=Topic%2C1%7CEconomy%23ECO%23%7CPrices%23ECO_PRI%23&fc=Topic&bp=true&snb=31&df%5bds%5d=dsDisseminateFinalDMZ&df%5bid%5d=DSD_PRICES_COICOP2018%40DF_PRICES_C2018_ALL&df%5bag%5d=OECD.SDD.TPS&df%5bvs%5d=1.0&dq=.M.N.CPI.PA._T.N.GY&lom=LASTNPERIODS&lo=13&to%5bTIME_PERIOD%5d=false\">Consumer price indices (CPIs, HICPs), COICOP 2018.</a> <br/>The data series presented have been chosen as the most relevant prices statistics for which comparable data across countries is available. Data are available monthly for all the countries except for Australia and New Zealand (quarterly data).",
+        "descriptions": {
+          "en": "This dataset contains statistics on Consumer Price Indices by COICOP 1999 divisions, including national CPIs, Harmonised Indices of Consumer Prices (HICPs) and their associated weights and contributions to national year-on-year inflation. For countries for which data are already available according to the COICOP 2018 classification statistics on Consumer Price Indices can be found in dataset <a href=\"https://data-explorer.oecd.org/vis?lc=en&pg=0&fs%5b0%5d=Topic%2C1%7CEconomy%23ECO%23%7CPrices%23ECO_PRI%23&fc=Topic&bp=true&snb=31&df%5bds%5d=dsDisseminateFinalDMZ&df%5bid%5d=DSD_PRICES_COICOP2018%40DF_PRICES_C2018_ALL&df%5bag%5d=OECD.SDD.TPS&df%5bvs%5d=1.0&dq=.M.N.CPI.PA._T.N.GY&lom=LASTNPERIODS&lo=13&to%5bTIME_PERIOD%5d=false\">Consumer price indices (CPIs, HICPs), COICOP 2018.</a> <br/>The data series presented have been chosen as the most relevant prices statistics for which comparable data across countries is available. Data are available monthly for all the countries except for Australia and New Zealand (quarterly data).",
+          "fr": "Cet ensemble de donn&eacute;es contient des statistiques sur les indices de prix &agrave; la consommation pour les divisions de la classification COICOP 1999, et contient les IPCs nationaux, les indices de prix &agrave; la consommation harmonis&eacute;s (IPCHs) et les poids associ&eacute;s, ainsi que les contributions &agrave; l&rsquo;inflation en glissement annuel nationale. Pour les pays pour lesquels les donn&eacute;es sont d&eacute;j&agrave; disponibles selon la classification COICOP 2018, les statistiques sur les indices de prix &agrave; la consommation se trouvent dans l&rsquo;ensemble de donn&eacute;es&nbsp. <a href=\"https://data-explorer.oecd.org/vis?lc=fr&pg=0&fs%5b0%5d=Topic%2C1%7CEconomy%23ECO%23%7CPrices%23ECO_PRI%23&fc=Topic&bp=true&snb=31&df%5bds%5d=dsDisseminateFinalDMZ&df%5bid%5d=DSD_PRICES_COICOP2018%40DF_PRICES_C2018_ALL&df%5bag%5d=OECD.SDD.TPS&df%5bvs%5d=1.0&dq=.M.N.CPI.PA._T.N.GY&lom=LASTNPERIODS&lo=13&to%5bTIME_PERIOD%5d=false\">Indices des prix &agrave; la consommation (IPCs), COICOP 2018. </a> <br/>Les s&eacute;ries pr&eacute;sent&eacute;es ont &eacute;t&eacute; choisies car elles sont consid&eacute;r&eacute;es comme les statistiques de prix les plus pertinentes pour lesquelles des donn&eacute;es comparables entre les pays sont disponibles. Les donn&eacute;es sont mensuelles pour tous les pays &agrave; l&rsquo;exception de l&rsquo;Australie et de la Nouvelle-Z&eacute;lande (donn&eacute;es trimestrielles)."
+        },
+        "version": "1.0",
+        "agencyID": "OECD.SDD.TPS",
+        "isExternalReference": false,
+        "structure": "urn:sdmx:org.sdmx.infomodel.datastructure.DataStructure=OECD.SDD.TPS:DSD_PRICES(1.0)"
+      }
+    ]
+  }
+}

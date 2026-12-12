@@ -622,6 +622,27 @@ sebe. Prioritet unutar vala slijedi pokrivenost iz odjeljka 4.
 | P1 | Prikazi iz podataka | `lib/empirical/displays.ts` | Tablica i grafikon (podaci za postojeći blok prikaza) sa `ledgerId` po ćeliji i natpisom izvora; usklađeno s valom 3 i 4 | Svaka ćelija ima `ledgerId`; zbrojevi prolaze `checkTables`; bez provjere forme (Lekta) | implementer |
 | R1 | Router: novi zadaci | `lib/server/ai/model-router.ts`, `lib/server/ai/model-router.test.ts` | `empirical_codebook` (writing), `empirical_extract` i `empirical_code_a` (checks), `empirical_code_b` (lanac s isključenjem providera kodera A, nikad isti model) | Testovi lanca kao za `final_review`; nepoznat zadatak i dalje `checks` | critical |
 
+Izvedba C1 (pregled PR-a #130, 12. 12. 2026.):
+
+- **Katalog Eurostata za pretragu** je `dataflow/ESTAT/all?detail=allstubs` (oko 1,5 MB, 2 do 3 s), ne puni
+  dataflow (oko 20 MB, 15 do 20 s i stotine MB pri parsiranju), koji ne stane u rok i memoriju serverless
+  funkcije. Granica je 4 MB i 20 s; datum ažuriranja skupa daje `metadata`. Katalozi se drže u memoriji
+  instance 6 sati (samo kod i naziv); hladna instanca ga dohvaća ponovno.
+- **Razmak zahtjeva** (`minIntervalMs` retka) dijele svi istodobni zahtjevi iste instance (zajedničko stanje u
+  `lib/server/sources/http.ts`, test s dva istodobna poziva). Između instanci serverless funkcija nije
+  zajednički: N instanci smije poslati do N zahtjeva u razmaku. Razmak je Katedrina granica, ne uvjet izvora;
+  zajednički razmak preko instanci (npr. u bazi) je zaseban paket ako izvor uvede ograničenje.
+- **robots.txt** vrijedi samo iz odgovora 200 s `text/plain` bez izazova zaštite od botova; izazov ili HTML
+  stranica ruše dohvat (zatvoreno pri kvaru). 404 i 410 znače da pravila nema.
+- **Licence:** Svjetska banka daje seriju samo uz `License_Type` CC BY 4.0 iz metapodataka serije, a podaci se
+  traže iz istog izvora (`source`) čija je licenca provjerena. Eurostat: skup s teritorijem izvan EU, EFTA-e i
+  država kandidatkinja nosi napomenu da se ti podaci smiju koristiti samo nekomercijalno (i skup izvornih
+  institucija izvan Eurostata); smije li Katedra kao komercijalni alat takve podatke dohvatiti za studenta je
+  dio pravne provjere iz odjeljka 14 (točka 1). OECD konektor prima samo tokove OECD-ovih agencija.
+- **WHO:** redak `who` pokriva data.who.int; GHO OData (`ghoapi.azureedge.net/api`) nema redak jer uvjeti nisu
+  jednoznačni (odjeljak 14, točka 9). Konektor postoji, a registar ga odbija.
+- **DZS:** bez automatskog dohvata (odjeljak 14, točka 10).
+
 ### Val 3: analiza sadržaja i dokumenata (D1, D3, D4)
 
 | WP | Što | Datoteke | Gotovo kad | Testovi | Razina |
@@ -658,6 +679,13 @@ A2 prije C1 i C2. Nijedan paket ne uključuje zastavicu; uključenje je zasebna 
 6. **Popis pet vođa i razdoblje** za mjerilo populizma.
 7. **Rok brisanja** korpusa i skupova pod uvjetima brisanja (predaja rada ili fiksni rok).
 8. **Studentovi zdravstveni podaci:** potvrda da modul ne prima podatke pacijenata ni kao upload.
+9. **WHO GHO OData API** (`ghoapi.azureedge.net/api`): stranica API-ja nema uvjeta; uvjeti data.who.int (CC BY
+   4.0) spominju API-je općenito, a uvjeti WHO podatkovnih kompilacija na who.int dopuštaju uporabu "for public
+   health purposes" i traže pisano odobrenje za izmjene osim stilskih. Koji uvjeti vrijede (ili pisani upit
+   WHO-u) prije retka registra za taj host.
+10. **DZS PxWeb API** (`web.dzs.hr/PXWeb/api/v1/`): host nije u registru, uvjeti API-ja nisu provjereni, a upit
+    podataka ide metodom POST, koju zajednički klijent ne podržava. Uključenje traži redak registra i zaseban
+    paket za dohvat.
 9. **D7 izračun i simulacija:** izvršavanje koda samo u pregledniku (WebR ili Pyodide) ili nikako.
 10. **Novinski portali:** potvrda pravila iz 6.3 (nikad automatski; studentovi članci samo uz ručno kodiranje).
 11. **Cijena:** dodatak 1 do 5 USD po radu (odjeljak 8) ide u Pass ili se naplaćuje iz novčanika.

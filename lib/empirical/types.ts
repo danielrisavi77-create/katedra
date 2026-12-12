@@ -94,3 +94,88 @@ export interface EmpiricalAdapter {
 
 /** Vrsta istraživanja u F0 (odjeljak 2). */
 export type EmpiricalResearchKind = 'public_data' | 'student_data' | 'theoretical'
+
+/**
+ * Skup podataka statističkog konektora u urednom (tidy) obliku: jedan redak po opažanju (WP-C1,
+ * lib/server/empirical/connectors). Vrijednost `null` znači da izvor nema vrijednost ("nije dostupno");
+ * konektor nikad ne procjenjuje ni ne popunjava praznine. Licenca, uvjeti i navod dolaze iz retka
+ * registra politika izvora, nikad iz odgovora izvora.
+ */
+export interface TidyObservation {
+  /** Kod teritorija iz izvora (npr. "HR", "HRV"); null kad skup nema teritorijalnu dimenziju. */
+  geo: string | null
+  geoLabel: string | null
+  /** Razdoblje kako ga izvor zapisuje (npr. "2023", "2023-Q1", "2023-01"). */
+  time: string
+  /** Kod jedinice iz izvora; null kad izvor jedinicu ne daje kao kod. */
+  unit: string | null
+  /** Naziv jedinice iz izvora (dimenzija ili metapodatak pokazatelja); null kad ga izvor ne daje. */
+  unitLabel: string | null
+  value: number | null
+  /** Oznaka statusa opažanja iz izvora (npr. Eurostat "p" privremeno, "e" procjena izvora). */
+  status: string | null
+  /** Ostale dimenzije opažanja: kod dimenzije na kod vrijednosti. */
+  dimensions: Readonly<Record<string, string>>
+}
+
+export interface TidyDatasetQuery {
+  /** Izričito tražene dimenzije i vrijednosti, kako ih je zadao zahtjev. */
+  dimensions: Readonly<Record<string, readonly string[]>>
+  timeFrom: string | null
+  timeTo: string | null
+}
+
+export interface TidyDataset {
+  schemaVersion: 1
+  sourcePolicyId: SourcePolicyId
+  datasetCode: string
+  title: string
+  query: TidyDatasetQuery
+  /** Nazivi dimenzija iz izvora (kod na naziv). */
+  dimensionLabels: Readonly<Record<string, string>>
+  observations: readonly TidyObservation[]
+  /** Navod izvora iz retka registra s kodom skupa i datumom preuzimanja. */
+  citation: string
+  /** Licenca iz retka registra. */
+  licence: string
+  /** Uvjeti iz retka registra koje rad mora poštovati. */
+  conditions: readonly string[]
+  /** Datum provjere uvjeta retka registra koji je vrijedio pri dohvatu. */
+  policyVerifiedAt: string
+  /** ISO 8601, UTC: vrijeme zadnjeg odgovora iz kojeg je skup nastao. */
+  retrievedAt: string
+  /** itemId zapisa podrijetla svih odgovora iz kojih je skup nastao. */
+  provenanceItemIds: readonly string[]
+  /** Napomene izvora koje utječu na uporabu (npr. institucije izvan Eurostata, množitelj jedinice). */
+  notes: readonly string[]
+}
+
+export interface DatasetSearchHit {
+  sourcePolicyId: SourcePolicyId
+  code: string
+  title: string
+  /** Zadnje ažuriranje podataka kako ga izvor navodi; null kad ga izvor ne navodi. */
+  updated: string | null
+}
+
+export interface DatasetDimensionInfo {
+  id: string
+  label: string | null
+  /** Redoslijed u ključu serije (SDMX), kad ga izvor daje. */
+  position: number | null
+}
+
+export interface DatasetMetadata {
+  sourcePolicyId: SourcePolicyId
+  code: string
+  title: string
+  description: string | null
+  updated: string | null
+  /** DOI skupa kad ga izvor objavljuje (npr. Eurostat 10.2908/...). */
+  doi: string | null
+  /** Dimenzije kad ih izvor daje u metapodacima; prazno znači da se vide tek u odgovoru serije. */
+  dimensions: readonly DatasetDimensionInfo[]
+  /** Licenca kako je navodi sam izvor uz skup (npr. Svjetska banka po seriji); licenca rada je uvijek iz registra. */
+  sourceLicence: string | null
+  notes: readonly string[]
+}
