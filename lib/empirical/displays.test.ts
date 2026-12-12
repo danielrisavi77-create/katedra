@@ -15,25 +15,37 @@ import {
   sourceLine,
   tableToMarkdown,
   type ChartSpec,
-  type LedgerValue,
   type SourceSpec,
   type TableSpec,
 } from './displays'
+import type { StatsLedgerEntry } from './ledger'
 
-const ledger: LedgerValue[] = [
-  { id: 'T1.a', value: 1234.5678 },
-  { id: 'T1.b', value: 765.4322 },
-  { id: 'T1.tot', value: 2000 },
-  { id: 'S.a', value: 61.7284 },
-  { id: 'S.b', value: 38.2716 },
-  { id: 'S.tot', value: 100 },
-  { id: 'G.2019', value: 3.2 },
-  { id: 'G.2020', value: -8.1 },
-  { id: 'G.2021', value: 13.04 },
-  { id: 'X.1', value: 10 },
-  { id: 'X.2', value: 20 },
-  { id: 'Y.1', value: 1.5 },
-  { id: 'Y.2', value: 2.75 },
+/** Redak knjige izračuna (L1); prikaz čita samo id i vrijednost, ostala polja su ugovor retka. */
+const row = (id: string, value: number): StatsLedgerEntry => ({
+  id,
+  method: 'descriptives',
+  inputs: { datasetHash: 'a'.repeat(64), variables: ['x'], filter: null, weights: null },
+  decisions: [],
+  value,
+  display: String(value),
+  unit: null,
+  n: 1,
+})
+
+const ledger: StatsLedgerEntry[] = [
+  row('T1.a', 1234.5678),
+  row('T1.b', 765.4322),
+  row('T1.tot', 2000),
+  row('S.a', 61.7284),
+  row('S.b', 38.2716),
+  row('S.tot', 100),
+  row('G.2019', 3.2),
+  row('G.2020', -8.1),
+  row('G.2021', 13.04),
+  row('X.1', 10),
+  row('X.2', 20),
+  row('Y.1', 1.5),
+  row('Y.2', 2.75),
 ]
 const own: SourceSpec = { kind: 'own_calculation', basedOn: [{ name: 'Eurostat', dataset: 'nama_10_gdp', retrievedAt: '2026-12-12' }] }
 
@@ -117,8 +129,8 @@ describe('tablica', () => {
         const col = tableSpec.columns[j - 1]
         const e = byId.get(c.ledgerId as string)
         expect(e, `ledgerId ${c.ledgerId}`).toBeDefined()
-        expect(c.text).toBe(`${formatHr((e as LedgerValue).value, col.decimals ?? 0)}${col.unit ? ` ${col.unit}` : ''}`)
-        expect(c.value).toBe((e as LedgerValue).value)
+        expect(c.text).toBe(`${formatHr((e as StatsLedgerEntry).value, col.decimals ?? 0)}${col.unit ? ` ${col.unit}` : ''}`)
+        expect(c.value).toBe((e as StatsLedgerEntry).value)
       }
     expect(numeric).toBe(6)
     expect([...t.ledgerIds].sort()).toEqual(['S.a', 'S.b', 'S.tot', 'T1.a', 'T1.b', 'T1.tot'])
@@ -130,7 +142,7 @@ describe('tablica', () => {
     expect(bad.findings.some((f) => f.severity === 'error' && f.code === 'ukupno_ne_zbraja')).toBe(true)
   })
   it('udjeli koji ne daju 100 su error; zaokruživanje je warning s odlukom', () => {
-    const l2 = [...ledger, { id: 'U.a', value: 33.33 }, { id: 'U.b', value: 33.33 }, { id: 'U.c', value: 33.34 }, { id: 'U.d', value: 40 }]
+    const l2 = [...ledger, row('U.a', 33.33), row('U.b', 33.33), row('U.c', 33.34), row('U.d', 40)]
     const spec = (ids: string[]): TableSpec => ({ ...tableSpec, columns: [{ header: 'Udio', decimals: 1, unit: '%', sumsTo100: true }], rows: ids.map((id, i) => ({ label: `r${i}`, cells: [{ ledgerId: id }] })) })
     expect(buildTable(spec(['U.a', 'U.b', 'U.c']), l2, 1).findings.filter((f) => f.severity === 'error')).toEqual([])
     const warn = buildTable(spec(['U.a', 'U.b', 'U.c']), l2, 1)
@@ -149,8 +161,8 @@ describe('tablica', () => {
     expect(() => buildTable({ ...tableSpec, rows: [{ label: 'A', cells: [{ ledgerId: 'NEMA' }, { ledgerId: 'S.a' }] }] }, ledger, 1)).toThrow(/NEMA/)
     expect(() => buildTable({ ...tableSpec, rows: [{ label: 'A', cells: [{ ledgerId: 'T1.a' }] }] }, ledger, 1)).toThrow(/ćelija/)
     expect(() => buildTable(tableSpec, [...ledger, ledger[0]], 1)).toThrow(/dvostruki/)
-    expect(() => buildTable(tableSpec, [...ledger, { id: 'Z', value: NaN }, ], 1)).not.toThrow()
-    expect(() => buildTable({ ...tableSpec, rows: [{ label: 'A', cells: [{ ledgerId: 'Z' }, { ledgerId: 'S.a' }] }] }, [...ledger, { id: 'Z', value: NaN }], 1)).toThrow(/konačan/)
+    expect(() => buildTable(tableSpec, [...ledger, row('Z', NaN), ], 1)).not.toThrow()
+    expect(() => buildTable({ ...tableSpec, rows: [{ label: 'A', cells: [{ ledgerId: 'Z' }, { ledgerId: 'S.a' }] }] }, [...ledger, row('Z', NaN)], 1)).toThrow(/konačan/)
   })
   it('ručno promijenjena brojka ne odgovara knjizi (kontrola praćenja)', () => {
     const tampered = tableToMarkdown(t).replace('1.235', '1.236')
@@ -174,7 +186,7 @@ const barSpec: ChartSpec = {
 }
 
 /** Svaki <text> osim osi (tick, naslovi, kategorije, legenda) mora imati data-ledger-id i tekst izveden iz knjige. */
-function traceSvg(svg: string, led: LedgerValue[], dec: number, unit?: string): number {
+function traceSvg(svg: string, led: StatsLedgerEntry[], dec: number, unit?: string): number {
   const byId = new Map(led.map((e) => [e.id, e]))
   let traced = 0
   for (const m of svg.matchAll(/<text ([^>]*)>([^<]*)<\/text>/g)) {
@@ -184,7 +196,7 @@ function traceSvg(svg: string, led: LedgerValue[], dec: number, unit?: string): 
     expect(id, `tekst "${m[2]}" bez ledgerId`).toBeDefined()
     const e = byId.get(id as string)
     expect(e).toBeDefined()
-    expect(m[2]).toBe(`${formatHr((e as LedgerValue).value, dec)}${unit ? ` ${unit}` : ''}`)
+    expect(m[2]).toBe(`${formatHr((e as StatsLedgerEntry).value, dec)}${unit ? ` ${unit}` : ''}`)
     traced++
   }
   return traced

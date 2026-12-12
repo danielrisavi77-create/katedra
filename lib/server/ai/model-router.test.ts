@@ -3,7 +3,19 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_IDS } from '../../agents/contracts'
 import { WRITING_TASK_KINDS } from '../../manuscript/ai-task-contract'
 import { getModelSpec } from './model-registry'
-import { AGENT_ROLE, providerApiKey, resolveModelChain, reviewIndependence, ROLE_DEFAULT_CHAINS, roleForTask, TASK_ROLE } from './model-router'
+import {
+  AGENT_ROLE,
+  coderIndependence,
+  EMPIRICAL_TASK_KINDS,
+  providerApiKey,
+  resolveEmpiricalChain,
+  resolveModelChain,
+  reviewIndependence,
+  ROLE_DEFAULT_CHAINS,
+  roleForTask,
+  TASK_ROLE,
+  type EmpiricalTaskKind,
+} from './model-router'
 
 const ALL_KEYS = { ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o', GEMINI_API_KEY: 'g' }
 const ids = (env: Record<string, string | undefined>, role: Parameters<typeof resolveModelChain>[0]) =>
@@ -147,5 +159,80 @@ describe('simulated provider "simulacija" (staging, owner decision 2026-12-11)',
     expect(chain.models[0].id).toBe('claude-opus-5-5')
     expect(chain.simulation).toBeUndefined()
     expect(providerApiKey('anthropic', ALL_KEYS)).toBe('a')
+  })
+})
+
+describe('empirijski modul: zadaci i koderi (WP-R1)', () => {
+  const ON = { ...ALL_KEYS, KATEDRA_EMPIRICAL_MODULE: 'true' }
+  const empirical = (task: EmpiricalTaskKind, env: Record<string, string | undefined>, coderA?: string) =>
+    resolveEmpiricalChain(task, env, coderA === undefined ? {} : { coderA }).models.map((model) => model.id)
+
+  it('maps the new tasks to their roles; the chat router still treats them as unknown (checks)', () => {
+    expect(empirical('empirical_codebook', ON)).toEqual(ids(ALL_KEYS, 'writing'))
+    expect(empirical('empirical_extract', ON)).toEqual(ids(ALL_KEYS, 'checks'))
+    expect(empirical('empirical_code_a', ON)).toEqual(ids(ALL_KEYS, 'checks'))
+    for (const kind of EMPIRICAL_TASK_KINDS) {
+      expect(roleForTask(kind)).toBe('checks')
+      expect(Object.prototype.hasOwnProperty.call(TASK_ROLE, kind)).toBe(false)
+    }
+  })
+
+  it('negative control: with the module flag off every empirical chain is empty, even with all keys', () => {
+    for (const flag of [undefined, '1', 'TRUE', '']) {
+      for (const kind of EMPIRICAL_TASK_KINDS) {
+        const chain = resolveEmpiricalChain(kind, { ...ALL_KEYS, KATEDRA_EMPIRICAL_MODULE: flag })
+        expect(chain.models, `${kind} ${String(flag)}`).toEqual([])
+        expect(chain.disabled).toBe('module_off')
+      }
+    }
+  })
+
+  it('puts coder B on a different provider than coder A, with a different model of the same provider last', () => {
+    const chain = resolveEmpiricalChain('empirical_code_b', ON)
+    expect(chain.coderAModel).toBe('claude-haiku-5-5')
+    expect(chain.models.map((model) => model.id)).toEqual(['gemini-3.8-flash', 'gpt-6.2-sol', 'claude-sonnet-5-5'])
+    expect(coderIndependence(getModelSpec('claude-haiku-5-5')!, chain.models[0])).toBe('cross-provider')
+    // Koder A koji je stvarno kodirao odreduje iskljucenje: Gemini koder A, pa Gemini ide tek kao drugi Gemini model.
+    const geminiA = resolveEmpiricalChain('empirical_code_b', ON, { coderA: 'gemini-3.8-flash' })
+    expect(geminiA.models.map((model) => model.id)).toEqual(['gpt-6.2-sol', 'gemini-4-hydrogen'])
+    expect(geminiA.skipped).toContainEqual({ id: 'gemini-3.8-flash', reason: 'same_provider_as_coder_a' })
+  })
+
+  it('falls back to a different model of the same provider when only one provider has a key', () => {
+    const anthropicOnly = resolveEmpiricalChain('empirical_code_b', { ANTHROPIC_API_KEY: 'a', KATEDRA_EMPIRICAL_MODULE: 'true' })
+    expect(anthropicOnly.coderAModel).toBe('claude-haiku-5-5')
+    expect(anthropicOnly.models.map((model) => model.id)).toEqual(['claude-sonnet-5-5'])
+    expect(coderIndependence(getModelSpec('claude-haiku-5-5')!, anthropicOnly.models[0])).toBe('same-provider')
+    const geminiOnly = resolveEmpiricalChain('empirical_code_b', { GEMINI_API_KEY: 'g', KATEDRA_EMPIRICAL_MODULE: 'true' })
+    expect(geminiOnly.coderAModel).toBe('gemini-3.8-flash')
+    expect(geminiOnly.models.map((model) => model.id)).toEqual(['gemini-4-hydrogen'])
+    // Bez kodera A nema ni kodera B (OpenAI nije u lancu checks); bez ijednog kljuca prazno.
+    expect(empirical('empirical_code_b', { OPENAI_API_KEY: 'o', KATEDRA_EMPIRICAL_MODULE: 'true' })).toEqual([])
+    expect(empirical('empirical_code_b', { KATEDRA_EMPIRICAL_MODULE: 'true' })).toEqual([])
+  })
+
+  it('negative control: coder B is never the same model as coder A, whatever the configuration', () => {
+    // Nadjacavanje koje imenuje model kodera A: preskocen kao isti provider, a ni zamjena istog providera nije on.
+    const override = resolveEmpiricalChain('empirical_code_b', { ...ON, KATEDRA_MODEL_CODER_B: 'claude-haiku-5-5', KATEDRA_MODEL_CODER_B_FALLBACKS: 'claude-haiku-5-5' })
+    expect(override.models.map((model) => model.id)).toEqual(['claude-sonnet-5-5'])
+    for (const coderA of ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-carbon']) {
+      for (const env of [ON, { ANTHROPIC_API_KEY: 'a' }, { OPENAI_API_KEY: 'o' }, { GEMINI_API_KEY: 'g' }]) {
+        const models = empirical('empirical_code_b', { ...env, KATEDRA_EMPIRICAL_MODULE: 'true' }, coderA)
+        expect(models, `${coderA} ${Object.keys(env).join(',')}`).not.toContain(coderA)
+      }
+    }
+    expect(() => coderIndependence(getModelSpec('claude-haiku-5-5')!, getModelSpec('claude-haiku-5-5')!)).toThrow(/isti model/)
+    // Nepoznat koder A se ne pogada.
+    expect(resolveEmpiricalChain('empirical_code_b', ON, { coderA: 'mistral-large' })).toMatchObject({ models: [], skipped: [{ id: 'mistral-large', reason: 'unknown_model' }] })
+  })
+
+  it('follows the simulation rules: active on staging, refused (empty) in production', () => {
+    const staging = { KATEDRA_AI_SIMULATION: 'true', KATEDRA_ENV: 'staging', NEXT_PUBLIC_SUPABASE_URL: 'https://bnyemcnsphlitjradrst.supabase.co', KATEDRA_EMPIRICAL_MODULE: 'true' }
+    const simulated = resolveEmpiricalChain('empirical_code_b', staging)
+    expect(simulated.simulation).toMatchObject({ mode: 'active' })
+    expect(simulated.models.map((model) => model.id)).toEqual(['gemini-3.8-flash', 'gpt-6.2-sol', 'claude-sonnet-5-5'])
+    const production = resolveEmpiricalChain('empirical_code_b', { ...staging, ...ALL_KEYS, CONTEXT: 'production' })
+    expect(production.models).toEqual([])
+    expect(production.simulation).toMatchObject({ mode: 'refused' })
   })
 })

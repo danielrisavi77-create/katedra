@@ -5,31 +5,27 @@
 // glas_fpzg.md §4). Granica prema Lekti: ovdje je samo SADRŽAJ (tekst natpisa, brojke, SVG podaci); SEQ polja, stil natpisa i
 // popise prikaza provjerava i slaže Lekta. Provjere zbrojeva su provjere sadržaja (kao `lib/quality/numbers/tables.ts`), ne
 // ocjena forme dokumenta.
-// Tip `LedgerValue` je strukturno podskup `StatsLedgerEntry` (E6), pa se L1 knjiga može predati izravno.
+// Prikaz prima redove knjige izračuna (`StatsLedgerEntry`, WP-L1, lib/empirical/ledger.ts). Tekst ćelije nastaje iz `value` i
+// decimala stupca (pravilo prikaza tablice), ne iz polja `display` retka.
 
+import type { StatsLedgerEntry } from './ledger'
 import { displayedSharesSum } from './stats/descriptive'
 
 // ---------- knjiga i zapis brojeva ----------
 
-export interface LedgerValue {
-  id: string
-  value: number
-  unit?: string | null
-}
+export type LedgerInput = readonly StatsLedgerEntry[] | ReadonlyMap<string, StatsLedgerEntry>
 
-export type LedgerInput = readonly LedgerValue[] | ReadonlyMap<string, LedgerValue>
-
-function ledgerMap(ledger: LedgerInput): ReadonlyMap<string, LedgerValue> {
+function ledgerMap(ledger: LedgerInput): ReadonlyMap<string, StatsLedgerEntry> {
   if (ledger instanceof Map) return ledger
-  const m = new Map<string, LedgerValue>()
-  for (const e of ledger as readonly LedgerValue[]) {
+  const m = new Map<string, StatsLedgerEntry>()
+  for (const e of ledger as readonly StatsLedgerEntry[]) {
     if (m.has(e.id)) throw new RangeError(`displays: dvostruki id u knjizi izračuna: ${e.id}`)
     m.set(e.id, e)
   }
   return m
 }
 
-function lookup(m: ReadonlyMap<string, LedgerValue>, id: string, where: string): LedgerValue {
+function lookup(m: ReadonlyMap<string, StatsLedgerEntry>, id: string, where: string): StatsLedgerEntry {
   const e = m.get(id)
   if (!e) throw new RangeError(`displays: ${where} upućuje na ledgerId koji ne postoji u knjizi izračuna: ${id}`)
   if (!Number.isFinite(e.value)) throw new RangeError(`displays: ${where}: vrijednost za ${id} nije konačan broj`)
