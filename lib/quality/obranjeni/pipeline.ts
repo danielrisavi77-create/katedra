@@ -12,7 +12,7 @@
 // Pokrivenost se računa kao na serveru (measureCoverage), uz odlomke punog teksta koje poglavlje dobiva.
 // Izvori prije plana (katedra-pkg katedra-lite plan.md, isto kao studio): otkrivanje i puni tekst idu prije ovog toka
 // (scripts/evals/obranjeni.mjs), pa uputa za plan nosi otkrivene izvore s ključevima I1, I2 ... i plan ih raspoređuje.
-import { legalReference } from '../../academic/legal-source'
+import { citedReferenceList, referenceEntryText, referenceNotes } from '../../manuscript/reference-list'
 import {
   acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
@@ -74,6 +74,8 @@ export interface PipelineResult {
   /** Koraci koji čekaju odgovor (zahtjevi su zapisani). */
   pending: string[]
   manuscript?: QualityManuscript & { sources: ObranjeniSource[] }
+  /** Napomene studentu o popisu literature: izvori izvan popisa jer ih tekst ne citira i citati bez izvora. */
+  referenceNotes?: string[]
   steps: Array<{ step: string; role: ModelRole; model: string; usd: number | null; usageEstimated: boolean; independence: ReviewIndependence | null }>
   planOrigin?: 'ai' | 'fallback'
   plan: PlanReport
@@ -332,9 +334,12 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       texts.set(section.id, splitAnswerNotes(answer.text).body)
     }
   }
-  // Pravni izvor bez autora (ugovor EU) ide u popis punim nazivom i glasilom, kao što ga tekst citira kraticom.
-  const referencesText = sources.map((s) => legalReference({ title: s.title, authors: s.authors, year: s.year, type: s.type, venue: s.venue, urlOrDoi: s.url ?? undefined })
-    ?? [s.authors, s.year ? `(${s.year})` : '', s.title, s.doi ? `https://doi.org/${s.doi}` : s.url ?? ''].filter(Boolean).join(' ')).join('\n')
+  // Popis literature rada: samo djela koja tekst citira (isti parser kao provjera citata); pravni izvor bez autora ide punim
+  // nazivom i glasilom. Necitirani izvori ostaju u knjižnici (sources), ne u popisu rada.
+  const bodyText = assembleBody(manuscript, Object.fromEntries(texts)).map((part) => part.text).join('\n\n')
+  const referenceList = citedReferenceList(bodyText, msources)
+  result.referenceNotes = referenceNotes(referenceList)
+  const referencesText = referenceList.entries.map(referenceEntryText).join('\n')
   result.manuscript = {
     title: testCase.title, researchQuestion: plan.question || testCase.researchQuestion, thesis: plan.thesis || undefined,
     sections: manuscript.sections.map((s) => {
