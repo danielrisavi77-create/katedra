@@ -96,7 +96,8 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     type: c.type,
     ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
-    ...(c.attribution ? { notes: `${c.attribution}${c.url ? `: ${c.url}` : ''}` } : {}),
+    // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).
+    ...(c.attribution || c.registryNote ? { notes: [c.attribution ? `${c.attribution}${c.url ? `: ${c.url}` : ''}` : '', c.registryNote ?? ''].filter(Boolean).join(' ') } : {}),
     origin: 'registry',
     verified: false,
   }

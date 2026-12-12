@@ -130,3 +130,18 @@ describe('otkrivanje izvora: web pretraga prva, registri potvrduju i dopunjuju',
     expect(withoutWeb.coverage.some((r) => r.connector === 'web')).toBe(false)
   })
 })
+
+describe('napomena u izvoru rada', () => {
+  it('nepotvrden web izvor nosi napomenu i porijeklo "web" u radu; potvrdeni Hrčak zapis samo atribuciju', async () => {
+    const { candidateToManuscriptSource } = await import('./types')
+    const { sourceProvenance, PROVENANCE_LABEL } = await import('../../manuscript/source-provenance')
+    const r = await resolveWebHit(hit({ url: 'https://repozitorij.fpzg.unizg.hr/x', title: 'Diplomski rad o ZVSP-u', type: 'ocjenski_rad', authors: ['Horvat, Ana'] }), { http: testClient([]), env: {}, now: NOW })
+    const src = candidateToManuscriptSource(r.candidate)
+    expect(src.notes).toBe(WEB_UNVERIFIED_NOTE)
+    expect(PROVENANCE_LABEL[sourceProvenance(src)]).toBe('pronađeno web pretragom (metapodaci nisu potvrđeni u registru)')
+    const h = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/clanak/990001', title: 'x y z' }), { http: testClient([]), env: {}, now: NOW, hrcakIndex: () => index })
+    const hs = candidateToManuscriptSource(h.candidate)
+    expect(hs.notes).toBe(`${HRCAK_ATTRIBUTION}: https://hrcak.srce.hr/990001`)
+    expect(sourceProvenance(hs)).toBe('registry')
+  })
+})
