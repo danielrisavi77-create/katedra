@@ -45,9 +45,18 @@ export const sectionTitleOf = (body: TaskBody) => body.context.manuscript.sectio
  */
 export const APPROVABLE_PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni, ne volumni.","question":"Je li oporavak vrijednosni?","perspectives":[{"label":"Ekonomska","position":"Prihod raste.","why":"Mjeri vrijednost."},{"label":"Okolišna","position":"Pritisak raste.","why":"Mjeri trošak."}],"chapters":[
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst i pitanje."},
-{"title":"Teorijski okvir","role":"teorija","pages":4,"content":"Pojmovi.","subchapters":[{"title":"Pojam oporavka","words":600,"content":"Vrijednosni i volumni oporavak.","sources":[],"additionalSources":["[D] pregledni članak o oporavku turizma"]}]},
-{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu.","subchapters":[{"title":"Prihod i broj gostiju","words":600,"content":"Usporedba prihoda i dolazaka.","sources":[],"additionalSources":["[E] službena statistika dolazaka"]}]},
+{"title":"Teorijski okvir","role":"teorija","pages":4,"content":"Pojmovi.","subchapters":[{"title":"Pojam oporavka","words":600,"content":"Vrijednosni i volumni oporavak.","sources":["I1"],"additionalSources":["[D] pregledni članak o oporavku turizma"]}]},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu.","subchapters":[{"title":"Prihod i broj gostiju","words":600,"content":"Usporedba prihoda i dolazaka.","sources":["I1"],"additionalSources":["[E] službena statistika dolazaka"]}]},
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
+
+/**
+ * Izvor sa sažetkom (I1) za rukopise u testovima tijeka. Bez ikakve građe tijelo rada staje prije pisanja (pokrivenost
+ * dokazima, treba autora), pa test koji provjerava redoslijed pisanja treba barem sažetak planiranog izvora.
+ */
+export const TEST_SOURCE = {
+  id: 'src-test', title: 'Turizam i oporavak', authors: 'Horvat, Ana', year: '2020', verified: true,
+  abstract: 'Rad analizira oporavak turizma nakon krize i razlikuje vrijednosni od volumnog oporavka na podacima o prihodu i dolascima gostiju.',
+}
 
 /** Studentovo odobrenje u testovima: čim plan čeka odluku, host ga odobri (kao klik na "Odobri plan"). */
 export function useApprovedPlan<T extends { awaitingPlanApproval: boolean; approvePlan: () => boolean }>(live: T): T {

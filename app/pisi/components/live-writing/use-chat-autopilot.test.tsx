@@ -8,17 +8,18 @@ import type { AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-
 import { createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { MENTOR_PERMISSION_COPY, MentorPermissionDialog } from '../policy/mentor-permission-dialog'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { callsOf, json, routeFetch, sectionTitleOf, streamOf, useApprovedPlan } from './test-fetch'
+import { callsOf, json, routeFetch, sectionTitleOf, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni.","question":"Je li?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Sažetak","role":"sazetak","pages":0.5,"content":"s"},
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst i pitanje."},
-{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu.","subchapters":[{"title":"Prihod","words":1200,"content":"Prihod po godinama.","sources":[],"additionalSources":["[E] statistika prihoda"]}]},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu.","subchapters":[{"title":"Prihod","words":1200,"content":"Prihod po godinama.","sources":["I1"],"additionalSources":["[E] statistika prihoda"]}]},
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
 const AUDIT = '<!-- PREGLED:JSON -->{"summary":"Teza stoji.","findings":[{"severity":"vazno","place":"Analiza","quote":"x","note":"Nedostaje izvor.","fix":"treba_autora"}]}<!-- /PREGLED:JSON -->'
 
-const fixed: ManuscriptV1 = createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' })
+// Izvor sa sažetkom: tijelo rada bez ikakve građe staje prije pisanja (pokrivenost dokazima).
+const fixed: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' }), sources: [TEST_SOURCE] }
 const fetchMock = vi.fn()
 beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -38,7 +39,6 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     const { session } = result.current
     expect(session.tasks.map((task) => `${task.kind}:${task.status === 'needs_decision' ? 'decide' : task.status}`)).toEqual(['plan:done', 'sources:done', 'chapter:decide', 'chapter:decide', 'chapter:decide', 'summary:decide', 'statement:done', 'audit:done', 'review:decide'])
     expect(session.plan?.plan?.thesis).toContain('vrijednosni')
-    expect(session.assumptions?.join(' ')).toContain('Nema dodanih izvora')
 
     const drafts = callsOf(fetchMock, 'draft')
     expect(drafts).toHaveLength(4)

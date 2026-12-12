@@ -9,9 +9,9 @@
 //   poglavljem umjesto da run stane, da izvješće pokaže cijeli rad;
 // - blokirajući nalaz koji ostane nakon jedinog popravka ne pokreće novi nacrt (produkcija dopušta do MAX_CHECK_ATTEMPTS
 //   pokušaja); poglavlje ostaje s nalazom i bez provjere citata, kao na serveru.
-// Pokrivenost se računa kao na serveru (chapterEvidence), uz odlomke punog teksta koje poglavlje dobiva.
+// Pokrivenost se računa kao na serveru (measureCoverage), uz odlomke punog teksta koje poglavlje dobiva.
 import {
-  acceptFix, coverageApplies, coverageBlocks, coveragePlanChapter, draftParts, fixFindings, fixUnit, PREVIOUS_PART_TAIL, previousPartTail,
+  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../agents/autopilot-checks'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
@@ -29,7 +29,6 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
 import { resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
-import { chapterEvidence } from '../../server/writing-engine/evidence-coverage'
 import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
 import type { ObranjeniSource } from './checks'
@@ -216,8 +215,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     result.evidencePassages[section.title] = passages.length
     const seen = new Set(result.passages.map(passageKey))
     result.passages.push(...passages.filter((item) => !seen.has(passageKey(item))))
-    const planChapter = coverageApplies(plan, section) ? coveragePlanChapter(plan, section) : null
-    const coverage: CoverageState = planChapter ? chapterEvidence(planChapter, msources, passages) : null
+    // Isto mjerenje kao autopilot na serveru i u pregledniku (odlomci izabrani za ovo poglavlje).
+    const coverage: CoverageState = measureCoverage(plan, section, msources, passages)
     if (coverageBlocks(coverage)) {
       const run = runChapterChecks({ text: '', section, plan, parts: null, coverage })
       report.written = false

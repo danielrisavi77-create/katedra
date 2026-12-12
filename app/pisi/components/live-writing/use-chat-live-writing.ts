@@ -6,7 +6,7 @@ import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
-import { chapterEvidence, runSourceStage, SOURCE_GRACE_MS } from './source-stage'
+import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { ChatStreamError, readBudgetHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
@@ -397,7 +397,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           }
           // Autopilot na serveru: predaja tek nakon studentova odobrenja plana (gore); poglavlja pise server i kad se kartica zatvori.
           if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && !signal.aborted) {
-            const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan, signal)
+            const evidence = await serverRunEvidence(evidenceStore(), working as ManuscriptV1, committedPlan)
+            if (signal.aborted) return
+            const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan, signal, { evidence })
             const nextId = nextPendingTaskId(sessionRef.current)
             if (outcome.kind === 'started' || outcome.kind === 'cancelled' || signal.aborted) return
             if (outcome.kind === 'uncertain') {
@@ -437,7 +439,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           await hold(HOLD_MS, signal)
           if (signal.aborted) return
           const verified = sources.filter((source) => source.verified).length
-          apply({ type: 'complete_task', taskId: task.id, note: sources.length ? `${sources.length} izvora na popisu, ${verified} tvoje provjereno. Ne dodajem izvore koje nemaš.` : 'Nema dodanih izvora. Pišem bez citata; dodaj izvore pa ih ubaci ručno.' })
+          apply({ type: 'complete_task', taskId: task.id, note: sources.length ? `${sources.length} izvora na popisu, ${verified} tvoje provjereno. Ne dodajem izvore koje nemaš.` : 'Nema dodanih izvora. Uvod i zaključak pišem bez citata; poglavlja tijela trebaju izvore i bez njih staju prije pisanja.' })
           if (settlePause()) return
           continue
         }
@@ -520,7 +522,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, citationStyle: manuscript.meta?.citationStyle, isFatal,
+                section, plan, previousChapter, evidence, sources: manuscript.sources, citationStyle: manuscript.meta?.citationStyle, isFatal,
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
                 stream: (request, context, onText) => streamAiTask({
                   manuscript, task: request, context, signal,
@@ -528,6 +530,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
                   onText,
                 }),
               })
+              if (result.kind === 'needs_author') {
+                // Pokrivenost bez ikakve građe: nijedan poziv modela nije pokrenut, ništa nije naplaćeno.
+                apply({ type: 'set_checks', taskId: task.id, checks: result.checks })
+                await fail(task.id, new Error(`Treba autora: ${result.checks.questions.join(' ')}`))
+                return
+              }
               if (result.kind === 'partial') {
                 // Plaćeni dijelovi ostaju vidljivi; poglavlje je prekinuto i čeka studentovu odluku ili novi pokušaj.
                 apply({ type: 'set_text', taskId: task.id, text: result.text })
@@ -732,12 +740,14 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       for (const chapter of Object.values(sessionRef.current.chapters)) {
         if (chapter.text.trim()) excludedRef.current.add(chapter.sectionId)
       }
-      const outcome = await serverRef.current.startServer(current, plan, controller.signal, { excludeSectionIds: [...excludedRef.current] })
+      const evidence = await serverRunEvidence(evidenceStore(), current, plan, excludedRef.current)
+      if (controller.signal.aborted) return
+      const outcome = await serverRef.current.startServer(current, plan, controller.signal, { excludeSectionIds: [...excludedRef.current], evidence })
       settleServerOutcome(controller.signal.aborted && outcome.kind !== 'started' ? { kind: 'cancelled' } : outcome)
     } finally {
       releaseController(controller)
     }
-  }, [releaseController, serverController, settleServerOutcome])
+  }, [evidenceStore, releaseController, serverController, settleServerOutcome])
 
   /** Nakon nejasnog pokretanja: prvo run projekta pokrenut tim zahtjevom, tek kad ga sigurno nema novo pokretanje. */
   const recheckServer = useCallback(async () => {

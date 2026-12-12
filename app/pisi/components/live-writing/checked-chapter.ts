@@ -2,15 +2,17 @@
 // autopilot-checks) i najviše jedan ciljani mehanički popravak koji verify-rewrite mora prihvatiti. Isti modul provjera
 // koristi autopilot na serveru. Upute modelu gradi server: ovdje idu samo vrsta zadatka, broj potpoglavlja i nalazi.
 //
-// Pokrivenost dokazima (RP1) živi u lib/server/writing-engine i ne smije u preglednički paket (bundle-guard), pa je
-// ovdje "nije izmjerena": poglavlje napisano u pregledniku može biti isporučeno, ali nikad "provjereno".
+// Pokrivenost dokazima (RP1) mjeri isti čisti modul kao server (lib/academic/evidence-coverage kroz measureCoverage),
+// nad odlomcima koje poglavlje šalje modelu. Poglavlje bez ikakve građe staje prije prvog poziva modela (treba
+// autora, bez troška), a poglavlje s punim tekstom svih planiranih izvora može biti "provjereno" i u pregledniku.
+// Bez popisa izvora (stariji pozivatelj) pokrivenost ostaje "nije izmjerena", nikad "prošla".
 import {
-  acceptFix, draftParts, fixFindings, fixUnit, previousPartTail, rewriteReasons, runChapterChecks, stitchParts, summarizeChecks,
-  worstCategory, type AutopilotChecksV1, type DraftPart,
+  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
+  summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../../../lib/agents/autopilot-checks'
 import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { ManuscriptSectionV1 } from '../../../../lib/manuscript/types'
+import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
 
 export type ChapterStream = (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>, onText: (full: string) => void) => Promise<string>
 
@@ -19,6 +21,8 @@ export interface CheckedChapterInput {
   plan: AutopilotPlan | null
   previousChapter: { title: string; text: string } | null
   evidence?: WritingTaskContext['evidence']
+  /** Popis izvora rada: s njim se mjeri pokrivenost dokazima (bez njega "nije izmjerena"). */
+  sources?: readonly ManuscriptSourceV1[]
   citationStyle?: string
   stream: ChapterStream
   /** Tekst koji studio prikazuje dok nastaje (složeni dijelovi i dio koji upravo stiže). */
@@ -31,10 +35,17 @@ export type CheckedChapterResult =
   | { kind: 'done'; text: string; checks: AutopilotChecksV1 }
   /** Dio je napisan, a sljedeći poziv nije uspio: plaćeni dijelovi ostaju vidljivi, poglavlje je prekinuto. */
   | { kind: 'partial'; text: string; error: unknown }
+  /** Poglavlje nema građe: staje prije prvog poziva modela s pitanjima za autora (pravilo 2, treća kategorija). */
+  | { kind: 'needs_author'; checks: AutopilotChecksV1 }
 
 export async function writeCheckedChapter(input: CheckedChapterInput): Promise<CheckedChapterResult> {
   const { section, plan, stream } = input
   const evidence = input.evidence?.length ? { evidence: input.evidence } : {}
+  const coverage: CoverageState = input.sources ? measureCoverage(plan, section, input.sources, input.evidence ?? []) : 'nije_izmjereno'
+  if (coverageBlocks(coverage)) {
+    const run = runChapterChecks({ text: '', section, plan, parts: null, coverage, citationStyle: input.citationStyle })
+    return { kind: 'needs_author', checks: summarizeChecks({ text: '', run, coverage, parts: null, fix: null }) }
+  }
   const parts = draftParts(plan, section)
   let written: Array<{ part: DraftPart; text: string }> | null = null
   let text: string
@@ -60,7 +71,6 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
   }
   input.show(text)
 
-  const coverage = 'nije_izmjereno' as const
   let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle })
   let fix: AutopilotChecksV1['fix'] = null
   if (text && worstCategory(checked.findings) === 'mehanicko') {

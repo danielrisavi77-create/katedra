@@ -9,7 +9,8 @@
 import { sectionEvidence } from '../../../../lib/evidence/snapshot'
 import type { EvidenceStore } from '../../../../lib/evidence/store'
 import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
-import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import {
   candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, fullTextTargets, newCandidates, requestDiscover, sourceVerdict,
   type DiscoverResponse,
@@ -127,4 +128,24 @@ export async function chapterEvidence(store: EvidenceStore, manuscript: Manuscri
   let records
   try { records = await store.list(manuscript.projectId) } catch { return [] }
   return sectionEvidence({ records, sourceIds: manuscript.sources.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries })
+}
+
+/**
+ * Odlomci za pisanje na serveru: za svako poglavlje koje run piše isti izbor koji bi poglavlje dobilo u pregledniku
+ * (chapterEvidence). Server ih provjerava i zamrzava uz run (lib/agents/autopilot-run), pa poglavlja na serveru pišu
+ * iz istog punog teksta i mogu biti "provjerena". Zbroj ostaje unutar SERVER_AUTOPILOT_EVIDENCE_CHARS: poglavlje koje
+ * više ne stane ide bez odlomaka (pokrivenost to iskreno pokaže), nikad s odrezanim dijelom.
+ */
+export async function serverRunEvidence(store: EvidenceStore, manuscript: ManuscriptV1, plan: AutopilotPlan | null, excluded: ReadonlySet<string> = new Set(), limit = SERVER_AUTOPILOT_EVIDENCE_CHARS): Promise<Record<string, EvidenceSnapshot[]>> {
+  const out: Record<string, EvidenceSnapshot[]> = {}
+  let total = 0
+  for (const section of chapterSectionsToWrite(manuscript)) {
+    if (excluded.has(section.id)) continue
+    const passages = (await chapterEvidence(store, manuscript, section.id, plan)).filter((passage) => passage.text.trim())
+    const size = passages.reduce((sum, passage) => sum + passage.text.length, 0)
+    if (!passages.length || total + size > limit) continue
+    total += size
+    out[section.id] = passages
+  }
+  return out
 }

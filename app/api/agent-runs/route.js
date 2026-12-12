@@ -84,7 +84,7 @@ async function handlePost(req) {
   // Autopilot: sekcije, reviziju plana i redoslijed racuna server iz rukopisa (lib/agents/autopilot-run).
   let autopilotSpec = null
   if (autopilotRequested) {
-    const prepared = prepareAutopilotSpec(parsed.value.autopilot.plan, validatedContext.manuscript, { excludeSectionIds: parsed.value.autopilot.excludeSectionIds })
+    const prepared = prepareAutopilotSpec(parsed.value.autopilot.plan, validatedContext.manuscript, { excludeSectionIds: parsed.value.autopilot.excludeSectionIds, evidence: parsed.value.autopilot.evidence })
     if (!prepared.ok) return Response.json({ error: prepared.error }, { status: prepared.status })
     autopilotSpec = prepared.spec
   }

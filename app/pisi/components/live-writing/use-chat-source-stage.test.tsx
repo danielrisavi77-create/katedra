@@ -9,7 +9,7 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import { foundSources, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
-import { json, kindOfTask, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
+import { json, kindOfTask, streamOf, TEST_SOURCE, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Turizam raste.","question":"Koliko turizam donosi prihoda?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
@@ -38,7 +38,7 @@ const record: EvidenceSourceRecord = {
 
 type Sent = { url: string; body: Record<string, unknown> }
 
-function route(options: { candidates?: SourceCandidate[]; minSources?: number; discoverStatus?: number } = {}) {
+function route(options: { candidates?: SourceCandidate[]; minSources?: number; discoverStatus?: number; plan?: string } = {}) {
   const sent: Sent[] = []
   fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>
@@ -53,7 +53,7 @@ function route(options: { candidates?: SourceCandidate[]; minSources?: number; d
     }
     const task = body as unknown as TaskBody
     const kind = kindOfTask(task.task.kind)
-    if (kind === 'plan') return streamOf(PLAN)
+    if (kind === 'plan') return streamOf(options.plan ?? PLAN)
     if (kind === 'check') return streamOf('<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->')
     if (kind === 'audit') return streamOf('<!-- PREGLED:JSON -->{"summary":"","findings":[]}<!-- /PREGLED:JSON -->')
     return streamOf('Tekst.')
@@ -128,15 +128,20 @@ describe('autopilot source stage', () => {
     render(<FoundSourcesPanel manuscript={fixed} variant="studio" />)
     fireEvent.click(screen.getByRole('button', { name: 'Ukloni izvor Turizam i prihod 1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Nastavi s ovim izvorima' }))
-    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    // Bez odlomaka i bez izvora imenovanih u planu analiza nema građe: staje prije pisanja (treba autora), a uvod se piše.
+    await waitFor(() => expect(result.current.session.tasks.find((task) => task.title.includes('Analiza'))?.status).toBe('error'), { timeout: 8000 })
+    expect(result.current.session.error?.message).toContain('Treba autora')
     expect(added[0].map((source) => source.id)).toEqual(['doi:10.1000/t2', 'doi:10.1000/t3'])
     expect(sent.filter((call) => call.url === '/api/sources/fetch').flatMap((call) => call.body.dois as string[])).not.toContain('10.1000/t1')
+    expect(drafts(sent).length).toBeGreaterThan(0)
     expect(drafts(sent).every((draft) => !draft.context.evidence)).toBe(true)
   }, 15000)
 
   it('negative control: without sourceDiscovery the stage only reads the list (no registry calls)', async () => {
-    const sent = route()
-    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true })))
+    // Studentov izvor sa sažetkom, planiran za analizu (I1): bez ikakve građe tijelo rada ne bi se pisalo.
+    const sent = route({ plan: PLAN.replace('"sources":[]', '"sources":["I1"]') })
+    const own = { ...fixed, sources: [TEST_SOURCE] }
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: own, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
     expect(sent.some((call) => call.url.startsWith('/api/sources'))).toBe(false)

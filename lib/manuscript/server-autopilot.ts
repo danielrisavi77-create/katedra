@@ -15,6 +15,12 @@ import { isAutopilotChecks, type AutopilotChecksV1 } from '../agents/autopilot-c
 /** Oznaka koraka koje autopilot izvodi bez modela (isti string koristi server). */
 export const SERVER_AUTOPILOT_PROVIDER = 'katedra-autopilot'
 export const SERVER_AUTOPILOT_STORAGE_PREFIX = 'katedra:server-autopilot:'
+/**
+ * Najviše znakova odlomaka punog teksta koje studio zamrzava uz run autopilota (zbroj svih poglavlja). Po poglavlju
+ * vrijede granice zahtjeva (WRITING_TASK_LIMITS.evidencePassages i evidenceChars); zbroj drži kontekst runa
+ * (MAX_AGENT_CONTEXT_BYTES, 5 MB) daleko od granice i uz najveći rukopis.
+ */
+export const SERVER_AUTOPILOT_EVIDENCE_CHARS = 360_000
 const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'blocked', 'cancelled'])
 
 export interface ServerRunStep {

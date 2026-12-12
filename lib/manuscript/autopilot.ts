@@ -557,7 +557,7 @@ export function buildAssumptions({ manuscript, profile, discipline }: { manuscri
   } else if (profile.status === 'partial') {
     out.push('Profil fakulteta je djelomično potvrđen: formalne zahtjeve tretiram kao "za potvrdu u službenim uputama".')
   }
-  if (manuscript.sources.length === 0) out.push('Nema dodanih izvora. Pišem bez citata, a tvrdnje bez potpore nose oznaku [TREBA IZVOR]; izvore možeš dodati kad god želiš.')
+  if (manuscript.sources.length === 0) out.push('Nema dodanih izvora. Uvod i zaključak pišem bez citata; poglavlja tijela trebaju izvore i bez njih staju prije pisanja. Izvore možeš dodati kad god želiš.')
   if (!manuscript.meta?.mentor?.trim()) out.push('Nema podataka o mentoru ni njegovih uputa. Radim bez mentorovih zahtjeva; kad ih dobiješ, javi ih pa prilagodimo plan.')
   if (!manuscript.title.trim()) out.push('Radni naslov nije zadan. Teza iz plana je radna i možeš je promijeniti.')
   return out

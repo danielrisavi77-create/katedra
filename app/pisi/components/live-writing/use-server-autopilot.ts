@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import { SNAPSHOT_CONSENT_VERSION } from '../../../../lib/agents/snapshot-consent'
 import { parseAcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/manuscript/browser-storage'
+import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
@@ -220,7 +221,7 @@ export function useServerAutopilotLink(options: LinkOptions) {
    * Pokrece run na serveru s planom iz studija. Na preglednik se vraca samo kad je sigurno da run nije
    * aktivan; nejasan ishod (izgubljen odgovor, 5xx) prvo provjerava aktivni run projekta.
    */
-  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan, signal?: AbortSignal, startOptions: { excludeSectionIds?: string[] } = {}): Promise<ServerStartOutcome> => {
+  const startServer = useCallback(async (manuscript: ManuscriptV1, plan: AutopilotPlan, signal?: AbortSignal, startOptions: { excludeSectionIds?: string[]; evidence?: Record<string, EvidenceSnapshot[]> } = {}): Promise<ServerStartOutcome> => {
     if (!optionsRef.current.available || !enabledRef.current) return { kind: 'fallback' }
     const projectId = manuscript.projectId
     const adopt = async (id: string): Promise<ServerStartOutcome> => {
@@ -254,7 +255,12 @@ export function useServerAutopilotLink(options: LinkOptions) {
         body: JSON.stringify({
           mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [], manuscript,
           snapshotConsent: { accepted: true, version: SNAPSHOT_CONSENT_VERSION },
-          autopilot: { plan, ...(startOptions.excludeSectionIds?.length ? { excludeSectionIds: startOptions.excludeSectionIds } : {}) },
+          autopilot: {
+            plan,
+            ...(startOptions.excludeSectionIds?.length ? { excludeSectionIds: startOptions.excludeSectionIds } : {}),
+            // Odlomci punog teksta po poglavlju: server ih provjerava i zamrzava uz run (privatni kontekst, isti TTL).
+            ...(startOptions.evidence && Object.keys(startOptions.evidence).length ? { evidence: startOptions.evidence } : {}),
+          },
         }),
       })
       body = await response.json().catch(() => null) as Record<string, unknown> | null

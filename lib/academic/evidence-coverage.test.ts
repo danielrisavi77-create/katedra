@@ -1,8 +1,8 @@
 // Dokazna pokrivenost poglavlja prije pisanja (RP1). Nalaz iz test-rada fpzg-populizam-2024: poglavlje 2 napisano
 // je u 4.243 riječi bez ijednog odlomka punog teksta (25 [PROVJERI STR.], 16 [TREBA IZVOR]).
 import { describe, expect, it } from 'vitest'
-import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
-import type { ManuscriptSourceV1 } from '../../manuscript/types'
+import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
+import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { chapterEvidence, sourceEvidenceLevel } from './evidence-coverage'
 
 const abstractOf = (words: number) => Array.from({ length: words }, (_, index) => `rijec${index}`).join(' ')
@@ -91,5 +91,25 @@ describe('planned sources', () => {
     expect(sourceEvidenceLevel({ abstract: '<p> </p>' }, 0)).toBe('metapodaci')
     expect(sourceEvidenceLevel({ abstract: 'Sažetak.' }, 0)).toBe('sazetak')
     expect(sourceEvidenceLevel({ abstract: undefined }, 2)).toBe('odlomci')
+  })
+})
+
+describe('odlomci izabrani za poglavlje kad ih plan ne imenuje (plan prije koraka izvora)', () => {
+  const unnamed = { title: 'Analiza', pages: 4, content: 'Nalazi o prihodu.' }
+
+  it('izvori odlomaka postaju planirani skup, ali presuda je najviše smanjen opseg s razlogom za studenta', () => {
+    const result = chapterEvidence(unnamed, SOURCES, [passage('doi:10.1/maz'), passage('doi:10.1/sen', 2), passage('doi:10.9/nije-na-popisu', 3)], { chapterPassages: true })
+    expect(result).toMatchObject({ verdict: 'smanjen_opseg', plannedFrom: 'odlomci', toRead: [] })
+    expect(result.planned.map((item) => item.key)).toEqual(['I1', 'I2'])
+    expect(result.reasons[0]).toContain('plan ne imenuje izvore')
+  })
+
+  it('negativne kontrole: bez opcije (odlomci cijelog rada) i bez odlomaka poglavlje i dalje čeka autora', () => {
+    expect(chapterEvidence(unnamed, SOURCES, [passage('doi:10.1/maz')]).verdict).toBe('treba_autora')
+    expect(chapterEvidence(unnamed, SOURCES, [], { chapterPassages: true }).verdict).toBe('treba_autora')
+    // Plan koji imenuje izvore ne mijenja se: opcija ne dodaje odlomke izvan plana.
+    const named = chapterEvidence({ ...unnamed, sources: ['I1'] }, SOURCES, [passage('doi:10.1/maz'), passage('doi:10.1/sen', 2)], { chapterPassages: true })
+    expect(named).toMatchObject({ verdict: 'dovoljno', plannedFrom: 'plan' })
+    expect(named.planned.map((item) => item.key)).toEqual(['I1'])
   })
 })
