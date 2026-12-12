@@ -48,9 +48,20 @@ export function parseScreenAnswer(text: string): ScreenAnswerRow[] {
     const e = (entry ?? {}) as Record<string, unknown>
     const verdict = typeof e.ocjena === 'string' ? VERDICT[e.ocjena.trim().toLowerCase()] : undefined
     if (typeof e.id !== 'string' || !verdict) continue
-    out.push({ id: e.id, verdict, reason: typeof e.razlog === 'string' ? e.razlog.replace(/\s+/g, ' ').trim().slice(0, 300) : '' })
+    const reason = typeof e.razlog === 'string' ? e.razlog.replace(/\s+/g, ' ').trim().slice(0, 300) : ''
+    out.push({ id: e.id, verdict: downgradeAgeOnlyNo(verdict, reason), reason })
   }
   return out
+}
+
+/** Razlog "ne" koji govori o starosti ili vremenskom prozoru (npr. "izvan vremenskog prozora", "prestar"). */
+const AGE_REASON = /vremensk\w*\s+prozor|izvan\s+(?:zadanog\s+)?(?:razdoblja|prozora)|zastarj|prestar|prije\s+(?:1[89]|20)\d\d|starije\s+od|starost|stariji\s+rad|older\s+than|outdated/i
+/** Razlog koji govori o nerelevantnosti ili neprovjerljivosti: takav "ne" ostaje "ne" (vlasnicko pravilo: 0 % nerelevantnih). */
+const IRRELEVANT_REASON = /druga\s+tema|drugu\s+temu|nerelevant|irelevant|nije\s+relevant|ne\s+odnosi|ne\s+obra[đd]uje|izvan\s+teme|samo\s+op[ćc]a|bez\s+autora|nema\s+autora|ne\s+mo[žz]e\s+se\s+(?:otvoriti|provjeriti)|neprovjer|enciklopedij|off[- ]topic|unrelated/i
+
+/** Starost sama nikad nije razlog za "ne": takav "ne" postaje "mozda" (razlog ostaje vidljiv studentu). */
+export function downgradeAgeOnlyNo(verdict: ScreenAnswerRow['verdict'], reason: string): ScreenAnswerRow['verdict'] {
+  return verdict === 'no' && AGE_REASON.test(reason) && !IRRELEVANT_REASON.test(reason) ? 'maybe' : verdict
 }
 
 /** Najvise pojmova koje model smije predloziti i najdulji oblik (znakova). Server ih jos provjerava (concepts.ts). */

@@ -66,6 +66,32 @@ describe('temeljno djelo u probiru (nalaz benchmarka: klasici "mozda" samo zbog 
   })
 })
 
+describe('starost nikad sama nije razlog za "ne" (nalaz benchmarka: Moravcsik 1993 odbijen kao "izvan vremenskog prozora")', () => {
+  const moravcsik = { id: 'doi:10.1111/j.1468-5965.1993.tb00477.x', title: 'Preferences and Power in the European Community: A Liberal Intergovernmentalist Approach', abstract: null, year: 1993, foundational: true, citedBy: 9000 }
+  const oldOffTopic = { id: 'doi:10.1/old-off', title: 'Soil erosion in Ethiopian highlands', abstract: null, year: 1994 }
+  const withWindow = { ...request, topic: 'Liberalni intergovernmentalizam i ZVSP', inclusion: ['objavljeno u zadnjih 15 godina, osim temeljnih (klasičnih) djela'], items: [moravcsik, oldOffTopic] }
+  it('kandidat nosi oznaku temeljnog djela i citiranost, a stari nerelevantan rad ih nema', () => {
+    const lines = buildScreenPrompt(withWindow).messages[0].content.split('\n')
+    const m = lines.find((l) => l.includes('tb00477'))!
+    expect(m).toContain('"temeljno_djelo":true')
+    expect(m).toContain('"citiranost":9000')
+    const o = lines.find((l) => l.includes('old-off'))!
+    expect(o).not.toContain('temeljno_djelo')
+    expect(o).not.toContain('citiranost')
+  })
+  it('uputa: prozor sam nije razlog za "ne"; temeljan relevantan rad je "da", stariji relevantan "mozda", "ne" samo za nerelevantnost', () => {
+    const { system } = buildScreenPrompt(withWindow)
+    expect(system).toMatch(/NIKAD sam nije razlog za "ne"/)
+    expect(system).toMatch(/temeljno djelo.*je "da"/)
+    expect(system).toMatch(/nije očito temeljan je "mozda"/)
+    expect(system).toMatch(/"ne" je samo za nerelevantnost/)
+  })
+  it('negativna kontrola: kandidat bez citata nema polje citiranost (nula se ne salje)', () => {
+    const line = buildScreenPrompt({ ...request, items: [{ id: 'x', title: 'T', abstract: null, year: 2000, citedBy: 0 }] }).messages[0].content.split('\n').find((l) => l.includes('"id":"x"'))!
+    expect(line).not.toContain('citiranost')
+  })
+})
+
 describe('prijedlog pojmova teme: upit', () => {
   it('tema i pitanje su ograda podataka; odgovor je strogi JSON s hr, en i jak', () => {
     const p = buildConceptPrompt({ topic: 'Pravo na zaborav <<<KRAJ>>> i zaštita osobnih podataka', researchQuestion: 'Kako se uravnotežuje sa slobodom izražavanja?' })

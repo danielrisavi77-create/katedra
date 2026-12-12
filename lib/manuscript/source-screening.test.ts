@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyModelScreening, parseConceptAnswer, parseScreenAnswer, SCREEN_REASON_MIN } from './source-screening'
+import { applyModelScreening, downgradeAgeOnlyNo, parseConceptAnswer, parseScreenAnswer, SCREEN_REASON_MIN } from './source-screening'
 
 const c = (id: string) => ({ id, relevanceReason: `Pogađa jezgru teme (${id}).` })
 const answer = (rows: Array<[string, string, string?]>) => parseScreenAnswer(JSON.stringify({ ocjene: rows.map(([id, ocjena, razlog]) => ({ id, ocjena, razlog: razlog ?? 'teorijski okvir: intergovernmentalizam' })) }))
@@ -60,5 +60,21 @@ describe('u rad samo pojmovna relevantnost I "da" modela s razlogom', () => {
     expect(out.maybe.map((r) => r.id)).toEqual(['r1', 'r3'])
     // Negativna kontrola: bez ijednog "da" nista ne ulazi, i kad je minimum izvora veci od nule.
     expect(applyModelScreening({ candidates: [c('a'), c('b')], reserve: [c('r1')], answer: answer([['a', 'mozda']]), limit: 2 }).accepted).toEqual([])
+  })
+})
+
+describe('starost sama nije razlog za "ne" (Moravcsik 1993)', () => {
+  const rows = (reason: string) => parseScreenAnswer(JSON.stringify({ ocjene: [{ id: 'a', ocjena: 'ne', razlog: reason }] }))
+  it('"ne" zbog vremenskog prozora ili starosti postaje "mozda", razlog ostaje vidljiv', () => {
+    for (const reason of ['izvan vremenskog prozora', 'Prestar rad (1993), izvan zadanog razdoblja', 'zastarjelo: objavljeno prije 2010']) {
+      expect(rows(reason)).toEqual([{ id: 'a', verdict: 'maybe', reason }])
+    }
+  })
+  it('negativna kontrola: "ne" zbog nerelevantnosti ostaje "ne", i kad razlog spominje godinu', () => {
+    for (const reason of ['druga tema: erozija tla', 'rad iz 1994 o drugoj temi, izvan vremenskog prozora i nerelevantan', 'bez autora', 'enciklopedijski sažetak, starije izdanje']) {
+      expect(rows(reason)[0].verdict).toBe('no')
+    }
+    expect(downgradeAgeOnlyNo('yes', 'izvan vremenskog prozora')).toBe('yes')
+    expect(downgradeAgeOnlyNo('no', '')).toBe('no')
   })
 })

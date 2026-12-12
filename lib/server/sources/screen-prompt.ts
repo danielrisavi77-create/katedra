@@ -38,10 +38,11 @@ export function buildScreenPrompt(request: ScreenRequest): ScreenPrompt {
     '"da": izvor izravno nosi dio rada (teorijski okvir, pojam teme, slučaj ili pravni okvir koji tema imenuje). "mozda": dodiruje temu, ali nije jasno nosi li ijedan dio rada. "ne": druga tema ili samo opća riječ iz teme.',
     'Budi strog: kad nisi siguran, odgovori "mozda". Rad o drugoj politici, zemlji ili pojavi koji samo spominje pojam teme je "ne".',
     'Kandidat s poljem "temeljno_djelo": true je temeljno djelo (klasik koji citiraju najcitiraniji radovi o pojmu teme). Za njega NE vrijedi vremenski prozor iz kriterija uključivanja (npr. "zadnjih N godina"): klasici su dopušteni kad su opravdani. Ocijeni ga samo po tome nosi li teorijski okvir ili pojam teme; starost nikad nije razlog za "mozda" ili "ne".',
+    'Vremenski prozor iz kriterija uključivanja NIKAD sam nije razlog za "ne". Stariji rad koji je temeljno djelo (oznaka "temeljno_djelo", velika "citiranost" ili izvorni iskaz teorije koju tema imenuje, npr. Moravcsik 1993 za liberalni intergovernmentalizam) a relevantan je za temu je "da" s razlogom koji imenuje teoriju. Stariji relevantan rad koji nije očito temeljan je "mozda" uz razlog. "ne" je samo za nerelevantnost (druga tema) ili izvor bez autora ili koji se ne može provjeriti; u razlogu "ne" nikad ne navodi starost ni vremenski prozor.',
     'Razlog (najviše 20 riječi, hrvatski) imenuje dio rada koji izvor nosi, jednim od zadanih pojmova teme ili dijelom pitanja, npr. "teorijski okvir: intergovernmentalizam" ili "pravni okvir: odlučivanje u ZVSP-u".',
     'Odgovori ISKLJUČIVO JSON-om oblika {"ocjene":[{"id":"...","ocjena":"da|mozda|ne","razlog":"..."}]}, bez ikakvog drugog teksta.',
   ].join('\n')
-  const items = request.items.map((i) => JSON.stringify({ id: i.id, naslov: i.title, godina: i.year, ...(i.foundational ? { temeljno_djelo: true } : {}), sazetak: (i.abstract ?? '').slice(0, SCREEN_ABSTRACT_CHARS) || null })).join('\n')
+  const items = request.items.map((i) => JSON.stringify({ id: i.id, naslov: i.title, godina: i.year, ...(i.foundational ? { temeljno_djelo: true } : {}), ...(i.citedBy && i.citedBy > 0 ? { citiranost: i.citedBy } : {}), sazetak: (i.abstract ?? '').slice(0, SCREEN_ABSTRACT_CHARS) || null })).join('\n')
   const parts = [fenceData('tema', request.topic)]
   if (request.researchQuestion?.trim()) parts.push(fenceData('istrazivacko pitanje', request.researchQuestion))
   if (request.aspects?.length) parts.push(fenceData('pojmovi teme', request.aspects.join('\n')))
