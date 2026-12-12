@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AutopilotPlan, PlanChapter } from '../manuscript/autopilot'
 import {
-  approvalFingerprint, approvePlan, evaluatePerspectives, evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS, isPlanApproved, isSubstantive, sourcesPlanned,
+  approvalFingerprint, approvePlan, evaluatePerspectives, evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS, isPlanApproved, isSubstantive, researchKindMismatch, sourcesPlanned,
 } from './plan-gate'
 
 const chapter = (title: string, role: PlanChapter['role'], extra: Partial<PlanChapter> = {}): PlanChapter => ({
@@ -153,5 +153,30 @@ describe('banka pitanja (grill_me.py)', () => {
     expect(GRILL_QUESTIONS).toHaveLength(12)
     expect([...new Set(GRILL_QUESTIONS.map((item) => item.category))]).toEqual(['teza', 'metodologija', 'dokazi', 'struktura', 'doprinos', 'obrana'])
     expect(Object.keys(GRILL_NOTE).sort()).toEqual(['d', 's', 'z'])
+  })
+})
+
+describe('plan i vrsta istraživanja', () => {
+  const built = (kind: 'empirijski' | 'teorijski') => ({ ...passing(), research: { kind, basis: 'test' } })
+
+  it('plan za drugu vrstu od odabrane ne može se odobriti', () => {
+    expect(researchKindMismatch(built('teorijski'), 'empirijski')).toBe(true)
+    expect(approvePlan(built('teorijski'), 'z', undefined, 'empirijski')).toBeNull()
+  })
+
+  it('kontrola: plan za odabranu vrstu, ili bez odabira, odobrava se', () => {
+    expect(researchKindMismatch(built('teorijski'), 'teorijski')).toBe(false)
+    expect(approvePlan(built('teorijski'), 'z', undefined, 'teorijski')).not.toBeNull()
+    expect(approvePlan(built('teorijski'), 'z')).not.toBeNull()
+    // Plan bez zapisa o vrsti (stariji ili server bez zaglavlja) nema što usporediti.
+    expect(approvePlan(passing(), 'z', undefined, 'empirijski')).not.toBeNull()
+  })
+
+  it('odobrenje vrijedi samo za vrstu za koju je plan izgrađen, a otisak starog plana ostaje isti', () => {
+    const approved = approvePlan(built('teorijski'), 'z') as NonNullable<ReturnType<typeof approvePlan>>
+    expect(isPlanApproved(approved, 'z')).toBe(true)
+    expect(isPlanApproved({ ...approved, research: { kind: 'empirijski', basis: 'test' } }, 'z')).toBe(false)
+    expect(approvalFingerprint(passing(), 'z')).toBe(approvalFingerprint({ ...passing(), research: undefined }, 'z'))
+    expect(approvalFingerprint(built('teorijski'), 'z')).not.toBe(approvalFingerprint(passing(), 'z'))
   })
 })

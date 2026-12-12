@@ -84,6 +84,8 @@ export interface AutopilotPlan {
   taskComponents?: PlanTaskComponent[]
   /** Bez odobrenja autopilot ne piše nijedno poglavlje (odluka vlasnika 2026-12-12). */
   approval?: PlanApproval
+  /** Vrsta istraživanja za koju je plan izgrađen (server) i zašto; promjena vrste traži novi plan. */
+  research?: { kind: 'empirijski' | 'teorijski'; basis: string }
 }
 
 export function isSummaryRole(role: SectionRole): boolean { return SUMMARY_ROLES.has(role) }

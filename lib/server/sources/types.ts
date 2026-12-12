@@ -32,6 +32,11 @@ export interface SourceCandidate {
   retrievedAt: string
   /** Atribucija registra kad uvjeti to traze (Hrčak: "Izvor metapodataka: Hrčak"; poveznica je `url`). */
   attribution?: string
+  /**
+   * Napomena o zapisu iz registra koju student mora vidjeti (npr. knjiga koju OpenAlex vodi kao prikaz knjige, ili rad
+   * koji postoji u vise izdanja). Nije metapodatak: ne mijenja naslov, autore ni godinu.
+   */
+  registryNote?: string
 }
 
 export interface ConnectorResult {

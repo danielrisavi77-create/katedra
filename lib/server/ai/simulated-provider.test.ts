@@ -296,3 +296,23 @@ describe('providerFetch (default transport)', () => {
     expect(network).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('simulacija koraka izvora (staging)', () => {
+  const screenPrompt = (kind: 'source_screen' | 'source_concepts') => {
+    const parsed = parseWritingTaskRequest({ projectId: 'p1', task: { kind }, context: {
+      manuscript: { title: 'Rad', workType: 'z', sections: [{ id: 's1', title: '1. Uvod', kind: 'chapter', text: '' }], sources: [], meta: {} },
+      sourceScreen: { topic: 'Intergovernmentalizam i ZVSP', ...(kind === 'source_screen' ? { candidates: [{ id: 'doi:10.1/a', title: 'A' }, { id: 'doi:10.1/b', title: 'B' }] } : {}) },
+    } })
+    if (parsed.ok === false) throw new Error(parsed.error)
+    return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null }).map((m) => m.content).join('\n')
+  }
+  it('probir: ocjena samo za dane id-ove, oznacena kao simulacija; pojmovi: prazan prijedlog (vrijedi rjecnik)', () => {
+    const screen = simulateCompletion({ system: '', prompt: screenPrompt('source_screen'), maxOutputTokens: 2_000 })
+    expect(screen.kind).toBe('source_screen')
+    const rows = (JSON.parse(screen.text) as { ocjene: Array<{ id: string; razlog: string }> }).ocjene
+    expect(rows.map((r) => r.id)).toEqual(['doi:10.1/a', 'doi:10.1/b'])
+    expect(rows[0].razlog).toContain('Simulirana')
+    const concepts = simulateCompletion({ system: '', prompt: screenPrompt('source_concepts'), maxOutputTokens: 700 })
+    expect(concepts).toMatchObject({ kind: 'source_concepts', text: '{"pojmovi":[]}' })
+  })
+})

@@ -3,7 +3,7 @@
 import type { SectionRole } from '../../academic/section-roles'
 import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
-  type EvidenceSnapshot, type MaterialSnapshot, type WritingTask, type WritingTaskKind,
+  type EvidenceSnapshot, type MaterialSnapshot, type SourceScreenSnapshot, type WritingTask, type WritingTaskKind,
 } from '../../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan, type PlanApproval, type PlanChapter, type PlanMethodWarning, type PlanPerspective, type PlanSubchapter, type PlanTaskComponent } from '../../manuscript/autopilot'
 import { plainTextDocument } from '../../manuscript/model'
@@ -26,6 +26,8 @@ export interface ParsedWritingTask {
   fixFindings?: string[]
   /** chapter_draft s potpoglavljem: ciljana revizija nakon blokirajućeg nalaza prethodnog pokušaja. */
   revision?: { findings: string[]; previous: string }
+  /** source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra. */
+  sourceScreen?: SourceScreenSnapshot
 }
 
 export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; status: 400 | 413; error: string }
@@ -135,6 +137,9 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     const value = text((metaRaw as Record<string, unknown>)[key], L.metaFieldChars, `meta.${key}`).trim()
     if (value) meta[key] = value
   }
+  // Vrsta istraživanja koju je student potvrdio: nepoznata vrijednost se ne odbija, samo ne vrijedi (odlučuje procjena).
+  const researchKind = (metaRaw as Record<string, unknown>).researchKind
+  if (researchKind === 'empirijski' || researchKind === 'teorijski') meta.researchKind = researchKind
   return {
     schemaVersion: 1,
     projectId,
@@ -174,6 +179,12 @@ function parsePlanApproval(value: unknown): PlanApproval | null {
   const at = text(value.at, 40, 'plan.approval.at')
   const fingerprint = text(value.fingerprint, 100, 'plan.approval.fingerprint')
   return at && fingerprint ? { actor: 'student', at, fingerprint } : null
+}
+
+/** Vrsta istraživanja za koju je plan izgrađen; ulazi u otisak odobrenja, pa se mora sačuvati i na serveru. */
+function parsePlanResearch(value: unknown): AutopilotPlan['research'] | null {
+  if (!isObject(value) || (value.kind !== 'empirijski' && value.kind !== 'teorijski')) return null
+  return { kind: value.kind, basis: text(value.basis, 600, 'plan.research.basis') }
 }
 
 function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
@@ -221,6 +232,7 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
     return name ? [{ name, needles: strings(item.needles, 10, 200, 'plan.taskComponent.needles') }] : []
   })
   const approval = parsePlanApproval(plan.approval)
+  const research = parsePlanResearch(plan.research)
   return {
     thesis: text(plan.thesis, 2_000, 'plan.thesis'),
     question: text(plan.question, 2_000, 'plan.question'),
@@ -231,6 +243,7 @@ function parsePlanSnapshot(raw: unknown): AutopilotPlan | null {
     ...(methodWarnings.length ? { methodWarnings } : {}),
     ...(taskComponents.length ? { taskComponents } : {}),
     ...(approval ? { approval } : {}),
+    ...(research ? { research } : {}),
   }
 }
 
@@ -299,6 +312,42 @@ export function parseEvidenceSnapshots(raw: unknown): { ok: true; value: Evidenc
   }
 }
 
+const SOURCE_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen'])
+
+/**
+ * Podaci za korak izvora: obvezni za source_concepts i source_screen, zabranjeni za ostale zadatke. Kandidati imaju
+ * jedinstven id; sazetak se ne reze tiho nego je predug zahtjev 413 (klijent ga skracuje unaprijed).
+ */
+function parseSourceScreen(raw: unknown, kind: WritingTaskKind): SourceScreenSnapshot | undefined {
+  if (!SOURCE_TASKS.has(kind)) {
+    if (raw !== undefined && raw !== null) bad('Podaci probira izvora idu samo uz probir izvora.')
+    return undefined
+  }
+  if (!isObject(raw)) bad('Probir izvora traži temu.')
+  const value = raw as Record<string, unknown>
+  const topic = text(value.topic, L.screenTopicChars, 'sourceScreen.topic').replace(/\s+/g, ' ').trim()
+  if (topic.length < 3) bad('Probir izvora traži temu.')
+  const researchQuestion = text(value.researchQuestion, L.screenQuestionChars, 'sourceScreen.researchQuestion').replace(/\s+/g, ' ').trim()
+  const concepts = list(value.concepts, L.screenConcepts, 'sourceScreen.concepts').map((item) => text(item, L.screenConceptChars, 'sourceScreen.concepts').trim()).filter(Boolean)
+  const rawCandidates = list(value.candidates, L.screenCandidates, 'sourceScreen.candidates')
+  if (kind === 'source_concepts' && rawCandidates.length) bad('Prijedlog pojmova ne prima kandidate.')
+  if (kind === 'source_screen' && !rawCandidates.length) bad('Probir izvora traži kandidate.')
+  const ids = new Set<string>()
+  const candidates = rawCandidates.map((item) => {
+    if (!isObject(item)) bad('Neispravan kandidat za probir.')
+    const c = item as Record<string, unknown>
+    const id = text(c.id, 200, 'sourceScreen.candidates.id').trim()
+    const title = text(c.title, L.screenTitleChars, 'sourceScreen.candidates.title').replace(/\s+/g, ' ').trim()
+    if (!id || !title || ids.has(id)) bad('Neispravan kandidat za probir.')
+    ids.add(id)
+    const year = c.year === undefined || c.year === null ? 0 : int(c.year, 1000, 2100, 'sourceScreen.candidates.year')
+    const abstract = text(c.abstract, L.screenAbstractChars, 'sourceScreen.candidates.abstract').trim()
+    if (c.foundational !== undefined && typeof c.foundational !== 'boolean') bad('Neispravan kandidat za probir.')
+    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}) }
+  })
+  return { topic, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(candidates.length ? { candidates } : {}) }
+}
+
 /** Je li tijelo zahtjeva novi oblik (zadatak) umjesto naslijeđenih poruka. */
 export function isWritingTaskBody(body: unknown): boolean {
   return isObject(body) && body.task !== undefined
@@ -351,6 +400,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     if (fixFindings.length && kind !== 'improve') bad('Popis nalaza za popravak ide samo uz popravak teksta.')
     if (fixFindings.length && !task.selection) bad('Popravak traži tekst koji se popravlja.')
     const revision = parseRevision(context.revision, task)
+    const sourceScreen = parseSourceScreen(context.sourceScreen, kind)
     return {
       ok: true,
       value: {
@@ -367,6 +417,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         evidence: parseEvidence(context.evidence),
         ...(fixFindings.length ? { fixFindings } : {}),
         ...(revision ? { revision } : {}),
+        ...(sourceScreen ? { sourceScreen } : {}),
       },
     }
   } catch (error) {

@@ -56,6 +56,14 @@ function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}
       totalChapters: 6,
       materials: [{ name: 'upute-mentora.pdf', text: prose('MATERIJAL-A', 30_000) }, { name: 'clanak.pdf', text: prose('MATERIJAL-B', 30_000) }],
       evidence: Array.from({ length: 40 }, (_, index) => ({ sourceId: `s${index}`, pageLabel: String(10 + index), pageKind: 'printed', passage: index, text: `ODLOMAK-${index}-${'x'.repeat(280)}` })),
+      // Najveci probir: sve granice ugovora (broj kandidata, id, naslov, sazetak, pojmovi) iskoristene do kraja.
+      ...(task.kind === 'source_concepts' || task.kind === 'source_screen' ? { sourceScreen: {
+        topic: prose('TEMA', 300), researchQuestion: prose('PITANJE', 500),
+        ...(task.kind === 'source_screen' ? {
+          concepts: Array.from({ length: 16 }, (_, index) => prose(`POJAM${index}`, 120)),
+          candidates: Array.from({ length: 40 }, (_, index) => ({ id: `doi:10.1000/${index}-${'i'.repeat(180)}`, title: prose(`NASLOV${index}`, 300), year: 2001, abstract: prose(`SAZETAK${index}`, 500), foundational: index === 0 })),
+        } : {}),
+      } } : {}),
     },
   }
 }
@@ -77,6 +85,8 @@ const TASKS: Record<WritingTaskKind, WritingTask> = {
   summary_en: { kind: 'summary_en', sectionId: 'summary' },
   ai_statement: { kind: 'ai_statement' },
   final_review: { kind: 'final_review' },
+  source_concepts: { kind: 'source_concepts' },
+  source_screen: { kind: 'source_screen' },
 }
 
 async function engineContext(task: WritingTask, overrides: { activeText?: string } = {}): Promise<{ task: WritingTask; ctx: EngineContext }> {

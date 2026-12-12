@@ -23,22 +23,49 @@ Kod: `lib/server/sources/**` (samo server), rute `app/api/sources/**`.
    obvezna godina i autor (osim propisa, izvješća, podataka). Temeljni rad s dokazom citiranja i osnivački
    ugovor EU nisu vezani prozorom godina (stari su po naravi).
 5a. **Presuda o relevantnosti** (`concepts.ts`, odluka vlasnika 2026-12-12: 0 % nerelevantnih izvora u radu).
-   Iz teme i pitanja izvlače se pojmovne skupine (rječnik struke s hrvatskim i engleskim oblicima; bez rječnika
-   razlikovni pojmovi teme s engleskim oblikom iz glosara). Opće riječi ("security", "state", "politika") nikad
+   Iz teme i pitanja izvlače se pojmovne skupine s hrvatskim i engleskim oblikom, iz tri izvora redom:
+   (1) rječnik struke (politologija i europske studije, `CONCEPT_VOCABULARY`); (2) pojmovi koje predlaže model
+   (zadatak `source_concepts`, vidi "Probir modelom"), koji vrijede SAMO nakon determinističke provjere
+   (`validateProposedConcepts`): svaka sadržajna riječ hrvatskog oblika mora korijenom biti u temi ili pitanju, a
+   svaka riječ engleskog oblika mora biti u temi ili pitanju, prijevod iz glosara struke (riječ ili višerječni pojam
+   iz teme, npr. "pravo na zaborav" -> "right to be forgotten") ili srodnica riječi teme (isti korijen od 5 slova,
+   npr. inflacija/inflation, autoenkoder/autoencoder); pojam koji je već pojam rječnika se preskače, a opća riječ
+   nije jak pojam; (3) bez oba: razlikovni pojmovi teme s engleskim oblikom iz glosara, uključujući višerječne pojmove
+   (`glossaryPhrases`: npr. "strojno učenje" -> "machine learning", "primarna zdravstvena zaštita" -> "primary health
+   care"). Glosar pokriva i ekonomiju, pravo, medicinu i tehniku. Opće riječi ("security", "state", "politika") nikad
    nisu pojam. Rad je **relevantan** samo kad u naslovu ima jak pojam teme i uz njega glavni pojam ili drugi pojam
    jezgre, a naslov je usmjeren na temu (bar 30 % sadržajnih riječi naslova su pojmovi teme, ili kratak naslov s
    glavnim pojmom). Djelomičan pogodak ide na popis **"možda relevantno"** (`maybe`), koji nikad ne ulazi u rad
    sam; student ga može dodati. Svaki izvor nosi `relevanceReason`. Kad relevantnih ima manje od minimuma, popis
    je kraći, `meetsMinSources=false` i autopilot staje; nema dopune sumnjivima.
 5b. **Temeljni radovi** (`classics.ts`, paket: snowball unatrag vodi prema temeljnim tekstovima): OpenAlex
-   `title_and_abstract.search.exact` za glavni pojam, sortirano po citiranosti, bez godišnjeg filtra; (1)
-   najcitiraniji s pojmom u naslovu, (2) zajedničko citiranje: reference koje citira bar 10 % (najmanje 3) tih
-   radova, s pojmom teme ili teorije integracije u naslovu. Zajamčeno do max(3, šestina popisa) mjesta. Nijedan
-   naslov nije upisan.
-5c. **Hrvatski radovi**: Hrčak nema API za pretragu (provjereno 2026-12-12: `https://hrcak.srce.hr/oai/` odgovara
-   na OAI-PMH `Identify`, ali OAI-PMH služi za skupljanje po skupovima i datumima, ne za upit; `robots.txt`
-   zabranjuje `/pretraga*` svim agentima; `/api` vraća 404). Zato nema Hrčak konektora; pojmovni hrvatski upiti
-   idu u OpenAlex s filtrom `language:hr` (OpenAlex indeksira hrvatske časopise i repozitorije).
+   `title_and_abstract.search.exact` za glavni pojam, sortirano po citiranosti, bez godišnjeg filtra, ali samo iz
+   OpenAlex domene struke rada (`primary_topic.domain.id`, `DISCIPLINE_DOMAINS`: društvene, ekonomija i pravo 2,
+   medicina 4, tehnika 3; bez toga "inflation" za ekonomsku temu daje kozmologiju, snimljeno 2026-12-12).
+   (1) najcitiraniji s pojmom u naslovu, (2) zajedničko citiranje: reference koje citiraju radovi o pojmu. Isti rad u
+   više izdanja (npr. Hoffmann "Obstinate or Obsolete?" 1998, 2006, 2019) zbraja se po djelu (prvi autor i glavni
+   naslov) prije praga, a zapis djela je najranije izdanje u registru s napomenom o ostalima (`registryNote`). Prag:
+   6 % radova o pojmu kad je pojam teme u naslovu, 8 % kad je za temu o EU u naslovu samo Europa (klasici
+   integracije); bez ikakvog sidra u naslovu rad nije temeljni. Zajedničko citiranje ima prva tri mjesta, zatim
+   naizmjence s najcitiranijima. Temeljni rad nosi `foundational: true`: prozor godina za njega ne vrijedi ni u
+   filtru ni u probiru modelom (vidi dolje). Nijedan naslov nije upisan.
+5b'. **Knjiga koju OpenAlex vodi kao prikaz knjige** (`isMislabelledBook`, snimka `openalex-book-review-mislabel.json`):
+   Moravcsik "The Choice for Europe" u OpenAlexu je `book-review` (zapis prikaza u Choice Reviews, 648 citata). Zapis
+   vrste `book-review` je knjiga kad je citiran bar 100 puta, a naslov nema oznaku prikaza ("review", "symposium",
+   "prikaz"...) ni ime autora na početku ("Andrew Moravcsik, The Choice..."). DOI i časopis zapisa pripadaju prikazu
+   pa se ne preuzimaju; godina je iz registra (može biti godina prikaza) i izvor nosi napomenu da se godina i
+   nakladnik provjere u katalogu. Pravi prikazi ostaju prikazi. Ograničenje: radovi o intergovernmentalizmu u
+   OpenAlexu ne citiraju taj zapis (`referenced_works`), pa ga korak temeljnih radova ne nalazi; ulazi samo kad ga
+   vrati pretraga.
+5c. **Hrvatski radovi**: pojmovni hrvatski upiti idu u OpenAlex s filtrom `language:hr|sh` (OpenAlex hrvatske radove
+   često vodi kao srpskohrvatske, npr. Špehar 2011 u Političkoj misli) i u Crossref (časopisi s Hrčka imaju DOI-je
+   preko Srca), kad plan ima te registre. Hrčak nema API za pretragu: `robots.txt` (provjereno 2026-12-12) zabranjuje
+   `/pretraga*` svim agentima, a `/oai/` je dopušten; OAI-PMH (`Identify`, `ListSets` po časopisu `journal:<n>`)
+   služi za skupljanje, ne za upit. Skupljanje metapodataka u indeks na serveru NIJE napravljeno: politika Hrčka
+   (https://hrcak.srce.hr/en/politike) dopušta ponovnu uporabu metapodataka uz poveznicu i navod "HRČAK - Portal of
+   Croatian scientific and professional journals", ali za indeksiranje i pretraživanje traži da se prije javi na
+   hrcak@srce.hr (naziv usluge, učestalost preuzimanja, svrha, IP adresa). To je odluka i kontakt vlasnika, a indeks
+   treba i pohranu na serveru (nema DDL-a u Katedri).
 5d. **Primarni izvori EU** (`primary.ts`): za prepoznato područje politike (npr. ZVSP) katalog osnivačkih
    ugovora po CELEX broju (UEU `12016M/TXT`, UFEU `12016E/TXT`) s člancima kao lokatorima. Bez mrežnog dohvata:
    EUR-Lex automatskom klijentu vraća WAF izazov (HTTP 202 bez tijela, provjereno 2026-12-12) koji Katedra ne
@@ -105,7 +132,43 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
   `EvidenceSourceRecord` klijentu, koji ga sprema kroz postojeći evidence store. Na serveru je granica
   1 MB teksta po izvoru i najviše 2 DOI-ja po zahtjevu (odgovor funkcije ima gornju granicu veličine).
 
-## AI kuke (sučelja, model dolazi kasnije)
+## Probir modelom u produkciji (odluka vlasnika 2026-12-12: 0 % nerelevantnih izvora)
+
+Korak izvora u autopilotu (`app/pisi/components/live-writing/source-stage.ts`) ima dva naplaćena poziva kroz
+`/api/chat`, isti put prijave, rezervacije i naplate kao provjera citata (`citation_check`): uloga `checks`
+(`claude-haiku-5-5`), mogućnost `contextual_ai`. Klijent šalje vrstu zadatka i podatke (`context.sourceScreen`),
+nikad uputu; uputu gradi server (`lib/server/sources/screen-prompt.ts`), podaci su ograda podataka, odgovor je strogi
+JSON (`lib/manuscript/source-screening.ts`, zajednički parser klijenta i servera).
+
+1. `source_concepts`: tema i pitanje -> `{"pojmovi":[{"hr","en","jak"}]}`. Klijent ih šalje u
+   `/api/sources/discover` kao `concepts`, server ih provjerava deterministički (5a). Predmemorija po projektu, temi i
+   pitanju u memoriji kartice (`proposedConceptCache`): ponovni pokušaj ne plaća isti prijedlog. Pad koraka nije kraj:
+   vrijedi rječnik struke, uz napomenu.
+2. `source_screen`: odabir registra i pričuva (`reserve`: ostali izvori koji pogađaju jezgru teme, uključujući one
+   koje stroža presuda bez modela spušta na "možda"), najviše 40 kandidata (naslov do 300, sažetak do 500 znakova,
+   temeljno djelo s oznakom `foundational`). U rad ulazi SAMO izvor koji je relevantan po pojmovima teme I kojem
+   model da "da" s razlogom (bar 8 znakova), redom odabir pa pričuva, najviše koliko je registar odabrao
+   (`applyModelScreening`). "mozda", "da" bez razloga, neocijenjeni i proturječno dvaput ocijenjeni idu na "možda";
+   "ne" ispada; id koji nije dan ne postaje izvor. Pad probira (greška, nečitljiv odgovor) znači da nijedan novi
+   izvor ne ulazi i autopilot staje s porukom; naplata ili prijava pokazuju isti razlog i ponudu propusnice kao drugdje.
+3. Temeljno djelo (nalaz benchmarka 2026-12-12: Moravcsik 1993 i Pierson 1996 ocijenjeni "mozda" samo zbog starosti):
+   kandidat s `foundational: true` u uputi nosi `"temeljno_djelo": true`, a uputa kaže da vremenski prozor iz
+   kriterija uključivanja za njega ne vrijedi i da starost nikad nije razlog za "mozda" ili "ne".
+
+Granice: najveći probir stane u jedan poziv pod `TASK_INPUT_CAP` (`budget.test.ts`); izlaz i rezervacija idu po broju
+kandidata i duljini id-a (`screenMaxOutputTokens`: 100 tokena po kandidatu za ocjenu i razlog uz pola duljine id-a, strop 8000), jer je odrezan JSON plaćen i neupotrebljiv. Odrezan odgovor (granica izlaza ili granica walleta) ne propada cijeli: parser spašava cijele retke nakon ključa `"ocjene"`, a presječeni redak ostaje bez ocjene ("možda"). Trošak po radu (`node scripts/cost-per-paper.mjs`,
+cijene 2026-12-12): prijedlog pojmova oko $0.0004, probir 40 kandidata oko $0.0029, ukupno oko $0.0033 po pokretanju
+koraka izvora (procjena uključuje i režijske tokene upute pisanja, pa je gornja). Simulirani provider (staging) daje
+"da" s oznakom simulacije samo za dane id-ove i prazan prijedlog pojmova.
+
+Autopilot na serveru nema vlastiti korak pretrage: izvori ulaze u rukopis u ovom koraku u pregledniku prije plana, a
+run zamrzava popis izvora u otisku plana (`autopilotPlanRevision`). Zato serverski korak `sources` ostaje
+deterministički sažetak (bez drugog, dvostrukog probira istog popisa); vidi "Što je ručno ili nije napravljeno".
+
+`/api/sources/discover` (besplatna ruta) ostaje deterministička: ne zove model, sumnjive izvore označava "možda", a uz
+odabir vraća `reserve` i `concepts` za probir.
+
+## AI kuke (sučelja)
 
 - `expand(request) => string[]`: proširenje upita. Prihvaća se samo kratki tekst bez adresa; ide u registre
   kao upit, nikad kao izvor.
@@ -114,14 +177,16 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
   nisu u danom popisu, nepoznati verdikti i duplikati se odbacuju. U rad ide samo izvor koji je relevantan po
   pojmovima I koji model prihvati (`yes`) s razlogom; `maybe`, `yes` bez razloga i neocijenjeni idu na "možda",
   `no` ispada. Model ne može dodati izvor ni izmijeniti metapodatak. Pad kuke ostavlja upozorenje i strogu presudu.
-- Ruta ih još ne prosljeđuje (nema puta naplate, pa ni LLM poziva): u produkciji vrijedi stroga deterministička
-  presuda. Benchmark (`--provider=datoteke`) koristi oba koraka (`upiti`, `probir`) i sprema skup kandidata
+- Ruta `/api/sources/discover` ih ne prosljeđuje (nema puta naplate): probir u produkciji ide kroz `/api/chat` (vidi
+  gore). Benchmark (`--provider=datoteke`) koristi oba koraka (`upiti`, `probir`) i sprema skup kandidata
   (`izvori/<id>.bazen.json`) da zahtjev za probir bude isti pri nastavku.
 
 ## API
 
-`POST /api/sources/discover` `{ projectId, topic, discipline, workType: 's'|'z'|'d', researchQuestion?: string[<=500], extraQueries?: string[<=5], limit?: 1..60 }`
-vraća `{ candidates, coverage, mix, queries, filters, meetsMinSources, minSources, warnings, retrievedAt, projectId }`.
+`POST /api/sources/discover` `{ projectId, topic, discipline, workType: 's'|'z'|'d', researchQuestion?: string[<=500], extraQueries?: string[<=5], limit?: 1..60, concepts?: [{ hr, en, strong? }][<=8] }`
+vraća `{ candidates, reserve, maybe, concepts, conceptProposal?, coverage, mix, queries, filters, meetsMinSources, minSources, warnings, retrievedAt, projectId }`.
+Plan struke bez OpenAlexa (pravo, tehnika, medicina) dobiva OpenAlex i Crossref na kraju kao nadopunu
+(`GENERAL_REGISTRIES`, vidljivo u zapisu pretrage); bez toga pravo i tehnika nisu imali nijedan automatski izvor.
 Prijava, isti origin, projekt pripada korisniku, ograničenje 6/min i 1 istodobno po korisniku (u memoriji
 instance). Specifikaciju (`PaperSpec`) server gradi sam iz teme, struke i vrste rada; profil fakulteta se ne
 šalje, pa minimum izvora dolazi iz struke (`provenance` = `struka`).
@@ -135,9 +200,9 @@ Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: fa
 
 ## Izvori u autopilotu i u Literaturi
 
-- Autopilot u pregledniku (`use-chat-live-writing.ts`, korak "Izvori", `source-stage.ts`): nakon plana zove
-  `/api/sources/discover` s naslovom rada, istraživačkim pitanjem iz plana, strukom i vrstom rada. Upiti su
-  deterministički (ruta nema put naplate, pa nema sirenja upita modelom). Pronađeni izvori prikazuju se u studiju
+- Autopilot u pregledniku (`use-chat-live-writing.ts`, korak "Izvori", `source-stage.ts`): prije plana traži
+  pojmove teme modelom (`source_concepts`), zove `/api/sources/discover` s naslovom rada, istraživačkim pitanjem,
+  strukom, vrstom rada i pojmovima, pa kandidate probire modelom (`source_screen`). Pronađeni (probrani) izvori prikazuju se u studiju
   ("Pronađeni izvori") i student ih u kratkom prozoru (8 s, gumb "Nastavi s ovim izvorima") može ukloniti; ostali
   ulaze na popis rada (porijeklo registar, sažetak, časopis, vrsta). Zatim se za najviše 6 izvora s DOI-jem zove
   `/api/sources/fetch` (po 2 DOI-ja), a odlomci se spremaju u lokalni evidence store pod id-om izvora iz rada.
@@ -154,6 +219,22 @@ Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: fa
   odabir odlomaka; izvješće bilježi izvore s odlomcima i odlomke poslane uz poglavlja.
 
 ## Što je ručno ili nije napravljeno
+
+Probir modelom na serveru: autopilot na serveru ne pretražuje registre, pa nema ni naplaćenog koraka probira; izvori
+koje run piše prošli su probir u koraku izvora u pregledniku. Izvori dodani prije ovog vala (stari rukopisi) i izvori
+koje student sam doda iz panela "Pronađeni izvori" ne prolaze probir modelom (studentov izbor).
+
+Granica zahtjeva vlasnika "0 % nerelevantnih izvora" (pregled PR-a 134, 2026-12-12), za odluku vlasnika:
+- Probir se provodi samo u pregledniku. Server ne bilježi presudu probira uz izvor i ne odbija zamrznuti ni koristiti
+  izvor iz registra bez nje: izmijenjeni klijent može dodati neprobrane izvore kao i ručni unos. Zapis presude na
+  serveru traži polje ili tablicu u rukopisu (stanje kroz `/api/state`, shema u Lekti), pa nije dio ovog vala.
+- Pretraga u Literaturi ("Pronađi izvore") vraća neprobrane kandidate registra s gumbom "Dodaj u rad"; prikazuju se
+  kao pronađeni, ne kao probrani. Probir modelom tamo bio bi naplaćen klik na gumb (odluka o naplati).
+- Stari rukopisi: izvori iz registra dodani prije ovog vala nemaju presudu; autopilot ih koristi kakve jesu (ne
+  uklanja studentove izvore bez pitanja). Probir postojećih izvora prije plana traži zapis presude (gore).
+- Model koji je izvor odbio ("ne") ne vraća ga na "možda" ni iz popisa registra. Pravi Haiku nije
+pokrenut nad živim kandidatima u ovom valu (okolina razvoja nema ključ providera); probir je pokriven testovima sa
+snimljenim odgovorima u formatu modela.
 
 Hrčak, EUR-Lex, Narodne novine, Eurostat/DZS, katalog NSK, sudska praksa, HUDOC, institucijske baze (Scopus, WoS,
 JSTOR, IEEE, ACM): ručno. arXiv/SSRN nemaju vlastiti konektor (preprinti dolaze preko OpenAlex/S2/Crossref).

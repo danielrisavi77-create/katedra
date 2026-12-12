@@ -13,6 +13,7 @@ import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN } from '../../manuscript/citati
 import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
 import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
+import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
 import { METADATA_ONLY } from '../writing-engine/source-context'
 import { currentAiSimulation, SIMULATION_MARKER, type AiSimulationMode } from './simulation'
 
@@ -31,6 +32,8 @@ export type SimulatedTaskKind =
   | 'ai_statement'
   | 'query_expansion'
   | 'section_help'
+  | 'source_concepts'
+  | 'source_screen'
 
 export interface SimulationInput {
   system: string
@@ -60,6 +63,8 @@ const EXPAND_SYSTEM = 'pomocnik za pretrazivanje znanstvenih baza'
 export function classifySimulationTask(input: Pick<SimulationInput, 'system' | 'prompt'>): SimulatedTaskKind {
   const { system, prompt } = input
   if (system.includes(EXPAND_SYSTEM)) return 'query_expansion'
+  if (prompt.includes(SCREEN_TASK_LINE)) return 'source_screen'
+  if (prompt.includes(CONCEPT_TASK_LINE)) return 'source_concepts'
   if (prompt.includes(PLAN_JSON_OPEN)) return 'plan'
   if (prompt.includes(AUDIT_JSON_OPEN)) return 'final_review'
   if (prompt.includes(CITATION_JSON_OPEN)) return 'citation_check'
@@ -349,6 +354,17 @@ function queryExpansion(prompt: string): string {
   return JSON.stringify({ hr, en })
 }
 
+/**
+ * Simulirani probir (staging): svaki dani kandidat dobiva "da" s oznakom simulacije, da se tok (spremanje izvora,
+ * puni tekst, naplata) moze provjeriti. Id-ovi su samo oni iz ograde kandidata; nijedan novi izvor.
+ */
+function sourceScreen(prompt: string): string {
+  const ocjene = fencedData(prompt, 'kandidati (jedan JSON po retku)').split('\n').flatMap((line) => {
+    try { const row = JSON.parse(line) as { id?: unknown }; return typeof row.id === 'string' ? [{ id: row.id, ocjena: 'da', razlog: 'Simulirana ocjena (staging), nije ocjena modela.' }] : [] } catch { return [] }
+  })
+  return JSON.stringify({ ocjene })
+}
+
 function shorten(prompt: string, maxOutputTokens: number): string {
   const sentences = sentencesOf(fencedData(prompt, 'označeni tekst') || fencedData(prompt, 'tekst aktivne sekcije'))
   const kept = sentences.slice(0, Math.max(1, Math.ceil(sentences.length * 0.6)))
@@ -377,6 +393,9 @@ export function simulateCompletion(input: SimulationInput): SimulatedCompletion 
       case 'ai_statement': return statement(input.prompt, max)
       case 'summary_en': return summaryEn(input.prompt, max)
       case 'query_expansion': return queryExpansion(input.prompt)
+      case 'source_screen': return sourceScreen(input.prompt)
+      // Bez prijedloga pojmova vrijedi deterministicki rjecnik (concepts.ts).
+      case 'source_concepts': return JSON.stringify({ pojmovi: [] })
       case 'shorten': return shorten(input.prompt, max)
       case 'section_help': return sectionHelp(input.prompt, max)
       default: return writing(kind, input.prompt, max)

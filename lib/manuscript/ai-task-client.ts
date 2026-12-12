@@ -67,6 +67,7 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
       ...(meta.citationStyle ? { citationStyle: meta.citationStyle } : {}),
       ...(meta.unitId ? { unitId: meta.unitId } : {}),
       ...(meta.profileId ? { profileId: meta.profileId } : {}),
+      ...(meta.researchKind ? { researchKind: meta.researchKind } : {}),
     },
   }
 }

@@ -36,7 +36,7 @@ import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from '@/lib/server/writing-engine/system-boundary'
-import { buildTaskMessages, capabilityForTask, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
+import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
 // granicu po opsegu dijela (taskOutputTokens), nikad manju od ove ni vecu od izlaza modela lanca.
@@ -688,6 +688,8 @@ async function handlePOST(req, requestContext = {}) {
     }, // klijent prekinuo stream — naplata svejedno prođe
   })
 
+  // Plan se gradi za jednu vrstu istraživanja; student je vidi i potvrđuje uz plan (lib/manuscript/chat-stream readResearchHeaders).
+  const researchHeaders = taskRequest && engineContext && (taskRequest.task.kind === 'plan' || taskRequest.task.kind === 'plan_revision') ? researchHeadersFor(researchKindFor(engineContext)) : {}
   return new Response(counted, {
     headers: {
       'content-type': 'text/event-stream; charset=utf-8',
@@ -705,6 +707,7 @@ async function handlePOST(req, requestContext = {}) {
       // Staging: odgovor je dao simulirani provider, ne pravi AI (provjera scripts/staging/provjera.mjs).
       ...(modelChain.simulation?.mode === 'active' ? { [SIMULATION_HEADER]: 'active' } : {}),
       ...(taskRequest ? { 'x-katedra-task': taskRequest.task.kind } : { 'x-katedra-deprecated': 'messages' }),
+      ...researchHeaders,
       ...policyHeaders,
     },
   })
@@ -763,4 +766,10 @@ function json(status, data) {
     status,
     headers: { 'content-type': 'application/json' },
   })
+}
+
+/** Zaglavlja s vrstom istraživanja plana; obrazloženje je kodirano jer sadrži hrvatska slova. */
+function researchHeadersFor(research) {
+  if (!research) return {}
+  return { 'x-katedra-research-kind': research.kind, 'x-katedra-research-basis': encodeURIComponent(research.basis).slice(0, 600) }
 }

@@ -967,6 +967,27 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(upstream.system).toContain('Ti si Katedra')
     })
 
+    it('plan task reports the research kind and its reason; the student choice wins; chapter tasks carry no such header', async () => {
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      setupPolicyCase()
+      const guessed = await POST(request(taskBody({ kind: 'plan' }, {}, { profileId: 'fpzg-politologija-zavrsni' })))
+      await guessed.text()
+      expect(['empirijski', 'teorijski']).toContain(guessed.headers.get('x-katedra-research-kind'))
+      expect(decodeURIComponent(guessed.headers.get('x-katedra-research-basis'))).not.toBe('vrsta istraživanja koju je student zadao')
+
+      setupPolicyCase()
+      const chosen = await POST(request(taskBody({ kind: 'plan' }, {}, { profileId: 'fpzg-politologija-zavrsni', researchKind: 'empirijski' })))
+      await chosen.text()
+      expect(chosen.headers.get('x-katedra-research-kind')).toBe('empirijski')
+      expect(decodeURIComponent(chosen.headers.get('x-katedra-research-basis'))).toBe('vrsta istraživanja koju je student zadao')
+
+      setupPolicyCase()
+      const chapter = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, {}, { profileId: 'fpzg-politologija-diplomski' })))
+      await chapter.text()
+      expect(chapter.headers.get('x-katedra-research-kind')).toBeNull()
+    })
+
     it('sizes the chapter output cap from the section range; reservation, wallet cap and max_tokens use the same number', async () => {
       const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
       mocks.resolveCapability.mockImplementation(resolveCapability)

@@ -45,6 +45,16 @@ export function readBudgetHeaders(response: Pick<Response, 'headers'>): { scope:
   return { scope, total, remaining: Math.min(remaining, total) }
 }
 
+/** Vrsta istraživanja kojom je server izgradio plan, s obrazloženjem; null kad zaglavlja nema ili su nevaljana. */
+export function readResearchHeaders(response: Pick<Response, 'headers'>): { kind: 'empirijski' | 'teorijski'; basis: string } | null {
+  const kind = response.headers.get('x-katedra-research-kind')
+  if (kind !== 'empirijski' && kind !== 'teorijski') return null
+  const raw = response.headers.get('x-katedra-research-basis') ?? ''
+  let basis = ''
+  try { basis = decodeURIComponent(raw) } catch { basis = '' }
+  return { kind, basis }
+}
+
 /**
  * One streamed `/api/chat` request with a prepared JSON body (the same route, auth and billing gates as the
  * writing composer). Calls `onText` with the full text so far after every chunk and resolves with the final text.
