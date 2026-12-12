@@ -41,6 +41,31 @@ describe('splitAnswerNotes', () => {
     expect(splitAnswerNotes(`${PROSE}\n\nRUČNO PROVJERI:\n${many}`).notes).toHaveLength(ANSWER_NOTES_MAX)
   })
 
+  describe('napomena kao proza iza oznake (sažetak i summary, benchmark runda 3)', () => {
+    const SAZETAK = 'Rad ispituje ulogu država članica.\n\nRad zaključuje da države zadržavaju ulogu.\n\nKljučne riječi: ZVSP, Lisabonski ugovor'
+    const NOTE = 'sažetak ne nosi oznake; napisan je iz nacrta poglavlja, pa ga treba uskladiti s konačnim tekstom.'
+    it('odvaja završni odlomak "RUČNO PROVJERI: ..." od sažetka', () => {
+      expect(splitAnswerNotes(`${SAZETAK}\n\nRUČNO PROVJERI: ${NOTE}`)).toEqual({ body: SAZETAK, notes: [NOTE] })
+    })
+    it('odvaja i prijevod "MANUAL CHECK: ..." te naglasak **', () => {
+      expect(splitAnswerNotes(`${SAZETAK}\n\nMANUAL CHECK: the summary carries no markers.`)).toEqual({ body: SAZETAK, notes: ['the summary carries no markers.'] })
+      expect(splitAnswerNotes(`${SAZETAK}\n\n**RUČNO PROVJERI:** ${NOTE}`).notes).toEqual([NOTE])
+    })
+    it('nastavak napomene u idućem retku pripada napomeni', () => {
+      expect(splitAnswerNotes(`${SAZETAK}\n\nRUČNO PROVJERI: prvi dio\ndrugi dio`)).toEqual({ body: SAZETAK, notes: ['prvi dio drugi dio'] })
+    })
+    it('negativna kontrola: oznaka usred retka ili mala slova ostaju u tekstu', () => {
+      const inline = `${SAZETAK}\n\nStudent mora napraviti RUČNO PROVJERI: sve citate prije predaje.`
+      expect(splitAnswerNotes(inline)).toEqual({ body: inline, notes: [] })
+      const lower = `${SAZETAK}\n\nRučno provjeri: ovo je rečenica proze.`
+      expect(splitAnswerNotes(lower)).toEqual({ body: lower, notes: [] })
+    })
+    it('negativna kontrola: oznaka praćena dugom prozom rada nije napomena', () => {
+      const long = `${SAZETAK}\n\nRUČNO PROVJERI: ${'riječ '.repeat(400)}`
+      expect(splitAnswerNotes(long).notes).toEqual([])
+    })
+  })
+
   describe('negativne kontrole: proza ostaje netaknuta', () => {
     it('naslov iza kojeg dolazi proza nije popis napomena', () => {
       const text = `${PROSE}\n\nRučno provjeri\nOvo je odlomak proze koji nije popis.`

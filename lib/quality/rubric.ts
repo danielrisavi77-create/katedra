@@ -179,10 +179,26 @@ const INTRO_ELEMENTS: ReadonlyArray<{ key: string; label: string; cue: RegExp }>
   { key: 'tema', label: 'tema i kontekst', cue: /\b(tema|temom|bavi se|predmet (rada|istrazivanja)|kontekst|podrucje|this (paper|thesis|study) (examines|addresses|focuses|deals)|the topic)\b/ },
   { key: 'problem', label: 'problem ili istraživački jaz', cue: /\b(problem|jaz|nedostaje|nedovoljno (je )?istrazen|slabo (je )?istrazen|otvoreno (je )?pitanje|dosadasnja istrazivanja|gap|remains unclear|little is known)\b/ },
   { key: 'pitanje', label: 'istraživačko pitanje', cue: /\b(istrazivacko pitanje|istrazivacka pitanja|postavlja se pitanje|research question)\b|\?/ },
-  { key: 'cilj', label: 'cilj rada', cue: /\b(cilj (rada|istrazivanja|ovog)|svrha (rada|istrazivanja)|ciljem|the (aim|goal|purpose) of)\b/ },
-  { key: 'metoda', label: 'metoda i izvori', cue: /\b(metod[aeiu]|metodolog\w+|analiz\w+ (se )?(temelji|provodi)|koristi se|koristen[ao]?|izvori|gradu|uzorak|method|sources|data)\b/ },
+  { key: 'cilj', label: 'cilj rada', cue: /\b(cilj (rada|istrazivanja|ovog|je)|svrha (rada|istrazivanja)|ciljem|rad (nastoji|ima za cilj)|the (aim|goal|purpose) of)\b/ },
+  { key: 'metoda', label: 'metoda i izvori', cue: /\b(metod[aeiu]|metodolog\w+|analiz\w+ (se )?(temelji|provodi)|koristi se|koristen[ao]?|izvor\w*|korpus\w*|grad(a|e|u|om)|uzorak|method|sources|data)\b/ },
   { key: 'struktura', label: 'struktura rada', cue: /\b(rad (je )?(strukturiran|podijeljen|organiziran)|struktura rada|u (prvom|drugom|trecem|cetvrtom) (poglavlju|dijelu)|poglavlj\w+ (slijede|obraduje)|slijedi|the (paper|thesis) is (structured|organi[sz]ed)|section \d)\b/ },
 ]
+
+/**
+ * Pregled strukture može stajati i bez riječi "struktura": uvod koji redom imenuje barem dva kasnija poglavlja rada
+ * ("teorijski okvir ... analiza ... zaključak") strukturu doista iznosi. Nazivi dolaze iz rukopisa, ne iz popisa riječi.
+ */
+function namesLaterChapters(introText: string, manuscript: QualityManuscript): boolean {
+  const folded = fold(introText)
+  const named = manuscript.sections.filter((section) => {
+    const role = roleOf(section)
+    if (role === 'uvod' || role === 'literatura' || role === 'sazetak') return false
+    const first = fold(section.title).replace(/^[\d.\s]+/, '').split(/\s+/)[0] ?? ''
+    if (first.length < 5) return false
+    return new RegExp(`\\b${first.slice(0, Math.max(5, first.length - 2))}`).test(folded)
+  })
+  return named.length >= 2
+}
 
 function checkIntroElements(manuscript: QualityManuscript, findings: RubricFinding[]): number {
   const intro = manuscript.sections.find((section) => roleOf(section) === 'uvod')
@@ -194,7 +210,8 @@ function checkIntroElements(manuscript: QualityManuscript, findings: RubricFindi
   const missing: string[] = []
   let found = 0
   for (const element of INTRO_ELEMENTS) {
-    if (element.cue.test(folded)) found += 1
+    const present = element.cue.test(folded) || (element.key === 'struktura' && namesLaterChapters(intro.text, manuscript))
+    if (present) found += 1
     else missing.push(element.label)
   }
   if (missing.length) {
@@ -283,7 +300,8 @@ function scanCitations(text: string): CitationScan {
   let total = 0
   for (const match of text.matchAll(AUTHOR_YEAR)) {
     for (const part of match[1].split(';')) {
-      const found = /(\p{Lu}[\p{L}'’-]+)(?:\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4})[a-z]?/u.exec(part.trim())
+      // Popis autora: "A i B", "A, B i C" (tri i više autora u hrvatskom zapisu), "A et al.", "A i sur."; prvi autor je ključ.
+      const found = /(\p{Lu}[\p{L}'’-]+)(?:(?:,\s+\p{Lu}[\p{L}'’-]+)*\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4})[a-z]?/u.exec(part.trim())
       if (found) {
         pairs.push({ surname: fold(found[1]), year: found[2], raw: part.trim() })
         total += 1
@@ -327,6 +345,13 @@ function firstAuthorSurname(authors: string | undefined): string {
   return fold(surname)
 }
 
+/** Kratice koje tekst uvodi izrazom "u nastavku: X" (složene, bez dijakritika, malim slovima). */
+function declaredAbbreviations(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const match of text.matchAll(/u nastavku(?:\s+teksta)?\s*:\s*([\p{Lu}][\p{L}\d]{1,15})/gu)) out.add(fold(match[1]))
+  return out
+}
+
 function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationScan, bodyText: string, findings: RubricFinding[]): number {
   const sources = manuscript.sources
   if (!sources.length && !scan.total) {
@@ -336,15 +361,20 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   const folded = fold(bodyText)
   const cited = new Set<number>()
   const orphanCitations: string[] = []
+  // Pravni izvor bez autora citira se kraticom koju tekst sam uvodi ("... SL C 202; u nastavku: UEU"): (UEU, 2016: čl. 24).
+  const abbreviations = declaredAbbreviations(bodyText)
+  const matchesAbbreviation = (source: QualitySource, pair: { surname: string; year: string }) =>
+    !firstAuthorSurname(source.authors) && abbreviations.has(pair.surname) && (!source.year || source.year.trim() === pair.year)
   sources.forEach((source, index) => {
     const surname = firstAuthorSurname(source.authors)
     const year = (source.year ?? '').trim()
+    if (scan.pairs.some((pair) => matchesAbbreviation(source, pair))) cited.add(index)
     if (scan.numbers.has(index + 1)) cited.add(index)
     if (surname && scan.pairs.some((pair) => pair.surname === surname && (!year || pair.year === year))) cited.add(index)
     else if (surname.length >= 4 && scan.pairs.length === 0 && scan.numbers.size === 0 && new RegExp(`\\b${surname}\\b`).test(folded)) cited.add(index)
   })
   for (const pair of scan.pairs) {
-    const known = sources.some((source) => firstAuthorSurname(source.authors) === pair.surname && (!source.year || source.year.trim() === pair.year))
+    const known = sources.some((source) => (firstAuthorSurname(source.authors) === pair.surname && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair))
     if (!known) orphanCitations.push(pair.raw)
   }
   for (const number of scan.numbers) if (number < 1 || number > sources.length) orphanCitations.push(`[${number}]`)

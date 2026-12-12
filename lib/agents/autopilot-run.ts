@@ -59,7 +59,7 @@ import { roleForTask, type ModelRole } from '../server/ai/model-router'
 import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, specForManuscript, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
 import { specSectionFor } from '../server/writing-engine/paper-spec'
 import {
-  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, shortenFinding, type LengthTrace,
+  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, raiseToFloor, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from './length-budget'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { parseEvidenceSnapshots } from '../server/writing-engine/request'
@@ -802,6 +802,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     }, 0)
     const lengthCap = chapterCap({ sectionMax: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMax || null, paperMax: lengthSpec.totalWords.max || null, writtenBefore, laterMin })
     const lengthShare = evidenceShare(coverage)
+    const lengthFloor = specFloor(specSectionFor(lengthSpec, section, input.manuscript.sections), lengthCap)
     const lengthTrace: LengthTrace[] = []
     const shorten = async (body: string, ceiling: number, partIndex: number): Promise<string> => {
       const trace: LengthTrace = { part: partIndex, ceiling, before: proseWords(body), after: null, shortened: false }
@@ -858,7 +859,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           : chapterPlan.context.previousChapter ?? null
         const evidence = chapterPlan.context.evidence ?? []
         const target = revision?.rewrite.get(part.index)
-        const ceiling = nextCeiling(initialCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap), partWords, part.index - 1, lengthCap)
+        const ceiling = nextCeiling(raiseToFloor(initialCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap), lengthFloor), partWords, part.index - 1, lengthCap)
         const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
           plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
           ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
@@ -910,7 +911,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       first = result
       const wholeChapter = planChapterFor(input.spec.plan, section)
       const planned = wholeChapter && wholeChapter.pages > 0 ? pagesToWords(wholeChapter.pages) : 0
-      text = planned > 0 ? await shorten(output, Math.min(Math.round(planned * lengthShare), lengthCap ?? Infinity), 0) : output
+      text = planned > 0 ? await shorten(output, wholeChapterCeiling(planned, lengthShare, lengthCap, lengthFloor), 0) : output
     }
 
     const citationStyle = input.manuscript.meta?.citationStyle

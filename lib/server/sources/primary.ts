@@ -28,7 +28,7 @@ export const EU_TREATIES: readonly TreatyEntry[] = [
     celex: '12016M/TXT',
     title: { hr: 'Ugovor o Europskoj uniji (pročišćena verzija)', en: 'Consolidated version of the Treaty on European Union' },
     year: 2016,
-    oj: 'SL C 202, 7.6.2016.',
+    oj: 'SL C 202, 7. 6. 2016.',
     areas: {
       cfsp: { articles: [18, 21, 22, 24, 26, 27, 31, 36, 42], part: 'Glava V: Opće odredbe o vanjskom djelovanju Unije i posebne odredbe o zajedničkoj vanjskoj i sigurnosnoj politici' },
       lisbon: { articles: [13, 15, 16, 17, 18], part: 'Glava III: Odredbe o institucijama' },
@@ -38,7 +38,7 @@ export const EU_TREATIES: readonly TreatyEntry[] = [
     celex: '12016E/TXT',
     title: { hr: 'Ugovor o funkcioniranju Europske unije (pročišćena verzija)', en: 'Consolidated version of the Treaty on the Functioning of the European Union' },
     year: 2016,
-    oj: 'SL C 202, 7.6.2016.',
+    oj: 'SL C 202, 7. 6. 2016.',
     areas: {
       cfsp: { articles: [215, 218, 221], part: 'Peti dio: Vanjsko djelovanje Unije' },
     },
