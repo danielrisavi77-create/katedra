@@ -17,6 +17,8 @@ import type { AgentStepResultPayloadV1 } from './run-result-storage'
 import { logAgentEvent } from '../observability/agent-events'
 import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
+import { AgentBillingReconciliationError } from './billing-errors'
+import { hasStudentData } from '../server/writing-engine/autopilot-prompts'
 
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 const MAX_SECTION_CONTEXT_CHARS = 120_000
@@ -60,7 +62,7 @@ export function createProviderBackedExecutor(input: {
     const model = input.billing.modelFor?.(provider, step) || provider.model || input.billing.model || provider.id
     const requestId = normalizeBillingRequestId(input.billing.requestIdFor?.(step) || `${input.runId}:${step.id}:${step.attempt}`)
     const startedAt = Date.now()
-    const profileHint = input.loadProfileHint ? await input.loadProfileHint(manuscript).catch(() => null) : null
+    const profileHint = await loadProfileHintForIdentity(input.loadProfileHint, manuscript)
     // Upute ne ovise o trenutnom stanju pravila (isto kao autopilot): pravilo odlucuje samo smije li
     // se pokrenuti novi poziv, a odgovor koji je ovaj pokusaj vec platio vraca se bez te odluke.
     const system = buildAgentSystemPrompt(step.agent, {
@@ -68,6 +70,7 @@ export function createProviderBackedExecutor(input: {
       profile: profileHint,
       runMode: input.runMode,
       gatePhase: GATE_PHASE_FOR_AGENT[step.agent],
+      hasData: hasStudentData(manuscript),
     })
     const policyGated = Boolean(input.loadGenerationPolicy) && writesSubmissionText(step.agent)
     let policy: Promise<AgentGenerationPolicyEvaluation> | null = null
@@ -161,6 +164,33 @@ export function createProviderBackedExecutor(input: {
       })
       throw error
     }
+  }
+}
+
+/**
+ * Profil fakulteta je dio uputa, a upute su dio identiteta izvodenja (ulazni otisak). Prolazni pad
+ * citanja paketa ne smije tiho dati upute bez profila: oporavak istog pokusaja s ucitanim profilom
+ * dao bi drugi otisak, sukob identiteta i zaglavljen placeni odgovor. Zato pad ostavlja ISTI pokusaj
+ * za ponovni claim nakon isteka leasea (kao nedostupna rezervacija), bez rezervacije, starta i
+ * placeholdera. Novi pokusaj (Retryable) ne bi bio siguran: siroce bi placeni original ovog pokusaja.
+ * Profil koji paket ne poznaje (null) je deterministican i ostaje null.
+ */
+export class AgentInputUnavailableError extends AgentBillingReconciliationError {
+  constructor(message: string) {
+    super(message, 'released')
+    this.name = 'AgentInputUnavailableError'
+  }
+}
+
+async function loadProfileHintForIdentity(
+  load: ((manuscript: ManuscriptV1) => Promise<DoctrineProfileHint | null>) | undefined,
+  manuscript: ManuscriptV1,
+): Promise<DoctrineProfileHint | null> {
+  if (!load) return null
+  try {
+    return await load(manuscript)
+  } catch {
+    throw new AgentInputUnavailableError('Profil fakulteta trenutno nije moguće učitati; isti pokušaj nastavlja se kasnije.')
   }
 }
 

@@ -30,4 +30,28 @@ describe('packProfileHint', () => {
     const { packProfileHint } = await import('./pack-profile.server')
     await expect(packProfileHint('known')).resolves.toBeNull()
   })
+
+  it('rejects a transient read failure without caching it, so the next call reads the real pack', async () => {
+    readFile.mockRejectedValueOnce(Object.assign(new Error('I/O error'), { code: 'EIO' }))
+    readFile.mockResolvedValueOnce(JSON.stringify({ profiles: [{ id: 'known', unitId: 'unit-1', citation: 'fpzg' }] }))
+    const { packProfileHint } = await import('./pack-profile.server')
+    await expect(packProfileHint('known')).rejects.toMatchObject({ code: 'EIO' })
+    await expect(packProfileHint('known')).resolves.toMatchObject({ citation: 'fpzg' })
+    expect(readFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('negative control: a missing pack stays deterministic (cached empty, no second read)', async () => {
+    readFile.mockRejectedValueOnce(Object.assign(new Error('File not found'), { code: 'ENOENT' }))
+    readFile.mockResolvedValueOnce(JSON.stringify({ profiles: [{ id: 'known', unitId: 'unit-1', citation: 'fpzg' }] }))
+    const { packProfileHint } = await import('./pack-profile.server')
+    await expect(packProfileHint('known')).resolves.toBeNull()
+    await expect(packProfileHint('known')).resolves.toBeNull()
+    expect(readFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('an invalid pack is deterministic: empty list, never a throw', async () => {
+    readFile.mockResolvedValue('{not json')
+    const { packProfileHint } = await import('./pack-profile.server')
+    await expect(packProfileHint('known')).resolves.toBeNull()
+  })
 })

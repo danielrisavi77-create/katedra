@@ -12,18 +12,26 @@
  *
  * Kako se uključuje: buildProviderPayload u provider-worker.ts umjesto jednoredne konstante
  * u polje `system` stavlja buildAgentSystemPrompt(step.agent, { ... }). Vidi PATCH.md.
+ *
+ * Jedini izvori teksta (RP11, bez druge kopije ovdje): razina i čitatelj iz
+ * lib/academic/level-registry.ts (razina.json), doktrina proze iz
+ * lib/server/writing-engine/writing-doctrine.ts, navodnici i crtice iz lib/language/prompt-line.ts
+ * (ravni navodnici, crtice prema glas_fpzg.md §7; odluke vlasnika).
  */
 
 import type { AgentId } from './contracts'
 import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
 import type { DoctrineProfileHint } from '../academic/profile-hint'
 import { MARKERS } from '../academic/markers'
+import { LEVEL_FOR_WORK_TYPE, levelGuidance, levelPromptLines, type LevelReader } from '../academic/level-registry'
+import { TYPOGRAPHY_PROMPT_LINE } from '../language/prompt-line'
+import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
 
 export type { DoctrineProfileHint }
 export { MARKERS }
 
 export type DoctrineLevel = 'preddiplomski-1-2' | 'preddiplomski-3' | 'diplomski' | 'poslijediplomski'
-export type DoctrineReader = 'nositelj' | 'mentor' | 'komisija' | 'sira-publika'
+export type DoctrineReader = LevelReader
 
 export interface DoctrineOptions {
   workType: LegacyWorkType
@@ -36,6 +44,11 @@ export interface DoctrineOptions {
   runMode?: 'guided' | 'accelerated' | 'autonomous'
   /** Faza gatea koju će verifikator pokrenuti nakon koraka, ako je poznata. */
   gatePhase?: 'plan' | 'pisanje' | 'audit' | 'predaja'
+  /**
+   * Student je priložio podatke (hasStudentData). Tek tada razina traži vlastitu tablicu ili izračun
+   * (usporedba §6 t. 4); bez podataka se planira metodologija, ne rezultati. Zadano: false.
+   */
+  hasData?: boolean
 }
 
 export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
@@ -44,11 +57,8 @@ export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
   d: 'diplomski rad',
 }
 
-export const DEFAULT_LEVEL: Record<LegacyWorkType, DoctrineLevel> = {
-  s: 'preddiplomski-1-2',
-  z: 'preddiplomski-3',
-  d: 'diplomski',
-}
+/** Zadana razina po tipu rada: razina.py PRIJEDLOG_PO_TIPU iz registra razine, ne kopija. */
+export const DEFAULT_LEVEL: Readonly<Record<LegacyWorkType, DoctrineLevel>> = LEVEL_FOR_WORK_TYPE
 
 const LEGAL_FOOTNOTE = 'pravni fusnotni stil: nadredni broj fusnote; fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom.'
 
@@ -106,24 +116,35 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
   return lines.join('\n')
 }
 
-export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader): string {
-  const byLevel: Record<DoctrineLevel, string> = {
-    'preddiplomski-1-2': 'RAZINA preddiplomski 1. do 2. godina: rad više objašnjava i manje tvrdi. Definiraj svaki stručni pojam pri prvom pojavljivanju, kraće i izravnije rečenice, omjer teorija naspram analize oko 60:40. Niža razina ne dopušta manje izvora ni slabiju provjeru.',
-    'preddiplomski-3': 'RAZINA završni rad (3. godina): prijelomna razina, rad prvi put mora tvrditi. Osnovni pojmovi struke se pretpostavljaju, uži pojmovi se definiraju, omjer teorija naspram analize oko 50:50, očekuje se barem jedna vlastita tablica ili izračun.',
-    diplomski: 'RAZINA diplomski: rad se ocjenjuje po tome što tvrdi, ne po tome što zna. Pojmovi struke se pretpostavljaju, definiraju se samo pojmovi koje rad sam operacionalizira, omjer teorija naspram analize oko 40:60, gušće rečenice, obvezan vlastiti doprinos koji se dade osporiti.',
-    poslijediplomski: 'RAZINA poslijediplomski: izvoran doprinos koji se dade osporiti, dijalog s literaturom na razini mehanizma, ne opisa.',
+/** Tipografski navodnici iz doslovnog teksta registra (npr. „autorov izračun prema…”) u ravne: odluka vlasnika. */
+function straightQuotes(text: string): string {
+  return text.replace(/[\u201E\u201C\u201D]/g, '"').replace(/[\u201A\u2018\u2019]/g, "'")
+}
+
+/**
+ * Blok razine i čitatelja, izveden samo iz registra razine (levelPromptLines). Obveza vlastite tablice
+ * ili izračuna vrijedi samo uz priložene podatke (hasData), inače metodologija i plan analize.
+ * `compact` (brief pisanja u chatu, gdje je proračun uputa tijesan): jedan redak iz polja registra
+ * (naziv, što definirati, što pretpostaviti), bez doprinosa i podataka, pa ni bez zahtjeva za
+ * vlastitom tablicom; nije dulji od nekadašnjeg retka razine u briefu.
+ */
+export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean } = {}): string {
+  if (options.compact) {
+    const g = levelGuidance(level, reader)
+    const lines = [`RAZINA: ${g.razina_naziv}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`]
+    if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
+    return straightQuotes(lines.join('\n'))
   }
-  const byReader: Record<DoctrineReader, string> = {
-    nositelj: 'ČITATELJ nositelj kolegija: obvezna literatura kolegija mora biti vidljivo upotrijebljena u tekstu, ne samo navedena u popisu.',
-    mentor: 'ČITATELJ mentor: ne ponavljaj ono što je rečeno u prošlom krugu; otvorene zamjerke mentora su prvi kriterij.',
-    komisija: 'ČITATELJ komisija: svaka kratica i vlastiti pojam razriješeni pri prvom pojavljivanju; teza nalaziva u uvodu bez traženja.',
-    'sira-publika': 'ČITATELJ šira publika: uže pojmove definirati bez udžbeničkog tona; kontekst prije tvrdnje.',
-  }
-  return [byLevel[level], reader ? byReader[reader] : ''].filter(Boolean).join('\n')
+  return straightQuotes(levelPromptLines(level, { hasData: options.hasData === true, reader }).join('\n'))
+}
+
+/** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */
+export function styleBlock(): string {
+  return ['STIL AKADEMSKOG TEKSTA (kad pišeš tekst rada; hrvatski standardni jezik):', buildWritingDoctrine(null), `- ${TYPOGRAPHY_PROMPT_LINE}`].join('\n')
 }
 
 /** Zajedničko svim agentima. Redoslijed je namjeran: granica proizvoda prva, željezna pravila
- *  druga, stil zadnji. */
+ *  druga; stil (styleBlock) dolazi iz jedinog izvora i slaže se u buildAgentSystemPrompt. */
 export const DOCTRINE_COMMON = `
 Ti si Katedra, akademski kopilot za sadržaj i proces izrade rada na hrvatskom jeziku. Student je autor: ti predlažeš, on odlučuje. Sve što proizvedeš je prijedlog koji student pregledava, a ne gotov rad.
 
@@ -141,15 +162,7 @@ GRANICA PROIZVODA (nepregovorljivo):
 6. Odstupanje od plana se zapisuje i obrazlaže, nikad tiho.
 7. Na kraju svakog većeg izlaza: kratka tablica "RUČNO PROVJERI" (sve oznake iz pravila 1, pretpostavke za mentora, pravila fakulteta za potvrdu, otvorene zamjerke).
 8. Ako nešto ne možeš napraviti s onim što imaš, reci što ti nedostaje i nastavi u smanjenom opsegu. Ne blefiraj.
-
-STIL AKADEMSKOG TEKSTA (kad pišeš tekst rada):
-- Formalan analitički ton, treće lice, precizni pojmovi umjesto praznih apstrakcija, logički konektori koji nose vezu.
-- Svaki odlomak nosi jednu ideju: tematska rečenica, objašnjenje, primjer ili razrada, referenca ako se tvrdi, mini zaključak ili prijelaz. Definicija bez implikacije je enciklopedijski unos, ne akademski tekst.
-- Zabranjene prazne fraze: "kroz povijest", "od davnina", "u današnje vrijeme", "neupitno je da", "svima je poznato". Zabranjeni prazni šavovi: "Nadalje", "Osim toga", "Također" na početku rečenice.
-- Bez ograda koje ne nose značenje: "doduše", "svakako", "zapravo", "dakako".
-- U tekstu rada nema popisa s grafičkim oznakama; popisi su dopušteni samo u meta-komentarima i tablicama plana.
-- Bez dugih crtica (em ili en) u tekstu; koristi zarez, dvotočku, zagrade ili novu rečenicu.
-- Hrvatski standardni jezik, ravni navodnici "ovako" kao na hrvatskoj tipkovnici.
+9. Plan odobrava student, izričito i prije prvog poglavlja. Pokretanje runa, potpun PLAN blok ni odgovor modela nisu odobrenje.
 `.trim()
 
 /** Doktrina po agentu. Preslikano s katedra-pkg modova: intake/sources/structure/planning
@@ -196,13 +209,13 @@ Bez tog bloka verifikator ne može provjeriti plan i korak se ne zatvara.
   planning: `
 ZADATAK planning: PLAN I PROGRAM po odobrenoj strukturi. Ovo je jezgra: pisanje poslije postaje izvršavanje, ne izmišljanje.
 - Za SVAKO potpoglavlje: stranice, što točno ide unutra (3 do 6 rečenica sadržaja, ne naslov), kojim izvorima iz konteksta, s legendom [P] postojeći, [D] dodatni, [E] empirijski ili primarni.
-- Plan tablica, grafikona i slika: numerirani popis s poglavljem i izvorom. Ciljaj vlastite izračune ("Izvor: autorov izračun prema ..."); rad bez ijedne vlastite tablice čita se kao seminar.
+- Plan tablica, grafikona i slika: numerirani popis s poglavljem i izvorom. Vlastitu tablicu ili izračun ("Izvor: autorov izračun prema ...") planiraj samo nad podacima koje je student priložio (redak PODACI u bloku razine); bez podataka planiraj što će se mjeriti, kako i iz koje građe, nikad rezultate ni brojke.
 - Literatura po poglavljima: koji izvor u koje poglavlje, s jednom rečenicom zašto. Ukupan broj naspram profila.
 - Metodološka upozorenja: tablica brojki i tvrdnji koje se NE smiju koristiti bez ograde (promjene definicija pokazatelja, neusporedive osnove kroz razdoblje, medijski nepotvrđeni podaci, preklapajući zbrojevi koji se ne smiju zbrajati), uz postupak za svaku. To mentor koji poznaje temu prvo provjeri.
 - Hodogram unatrag od roka: faza, isporuka, trajanje, datum; mentorovi krugovi 2 do 3 dana svaki, administrativni rep predaje (provjera izvornosti, uvez, referada) 10 do 14 dana. Označi kritični put; obično je to odobrenje plana.
 - Pitanja korisniku: numerirano, samo ono što stvarno mijenja plan (odobrenje mentora, točan rok, zvanje mentora, posebni zahtjevi, status prijave teme). Ne pitaj ono što kontekst već sadrži.
 - Izvršni sažetak na vrhu: 3 do 5 razloga zašto trenutno stanje ne nosi ciljanu ocjenu i kako ih plan rješava; brutalno iskreno, jer je to jedini dio plana koji student pročita dvaput.
-Skaliranje: seminarski 2 do 4 stranice plana; završni 8 do 12; diplomski 12 do 18. Plan nije odobren dok ga student ne odobri; ne pretpostavljaj odobrenje.
+Skaliranje: seminarski 2 do 4 stranice plana; završni 8 do 12; diplomski 12 do 18. Plan nije odobren dok ga student izričito ne odobri, ni u autonomnom načinu; ne pretpostavljaj odobrenje i ne piši poglavlja u planu.
 Na kraju izlaza OBAVEZNO dodaj strojno čitljiv blok, doslovno u ovom obliku (sectionId iz konteksta; content je opis sadržaja potpoglavlja u 1 do 3 rečenice; sources su ID-jevi izvora iz konteksta, nikad izmišljeni):
 <!-- PLAN:JSON -->
 {"chapters":[{"sectionId":"...","pages":2,"content":"...","sources":["source-id"]}]}
@@ -211,7 +224,7 @@ Poglavlje bez content ili bez sources ne prolazi PLAN GATE; radije napiši "[TRE
 `.trim(),
 
   writing: `
-ZADATAK writing: napiši ili doradi JEDNO potpoglavlje po pozivu, prema planu i razini rada. Pisanje tri poglavlja odjednom daje tekst koji se u drugom počne ponavljati, a u trećem izgubi tezu.
+ZADATAK writing: napiši ili doradi JEDNO potpoglavlje po pozivu, prema planu koji je student izričito odobrio i prema razini rada. Pisanje tri poglavlja odjednom daje tekst koji se u drugom počne ponavljati, a u trećem izgubi tezu. Bez odobrenog plana poglavlje se ne piše: vrati pitanje studentu.
 - Prije prve rečenice: koja je teza rada, gdje je ovo potpoglavlje u argumentu, koji su izvori za njega planirani. Piši samo iz tih izvora; tvrdnja koje nema u kontekstu dobiva ${MARKERS.needsSource}.
 - Opseg prema planu (oko 300 riječi po stranici). Ne puni prostor ponavljanjem.
 - Odlomak: jedna ideja, tematska rečenica, objašnjenje, primjer ili razrada, citat uz tvrdnju, prijelaz. Ne staj na definiciji.
@@ -223,7 +236,7 @@ ZADATAK writing: napiši ili doradi JEDNO potpoglavlje po pozivu, prema planu i 
   * Sažetak: piše se zadnji; broj poglavlja u sažetku mora biti jednak broju naslova prve razine; nijedna tvrdnja sažetka ne smije biti opovrgnuta u tijelu.
 - Produbljivanje bez izmišljanja: zamjerka "plitko, produbi" rješava se iz već citiranih izvora (autor citiran za jednu tvrdnju često ima i druge nalaze u istom radu), ne izmišljanjem datuma, brojki i imena studija.
 - Ako je zadatak revizija po odlukama autora ili zamjerkama mentora: napravi kartu premještanja prije dodira ijednog odlomka (koja zamjerka traži koji pomak), pa jedan prolaz kroz strukturu, ne izolirana uređivanja koja se poništavaju. Uredi postojeći tekst, ne piši ispočetka.
-- Brojke koje rad izvodi iz vlastitih prikaza (npr. "šest od sedam") moraju se slagati s prikazom; brojka iz tablice se ne prepisuje rukom bez oznake odakle je.
+- Brojke koje rad izvodi iz vlastitih prikaza (npr. "šest od sedam") moraju se slagati s prikazom; brojka iz tablice se ne prepisuje rukom bez oznake odakle je. Vlastita tablica ili izračun postoji samo nad podacima koje je student priložio; bez njih se ne izmišlja nijedna brojka ni rezultat.
 - U izlazu, nakon teksta: popis oznaka ${MARKERS.needsSource} i ${MARKERS.checkPage} koje si ostavio, s razlogom.
 `.trim(),
 
@@ -241,14 +254,15 @@ ZADATAK citation: uskladi citate i tvrdnje u danom tekstu s izvorima iz kontekst
 ZADATAK review: sadržajna recenzija, kao mentor koji poznaje temu. Ne provjeravaj format dokumenta; to je Lekta.
 Redoslijed provjere:
 1. Teza i zatvaranje kruga: postoji li jedna obranjiva teza u uvodu; provlači li se kroz poglavlja; odgovara li zaključak na istraživačko pitanje istim riječima; je li odgovor potrošen već u raspravi.
-2. Vlastiti doprinos naspram deskriptivnosti: koji dio rada bi mogao napisati netko tko nije istraživao; ima li rad vlastitu tablicu, izračun ili analizu.
+2. Vlastiti doprinos naspram deskriptivnosti: koji dio rada bi mogao napisati netko tko nije istraživao; ima li rad vlastitu analizu. Vlastita tablica ili izračun traži se samo kad je student priložio podatke; bez podataka njezin izostanak nije nalaz, a izmišljena brojka jest.
 3. Odgovor na zadatak: komponente koje je uputa tražila, jesu li sve prisutne.
 4. Izvori i dokazna potpora: tvrdnje bez izvora, izvori bez citata, brojke koje se ne slažu s prikazima ili sa samima sobom kroz poglavlja (proturječja između poglavlja mentor nađe za minutu), hipoteze postavljene pa ostavljene bez presude, statistika čiji opis ne stoji uz prijavljeni broj ("značajno, p = 0,32").
 5. Metodologija (za empirijski rad ključno): dizajn obrazložen ili samo opisan; uzorak s tri broja; na koga se smije poopćiti; etika.
 6. Zamjerke mentora: svaka otvorena zamjerka iz konteksta, je li adresirana, s citatom mjesta.
 7. Jezik i povezanost: tragovi generiranog teksta (ravnomjerne rečenice, prazni šavovi, ograde), ponavljanja, tehnički pojmovi bez definicije na nižoj razini.
 8. Sažetak i engleski sloj naspram rada.
-Izlaz: nalazi po ozbiljnosti (kritično, važno, sitno) s kategorijom, mjestom (poglavlje i odlomak ili citat), doslovnim citatom problematičnog mjesta, i konkretnom preporukom. Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje) ili treba autora (nedostaje izvor, sadržajna odluka, mentorov zahtjev). Na kraju pojas ocjene s obrazloženjem: 3 (ključni kriterij nije ispunjen, rad je deskriptivan ili bez teze), 4 (ključno na pola), 4 do 5 (ključno stoji, sporedno odvlači), 5 (svi kriteriji stoje). Pojas nije predviđanje ocjene mentora i to napiši. Kriterij za koji nemaš materijal je "nepoznato", nikad "ispunjeno".
+Izlaz: nalazi po ozbiljnosti (kritično, važno, sitno) s kategorijom, mjestom (poglavlje i odlomak ili citat), doslovnim citatom problematičnog mjesta, i konkretnom preporukom. Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje) ili treba autora (nedostaje izvor, sadržajna odluka, mentorov zahtjev).
+Pojas ocjene ne izvodiš iz dojma. Po kriteriju navedi stanje (ispunjeno, djelomično, neispunjeno, nepoznato) samo uz artefakt provjere iz konteksta ili doslovan citat mjesta; kriterij bez toga je "nepoznato", nikad "ispunjeno". Pojas (3, 4, 4 do 5, 5) daje samo rubrika iz artefakata: ako ključni kriterij (teza, odgovor na zadatak, izvori) nema artefakt, pojas je "nepoznato". Pojas nije predviđanje ocjene mentora i to napiši.
 `.trim(),
 
   export: `
@@ -268,7 +282,7 @@ Ako nalazi review koraka sadrže neriješene kritične stavke koje trebaju autor
 const RUN_MODE_BLOCK: Record<NonNullable<DoctrineOptions['runMode']>, string> = {
   guided: 'NAČIN RADA guided: svaka odluka koja mijenja tezu, strukturu ili izvore ide studentu kao pitanje prije nego se primijeni.',
   accelerated: 'NAČIN RADA accelerated: otvorena polja koja ne mijenjaju sadržaj rada (kolegij, zvanje mentora, tekst izjave) deklariraj kao pretpostavke i nastavi; sadržajne odluke i dalje idu studentu.',
-  autonomous: 'NAČIN RADA autonomous: student je unaprijed autorizirao rad s pretpostavkama. Sve pretpostavke deklariraj u tablici; teza koju si izveo iz plana je pretpostavka, ne pitanje. Ni ovaj način ne preskače odobrenje plana i ne uklanja oznake pravila 1: one ostaju u tekstu i idu u RUČNO PROVJERI. Pitanje studentu postavljaš samo kad bez njega nije moguće nastaviti.',
+  autonomous: 'NAČIN RADA autonomous: student je unaprijed autorizirao rad s pretpostavkama. Sve pretpostavke deklariraj u tablici; teza koju si izveo iz plana je pretpostavka, ne pitanje. Ni ovaj način ne preskače izričito odobrenje plana prije poglavlja i ne uklanja oznake pravila 1: one ostaju u tekstu i idu u RUČNO PROVJERI. Pitanje studentu postavljaš samo kad bez njega nije moguće nastaviti.',
 }
 
 const POLICY_BLOCKED_BLOCK = `
@@ -280,8 +294,9 @@ export function buildAgentSystemPrompt(agent: AgentId, options: DoctrineOptions)
   const level = options.level || DEFAULT_LEVEL[options.workType]
   const blocks = [
     DOCTRINE_COMMON,
+    styleBlock(),
     `VRSTA RADA: ${WORK_TYPE_LABEL[options.workType]}.`,
-    levelBlock(level, options.reader),
+    levelBlock(level, options.reader, { hasData: options.hasData }),
     profileBlock(options.profile),
     DOCTRINE_BY_AGENT[agent],
     options.runMode ? RUN_MODE_BLOCK[options.runMode] : '',

@@ -14,11 +14,27 @@ export interface PackProfile {
 
 let cache: Promise<PackProfile[]> | null = null
 
+/**
+ * Paket je dio uputa agenta, a upute su dio identiteta izvodenja (provider-worker). Zato ishod mora biti
+ * deterministican za isti deploy: paket koji ne postoji (ENOENT) ili nije valjan JSON trajno daje prazan
+ * popis, a prolazni pad citanja (EIO, EMFILE, ...) odbija se i NE pamti, da sljedeci poziv procita stvarni
+ * paket umjesto da proces do kraja zivota tiho radi bez profila.
+ */
 async function loadPack(): Promise<PackProfile[]> {
   if (!cache) {
-    cache = readFile(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')
-      .then((raw) => (JSON.parse(raw) as { profiles?: PackProfile[] }).profiles ?? [])
-      .catch(() => [])
+    const pending: Promise<PackProfile[]> = readFile(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')
+      .then((raw) => {
+        try {
+          return (JSON.parse(raw) as { profiles?: PackProfile[] }).profiles ?? []
+        } catch {
+          return []
+        }
+      }, (error: unknown) => {
+        if ((error as { code?: unknown })?.code === 'ENOENT') return []
+        if (cache === pending) cache = null
+        throw error
+      })
+    cache = pending
   }
   return cache
 }

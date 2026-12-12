@@ -19,7 +19,7 @@ describe('buildWritingBrief', () => {
     const text = brief(m, 'Metodologija')
     expect(text.length).toBeLessThan(3500)
     expect(text).toContain('Osam odjeljaka')
-    expect(text).toContain('RAZINA diplomski')
+    expect(text).toContain('RAZINA: Diplomski studij.')
     expect(text).toContain('tematska rečenica')
     expect(text).toContain('[TREBA IZVOR]')
     expect(text).toContain('[PROVJERI STR.]')

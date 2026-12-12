@@ -167,7 +167,7 @@ export function buildWritingBrief({
   const protocol = overlay?.sectionProtocol?.[role] ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? PROTOCOL[role]
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
-  lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType]))
+  lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
   if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationBlock(manuscript, profile, disc, overlay))
   lines.push(`STRUKA: ${DISCIPLINE_RULES[disc].join(' ')}`)
   if (overlay?.houseStyle?.length) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)

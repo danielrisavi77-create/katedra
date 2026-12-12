@@ -5,9 +5,14 @@
  * Fail-closed: ako servis nije konfiguriran, korak dobiva needs_revision s kodom gate_unavailable
  * samo kad je KATEDRA_GATE_VERIFIER_REQUIRED=true; inače se gate preskače i to se zapiše u issues
  * kao informacija (gate_skipped), da se postojeći runovi ne sruše prije deploya servisa.
+ *
+ * Granica Lekte (RP11): GATE_EXCLUDED_STEPS je ista lista kao ISKLJUCENI_KORACI u katedra-pkg
+ * service/app.py. Servis te korake ne pokreće (gate.py --iskljuci); odgovor u kojem je takav korak
+ * ipak pokrenut znači da je servis prešao granicu forme i njegov se rezultat ne koristi.
+ * Ništa se ovdje ne uključuje: URL, token i REQUIRED postavlja samo vlasnik (docs/release/GATE_VERIFIER.md).
  */
 
-import type { AgentId, AgentResultV1, VerificationIssue, VerificationResultV1 } from './contracts'
+import type { AgentId, AgentResultV1, ClaimEvidence, VerificationIssue, VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
 import type { ManuscriptV1 } from '../manuscript/types'
 import type { VerifiedAgentArtifactContext } from './artifact-chain'
@@ -16,6 +21,67 @@ import type { PlanArtifactV1 } from './plan-artifact'
 import { buildPlanReview, isPlanApprovalCurrent } from './plan-approval'
 
 export type GatePhase = 'plan' | 'pisanje' | 'audit' | 'predaja'
+
+/**
+ * katedra-pkg service/app.py ISKLJUCENI_KORACI (f01e234), doslovno. Forma dokumenta je Lektin posao
+ * (CLAUDE.md, ustav §1); ostali koraci nemaju ulaz u servisu. Promjena ide prvo u servis, pa ovdje.
+ */
+export const GATE_EXCLUDED_STEPS: Readonly<Record<string, string>> = Object.freeze({
+  revizije: 'ulaz je rukopis iz appa, ne Word datoteka s praćenim izmjenama',
+  pravila: 'forma: Lekta', odlomci: 'forma: Lekta', fusnote: 'forma: Lekta',
+  literatura: 'forma: Lekta', prikazi: 'forma: Lekta', metapodaci: 'forma: Lekta',
+  motor: 'rad-audit A-G miješa formu i sadržaj; v1 izlaže samo faze B i C kroz engine.py',
+  motor_audit: 'rad-audit A-G miješa formu i sadržaj; v1 izlaže samo faze B i C kroz engine.py',
+  izmjene: 'privremeni projekt nema ranijih snimki; povijest verzija vodi app',
+})
+
+/** Stanje koje gate.py daje koraku pokrenutom s --iskljuci; servis ga preslikava u gate_step_excluded. */
+const EXCLUDED_STATE = 'iskljuceno'
+const EXCLUDED_CODE = 'gate_step_excluded'
+
+export function isGateExcludedStep(step: string | undefined): boolean {
+  return typeof step === 'string' && Object.hasOwn(GATE_EXCLUDED_STEPS, step)
+}
+
+/** Isključeni koraci koje je odgovor servisa ipak pokrenuo ili prijavio kao nalaz (prazno: granica drži). */
+export function gateBoundaryViolations(response: GateVerifierResponse): string[] {
+  const ran = (response.gate?.koraci || [])
+    .filter((k) => isGateExcludedStep(k.korak) && k.stanje !== EXCLUDED_STATE)
+    .map((k) => k.korak)
+  const reported = response.issues
+    .filter((issue) => isGateExcludedStep(issue.step) && issue.code !== EXCLUDED_CODE)
+    .map((issue) => issue.step as string)
+  return [...new Set([...ran, ...reported])].sort()
+}
+
+/**
+ * Tvrdnja u obliku koji čita katedra-pkg service/claims_bridge.py (agentResult.claims). Sučelje za RP7:
+ * autopilot predaje svoje tvrdnje kroz GateVerifyInput.claims, a ovdje se samo prevode.
+ */
+export interface GateClaimV1 {
+  id: string
+  text: string
+  citationIds: string[]
+  support: Array<{ citationId: string; quote: string; locator?: string }>
+}
+
+/**
+ * claims_bridge pretvara svaki quote u evidence zapis strict evidence gatea. Quote koji je model sam
+ * napisao nije dokaz, pa prolazi samo odlomak koji je passage verifikacija potvrdila (status verified).
+ * Tvrdnja bez potvrđenog odlomka ide bez supporta, ostaje unsupported i blokira gate.
+ */
+export function gateClaims(claims: readonly ClaimEvidence[] | undefined): GateClaimV1[] {
+  return (claims || [])
+    .filter((claim) => claim && typeof claim.id === 'string' && typeof claim.text === 'string' && claim.text.trim())
+    .map((claim) => ({
+      id: claim.id,
+      text: claim.text,
+      citationIds: Array.isArray(claim.citationIds) ? claim.citationIds.filter((id) => typeof id === 'string') : [],
+      support: (claim.support || [])
+        .filter((support) => support.verification?.status === 'verified' && typeof support.quote === 'string' && support.quote.trim())
+        .map((support) => ({ citationId: support.citationId, quote: support.quote, ...(support.locator ? { locator: support.locator } : {}) })),
+    }))
+}
 
 export const GATE_PHASE_FOR_AGENT: Record<AgentId, GatePhase> = {
   intake: 'plan', sources: 'plan', structure: 'plan', planning: 'plan',
@@ -49,6 +115,8 @@ export interface GateVerifyInput {
   mentorComments?: Array<Record<string, unknown>>
   userId?: string
   planApproval?: unknown
+  /** RP7 (samo sučelje): tvrdnje koje autopilot želi provjeriti; zadano su result.claims. */
+  claims?: readonly ClaimEvidence[]
 }
 
 export function resolveGateVerifierConfig(env: Record<string, string | undefined>): GateVerifierConfig {
@@ -94,7 +162,7 @@ export async function callGateVerifier(config: GateVerifierConfig, input: GateVe
     planApproval: approved ? input.planApproval : null,
     plan: plan ? toServicePlan(plan) : null,
     mentorComments: input.mentorComments ?? null,
-    agentResult: input.result,
+    agentResult: { ...input.result, claims: gateClaims(input.claims ?? input.result.claims) },
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), config.timeoutMs || 120_000)
@@ -144,7 +212,8 @@ const RANK: Record<VerificationResultV1['status'], number> = { verified: 0, need
 
 /** Spoji Katedrinu (citati, evidence) i gate (sadržaj, proces) verifikaciju: stroži status pobjeđuje, issues se zbrajaju. */
 export function mergeVerification(base: VerificationResultV1, gate: GateVerifierResponse): VerificationResultV1 {
-  const gateIssues: VerificationIssue[] = gate.issues.map((issue) => ({
+  // Isključeni korak forme nije Katedrin nalaz: ne prikazuje se kao issue (ni kao verifier_error).
+  const gateIssues: VerificationIssue[] = gate.issues.filter((issue) => !(isGateExcludedStep(issue.step) && issue.code === EXCLUDED_CODE)).map((issue) => ({
     code: mapGateCode(issue.code),
     message: issue.step ? `[gate:${issue.step}] ${issue.message}` : issue.message,
   }))
@@ -187,9 +256,13 @@ export function createGateBackedVerifier(input: {
     }
     try {
       const { manuscript, artifacts, planApproval } = await input.loadContext(context)
-      const profile = input.loadProfileHint ? await input.loadProfileHint(manuscript).catch(() => null) : null
+      // Pad čitanja profila ne smije tiho dati gate bez profila (drugi profil, drugi nalazi): ide u catch ispod.
+      const profile = input.loadProfileHint ? await input.loadProfileHint(manuscript) : null
       const gate = await callGateVerifier(input.config, { step: context.step, runId: input.runId, result, manuscript, artifacts, profile, planApproval, userId: input.userId })
       input.onGateResult?.(gateSummaryForStorage(gate))
+      if (gateBoundaryViolations(gate).length) {
+        return { ...base, status: RANK[base.status] > RANK.needs_revision ? base.status : 'needs_revision', issues: [...base.issues, { code: 'verifier_error', message: 'Gate servis je pokrenuo korak forme dokumenta, koji pripada Lekti; njegov rezultat se ne koristi.' }] }
+      }
       return mergeVerification(base, gate)
     } catch {
       return { ...base, status: RANK[base.status] > RANK.needs_revision ? base.status : 'needs_revision', issues: [...base.issues, { code: 'verifier_error', message: 'Gate verifikator nije dostupan; korak se ne može potvrditi.' }] }
