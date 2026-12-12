@@ -135,3 +135,67 @@ describe('nalazi iz pregleda PR #75', () => {
     expect(parseCitationCheckResponse(raw, 'x').ok).toBe(false)
   })
 })
+
+// RP8 (rad-audit faza D, pisanje_dokazi.md §2.1): brojka mora biti u građi izvora koji rečenica citira,
+// a odgovor provjere razlikuje kontekstualizaciju i proturječje od potpore.
+describe('brojke naspram građe citiranog izvora (number-in-source)', () => {
+  const closa: ManuscriptSourceV1 = { id: 'closa', title: 'Institutional logics', authors: 'Closa, Carlos', year: '2021', abstract: 'Council held 12 hearings. Support stood at 62,1 %.', verified: false }
+  const thinus: ManuscriptSourceV1 = { id: 'thinus', title: 'Transactional Approach', authors: 'Thinus, Pauline', year: '2025', abstract: 'Compliance improved by 16,3 percentage points.', verified: false }
+
+  it('brojka iz izvora A pripisana izvoru B je kritičan lokalni nalaz s imenom izvora u kojem stoji', () => {
+    const text = 'Vijeće je održalo 12 saslušanja (Closa, 2021). Usklađenost se popravila za 16,3 postotnih bodova (Closa, 2021: 4).'
+    const scan = scanChapterCitations(text, [closa, thinus])
+    expect(scan.findings).toHaveLength(1)
+    expect(scan.findings[0]).toMatchObject({ problem: 'brojka_iz_drugog_izvora', severity: 'kriticno', origin: 'local', quote: 'Usklađenost se popravila za 16,3 postotnih bodova (Closa, 2021: 4).' })
+    expect(scan.findings[0].note).toContain('Thinus')
+  })
+
+  it('negativna kontrola: ista brojka uz izvor u kojem stoji nije nalaz; lokator u citatu nije brojka tvrdnje', () => {
+    expect(scanChapterCitations('Usklađenost se popravila za 16,3 postotnih bodova (Thinus, 2025: 45).', [closa, thinus]).findings).toEqual([])
+  })
+
+  it('narativni citat veže rečenicu s izvorom: Closa (2021) za brojku iz Thinusa je krivi izvor', () => {
+    const scan = scanChapterCitations('Prema Closa (2021) usklađenost se popravila za 16,3 postotnih bodova.', [closa, thinus])
+    expect(scan.findings.map((finding) => finding.problem)).toEqual(['brojka_iz_drugog_izvora'])
+    expect(scan.uncitedSources).toEqual([expect.stringContaining('Thinus')])
+  })
+
+  it('brojka koje nema u sažetku je sitan nalaz; kad su pročitani i odlomci punog teksta, važan', () => {
+    const text = 'Potpora je iznosila 88,4 % (Thinus, 2025).'
+    expect(scanChapterCitations(text, [closa, thinus]).findings[0]).toMatchObject({ problem: 'brojka_nije_u_gradi', severity: 'sitno' })
+    const withPassage = scanChapterCitations(text, [closa, thinus], [{ sourceId: 'thinus', text: 'The survey covered 1.200 respondents.' }])
+    expect(withPassage.findings[0]).toMatchObject({ problem: 'brojka_nije_u_gradi', severity: 'vazno' })
+    expect(scanChapterCitations(text, [closa, thinus], [{ sourceId: 'thinus', text: 'Support reached 88.4 %.' }]).findings).toEqual([])
+  })
+
+  it('izvor bez građe ne daje nalaz o brojki (granica, ne nalaz)', () => {
+    expect(scanChapterCitations('Udio je 45 % (Horvat, 2020).', sources).findings).toEqual([])
+  })
+})
+
+describe('odnos izvora prema tvrdnji u odgovoru provjere (supports, contextualizes, contradicts)', () => {
+  const text = 'Populizam je tanka ideologija (Sardelić, 2020). Stranka je izgubila potporu (Horvat, 2020).'
+  const raw = `<!-- CITATI:JSON -->${JSON.stringify({ findings: [
+    { quote: 'Populizam je tanka ideologija (Sardelić, 2020).', problem: 'izvor_ne_podupire', relation: 'contextualizes', source: 'I2', note: 'Sažetak ne spominje tanku ideologiju.', severity: 'vazno' },
+    { quote: 'Stranka je izgubila potporu (Horvat, 2020).', problem: 'izvor_ne_podupire', relation: 'contradicts', source: 'I1', note: 'Izvor navodi rast potpore.', severity: 'kriticno' },
+    { quote: 'Stranka je izgubila potporu (Horvat, 2020).', problem: 'provjeri_stranicu', relation: 'izmisljeno', source: 'nije-kljuc', note: 'n', severity: 'sitno' },
+  ] })}<!-- /CITATI:JSON -->`
+
+  it('parsira odnos i ključ izvora i iznosi ih u bilješci; nepoznat odnos i ključ ne prolaze', () => {
+    const parsed = parseCitationCheckResponse(raw, text)
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    expect(parsed.findings[0]).toMatchObject({ relation: 'contextualizes', sourceKey: 'I2' })
+    expect(parsed.findings[0].note).toBe('Izvor samo kontekstualizira tvrdnju (I2). Sažetak ne spominje tanku ideologiju.')
+    expect(parsed.findings[1]).toMatchObject({ relation: 'contradicts', sourceKey: 'I1' })
+    expect(parsed.findings[1].note).toContain('Izvor proturječi tvrdnji (I1).')
+    expect(parsed.findings[2].relation).toBeUndefined()
+    expect(parsed.findings[2].sourceKey).toBeUndefined()
+  })
+
+  it('spajanje po citatu čuva odnos najozbiljnijeg nalaza', () => {
+    const parsed = parseCitationCheckResponse(raw, text)
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    const merged = mergeFindings([], parsed.findings)
+    expect(merged.find((finding) => finding.quote.startsWith('Stranka'))).toMatchObject({ relation: 'contradicts', severity: 'kriticno' })
+  })
+})

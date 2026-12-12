@@ -170,3 +170,14 @@ describe('provjera po dijelovima (preglednik)', () => {
     expect(failing).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('spajanje dijelova čuva odnos izvora (RP8)', () => {
+  it('relation i source prolaze spajanje i parser ih čita', () => {
+    const part = (quote: string, relation: string) => `${CITATION_JSON_OPEN}${JSON.stringify({ findings: [{ quote, problem: 'izvor_ne_podupire', relation, source: 'I1', note: 'n', severity: 'vazno' }] })}${CITATION_JSON_CLOSE}`
+    const merged = mergeCitationCheckOutputs([part('Prva tvrdnja (Horvat, 2020).', 'contextualizes'), part('Druga tvrdnja (Horvat, 2020).', 'contradicts')])
+    if (merged.ok === false) throw new Error(merged.reason)
+    const parsed = parseCitationCheckResponse(merged.raw, 'Prva tvrdnja (Horvat, 2020). Druga tvrdnja (Horvat, 2020).')
+    if (parsed.ok === false) throw new Error(parsed.reason)
+    expect(parsed.findings.map((finding) => finding.relation)).toEqual(['contextualizes', 'contradicts'])
+  })
+})

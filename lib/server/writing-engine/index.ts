@@ -99,6 +99,12 @@ function evidenceFor(passages: ParsedWritingTask['evidence'], limits: Readonly<C
 }
 
 /**
+ * Provjera citata (RP8): popis necitiranih izvora reže se prvi, građa citiranih izvora (sažeci, odlomci) zadnja;
+ * tekst poglavlja se ne reže.
+ */
+export const CITATION_ORDER: readonly CutStep[] = ['metadataOnlyChars', 'sourcesChars']
+
+/**
  * Redoslijed rezanja konteksta, najniži prioritet prvi (budget.ts). RP3 (katedra-pkg pisanje.md §1.1:
  * pisanje kreće od plana i stanja prethodnog koraka): kratki retci izvora bez građe režu se prije
  * prethodnog poglavlja, plana i outlinea; ta tri imaju rezervirani minimum koji pada tek iza izvadaka
@@ -219,7 +225,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
       return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) }), SECTION_ORDER)
     }
     case 'citation_check':
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, sourcesChars: limits.sourcesChars }), ['sourcesChars'])
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages: ctx.evidence, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER)
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')

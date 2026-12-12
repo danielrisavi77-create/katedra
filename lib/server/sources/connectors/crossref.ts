@@ -1,4 +1,4 @@
-import { baseCandidate, cleanDoi, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
+import { baseCandidate, cleanDoi, firstPageOf, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface CrossrefItem {
@@ -12,6 +12,8 @@ interface CrossrefItem {
   language?: string // ne postoji u `select`; stize samo kad API vrati cijelu stavku
   'is-referenced-by-count'?: number
   URL?: string
+  /** Raspon stranica članka ("338-355"); prva stranica ide u kandidata (FPZG stranica tvrdnje iz sažetka). */
+  page?: string
   link?: Array<{ URL?: string; 'content-type'?: string }>
 }
 
@@ -37,6 +39,7 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     language: normalizeLanguage(item.language),
     citedBy: item['is-referenced-by-count'] ?? null,
     peerReviewed: type === 'article' || type === 'conference',
+    firstPage: firstPageOf(item.page),
   })
 }
 
@@ -44,7 +47,7 @@ export const crossref: SourceConnector = {
   id: 'crossref',
   label: 'Crossref',
   async search(query: string, ctx: SearchContext) {
-    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,is-referenced-by-count,URL' })
+    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
     if (ctx.yearFrom) params.set('filter', `from-pub-date:${ctx.yearFrom}`)
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)

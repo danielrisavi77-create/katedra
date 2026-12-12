@@ -6,7 +6,7 @@ import path from 'node:path'
 
 import type { DoctrineProfileHint } from './doctrine'
 
-interface PackProfile {
+export interface PackProfile {
   id: string; unitId: string; label?: string; status?: string; citation?: unknown
   wordMin?: number; wordMax?: number; pageMin?: number; pageMax?: number; minReferences?: number
   sections?: string[]; manualChecks?: string[]; submissionFacts?: string[]
@@ -32,12 +32,17 @@ export async function packProfileRecord(profileId?: string): Promise<{ hint: Doc
   if (!profileId) return null
   const profile = (await loadPack()).find((item) => item.id === profileId)
   if (!profile) return null
+  return { unitId: typeof profile.unitId === 'string' ? profile.unitId : '', hint: packProfileHintOf(profile) }
+}
+
+/**
+ * Hint za doktrinu iz jednog profila paketa. Čisto: isti oblik dobivaju ruta (packProfileRecord) i benchmark u
+ * načinu datoteka (scripts/evals/obranjeni.mjs), koji paket čita sam.
+ */
+export function packProfileHintOf(profile: PackProfile): DoctrineProfileHint {
   const { label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts } = profile
   return {
-    unitId: typeof profile.unitId === 'string' ? profile.unitId : '',
-    hint: {
-      label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts,
-      citation: typeof profile.citation === 'string' ? profile.citation : undefined,
-    },
+    label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts,
+    citation: typeof profile.citation === 'string' ? profile.citation : undefined,
   }
 }

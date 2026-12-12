@@ -190,14 +190,17 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const checkCitations = useCallback(async (manuscript: ManuscriptV1, taskId: string, sectionId: string, signal: AbortSignal): Promise<boolean> => {
     const chapter = sessionRef.current.chapters[taskId]
     if (!chapter) return false
-    const local = scanChapterCitations(chapter.text, manuscript.sources)
+    // Ista građa kao za pisanje poglavlja (RP8): lokalna provjera brojki i uputa provjere vide sažetke i odlomke.
+    const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, sessionRef.current.plan?.plan ?? null)
+    if (signal.aborted) return true
+    const local = scanChapterCitations(chapter.text, manuscript.sources, evidence)
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
       const checked = await checkCitationsInParts(chapter.text, (partText) => streamAiTask({
         manuscript,
         task: { kind: 'citation_check', sectionId },
-        context: { chapterText: partText },
+        context: { chapterText: partText, ...(evidence.length ? { evidence } : {}) },
         signal,
         onText: () => {},
       }))
@@ -213,7 +216,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       if (classified.kind === 'billing') optionsRef.current.onNeedPass?.()
       return classified.kind !== 'generic'
     }
-  }, [apply])
+  }, [apply, evidenceStore])
 
   /** Čeka odobrenje, promjenu ili prekid; nikad ne istječe samo. */
   const waitApproval = useCallback((workType: LegacyWorkType, signal: AbortSignal) => new Promise<'approve' | 'revise' | 'abort'>((resolve) => {

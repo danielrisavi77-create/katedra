@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { sectionEvidence } from '../../evidence/snapshot'
+import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { WRITING_TASK_LIMITS, type SourceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSectionKind } from '../../manuscript/types'
@@ -121,7 +122,11 @@ export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 
 const KIND_BY_ROLE: Record<string, 'conclusion' | 'references' | 'frontmatter'> = { zakljucak: 'conclusion', literatura: 'references', sazetak: 'frontmatter', summary: 'frontmatter' }
 
-export interface PaperCase { id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string }
+export interface PaperCase {
+  id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string
+  /** Hint Lektina profila (packProfileHintOf), kao što ga ruta daje stroju (resolveEngineProfile); bez profila null. */
+  profileHint?: DoctrineProfileHint | null
+}
 export interface PipelineSource extends ObranjeniSource {
   id: string
   title: string
@@ -130,6 +135,8 @@ export interface PipelineSource extends ObranjeniSource {
   abstract?: string
   /** Porijeklo kakvo vidi uputa modelu; izvori iz otkrivanja su 'registry', nikad "korisnik provjerio". */
   origin?: 'registry' | 'student'
+  /** Prva stranica članka iz registra (FPZG stranica tvrdnje iz sažetka). */
+  firstPage?: string
 }
 
 /**
@@ -142,7 +149,7 @@ export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource 
   return {
     id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
     verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
-    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), origin: 'registry',
+    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), origin: 'registry',
   }
 }
 export interface PipelineResult {
@@ -179,7 +186,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     // Isti put kao produkcijski klijent (manuscriptSnapshot): porijeklo, sažetak i lokator idu do stroja.
     sources: sourceSnapshots(sources.map((s) => ({
       id: s.id, title: s.title, authors: s.authors, year: s.year, verified: Boolean(s.verified),
-      urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url, venue: s.venue, type: s.type, abstract: s.abstract, origin: s.origin,
+      urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url, venue: s.venue, type: s.type, abstract: s.abstract, firstPage: s.firstPage, origin: s.origin,
     }))),
     meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
   })
@@ -189,7 +196,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     // Sloj fakulteta istim putem kao ruta (resolveEngineProfile): iz meta.unitId i meta.profileId snimka;
     // unitId slučaja dolazi iz Lektina profila (obranjeni.mjs), kao record.unitId u produkciji.
     const overlay = engineOverlay(parsed.value.manuscript.meta)
-    return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay, spec } }
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile: testCase.profileHint ?? null, overlay, spec } }
   }
   const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
     const built = engineFor(task, context)
@@ -237,7 +244,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     let waiting = false
     for (let index = 0; index < parts.length; index += 1) {
       const name = parts.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
-      const check = step(name, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: parts[index] }))
+      // Ista građa kao za poglavlje (RP8, kao klijent u produkciji): uputa provjere dobiva odlomke citiranih izvora.
+      const check = step(name, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: parts[index], ...(passages.length ? { evidence: passages } : {}) }))
       if (!check) { waiting = true; continue }
       outputs.push(check.text.trim())
     }

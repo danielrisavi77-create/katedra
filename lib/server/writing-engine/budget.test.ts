@@ -250,7 +250,8 @@ describe('chapter context before metadata-only sources (RP3)', () => {
     expect(legacy).toContain('(outline izostavljen zbog ograničenja konteksta)')
     expect(legacy).not.toContain('PLAN POGLAVLJA')
     expect(legacy).not.toContain('KRAJ-PRETHODNOG-POGLAVLJA')
-    expect(legacy.match(/\| samo metapodaci: ne pripisuj tvrdnje$/gm)?.length).toBeGreaterThanOrEqual(22)
+    // Broj kratkih redaka ovdje više ne svjedoči o redoslijedu: od RP8 izvaci sažetaka dijele se prije kratkih
+    // redaka (buildSourceParts), pa stari redoslijed rezanja čuva sažetke, ali i dalje gubi outline i plan.
     const current = draftWithOrder(ctx, SECTION_ORDER)
     expect(current).toContain(OUTLINE)
     expect(current).toContain('PLAN POGLAVLJA')

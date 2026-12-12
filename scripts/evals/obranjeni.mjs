@@ -273,7 +273,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
     const queries = found.result?.queries ?? stored?.queries ?? []
-    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle }, planSpec, sources, { records: fullText.records, queries })
+    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries })
     entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     steps = paper.steps
     const upitiStep = found.modelStep ?? (existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)).modelStep : null)

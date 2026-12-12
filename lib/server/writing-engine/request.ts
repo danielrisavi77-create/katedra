@@ -8,6 +8,7 @@ import {
 import type { AutopilotPlan, PlanApproval, PlanChapter, PlanMethodWarning, PlanPerspective, PlanSubchapter, PlanTaskComponent } from '../../manuscript/autopilot'
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
+import { firstPageOf } from '../sources/normalize'
 
 export interface ParsedWritingTask {
   projectId: string
@@ -117,6 +118,9 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     if (venue) source.venue = venue
     if (type) source.type = type
     if (abstract) source.abstract = abstract
+    // Prva stranica je neobavezna: nevaljan oblik se ne odbija, samo ne ulazi (FPZG pravilo tada ostaje na markeru).
+    const firstPage = firstPageOf(text(row.firstPage, L.sourceFirstPageChars, 'source.firstPage'))
+    if (firstPage) source.firstPage = firstPage
     // Nepoznato porijeklo se ne odbija, samo ne vrijedi: izvor tada nosi studentovu oznaku.
     if (row.origin === 'registry' || row.origin === 'student') source.origin = row.origin
     return source
