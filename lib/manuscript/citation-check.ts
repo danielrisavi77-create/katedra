@@ -292,11 +292,15 @@ interface SentenceCitations {
 }
 
 /** Rečenice poglavlja s citatima i izvorima koje citiraju (isti parser kao lokalna provjera). */
-function sentenceCitations(chapterText: string, sources: readonly ManuscriptSourceV1[]): SentenceCitations[] {
+function parseSentences(chapterText: string): Array<{ sentence: string; citations: ParsedCitation[]; stripped: string }> {
   const sentences = splitSentences(chapterText)
   const scanned = sentences.map((sentence) => ({ sentence, ...findCitations(sentence, false) }))
   const hasAuthorYear = scanned.some((item) => item.citations.some((citation) => citation.kind === 'author-year'))
-  const parsed = hasAuthorYear ? scanned : sentences.map((sentence) => ({ sentence, ...findCitations(sentence, true) }))
+  return hasAuthorYear ? scanned : sentences.map((sentence) => ({ sentence, ...findCitations(sentence, true) }))
+}
+
+function sentenceCitations(chapterText: string, sources: readonly ManuscriptSourceV1[]): SentenceCitations[] {
+  const parsed = parseSentences(chapterText)
   return parsed.map((item) => {
     const narrative = findNarrative(item.sentence)
     const positioned: Array<{ at: number; indexes: number[] }> = []
@@ -325,6 +329,39 @@ export function citedSourceOrder(chapterText: string, sources: readonly Manuscri
   const seen = new Set<number>()
   for (const item of sentenceCitations(chapterText, sources)) for (const index of item.sources) seen.add(index)
   return Array.from(seen)
+}
+
+export interface CitationUsage {
+  /** Indeksi izvora s popisa koje tekst citira (i uz razliku u godini: citat ipak upućuje na taj izvor). */
+  cited: number[]
+  /** Citati u zagradi (autor, godina) bez ijednog izvora na popisu. */
+  unmatched: string[]
+  /** Tekst citira brojevima ([3]); redoslijed popisa tada nosi značenje pa se popis ne smije prorijediti. */
+  numeric: boolean
+}
+
+/** Koje izvore s popisa cijeli tekst citira, istim parserom kao lokalna provjera citata. Ne mijenja tekst ni popis. */
+export function citationUsage(text: string, sources: readonly ManuscriptSourceV1[]): CitationUsage {
+  const cited = new Set<number>()
+  const unmatched = new Set<string>()
+  let numeric = false
+  for (const item of parseSentences(text)) {
+    for (const citation of item.citations) {
+      if (citation.kind === 'numeric') {
+        numeric = true
+        for (const number of citation.numbers ?? []) if (number >= 1 && number <= sources.length) cited.add(number - 1)
+        continue
+      }
+      const match = matchSource(citation, sources)
+      if (match) cited.add(match.index)
+      else unmatched.add(`(${citation.raw})`)
+    }
+    for (const citation of findNarrative(item.sentence)) {
+      const match = matchSource(citation, sources)
+      if (match) cited.add(match.index)
+    }
+  }
+  return { cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), numeric }
 }
 
 /** Odlomak punog teksta izvora (EvidenceSnapshot), dovoljno za provjeru brojki. */

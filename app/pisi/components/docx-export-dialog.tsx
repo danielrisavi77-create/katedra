@@ -8,6 +8,7 @@ import { markUserChangesRecheckRequired } from '../../../lib/academic-suite/reco
 import { cityFromInstitution, formatNotes, formatReport, resolveDocumentFormat, SOURCE_LABEL, type DocumentFacts } from '../../../lib/academic/document-format'
 import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
+import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 type Phase =
@@ -53,6 +54,7 @@ export function DocxExportDialog({
   const format = useMemo(() => resolveDocumentFormat(facts, { citationStyle: manuscript.meta.citationStyle }), [facts, manuscript.meta.citationStyle])
   const report = useMemo(() => formatReport(format), [format])
   const notes = useMemo(() => formatNotes(facts), [facts])
+  const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)), [manuscript])
   const fallbackCount = report.filter((line) => line.source === 'zadano').length
 
   const download = async () => {
@@ -98,6 +100,7 @@ export function DocxExportDialog({
               {phase.kind === 'loading' ? <p role="status">Učitavam profil fakulteta.</p> : (
                 <>
                   {notes.map((note) => <p key={note} className="pis-import-note" role="note">{note}</p>)}
+                  {referenceNote.map((note) => <p key={note} className="pis-import-note" role="note" data-reference-note>{note}</p>)}
                   <table className="pis-export-values">
                     <caption>Izgled dokumenta</caption>
                     <thead><tr><th scope="col">Postavka</th><th scope="col">Vrijednost</th><th scope="col">Podrijetlo</th></tr></thead>

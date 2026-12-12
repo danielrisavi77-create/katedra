@@ -18,6 +18,7 @@ import {
 
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
 import { partKeys, type DocumentFormat, type PartKey, type TocPlacement } from '../academic/document-format'
+import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
 
@@ -210,7 +211,7 @@ export function buildManuscriptDocument(
   format: DocumentFormat,
   titlePage: TitlePageInfo,
 ): { document: Document; summary: ManuscriptDocumentSummary } {
-  const model = manuscriptToExportModel(manuscript)
+  const model = manuscriptToExportModel(withCitedReferences(manuscript))
   const line = Math.round(240 * format.lineSpacing.value)
   const size = halfPoints(format.size.value)
   const font = format.font.value
