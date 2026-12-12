@@ -9,7 +9,7 @@ import { citationDialectText, citationLine, DEFAULT_LEVEL, WORK_TYPE_LABEL } fro
 import {
   AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, ROLE_CONTENT, WORDS_PER_PAGE,
   disciplineFor, pagesToWords, planChapterFor, targetPages,
-  type AiStatementNeed, type AutopilotPlan, type BodyText,
+  type AiStatementNeed, type AutopilotPlan, type BodyText, type PlanSubchapter,
 } from '../../manuscript/autopilot'
 import { countDocumentWords } from '../../manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
@@ -174,10 +174,12 @@ export interface ChapterInstructionInput {
   sections?: ReadonlyArray<Pick<ManuscriptSectionV1, 'title' | 'kind'>>
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
   limits?: Readonly<Pick<ContextLimits, 'previousChars' | 'planChars'>>
+  /** Potpoglavlje iz plana (1..n) koje se piše u ovom pozivu (pisanje.md §1.2, RP7); bez njega cijelo poglavlje. */
+  part?: number
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
@@ -198,10 +200,40 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
     }
   }
   parts.push(...specLines)
+  const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
+  if (part && sub) parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, sub))
   // slice(-0) bi vratio cijeli tekst: proračun 0 znači bez prethodnog poglavlja.
   const previousTail = previous?.text && limits.previousChars > 0 ? previous.text.slice(-limits.previousChars) : ''
-  if (previous && previousTail.trim()) parts.push(`Prethodno poglavlje ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${fenceData('kraj prethodnog poglavlja', previousTail)}`)
+  const previousLabel = part && part > 1 ? 'Prethodni dio ovog poglavlja' : 'Prethodno poglavlje'
+  if (previous && previousTail.trim()) parts.push(`${previousLabel} ("${previous.title}") završava ovako, nastavi tonom i terminologijom bez ponavljanja:\n${fenceData(part && part > 1 ? 'kraj prethodnog dijela' : 'kraj prethodnog poglavlja', previousTail)}`)
   return parts.join('\n\n')
+}
+
+/** pisanje.md §1.2: jedno potpoglavlje po ciklusu. Naslov upisuje determinističko slaganje, ne model. */
+function subchapterInstruction(part: number, total: number, sub: PlanSubchapter): string {
+  return [
+    `PISANJE PO POTPOGLAVLJU (${part}. od ${total}): napiši SAMO potpoglavlje "${sub.title}"${sub.words > 0 ? ` (oko ${sub.words} riječi)` : ''}.`,
+    `Što ide unutra: ${sub.content || 'prema planu poglavlja'}.`,
+    sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
+    'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',
+    'Ne piši naslov potpoglavlja ni poglavlja, ne najavljuj ni ne sažimaj druga potpoglavlja i ne ponavljaj ono što je već napisano u prethodnom dijelu.',
+  ].filter(Boolean).join('\n')
+}
+
+/**
+ * Uputa za jedan ciljani mehanički popravak (RP7, rad-orchestrator kategorija `mehanicko`). Nalazi su podaci iz
+ * determinističkih provjera; popravak koji izgubi brojku, citat, oznaku ili naslov server odbija (verify-rewrite).
+ */
+export function buildFixInstruction(findings: readonly string[]): string {
+  return [
+    'MEHANIČKI POPRAVAK, jedan prolaz: u označenom tekstu popravi SAMO nalaze s popisa ispod. Ništa drugo ne prepravljaj.',
+    'Ne mijenjaj nijednu brojku, citat (autor, godina, stranica), oznaku [TREBA IZVOR] ili [PROVJERI STR.], naslov ni natpis prikaza.',
+    'Zadrži isti broj odlomaka i iste odlomke redom; ne dodaj nove tvrdnje, izvore ni vezne riječi radi dojma povezanosti.',
+    'Napomena autoru ne stoji u tekstu rada: ukloni je iz rečenice, a ono što traži provjeru ostaje samo kao fiksna oznaka koja već stoji u tekstu.',
+    'Vrati cijeli označeni tekst s popravcima, bez komentara, bez naslova iznad i bez objašnjenja što si promijenio.',
+    '',
+    fenceData('nalazi za popravak', findings.map((finding, index) => `${index + 1}. ${finding}`).join('\n')),
+  ].join('\n')
 }
 
 

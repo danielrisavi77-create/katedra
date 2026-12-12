@@ -10,6 +10,7 @@ import { AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, isSummaryRole, parseA
 import type { LiveErrorKind, LiveSessionError, LiveSessionPhase, LiveTask, LiveTaskStatus } from './live-writing'
 import { countDocumentWords } from './model'
 import type { ManuscriptSectionV1 } from './types'
+import { isAutopilotChecks, type AutopilotChecksV1 } from '../agents/autopilot-checks'
 
 /** Oznaka koraka koje autopilot izvodi bez modela (isti string koristi server). */
 export const SERVER_AUTOPILOT_PROVIDER = 'katedra-autopilot'
@@ -43,6 +44,13 @@ export interface ServerRunResult {
    * sto ga je pravilo zaustavilo (oporavak istog koraka). Studio ga prikazuje uz tekst.
    */
   policyNotice?: string
+  /** RP7: ishod sadrzajnih provjera poglavlja (isporuceno naspram provjereno, RUCNO PROVJERI). */
+  autopilotChecks?: AutopilotChecksV1
+  /**
+   * RP7: zadnji nacrt koraka koji je stao na blokirajucem nalazu nakon treceg pokusaja (deadlock guard). Run staje,
+   * ali placeni nacrt i njegove provjere idu studentu na odluku, kao kod pisanja u pregledniku.
+   */
+  blockedDraft?: true
 }
 
 /** Zamjenski tekst kad server oznaci odgovor bez citljive poruke (ista tvrdnja kao na serveru). */
@@ -88,7 +96,13 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
   const results: ServerRunResult[] = (Array.isArray(body.results) ? body.results : []).flatMap((row): ServerRunResult[] => {
     if (!isRecord(row) || !str(row.stepId)) return []
     const verification = isRecord(row.verification) ? row.verification : null
-    if (verification?.status !== 'verified') return []
+    const contentChecks = isAutopilotChecks(row.autopilotChecks) ? row.autopilotChecks : null
+    // Nacrt koji je zaustavio blokirajuci nalaz (needs_revision; worker treci pokusaj zakljucuje kao blocked) cita se uz
+    // oznaku; studio ga prikazuje samo kad je korak konacno blokiran. Svaka druga blokada (pravilo fakulteta, autor,
+    // kvar) i dalje nema teksta za studio.
+    const blockedDraft = (verification?.status === 'needs_revision' || verification?.status === 'blocked') && Boolean(contentChecks?.delivered)
+      && (contentChecks?.status === 'mehanicko' || contentChecks?.status === 'strukturno') && Boolean(str(row.output).trim())
+    if (verification?.status !== 'verified' && !blockedDraft) return []
     const check = readCitationCheck(row.citationCheck)
     const notice = readPolicyNotice(row.policyNotice)
     return [{
@@ -97,6 +111,8 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
       ...(str(row.baseRevision) ? { baseRevision: str(row.baseRevision) } : {}),
       ...(check ? { citationCheck: check } : {}),
       ...(notice ? { policyNotice: notice } : {}),
+      ...(contentChecks ? { autopilotChecks: contentChecks } : {}),
+      ...(blockedDraft ? { blockedDraft: true as const } : {}),
     }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
@@ -153,6 +169,8 @@ export interface ServerAutopilotView {
   checks: Record<string, ServerCitationCheck>
   /** Napomena uz tekst nastao prije blokade pravilom fakulteta, po id-u zadatka (poglavlja, sazeci, `statement`). */
   notices: Record<string, string>
+  /** RP7: sadrzajne provjere poglavlja sa servera, po id-u zadatka (samo poglavlja s tekstom). */
+  contentChecks: Record<string, AutopilotChecksV1>
   /** Pravilo fakulteta koje je zaustavilo run; studio po njemu nudi mentorovu potvrdu. */
   policyBlock: AcademicPolicyBlock | null
   plan: AutopilotPlan | null
@@ -215,6 +233,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const revisions: Record<string, string> = {}
   const checks: Record<string, ServerCitationCheck> = {}
   const notices: Record<string, string> = {}
+  const contentChecks: Record<string, AutopilotChecksV1> = {}
 
   const structure = output(byAgent('structure'))
   tasks.push({ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'done', activity: structure?.output || undefined })
@@ -231,7 +250,9 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     const kind = isSummaryRole(role) ? 'summary' : 'chapter'
     const id = `${kind}:${step.sectionId}`
     const title = section?.title || 'Poglavlje'
-    const result = output(step)
+    // Nacrt koji ceka ponovno pisanje nije rezultat koraka; postaje odluka studenta tek kad je korak konacno blokiran.
+    const latest = output(step)
+    const result = latest?.blockedDraft && step.status !== 'blocked' ? undefined : latest
     const deterministic = result?.provider === SERVER_AUTOPILOT_PROVIDER
     // Sekcija koja u rukopisu vec ima tekst (prihvaceno ranije, i na drugom uredaju) ne nudi se ponovno,
     // da isti tekst ne ude u rukopis dvaput.
@@ -242,13 +263,17 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
       if (result?.baseRevision) revisions[id] = result.baseRevision
       if (kind === 'chapter' && result?.citationCheck) checks[id] = result.citationCheck
       if (result?.policyNotice) notices[id] = result.policyNotice
+      if (kind === 'chapter' && result?.autopilotChecks) contentChecks[id] = result.autopilotChecks
     }
-    const status = alreadyWritten && step.status === 'verified' ? 'done' : stepStatus(step, Boolean(text), deterministic)
-    if (status === 'error' && !failure) failure = { step, taskId: id }
+    // Zadnji nacrt nakon treceg pokusaja: run je stao, a tekst ceka studentovu odluku (prihvati, uredi, odbaci) uz
+    // nalaze, kao fail_task s tekstom u pregledniku.
+    const blockedDraft = Boolean(text) && step.status === 'blocked' && result?.blockedDraft === true
+    const status = alreadyWritten && step.status === 'verified' ? 'done' : blockedDraft ? 'needs_decision' : stepStatus(step, Boolean(text), deterministic)
+    if ((status === 'error' || blockedDraft) && !failure) failure = { step, taskId: id }
     tasks.push({
       id, kind, title, status, sectionId: step.sectionId,
-      activity: status === 'running' ? `Pišem ${title}…` : deterministic ? result?.output : alreadyWritten && status === 'done' ? 'Sekcija već ima tekst u rukopisu.' : undefined,
-      error: status === 'error' ? step.issue?.message || 'Korak nije uspio.' : undefined,
+      activity: status === 'running' ? `Pišem ${title}…` : blockedDraft ? 'Pisanje je stalo na blokirajućem nalazu. Pogledaj nacrt i nalaze pa odluči.' : deterministic ? result?.output : alreadyWritten && status === 'done' ? 'Sekcija već ima tekst u rukopisu.' : undefined,
+      error: status === 'error' || blockedDraft ? step.issue?.message || 'Korak nije uspio.' : undefined,
     })
   }
 
@@ -279,7 +304,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     ? { message: blockedStep?.issue?.message || 'Pisanje na serveru je stalo.', kind: errorKind(blockedStep?.issue), ...(failure ? { taskId: failure.taskId } : {}) }
     : null
   const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
-  return { tasks, texts, revisions, checks, notices, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+  return { tasks, texts, revisions, checks, notices, contentChecks, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
 }
 
 export function serverAutopilotStorageKey(projectId: string): string {

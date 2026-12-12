@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { summarizeChecks } from '../agents/autopilot-checks'
 import { createLiveSession, isRevealing, liveProgress, liveReducer, undecidedChapterIds, type LiveAction, type LiveSession, type LiveTask } from './live-writing'
 
 const tasks: LiveTask[] = [
@@ -257,5 +258,36 @@ describe('live writing reducer (autopilot)', () => {
     const failed = run([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'AI politika.', kind: 'policy' }], start())
     expect(failed.phase).toBe('failed')
     expect(failed.error?.kind).toBe('policy')
+  })
+})
+
+describe('RP7: sadrzajne provjere nakon studentove izmjene', () => {
+  const checks = summarizeChecks({ text: 'Tekst.', run: { findings: [], questions: [], failed: [], notRun: [], notApplicable: [] }, coverage: null, parts: null, fix: null })
+  const serverTasks = (status: LiveTask['status']): LiveTask[] => tasks.map((task) => task.id === 'c1' ? { ...task, status } : task)
+
+  it('izmjena teksta oznacava provjere zastarjelima; novi nacrt s novim provjerama ih opet cini vazecima', () => {
+    let session = run([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Tekst.' }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'set_checks', taskId: 'c1', checks }], init())
+    expect(session.chapters.c1.checksStale).toBeUndefined()
+    session = run([{ type: 'edit', taskId: 'c1', text: 'Tekst s p = 1,7.' }], session)
+    expect(session.chapters.c1.checksStale).toBe(true)
+    session = run([{ type: 'set_checks', taskId: 'c1', checks }], session)
+    expect(session.chapters.c1.checksStale).toBeUndefined()
+  })
+
+  it('sljedece citanje runa ne vraca provjere sa servera uredenom tekstu (provjereno vrijedi samo za tekst sa servera)', () => {
+    // Svako citanje runa daje novi objekt provjera (kao JSON s mreze).
+    const sync = (session: LiveSession) => liveReducer(session, { type: 'sync_server', tasks: serverTasks('needs_decision'), texts: { c1: 'Tekst.' }, contentChecks: { c1: { ...checks } }, phase: 'running', error: null })
+    let session = sync(init())
+    const first = session.chapters.c1.checks
+    expect(first).toMatchObject({ status: 'provjereno' })
+    session = run([{ type: 'edit', taskId: 'c1', text: 'Uredeni tekst bez citata.' }], session)
+    const next = sync(session)
+    expect(next.chapters.c1.text).toBe('Uredeni tekst bez citata.')
+    expect(next.chapters.c1.checks).toBe(first)
+    expect(next.chapters.c1.checksStale).toBe(true)
+    // Negativna kontrola: neuredeno poglavlje dobiva provjere sa servera pri svakom citanju.
+    const untouched = sync(sync(init()))
+    expect(untouched.chapters.c1.checks).not.toBe(first)
+    expect(untouched.chapters.c1.checksStale).toBeUndefined()
   })
 })

@@ -8,10 +8,13 @@ import { MENTOR_ACK_STATEMENT_VERSION } from '../academic-suite/process-facts'
 import { chargeUnitsForUsage } from '../ai/cost-policy'
 import { parseCitationCheckResponse } from '../manuscript/citation-check'
 import { citationCheckParts } from '../manuscript/citation-chunks'
+import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/plan-gate'
+import { isAutopilotChecks, summarizeChecks } from './autopilot-checks'
 import {
-  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PROVIDER, AUTOPILOT_STEP_LEASE_MS, autopilotBillingRequestId, autopilotCitationRequestId, autopilotOutputTokens,
-  CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, planAutopilotStep,
-  prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
+  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
+  autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId,
+  CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
+  prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
 import { executeBilledAgentProvider } from './billed-provider-execution'
 import type { AgentInput, AgentProvider } from './contracts'
@@ -52,8 +55,14 @@ const PLAN: AutopilotPlan = {
   origin: 'ai',
 }
 
+/**
+ * Testovi ispod opisuju tijek runova pokrenutih prije RP7 (bez pipelineVersion): jedan poziv po poglavlju, isti
+ * kljucevi i isti oporavak. Takvi runovi zavrsavaju starim tijekom; tijek RP7 ima vlastite testove na kraju datoteke.
+ */
+const LEGACY = { legacyPipeline: true } as const
+
 function spec(m = manuscript()): AutopilotRunSpecV1 {
-  const prepared = prepareAutopilotSpec(PLAN, m)
+  const prepared = prepareAutopilotSpec(PLAN, m, LEGACY)
   if (prepared.ok === false) throw new Error(prepared.error)
   return prepared.spec
 }
@@ -150,7 +159,7 @@ describe('autopilot spec', () => {
   it('refuses to start when nothing is left to write', () => {
     const m = manuscript()
     const written = { ...m, sections: m.sections.map((section) => ({ ...section, content: plainTextDocument('Već napisano.') })) }
-    const prepared = prepareAutopilotSpec(PLAN, written)
+    const prepared = prepareAutopilotSpec(PLAN, written, LEGACY)
     expect(prepared.ok).toBe(false)
   })
 })
@@ -376,7 +385,7 @@ describe('autopilot citation check per chapter', () => {
 describe('autopilot continuation without rewriting delivered sections', () => {
   it('skips sections the previous run delivered and freezes that choice in the run context', () => {
     const m = manuscript()
-    const prepared = prepareAutopilotSpec(PLAN, m, { excludeSectionIds: ['sec-uvod', 'unknown-section'] })
+    const prepared = prepareAutopilotSpec(PLAN, m, { ...LEGACY, excludeSectionIds: ['sec-uvod', 'unknown-section'] })
     if (prepared.ok === false) throw new Error(prepared.error)
     expect(prepared.spec.sectionIds).toEqual(['sec-analiza', 'sec-zakljucak', 'sec-sazetak'])
     expect(prepared.spec.excludeSectionIds).toEqual(['sec-uvod'])
@@ -385,8 +394,8 @@ describe('autopilot continuation without rewriting delivered sections', () => {
     // Negativne kontrole: izmijenjen popis preskocenih sekcija ili spec bez njega ne prolazi.
     expect(() => readAutopilotSpec({ ...stored, excludeSectionIds: [] }, m)).toThrow(/Sekcije/)
     expect(() => readAutopilotSpec({ ...stored, excludeSectionIds: undefined }, m)).toThrow(/Sekcije/)
-    expect(prepareAutopilotSpec(PLAN, m, { excludeSectionIds: 'sec-uvod' }).ok).toBe(false)
-    expect(prepareAutopilotSpec(PLAN, m, { excludeSectionIds: ['sec-uvod', 'sec-analiza', 'sec-zakljucak', 'sec-sazetak'] }).ok).toBe(false)
+    expect(prepareAutopilotSpec(PLAN, m, { ...LEGACY, excludeSectionIds: 'sec-uvod' }).ok).toBe(false)
+    expect(prepareAutopilotSpec(PLAN, m, { ...LEGACY, excludeSectionIds: ['sec-uvod', 'sec-analiza', 'sec-zakljucak', 'sec-sazetak'] }).ok).toBe(false)
   })
 })
 
@@ -868,5 +877,386 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     const fullOutput = chargeUnitsForUsage('claude-opus-5-5', { inputTokens: 1, outputTokens: payload.maxTokens }, new Date(), 5)
     expect(reserved).toBeGreaterThanOrEqual(fullOutput)
     expect(chargeUnitsForUsage('claude-opus-5-5', { inputTokens: 1, outputTokens: AUTOPILOT_OUTPUT_CAPS.chapter_draft! }, new Date(), 5)).toBeLessThan(fullOutput)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------- RP7
+// Ozicenje u autopilot: pisanje po potpoglavlju, deterministicke provjere, jedan popravak, pitanja za autora.
+
+const SOURCE_WITH_ABSTRACT = {
+  id: 'src-1', title: 'Socijalna Europa i građani', authors: 'Horvat, Ana', year: '2020', verified: true,
+  abstract: 'Rad analizira stavove građana prema socijalnoj Europi na reprezentativnom uzorku. Potpora je uvjetna i ovisi o povjerenju u institucije te o procjeni vlastitog položaja na tržištu rada, a razlike među skupinama su umjerene.',
+}
+
+function manuscript7(sources: ManuscriptV1['sources'] = [SOURCE_WITH_ABSTRACT]): ManuscriptV1 {
+  return { ...manuscript(), sources }
+}
+
+const PLAN7_DRAFT: AutopilotPlan = {
+  thesis: 'Građani podržavaju socijalnu Europu uvjetno.',
+  question: 'Kako građani gledaju na socijalnu Europu?',
+  perspectives: [],
+  chapters: [
+    { title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 1, content: 'Kontekst i pitanje.', visuals: [], sources: ['I1'], sectionId: 'sec-uvod' },
+    {
+      title: 'Analiza', role: 'analiza', kind: 'chapter', pages: 2, content: 'Analiza stavova.', visuals: [], sources: ['I1'], sectionId: 'sec-analiza',
+      subchapters: [
+        { title: 'Stavovi građana', words: 300, content: 'Što građani misle.', sources: ['I1'] },
+        { title: 'Uvjetna potpora', words: 300, content: 'O čemu potpora ovisi.', sources: ['I1'] },
+      ],
+    },
+    { title: 'Zaključak', role: 'zakljucak', kind: 'conclusion', pages: 1, content: 'Odgovor na pitanje.', visuals: [], sectionId: 'sec-zakljucak' },
+  ],
+  visuals: [],
+  origin: 'ai',
+}
+
+function approved(plan: AutopilotPlan = PLAN7_DRAFT): AutopilotPlan {
+  const value = approvePlan(plan, 's', NOW)
+  if (!value) throw new Error(`plan ne prolazi PLAN GATE: ${evaluatePlanGate(plan, 's').reasons.join('; ')}`)
+  return value
+}
+
+function spec7(m = manuscript7(), plan = approved()): AutopilotRunSpecV1 {
+  const prepared = prepareAutopilotSpec(plan, m)
+  if (prepared.ok === false) throw new Error(prepared.error)
+  return prepared.spec
+}
+
+const PART_ONE = 'Građani podržavaju socijalnu Europu (Horvat, 2020). Potpora je u uzorku od 1200 ispitanika uvjetna.'
+const PART_TWO = 'Potpora ovisi o povjerenju u institucije (Horvat, 2020). Razlike među skupinama su umjerene.'
+const WHOLE = 'Zaključak odgovara na pitanje: potpora je uvjetna i ovisi o povjerenju.'
+
+/** Pisac koji odgovara po vrsti poziva (potpoglavlje 1 ili 2, popravak, cijelo poglavlje). */
+function writer7(outputs: { one?: string; two?: string; fix?: string; whole?: string } = {}) {
+  const calls: string[] = []
+  const run = vi.fn(async function* (input: AgentInput) {
+    const payload = input.payload as { messages: Array<{ content: string }> }
+    const content = payload.messages.map((message) => message.content).join('\n')
+    const kind = content.includes('MEHANIČKI POPRAVAK') ? 'fix' : content.includes('PISANJE PO POTPOGLAVLJU (1. od 2)') ? 'one' : content.includes('PISANJE PO POTPOGLAVLJU (2. od 2)') ? 'two' : 'whole'
+    calls.push(kind)
+    const output = kind === 'fix' ? outputs.fix ?? '' : kind === 'one' ? outputs.one ?? PART_ONE : kind === 'two' ? outputs.two ?? PART_TWO : outputs.whole ?? WHOLE
+    yield { type: 'completed' as const, value: { output, usage: { inputTokens: 100, outputTokens: 200 } } }
+  })
+  const provider: AgentProvider = { id: 'anthropic', model: 'anthropic-model', capabilities: ['text'], run }
+  return { provider, run, calls, inputs: () => run.mock.calls.map(([input]) => input) }
+}
+
+function executor7(db: AutopilotExecutorInput['billing']['db'], options: { writer?: ReturnType<typeof writer7>; m?: ManuscriptV1; plan?: AutopilotPlan; now?: () => number; policy?: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation> } = {}) {
+  const m = options.m ?? manuscript7()
+  const writer = options.writer ?? writer7()
+  const checker = fakeProvider('anthropic-checks', CHECK_OUTPUT)
+  const built = createAutopilotExecutor({
+    projectId: PROJECT, runId: RUN, userId: 'user-1', contextRevision: executionContextFixture.contextRevision,
+    manuscript: m, spec: spec7(m, options.plan ?? approved()), results: [],
+    providerForRole: (role) => role === 'checks' ? checker.provider : writer.provider,
+    loadEngineProfile: async () => ({ profile: null, overlay: null }),
+    loadGenerationPolicy: options.policy ?? (async () => 'allowed'),
+    billing: { db },
+    now: options.now ?? (() => CLAIMED_AT + 20_000),
+  })
+  return { ...built, writer, checker }
+}
+
+const analizaStep = (attempt: 1 | 2 | 3 = 1) => step({ agent: 'writing', order: 6, sectionId: 'sec-analiza', attempt })
+
+describe('RP7: plan mora biti odobren i na serveru (plan_gate.py approval_is_valid)', () => {
+  it('pokreće run samo s odobrenim planom i zapisuje tijek RP7 u zamrznuti spec', () => {
+    const m = manuscript7()
+    const prepared = prepareAutopilotSpec(approved(), m)
+    expect(prepared).toMatchObject({ ok: true, spec: { pipelineVersion: AUTOPILOT_PIPELINE_VERSION } })
+    if (prepared.ok === false) return
+    expect(readAutopilotSpec(prepared.spec, m)).toEqual(prepared.spec)
+  })
+
+  it('odbija plan bez odobrenja, plan promijenjen nakon odobrenja i plan koji ne prolazi PLAN GATE (negativne kontrole)', () => {
+    const m = manuscript7()
+    expect(prepareAutopilotSpec(PLAN7_DRAFT, m)).toMatchObject({ ok: false, status: 409 })
+    const changed = { ...approved(), thesis: 'Građani odbacuju socijalnu Europu.' }
+    expect(prepareAutopilotSpec(changed, m)).toMatchObject({ ok: false, status: 409 })
+    // Otisak bez PLAN GATE-a: plan bez potpoglavlja ne prolazi ni s "ispravnim" otiskom.
+    const noOutline = { ...PLAN, approval: { actor: 'student' as const, at: NOW, fingerprint: approvalFingerprint(PLAN, 's') } }
+    expect(prepareAutopilotSpec(noOutline, m)).toMatchObject({ ok: false, status: 409 })
+  })
+
+  it('odbija zamrznuti kontekst RP7 kojem je odobrenje uklonjeno ili krivotvoreno, a stari run bez polja čita bez provjere', () => {
+    const m = manuscript7()
+    const s = spec7(m)
+    const { approval: _approval, ...withoutApproval } = s.plan
+    void _approval
+    expect(() => readAutopilotSpec({ ...s, plan: withoutApproval }, m)).toThrow(/odobren/)
+    expect(() => readAutopilotSpec({ ...s, plan: { ...s.plan, approval: { ...s.plan.approval, fingerprint: 'plan1:0000000000000000' } } }, m)).toThrow(/odobren/)
+    expect(() => readAutopilotSpec({ ...s, pipelineVersion: 3 }, m)).toThrow(/verzije/)
+    const legacy = prepareAutopilotSpec(PLAN, m, LEGACY)
+    if (legacy.ok === false) throw new Error(legacy.error)
+    expect(legacy.spec.pipelineVersion).toBeUndefined()
+    expect(readAutopilotSpec(legacy.spec, m)).toEqual(legacy.spec)
+  })
+})
+
+describe('RP7: pisanje po potpoglavlju (pisanje.md §1.2)', () => {
+  it('piše svako potpoglavlje zasebnim naplaćenim pozivom, s krajem prethodnog dijela kao kontekstom, i složi ih deterministički', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db)
+    const result = await built.execute(analizaStep())
+    expect(built.writer.calls).toEqual(['one', 'two'])
+    expect(result.output).toBe(`2.1. Stavovi građana\n\n${PART_ONE}\n\n2.2. Uvjetna potpora\n\n${PART_TWO}`)
+    const second = (built.writer.inputs()[1].payload as { messages: Array<{ content: string }> }).messages[0].content
+    expect(second).toContain('Prethodni dio ovog poglavlja')
+    expect(second).toContain('1200 ispitanika')
+    // Granica izlaza po potpoglavlju: 300 riječi iz plana, ne opseg cijelog poglavlja.
+    const caps = built.writer.inputs().map((input) => (input.payload as { maxTokens: number }).maxTokens)
+    expect(caps[0]).toBe(caps[1])
+    const claims = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+    expect(claims).toEqual(expect.arrayContaining([autopilotPartRequestId(RUN, analizaStep(), 1), autopilotPartRequestId(RUN, analizaStep(), 2), autopilotCitationRequestId(RUN, analizaStep())]))
+    expect(claims).not.toContain(autopilotBillingRequestId(RUN, analizaStep()))
+    // Dva potpoglavlja i jedna provjera citata.
+    expect(fixture.debitCount()).toBe(3)
+    expect(result.autopilotChecks?.parts).toEqual([
+      { title: '2.1. Stavovi građana', words: expect.any(Number), plannedWords: 300 },
+      { title: '2.2. Uvjetna potpora', words: expect.any(Number), plannedWords: 300 },
+    ])
+  })
+
+  it('poglavlje bez potpoglavlja i dalje ide jednim pozivom pod izvornim ključem', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db)
+    const zakljucak = step({ agent: 'writing', order: 7, sectionId: 'sec-zakljucak' })
+    const result = await built.execute(zakljucak)
+    expect(built.writer.calls).toEqual(['whole'])
+    expect(result.output).toBe(WHOLE)
+    const claims = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+    expect(claims[0]).toBe(autopilotBillingRequestId(RUN, zakljucak))
+  })
+
+  it('oporavak nakon pada vraća oba potpoglavlja pod istim ključevima, bez novog poziva i bez druge naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    const first = executor7(fixture.db)
+    fixture.faults.add('settle_agent_provider_execution:after')
+    await expect(first.execute(analizaStep())).rejects.toThrow()
+    expect(first.writer.calls).toEqual(['one'])
+    const second = executor7(fixture.db)
+    const result = await second.execute(analizaStep())
+    // Prvi dio se vraca (izvorni odgovor), drugi se pise prvi put.
+    expect(second.writer.calls).toEqual(['two'])
+    const third = executor7(fixture.db)
+    const replayed = await third.execute(analizaStep())
+    expect(third.writer.run).not.toHaveBeenCalled()
+    expect(third.checker.run).not.toHaveBeenCalled()
+    expect(replayed.output).toBe(result.output)
+    expect(fixture.debitCount()).toBe(3)
+  })
+
+  it('dio koji ne stane u ostatak leasea odgađa korak na isti pokušaj; nastavak ne naplaćuje gotov dio ponovno', async () => {
+    const fixture = executionRecoveryFixture()
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    const first = executor7(fixture.db, { writer, now: () => clock })
+    writer.run.mockImplementationOnce(async function* () {
+      clock = CLAIMED_AT + 230_000
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    await expect(first.execute(analizaStep())).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+    // Kratki lease claima odbijenog dijela istjece (bez rezervacije i naplate); novi lease koraka, isti pokusaj.
+    for (const [key, execution] of fixture.executions) if (execution.status === 'claimed') fixture.executions.delete(key)
+    const resumed = executor7(fixture.db)
+    const result = await resumed.execute(analizaStep())
+    expect(resumed.writer.calls).toEqual(['two'])
+    expect(result.output).toContain(PART_ONE)
+    expect(fixture.debitCount()).toBe(3)
+  })
+
+  it('dio se ne pokreće kad cijeli prozor providera ne stane u ostatak leasea (prekid nakon starta bi ostao nerijesen zauvijek)', async () => {
+    const fixture = executionRecoveryFixture()
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      // Ostaje 140 s budzeta: vise od starog praga (60 s), manje od prozora providera (150 s).
+      clock = CLAIMED_AT + 130_000
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const built = executor7(fixture.db, { writer, now: () => clock })
+    expect(stepBudgetMs(analizaStep(), CLAIMED_AT + 130_000)).toBeLessThan(PART_MAX_MS)
+    await expect(built.execute(analizaStep())).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('worker odgodu ostavlja na istom pokušaju (bez zaključenja i bez p_requeue)', async () => {
+    const fixture = executionRecoveryFixture()
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      clock = CLAIMED_AT + 230_000
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const built = executor7(fixture.db, { writer, now: () => clock })
+    const db = rp7WorkerDb(fixture, rp7Row(1))
+    const outcome = await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId }, { execute: built.execute, verify: verifyAutopilotResult })
+    expect(outcome.status).toBe('reconciliation_pending')
+    expect(db.completions).toHaveLength(0)
+  })
+
+  it('pravilo fakulteta između potpoglavlja: isporučuje plaćeni dio s oznakom i popisom nenapisanog, bez nove naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    let state: 'allowed' | 'blocked' = 'allowed'
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      state = 'blocked'
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    // Pravilo se cita jednom po izvodenju koraka: novo izvodenje vidi blokadu.
+    const built = executor7(fixture.db, { writer, policy: async () => state })
+    const result = await built.execute(analizaStep())
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(result.output).toBe(`2.1. Stavovi građana\n\n${PART_ONE}`)
+    expect(result.autopilotChecks?.manual).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'potpoglavlje-prekinuto', part: 2 })]))
+    expect(result.autopilotChecks?.verified).toBe(false)
+    expect(verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep() }).status).toBe('verified')
+  })
+})
+
+function rp7WorkerDb(fixture: ReturnType<typeof executionRecoveryFixture>, claimed: Record<string, unknown>) {
+  const completions: Array<Record<string, unknown>> = []
+  const rpc = vi.fn(async (name: string, params: Record<string, unknown>) => {
+    if (name === 'claim_agent_step') return { data: claimed }
+    if (name === 'complete_agent_step') { completions.push(params); return { data: { status: params.p_status } } }
+    return fixture.rpc(name, params)
+  })
+  return { rpc, completions }
+}
+
+const rp7Row = (attempt: 1 | 2 | 3, sectionId = 'sec-analiza', order = 6) => ({
+  step_id: `step-writing-${sectionId}`, agent: 'writing', verifier: 'writing_verifier', section_id: sectionId, step_order: order,
+  attempt, status: 'running', lease_owner: executionContextFixture.workerId, claimed_at: executionContextFixture.stepClaimedAt,
+})
+
+describe('RP7: provjere nakon nacrta i jedan ciljani popravak', () => {
+  const NOTE = 'Napomena za studenta: dopuni ovo primjerom iz Hrvatske.'
+
+  it('pokrivenost bez ikakve građe zaustavlja run s pitanjima prije poziva modela (treba_autora, bez naplate)', async () => {
+    const fixture = executionRecoveryFixture()
+    const m = manuscript7([{ ...SOURCE_WITH_ABSTRACT, abstract: undefined }])
+    const built = executor7(fixture.db, { m })
+    await expect(built.execute(analizaStep())).rejects.toMatchObject({ code: 'gate_finding', message: expect.stringContaining('[I1] Horvat (2020)') })
+    expect(built.writer.run).not.toHaveBeenCalled()
+    expect(fixture.rpc).not.toHaveBeenCalled()
+
+    const db = rp7WorkerDb(fixture, rp7Row(1))
+    const outcome = await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId }, { execute: executor7(fixture.db, { m }).execute, verify: verifyAutopilotResult })
+    // Bez ponavljanja (deadlock guard): blokada, ne novi pokusaj.
+    expect(outcome.status).toBe('blocked')
+    expect(db.completions[0]).toMatchObject({ p_status: 'blocked', p_requeue: false })
+    expect(fixture.debitCount()).toBe(0)
+  })
+
+  it('negativna kontrola: isti rad s građom (sažetak) piše poglavlje', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db)
+    const result = await built.execute(analizaStep())
+    expect(result.autopilotChecks).toMatchObject({ status: 'isporuceno', delivered: true, verified: false, coverage: { verdict: 'smanjen_opseg' } })
+  })
+
+  it('mehanički nalaz popravlja jednim pozivom koji verify-rewrite prihvaća; poglavlje je isporučeno bez blokade', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = writer7({ one: `${PART_ONE} ${NOTE}`, fix: PART_ONE })
+    const built = executor7(fixture.db, { writer })
+    const result = await built.execute(analizaStep())
+    expect(writer.calls).toEqual(['one', 'two', 'fix'])
+    expect(result.output).not.toContain('Napomena za studenta')
+    expect(result.output).toContain('2.1. Stavovi građana')
+    expect(result.autopilotChecks).toMatchObject({ hard: [], fix: { attempted: true, applied: true } })
+    // Popravak samo potpoglavlja s nalazom, s vlastitim kljucem.
+    const fixInput = (writer.inputs()[2].payload as { messages: Array<{ content: string }> }).messages[0].content
+    expect(fixInput).toContain('napomena autoru stoji usred proze rada')
+    expect(fixInput).not.toContain(PART_TWO)
+    const claims = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+    expect(claims).toContain(autopilotFixRequestId(RUN, analizaStep()))
+    expect(verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep() }).status).toBe('verified')
+  })
+
+  it('popravak koji gubi citat ili brojku se odbija; nalaz ostaje i korak ide na ponovno pisanje (needs_revision)', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = writer7({ one: `${PART_ONE} ${NOTE}`, fix: 'Građani podržavaju socijalnu Europu. Potpora je uvjetna.' })
+    const built = executor7(fixture.db, { writer })
+    const result = await built.execute(analizaStep())
+    expect(writer.calls).toEqual(['one', 'two', 'fix'])
+    expect(result.output).toContain(NOTE)
+    expect(result.output).toContain('(Horvat, 2020)')
+    expect(result.autopilotChecks?.fix).toMatchObject({ attempted: true, applied: false, reasons: expect.arrayContaining([expect.stringContaining('citati odstupaju'), expect.stringContaining('brojke odstupaju')]) })
+    expect(result.autopilotChecks?.status).toBe('mehanicko')
+    // AI provjera citata se ne pokrece nad tekstom koji ide na ponovno pisanje.
+    expect(built.checker.run).not.toHaveBeenCalled()
+    const verification = verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep() })
+    expect(verification).toMatchObject({ status: 'needs_revision', issues: [expect.objectContaining({ code: 'gate_finding', message: expect.stringContaining('pokušaj 2 od 3') })] })
+  })
+
+  it('popravak čiji ishod ostane nepotvrđen (pad providera nakon starta) ne zadržava plaćeni nacrt: isporučen je uz iskren neuspjeh popravka', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = writer7({ one: `${PART_ONE} ${NOTE}` })
+    const draft = writer.run.getMockImplementation()
+    writer.run.mockImplementation(async function* (input: AgentInput) {
+      const content = (input.payload as { messages: Array<{ content: string }> }).messages.map((message) => message.content).join('\n')
+      if (content.includes('MEHANIČKI POPRAVAK')) { writer.calls.push('fix'); throw new Error('provider prekinut nakon starta') }
+      yield* draft!(input)
+    })
+    const built = executor7(fixture.db, { writer })
+    const result = await built.execute(analizaStep())
+    expect(writer.calls).toEqual(['one', 'two', 'fix'])
+    expect(result.output).toContain(PART_ONE)
+    expect(result.autopilotChecks?.fix).toMatchObject({ attempted: true, applied: false, reasons: [expect.stringContaining('nije potvrđen')] })
+    // Dva potpoglavlja naplacena jednom; popravak se ne pokrece ponovno pod istim kljucem.
+    expect(fixture.debitCount()).toBe(2)
+
+    // Oporavak istog pokusaja (npr. izgubljena pohrana rezultata) daje isti ishod bez novog poziva i bez naplate.
+    const replay = executor7(fixture.db, { writer: writer7({ one: `${PART_ONE} ${NOTE}` }) })
+    const again = await replay.execute(analizaStep())
+    expect(replay.writer.run).not.toHaveBeenCalled()
+    expect(again.output).toBe(result.output)
+    expect(again.autopilotChecks?.fix).toEqual(result.autopilotChecks?.fix)
+    expect(fixture.debitCount()).toBe(2)
+  })
+
+  it('najviše jedan popravak: drugi popravak se ne poziva ni kad i popravljeni tekst ima nalaz', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = writer7({ one: `${PART_ONE} ${NOTE}`, fix: `${PART_ONE} ${NOTE}` })
+    const built = executor7(fixture.db, { writer })
+    const result = await built.execute(analizaStep())
+    expect(writer.calls.filter((kind) => kind === 'fix')).toHaveLength(1)
+    expect(result.autopilotChecks?.status).toBe('mehanicko')
+  })
+
+  it('kroz worker: blokirajući nalaz traži novi pokušaj, a treći pokušaj staje (deadlock guard)', async () => {
+    const fixture = executionRecoveryFixture()
+    const writer = writer7({ one: `${PART_ONE} ${NOTE}`, fix: 'Prazan odgovor bez citata.' })
+    const first = rp7WorkerDb(fixture, rp7Row(1))
+    const retried = await processClaimedAgentStep({ db: first, runId: RUN, workerId: executionContextFixture.workerId }, { execute: executor7(fixture.db, { writer }).execute, verify: verifyAutopilotResult })
+    expect(retried.status).toBe('retrying')
+    expect(first.completions[0]).toMatchObject({ p_status: 'failed', p_requeue: true })
+
+    const third = rp7WorkerDb(fixture, rp7Row(3))
+    const stopped = await processClaimedAgentStep({ db: third, runId: RUN, workerId: executionContextFixture.workerId }, { execute: executor7(fixture.db, { writer }).execute, verify: verifyAutopilotResult })
+    expect(stopped.status).toBe('blocked')
+    expect(third.completions[0]).toMatchObject({ p_status: 'blocked', p_requeue: false })
+    expect(JSON.stringify(third.completions[0].p_verification)).toContain('treći pokušaj')
+  })
+
+  it('razdvaja isporučeno od provjerenog: okvir bez izvora prolazi sve provjere, poglavlje sa samo sažetkom je samo isporučeno', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db)
+    const zakljucak = await built.execute(step({ agent: 'writing', order: 7, sectionId: 'sec-zakljucak' }))
+    expect(zakljucak.autopilotChecks).toMatchObject({ status: 'provjereno', delivered: true, verified: true, coverage: { verdict: 'ne_trazi_se' } })
+    const analiza = await built.execute(analizaStep())
+    expect(analiza.autopilotChecks).toMatchObject({ status: 'isporuceno', delivered: true, verified: false })
+    for (const result of [zakljucak, analiza]) expect(verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep() }).status).toBe('verified')
+  })
+
+  it('sprema zapis provjera uz rezultat i odbacuje krivotvoreni zapis', () => {
+    const checks = summarizeChecks({ text: 'Tekst.', run: { findings: [], questions: [], failed: [], notRun: [], notApplicable: [] }, coverage: null, parts: null, fix: null })
+    expect(isAutopilotChecks(checks)).toBe(true)
+    expect(isAutopilotChecks({ ...checks, status: 'odobreno' })).toBe(false)
+    expect(isAutopilotChecks({ ...checks, hard: [{ id: 'x' }] })).toBe(false)
   })
 })

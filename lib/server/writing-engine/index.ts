@@ -11,7 +11,7 @@ import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapter
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
-  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildPlanMessages,
+  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildPlanMessages,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
@@ -161,9 +161,21 @@ function specFor(ctx: EngineContext): PaperSpec {
  * (raspon wordMin do wordMax), inače opseg iz plana (stranice, uz rezervu jer je to cilj). null kad nije poznat.
  */
 export function chapterWordCeiling(task: ParsedWritingTask['task'], ctx: EngineContext): number | null {
+  // Jedan ciljani popravak (RP7) vraća cijeli označeni tekst: granica je opseg tog teksta uz istu rezervu.
+  if (task.kind === 'improve' && ctx.fixFindings?.length && task.selection) {
+    return Math.ceil((task.selection.match(/\S+/g) ?? []).length * PLAN_RANGE_FACTOR)
+  }
   if (task.kind !== 'chapter_draft') return null
   const section = ctx.manuscript.sections.find((item) => item.id === task.sectionId)
   if (!section) return null
+  if (task.part) {
+    // Potpoglavlje (pisanje.md §1.2): opseg iz plana potpoglavlja; bez njega jednak dio opsega poglavlja.
+    const subs = planChapterFor(ctx.plan, section)?.subchapters ?? []
+    const sub = subs[task.part - 1]
+    if (sub && sub.words > 0) return Math.ceil(sub.words * PLAN_RANGE_FACTOR)
+    const whole = chapterWordCeiling({ ...task, part: undefined }, ctx)
+    return whole !== null && subs.length ? Math.ceil(whole / subs.length) : whole
+  }
   const match = specSectionFor(specFor(ctx), section, ctx.manuscript.sections)
   if (match && match.wordTarget) return Math.max(match.wordMax, match.wordTarget)
   const chapter = planChapterFor(ctx.plan, section)
@@ -211,7 +223,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part }),
       }), SECTION_ORDER)
     }
     case 'summary': {
@@ -238,7 +250,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext): TaskM
     default: {
       const action = SECTION_ACTION[task.kind]
       if (!action || !section) throw new WritingTaskInputError('Nepodržan zadatak.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction: task.instruction }), SECTION_ORDER)
+      // Jedan ciljani mehanički popravak (RP7): uputu gradi server iz popisa nalaza; studentova uputa se ne miješa.
+      const instruction = task.kind === 'improve' && ctx.fixFindings?.length ? buildFixInstruction(ctx.fixFindings) : task.instruction
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction }), SECTION_ORDER)
     }
   }
 }

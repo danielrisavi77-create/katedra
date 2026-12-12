@@ -1,0 +1,441 @@
+// Ožičenje provjera u autopilot (RP7). Port katedra-pkg rad-orchestrator v1.3.0 (tvrdi gate: korak se zatvara po
+// izlazu provjere, ne po samoprijavi), kategorija nalaza mehanicko / strukturno / treba_autora (pravilo 2), pravila 5
+// (alat koji je pukao nije provjera koja je prošla) i deadlock guarda, pisanje.md §1.2 (jedno potpoglavlje po ciklusu)
+// i §4 (self-check nakon potpoglavlja), plan_state.py odstupanje i service/gate_mapping.py (preslikavanje stanja).
+//
+// Čisto: bez modela, mreže i I/O. Isti modul koriste autopilot na serveru (lib/agents/autopilot-run) i u pregledniku
+// (use-chat-live-writing), pa ne smije uvoziti lib/server (gard bundle-guard.test.ts). Pokrivenost dokazima (RP1,
+// lib/server/writing-engine/evidence-coverage) zato ulazi kao gotov podatak: server je računa, preglednik je ne zna
+// izmjeriti i to kaže (pokrivenost "nije izmjerena" nikad nije "prošla").
+//
+// Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
+// dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { MARKERS } from '../academic/markers'
+import { sectionRole, type SectionRole } from '../academic/section-roles'
+import { pagesToWords, planChapterFor, type AutopilotPlan, type PlanChapter } from '../manuscript/autopilot'
+import type { ManuscriptSectionV1 } from '../manuscript/types'
+import { checkArgument } from '../quality/argument'
+import { checkNumbers } from '../quality/numbers'
+import { checkStyle, type CitationStyle } from '../quality/style'
+import { verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
+
+export const AUTOPILOT_CHECKS_SCHEMA_VERSION = 1
+/** plan_state.py cmd_mark: ispod 70 % ili iznad 140 % planiranog opsega traži zapisano odstupanje. */
+export const DEVIATION_LOW = 0.7
+export const DEVIATION_HIGH = 1.4
+/** gate_mapping.MAX_ATTEMPTS i rad-orchestrator MAX_POSJETA_PO_FAZI: treći neuspjeh istog koraka je blokada. */
+export const MAX_CHECK_ATTEMPTS = 3
+/** Kraj prethodnog dijela koji ide uz sljedeći poziv (isti broj kao za prethodno poglavlje). */
+export const PREVIOUS_PART_TAIL = 1_400
+/** Najviše nalaza u popisu za jedan ciljani popravak (ugovor zadatka: fixFindings). */
+export const MAX_FIX_FINDINGS = 20
+
+const FRAME_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'zakljucak'])
+const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazetak', 'summary', 'literatura', 'prilozi'])
+/** Dimenzije check_argument koje imaju smisla nad jednim poglavljem (teza, pitanje i krug traže cijeli rad). */
+const CHAPTER_ARGUMENT_IDS: ReadonlySet<string> = new Set(['argument-deskriptivnost', 'argument-citatna-gustoca'])
+
+export type FindingCategory = 'mehanicko' | 'strukturno' | 'treba_autora'
+export type CheckSource = 'stil' | 'brojke' | 'argument' | 'oznake' | 'plan' | 'pokrivenost' | 'dio'
+
+export interface AutopilotCheckFinding {
+  id: string
+  source: CheckSource
+  level: 'HARD' | 'SIGNAL'
+  /** Samo za HARD: tko ga smije riješiti (rad-orchestrator AUDIT_SCHEMA.kategorija). */
+  category?: FindingCategory
+  message: string
+  advice?: string
+  /** Kratak isječak (do 160 znakova); nikad cijeli odlomak. */
+  excerpt?: string
+  /** Potpoglavlje (1..n) kad se nalaz odnosi na jedno. */
+  part?: number
+}
+
+/** Dio presude RP1 (ChapterEvidence) koji provjere čitaju; strukturno isti oblik, bez uvoza iz lib/server. */
+export interface CoverageInput {
+  verdict: 'dovoljno' | 'smanjen_opseg' | 'treba_autora'
+  reasons: string[]
+  plannedWords: number | null
+  recommendedWords: number | null
+  toRead: ReadonlyArray<{ label: string; key: string | null; level: string }>
+}
+
+/** `null`: pokrivenost se za ovaj dio ne traži (okvir rada bez planiranih izvora, kao plan_gate). */
+export type CoverageState = CoverageInput | null | 'nije_izmjereno'
+
+/**
+ * Ishod provjera jednog poglavlja. `delivered` (isporučeno) znači da korak ima čitljiv tekst; `verified`
+ * (provjereno) znači da su sve sadržajne provjere izvedene i nijedna ne blokira, uz prošlu pokrivenost.
+ */
+export type ChecksStatus = 'provjereno' | 'isporuceno' | 'mehanicko' | 'strukturno' | 'treba_autora'
+
+export interface AutopilotChecksV1 {
+  schemaVersion: 1
+  status: ChecksStatus
+  delivered: boolean
+  verified: boolean
+  /** Blokirajući nalazi koji su ostali (nakon jedinog popravka). */
+  hard: AutopilotCheckFinding[]
+  /** RUČNO PROVJERI: signali, oznake, odstupanja od plana; ne blokiraju. */
+  manual: AutopilotCheckFinding[]
+  /** Pitanja za autora kad korak čeka autora (rad-orchestrator pitanja_za_autora). */
+  questions: string[]
+  /** Provjere koje su pukle (naredbe_pale, pravilo 5): nikad se ne računaju kao prošle. */
+  failed: string[]
+  /** Provjere koje se nisu izvele (npr. dijalekt citiranja nije prenesen, pokrivenost nije izmjerena). */
+  notRun: string[]
+  /** Provjere koje ne vrijede za ovaj tekst (npr. nema p-vrijednosti). */
+  notApplicable: string[]
+  coverage: { verdict: CoverageInput['verdict'] | 'nije_izmjereno' | 'ne_trazi_se'; recommendedWords: number | null; toRead: string[] }
+  parts: Array<{ title: string; words: number; plannedWords: number | null }>
+  fix: { attempted: boolean; applied: boolean; reasons: string[] } | null
+}
+
+// ------------------------------------------------------------------ potpoglavlja (pisanje.md §1.2)
+
+export interface DraftPart {
+  /** 1-based redni broj potpoglavlja u planu poglavlja. */
+  index: number
+  title: string
+  /** Redak naslova u složenom poglavlju ("2.1. Naslov"). */
+  heading: string
+  plannedWords: number
+}
+
+/** Broj poglavlja u radu: iz naslova sekcije ("2. Analiza"), inače redom plana bez nenumeriranih dijelova. */
+export function chapterNumber(plan: AutopilotPlan, chapter: PlanChapter, section: Pick<ManuscriptSectionV1, 'title'>): string {
+  const fromTitle = /^\s*(\d+)\.?\s/.exec(section.title)
+  if (fromTitle) return fromTitle[1]
+  let number = 0
+  for (const item of plan.chapters) {
+    if (UNNUMBERED_ROLES.has(item.role)) continue
+    number += 1
+    if (item === chapter) return String(number)
+  }
+  return String(number || 1)
+}
+
+/** Potpoglavlja iz plana za ovu sekciju, redom; null kad plan poglavlja nema potpoglavlja (piše se cijelo poglavlje). */
+export function draftParts(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): DraftPart[] | null {
+  const chapter = planChapterFor(plan, section)
+  if (!plan || !chapter?.subchapters?.length) return null
+  const number = chapterNumber(plan, chapter, section)
+  return chapter.subchapters.map((sub, position) => ({
+    index: position + 1,
+    title: sub.title,
+    heading: `${number}.${position + 1}. ${sub.title}`.replace(/\s+/g, ' ').trim(),
+    plannedWords: sub.words > 0 ? sub.words : 0,
+  }))
+}
+
+const normLine = (value: string) => value.replace(/^#+\s*/, '').replace(/^\d+(?:\.\d+)*\.?\s+/, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('hr')
+
+/** Tekst jednog dijela bez naslova koji je model ponovio na početku (naslov upisuje slaganje, ne model). */
+export function cleanPartText(text: string, part: Pick<DraftPart, 'title' | 'heading'>): string {
+  const lines = text.replace(/\r\n?/g, '\n').trim().split('\n')
+  const first = normLine(lines[0] ?? '')
+  if (first && (first === normLine(part.title) || first === normLine(part.heading))) lines.shift()
+  return lines.join('\n').trim()
+}
+
+/** Determinističko slaganje: naslov potpoglavlja kao vlastiti odlomak, zatim tekst dijela; isti ulaz daje isti tekst. */
+export function stitchParts(parts: ReadonlyArray<{ part: Pick<DraftPart, 'title' | 'heading'>; text: string }>): string {
+  return parts.map(({ part, text }) => {
+    const body = cleanPartText(text, part)
+    return body ? `${part.heading}\n\n${body}` : part.heading
+  }).join('\n\n')
+}
+
+/** Kraj dosad složenog teksta kao kontekst sljedećeg dijela. */
+export function previousPartTail(stitched: string): string {
+  return stitched.trim().slice(-PREVIOUS_PART_TAIL)
+}
+
+// ------------------------------------------------------------------ provjere
+
+export interface ChapterCheckInput {
+  /** Složeni tekst poglavlja (s naslovima potpoglavlja kao retcima). */
+  text: string
+  section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>
+  plan: AutopilotPlan | null
+  /** Napisani dijelovi; null kad je poglavlje pisano u jednom pozivu. */
+  parts: ReadonlyArray<{ part: DraftPart; text: string }> | null
+  coverage: CoverageState
+  citationStyle?: string
+}
+
+const AUTHOR_YEAR: ReadonlySet<string> = new Set(['autor-godina', 'apa', 'apa-hr', 'harvard'])
+
+function styleFor(value: string | undefined): CitationStyle {
+  const style = (value || 'autor-godina').trim().toLowerCase()
+  if (AUTHOR_YEAR.has(style) || style === 'ieee' || style === 'vancouver' || style === 'legal-footnote') return style as CitationStyle
+  return 'autor-godina'
+}
+
+const wordCount = (text: string) => (text.match(/\S+/g) ?? []).length
+const clip = (text: string | undefined, max = 160) => {
+  const value = (text ?? '').replace(/\s+/g, ' ').trim()
+  return value.length <= max ? value : `${value.slice(0, max - 1)}…`
+}
+
+/** Poglavlje za provjeravače: "# naslov", naslovi potpoglavlja kao "## " (strukturni retci, ne proza). */
+export function checkerMarkdown(input: Pick<ChapterCheckInput, 'text' | 'section' | 'parts'>): string {
+  const headings = new Set((input.parts ?? []).map(({ part }) => part.heading))
+  const body = input.text.replace(/\r\n?/g, '\n').split('\n').map((line) => headings.has(line.trim()) ? `## ${line.trim()}` : line).join('\n')
+  return `# ${input.section.title.replace(/^\s*\d+\.?\s+/, '').trim() || input.section.title}\n\n${body}`
+}
+
+function partOf(excerpt: string | undefined, parts: ChapterCheckInput['parts']): number | undefined {
+  if (!excerpt || !parts?.length) return undefined
+  const needle = excerpt.replace(/…$/, '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  if (!needle) return undefined
+  const hits = parts.filter(({ text }) => text.replace(/\s+/g, ' ').includes(needle))
+  return hits.length === 1 ? hits[0].part.index : undefined
+}
+
+/** plan_state.py odstupanje kao provjera: opseg napisanog prema planu i potpoglavlje iz plana koje nije napisano. */
+export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 'section' | 'text'>): AutopilotCheckFinding[] {
+  const findings: AutopilotCheckFinding[] = []
+  const ratio = (written: number, planned: number, label: string, part?: number) => {
+    if (planned <= 0 || written <= 0) return
+    const share = written / planned
+    if (share < DEVIATION_LOW || share > DEVIATION_HIGH) {
+      findings.push({
+        id: share < DEVIATION_LOW ? 'odstupanje-kratko' : 'odstupanje-dugo', source: 'plan', level: 'SIGNAL', part,
+        message: `${label}: planirano oko ${planned} riječi, napisano ${written} (${Math.round(share * 100)} %)`,
+        advice: share < DEVIATION_LOW ? 'Ili dopiši, ili zapiši odstupanje od plana s razlogom.' : 'Prekoračenje ide na račun drugog dijela; zapiši odstupanje od plana s razlogom.',
+      })
+    }
+  }
+  if (input.parts) {
+    for (const { part, text } of input.parts) {
+      const body = cleanPartText(text, part)
+      if (!wordCount(body)) {
+        findings.push({ id: 'potpoglavlje-nije-napisano', source: 'plan', level: 'HARD', category: 'strukturno', part: part.index,
+          message: `potpoglavlje iz plana nije napisano: ${part.heading}`, advice: 'Rad ne prati plan; dio se piše ponovno.' })
+        continue
+      }
+      ratio(wordCount(body), part.plannedWords, part.heading, part.index)
+    }
+    return findings
+  }
+  const chapter = planChapterFor(input.plan, input.section)
+  if (chapter && chapter.pages > 0) ratio(wordCount(input.text), pagesToWords(chapter.pages), input.section.title)
+  return findings
+}
+
+function markerFindings(text: string): AutopilotCheckFinding[] {
+  const out: AutopilotCheckFinding[] = []
+  for (const marker of Object.values(MARKERS)) {
+    const times = text.split(marker).length - 1
+    if (times) out.push({ id: 'oznaka', source: 'oznake', level: 'SIGNAL', message: `${times} × ${marker} u tekstu`, advice: 'Oznaka ostaje u tekstu dok je autor ne riješi; ide u RUČNO PROVJERI (rad-orchestrator, autopilot).' })
+  }
+  return out
+}
+
+function coverageFindings(coverage: CoverageState, title: string): { findings: AutopilotCheckFinding[]; questions: string[]; notRun: string[] } {
+  if (coverage === null) return { findings: [], questions: [], notRun: [] }
+  if (coverage === 'nije_izmjereno') return { findings: [], questions: [], notRun: ['pokrivenost dokazima: nije izmjerena za ovaj tijek pisanja'] }
+  if (coverage.verdict === 'dovoljno') return { findings: [], questions: [], notRun: [] }
+  const read = coverage.toRead.map((item) => item.key ? `[${item.key}] ${item.label}` : item.label)
+  if (coverage.verdict === 'treba_autora') {
+    const question = read.length
+      ? `${title}: nijedan planirani izvor nema ni sažetak ni puni tekst. Priloži ili pročitaj: ${read.join('; ')}. Bez toga bi svaka tvrdnja bila bez potpore.`
+      : `${title}: ${coverage.reasons[0] ?? 'nema planiranih izvora'}. Dopuni plan izvorima koje imaš pa pokreni pisanje ponovno.`
+    return {
+      findings: [{ id: 'pokrivenost-treba-autora', source: 'pokrivenost', level: 'HARD', category: 'treba_autora', message: clip(coverage.reasons.join('; '), 300), advice: 'Samo autor može dati građu; automatsko ponavljanje to ne rješava.' }],
+      questions: [question],
+      notRun: [],
+    }
+  }
+  return {
+    findings: [{
+      id: 'pokrivenost-smanjen-opseg', source: 'pokrivenost', level: 'SIGNAL',
+      message: `pokrivenost: smanjen opseg${coverage.recommendedWords !== null ? ` (građa nosi oko ${coverage.recommendedWords} od ${coverage.plannedWords ?? '?'} riječi)` : ''}`,
+      advice: read.length ? `Za puni opseg pročitaj ili priloži: ${read.join('; ')}.` : undefined,
+    }],
+    questions: [],
+    notRun: [],
+  }
+}
+
+/** Presuda pokrivenosti prije pisanja: true kad bi poglavlje čekalo autora (pisanje se ne pokreće, bez troška). */
+export function coverageBlocks(coverage: CoverageState): boolean {
+  return coverage !== null && coverage !== 'nije_izmjereno' && coverage.verdict === 'treba_autora'
+}
+
+/** Treba li ovaj dio pokrivenost: okvir rada (uvod, zaključak) bez planiranih izvora ne treba, kao u plan_gate. */
+export function coverageApplies(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): boolean {
+  const chapter = planChapterFor(plan, section)
+  const role = chapter?.role ?? sectionRole(section.title, section.kind)
+  if (UNNUMBERED_ROLES.has(role)) return false
+  const planned = [...(chapter?.sources ?? []), ...(chapter?.subchapters ?? []).flatMap((sub) => sub.sources)].filter((item) => item.trim())
+  return !(FRAME_ROLES.has(role) && planned.length === 0)
+}
+
+/** Izvori koje pokrivenost čita za poglavlje: izvori poglavlja i svih njegovih potpoglavlja (bez ponavljanja). */
+export function coveragePlanChapter(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): { title: string; content?: string; pages?: number; words?: number; sources?: string[] } | null {
+  const chapter = planChapterFor(plan, section)
+  if (!chapter) return null
+  const sources = [...new Set([...(chapter.sources ?? []), ...(chapter.subchapters ?? []).flatMap((sub) => sub.sources)].map((item) => item.trim()).filter(Boolean))]
+  const words = (chapter.subchapters ?? []).reduce((sum, sub) => sum + (sub.words > 0 ? sub.words : 0), 0)
+  return { title: chapter.title, content: chapter.content, pages: chapter.pages, ...(words > 0 ? { words } : {}), ...(sources.length ? { sources } : {}) }
+}
+
+/** Sve sadržajne provjere jednog nacrta. Ne baca: provjera koja pukne ide u `failed` (pravilo 5). */
+export function runChapterChecks(input: ChapterCheckInput): { findings: AutopilotCheckFinding[]; questions: string[]; failed: string[]; notRun: string[]; notApplicable: string[] } {
+  const findings: AutopilotCheckFinding[] = []
+  const failed: string[] = []
+  const notRun: string[] = []
+  const notApplicable: string[] = []
+  const markdown = checkerMarkdown(input)
+  const style = styleFor(input.citationStyle)
+  const guard = (name: string, run: () => void) => {
+    try { run() } catch (error) {
+      failed.push(`${name}: ${clip(error instanceof Error ? error.message : String(error), 120)}`)
+    }
+  }
+  guard('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
+    const report = checkStyle(markdown, { citationStyle: style })
+    notRun.push(...report.skipped)
+    for (const item of report.findings) {
+      findings.push({ id: item.id, source: 'stil', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
+        message: item.message, advice: item.advice, excerpt: clip(item.excerpt), part: partOf(item.excerpt, input.parts) })
+    }
+  })
+  guard('brojke (check_statistika, check_hipoteze, check_tablice, provjeri_tvrdnje)', () => {
+    const report = checkNumbers(markdown)
+    notApplicable.push(...report.notApplicable)
+    for (const item of report.findings) {
+      // Brojka izvan dopuštenog raspona (p > 1) je pogreška nacrta, ne autorova odluka: popravak je mehanički, a
+      // verify-rewrite ga odbija ako mijenja brojku, pa ostaje za ponovno pisanje.
+      findings.push({ id: item.id, source: 'brojke', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
+        message: item.message, advice: item.advice, excerpt: clip(item.excerpt), part: partOf(item.excerpt, input.parts) })
+    }
+  })
+  guard('check_argument', () => {
+    if (!wordCount(input.text)) { notApplicable.push('check_argument: poglavlje nema proznog teksta'); return }
+    const report = checkArgument(markdown, { citationStyle: style })
+    notRun.push(...report.preskoceno)
+    for (const item of report.findings) {
+      if (!CHAPTER_ARGUMENT_IDS.has(item.id)) continue
+      findings.push({ id: item.id, source: 'argument', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
+        message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
+    }
+  })
+  findings.push(...markerFindings(input.text))
+  findings.push(...planDeviation(input))
+  const coverage = coverageFindings(input.coverage, input.section.title)
+  findings.push(...coverage.findings)
+  notRun.push(...coverage.notRun)
+  return { findings, questions: coverage.questions, failed, notRun, notApplicable }
+}
+
+/** Najteža kategorija preostalih HARD nalaza (treba_autora pa strukturno pa mehanicko). */
+export function worstCategory(findings: readonly AutopilotCheckFinding[]): FindingCategory | null {
+  const hard = findings.filter((item) => item.level === 'HARD')
+  if (hard.some((item) => item.category === 'treba_autora')) return 'treba_autora'
+  if (hard.some((item) => item.category === 'strukturno')) return 'strukturno'
+  return hard.length ? 'mehanicko' : null
+}
+
+export function summarizeChecks(input: {
+  text: string
+  run: ReturnType<typeof runChapterChecks>
+  coverage: CoverageState
+  parts: ChapterCheckInput['parts']
+  fix: AutopilotChecksV1['fix']
+}): AutopilotChecksV1 {
+  const bounded = (item: AutopilotCheckFinding): AutopilotCheckFinding => ({ ...item, message: clip(item.message, 400), ...(item.advice ? { advice: clip(item.advice, 400) } : {}) })
+  const rank: Record<FindingCategory, number> = { treba_autora: 0, strukturno: 1, mehanicko: 2 }
+  const hard = input.run.findings.filter((item) => item.level === 'HARD')
+    .sort((a, b) => rank[a.category ?? 'mehanicko'] - rank[b.category ?? 'mehanicko']).slice(0, 50).map(bounded)
+  const manual = input.run.findings.filter((item) => item.level === 'SIGNAL').slice(0, 150).map(bounded)
+  const delivered = wordCount(input.text) > 0
+  const worst = worstCategory(hard)
+  const coverageOk = input.coverage === null || (input.coverage !== 'nije_izmjereno' && input.coverage.verdict === 'dovoljno')
+  const verified = delivered && !worst && !input.run.failed.length && !input.run.notRun.length && coverageOk
+  const status: ChecksStatus = worst ?? (verified ? 'provjereno' : 'isporuceno')
+  const coverage = input.coverage === null
+    ? { verdict: 'ne_trazi_se' as const, recommendedWords: null, toRead: [] }
+    : input.coverage === 'nije_izmjereno'
+      ? { verdict: 'nije_izmjereno' as const, recommendedWords: null, toRead: [] }
+      : { verdict: input.coverage.verdict, recommendedWords: input.coverage.recommendedWords, toRead: input.coverage.toRead.map((item) => item.key ? `[${item.key}] ${item.label}` : item.label) }
+  return {
+    schemaVersion: AUTOPILOT_CHECKS_SCHEMA_VERSION,
+    status,
+    delivered,
+    verified,
+    hard,
+    manual,
+    questions: input.run.questions.slice(0, 20).map((item) => clip(item, 900)),
+    failed: input.run.failed.slice(0, 20),
+    notRun: input.run.notRun.slice(0, 40).map((item) => clip(item, 400)),
+    notApplicable: input.run.notApplicable.slice(0, 40).map((item) => clip(item, 400)),
+    coverage,
+    parts: (input.parts ?? []).map(({ part, text }) => ({ title: part.heading, words: wordCount(cleanPartText(text, part)), plannedWords: part.plannedWords || null })),
+    fix: input.fix,
+  }
+}
+
+// ------------------------------------------------------------------ jedan ciljani mehanički popravak
+
+/** Nalazi za popravak: samo HARD mehanicko, kao kratki podatkovni retci (bez teksta uputa; upute gradi server). */
+export function fixFindings(findings: readonly AutopilotCheckFinding[]): string[] {
+  return findings
+    .filter((item) => item.level === 'HARD' && item.category === 'mehanicko')
+    .slice(0, MAX_FIX_FINDINGS)
+    .map((item) => clip(`${item.message}${item.excerpt ? ` | mjesto: "${item.excerpt}"` : ''}${item.advice ? ` | ${item.advice}` : ''}`, 480))
+}
+
+/**
+ * Jedinica popravka: jedno potpoglavlje kad su svi mehanički nalazi u njemu (manji izlaz), inače cijelo poglavlje.
+ * `part` null znači cijelo poglavlje.
+ */
+export function fixUnit(findings: readonly AutopilotCheckFinding[], parts: ChapterCheckInput['parts']): { part: number | null } {
+  const targets = findings.filter((item) => item.level === 'HARD' && item.category === 'mehanicko')
+  if (!parts?.length || !targets.length) return { part: null }
+  const indexes = new Set(targets.map((item) => item.part))
+  if (indexes.size !== 1) return { part: null }
+  const [only] = [...indexes]
+  return { part: typeof only === 'number' ? only : null }
+}
+
+/**
+ * Prihvat popravka (verify_rewrite.py --zahvat stil): brojke, citati, oznake i naslovi moraju ostati, inače se
+ * popravak odbija i ostaje izvorni tekst. Naslovi potpoglavlja ulaze kao markeri.
+ */
+export function acceptFix(before: string, after: string, options: { citationStyle?: string; headings?: readonly string[] }): RewriteReport {
+  if (!after.trim()) {
+    return { safe: false, blocking: 1, findings: [{ level: 'x', check: 'prazno', message: 'popravak nije vratio tekst', details: [] }] }
+  }
+  return verifyRewrite(before, after, { mode: 'stil', citationStyle: options.citationStyle, headings: options.headings })
+}
+
+/** Kratki razlozi odbijanja popravka za trag uz poglavlje (bez teksta rada). */
+export function rewriteReasons(report: RewriteReport): string[] {
+  return report.findings.filter((item) => item.level === 'x').map((item) => item.message).slice(0, 8)
+}
+
+// ------------------------------------------------------------------ oblik za pohranu i studio
+
+const STATUSES: ReadonlySet<string> = new Set(['provjereno', 'isporuceno', 'mehanicko', 'strukturno', 'treba_autora'])
+const isStrings = (value: unknown, max: number) => Array.isArray(value) && value.length <= max && value.every((item) => typeof item === 'string' && item.length <= 1_000)
+const isFinding = (value: unknown) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const item = value as Record<string, unknown>
+  return typeof item.id === 'string' && typeof item.message === 'string' && item.message.length <= 1_000
+    && (item.level === 'HARD' || item.level === 'SIGNAL') && typeof item.source === 'string'
+}
+
+/** Strukturna provjera zapisa provjera (pohrana rezultata i studio); nepoznat oblik se odbacuje, ne pogađa. */
+export function isAutopilotChecks(value: unknown): value is AutopilotChecksV1 {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const checks = value as Record<string, unknown>
+  return checks.schemaVersion === AUTOPILOT_CHECKS_SCHEMA_VERSION && typeof checks.status === 'string' && STATUSES.has(checks.status)
+    && typeof checks.delivered === 'boolean' && typeof checks.verified === 'boolean'
+    && Array.isArray(checks.hard) && checks.hard.length <= 200 && checks.hard.every(isFinding)
+    && Array.isArray(checks.manual) && checks.manual.length <= 400 && checks.manual.every(isFinding)
+    && isStrings(checks.questions, 20) && isStrings(checks.failed, 20) && isStrings(checks.notRun, 40) && isStrings(checks.notApplicable, 40)
+}
