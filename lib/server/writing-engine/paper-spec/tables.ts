@@ -4,6 +4,7 @@ import type { DisciplineId } from '../../../academic/disciplines'
 import type { SectionRole } from '../../../academic/section-roles'
 import type { DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
+import { theoryShare } from '../../../academic/level-registry'
 import type { ResearchSource, SourceMix } from './types'
 
 export const WORDS_PER_PAGE = 300
@@ -43,13 +44,41 @@ export const SOURCE_MIX: Record<DisciplineId, SourceMix> = {
   umjetnost: { primary: 30, peerReviewed: 20, books: 40, other: 10 },
 }
 
-/** Omjer teorija : analiza u tijelu rada (bez uvoda i zaključka) po razini; poslijediplomski kao diplomski. */
+/**
+ * Omjer teorija : analiza u tijelu rada (bez uvoda i zaključka) po razini: prvi broj omjer_teorija_analiza
+ * iz registra razine (katedra-pkg razina.json), jedinog izvora tih brojeva.
+ */
 export const THEORY_SHARE: Record<DoctrineLevel, number> = {
-  'preddiplomski-1-2': 0.6,
-  'preddiplomski-3': 0.5,
-  diplomski: 0.4,
-  poslijediplomski: 0.4,
+  'preddiplomski-1-2': theoryShare('preddiplomski-1-2'),
+  'preddiplomski-3': theoryShare('preddiplomski-3'),
+  diplomski: theoryShare('diplomski'),
+  poslijediplomski: theoryShare('poslijediplomski'),
 }
+
+/** katedra-pkg metodologija.md §1: osam obveznih odjeljaka; redoslijed odgovara pitanju koje otvara prethodni. */
+export const METHOD_SECTIONS: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Istraživačko pitanje i očekivanja', answers: 'što se pita, i što se očekuje da će se naći' },
+  { title: 'Istraživački dizajn', answers: 'kojom se vrstom istraživanja na to može odgovoriti, i zašto ne drugom' },
+  { title: 'Uzorak ili građa', answers: 'tko/što je promatran, koliko ih je, kako su odabrani' },
+  { title: 'Instrument', answers: 'čime je mjereno, tko ga je izradio, gdje stoji u prilozima' },
+  { title: 'Operacionalizacija', answers: 'kako je pojam pretvoren u nešto što se da izmjeriti' },
+  { title: 'Postupak', answers: 'kad, gdje i kako je prikupljanje teklo' },
+  { title: 'Etika i zaštita podataka', answers: 'suglasnost, anonimizacija, gdje podaci stoje' },
+  { title: 'Ograničenja metode', answers: 'što ovaj dizajn ne može pokazati' },
+]
+
+/** metodologija.md §7: teorijski, pravni i povijesni rad umjesto metodologije ima odjeljak o pristupu i građi. */
+export const APPROACH_SECTIONS: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Korpus', answers: 'koji su izvori uzeti, u kojem razdoblju, po kojem kriteriju' },
+  { title: 'Postupak čitanja', answers: 'komparativno, kronološki, po pojmu, doktrinarno' },
+  { title: 'Granice korpusa', answers: 'što je izostavljeno i kako to mijenja doseg zaključka' },
+]
+
+/** metodologija.md §7: teorijski, pravni i povijesni radovi nemaju uzorak. */
+export const THEORETICAL_DISCIPLINES: ReadonlySet<DisciplineId> = new Set<DisciplineId>(['pravo', 'humanistika'])
+
+/** Uloge koje znače vlastito istraživanje (dijelovi.json: analiza "empirijski i primijenjeni radovi"). */
+export const OWN_RESEARCH_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['metodologija', 'analiza', 'rezultati'])
 
 /** Udio ukupnog opsega za uvod, cilj i zaključak (seminarski ima veći udio jer je razrada kraća). */
 export const FRAME_SHARE: Record<LegacyWorkType, { uvod: number; cilj: number; zakljucak: number }> = {

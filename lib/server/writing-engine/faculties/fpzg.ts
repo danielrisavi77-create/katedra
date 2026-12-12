@@ -22,7 +22,7 @@ export const FPZG_OVERLAY: FacultyOverlay = {
     'Pojmovi struke ("politički akteri", "institucionalni okvir", "javna politika", "veto-igrač"), ne "vlast", "sustav"; svaki analitički odlomak imenuje pojam iz teorijskog okvira kroz koji čita građu.',
     'Bez šablona "Predmet ovoga rada", "Cilj rada je sistematizirati", "Pri izradi rada primijenjeno je", "Rad je strukturiran u X poglavlja", "U odgovoru na istraživačko pitanje postavljeno"; cilj je tvrdnja, struktura slijed argumenta, odgovor prva rečenica zaključka.',
     'Propis: prvi put puni naziv, NN i kratica ("u nastavku: ZPD"), dalje kratica; NN iz sjećanja nosi [PROVJERI NN BR.].',
-    'Tvrdnju ne nose Wikipedia, blog bez autora, novinski članak kao primarni izvor ni tuđi studentski rad.',
+    'Tvrdnju ne nose Wikipedia, blog bez autora ni novinski članak kao primarni izvor; ocjenski rad (završni, diplomski, doktorski) smije se citirati kao ocjenski rad.',
   ],
   structure: {
     d: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Popis tablica i Popis grafikona (ako rad ima prikaze)', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)'],

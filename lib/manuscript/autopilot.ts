@@ -32,11 +32,44 @@ export interface PlanChapter {
   content: string
   /** Planirane tablice, grafikoni, slike. */
   visuals: string[]
+  /** Planirani izvori poglavlja: id-ovi ili ključevi izvora iz konteksta ("I3"); plan.md §2 t. 5 [P]. */
+  sources?: string[]
+  /** Dodatni ili empirijski izvori koje tek treba naći ili prikupiti (plan.md §2 t. 5 [D] i [E]); opis, ne id. */
+  additionalSources?: string[]
+  /** Program pisanja po potpoglavljima (plan.md §2 t. 5): jedno potpoglavlje po ciklusu pisanja. */
+  subchapters?: PlanSubchapter[]
   /** Postavlja se kad plan dobije svoje sekcije u rukopisu. */
   sectionId?: string
 }
 
-export interface PlanPerspective { label: string; position: string }
+export interface PlanSubchapter {
+  title: string
+  /** Ciljani opseg u riječima. */
+  words: number
+  /** Što točno ide u potpoglavlje. */
+  content: string
+  /** Id-ovi ili ključevi izvora iz konteksta. */
+  sources: string[]
+  additionalSources?: string[]
+}
+
+export interface PlanPerspective {
+  label: string
+  position: string
+  /** Zašto je perspektiva relevantna za pitanje (perspective_map.py why_it_matters). */
+  why?: string
+  /** Izvori iz konteksta koji je mogu poduprijeti (source_ids). */
+  sources?: string[]
+}
+
+/** plan.md §2 t. 8: brojka ili tvrdnja koja se ne smije koristiti bez ograde, uz postupak. */
+export interface PlanMethodWarning { claim: string; procedure: string }
+
+/** plan.md zadatak.json: komponenta koju uputa izrijekom traži, s iglama za kasniju provjeru. */
+export interface PlanTaskComponent { name: string; needles: string[] }
+
+/** Izričito odobrenje plana (plan_gate.py approval_hash): vrijedi dok se sadržaj plana ne promijeni. */
+export interface PlanApproval { actor: 'student'; at: string; fingerprint: string }
 
 export interface AutopilotPlan {
   thesis: string
@@ -47,6 +80,10 @@ export interface AutopilotPlan {
   /** `fallback`: model nije vratio čitljiv plan pa je uzeta kanonska struktura struke. */
   origin: 'ai' | 'fallback'
   note?: string
+  methodWarnings?: PlanMethodWarning[]
+  taskComponents?: PlanTaskComponent[]
+  /** Bez odobrenja autopilot ne piše nijedno poglavlje (odluka vlasnika 2026-12-12). */
+  approval?: PlanApproval
 }
 
 export function isSummaryRole(role: SectionRole): boolean { return SUMMARY_ROLES.has(role) }
@@ -111,6 +148,36 @@ function stripNumbering(title: string): string {
 
 function str(value: unknown): string { return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '' }
 
+const MAX_SOURCES = 30
+const MAX_SUBCHAPTERS = 12
+
+/** Ključ izvora iz konteksta ("[I3]" postaje "I3"); ostalo ostaje kako je zapisano. */
+function sourceRef(value: unknown): string {
+  const text = str(value)
+  const key = /^\[?(I\d+)\]?$/.exec(text)
+  return key ? key[1] : text.slice(0, 300)
+}
+
+function sourceList(value: unknown): string[] {
+  if (!Array.isArray(value)) return typeof value === 'string' && str(value) ? [sourceRef(value)] : []
+  return [...new Set(value.map(sourceRef).filter(Boolean))].slice(0, MAX_SOURCES)
+}
+
+function textList(value: unknown, max: number): string[] {
+  return Array.isArray(value) ? value.map(str).filter(Boolean).slice(0, max) : []
+}
+
+function normalizeSubchapter(raw: unknown): PlanSubchapter | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as Record<string, unknown>
+  const title = stripNumbering(str(row.title))
+  if (!title) return null
+  const wordsRaw = typeof row.words === 'number' ? row.words : Number.parseFloat(String(row.words ?? ''))
+  const words = Number.isFinite(wordsRaw) && wordsRaw > 0 ? Math.min(20_000, Math.round(wordsRaw)) : 0
+  const additional = textList(row.additionalSources, MAX_SOURCES)
+  return { title, words, content: str(row.content), sources: sourceList(row.sources), ...(additional.length ? { additionalSources: additional } : {}) }
+}
+
 function normalizeChapter(raw: unknown): PlanChapter | null {
   if (!raw || typeof raw !== 'object') return null
   const row = raw as Record<string, unknown>
@@ -120,7 +187,77 @@ function normalizeChapter(raw: unknown): PlanChapter | null {
   const pagesRaw = typeof row.pages === 'number' ? row.pages : Number.parseFloat(String(row.pages ?? ''))
   const pages = Number.isFinite(pagesRaw) && pagesRaw > 0 ? Math.min(60, Math.round(pagesRaw * 2) / 2 || 0.5) : 0
   const visuals = Array.isArray(row.visuals) ? row.visuals.map(str).filter(Boolean) : []
-  return { title, role, kind: kindForRole(role), pages, content: str(row.content), visuals }
+  // Nova polja (RP4) samo kad postoje: stari plan ostaje istog oblika.
+  const sources = sourceList(row.sources)
+  const additional = textList(row.additionalSources, MAX_SOURCES)
+  const subchapters = Array.isArray(row.subchapters) ? row.subchapters.map(normalizeSubchapter).filter((item): item is PlanSubchapter => Boolean(item)).slice(0, MAX_SUBCHAPTERS) : []
+  return {
+    title, role, kind: kindForRole(role), pages, content: str(row.content), visuals,
+    ...(sources.length ? { sources } : {}),
+    ...(additional.length ? { additionalSources: additional } : {}),
+    ...(subchapters.length ? { subchapters } : {}),
+  }
+}
+
+function normalizePerspective(item: unknown): PlanPerspective | null {
+  if (typeof item === 'string') return str(item) ? { label: str(item), position: '' } : null
+  if (!item || typeof item !== 'object') return null
+  const row = item as Record<string, unknown>
+  const label = str(row.label)
+  if (!label) return null
+  const why = str(row.why)
+  const sources = sourceList(row.sources)
+  return { label, position: str(row.position), ...(why ? { why } : {}), ...(sources.length ? { sources } : {}) }
+}
+
+function methodWarnings(value: unknown): PlanMethodWarning[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (typeof item === 'string') return str(item) ? [{ claim: str(item), procedure: '' }] : []
+    if (!item || typeof item !== 'object') return []
+    const row = item as Record<string, unknown>
+    const claim = str(row.claim)
+    return claim ? [{ claim, procedure: str(row.procedure) }] : []
+  }).slice(0, 30)
+}
+
+function taskComponents(value: unknown): PlanTaskComponent[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item) => {
+    if (typeof item === 'string') return str(item) ? [{ name: str(item), needles: [] }] : []
+    if (!item || typeof item !== 'object') return []
+    const row = item as Record<string, unknown>
+    const name = str(row.name)
+    return name ? [{ name, needles: textList(row.needles, 10) }] : []
+  }).slice(0, 30)
+}
+
+/**
+ * Cjeloviti objekti najviše razine u nizu koji počinje iza `[` (svjesno navodnika i ugniježđenih
+ * objekata, npr. potpoglavlja), plus zadnji nedovršeni objekt. Niz završava na `]` iste razine.
+ */
+function scanArrayObjects(text: string): { complete: string[]; open: string | null } {
+  const complete: string[] = []
+  let depth = 0
+  let start = -1
+  let inString = false
+  let escaped = false
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (char === '\\') escaped = true
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '{') { if (depth === 0) start = index; depth += 1 }
+    else if (char === '}' && depth > 0) {
+      depth -= 1
+      if (depth === 0 && start >= 0) { complete.push(text.slice(start, index + 1)); start = -1 }
+    } else if (char === ']' && depth === 0) return { complete, open: null }
+  }
+  return { complete, open: depth > 0 && start >= 0 ? text.slice(start) : null }
 }
 
 function fillPages(chapters: PlanChapter[], total: number): PlanChapter[] {
@@ -163,29 +300,28 @@ export function parsePlanLoose(raw: string): AutopilotPlan {
   if (perspAt >= 0) {
     for (const match of head.slice(perspAt).matchAll(/\{[^{}]*\}/g)) {
       try {
-        const row = JSON.parse(match[0]) as Record<string, unknown>
-        const label = str(row.label)
-        if (label) perspectives.push({ label, position: str(row.position) })
+        const perspective = normalizePerspective(JSON.parse(match[0]))
+        if (perspective) perspectives.push(perspective)
       } catch { /* nedovršen objekt */ }
     }
   }
   const chapters: PlanChapter[] = []
   if (chaptersAt >= 0) {
     const tail = body.slice(chaptersAt)
-    let lastEnd = 0
-    for (const match of tail.matchAll(/\{[^{}]*\}/g)) {
-      lastEnd = (match.index ?? 0) + match[0].length
+    const bracket = tail.indexOf('[')
+    // Poglavlja nose ugniježđena potpoglavlja, pa se objekti čitaju po razini, ne regexom.
+    const { complete, open } = bracket >= 0 ? scanArrayObjects(tail.slice(bracket + 1)) : { complete: [], open: null }
+    for (const item of complete) {
       try {
-        const chapter = normalizeChapter(JSON.parse(match[0]))
+        const chapter = normalizeChapter(JSON.parse(item))
         if (chapter) chapters.push(chapter)
       } catch { /* preskoči */ }
     }
-    const open = tail.lastIndexOf('{')
-    if (open >= lastEnd) {
-      const title = stripNumbering(openingString(tail.slice(open), 'title'))
+    if (open) {
+      const title = stripNumbering(openingString(open, 'title'))
       if (title) {
         const role = sectionRole(title)
-        chapters.push({ title, role, kind: kindForRole(role), pages: 0, content: openingString(tail.slice(open), 'content'), visuals: [] })
+        chapters.push({ title, role, kind: kindForRole(role), pages: 0, content: openingString(open, 'content'), visuals: [] })
       }
     }
   }
@@ -214,13 +350,19 @@ export function parsePlan(raw: string, context: { workType: LegacyWorkType; prof
   if (!list) return { ok: false, reason: 'JSON nema popis poglavlja.' }
   const chapters = list.map(normalizeChapter).filter((chapter): chapter is PlanChapter => Boolean(chapter))
   if (chapters.filter((chapter) => chapter.role !== 'literatura').length < 2) return { ok: false, reason: 'Plan ima manje od dva poglavlja.' }
-  const perspectives: PlanPerspective[] = (Array.isArray(row.perspectives) ? row.perspectives : []).map((item) => typeof item === 'string' ? { label: str(item), position: '' } : item && typeof item === 'object' ? { label: str((item as Record<string, unknown>).label), position: str((item as Record<string, unknown>).position) } : { label: '', position: '' }).filter((item) => item.label)
+  const perspectives: PlanPerspective[] = (Array.isArray(row.perspectives) ? row.perspectives : []).map(normalizePerspective).filter((item): item is PlanPerspective => Boolean(item))
   const topVisuals = Array.isArray(row.visuals) ? row.visuals.map(str).filter(Boolean) : []
   const withPages = ensureReferences(fillPages(chapters, targetPages(context.workType, context.profile)))
   const visuals = topVisuals.length ? topVisuals : withPages.flatMap((chapter) => chapter.visuals.map((visual) => `${chapter.title}: ${visual}`))
   const thesis = str(row.thesis)
   const question = str(row.question)
-  return { ok: true, plan: { thesis, question, perspectives, chapters: withPages, visuals, origin: 'ai', note: thesis ? undefined : 'Model nije naveo tezu: dopuni je u uvodu.' } }
+  const warnings = methodWarnings(row.methodWarnings)
+  const components = taskComponents(row.taskComponents)
+  return { ok: true, plan: {
+    thesis, question, perspectives, chapters: withPages, visuals, origin: 'ai', note: thesis ? undefined : 'Model nije naveo tezu: dopuni je u uvodu.',
+    ...(warnings.length ? { methodWarnings: warnings } : {}),
+    ...(components.length ? { taskComponents: components } : {}),
+  } }
 }
 
 /** Kanonska struktura struke kao plan kad AI plan nije čitljiv. Teza i pitanje ostaju prazni, ne izmišljaju se. */

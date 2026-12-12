@@ -46,11 +46,11 @@ describe('resolvePaperSpec: verificirani FPZG profil', () => {
     expect(spec.sections.every((s) => s.wordTarget % 50 === 0)).toBe(true)
   })
 
-  it('diplomski ima više analize nego teorije (40:60)', () => {
+  it('diplomski ima više analize nego teorije (35:65, razina.json)', () => {
     const words = (title: string) => spec.sections.find((s) => s.title === title)?.wordTarget ?? 0
     expect(words('Teorijski okvir')).toBeLessThan(words('Analiza') + words('Metodologija'))
     const body = words('Teorijski okvir') + words('Metodologija') + words('Analiza')
-    expect(words('Teorijski okvir') / body).toBeCloseTo(0.4, 1)
+    expect(words('Teorijski okvir') / body).toBeCloseTo(0.35, 1)
   })
 })
 
@@ -136,15 +136,15 @@ describe('resolvePaperSpec: opseg', () => {
     }
   })
 
-  it('omjer teorije i analize ovisi o razini: 60:40, 50:50, 40:60', () => {
+  it('omjer teorije i analize ovisi o razini iz registra razine: 65:35, 50:50, 35:65', () => {
     const ratio = (workType: 's' | 'z' | 'd') => {
       const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', level: ({ s: 'preddiplomski-1-2', z: 'preddiplomski-3', d: 'diplomski' } as const)[workType] })
       const w = (title: string) => spec.sections.find((s) => s.title === title)?.wordTarget ?? 0
-      return w('Teorijski okvir') / (w('Teorijski okvir') + w('Analiza'))
+      return w('Teorijski okvir') / (w('Teorijski okvir') + w('Metodologija') + w('Analiza'))
     }
-    expect(ratio('s')).toBeCloseTo(0.6, 1)
+    expect(ratio('s')).toBeCloseTo(0.65, 1)
     expect(ratio('z')).toBeCloseTo(0.5, 1)
-    expect(ratio('d')).toBeCloseTo(0.4, 1)
+    expect(ratio('d')).toBeCloseTo(0.35, 1)
   })
 
   it('profil s poglavljima iz struke preuzima njihov redoslijed', () => {
@@ -220,7 +220,7 @@ describe('sloj fakulteta u specifikaciji', () => {
 
   it('redoslijed sloja preuređuje dijelove i označava podrijetlo strukture', () => {
     const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z', overlayStructure: structure })
-    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Summary'])
+    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Metodologija', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Summary'])
     expect(spec.provenance.structure).toBe('fakultet:sloj')
     expect(countedSum(spec)).toBe(spec.totalWords.target)
   })
@@ -265,5 +265,64 @@ describe('regresije pregleda PR-a', () => {
     expect(specSectionFor(spec, all[0], all)).toBeNull()
     expect(formatSpecForSection(spec, all[0], all)).toEqual([])
     expect(specSectionFor(spec, all[0], [all[0]])?.role).toBe('analiza')
+  })
+})
+
+describe('RP4: metodologija i dijelovi iz sloja fakulteta', () => {
+  const fpzgZ = ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)']
+
+  it('FPZG završni bez profila: Sažetak i Summary iz sloja ulaze u specifikaciju, izvan ukupnog opsega', () => {
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', overlayStructure: fpzgZ })
+    const abstracts = spec.sections.filter((s) => s.role === 'sazetak' || s.role === 'summary')
+    expect(abstracts.map((s) => s.title)).toEqual(['Sažetak', 'Summary'])
+    expect(abstracts.every((s) => s.source === 'sloj' && s.required && s.outsideTotal && s.wordTarget > 0)).toBe(true)
+    expect(spec.provenance.requiredParts).toBe('fakultet:sloj')
+    expect(countedSum(spec)).toBe(spec.totalWords.target)
+    // Negativna kontrola: bez sloja nema sažetka (struka ga za društvene ne traži).
+    expect(resolvePaperSpec({ discipline: 'drustvene', workType: 'z' }).sections.some((s) => s.role === 'sazetak')).toBe(false)
+  })
+
+  it('empirijski rad dobiva Metodologiju s osam odjeljaka ispred Analize', () => {
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
+    const titles = spec.sections.map((s) => s.title)
+    expect(titles.indexOf('Metodologija')).toBe(titles.indexOf('Analiza') - 1)
+    expect(spec.method).toMatchObject({ kind: 'empirijski', placement: 'poglavlje' })
+    expect(spec.method?.sections.map((s) => s.title)).toEqual([
+      'Istraživačko pitanje i očekivanja', 'Istraživački dizajn', 'Uzorak ili građa', 'Instrument',
+      'Operacionalizacija', 'Postupak', 'Etika i zaštita podataka', 'Ograničenja metode',
+    ])
+    expect(formatSpecForPlan(spec)).toContain('METODOLOGIJA [rad s vlastitim istraživanjem')
+    expect(formatSpecForSection(spec, { title: 'Metodologija' }).join('\n')).toContain('Operacionalizacija')
+    expect(countedSum(spec)).toBe(spec.totalWords.target)
+  })
+
+  it('struktura koja već ima metodologiju ne dobiva drugu', () => {
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd' })
+    expect(spec.sections.filter((s) => s.role === 'metodologija')).toHaveLength(1)
+    const medicine = resolvePaperSpec({ discipline: 'medicina', workType: 'z' })
+    expect(medicine.sections.filter((s) => s.role === 'metodologija').map((s) => s.title)).toEqual(['Ispitanici i metode'])
+  })
+
+  it('teorijski rad (pravo, humanistika ili bez vlastite analize) dobiva pristup i građu u Uvodu, bez novog poglavlja', () => {
+    for (const input of [{ discipline: 'pravo', workType: 'd' }, { discipline: 'humanistika', workType: 'z' }, { discipline: 'drustvene', workType: 's' }] as const) {
+      const spec = resolvePaperSpec(input)
+      expect(spec.method).toMatchObject({ kind: 'teorijski', title: 'Pristup i građa', placement: 'uvod' })
+      expect(spec.method?.sections.map((s) => s.title)).toEqual(['Korpus', 'Postupak čitanja', 'Granice korpusa'])
+      expect(spec.sections.some((s) => s.title === 'Pristup i građa')).toBe(false)
+      expect(formatSpecForPlan(spec)).toContain('PRISTUP I GRAĐA')
+    }
+    const intro = resolvePaperSpec({ discipline: 'humanistika', workType: 'z' })
+    expect(formatSpecForSection(intro, { title: 'Uvod' }).join('\n')).toContain('Pristup i građa')
+  })
+
+  it('zadana vrsta istraživanja ima prednost pred izvedenom', () => {
+    expect(resolvePaperSpec({ discipline: 'drustvene', workType: 'z', research: 'teorijski' }).sections.some((s) => s.role === 'metodologija')).toBe(false)
+    expect(resolvePaperSpec({ discipline: 'drustvene', workType: 's', research: 'empirijski' }).sections.map((s) => s.title)).toContain('Metodologija')
+  })
+
+  it('struktura iz profila se ne mijenja: metodologiju smješta plan', () => {
+    const spec = resolvePaperSpec({ profile: { status: 'verified', sections: ['Uvod', 'Teorijski okvir', 'Empirijski dio', 'Zaključak', 'Literatura'] }, discipline: 'drustvene', workType: 'z' })
+    expect(spec.sections.map((s) => s.title)).toEqual(['Uvod', 'Teorijski okvir', 'Empirijski dio', 'Zaključak', 'Literatura'])
+    expect(spec.method).toMatchObject({ kind: 'empirijski', placement: 'profil' })
   })
 })

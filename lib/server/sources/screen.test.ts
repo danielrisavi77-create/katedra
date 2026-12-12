@@ -1,5 +1,5 @@
 // Deterministički filtar iz pravila ISKLJUČI (katedra-pkg glas_fpzg.md §5, source_semantics.py) i klasa A do X
-// samo kad je dokazana. Nalaz iz test-rada fpzg-populizam-2024: ocjenski rad [I11] Sardelić ušao je kao nosač tvrdnje.
+// samo kad je dokazana. Odluka vlasnika 2026-12-12: ocjenski rad (vrsta thesis) je dopušten izvor i ne ispada.
 import { describe, expect, it } from 'vitest'
 import { applyRuleExclusion, exclusionRules, isWikipediaSource, screenCandidates, sourceQualityClass } from './screen'
 import type { SourceCandidate } from './types'
@@ -13,7 +13,7 @@ function cand(over: Partial<SourceCandidate> & { id: string; title: string }): S
 
 // Isti tekst koji paper-spec/resolve.ts šalje kao ISKLJUČI.
 const SPEC_EXCLUSION = [
-  'tekstovi bez autora ili izvora, enciklopedijski sažeci i studentski radovi kao izvor tvrdnje',
+  'tekstovi bez autora ili izvora i enciklopedijski sažeci kao izvor tvrdnje',
   'izvor koji se ne može otvoriti i provjeriti (ne citiraj po sjećanju ni po sekundarnom navodu bez oznake)',
 ]
 
@@ -25,31 +25,36 @@ const LAW = cand({ id: 'nn:1', title: 'Zakon o izborima zastupnika', authors: []
 const ARTICLE = cand({ id: 'doi:10.1/a', title: 'Populizam u Hrvatskoj' })
 
 describe('applyRuleExclusion', () => {
-  it('drops a thesis, Wikipedia and an authorless text when the spec excludes them', () => {
+  it('drops Wikipedia and an authorless text when the spec excludes them, and keeps a thesis', () => {
     const { kept, excluded } = applyRuleExclusion([ARTICLE, THESIS, WIKI, NO_AUTHOR, LAW, ABOUT_WIKI], SPEC_EXCLUSION)
     expect(excluded).toEqual([
-      { id: 'openalex:W1', title: THESIS.title, reason: 'studentski rad' },
       { id: 'web:1', title: WIKI.title, reason: 'enciklopedija' },
       { id: 'web:2', title: NO_AUTHOR.title, reason: 'bez autora' },
     ])
-    // Propis bez autora i rad O Wikipediji ostaju.
-    expect(kept.map((c) => c.id)).toEqual(['doi:10.1/a', 'nn:1', 'doi:10.1/w'])
+    // Ocjenski rad, propis bez autora i rad O Wikipediji ostaju.
+    expect(kept.map((c) => c.id)).toEqual(['doi:10.1/a', 'openalex:W1', 'nn:1', 'doi:10.1/w'])
   })
 
-  it('negative control: without the ISKLJUČI rules the thesis passes', () => {
-    expect(exclusionRules([])).toEqual({ studentWork: false, encyclopedia: false, authorless: false })
+  it('a thesis stays even when an older spec still names student work in ISKLJUČI (owner decision 2026-12-12)', () => {
+    const old = ['tekstovi bez autora ili izvora, enciklopedijski sažeci i studentski radovi kao izvor tvrdnje']
+    expect(applyRuleExclusion([THESIS], old).kept).toEqual([THESIS])
+    expect(exclusionRules(old)).toEqual({ encyclopedia: true, authorless: true })
+  })
+
+  it('negative control: without the ISKLJUČI rules nothing is dropped', () => {
+    expect(exclusionRules([])).toEqual({ encyclopedia: false, authorless: false })
     expect(applyRuleExclusion([THESIS, WIKI, NO_AUTHOR], []).kept).toHaveLength(3)
-    expect(applyRuleExclusion([THESIS], ['enciklopedijski sažeci']).kept).toEqual([THESIS])
   })
 
   it('the screening hook never sends a rule-excluded candidate to the model and marks it "no"', async () => {
     const seen: string[] = []
-    const outcome = await screenCandidates([ARTICLE, THESIS], async (request) => {
+    const outcome = await screenCandidates([ARTICLE, THESIS, WIKI], async (request) => {
       seen.push(...request.items.map((item) => item.id))
-      return [{ id: 'doi:10.1/a', verdict: 'yes' }, { id: 'openalex:W1', verdict: 'yes' }]
+      return [{ id: 'doi:10.1/a', verdict: 'yes' }, { id: 'openalex:W1', verdict: 'yes' }, { id: 'web:1', verdict: 'yes' }]
     }, { topic: 'populizam', inclusion: [], exclusion: SPEC_EXCLUSION })
-    expect(seen).toEqual(['doi:10.1/a'])
-    expect(outcome.verdicts.get('openalex:W1')).toBe('no')
+    expect(seen).toEqual(['doi:10.1/a', 'openalex:W1'])
+    expect(outcome.verdicts.get('web:1')).toBe('no')
+    expect(outcome.verdicts.get('openalex:W1')).toBe('yes')
     expect(outcome.verdicts.get('doi:10.1/a')).toBe('yes')
     expect(outcome.ignored).toBe(1)
   })
