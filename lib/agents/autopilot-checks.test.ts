@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+
+import type { AutopilotPlan } from '../manuscript/autopilot'
+import {
+  acceptFix, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, planDeviation, runChapterChecks, stitchParts,
+  summarizeChecks, worstCategory, type CoverageInput, type DraftPart,
+} from './autopilot-checks'
+
+const SECTION = { id: 'sec-analiza', title: '2. Analiza', kind: 'chapter' as const }
+const PLAN: AutopilotPlan = {
+  thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai',
+  chapters: [
+    { title: 'Sažetak', role: 'sazetak', kind: 'frontmatter', pages: 1, content: 'Sažetak.', visuals: [] },
+    { title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 1, content: 'Uvod.', visuals: [], sectionId: 'sec-uvod' },
+    {
+      title: 'Analiza', role: 'analiza', kind: 'chapter', pages: 2, content: 'Analiza.', visuals: [], sectionId: 'sec-analiza', sources: ['I1'],
+      subchapters: [
+        { title: 'Stavovi', words: 100, content: 'Stavovi.', sources: ['I1'] },
+        { title: 'Potpora', words: 100, content: 'Potpora.', sources: ['I2'] },
+      ],
+    },
+    { title: 'Zaključak', role: 'zakljucak', kind: 'conclusion', pages: 1, content: 'Zaključak.', visuals: [], sectionId: 'sec-zakljucak' },
+  ],
+}
+
+const words = (n: number, word = 'riječ') => Array.from({ length: n }, () => word).join(' ')
+const parts = () => draftParts(PLAN, SECTION) as DraftPart[]
+
+describe('pisanje po potpoglavlju', () => {
+  it('daje potpoglavlja iz plana s numeriranim naslovima; poglavlje bez potpoglavlja piše se cijelo', () => {
+    expect(parts().map((part) => part.heading)).toEqual(['2.1. Stavovi', '2.2. Potpora'])
+    expect(draftParts(PLAN, { id: 'sec-uvod', title: '1. Uvod', kind: 'chapter' })).toBeNull()
+    // Bez broja u naslovu sekcije broj dolazi iz plana (sažetak nije numeriran).
+    expect(draftParts(PLAN, { id: 'sec-analiza', title: 'Analiza', kind: 'chapter' })?.[0].heading).toBe('2.1. Stavovi')
+  })
+
+  it('slaže deterministički i uklanja naslov koji je model ponovio', () => {
+    const [one, two] = parts()
+    expect(cleanPartText('## 2.1. Stavovi\nTekst.', one)).toBe('Tekst.')
+    const stitched = stitchParts([{ part: one, text: 'Stavovi\n\nPrvi.' }, { part: two, text: 'Drugi.' }])
+    expect(stitched).toBe('2.1. Stavovi\n\nPrvi.\n\n2.2. Potpora\n\nDrugi.')
+    expect(stitchParts([{ part: one, text: 'Stavovi\n\nPrvi.' }, { part: two, text: 'Drugi.' }])).toBe(stitched)
+  })
+})
+
+describe('provjere poglavlja', () => {
+  const coverage = (verdict: CoverageInput['verdict']): CoverageInput => ({ verdict, reasons: ['razlog'], plannedWords: 600, recommendedWords: verdict === 'smanjen_opseg' ? 300 : null, toRead: [{ label: 'Horvat (2020)', key: 'I1', level: 'sazetak' }] })
+
+  it('plan_state odstupanje: opseg izvan 70 do 140 % je signal, nenapisano potpoglavlje je strukturni HARD', () => {
+    const [one, two] = parts()
+    const findings = planDeviation({ parts: [{ part: one, text: words(50) }, { part: two, text: '' }], plan: PLAN, section: SECTION, text: '' })
+    expect(findings).toEqual([
+      expect.objectContaining({ id: 'odstupanje-kratko', level: 'SIGNAL', part: 1 }),
+      expect.objectContaining({ id: 'potpoglavlje-nije-napisano', level: 'HARD', category: 'strukturno', part: 2 }),
+    ])
+    // Negativna kontrola: opseg unutar raspona nema nalaza.
+    expect(planDeviation({ parts: [{ part: one, text: words(100) }, { part: two, text: words(120) }], plan: PLAN, section: SECTION, text: '' })).toEqual([])
+  })
+
+  it('oznake idu u RUČNO PROVJERI, meta-napomena je mehanički HARD u svom potpoglavlju', () => {
+    const [one, two] = parts()
+    const first = 'Građani podržavaju socijalnu Europu (Horvat, 2020) [PROVJERI STR.]. Napomena za studenta: dopuni primjerom.'
+    const written = [{ part: one, text: first }, { part: two, text: 'Potpora je uvjetna (Horvat, 2020).' }]
+    const run = runChapterChecks({ text: stitchParts(written), section: SECTION, plan: PLAN, parts: written, coverage: null })
+    expect(run.failed).toEqual([])
+    expect(run.findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'oznake', level: 'SIGNAL', message: '1 × [PROVJERI STR.] u tekstu' }),
+      expect.objectContaining({ id: 'meta-napomena', level: 'HARD', category: 'mehanicko', part: 1 }),
+    ]))
+    expect(worstCategory(run.findings)).toBe('mehanicko')
+    expect(fixUnit(run.findings, written)).toEqual({ part: 1 })
+    expect(fixFindings(run.findings)[0]).toContain('napomena autoru stoji usred proze rada')
+  })
+
+  it('pokrivenost: treba_autora blokira s pitanjem, smanjen opseg je signal, nije izmjereno nikad nije provjereno', () => {
+    expect(coverageBlocks(coverage('treba_autora'))).toBe(true)
+    expect(coverageBlocks(coverage('smanjen_opseg'))).toBe(false)
+    expect(coverageBlocks('nije_izmjereno')).toBe(false)
+    const blocked = runChapterChecks({ text: 'Tekst.', section: SECTION, plan: PLAN, parts: null, coverage: coverage('treba_autora') })
+    expect(blocked.questions[0]).toContain('[I1] Horvat (2020)')
+    expect(summarizeChecks({ text: 'Tekst.', run: blocked, coverage: coverage('treba_autora'), parts: null, fix: null }).status).toBe('treba_autora')
+    const reduced = runChapterChecks({ text: words(30, 'tekst'), section: SECTION, plan: PLAN, parts: null, coverage: coverage('smanjen_opseg') })
+    expect(summarizeChecks({ text: words(30, 'tekst'), run: reduced, coverage: coverage('smanjen_opseg'), parts: null, fix: null })).toMatchObject({ status: 'isporuceno', verified: false })
+    const unmeasured = runChapterChecks({ text: words(30, 'tekst'), section: SECTION, plan: PLAN, parts: null, coverage: 'nije_izmjereno' })
+    expect(summarizeChecks({ text: words(30, 'tekst'), run: unmeasured, coverage: 'nije_izmjereno', parts: null, fix: null })).toMatchObject({ verified: false, notRun: expect.arrayContaining([expect.stringContaining('pokrivenost')]) })
+  })
+
+  it('pokrivenost se ne traži za okvir rada bez planiranih izvora (kao plan_gate), a traži se za poglavlje razrade', () => {
+    expect(coverageApplies(PLAN, { id: 'sec-zakljucak', title: '3. Zaključak', kind: 'conclusion' })).toBe(false)
+    expect(coverageApplies(PLAN, SECTION)).toBe(true)
+  })
+
+  it('pravilo 5: provjera koja pukne ide u failed i poglavlje nije provjereno', () => {
+    const run = { findings: [], questions: [], failed: ['check_argument: pukao'], notRun: [], notApplicable: [] }
+    expect(summarizeChecks({ text: 'Tekst.', run, coverage: null, parts: null, fix: null })).toMatchObject({ status: 'isporuceno', delivered: true, verified: false })
+    expect(summarizeChecks({ text: 'Tekst.', run: { ...run, failed: [] }, coverage: null, parts: null, fix: null })).toMatchObject({ status: 'provjereno', verified: true })
+    expect(summarizeChecks({ text: '', run: { ...run, failed: [] }, coverage: null, parts: null, fix: null })).toMatchObject({ delivered: false, verified: false })
+  })
+
+  it('prihvat popravka: prazan odgovor i gubitak citata se odbijaju', () => {
+    expect(acceptFix('Tekst (Horvat, 2020).', '', {}).safe).toBe(false)
+    expect(acceptFix('Tekst (Horvat, 2020).', 'Tekst.', {}).safe).toBe(false)
+    expect(acceptFix('Tekst (Horvat, 2020). Napomena za studenta: x.', 'Tekst (Horvat, 2020).', {}).safe).toBe(true)
+  })
+})

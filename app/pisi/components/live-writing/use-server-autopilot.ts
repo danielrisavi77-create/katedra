@@ -128,7 +128,7 @@ export function useServerAutopilotLink(options: LinkOptions) {
     const { manuscript, apply, sessionRef } = optionsRef.current
     if (!manuscript) return
     const view = mapServerAutopilot(run, manuscript.sections)
-    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, revisions: view.revisions, notices: view.notices, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement, audit: view.audit })
+    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, revisions: view.revisions, notices: view.notices, contentChecks: view.contentChecks, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement, audit: view.audit })
     // Provjera citata za svako novo isporuceno poglavlje: lokalni nalazi odmah, AI nalazi iz koraka
     // pisanja na serveru (isti parser i isto spajanje kao u pregledniku).
     for (const [taskId, text] of Object.entries(view.texts)) {

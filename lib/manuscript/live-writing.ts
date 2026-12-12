@@ -6,6 +6,7 @@
 
 import type { AuditResult, AutopilotPlan } from './autopilot'
 import { countFindings, type CitationCounts, type CitationFinding } from './citation-check'
+import type { AutopilotChecksV1 } from '../agents/autopilot-checks'
 
 export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'summary' | 'statement' | 'audit' | 'review'
 export type LiveTaskStatus = 'pending' | 'running' | 'done' | 'needs_decision' | 'error'
@@ -58,6 +59,8 @@ export interface LiveChapter {
   baseRevision?: string
   /** Autopilot na serveru: tekst je nastao i naplacen prije nego sto ga je pravilo fakulteta zaustavilo. */
   policyNotice?: string
+  /** RP7: sadrzajne provjere nacrta (isporuceno naspram provjereno, RUCNO PROVJERI, pitanja za autora). */
+  checks?: AutopilotChecksV1
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -90,6 +93,7 @@ export type LiveAction =
   | { type: 'start_citation_check'; taskId: string; findings: CitationFinding[]; uncitedSources: string[] }
   | { type: 'citation_check_done'; taskId: string; findings: CitationFinding[] }
   | { type: 'citation_check_failed'; taskId: string; message: string; kind?: LiveErrorKind }
+  | { type: 'set_checks'; taskId: string; checks: AutopilotChecksV1 }
   | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
   | { type: 'retry_task'; taskId: string }
   | { type: 'accept'; taskId: string }
@@ -110,7 +114,7 @@ export type LiveAction =
   | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
   | { type: 'set_audit'; audit: AuditResult }
   /** Autopilot na serveru: stanje runa (lib/manuscript/server-autopilot) uz lokalne odluke o poglavljima. */
-  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
+  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; contentChecks?: Record<string, AutopilotChecksV1>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
@@ -180,7 +184,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const task = session.tasks.find((item) => item.id === action.taskId)
       if (!task) return session
       const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
-      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined }) : base
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined }) : base
     }
     case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
     case 'complete_task': {
@@ -279,6 +283,10 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
     case 'finish': return settle({ ...session, phase: 'completed', activeTaskId: null })
     case 'sync_agent': return syncAgent(session, action)
     case 'sync_server': return syncServer(session, action)
+    case 'set_checks': {
+      const chapter = session.chapters[action.taskId]
+      return chapter ? { ...session, chapters: { ...session.chapters, [action.taskId]: { ...chapter, checks: action.checks } } } : session
+    }
     case 'reveal': return revealText(session, action.chars)
     case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming) } }
     case 'set_assumptions': return { ...session, assumptions: action.items }
@@ -342,7 +350,9 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
     const chapter: LiveChapter = keepLocal
       ? previous
       : { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: delivered || previous?.text || '', decision: 'pending', citations: previous?.citations, ...(action.revisions?.[task.id] ?? previous?.baseRevision ? { baseRevision: action.revisions?.[task.id] ?? previous?.baseRevision } : {}) }
-    chapters[task.id] = policyNotice && chapter.policyNotice !== policyNotice ? { ...chapter, policyNotice } : chapter
+    const noticed = policyNotice && chapter.policyNotice !== policyNotice ? { ...chapter, policyNotice } : chapter
+    const checks = action.contentChecks?.[task.id] ?? previous?.checks
+    chapters[task.id] = checks && noticed.checks !== checks ? { ...noticed, checks } : noticed
     return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
   })
   const active = tasks.find((task) => task.status === 'running')

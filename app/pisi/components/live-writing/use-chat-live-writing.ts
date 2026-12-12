@@ -21,6 +21,8 @@ import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
+import { writeCheckedChapter } from './checked-chapter'
+import { MAX_CHECK_ATTEMPTS, worstCategory } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
 /** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
@@ -490,6 +492,76 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         }
         const sectionId = task.sectionId as string
         const section = manuscript.sections.find((item) => item.id === sectionId)
+        // RP7: poglavlje se piše po potpoglavlju iz plana, zatim idu determinističke provjere i najviše jedan ciljani
+        // popravak. Blokirajući nalaz traži novi nacrt, najviše tri pokušaja (deadlock guard), pa pisanje staje.
+        if (task.kind === 'chapter' && section) {
+          const previous = sessionRef.current.tasks.filter((item) => item.kind === 'chapter' && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
+          const previousChapter = previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null
+          // Odlomci punog teksta izvora s popisa (dohvaćeni OA ili studentovi PDF-ovi), unutar granica zahtjeva.
+          const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
+          if (signal.aborted) return
+          const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
+          const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
+          ledgerRef.current.set(task.id, attempt)
+          optionsRef.current.onLedgerChange?.()
+          const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
+          let delivered = false
+          try {
+            for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
+              apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
+              const result = await writeCheckedChapter({
+                section, plan, previousChapter, evidence, citationStyle: manuscript.meta?.citationStyle, isFatal,
+                show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
+                stream: (request, context, onText) => streamAiTask({
+                  manuscript, task: request, context, signal,
+                  onResponse: (response) => { trackResponse(response); attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')) },
+                  onText,
+                }),
+              })
+              if (result.kind === 'partial') {
+                // Plaćeni dijelovi ostaju vidljivi; poglavlje je prekinuto i čeka studentovu odluku ili novi pokušaj.
+                apply({ type: 'set_text', taskId: task.id, text: result.text })
+                attempt.complete()
+                delivered = true
+                apply({ type: 'finish_chapter', taskId: task.id, interrupted: true })
+                if (aborted(result.error)) return
+                await fail(task.id, result.error)
+                return
+              }
+              if (!result.text) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
+              apply({ type: 'set_text', taskId: task.id, text: result.text })
+              apply({ type: 'set_checks', taskId: task.id, checks: result.checks })
+              const worst = worstCategory(result.checks.hard)
+              if (!worst) break
+              if (worst === 'treba_autora' || round === MAX_CHECK_ATTEMPTS) {
+                attempt.complete()
+                delivered = true
+                apply({ type: 'finish_chapter', taskId: task.id })
+                const why = worst === 'treba_autora' ? `Treba autora: ${result.checks.questions.join(' ')}` : `Blokirajući nalaz ostao je i nakon ${MAX_CHECK_ATTEMPTS} pokušaja: ${result.checks.hard[0]?.message ?? 'nepoznat nalaz'}. Pisanje staje; pogledaj nalaz uz poglavlje.`
+                await fail(task.id, new Error(why))
+                return
+              }
+            }
+            attempt.complete()
+            delivered = true
+            apply({ type: 'finish_chapter', taskId: task.id })
+          } catch (error) {
+            if (aborted(error)) return
+            if (!delivered) attempt.fail()
+            await fail(task.id, error)
+            return
+          } finally {
+            attempt.cancel()
+            optionsRef.current.onLedgerChange?.()
+          }
+          if (!signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
+            const fatal = await checkCitations(manuscript, task.id, sectionId, signal)
+            if (fatal) return
+          }
+          if (signal.aborted) return
+          if (settlePause()) return
+          continue
+        }
         // Klijent bira vrstu zadatka i šalje podatke rada; upute modelu sastavlja server.
         let request: Parameters<typeof streamAiTask>[0]['task'] = { kind: 'chapter_draft', sectionId }
         let context: Parameters<typeof streamAiTask>[0]['context'] = { plan }
@@ -506,13 +578,6 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             request = { kind: 'summary', sectionId }
             context = { plan, proposed: proposedTexts() }
           }
-        } else if (section) {
-          const previous = sessionRef.current.tasks.filter((item) => item.kind === 'chapter' && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
-          context = { plan, previousChapter: previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null }
-          // Odlomci punog teksta izvora s popisa (dohvaćeni OA ili studentovi PDF-ovi), unutar granica zahtjeva.
-          const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
-          if (evidence.length) context = { ...context, evidence }
-          if (signal.aborted) return
         }
         apply({ type: 'start_task', taskId: task.id, activity: `Pišem ${task.title}…` })
         const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
@@ -541,10 +606,6 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         } finally {
           attempt.cancel()
           optionsRef.current.onLedgerChange?.()
-        }
-        if (task.kind === 'chapter' && !signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
-          const fatal = await checkCitations(manuscript, task.id, sectionId, signal)
-          if (fatal) return
         }
         if (signal.aborted) return
         if (settlePause()) return

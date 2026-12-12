@@ -10,6 +10,7 @@ import { AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, isSummaryRole, parseA
 import type { LiveErrorKind, LiveSessionError, LiveSessionPhase, LiveTask, LiveTaskStatus } from './live-writing'
 import { countDocumentWords } from './model'
 import type { ManuscriptSectionV1 } from './types'
+import { isAutopilotChecks, type AutopilotChecksV1 } from '../agents/autopilot-checks'
 
 /** Oznaka koraka koje autopilot izvodi bez modela (isti string koristi server). */
 export const SERVER_AUTOPILOT_PROVIDER = 'katedra-autopilot'
@@ -43,6 +44,8 @@ export interface ServerRunResult {
    * sto ga je pravilo zaustavilo (oporavak istog koraka). Studio ga prikazuje uz tekst.
    */
   policyNotice?: string
+  /** RP7: ishod sadrzajnih provjera poglavlja (isporuceno naspram provjereno, RUCNO PROVJERI). */
+  autopilotChecks?: AutopilotChecksV1
 }
 
 /** Zamjenski tekst kad server oznaci odgovor bez citljive poruke (ista tvrdnja kao na serveru). */
@@ -91,12 +94,14 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
     if (verification?.status !== 'verified') return []
     const check = readCitationCheck(row.citationCheck)
     const notice = readPolicyNotice(row.policyNotice)
+    const contentChecks = isAutopilotChecks(row.autopilotChecks) ? row.autopilotChecks : null
     return [{
       stepId: str(row.stepId), output: str(row.output), provider: str(row.provider), attempt: typeof row.attempt === 'number' ? row.attempt : 1,
       ...(str(row.sectionId) ? { sectionId: str(row.sectionId) } : {}),
       ...(str(row.baseRevision) ? { baseRevision: str(row.baseRevision) } : {}),
       ...(check ? { citationCheck: check } : {}),
       ...(notice ? { policyNotice: notice } : {}),
+      ...(contentChecks ? { autopilotChecks: contentChecks } : {}),
     }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
@@ -153,6 +158,8 @@ export interface ServerAutopilotView {
   checks: Record<string, ServerCitationCheck>
   /** Napomena uz tekst nastao prije blokade pravilom fakulteta, po id-u zadatka (poglavlja, sazeci, `statement`). */
   notices: Record<string, string>
+  /** RP7: sadrzajne provjere poglavlja sa servera, po id-u zadatka (samo poglavlja s tekstom). */
+  contentChecks: Record<string, AutopilotChecksV1>
   /** Pravilo fakulteta koje je zaustavilo run; studio po njemu nudi mentorovu potvrdu. */
   policyBlock: AcademicPolicyBlock | null
   plan: AutopilotPlan | null
@@ -212,6 +219,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const revisions: Record<string, string> = {}
   const checks: Record<string, ServerCitationCheck> = {}
   const notices: Record<string, string> = {}
+  const contentChecks: Record<string, AutopilotChecksV1> = {}
 
   const structure = output(byAgent('structure'))
   tasks.push({ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'done', activity: structure?.output || undefined })
@@ -239,6 +247,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
       if (result?.baseRevision) revisions[id] = result.baseRevision
       if (kind === 'chapter' && result?.citationCheck) checks[id] = result.citationCheck
       if (result?.policyNotice) notices[id] = result.policyNotice
+      if (kind === 'chapter' && result?.autopilotChecks) contentChecks[id] = result.autopilotChecks
     }
     const status = alreadyWritten && step.status === 'verified' ? 'done' : stepStatus(step, Boolean(text), deterministic)
     if (status === 'error' && !failure) failure = { step, taskId: id }
@@ -276,7 +285,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     ? { message: blockedStep?.issue?.message || 'Pisanje na serveru je stalo.', kind: errorKind(blockedStep?.issue), ...(failure ? { taskId: failure.taskId } : {}) }
     : null
   const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
-  return { tasks, texts, revisions, checks, notices, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+  return { tasks, texts, revisions, checks, notices, contentChecks, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
 }
 
 export function serverAutopilotStorageKey(projectId: string): string {

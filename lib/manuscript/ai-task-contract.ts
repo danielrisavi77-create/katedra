@@ -40,6 +40,11 @@ export interface WritingTask {
   instruction?: string
   /** Označeni tekst iz urednika. */
   selection?: string
+  /**
+   * Samo chapter_draft: potpoglavlje iz plana poglavlja (1..n) koje se piše u ovom pozivu (pisanje.md §1.2, RP7).
+   * Bez polja se piše cijelo poglavlje.
+   */
+  part?: number
 }
 
 export interface SectionSnapshot {
@@ -113,6 +118,11 @@ export interface WritingTaskContext {
   materials?: MaterialSnapshot[]
   /** Odlomci studentovih izvora (lib/evidence). */
   evidence?: EvidenceSnapshot[]
+  /**
+   * Samo improve: popis determinističkih nalaza za jedan ciljani mehanički popravak (RP7). Podaci, ne uputa:
+   * uputu za popravak gradi server; tekst koji se popravlja ide u `selection`.
+   */
+  fixFindings?: string[]
 }
 
 export interface WritingTaskRequest {
@@ -147,4 +157,8 @@ export const WRITING_TASK_LIMITS = {
   evidenceChars: 12_000,
   planChars: 40_000,
   planChapters: 80,
+  /** chapter_draft: najviši redni broj potpoglavlja (isto kao plan.subchapters). */
+  parts: 20,
+  fixFindings: 20,
+  fixFindingChars: 500,
 } as const

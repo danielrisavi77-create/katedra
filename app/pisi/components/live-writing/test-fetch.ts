@@ -12,7 +12,7 @@ export type CallKind = 'plan' | 'statement' | 'audit' | 'check' | 'draft'
 /** Tijelo zahtjeva za /api/chat: zadatak i podaci rada, bez prompta. */
 export type TaskBody = {
   projectId: string
-  task: { kind: string; sectionId?: string; instruction?: string; selection?: string }
+  task: { kind: string; sectionId?: string; instruction?: string; selection?: string; part?: number }
   context: {
     manuscript: { sections: Array<{ id: string; title: string; text: string }> }
     plan?: { thesis?: string; chapters?: Array<{ content?: string }> } | null

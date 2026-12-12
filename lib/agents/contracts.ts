@@ -1,4 +1,5 @@
 import type { BillingAttemptState } from '../ai/billing-contract'
+import type { AutopilotChecksV1 } from './autopilot-checks'
 
 export const AGENT_IDS = ['intake', 'sources', 'structure', 'planning', 'writing', 'citation', 'review', 'export'] as const
 export type AgentId = typeof AGENT_IDS[number]
@@ -120,6 +121,11 @@ export interface AgentResultV1 {
    * isporuci (oporavak istog koraka) pravilo ga vise ne dopusta. Studio ga mora prikazati uz tekst.
    */
   policyNotice?: AgentPolicyNoticeV1
+  /**
+   * Autopilot (RP7): ishod determinističkih sadržajnih provjera poglavlja (isporučeno naspram provjereno, RUČNO
+   * PROVJERI, pitanja za autora). Nije tehnička provjera dokumenta; formu provjerava samo Lekta.
+   */
+  autopilotChecks?: AutopilotChecksV1
 }
 
 export interface AgentPolicyNoticeV1 {

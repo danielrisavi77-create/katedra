@@ -486,8 +486,14 @@ describe('server autopilot runs', () => {
   async function autopilotContext() {
     const { createManuscript } = await import('@/lib/manuscript/model')
     const { prepareAutopilotSpec } = await import('@/lib/agents/autopilot-run')
+    const { approvePlan } = await import('@/lib/academic/plan-gate')
     const manuscript = createManuscript({ projectId: 'project-1', title: 'Turizam', workType: 's', now: '2026-12-11T10:00:00.000Z' })
-    const prepared = prepareAutopilotSpec({ thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [{ title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 2, content: 'Kontekst.', visuals: [] }] }, manuscript)
+    // RP7: server prihvaca samo plan koji prolazi PLAN GATE i ima studentovo odobrenje vezano uz otisak plana.
+    const plan = approvePlan({ thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [
+      { title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 2, content: 'Kontekst.', visuals: [] },
+      { title: 'Analiza', role: 'analiza', kind: 'chapter', pages: 2, content: 'Analiza.', visuals: [], sources: ['I1'], subchapters: [{ title: 'Dio', words: 300, content: 'Sadržaj.', sources: ['I1'] }] },
+    ] }, 's', '2026-12-11T10:00:00.000Z')
+    const prepared = prepareAutopilotSpec(plan, manuscript)
     if (!prepared.ok) throw new Error(prepared.error)
     return { manuscript, spec: prepared.spec }
   }
@@ -566,7 +572,7 @@ describe('server autopilot runs', () => {
     const { POST } = await loadRoute()
     await POST(request())
     const handlers = mocks.runAgentWorkerLoop.mock.calls.at(-1)[1]
-    await expect(handlers.execute({ id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0] })).rejects.toThrow(/promijenili/)
+    await expect(handlers.execute({ id: 'writing', agent: 'writing', order: 5, attempt: 1, sectionId: spec.sectionIds[0] })).rejects.toThrow(/promijeni/)
     expect(mocks.createProviderBackedExecutor).not.toHaveBeenCalled()
   })
 

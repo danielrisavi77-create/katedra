@@ -1,4 +1,5 @@
 import { trackedPayloadUpload } from './tracked-upload'
+import { isAutopilotChecks, type AutopilotChecksV1 } from './autopilot-checks'
 import { isAgentId, type AgentCitationCheckV1, type AgentPolicyNoticeV1, type AgentResultV1, type CitationEvidence, type ClaimEvidence, type ClaimSupportVerification, type UsageRecord, type VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
 import type { RunPayloadManifest, RunPayloadManifestStore, RunPayloadStorage } from './run-context-loader'
@@ -40,6 +41,8 @@ export interface AgentStepResultPayloadV1 {
   citationCheck?: AgentCitationCheckV1
   /** Autopilot: odgovor naplacen prije blokade pravilom fakulteta (vidi AgentResultV1.policyNotice). */
   policyNotice?: AgentPolicyNoticeV1
+  /** Autopilot (RP7): ishod sadržajnih provjera poglavlja (vidi AgentResultV1.autopilotChecks). */
+  autopilotChecks?: AutopilotChecksV1
   createdAt: string
   expiresAt: string
 }
@@ -125,6 +128,7 @@ export async function storeAgentStepResult(
     ...(input.result.billingState ? { billingState: input.result.billingState } : {}),
     ...(isCitationCheck(input.result.citationCheck) ? { citationCheck: input.result.citationCheck } : {}),
     ...(isPolicyNotice(input.result.policyNotice) ? { policyNotice: input.result.policyNotice } : {}),
+    ...(isAutopilotChecks(input.result.autopilotChecks) ? { autopilotChecks: input.result.autopilotChecks } : {}),
     createdAt,
     expiresAt,
   }
@@ -236,6 +240,7 @@ function validatePayload(value: Record<string, unknown>, entry: RunPayloadManife
   if (value.billingState !== undefined && !['settled', 'released', 'pending_reconciliation'].includes(String(value.billingState))) return null
   if (value.citationCheck !== undefined && !isCitationCheck(value.citationCheck)) return null
   if (value.policyNotice !== undefined && !isPolicyNotice(value.policyNotice)) return null
+  if (value.autopilotChecks !== undefined && !isAutopilotChecks(value.autopilotChecks)) return null
   if (typeof value.createdAt !== 'string' || !isActiveTemporaryPayload(value.expiresAt, now)) return null
   return value as unknown as AgentStepResultPayloadV1
 }

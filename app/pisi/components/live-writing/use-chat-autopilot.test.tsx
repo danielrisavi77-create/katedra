@@ -50,7 +50,9 @@ describe('autopilot: plan, apply, chapters, summary last, statement, review', ()
     expect(sectionTitleOf(drafts[2])).toBe('3. Zaključak')
     // the summary is written last and only from the written chapters
     expect(sectionTitleOf(drafts[3])).toBe('Sažetak')
-    expect(Object.values(drafts[3].context.proposed ?? {})).toContain('Tekst dijela 1.')
+    // RP7: Analiza ima potpoglavlje u planu, pa se piše po potpoglavlju i slaže s naslovom potpoglavlja.
+    expect(drafts[1].task.part).toBe(1)
+    expect(Object.values(drafts[3].context.proposed ?? {})).toContain('2.1. Prihod\n\nTekst dijela 1.')
     expect(callsOf(fetchMock, 'plan')[0].task.kind).toBe('plan')
     expect(callsOf(fetchMock, 'statement')).toHaveLength(1)
     expect(session.statement?.verify).toBe(true)

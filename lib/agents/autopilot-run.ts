@@ -11,9 +11,18 @@
 //   review                                -> final_review (neovisni recenzent iz model routera)
 //   export                                -> ai_statement
 //
-// Plan nastaje i primjenjuje se u studiju prije pokretanja (student ga vidi i moze promijeniti).
-// Pokretanje autopilota s tim planom je studentova izricita potvrda; plan, sekcije i revizija plana
-// zamrznuti su u kontekstu runa koji se ne smije mijenjati dok run tece.
+// Plan nastaje u studiju i student ga izricito odobrava (RP4, plan_gate.py approval_is_valid). Server ne
+// vjeruje klijentu: prepareAutopilotSpec odbija plan bez odobrenja koje odgovara otisku sadrzaja plana i
+// plan koji ne prolazi PLAN GATE (lib/academic/plan-gate), a readAutopilotSpec isto provjerava pri svakom
+// koraku. Plan, sekcije i revizija plana zamrznuti su u kontekstu runa koji se ne smije mijenjati dok run tece.
+//
+// RP7 (pipelineVersion 2, katedra-pkg rad-orchestrator v1.3.0 i pisanje.md §1.2 i §4): poglavlje s potpoglavljima
+// pise se po potpoglavlju (jedan poziv modela po potpoglavlju, kraj prethodnog dijela kao kontekst, deterministicko
+// slaganje), a nakon nacrta idu deterministicke provjere (lib/agents/autopilot-checks). Korak se zatvara po
+// izlazu provjera, ne po tome sto je model vratio tekst: blokirajuci nalaz daje needs_revision (najvise tri
+// pokusaja, gate_mapping), nalaz koji samo autor moze rijesiti zaustavlja run s pitanjima, a signali idu u
+// RUCNO PROVJERI uz poglavlje. Najvise jedan ciljani mehanicki popravak po koraku, i samo ako ga
+// lib/quality/verify-rewrite prihvati.
 //
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
@@ -28,6 +37,13 @@ import {
   planTotalPages, summarySectionsToWrite, type AutopilotPlan,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
+import { isPlanApproved } from '../academic/plan-gate'
+import { chapterEvidence } from '../server/writing-engine/evidence-coverage'
+import {
+  acceptFix, coverageApplies, coverageBlocks, coveragePlanChapter, draftParts, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
+} from './autopilot-checks'
+import { AgentBillingReconciliationError } from './billing-errors'
 import { SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { getModelSpec } from '../server/ai/model-registry'
@@ -45,6 +61,11 @@ import type { AgentStepResultPayloadV1 } from './run-result-storage'
 import { AgentStepBlockedError } from './step-errors'
 
 export const AUTOPILOT_RUN_SCHEMA_VERSION = 1
+/**
+ * Tijek pisanja RP7 (po potpoglavlju, provjere, jedan popravak). Runovi bez polja (pokrenuti prije RP7) zadrzavaju
+ * stari tijek do kraja, pa oporavak naplacenog odgovora pod starim kljucem ostaje isti.
+ */
+export const AUTOPILOT_PIPELINE_VERSION = 2
 /** Oznaka koraka koji autopilot izvodi bez modela; studio po njoj zna da to nije tekst rada. */
 export const AUTOPILOT_PROVIDER = SERVER_AUTOPILOT_PROVIDER
 /** Najvise sekcija u jednom runu (create_agent_run prima do 100; vise od ovoga nije rad nego greska). */
@@ -89,6 +110,8 @@ export interface AutopilotRunSpecV1 {
    * ponovno naplatilo. Bez polja (stariji runovi) nista se ne preskace.
    */
   excludeSectionIds?: string[]
+  /** 2 = RP7 (pisanje po potpoglavlju i provjere). Bez polja stari tijek (jedan poziv po poglavlju, bez provjera). */
+  pipelineVersion?: 2
 }
 
 export class AutopilotContextError extends Error {
@@ -119,9 +142,9 @@ export function autopilotPlanRevision(manuscript: ManuscriptV1, plan: AutopilotP
  * Plan iz studija prolazi isti parser i iste granice kao kontekst zadatka u /api/chat. Sekcije za
  * pisanje racuna server iz rukopisa; klijent ih ne bira.
  */
-export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1, options: { excludeSectionIds?: unknown } = {}):
+export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1, options: { excludeSectionIds?: unknown; legacyPipeline?: boolean } = {}):
   | { ok: true; spec: AutopilotRunSpecV1 }
-  | { ok: false; status: 400 | 413; error: string } {
+  | { ok: false; status: 400 | 409 | 413; error: string } {
   const exclusion = parseExcludedSections(options.excludeSectionIds)
   if (!exclusion.ok) return { ok: false, status: 400, error: 'Popis preskočenih sekcija nije valjan.' }
   const parsed = parseWritingTaskRequest({
@@ -132,6 +155,11 @@ export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1,
   if (parsed.ok === false) return { ok: false, status: parsed.status, error: parsed.error }
   const plan = parsed.value.plan
   if (!plan || plan.chapters.length === 0) return { ok: false, status: 400, error: 'Autopilot treba plan rada s poglavljima.' }
+  // plan_gate.py approval_is_valid na serveru: odobrenje mora odgovarati otisku sadasnjeg plana i plan mora
+  // proci PLAN GATE. Runovi od prije RP7 (legacyPipeline) nastali su bez toga i zavrsavaju bez provjere.
+  if (!options.legacyPipeline && !isPlanApproved(plan, manuscript.workType)) {
+    return { ok: false, status: 409, error: 'Plan rada nije odobren ili se promijenio nakon odobrenja. Odobri plan pa pokreni pisanje ponovno.' }
+  }
   const candidates = autopilotSectionIds(manuscript)
   // Preskace se samo prazna sekcija koju bi run inace pisao; ostale id-eve server zanemaruje.
   const excluded = candidates.filter((id) => exclusion.ids.has(id))
@@ -140,7 +168,11 @@ export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1,
   if (sectionIds.length > AUTOPILOT_MAX_SECTIONS) return { ok: false, status: 413, error: 'Rad ima previše praznih dijelova za jedno pokretanje.' }
   return {
     ok: true,
-    spec: { schemaVersion: 1, kind: 'autopilot', plan, planRevision: autopilotPlanRevision(manuscript, plan), sectionIds, ...(excluded.length ? { excludeSectionIds: excluded } : {}) },
+    spec: {
+      schemaVersion: 1, kind: 'autopilot', plan, planRevision: autopilotPlanRevision(manuscript, plan), sectionIds,
+      ...(excluded.length ? { excludeSectionIds: excluded } : {}),
+      ...(options.legacyPipeline ? {} : { pipelineVersion: AUTOPILOT_PIPELINE_VERSION }),
+    },
   }
 }
 
@@ -159,8 +191,10 @@ export function readAutopilotSpec(raw: unknown, manuscript: ManuscriptV1): Autop
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AutopilotContextError('Kontekst autopilota nije valjan.')
   const value = raw as Record<string, unknown>
   if (value.schemaVersion !== AUTOPILOT_RUN_SCHEMA_VERSION || value.kind !== 'autopilot') throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
-  const prepared = prepareAutopilotSpec(value.plan, manuscript, { excludeSectionIds: value.excludeSectionIds })
-  if (!prepared.ok) throw new AutopilotContextError('Plan u kontekstu autopilota nije valjan.')
+  if (value.pipelineVersion !== undefined && value.pipelineVersion !== AUTOPILOT_PIPELINE_VERSION) throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
+  const legacyPipeline = value.pipelineVersion === undefined
+  const prepared = prepareAutopilotSpec(value.plan, manuscript, { excludeSectionIds: value.excludeSectionIds, legacyPipeline })
+  if (prepared.ok === false) throw new AutopilotContextError(prepared.status === 409 ? prepared.error : 'Plan u kontekstu autopilota nije valjan.')
   if (value.planRevision !== prepared.spec.planRevision) throw new AutopilotContextError('Plan ili rukopis promijenili su se nakon pokretanja autopilota.')
   const storedExcluded = Array.isArray(value.excludeSectionIds) ? value.excludeSectionIds : []
   const preparedExcluded = prepared.spec.excludeSectionIds ?? []
@@ -290,7 +324,8 @@ function parseAutopilotTask(manuscript: ManuscriptV1, plan: Extract<AutopilotSte
  * modela. Isti ulaz daje isti broj, pa oporavak vidi isti payload i istu rezervaciju.
  */
 export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string): number {
-  if (plan.task.kind !== 'chapter_draft') return plan.maxOutputTokens
+  const fix = plan.task.kind === 'improve' && Boolean(plan.context.fixFindings?.length)
+  if (plan.task.kind !== 'chapter_draft' && !fix) return plan.maxOutputTokens
   const parsed = parseAutopilotTask(manuscript, plan)
   const spec = getModelSpec(model)
   return taskOutputTokens(parsed.value.task, { ...parsed.value, ...engine }, { base: plan.maxOutputTokens, ceiling: chainOutputCeiling(spec ? [spec] : []) })
@@ -345,6 +380,20 @@ export function autopilotBillingRequestId(runId: string, step: Pick<AgentStepRec
 }
 
 /**
+ * Kljuc naplate jednog potpoglavlja (RP7). Ovisi samo o runu, koraku, pokusaju i rednom broju potpoglavlja iz
+ * zamrznutog plana, pa oporavak nakon pada ili isteka leasea dobiva isti kljuc i isti ulaz (kraj prethodnog dijela
+ * je odgovor prethodnog kljuca, koji se vraca nepromijenjen) i vraca izvorni odgovor bez nove naplate.
+ */
+export function autopilotPartRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, part: number): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:dio:${part}`, 'katedra-dio')
+}
+
+/** Kljuc jedinog ciljanog mehanickog popravka u koraku (RP7); vlastita rezervacija, naplata i oporavak. */
+export function autopilotFixRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:popravak`, 'katedra-popravak')
+}
+
+/**
  * Drugo naplaceno izvodenje istog koraka pisanja: AI provjera citata poglavlja. Lekta naplatu veze uz
  * `requestId` (jedinstven kljuc u agent_provider_executions, migracija 0114), ne uz par korak i
  * pokusaj, pa vlastiti kljuc daje vlastitu rezervaciju, naplatu i oporavak izvornog odgovora.
@@ -375,6 +424,21 @@ export const CITATION_CHECK_RESERVE_MS = 30_000
 export const CITATION_CHECK_MIN_MS = 45_000
 export const CITATION_CHECK_MAX_MS = 150_000
 
+/**
+ * Potpoglavlje ili popravak (RP7) pokrece se samo s dovoljnim ostatkom leasea; najdulji poziv je 150 s (granica
+ * streama). Kad ostatak nije dovoljan, korak se odgada na isti pokusaj: worker ga ostavlja za oporavak nakon isteka
+ * leasea (kao kod nepoznate naplate), a novi claim vraca vec naplacene dijelove pod istim kljucevima bez nove naplate.
+ */
+export const PART_MIN_MS = 60_000
+export const PART_MAX_MS = 150_000
+
+export class AutopilotStepDeferredError extends AgentBillingReconciliationError {
+  constructor() {
+    super('Sljedeći dio poglavlja ne stane u ostatak leasea; korak se nastavlja na istom pokušaju bez nove naplate gotovih dijelova.', 'released')
+    this.name = 'AutopilotStepDeferredError'
+  }
+}
+
 /** Odluka da se novo izvodenje ne pokrene; nikad ne vrijedi za odgovor koji vec postoji. */
 class CitationCheckNotStarted extends Error {
   constructor(message: string) { super(message); this.name = 'CitationCheckNotStarted' }
@@ -390,6 +454,14 @@ function leaseEndMs(step: AgentStepRecord): number | null {
 }
 
 /** Vrijeme koje provjera citata smije potrositi od `now`; null kad lease nije poznat. */
+/** Ostatak leasea koraka umanjen za pricuvu (naplata, pohrana, zakljucenje); null kad lease nije poznat. */
+export function stepBudgetMs(step: AgentStepRecord, now: number): number | null {
+  const end = leaseEndMs(step)
+  return end === null ? null : end - CITATION_CHECK_RESERVE_MS - now
+}
+
+const clipIssue = (message: string) => message.length <= 900 ? message : `${message.slice(0, 899)}…`
+
 export function citationCheckBudgetMs(step: AgentStepRecord, now: number): number | null {
   const end = leaseEndMs(step)
   if (end === null) return null
@@ -533,6 +605,150 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     return { check: { status: 'done', output: merged.raw }, usage }
   }
 
+  /** Pokrivenost dokazima poglavlja (RP1) iz zamrznutog rukopisa; server pise bez odlomaka, pa ih ni ne broji. */
+  const coverageFor = (section: ManuscriptV1['sections'][number]): CoverageState => {
+    if (!coverageApplies(input.spec.plan, section)) return null
+    const planChapter = coveragePlanChapter(input.spec.plan, section)
+    return planChapter ? chapterEvidence(planChapter, input.manuscript.sources, []) : null
+  }
+
+  /**
+   * RP7: nacrt poglavlja po potpoglavlju (ili cijelog poglavlja bez potpoglavlja), deterministicke provjere i
+   * najvise jedan ciljani mehanicki popravak. Svaki poziv modela ima vlastiti stabilan kljuc naplate.
+   */
+  const draftCheckedChapter = async (
+    step: AgentStepRecord,
+    section: ManuscriptV1['sections'][number],
+    chapterPlan: Extract<AutopilotStepPlan, { mode: 'model' }>,
+    provider: AgentProvider,
+    engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null },
+  ) => {
+    // Pravilo 2 (treca kategorija): poglavlje bez ikakve grade ceka autora. Odluka je cista funkcija zamrznutog
+    // rukopisa i plana, pa se donosi PRIJE poziva modela: run staje s pitanjima, bez naplate i bez ponavljanja.
+    const coverage = coverageFor(section)
+    if (coverageBlocks(coverage)) {
+      const run = runChapterChecks({ text: '', section, plan: input.spec.plan, parts: null, coverage })
+      throw new AgentStepBlockedError('gate_finding', clipIssue(`Treba autora: ${run.questions.join(' ')}`))
+    }
+    let usage: UsageRecord | undefined
+    let newCalls = 0
+    let started = false
+    const call = async (plan: Extract<AutopilotStepPlan, { mode: 'model' }>, requestId: string, minMs: number) => {
+      // Svjeza evaluacija pravila prije svakog NOVOG poziva (potpoglavlja jednog koraka mogu trajati minutama).
+      const fresh = policyReader()
+      const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+      const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id)
+      const result = await executeBilled(input.billing.db, {
+        provider,
+        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: maxOutputTokens } },
+        execution: executionFor(step),
+        userId: input.userId,
+        projectId: input.projectId,
+        requestId,
+        agent: step.agent,
+        model: provider.model || provider.id,
+        maxOutputTokens,
+        providerOptions: { structuredEvidence: false },
+        authorizeStart: async () => {
+          if (!serverWritingEnabled()) throw serverWritingOff()
+          const evaluation = await fresh()
+          if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
+          if (evaluation.state !== 'allowed') throw new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')
+          // Dio koji ne stane u ostatak leasea odgada korak na isti pokusaj (gotovi dijelovi se vracaju bez naplate).
+          // Prvi novi poziv u izvodenju uvijek krece, da svaki lease donese napredak (nema beskonacnog odgadanja).
+          const budget = stepBudgetMs(step, now())
+          if (budget !== null && budget < minMs && newCalls > 0) throw new AutopilotStepDeferredError()
+          started = true
+          newCalls += 1
+        },
+        providerTimeoutMs: () => {
+          const budget = stepBudgetMs(step, now())
+          return budget === null ? undefined : Math.max(1, Math.min(PART_MAX_MS, budget))
+        },
+      })
+      usage = usage ? addUsage(usage, result.usage) : result.usage
+      return { result, output: typeof result.output === 'string' ? result.output.trim() : '' }
+    }
+
+    const parts = draftParts(input.spec.plan, section)
+    let written: Array<{ part: DraftPart; text: string }> | null = null
+    let unwritten: { parts: DraftPart[]; reason: string } | null = null
+    let text: string
+    let first: Awaited<ReturnType<typeof call>>['result'] | null = null
+    if (parts) {
+      written = []
+      for (const part of parts) {
+        const stitched = stitchParts(written)
+        const previous = written.length
+          ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) }
+          : chapterPlan.context.previousChapter ?? null
+        const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: input.spec.plan, previousChapter: previous }, true)
+        if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')
+        try {
+          const { result, output } = await call(partPlan, autopilotPartRequestId(input.runId, step, part.index), PART_MIN_MS)
+          first ??= result
+          written.push({ part, text: output })
+        } catch (error) {
+          // Prije prvog gotovog dijela greska ide workeru kao i kod jednog poziva. Nakon njega novi pokusaj bi
+          // ponovno naplatio gotove dijelove: odgoda i nepoznata naplata cuvaju isti pokusaj, a svaka druga
+          // greska (pravilo fakulteta, iskljuceno pisanje, provider) zaustavlja pisanje i isporucuje ono sto je
+          // placeno, uz popis nenapisanih potpoglavlja u RUCNO PROVJERI.
+          if (!written.length || error instanceof AgentBillingReconciliationError) throw error
+          unwritten = { parts: parts.slice(written.length), reason: error instanceof AgentStepBlockedError ? error.message : 'AI poziv nije uspio' }
+          break
+        }
+      }
+      text = stitchParts(written)
+    } else {
+      const { result, output } = await call(chapterPlan, autopilotBillingRequestId(input.runId, step), PART_MIN_MS)
+      first = result
+      text = output
+    }
+
+    const citationStyle = input.manuscript.meta?.citationStyle
+    let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle })
+    let fix: AutopilotChecksV1['fix'] = null
+    // Najvise jedan ciljani mehanicki popravak (pravilo 2: mehanicko), i samo kad nema strukturnog ni autorova nalaza.
+    if (text && worstCategory(checked.findings) === 'mehanicko') {
+      const findings = fixFindings(checked.findings)
+      const unit = fixUnit(checked.findings, written)
+      const target = unit.part !== null && written ? written[unit.part - 1] : null
+      const before = target ? target.text : text
+      const headings = target ? [] : (written ?? []).map((item) => item.part.heading)
+      const fixPlan = model({ kind: 'improve', sectionId: section.id, selection: before }, { fixFindings: findings }, true)
+      let outcome: { applied: boolean; reasons: string[] }
+      try {
+        if (fixPlan.mode !== 'model') throw new AutopilotContextError('Popravak nema zadatak modela.')
+        const { output } = await call(fixPlan, autopilotFixRequestId(input.runId, step), PART_MIN_MS)
+        const verdict = acceptFix(before, output, { citationStyle, headings })
+        if (verdict.safe) {
+          if (target && written) {
+            target.text = output
+            text = stitchParts(written)
+          } else text = output
+          outcome = { applied: true, reasons: [] }
+        } else outcome = { applied: false, reasons: rewriteReasons(verdict) }
+      } catch (error) {
+        // Odgoda i nepoznata naplata cuvaju pokusaj; sve ostalo je iskren neuspjeh popravka uz isporuceni nacrt.
+        if (error instanceof AgentBillingReconciliationError) throw error
+        if (error instanceof AgentStepBlockedError && error.code === 'academic_policy_block') outcome = { applied: false, reasons: ['popravak nije pokrenut: pravila fakulteta ne dopuštaju nove AI korake'] }
+        else if (error instanceof AgentStepBlockedError) outcome = { applied: false, reasons: [clipIssue(error.message)] }
+        else outcome = { applied: false, reasons: ['popravak nije dovršen'] }
+      }
+      fix = { attempted: true, ...outcome }
+      if (outcome.applied) checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle })
+    }
+    if (unwritten) {
+      const { parts: missing, reason } = unwritten
+      checked = { ...checked, findings: [...checked.findings, ...missing.map((part) => ({
+        id: 'potpoglavlje-prekinuto', source: 'dio' as const, level: 'SIGNAL' as const, part: part.index,
+        message: `potpoglavlje nije napisano: ${part.heading}`, advice: clipIssue(`${reason} Napiši ga sam ili pokreni pisanje kad bude moguće.`),
+      }))], notRun: [...checked.notRun, `pisanje prekinuto prije ${missing.length} od ${parts?.length ?? missing.length} potpoglavlja`] }
+    }
+    const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix })
+    return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: Boolean(unwritten), autopilotChecks }
+  }
+
   const execute = async (step: AgentStepRecord): Promise<Omit<AgentResultV1, 'agent'>> => {
     const plan = planAutopilotStep(step, { manuscript: input.manuscript, spec: input.spec, results: input.results, runId: input.runId })
     const section = step.sectionId ? input.manuscript.sections.find((item) => item.id === step.sectionId) : undefined
@@ -547,6 +763,20 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const provider = input.providerForRole(plan.role)
     if (!provider) throw new AgentStepBlockedError('provider_capability_unavailable', 'AI model za ovaj korak nije konfiguriran.')
     const engine = await input.loadEngineProfile(input.manuscript)
+    if (input.spec.pipelineVersion === AUTOPILOT_PIPELINE_VERSION && plan.task.kind === 'chapter_draft' && section) {
+      const policy = policyReader()
+      const drafted = await draftCheckedChapter(step, section, plan, provider, engine)
+      const notice = (!drafted.started || drafted.interrupted) && (await policyReader()()).state === 'blocked'
+        ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } }
+        : {}
+      const base = { ...drafted.first, output: drafted.text, citations: [], ...scope, usage: drafted.usage ?? drafted.first.usage, autopilotChecks: drafted.autopilotChecks, ...notice }
+      // AI provjera citata ide nad konacnim tekstom, samo kad je poglavlje isporuceno i ne ceka ponovno pisanje.
+      if (drafted.text && !worstCategory(drafted.autopilotChecks.hard)) {
+        const checked = await checkCitations(step, section.id, drafted.text, engine, policy)
+        return { ...base, usage: addUsage(base.usage, checked.usage), citationCheck: checked.check }
+      }
+      return base
+    }
     const messages = buildAutopilotMessages(input.manuscript, plan, engine)
     const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id)
     const policy = policyReader()
@@ -598,12 +828,33 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
 }
 
 /**
- * Provjera koraka autopilota. Tekst poglavlja nije provjeren rad nego prijedlog: student ga u studiju
- * cita, prihvaca ili odbacuje. Ovdje se provjerava samo da je korak isporucio citljiv rezultat.
+ * Provjera koraka autopilota (gate_mapping.py nad rezultatom provjera). Razdvaja ISPORUCENO od PROVJERENO:
+ * status `verified` znaci da je korak isporucio citljiv tekst bez blokirajuceg nalaza, a je li tekst prosao sve
+ * sadrzajne provjere nosi `autopilotChecks.verified` uz poglavlje (student ga i dalje cita, prihvaca ili odbacuje).
+ * - nalaz koji samo autor moze rijesiti            -> blocked (run staje s pitanjima, bez ponavljanja);
+ * - blokirajuci nalaz (mehanicki ili strukturni)  -> needs_revision; worker treci pokusaj zakljucuje kao blocked
+ *                                                    (deadlock guard: MAX_POSJETA_PO_FAZI = 3);
+ * - inace                                         -> verified (isporuceno), signali idu u RUCNO PROVJERI.
  */
-export function verifyAutopilotResult(result: AgentResultV1, context: { step: Pick<AgentStepRecord, 'agent'> }): VerificationResultV1 {
+export function verifyAutopilotResult(result: AgentResultV1, context: { step: Pick<AgentStepRecord, 'agent'> & Partial<Pick<AgentStepRecord, 'attempt'>> }): VerificationResultV1 {
   const output = typeof result.output === 'string' ? result.output.trim() : ''
   if (!output) return { status: 'needs_revision', issues: [{ code: 'invalid_output', message: 'Korak nije vratio tekst. Pokušat ću ponovno.' }], evidence: [] }
+  const checks = context.step.agent === 'writing' ? result.autopilotChecks : undefined
+  if (checks) {
+    const worst = worstCategory(checks.hard)
+    if (worst === 'treba_autora') {
+      return { status: 'blocked', issues: (checks.questions.length ? checks.questions : ['Poglavlje čeka tvoju odluku.']).slice(0, 5).map((message) => ({ code: 'gate_finding' as const, message: clipIssue(`Treba autora: ${message}`) })), evidence: [] }
+    }
+    if (worst) {
+      const attempt = context.step.attempt ?? 1
+      const tail = attempt >= 3 ? 'Ovo je bio treći pokušaj; pisanje ovog poglavlja staje.' : `Pišem poglavlje ponovno (pokušaj ${attempt + 1} od 3).`
+      return {
+        status: 'needs_revision',
+        issues: checks.hard.slice(0, 5).map((finding) => ({ code: 'gate_finding' as const, message: clipIssue(`${finding.category === 'strukturno' ? 'Rad ne prati plan' : 'Blokirajući nalaz'}: ${finding.message}. ${tail}`) })),
+        evidence: [],
+      }
+    }
+  }
   if (context.step.agent === 'review' && !parseAuditResponse(output).ok) {
     return { status: 'needs_revision', issues: [{ code: 'invalid_output', message: 'Završni pregled nije stigao u čitljivom obliku. Pokušat ću ponovno.' }], evidence: [] }
   }
