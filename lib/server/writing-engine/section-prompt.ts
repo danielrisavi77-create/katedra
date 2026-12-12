@@ -14,7 +14,7 @@ import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
-import { buildSourceParts, formatSourceSection, sourceRules, type SourceBlockInput, type SourceFocus } from './source-context'
+import { buildSourceParts, firstPagesOf, formatSourceSection, sourceRules, type SourceBlockInput, type SourceFocus } from './source-context'
 import { sourceQualityClass } from '../sources/screen'
 
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
@@ -84,6 +84,10 @@ export function buildSectionMessages({
       role: sourceFocus?.role ?? sectionRole(section.title, section.kind, discipline),
     },
     budget: limits.sourcesChars,
+    // FPZG pravilo prve stranice (RP1) treba unitId rada (Lektin profil ima prednost, kao u sloju fakulteta)
+    // i prve stranice članaka iz metapodataka.
+    unitId: overlay?.unitId || manuscript.meta.unitId,
+    firstPages: firstPagesOf(manuscript.sources),
   }, limits.metadataOnlyChars)
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
@@ -162,7 +166,7 @@ function sourceSection(input: SourceBlockInput, metadataChars: number): string {
   }
   const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
   const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
-  return `${sourceRules({ unitId: input.unitId, withQualityClass })}\n${fenceData('izvori rada', block)}`
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block })}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

@@ -13,6 +13,8 @@ import { normalizeS2Paper, semanticscholar } from './connectors/semanticscholar'
 import { parseUnpaywall } from './connectors/unpaywall'
 import { plainQuery } from './normalize'
 import { testClient } from './testing'
+import { candidateToManuscriptSource } from './types'
+import { mergeCandidates } from './discover'
 
 const dir = path.join(__dirname, '__fixtures__')
 const json = (name: string) => JSON.parse(readFileSync(path.join(dir, name), 'utf8'))
@@ -40,6 +42,21 @@ describe('normalizacija po konektoru', () => {
     expect(art.oaPdfUrl).toBeNull()
     expect(normalizeCrossrefItem(items[1], NOW)).toMatchObject({ type: 'book', peerReviewed: false, language: 'hr', year: 2019 })
     expect(normalizeCrossrefItem(items[2], NOW)).toBeNull()
+  })
+
+  // RP3 nalaz (RP8): FPZG pravilo stranice iz sažetka treba prvu stranicu članka iz registra.
+  it('prva stranica članka: Crossref `page` i OpenAlex `biblio.first_page` idu u kandidata i u izvor rada', () => {
+    const crossrefItem = normalizeCrossrefItem({ DOI: '10.1000/x', title: ['Naslov'], type: 'journal-article', page: '338-355' }, NOW)!
+    expect(crossrefItem.firstPage).toBe('338')
+    expect(candidateToManuscriptSource(crossrefItem).firstPage).toBe('338')
+    expect(normalizeOpenAlexWork({ id: 'https://openalex.org/W1', title: 'Naslov', type: 'article', biblio: { first_page: 'e1234' } }, NOW)!.firstPage).toBe('e1234')
+    // Negativne kontrole: bez stranice ili s nejasnim zapisom nema polja (ni u izvoru rada).
+    const none = normalizeCrossrefItem({ DOI: '10.1000/y', title: ['Naslov'], type: 'journal-article', page: 'n/a' }, NOW)!
+    expect('firstPage' in none).toBe(false)
+    expect('firstPage' in candidateToManuscriptSource(none)).toBe(false)
+    expect('firstPage' in normalizeOpenAlexWork({ id: 'https://openalex.org/W2', title: 'Naslov', type: 'article' }, NOW)!).toBe(false)
+    // Spajanje istog rada iz dvaju registara zadržava prvu stranicu koju je dao bilo koji.
+    expect(mergeCandidates(none, crossrefItem).firstPage).toBe('338')
   })
 
   it('Semantic Scholar: arXiv bez DOI-ja je preprint', () => {

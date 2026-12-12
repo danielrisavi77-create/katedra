@@ -128,6 +128,7 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     citedBy: a.citedBy === null ? b.citedBy : b.citedBy === null ? a.citedBy : Math.max(a.citedBy, b.citedBy),
     provider,
     peerReviewed: !preprint && (a.peerReviewed || b.peerReviewed),
+    ...(a.firstPage || b.firstPage ? { firstPage: a.firstPage || b.firstPage } : {}),
   }
 }
 

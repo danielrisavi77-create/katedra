@@ -14,7 +14,9 @@ Kod: `lib/server/sources/**` (samo server), rute `app/api/sources/**`.
    (`connectorsForDatabase`); baza bez konektora (npr. katalog NSK, Scopus) dobiva redak `skipped` i ručnu
    uputu. Ručno se ništa ne "pogađa".
 3. **Normalizacija** u `SourceCandidate` (id = `doi:<doi>` ili `<provider>:<id>`; autori, godina, venue, tip,
-   DOI, url, oaPdfUrl, sažetak, jezik, citedBy, provider[], peerReviewed, retrievedAt).
+   DOI, url, oaPdfUrl, sažetak, jezik, citedBy, provider[], peerReviewed, retrievedAt; neobavezno prva stranica
+   članka iz Crossref `page` ili OpenAlex `biblio.first_page`, koja ide u izvor rada kao `firstPage` za FPZG
+   pravilo stranice tvrdnje iz sažetka).
 4. **Dedupe**: DOI, zatim normalizirani naslov + godina (razlika do 1); zapisi se spajaju (unija providera,
    najveća citiranost, duži sažetak). Preprint ostaje nerecenziran i nakon spajanja.
 5. **Filtri iz kriterija plana**: prozor godina ("zadnjih N godina"), jezik hr/en (nepoznat jezik prolazi),

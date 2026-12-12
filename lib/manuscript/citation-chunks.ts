@@ -11,11 +11,11 @@
 import { AI_PROBLEMS, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, extractCitationJson } from './citation-check'
 
 /**
- * Poglavlje do ovoliko znakova provjerava se jednim pozivom, kao i prije dijeljenja. Uputa bez
- * izvora ima najmanje oko 2850 znakova, pa je svako poglavlje koje je prije stalo u jedan poziv
- * ispod ove granice ili tik iznad nje.
+ * Poglavlje do ovoliko znakova provjerava se jednim pozivom. Uputa bez izvora ima najmanje oko
+ * 3350 znakova (od RP8 nosi i pravila odnosa izvora prema tvrdnji), a uz citatni dijalekt fakulteta
+ * i redak o neprikazanim izvorima oko 3800, pa granica ostavlja rezervu za dulji naslov rada.
  */
-export const CITATION_SINGLE_MAX_CHARS = 16_000
+export const CITATION_SINGLE_MAX_CHARS = 15_500
 /** Najveći dio dugog poglavlja: ostavlja oko 5000 znakova za popis izvora uz uputu. */
 export const CITATION_CHUNK_CHARS = 12_000
 
@@ -92,7 +92,7 @@ export type CitationMergeResult =
   | { ok: true; raw: string; findings: number }
   | { ok: false; reason: string; part: number }
 
-interface Row { quote: string; problem: string; note?: string; severity?: string }
+interface Row { quote: string; problem: string; note?: string; severity?: string; relation?: string; source?: string }
 
 const dedupeKey = (row: Row) => `${row.problem}|${row.quote.replace(/\s+/g, ' ').trim().toLowerCase()}`
 
@@ -120,6 +120,9 @@ export function mergeCitationCheckOutputs(outputs: readonly string[]): CitationM
       const row: Row = { quote: value.quote, problem: value.problem }
       if (typeof value.note === 'string') row.note = value.note
       if (typeof value.severity === 'string') row.severity = value.severity
+      // Odnos izvora prema tvrdnji (RP8) i ključ izvora prolaze spajanje; parser ih validira.
+      if (typeof value.relation === 'string') row.relation = value.relation
+      if (typeof value.source === 'string') row.source = value.source
       const key = dedupeKey(row)
       if (seen.has(key)) continue
       seen.add(key)
