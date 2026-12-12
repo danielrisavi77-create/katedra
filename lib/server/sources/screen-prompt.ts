@@ -13,8 +13,20 @@ export const SCREEN_TASK_LINE = 'Zadatak: za SVAKI dani kandidat (id) odluči je
 export const CONCEPT_TASK_LINE = 'Zadatak: iz teme i istraživačkog pitanja izdvoji 2 do 6 POJMOVA koji nose temu (struka, pojava, metoda, slučaj), svaki s hrvatskim i engleskim oblikom kakav se koristi u znanstvenoj literaturi.'
 /** Sazetak po kandidatu (znakova): dovoljno za presudu, malo za trosak. */
 export const SCREEN_ABSTRACT_CHARS = 500
-/** Po kandidatu do oko 90 tokena izlaza (id do 40, ocjena, razlog do 20 rijeci): JSON ne smije biti odrezan. */
-export function screenMaxOutputTokens(items: number): number { return Math.min(8000, 200 + items * 100) }
+/**
+ * Granica izlaza probira (i rezervacija u /api/chat): po kandidatu 100 tokena za ocjenu i razlog do 20 hrvatskih rijeci
+ * (hrvatski tekst je oko 2 do 2.5 tokena po rijeci) uz JSON, plus id koji model ponavlja doslovno (DOI s interpunkcijom,
+ * oko 2 znaka po tokenu). Odrezan JSON je placen i neupotrebljiv, pa granica raste s duljinom id-a; parser ipak spasava
+ * cijele retke (parseScreenAnswer). Bez popisa (samo broj) vrijedi id do 40 znakova.
+ */
+export const SCREEN_OUTPUT_BASE = 200
+export const SCREEN_OUTPUT_PER_CANDIDATE = 100
+export const SCREEN_OUTPUT_CAP = 8000
+export function screenMaxOutputTokens(items: number | ReadonlyArray<{ id: string }>): number {
+  const perId = (id: string) => SCREEN_OUTPUT_PER_CANDIDATE + Math.ceil(id.length / 2)
+  const total = typeof items === 'number' ? items * perId('x'.repeat(40)) : items.reduce((sum, item) => sum + perId(item.id), 0)
+  return Math.min(SCREEN_OUTPUT_CAP, SCREEN_OUTPUT_BASE + total)
+}
 
 export interface ScreenPrompt { system: string; messages: Array<{ role: 'user'; content: string }>; maxOutputTokens: number }
 
@@ -36,7 +48,7 @@ export function buildScreenPrompt(request: ScreenRequest): ScreenPrompt {
   if (request.inclusion.length) parts.push(fenceData('ukljuci', request.inclusion.join('\n')))
   if (request.exclusion.length) parts.push(fenceData('iskljuci', request.exclusion.join('\n')))
   parts.push(fenceData('kandidati (jedan JSON po retku)', items))
-  return { system, messages: [{ role: 'user', content: parts.join('\n\n') }], maxOutputTokens: screenMaxOutputTokens(request.items.length) }
+  return { system, messages: [{ role: 'user', content: parts.join('\n\n') }], maxOutputTokens: screenMaxOutputTokens(request.items) }
 }
 
 /** Strogo parsiranje je zajednicko s klijentom (lib/manuscript/source-screening.ts). */

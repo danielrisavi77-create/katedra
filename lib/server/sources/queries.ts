@@ -38,7 +38,7 @@ const GLOSSARY: Array<[string, string]> = [
   ['hrvatsk', 'Croatia'], ['skol', 'school'], ['euroskept', 'Euroscepticism'], ['intergovern', 'intergovernmentalism'], ['nadnacional', 'supranational'], ['supranacional', 'supranational'],
   // Ekonomija (rjecnik struke, ne naslovi): pojmovni oblik za englesku literaturu.
   ['inflac', 'inflation'], ['potros', 'consumption'], ['kucanst', 'households'], ['cijen', 'prices'], ['nezaposlen', 'unemployment'],
-  ['zaposlen', 'employment'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],
+  ['zaposlen', 'employment'], ['placeb', 'placebo'], ['placent', 'placenta'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],
   ['investic', 'investment'], ['porez', 'tax'], ['fiskal', 'fiscal'], ['monetar', 'monetary'], ['bankars', 'banking'], ['turiz', 'tourism'],
   ['izvoz', 'exports'], ['uvoz', 'imports'], ['produktivn', 'productivity'], ['dohod', 'income'], ['siromas', 'poverty'], ['nejednak', 'inequality'],
   // Pravo.
@@ -49,7 +49,8 @@ const GLOSSARY: Array<[string, string]> = [
   ['telemedic', 'telemedicine'], ['telekonzult', 'teleconsultation'], ['zdravstv', 'health'], ['bolest', 'disease'], ['pacijent', 'patients'],
   ['lijecnik', 'physicians'], ['ambulant', 'outpatient'], ['dijabet', 'diabetes'], ['hipertenz', 'hypertension'], ['terapij', 'therapy'],
   ['cijeplj', 'vaccination'], ['prevenc', 'prevention'], ['depresi', 'depression'], ['pretil', 'obesity'], ['karcinom', 'cancer'], ['onkolo', 'oncology'],
-  ['kontroln', 'follow-up'], ['posjet', 'visits'],
+  // "kontrolni" sam je kontrola (kontrolna skupina); "follow-up" vrijedi samo za kontrolni posjet ili pregled (BIGRAMS).
+  ['kontroln', 'control'], ['posjet', 'visits'],
   // Tehnika i racunarstvo.
   ['detekc', 'detection'], ['anomal', 'anomaly'], ['autoenkoder', 'autoencoder'], ['algorit', 'algorithm'], ['senzor', 'sensor'], ['energij', 'energy'],
   ['obnovljiv', 'renewable'], ['optimiz', 'optimization'], ['klasifikac', 'classification'], ['predikc', 'prediction'], ['robot', 'robotics'],
@@ -81,6 +82,8 @@ const BIGRAMS: Array<[RegExp, string]> = [
   [/\bpotrosnj\w*\s+kucanstav\w*/, 'household consumption'],
   [/\brast\w*\s+cijen\w*/, 'price increases'],
   [/\bminimaln\w*\s+plac\w*/, 'minimum wage'],
+  [/\bkontroln\w*\s+(?:posjet|pregled)\w*/, 'follow-up visits'],
+  [/\bstop\w*\s+odziv\w*/, 'response rate'],
 ]
 
 /** Visecrijecni pojmovi rjecnika (svedeni tekst): za pojmovne skupine bez rjecnika struke (concepts.ts). */

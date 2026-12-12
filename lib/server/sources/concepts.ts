@@ -187,9 +187,14 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   const fromTopic = positioned(topic)
   const fromQuestion = positioned(researchQuestion).filter((c) => !fromTopic.includes(c))
   let groups = [...fromTopic, ...fromQuestion]
+  // Bez jakog pojma iz rjecnika struke vrijede pojmovi iz teme (fallbackGroups); prihvaceni prijedlog modela ih ne smije
+  // ugasiti za rijeci teme koje nijedan prihvaceni pojam ne pokriva (djelomicno odbijen prijedlog).
+  const vocabularyStrong = groups.some((c) => c.strong)
+  let accepted: ConceptGroup[] = []
   let proposal: TopicConcepts['proposal']
   if (proposed?.length) {
     const checked = validateProposedConcepts(proposed, topic, researchQuestion, groups)
+    accepted = checked.groups
     proposal = { accepted: checked.groups.map((c) => c.hr), rejected: checked.rejected }
     if (checked.groups.length) {
       // Redom pojavljivanja u temi pa u pitanju (isti poredak kao rjecnik), da glavni pojam bude prvi pojam teme.
@@ -200,11 +205,25 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   // Srodni slabi pojam: ZVSP je dio vanjske politike EU, pa "EU foreign policy" potvrduje temu (sam ne daje relevantnost).
   if (groups.some((c) => c.key === 'cfsp') && !groups.some((c) => c.key === 'foreignPolicy')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'foreignPolicy')!)
   if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups), ...groups]
+  else if (!vocabularyStrong && accepted.length) groups = [...groups, ...uncoveredFallback(topic, groups, accepted)]
   const inTopic = (c: ConceptGroup) => foldText(topic).search(c.re) >= 0
   const head = groups.find((c) => c.strong && inTopic(c)) ?? groups.find((c) => c.strong) ?? null
   const keys = new Set(groups.map((c) => c.key))
   const eu = ['cfsp', 'lisbon', 'eu', 'integration', 'intergov', 'supranational'].some((k) => keys.has(k)) && (keys.has('eu') || keys.has('cfsp') || keys.has('lisbon'))
   return { groups, head, eu, euAreas: EU_AREA_KEYS.filter((k) => keys.has(k)), ...(proposal ? { proposal } : {}) }
+}
+
+/** Prvih 5 slova sadrzajne rijeci: hrvatska sklonidba (primarna, primarnoj) ostaje isti korijen. */
+const wordRoots = (form: string) => formWords(form).filter((w) => w.length >= 3).map((w) => w.slice(0, 5))
+
+/**
+ * Pojmovi teme iz rjecnika (fallbackGroups) koje nijedan prihvaceni prijedlog ne pokriva ni jednom rijecju. Dodaju se
+ * iza prijedloga (glavni pojam i jezgra ostaju pojmovi modela); pojam ciju rijec prijedlog vec nosi ne dodaje se, da isti
+ * pojam ne bude dvije jake skupine (to bi olaksalo presudu "relevantno").
+ */
+function uncoveredFallback(topic: string, taken: readonly ConceptGroup[], accepted: readonly ConceptGroup[]): ConceptGroup[] {
+  const covered = new Set(accepted.flatMap((c) => wordRoots(c.hr)))
+  return fallbackGroups(topic, [...taken]).filter((c) => !wordRoots(c.hr).some((root) => covered.has(root)))
 }
 
 export type RelevanceLevel = 'relevant' | 'maybe'

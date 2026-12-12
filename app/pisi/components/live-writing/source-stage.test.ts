@@ -147,3 +147,44 @@ describe('probir modelom u koraku izvora (0 % nerelevantnih izvora)', () => {
     if (out.kind === 'ok') expect(out.note).toContain('rječnik struke')
   })
 })
+
+describe('nalazi pregleda PR-a 134', () => {
+  const fresh = createManuscript({ projectId: 'p3', title: 'Intergovernmentalizam i ZVSP', workType: 'z' })
+  function route(payload: Record<string, unknown>) {
+    const fetched: string[] = []
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { dois?: string[] }
+      if (url === '/api/sources/discover') return new Response(JSON.stringify({ queries: [], warnings: [], minSources: 2, concepts: ['intergovernmentalizam'], maybe: [], reserve: [], ...payload }), { status: 200 })
+      fetched.push(...(body.dois ?? []))
+      return new Response(JSON.stringify({ results: [] }), { status: 200 })
+    })
+    return { fetched, fetchImpl: fetchImpl as unknown as typeof fetch }
+  }
+  const verdicts = (map: Record<string, string>) => async (snapshot: SourceScreenSnapshot) => JSON.stringify({ ocjene: (snapshot.candidates ?? []).map((item) => ({ id: item.id, ocjena: map[item.id] ?? 'da', razlog: 'teorijski okvir: intergovernmentalizam' })) })
+  const run = (manuscript: typeof fresh, fetchImpl: typeof fetch, screenSources: (s: SourceScreenSnapshot) => Promise<string>) => runSourceStage({
+    manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, evidenceStore: createMemoryEvidenceStore(),
+    addSources: async () => true, fetchImpl, proposeConcepts: async () => '{"pojmovi":[]}', screenSources,
+  })
+
+  it('izvor koji je model odbio ("ne") ne vraca se na "mozda" iz popisa registra', async () => {
+    // t4 je i u pricuvi i u found.maybe (relevantan bez glavnog pojma); model ga odbija.
+    const { fetchImpl } = route({ candidates: [c(1), c(2)], reserve: [c(4)], maybe: [c(4), c(5)] })
+    expect((await run(fresh, fetchImpl, verdicts({ 'doi:10.1000/t4': 'ne' }))).kind).toBe('ok')
+    const maybe = foundSources.get('p3').maybe?.map((m) => m.id) ?? []
+    expect(maybe).not.toContain('doi:10.1000/t4')
+    // Negativna kontrola: neodbijeni izvor iz popisa registra ostaje na "mozda".
+    expect(maybe).toContain('doi:10.1000/t5')
+  })
+
+  it('izvor iz pricuve koji je raniji pokusaj spremio dobiva ponovni dohvat punog teksta', async () => {
+    const earlier = { ...fresh, sources: [candidateToManuscriptSource(c(2))] }
+    const { fetched, fetchImpl } = route({ candidates: [c(1)], reserve: [c(2)] })
+    expect((await run(earlier, fetchImpl, verdicts({}))).kind).toBe('ok')
+    expect(fetched.sort()).toEqual(['10.1000/t1', '10.1000/t2'])
+    // Negativna kontrola: izvor iz pricuve koji nije u radu (model ga nije pustio) se ne dohvaca.
+    const second = route({ candidates: [c(1), c(3)], reserve: [c(6)] })
+    foundSources.resetForTests()
+    await run(fresh, second.fetchImpl, verdicts({ 'doi:10.1000/t6': 'ne' }))
+    expect(second.fetched).not.toContain('10.1000/t6')
+  })
+})

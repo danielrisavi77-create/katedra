@@ -101,6 +101,8 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   const reserve = found ? newCandidates(found.reserve, [...manuscript.sources, ...pending.map(candidateToManuscriptSource)]) : []
   let fresh: typeof pending = []
   let screenedMaybe: typeof pending = []
+  // "ne" modela je konacno: isti izvor ne smije se vratiti na "mozda" ni iz popisa registra (found.maybe).
+  let rejectedIds = new Set<string>()
   if (found && pending.length + reserve.length) {
     input.setActivity(`Provjeravam relevantnost ${pending.length + reserve.length} pronađenih izvora za temu…`)
     const snapshot = screenSnapshot({ topic, researchQuestion: question, concepts: found.concepts, candidates: pending, reserve })
@@ -120,8 +122,9 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     const decided = applyModelScreening({ candidates: pending.filter((c) => screenedIds.has(c.id)), reserve: reserve.filter((c) => screenedIds.has(c.id)), answer, limit: Math.max(pending.length, 1) })
     fresh = decided.accepted
     screenedMaybe = decided.maybe
+    rejectedIds = new Set(decided.rejected.map((c) => c.id))
   }
-  const maybeList = [...screenedMaybe, ...(found?.maybe ?? []).filter((m) => !screenedMaybe.some((x) => x.id === m.id) && !fresh.some((x) => x.id === m.id))]
+  const maybeList = [...screenedMaybe, ...(found?.maybe ?? []).filter((m) => !rejectedIds.has(m.id) && !screenedMaybe.some((x) => x.id === m.id) && !fresh.some((x) => x.id === m.id))]
   if (fresh.length) {
     foundSources.set(projectId, { candidates: fresh, maybe: maybeList, queries: found?.queries ?? [], phase: 'review' })
     input.setActivity(`Pronađeno ${fresh.length} ${plural(fresh.length, 'izvor', 'izvora', 'izvora')} u registrima (probrano za temu). Ukloni one koje ne želiš; nastavljam za nekoliko sekundi.`)
@@ -152,7 +155,8 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   // koji već imaju spremljene odlomke; tako ponovni pokušaj dohvaća i ono što je prije propalo.
   let stored = new Set<string>()
   try { stored = new Set((await input.evidenceStore.list(projectId)).map((record) => record.sourceId)) } catch { /* bez storea: dohvati sve */ }
-  const pool = [...chosen, ...(found?.candidates ?? []).filter((candidate) => !chosen.some((item) => item.id === candidate.id))]
+  // Pricuva je dio skupa: izvor iz pricuve koji je raniji pokusaj vec spremio (a puni tekst nije dohvacen) dohvaca se ponovno.
+  const pool = [...chosen, ...[...(found?.candidates ?? []), ...(found?.reserve ?? [])].filter((candidate, index, all) => !chosen.some((item) => item.id === candidate.id) && all.findIndex((item) => item.id === candidate.id) === index)]
   const targets = fullTextTargets(pool.filter((candidate) => !stored.has(candidate.id)), new Set(next.sources.map((source) => source.id)))
   let read = 0
   if (targets.length) {

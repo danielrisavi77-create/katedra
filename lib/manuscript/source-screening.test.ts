@@ -14,6 +14,16 @@ describe('strogo parsiranje odgovora modela', () => {
     expect(parseScreenAnswer('{"ocjene": [')).toEqual([])
     expect(parseScreenAnswer('{"rezultat":[{"id":"a","ocjena":"da"}]}')).toEqual([])
   })
+  it('odrezan odgovor (granica izlaza): placeni probir zadrzava cijele retke, presjeceni redak ostaje bez ocjene', () => {
+    const full = JSON.stringify({ ocjene: [{ id: 'a', ocjena: 'da', razlog: 'teorijski okvir: tema' }, { id: 'b', ocjena: 'ne', razlog: 'druga tema' }, { id: 'c', ocjena: 'da', razlog: 'pravni okvir: ugovor' }] })
+    const cut = full.slice(0, full.indexOf('"id":"c"') + 20)
+    expect(parseScreenAnswer(cut)).toEqual([{ id: 'a', verdict: 'yes', reason: 'teorijski okvir: tema' }, { id: 'b', verdict: 'no', reason: 'druga tema' }])
+    // Negativna kontrola: presjeceni "da" nikad ne ulazi, a retci prije kljuca "ocjene" se ne spasavaju.
+    const out = applyModelScreening({ candidates: [c('a'), c('b'), c('c')], answer: parseScreenAnswer(cut), limit: 10 })
+    expect(out.accepted.map((r) => r.id)).toEqual(['a'])
+    expect(out.maybe.map((r) => r.id)).toEqual(['c'])
+    expect(parseScreenAnswer('primjer {"id":"a","ocjena":"da","razlog":"teorijski okvir: tema"} {"ocjene":[{"id":"b"')).toEqual([])
+  })
   it('pojmovi: hr i en obvezni, jak samo kad je true, najvise 8, predugi oblik ispada', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ hr: `pojam ${i}`, en: `concept ${i}`, jak: i === 0 }))
     const rows = parseConceptAnswer(JSON.stringify({ pojmovi: [{ hr: '', en: 'x' }, { hr: 'a'.repeat(81), en: 'b' }, ...many] }))

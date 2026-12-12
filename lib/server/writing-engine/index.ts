@@ -207,7 +207,7 @@ export function chapterWordCeiling(task: ParsedWritingTask['task'], ctx: EngineC
  */
 export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number }): number {
   // Probir i pojmovi: izlaz je JSON po kandidatu, pa granica (i rezervacija) ide po broju kandidata, ne po zadanoj.
-  if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates?.length ?? 0)))
+  if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }

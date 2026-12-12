@@ -59,7 +59,7 @@ describe('upute i granica izlaza', () => {
     expect(message.content).toContain('"temeljno_djelo":true')
     expect(message.content).toContain('<<<PODACI: ukljuci>>>')
     expect(message.content).toMatch(/ISKLJUČIVO JSON-om oblika \{"ocjene"/)
-    expect(taskOutputTokens(task, ctx, { ceiling: 64_000, base: 8_192 })).toBe(screenMaxOutputTokens(2))
+    expect(taskOutputTokens(task, ctx, { ceiling: 64_000, base: 8_192 })).toBe(screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? []))
   })
   it('pojmovi: tema i pitanje kao ograda podataka; izlaz je malen', () => {
     const { task, ctx } = engine('source_concepts', { topic: 'Pravo na zaborav i zaštita osobnih podataka', researchQuestion: 'Kako se uravnotežuje?' })

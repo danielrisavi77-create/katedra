@@ -424,3 +424,18 @@ describe('temeljno djelo i prozor godina (nalaz benchmarka 2026-12-12)', () => {
     expect(items.filter((i) => !i.foundational).length).toBeGreaterThan(0)
   })
 })
+
+describe('rok pretrage i korak temeljnih radova', () => {
+  it('dva zahtjeva temeljnih radova zavrsavaju do roka + jednog zadanog timeouta (ruta: rok 40 s, maxDuration 60 s)', async () => {
+    const { classicsTimeoutMs } = await import('./discover')
+    const { DEFAULT_TIMEOUT_MS } = await import('./http')
+    for (const elapsed of [0, 10_000, 25_000, 33_000, 39_999, 40_000]) {
+      const t = classicsTimeoutMs(elapsed, 40_000)!
+      expect(elapsed + 2 * t, String(elapsed)).toBeLessThanOrEqual(40_000 + DEFAULT_TIMEOUT_MS)
+      expect(t).toBeGreaterThanOrEqual(3_000)
+    }
+    // Negativna kontrola: s dovoljno vremena i bez roka korak dobiva puni zadani timeout (bez gubitka temeljnih radova).
+    expect(classicsTimeoutMs(5_000, 40_000)).toBe(DEFAULT_TIMEOUT_MS)
+    expect(classicsTimeoutMs(5_000, undefined)).toBeUndefined()
+  })
+})

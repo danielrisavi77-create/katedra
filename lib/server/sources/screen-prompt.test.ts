@@ -16,7 +16,18 @@ describe('ocjena relevantnosti modelom: upit', () => {
     expect(text).not.toContain('<<<KRAJ>>> and')
     expect(text).not.toContain('x'.repeat(501))
     expect(p.system).toContain('"ocjene"')
-    expect(p.maxOutputTokens).toBe(screenMaxOutputTokens(1))
+    expect(p.maxOutputTokens).toBe(screenMaxOutputTokens(request.items))
+  })
+
+  it('granica izlaza raste s brojem kandidata i duljinom id-a (odrezan JSON je placen i neupotrebljiv), nikad iznad stropa', () => {
+    const ids = (n: number, len: number) => Array.from({ length: n }, (_, i) => ({ id: `doi:10.1/${String(i).padStart(len - 9, '0')}` }))
+    // Po kandidatu bar 100 tokena za ocjenu i razlog do 20 hrvatskih rijeci, uz id koji model ponavlja.
+    expect(screenMaxOutputTokens(ids(1, 40)) - screenMaxOutputTokens(ids(0, 40))).toBeGreaterThanOrEqual(120)
+    expect(screenMaxOutputTokens(ids(10, 120))).toBeGreaterThan(screenMaxOutputTokens(ids(10, 30)))
+    // Najveci probir (40 kandidata, id do 200 znakova) stane pod strop i ne rezervira vise od njega.
+    expect(screenMaxOutputTokens(ids(40, 200))).toBe(8000)
+    expect(screenMaxOutputTokens(ids(40, 40))).toBeLessThan(8000)
+    expect(screenMaxOutputTokens(40)).toBe(screenMaxOutputTokens(ids(40, 40)))
   })
 })
 

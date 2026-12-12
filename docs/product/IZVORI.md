@@ -156,7 +156,7 @@ JSON (`lib/manuscript/source-screening.ts`, zajednički parser klijenta i server
    kriterija uključivanja za njega ne vrijedi i da starost nikad nije razlog za "mozda" ili "ne".
 
 Granice: najveći probir stane u jedan poziv pod `TASK_INPUT_CAP` (`budget.test.ts`); izlaz i rezervacija idu po broju
-kandidata (`screenMaxOutputTokens`, 100 tokena po kandidatu). Trošak po radu (`node scripts/cost-per-paper.mjs`,
+kandidata i duljini id-a (`screenMaxOutputTokens`: 100 tokena po kandidatu za ocjenu i razlog uz pola duljine id-a, strop 8000), jer je odrezan JSON plaćen i neupotrebljiv. Odrezan odgovor (granica izlaza ili granica walleta) ne propada cijeli: parser spašava cijele retke nakon ključa `"ocjene"`, a presječeni redak ostaje bez ocjene ("možda"). Trošak po radu (`node scripts/cost-per-paper.mjs`,
 cijene 2026-12-12): prijedlog pojmova oko $0.0004, probir 40 kandidata oko $0.0029, ukupno oko $0.0033 po pokretanju
 koraka izvora (procjena uključuje i režijske tokene upute pisanja, pa je gornja). Simulirani provider (staging) daje
 "da" s oznakom simulacije samo za dane id-ove i prazan prijedlog pojmova.
@@ -222,7 +222,17 @@ Kandidat se u rukopis pretvara kroz `candidateToManuscriptSource` (`verified: fa
 
 Probir modelom na serveru: autopilot na serveru ne pretražuje registre, pa nema ni naplaćenog koraka probira; izvori
 koje run piše prošli su probir u koraku izvora u pregledniku. Izvori dodani prije ovog vala (stari rukopisi) i izvori
-koje student sam doda iz panela "Pronađeni izvori" ne prolaze probir modelom (studentov izbor). Pravi Haiku nije
+koje student sam doda iz panela "Pronađeni izvori" ne prolaze probir modelom (studentov izbor).
+
+Granica zahtjeva vlasnika "0 % nerelevantnih izvora" (pregled PR-a 134, 2026-12-12), za odluku vlasnika:
+- Probir se provodi samo u pregledniku. Server ne bilježi presudu probira uz izvor i ne odbija zamrznuti ni koristiti
+  izvor iz registra bez nje: izmijenjeni klijent može dodati neprobrane izvore kao i ručni unos. Zapis presude na
+  serveru traži polje ili tablicu u rukopisu (stanje kroz `/api/state`, shema u Lekti), pa nije dio ovog vala.
+- Pretraga u Literaturi ("Pronađi izvore") vraća neprobrane kandidate registra s gumbom "Dodaj u rad"; prikazuju se
+  kao pronađeni, ne kao probrani. Probir modelom tamo bio bi naplaćen klik na gumb (odluka o naplati).
+- Stari rukopisi: izvori iz registra dodani prije ovog vala nemaju presudu; autopilot ih koristi kakve jesu (ne
+  uklanja studentove izvore bez pitanja). Probir postojećih izvora prije plana traži zapis presude (gore).
+- Model koji je izvor odbio ("ne") ne vraća ga na "možda" ni iz popisa registra. Pravi Haiku nije
 pokrenut nad živim kandidatima u ovom valu (okolina razvoja nema ključ providera); probir je pokriven testovima sa
 snimljenim odgovorima u formatu modela.
 

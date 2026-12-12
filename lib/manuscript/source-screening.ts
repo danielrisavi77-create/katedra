@@ -24,10 +24,25 @@ function jsonObject(text: string): Record<string, unknown> | null {
   } catch { return null }
 }
 
+/**
+ * Cijeli retci iz odrezanog odgovora (granica izlaza ili granica walleta presijece JSON): samo potpuni ravni objekti
+ * nakon kljuca "ocjene", svaki parsiran zasebno. Odrezan zadnji redak nije objekt pa ispada (kandidat ostaje bez ocjene,
+ * dakle "mozda"); placeni probir tako ne propada cijeli zbog jednog presjecenog retka.
+ */
+function salvageRows(text: string): unknown[] {
+  const at = text.indexOf('"ocjene"')
+  if (at < 0) return []
+  const rows: unknown[] = []
+  for (const match of text.slice(at).matchAll(/\{[^{}]*\}/g)) {
+    try { rows.push(JSON.parse(match[0]) as unknown) } catch { /* nepotpun ili neispravan redak ispada */ }
+  }
+  return rows
+}
+
 /** Strogo parsiranje probira: samo poznate ocjene; sve ostalo se odbacuje (kandidat ostaje bez ocjene). */
 export function parseScreenAnswer(text: string): ScreenAnswerRow[] {
   const raw = jsonObject(text)
-  const list = raw && Array.isArray(raw.ocjene) ? raw.ocjene : []
+  const list = raw ? (Array.isArray(raw.ocjene) ? raw.ocjene : []) : salvageRows(text)
   const out: ScreenAnswerRow[] = []
   for (const entry of list) {
     const e = (entry ?? {}) as Record<string, unknown>

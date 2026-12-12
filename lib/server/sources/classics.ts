@@ -74,7 +74,11 @@ export const DISCIPLINE_DOMAINS: Readonly<Record<string, readonly number[]>> = {
   drustvene: [2], ekonomija: [2], pravo: [2], humanistika: [2], umjetnost: [2], medicina: [4], tehnika: [3], prirodne: [3, 1],
 }
 
-export async function findClassics(input: { http: HttpClient; env: Record<string, string | undefined>; concepts: TopicConcepts; now: Date; seeds?: number; discipline?: string }): Promise<ClassicsResult> {
+/**
+ * `timeoutMs`: granica po zahtjevu (dva zahtjeva u nizu). discover je racuna iz preostalog vremena pretrage, da korak
+ * zapocet tik pred rok ne prijede trajanje rute (classicsTimeoutMs u discover.ts).
+ */
+export async function findClassics(input: { http: HttpClient; env: Record<string, string | undefined>; concepts: TopicConcepts; now: Date; seeds?: number; discipline?: string; timeoutMs?: number }): Promise<ClassicsResult> {
   const head = input.concepts.head
   const rows: ClassicsRow[] = []
   if (!head || head.key.startsWith('t:') && head.en.length < 5) return { hits: [], rows }
@@ -90,7 +94,7 @@ export async function findClassics(input: { http: HttpClient; env: Record<string
   rows.push(seedRow)
   let seeds: Work[] = []
   try {
-    const json = await input.http.getJson<{ results?: Work[] }>(base(new URLSearchParams({ filter: query, sort: 'cited_by_count:desc', 'per-page': String(input.seeds ?? 100), select: `${FIELDS},referenced_works` })), { limiter: 'openalex', headers })
+    const json = await input.http.getJson<{ results?: Work[] }>(base(new URLSearchParams({ filter: query, sort: 'cited_by_count:desc', 'per-page': String(input.seeds ?? 100), select: `${FIELDS},referenced_works` })), { limiter: 'openalex', headers, ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}) })
     seeds = (json.results ?? []).filter(isWork)
     seedRow.hits = seeds.length
   } catch (error) {
@@ -110,10 +114,20 @@ export async function findClassics(input: { http: HttpClient; env: Record<string
 
   // (2) Zajednicko citiranje: reference koje citira najvise radova o pojmu. Isti rad u vise izdanja (izvornik i pretisci,
   // npr. Hoffmann "Obstinate or Obsolete?" 1998, 2006, 2019) ima zasebne zapise koje seeds citiraju razdvojeno, pa se
-  // brojevi zbrajaju po djelu (prvi autor i glavni naslov) prije praga; zapis djela je najranije izdanje u registru.
+  // radovi koji citiraju spajaju po djelu (prvi autor i glavni naslov) prije praga; zapis djela je najranije izdanje.
+  // Broji se UNIJA radova koji citiraju: rad koji citira dva izdanja istog djela broji se jednom (inace bi cetiri rada
+  // s po dva izdanja prosla prag od sest i dobila izuzece od vremenskog prozora kao temeljno djelo).
   const withRefs = seeds.filter((w) => w.referenced_works?.length)
-  const counts = new Map<string, number>()
-  for (const w of withRefs) for (const r of new Set(w.referenced_works ?? [])) counts.set(wid(r), (counts.get(wid(r)) ?? 0) + 1)
+  const citers = new Map<string, Set<string>>()
+  for (const [index, w] of withRefs.entries()) {
+    const seed = wid(w.id) || `#${index}`
+    for (const r of new Set(w.referenced_works ?? [])) {
+      const set = citers.get(wid(r)) ?? new Set<string>()
+      set.add(seed)
+      citers.set(wid(r), set)
+    }
+  }
+  const counts = new Map([...citers].map(([id, set]) => [id, set.size]))
   const threshold = Math.max(3, Math.ceil(withRefs.length * COCITED_SHARE.concept))
   const regionThreshold = Math.max(3, Math.ceil(withRefs.length * COCITED_SHARE.region))
   const seen = new Set(hitIds)
@@ -122,17 +136,18 @@ export async function findClassics(input: { http: HttpClient; env: Record<string
   rows.push(refRow)
   if (!top.length) return { hits, rows }
   try {
-    const json = await input.http.getJson<{ results?: Work[] }>(base(new URLSearchParams({ filter: `openalex:${top.map(([id]) => id).join('|')}`, 'per-page': '50', select: FIELDS })), { limiter: 'openalex', headers })
+    const json = await input.http.getJson<{ results?: Work[] }>(base(new URLSearchParams({ filter: `openalex:${top.map(([id]) => id).join('|')}`, 'per-page': '50', select: FIELDS })), { limiter: 'openalex', headers, ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}) })
     const byId = new Map((json.results ?? []).filter(isWork).map((w) => [wid(w.id), w]))
     refRow.hits = byId.size
-    const works = new Map<string, { count: number; editions: SourceCandidate[] }>()
-    for (const [id, count] of top) {
+    const works = new Map<string, { count: number; seeds: Set<string>; editions: SourceCandidate[] }>()
+    for (const [id] of top) {
       const w = byId.get(id)
       const c = w ? normalizeOpenAlexWork(w, input.now) : null
       if (!c || /^(book )?review\b/i.test(c.title)) continue
       const key = workKey(c)
-      const entry = works.get(key) ?? { count: 0, editions: [] }
-      entry.count += count
+      const entry = works.get(key) ?? { count: 0, seeds: new Set<string>(), editions: [] }
+      for (const seed of citers.get(id) ?? []) entry.seeds.add(seed)
+      entry.count = entry.seeds.size
       entry.editions.push(c)
       works.set(key, entry)
     }
@@ -143,7 +158,7 @@ export async function findClassics(input: { http: HttpClient; env: Record<string
       const level = anchorLevel(c, input.concepts)
       if (!level || (level === 'region' && entry.count < regionThreshold)) continue
       if (hits.some((h) => h.candidate.id === c.id || workKey(h.candidate) === workKey(c))) continue
-      hits.push({ candidate: c, evidence: { kind: 'cocited', count: Math.min(entry.count, withRefs.length), seeds: withRefs.length, concept: head.hr } })
+      hits.push({ candidate: c, evidence: { kind: 'cocited', count: entry.count, seeds: withRefs.length, concept: head.hr } })
       if (++n >= MAX_COCITED) break
     }
   } catch (error) {

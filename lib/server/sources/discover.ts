@@ -3,7 +3,7 @@
 import type { PaperSpec, SourceMix } from '../writing-engine/paper-spec'
 import { CONNECTORS, connectorsForDatabase } from './connectors'
 import { applyExclusion, type SourceExclusion } from './exclusion'
-import { createHttpClient, type HttpClient } from './http'
+import { createHttpClient, DEFAULT_TIMEOUT_MS, type HttpClient } from './http'
 import { openalexSearch } from './connectors/openalex'
 import { plainQuery } from './normalize'
 import { buildQueries, coreConcept } from './queries'
@@ -350,6 +350,18 @@ export function searchDatabases(spec: PaperSpec): PaperSpec['researchPlan']['dat
   return [...planned, { order: last + 1, name: GENERAL_REGISTRIES, role: 'recenzirani', access: 'otvoreno', note: 'Nadopuna: plan struke nema opći registar s API-jem.' }]
 }
 
+/**
+ * Granica po zahtjevu koraka temeljnih radova (dva zahtjeva OpenAlexu u nizu). Rok pretrage (`deadlineMs`) se provjerava
+ * samo prije zahtjeva, pa korak zapocet tik pred rokom s punih 12 s po zahtjevu traje do roka + 24 s i ruta
+ * (/api/sources/discover, maxDuration 60 s uz rok 40 s) pada. Oba zahtjeva zato zavrsavaju do roka + jednog zadanog
+ * timeouta (isti strop kao zadnji zahtjev petlje registara); nikad krace od 3 s. Bez roka vrijedi zadani timeout.
+ */
+export function classicsTimeoutMs(elapsedMs: number, deadlineMs: number | undefined): number | undefined {
+  if (deadlineMs === undefined) return undefined
+  const left = deadlineMs + DEFAULT_TIMEOUT_MS - elapsedMs
+  return Math.max(3_000, Math.min(DEFAULT_TIMEOUT_MS, Math.floor(left / 2)))
+}
+
 /** Mreza: upiti, registri, temeljni radovi, primarni izvori, izuzece, filtri i presuda o relevantnosti. Bez odabira. */
 export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const { spec, topic } = opts
@@ -475,7 +487,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const classicByKey = new Map<string, { evidence: ClassicEvidence; rank: number }>()
   // Korak zove OpenAlex izravno (sort, filtri, referenced_works); kad je konektor OpenAlexa zamijenjen (testovi, usmjerivac), iskljucen je osim ako ga se izricito trazi.
   if ((opts.classics ?? (planHasOpenAlex && !opts.connectors?.openalex)) && concepts.head && !(opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs)) {
-    const res = await findClassics({ http, env, concepts, now, discipline: spec.discipline })
+    const res = await findClassics({ http, env, concepts, now, discipline: spec.discipline, timeoutMs: classicsTimeoutMs(Date.now() - started, opts.deadlineMs) })
     // Zajednicko citiranje je jaci dokaz (paket: snowball unatrag do temeljnih tekstova): prva tri mjesta su njegova,
     // zatim naizmjence s najcitiranijima, da oba dokaza dobiju mjesto.
     const co = res.hits.filter((h) => h.evidence.kind === 'cocited')

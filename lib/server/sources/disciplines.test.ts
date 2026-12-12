@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DISCIPLINE_DOMAINS } from './classics'
-import { foldText, topicConcepts, type ProposedConcept } from './concepts'
+import { conceptVerdict, foldText, topicConcepts, type ProposedConcept } from './concepts'
 import { discoverSources } from './discover'
 import { createHttpClient } from './http'
 import { CASES, fixtureSpec, NOW, type DisciplineCase } from './__fixtures__/disciplines/cases'
@@ -92,5 +92,49 @@ describe.each(CASES)('pojmovi teme za struku: $id', (c) => {
     const seeds = urls.filter((u) => decodeURIComponent(u).includes('title_and_abstract.search.exact'))
     expect(seeds.length).toBeGreaterThan(0)
     for (const u of seeds) expect(decodeURIComponent(u)).toContain(`primary_topic.domain.id:${DISCIPLINE_DOMAINS[c.discipline].join('|')}`)
+  })
+})
+
+describe('djelomicno odbijen prijedlog pojmova ne gasi pojmove teme iz rjecnika', () => {
+  const med = CASES.find((c) => c.id === 'medicina')!
+  const partial: ProposedConcept[] = [{ hr: 'telemedicina', en: 'telemedicine', strong: true }, { hr: 'primarna zdravstvena zaštita', en: 'primary healthcare', strong: true }]
+  const paper = { title: 'Telemedicine in primary health care', abstract: null }
+
+  it('odbijen pojam teme ostaje iz rjecnika: rad o temi je relevantan kao i bez prijedloga', () => {
+    const t = topicConcepts(med.topic, med.researchQuestion, partial)
+    expect(t.proposal?.accepted).toEqual(['telemedicina'])
+    expect(t.proposal?.rejected.map((r) => r.hr)).toEqual(['primarna zdravstvena zaštita'])
+    expect(t.head?.hr).toBe('telemedicina')
+    expect(conceptVerdict(paper, topicConcepts(med.topic, med.researchQuestion))?.level).toBe('relevant')
+    expect(conceptVerdict(paper, t)?.level).toBe('relevant')
+  })
+
+  it('negativna kontrola: pojam koji prijedlog vec nosi ne dolazi dvaput, a prihvacen cijeli prijedlog ne dobiva dopunu', () => {
+    const t = topicConcepts(med.topic, med.researchQuestion, partial)
+    expect(t.groups.filter((g) => /teleme/.test(foldText(g.hr))).map((g) => g.key)).toHaveLength(1)
+    for (const c of CASES) {
+      const full = topicConcepts(c.topic, c.researchQuestion, c.proposal)
+      expect(full.groups.filter((g) => g.key.startsWith('t:')).map((g) => g.hr), c.id).toEqual([])
+    }
+    // Samo jedna rijec teme ne cini rad relevantnim (dopuna ne olaksava presudu).
+    expect(conceptVerdict({ title: 'Telemedicine adoption', abstract: null }, t)?.level).not.toBe('relevant')
+  })
+})
+
+describe('rjecnik struke bez prijevoda prema jednom slucaju', () => {
+  it('"kontrolna skupina" nije "follow-up": rad koji samo sadrzi "following" ne postaje relevantan', () => {
+    const t = topicConcepts('Kontrolna skupina u evaluaciji programa zapošljavanja')
+    expect(t.head?.en).toBe('control')
+    expect(conceptVerdict({ title: 'Employment outcomes following job training: an evaluation', abstract: null }, t)?.level).not.toBe('relevant')
+  })
+  it('placebo nije placa; stopa odziva u anketi nije "recall"', () => {
+    expect(topicConcepts('Placebo učinak u liječenju depresije').groups.map((g) => g.en)).not.toContain('wages')
+    expect(topicConcepts('Stopa odziva u anketnim istraživanjima').groups.map((g) => g.en)).toContain('response rate')
+  })
+  it('negativna kontrola: slucajevi za koje su pojmovi uvedeni i dalje imaju engleski strucni oblik', () => {
+    const med = CASES.find((c) => c.id === 'medicina')!
+    expect(topicConcepts(med.researchQuestion).groups.map((g) => g.en)).toContain('follow-up visits')
+    expect(topicConcepts('Bolji odziv autoenkodera').groups.map((g) => g.en)).toContain('recall')
+    expect(topicConcepts('Minimalna plaća i nezaposlenost').groups.map((g) => g.en)).toContain('minimum wage')
   })
 })

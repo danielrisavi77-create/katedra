@@ -84,3 +84,47 @@ describe('isto djelo u vise izdanja (Hoffmann "Obstinate or Obsolete?")', () => 
     expect(earliestEdition([ed('a', 1998, 336)]).registryNote).toBeUndefined()
   })
 })
+
+describe('zajednicko citiranje vise izdanja: broji se unija radova koji citiraju', () => {
+  const edition = (n: number, year: number) => ({ id: `https://openalex.org/WE${n}`, title: 'Intergovernmentalism Revisited: States and Institutions', publication_year: year, type: 'book', cited_by_count: 50, authorships: [{ author: { display_name: 'Ana Horvat' } }] })
+  /** 60 radova o pojmu s referencama (prag: 4 od 60); `cites[i]` su izdanja koja i-ti rad citira. */
+  function seeds(cites: string[][]) {
+    return Array.from({ length: 60 }, (_, i) => ({ id: `https://openalex.org/WS${i}`, title: `Rad ${i}`, publication_year: 2020, type: 'article', cited_by_count: 1, authorships: [], referenced_works: ['https://openalex.org/W999', ...(cites[i] ?? []).map((e) => `https://openalex.org/${e}`)] }))
+  }
+  const run = (cites: string[][]) => findClassics({ http: testClient([
+    { match: /filter=title_and_abstract\.search\.exact/, body: { results: seeds(cites) } },
+    { match: /filter=openalex%3A/, body: { results: [edition(1, 2014), edition(2, 2019)] } },
+  ]), env: {}, concepts, now: NOW })
+
+  it('tri rada koja citiraju oba izdanja su tri, ne sest: ispod praga nisu temeljno djelo', async () => {
+    const res = await run([['WE1', 'WE2'], ['WE1', 'WE2'], ['WE1', 'WE2']])
+    expect(res.hits.filter((h) => h.evidence.kind === 'cocited').map((h) => h.candidate.title)).toEqual([])
+  })
+
+  it('negativna kontrola: cetiri razlicita rada (po dva na svako izdanje) prolaze prag, zapis je najranije izdanje', async () => {
+    const res = await run([['WE1'], ['WE1'], ['WE2'], ['WE2']])
+    const hit = res.hits.find((h) => h.evidence.kind === 'cocited')
+    expect(hit?.evidence.count).toBe(4)
+    expect(hit?.candidate.year).toBe(2014)
+  })
+})
+
+describe('granica po zahtjevu koraka temeljnih radova', () => {
+  it('timeoutMs iz discover ide u oba zahtjeva OpenAlexu; bez njega vrijedi zadani timeout klijenta', async () => {
+    const seen: Array<number | undefined> = []
+    const http = {
+      userAgent: 'test',
+      getJson: async (url: string, options?: { timeoutMs?: number }) => {
+        seen.push(options?.timeoutMs)
+        return url.includes('title_and_abstract') ? fx('openalex-classics-seeds.json') : fx('openalex-classics-refs.json')
+      },
+      getText: async () => '', getBytes: async () => { throw new Error('nije potrebno') },
+    } as unknown as Parameters<typeof findClassics>[0]['http']
+    await findClassics({ http, env: {}, concepts, now: NOW, timeoutMs: 6_500 })
+    expect(seen).toEqual([6_500, 6_500])
+    // Negativna kontrola: bez granice klijent koristi svoj zadani timeout.
+    seen.length = 0
+    await findClassics({ http, env: {}, concepts, now: NOW })
+    expect(seen).toEqual([undefined, undefined])
+  })
+})
