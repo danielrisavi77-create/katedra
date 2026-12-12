@@ -355,6 +355,12 @@ export interface StatsLedgerEntry {
   `{{ledger:T3.chi2}}` umjesto brojke; server zamjenjuje oznaku vrijednošću `display` (lanac `model.json` iz
   `rad-docx/references/brojke.md`: nijedna izvedena vrijednost ne postoji drugdje). Brojka koju model napiše
   izvan oznake je nalaz.
+- Brojka je i broj riječima ("pet od sedam", "četrdeset posto", "dvije trećine"), razlomak (½), eksponent (³¹²) i
+  broj razbijen oblikovanjem ili nevidljivim znakom. Nije brojka: upućivanje (Tablica 3, poglavlje 4.2), propis
+  (čl. 24, NN 85/24), stranica citata, datum i godina, ali godina samo u kontekstu datuma ili citata ("u 2024.",
+  "(Mudde 2004)"), nikad ispred imenice koja se broji ("2024 ispitanika"). Razina intervala pouzdanosti 90, 95 ili
+  99 % uz "interval pouzdanosti" ili "CI" je konstanta metode iz Metodologije, ne redak knjige; granice intervala
+  dolaze iz knjige. Prag "p < 0,05" nije iznimka. Iznimke i preostali rizik su u `lib/empirical/ledger.ts`.
 - Nakon nacrta: `checkNumbers` (statistika, tablice, izračuni, brojke iz rasprave, inventar) i
   `evaluateClaims` iz `ledger-consistency.ts` nad svim brojkama poglavlja. Blokirajući nalaz vraća poglavlje
   na doradu kroz postojeći mehanizam autopilota (`needs_revision`, najviše tri pokušaja).
