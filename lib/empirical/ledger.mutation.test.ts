@@ -4,7 +4,7 @@
 // koji nije njezina vrijednost. Svaka mora ostati HARD nalaz ili pogreška; baseline (iznimka bez mutacije) ostaje čist.
 import { describe, expect, it } from 'vitest'
 
-import { indexLedger, ledgerEntry, LedgerError, LedgerRenderError, renderLedgerText, strayNumberFindings, untracedNumberFindings } from './ledger'
+import { checkResultsAgainstLedger, indexLedger, ledgerEntry, LedgerError, LedgerRenderError, renderLedgerText, strayNumberFindings, untracedNumberFindings } from './ledger'
 
 const HASH = 'cd'.repeat(32)
 const pop = ledgerEntry({ id: 'S.pop', method: 'frequencies', inputs: { datasetHash: HASH, variables: ['populizam'], filter: null, weights: null }, decisions: [], value: 41.27, unit: '%', n: 1200 }, { kind: 'number', decimals: 1 })
@@ -27,6 +27,36 @@ const SNEAKS: ReadonlyArray<[string, string, string]> = [
   ['Izvor: https://ec.europa.eu/eurostat/a1/2.', 'Izvor nudi 3 skupa (https://ec.europa.eu/eurostat).', '3'],
   ['### 4.1 Opisna statistika', '### Opisna statistika 4,1', '4,1'],
   ['1. Prvi nalaz', 'Nalazi: 3) udio raste.', '3'],
+  // Pregled #129: godina prolazi samo u kontekstu datuma ili citata, ne ispred imenice koja se broji.
+  ['Izbori su održani u 2024. godini.', 'Anketu je ispunilo 2024 ispitanika.', '2024'],
+  ['U 2024. održani su izbori.', 'U 2024 slučajeva model griješi.', '2024'],
+  ['U razdoblju 2019–2024 udio raste.', 'U razdoblju 2019–2024 ispitanika.', '2024'],
+  ['Prema Muddeu (Mudde 2004, 543).', 'Godina 2024 ispitanika.', '2024'],
+  // upućivanje i redni broj ne skrivaju broj ispred imenice koja se broji
+  ['U Tablici 3 prikazani su udjeli.', 'U Tablici 312 ispitanika.', '312'],
+  ['U 21. stoljeću.', 'Anketu je ispunilo 312. ispitanika.', '312'],
+  ['1. Prvi nalaz', '45. ispitanika je odgovorilo.', '45'],
+  ['### 4.1 Opisna statistika', '## 45 ispitanika podržava', '45'],
+  // brojevi riječima, razlomci i postoci riječju
+  ['Dvije skupine uspoređene su.', 'Anketu je ispunilo pet od sedam ispitanika.', 'pet'],
+  ['Dvostruko kodiranje je pravilo.', 'Četrdeset posto ispitanika podržava.', 'Četrdeset posto'],
+  ['U drugoj polovici 20. stoljeća.', 'Dvije trećine ispitanika.', 'trećine'],
+  ['U drugoj polovici 20. stoljeća.', 'Polovica ispitanika podržava.', 'Polovica'],
+  ['Dvije skupine uspoređene su.', 'Tri ispitanika nisu odgovorila.', 'Tri ispitanika'],
+  ['Dvostruko kodiranje je pravilo.', 'Dvostruko više žena.', 'Dvostruko više'],
+  // znakovi sličnog oblika, eksponenti, razlomci i broj razbijen oblikovanjem
+  ['Koeficijent χ² i R² te η².', 'Bilo je ³¹² ispitanika.', '³¹²'],
+  ['Koeficijent χ² i R² te η².', 'Udio je ½ ispitanika.', '½'],
+  ['Hipoteza H1 i H2 te T3.', 'Ukupno 4O ispitanika.', '4'],
+  ['Hipoteza H1 i H2 te T3.', 'Bilo je l2 ispitanika.', '2'],
+  ['Hipoteza H1 i H2 te T3.', 'Ukupno 45ispitanika.', '45'],
+  ['Udio iznosi {{ledger:S.pop}}.', 'Bilo je 4\u200B5 ispitanika.', '45'],
+  ['Udio iznosi {{ledger:S.pop}}.', 'Bilo je 4**5** ispitanika.', '45'],
+  ['Udio iznosi {{ledger:S.pop}}.', 'Ukupno 1\u00A0234 ispitanika.', '1234'],
+  // lokator mora imati oblik lokatora; razina intervala samo 90, 95 ili 99 %
+  ['Izvor: doi:10.1017/abc.2004.1.', 'Uzorak doi:45 ispitanika.', '45'],
+  ['Izračunat je 95 % interval pouzdanosti.', 'Izračunat je 97 % interval pouzdanosti.', '97'],
+  ['Prema čl. 24. i 25. Zakona.', 'Prema čl. 24. i 45 ispitanika.', '45'],
 ]
 
 describe('pokušaji provlačenja brojke pored iznimaka', () => {
@@ -43,6 +73,25 @@ describe('pokušaji provlačenja brojke pored iznimaka', () => {
       const text = mutant.replace(/\{\{ledger:S\.pop\}\}/g, pop.display)
       expect(untracedNumberFindings(text, [pop]).length, text).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('legitiman tekst nije HARD (pregled #129)', () => {
+  const LEGIT = [
+    'Prema čl. 24 Ustava i članku 24. stavku 2. Zakona te čl. 24. i 25.',
+    'Zakon (NN 85/24) i Narodne novine, br. 85/2024, Uredba (EU) 2016/679, Direktiva 2006/123/EZ, odluka U-I-659/1994.',
+    'Na str. 45 i stranici 46; u odjeljku 4.2 i hipotezi 2.',
+    'Izračunat je 95 % interval pouzdanosti; 95%-tni interval pouzdanosti; interval pouzdanosti od 99 %.',
+    'Tijekom 1990-ih i 90-ih godina, u 1. i 2. valu ESS-a, ESS 2018 i EVS 2017.',
+    'Prema Cohenu (1960), Muddeu i Kaltwasseru (2017: 12) te (Cohen, 1960; Krippendorff 2018: 45) i (Smith et al. 2004).',
+    'Izbori 1. siječnja 2024. godine; od 2019. do 2024. godine; U 2024. održani su izbori; u razdoblju 2019–2024 udio raste.',
+    'U drugoj polovici 20. stoljeća dvije skupine i jedan od modela; dvostruko kodiranje.',
+    'Koeficijent χ² i R² te η²; tvrdnja¹; pandemija COVID-19 i SARS-CoV-2; hipoteze H1 i H2.',
+  ]
+  it.each(LEGIT)('"%s" nema nalaza knjige ni HARD nalaza mosta', (text) => {
+    expect(strayNumberFindings(text)).toEqual([])
+    expect(untracedNumberFindings(text, [pop])).toEqual([])
+    expect(checkResultsAgainstLedger([{ chapter: 'Rezultati', text }], [pop], 'edited').blocking).toBe(false)
   })
 })
 

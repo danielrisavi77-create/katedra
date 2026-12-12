@@ -125,12 +125,13 @@ describe('most prema checkNumbers i evaluateClaims', () => {
   })
 
   it('uređen tekst: brojka koje nema u knjizi je HARD; zapis vrijednosti, n, p i granice intervala nisu', () => {
+    // Razina 95 % uz "CI" je konstanta metode (odluka L1), ne podatak; razina izvan 90, 95 i 99 je brojka bez retka.
     const traced = 'Koeficijent obrazovanja iznosi -0,46 (95 % CI od -0,71 do -0,20; p < 0,001; n = 1.180).'
-    const ok = checkResultsAgainstLedger([{ chapter: 'Rezultati', text: traced.replace('95 % CI', 'interval pouzdanosti') }], LEDGER, 'edited')
+    const ok = checkResultsAgainstLedger([{ chapter: 'Rezultati', text: traced }], LEDGER, 'edited')
     expect(ok.ledgerFindings).toEqual([])
-    const bad = checkResultsAgainstLedger([{ chapter: 'Rezultati', text: traced }], LEDGER, 'edited')
+    const bad = checkResultsAgainstLedger([{ chapter: 'Rezultati', text: traced.replace('95 % CI', '97 % CI') }], LEDGER, 'edited')
     expect(bad.ledgerFindings.map((f) => f.id)).toEqual(['knjiga-brojka-bez-retka'])
-    expect(bad.ledgerFindings[0].message).toContain('"95"')
+    expect(bad.ledgerFindings[0].message).toContain('"97"')
     expect(bad.blocking).toBe(true)
     expect(() => checkResultsAgainstLedger([{ chapter: 'Rezultati', text: RESULTS }], LEDGER, 'edited')).toThrow(LedgerRenderError)
   })
