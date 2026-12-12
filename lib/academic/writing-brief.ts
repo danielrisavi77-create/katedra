@@ -13,6 +13,7 @@ import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
 import { documentText } from '../manuscript/model'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { DISCIPLINES, detectDiscipline, type DisciplineId } from './disciplines'
+import { hasStudentData } from './level-registry'
 import { sectionRole, type SectionRole } from './section-roles'
 
 export type WritingBriefMode = 'write' | 'review'
@@ -82,6 +83,15 @@ const DISCIPLINE_PROTOCOL: Partial<Record<DisciplineId, Partial<Record<SectionRo
 }
 
 const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'prilozi'])
+
+/**
+ * Protokol koji izrijekom traži vlastiti izračun ili tablicu (ekonomija: "Analiza s vlastitim izračunom") bez
+ * priloženih podataka proturječio bi odluci vlasnika (vlastita tablica samo uz podatke), pa brief dodaje isti
+ * uvjet kao redak PODACI registra razine. Kratko, jer je brief dio fiksnog proračuna uputa; protokoli koji
+ * samo opisuju oznaku prikaza ("vlastiti prikaz nosi ...") ne traže prikaz i ne dobivaju uvjet.
+ */
+const DEMANDS_OWN_CALCULATION = /vlastit\p{L}* (izračun|tablic)/iu
+export const NO_DATA_BRIEF_LINE = 'Nema priloženih podataka: vlastiti prikaz ili izračun samo nad njima, inače postupak analize bez izmišljenih brojki.'
 
 const THESIS_RE = /(?:^|\b)(teza|hipotez\w*|istraživačk\w+ pitanj\w*|cilj\w* (?:ovog |ovoga )?(?:rada|istraživanja))/i
 
@@ -165,7 +175,8 @@ export function buildWritingBrief({
   lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
   const protocol = overlay?.sectionProtocol?.[role] ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? PROTOCOL[role]
-  lines.push(`PROTOKOL DIJELA: ${protocol}`)
+  const noData = DEMANDS_OWN_CALCULATION.test(protocol) && !hasStudentData(manuscript) ? ` ${NO_DATA_BRIEF_LINE}` : ''
+  lines.push(`PROTOKOL DIJELA: ${protocol}${noData}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
   if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationBlock(manuscript, profile, disc, overlay))

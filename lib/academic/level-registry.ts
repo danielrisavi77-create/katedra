@@ -3,7 +3,7 @@
 // omjera teorije i analize, očekivanog doprinosa i čitatelja; doktrina i specifikacija ga čitaju, ne kopiraju.
 // Načelo iz registra: niža razina ne znači lošiji rad, nego rad koji više objašnjava i manje tvrdi.
 import type { DoctrineLevel } from '../agents/doctrine'
-import type { LegacyWorkType } from '../manuscript/types'
+import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
 
 export type LevelReader = 'nositelj' | 'mentor' | 'komisija' | 'sira-publika'
 
@@ -172,6 +172,20 @@ export function levelExpectsOwnAnalysis(level: DoctrineLevel): boolean {
 
 const percent = (value: number) => Math.round(value * 100)
 
+/** Student je priložio podatke (izvor vrste dataset): tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
+export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'>): boolean {
+  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')
+}
+
+/**
+ * Tipografski navodnici iz doslovnog teksta registra (npr. „autorov izračun prema…”) u ravne, kakve
+ * upute traže (odluka vlasnika, lib/language/prompt-line.ts). Registar ostaje doslovna kopija paketa;
+ * pretvara se samo tekst koji ide modelu.
+ */
+export function straightQuotes(text: string): string {
+  return text.replace(/[\u201E\u201C\u201D]/g, '"').replace(/[\u201A\u2018\u2019]/g, "'")
+}
+
 /**
  * Retci razine za upute modelu. Obveza vlastite tablice ili izračuna vrijedi samo kad je student
  * priložio podatke (usporedba §6 t. 4; replikacija-pspp načelo 3: što se ne može dobiti, ne izmišlja se).
@@ -182,7 +196,8 @@ export function levelPromptLines(level: DoctrineLevel, options: { hasData: boole
   const lines = [
     `RAZINA: ${g.razina_naziv}. Smije se pretpostaviti: ${g.smije_se_pretpostaviti}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`,
     `OMJER TEORIJA NASPRAM ANALIZE: ${percent(theory)}:${percent(analysis)}. Rečenica: ${g.recenica}.`,
-    `OČEKIVANI DOPRINOS: ${g.doprinos}. Izvori tipično: ${g.izvori_tipicno.join(', ')}.`,
+    // Doprinos registra (završna godina: "barem jedan vlastiti prikaz") bez podataka bi proturječio retku PODACI.
+    `OČEKIVANI DOPRINOS: ${g.doprinos}${levelExpectsOwnAnalysis(level) && !options.hasData ? ' (vlastiti prikaz ili izračun samo nad priloženim podacima, vidi PODACI)' : ''}. Izvori tipično: ${g.izvori_tipicno.join(', ')}.`,
     'Niža razina ne znači lošiji rad: mijenja dubinu objašnjavanja, doprinos i omjer, nikad točnost, izvore ni argument.',
   ]
   if (levelExpectsOwnAnalysis(level)) {
@@ -191,5 +206,5 @@ export function levelPromptLines(level: DoctrineLevel, options: { hasData: boole
       : 'PODACI: student nije priložio skup podataka. Vlastita tablica ili izračun traže se samo nad priloženim podacima; ništa što se ne može dobiti ne izmišlja se. Bez podataka planiraj metodologiju i plan analize (što će se mjeriti, kako i iz koje građe), ne rezultate ni brojke.')
   }
   if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}, zna ${g.citatelj_zna}; posljedica: ${g.citatelj_posljedica}.`)
-  return lines
+  return lines.map(straightQuotes)
 }

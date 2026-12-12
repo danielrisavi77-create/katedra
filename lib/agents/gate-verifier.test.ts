@@ -4,6 +4,8 @@ import type { AgentResultV1, VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { buildPlanReview } from './plan-approval'
+import { AgentBillingReconciliationError, AgentInputUnavailableError } from './billing-errors'
+import { processClaimedAgentStep } from './worker'
 import { GATE_EXCLUDED_STEPS, callGateVerifier, createGateBackedVerifier, gateBoundaryViolations, gateClaims, gateSummaryForStorage, mergeVerification, resolveGateVerifierConfig, type GateVerifierResponse } from './gate-verifier'
 
 const manuscript = { version: 1, id: 'm', title: 't', workType: 'd', meta: {}, sections: [], sources: [] } as unknown as ManuscriptV1
@@ -165,7 +167,7 @@ describe('gate: granica Lekte (ISKLJUCENI_KORACI)', () => {
     expect(merged).toEqual({ status: 'verified', issues: [], evidence: [] })
   })
 
-  it('negativna kontrola: servis koji pokrene korak forme ne daje rezultat, korak traži reviziju', async () => {
+  it('negativna kontrola: servis koji pokrene korak forme ne daje rezultat, korak staje bez novog plaćenog pokušaja', async () => {
     const ranForm: GateVerifierResponse = { ...excludedPravila, issues: [], gate: { ...excludedPravila.gate!, koraci: [
       { korak: 'pravila', naziv: 'pravila fakulteta', stanje: 'ok', blokira: true },
       { korak: 'argument', naziv: 'teza', stanje: 'ok', blokira: true },
@@ -175,7 +177,8 @@ describe('gate: granica Lekte (ISKLJUCENI_KORACI)', () => {
     const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl: serviceReturning(ranForm) },
       runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }), onGateResult: (s) => summaries.push(s) })
     const merged = await verify(result, { step })
-    expect(merged.status).toBe('needs_revision')
+    // Kvar konfiguracije, ne prolazni pad: needs_revision bi requeueao korak (novi plaćeni poziv, isti ishod).
+    expect(merged.status).toBe('blocked')
     expect(merged.issues).toEqual([{ code: 'verifier_error', message: expect.stringContaining('pripada Lekti') }])
     expect(summaries).toHaveLength(1)
   })
@@ -195,16 +198,30 @@ describe('gate: granica Lekte (ISKLJUCENI_KORACI)', () => {
 })
 
 describe('gate: profil fakulteta je deterministički ulaz gatea', () => {
-  it('pad čitanja profila ne šalje gate bez profila: needs_revision, servis se ne zove', async () => {
+  it('pad čitanja profila ne šalje gate bez profila i ne traži reviziju: isti pokušaj čeka, servis se ne zove', async () => {
     const fetchImpl = serviceReturning({ status: 'verified', issues: [] })
     const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl },
       runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }),
       loadProfileHint: async () => { throw new Error('EIO private path') } })
-    const merged = await verify(result, { step })
-    expect(merged.status).toBe('needs_revision')
-    expect(merged.issues[0].code).toBe('verifier_error')
-    expect(JSON.stringify(merged)).not.toContain('EIO')
+    const failure = await verify(result, { step }).catch((error: unknown) => error)
+    // needs_revision bi requeueao korak: novi, ponovno naplaćen poziv zbog prolaznog pada datoteke.
+    expect(failure).toBeInstanceOf(AgentInputUnavailableError)
+    expect(failure).toBeInstanceOf(AgentBillingReconciliationError)
+    expect(String((failure as Error).message)).not.toContain('EIO')
     expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('worker zadržava isti pokušaj kad profil gatea nije čitljiv: bez completea i bez requeuea', async () => {
+    const rpc = vi.fn(async (name: string) => name === 'claim_agent_step'
+      ? { data: { step_id: 'step-1', agent: 'writing', verifier: 'writing_verifier', status: 'running', step_order: 4, attempt: 1 }, error: null }
+      : { data: { status: 'retrying' }, error: null })
+    const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl: serviceReturning({ status: 'verified', issues: [] }) },
+      runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }),
+      loadProfileHint: async () => { throw new Error('EIO') } })
+    const out = await processClaimedAgentStep({ db: { rpc }, workerId: 'w', runId: 'r' }, {
+      execute: async () => ({ output: 'x', citations: [], provider: 'p', usage: { inputTokens: 1, outputTokens: 1 } }), verify })
+    expect(out.status).toBe('reconciliation_pending')
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['claim_agent_step'])
   })
 
   it('negativna kontrola: učitan profil ide servisu', async () => {

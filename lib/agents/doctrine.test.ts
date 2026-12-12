@@ -148,8 +148,10 @@ describe('doctrine: odluke vlasnika (RP11)', () => {
     expect(buildAgentSystemPrompt('planning', { workType: 'z', hasData: true })).toContain('"autorov izračun prema')
   })
 
-  it('negativna kontrola: doslovni registar završne razine nosi tipografske navodnike koje blok razine ispravlja', () => {
-    expect(levelPromptLines('preddiplomski-3', { hasData: true }).join('\n')).toMatch(/[\u201E\u201D]/)
+  it('negativna kontrola: doslovni registar završne razine nosi tipografske navodnike koje retci razine ispravljaju', () => {
+    expect(LEVEL_REGISTRY.razine['preddiplomski-3'].doprinos).toMatch(/[\u201E\u201D]/)
+    // Jedan izvor za oba puta (doktrina agenta i plan autopilota): levelPromptLines.
+    expect(levelPromptLines('preddiplomski-3', { hasData: true }).join('\n')).not.toMatch(/[\u201E\u201D]/)
     expect(levelBlock('preddiplomski-3', undefined, { hasData: true })).not.toMatch(/[\u201E\u201D]/)
   })
 

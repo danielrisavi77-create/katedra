@@ -7,3 +7,21 @@ export class AgentBillingReconciliationError extends Error {
     this.billingState = billingState
   }
 }
+
+/**
+ * Ulaz uputa (profil fakulteta iz paketa) trenutno nije citljiv. Upute su dio identiteta izvodenja
+ * (ulazni otisak), pa pad ne smije tiho dati upute bez profila: oporavak istog pokusaja s ucitanim
+ * profilom dao bi drugi otisak, sukob identiteta i zaglavljen placeni odgovor. Worker ga vodi kao
+ * reconciliation_pending: ISTI pokusaj ponovno se claima nakon isteka leasea, bez rezervacije,
+ * starta i placeholdera. Novi pokusaj (Retryable) ili zavrsna blokada ne bi bili sigurni: raniji
+ * claim istog pokusaja mozda je vec pokrenuo placeni poziv, a bez profila se njegov otisak ne moze
+ * izracunati ni provjeriti, pa bi blokada sirocila placeni original.
+ * Ovdje zivi (ne u provider-worker.ts) da ga stroj za pisanje (resolveEngineProfile) baca bez
+ * uvoza workera.
+ */
+export class AgentInputUnavailableError extends AgentBillingReconciliationError {
+  constructor(message = 'Profil fakulteta trenutno nije moguće učitati; isti pokušaj nastavlja se kasnije.') {
+    super(message, 'released')
+    this.name = 'AgentInputUnavailableError'
+  }
+}

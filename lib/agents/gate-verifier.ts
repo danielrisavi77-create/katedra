@@ -19,6 +19,7 @@ import type { VerifiedAgentArtifactContext } from './artifact-chain'
 import type { DoctrineProfileHint } from './doctrine'
 import type { PlanArtifactV1 } from './plan-artifact'
 import { buildPlanReview, isPlanApprovalCurrent } from './plan-approval'
+import { AgentInputUnavailableError } from './billing-errors'
 
 export type GatePhase = 'plan' | 'pisanje' | 'audit' | 'predaja'
 
@@ -256,15 +257,28 @@ export function createGateBackedVerifier(input: {
     }
     try {
       const { manuscript, artifacts, planApproval } = await input.loadContext(context)
-      // Pad čitanja profila ne smije tiho dati gate bez profila (drugi profil, drugi nalazi): ide u catch ispod.
-      const profile = input.loadProfileHint ? await input.loadProfileHint(manuscript) : null
+      // Pad čitanja profila ne smije tiho dati gate bez profila (drugi profil, drugi nalazi), a ni
+      // needs_revision: to bi pokrenulo novi, ponovno naplaćen pokušaj zbog prolaznog pada datoteke.
+      // AgentInputUnavailableError ostavlja ISTI pokušaj (worker: reconciliation_pending); nakon isteka
+      // leasea izvršitelj vraća već plaćeni odgovor bez nove naplate i verifikacija se ponavlja.
+      let profile: DoctrineProfileHint | null = null
+      if (input.loadProfileHint) {
+        try {
+          profile = await input.loadProfileHint(manuscript)
+        } catch {
+          throw new AgentInputUnavailableError()
+        }
+      }
       const gate = await callGateVerifier(input.config, { step: context.step, runId: input.runId, result, manuscript, artifacts, profile, planApproval, userId: input.userId })
       input.onGateResult?.(gateSummaryForStorage(gate))
       if (gateBoundaryViolations(gate).length) {
-        return { ...base, status: RANK[base.status] > RANK.needs_revision ? base.status : 'needs_revision', issues: [...base.issues, { code: 'verifier_error', message: 'Gate servis je pokrenuo korak forme dokumenta, koji pripada Lekti; njegov rezultat se ne koristi.' }] }
+        // Prijelaz granice je kvar konfiguracije servisa, ne prolazni pad: ponovni pokušaj bio bi novi
+        // plaćeni poziv s istim ishodom, pa korak staje (blocked) dok vlasnik ne ispravi servis.
+        return { ...base, status: 'blocked', issues: [...base.issues, { code: 'verifier_error', message: 'Gate servis je pokrenuo korak forme dokumenta, koji pripada Lekti; njegov rezultat se ne koristi i korak se ne ponavlja dok se servis ne ispravi.' }] }
       }
       return mergeVerification(base, gate)
-    } catch {
+    } catch (error) {
+      if (error instanceof AgentInputUnavailableError) throw error
       return { ...base, status: RANK[base.status] > RANK.needs_revision ? base.status : 'needs_revision', issues: [...base.issues, { code: 'verifier_error', message: 'Gate verifikator nije dostupan; korak se ne može potvrditi.' }] }
     }
   }

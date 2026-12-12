@@ -23,7 +23,7 @@ import type { AgentId } from './contracts'
 import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
 import type { DoctrineProfileHint } from '../academic/profile-hint'
 import { MARKERS } from '../academic/markers'
-import { LEVEL_FOR_WORK_TYPE, levelGuidance, levelPromptLines, type LevelReader } from '../academic/level-registry'
+import { LEVEL_FOR_WORK_TYPE, levelGuidance, levelPromptLines, straightQuotes, type LevelReader } from '../academic/level-registry'
 import { TYPOGRAPHY_PROMPT_LINE } from '../language/prompt-line'
 import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
 
@@ -116,11 +116,6 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
   return lines.join('\n')
 }
 
-/** Tipografski navodnici iz doslovnog teksta registra (npr. „autorov izračun prema…”) u ravne: odluka vlasnika. */
-function straightQuotes(text: string): string {
-  return text.replace(/[\u201E\u201C\u201D]/g, '"').replace(/[\u201A\u2018\u2019]/g, "'")
-}
-
 /**
  * Blok razine i čitatelja, izveden samo iz registra razine (levelPromptLines). Obveza vlastite tablice
  * ili izračuna vrijedi samo uz priložene podatke (hasData), inače metodologija i plan analize.
@@ -135,7 +130,7 @@ export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, option
     if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
     return straightQuotes(lines.join('\n'))
   }
-  return straightQuotes(levelPromptLines(level, { hasData: options.hasData === true, reader }).join('\n'))
+  return levelPromptLines(level, { hasData: options.hasData === true, reader }).join('\n')
 }
 
 /** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */

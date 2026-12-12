@@ -105,8 +105,9 @@ A change goes into the service first, then into this list.
   `verifier_error`). Its name and state stay in the logged gate summary.
 - A response in which an excluded step ran (any other state) or produced a
   finding means the service crossed the form boundary. Its result is not used:
-  the step gets `needs_revision` with `verifier_error`; a stricter citation
-  result (blocked or failed) is kept.
+  the step gets `blocked` with `verifier_error`. It is a service configuration
+  fault, not a transient one, so the step is not retried (a retry would be a new
+  paid provider call with the same outcome).
 
 `claims_bridge.py` turns every `agentResult.claims[].support[].quote` into
 evidence for the strict evidence gate. A quote written by the model is not
@@ -117,8 +118,22 @@ for RP7 (autopilot claims); it replaces `result.claims` when set. The wire
 contract (`agentResult.claims`) is unchanged, so no service release is needed.
 
 A failure to read the faculty profile no longer sends the gate a request without
-a profile (different profile, different findings): it follows the unavailable
-service path (`needs_revision`, `verifier_error`, no service call).
+a profile (different profile, different findings), and it does not ask for a
+revision either (that would start a new, paid attempt for a transient file
+error). The pack read is retried a bounded number of times
+(`PACK_READ_RETRY_DELAYS_MS`); if it still fails, verification throws
+`AgentInputUnavailableError`, the worker keeps the same attempt
+(`reconciliation_pending`) and, after the lease expires, the executor replays the
+already paid response and verification runs again. The provider worker and the
+writing engine (`resolveEngineProfile`, autopilot and `/api/chat`, which answers
+503 before any reservation) treat the same failure the same way.
+
+A permanently unreadable pack (for example a deploy with wrong file permissions)
+keeps such steps pending instead of blocking them. A terminal block is not safe
+here: an earlier claim of the same attempt may already have started a paid call,
+and without the profile its input fingerprint cannot be recomputed, so a block
+would orphan the paid original. A missing pack (`ENOENT`) or an invalid one is
+deterministic and simply yields no profile.
 
 ## Owner-only steps
 

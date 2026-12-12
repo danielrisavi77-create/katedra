@@ -31,13 +31,22 @@ describe('packProfileHint', () => {
     await expect(packProfileHint('known')).resolves.toBeNull()
   })
 
-  it('rejects a transient read failure without caching it, so the next call reads the real pack', async () => {
+  it('retries a transient read failure a bounded number of times within one call', async () => {
     readFile.mockRejectedValueOnce(Object.assign(new Error('I/O error'), { code: 'EIO' }))
     readFile.mockResolvedValueOnce(JSON.stringify({ profiles: [{ id: 'known', unitId: 'unit-1', citation: 'fpzg' }] }))
     const { packProfileHint } = await import('./pack-profile.server')
-    await expect(packProfileHint('known')).rejects.toMatchObject({ code: 'EIO' })
     await expect(packProfileHint('known')).resolves.toMatchObject({ citation: 'fpzg' })
     expect(readFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects a lasting read failure after the bounded retries without caching it, so the next call reads the real pack', async () => {
+    const eio = () => Object.assign(new Error('I/O error'), { code: 'EIO' })
+    readFile.mockRejectedValueOnce(eio()).mockRejectedValueOnce(eio()).mockRejectedValueOnce(eio())
+    readFile.mockResolvedValueOnce(JSON.stringify({ profiles: [{ id: 'known', unitId: 'unit-1', citation: 'fpzg' }] }))
+    const { packProfileHint, PACK_READ_RETRY_DELAYS_MS } = await import('./pack-profile.server')
+    await expect(packProfileHint('known')).rejects.toMatchObject({ code: 'EIO' })
+    expect(readFile).toHaveBeenCalledTimes(PACK_READ_RETRY_DELAYS_MS.length + 1)
+    await expect(packProfileHint('known')).resolves.toMatchObject({ citation: 'fpzg' })
   })
 
   it('negative control: a missing pack stays deterministic (cached empty, no second read)', async () => {
