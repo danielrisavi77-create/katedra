@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createManuscript } from '../manuscript/model'
 import type { ManuscriptV1 } from '../manuscript/types'
-import { buildWritingBrief, findThesisStatement } from './writing-brief'
+import { buildWritingBrief, findThesisStatement, NO_DATA_BRIEF_LINE } from './writing-brief'
 
 function doc(text: string) {
   return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }
@@ -19,12 +19,26 @@ describe('buildWritingBrief', () => {
     const text = brief(m, 'Metodologija')
     expect(text.length).toBeLessThan(3500)
     expect(text).toContain('Osam odjeljaka')
-    expect(text).toContain('RAZINA diplomski')
+    expect(text).toContain('RAZINA: Diplomski studij.')
     expect(text).toContain('tematska rečenica')
     expect(text).toContain('[TREBA IZVOR]')
     expect(text).toContain('[PROVJERI STR.]')
     expect(text).toContain('NAKON TEKSTA (RUČNO PROVJERI): popis oznaka')
     expect(text).toContain('DOKTRINA PISANJA')
+  })
+
+  it('analysis without attached data: own table or calculation only over attached data (owner decision, RP11)', () => {
+    const m = createManuscript({ projectId: 'p', workType: 'z' })
+    // Ekonomija: protokol analize izrijekom traži vlastiti izračun i tablicu.
+    const text = brief(m, 'Analiza i rasprava', { discipline: 'ekonomija' })
+    expect(text).toContain('Analiza s vlastitim izračunom')
+    expect(text).toContain(NO_DATA_BRIEF_LINE)
+    expect(brief(m, 'Uvod', { discipline: 'ekonomija' })).not.toContain(NO_DATA_BRIEF_LINE)
+    // Protokol koji samo opisuje oznaku prikaza ("vlastiti prikaz nosi ...") ne traži prikaz: bez uvjeta.
+    expect(brief(m, 'Analiza i rasprava', { discipline: 'drustvene' })).not.toContain(NO_DATA_BRIEF_LINE)
+    // Negativna kontrola: priloženi skup podataka uklanja uvjet.
+    const withData = { ...m, sources: [{ id: 'd1', title: 'Anketa', type: 'dataset' }] } as unknown as ManuscriptV1
+    expect(brief(withData, 'Analiza i rasprava', { discipline: 'ekonomija' })).not.toContain(NO_DATA_BRIEF_LINE)
   })
 
   it('quotes the full research question even when an ordinal year precedes a lowercase word', () => {

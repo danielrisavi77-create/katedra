@@ -34,9 +34,18 @@ const mocks = vi.hoisted(() => ({
   estimateChatCharge: vi.fn(),
   maxAffordableOutputTokens: vi.fn(),
   AI_COST_LIMITS: { maxInputChars: 20_000, maxDailyCharge: 100_000 },
+  packReadFails: false,
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+// Stvarni paket profila; samo test prolaznog pada (RP11) ga privremeno obara.
+vi.mock('@/lib/agents/pack-profile.server', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, packProfileRecord: async (...args) => {
+    if (mocks.packReadFails) throw Object.assign(new Error('EIO'), { code: 'EIO' })
+    return actual.packProfileRecord(...args)
+  } }
+})
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient }))
 vi.mock('@/lib/academic-suite/repositories/projects', () => ({ resolveOwnedProject: mocks.resolveOwnedProject, resolveOwnedProjectResult: mocks.resolveOwnedProjectResult }))
 vi.mock('@/lib/product/server-capabilities', () => ({ resolveProjectCapability: mocks.resolveProjectCapability }))
@@ -1013,6 +1022,24 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(response.status).toBe(status)
       expect(mocks.reserveDistributedRequest).not.toHaveBeenCalled()
       expect(globalThis.fetch).not.toHaveBeenCalled()
+    })
+
+    it('answers 503 before any reservation when the faculty profile pack cannot be read (no silent prompt without the profile)', async () => {
+      setupPolicyCase()
+      mocks.packReadFails = true
+      try {
+        const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
+        expect(response.status).toBe(503)
+        await expect(response.json()).resolves.toEqual({ error: expect.stringContaining('Profil fakulteta') })
+        expect(mocks.reserveDistributedRequest).not.toHaveBeenCalled()
+        expect(globalThis.fetch).not.toHaveBeenCalled()
+      } finally {
+        mocks.packReadFails = false
+      }
+      // Negativna kontrola: isti zahtjev s citljivim paketom ne staje na profilu (dalje odlucuje pravilo fakulteta).
+      const ok = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
+      expect(ok.status).not.toBe(503)
+      expect(JSON.stringify(await ok.json().catch(() => ({})))).not.toContain('Profil fakulteta')
     })
 
     it('never logs the manuscript snapshot, instruction or materials, also when billing settlement fails', async () => {

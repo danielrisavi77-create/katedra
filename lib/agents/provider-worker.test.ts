@@ -4,7 +4,8 @@ import type { AgentProvider } from './contracts'
 import { executionContextFixture, executionRecoveryFixture } from './execution-recovery.fixture'
 import { PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
-import { createProviderBackedExecutor } from './provider-worker'
+import { AgentInputUnavailableError, createProviderBackedExecutor } from './provider-worker'
+import { AgentBillingReconciliationError } from './billing-errors'
 import { loadRunManuscriptContext } from './run-context-loader'
 
 const manuscript = {
@@ -498,7 +499,7 @@ describe('provider-backed worker context', () => {
 })
 
 describe('provider-backed worker doctrine', () => {
-  it.each(['absent', 'loaded', 'failed'] as const)('builds the system prompt with %s optional loaders', async (loaderState) => {
+  it.each(['absent', 'loaded'] as const)('builds the system prompt with %s optional loaders', async (loaderState) => {
     let payload: { system: string; messages: { content: string }[] } | undefined
     const provider: AgentProvider = {
       id: 'fake',
@@ -514,10 +515,7 @@ describe('provider-backed worker doctrine', () => {
       runId: 'run-1',
       loadContext: async () => manuscript,
       ...(loaderState === 'absent' ? {} : {
-        loadProfileHint: async () => {
-          if (loaderState === 'failed') throw new Error('Pack unavailable')
-          return { label: 'FPZG', citation: 'fpzg' }
-        },
+        loadProfileHint: async () => ({ label: 'FPZG', citation: 'fpzg' }),
       }),
       // Pravilo nikad ne ulazi u upute (ulaz je identitet izvodenja); odlucuje samo o novom pokretanju.
       ...(loaderState === 'loaded' ? { loadGenerationPolicy: async () => 'allowed' as const } : {}),
@@ -542,6 +540,64 @@ describe('provider-backed worker doctrine', () => {
     expect(context.contextRules).toContain('Samo citati u verifiedAgentArtifacts smiju se tretirati kao prethodno verificirani.')
     expect(context.sourceCandidates).toHaveLength(1)
     expect(context.section.text).toBe('Teza.')
+  })
+})
+
+describe('provider-backed worker: faculty profile is part of the execution identity (RP11)', () => {
+  const step = { id: 'step-1', agent: 'writing' as const, verifier: 'writing_verifier' as const, sectionId: 'section-1', order: 4,
+    attempt: 1 as const, status: 'running' as const,
+    executionLease: { workerId: executionContextFixture.workerId, claimedAt: executionContextFixture.stepClaimedAt } }
+  const FPZG = { label: 'FPZG', citation: 'fpzg' }
+  function build(db: ReturnType<typeof executionRecoveryFixture>['db'], loadProfileHint: () => Promise<{ label: string; citation: string } | null>) {
+    const run = vi.fn(async function* () {
+      yield { type: 'completed' as const, value: { output: 'Nacrt.', usage: { inputTokens: 10, outputTokens: 4 } } }
+    })
+    const execute = createProviderBackedExecutor({ projectId: 'project-1', runId: 'run-1', contextRevision: executionContextFixture.contextRevision,
+      loadContext: async () => manuscript, loadProfileHint, router: { providerFor: () => ({ id: 'fixture', capabilities: ['text'], run }) },
+      billing: { db, userId: 'user-1', model: 'fixture-model' } })
+    return { execute, run }
+  }
+
+  it('a transient pack failure keeps the same attempt for later, without a reservation or a provider call', async () => {
+    const fixture = executionRecoveryFixture()
+    const { execute, run } = build(fixture.db, async () => { throw new Error('EIO pack') })
+    const failure = await execute(step).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(AgentInputUnavailableError)
+    // Worker ga vodi kao reconciliation_pending: isti pokusaj nakon isteka leasea, bez placeholdera.
+    expect(failure).toBeInstanceOf(AgentBillingReconciliationError)
+    expect(failure).not.toBeInstanceOf(RetryableAgentProviderError)
+    expect(String((failure as Error).message)).not.toContain('EIO')
+    expect(run).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(0)
+  })
+
+  it('recovery after a pack failure replays the paid original with the same profile prompt', async () => {
+    const fixture = executionRecoveryFixture()
+    const first = build(fixture.db, async () => FPZG)
+    const original = await first.execute(step)
+    const failing = build(fixture.db, async () => { throw new Error('EIO pack') })
+    await expect(failing.execute(step)).rejects.toBeInstanceOf(AgentInputUnavailableError)
+    const recovered = build(fixture.db, async () => FPZG)
+    expect(await recovered.execute(step)).toEqual(original)
+    expect(first.run).toHaveBeenCalledTimes(1)
+    expect(failing.run).not.toHaveBeenCalled()
+    expect(recovered.run).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('negative control: the old null fallback changes the prompt and cannot recover the paid original', async () => {
+    const fixture = executionRecoveryFixture()
+    const first = build(fixture.db, async () => FPZG)
+    await first.execute(step)
+    // Stari put (.catch(() => null)) davao je upute bez profila: drugi ulazni otisak istog pokusaja.
+    // Kanonski claim vidi sukob identiteta: placeni original ostaje zaglavljen u reconciliationu.
+    const fallback = build(fixture.db, async () => null)
+    const conflict = await fallback.execute(step).catch((error: unknown) => error)
+    expect(conflict).toBeInstanceOf(AgentBillingReconciliationError)
+    expect(conflict).not.toBeInstanceOf(AgentInputUnavailableError)
+    expect(conflict).toMatchObject({ billingState: 'pending_reconciliation' })
+    expect(fallback.run).not.toHaveBeenCalled()
+    expect(fixture.debitCount()).toBe(1)
   })
 })
 

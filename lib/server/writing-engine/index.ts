@@ -5,6 +5,7 @@
 import type { DisciplineId } from '../../academic/disciplines'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { sectionRole } from '../../academic/section-roles'
+import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { packProfileRecord } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
@@ -58,9 +59,19 @@ export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'ta
  * Profil (Lekta katedra-pack) i sloj fakulteta za rad. unitId iz Lektina profila ima prednost pred
  * onim iz snimka rukopisa. Sloj ne otključava ništa (naplata i politika ostaju na unit_id iz baze),
  * pa klijentski profileId ovdje smije birati samo kućni stil.
+ *
+ * Deterministično (RP11, kao provider-worker): profil je dio uputa, a upute autopilota dio identiteta
+ * naplaćenog koraka. Prolazni pad čitanja paketa baca AgentInputUnavailableError (worker: isti pokušaj
+ * nakon isteka leasea; /api/chat: 503 prije rezervacije), nikad tihe upute bez profila. Profil koji
+ * paket ne poznaje ili paket koji ne postoji ostaje null.
  */
 export async function resolveEngineProfile(input: { profileId?: string; unitId?: string | null }): Promise<{ profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }> {
-  const record = await packProfileRecord(input.profileId).catch(() => null)
+  let record: Awaited<ReturnType<typeof packProfileRecord>>
+  try {
+    record = await packProfileRecord(input.profileId)
+  } catch {
+    throw new AgentInputUnavailableError()
+  }
   return { profile: record?.hint ?? null, overlay: engineOverlay(input, record?.unitId) }
 }
 

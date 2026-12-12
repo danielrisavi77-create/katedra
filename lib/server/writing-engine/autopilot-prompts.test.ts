@@ -74,6 +74,18 @@ describe('plan prompt (RP4, plan.md)', () => {
     expect(withData).not.toContain('nije priložio skup podataka')
   })
 
+  it('redak razine u planu ima ravne navodnike i doprinos bez podataka ne traži vlastiti prikaz (RP11)', () => {
+    // Završni: registar doslovno nosi „autorov izračun prema…” i "barem jedan vlastiti prikaz".
+    const without = prompt({ kind: 'plan' }, { workType: 'z' })
+    expect(without).not.toMatch(/[\u201E\u201C\u201D\u201A\u2018\u2019]/u)
+    expect(without).toContain('"autorov izračun prema…"')
+    expect(without).toContain('(vlastiti prikaz ili izračun samo nad priloženim podacima, vidi PODACI)')
+    // Negativna kontrola: uz priložene podatke doprinos ostaje doslovan, bez uvjeta.
+    const withData = prompt({ kind: 'plan' }, { workType: 'z', sources: [{ id: 'd1', title: 'Izvoz objava', type: 'dataset', verified: false }] })
+    expect(withData).not.toContain('vidi PODACI)')
+    expect(withData).not.toMatch(/[\u201E\u201C\u201D]/u)
+  })
+
   it('opseg plana po vrsti rada (plan.md §3) i razina iz registra', () => {
     expect(prompt({ kind: 'plan' }, { workType: 's' })).toContain('seminarski: skraćeno')
     expect(prompt({ kind: 'plan' }, { workType: 'z' })).toContain('završni: sve sekcije')

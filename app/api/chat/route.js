@@ -148,10 +148,17 @@ async function handlePOST(req, requestContext = {}) {
   }
   let engineContext = null
   if (taskRequest) {
-    const { profile, overlay } = await resolveEngineProfile({
-      profileId: taskRequest.manuscript.meta.profileId,
-      unitId: taskRequest.manuscript.meta.unitId,
-    })
+    let resolved
+    try {
+      resolved = await resolveEngineProfile({
+        profileId: taskRequest.manuscript.meta.profileId,
+        unitId: taskRequest.manuscript.meta.unitId,
+      })
+    } catch {
+      // Prolazni pad paketa profila (RP11): ne pisi upute bez profila fakulteta; prije rezervacije, bez naplate.
+      return json(503, { error: 'Profil fakulteta trenutno nije moguće učitati. Pokušaj ponovno za trenutak.' })
+    }
+    const { profile, overlay } = resolved
     try {
       engineContext = { ...taskRequest, profile, overlay }
       messages = buildTaskMessages(taskRequest.task, engineContext)

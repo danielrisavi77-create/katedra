@@ -90,3 +90,61 @@ service, validates the normalized app manuscript fixture, proves a complete plan
 alone is blocked, exercises the actual writing gate with explicit consent, and
 proves changed plan scope invalidates consent. It does not substitute for the
 canonical staging release gate or activate production flags.
+
+## Lekta boundary and claims bridge (RP11)
+
+`GATE_EXCLUDED_STEPS` in `lib/agents/gate-verifier.ts` is the same list as
+`ISKLJUCENI_KORACI` in katedra-pkg `service/app.py` (f01e234). The service never
+runs these steps (`gate.py --iskljuci`): document form (`pravila`, `odlomci`,
+`fusnote`, `literatura`, `prikazi`, `metapodaci`) belongs to Lekta, and
+`revizije`, `motor`, `motor_audit` and `izmjene` have no input in the service.
+A change goes into the service first, then into this list.
+
+- An excluded step reported as `iskljuceno` / `gate_step_excluded` is not a
+  Katedra finding: it is not shown as an issue (previously it surfaced as
+  `verifier_error`). Its name and state stay in the logged gate summary.
+- A response in which an excluded step ran (any other state) or produced a
+  finding means the service crossed the form boundary. Its result is not used:
+  the step gets `blocked` with `verifier_error`. It is a service configuration
+  fault, not a transient one, so the step is not retried (a retry would be a new
+  paid provider call with the same outcome).
+
+`claims_bridge.py` turns every `agentResult.claims[].support[].quote` into
+evidence for the strict evidence gate. A quote written by the model is not
+evidence, so `gateClaims()` forwards only support entries whose passage
+verification status is `verified`; every other claim is sent without support,
+stays unsupported and blocks the gate. `GateVerifyInput.claims` is the interface
+for RP7 (autopilot claims); it replaces `result.claims` when set. The wire
+contract (`agentResult.claims`) is unchanged, so no service release is needed.
+
+A failure to read the faculty profile no longer sends the gate a request without
+a profile (different profile, different findings), and it does not ask for a
+revision either (that would start a new, paid attempt for a transient file
+error). The pack read is retried a bounded number of times
+(`PACK_READ_RETRY_DELAYS_MS`); if it still fails, verification throws
+`AgentInputUnavailableError`, the worker keeps the same attempt
+(`reconciliation_pending`) and, after the lease expires, the executor replays the
+already paid response and verification runs again. The provider worker and the
+writing engine (`resolveEngineProfile`, autopilot and `/api/chat`, which answers
+503 before any reservation) treat the same failure the same way.
+
+A permanently unreadable pack (for example a deploy with wrong file permissions)
+keeps such steps pending instead of blocking them. A terminal block is not safe
+here: an earlier claim of the same attempt may already have started a paid call,
+and without the profile its input fingerprint cannot be recomputed, so a block
+would orphan the paid original. A missing pack (`ENOENT`) or an invalid one is
+deterministic and simply yields no profile.
+
+## Owner-only steps
+
+Nothing in this document is enabled by a code change. Only the owner deploys
+`katedra-verifier` (Cloud Run, secret `KATEDRA_VERIFIER_TOKEN`), sets
+`KATEDRA_GATE_VERIFIER_URL`, `KATEDRA_GATE_VERIFIER_TOKEN` and
+`KATEDRA_GATE_VERIFIER_TIMEOUT_MS`, and decides `KATEDRA_GATE_VERIFIER_REQUIRED`.
+Without those values the gate stays skipped with an informational
+`gate_step_skipped`, as before.
+
+Consequence for activation: with the gate configured, a writing step passes the
+strict evidence gate only when the passage verifier
+(`KATEDRA_VERIFIER_PROVIDER_*`) has confirmed its quotes. Configuring the gate
+without the passage verifier blocks every claim-bearing step, by design.
