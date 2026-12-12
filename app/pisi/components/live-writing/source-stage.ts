@@ -266,7 +266,7 @@ export async function screenWorkSources(input: {
   question?: string
   screenSources: (snapshot: SourceScreenSnapshot) => Promise<ScreenCallResult>
   signal?: AbortSignal
-}): Promise<{ kind: 'ok'; result: WorkScreening } | { kind: 'error'; cause: unknown; result: WorkScreening } | { kind: 'aborted' }> {
+}): Promise<{ kind: 'ok'; result: WorkScreening } | { kind: 'error'; cause: unknown; result: WorkScreening } | { kind: 'aborted'; result: WorkScreening }> {
   const result: WorkScreening = { update: { screenings: {}, remove: [] }, admitted: 0, removed: [], blocked: [], unrated: 0 }
   for (let at = 0; at < input.sources.length; at += SCREEN_BATCH) {
     const batch = input.sources.slice(at, at + SCREEN_BATCH)
@@ -274,11 +274,11 @@ export async function screenWorkSources(input: {
     try {
       call = await input.screenSources({ topic: input.topic, ...(input.question ? { researchQuestion: input.question } : {}), candidates: batch.map(existingCandidate) })
     } catch (cause) {
-      if (input.signal && isAbort(cause, input.signal)) return { kind: 'aborted' }
+      // Presude ranijih, već plaćenih poziva vraćaju se i kod prekida, da ih pozivatelj spremi (bez ponovne naplate).
+      if (input.signal && isAbort(cause, input.signal)) return { kind: 'aborted', result }
       result.unrated += input.sources.length - at
       return { kind: 'error', cause, result }
     }
-    if (input.signal?.aborted) return { kind: 'aborted' }
     const frame = call.frame
     for (const source of batch) {
       const row = frame?.verdicts.find((item) => item.id === source.id)
@@ -289,6 +289,8 @@ export async function screenWorkSources(input: {
       result.update.screenings[source.id] = screeningFromRow(row, frame)
       result.blocked.push({ id: source.id, title: source.title, reason })
     }
+    // Prekid nakon plaćenog poziva: presude ovog poziva su već u rezultatu i spremaju se.
+    if (input.signal?.aborted) return { kind: 'aborted', result }
   }
   return { kind: 'ok', result }
 }
@@ -318,9 +320,10 @@ export async function screenExistingSources(input: SourceStageInput & { topic: s
   if (!input.updateSources) return { kind: 'pause', message: SCREEN_FAILED }
   input.setActivity(`Provjeravam relevantnost ${pendingSources.length} ${plural(pendingSources.length, 'izvora', 'izvora', 'izvora')} koji su već u radu…`)
   const outcome = await screenWorkSources({ sources: pendingSources, topic: input.topic, question: input.question, screenSources: input.screenSources, signal })
-  if (outcome.kind === 'aborted') return { kind: 'aborted' }
   const { update } = outcome.result
-  if ((Object.keys(update.screenings).length || update.remove.length) && !(await input.updateSources(update, projectId))) {
+  const saved = !(Object.keys(update.screenings).length || update.remove.length) || await input.updateSources(update, projectId)
+  if (outcome.kind === 'aborted') return { kind: 'aborted' }
+  if (!saved) {
     return { kind: 'pause', message: 'Presude provjere izvora nije bilo moguće spremiti u rad. Pokušaj ponovno.' }
   }
   const note = workScreeningNote(outcome.result)

@@ -7,6 +7,7 @@ import { parseAcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-
 import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/manuscript/browser-storage'
 import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import { manuscriptForAi } from '../../../../lib/manuscript/ai-task-client'
+import { sourcesForAi } from '../../../../lib/manuscript/source-verdict'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
@@ -136,7 +137,8 @@ export function useServerAutopilotLink(options: LinkOptions) {
     for (const [taskId, text] of Object.entries(view.texts)) {
       if (scannedRef.current.has(taskId) || !taskId.startsWith('chapter:')) continue
       scannedRef.current.add(taskId)
-      const local = scanChapterCitations(text, manuscript.sources)
+      // Run na serveru pise iz popisa koji je studio poslao (manuscriptForAi), pa isti redni brojevi izvora.
+      const local = scanChapterCitations(text, sourcesForAi(manuscript))
       apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
       const check = view.checks[taskId]
       if (!check) { apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE }); continue }

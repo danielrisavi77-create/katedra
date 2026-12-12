@@ -248,6 +248,28 @@ describe('stari rukopisi: probir izvora u radu prije plana (zahtjev vlasnika 3)'
     if (result.kind === 'pause') expect(result.message).toContain('neprovjereni izvori ne koriste')
   })
 
+  it('prekid tijekom drugog poziva sprema presude prvog, već plaćenog poziva (nalaz pregleda PR-a 137)', async () => {
+    const many = { ...old, sources: Array.from({ length: 41 }, (_, i) => candidateToManuscriptSource({ ...c(100 + i), title: `Intergovernmentalizam ${i}` })) }
+    const controller = new AbortController()
+    const updates: SourceScreeningUpdate[] = []
+    let calls = 0
+    const screenAllDa = signedScreen(async (snapshot: SourceScreenSnapshot) => JSON.stringify({ ocjene: (snapshot.candidates ?? []).map((item) => ({ id: item.id, ocjena: 'da', razlog: 'teorijski okvir: intergovernmentalizam' })) }))
+    const result = await runSourceStage({
+      manuscript: many, plan: null, signal: controller.signal, graceMs: 0, setActivity: () => {}, evidenceStore: createMemoryEvidenceStore(),
+      addSources: async () => true, updateSources: async (update) => { updates.push(update); return true }, fetchImpl: noDiscover,
+      proposeConcepts: async () => '{"pojmovi":[]}',
+      screenSources: async (snapshot) => {
+        calls += 1
+        if (calls === 2) { controller.abort(); throw new DOMException('aborted', 'AbortError') }
+        return screenAllDa(snapshot)
+      },
+    })
+    expect(result.kind).toBe('aborted')
+    expect(calls).toBe(2)
+    expect(updates).toHaveLength(1)
+    expect(Object.keys(updates[0].screenings)).toHaveLength(40)
+  })
+
   it('izvori s valjanom presudom za istu temu se ne naplaćuju ponovno; promjena naslova traži novi probir', async () => {
     const screened = { ...old, sources: [screenedSource(candidateToManuscriptSource(c(1)), title)] }
     const calls: SourceScreenSnapshot[] = []

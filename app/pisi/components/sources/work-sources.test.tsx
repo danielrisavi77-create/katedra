@@ -71,6 +71,18 @@ describe('Literatura: probir izvora u radu', () => {
     expect(screeningState(next, TITLE)).toBe('override')
   })
 
+  it('kad nijedan izvor nije označen kao neprovjeren, student i dalje može izričito ponovno provjeriti sve (npr. nakon promjene ključa)', async () => {
+    const admitted = screenedSource({ id: 'doi:10.1000/x', title: 'Populizam i mediji', origin: 'registry', verified: false }, TITLE)
+    const updates: SourceScreeningUpdate[] = []
+    const screening = verdictFor({})
+    render(<WorkSources manuscript={base([admitted])} onAddSource={vi.fn()} onRemoveSource={vi.fn()} onUpdateSources={(update) => updates.push(update)} screenCall={screening.call} />)
+    expect(screen.queryByRole('button', { name: /^Provjeri relevantnost izvora/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ponovno provjeri sve izvore (1)' }))
+    await waitFor(() => expect(updates).toHaveLength(1))
+    expect(screening.raw).toHaveBeenCalledTimes(1)
+    expect(Object.keys(updates[0].screenings)).toEqual(['doi:10.1000/x'])
+  })
+
   it('izvor iz registra s "ne" ne nudi obrazloženje (ne može se zadržati)', () => {
     const blocked = screenedSource({ id: 'doi:10.1000/x', title: 'Monetarna politika', origin: 'registry', verified: false }, TITLE, 'no')
     render(<WorkSources manuscript={base([blocked])} onAddSource={vi.fn()} onRemoveSource={vi.fn()} onUpdateSources={vi.fn()} onReplaceSource={vi.fn()} />)

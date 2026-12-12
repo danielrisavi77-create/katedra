@@ -100,6 +100,13 @@ export function WorkSources({ manuscript, onAddSource, onRemoveSource, onUpdateS
           <button type="button" disabled={busy || !onUpdateSources} onClick={() => void screen(unscreened, manuscript)}>{busy ? 'Provjeravam…' : `Provjeri relevantnost izvora (${unscreened.length})`}</button>
         </div>
       )}
+      {unscreened.length === 0 && manuscript.sources.length > 0 && onUpdateSources && (
+        <details className="pis-screen-override">
+          <summary>Ponovno provjeri sve izvore</summary>
+          <p className="pis-boundary-note">Kad Katedra javi da provjera izvora više ne vrijedi (na primjer nakon promjene ključa na serveru), ponovna provjera daje nove presude. Izvor iz registra bez potvrđene relevantnosti tada izlazi iz rada, uz objašnjenje. {SCREEN_COST_NOTE}</p>
+          <button type="button" disabled={busy} onClick={() => void screen(manuscript.sources, manuscript)}>{busy ? 'Provjeravam…' : `Ponovno provjeri sve izvore (${manuscript.sources.length})`}</button>
+        </details>
+      )}
       {note && <p className="pis-screen-note" role="status">{note}</p>}
       {error && <p className="pis-found-error" role="alert">{error}</p>}
       <ul className="pis-tool-list">

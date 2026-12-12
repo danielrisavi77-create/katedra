@@ -990,7 +990,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     }
     // Izjava o AI-ju: studentovi izvori zadrzani unatoc probiru relevantnosti i njegovo obrazlozenje, deterministicki iza
     // teksta modela (isto kao /api/chat; lib/server/sources/verdict-token.ts).
-    const statementTail = plan.task.kind === 'ai_statement' && output ? overrideStatement(frozenOverrides(input.manuscript)) : ''
+    const statementTail = plan.task.kind === 'ai_statement' && output ? overrideStatement(frozenOverrides(input.manuscript, { userId: input.userId, projectId: input.projectId })) : ''
     return { ...result, output: output + statementTail, citations: [], ...scope, ...notice, ...answerNotes }
   }
 

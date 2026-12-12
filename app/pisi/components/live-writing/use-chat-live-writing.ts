@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
-import type { SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
+import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
@@ -217,7 +217,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Ista građa kao za pisanje poglavlja (RP8): lokalna provjera brojki i uputa provjere vide sažetke i odlomke.
     const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, sessionRef.current.plan?.plan ?? null)
     if (signal.aborted) return true
-    const local = scanChapterCitations(chapter.text, manuscript.sources, evidence)
+    // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
+    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence)
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.

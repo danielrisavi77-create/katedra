@@ -129,6 +129,10 @@ describe('server autopilot in the studio', () => {
     const create = sent.find((call) => call.url.startsWith('/api/agent-runs?') && call.method === 'POST')
     expect((create?.body?.manuscript as ManuscriptV1).sources).toEqual([])
     expect(create?.body?.autopilot).not.toHaveProperty('evidence')
+    // Lokalna provjera citata koristi isti popis (i iste redne brojeve) kao run: neprovjeren izvor nije ni "necitiran".
+    const checked = Object.values(result.current.session.chapters).filter((chapter) => chapter.citations)
+    expect(checked.length).toBeGreaterThan(0)
+    expect(checked.flatMap((chapter) => chapter.citations?.uncitedSources ?? [])).toEqual([])
   }, 20000)
 
   it('freezes the full-text passages of each chapter with the run, and sends none when the device has none (negative control)', async () => {

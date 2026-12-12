@@ -118,7 +118,7 @@ export function admitSources(manuscript: Pick<ManuscriptV1, 'title' | 'sources'>
 export function refusalMessage(refused: readonly SourceRefusal[]): string {
   const n = refused.length
   const word = n === 1 ? 'izvor nema' : n >= 2 && n <= 4 ? 'izvora nemaju' : 'izvora nema'
-  return `${n} ${word} valjanu provjeru relevantnosti za temu rada (nikad provjereni, promijenjen naslov rada ili izmijenjen izvor). Katedra koristi samo izvore relevantne za temu: u Literaturi pokreni "Provjeri relevantnost izvora" pa pokušaj ponovno.`
+  return `${n} ${word} valjanu provjeru relevantnosti za temu rada (nikad provjereni, promijenjen naslov rada ili izmijenjen izvor). Katedra koristi samo izvore relevantne za temu: u Literaturi pokreni "Provjeri relevantnost izvora" (ili "Ponovno provjeri sve izvore" kad nijedan izvor nije označen kao neprovjeren) pa pokušaj ponovno.`
 }
 
 /**
@@ -155,14 +155,17 @@ export function encodeVerdictFrame(frame: VerdictFrame): string {
 }
 
 /**
- * Obrazloženja iz rukopisa zamrznutog uz run na serveru (lib/agents/autopilot-run): presude su provjerene potpisom pri
- * zamrzavanju (POST /api/agent-runs), pa ovdje vrijedi studentov izvor s obrazloženjem i presudom koja nije "da".
+ * Obrazloženja iz rukopisa zamrznutog uz run na serveru (lib/agents/autopilot-run). Prikazna presuda u zapisu nije
+ * potpisana, pa joj se ne vjeruje: izostavlja se samo izvor čiji potpis (kad je ključ dostupan) potvrdi "da"; svaki
+ * drugi studentov izvor s obrazloženjem ide u izjavu (više objave nikad ne šteti, manje bi sakrilo obrazloženje).
  */
-export function frozenOverrides(manuscript: Pick<ManuscriptV1, 'sources'>): SourceOverride[] {
+export function frozenOverrides(manuscript: Pick<ManuscriptV1, 'title' | 'sources'>, binding: Omit<VerdictBinding, 'title'>, key: Buffer | null = screeningKey()): SourceOverride[] {
   return (Array.isArray(manuscript.sources) ? manuscript.sources : []).flatMap((source) => {
     const justification = source.screening?.override?.justification.trim() ?? ''
-    if (sourceOrigin(source) !== 'student' || !source.screening || source.screening.verdict === 'yes' || justification.length < OVERRIDE_MIN_CHARS) return []
-    return [{ id: source.id, title: source.title.slice(0, 200), verdict: source.screening.verdict, justification }]
+    if (sourceOrigin(source) !== 'student' || justification.length < OVERRIDE_MIN_CHARS) return []
+    const verified = key ? verifyVerdict(key, { ...binding, title: manuscript.title }, source, source.screening?.token) : null
+    if (verified?.d === 'yes') return []
+    return [{ id: source.id, title: source.title.slice(0, 200), verdict: verified?.d === 'no' ? 'no' as const : 'maybe' as const, justification }]
   })
 }
 
