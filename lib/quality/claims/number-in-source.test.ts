@@ -63,6 +63,11 @@ describe('brojke u tekstu i u građi', () => {
     expect(claimNumbers('U 2019. godini 7 stranaka osvojilo je 12,5 % i 4 000 glasova u 21. stoljeću, a 30 % je ostalo.')).toEqual(['12,5', '4 000', '30'])
   })
 
+  it('oznaka poglavlja nije brojka tvrdnje (nalaz iz benchmarka); decimalni zarez i tisućice s točkom jesu', () => {
+    expect(claimNumbers('U potpoglavlju 2.1 i odjeljku 3.12 pojam se razrađuje.')).toEqual([])
+    expect(claimNumbers('Udio je 2,1 % od 4.000 objava.')).toEqual(['2,1', '4.000'])
+  })
+
   it('decimalni zarez i točka te razmak tisućica su isti broj; zaokružena cijela brojka odgovara decimalnoj', () => {
     const numbers = materialNumbers('anti-elitism in 62.1 % of 4,000 posts')
     const result = checkNumbersInSources([cite('Udio je 62,1 %, oko 62 % od 4.000 objava.', ['x'])], new Map([['x', { text: 'anti-elitism in 62.1 % of 4,000 posts', fullText: false }]]))

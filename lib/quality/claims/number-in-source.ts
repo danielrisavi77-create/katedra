@@ -15,7 +15,7 @@
 // - usporedba po brojčanim tokenima, ne po podnizu teksta bez razmaka (u Pythonu "12" nalazi "2012" i "120");
 //   decimalni zarez i točka i razmak tisućica su isti broj ("62,1" = "62.1", "4 000" = "4.000" = "4000");
 //   zaokružena cijela brojka iz teksta ("62 %") odgovara decimalnoj u izvoru ("62,1 %");
-// - redni broj ("21. stoljeće") nije podatak, kao ni lokator u citatu (citat se iz rečenice skida prije
+// - redni broj ("21. stoljeće") i oznaka poglavlja ("2.1": hrvatski decimalni znak je zarez) nisu podatak, kao ni lokator u citatu (citat se iz rečenice skida prije
 //   traženja brojki: to radi pozivatelj, lib/manuscript/citation-check.ts).
 // Čisto i bez uvoza: dijele ga preglednik (lokalna provjera citata) i server.
 
@@ -85,6 +85,9 @@ export function claimNumbers(claimText: string): string[] {
     const raw = match[1]
     if (digits(raw).length < 2) continue
     if (YEAR.test(raw)) continue
+    // Hrvatski decimalni znak je zarez, pa "2.1" i "3.2" u tekstu rada nisu podatak nego oznaka poglavlja
+    // ("u potpoglavlju 2.1"); nalaz iz benchmarka fpzg-populizam-2024 (poglavlje 2, RUČNO PROVJERI).
+    if (/^\d+\.\d{1,2}$/.test(raw)) continue
     const after = claimText.slice((match.index ?? 0) + match[0].length)
     if (/^\.\s+\p{Ll}/u.test(after)) continue
     out.push(raw)
