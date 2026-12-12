@@ -7,7 +7,7 @@ import { EU_TREATIES, eurlexUrl } from '../sources/primary'
 import { buildTaskMessages } from '../writing-engine/index'
 import { sourceRules } from '../writing-engine/source-context'
 import { parseWritingTaskRequest } from '../writing-engine/request'
-import { chunkParagraph, citedArticles, LEGAL_PASSAGE_CHARS, LEGAL_TEXTS, legalEvidence, legalTextFor } from './index'
+import { chunkParagraph, citedArticles, LEGAL_PASSAGE_CHARS, LEGAL_PASSAGES_HEAVY_MAX, LEGAL_PASSAGES_MAX, LEGAL_TEXTS, legalEvidence, legalMissingArticles, legalMissingNote, legalTextFor, namedArticles } from './index'
 
 const TEU: ManuscriptSourceV1 = {
   id: 'eurlex:12016M/TXT', title: 'Ugovor o Europskoj uniji (pročišćena verzija)', year: '2016', type: 'legal', venue: 'SL C 202, 7.6.2016.',
@@ -144,5 +144,65 @@ describe('pravni izvor u uputi modelu', () => {
     expect(without).not.toMatch(/\[I1\.\d+, čl\. \d+\]/)
     const withTreaty = messages({ kind: 'chapter_draft', sectionId: 'arh' }, { manuscript: snapshotWith(sources), plan: { ...plan, chapters: plan.chapters.map((c) => c.role === 'analiza' ? { ...c, sources: ['I1', 'I2'] } : c) } })
     expect(withTreaty).toMatch(/\[I1\.\d+, čl\. \d+\]/)
+  })
+})
+
+describe('odabir članaka za dio koji analizira odlučivanje u ZVSP-u', () => {
+  const articlesOf = (items: Array<{ pageLabel?: string | null }>) => [...new Set(items.map((item) => item.pageLabel))]
+
+  it('dio o jednoglasnosti dobiva čl. 31, 24 i 42 iako ih tema ne nabraja, i više od četiri odlomka', () => {
+    const noList = { ...TEU, abstract: 'Glava V. SL C 202, 7.6.2016.' }
+    const found = legalEvidence({ sources: [noList], focus: 'Jednoglasno odlučivanje u ZVSP-u i konstruktivno suzdržavanje', query: 'Institucionalna arhitektura Unije' })
+    const labels = articlesOf(found)
+    for (const article of ['24', '31', '42']) expect(labels).toContain(article)
+    expect(found.length).toBeGreaterThan(LEGAL_PASSAGES_MAX)
+    expect(found.length).toBeLessThanOrEqual(LEGAL_PASSAGES_HEAVY_MAX)
+    // Prvi odlomci svakog članka idu prije drugih odlomaka (proračun reže od kraja).
+    expect(articlesOf(found.slice(0, 3))).toHaveLength(3)
+  })
+
+  it('negativna kontrola: dio bez teme odlučivanja i bez imenovanih članaka ostaje na najviše četiri odlomka i ne vuče čl. 31', () => {
+    const found = legalEvidence({ sources: [TEU], focus: 'Uloga Europskog parlamenta u savjetovanju', query: 'Europski parlament savjetuje Visokog predstavnika' })
+    expect(found.length).toBeLessThanOrEqual(LEGAL_PASSAGES_MAX)
+    expect(articlesOf(found)).not.toContain('42')
+  })
+
+  it('članci imenovani u planu ("čl. 24, 31 i 42") ulaze, a lokator bez ključa ne vrijedi kao citat', () => {
+    expect(namedArticles('npr. čl. 24, 31 i 42; čl. 275. st. 2')).toEqual([24, 31, 42, 275])
+    const found = legalEvidence({ sources: [TEU], focus: 'Pravna izdvojenost', query: 'članci npr. čl. 42, 46 i 15' })
+    expect(articlesOf(found)).toEqual(expect.arrayContaining(['42', '46', '15']))
+  })
+})
+
+describe('provjera citata dobiva svaki citirani članak', () => {
+  const chapter = 'Nadležnost Suda ograničena je (UEU, 2016: čl. 24). Komisija zastupa Uniju (UEU, 2016: čl. 17). Visoki predstavnik predsjeda Vijećem (UEU, 2016: čl. 27).'
+
+  it('čl. 17 s mnogo odlomaka ne istiskuje čl. 24 i 27 (kružni poredak, prvi odlomci naprijed)', () => {
+    const found = legalEvidence({ sources: [TEU], query: '', cited: chapter })
+    const labels = found.map((p) => p.pageLabel)
+    expect(labels.slice(0, 3)).toEqual(['24', '17', '27'])
+    const art17 = LEGAL_TEXTS.find((act) => act.key === 'UEU')?.articles.find((a) => a.number === 17)
+    expect(art17?.paragraphs.length).toBeGreaterThan(1)
+    expect(found.filter((p) => p.pageLabel === '17').length).toBeGreaterThan(1)
+  })
+
+  it('lokatori u popisu i iza ključa: "čl. 24, 31 i 42 UEU", "čl. 40. UEU i čl. 275. st. 2. UFEU"', () => {
+    expect(citedArticles('Vidi čl. 24, 31 i 42 UEU.', 'UEU')).toEqual([24, 31, 42])
+    expect(citedArticles('osim za čl. 40. UEU i čl. 275. st. 2. UFEU', 'UEU')).toEqual([40])
+    expect(citedArticles('osim za čl. 40. UEU i čl. 275. st. 2. UFEU', 'UFEU')).toEqual([275])
+    // Negativna kontrola: lokator bez ključa akta se ne broji.
+    expect(citedArticles('| čl. 24 | ZVSP provode |', 'UEU')).toEqual([])
+  })
+
+  it('članak izvan snimke daje bilješku "nije u građi", ne šutnju', () => {
+    const text = `${chapter} Istupanje uređuje (UEU, 2016: čl. 50).`
+    const missing = legalMissingArticles([TEU], text)
+    expect(missing).toEqual([{ key: 'UEU', missing: [50] }])
+    expect(legalMissingNote(missing)).toContain('nije u građi za: UEU čl. 50')
+    expect(legalMissingNote(legalMissingArticles([TEU], chapter))).toBe('')
+    const out = messages({ kind: 'citation_check', sectionId: 'arh' }, { manuscript: snapshotWith([{ ...TEU }]), chapterText: text })
+    expect(out).toContain('nije u građi za: UEU čl. 50')
+    expect(out).toMatch(/\[I1\.\d+, čl\. 27\]/)
+    expect(out).not.toMatch(/\[I1\.\d+, čl\. 50\]/)
   })
 })
