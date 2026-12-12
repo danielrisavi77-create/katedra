@@ -44,9 +44,13 @@ describe('pružatelj datoteke', () => {
     expect(est).toMatchObject({ status: 'odgovor', answer: { text: 'odgovor', usageEstimated: true } })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.usage.json'), JSON.stringify({ inputTokens: 10, outputTokens: 5 }))
     expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A') })).toMatchObject({ answer: { usage: { inputTokens: 10, outputTokens: 5 }, usageEstimated: false } })
-    // Nova granica izlaza uz istu uputu: zahtjev pokazuje novu granicu, odgovor ostaje valjan.
-    expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A'), maxOutputTokens: 300 }).status).toBe('odgovor')
+    // Nova granica izlaza uz istu uputu: zahtjev pokazuje novu granicu, a odgovor pisan pod starom
+    // (možda odrezan) odlazi u .zastarjelo; ista granica u sljedećem pozivu više ništa ne mijenja.
+    expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A'), maxOutputTokens: 300 }).status).toBe('ceka')
     expect(JSON.parse(readFileSync(reqPath, 'utf8')).maxOutputTokens).toBe(300)
+    expect(readFileSync(path.join(out, 'odgovori', 'c', 'plan.txt.zastarjelo'), 'utf8')).toBe('odgovor')
+    writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), 'odgovor pod novom granicom')
+    expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A'), maxOutputTokens: 300 })).toMatchObject({ status: 'odgovor', answer: { text: 'odgovor pod novom granicom' } })
     // promijenjen prompt (npr. prethodni korak ponovno odgovoren): stari odgovor ne smije proći
     expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('B') }).status).toBe('ceka')
     expect(existsSync(path.join(out, 'odgovori', 'c', 'plan.txt'))).toBe(false)

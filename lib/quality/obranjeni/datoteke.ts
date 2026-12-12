@@ -1,7 +1,7 @@
 // Pružatelj "datoteke": svaki korak modela zapisuje se kao datoteka zahtjeva (uloga, točan model po routeru, system i user poruke
 // sastavljene pravim kodom writing-enginea, gornja granica izlaza) i staje; odgovor se dostavlja kao datoteka pa se nastavlja.
 // Sve nakon poziva modela (parsiranje plana, provjere, linter, bodovanje, sličnost, parsiranje suca) je pravi kod.
-// Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
+// Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev (uputa ili granica izlaza) odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -91,10 +91,11 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
         promptHash: hashOf({ model: pick.model, system, messages }), answerPath: ansPath,
       }
       const existing = existsSync(reqPath) ? (JSON.parse(readFileSync(reqPath, 'utf8')) as StepRequestFile) : null
-      const stale = existing !== null && existing.promptHash !== request.promptHash
+      // Promijenjena granica izlaza je drugi pokus (stari odgovor je mogao biti odrezan), pa i ona odlaže
+      // odgovor; usporedba je po polju, ne kroz otisak, da se ne zastare koraci kojima se granica nije promijenila.
+      const stale = existing !== null && (existing.promptHash !== request.promptHash || existing.maxOutputTokens !== request.maxOutputTokens)
       if (stale && existsSync(ansPath)) renameSync(ansPath, `${ansPath}.zastarjelo`)
-      // Granica izlaza nije dio otiska upute (odgovor ostaje valjan), ali zahtjev mora pokazati granicu kakvu bi dala ruta.
-      if (!existing || stale || existing.maxOutputTokens !== request.maxOutputTokens) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
+      if (!existing || stale) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
       if (!existsSync(ansPath)) return { status: 'ceka', request }
       const text = readFileSync(ansPath, 'utf8')
       if (!text.trim()) return { status: 'ceka', request }
