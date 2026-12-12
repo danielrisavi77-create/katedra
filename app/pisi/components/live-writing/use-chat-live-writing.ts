@@ -325,6 +325,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         // Probir modelom: isti put, prijava i naplata kao provjera citata (uloga checks); upute gradi server.
         proposeConcepts: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_concepts' }, context: { sourceScreen }, signal, onText: () => {} }),
         screenSources: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_screen' }, context: { sourceScreen }, signal, onText: () => {} }),
+        searchWeb: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_web_search' }, context: { sourceScreen }, signal, onText: () => {} }),
       })
       if (stage.kind === 'aborted') return true
       if (stage.kind === 'pause') {

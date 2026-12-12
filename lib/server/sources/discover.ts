@@ -14,6 +14,8 @@ import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topic
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
+import { resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
+import type { WebHit } from '../../manuscript/source-web'
 
 export type MixBucket = keyof SourceMix
 
@@ -130,7 +132,25 @@ export interface DiscoverOptions {
   deadlineMs?: number
   /** Korak temeljnih radova (OpenAlex, najcitiraniji i zajednicko citiranje). Zadano ukljuceno kad plan ima OpenAlex. */
   classics?: boolean
+  /**
+   * Pogoci web pretrage modelom (source_web_search kroz /api/chat; poveznice su iz stvarnih rezultata alata). Web pretraga
+   * je PRVI put do izvora: pogoci imaju prednost u poretku, a registri potvrduju njihove metapodatke (web-resolve.ts),
+   * dopunjuju popis do najmanjeg broja izvora i sami nose pretragu kad web pretrage nema (pad, nema kljuca, simulacija).
+   */
+  web?: readonly WebHit[]
+  /** Rok potvrde web pogodaka u registrima (ms od pocetka); zadano 25 s. */
+  webResolveMs?: number
+  /** Zamjena za testove: lokalni indeks Hrčka za potvrdu pogodaka. */
+  webResolve?: Pick<WebResolveContext, 'hrcakIndex'>
 }
+
+function withoutNote(c: SourceCandidate): SourceCandidate {
+  const { registryNote: _note, ...rest } = c
+  return rest
+}
+
+/** Prednost web pogotka u poretku (bodovi registra su od 0 do oko 1,3): web pretraga je prvi put do izvora. */
+export const WEB_PRIORITY_BONUS = 1
 
 const BUCKETS: MixBucket[] = ['primary', 'peerReviewed', 'books', 'other']
 
@@ -400,6 +420,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const ctxFor = { http, env, limit: perQuery, yearFrom: filters.yearFrom ?? undefined, now }
   let planHasOpenAlex = false
   let planHasHrcak = false
+  // Potvrda web pogodaka u registrima tece usporedo s pretragom registara (vlastiti rok), rezultati se spajaju prije dedupea.
+  const webResolved: Promise<ResolvedWebHit[]> = opts.web?.length
+    ? resolveWebHits(opts.web, { http, env, now, deadlineAt: started + (opts.webResolveMs ?? 25_000), ...opts.webResolve })
+    : Promise.resolve([])
 
   // Plan bez ijednog opceg registra (pravo: HeinOnline, sudska praksa; tehnika: IEEE, ACM, arXiv; medicina samo PubMed)
   // ne bi dao nijedan automatski izvor. OpenAlex i Crossref pokrivaju sve struke, pa idu na kraj kao nadopuna plana
@@ -527,6 +551,22 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   }
   for (const m of officialSuggestions(concepts)) coverage.push({ database: m.database, connector: null, query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: m.manualLink, note: m.note })
 
+  // Web pogoci idu na kraj popisa unosa: kod spajanja istog rada metapodaci registra imaju prednost pred modelovim
+  // prijedlogom (mergeCandidates prvom unosu), a web pogodak zadrzava oznaku porijekla i prednost u poretku.
+  const resolved = await webResolved
+  if (resolved.length) {
+    const confirmedCount = resolved.filter((r) => r.via).length
+    const row = coverage.push({ database: 'Web pretraga modelom (Anthropic web_search)', connector: WEB_PROVIDER, query: null, status: 'ok', hits: resolved.length, passedFilters: 0, kept: 0,
+      note: `Poveznice iz stvarnih rezultata pretrage; ${confirmedCount} od ${resolved.length} potvrđeno u registru (Hrčak, Crossref, OpenAlex).` }) - 1
+    for (const r of resolved) entries.push({ candidate: r.candidate, row })
+  }
+  // Razlog modela za web pogodak (podatak za studenta, ne presuda) po id-u, DOI-ju i naslovu: spojeni rad moze dobiti id registra.
+  const webWhy = new Map<string, string>()
+  for (const r of resolved) {
+    if (!r.hit.why) continue
+    for (const key of [r.candidate.id, r.candidate.doi ? `doi:${r.candidate.doi}` : '', `t:${titleKey(r.candidate.title)}`]) if (key && !webWhy.has(key)) webWhy.set(key, r.hit.why)
+  }
+
   const leak = applyExclusion(entries.map((e) => e.candidate), opts.exclude)
   leak.excluded = leak.excluded.filter((e, i, all) => all.findIndex((o) => o.id === e.id) === i)
   if (leak.excluded.length) warnings.push(`Izuzeto ${leak.excluded.length} izvora po popisu izuzeća (zaštita od curenja).`)
@@ -539,7 +579,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const ranked: RankedSource[] = []
   const rows: Record<string, number[]> = {}
   for (const grp of groups) {
-    const c = grp.candidate
+    // Rad koji je i registar vratio (ili potvrdio) nije vise "nepotvrden": napomena web pogotka otpada.
+    const registryBacked = grp.candidate.provider.some((p) => p !== WEB_PROVIDER)
+    const c = registryBacked && grp.candidate.registryNote === WEB_UNVERIFIED_NOTE ? withoutNote(grp.candidate) : grp.candidate
+    const fromWeb = c.provider.includes(WEB_PROVIDER)
     const classic = (c.doi ? classicByKey.get(`doi:${c.doi}`) : undefined) ?? classicByKey.get(`t:${titleKey(c.title)}`)
     const legal = primaryReason.get(c.id)
     if (!passesFilters(c, filters, { foundational: Boolean(classic || legal) })) continue
@@ -555,8 +598,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     rows[c.id] = [...grp.rows]
     // Poredak: rad koji pogada vise pojmova teme (i glavni pojam) ide ispred rada s jednim pojmom.
     const cov = conceptCoverage(c, concepts)
-    const score = Math.round((parts.score + 0.05 * Math.min(4, cov.groups) + (cov.head ? 0.1 : 0)) * 10_000) / 10_000
-    ranked.push({ ...c, score, relevance: parts.relevance, bucket: bucketOf(c), relevanceLevel: verdict.level, relevanceReason: verdict.reason, relevanceBasis: verdict.basis, headHit: cov.head, ...(classic ? { classicRank: classic.rank, foundational: true } : {}) })
+    const score = Math.round((parts.score + 0.05 * Math.min(4, cov.groups) + (cov.head ? 0.1 : 0) + (fromWeb ? WEB_PRIORITY_BONUS : 0)) * 10_000) / 10_000
+    const why = fromWeb ? webWhy.get(c.id) ?? (c.doi ? webWhy.get(`doi:${c.doi}`) : undefined) ?? webWhy.get(`t:${titleKey(c.title)}`) : undefined
+    const reason = why ? `${verdict.reason} Web pretraga: ${why}` : verdict.reason
+    ranked.push({ ...c, score, relevance: parts.relevance, bucket: bucketOf(c), relevanceLevel: verdict.level, relevanceReason: reason, relevanceBasis: verdict.basis, headHit: cov.head, ...(classic ? { classicRank: classic.rank, foundational: true } : {}) })
   }
   ranked.sort(rankOrder)
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.

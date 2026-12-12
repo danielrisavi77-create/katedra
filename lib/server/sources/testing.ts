@@ -19,5 +19,5 @@ export function fakeFetch(routes: FakeRoute[], log: Array<{ url: string; headers
 }
 
 export function testClient(routes: FakeRoute[], env: Record<string, string | undefined> = {}, log: Array<{ url: string; headers: Record<string, string> }> = []): HttpClient {
-  return createHttpClient({ fetchImpl: fakeFetch(routes, log), env, intervals: Object.fromEntries(['openalex', 'crossref', 'semanticscholar', 'pubmed', 'europepmc', 'unpaywall', 'core', 'doaj', 'robots', 'download'].map((k) => [k, 0])) })
+  return createHttpClient({ fetchImpl: fakeFetch(routes, log), env, intervals: Object.fromEntries(['openalex', 'crossref', 'semanticscholar', 'pubmed', 'europepmc', 'unpaywall', 'core', 'doaj', 'robots', 'download', 'hrcak'].map((k) => [k, 0])) })
 }

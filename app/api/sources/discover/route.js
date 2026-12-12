@@ -11,6 +11,10 @@
 // naplaceno kroz /api/chat (zadaci source_concepts i source_screen) u koraku izvora autopilota: ruta zato vraca i
 // `reserve` (ostali izvori koji pogadaju jezgru teme) koje klijent smije uzeti samo uz "da" modela s razlogom, a prima
 // `concepts` (prijedlog pojmova modela) koje provjerava deterministicki (lib/server/sources/concepts.ts).
+// Web pretraga modelom (odluka vlasnika 2026-12-12) je PRVI put do izvora: klijent prije ove rute placa zadatak
+// source_web_search kroz /api/chat (poveznice provjerene prema stvarnim rezultatima alata) i salje pogotke u `web`. Ruta
+// ih potvrduje u registrima (lib/server/sources/web-resolve.ts), daje im prednost u poretku, a registri dopunjuju popis
+// i sami nose pretragu kad web pogodaka nema. Svaki kandidat prolazi isti filtar relevantnosti i kasnije probir modelom.
 // Ruta ne sprema nista: vraca kandidate i zapis pretrage; klijent odabire sto ide u rad.
 // ============================================================
 import { createClient } from '@/lib/supabase/server'
@@ -38,7 +42,7 @@ async function handle(req) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return privateJson({ error: 'Prijavi se.' }, { status: 401 })
 
-  const body = await readJsonBody(req, JSON_BODY_LIMITS.account)
+  const body = await readJsonBody(req, JSON_BODY_LIMITS.sourcesDiscover)
   if (!body.ok) return privateJson({ error: body.error }, { status: body.status })
   const parsed = parseDiscoverRequest(body.value)
   if (!parsed.ok) return privateJson({ error: parsed.error }, { status: 400 })
@@ -54,7 +58,7 @@ async function handle(req) {
   }
   try {
     const spec = resolvePaperSpec({ discipline: input.discipline, workType: input.workType, topic: input.topic })
-    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, proposedConcepts: input.concepts, limit: input.limit, deadlineMs: 40_000 })
+    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, proposedConcepts: input.concepts, web: input.web, limit: input.limit, deadlineMs: 40_000 })
     // minSources: prag struke za vrstu rada; autopilot ne pise s manje izvora (bez profila: zadano struke).
     return privateJson({ ...result, minSources: spec.minSources.total, projectId: lookup.value.projectId })
   } catch {

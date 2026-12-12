@@ -14,6 +14,7 @@ import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
 import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
 import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
+import { WEB_SEARCH_TASK_LINE } from '../sources/web-search'
 import { METADATA_ONLY } from '../writing-engine/source-context'
 import { currentAiSimulation, SIMULATION_MARKER, type AiSimulationMode } from './simulation'
 
@@ -34,6 +35,7 @@ export type SimulatedTaskKind =
   | 'section_help'
   | 'source_concepts'
   | 'source_screen'
+  | 'source_web_search'
 
 export interface SimulationInput {
   system: string
@@ -46,6 +48,8 @@ export interface SimulatedCompletion {
   kind: SimulatedTaskKind
   text: string
   usage: { inputTokens: number; outputTokens: number }
+  /** Web pretraga (samo Anthropic okviri): upit i lazni rezultati alata web_search prije teksta. */
+  webSearch?: { query: string; results: Array<{ url: string; title: string }> }
 }
 
 /** Simulirana potrošnja: 4 znaka po tokenu, ispod procjene rezervacije (lib/ai/cost-policy.ts, 3 znaka po tokenu), pa simulirana naplata nikad ne prelazi rezervaciju. */
@@ -63,6 +67,7 @@ const EXPAND_SYSTEM = 'pomocnik za pretrazivanje znanstvenih baza'
 export function classifySimulationTask(input: Pick<SimulationInput, 'system' | 'prompt'>): SimulatedTaskKind {
   const { system, prompt } = input
   if (system.includes(EXPAND_SYSTEM)) return 'query_expansion'
+  if (prompt.includes(WEB_SEARCH_TASK_LINE)) return 'source_web_search'
   if (prompt.includes(SCREEN_TASK_LINE)) return 'source_screen'
   if (prompt.includes(CONCEPT_TASK_LINE)) return 'source_concepts'
   if (prompt.includes(PLAN_JSON_OPEN)) return 'plan'
@@ -365,6 +370,19 @@ function sourceScreen(prompt: string): string {
   return JSON.stringify({ ocjene })
 }
 
+/**
+ * Simulirana web pretraga (staging): jedna pretraga s tri lazna rezultata na rezerviranoj domeni `.invalid` (nikad
+ * stvarna adresa, nikad mreza) i JSON koji ih navodi. Naslovi nose oznaku simulacije i temu, da tok (provjera poveznica,
+ * filtar relevantnosti, probir, naplata pretrage) radi kao s pravim alatom, a student vidi da izvor nije stvaran.
+ */
+export const SIMULATED_WEB_HOST = 'simulacija.katedra.invalid'
+function webSearch(prompt: string): { text: string; webSearch: NonNullable<SimulatedCompletion['webSearch']> } {
+  const topic = fencedData(prompt, 'tema').replace(/\s+/g, ' ').trim().slice(0, 160) || 'tema rada'
+  const results = [1, 2, 3].map((n) => ({ url: `https://${SIMULATED_WEB_HOST}/izvor/${n}`, title: `[SIMULACIJA] ${topic} (${n})` }))
+  const kandidati = results.map((r, i) => ({ url: r.url, naslov: r.title, autori: ['Simulacija, Ana'], godina: 2024, izvor: 'Simulirani časopis', doi: null, jezik: 'hr', vrsta: i === 2 ? 'ocjenski_rad' : 'clanak', zasto: 'Simulirani pogodak (staging), nije stvaran izvor.' }))
+  return { text: JSON.stringify({ kandidati }), webSearch: { query: topic, results } }
+}
+
 function shorten(prompt: string, maxOutputTokens: number): string {
   const sentences = sentencesOf(fencedData(prompt, 'označeni tekst') || fencedData(prompt, 'tekst aktivne sekcije'))
   const kept = sentences.slice(0, Math.max(1, Math.ceil(sentences.length * 0.6)))
@@ -385,8 +403,10 @@ function sectionHelp(prompt: string, maxOutputTokens: number): string {
 export function simulateCompletion(input: SimulationInput): SimulatedCompletion {
   const kind = classifySimulationTask(input)
   const max = Math.max(1, Math.floor(input.maxOutputTokens))
+  const web = kind === 'source_web_search' ? webSearch(input.prompt) : null
   const text = (() => {
     switch (kind) {
+      case 'source_web_search': return web!.text
       case 'plan': return plan(input.prompt)
       case 'final_review': return finalReview(input.prompt)
       case 'citation_check': return citationCheck(input.prompt)
@@ -408,6 +428,7 @@ export function simulateCompletion(input: SimulationInput): SimulatedCompletion 
       inputTokens: tokens(input.system.length + input.prompt.length),
       outputTokens: Math.max(1, Math.min(max, tokens(text.length))),
     },
+    ...(web ? { webSearch: web.webSearch } : {}),
   }
 }
 
@@ -467,12 +488,23 @@ export function simulatedFrames(provider: WireProvider, completion: SimulatedCom
   const parts = chunks(completion.text)
   const { inputTokens, outputTokens } = completion.usage
   if (provider === 'anthropic') {
+    const web = completion.webSearch
+    // Isti oblik kao stvarni alat web_search: server_tool_use, web_search_tool_result, pa tekst; potrosnja javlja pretragu.
+    const tool = web ? [
+      frame({ type: 'content_block_start', index: 0, content_block: { type: 'server_tool_use', id: 'srvtoolu_simulacija', name: 'web_search', input: {} } }, 'content_block_start'),
+      frame({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: JSON.stringify({ query: web.query }) } }, 'content_block_delta'),
+      frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop'),
+      frame({ type: 'content_block_start', index: 1, content_block: { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_simulacija', content: web.results.map((r) => ({ type: 'web_search_result', url: r.url, title: r.title, encrypted_content: 'simulacija', page_age: null })) } }, 'content_block_start'),
+      frame({ type: 'content_block_stop', index: 1 }, 'content_block_stop'),
+    ] : []
+    const at = web ? 2 : 0
     return [
       frame({ type: 'message_start', message: { id: 'msg_simulacija', type: 'message', role: 'assistant', model, content: [], usage: { input_tokens: inputTokens, output_tokens: 1 } } }, 'message_start'),
-      frame({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, 'content_block_start'),
-      ...parts.map((text) => frame({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }, 'content_block_delta')),
-      frame({ type: 'content_block_stop', index: 0 }, 'content_block_stop'),
-      frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: outputTokens } }, 'message_delta'),
+      ...tool,
+      frame({ type: 'content_block_start', index: at, content_block: { type: 'text', text: '' } }, 'content_block_start'),
+      ...parts.map((text) => frame({ type: 'content_block_delta', index: at, delta: { type: 'text_delta', text } }, 'content_block_delta')),
+      frame({ type: 'content_block_stop', index: at }, 'content_block_stop'),
+      frame({ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: outputTokens, ...(web ? { server_tool_use: { web_search_requests: 1 } } : {}) } }, 'message_delta'),
       frame({ type: 'message_stop' }, 'message_stop'),
     ]
   }

@@ -17,7 +17,7 @@ Kod:
 | Uloga | Vrste zadatka | Zadani model | Fallback redom |
 |---|---|---|---|
 | `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-5 | claude-sonnet-5-5, gpt-6.2-sol |
-| `checks` | citation_check, source_concepts, source_screen, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
+| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
 | `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-5) |
 
 Agent worker koristi isti router: structure, planning i writing idu u `writing`; intake, sources,
@@ -83,6 +83,28 @@ naplata = max(1, ceil(min(ulaz + 5 × izlaz, stvarni_USD_trošak_modela / 0,0000
 pokazuje oko 3,99 USD stvarnog troška po 1M naplaćenih jedinica umjesto 3,00. Opcije: prihvatiti
 manju maržu, prebaciti pisanje na claude-sonnet-5-5 (env, bez koda) ili promijeniti cijenu paketa
 (student-visible, izvan ovog PR-a).
+
+### Web pretraga modelom (`source_web_search`)
+
+Alat `web_search_20250305` (Anthropic): 10 USD na 1000 pretraga plus tokeni (rezultati pretrage ulaze u kontekst i
+model ih ponovno čita u svakom sljedećem koraku). Neuspjela pretraga se ne naplaćuje. Samo prvi Anthropic model
+lanca `checks` (`claude-haiku-5-5`): kvaliteta probira i potvrda u registrima ne traže skuplji model, a Sonnet bi uz
+istu pretpostavku konteksta dao rezervaciju iznad dnevnog stropa v2 (100.000 jedinica).
+
+- Rezervacija (prije poziva providera): `max_uses` = 5 pretraga, tokeni za 6 koraka modela
+  (`koraci × (uputa + izlaz) + 10.000 × (1 + 2 + ... + 5)` ulaznih tokena; `WEB_SEARCH_RESULT_TOKENS` je pretpostavka)
+  po najskupljem modelu lanca, plus `ceil(5 × 0,01 / 0,000003)` = 16.667 jedinica naknade. Izlaz se ne smanjuje po
+  walletu: zahtjev koji ne stane cijeli dobiva 402 prije poziva providera.
+- Naplata: `chargeUnitsForUsage(model, stvarni tokeni) + ceil(pretrage × 0,01 / 0,000003)`, gdje su pretrage veće od
+  `usage.server_tool_use.web_search_requests` i broja uspjelih blokova rezultata u toku. Nikad više od rezervacije:
+  višak plaća Katedra i ruta bilježi `web_search_usage_over_reservation`. Ugovor naplate (Lekta RPC) se ne mijenja:
+  naknada je dio `p_charged`, broj pretraga je u događaju `billing_settled` (`webSearchRequests`). Isti `billingRequestId`
+  (server ga stvara po zahtjevu) i jedna finalizacija po zahtjevu kao za ostale zadatke: nema dvostruke naplate.
+- Trošak po prolazu (`node scripts/cost-per-paper.mjs`, cijene 2026-12-12, PRETPOSTAVKA dok se ne izmjeri):
+  očekivano 4 pretrage i oko 60.000 ulaznih tokena ukupno: tokeni oko $0.0067 + pretrage $0.0400 = oko $0.047
+  (15.584 jedinica); najgore (rezervacija, 5 pretraga, oko 187.000 ulaznih tokena u višem tieru Haiku cijene) oko
+  $0.15 (51.177 jedinica). Jedan prolaz po pokretanju koraka izvora; ponovni pokušaj plaća ponovno. Pokriće Passa
+  ispod ne uključuje ovaj prolaz (oko 1,6 % proračuna seminarskog Passa po prolazu).
 
 ## Trošak po radu
 

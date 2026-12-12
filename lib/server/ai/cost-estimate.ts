@@ -15,6 +15,7 @@
 import { AI_COST_LIMITS, chargeUnitsForUsage, legacyChargeUnits } from '../../ai/cost-policy'
 import { costUsd, getModelSpec, listModels } from './model-registry'
 import { ROLE_DEFAULT_CHAINS, type ModelRole } from './model-router'
+import { estimateWebSearchCharge, webSearchCharge, webSearchFeeUnits, WEB_SEARCH_FEE_USD, WEB_SEARCH_MAX_OUTPUT_TOKENS, WEB_SEARCH_MAX_USES, webSearchReservationUsage } from '../sources/web-search'
 
 export const TOKENS_PER_WORD = 1.6
 /** Konzervativna pretpostavka ugovora Passa (docs/architecture/KATEDRA_BILLING_RPC_CONTRACT.md, v3). */
@@ -145,6 +146,38 @@ export function sourceScreenUsd(at: Date, assumptions: Readonly<CostAssumptions>
   const byTask = Object.fromEntries(calls.map((call) => [call.task, call.calls * usd(model, call.inputTokens, call.outputTokens, at)]))
   return { model, usd: Object.values(byTask).reduce((sum, value) => sum + value, 0), byTask }
 }
+
+/**
+ * Ocekivani prolaz web pretrage modelom (source_web_search, jedan po koraku izvora). PRETPOSTAVKA dok se ne izmjeri na
+ * zivom pozivu: model iskoristi 4 od 5 pretraga, rezultati i ponovno citanje konteksta kroz korake daju oko 60.000
+ * ulaznih tokena ukupno, izlaz (medutekst, upiti, JSON do 12 kandidata) oko 1.500 tokena. Uputa (tema, pitanje,
+ * pojmovi) je oko 6.000 znakova uz system granicu.
+ */
+export const WEB_SEARCH_TYPICAL = { searches: 4, inputTokens: 60_000, outputTokens: 1_500, promptChars: 6_000 } as const
+
+export interface WebSearchRunCost {
+  model: string
+  /** Ocekivani prolaz: tokeni, naknada i ukupno (USD), naplacene jedinice. */
+  typical: { tokensUsd: number; feeUsd: number; usd: number; units: number }
+  /** Najgori slucaj = rezervacija (svih 5 pretraga, puni izlaz, rezultati po pretpostavci WEB_SEARCH_RESULT_TOKENS). */
+  worst: { inputTokens: number; usd: number; units: number }
+}
+
+/** Trosak jednog prolaza web pretrage sa zadanim modelom uloge checks (cost-per-paper.mjs, MODELI_I_TROSAK.md). */
+export function webSearchRunCost(at: Date): WebSearchRunCost {
+  const model = ROLE_DEFAULT_CHAINS.checks[0]
+  const t = WEB_SEARCH_TYPICAL
+  const tokensUsd = usd(model, t.inputTokens, t.outputTokens, at)
+  const feeUsd = t.searches * WEB_SEARCH_FEE_USD
+  const reserved = estimateWebSearchCharge({ inputChars: t.promptChars, model, maxOutputTokens: WEB_SEARCH_MAX_OUTPUT_TOKENS, at })
+  const worstUsage = webSearchReservationUsage(t.promptChars, WEB_SEARCH_MAX_OUTPUT_TOKENS)
+  return {
+    model,
+    typical: { tokensUsd, feeUsd, usd: tokensUsd + feeUsd, units: webSearchCharge({ model, usage: { inputTokens: t.inputTokens, outputTokens: t.outputTokens }, searches: t.searches, reserved, at }).charged },
+    worst: { inputTokens: worstUsage.inputTokens, usd: usd(model, worstUsage.inputTokens, worstUsage.outputTokens, at) + WEB_SEARCH_MAX_USES * WEB_SEARCH_FEE_USD, units: reserved },
+  }
+}
+export { webSearchFeeUnits }
 
 export function estimatePaper(type: PaperType, at: Date, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): PaperEstimate {
   const calls = paperCalls(type, assumptions)

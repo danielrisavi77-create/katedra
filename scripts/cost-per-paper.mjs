@@ -13,7 +13,7 @@ if (Number.isNaN(at.getTime())) {
 }
 
 const jiti = createJiti(import.meta.url)
-const { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, paperCalls, passCoverage, SOURCE_SCREEN_CANDIDATES, sourceScreenUsd, SUBCHAPTER_WORDS, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
+const { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, paperCalls, passCoverage, SOURCE_SCREEN_CANDIDATES, sourceScreenUsd, SUBCHAPTER_WORDS, TOKENS_PER_WORD, WEB_SEARCH_TYPICAL, webSearchRunCost } = await jiti.import('../lib/server/ai/cost-estimate.ts')
 const estimates = estimateAllPapers(at)
 
 if (args.includes('--json')) {
@@ -59,6 +59,12 @@ console.log(`\nProbir izvora modelom (po radu, isti za svaku vrstu rada; ${SOURC
 const money4 = (value) => `$${value.toFixed(4)}`
 for (const call of screenCalls) console.log(`${pad(call.task, 34)}${lpad(call.inputTokens, 11)}${lpad(call.outputTokens, 12)}${lpad(money4(screen.byTask[call.task]), 10)}`)
 console.log(`${pad('UKUPNO probir', 34)}${lpad('', 23)}${lpad(money4(screen.usd), 10)} (ponovni pokušaj koraka izvora plaća probir ponovno)`)
+
+// Web pretraga modelom (source_web_search): tokeni i naknada 10 USD na 1000 pretraga; jedan prolaz po koraku izvora.
+const webRun = webSearchRunCost(at)
+console.log(`\nWeb pretraga modelom (po prolazu koraka izvora, model ${webRun.model})`)
+console.log(`${pad('Očekivano', 34)}${lpad(`${WEB_SEARCH_TYPICAL.searches} pretrage, ${WEB_SEARCH_TYPICAL.inputTokens} ul. tok.`, 34)} tokeni ${money4(webRun.typical.tokensUsd)} + pretrage ${money4(webRun.typical.feeUsd)} = ${money4(webRun.typical.usd)} (${webRun.typical.units} jed.)`)
+console.log(`${pad('Najgore (rezervacija)', 34)}${lpad(`5 pretraga, ${webRun.worst.inputTokens} ul. tok.`, 34)} ${money4(webRun.worst.usd)} (${webRun.worst.units} jed.)`)
 
 const heavy = estimateAllPapers(at, conservative)
 console.log(`\nKonzervativno: ${CONSERVATIVE_TOKENS_PER_WORD} tokena/riječ za sav hrvatski tekst (kontekst do ${conservative.contextCapTokens} tokena po pozivu), zadani modeli`)

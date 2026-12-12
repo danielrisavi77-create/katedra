@@ -7,6 +7,11 @@ export type SourceType = 'article' | 'preprint' | 'book' | 'chapter' | 'conferen
 export type ProviderId =
   | 'openalex' | 'crossref' | 'semanticscholar' | 'pubmed' | 'europepmc' | 'core' | 'doaj'
   | 'hrcak' | 'eurlex' | 'narodne-novine' | 'data-link'
+  /** Web pretraga modelom (alat web_search providera); nije registar i nema konektor (lib/server/sources/web-resolve.ts). */
+  | 'web'
+
+/** Registri s konektorom (sve osim web pretrage modelom). */
+export type RegistryProviderId = Exclude<ProviderId, 'web'>
 
 export interface SourceAuthor { family: string; given: string }
 
@@ -91,7 +96,8 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     type: c.type,
     ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
-    ...(c.attribution ? { notes: `${c.attribution}${c.url ? `: ${c.url}` : ''}` } : {}),
+    // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).
+    ...(c.attribution || c.registryNote ? { notes: [c.attribution ? `${c.attribution}${c.url ? `: ${c.url}` : ''}` : '', c.registryNote ?? ''].filter(Boolean).join(' ') } : {}),
     origin: 'registry',
     verified: false,
   }
