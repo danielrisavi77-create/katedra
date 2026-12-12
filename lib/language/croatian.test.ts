@@ -47,7 +47,7 @@ describe('navodnici', () => {
   it('krivotvoren nalaz u zaštićenom području se odbija', () => {
     const t = 'Vidi (Horvat, 2019: „citat“ 12).'
     const i = t.indexOf('„')
-    const forged: LanguageFinding = { ruleId: 'navodnici-tipografski', severity: 'upozorenje', start: i, end: i + 1, quote: '„', message: 'x', fix: '"' }
+    const forged: LanguageFinding = { ruleId: 'navodnici-tipografski', severity: 'upozorenje', level: 'SIGNAL', start: i, end: i + 1, quote: '„', message: 'x', fix: '"' }
     expect(applySafeFixes(t, [forged])).toBe(t)
   })
 })
@@ -106,10 +106,33 @@ describe('brojevi', () => {
 })
 
 describe('crtice', () => {
-  it('spojnica s razmacima postaje en crtica s razmacima', () => {
-    expect(fixed('Rad je gotov - i to dobar.')).toBe('Rad je gotov – i to dobar.')
-    expect(fixed('Rad je gotov -- i to dobar.')).toBe('Rad je gotov – i to dobar.')
-    expect(fixed('Rad je gotov — i to dobar.')).toBe('Rad je gotov – i to dobar.')
+  const THREE = 'Rad je gotov - i to dobar. Plan je dug - ali jasan. Kraj je blizu - čini se.'
+  it('umetnuta crtica više nije sigurni popravak: tekst ostaje, nalaz je oznaka s brojem u radu', () => {
+    expect(fixed(THREE)).toBe(THREE)
+    expect(fixed('Rad je gotov — i to dobar. Plan je dug – ali jasan. Kraj je blizu -- čini se.')).toBe('Rad je gotov — i to dobar. Plan je dug – ali jasan. Kraj je blizu -- čini se.')
+    const hits = lintCroatian(THREE).filter((f) => f.ruleId === 'crtica-umetnuta')
+    expect(hits).toHaveLength(3)
+    for (const h of hits) {
+      expect(h.fix).toBeNull()
+      expect(h.message).toContain('3 u radu, najviše 2')
+    }
+    expect(SAFE_RULE_IDS.has('crtica-umetnuta')).toBe(false)
+  })
+  it('negativna kontrola: najviše dvije umetnute crtice u radu su dopuštene, en crtica u rasponu nije umetak', () => {
+    expect(lintCroatian('Rad je gotov - i to dobar. Plan je dug – ali jasan.').filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(0)
+    expect(lintCroatian('Godine 2019–2024 i str. 12–15 i 0 – 12 bodova, a-b. Rad je gotov - i to dobar. Plan je dug – ali jasan. Kraj je blizu — čini se.').filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(3)
+    expect(lintCroatian('Godine 2019–2024, NN 177/04–151/25, str. 627–650.').filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(0)
+  })
+  it('broji se nad cijelim radom: dvije u ovom poglavlju i dvije drugdje su četiri', () => {
+    const text = 'Rad je gotov - i to dobar. Plan je dug – ali jasan.'
+    expect(lintCroatian(text, { profile: { asideDashesElsewhere: 2 } }).filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(2)
+    expect(lintCroatian(text, { profile: { asideDashesElsewhere: 0 } }).filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(0)
+    expect(lintReport(THREE).asideDashes).toBe(3)
+    expect(lintReport('Bez crtica 2019–2024.').asideDashes).toBe(0)
+  })
+  it('oznaka na početku rečenice i tablični redak ne broje se kao umetak', () => {
+    expect(lintCroatian('H1 – povezanost postoji. H2 – razlika ne postoji. n – broj; % – postotak. Rad je gotov - i to dobar. Plan je dug – ali jasan. Kraj je blizu — čini se.').filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(3)
+    expect(lintCroatian('| a - b | c - d |\n| e - f | g - h |\n| i - j | k - l |').filter((f) => f.ruleId === 'crtica-umetnuta')).toHaveLength(0)
   })
   it('složenice sa spojnicom i popisi se ne diraju', () => {
     expect(fixed('društveno-politički odnosi')).toBe('društveno-politički odnosi')
@@ -318,9 +341,9 @@ describe('sigurni popravci', () => {
   })
   it('primjenjuju se samo pravila označena sigurnima', () => {
     const t = 'Pitam se da li je tako.'
-    const forged: LanguageFinding = { ruleId: 'da-li', severity: 'greska', start: 9, end: 14, quote: 'da li', message: 'x', fix: 'je li' }
+    const forged: LanguageFinding = { ruleId: 'da-li', severity: 'greska', level: 'SIGNAL', start: 9, end: 14, quote: 'da li', message: 'x', fix: 'je li' }
     expect(applySafeFixes(t, [forged])).toBe(t)
-    const fakeRule: LanguageFinding = { ruleId: 'nepoznato', severity: 'greska', start: 0, end: 5, quote: 'Pitam', message: 'x', fix: 'X' }
+    const fakeRule: LanguageFinding = { ruleId: 'nepoznato', severity: 'greska', level: 'SIGNAL', start: 0, end: 5, quote: 'Pitam', message: 'x', fix: 'X' }
     expect(applySafeFixes(t, [fakeRule])).toBe(t)
   })
   it('zastarjeli i krivotvoreni nalazi nemaju učinka', () => {
@@ -328,7 +351,7 @@ describe('sigurni popravci', () => {
     const [f] = lintCroatian(t).filter((x) => x.fix !== null)
     expect(applySafeFixes('Drugi tekst 12% ovdje.', [f])).toBe('Drugi tekst 12% ovdje.')
     const inCitation = 'Vidi (Horvat, 2019: 12-15) ovdje.'
-    const bad: LanguageFinding = { ruleId: 'raspon-spojnica', severity: 'greska', start: inCitation.indexOf('12-15'), end: inCitation.indexOf('12-15') + 5, quote: '12-15', message: 'x', fix: '12–15' }
+    const bad: LanguageFinding = { ruleId: 'raspon-spojnica', severity: 'greska', level: 'SIGNAL', start: inCitation.indexOf('12-15'), end: inCitation.indexOf('12-15') + 5, quote: '12-15', message: 'x', fix: '12–15' }
     expect(applySafeFixes(inCitation, [bad])).toBe(inCitation)
   })
   it('navodnik: popravak koji nije ravni navodnik se odbija', () => {
@@ -368,5 +391,36 @@ describe('lintReport', () => {
   })
   it('čist tekst nema nalaza', () => {
     expect(lintCroatian(`Rast je u 2019. godini iznosio 12${NB}% (Horvat, 2019). Rezultati su jasni.`)).toHaveLength(0)
+  })
+})
+
+describe('dopune iz provjeri_jezik.py i glas_fpzg.md (RP5)', () => {
+  it('"Isti je" kao zamjenica na početku rečenice se označava, ali ne kao pridjev', () => {
+    expect(has('Nalaz je jasan. Isti je potvrđen.', 'isti-kao-zamjenica')).toBe(true)
+    expect(has('Isti autor tvrdi drugo.', 'isti-kao-zamjenica')).toBe(false)
+  })
+  it('redni broj uz razred i poglavlje traži točku, i samo se označava', () => {
+    const f = lintCroatian('To stoji u 3 poglavlju.').find((x) => x.ruleId === 'redni-broj-bez-tocke')
+    expect(f?.fix).toBeNull()
+    expect(has('To stoji u 3. poglavlju.', 'redni-broj-bez-tocke')).toBe(false)
+  })
+  it('niječnica uz "radi" i "zna" piše se odvojeno (sigurni popravak)', () => {
+    expect(fixed('On neradi i nezna.')).toBe('On ne radi i ne zna.')
+    expect(has('On ne radi.', 'ne-spojeno')).toBe(false)
+  })
+  it('"Sa" na početku rečenice pred riječju koja ne počinje na s, š, z, ž je pogreška', () => {
+    expect(has('Sa dobrim razlogom.', 'sa-umjesto-s')).toBe(true)
+    expect(has('Sa svim autorima.', 'sa-umjesto-s')).toBe(false)
+  })
+  it('šablone iz glas_fpzg.md §6 se označavaju kao stil, bez popravka', () => {
+    const f = lintCroatian('Cilj rada je sistematizirati literaturu. Rad je strukturiran u pet poglavlja.').filter((x) => x.ruleId === 'fpzg-sablona')
+    expect(f).toHaveLength(2)
+    expect(f.every((x) => x.severity === 'stil' && x.fix === null)).toBe(true)
+    expect(has('Cilj rada je pokazati razliku među strankama.', 'fpzg-sablona')).toBe(false)
+  })
+  it('svaki nalaz lektora ima razinu SIGNAL', () => {
+    const all = lintCroatian('Cilj rada je sistematizirati. Pitam se da li je tako - i to 12% u 3 poglavlju.')
+    expect(all.length).toBeGreaterThan(3)
+    expect(all.every((f) => f.level === 'SIGNAL')).toBe(true)
   })
 })

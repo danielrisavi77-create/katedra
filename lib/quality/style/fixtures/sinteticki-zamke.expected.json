@@ -1,0 +1,655 @@
+{
+ "ai_style": {
+  "mjere": {
+   "naziv": "cijeli rad",
+   "rijeci": 362,
+   "odlomaka": 11,
+   "recenica": 45,
+   "kohezija_na_1000": 8.3,
+   "veznika_ukupno": 3,
+   "razlicitih_veznika": 3,
+   "veznici": {
+    "međutim": 1,
+    "pritom": 1,
+    "time": 1
+   },
+   "medijan": 8,
+   "prosjek": 8.0,
+   "sd": 3.2,
+   "najduza": 16,
+   "udio_dugih": 0.0,
+   "udio_kratkih": 0.8,
+   "najduze_recenice": [
+    "Riječ je o istraživanju koje povezuje dvije pojave, a ne o uzročnom modelu (Perić, 2019: 14).",
+    "Drugo, razlika je mala: svi autori slažu se da je učinak slab (Perić, 2019: 21).",
+    "Prvo, nalaz je stabilan: udio ispitanika iznosi 12 %, što je 0,12 cijelog uzorka."
+   ],
+   "pocetci": {
+    "riječ je": 1,
+    "time se": 1,
+    "rezultati su": 1,
+    "nadalje, uzorak": 1,
+    "to je": 1,
+    "prvo, istraživanje": 1,
+    "drugo, anketa": 1,
+    "treće, uzorak": 1
+   },
+   "glagoli": {
+    "navodi": 5,
+    "tvrdi": 3,
+    "pokazuje": 1
+   },
+   "fraze": {
+    "Riječ je o": 1,
+    "Time se": 1,
+    "pokazna zamjenica + je + imenica": 1,
+    "Nadalje / Osim toga / Također (prazni šav)": 1
+   },
+   "ograde": 10,
+   "ograde_na_1000": 27.6
+  },
+  "nalazi": [
+   {
+    "id": "kohezija-niska",
+    "key": null,
+    "severity": "greska",
+    "poruka": "kohezija 8.3/1000 (prag 15.0)"
+   },
+   {
+    "id": "ograde-gustoca",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "ograde 10× (27.6/1000, prag 4.0)"
+   },
+   {
+    "id": "veznici-malo-razlicitih",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "samo 3 različitih veznih sredstava"
+   },
+   {
+    "id": "medijan-prekratak",
+    "key": null,
+    "severity": "greska",
+    "poruka": "medijan rečenice 8 riječi (prag 20–24)"
+   },
+   {
+    "id": "sd-malen",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "sd duljine rečenice 3.2 (prag ≥8.0)"
+   },
+   {
+    "id": "udio-kratkih",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "rečenica ≤10 riječi: 80 % (prag 15 %)"
+   },
+   {
+    "id": "glagol-atribucije",
+    "key": "navodi",
+    "severity": "upozorenje",
+    "poruka": "glagol uvođenja izvora „navodi\" 5×"
+   }
+  ],
+  "poglavlja": [
+   {
+    "mjere": {
+     "naziv": "Uvod",
+     "rijeci": 105,
+     "odlomaka": 3,
+     "recenica": 11,
+     "kohezija_na_1000": 19.0,
+     "veznika_ukupno": 2,
+     "razlicitih_veznika": 2,
+     "veznici": {
+      "međutim": 1,
+      "time": 1
+     },
+     "medijan": 8,
+     "prosjek": 9.5,
+     "sd": 4.0,
+     "najduza": 16,
+     "udio_dugih": 0.0,
+     "udio_kratkih": 0.636,
+     "najduze_recenice": [
+      "Riječ je o istraživanju koje povezuje dvije pojave, a ne o uzročnom modelu (Perić, 2019: 14).",
+      "Drugo, razlika je mala: svi autori slažu se da je učinak slab (Perić, 2019: 21).",
+      "Prvo, nalaz je stabilan: udio ispitanika iznosi 12 %, što je 0,12 cijelog uzorka."
+     ],
+     "pocetci": {
+      "riječ je": 1,
+      "time se": 1,
+      "rezultati su": 1,
+      "nadalje, uzorak": 1,
+      "to je": 1,
+      "prvo, istraživanje": 1,
+      "drugo, anketa": 1,
+      "treće, uzorak": 1
+     },
+     "glagoli": {},
+     "fraze": {
+      "Riječ je o": 1,
+      "Time se": 1,
+      "pokazna zamjenica + je + imenica": 1,
+      "Nadalje / Osim toga / Također (prazni šav)": 1
+     },
+     "ograde": 4,
+     "ograde_na_1000": 38.1
+    },
+    "nalazi": [
+     {
+      "id": "ograde-gustoca",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "ograde 4× (38.1/1000, prag 4.0)"
+     },
+     {
+      "id": "veznici-malo-razlicitih",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "samo 2 različitih veznih sredstava"
+     },
+     {
+      "id": "medijan-prekratak",
+      "key": null,
+      "severity": "greska",
+      "poruka": "medijan rečenice 8 riječi (prag 20–24)"
+     },
+     {
+      "id": "sd-malen",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "sd duljine rečenice 4.0 (prag ≥8.0)"
+     },
+     {
+      "id": "udio-kratkih",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "rečenica ≤10 riječi: 64 % (prag 15 %)"
+     }
+    ]
+   },
+   {
+    "mjere": {
+     "naziv": "Teorijski okvir",
+     "rijeci": 257,
+     "odlomaka": 8,
+     "recenica": 34,
+     "kohezija_na_1000": 3.9,
+     "veznika_ukupno": 1,
+     "razlicitih_veznika": 1,
+     "veznici": {
+      "pritom": 1
+     },
+     "medijan": 8.0,
+     "prosjek": 7.6,
+     "sd": 2.7,
+     "najduza": 12,
+     "udio_dugih": 0.0,
+     "udio_kratkih": 0.853,
+     "najduze_recenice": [
+      "Jedini nalaz o tome potječe iz 2017. godine (Kovač, 2018: [PROVJERI STR.]).",
+      "Drugi autor tvrdi — što je uobičajeno — da je model uzak.",
+      "Nikad se nije dogodilo da je stopa pala (Kovač, 2018: 9)."
+     ],
+     "pocetci": {
+      "perić navodi": 1,
+      "marić navodi": 1,
+      "horvat navodi": 1,
+      "kovač navodi": 1,
+      "novak navodi": 1,
+      "ispitanici su": 1,
+      "trošak programa": 1,
+      "nikad se": 1
+     },
+     "glagoli": {
+      "navodi": 5,
+      "tvrdi": 3,
+      "pokazuje": 1
+     },
+     "fraze": {},
+     "ograde": 6,
+     "ograde_na_1000": 23.3
+    },
+    "nalazi": [
+     {
+      "id": "kohezija-niska",
+      "key": null,
+      "severity": "greska",
+      "poruka": "kohezija 3.9/1000 (prag 15.0)"
+     },
+     {
+      "id": "ograde-gustoca",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "ograde 6× (23.3/1000, prag 4.0)"
+     },
+     {
+      "id": "veznici-malo-razlicitih",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "samo 1 različitih veznih sredstava"
+     },
+     {
+      "id": "medijan-prekratak",
+      "key": null,
+      "severity": "greska",
+      "poruka": "medijan rečenice 8.0 riječi (prag 20–24)"
+     },
+     {
+      "id": "sd-malen",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "sd duljine rečenice 2.7 (prag ≥8.0)"
+     },
+     {
+      "id": "udio-kratkih",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "rečenica ≤10 riječi: 85 % (prag 15 %)"
+     },
+     {
+      "id": "glagol-atribucije",
+      "key": "navodi",
+      "severity": "upozorenje",
+      "poruka": "glagol uvođenja izvora „navodi\" 5×"
+     }
+    ]
+   }
+  ]
+ },
+ "zamke": {
+  "rijeci": 354,
+  "recenica": 42,
+  "odlomaka": 9,
+  "poglavlja": [
+   "Uvod",
+   "Teorijski okvir"
+  ],
+  "stil": "autor-godina",
+  "pragovi": {
+   "dvotocka_na_1000": 3.0,
+   "dvotocka_min_broj": 4,
+   "spojna_crtica_po_radu": 2,
+   "kostur_zaredom": 3,
+   "kostur_odlomka_min": 3,
+   "shema_zaredom": 3
+  },
+  "a_zarez_veliko": [
+   {
+    "poglavlje": "Uvod",
+    "rijec": "Međutim",
+    "recenica": "Rezultati su jasni, Međutim nisu potpuni."
+   }
+  ],
+  "b_tik": {
+   "po_poglavljima": [
+    {
+     "poglavlje": "Uvod",
+     "rijeci": 105,
+     "dvotocke": 3,
+     "dvotocka_na_1000": 28.6,
+     "spojne_crtice": 0,
+     "prag_dvotocka": false
+    },
+    {
+     "poglavlje": "Teorijski okvir",
+     "rijeci": 249,
+     "dvotocke": 3,
+     "dvotocka_na_1000": 12.0,
+     "spojne_crtice": 5,
+     "prag_dvotocka": false
+    }
+   ],
+   "rijeci": 354,
+   "dvotocke": 6,
+   "dvotocka_na_1000": 16.9,
+   "spojne_crtice": 5,
+   "prag_dvotocka": true,
+   "prag_crtica": true,
+   "kosturi": [
+    [
+     "Uvod",
+     "dvotočka",
+     "Prvo, nalaz je stabilan: udio ispitanika iznosi 12 %, što je 0,12 cijelog uzorka."
+    ],
+    [
+     "Teorijski okvir",
+     "spojna crtica",
+     "Autor tvrdi — što je rijetko — da je model valjan."
+    ]
+   ]
+  },
+  "c_kostur": [],
+  "d_jedinice": [
+   {
+    "razina": "i",
+    "poglavlje": "Uvod",
+    "vrsta": "jedinica samo uz drugi član raspona",
+    "opis": "„od 3 do 5 %\" — Treće, razdoblje je kratko: od 3 do 5 % ispitanika promijenilo je mišljenje."
+   },
+   {
+    "razina": "!",
+    "poglavlje": "Teorijski okvir",
+    "vrsta": "ista veličina u dvjema jedinicama",
+    "opis": "godina i mjeseci — Ispitanici su ostajali 3–5 godina i 48 mjeseci u programu."
+   }
+  ],
+  "e_jednokratne": [
+   {
+    "poglavlje": "Uvod",
+    "brojke": [
+     "1250"
+    ],
+    "recenica": "Treće, uzorak čini 1.250 ispitanika (Marić i Horvat, 2020: 33)."
+   }
+  ],
+  "f_doseg": [
+   {
+    "poglavlje": "Uvod",
+    "kvantifikatori": [
+     "svi"
+    ],
+    "recenica": "Drugo, razlika je mala: svi autori slažu se da je učinak slab (Perić, 2019: 21)."
+   },
+   {
+    "poglavlje": "Teorijski okvir",
+    "kvantifikatori": [
+     "nikad"
+    ],
+    "recenica": "Nikad se nije dogodilo da je stopa pala (Kovač, 2018: 9)."
+   },
+   {
+    "poglavlje": "Teorijski okvir",
+    "kvantifikatori": [
+     "jedini"
+    ],
+    "recenica": "Jedini nalaz o tome potječe iz 2017. godine (Kovač, 2018: [PROVJERI STR.])."
+   }
+  ],
+  "sazetak": {
+   "a_zarez_veliko": 1,
+   "b_dvotocka_na_1000": 16.9,
+   "b_spojne_crtice": 5,
+   "b_kosturi_zaredom": 2,
+   "c_kostur_odlomka": 0,
+   "d_jedinice": 1,
+   "d_jedinice_info": 1,
+   "e_jednokratne": 1,
+   "f_doseg": 3
+  }
+ },
+ "jezik": {
+  "nalazi": [
+   {
+    "pravilo": "sa_umjesto_s",
+    "stanje": "❌",
+    "poruka": "„sa” se piše samo pred s, š, z, ž, ks, ps i pred „mnom”",
+    "nadjeno": "Sa o",
+    "kontekst": "se pokazuje da su rezultati stabilni. »Sa o«vim istraživanjem nije jasno da li je"
+   },
+   {
+    "pravilo": "sa_umjesto_s",
+    "stanje": "❌",
+    "poruka": "„sa” se piše samo pred s, š, z, ž, ks, ps i pred „mnom”",
+    "nadjeno": "sa d",
+    "kontekst": ". Nema nalaza u vezi toga. Ide s sebe »sa d«obrim razlogom ,  uz 8% ispitanika. Ta"
+   },
+   {
+    "pravilo": "s_umjesto_sa",
+    "stanje": "❌",
+    "poruka": "pred riječju na s/š/z/ž ide „sa”",
+    "nadjeno": "s sebe",
+    "kontekst": "stotaka. Nema nalaza u vezi toga. Ide »s sebe« sa dobrim razlogom ,  uz 8% ispitanik"
+   },
+   {
+    "pravilo": "ne_spojeno",
+    "stanje": "❌",
+    "poruka": "niječnica „ne” piše se odvojeno od glagola",
+    "nadjeno": "Neznam",
+    "kontekst": "m na to, treba da se ponovi mjerenje. »Neznam« što bi dalje. Istraživanje je provede"
+   },
+   {
+    "pravilo": "da_li",
+    "stanje": "❌",
+    "poruka": "u hrvatskom standardu upitna čestica je „je li”, ne „da li”",
+    "nadjeno": "da li",
+    "kontekst": "lni. Sa ovim istraživanjem nije jasno »da li« je učinak stabilan. Obzirom na to, tr"
+   },
+   {
+    "pravilo": "da_prezent",
+    "stanje": "❌",
+    "poruka": "uz modalni glagol ide infinitiv, ne „da + prezent” („treba napraviti”, ne „treba da se napravi”)",
+    "nadjeno": "treba da se ponovi",
+    "kontekst": "li je učinak stabilan. Obzirom na to, »treba da se ponovi« mjerenje. Neznam što bi dalje. Istraž"
+   },
+   {
+    "pravilo": "obzirom",
+    "stanje": "❌",
+    "poruka": "„s obzirom na”, ne „obzirom na”",
+    "nadjeno": "Obzirom na",
+    "kontekst": "nije jasno da li je učinak stabilan. »Obzirom na« to, treba da se ponovi mjerenje. Nezn"
+   },
+   {
+    "pravilo": "u_vezi_bez_s",
+    "stanje": "❌",
+    "poruka": "„u vezi s tim/time”, ne „u vezi toga”",
+    "nadjeno": "u vezi toga",
+    "kontekst": ", što iznosi 5 postotaka. Nema nalaza »u vezi toga«. Ide s sebe sa dobrim razlogom ,  uz"
+   },
+   {
+    "pravilo": "enklitika_pocetak",
+    "stanje": "❌",
+    "poruka": "rečenica ne počinje enklitikom",
+    "nadjeno": "Je p",
+    "kontekst": "provedeno 12.9.2026 od strane autora. »Je p«otrebno provjeriti nalaze. Isti je dob"
+   },
+   {
+    "pravilo": "redni_broj_bez_tocke",
+    "stanje": "❌",
+    "poruka": "redni broj piše se s točkom („u 20. stoljeću”)",
+    "nadjeno": "u 3 poglavlju",
+    "kontekst": "no provjeriti nalaze. Isti je dobiven »u 3 poglavlju«. Vršimo analizu putem ankete. Radi to"
+   },
+   {
+    "pravilo": "datum_bez_razmaka",
+    "stanje": "❌",
+    "poruka": "u datumu iza točke ide razmak („12. 9. 2026.”)",
+    "nadjeno": "12.9.2026",
+    "kontekst": "o bi dalje. Istraživanje je provedeno »12.9.2026« od strane autora. Je potrebno provjer"
+   },
+   {
+    "pravilo": "razmak_pred_interpunkcijom",
+    "stanje": "❌",
+    "poruka": "razmak ne stoji ispred zareza, točke sa zarezom ni dvotočke",
+    "nadjeno": ",",
+    "kontekst": "zi toga. Ide s sebe sa dobrim razlogom» ,«  uz 8% ispitanika. Tablica 1. Udio po"
+   },
+   {
+    "pravilo": "dvostruki_razmak",
+    "stanje": "❌",
+    "poruka": "dvostruki razmak",
+    "nadjeno": "",
+    "kontekst": "toga. Ide s sebe sa dobrim razlogom ,»  «uz 8% ispitanika. Tablica 1. Udio po s"
+   },
+   {
+    "pravilo": "spojnica_u_rasponu",
+    "stanje": "❌",
+    "poruka": "u rasponu brojeva ide en crtica (–), ne spojnica (-)",
+    "nadjeno": "5-10",
+    "kontekst": "ataka, rezultat nije jasan. Raspon je »5-10« ispitanika, što iznosi 5 postotaka. N"
+   },
+   {
+    "pravilo": "postotaka",
+    "stanje": "❌",
+    "poruka": "uz broj ide „posto” ili znak %, a razlika dviju stopa izražava se u „postotnim bodovima”",
+    "nadjeno": "5 postotaka",
+    "kontekst": "Raspon je 5-10 ispitanika, što iznosi »5 postotaka«. Nema nalaza u vezi toga. Ide s sebe"
+   },
+   {
+    "pravilo": "od_strane",
+    "stanje": "⚠️",
+    "poruka": "„od strane X” je administrativizam; napiši aktivnom rečenicom ili „X je + glagol”",
+    "nadjeno": "od strane autora",
+    "kontekst": ". Istraživanje je provedeno 12.9.2026 »od strane autora«. Je potrebno provjeriti nalaze. Isti"
+   },
+   {
+    "pravilo": "isti_kao_zamjenica",
+    "stanje": "⚠️",
+    "poruka": "„isti” kao zamjenica je uredski stil; ponovi imenicu",
+    "nadjeno": "Isti je",
+    "kontekst": "utora. Je potrebno provjeriti nalaze. »Isti je« dobiven u 3 poglavlju. Vršimo analizu"
+   },
+   {
+    "pravilo": "vrsiti",
+    "stanje": "⚠️",
+    "poruka": "„vršiti analizu” → „analizirati”; glagol umjesto perifraze",
+    "nadjeno": "Vršimo analizu",
+    "kontekst": "alaze. Isti je dobiven u 3 poglavlju. »Vršimo analizu« putem ankete. Radi toga što nema poda"
+   },
+   {
+    "pravilo": "putem",
+    "stanje": "⚠️",
+    "poruka": "„putem” je često suvišno; provjeri može li stajati instrumental ili „preko”",
+    "nadjeno": "putem ankete",
+    "kontekst": "dobiven u 3 poglavlju. Vršimo analizu »putem ankete«. Radi toga što nema podataka, rezulta"
+   },
+   {
+    "pravilo": "postotak_bez_razmaka",
+    "stanje": "⚠️",
+    "poruka": "između broja i znaka % ide razmak (5 %) — ako kućni stil traži drukčije, zanemari",
+    "nadjeno": "8%",
+    "kontekst": ". Ide s sebe sa dobrim razlogom ,  uz »8%« ispitanika. Tablica 1. Udio po skupin"
+   },
+   {
+    "pravilo": "radi_toga_sto",
+    "stanje": "⚠️",
+    "poruka": "uzrok je „zbog”, namjera je „radi”",
+    "nadjeno": "Radi toga što",
+    "kontekst": "glavlju. Vršimo analizu putem ankete. »Radi toga što« nema podataka, rezultat nije jasan. R"
+   }
+  ],
+  "rjecnik": null,
+  "rjecnik_poruka": "rječnički prolaz nije tražen",
+  "znakova": 2134
+ },
+ "ponavljanje": {
+  "recenica": 44,
+  "prosjek": 8.9,
+  "medijan": 8.0,
+  "min": 4,
+  "max": 25,
+  "kratke": 24,
+  "kratke_udio": 0.5454545454545454,
+  "pocetci": [
+   [
+    "# uvod",
+    1
+   ],
+   [
+    "time se",
+    1
+   ],
+   [
+    "rezultati su",
+    1
+   ],
+   [
+    "nadalje, uzorak",
+    1
+   ],
+   [
+    "to je",
+    1
+   ],
+   [
+    "prvo, istraživanje",
+    1
+   ],
+   [
+    "drugo, anketa",
+    1
+   ],
+   [
+    "treće, uzorak",
+    1
+   ],
+   [
+    "prvo, nalaz",
+    1
+   ],
+   [
+    "drugo, razlika",
+    1
+   ],
+   [
+    "treće, razdoblje",
+    1
+   ],
+   [
+    "# teorijski",
+    1
+   ],
+   [
+    "marić navodi",
+    1
+   ],
+   [
+    "horvat navodi",
+    1
+   ],
+   [
+    "kovač navodi",
+    1
+   ]
+  ],
+  "fraze": [
+   [
+    "navodi da je pojam",
+    5
+   ]
+  ],
+  "glagoli": {
+   "navodi": 5,
+   "navode": 0,
+   "opisuje": 0,
+   "prikazuje": 0
+  },
+  "upozorenja": 0
+ },
+ "stil": {
+  "recenica": 45,
+  "dvotocke": 6,
+  "nabraja": 0,
+  "razrada": [
+   [
+    "Prvo, nalaz je stabilan",
+    "udio ispitanika iznosi 12 %, što je 0,12 cijelog uzorka. Dr"
+   ],
+   [
+    "osi 12 %, što je 0,12 cijelog uzorka. Drugo, razlika je mala",
+    "svi autori slažu se da je učinak slab (Perić, 2019: 21). Tr"
+   ],
+   [
+    "je učinak slab (Perić, 2019: 21). Treće, razdoblje je kratko",
+    "od 3 do 5 % ispitanika promijenilo je mišljenje."
+   ],
+   [
+    "Zaključno, može se reći da je tema složena. Ovdje je važno",
+    "pojam, mjera, uzorak: sve je to otvoreno. Napomena za stude"
+   ],
+   [
+    "eći da je tema složena. Ovdje je važno: pojam, mjera, uzorak",
+    "sve je to otvoreno. Napomena za studenta: dopuniti stranicu"
+   ],
+   [
+    "jam, mjera, uzorak: sve je to otvoreno. Napomena za studenta",
+    "dopuniti stranicu prije predaje. Pritom se pokazuje da su r"
+   ]
+  ],
+  "gustoca_na_100": 13.333333333333334,
+  "duge_crtice": 5,
+  "otvaraci": []
+ }
+}

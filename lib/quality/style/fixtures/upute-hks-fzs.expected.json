@@ -1,0 +1,421 @@
+{
+ "ai_style": {
+  "mjere": {
+   "naziv": "cijeli rad",
+   "rijeci": 1180,
+   "odlomaka": 145,
+   "recenica": 247,
+   "kohezija_na_1000": 0.8,
+   "veznika_ukupno": 1,
+   "razlicitih_veznika": 1,
+   "veznici": {
+    "tako da": 1
+   },
+   "medijan": 3,
+   "prosjek": 4.8,
+   "sd": 4.6,
+   "najduza": 18,
+   "udio_dugih": 0.0,
+   "udio_kratkih": 0.838,
+   "najduze_recenice": [
+    "Izvor podataka za tablicu ne navodi se ispod tablice nego brojem reference u natpisu tablice ako tablica nije",
+    "Naslovnica sadrži naziv sveučilišta i fakulteta, ime i prezime studenta, naslov rada, oznaku „Diplomski rad\", ime i",
+    "Kratica se pri prvom spominjanju piše u zagradi iza punog naziva, a dalje se koristi samo kratica."
+   ],
+   "pocetci": {
+    "diplomski rad": 4,
+    "temeljna dokumentacijska": 3,
+    "basic documentation": 3,
+    "popis kratica": 3,
+    "popis citirane": 3,
+    "rad se": 2,
+    "razmak između": 2,
+    "naslovi poglavlja": 2
+   },
+   "glagoli": {
+    "navodi": 10,
+    "navode": 3,
+    "prikazuje": 1,
+    "prikazuju": 1
+   },
+   "fraze": {},
+   "ograde": 0,
+   "ograde_na_1000": 0.0
+  },
+  "nalazi": [
+   {
+    "id": "kohezija-niska",
+    "key": null,
+    "severity": "greska",
+    "poruka": "kohezija 0.8/1000 (prag 15.0)"
+   },
+   {
+    "id": "veznici-malo-razlicitih",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "samo 1 različitih veznih sredstava"
+   },
+   {
+    "id": "medijan-prekratak",
+    "key": null,
+    "severity": "greska",
+    "poruka": "medijan rečenice 3 riječi (prag 20–24)"
+   },
+   {
+    "id": "sd-malen",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "sd duljine rečenice 4.6 (prag ≥8.0)"
+   },
+   {
+    "id": "udio-kratkih",
+    "key": null,
+    "severity": "upozorenje",
+    "poruka": "rečenica ≤10 riječi: 84 % (prag 15 %)"
+   },
+   {
+    "id": "pocetak-ponovljen",
+    "key": "diplomski rad",
+    "severity": "upozorenje",
+    "poruka": "početak rečenice „diplomski rad…\" 4×"
+   },
+   {
+    "id": "glagol-atribucije",
+    "key": "navodi",
+    "severity": "upozorenje",
+    "poruka": "glagol uvođenja izvora „navodi\" 10×"
+   }
+  ],
+  "poglavlja": [
+   {
+    "mjere": {
+     "naziv": "(prije prvog poglavlja)",
+     "rijeci": 1180,
+     "odlomaka": 145,
+     "recenica": 247,
+     "kohezija_na_1000": 0.8,
+     "veznika_ukupno": 1,
+     "razlicitih_veznika": 1,
+     "veznici": {
+      "tako da": 1
+     },
+     "medijan": 3,
+     "prosjek": 4.8,
+     "sd": 4.6,
+     "najduza": 18,
+     "udio_dugih": 0.0,
+     "udio_kratkih": 0.838,
+     "najduze_recenice": [
+      "Izvor podataka za tablicu ne navodi se ispod tablice nego brojem reference u natpisu tablice ako tablica nije",
+      "Naslovnica sadrži naziv sveučilišta i fakulteta, ime i prezime studenta, naslov rada, oznaku „Diplomski rad\", ime i",
+      "Kratica se pri prvom spominjanju piše u zagradi iza punog naziva, a dalje se koristi samo kratica."
+     ],
+     "pocetci": {
+      "diplomski rad": 4,
+      "temeljna dokumentacijska": 3,
+      "basic documentation": 3,
+      "popis kratica": 3,
+      "popis citirane": 3,
+      "rad se": 2,
+      "razmak između": 2,
+      "naslovi poglavlja": 2
+     },
+     "glagoli": {
+      "navodi": 10,
+      "navode": 3,
+      "prikazuje": 1,
+      "prikazuju": 1
+     },
+     "fraze": {},
+     "ograde": 0,
+     "ograde_na_1000": 0.0
+    },
+    "nalazi": [
+     {
+      "id": "kohezija-niska",
+      "key": null,
+      "severity": "greska",
+      "poruka": "kohezija 0.8/1000 (prag 15.0)"
+     },
+     {
+      "id": "veznici-malo-razlicitih",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "samo 1 različitih veznih sredstava"
+     },
+     {
+      "id": "medijan-prekratak",
+      "key": null,
+      "severity": "greska",
+      "poruka": "medijan rečenice 3 riječi (prag 20–24)"
+     },
+     {
+      "id": "sd-malen",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "sd duljine rečenice 4.6 (prag ≥8.0)"
+     },
+     {
+      "id": "udio-kratkih",
+      "key": null,
+      "severity": "upozorenje",
+      "poruka": "rečenica ≤10 riječi: 84 % (prag 15 %)"
+     },
+     {
+      "id": "pocetak-ponovljen",
+      "key": "diplomski rad",
+      "severity": "upozorenje",
+      "poruka": "početak rečenice „diplomski rad…\" 4×"
+     },
+     {
+      "id": "glagol-atribucije",
+      "key": "navodi",
+      "severity": "upozorenje",
+      "poruka": "glagol uvođenja izvora „navodi\" 10×"
+     }
+    ]
+   }
+  ]
+ },
+ "zamke": {
+  "rijeci": 1180,
+  "recenica": 247,
+  "odlomaka": 145,
+  "poglavlja": [
+   "(prije prvog poglavlja)"
+  ],
+  "stil": "autor-godina",
+  "pragovi": {
+   "dvotocka_na_1000": 3.0,
+   "dvotocka_min_broj": 4,
+   "spojna_crtica_po_radu": 2,
+   "kostur_zaredom": 3,
+   "kostur_odlomka_min": 3,
+   "shema_zaredom": 3
+  },
+  "a_zarez_veliko": [
+   {
+    "poglavlje": "(prije prvog poglavlja)",
+    "rijec": "Cilj",
+    "recenica": "Sažetak je strukturiran i sadrži podnaslove: Uvod, Cilj, Metode, Rezultati, Zaključak."
+   },
+   {
+    "poglavlje": "(prije prvog poglavlja)",
+    "rijec": "Rezultati",
+    "recenica": "Sažetak je strukturiran i sadrži podnaslove: Uvod, Cilj, Metode, Rezultati, Zaključak."
+   },
+   {
+    "poglavlje": "(prije prvog poglavlja)",
+    "rijec": "Mjesto",
+    "recenica": "Poglavlje Metode sadrži podnaslove ovim redoslijedom: Etika, Ustroj istraživanja, Mjesto i vrijeme …"
+   }
+  ],
+  "b_tik": {
+   "po_poglavljima": [
+    {
+     "poglavlje": "(prije prvog poglavlja)",
+     "rijeci": 1180,
+     "dvotocke": 7,
+     "dvotocka_na_1000": 5.9,
+     "spojne_crtice": 1,
+     "prag_dvotocka": true
+    }
+   ],
+   "rijeci": 1180,
+   "dvotocke": 7,
+   "dvotocka_na_1000": 5.9,
+   "spojne_crtice": 1,
+   "prag_dvotocka": true,
+   "prag_crtica": false,
+   "kosturi": []
+  },
+  "c_kostur": [],
+  "d_jedinice": [],
+  "e_jednokratne": [],
+  "f_doseg": [],
+  "sazetak": {
+   "a_zarez_veliko": 3,
+   "b_dvotocka_na_1000": 5.9,
+   "b_spojne_crtice": 1,
+   "b_kosturi_zaredom": 0,
+   "c_kostur_odlomka": 0,
+   "d_jedinice": 0,
+   "d_jedinice_info": 0,
+   "e_jednokratne": 0,
+   "f_doseg": 0
+  }
+ },
+ "jezik": {
+  "nalazi": [
+   {
+    "pravilo": "ravni_navodnici",
+    "stanje": "❌",
+    "poruka": "hrvatski navodnici su „ i ”, ne ravni",
+    "nadjeno": "\", a zadnji „Smjernice za buduća istraživanja\"",
+    "kontekst": "v „Prednosti i nedostatci istraživanja»\", a zadnji „Smjernice za buduća istraživanja\"«. 3.16. Zaključak Zaključak daje odgov"
+   },
+   {
+    "pravilo": "ravni_navodnici",
+    "stanje": "❌",
+    "poruka": "hrvatski navodnici su „ i ”, ne ravni",
+    "nadjeno": "\" i rednim brojem s točkom, npr. „Tablica 1.\"",
+    "kontekst": "blice. Natpis počinje riječju „Tablica»\" i rednim brojem s točkom, npr. „Tablica 1.\"«, bez kurziva. Prored natpisa je 1, ve"
+   },
+   {
+    "pravilo": "ravni_navodnici",
+    "stanje": "❌",
+    "poruka": "hrvatski navodnici su „ i ”, ne ravni",
+    "nadjeno": "\" ili „u Tablici 1\"",
+    "kontekst": "nego što se pojavi, npr. „(Tablica 1)»\" ili „u Tablici 1\"«, bez točke iza broja. Sadržaj tablica"
+   },
+   {
+    "pravilo": "ravni_navodnici",
+    "stanje": "❌",
+    "poruka": "hrvatski navodnici su „ i ”, ne ravni",
+    "nadjeno": "\" i rednim brojem s točkom, npr. „Slika 1.\"",
+    "kontekst": "i ispod slike i počinje riječju „Slika»\" i rednim brojem s točkom, npr. „Slika 1.\"«. Grafikoni su crno-bijeli i dvodimenz"
+   },
+   {
+    "pravilo": "spojnica_u_rasponu",
+    "stanje": "❌",
+    "poruka": "u rasponu brojeva ide en crtica (–), ne spojnica (-)",
+    "nadjeno": "2026-02",
+    "kontekst": "://www.unicath.hr/sites/default/files/»2026-02«/Upute%20za%20pisanje%20diplomskog%20r"
+   },
+   {
+    "pravilo": "spojnica_u_rasponu",
+    "stanje": "❌",
+    "poruka": "u rasponu brojeva ide en crtica (–), ne spojnica (-)",
+    "nadjeno": "5-10",
+    "kontekst": "slovima. 2.4. Odlomci Odlomak sadrži »5-10« redaka teksta i obrađuje jednu misao."
+   },
+   {
+    "pravilo": "spojnica_u_rasponu",
+    "stanje": "❌",
+    "poruka": "u rasponu brojeva ide en crtica (–), ne spojnica (-)",
+    "nadjeno": "115-9",
+    "kontekst": "e care. Prog Palliat Care. 2020;28(2):»115-9«. Doslovni citat stavlja se u navodnik"
+   }
+  ],
+  "rjecnik": null,
+  "rjecnik_poruka": "rječnički prolaz nije tražen",
+  "znakova": 8299
+ },
+ "ponavljanje": {
+  "recenica": 54,
+  "prosjek": 7.7,
+  "medijan": 5.5,
+  "min": 1,
+  "max": 24,
+  "kratke": 31,
+  "kratke_udio": 0.5740740740740741,
+  "pocetci": [
+   [
+    "diplomski rad",
+    2
+   ],
+   [
+    "razmak između",
+    2
+   ],
+   [
+    "posebne upute",
+    1
+   ],
+   [
+    "[rekonstrukcija —",
+    1
+   ],
+   [
+    "tekst je",
+    1
+   ],
+   [
+    "brojevi stranica",
+    1
+   ],
+   [
+    "izvornik: https://www.unicath.hr/sites/default/files/2026-02/upute%20za%20pisanje%20diplomskog%20rada%20fzs%20hks.pdf]",
+    1
+   ],
+   [
+    "opće odredbe",
+    1
+   ],
+   [
+    "tema diplomskog",
+    1
+   ],
+   [
+    "tema mora",
+    1
+   ],
+   [
+    "1.2.",
+    1
+   ],
+   [
+    "istraživanje diplomski",
+    1
+   ],
+   [
+    "kvantitativno istraživanje",
+    1
+   ],
+   [
+    "kvalitativno istraživanje",
+    1
+   ],
+   [
+    "istraživanje se",
+    1
+   ]
+  ],
+  "fraze": [],
+  "glagoli": {
+   "navodi": 0,
+   "navode": 0,
+   "opisuje": 0,
+   "prikazuje": 0
+  },
+  "upozorenja": 0
+ },
+ "stil": {
+  "recenica": 156,
+  "dvotocke": 8,
+  "nabraja": 1,
+  "razrada": [
+   [
+    "rečenica su rekonstruirane, ne prepisane. Izvornik",
+    "https://www.unicath.hr/sites/default/files/2026-02/Upute%20"
+   ],
+   [
+    "rečenica su rekonstruirane, ne prepisane. Izvornik: https",
+    "//www.unicath.hr/sites/default/files/2026-02/Upute%20za%20pi"
+   ],
+   [
+    "Sažetak je strukturiran i sadrži podnaslove",
+    "Uvod, Cilj, Metode, Rezultati, Zaključak. Sažetak može imat"
+   ],
+   [
+    "Summary je prijevod sažetka na engleski jezik i sadrži",
+    "Title, Background, Aim, Methods, Results, Conclusion. Ispod"
+   ],
+   [
+    "Poglavlje Metode sadrži podnaslove ovim redoslijedom",
+    "Etika, Ustroj istraživanja, Mjesto i vrijeme provedbe, Jedi"
+   ],
+   [
+    "Primjer",
+    "Kellehear A. Compassionate Cities: global significance and"
+   ],
+   [
+    "Primjer: Kellehear A. Compassionate Cities",
+    "global significance and meaning for palliative care. Prog P"
+   ]
+  ],
+  "gustoca_na_100": 5.128205128205128,
+  "duge_crtice": 1,
+  "otvaraci": []
+ }
+}

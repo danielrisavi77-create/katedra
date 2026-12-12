@@ -1,4 +1,4 @@
-import type { FindingSeverity, LintOptions } from './types'
+import type { FindingLevel, FindingSeverity, LintOptions } from './types'
 import type { QuoteAnalysis } from './protect'
 
 export interface RawHit {
@@ -11,11 +11,15 @@ export interface RawHit {
 export interface RuleContext {
   quotes: QuoteAnalysis
   options: LintOptions
+  /** Pada li raspon u zaštićeno područje (citat, URL, literatura, navodnici); isto mjerilo koje lintCroatian primjenjuje na nalaze. */
+  isProtected?: (start: number, end: number) => boolean
 }
 
 export interface RuleDef {
   id: string
   severity: FindingSeverity
+  /** Razina po `prioriteti.md`; zadano SIGNAL (lektor je savjetodavni sloj). */
+  level?: FindingLevel
   /** Samo pravila označena sigurnima smiju mijenjati tekst u applySafeFixes. */
   safe: boolean
   message: string
@@ -188,20 +192,42 @@ const datumRazmaci: RuleDef = {
 
 // ---------- crtice ----------
 
+/** Kućni stil FPZG-a (`glas_fpzg.md` §7, odluka vlasnika 2026-12-12): najviše dvije umetnute crtice u cijelom radu. */
+export const ASIDE_DASH_MAX = 2
+
+// Umetak je spojnica, dvije spojnice, duga ili en crtica s razmacima oko nje. En crtica bez razmaka (raspon 2019–2024)
+// nije umetak. Oznake na početku rečenice ("H1 – povezanost postoji") i tablični retci ne broje se.
+const ASIDE_RE = `(?<=[${LET}.,;:)”“"»\u0027])[ \t]+(?:-|--|—|–)[ \t]+(?=[${LET}\d„“"(»])`
+
+/** Umetnute crtice u tekstu (bez zaštićenih područja ako je `isProtected` zadan). Isto brojilo koristi i pravilo i lintReport. */
+export function asideDashHits(text: string, isProtected?: (start: number, end: number) => boolean): RawHit[] {
+  const lineIsTable = (idx: number) => text[text.lastIndexOf('\n', idx - 1) + 1] === '|'
+  const startsWithLabel = (idx: number) => {
+    const before = text.slice(0, idx)
+    const segStart = Math.max(before.lastIndexOf('\n') + 1, before.lastIndexOf(';') + 1, before.lastIndexOf('. ') >= 0 ? before.lastIndexOf('. ') + 2 : 0)
+    return /^\s*\S{1,12}(?:\s\d{1,3})?$/.test(before.slice(segStart))
+  }
+  return scan(text, rx(ASIDE_RE), (m) => {
+    if (lineIsTable(m.index) || (/[–—]/.test(m[0]) && startsWithLabel(m.index))) return null
+    const end = m.index + m[0].length
+    if (isProtected?.(m.index, end)) return null
+    return { start: m.index, end, fix: null }
+  })
+}
+
 const crticaRazmak: RuleDef = {
   id: 'crtica-umetnuta',
   severity: 'upozorenje',
-  safe: true,
-  message: 'Umetnuta crtica je en crtica s razmacima ( – ), ne spojnica ni duga crtica.',
-  run(text) {
-    const lineIsTable = (idx: number) => {
-      const ls = text.lastIndexOf('\n', idx - 1) + 1
-      return text[ls] === '|'
-    }
-    return scan(text, rx(`(?<=[${LET}.,;:)”“"»\\u0027])[ \\t]+(?:-|--|—)[ \\t]+(?=[${LET}\\d„“"(»])`), (m) => {
-      if (lineIsTable(m.index)) return null
-      return { start: m.index, end: m.index + m[0].length, fix: ' – ' }
-    })
+  safe: false,
+  message: 'Umetnuta crtica: najviše dvije u cijelom radu; umetak stavi u zagrade ili zareze.',
+  run(text, ctx) {
+    const hits = asideDashHits(text, ctx.isProtected)
+    const total = hits.length + (ctx.options.profile?.asideDashesElsewhere ?? 0)
+    if (total <= ASIDE_DASH_MAX) return []
+    return hits.map((h) => ({
+      ...h,
+      message: `Umetnuta crtica: ${total} u radu, najviše ${ASIDE_DASH_MAX} (en crtica u rasponima nije ograničena). Umetak stavi u zagrade ili zareze ili preoblikuj rečenicu.`,
+    }))
   },
 }
 
@@ -374,7 +400,7 @@ const neSpojeno: RuleDef = {
   safe: true,
   message: 'Niječnica "ne" piše se odvojeno od glagola.',
   run(text) {
-    return scan(text, rx(`${NOT_WORD_BEFORE}(ne)(znam|mogu|smije|treba|može|postoji|moraju)${NOT_WORD_AFTER}`, 'gi'), (m) => {
+    return scan(text, rx(`${NOT_WORD_BEFORE}(ne)(znam|zna|radi|mogu|smije|treba|može|postoji|moraju)${NOT_WORD_AFTER}`, 'gi'), (m) => {
       const word = m[0]
       const fix = `${m[1]} ${m[2]}`
       return { start: m.index, end: m.index + word.length, fix, message: `Niječnica se piše odvojeno: "${fix}".` }
@@ -413,7 +439,7 @@ const gramatika: RuleDef[] = [
   grammarRule('obzirom-na', `(?<!s )${NOT_WORD_BEFORE}obzirom\\s+na${NOT_WORD_AFTER}`, 'Piše se "s obzirom na", ne "obzirom na".', 'gi'),
   grammarRule('u-vezi-toga', `${NOT_WORD_BEFORE}u\\s+vezi\\s+(?:toga|ovoga|njega|čega)${NOT_WORD_AFTER}`, 'Piše se "u vezi s tim" / "u vezi s time", ne "u vezi toga".', 'gi'),
   grammarRule('da-prezent', `${NOT_WORD_BEFORE}(?:${MODALNI})\\s+da\\s+(?:se\\s+)?[${LET}]+`, 'Uz modalni glagol ide infinitiv, ne "da + prezent" ("treba napraviti", ne "treba da se napravi").', 'gi'),
-  grammarRule('sa-umjesto-s', `${NOT_WORD_BEFORE}sa\\s+(?!ks|ps|mnom${NOT_WORD_AFTER}|[sšzž])[${LOW}]{2,}`, 'Prijedlog "sa" piše se samo ispred riječi na s, š, z, ž, ks, ps i ispred "mnom"; inače "s".'),
+  grammarRule('sa-umjesto-s', `${NOT_WORD_BEFORE}[Ss]a\\s+(?!ks|ps|mnom${NOT_WORD_AFTER}|[sšzžSŠZŽ])[${LOW}]{2,}`, 'Prijedlog "sa" piše se samo ispred riječi na s, š, z, ž, ks, ps i ispred "mnom"; inače "s".'),
   grammarRule('s-umjesto-sa', `(?<![${LET}.])s\\s+[sšzžSŠZŽ][${LOW}]{2,}`, 'Ispred riječi koja počinje na s, š, z ili ž ide "sa".'),
   grammarRule('postotaka', `${NOT_WORD_BEFORE}\\d+(?:[.,]\\d+)?\\s+postotaka${NOT_WORD_AFTER}`, 'Uz broj ide "posto" ili znak %; razlika dviju stopa izražava se u "postotnim bodovima".', 'gi'),
   {
@@ -522,6 +548,51 @@ const aiFraze: RuleDef = {
   },
 }
 
+// ---------- uredski stil, redni brojevi, šablone (provjeri_jezik.py, glas_fpzg.md §6) ----------
+
+const istiKaoZamjenica: RuleDef = {
+  id: 'isti-kao-zamjenica',
+  severity: 'stil',
+  safe: false,
+  message: '"Isti" kao zamjenica je uredski stil; ponovi imenicu.',
+  run: (text) => scan(text, rx(`(?:(?<![\\s\\S])|(?<=[.!?]\\s))(?:Isti|Ista|Isto|Iste)(?=\\s+(?:je|su|se)${NOT_WORD_AFTER})`), (m) => ({ start: m.index, end: m.index + m[0].length, fix: null })),
+}
+
+const redniBrojRazredPoglavlje: RuleDef = {
+  id: 'redni-broj-bez-tocke',
+  severity: 'greska',
+  safe: false,
+  message: 'Redni broj piše se s točkom ("u 3. razredu", "u 2. poglavlju").',
+  run: (text) => scan(text, rx(`(?<![${LET}\\d])u (\\d{1,2}) (razred[${LOW}]*|poglavlj[${LOW}]*)(?![${LET}\\d])`, 'gi'), (m) => ({ start: m.index, end: m.index + m[0].length, fix: null })),
+}
+
+// Konstrukcije koje se prepisuju iz rada u rad i koje mentor prepoznaje na prvi pogled (`glas_fpzg.md` §6). Iz starijeg rada
+// se preuzimaju samo formalna pravila, nikad rečenični obrasci; svaki obvezni sadržaj gradi se svaki put drukčijom rečenicom.
+const FPZG_SABLONE: Array<[string, string]> = [
+  ['Predmet\\s+ovog(?:a)?\\s+rada\\s+(?:čin(?:i|e)|jest)', 'Predmet ovoga rada čine/jest…'],
+  ['Cilj\\s+rada\\s+je\\s+sistematizirati', 'Cilj rada je sistematizirati…'],
+  ['Pri\\s+izradi\\s+rada\\s+primijenjeno\\s+je\\s+nekoliko\\s+komplementarnih\\s+znanstvenih\\s+metoda', 'Pri izradi rada primijenjeno je nekoliko komplementarnih znanstvenih metoda…'],
+  ['Rad\\s+je\\s+strukturiran\\s+u\\s+\\S+\\s+poglavlj\\w*', 'Rad je strukturiran u X poglavlja…'],
+  ['U\\s+odgovoru\\s+na\\s+istraživačko\\s+pitanje\\s+postavljeno\\s+u\\s+uvodnom\\s+poglavlju\\s+može\\s+se\\s+zaključiti', 'U odgovoru na istraživačko pitanje postavljeno u uvodnom poglavlju može se zaključiti…'],
+]
+
+const fpzgSablone: RuleDef = {
+  id: 'fpzg-sablona',
+  severity: 'stil',
+  safe: false,
+  message: 'Šablonska konstrukcija koja se prepisuje iz rada u rad.',
+  run(text) {
+    const out: RawHit[] = []
+    for (const [pat, label] of FPZG_SABLONE) {
+      out.push(...scan(text, rx(`${NOT_WORD_BEFORE}(?:${pat})`, 'gi'), (m) => ({
+        start: m.index, end: m.index + m[0].length, fix: null,
+        message: `Šablona "${label}": napiši rečenicu koja imenuje pojavu, građu ili tvrdnju umjesto formule.`,
+      })))
+    }
+    return out
+  },
+}
+
 // ---------- ponovljeni počeci rečenica ----------
 
 const ABBREV = new Set(['npr', 'tj', 'itd', 'tzv', 'usp', 'str', 'god', 'sl', 'br', 'dr', 'prof', 'mr', 'sv', 'vs', 'ur', 'tzn', 'čl', 'bl', 'ok'])
@@ -565,7 +636,7 @@ export const RULES: readonly RuleDef[] = [
   dvostrukiRazmak, razmakPredInterpunkcijom, razmakIzaZareza, trotocka,
   nbspJedinica, postotakBezRazmaka, jedinicaBezRazmaka,
   pravopisSigurno, kraticeBezTocke, neSpojeno, pravopisProvjeri,
-  ...gramatika, srbizmi, kalkovi, administrativni, aiFraze, ponovljeniPocetci,
+  ...gramatika, redniBrojRazredPoglavlje, srbizmi, kalkovi, administrativni, istiKaoZamjenica, aiFraze, fpzgSablone, ponovljeniPocetci,
 ]
 
 export const SAFE_RULE_IDS: ReadonlySet<string> = new Set(RULES.filter((r) => r.safe).map((r) => r.id))
