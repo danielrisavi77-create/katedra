@@ -24,6 +24,9 @@ export const WRITING_TASK_KINDS = [
   'summary_en',
   'ai_statement',
   'final_review',
+  // Izvori iz registara (korak izvora u autopilotu): prijedlog pojmova teme i probir kandidata modelom (uloga checks).
+  'source_concepts',
+  'source_screen',
 ] as const
 
 export type WritingTaskKind = typeof WRITING_TASK_KINDS[number]
@@ -95,6 +98,25 @@ export interface MaterialSnapshot {
   warnings?: string[]
 }
 
+/** Kandidat iz registra za probir: samo podaci (naslov, godina, sazetak); server ih ogradi kao podatke. */
+export interface ScreenCandidateSnapshot {
+  id: string
+  title: string
+  year?: number
+  abstract?: string
+  /** Temeljno djelo iz koraka temeljnih radova: vremenski prozor kriterija za njega ne vrijedi. */
+  foundational?: boolean
+}
+
+/** Podaci za source_concepts (tema i pitanje) i source_screen (uz to pojmovi teme i kandidati). */
+export interface SourceScreenSnapshot {
+  topic: string
+  researchQuestion?: string
+  /** Pojmovi teme po kojima je registar presudio (hrvatski oblici). */
+  concepts?: string[]
+  candidates?: ScreenCandidateSnapshot[]
+}
+
 export interface EvidenceSnapshot {
   sourceId: string
   pageLabel: string | null
@@ -132,6 +154,8 @@ export interface WritingTaskContext {
    * `previous` je prazan kad potpoglavlje u prethodnom pokušaju nije napisano.
    */
   revision?: { findings: string[]; previous: string }
+  /** Samo source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra (podaci, ne uputa). */
+  sourceScreen?: SourceScreenSnapshot
 }
 
 export interface WritingTaskRequest {
@@ -179,4 +203,15 @@ export const WRITING_TASK_LIMITS = {
   fixFindingChars: 500,
   /** Prethodni tekst potpoglavlja u ciljanoj reviziji. */
   revisionPreviousChars: 40_000,
+  /**
+   * Probir izvora: kandidati (odabir registra i pricuva), naslov i sazetak po kandidatu, pojmovi teme. Najveci zahtjev
+   * (40 x (300 + 500) znakova uz id i pojmove) stane pod TASK_INPUT_CAP u jednom pozivu (budget.test.ts).
+   */
+  screenCandidates: 40,
+  screenTitleChars: 300,
+  screenAbstractChars: 500,
+  screenTopicChars: 300,
+  screenQuestionChars: 500,
+  screenConcepts: 16,
+  screenConceptChars: 120,
 } as const

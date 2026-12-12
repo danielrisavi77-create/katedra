@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allocate, balance, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, mergeCandidates, passesFilters, type RankedSource } from './discover'
+import { allocate, balance, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, GENERAL_REGISTRIES, mergeCandidates, passesFilters, searchDatabases, type RankedSource } from './discover'
 import { normalizeCrossrefItem } from './connectors/crossref'
 import { normalizeOpenAlexWork } from './connectors/openalex'
 import { normalizeS2Paper } from './connectors/semanticscholar'
 import { keywordTokens, relevanceOf, scoreCandidate } from './score'
 import type { ProviderId, SourceCandidate, SourceConnector } from './types'
 import { resolvePaperSpec } from '../writing-engine/paper-spec'
+import { testClient } from './testing'
 
 const NOW = new Date('2026-12-11T10:00:00Z')
 const fx = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8'))
@@ -154,7 +155,8 @@ describe('discoverSources', () => {
     const order: string[] = []
     const mk = (id: ProviderId) => fake(id, [], { async search() { order.push(id); return { candidates: [] } } })
     const res = await run({ openalex: mk('openalex'), crossref: mk('crossref'), semanticscholar: mk('semanticscholar') })
-    const dbs = res.coverage.map((r) => r.database).filter((v, k, all) => all.indexOf(v) === k)
+    // Izvedeni retci (hrvatski radovi iz istih registara) dolaze iza baza plana.
+    const dbs = res.coverage.map((r) => r.database).filter((v, k, all) => all.indexOf(v) === k && !v.endsWith('(hrvatski radovi)'))
     expect(dbs).toEqual(spec.researchPlan.databases.map((d) => d.name))
     expect(res.coverage.find((r) => r.database === 'katalog NSK')).toMatchObject({ status: 'skipped', connector: null })
     expect(res.coverage.find((r) => r.connector === 'hrcak')).toMatchObject({ status: 'manual' })
@@ -180,10 +182,21 @@ describe('discoverSources', () => {
   it('konektor s obveznim kljucem se preskace bez kljuca', async () => {
     const needsKey = fake('core', [euro], { requiresEnv: 'CORE_API_KEY' })
     const withDb = { ...spec, researchPlan: { ...spec.researchPlan, databases: [{ order: 1, name: 'CORE', role: 'recenzirani' as const, access: 'otvoreno' as const, note: '' }] } }
-    const res = await discoverSources({ spec: withDb, topic: TOPIC, now: NOW, env: {}, connectors: { core: needsKey } })
+    const general = { openalex: fake('openalex', []), crossref: fake('crossref', []) }
+    const res = await discoverSources({ spec: withDb, topic: TOPIC, now: NOW, env: {}, connectors: { core: needsKey, ...general } })
     expect(needsKey.calls).toEqual([])
-    expect(res.coverage[0]).toMatchObject({ status: 'skipped' })
+    expect(res.coverage[0]).toMatchObject({ status: 'skipped', database: 'CORE' })
     expect(res.coverage[0].note).toContain('CORE_API_KEY')
+    // Plan bez opceg registra dobiva OpenAlex i Crossref na kraju (nadopuna, vidljiva u zapisu pretrage).
+    expect(res.coverage.some((r) => r.database === GENERAL_REGISTRIES && r.connector === 'openalex')).toBe(true)
+    expect(general.openalex.calls.length).toBeGreaterThan(0)
+  })
+
+  it('nadopuna opcim registrima samo kad plan nema OpenAlex; plan s OpenAlexom ostaje kakav jest', () => {
+    const lawSpec = resolvePaperSpec({ discipline: 'pravo', workType: 's', topic: 'Pravo na zaborav' })
+    expect(searchDatabases(lawSpec).at(-1)?.name).toBe(GENERAL_REGISTRIES)
+    expect(searchDatabases(lawSpec).slice(0, -1).map((d) => d.name)).toEqual([...lawSpec.researchPlan.databases].sort((a, b) => a.order - b.order).map((d) => d.name))
+    expect(searchDatabases(spec).map((d) => d.name)).not.toContain(GENERAL_REGISTRIES)
   })
 
   it('isti ulaz daje isti izlaz (deterministicki)', async () => {
@@ -253,6 +266,13 @@ describe('hrvatski udio i upiti modela u relevantnosti', () => {
     expect(out.filter((p) => p.bucket === 'books')).toHaveLength(4) // staro ponasanje je ispraznilo knjige
     expect(out.filter((p) => p.bucket === 'peerReviewed')).toHaveLength(6)
     expect(out.filter((p) => p.language === 'hr')).toHaveLength(3)
+  })
+  it('primarni izvor na hrvatskom (ugovor EU iz kataloga) nije hrvatska literatura i ne puni udio', () => {
+    const treaties = [ranked('ueu', 'hr', 0.9), ranked('ufeu', 'hr', 0.89), ranked('ugovor3', 'hr', 0.88)].map((t) => ({ ...t, bucket: 'primary' as const }))
+    const picked = [...treaties, ...Array.from({ length: 7 }, (_, i) => ranked(`en${i}`, 'en', 1 - i / 100))]
+    const out = ensureLanguageShare(picked, [...picked, ranked('hr1', 'hr', 0.2), ranked('hr2', 'hr', 0.19), ranked('hr3', 'hr', 0.18)], filters, 10)
+    expect(out.filter((p) => p.language === 'hr' && p.bucket !== 'primary').map((p) => p.id)).toEqual(['hr1', 'hr2', 'hr3'])
+    expect(out.filter((p) => p.bucket === 'primary')).toHaveLength(3)
   })
   it('kandidat iz kosare koje nema medu odabranima ne ulazi (nema zamjene preko kosara)', () => {
     const picked = Array.from({ length: 10 }, (_, i) => ranked(`ar${i}`, 'en', 1 - i / 100))
@@ -368,5 +388,54 @@ describe('zastita od curenja (popis izuzeca)', () => {
     const res = await run(undefined)
     expect(res.candidates.map((c) => c.id)).toContain('hr:orig')
     expect(res.excluded).toEqual([])
+  })
+})
+
+describe('temeljno djelo i prozor godina (nalaz benchmarka 2026-12-12)', () => {
+  const INTERGOV = 'Koliko teorije intergovernmentalizma objašnjavaju zajedničku vanjsku i sigurnosnu politiku EU nakon Lisabonskog ugovora'
+  const intergovSpec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic: INTERGOV })
+  const http = testClient([
+    { match: /filter=title_and_abstract\.search\.exact/, body: fx('openalex-classics-seeds.json') },
+    { match: /filter=openalex%3A/, body: fx('openalex-classics-refs.json') },
+  ])
+  // Isti pojmovi, ista godina, ali iz obicne pretrage (nije korak temeljnih radova): prozor godina vrijedi.
+  const old = cand({ id: 'doi:10.1/old', doi: '10.1/old', title: 'Intergovernmentalism and the Common Foreign and Security Policy', year: 1993 })
+  const run = (screen?: (r: { items: Array<{ id: string; foundational?: boolean }> }) => Promise<unknown>) => discoverSources({
+    spec: intergovSpec, topic: INTERGOV, now: NOW, env: {}, http, classics: true, limit: 25,
+    connectors: { openalex: fake('openalex', [old]), crossref: fake('crossref', []) }, ...(screen ? { screen: screen as never } : {}),
+  })
+
+  it('deterministicki: temeljni rad stariji od prozora ostaje relevantan, ulazi u rad i nosi oznaku temeljnog djela', async () => {
+    const yearFrom = filtersFromSpec(intergovSpec, NOW).yearFrom ?? 0
+    const res = await run()
+    const moravcsik = res.candidates.find((c) => /Preferences and Power in the European Community/.test(c.title))
+    expect(moravcsik).toMatchObject({ relevanceLevel: 'relevant', relevanceBasis: 'temeljni', foundational: true })
+    expect(moravcsik!.year!).toBeLessThan(yearFrom)
+  })
+  it('negativna kontrola: isti pojmovi i godina iz obicne pretrage ispadaju na prozoru godina (nije temeljno djelo)', async () => {
+    const res = await run()
+    expect([...res.candidates, ...res.maybe, ...res.reserve].map((c) => c.id)).not.toContain('doi:10.1/old')
+  })
+  it('probir modelom dobiva oznaku temeljnog djela samo za radove koraka temeljnih radova', async () => {
+    let items: Array<{ id: string; title?: string; foundational?: boolean }> = []
+    await run(async (r) => { items = r.items; return [] })
+    const classic = items.find((i) => /Preferences and Power/.test(i.title ?? ''))
+    expect(classic?.foundational).toBe(true)
+    expect(items.filter((i) => !i.foundational).length).toBeGreaterThan(0)
+  })
+})
+
+describe('rok pretrage i korak temeljnih radova', () => {
+  it('dva zahtjeva temeljnih radova zavrsavaju do roka + jednog zadanog timeouta (ruta: rok 40 s, maxDuration 60 s)', async () => {
+    const { classicsTimeoutMs } = await import('./discover')
+    const { DEFAULT_TIMEOUT_MS } = await import('./http')
+    for (const elapsed of [0, 10_000, 25_000, 33_000, 39_999, 40_000]) {
+      const t = classicsTimeoutMs(elapsed, 40_000)!
+      expect(elapsed + 2 * t, String(elapsed)).toBeLessThanOrEqual(40_000 + DEFAULT_TIMEOUT_MS)
+      expect(t).toBeGreaterThanOrEqual(3_000)
+    }
+    // Negativna kontrola: s dovoljno vremena i bez roka korak dobiva puni zadani timeout (bez gubitka temeljnih radova).
+    expect(classicsTimeoutMs(5_000, 40_000)).toBe(DEFAULT_TIMEOUT_MS)
+    expect(classicsTimeoutMs(5_000, undefined)).toBeUndefined()
   })
 })

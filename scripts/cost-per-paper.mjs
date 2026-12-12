@@ -13,7 +13,7 @@ if (Number.isNaN(at.getTime())) {
 }
 
 const jiti = createJiti(import.meta.url)
-const { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, passCoverage, SUBCHAPTER_WORDS, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
+const { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, paperCalls, passCoverage, SOURCE_SCREEN_CANDIDATES, sourceScreenUsd, SUBCHAPTER_WORDS, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
 const estimates = estimateAllPapers(at)
 
 if (args.includes('--json')) {
@@ -52,6 +52,14 @@ for (const [index, estimate] of estimates.entries()) {
 }
 
 const conservative = conservativeAssumptions()
+// Probir izvora modelom (korak izvora u autopilotu, uloga checks): dio troska "checks" gore, ovdje izdvojen.
+const screen = sourceScreenUsd(at)
+const screenCalls = paperCalls('diplomski').filter((call) => call.task.startsWith('source_'))
+console.log(`\nProbir izvora modelom (po radu, isti za svaku vrstu rada; ${SOURCE_SCREEN_CANDIDATES} kandidata, model ${screen.model})`)
+const money4 = (value) => `$${value.toFixed(4)}`
+for (const call of screenCalls) console.log(`${pad(call.task, 34)}${lpad(call.inputTokens, 11)}${lpad(call.outputTokens, 12)}${lpad(money4(screen.byTask[call.task]), 10)}`)
+console.log(`${pad('UKUPNO probir', 34)}${lpad('', 23)}${lpad(money4(screen.usd), 10)} (ponovni pokušaj koraka izvora plaća probir ponovno)`)
+
 const heavy = estimateAllPapers(at, conservative)
 console.log(`\nKonzervativno: ${CONSERVATIVE_TOKENS_PER_WORD} tokena/riječ za sav hrvatski tekst (kontekst do ${conservative.contextCapTokens} tokena po pozivu), zadani modeli`)
 console.log(`${pad('Vrsta rada', 16)}${lpad('USD', 10)}${lpad('Jedinice', 11)}`)

@@ -25,6 +25,7 @@ import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './outp
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
+import { buildConceptPrompt, buildScreenPrompt, CONCEPT_MAX_OUTPUT_TOKENS, screenMaxOutputTokens } from '../sources/screen-prompt'
 
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
 export { TASK_INPUT_CAP } from './budget'
@@ -139,6 +140,7 @@ const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } =
   plan: 'Podaci rada preveliki su za plan u jednom AI zadatku.',
   ai_statement: 'Podaci rada preveliki su za izjavu u jednom AI zadatku.',
   final_review: 'Podaci rada preveliki su za završni pregled u jednom AI zadatku.',
+  source_screen: 'Previše kandidata za jedan probir izvora. Smanji popis pa pokušaj ponovno.',
 }
 
 /**
@@ -204,6 +206,9 @@ export function chapterWordCeiling(task: ParsedWritingTask['task'], ctx: EngineC
  * (chainOutputCeiling), pa granica nikad ne traži više nego što model smije vratiti.
  */
 export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number }): number {
+  // Probir i pojmovi: izlaz je JSON po kandidatu, pa granica (i rezervacija) ide po broju kandidata, ne po zadanoj.
+  if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
+  if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
 
@@ -314,6 +319,22 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
       const passages = [...cited, ...ctx.evidence]
       return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+    }
+    case 'source_concepts':
+    case 'source_screen': {
+      const screen = ctx.sourceScreen
+      if (!screen) throw new WritingTaskInputError('Probir izvora traži temu.')
+      // Uputa i ograda podataka iz lib/server/sources/screen-prompt.ts; system rute ostaje granica proizvoda, pa uputa
+      // probira ide na pocetak poruke. Kriteriji ukljucivanja i iskljucivanja dolaze iz specifikacije rada (server).
+      const prompt = task.kind === 'source_concepts'
+        ? buildConceptPrompt({ topic: screen.topic, researchQuestion: screen.researchQuestion })
+        : buildScreenPrompt({
+          topic: screen.topic, researchQuestion: screen.researchQuestion, aspects: screen.concepts,
+          inclusion: spec.researchPlan.inclusion, exclusion: spec.researchPlan.exclusion,
+          items: (screen.candidates ?? []).map((c) => ({ id: c.id, title: c.title, year: c.year ?? null, abstract: c.abstract ?? null, ...(c.foundational ? { foundational: true } : {}) })),
+        })
+      const content = `${prompt.system}\n\n${prompt.messages.map((m) => m.content).join('\n\n')}`
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)

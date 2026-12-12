@@ -58,6 +58,8 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
   mentor: 'checks',
   review_section: 'checks',
   final_review: 'final_review',
+  source_concepts: 'checks',
+  source_screen: 'checks',
 }
 
 export function roleForTask(kind: string | null | undefined): ModelRole {

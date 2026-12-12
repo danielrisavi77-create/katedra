@@ -38,20 +38,28 @@ const record: EvidenceSourceRecord = {
 
 type Sent = { url: string; body: Record<string, unknown> }
 
-function route(options: { candidates?: SourceCandidate[]; minSources?: number; discoverStatus?: number; plan?: string } = {}) {
+/** Probir: zadano model prihvaca svakog kandidata s razlogom; `screen` zadaje ocjenu po id-u (ili 'error'). */
+function screenAnswer(task: TaskBody, screen?: Record<string, 'da' | 'mozda' | 'ne'>): string {
+  const items = ((task.context.sourceScreen as { candidates?: Array<{ id: string }> } | undefined)?.candidates ?? [])
+  return JSON.stringify({ ocjene: items.map((item) => ({ id: item.id, ocjena: screen?.[item.id] ?? 'da', razlog: 'analiza: prihod od turizma' })) })
+}
+
+function route(options: { candidates?: SourceCandidate[]; reserve?: SourceCandidate[]; minSources?: number; discoverStatus?: number; plan?: string; screen?: Record<string, 'da' | 'mozda' | 'ne'>; screenStatus?: number } = {}) {
   const sent: Sent[] = []
   fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>
     sent.push({ url, body })
     if (url === '/api/sources/discover') {
       if (options.discoverStatus) return json(options.discoverStatus, { error: 'Pretraga izvora trenutno nije dostupna.' })
-      return json(200, { candidates: options.candidates ?? [candidate(1), candidate(2), candidate(3)], queries: ['turizam prihod'], warnings: [], minSources: options.minSources ?? 2, projectId: 'p1' })
+      return json(200, { candidates: options.candidates ?? [candidate(1), candidate(2), candidate(3)], reserve: options.reserve ?? [], concepts: ['turizam'], queries: ['turizam prihod'], warnings: [], minSources: options.minSources ?? 2, projectId: 'p1' })
     }
     if (url === '/api/sources/fetch') {
       const dois = body.dois as string[]
       return json(200, { projectId: 'p1', results: dois.map((doi) => (doi === '10.1000/t1' ? { doi, ok: true, record } : { doi, ok: false, code: 'not_open_access' })) })
     }
     const task = body as unknown as TaskBody
+    if (task.task.kind === 'source_concepts') return streamOf('{"pojmovi":[]}')
+    if (task.task.kind === 'source_screen') return options.screenStatus ? json(options.screenStatus, { error: 'Ova AI mogućnost nije otključana za ovaj projekt.', reason: 'pass_required' }) : streamOf(screenAnswer(task, options.screen))
     const kind = kindOfTask(task.task.kind)
     if (kind === 'plan') return streamOf(options.plan ?? PLAN)
     if (kind === 'check') return streamOf('<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->')
@@ -122,6 +130,34 @@ describe('autopilot source stage', () => {
     act(() => result.current.start())
     await waitFor(() => expect(result.current.session.tasks.find((task) => task.kind === 'sources')?.status).toBe('error'), { timeout: 8000 })
     expect(result.current.session.error?.message).toContain('Nema nijednog izvora')
+    expect(added).toHaveLength(0)
+    expect(drafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('model screening decides: a source the model rejects never enters the work, and the screening request carries only registry data', async () => {
+    const sent = route({ screen: { 'doi:10.1000/t2': 'ne' } })
+    const { result, added } = hook()
+    act(() => result.current.start())
+    await waitFor(() => expect(added.length).toBeGreaterThan(0), { timeout: 8000 })
+    expect(added[0].map((source) => source.id)).toEqual(['doi:10.1000/t1', 'doi:10.1000/t3'])
+    const screenCall = sent.find((call) => call.url.startsWith('/api/chat') && (call.body.task as { kind: string }).kind === 'source_screen')
+    const data = (screenCall?.body.context as { sourceScreen?: { candidates?: Array<Record<string, unknown>> } }).sourceScreen
+    expect(data?.candidates?.map((item) => item.id)).toEqual(['doi:10.1000/t1', 'doi:10.1000/t2', 'doi:10.1000/t3'])
+    expect(Object.keys(data?.candidates?.[0] ?? {}).sort()).toEqual(['abstract', 'id', 'title', 'year'])
+    act(() => result.current.stop())
+  }, 15000)
+
+  it('negative control: screening refused for billing stops the run with the pass offer and adds no source', async () => {
+    const sent = route({ screenStatus: 402 })
+    const onNeedPass = vi.fn()
+    const added: ManuscriptSourceV1[][] = []
+    const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({
+      sourceGraceMs: 0, manuscript: fixed, signedIn: true, sourceDiscovery: true, evidenceStore: createMemoryEvidenceStore(), onNeedPass,
+      onAccept: async () => true, onApplyPlan: async () => true, onAddSources: async (sources) => { added.push(sources); return true },
+    })))
+    act(() => result.current.start())
+    await waitFor(() => expect(result.current.session.tasks.find((task) => task.kind === 'sources')?.status).toBe('error'), { timeout: 8000 })
+    expect(onNeedPass).toHaveBeenCalled()
     expect(added).toHaveLength(0)
     expect(drafts(sent)).toHaveLength(0)
   }, 15000)

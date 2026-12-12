@@ -311,9 +311,17 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         manuscript, plan: sessionRef.current.plan?.plan ?? null, signal, graceMs: optionsRef.current.sourceGraceMs ?? SOURCE_GRACE_MS, evidenceStore: evidenceStore(),
         setActivity: (activity) => apply({ type: 'set_activity', taskId, activity }),
         addSources: (sources, projectId) => optionsRef.current.onAddSources ? optionsRef.current.onAddSources(sources, projectId) : Promise.resolve(false),
+        // Probir modelom: isti put, prijava i naplata kao provjera citata (uloga checks); upute gradi server.
+        proposeConcepts: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_concepts' }, context: { sourceScreen }, signal, onText: () => {} }),
+        screenSources: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_screen' }, context: { sourceScreen }, signal, onText: () => {} }),
       })
       if (stage.kind === 'aborted') return true
-      if (stage.kind === 'pause') { apply({ type: 'fail_task', taskId, message: stage.message, kind: 'generic' }); return true }
+      if (stage.kind === 'pause') {
+        // Naplata ili prijava: isti razlog i ista ponuda propusnice kao drugdje; inace poruka koraka izvora.
+        if (stage.cause !== undefined && classifyChatError(stage.cause).kind !== 'generic') { await fail(taskId, stage.cause); return true }
+        apply({ type: 'fail_task', taskId, message: stage.message, kind: 'generic' })
+        return true
+      }
       working = stage.manuscript
       apply({ type: 'complete_task', taskId, note: stage.note })
       return false

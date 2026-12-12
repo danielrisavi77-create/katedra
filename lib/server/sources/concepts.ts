@@ -9,7 +9,7 @@
 // Metoda je iz paketa (katedra-lite references/istrazivanje.md par. 3): 3 do 5 pojmova iz pitanja, svaki s hrvatskom i
 // engleskom inacicom; kriterij se pise prije pretrage. Rjecnik nosi samo pojmove struke, nikad naslove radova.
 import { foldDiacritics } from '../../evidence/text'
-import { glossaryEnglish } from './queries'
+import { glossaryEnglish, glossaryPhrases } from './queries'
 import type { SourceCandidate } from './types'
 
 export interface ConceptGroup {
@@ -30,7 +30,12 @@ export interface TopicConcepts {
   eu: boolean
   /** Podrucja politika EU prepoznata u temi (kljucevi kataloga primarnih izvora). */
   euAreas: string[]
+  /** Pojmovi koje je predlozio model (concept step), nakon deterministicke provjere; bez prijedloga nema polja. */
+  proposal?: { accepted: string[]; rejected: Array<{ hr: string; en: string; reason: string }> }
 }
+
+/** Pojam koji predlaze model (uloga checks) iz teme i pitanja: hrvatski i engleski oblik, jak ili slab. */
+export interface ProposedConcept { hr: string; en: string; strong: boolean }
 
 /** Svodenje za usporedbu: mala slova, đ -> d, bez dijakritika, interpunkcija u razmake. */
 export function foldText(text: string): string {
@@ -74,27 +79,107 @@ const FALLBACK_STOP = new Set(['koliko', 'teorije', 'teorija', 'nacin', 'nakon',
   'djeluje', 'oblikuje', 'imaju', 'objasnjavaju', 'ponajprije', 'okvir', 'okviru', 'akter', 'podrucju', 'mjeri', 'kojim', 'what', 'which', 'how', 'does'])
 
 function fallbackGroups(text: string, taken: ConceptGroup[]): ConceptGroup[] {
-  const out: ConceptGroup[] = []
-  for (const raw of foldDiacritics(text).split(/[^a-z0-9]+/)) {
+  const out: Array<{ at: number; c: ConceptGroup }> = []
+  const folded = foldDiacritics(text)
+  // Izvorni oblik (s dijakriticima) kad svodenje cuva duljinu (NFC tekst), inace svedeni.
+  const original = (a: number, b: number, fallback: string) => (folded.length === text.length ? text.slice(a, b).toLowerCase() : fallback)
+  // Visecrijecni pojmovi iz rjecnika ("pravo na zaborav", "strojno ucenje") ostaju jedna skupina s engleskim oblikom.
+  const covered: Array<[number, number]> = []
+  for (const p of glossaryPhrases(text)) {
+    if (taken.some((t) => t.re.test(` ${p.match} `)) || covered.some(([a, b]) => p.at < b && p.end > a)) continue
+    covered.push([p.at, p.end])
+    const hr = original(p.at, p.end, p.match)
+    out.push({ at: p.at, c: g(`t:${p.match.replace(/\s+/g, '_').slice(0, 24)}`, true, p.en, hr, groupRegex(p.match, p.en)) })
+  }
+  const re = /[a-z0-9]+/g
+  let single = 0
+  for (let m = re.exec(folded); m; m = re.exec(folded)) {
+    const raw = m[0]
+    if (single >= 4) break
     if (raw.length < 5 || /^\d+$/.test(raw) || FALLBACK_STOP.has(raw)) continue
+    if (covered.some(([a, b]) => m!.index >= a && m!.index < b)) continue
     // Korijen bez nastavka (skolama -> skol, obrazovanje -> obrazo): hrvatska sklonidba mijenja zadnja slova.
     const stem = raw.slice(0, Math.min(6, Math.max(4, raw.length - 3)))
-    if (isGeneric(stem) || out.some((x) => x.key === `t:${stem}`)) continue
+    if (isGeneric(stem) || out.some((x) => x.c.key === `t:${stem}`)) continue
     if (taken.some((t) => t.re.test(` ${raw} `))) continue
     // Engleski oblik iz rjecnika (obrazovanje -> education), da engleski rad pogodi isti pojam.
     const en = glossaryEnglish(raw)
     const enStem = en ? foldDiacritics(en).replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 6) : null
-    const re = new RegExp(` (?:${stem}${enStem && enStem !== stem ? `|${enStem}` : ''})\\w*`)
-    out.push(g(`t:${stem}`, true, en ?? raw, raw, re))
-    if (out.length >= 4) break
+    const pattern = new RegExp(` (?:${stem}${enStem && enStem !== stem ? `|${enStem}` : ''})\\w*`)
+    out.push({ at: m.index, c: g(`t:${stem}`, true, en ?? raw, raw, pattern) })
+    single += 1
   }
-  return out
+  return out.sort((a, b) => a.at - b.at).slice(0, 5).map((x) => x.c)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pojmovi koje predlaze model: vrijede samo kad ih deterministicka provjera potvrdi iz teme i pitanja.
+
+const CONNECTORS = new Set(['i', 'u', 'na', 'za', 'od', 'do', 'te', 'sa', 's', 'o', 'po', 'pri', 'kroz', 'of', 'the', 'and', 'to', 'be', 'in', 'on', 'for', 'a', 'an', 'by', 'with'])
+const formWords = (form: string) => foldDiacritics(form).split(/[^a-z0-9]+/).filter((w) => w && !CONNECTORS.has(w))
+/** Hrvatski korijen bez nastavka, 3 do 6 znakova (suma -> sum, promet -> prome, podataka -> podata). */
+const hrStem = (w: string) => (w.length <= 5 ? w.slice(0, Math.max(3, w.length - 1)) : w.slice(0, Math.max(5, Math.min(w.length - 2, 6))))
+const enStem = (w: string) => (w.length <= 4 ? w : w.replace(/(?:ies|es|s|y|e)$/, ''))
+/** Srodnica: hrvatski i engleski oblik istog korijena (inflacija/inflation, autoenkoder/autoencoder). */
+const cognate = (w: string) => w.replace(/ph/g, 'f').replace(/th/g, 't').replace(/k/g, 'c').replace(/z/g, 's').replace(/[jy]/g, 'i')
+
+function formPattern(words: string[], stem: (w: string) => string): string {
+  return words.map((w) => `${stem(w)}\\w*`).join(' (?:\\w+ ){0,2}')
+}
+
+/** Regex skupine iz hrvatskog i engleskog oblika (svedeni tekst, do dvije umetnute rijeci izmedu pojmova). */
+export function groupRegex(hr: string, en: string): RegExp {
+  const hw = formWords(hr)
+  const ew = formWords(en)
+  const parts = [hw.length ? formPattern(hw, hrStem) : '', ew.length ? formPattern(ew, enStem) : ''].filter(Boolean)
+  return new RegExp(` (?:${[...new Set(parts)].join('|')})`)
+}
+
+const PROPOSAL_MAX = 6
+const FORM_MAX = 80
+
+/**
+ * Deterministicka provjera prijedloga modela. Hrvatski oblik mora biti u temi ili pitanju (svaka sadrzajna rijec
+ * korijenom). Engleski oblik mora biti u temi ili pitanju, ili prijevod iz rjecnika struke (rijec ili visecrijecni
+ * pojam iz teme), ili srodnica rijeci teme (isti korijen od 5 slova). Ono sto ne prode ne ulazi; opca rijec nije jak pojam.
+ */
+export function validateProposedConcepts(proposed: readonly ProposedConcept[], topic: string, researchQuestion = '', taken: readonly ConceptGroup[] = []): { groups: ConceptGroup[]; rejected: Array<{ hr: string; en: string; reason: string }> } {
+  const source = `${topic} ${researchQuestion}`
+  const topicWords = [...new Set(foldDiacritics(source).split(/[^a-z0-9]+/).filter((w) => w.length >= 3))]
+  const glossary = new Set<string>()
+  for (const w of topicWords) for (const e of formWords(glossaryEnglish(w) ?? '')) glossary.add(e)
+  for (const p of glossaryPhrases(source)) for (const e of formWords(p.en)) glossary.add(e)
+  const inTopic = (w: string) => topicWords.some((t) => t === w || (w.length >= 5 && t.startsWith(w.slice(0, 5))))
+  const hrOk = (w: string) => { const st = hrStem(w).slice(0, 5); return topicWords.some((t) => t.startsWith(st)) }
+  const enOk = (w: string) => inTopic(w) || glossary.has(w) || (w.length >= 5 && topicWords.some((t) => cognate(t).startsWith(cognate(w).slice(0, 5))))
+  const groups: ConceptGroup[] = []
+  const rejected: Array<{ hr: string; en: string; reason: string }> = []
+  for (const p of proposed.slice(0, PROPOSAL_MAX * 2)) {
+    const hr = (p.hr ?? '').replace(/\s+/g, ' ').trim().slice(0, FORM_MAX)
+    const en = (p.en ?? '').replace(/\s+/g, ' ').trim().slice(0, FORM_MAX)
+    const hw = formWords(hr).filter((w) => w.length >= 3)
+    const ew = formWords(en).filter((w) => w.length >= 2)
+    if (!hw.length || !ew.length) { rejected.push({ hr, en, reason: 'prazan oblik' }); continue }
+    if (hw.length > 5 || ew.length > 6) { rejected.push({ hr, en, reason: 'predug pojam' }); continue }
+    if (!hw.every(hrOk)) { rejected.push({ hr, en, reason: 'hrvatski oblik nije u temi ni pitanju' }); continue }
+    if (!ew.every(enOk)) { rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica' }); continue }
+    const re = groupRegex(hr, en)
+    const probe = foldText(`${hr} ${en}`)
+    if ([...taken, ...groups].some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { rejected.push({ hr, en, reason: 'već je pojam teme' }); continue }
+    const generic = hw.length === 1 && isGeneric(hrStem(hw[0]))
+    groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, Boolean(p.strong) && !generic, en, hr, re))
+    if (groups.length >= PROPOSAL_MAX) break
+  }
+  return { groups, rejected }
 }
 
 const EU_AREA_KEYS = ['cfsp', 'lisbon'] as const
 
-/** Pojmovne skupine teme i pitanja: rjecnik struke, a bez rjecnika prvi razlikovni pojmovi teme. Deterministicki. */
-export function topicConcepts(topic: string, researchQuestion = ''): TopicConcepts {
+/**
+ * Pojmovne skupine teme i pitanja: rjecnik struke, pojmovi koje je predlozio model (nakon deterministicke provjere),
+ * a bez oba prvi razlikovni pojmovi teme s rjecnikom. Deterministicki za isti ulaz.
+ */
+export function topicConcepts(topic: string, researchQuestion = '', proposed?: readonly ProposedConcept[] | null): TopicConcepts {
   const positioned = (text: string) => {
     const folded = foldText(text)
     return CONCEPT_VOCABULARY.map((c) => ({ c, at: folded.search(c.re) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.c)
@@ -102,13 +187,43 @@ export function topicConcepts(topic: string, researchQuestion = ''): TopicConcep
   const fromTopic = positioned(topic)
   const fromQuestion = positioned(researchQuestion).filter((c) => !fromTopic.includes(c))
   let groups = [...fromTopic, ...fromQuestion]
+  // Bez jakog pojma iz rjecnika struke vrijede pojmovi iz teme (fallbackGroups); prihvaceni prijedlog modela ih ne smije
+  // ugasiti za rijeci teme koje nijedan prihvaceni pojam ne pokriva (djelomicno odbijen prijedlog).
+  const vocabularyStrong = groups.some((c) => c.strong)
+  let accepted: ConceptGroup[] = []
+  let proposal: TopicConcepts['proposal']
+  if (proposed?.length) {
+    const checked = validateProposedConcepts(proposed, topic, researchQuestion, groups)
+    accepted = checked.groups
+    proposal = { accepted: checked.groups.map((c) => c.hr), rejected: checked.rejected }
+    if (checked.groups.length) {
+      // Redom pojavljivanja u temi pa u pitanju (isti poredak kao rjecnik), da glavni pojam bude prvi pojam teme.
+      const at = (c: ConceptGroup) => { const t = foldText(topic).search(c.re); if (t >= 0) return t; const q = foldText(researchQuestion).search(c.re); return q >= 0 ? 10_000 + q : 20_000 }
+      groups = [...groups, ...checked.groups].map((c, i) => ({ c, i, at: at(c) })).sort((a, b) => a.at - b.at || a.i - b.i).map((x) => x.c)
+    }
+  }
   // Srodni slabi pojam: ZVSP je dio vanjske politike EU, pa "EU foreign policy" potvrduje temu (sam ne daje relevantnost).
   if (groups.some((c) => c.key === 'cfsp') && !groups.some((c) => c.key === 'foreignPolicy')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'foreignPolicy')!)
-  if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(topic, groups), ...groups]
-  const head = fromTopic.find((c) => c.strong) ?? groups.find((c) => c.strong) ?? null
+  if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups), ...groups]
+  else if (!vocabularyStrong && accepted.length) groups = [...groups, ...uncoveredFallback(topic, groups, accepted)]
+  const inTopic = (c: ConceptGroup) => foldText(topic).search(c.re) >= 0
+  const head = groups.find((c) => c.strong && inTopic(c)) ?? groups.find((c) => c.strong) ?? null
   const keys = new Set(groups.map((c) => c.key))
   const eu = ['cfsp', 'lisbon', 'eu', 'integration', 'intergov', 'supranational'].some((k) => keys.has(k)) && (keys.has('eu') || keys.has('cfsp') || keys.has('lisbon'))
-  return { groups, head, eu, euAreas: EU_AREA_KEYS.filter((k) => keys.has(k)) }
+  return { groups, head, eu, euAreas: EU_AREA_KEYS.filter((k) => keys.has(k)), ...(proposal ? { proposal } : {}) }
+}
+
+/** Prvih 5 slova sadrzajne rijeci: hrvatska sklonidba (primarna, primarnoj) ostaje isti korijen. */
+const wordRoots = (form: string) => formWords(form).filter((w) => w.length >= 3).map((w) => w.slice(0, 5))
+
+/**
+ * Pojmovi teme iz rjecnika (fallbackGroups) koje nijedan prihvaceni prijedlog ne pokriva ni jednom rijecju. Dodaju se
+ * iza prijedloga (glavni pojam i jezgra ostaju pojmovi modela); pojam ciju rijec prijedlog vec nosi ne dodaje se, da isti
+ * pojam ne bude dvije jake skupine (to bi olaksalo presudu "relevantno").
+ */
+function uncoveredFallback(topic: string, taken: readonly ConceptGroup[], accepted: readonly ConceptGroup[]): ConceptGroup[] {
+  const covered = new Set(accepted.flatMap((c) => wordRoots(c.hr)))
+  return fallbackGroups(topic, [...taken]).filter((c) => !wordRoots(c.hr).some((root) => covered.has(root)))
 }
 
 export type RelevanceLevel = 'relevant' | 'maybe'

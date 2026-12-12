@@ -32,10 +32,40 @@ export function invertedIndexToText(index: Record<string, number[]> | null | und
   return text || null
 }
 
+/** Najmanja citiranost od koje "prikaz knjige" bez oznake prikaza u naslovu vrijedi kao sama knjiga. */
+export const MISLABEL_MIN_CITED = 100
+const REVIEW_TITLE = /\b(?:reviews?|reviewed|symposium|review essay|recenzij\w*|prikaz\w*|critique|revue|rezension|reappraisal|comments? on|reply)\b/i
+/** Naslov prikaza obicno pocinje imenom autora knjige ("Andrew Moravcsik, The Choice..." ili "Andrew Moravcsik. The Choice..."). */
+const NAME_LEAD = /^\p{Lu}[\p{L}'-]+(?:\s+\p{Lu}\.?)?(?:\s+\p{Lu}[\p{L}'-]+){0,2}[.,:]\s/u
+
+/**
+ * OpenAlex ponekad vodi samu knjigu kao `book-review` (zapis prikaza u npr. Choice Reviews na koji se lijepe citati
+ * knjige; tako je "The Choice for Europe", Moravcsik, s 648 citata). Takav zapis je knjiga kad: vrsta je book-review,
+ * citiran je bar MISLABEL_MIN_CITED puta (prikazi se gotovo ne citiraju), a naslov nema oznaku prikaza ni ime autora
+ * na pocetku. Pravi prikaz ostaje prikaz.
+ */
+export function isMislabelledBook(work: Pick<OpenAlexWork, 'type' | 'title' | 'display_name' | 'cited_by_count'>): boolean {
+  if (work.type !== 'book-review') return false
+  const title = (work.title ?? work.display_name ?? '').trim()
+  return Boolean(title) && (work.cited_by_count ?? 0) >= MISLABEL_MIN_CITED && !REVIEW_TITLE.test(title) && !NAME_LEAD.test(title)
+}
+
 export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCandidate | null {
   const title = (work.title ?? work.display_name ?? '').trim()
   const nativeId = work.id?.replace(/^https?:\/\/openalex\.org\//, '')
   if (!title || !nativeId) return null
+  if (isMislabelledBook(work)) {
+    // DOI i casopis pripadaju zapisu prikaza, ne knjizi: ne prenose se. Godina je iz registra (moze biti godina prikaza).
+    return {
+      ...baseCandidate('openalex', nativeId, now, {
+        title, doi: null,
+        authors: (work.authorships ?? []).map((a) => a.author?.display_name).filter((n): n is string => Boolean(n)).map(splitName),
+        year: work.publication_year ?? null, venue: null, type: 'book', url: `https://openalex.org/${nativeId}`, oaPdfUrl: null,
+        abstract: invertedIndexToText(work.abstract_inverted_index), language: normalizeLanguage(work.language), citedBy: work.cited_by_count ?? null, peerReviewed: false,
+      }),
+      registryNote: 'OpenAlex ovu knjigu vodi kao prikaz knjige; DOI i časopis zapisa pripadaju prikazu pa nisu preuzeti. Godinu i nakladnika provjeri u katalogu knjižnice.',
+    }
+  }
   const type = TYPE_MAP[work.type ?? ''] ?? 'other'
   const sourceType = work.primary_location?.source?.type
   const pdf = work.best_oa_location?.pdf_url
@@ -60,9 +90,11 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
 }
 
 /** Pretraga OpenAlexa; `language` suzuje na jezik rada (npr. hrvatski radovi iz Hrčka koje OpenAlex indeksira). */
-export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string } = {}) {
+export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string | string[] } = {}) {
     const params = new URLSearchParams({ search: plainQuery(query), 'per-page': String(Math.min(ctx.limit, 50)) })
-    const filters = [ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', options.language && /^[a-z]{2}$/.test(options.language) ? `language:${options.language}` : ''].filter(Boolean)
+    // Vise jezika kao OpenAlex OR (`language:hr|sh`): hrvatske radove OpenAlex cesto vodi kao srpskohrvatske (sh).
+    const langs = (Array.isArray(options.language) ? options.language : options.language ? [options.language] : []).filter((l) => /^[a-z]{2}$/.test(l))
+    const filters = [ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', langs.length ? `language:${langs.join('|')}` : ''].filter(Boolean)
     if (filters.length) params.set('filter', filters.join(','))
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)

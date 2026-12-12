@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
 import type { EvidenceSourceRecord } from '../../../../lib/evidence/types'
 import { createManuscript } from '../../../../lib/manuscript/model'
-import { candidateToManuscriptSource, foundSources, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
-import { runSourceStage, serverRunEvidence } from './source-stage'
+import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { candidateToManuscriptSource, foundSources, proposedConceptCache, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
+import { runSourceStage, SCREEN_FAILED, serverRunEvidence } from './source-stage'
 import { createSection } from '../../../../lib/manuscript/model'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 
@@ -17,7 +18,11 @@ const rec = (sourceId: string): EvidenceSourceRecord => ({
   passages: [{ id: 'a', sourceId, pageLabel: '1', pageKind: 'printed', passage: 1, text: 'Tekst.', charStart: 0, charEnd: 6 }],
 })
 
-afterEach(() => foundSources.resetForTests())
+afterEach(() => { foundSources.resetForTests(); proposedConceptCache.resetForTests() })
+
+/** Probir: model prihvaca svaki dani kandidat s razlogom (sirovi odgovor kao iz /api/chat). */
+const screenAll = async (snapshot: SourceScreenSnapshot) => JSON.stringify({ ocjene: (snapshot.candidates ?? []).map((item) => ({ id: item.id, ocjena: 'da', razlog: 'teorijski okvir: tema rada' })) })
+const model = { proposeConcepts: async () => '{"pojmovi":[]}', screenSources: screenAll }
 
 function setup() {
   const fetched: string[] = []
@@ -37,7 +42,7 @@ describe('source stage on a retry', () => {
   it('fetches full text also for sources saved by an earlier attempt', async () => {
     const { fetched, fetchImpl } = setup()
     const evidenceStore = createMemoryEvidenceStore()
-    const result = await runSourceStage({ manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, addSources: async () => true, evidenceStore, fetchImpl })
+    const result = await runSourceStage({ manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, addSources: async () => true, evidenceStore, fetchImpl, ...model })
     expect(result.kind).toBe('ok')
     expect(fetched.sort()).toEqual(['10.1000/t1', '10.1000/t2', '10.1000/t3'])
     expect((await evidenceStore.list('p1')).map((r) => r.sourceId).sort()).toEqual(['doi:10.1000/t1', 'doi:10.1000/t2', 'doi:10.1000/t3'])
@@ -47,7 +52,7 @@ describe('source stage on a retry', () => {
     const { fetched, fetchImpl } = setup()
     const evidenceStore = createMemoryEvidenceStore()
     await evidenceStore.put('p1', rec('doi:10.1000/t1'))
-    await runSourceStage({ manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, addSources: async () => true, evidenceStore, fetchImpl })
+    await runSourceStage({ manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, addSources: async () => true, evidenceStore, fetchImpl, ...model })
     expect(fetched.sort()).toEqual(['10.1000/t2', '10.1000/t3'])
   })
 })
@@ -85,3 +90,101 @@ describe('odlomci za pisanje na serveru', () => {
   })
 })
 
+
+describe('probir modelom u koraku izvora (0 % nerelevantnih izvora)', () => {
+  const fresh = createManuscript({ projectId: 'p2', title: 'Intergovernmentalizam i ZVSP', workType: 'z' })
+  function discover(reserve: SourceCandidate[] = []) {
+    const bodies: Array<Record<string, unknown>> = []
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+      if (url === '/api/sources/discover') { bodies.push(body); return new Response(JSON.stringify({ candidates: [c(1), c(2), c(3)], reserve, concepts: ['intergovernmentalizam'], maybe: [], queries: [], warnings: [], minSources: 2 }), { status: 200 }) }
+      return new Response(JSON.stringify({ results: [] }), { status: 200 })
+    })
+    return { bodies, fetchImpl: fetchImpl as unknown as typeof fetch }
+  }
+  const verdicts = (map: Record<string, string>) => async (snapshot: SourceScreenSnapshot) => JSON.stringify({ ocjene: (snapshot.candidates ?? []).map((item) => ({ id: item.id, ocjena: map[item.id] ?? 'da', razlog: 'teorijski okvir: intergovernmentalizam' })) })
+  const stage = (over: Partial<Parameters<typeof runSourceStage>[0]> & { fetchImpl: typeof fetch }) => {
+    const added: string[] = []
+    const result = runSourceStage({ manuscript: fresh, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, evidenceStore: createMemoryEvidenceStore(),
+      addSources: async (sources) => { added.push(...sources.map((s) => s.id)); return true }, ...model, ...over })
+    return { result, added }
+  }
+
+  it('u rad ulazi samo "da" s razlogom; "ne" i "mozda" ne ulaze, pricuva s "da" popunjava mjesto', async () => {
+    const { fetchImpl } = discover([c(4)])
+    const { result, added } = stage({ fetchImpl, screenSources: verdicts({ 'doi:10.1000/t2': 'ne', 'doi:10.1000/t3': 'mozda' }) })
+    expect((await result).kind).toBe('ok')
+    expect(added).toEqual(['doi:10.1000/t1', 'doi:10.1000/t4'])
+    expect(foundSources.get('p2').maybe?.map((m) => m.id)).toContain('doi:10.1000/t3')
+  })
+
+  it('negativna kontrola: pad probira ili necitljiv odgovor znaci da nijedan izvor ne ulazi i autopilot staje', async () => {
+    for (const screenSources of [async () => { throw new Error('502') }, async () => 'Svi izvori su relevantni.']) {
+      const { fetchImpl } = discover()
+      const { result, added } = stage({ fetchImpl, screenSources })
+      expect(await result).toMatchObject({ kind: 'pause', message: SCREEN_FAILED })
+      expect(added).toEqual([])
+    }
+  })
+
+  it('pojmovi teme: jedan naplaceni prijedlog po projektu, temi i pitanju; idu u pretragu registara', async () => {
+    const propose = vi.fn(async () => '{"pojmovi":[{"hr":"intergovernmentalizam","en":"intergovernmentalism","jak":true}]}')
+    for (let i = 0; i < 2; i += 1) {
+      const { fetchImpl, bodies } = discover()
+      await stage({ fetchImpl, proposeConcepts: propose }).result
+      expect(bodies[0].concepts).toEqual([{ hr: 'intergovernmentalizam', en: 'intergovernmentalism', strong: true }])
+    }
+    expect(propose).toHaveBeenCalledTimes(1)
+  })
+
+  it('pad prijedloga pojmova ne zaustavlja pretragu: vrijedi rjecnik, probir i dalje odlucuje', async () => {
+    const { fetchImpl, bodies } = discover()
+    const { result, added } = stage({ fetchImpl, proposeConcepts: async () => { throw new Error('503') } })
+    const out = await result
+    expect(out.kind).toBe('ok')
+    expect(bodies[0].concepts).toBeUndefined()
+    expect(added).toHaveLength(3)
+    if (out.kind === 'ok') expect(out.note).toContain('rječnik struke')
+  })
+})
+
+describe('nalazi pregleda PR-a 134', () => {
+  const fresh = createManuscript({ projectId: 'p3', title: 'Intergovernmentalizam i ZVSP', workType: 'z' })
+  function route(payload: Record<string, unknown>) {
+    const fetched: string[] = []
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { dois?: string[] }
+      if (url === '/api/sources/discover') return new Response(JSON.stringify({ queries: [], warnings: [], minSources: 2, concepts: ['intergovernmentalizam'], maybe: [], reserve: [], ...payload }), { status: 200 })
+      fetched.push(...(body.dois ?? []))
+      return new Response(JSON.stringify({ results: [] }), { status: 200 })
+    })
+    return { fetched, fetchImpl: fetchImpl as unknown as typeof fetch }
+  }
+  const verdicts = (map: Record<string, string>) => async (snapshot: SourceScreenSnapshot) => JSON.stringify({ ocjene: (snapshot.candidates ?? []).map((item) => ({ id: item.id, ocjena: map[item.id] ?? 'da', razlog: 'teorijski okvir: intergovernmentalizam' })) })
+  const run = (manuscript: typeof fresh, fetchImpl: typeof fetch, screenSources: (s: SourceScreenSnapshot) => Promise<string>) => runSourceStage({
+    manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, evidenceStore: createMemoryEvidenceStore(),
+    addSources: async () => true, fetchImpl, proposeConcepts: async () => '{"pojmovi":[]}', screenSources,
+  })
+
+  it('izvor koji je model odbio ("ne") ne vraca se na "mozda" iz popisa registra', async () => {
+    // t4 je i u pricuvi i u found.maybe (relevantan bez glavnog pojma); model ga odbija.
+    const { fetchImpl } = route({ candidates: [c(1), c(2)], reserve: [c(4)], maybe: [c(4), c(5)] })
+    expect((await run(fresh, fetchImpl, verdicts({ 'doi:10.1000/t4': 'ne' }))).kind).toBe('ok')
+    const maybe = foundSources.get('p3').maybe?.map((m) => m.id) ?? []
+    expect(maybe).not.toContain('doi:10.1000/t4')
+    // Negativna kontrola: neodbijeni izvor iz popisa registra ostaje na "mozda".
+    expect(maybe).toContain('doi:10.1000/t5')
+  })
+
+  it('izvor iz pricuve koji je raniji pokusaj spremio dobiva ponovni dohvat punog teksta', async () => {
+    const earlier = { ...fresh, sources: [candidateToManuscriptSource(c(2))] }
+    const { fetched, fetchImpl } = route({ candidates: [c(1)], reserve: [c(2)] })
+    expect((await run(earlier, fetchImpl, verdicts({}))).kind).toBe('ok')
+    expect(fetched.sort()).toEqual(['10.1000/t1', '10.1000/t2'])
+    // Negativna kontrola: izvor iz pricuve koji nije u radu (model ga nije pustio) se ne dohvaca.
+    const second = route({ candidates: [c(1), c(3)], reserve: [c(6)] })
+    foundSources.resetForTests()
+    await run(fresh, second.fetchImpl, verdicts({ 'doi:10.1000/t6': 'ne' }))
+    expect(second.fetched).not.toContain('10.1000/t6')
+  })
+})

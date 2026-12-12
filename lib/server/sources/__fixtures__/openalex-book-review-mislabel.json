@@ -1,0 +1,147 @@
+{
+ "meta": {
+  "note": "Snimljeno zivo 2026-12-12 (api.openalex.org, filter=openalex:...). W2060433779 je knjiga Moravcsik \"The Choice for Europe\" koju OpenAlex vodi kao book-review (648 citata); ostalo su pravi prikazi iste knjige."
+ },
+ "results": [
+  {
+   "id": "https://openalex.org/W2060433779",
+   "doi": "https://doi.org/10.5860/choice.36-5326",
+   "title": "The choice for Europe: social purpose and state power from Messina to Maastricht",
+   "display_name": "The choice for Europe: social purpose and state power from Messina to Maastricht",
+   "publication_year": 1999,
+   "type": "book-review",
+   "language": "en",
+   "cited_by_count": 648,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Andrew Moravcsik"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "Choice Reviews Online",
+     "type": "journal"
+    },
+    "landing_page_url": "https://doi.org/10.5860/choice.36-5326"
+   }
+  },
+  {
+   "id": "https://openalex.org/W2807743427",
+   "doi": "https://doi.org/10.1086/ahr/104.5.1742",
+   "title": "Andrew Moravcsik. The Choice for Europe: Social Purpose and State Power from Messina to Maastricht. (Cornell Studies in Political Economy.) Ithaca: Cornell University Press. 1998. Pp. xii, 514. $22.50",
+   "display_name": "Andrew Moravcsik. The Choice for Europe: Social Purpose and State Power from Messina to Maastricht. (Cornell Studies in Political Economy.) Ithaca: Cornell University Press. 1998. Pp. xii, 514. $22.50",
+   "publication_year": 1999,
+   "type": "book-review",
+   "language": "en",
+   "cited_by_count": 72,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "William I. Hitchcock"
+     }
+    },
+    {
+     "author": {
+      "display_name": "Andrew Moravcsik"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "The American Historical Review",
+     "type": "journal"
+    },
+    "landing_page_url": "https://doi.org/10.1086/ahr/104.5.1742"
+   }
+  },
+  {
+   "id": "https://openalex.org/W2100981798",
+   "doi": "https://doi.org/10.1080/135017699343856",
+   "title": "Review section symposium: The choice for Europe: Social purpose and state power from Messina to Maastricht",
+   "display_name": "Review section symposium: The choice for Europe: Social purpose and state power from Messina to Maastricht",
+   "publication_year": 1999,
+   "type": "book-review",
+   "language": "en",
+   "cited_by_count": 57,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Helen S. Wallace"
+     }
+    },
+    {
+     "author": {
+      "display_name": "James A. Caporaso"
+     }
+    },
+    {
+     "author": {
+      "display_name": "Fritz W. Schampf"
+     }
+    },
+    {
+     "author": {
+      "display_name": "Andrew M. Moravcsik"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "Journal of European Public Policy",
+     "type": "journal"
+    },
+    "landing_page_url": "https://doi.org/10.1080/135017699343856"
+   }
+  },
+  {
+   "id": "https://openalex.org/W2475961034",
+   "doi": "https://doi.org/10.2307/2586098",
+   "title": "The Choice for Europe: Social Purpose and State Power from Messina to Maastricht. By Andrew Moravcsik. Ithaca, NY: Cornell University Press, 1998. 514p. $59.95 cloth, $22.50 paper.",
+   "display_name": "The Choice for Europe: Social Purpose and State Power from Messina to Maastricht. By Andrew Moravcsik. Ithaca, NY: Cornell University Press, 1998. 514p. $59.95 cloth, $22.50 paper.",
+   "publication_year": 2000,
+   "type": "book-review",
+   "language": "en",
+   "cited_by_count": 5,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Jeffrey J. Anderson"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "American Political Science Review",
+     "type": "journal"
+    },
+    "landing_page_url": "https://doi.org/10.2307/2586098"
+   }
+  },
+  {
+   "id": "https://openalex.org/W2313681318",
+   "doi": "https://doi.org/10.1086/jop.62.4.2647902",
+   "title": "The Choice for Europe. Andrew Moravcsik",
+   "display_name": "The Choice for Europe. Andrew Moravcsik",
+   "publication_year": 2000,
+   "type": "book-review",
+   "language": "en",
+   "cited_by_count": 0,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Charles Pentland"
+     }
+    }
+   ],
+   "primary_location": {
+    "source": {
+     "display_name": "The Journal of Politics",
+     "type": "journal"
+    },
+    "landing_page_url": "https://doi.org/10.1086/jop.62.4.2647902"
+   }
+  }
+ ]
+}
