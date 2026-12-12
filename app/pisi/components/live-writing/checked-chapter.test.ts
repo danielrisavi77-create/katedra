@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
+import { summarizeChecks } from '../../../../lib/agents/autopilot-checks'
 import { writeCheckedChapter, type ChapterStream } from './checked-chapter'
 
 const SECTION = { id: 'sec-a', title: '2. Analiza', kind: 'chapter' as const }
@@ -16,9 +17,9 @@ const TWO = 'Potpora ovisi o povjerenju (Horvat, 2020).'
 const NOTE = 'Napomena za studenta: dopuni primjerom.'
 
 function stream(outputs: { one?: string; two?: Error | string; fix?: string }) {
-  const calls: Array<{ kind: string; part?: number; previous?: string; fixFindings?: string[] }> = []
+  const calls: Array<{ kind: string; part?: number; previous?: string; fixFindings?: string[]; revision?: { findings: string[]; previous: string } }> = []
   const fn: ChapterStream = vi.fn(async (task, context, onText) => {
-    calls.push({ kind: task.kind, part: task.part, previous: context.previousChapter?.text, fixFindings: context.fixFindings })
+    calls.push({ kind: task.kind, part: task.part, previous: context.previousChapter?.text, fixFindings: context.fixFindings, revision: context.revision })
     const out = task.kind === 'improve' ? outputs.fix ?? '' : task.part === 1 ? outputs.one ?? ONE : outputs.two ?? TWO
     if (out instanceof Error) throw out
     onText(out)
@@ -99,6 +100,27 @@ describe('pokrivenost dokazima u pregledniku', () => {
     // Negativna kontrola: bez odlomaka isti plan nema građe i staje prije pisanja.
     const none = stream({})
     expect(await writeCheckedChapter({ ...base, plan: unnamed, sources: [HORVAT], stream: none.fn })).toMatchObject({ kind: 'needs_author' })
+  })
+})
+
+describe('ciljana revizija u pregledniku (dio B)', () => {
+  const previousText = `2.1. Stavovi\n\n${ONE}\n\n2.2. Potpora\n\n${TWO} ${NOTE}`
+  const finding = { id: 'napomena-autoru', source: 'stil' as const, level: 'HARD' as const, category: 'mehanicko' as const, message: 'napomena autoru u prozi', excerpt: NOTE, part: 2 }
+  const previous = { attempt: 1, text: previousText, checks: summarizeChecks({ text: previousText, run: { findings: [finding], questions: [], failed: [], notRun: [], notApplicable: [] }, coverage: null, parts: null, fix: null }) }
+
+  it('drugi krug prepisuje samo potpoglavlje s nalazom; prvo ostaje bez poziva modela', async () => {
+    const { fn, calls } = stream({})
+    const result = await writeCheckedChapter({ ...base, stream: fn, previous })
+    expect(calls.map((call) => [call.kind, call.part])).toEqual([['chapter_draft', 2]])
+    expect(calls[0].revision).toEqual({ findings: [expect.stringContaining('napomena autoru u prozi')], previous: `${TWO} ${NOTE}` })
+    expect(calls[0].previous).toContain(ONE)
+    expect(result).toMatchObject({ kind: 'done', text: `2.1. Stavovi\n\n${ONE}\n\n2.2. Potpora\n\n${TWO}`, checks: { hard: [], revision: { fromAttempt: 1, kept: [1], rewritten: [{ part: 2, applied: true }] } } })
+  })
+
+  it('negativna kontrola: bez prethodnog kruga piše se cijelo poglavlje', async () => {
+    const { fn, calls } = stream({})
+    await writeCheckedChapter({ ...base, stream: fn, previous: null })
+    expect(calls.map((call) => call.part)).toEqual([1, 2])
   })
 })
 

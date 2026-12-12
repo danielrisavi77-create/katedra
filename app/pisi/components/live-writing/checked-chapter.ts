@@ -7,7 +7,7 @@
 // autora, bez troška), a poglavlje s punim tekstom svih planiranih izvora može biti "provjereno" i u pregledniku.
 // Bez popisa izvora (stariji pozivatelj) pokrivenost ostaje "nije izmjerena", nikad "prošla".
 import {
-  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
+  acceptFix, acceptRevision, coverageBlocks, draftParts, revisionPlan, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
   summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../../../lib/agents/autopilot-checks'
 import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
@@ -29,6 +29,11 @@ export interface CheckedChapterInput {
   show: (text: string) => void
   /** Greška koju popravak ne smije progutati (prekid, prijava, Pass, pravila fakulteta). */
   isFatal: (error: unknown) => boolean
+  /**
+   * Prethodni krug istog poglavlja s blokirajućim nalazom (dio B): prepisuju se samo potpoglavlja s nalazom, a ostala
+   * se preuzimaju bez poziva modela. Bez njega poglavlje se piše cijelo.
+   */
+  previous?: { attempt: number; text: string; checks: AutopilotChecksV1 } | null
 }
 
 export type CheckedChapterResult =
@@ -47,21 +52,34 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
     return { kind: 'needs_author', checks: summarizeChecks({ text: '', run, coverage, parts: null, fix: null }) }
   }
   const parts = draftParts(plan, section)
+  const revision = parts ? revisionPlan(parts, input.previous ?? null) : null
+  const revisionTrace: AutopilotChecksV1['revision'] = revision ? { fromAttempt: revision.fromAttempt, kept: [...revision.kept.keys()], rewritten: [] } : undefined
   let written: Array<{ part: DraftPart; text: string }> | null = null
+  let paid = 0
   let text: string
   if (parts) {
     written = []
     for (const part of parts) {
+      const kept = revision?.kept.get(part.index)
+      if (kept !== undefined) { written.push({ part, text: kept }); continue }
       const stitched = stitchParts(written)
       const previous = written.length
         ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) }
         : input.previousChapter
       const prefix = `${stitched ? `${stitched}\n\n` : ''}${part.heading}\n\n`
+      const target = revision?.rewrite.get(part.index)
       try {
-        const output = await stream({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan, previousChapter: previous, ...evidence }, (full) => input.show(prefix + full))
-        written.push({ part, text: output.trim() })
+        const output = (await stream({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
+          plan, previousChapter: previous, ...evidence, ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
+        }, (full) => input.show(prefix + full))).trim()
+        paid += 1
+        if (target) {
+          const verdict = acceptRevision(target, output, { citationStyle: input.citationStyle })
+          written.push({ part, text: verdict.safe ? output : target.previous })
+          revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
+        } else written.push({ part, text: output })
       } catch (error) {
-        if (!written.length) throw error
+        if (!paid) throw error
         return { kind: 'partial', text: stitchParts(written), error }
       }
     }
@@ -92,5 +110,5 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       fix = { attempted: true, applied: false, reasons: ['popravak nije dovršen'] }
     }
   }
-  return { kind: 'done', text, checks: summarizeChecks({ text, run: checked, coverage, parts: written, fix }) }
+  return { kind: 'done', text, checks: summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) }) }
 }

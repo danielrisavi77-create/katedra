@@ -46,7 +46,7 @@ import {
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { isPlanApproved } from '../academic/plan-gate'
 import {
-  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, coverageBlocks, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { AgentBillingReconciliationError } from './billing-errors'
@@ -427,6 +427,11 @@ export interface AutopilotExecutorInput {
    * naplacen i dalje se isporucuje (oporavak), umjesto da se odbaci. Bez polja je ukljucen.
    */
   serverWritingEnabled?: () => boolean
+  /**
+   * Raniji pokušaji ovog koraka (spremljeni rezultati, nepromjenjivi). Iz zadnjeg s blokirajućim nalazom ciljana
+   * revizija preuzima tekst potpoglavlja bez nalaza i nalaze potpoglavlja koja prepisuje. Bez polja piše se cijelo.
+   */
+  previousAttempts?: readonly AgentStepResultPayloadV1[]
 }
 
 function requestIdFor(candidate: string, prefix: string): string {
@@ -499,6 +504,15 @@ export class AutopilotStepDeferredError extends AgentBillingReconciliationError 
     super('Sljedeći dio poglavlja ne stane u ostatak leasea; korak se nastavlja na istom pokušaju bez nove naplate gotovih dijelova.', 'released')
     this.name = 'AutopilotStepDeferredError'
   }
+}
+
+/**
+ * Pravila fakulteta trenutno nije moguce procitati. Prije ikakvog napretka u koraku to je ponovni pokusaj kao i prije;
+ * izmedu potpoglavlja korak se odgada na isti pokusaj (gotovi dijelovi se vracaju bez naplate), umjesto da se
+ * poglavlje prekine i isporuci nedovrseno.
+ */
+class FacultyRulesUnavailableError extends RetryableAgentProviderError {
+  constructor() { super('Pravila fakulteta trenutno nije moguće provjeriti.'); this.name = 'FacultyRulesUnavailableError' }
 }
 
 /** Odluka da se novo izvodenje ne pokrene; nikad ne vrijedi za odgovor koji vec postoji. */
@@ -673,6 +687,18 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     measureCoverage(input.spec.plan, section, input.manuscript.sources, autopilotEvidence(input.spec, section.id))
 
   /**
+   * Zadnji raniji pokusaj ovog koraka s tekstom i blokirajucim nalazom (needs_revision). Spremljeni rezultat se ne
+   * mijenja, pa oporavak istog pokusaja vidi isti plan revizije i iste ulaze (isti kljucevi, bez druge naplate).
+   */
+  const previousAttemptOf = (step: AgentStepRecord, sectionId: string) => {
+    const candidates = (input.previousAttempts ?? []).filter((result) => result.runId === input.runId && result.projectId === input.projectId
+      && result.stepId === step.id && result.sectionId === sectionId && result.attempt < step.attempt
+      && result.verification?.status === 'needs_revision' && result.output.trim() && isAutopilotChecks(result.autopilotChecks))
+    const latest = candidates.sort((a, b) => b.attempt - a.attempt)[0]
+    return latest?.autopilotChecks ? { attempt: latest.attempt, text: latest.output, checks: latest.autopilotChecks } : null
+  }
+
+  /**
    * RP7: nacrt poglavlja po potpoglavlju (ili cijelog poglavlja bez potpoglavlja), deterministicke provjere i
    * najvise jedan ciljani mehanicki popravak. Svaki poziv modela ima vlastiti stabilan kljuc naplate.
    */
@@ -713,7 +739,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           if (!serverWritingEnabled()) throw serverWritingOff()
           const evaluation = await fresh()
           if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
-          if (evaluation.state !== 'allowed') throw new RetryableAgentProviderError('Pravila fakulteta trenutno nije moguće provjeriti.')
+          if (evaluation.state !== 'allowed') throw new FacultyRulesUnavailableError()
           // Dio koji ne stane u ostatak leasea odgada korak na isti pokusaj (gotovi dijelovi se vracaju bez naplate).
           // Prvi novi poziv u izvodenju uvijek krece, da svaki lease donese napredak (nema beskonacnog odgadanja).
           const budget = stepBudgetMs(step, now())
@@ -731,30 +757,53 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     }
 
     const parts = draftParts(input.spec.plan, section)
+    // Dio B: pokusaj nakon blokirajuceg nalaza prepisuje samo potpoglavlja s nalazom (rad-orchestrator: ciljani zahvat).
+    const revision = parts ? revisionPlan(parts, previousAttemptOf(step, section.id)) : null
+    const revisionTrace: NonNullable<AutopilotChecksV1['revision']> | null = revision ? { fromAttempt: revision.fromAttempt, kept: [...revision.kept.keys()], rewritten: [] } : null
     let written: Array<{ part: DraftPart; text: string }> | null = null
     let unwritten: { parts: DraftPart[]; reason: string } | null = null
     let text: string
     let first: Awaited<ReturnType<typeof call>>['result'] | null = null
+    /** Dijelovi ovog pokusaja koje je napisao model (naplaceni ili vraceni iz oporavka); preuzeti se ne broje. */
+    let paid = 0
     if (parts) {
       written = []
       for (const part of parts) {
+        const kept = revision?.kept.get(part.index)
+        if (kept !== undefined) {
+          // Tekst iz spremljenog rezultata prethodnog pokusaja: sadrzaj rada, ne ponovljena naplata.
+          written.push({ part, text: kept })
+          continue
+        }
         const stitched = stitchParts(written)
         const previous = written.length
           ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) }
           : chapterPlan.context.previousChapter ?? null
         const evidence = chapterPlan.context.evidence ?? []
-        const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}) }, true)
+        const target = revision?.rewrite.get(part.index)
+        const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
+          plan: input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
+          ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
+        }, true)
         if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')
         try {
           const { result, output } = await call(partPlan, autopilotPartRequestId(input.runId, step, part.index), PART_MIN_MS)
           first ??= result
-          written.push({ part, text: output })
+          paid += 1
+          if (target) {
+            // verify-rewrite cuva brojke, citate i oznake prethodnog teksta; odbijena revizija ostavlja prethodni tekst.
+            const verdict = acceptRevision(target, output, { citationStyle: input.manuscript.meta?.citationStyle })
+            written.push({ part, text: verdict.safe ? output : target.previous })
+            revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
+          } else written.push({ part, text: output })
         } catch (error) {
-          // Prije prvog gotovog dijela greska ide workeru kao i kod jednog poziva. Nakon njega novi pokusaj bi
-          // ponovno naplatio gotove dijelove: odgoda i nepoznata naplata cuvaju isti pokusaj, a svaka druga
-          // greska (pravilo fakulteta, iskljuceno pisanje, provider) zaustavlja pisanje i isporucuje ono sto je
-          // placeno, uz popis nenapisanih potpoglavlja u RUCNO PROVJERI.
-          if (!written.length || error instanceof AgentBillingReconciliationError) throw error
+          // Prije prvog dijela koji je model napisao u ovom pokusaju greska ide workeru kao i kod jednog poziva (nista
+          // nije placeno). Nakon toga novi pokusaj bi ponovno naplatio gotove dijelove: odgoda i nepoznata naplata
+          // cuvaju isti pokusaj, kao i kratko nedostupna pravila fakulteta (FacultyRulesUnavailableError, odgoda na
+          // isti pokusaj). Svaka druga greska (blokada pravilom, iskljuceno pisanje, provider) zaustavlja pisanje i
+          // isporucuje ono sto je napisano, uz popis nenapisanih potpoglavlja u RUCNO PROVJERI.
+          if (error instanceof FacultyRulesUnavailableError && written.length) throw new AutopilotStepDeferredError()
+          if (!paid || error instanceof AgentBillingReconciliationError) throw error
           unwritten = { parts: parts.slice(written.length), reason: error instanceof AgentStepBlockedError ? error.message : 'AI poziv nije uspio' }
           break
         }
@@ -821,7 +870,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         message: `potpoglavlje nije napisano: ${part.heading}`, advice: clipIssue(`${reason} Napiši ga sam ili pokreni pisanje kad bude moguće.`),
       }))], notRun: [...checked.notRun, `pisanje prekinuto prije ${missing.length} od ${parts?.length ?? missing.length} potpoglavlja`] }
     }
-    const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix })
+    const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) })
     return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: Boolean(unwritten), autopilotChecks }
   }
 

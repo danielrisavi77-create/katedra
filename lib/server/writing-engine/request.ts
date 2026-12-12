@@ -24,6 +24,8 @@ export interface ParsedWritingTask {
   evidence: EvidenceSnapshot[]
   /** improve: nalazi za jedan ciljani mehanički popravak (RP7); prazno za običan zadatak. */
   fixFindings?: string[]
+  /** chapter_draft s potpoglavljem: ciljana revizija nakon blokirajućeg nalaza prethodnog pokušaja. */
+  revision?: { findings: string[]; previous: string }
 }
 
 export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; status: 400 | 413; error: string }
@@ -272,6 +274,17 @@ function parseEvidence(raw: unknown): EvidenceSnapshot[] {
   })
 }
 
+/** Ciljana revizija potpoglavlja: nalazi prethodnog pokušaja (bar jedan) i njegov tekst; samo uz chapter_draft s dijelom. */
+function parseRevision(raw: unknown, task: WritingTask): { findings: string[]; previous: string } | null {
+  if (raw === undefined || raw === null) return null
+  if (!isObject(raw)) bad('Neispravna revizija potpoglavlja.')
+  if (task.kind !== 'chapter_draft' || task.part === undefined) bad('Revizija ide samo uz pisanje potpoglavlja.')
+  const value = raw as Record<string, unknown>
+  const findings = list(value.findings, L.fixFindings, 'revision.findings').map((item) => text(item, L.fixFindingChars, 'revision.findings').trim()).filter(Boolean)
+  if (!findings.length) bad('Revizija traži nalaze prethodnog pokušaja.')
+  return { findings, previous: text(value.previous, L.revisionPreviousChars, 'revision.previous') }
+}
+
 /**
  * Odlomci izvora po istim pravilima i granicama kao `context.evidence`. Autopilot na serveru njima provjerava odlomke
  * koje studio zamrzava po poglavlju pri pokretanju runa (lib/agents/autopilot-run), pa poglavlje na serveru dobiva
@@ -337,6 +350,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     const fixFindings = list(context.fixFindings, L.fixFindings, 'fixFindings').map((item) => text(item, L.fixFindingChars, 'fixFindings').trim()).filter(Boolean)
     if (fixFindings.length && kind !== 'improve') bad('Popis nalaza za popravak ide samo uz popravak teksta.')
     if (fixFindings.length && !task.selection) bad('Popravak traži tekst koji se popravlja.')
+    const revision = parseRevision(context.revision, task)
     return {
       ok: true,
       value: {
@@ -352,6 +366,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         materials: parseMaterials(context.materials),
         evidence: parseEvidence(context.evidence),
         ...(fixFindings.length ? { fixFindings } : {}),
+        ...(revision ? { revision } : {}),
       },
     }
   } catch (error) {

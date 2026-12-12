@@ -218,6 +218,22 @@ isključen i studio piše iz preglednika kao i dosad.
   "provjereno". Plan nastao prije koraka izvora ne imenuje izvore koje je taj korak tek pronasao: tada
   izvori odlomaka izabranih za poglavlje postaju planirani skup (`plannedFrom: 'odlomci'`), ali presuda
   je najvise `smanjen_opseg` s razlogom, dok student izvore ne upise u plan.
+- Ciljana revizija (dio B). Kad poglavlje zavrsi s `needs_revision`, sljedeci pokusaj istog koraka cita
+  spremljene rezultate ranijih pokusaja tog koraka (`loadAgentRunResults` sa `stepAttempts`; tekuci pokusaj
+  se ne cita) i iz zadnjeg s blokirajucim nalazom gradi plan revizije (`revisionPlan`). Vrijedi samo kad je
+  svaki blokirajuci nalaz mehanicki ili strukturni i vezan uz jedno potpoglavlje, a prethodni tekst se
+  tocno rastavlja na potpoglavlja plana; inace se poglavlje pise cijelo. Potpoglavlja bez nalaza preuzimaju
+  se iz spremljenog rezultata kao sadrzaj rada (bez poziva modela, bez naplate, bez ponavljanja tudeg kljuca);
+  potpoglavlja s nalazom pisu se pod kljucem tekuceg pokusaja (`run:step:attempt:dio:n`) uz nalaze i
+  prethodni tekst kao ogradene podatke (`context.revision`). Revizija se prihvaca samo ako je verify-rewrite
+  (`stil`) potvrdi: nijedna brojka, citat ni oznaka ne smije nestati ni nastati, osim brojke koju nalaz
+  izricito oznacava i njezine zamjene. Odbijena revizija ostavlja prethodni tekst (nalaz trazi sljedeci
+  pokusaj, treci staje). Trag je `autopilotChecks.revision`. Spremljeni rezultat se ne mijenja, pa oporavak
+  vidi isti plan i isti ulaz. Isto vrijedi u pregledniku izmedu krugova.
+- Kratko nedostupna pravila fakulteta izmedu potpoglavlja odgadaju korak na isti pokusaj
+  (`AutopilotStepDeferredError`, kao kod leasea) umjesto da poglavlje zavrsi prekinuto; prije ikakvog
+  napretka u koraku to ostaje ponovni pokusaj bez troska. Odgoda nema gornju granicu broja ponavljanja:
+  trajno nedostupna pravila zadrzavaju korak dok ne postanu citljiva.
 - Prihvat poglavlja je idempotentan po sekciji (`lib/manuscript/live-acceptance.ts`): tekst koji je
   vec u sekciji ne dodaje se ponovno, a sekcija promijenjena nakon pokretanja runa (druga revizija s
   tekstom) se ne puni.

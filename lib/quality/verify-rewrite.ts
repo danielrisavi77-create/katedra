@@ -126,16 +126,21 @@ export function similarityRatio(a: string, b: string): number {
     let bestI = aLo
     let bestJ = bLo
     let bestSize = 0
-    let previous = new Map<number, number>()
+    // Isti prolaz i isti izbor bloka kao prije (prvi najdulji po i pa j), retci kao tipizirana polja umjesto mapa.
+    const width = bHi - bLo + 1
+    let previous = new Int32Array(width)
+    let next = new Int32Array(width)
     for (let i = aLo; i < aHi; i += 1) {
-      const next = new Map<number, number>()
+      next.fill(0)
       for (let j = bLo; j < bHi; j += 1) {
         if (a[i] !== b[j]) continue
-        const size = (previous.get(j - 1) ?? 0) + 1
-        next.set(j, size)
+        const size = previous[j - bLo] + 1
+        next[j - bLo + 1] = size
         if (size > bestSize) { bestI = i - size + 1; bestJ = j - size + 1; bestSize = size }
       }
+      const swap = previous
       previous = next
+      next = swap
     }
     if (!bestSize) return 0
     return bestSize + matched(aLo, bestI, bLo, bestJ) + matched(bestI + bestSize, aHi, bestJ + bestSize, bHi)
@@ -145,8 +150,39 @@ export function similarityRatio(a: string, b: string): number {
 
 const longWords = (value: string) => new Set((value.toLowerCase().match(/[\p{L}\p{N}_]{4,}/gu) ?? []))
 
+/** difflib.SequenceMatcher.real_quick_ratio: gornja granica omjera samo iz duljina (2 * min / zbroj). */
+export function realQuickRatio(a: string, b: string): number {
+  const length = a.length + b.length
+  return length ? (2 * Math.min(a.length, b.length)) / length : 1
+}
+
+function charCounts(value: string): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (let i = 0; i < value.length; i += 1) counts.set(value[i], (counts.get(value[i]) ?? 0) + 1)
+  return counts
+}
+
+/**
+ * difflib.SequenceMatcher.quick_ratio: gornja granica omjera iz presjeka multiskupova znakova (redoslijed se ne
+ * gleda). Obje granice su >= ratio(), pa kandidat ispod praga ne može proći ni pravi omjer: predizbor ne mijenja
+ * ishod, samo preskače skupi izračun (get_close_matches redom zove real_quick_ratio, quick_ratio pa ratio).
+ */
+export function quickRatio(a: string, b: string, countsOfB: Map<string, number> = charCounts(b)): number {
+  const length = a.length + b.length
+  if (!length) return 1
+  const available = new Map<string, number>()
+  let matches = 0
+  for (let i = 0; i < a.length; i += 1) {
+    const char = a[i]
+    const left = available.has(char) ? available.get(char) as number : countsOfB.get(char) ?? 0
+    available.set(char, left - 1)
+    if (left > 0) matches += 1
+  }
+  return (2 * matches) / length
+}
+
 /** verify_rewrite._najbliza: predizbor po zajedničkim duljim riječima (rjeđa nosi više), zatim omjer >= 0,75. */
-function closest(sentence: string, candidates: readonly string[], index: Map<string, number[]>, lengths: number[]): string | null {
+function closest(sentence: string, candidates: readonly string[], index: Map<string, number[]>, lengths: number[], counts: Map<string, Map<string, number>>): string | null {
   const tokens = longWords(sentence)
   let shortlist: string[] = [...candidates]
   if (tokens.size) {
@@ -164,6 +200,12 @@ function closest(sentence: string, candidates: readonly string[], index: Map<str
   let best: string | null = null
   let bestRatio = 0.75
   for (const candidate of shortlist) {
+    // Predizbor kao difflib.get_close_matches: granice nikad nisu ispod pravog omjera, pa preskočeni kandidat ne bi
+    // ni prošao (ni s istim omjerom, jer je granica tada jednaka pragu i ratio se ipak računa).
+    if (realQuickRatio(sentence, candidate) < bestRatio) continue
+    let candidateCounts = counts.get(candidate)
+    if (!candidateCounts) { candidateCounts = charCounts(candidate); counts.set(candidate, candidateCounts) }
+    if (quickRatio(sentence, candidate, candidateCounts) < bestRatio) continue
     const ratio = similarityRatio(sentence, candidate)
     if (ratio >= bestRatio) { best = candidate; bestRatio = ratio }
   }
@@ -266,12 +308,17 @@ export function verifyRewrite(before: string, after: string, options: RewriteOpt
     candidates.forEach((candidate, position) => {
       const tokens = longWords(candidate)
       lengths.push(tokens.size || 1)
-      for (const token of tokens) index.set(token, [...(index.get(token) ?? []), position])
+      for (const token of tokens) {
+        const postings = index.get(token)
+        if (postings) postings.push(position)
+        else index.set(token, [position])
+      }
     })
     const changed: Array<[string, string]> = []
     const lost: string[] = []
+    const counts = new Map<string, Map<string, number>>()
     for (const [sentence, times] of gone) {
-      const near = closest(sentence, candidates, index, lengths)
+      const near = closest(sentence, candidates, index, lengths, counts)
       for (let n = 0; n < times; n += 1) {
         if (near) changed.push([sentence, near])
         else lost.push(sentence)
