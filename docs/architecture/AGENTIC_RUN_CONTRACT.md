@@ -140,6 +140,11 @@ isključen i studio piše iz preglednika kao i dosad.
 - Naplata i oporavak su isti kao za svaki agent korak: `requestId` je `run:step:attempt`, a ulaz
   koraka je deterministički iz zamrznutog konteksta i verificiranih rezultata, pa se nakon pada
   vraća izvorni odgovor bez novog poziva i bez druge naplate.
+- Otisak ulaza računa kod koji je objavljen, ne zamrznuti kontekst: promjena stroja uputa ili granica (npr. #127:
+  granica ulaza 60.000 znakova, doktrina, `MAX_SIZED_OUTPUT_TOKENS`, `AUTOPILOT_OUTPUT_CAPS.citation_check`,
+  `CITATION_CHUNK_CHARS`) mijenja otisak koraka i broj dijelova provjere citata, a time i ključeve dijelova. Korak
+  pokrenut prije takve objave i oporavljen poslije nje javlja sukob identiteta i ostaje u rekoncilijaciji. Prije
+  objave takve promjene uz uključen `KATEDRA_SERVER_AUTOPILOT` runove u tijeku treba dovršiti ili otkazati.
 - Rezultat koraka je privatni privremeni payload kao i drugi agent rezultati. Studio ga čita
   (`GET /api/agent-runs/[runId]`) i nudi kao prijedlog; sekcija koja u rukopisu već ima tekst ne
   nudi se ponovno. Zaustavljanje je `cancel`, pauza i nastavak koriste postojeće rute.

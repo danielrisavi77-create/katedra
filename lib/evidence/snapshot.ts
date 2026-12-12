@@ -11,8 +11,11 @@ import type { EvidencePassage, EvidenceSourceRecord } from './types'
 
 /** Odlomak u uputi: server ga ionako skraćuje na 700 znakova, pa se dulji ne šalje. */
 export const SNAPSHOT_PASSAGE_CHARS = 700
-/** Najviše odlomaka iz jednog izvora, da jedan izvor ne istisne ostale. */
-export const SNAPSHOT_PER_SOURCE = 3
+/**
+ * Najviše odlomaka iz jednog izvora, da jedan izvor ne istisne ostale. Pet od granice ulaza od 60.000 znakova (prije 3):
+ * više građe po izvoru, a zbroj i dalje drži WRITING_TASK_LIMITS.evidenceChars.
+ */
+export const SNAPSHOT_PER_SOURCE = 5
 
 export interface EvidenceFocus {
   /** Naslov dijela koji se piše (dvostruka težina). */

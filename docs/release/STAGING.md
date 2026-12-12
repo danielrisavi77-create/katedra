@@ -176,9 +176,11 @@ Izlazni kod je 0 samo za `ZELENO` (nijedan `FAIL`).
   ostaje `FAIL` dok se ne odluči gdje brisanje projekta živi.
 - **Lekta poveznica** vodi na produkcijsku Lektu (`lektahr.netlify.app`) i sa
   staginga, osim ako je postavljen `NEXT_PUBLIC_LEKTA_URL` (vidi korak 2).
-- **Duga poglavlja:** provjera citata prima najviše 20.000 znakova; poglavlje
-  dulje od toga (npr. Razrada seminarskog rada od 3300 riječi) vraća
-  "Poglavlje je predugo za jednu provjeru citata".
+- **Duga poglavlja:** jedan poziv provjere citata prima najviše 60.000 znakova
+  ulaza (od 2026-12-12; prije 20.000). Poglavlje do 46.500 znakova ide jednim
+  pozivom, dulje studio i autopilot dijele na dijelove do 36.000 znakova
+  (`lib/manuscript/citation-chunks.ts`); "Poglavlje je predugo za jednu
+  provjeru citata" vraća samo poziv koji zaobiđe dijeljenje.
 - **Agentni tijek izvan autopilota** u simulaciji staje na neovisnoj provjeri
   odlomaka, jer se verifikator gateway ne simulira.
 

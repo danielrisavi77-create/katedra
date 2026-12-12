@@ -45,7 +45,7 @@ export interface SimulatedCompletion {
   usage: { inputTokens: number; outputTokens: number }
 }
 
-/** Isti omjer kao procjena u lib/ai/cost-policy.ts (4 znaka po tokenu). */
+/** Simulirana potrošnja: 4 znaka po tokenu, ispod procjene rezervacije (lib/ai/cost-policy.ts, 3 znaka po tokenu), pa simulirana naplata nikad ne prelazi rezervaciju. */
 const CHARS_PER_TOKEN = 4
 const tokens = (chars: number) => Math.ceil(Math.max(0, chars) / CHARS_PER_TOKEN)
 

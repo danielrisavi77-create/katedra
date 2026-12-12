@@ -13,7 +13,7 @@ if (Number.isNaN(at.getTime())) {
 }
 
 const jiti = createJiti(import.meta.url)
-const { estimateAllPapers, PAPER_TYPES, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
+const { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CONTEXT_CAP_TOKENS, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, PAPER_TYPES, passCoverage, SUBCHAPTER_WORDS, TOKENS_PER_WORD } = await jiti.import('../lib/server/ai/cost-estimate.ts')
 const estimates = estimateAllPapers(at)
 
 if (args.includes('--json')) {
@@ -25,7 +25,7 @@ const money = (value) => `$${value.toFixed(3)}`
 const pad = (value, width) => String(value).padEnd(width)
 const lpad = (value, width) => String(value).padStart(width)
 
-console.log(`Procjena troška po radu (cijene na dan ${estimates[0].at}, ${TOKENS_PER_WORD} tokena/riječ, bez cache popusta)\n`)
+console.log(`Procjena troška po radu (cijene na dan ${estimates[0].at}, ${TOKENS_PER_WORD} tokena/riječ, kontekst do ${CONTEXT_CAP_TOKENS} tokena po pozivu, nacrt po potpoglavlju od ~${SUBCHAPTER_WORDS} riječi, bez cache popusta)\n`)
 console.log(`${pad('Vrsta rada', 16)}${pad('Uloga', 14)}${pad('Model', 20)}${lpad('Ulaz tok.', 11)}${lpad('Izlaz tok.', 12)}${lpad('USD', 10)}`)
 for (const estimate of estimates) {
   const words = PAPER_TYPES[estimate.type].bodyWords.toLocaleString('hr-HR')
@@ -42,4 +42,25 @@ console.log('Usporedba: cijeli rad na jednom modelu (USD)')
 console.log(`${pad('Model', 20)}${estimates.map((estimate) => lpad(estimate.label, 16)).join('')}`)
 for (const model of models) {
   console.log(`${pad(model, 20)}${estimates.map((estimate) => lpad(money(estimate.allOnModel.find((row) => row.model === model).usd), 16)).join('')}`)
+}
+
+const before = estimateAllPapers(at, LEGACY_20K_ASSUMPTIONS)
+console.log('\nPrije i poslije granice ulaza od 60.000 znakova (isti model troška, zadani modeli)')
+console.log(`${pad('Vrsta rada', 16)}${lpad('USD 20k', 10)}${lpad('USD 60k', 10)}${lpad('Jed. 20k', 11)}${lpad('Jed. 60k', 11)}`)
+for (const [index, estimate] of estimates.entries()) {
+  console.log(`${pad(estimate.label, 16)}${lpad(money(before[index].routedUsd), 10)}${lpad(money(estimate.routedUsd), 10)}${lpad(before[index].routedUnits, 11)}${lpad(estimate.routedUnits, 11)}`)
+}
+
+const conservative = conservativeAssumptions()
+const heavy = estimateAllPapers(at, conservative)
+console.log(`\nKonzervativno: ${CONSERVATIVE_TOKENS_PER_WORD} tokena/riječ za sav hrvatski tekst (kontekst do ${conservative.contextCapTokens} tokena po pozivu), zadani modeli`)
+console.log(`${pad('Vrsta rada', 16)}${lpad('USD', 10)}${lpad('Jedinice', 11)}`)
+for (const estimate of heavy) console.log(`${pad(estimate.label, 16)}${lpad(money(estimate.routedUsd), 10)}${lpad(estimate.routedUnits, 11)}`)
+
+for (const [title, coverage] of [['20.000 znakova (prije)', passCoverage(at, LEGACY_20K_ASSUMPTIONS)], ['60.000 znakova (sada)', passCoverage(at)]]) {
+  console.log(`\nPokriće proračuna Passa uz granicu ${title}: naplaćene jedinice, zadani modeli; ${TOKENS_PER_WORD} i ${CONSERVATIVE_TOKENS_PER_WORD} tokena/riječ`)
+  console.log(`${pad('Vrsta rada', 16)}${lpad('Proračun', 11)}${lpad('Jed./rad', 11)}${lpad('Radova', 9)}${lpad(`Jed./rad ${CONSERVATIVE_TOKENS_PER_WORD}`, 15)}${lpad('Radova', 9)}`)
+  for (const row of coverage) {
+    console.log(`${pad(PAPER_TYPES[row.type].label, 16)}${lpad(row.budgetUnits, 11)}${lpad(row.unitsPerPaper, 11)}${lpad(row.papers.toFixed(1), 9)}${lpad(row.unitsPerPaperConservative, 15)}${lpad(row.papersConservative.toFixed(1), 9)}`)
+  }
 }
