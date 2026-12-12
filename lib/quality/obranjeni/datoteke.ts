@@ -15,7 +15,7 @@ import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/
 import type { SourceCandidate } from '../../server/sources/types'
 import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
 import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
-import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
+import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../../server/writing-engine/system-boundary'
 import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
@@ -186,7 +186,10 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   const engineFor = (task: Record<string, unknown>, context: Record<string, unknown>) => {
     const parsed = parseWritingTaskRequest({ projectId: `obranjeni-${testCase.id}`, task, context: { manuscript: snapshot(), ...context } })
     if (!parsed.ok) throw new Error(`zahtjev odbijen: ${(parsed as { error: string }).error}`)
-    return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay: null, spec } }
+    // Sloj fakulteta istim putem kao ruta (resolveEngineProfile): iz meta.unitId i meta.profileId snimka;
+    // unitId slučaja dolazi iz Lektina profila (obranjeni.mjs), kao record.unitId u produkciji.
+    const overlay = engineOverlay(parsed.value.manuscript.meta)
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay, spec } }
   }
   const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
     const built = engineFor(task, context)

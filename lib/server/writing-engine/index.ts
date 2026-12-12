@@ -15,7 +15,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
-import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, type ContextLimits, type LimitKey } from './budget'
+import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
@@ -61,8 +61,15 @@ export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'ta
  */
 export async function resolveEngineProfile(input: { profileId?: string; unitId?: string | null }): Promise<{ profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }> {
   const record = await packProfileRecord(input.profileId).catch(() => null)
-  const overlay = resolveFacultyOverlay({ unitId: record?.unitId || input.unitId, profileId: input.profileId })
-  return { profile: record?.hint ?? null, overlay }
+  return { profile: record?.hint ?? null, overlay: engineOverlay(input, record?.unitId) }
+}
+
+/**
+ * Sloj fakulteta točno kao u resolveEngineProfile: unitId iz Lektina profila (kad je poznat) ima
+ * prednost pred onim iz snimka rukopisa. Sinkrono, za pozivatelje koji profil već imaju (benchmark).
+ */
+export function engineOverlay(input: { profileId?: string; unitId?: string | null }, profileUnitId?: string | null): FacultyOverlay | null {
+  return resolveFacultyOverlay({ unitId: profileUnitId || input.unitId, profileId: input.profileId })
 }
 
 /** Hrvatski sažetak iz kojeg se prevodi engleski: nacrt iz studija ili tekst iz rukopisa. */
@@ -91,10 +98,19 @@ function evidenceFor(passages: ParsedWritingTask['evidence'], limits: Readonly<C
   return [...passages.slice(0, Math.min(EVIDENCE_TOP, limits.evidenceTop)), ...passages.slice(EVIDENCE_TOP, EVIDENCE_TOP + limits.evidenceExtra)]
 }
 
-/** Redoslijed rezanja konteksta, najniži prioritet prvi (budget.ts). */
-const SECTION_ORDER: readonly LimitKey[] = ['materialsChars', 'evidenceExtra', 'previousChars', 'planChars', 'outlineChars', 'sourcesChars', 'evidenceTop']
-const BODY_ORDER: readonly LimitKey[] = ['materialsChars', 'evidenceExtra', 'outlineChars', 'sourcesChars', 'evidenceTop', 'bodyChars']
-const PLAN_ORDER: readonly LimitKey[] = ['outlineChars', 'sourcesChars', 'previousPlanChars']
+/**
+ * Redoslijed rezanja konteksta, najniži prioritet prvi (budget.ts). RP3 (katedra-pkg pisanje.md §1.1:
+ * pisanje kreće od plana i stanja prethodnog koraka): kratki retci izvora bez građe režu se prije
+ * prethodnog poglavlja, plana i outlinea; ta tri imaju rezervirani minimum koji pada tek iza izvadaka
+ * sažetaka. Najbolji odlomci izvora ostaju zadnji.
+ */
+export const SECTION_ORDER: readonly CutStep[] = [
+  'materialsChars', 'evidenceExtra', 'metadataOnlyChars',
+  { key: 'previousChars', floor: PREVIOUS_FLOOR }, { key: 'planChars', floor: PLAN_FLOOR }, { key: 'outlineChars', floor: OUTLINE_FLOOR },
+  'sourcesChars', 'previousChars', 'planChars', 'outlineChars', 'evidenceTop',
+]
+const BODY_ORDER: readonly CutStep[] = ['materialsChars', 'evidenceExtra', 'metadataOnlyChars', 'outlineChars', 'sourcesChars', 'evidenceTop', 'bodyChars']
+const PLAN_ORDER: readonly CutStep[] = ['outlineChars', 'sourcesChars', 'previousPlanChars']
 
 const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } = {
   default: 'Tekst aktivne sekcije (ili označeni tekst) predug je za jedan AI zadatak. Označi kraći dio teksta ili podijeli sekciju na manje dijelove.',

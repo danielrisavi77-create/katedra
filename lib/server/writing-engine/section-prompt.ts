@@ -4,6 +4,8 @@ import type { DisciplineId } from '../../academic/disciplines'
 import { sectionRole } from '../../academic/section-roles'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { buildWritingBrief } from '../../academic/writing-brief'
+import { MARKERS } from '../../academic/markers'
+import { WORK_TYPE_LABEL } from '../../agents/doctrine'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../manuscript/context'
 import { documentText } from '../../manuscript/model'
@@ -12,7 +14,8 @@ import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
-import { formatSourceSection, type SourceFocus } from './source-context'
+import { buildSourceParts, formatSourceSection, sourceRules, type SourceBlockInput, type SourceFocus } from './source-context'
+import { sourceQualityClass } from '../sources/screen'
 
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
   question: 'Odgovori na moje pitanje jasno i korisno za aktivnu sekciju. Ako nedostaju podaci, reci što treba provjeriti umjesto da nagađaš.',
@@ -66,13 +69,13 @@ export function buildSectionMessages({
   discipline?: DisciplineId
   overlay?: FacultyOverlay | null
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
-  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars'>>
+  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
 }) {
   const index = manuscript.sections.findIndex((item) => item.id === sectionId)
   const section = manuscript.sections[index]
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const outline = outlineAround(manuscript.sections.map((item) => item.title), index, limits.outlineChars) || '(outline izostavljen zbog ograničenja konteksta)'
-  const sourceList = formatSourceSection({
+  const sourceList = sourceSection({
     sources: manuscript.sources,
     passages: evidence,
     focus: {
@@ -81,7 +84,7 @@ export function buildSectionMessages({
       role: sourceFocus?.role ?? sectionRole(section.title, section.kind, discipline),
     },
     budget: limits.sourcesChars,
-  })
+  }, limits.metadataOnlyChars)
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
@@ -89,7 +92,7 @@ export function buildSectionMessages({
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
-    `VRSTA: ${manuscript.workType}`,
+    `VRSTA: ${WORK_TYPE_LABEL[manuscript.workType] ?? manuscript.workType}`,
     `AKTIVNA SEKCIJA: ${section.title}`,
     DATA_RULE,
     '',
@@ -111,6 +114,55 @@ export function buildSectionMessages({
   ].join('\n')
 
   return [{ role: 'user' as const, content: prompt }]
+}
+
+const OMITTED_NOTE = /^- \(još (\d+) izvora nije prikazano/
+const omittedNote = (count: number) => `- (još ${count} izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih i ne pripisuj im tvrdnje)`
+
+/**
+ * Kratki retci izvora bez građe (buildSourceParts().metadataOnly) u vlastiti proračun, redom ranga, uz
+ * jedan zbirni redak za sve neprikazane (i one koje je izostavio već proračun popisa izvora).
+ */
+export function fitMetadataLines(metadataOnly: string, budget: number): { text: string; shown: number } {
+  const lines = metadataOnly.split('\n').filter(Boolean)
+  let prior = 0
+  const sourceLines: string[] = []
+  for (const line of lines) {
+    const match = OMITTED_NOTE.exec(line)
+    if (match) prior += Number(match[1])
+    else sourceLines.push(line)
+  }
+  const total = sourceLines.length + prior
+  let used = 0
+  let shown = 0
+  for (const line of sourceLines) {
+    const rest = total - shown - 1
+    const note = rest > 0 ? omittedNote(rest).length + 1 : 0
+    if (used + line.length + 1 + note > budget) break
+    used += line.length + 1
+    shown += 1
+  }
+  const out = sourceLines.slice(0, shown)
+  if (total > shown) out.push(omittedNote(total - shown))
+  return { text: out.join('\n'), shown }
+}
+
+/**
+ * Blok izvora za rad nad sekcijom: kao formatSourceSection, ali kratki retci izvora bez građe imaju
+ * vlastiti proračun (metadataOnlyChars) i režu se prije plana, outlinea i prethodnog poglavlja (RP3).
+ * Kad u uputi ne ostane nijedan izvor, umjesto pravila za izvore ide jedan redak: pravila o
+ * prikazanim izvorima tada nemaju na što djelovati, a soba ide tekstu sekcije.
+ */
+function sourceSection(input: SourceBlockInput, metadataChars: number): string {
+  if (!input.sources.length && !input.passages?.length) return formatSourceSection(input)
+  const parts = buildSourceParts(input)
+  const metadata = fitMetadataLines(parts.metadataOnly, metadataChars)
+  if (!parts.evidence && !metadata.shown) {
+    return `- Nijedan od ${input.sources.length} izvora rada nije prikazan zbog ograničenja konteksta: ne citiraj izvore rada i ne pripisuj im tvrdnje; tvrdnja kojoj treba izvor nosi ${MARKERS.needsSource}. Ne izmišljaj izvore, autore, godine, stranice ni brojke.`
+  }
+  const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
+  const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
+  return `${sourceRules({ unitId: input.unitId, withQualityClass })}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

@@ -81,6 +81,37 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
   })
 })
 
+describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/chat)', () => {
+  // Prije RP3 benchmark je slao overlay: null, pa FPZG rad nije vidio SLOJ FAKULTETA, KUĆNI STIL ni PISANJE NA USTANOVI.
+  function chapterRequest(unitId: string): { plan: string; chapter: string } {
+    const out = mkdtempSync(path.join(tmpdir(), 'sloj-'))
+    const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
+    const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId }
+    const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const }
+    expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
+    mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
+    writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), 'bez plana')
+    expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['poglavlje-01'])
+    const read = (step: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages[0].content as string
+    return { plan: read('plan'), chapter: read('poglavlje-01') }
+  }
+
+  it('FPZG slučaj dobiva sloj fakulteta u planu i u poglavlju', () => {
+    const { plan, chapter } = chapterRequest('fpzg')
+    expect(plan).toContain('SLOJ FAKULTETA: Fakultet političkih znanosti')
+    expect(chapter).toContain('KUĆNI STIL (Fakultet političkih znanosti')
+    expect(chapter).toContain('PISANJE NA USTANOVI:')
+  })
+
+  it('negativna kontrola: slučaj bez jedinice nema sloja', () => {
+    const { plan, chapter } = chapterRequest('')
+    expect(plan).not.toContain('SLOJ FAKULTETA')
+    expect(chapter).not.toContain('KUĆNI STIL')
+    expect(chapter).not.toContain('PISANJE NA USTANOVI:')
+  })
+})
+
 describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
   function longChapter(chars: number): string {
     const paragraphs: string[] = []
