@@ -659,6 +659,53 @@ Izvedba C1 (pregled PR-a #130, 12. 12. 2026.):
 | U1 | Sučelje u studiju | `app/pisi/components/empirical/*` | Odobrenje dizajna i kodne knjige, procjena troška, slijepi validacijski poduzorak, rješavanje neslaganja, pregled dnevnika | Komponentni testovi; validacija se ne može ispuniti nakon prikaza kodova modela | implementer |
 | X1 | Paket za replikaciju i tekst transparentnosti | `lib/empirical/package.ts`, `lib/empirical/transparency.ts` | E9 i odjeljak 7 iz dnevnika, licence određuju što ide cijelo, a što kao navod | Tekst nema nijedno polje bez izvora u dnevniku; paket bez zaštićenog cijelog teksta za izvor bez licence | implementer |
 
+Izvedba K1 (12. 12. 2026.; čista logika u `lib/empirical/coding/*`, upute samo na serveru u
+`lib/server/writing-engine/empirical/*`; bez ruta i sučelja, zastavica ostaje isključena):
+
+- **Doslovnost** (`text.ts`): izjednačavaju se samo CR, nizovi razmaka, NFC i nevidljivi znakovi; navod kraći od
+  tri znaka ne opravdava kod. Pomak i duljinu jedinice uvijek računa kod; pomak modela je samo nagovještaj.
+- **Jedinice** (`units.ts`): odlomci i govori iz parsera deterministički; prijedlog modela samo kao doslovan navod,
+  preklopljen ili dvostruk se odbija s razlogom. Atribucija govornika samo iz parsera.
+- **Kodna knjiga** (`codebook.ts`): izričita vrijednost `ne_moze_se_odrediti` u svakoj varijabli; izvor varijable
+  mora biti na studentovu popisu; nepoznato polje se odbija (verzija je hash kanonskog JSON-a); glavno kodiranje
+  traži odobrenje točno te verzije, najviše dva kruga pilota.
+- **Odgovori modela** (`strict-json.ts`, `parse.ts`): jedan JSON objekt ili jedan ograđeni blok bez proze; dvostruki
+  ključ se odbija. Kod izvan knjige, navod koji nije podniz jedinice, jedinica izvan serije i dvostruka dodjela
+  poništavaju ćeliju; svaka ćelija serije završi kao kodirana ili nekodirana s razlogom.
+- **Pouzdanost** (`agreement.ts`): alfa, kapa i postotak slaganja iz `stats/reliability.ts` po varijabli; isti model
+  kao koder A i B, miješane verzije knjige ili jedinica bez zapisa bacaju pogrešku. Na ordinalnoj i intervalnoj
+  ljestvici `ne_moze_se_odrediti` je nedostajuća vrijednost. Redci knjige izračuna `K.alpha.*`, `K.kappa.*`,
+  `K.slaganje.*`.
+- **Koderi** (`routing.ts`): lanac kodera B dobiva modele koje je koder A STVARNO koristio (iz zapisa kodova) i
+  isključuje sve njih; arbitar nikad nije model kodera, prednost ima treći provider.
+- **Neslaganja** (`arbitration.ts`): do praga rješava student, ostatak treći model; koja idu studentu bira sjeme.
+  Iznos praga je parametar bez zadane vrijednosti (odluka vlasnika o broju je još otvorena). Neslaganje koje arbitar
+  nije valjano riješio vraća se studentu; nerazriješeno ide u "isključeno".
+- **Validacija** (`validation.ts`): 10 posto, najmanje 50, obvezna za završni i diplomski (i za nepoznatu vrstu),
+  izbor iz sjemena; studentovi kodovi samo dok mu kodovi modela nisu prikazani. Konsenzus modela je slaganje kodera
+  ili odluka arbitra; ćelije koje je riješio student ne ulaze. Nedefinirana alfa ne prolazi.
+- **Mentorova potvrda** (`consent.ts`): `katedra_projects.gen.aiAck.empirical_llm_coding` sa serverskim `at` i
+  verzijom izjave `mentor-empirical-coding-v1`. `/api/state` već odbacuje klijentov `gen.aiAck` i čuva spremljeni, pa
+  potvrdu upisuje samo serverska ruta (T1). `empiricalCodingGate` traži zastavicu, pravilo fakulteta (kvar čitanja
+  nije dopuštenje) i potvrdu; provedba u rutama je T1.
+- **Ključevi naplate** (`batches.ts`): plan prolaza (koder A, koder B, pilot, arbitraža) nastaje jednom i zamrzava se
+  uz pokretanje; jedinice iz predmemorije (verzija knjige, koder, jedinica) ne ulaze u plan. Ključ serije je
+  `katedra-emp-` i SHA-256 nad pokretanjem, prolazom, verzijom knjige, rednim brojem serije, točnim popisom jedinica
+  i pokušajem (najviše tri). Oporavak čita zamrznuti plan i dobiva isti ključ i isti ulaz, pa izvođač (Lekta 0114)
+  vraća izvorni odgovor bez nove naplate; plan se nikad ne preračunava iz trenutne predmemorije. Model nije u ključu:
+  identitet izvođenja ga veže uz requestId, a prelazak na drugi model lanca je novi pokušaj. U ulaz modela ne ide
+  promjenjivo stanje (pravilo fakulteta, potvrda, saldo).
+- **Upute** (`coding-prompt.ts` i ostale): koderi A i B dobivaju iste upute; kodna knjiga je stabilan system za
+  prompt cache; podaci su ograđeni (`fence.ts`). Pravila Rezultata (`results-rules.ts`): brojke samo kao
+  `{{ledger:id}}`, razina 95 % uz "interval pouzdanosti" ili "CI" je konstanta metode, knjiga se modelu šalje bez
+  vrijednosti.
+- **Otvoreno za T1:** adapter providera (`providers.ts`) nema parametar temperature, pa "najniža temperatura" iz E5
+  traži izmjenu adaptera; trajna pohrana plana i kodova (lokalno, odjeljak 9) i zapis `modelCodesShownAt` dolaze s
+  rutama i sučeljem.
+- **Trošak na 100 jedinica** (cijene iz registra; koder A haiku, arbitraža 15 posto na gemini-4-carbon, izdvajanje
+  za 40 dokumenata): 0,28 USD uz koder B gemini-3.8-flash (cijena 12. 12. 2026.), 0,41 USD od 15. 1. 2027., 0,45 USD
+  uz koder B sonnet. Bez arbitraže 0,17, 0,30 i 0,34 USD. Kodna knjiga i izvješće (oko 0,45 USD) su po radu.
+
 ### Val 4: ostali dizajni i mjerenje
 
 | WP | Što | Datoteke | Gotovo kad | Testovi | Razina |
