@@ -156,6 +156,21 @@ describe('korak otkrivanja izvora u datoteke-nacinu', () => {
     expect((done as { screenStep?: { step: string } }).screenStep).toMatchObject({ step: 'probir' })
   })
 
+  it('benchmark upit probira nosi oznaku temeljnog djela i citiranost kao produkcija (Moravcsik 1993), a obican kandidat ih nema', async () => {
+    const { out, provider, answer } = setup()
+    answer()
+    const base = { score: 1, relevance: 1, bucket: 'peerReviewed' as const, relevanceLevel: 'relevant' as const, relevanceReason: 'x' }
+    const classic: RankedSource = { ...cand(1), ...base, year: 1993, title: 'Preferences and Power in the European Community', citedBy: 9000, foundational: true, classicRank: 0 }
+    const plain: RankedSource = { ...cand(2), ...base }
+    const pool: DiscoverPool = { ranked: [classic, plain], coverage: [], queries: ['q'], filters: { yearFrom: null, languages: null, requireAuthor: false, minRelevance: 0.1 }, warnings: [], retrievedAt: '2026-12-12T00:00:00Z', excluded: [], concepts: ['populizam'], rows: {} }
+    await runDiscoveryStep({ provider, testCase, spec, exclusion: undefined, supplied: null, cached: null, cachedPool: pool })
+    const lines: string[] = JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'pop', 'probir.json'), 'utf8')).messages[0].content.split('\n')
+    const c = lines.find((l) => l.includes('doi:10.1/1"'))!
+    expect(c).toContain('"temeljno_djelo":true')
+    expect(c).toContain('"citiranost":9000')
+    expect(lines.find((l) => l.includes('doi:10.1/2"'))).not.toMatch(/temeljno_djelo|citiranost/)
+  })
+
   it('negativna kontrola: kad model odbije dovoljno izvora, slucaj staje (nema dopune sumnjivima)', async () => {
     const { out, provider, answer } = setup()
     answer()

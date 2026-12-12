@@ -97,6 +97,7 @@ export function screenSnapshot(input: { topic: string; researchQuestion?: string
       ...(c.year !== null && c.year >= 1000 && c.year <= 2100 ? { year: c.year } : {}),
       ...(abstract ? { abstract } : {}),
       ...(c.foundational === true ? { foundational: true } : {}),
+      ...(typeof c.citedBy === 'number' && c.citedBy > 0 ? { citedBy: Math.round(c.citedBy) } : {}),
     })
   }
   const question = clip(input.researchQuestion ?? '', WRITING_TASK_LIMITS.screenQuestionChars)

@@ -359,8 +359,9 @@ function parseSourceScreen(raw: unknown, kind: WritingTaskKind): SourceScreenSna
     const year = c.year === undefined || c.year === null ? 0 : int(c.year, 1000, 2100, 'sourceScreen.candidates.year')
     const abstract = text(c.abstract, L.screenAbstractChars, 'sourceScreen.candidates.abstract').trim()
     if (c.foundational !== undefined && typeof c.foundational !== 'boolean') bad('Neispravan kandidat za probir.')
+    const citedBy = c.citedBy === undefined || c.citedBy === null ? 0 : int(c.citedBy, 0, 100_000_000, 'sourceScreen.candidates.citedBy')
     if (c.origin !== undefined && c.origin !== 'registry' && c.origin !== 'student') bad('Neispravan kandidat za probir.')
-    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}), ...(c.origin === 'student' ? { origin: 'student' as const } : {}) }
+    return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}), ...(citedBy ? { citedBy } : {}), ...(c.origin === 'student' ? { origin: 'student' as const } : {}) }
   })
   return { topic, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(candidates.length ? { candidates } : {}), ...(languageRaw ? { language: languageRaw as string } : {}) }
 }

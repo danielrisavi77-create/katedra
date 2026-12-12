@@ -61,6 +61,13 @@ describe('upute i granica izlaza', () => {
     expect(message.content).toMatch(/ISKLJUČIVO JSON-om oblika \{"ocjene"/)
     expect(taskOutputTokens(task, ctx, { ceiling: 64_000, base: 8_192 })).toBe(screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? []))
   })
+  it('citiranost kandidata prolazi provjeru tijela do upute (Moravcsik 1993), a bez nje nema polja; neispravna vrijednost se odbija', () => {
+    const { task, ctx } = engine('source_screen', screen({ candidates: [cand(1, { foundational: true, year: 1993, citedBy: 9000 }), cand(2)] }))
+    const lines = buildTaskMessages(task, ctx)[0].content.split('\n')
+    expect(lines.find((l) => l.includes('doi:10.1/1"'))).toContain('"citiranost":9000')
+    expect(lines.find((l) => l.includes('doi:10.1/2"'))).not.toContain('citiranost')
+    expect(parseWritingTaskRequest(body('source_screen', screen({ candidates: [cand(1, { citedBy: -3 })] }))).ok).toBe(false)
+  })
   it('pojmovi: tema i pitanje kao ograda podataka; izlaz je malen', () => {
     const { task, ctx } = engine('source_concepts', { topic: 'Pravo na zaborav i zaštita osobnih podataka', researchQuestion: 'Kako se uravnotežuje?' })
     const [message] = buildTaskMessages(task, ctx)

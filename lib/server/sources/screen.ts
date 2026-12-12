@@ -145,7 +145,7 @@ export interface ScreenRequest {
   aspects?: string[]
   inclusion: string[]
   exclusion: string[]
-  items: Array<{ id: string; title: string; abstract: string | null; year: number | null; foundational?: boolean }>
+  items: Array<{ id: string; title: string; abstract: string | null; year: number | null; foundational?: boolean; citedBy?: number }>
 }
 
 /** Ocjena po kandidatu. Povratni oblik je nepouzdan (model), pa se validira. */
@@ -175,7 +175,7 @@ export async function screenCandidates(
   const verdicts = new Map<string, ScreenVerdict>(ruled.excluded.map((item) => [item.id, 'no']))
   const reasons = new Map<string, string>(ruled.excluded.map((item) => [item.id, `Isključeno pravilom: ${item.reason}.`]))
   const given = new Set(ruled.kept.map((c) => c.id))
-  const raw = ruled.kept.length ? await fn({ ...info, items: ruled.kept.map((c) => ({ id: c.id, title: c.title, abstract: c.abstract, year: c.year, ...(c.foundational ? { foundational: true } : {}) })) }) : []
+  const raw = ruled.kept.length ? await fn({ ...info, items: ruled.kept.map((c) => ({ id: c.id, title: c.title, abstract: c.abstract, year: c.year, ...(c.foundational ? { foundational: true } : {}), ...(typeof c.citedBy === 'number' && c.citedBy > 0 ? { citedBy: c.citedBy } : {}) })) }) : []
   let ignored = 0
   const list = Array.isArray(raw) ? raw : []
   for (const entry of list) {

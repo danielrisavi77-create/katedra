@@ -114,6 +114,8 @@ export interface ScreenCandidateSnapshot {
   abstract?: string
   /** Temeljno djelo iz koraka temeljnih radova: vremenski prozor kriterija za njega ne vrijedi. */
   foundational?: boolean
+  /** Broj citata iz registra (OpenAlex, Crossref): pokazatelj temeljnog rada, nikad dokaz relevantnosti. */
+  citedBy?: number
   /** Porijeklo izvora (veže se u potpis presude); bez polja kandidat je iz registra. */
   origin?: ManuscriptSourceOrigin
 }

@@ -143,7 +143,7 @@ describe('autopilot source stage', () => {
     const screenCall = sent.find((call) => call.url.startsWith('/api/chat') && (call.body.task as { kind: string }).kind === 'source_screen')
     const data = (screenCall?.body.context as { sourceScreen?: { candidates?: Array<Record<string, unknown>> } }).sourceScreen
     expect(data?.candidates?.map((item) => item.id)).toEqual(['doi:10.1000/t1', 'doi:10.1000/t2', 'doi:10.1000/t3'])
-    expect(Object.keys(data?.candidates?.[0] ?? {}).sort()).toEqual(['abstract', 'id', 'title', 'year'])
+    expect(Object.keys(data?.candidates?.[0] ?? {}).sort()).toEqual(['abstract', 'citedBy', 'id', 'title', 'year'])
     act(() => result.current.stop())
   }, 15000)
 
