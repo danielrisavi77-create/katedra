@@ -9,8 +9,9 @@
 // nije ostao ni sažetak ni odlomak dobiva jedan kratak redak i ide na kraj (buildSourceParts ga vraća
 // odvojeno, da proračun može njega rezati prvog); klasa A do X stoji u retku samo kad je dokazana; za FPZG
 // tvrdnja iz sažetka članka citira prvu stranicu članka kad je poznata iz metapodataka, inače marker.
+import { citationKeyOf, isAuthorlessLegal, legalInTextExample } from '../../academic/legal-source'
 import { MARKERS } from '../../academic/markers'
-import { authorKey, cleanAbstract, familyNames } from '../../academic/source-names'
+import { cleanAbstract } from '../../academic/source-names'
 import type { SectionRole } from '../../academic/section-roles'
 import { rankPassages } from '../../evidence/rank'
 import { tokenize } from '../../evidence/text'
@@ -25,6 +26,7 @@ import { fenceData } from './fence'
 export { firstPageOf } from '../sources/normalize'
 // Imena autora i čisti sažetak žive u neutralnom modulu (preglednik ih treba za pokrivenost dokazima).
 export { authorKey, cleanAbstract, familyNames } from '../../academic/source-names'
+export { citationKeyOf } from '../../academic/legal-source'
 export { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
 /** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. */
@@ -66,7 +68,20 @@ function locatorOf(urlOrDoi: string | undefined): string | null {
   return clip(doi ? `doi:${doi}` : value, LOCATOR_CHARS)
 }
 
+/**
+ * Oznaka lokatora pravnog izvora bez autora u retku izvora (glas_fpzg.md §3, pisanje.md §2): ključ je kratica, lokator
+ * članak. sourceRules prepoznaje blok s takvim izvorom po LEGAL_LOCATOR_TAG i dodaje pravilo za pravne izvore.
+ */
+export const LEGAL_LOCATOR_TAG = 'lokator: članak'
+function legalTag(source: ManuscriptSourceV1): string[] {
+  if (!isAuthorlessLegal(source)) return []
+  const example = legalInTextExample(source)
+  return [`${LEGAL_LOCATOR_TAG}${example ? `, npr. ${example}` : ''}`]
+}
+
 function pageOf(passage: EvidenceSnapshot): string {
+  // Službeni tekst propisa: lokator je članak (stavak je na početku teksta odlomka), nikad stranica.
+  if (passage.pageKind === 'article' && passage.pageLabel) return `čl. ${passage.pageLabel}`
   if (passage.pageLabel === null || passage.pageKind === 'none') return `bez paginacije, odl. ${passage.passage}`
   if (passage.pageKind === 'physical') return `str. ${passage.pageLabel} fizička, ${MARKERS.checkPage}`
   return `str. ${passage.pageLabel}`
@@ -116,11 +131,12 @@ function qualityOf(source: ManuscriptSourceV1): QualityClass | null {
 
 function compactLine(entry: Entry): string {
   const source = entry.source as ManuscriptSourceV1
-  const author = authorKey(familyNames(source.authors)) ?? 'autor nepoznat'
+  const author = citationKeyOf(source) ?? 'autor nepoznat'
   const year = source.year?.trim() || 'godina nepoznata'
   return [
     `[${entry.key}] ${author} (${year})`,
     clip(cleanAbstract(source.title) || 'naslov nepoznat', COMPACT_TITLE_CHARS),
+    ...legalTag(source),
     // Ocjenski rad je dopušten izvor, ali se citira kao takav: vrsta ostaje vidljiva i u kratkom retku.
     ...(source.type === 'thesis' ? [TYPE_LABEL.thesis] : []),
     ...(entry.quality ? [QUALITY_LABEL[entry.quality]] : []),
@@ -133,13 +149,14 @@ function headOf(entry: Entry, fullText: boolean, withFirstPage = false): string 
     return `[${entry.key}] (bez metapodataka; odlomci iz datoteke src:${entry.passages[0]?.sourceId ?? ''}) | ${NOT_IN_LIST} | ${FULL_TEXT_LABEL}`
   }
   const source = entry.source
-  const author = authorKey(familyNames(source.authors)) ?? 'autor nepoznat'
+  const author = citationKeyOf(source) ?? 'autor nepoznat'
   const year = source.year?.trim() || 'godina nepoznata'
   const parts = [
     `[${entry.key}] ${author} (${year})`,
     clip(cleanAbstract(source.title) || 'naslov nepoznat', TITLE_CHARS),
     ...(cleanAbstract(source.venue) ? [clip(cleanAbstract(source.venue), VENUE_CHARS)] : []),
     ...(source.type && TYPE_LABEL[source.type] ? [TYPE_LABEL[source.type]] : []),
+    ...legalTag(source),
     ...(locatorOf(source.urlOrDoi) ? [locatorOf(source.urlOrDoi) as string] : []),
     ...(withFirstPage && entry.firstPage ? [`${FIRST_PAGE_TAG.slice(2)}${entry.firstPage}`] : []),
     ...(entry.quality ? [QUALITY_LABEL[entry.quality]] : []),
@@ -204,6 +221,8 @@ export function usesAbstractFirstPage(unitId: string | null | undefined): boolea
 const PAGE_RULE = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi samo iz oznake "str." uz odlomak; za tvrdnju iz sažetka, iz odlomka bez paginacije ili sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice.`
 const PAGE_RULE_FPZG = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi iz oznake "str." uz odlomak. Tvrdnja koja stoji u izvatku sažetka članka s oznakom "prva str. N" citira stranicu N (sažetak je na prvoj stranici članka), a šira interpretacija ide u sljedeću rečenicu bez stranice. Za tvrdnju iz sažetka bez te oznake, iz odlomka bez paginacije ili sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice.`
 const QUALITY_RULE = '- Izvor s oznakom "klasa E" ili "klasa X" ne nosi nijednu tvrdnju.'
+/** glas_fpzg.md §3 i pisanje.md §2: pravni izvor citira se kraticom iz retka i člankom, ne stranicom. */
+const LEGAL_RULE = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": ključ za citat je kratica iz retka (prvi put puni naziv i "u nastavku: kratica"), lokator je članak, npr. (UEU, 2016: čl. 24), nikad ${MARKERS.checkPage}. Broj članka uzmi iz odlomka "čl. N" ili iz izvatka; što piše u članku tvrdi samo iz odlomka službenog teksta, a broj koji nemaš u građi nosi ${MARKERS.checkArticle}.`
 
 export const SOURCE_RULES = [
   'PRAVILA ZA IZVORE:',
@@ -229,6 +248,7 @@ export const FIRST_PAGE_TAG = '| prva str. '
 export function sourceRules(options: { unitId?: string | null; withQualityClass?: boolean; block?: string } = {}): string {
   let rules = SOURCE_RULES
   if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
+  if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${LEGAL_RULE}`
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules
 }
 

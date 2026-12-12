@@ -1,0 +1,105 @@
+// Vrsta istraživanja rada (empirijski ili teorijski) iz signala koje rad stvarno ima: zadana vrsta, struka,
+// priloženi podaci, struktura profila, tema i istraživačko pitanje. Čisto i determinističko.
+//
+// katedra-pkg metodologija.md: metodologija s osam odjeljaka vrijedi "kad rad ima vlastito istraživanje";
+// teorijski, pravni i povijesni rad umjesto nje ima odjeljak o pristupu i građi (§7). Zato se vrsta ne izvodi
+// iz kanonske strukture struke (FPZG završni ima "Analizu" i kad je rad čitanje literature i ugovora), nego
+// iz onoga što rad mora prikupiti. Kad signali ne kažu ništa, završni i seminarski u društvenim znanostima
+// su teorijski: metoda koju student nije proveo ne smije ući u plan (replikacija-pspp načelo 3).
+import type { DisciplineId } from '../../../academic/disciplines'
+import type { SectionRole } from '../../../academic/section-roles'
+import type { LegacyWorkType } from '../../../manuscript/types'
+import { OWN_RESEARCH_ROLES, THEORETICAL_DISCIPLINES } from './tables'
+import type { PaperSectionRole } from './types'
+
+export type ResearchKind = 'empirijski' | 'teorijski'
+
+export interface ResearchKindInput {
+  discipline: DisciplineId
+  workType: LegacyWorkType
+  research?: ResearchKind | null
+  topic?: string | null
+  title?: string | null
+  researchQuestion?: string | null
+  /** Student je priložio skup podataka (hasStudentData). */
+  hasData?: boolean
+}
+
+export interface ResearchKindPart { role: PaperSectionRole; source: 'profil' | 'sloj' | 'struka' }
+
+export interface ResearchKindResult {
+  kind: ResearchKind
+  /** Kratko obrazloženje odluke (ide u uputu plana i u provjeru). */
+  basis: string
+}
+
+/** Signal vlastitog prikupljanja ili mjerenja podataka; naziv je ono što se navodi u obrazloženju. */
+const EMPIRICAL_SIGNALS: ReadonlyArray<readonly [string, RegExp]> = [
+  ['anketa ili upitnik', /\b(anket|upitni|survey|questionnaire)/],
+  ['intervju ili fokus grupa', /\b(intervju|interview|fokus\s+grup|focus\s+group)/],
+  ['eksperiment', /\b(eksperiment|experiment)/],
+  ['analiza sadržaja ili kodiranje', /\b(analiz\w*\s+sadrzaj|content\s+analysis|kodiranj|coding\b)/],
+  ['uzorak ili ispitanici', /\b(uzor(ak|ka|ku|ci|aka)\b|ispitani[kc]|sample\b|respondent)/],
+  ['skup podataka', /\b(podac|podatk|skup\w*\s+podataka|dataset|data\s+set|statisti|regresij|korelacij)/],
+  ['društvene mreže ili objave', /\b(drustven\w*\s+mrez|objav(a|e|ama|i)\b|facebook|twitter|instagram|tiktok|youtube|social\s+media)/],
+  ['izborna kampanja', /\b(kampanj|campaign|predizborn|(parlamentarn|predsjednick|lokaln|europsk)\w*\s+izbor)/],
+  ['stavovi ili percepcije ispitanika', /\b(stavov|stavovi|percepcij|javn\w*\s+mnijenj|biraci|biraca|attitudes?\b|public\s+opinion)/],
+  ['mjerenje opsega pojave', /\b(u\s+kojoj\s+(su\s+|je\s+|se\s+)?mjeri|koliko\s+cesto|ucestalost|intenzitet|prisutnost|to\s+what\s+extent|how\s+often)/],
+]
+
+/** Signal teorijskog rada: teorija, pojmovi, ugovori i pravni okvir, pregled literature. */
+const THEORETICAL_SIGNALS: ReadonlyArray<readonly [string, RegExp]> = [
+  ['teorija', /\b(teorij|theor)/],
+  ['pojam ili koncept', /\b(pojm|pojam|koncept|concept)/],
+  ['normativno ili filozofsko pitanje', /\b(normativ|filozof|philosoph)/],
+  ['objašnjenje teorijom', /\b(objasnjav|explain)/],
+  ['pregled literature', /\b(pregled\w*\s+literatur|literature\s+review)/],
+  ['ugovori ili pravni okvir', /\b(ugovor|treaty|treaties|pravn\w*\s+okvir|legal\s+framework)/],
+  ['institucionalni okvir', /\b(institucionaln\w*\s+(okvir|arhitektur|ustroj)|nadnacionaln|supranational)/],
+  ['povijesni razvoj', /\b(povijesn\w*\s+razvoj|historical\s+development)/],
+]
+
+const fold = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
+
+function hits(signals: ReadonlyArray<readonly [string, RegExp]>, text: string): string[] {
+  return signals.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
+}
+
+/** Struke u kojima tema i pitanje odlučuju vrstu istraživanja (kanonska struktura ima "Analizu" i bez vlastitih podataka). */
+const TEXT_SIGNAL_DISCIPLINES: ReadonlySet<DisciplineId> = new Set<DisciplineId>(['drustvene'])
+
+/** Najmanje dva različita signala vlastitog prikupljanja, i više njih nego teorijskih, znače empirijski rad. */
+export const EMPIRICAL_MIN_SIGNALS = 2
+
+/**
+ * Redoslijed: zadana vrsta, teorijska struka (pravo, humanistika), priloženi podaci, struktura profila s vlastitim
+ * istraživanjem, signali iz teme, naslova i pitanja (samo društvene znanosti). Bez jasnog signala: završni i
+ * seminarski u društvenim znanostima su teorijski; inače odlučuje kanonska struktura struke kao i prije.
+ */
+export function classifyResearch(input: ResearchKindInput, parts: readonly ResearchKindPart[]): ResearchKindResult {
+  if (input.research) return { kind: input.research, basis: 'vrsta istraživanja koju je student zadao' }
+  if (THEORETICAL_DISCIPLINES.has(input.discipline)) return { kind: 'teorijski', basis: 'struka bez uzorka (metodologija.md §7: teorijski, pravni i povijesni rad)' }
+  if (input.hasData) return { kind: 'empirijski', basis: 'student je priložio skup podataka' }
+  if (parts.some((part) => part.source === 'profil' && OWN_RESEARCH_ROLES.has(part.role as SectionRole))) {
+    return { kind: 'empirijski', basis: 'struktura profila fakulteta ima dio s vlastitim istraživanjem' }
+  }
+  const structural = parts.some((part) => OWN_RESEARCH_ROLES.has(part.role as SectionRole))
+  const byStructure: ResearchKindResult = structural
+    ? { kind: 'empirijski', basis: 'kanonska struktura struke ima vlastito istraživanje' }
+    : { kind: 'teorijski', basis: 'kanonska struktura struke nema vlastito istraživanje' }
+  // Signali teme vrijede za društvene znanosti; struke s IMRaD ili vlastitim izračunom u strukturi zadržavaju strukturu.
+  if (!TEXT_SIGNAL_DISCIPLINES.has(input.discipline)) return byStructure
+  const text = fold([input.title, input.topic, input.researchQuestion].filter(Boolean).join(' \n '))
+  const empirical = hits(EMPIRICAL_SIGNALS, text)
+  const theoretical = hits(THEORETICAL_SIGNALS, text)
+  if (empirical.length >= EMPIRICAL_MIN_SIGNALS && empirical.length > theoretical.length) {
+    return { kind: 'empirijski', basis: `tema i pitanje traže vlastito prikupljanje podataka (${empirical.join(', ')})` }
+  }
+  if (theoretical.length > empirical.length) {
+    return { kind: 'teorijski', basis: `tema i pitanje traže čitanje literature i dokumenata (${theoretical.join(', ')})` }
+  }
+  if (input.workType !== 'd') {
+    return { kind: 'teorijski', basis: 'nema jasnog signala vlastitog prikupljanja podataka; završni i seminarski bez podataka su teorijski' }
+  }
+  return byStructure
+}

@@ -15,7 +15,8 @@ import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { sourceQualityClass, type QualityClass } from '../server/sources/screen'
 import { foldDiacritics } from '../evidence/text'
 import { sectionRole, type SectionRole } from './section-roles'
-import { authorKey, cleanAbstract, familyNames } from './source-names'
+import { citationKeyOf } from './legal-source'
+import { cleanAbstract, familyNames } from './source-names'
 
 /** Riječi po stranici plana (PlanChapter.pages * 300). */
 export const COVERAGE_WORDS_PER_PAGE = 300
@@ -93,7 +94,7 @@ const fold = foldDiacritics
 const words = (text: string) => (text.match(/\S+/g) ?? []).length
 
 function labelOf(source: ManuscriptSourceV1): string {
-  return `${authorKey(familyNames(source.authors)) ?? 'autor nepoznat'} (${source.year?.trim() || 'godina nepoznata'})`
+  return `${citationKeyOf(source) ?? 'autor nepoznat'} (${source.year?.trim() || 'godina nepoznata'})`
 }
 
 /** Razina građe jednog izvora iz podataka (ne iz proračuna upute). */

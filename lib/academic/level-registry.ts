@@ -187,10 +187,16 @@ export function straightQuotes(text: string): string {
 }
 
 /**
+ * Teorijski rad bez podataka (metodologija.md §7): nema metodologije ni plana analize podataka, pa ih redak PODACI
+ * ne smije tražiti; inače bi model izmislio metodu (npr. analizu sadržaja odredbi) koju student nije proveo.
+ */
+export const NO_DATA_THEORETICAL = 'PODACI: student nije priložio skup podataka, a rad je teorijski. Ne planiraj vlastito prikupljanje ni obradu podataka (anketu, intervjue, kodiranje, analizu sadržaja) ni metodologiju; analiza je čitanje literature, propisa i dokumenata kako kaže odjeljak o pristupu i građi, bez vlastitih brojki.'
+
+/**
  * Retci razine za upute modelu. Obveza vlastite tablice ili izračuna vrijedi samo kad je student
  * priložio podatke (usporedba §6 t. 4; replikacija-pspp načelo 3: što se ne može dobiti, ne izmišlja se).
  */
-export function levelPromptLines(level: DoctrineLevel, options: { hasData: boolean; reader?: LevelReader | null }): string[] {
+export function levelPromptLines(level: DoctrineLevel, options: { hasData: boolean; reader?: LevelReader | null; research?: 'empirijski' | 'teorijski' | null }): string[] {
   const g = levelGuidance(level, options.reader)
   const [theory, analysis] = g.omjer_teorija_analiza
   const lines = [
@@ -203,7 +209,9 @@ export function levelPromptLines(level: DoctrineLevel, options: { hasData: boole
   if (levelExpectsOwnAnalysis(level)) {
     lines.push(options.hasData
       ? 'PODACI: student je priložio podatke; planiraj barem jedan vlastiti prikaz ili izračun nad njima, s izvorom "autorov izračun prema ...".'
-      : 'PODACI: student nije priložio skup podataka. Vlastita tablica ili izračun traže se samo nad priloženim podacima; ništa što se ne može dobiti ne izmišlja se. Bez podataka planiraj metodologiju i plan analize (što će se mjeriti, kako i iz koje građe), ne rezultate ni brojke.')
+      : options.research === 'teorijski'
+        ? NO_DATA_THEORETICAL
+        : 'PODACI: student nije priložio skup podataka. Vlastita tablica ili izračun traže se samo nad priloženim podacima; ništa što se ne može dobiti ne izmišlja se. Bez podataka planiraj metodologiju i plan analize (što će se mjeriti, kako i iz koje građe), ne rezultate ni brojke.')
   }
   if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}, zna ${g.citatelj_zna}; posljedica: ${g.citatelj_posljedica}.`)
   return lines.map(straightQuotes)

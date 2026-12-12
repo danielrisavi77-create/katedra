@@ -5,9 +5,9 @@ import { FPZG_OVERLAY } from './faculties/fpzg'
 import { buildTaskMessages, type EngineContext } from './index'
 import { parseWritingTaskRequest } from './request'
 
-function snapshot(workType: 's' | 'z' | 'd', sources: Array<Record<string, unknown>> = []) {
+function snapshot(workType: 's' | 'z' | 'd', sources: Array<Record<string, unknown>> = [], title = 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine') {
   return {
-    title: 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine',
+    title,
     workType,
     sections: [
       { id: 'uvod', title: '1. Uvod', kind: 'chapter', text: '' },
@@ -19,12 +19,14 @@ function snapshot(workType: 's' | 'z' | 'd', sources: Array<Record<string, unkno
   }
 }
 
-function prompt(task: WritingTask, options: { workType?: 's' | 'z' | 'd'; sources?: Array<Record<string, unknown>>; extra?: Partial<Omit<WritingTaskContext, 'manuscript'>>; overlay?: EngineContext['overlay'] } = {}): string {
-  const parsed = parseWritingTaskRequest({ projectId: 'p1', task, context: { manuscript: snapshot(options.workType ?? 'z', options.sources), ...options.extra } })
+function prompt(task: WritingTask, options: { workType?: 's' | 'z' | 'd'; sources?: Array<Record<string, unknown>>; extra?: Partial<Omit<WritingTaskContext, 'manuscript'>>; overlay?: EngineContext['overlay']; title?: string } = {}): string {
+  const parsed = parseWritingTaskRequest({ projectId: 'p1', task, context: { manuscript: snapshot(options.workType ?? 'z', options.sources, options.title), ...options.extra } })
   if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
   const messages = buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: options.overlay ?? null })
   return messages[0].content
 }
+
+const EMPIRICAL_TITLE = 'Populizam u objavama čelnika stranaka na društvenim mrežama tijekom kampanje 2024.'
 
 const RICH_PLAN = {
   thesis: 'Populizam je u kampanji 2024. bio stil, ne ideologija.',
@@ -45,7 +47,7 @@ const RICH_PLAN = {
 
 describe('plan prompt (RP4, plan.md)', () => {
   it('traži metodologiju, izvore po poglavlju, potpoglavlja i perspektive s izvorima', () => {
-    const text = prompt({ kind: 'plan' }, { overlay: FPZG_OVERLAY })
+    const text = prompt({ kind: 'plan' }, { overlay: FPZG_OVERLAY, title: EMPIRICAL_TITLE })
     expect(text).toContain('METODOLOGIJA [rad s vlastitim istraživanjem')
     expect(text).toContain('Operacionalizacija')
     expect(text).toContain('Program po potpoglavljima')
@@ -57,6 +59,17 @@ describe('plan prompt (RP4, plan.md)', () => {
     // Sloj FPZG: Sažetak i Summary su u specifikaciji plana.
     expect(text).toMatch(/\d+\. Sažetak \| uloga sazetak/)
     expect(text).toMatch(/\d+\. Summary \| uloga summary/)
+  })
+
+  it('teorijski završni bez podataka: pristup i građa u Uvodu, PODACI ne traže metodologiju ni plan analize', () => {
+    const text = prompt({ kind: 'plan' }, { overlay: FPZG_OVERLAY, title: 'Intergovernmentalizam i uloga država članica u oblikovanju vanjske i sigurnosne politike Europske unije' })
+    expect(text).toContain('PRISTUP I GRAĐA [teorijski rad')
+    expect(text).not.toContain('METODOLOGIJA [rad s vlastitim istraživanjem')
+    expect(text).not.toMatch(/\d+\. Metodologija \| uloga metodologija/)
+    expect(text).toContain('a rad je teorijski. Ne planiraj vlastito prikupljanje')
+    expect(text).not.toContain('Bez podataka planiraj metodologiju i plan analize')
+    // Negativna kontrola: empirijski naslov zadržava stari redak PODACI.
+    expect(prompt({ kind: 'plan' }, { overlay: FPZG_OVERLAY, title: EMPIRICAL_TITLE })).toContain('Bez podataka planiraj metodologiju i plan analize')
   })
 
   it('student izričito odobrava plan: stara formulacija je uklonjena', () => {

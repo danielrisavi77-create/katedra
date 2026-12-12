@@ -4,6 +4,7 @@
 // bundle-guard.test.ts to provjerava nad grafom uvoza svih 'use client' datoteka.
 import type { DisciplineId } from '../../academic/disciplines'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
+import { hasStudentData } from '../../academic/level-registry'
 import { sectionRole } from '../../academic/section-roles'
 import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { packProfileRecord } from '../../agents/pack-profile.server'
@@ -16,6 +17,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
+import { legalEvidence } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
@@ -162,6 +164,8 @@ function specFor(ctx: EngineContext): PaperSpec {
     discipline: ctx.discipline ?? disciplineFor(manuscript, profile),
     workType: manuscript.workType,
     topic: manuscript.title,
+    // Vrsta istraživanja: priloženi podaci i naslov (istraživačko pitanje rukopis još ne nosi prije plana).
+    hasData: hasStudentData(manuscript),
     level: DEFAULT_LEVEL[manuscript.workType],
     metaCitation: manuscript.meta?.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[manuscript.workType],
@@ -233,6 +237,26 @@ export function plannedFirst(passages: ParsedWritingTask['evidence'], planned: r
   return leads.length ? [...leads, ...passages.filter((passage) => !leads.includes(passage))] : passages
 }
 
+/**
+ * Pravni izvori za odlomke službenog teksta: kad plan dodjeljuje dijelu izvore, samo oni među njima (ključ "I3" ili id),
+ * inače svi; odlomak akta koji dio ne koristi ne smije istisnuti građu izvora koje dio koristi.
+ */
+export function legalSourcesFor<T extends { id: string }>(sources: readonly T[], planned: readonly string[]): T[] {
+  if (!planned.length) return [...sources]
+  const wanted = new Set(planned.map((item) => {
+    const key = /^\[?I(\d+)\]?$/.exec(item.trim())
+    return key ? sources[Number(key[1]) - 1]?.id ?? item : item.trim()
+  }))
+  return sources.filter((source) => wanted.has(source.id))
+}
+
+/** Odlomci službenog teksta iza dva najbolja odlomka klijenta (EVIDENCE_TOP drži oboje); bez njih isti popis. */
+export function withLegalText(passages: ParsedWritingTask['evidence'], legal: ParsedWritingTask['evidence']): ParsedWritingTask['evidence'] {
+  if (!legal.length) return passages
+  const at = Math.min(2, passages.length)
+  return [...passages.slice(0, at), ...legal, ...passages.slice(at)]
+}
+
 /** `cap` je granica ulaza; /api/chat i autopilot uvijek koriste TASK_INPUT_CAP, manja vrijednost služi samo mjerenju (testovi). */
 function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: number): TaskMessage[] {
   const { manuscript, profile, overlay } = ctx
@@ -249,10 +273,14 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     role: chapter?.role ?? sectionRole(section.title, section.kind, discipline),
     ...(planned.length ? { planned } : {}),
   } : undefined
+  const evidenceIn = withLegalText(ctx.evidence, legalEvidence({
+    sources: legalSourcesFor(manuscript.sources, planned),
+    query: [section?.title, chapter?.content, manuscript.title].filter(Boolean).join(' '),
+  }))
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
-    evidence: evidenceFor(plannedFirst(ctx.evidence, planned, manuscript.sources), limits),
+    evidence: evidenceFor(plannedFirst(evidenceIn, planned, manuscript.sources), limits),
     sourceFocus,
     selectionText: task.selection,
   })
@@ -281,8 +309,12 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       if (!croatian) throw new WritingTaskInputError('Nema hrvatskog sažetka za prijevod.')
       return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) }), SECTION_ORDER, cap)
     }
-    case 'citation_check':
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages: ctx.evidence, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+    case 'citation_check': {
+      // Službeni tekst članaka koje poglavlje citira ide prvi: provjera uspoređuje tvrdnju s tekstom članka.
+      const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
+      const passages = [...cited, ...ctx.evidence]
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+    }
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')

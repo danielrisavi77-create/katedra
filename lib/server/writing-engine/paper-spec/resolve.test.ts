@@ -266,7 +266,8 @@ describe('sloj fakulteta u specifikaciji', () => {
 
   it('redoslijed sloja preuređuje dijelove i označava podrijetlo strukture', () => {
     const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z', overlayStructure: structure })
-    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Metodologija', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Summary'])
+    // Bez teme i podataka FPZG završni je teorijski (research-kind.ts), pa nema Metodologije struke.
+    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Summary'])
     expect(spec.provenance.structure).toBe('fakultet:sloj')
     expect(countedSum(spec)).toBe(spec.totalWords.target)
   })
@@ -329,7 +330,7 @@ describe('RP4: metodologija i dijelovi iz sloja fakulteta', () => {
   })
 
   it('empirijski rad dobiva Metodologiju s osam odjeljaka ispred Analize', () => {
-    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam u objavama političara na društvenim mrežama tijekom kampanje' })
     const titles = spec.sections.map((s) => s.title)
     expect(titles.indexOf('Metodologija')).toBe(titles.indexOf('Analiza') - 1)
     expect(spec.method).toMatchObject({ kind: 'empirijski', placement: 'poglavlje' })

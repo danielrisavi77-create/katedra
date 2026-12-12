@@ -67,9 +67,10 @@ export function methodPlanLine(spec: PaperSpec): string | null {
   const method = spec.method
   if (!method) return null
   if (method.kind === 'empirijski') {
-    return `METODOLOGIJA [rad s vlastitim istraživanjem; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka je obvezno, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative; uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja; operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.`
+    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka je obvezno, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative; uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja; operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.`
   }
-  return `PRISTUP I GRAĐA [teorijski rad; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima.`
+  // metodologija.md §7: teorijski rad nema uzorak; metoda koju student nije proveo ne ulazi u plan.
+  return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. Nema poglavlja Metodologija ni uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`
 }
 
 /** Kratki blok za jedno poglavlje: opseg dijela, citiranje i minimum izvora. Prazno kad dio nije u specifikaciji. */
