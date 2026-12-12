@@ -95,6 +95,8 @@ describe('client bundle guard: writing doctrine stays on the server', () => {
       write('app/a/page.tsx', "'use client'\nimport { x } from '../../lib/helper'\nexport default x\n")
       write('app/b/view.tsx', "// komentar\n\"use client\"\nimport type { Brief } from '@/lib/academic/writing-brief'\nexport const y: Brief = ''\n")
       write('app/c/lazy.tsx', "'use client'\nexport const z = () => import('../../lib/server/writing-engine')\n")
+      write('lib/server/writing-engine/empirical/coding-prompt.ts', "export const CODER_INSTRUCTIONS = 'UPUTE'\n")
+      write('app/f/empirical.tsx', "'use client'\nimport { CODER_INSTRUCTIONS } from '@/lib/server/writing-engine/empirical/coding-prompt'\nexport const u = CODER_INSTRUCTIONS\n")
       write('app/api/route.ts', "import { DOCTRINE } from '@/lib/agents/doctrine'\nexport const r = DOCTRINE\n")
       const violations = forbiddenClientImports(root)
       expect(violations).toEqual(expect.arrayContaining([
@@ -103,6 +105,7 @@ describe('client bundle guard: writing doctrine stays on the server', () => {
         expect.stringContaining('app/c/lazy.tsx -> lib/server/writing-engine/index.ts'),
         expect.stringContaining('app/d/evidence.tsx -> lib/evidence/select.ts'),
         expect.stringContaining('app/e/template.tsx -> lib/agents/doctrine.ts'),
+        expect.stringContaining('app/f/empirical.tsx -> lib/server/writing-engine/empirical/coding-prompt.ts'),
       ]))
       expect(violations.some((violation) => violation.includes('app/api/route.ts'))).toBe(false)
     } finally {
