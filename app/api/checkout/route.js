@@ -28,6 +28,7 @@ import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { getRequestId, withRequestId } from '../../../lib/observability/request-id.js'
 import { logOperationalEvent } from '../../../lib/observability/operational-events'
+import { isBillingRpcContractEnabled } from '../../../lib/ai/billing-rpc-contract.mjs'
 
 // tokens = obračunski tokeni (input + 5×output) za interni wallet hard cap,
 // NEPROMIJENJENI od prije repricinga — VIZIJA.md: "cijena mora signalizirati
@@ -55,7 +56,7 @@ async function handlePOST(req) {
     console.error(JSON.stringify({ eventName: 'checkout_project_lock_contract_unavailable' }))
     return Response.json({ error: 'Plaćanje trenutno nije dostupno dok server-side zaključavanje projekta nije aktivno.' }, { status: 503 })
   }
-  if (process.env.NODE_ENV === 'production' && process.env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') {
+  if (process.env.NODE_ENV === 'production' && !isBillingRpcContractEnabled()) {
     console.error(JSON.stringify({ eventName: 'checkout_billing_contract_unavailable' }))
     return Response.json({ error: 'Plaćanje trenutno nije dostupno dok server-side billing ugovor nije aktivan.' }, { status: 503 })
   }

@@ -425,6 +425,39 @@ describe('POST /api/chat runtime guards', () => {
     expect(mocks.reserveDistributedRequest).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userId: 'user-1' }))
   })
 
+  it.each([
+    ['v3', true, 402, 'budget'],
+    ['v2', false, 429, 'rate'],
+  ])('KATEDRA_BILLING_RPC_CONTRACT=%s: rezervacija po projektu (passBudget %s), odbijanje %i %s', async (contract, passBudget, status, reason) => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'true')
+    vi.stubEnv('KATEDRA_BILLING_RPC_CONTRACT', contract)
+    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) } })
+    mocks.createAdminClient.mockReturnValue({})
+    mocks.resolveOwnedProject.mockResolvedValue(project)
+    mocks.validateChatRequest.mockReturnValue({ ok: true })
+    mocks.validateCostCeiling.mockReturnValue({ ok: true })
+    mocks.isDistributedRateLimitConfigured.mockReturnValue(true)
+    mocks.reserveDistributedRequest.mockResolvedValue({ allowed: false, reason, ...(reason === 'budget' ? { budget: { scope: 'pass', total: 200000, spent: 190000, remaining: 10000 } } : {}) })
+
+    const response = await POST(request({
+      projectId: project.projectId,
+      capability: 'contextual_ai',
+      messages: [{ role: 'user', content: 'Bok' }],
+    }))
+    const body = await response.json()
+
+    expect(response.status).toBe(status)
+    expect(body.reason).toBe(reason)
+    if (reason === 'budget') {
+      expect(body.error).toMatch(/^Iskorišten je proračun ovog paketa/)
+      expect(body.budget).toEqual({ scope: 'pass', total: 200000, remaining: 10000 })
+    } else {
+      expect(body.error).toMatch(/pričekaj minutu/)
+    }
+    expect(mocks.reserveDistributedRequest).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ projectId: project.projectId, passBudget }))
+  })
+
   it('rejects a project that is not owned by the authenticated user', async () => {
     mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) } })
     mocks.createAdminClient.mockReturnValue({})

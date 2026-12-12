@@ -1,3 +1,5 @@
+import { isBillingRpcContractEnabled } from '../ai/billing-rpc-contract.mjs'
+
 const REQUIRED_WORKER_CONFIG = ['KATEDRA_AGENT_MODEL', 'KATEDRA_BILLING_RPC_CONTRACT', 'KATEDRA_RATE_LIMIT_STORE'] as const
 
 type WorkerEnvironment = Record<string, unknown>
@@ -10,7 +12,7 @@ export function resolveAgentWorkerConfiguration(env: WorkerEnvironment = process
   const missing = REQUIRED_WORKER_CONFIG.filter((key) => !isConfigured(env[key]))
   const invalid: string[] = []
 
-  if (isConfigured(env.KATEDRA_BILLING_RPC_CONTRACT) && env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') {
+  if (isConfigured(env.KATEDRA_BILLING_RPC_CONTRACT) && !isBillingRpcContractEnabled(env)) {
     invalid.push('KATEDRA_BILLING_RPC_CONTRACT')
   }
   if (isConfigured(env.KATEDRA_RATE_LIMIT_STORE) && env.KATEDRA_RATE_LIMIT_STORE !== 'supabase') {

@@ -22,8 +22,24 @@ export const TASK_STATUS_LABEL: Record<LiveTaskStatus, string> = {
   error: 'Greška',
 }
 
+/** Proracun AI pisanja iz zadnjeg odgovora posluzitelja (Lekta 0215). */
+export interface StudioBudget {
+  scope: 'pass' | 'daily'
+  total: number
+  remaining: number
+}
+
+/** Hrvatski redak o preostalom proracunu Passa; null kad nema podatka ili nije proracun Passa. */
+export function budgetNote(budget: StudioBudget | null | undefined): string | null {
+  if (!budget || budget.scope !== 'pass' || !(budget.total > 0)) return null
+  const percent = Math.max(0, Math.min(100, Math.floor((budget.remaining / budget.total) * 100)))
+  return `Preostalo u paketu: ${percent} % proračuna za AI pisanje.`
+}
+
 export interface LiveWritingStudioProps {
   session: LiveSession
+  /** Preostali proracun Passa, ako ga je posluzitelj javio. */
+  budget?: StudioBudget | null
   heading?: string
   subheading?: string
   variant?: 'overlay' | 'inline'
@@ -485,6 +501,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         <aside className="lws-rail" aria-label="Plan izrade">
           {rail}
           <p className="lws-rail-note">Katedra piše sadržaj. Formu i tehničku ispravnost dokumenta provjerava Lekta.</p>
+          {budgetNote(props.budget) && <p className="lws-rail-note" data-testid="lws-budget">{budgetNote(props.budget)}</p>}
         </aside>
 
         <div className="lws-stage">

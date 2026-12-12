@@ -191,7 +191,10 @@ function stepStatus(step: ServerRunStep, hasText: boolean, deterministic: boolea
 }
 
 function errorKind(issue: ServerRunStep['issue']): LiveErrorKind {
-  return issue?.code === 'academic_policy_block' ? 'policy' : 'generic'
+  if (issue?.code === 'academic_policy_block') return 'policy'
+  // Iscrpljen proracun Passa (Lekta 0215): studio pokazuje limit, ne genericku gresku.
+  if (issue?.code === 'pass_budget_exhausted') return 'limit'
+  return 'generic'
 }
 
 function runPhase(status: string): LiveSessionPhase {

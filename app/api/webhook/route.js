@@ -53,6 +53,7 @@ import { JSON_BODY_LIMITS, readTextBody } from '@/lib/http/json-body.js'
 import { logOperationalEvent } from '../../../lib/observability/operational-events'
 import { readWithdrawalWaiverMetadata } from '../../../lib/stripe/withdrawal-waiver.js'
 import { sendPurchaseConfirmation } from '../../../lib/stripe/purchase-confirmation.js'
+import { isBillingRpcContractEnabled } from '../../../lib/ai/billing-rpc-contract.mjs'
 
 // purchaseWindowDays: koliko dugo Pass vrijedi za trošenje slota, po tipu
 // rada — diplomski/zavrsni radovi traju dulje od seminarskih, pa dulji
@@ -94,7 +95,7 @@ async function handlePOST(req) {
         console.error(JSON.stringify({ eventName: 'webhook_project_lock_contract_unavailable', sessionId: s.id }))
         return new Response('project lock contract unavailable', { status: 503 })
       }
-      if (process.env.NODE_ENV === 'production' && process.env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') {
+      if (process.env.NODE_ENV === 'production' && !isBillingRpcContractEnabled()) {
         console.error(JSON.stringify({ eventName: 'webhook_billing_contract_unavailable', sessionId: s.id }))
         return new Response('billing contract unavailable', { status: 503 })
       }

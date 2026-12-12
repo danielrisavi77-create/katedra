@@ -44,7 +44,7 @@ it('describes the real processors and the 72-hour private storage in the privacy
 
 it('cancel page only links to the Stripe portal behind the billing flag and never activates billing', () => {
   const source = read('app/otkazi-pretplatu/page.jsx')
-  expect(source).toContain("env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2'")
+  expect(source).toContain('if (!isBillingRpcContractEnabled(env)) return null')
   expect(source).toContain('billing.stripe.com')
   expect(source).not.toMatch(/from ['"][^'"]*stripe/i)
   expect(source).not.toContain('/api/checkout')
