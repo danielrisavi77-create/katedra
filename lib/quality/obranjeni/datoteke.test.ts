@@ -223,7 +223,7 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
     const seen: Array<{ doi: string | null; oaPdfUrl: string | null; trust: boolean }> = []
     const ingest: IngestFn = async (candidate, options) => {
       seen.push({ doi: candidate.doi, oaPdfUrl: candidate.oaPdfUrl, trust: options.trustCandidateUrl })
-      return candidate.doi === '10.1000/a' ? { ok: true, record: serverRecord('src_1'), location: { url: 'https://x.org/a.pdf', via: 'openalex', license: null, oaStatus: null, version: null }, retrievedAt: '' } : { ok: false, code: 'not_open_access', attempts: [] }
+      return candidate.doi === '10.1000/a' ? { ok: true, record: serverRecord('src_1'), location: { url: 'https://x.org/a.pdf', via: 'openalex', license: null, oaStatus: null, version: null }, retrievedAt: '', pagination: 'listed' } : { ok: false, code: 'not_open_access', attempts: [] }
     }
     const got = await fetchCaseFullText({ candidates: [cand('doi:10.1000/a', '10.1000/a'), cand('doi:10.1000/b', '10.1000/b'), cand('openalex:W1', null)], ingest })
     expect(seen).toEqual([{ doi: '10.1000/a', oaPdfUrl: null, trust: false }, { doi: '10.1000/b', oaPdfUrl: null, trust: false }])

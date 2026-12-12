@@ -4,11 +4,16 @@ import { describe, expect, it } from 'vitest'
 import { buildPdf } from '../../evidence/test-pdf'
 import { assertPublicUrl, fetchOpenFullText, ingestOpenFullText, MAX_PDF_BYTES } from './fulltext'
 import { createHttpClient, createThrottleState } from './http'
+import { pdfUrlFromHtml } from './landing'
 import { robotsAllows } from './robots'
 import { testClient, type FakeRoute } from './testing'
 
 const fx = (name: string) => readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8')
 const PDF = buildPdf([{ paragraphs: [['Euroskepticism in Croatia'], ['Second paragraph of page one.']] }, { paragraphs: [['Page two text here.']] }], { labels: ['iv', '5'] })
+// Pun tekst (>= MIN_FULLTEXT_CHARS): kraci PDF je za ingest naslovnica, ne tekst rada.
+const LINE = 'Euroskepticism in Croatia is measured through party positions and public opinion surveys across waves.'
+const lines = (n: number) => Array.from({ length: n }, () => LINE)
+const LONG_PDF = buildPdf([{ paragraphs: [lines(24), ['Second paragraph of page one.']] }, { paragraphs: [lines(24)] }], { labels: ['iv', '5'] })
 const DOI = '10.1000/euro.1'
 const ENV = { KATEDRA_CONTACT_EMAIL: 'kontakt@example.org' }
 
@@ -189,15 +194,17 @@ describe('HTTP klijent', () => {
 })
 
 describe('ingestOpenFullText: odlomci s tiskanim oznakama stranica', () => {
+  const longRoute: FakeRoute = { ...pdfRoute, body: LONG_PDF }
   it('OA PDF postaje EvidenceSourceRecord s tiskanim oznakama (iv, 5) i stabilnim id-jem', async () => {
-    const opts = { http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV), env: ENV }
+    const opts = { http: testClient([uw, ...oaMiss, robotsMissing, longRoute], ENV), env: ENV }
     const a = await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, opts)
     expect(a.ok).toBe(true)
     if (!a.ok) return
     expect(a.record.pageKind).toBe('printed')
-    expect(a.record.passages.map((p) => p.pageLabel)).toEqual(['iv', 'iv', '5'])
+    expect([...new Set(a.record.passages.map((p) => p.pageLabel))]).toEqual(['iv', '5'])
+    expect(a.pagination).toBe('listed')
     expect(a.record.sourceId).toMatch(/^src_[0-9a-f]{10}$/)
-    const b = await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { ...opts, http: testClient([uw, ...oaMiss, robotsMissing, pdfRoute], ENV) })
+    const b = await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { ...opts, http: testClient([uw, ...oaMiss, robotsMissing, longRoute], ENV) })
     expect(b.ok && b.record.sourceId).toBe(a.record.sourceId)
   })
   it('preopsezan tekst ili previse stranica iz niti daju kontroliranu gresku', async () => {
@@ -210,5 +217,106 @@ describe('ingestOpenFullText: odlomci s tiskanim oznakama stranica', () => {
     const empty = { ...pdfRoute, body: new TextEncoder().encode('%PDF-1.4\ngarbage') }
     const res = await ingestOpenFullText({ doi: DOI, oaPdfUrl: null, title: 't' }, { http: testClient([uw, ...oaMiss, robotsMissing, empty], ENV), env: ENV })
     expect(res).toMatchObject({ ok: false, code: 'unreadable' })
+  })
+})
+
+describe('sve otvorene kopije, stranice repozitorija i druga verzija rada', () => {
+  const longPdf = (labels: string[]) => buildPdf([{ paragraphs: [lines(24)] }, { paragraphs: [lines(24)] }], { labels })
+  const oaLoc = (url: string, version: string | null, extra: Record<string, unknown> = {}) => ({ is_oa: true, pdf_url: url, landing_page_url: url, license: null, version, ...extra })
+  const openalex = (locations: unknown[]): FakeRoute => ({ match: 'api.openalex.org', body: { best_oa_location: locations[0] ?? null, locations } })
+  const open = (host: string): FakeRoute => ({ match: `${host}/robots.txt`, status: 404, body: '' })
+  const candidate = { doi: DOI, oaPdfUrl: null, title: 't' }
+
+  it('izdavacev PDF iza 403: probava se autorova kopija u repozitoriju, a na istom hostu nema drugih pokusaja', async () => {
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const routes = [
+      openalex([oaLoc('https://publisher.example.com/pdf/a.pdf', 'publishedVersion'), oaLoc('https://publisher.example.com/pdf/b.pdf', 'publishedVersion'), oaLoc('https://eprints.example.ac.uk/1/a.pdf', 'acceptedVersion')]),
+      open('publisher.example.com'), open('eprints.example.ac.uk'),
+      { match: 'publisher.example.com/pdf', status: 403, body: 'Forbidden' },
+      { match: 'eprints.example.ac.uk/1/a.pdf', body: longPdf(['1', '2']) },
+    ] as FakeRoute[]
+    const res = await fetchOpenFullText(candidate, { http: testClient(routes, {}, log), env: {} })
+    expect(res).toMatchObject({ ok: true, location: { via: 'openalex', version: 'acceptedVersion' } })
+    expect(log.filter((l) => l.url.includes('publisher.example.com/pdf'))).toHaveLength(1)
+    // Negativna kontrola: kad je repozitorij jedina kopija, 403 ostaje neuspjeh (nema zaobilazenja).
+    const only = await fetchOpenFullText(candidate, { http: testClient([openalex([oaLoc('https://publisher.example.com/pdf/a.pdf', 'publishedVersion')]), open('publisher.example.com'), { match: 'publisher.example.com/pdf', status: 403, body: 'x' }]), env: {} })
+    expect(only).toMatchObject({ ok: false, code: 'fetch_failed' })
+  })
+
+  it('izdavacka verzija ide prije prihvacenog rukopisa, a preprint zadnji, neovisno o redoslijedu registra', async () => {
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const routes = [openalex([oaLoc('https://wp.example.org/wp.pdf', 'submittedVersion'), oaLoc('https://repo.example.org/am.pdf', 'acceptedVersion'), oaLoc('https://pub.example.org/vor.pdf', 'publishedVersion')]), open('wp.example.org'), open('repo.example.org'), open('pub.example.org'), { match: 'pdf', status: 404, body: '' }] as FakeRoute[]
+    await fetchOpenFullText(candidate, { http: testClient(routes, {}, log), env: {} })
+    expect(log.filter((l) => l.url.endsWith('.pdf')).map((l) => new URL(l.url).hostname)).toEqual(['pub.example.org', 'repo.example.org', 'wp.example.org'])
+  })
+
+  it('Accept nije samo "application/pdf": repozitoriji s pregovaranjem o sadrzaju inace vrate 404', async () => {
+    const strict = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('robots.txt')) return new Response('', { status: 404 })
+      if (url.includes('api.openalex.org')) return new Response(JSON.stringify({ best_oa_location: oaLoc('https://eprints.example.ac.uk/1/a.pdf', 'acceptedVersion') }), { headers: { 'content-type': 'application/json' } })
+      const accept = String((init?.headers as Record<string, string>).accept)
+      return accept === 'application/pdf' ? new Response('nema', { status: 404 }) : new Response(longPdf(['1', '2']) as BodyInit, { headers: { 'content-type': 'application/pdf' } })
+    }) as typeof fetch
+    const http = createHttpClient({ fetchImpl: strict, env: {}, intervals: { download: 0, openalex: 0, robots: 0 }, throttleState: createThrottleState() })
+    expect((await fetchOpenFullText(candidate, { http, env: {} })).ok).toBe(true)
+  })
+
+  it('stranica repozitorija: PDF se cita iz citation_pdf_url, uz robots.txt i ogranicenje na jedan skok', async () => {
+    const page = (content: string) => `<html><head><meta name="citation_title" content="x"><meta content="${content}" name="citation_pdf_url"></head></html>`
+    const base = [openalex([{ is_oa: true, pdf_url: null, landing_page_url: 'https://zenodo.example.org/records/1', version: null }]), open('zenodo.example.org')] as FakeRoute[]
+    const html = (content: string): FakeRoute => ({ match: 'zenodo.example.org/records/1', body: page(content), headers: { 'content-type': 'text/html; charset=utf-8' } })
+    const ok = await fetchOpenFullText(candidate, { http: testClient([{ match: 'files/a.pdf', body: longPdf(['1', '2']) }, ...base, html('https://zenodo.example.org/records/1/files/a.pdf?download=1&amp;x=2')]), env: {} })
+    expect(ok.ok).toBe(true)
+    // Negativne kontrole: stranica bez oznake, oznaka na PDF koji robots.txt zabranjuje, i HTML umjesto PDF-a nakon skoka.
+    expect(await fetchOpenFullText(candidate, { http: testClient([...base, { match: 'zenodo.example.org/records/1', body: '<html>nista</html>', headers: { 'content-type': 'text/html' } }]), env: {} })).toMatchObject({ ok: false, code: 'wrong_content_type' })
+    const blocked = await fetchOpenFullText(candidate, { http: testClient([openalex([{ is_oa: true, landing_page_url: 'https://zenodo.example.org/records/1' }]), { match: 'zenodo.example.org/robots.txt', body: 'User-agent: *\nDisallow: /files/' }, html('https://zenodo.example.org/files/a.pdf'), { match: 'files/a.pdf', body: longPdf(['1', '2']) }]), env: {} })
+    expect(blocked).toMatchObject({ ok: false, code: 'robots_disallowed' })
+    const twice = await fetchOpenFullText(candidate, { http: testClient([...base, html('https://zenodo.example.org/records/2'), { match: 'records/2', body: page('https://zenodo.example.org/records/3'), headers: { 'content-type': 'text/html' } }]), env: {} })
+    expect(twice).toMatchObject({ ok: false, code: 'wrong_content_type' })
+  })
+
+  it('naslovnica od jedne stranice nije tekst rada: ingest prelazi na iduci repozitorij; kad je jedina, javlja incomplete', async () => {
+    const cover = buildPdf([{ paragraphs: [['European Review'], ['Additional services for European Review']] }])
+    const routes = (locs: unknown[]) => [openalex(locs), open('umk.example.pl'), open('zenodo.example.org'), { match: 'umk.example.pl', body: cover }, { match: 'zenodo.example.org', body: longPdf(['1', '2']) }] as FakeRoute[]
+    const both = await ingestOpenFullText(candidate, { http: testClient(routes([oaLoc('https://umk.example.pl/a.pdf', 'submittedVersion'), oaLoc('https://zenodo.example.org/b.pdf', 'submittedVersion')])), env: {} })
+    expect(both).toMatchObject({ ok: true, location: { url: 'https://zenodo.example.org/b.pdf' } })
+    const only = await ingestOpenFullText(candidate, { http: testClient(routes([oaLoc('https://umk.example.pl/a.pdf', 'submittedVersion')])), env: {} })
+    expect(only).toMatchObject({ ok: false, code: 'incomplete' })
+  })
+
+  it('druga verzija rada (radna verzija, preprint): odlomci bez paginacije; izdavacka verzija i isti slog zadrzavaju stranice', async () => {
+    const ingest = async (version: string | null, labels: string[], firstPage?: string) => {
+      const res = await ingestOpenFullText({ ...candidate, firstPage }, { http: testClient([openalex([oaLoc('https://repo.example.org/a.pdf', version)]), open('repo.example.org'), { match: 'a.pdf', body: longPdf(labels) }]), env: {} })
+      if (res.ok === false) throw new Error(res.code)
+      return res
+    }
+    const wp = await ingest('submittedVersion', ['1', '2'], '433')
+    expect(wp.pagination).toBe('dropped')
+    expect(wp.record.pageKind).toBe('none')
+    expect(new Set(wp.record.passages.map((p) => `${p.pageLabel}/${p.pageKind}`))).toEqual(new Set(['null/none']))
+    expect(wp.record.passages.length).toBeGreaterThan(0)
+    // Negativne kontrole: ista oznaka stranice kao u casopisu ili izdavacka verzija ostaju s paginacijom.
+    expect((await ingest('submittedVersion', ['433', '434'], '433')).pagination).toBe('listed')
+    expect((await ingest('publishedVersion', ['1', '2'], '433')).pagination).toBe('listed')
+    expect((await ingest(null, ['443', '444'])).pagination).toBe('listed')
+    expect((await ingest(null, ['1', '2'])).pagination).toBe('dropped')
+    expect((await ingest('acceptedVersion', ['1', '2'], '433')).record.passages.every((p) => p.pageLabel === null)).toBe(true)
+  })
+
+  it('Unpaywall oa_locations: probaju se sve kopije, ne samo best_oa_location', async () => {
+    const uwMany: FakeRoute = { match: 'api.unpaywall.org', body: { is_oa: true, oa_status: 'green', best_oa_location: { url_for_pdf: 'https://a.example.org/x.pdf', url: 'https://a.example.org/x', version: 'publishedVersion' }, oa_locations: [{ url_for_pdf: 'https://a.example.org/x.pdf', version: 'publishedVersion' }, { url_for_pdf: 'https://b.example.org/y.pdf', url: 'https://b.example.org/y', version: 'acceptedVersion', license: 'cc-by' }] } }
+    const res = await fetchOpenFullText(candidate, { http: testClient([uwMany, ...oaMiss, open('a.example.org'), open('b.example.org'), { match: 'a.example.org/x.pdf', status: 500, body: 'x' }, { match: 'b.example.org/y.pdf', body: longPdf(['1', '2']) }], ENV), env: ENV })
+    expect(res).toMatchObject({ ok: true, location: { via: 'unpaywall', url: 'https://b.example.org/y.pdf', license: 'cc-by', oaStatus: 'green' } })
+  })
+})
+
+describe('pdfUrlFromHtml', () => {
+  it('cita citation_pdf_url (bilo koji redoslijed atributa, relativna adresa, entiteti) i ignorira ostalo', () => {
+    expect(pdfUrlFromHtml('<meta name="citation_pdf_url" content="/files/a.pdf?x=1&amp;y=2">', 'https://r.example.org/rec/1')).toBe('https://r.example.org/files/a.pdf?x=1&y=2')
+    expect(pdfUrlFromHtml("<meta content='https://c.example.org/a.pdf' name='citation_pdf_url'/>", 'https://r.example.org/')).toBe('https://c.example.org/a.pdf')
+    expect(pdfUrlFromHtml('<meta name="citation_title" content="x.pdf">', 'https://r.example.org/')).toBeNull()
+    expect(pdfUrlFromHtml('<meta name="citation_pdf_url" content="javascript:alert(1)">', 'https://r.example.org/')).toBeNull()
+    expect(pdfUrlFromHtml('', 'https://r.example.org/')).toBeNull()
   })
 })

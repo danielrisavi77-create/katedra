@@ -130,6 +130,24 @@ export function clip(text: string, max: number): string {
 }
 
 /**
+ * Kao `clip`, ali rez pada na granici rijeci (po mogucnosti kraj recenice), nikad usred rijeci: izvadak sazetka koji
+ * zavrsava na "raison d'" gubi i smisao i pouzdanost. Rez ide unazad najvise do 40% granice; ako nema razmaka, tvrdi rez.
+ */
+export function clipAtWord(text: string, max: number): string {
+  if (text.length <= max) return text
+  if (max <= 1) return ''
+  const head = text.slice(0, max - 1)
+  // Rijec je cijela samo ako rez pada na razmak ili odmah iza njega; inace se vraca na zadnji razmak.
+  const atBoundary = /\s/.test(text[max - 1] ?? '')
+  const floor = Math.floor(max * 0.6)
+  const sentence = Math.max(head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '), head.lastIndexOf('; '))
+  if (sentence >= floor) return `${head.slice(0, sentence + 1).trimEnd()}…`
+  const space = atBoundary ? head.length : head.search(/\s\S*$/)
+  if (space >= floor) return `${head.slice(0, space).trimEnd()}…`
+  return `${head.trimEnd()}…`
+}
+
+/**
  * Redci redom dok stanu u `budget` (s prijelomima), uz zadnji redak koji kaže koliko ih je
  * izostavljeno. Taj redak se računa u proračun kad stane; uz proračun 0 ostaje samo on.
  */

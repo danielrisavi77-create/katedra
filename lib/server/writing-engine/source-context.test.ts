@@ -11,7 +11,7 @@ import { DATA_CLOSE, DATA_OPEN, DATA_RULE } from './fence'
 import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
 import {
-  ABSTRACT_EXCERPT_CHARS, authorKey, buildSourceBlock, buildSourceParts, cleanAbstract, familyNames, firstPageOf, formatSourceSection, FULL_TEXT_LABEL,
+  ABSTRACT_EXCERPT_CHARS, abstractExcerpt, authorKey, buildSourceBlock, buildSourceParts, cleanAbstract, familyNames, firstPageOf, formatSourceSection, FULL_TEXT_LABEL,
   METADATA_ONLY, PROVENANCE_LABEL, QUALITY_LABEL, SOURCE_RULES, sourceProvenance,
 } from './source-context'
 
@@ -218,6 +218,24 @@ describe('source budget', () => {
     expect(withAbstract.length + short.length + Number(note?.[1] ?? 0)).toBe(30)
   })
 
+  it('an excerpt never ends in the middle of a word and a slightly long abstract is shown whole', () => {
+    const abstract = 'The status of democracy in European foreign and security policy is increasingly questioned. In order to identify if there is something at the European Union level that requires legitimation, we need to establish whether there has been a move beyond intergovernmentalism. Four constituent pillars of intergovernmentalism are identified and discussed. These pertain to actors, decision-making procedures, the scope of delegated powers and the raison d\'être of the intergovernmental endeavour. These pillars constitute necessary requirements if intergovernmentalism is to be democratic. Developments within the Common Foreign and Security Policy are assessed with reference to this analytical scheme. The findings suggest that decision making is closer to supranational practice than the treaties imply, which has consequences for accountability.'
+    expect(abstract.length).toBeGreaterThan(Math.round(ABSTRACT_EXCERPT_CHARS * 1.2))
+    const cut = abstractExcerpt(abstract, ABSTRACT_EXCERPT_CHARS)
+    expect(cut.endsWith('…')).toBe(true)
+    expect(abstract.startsWith(cut.slice(0, -1))).toBe(true)
+    // rez pada na kraju rečenice ili riječi: sljedeći znak izvornika je razmak
+    expect(abstract[cut.length - 1]).toMatch(/\s/)
+    expect(cut.length).toBeLessThanOrEqual(ABSTRACT_EXCERPT_CHARS)
+    // negativna kontrola: stari tvrdi rez na 599 znakova staje usred riječi
+    expect(abstract[ABSTRACT_EXCERPT_CHARS - 1]).not.toMatch(/\s/)
+    // sažetak malo iznad granice ide cijel
+    const slightly = abstract.slice(0, 700).replace(/\s\S*$/, '.')
+    expect(abstractExcerpt(slightly, ABSTRACT_EXCERPT_CHARS)).toBe(slightly)
+    const block = buildSourceBlock({ sources: [{ ...REGISTRY, id: 'doi:10.1/x', abstract }], budget: 1_000_000 })
+    expect(block).toContain(`sažetak (izvadak): ${cut}`)
+  })
+
   it('a budget below the list drops the tail with one note, not silently', () => {
     const block = buildSourceBlock({ sources: many, budget: 1_000 })
     expect(block).toMatch(/još \d+ izvora nije prikazano zbog ograničenja konteksta: ne citiraj ih/)
@@ -227,7 +245,7 @@ describe('source budget', () => {
     const block = buildSourceBlock({ sources: many, budget: 1_000_000 })
     expect(block.split('\n').filter((line) => line.startsWith('  sažetak'))).toHaveLength(30)
     expect(block).not.toContain(METADATA_ONLY)
-    expect(block).toContain(`${cleanAbstract(many[0].abstract).slice(0, ABSTRACT_EXCERPT_CHARS - 1).trimEnd()}…`)
+    expect(block).toContain(abstractExcerpt(cleanAbstract(many[0].abstract), ABSTRACT_EXCERPT_CHARS))
   })
 
   it('the client snapshot caps abstracts per source and in total, so the server never answers 413', () => {

@@ -118,12 +118,12 @@ describe('POST /api/sources/fetch', () => {
 
   it('prima samo DOI: klijentova adresa se ne koristi (trustCandidateUrl=false), uspjeh vraca odlomke i OA podatke', async () => {
     mocks.ingestOpenFullText
-      .mockResolvedValueOnce({ ok: true, record: { sourceId: 'src_1', passages: [] }, retrievedAt: 't', location: { via: 'unpaywall', license: 'cc-by', oaStatus: 'gold', version: 'publishedVersion', url: 'https://hidden' } })
+      .mockResolvedValueOnce({ ok: true, record: { sourceId: 'src_1', passages: [] }, retrievedAt: 't', pagination: 'listed', location: { via: 'unpaywall', license: 'cc-by', oaStatus: 'gold', version: 'publishedVersion', url: 'https://hidden' } })
       .mockResolvedValueOnce({ ok: false, code: 'not_open_access', attempts: [] })
     const res = await fetchRoute(post('fetch', { projectId: 'p1', dois: ['https://doi.org/10.1000/A', '10.1000/b'], oaPdfUrl: 'https://evil.example/x.pdf' }))
     expect(res.status).toBe(200)
     const json = await res.json()
-    expect(json.results[0]).toMatchObject({ doi: '10.1000/a', ok: true, openAccess: { via: 'unpaywall', license: 'cc-by' } })
+    expect(json.results[0]).toMatchObject({ doi: '10.1000/a', ok: true, openAccess: { via: 'unpaywall', license: 'cc-by', pagination: 'listed' } })
     expect(JSON.stringify(json)).not.toContain('hidden')
     expect(json.results[1]).toEqual({ doi: '10.1000/b', ok: false, code: 'not_open_access' })
     for (const [candidate, options] of mocks.ingestOpenFullText.mock.calls) {

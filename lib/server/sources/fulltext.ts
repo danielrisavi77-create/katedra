@@ -1,4 +1,4 @@
-// Dohvat PUNOG TEKSTA samo kad je zakonito otvoren (OA): Unpaywall, OpenAlex, Europe PMC, CORE.
+// Dohvat PUNOG TEKSTA samo kad je zakonito otvoren (OA): Unpaywall, OpenAlex (sve otvorene lokacije), Europe PMC, CORE.
 // Bez zaobilazenja placenih zidova, bez sjenovitih knjiznica. Izvan API domena postuje se robots.txt.
 import { recordFromPdfPages, type PdfPagesInput } from '../../evidence/ingest'
 import { stableHash } from '../../evidence/text'
@@ -7,9 +7,11 @@ import { EVIDENCE_LIMITS, EvidenceIngestError } from '../../evidence/types'
 import { runInTerminableWorker } from '../../materials/isolated-worker'
 import { coreOaByDoi } from './connectors/core'
 import { epmcOaByDoi } from './connectors/europepmc'
-import { openalexOaByDoi } from './connectors/openalex'
-import { unpaywallByDoi } from './connectors/unpaywall'
+import { openalexOaCopiesByDoi, type OaCopy } from './connectors/openalex'
+import { unpaywallCopiesByDoi } from './connectors/unpaywall'
+import { isUsableFullText, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
 import { createHttpClient, type HttpClient } from './http'
+import { pdfUrlFromHtml } from './landing'
 import { robotsAllows } from './robots'
 import { createGuardedFetch, isPublicAddress } from './safe-fetch'
 import { SourceError, type SourceCandidate } from './types'
@@ -23,9 +25,17 @@ export const SERVER_MAX_TEXT_CHARS = 1_000_000
 /** Domene s javnim API-jem/ugovorom o koristenju: robots.txt se ne provjerava. */
 const API_HOSTS = new Set(['api.unpaywall.org', 'api.openalex.org', 'content.openalex.org', 'europepmc.org', 'www.ebi.ac.uk', 'api.core.ac.uk'])
 
-export type FullTextFailure = 'not_open_access' | 'too_large' | 'wrong_content_type' | 'robots_disallowed' | 'forbidden_url' | 'fetch_failed' | 'deadline'
+export type FullTextFailure = 'not_open_access' | 'too_large' | 'wrong_content_type' | 'robots_disallowed' | 'forbidden_url' | 'fetch_failed' | 'deadline' | 'incomplete' | 'unreadable'
 
-export interface OpenLocation { url: string; via: 'candidate' | 'unpaywall' | 'openalex' | 'europepmc' | 'core'; license: string | null; oaStatus: string | null; version: string | null }
+export interface OpenLocation {
+  url: string
+  via: 'candidate' | 'unpaywall' | 'openalex' | 'europepmc' | 'core'
+  license: string | null
+  oaStatus: string | null
+  version: string | null
+  /** Stranica repozitorija bez izravnog PDF-a: PDF se cita iz meta oznake citation_pdf_url (landing.ts). */
+  landing?: boolean
+}
 
 export interface FullTextAttempt { via: OpenLocation['via']; host: string; failure: FullTextFailure }
 
@@ -45,6 +55,11 @@ export interface FullTextOptions {
   clock?: () => number
   /** Ekstrakcija PDF-a; zadano u izoliranoj niti s vremenskim i memorijskim ogranicenjem. */
   extractPdf?: (bytes: Uint8Array) => Promise<PdfExtraction>
+  /**
+   * Prosudba preuzetog PDF-a prije prihvata: vraca razlog odbijanja (npr. naslovnica umjesto teksta) pa se
+   * proba sljedeca otvorena kopija, ili null za prihvat.
+   */
+  accept?: (got: { bytes: Uint8Array; location: OpenLocation }) => Promise<FullTextFailure | null>
 }
 
 export type PdfExtraction = PdfPagesInput | { tooManyPages: true } | { tooMuchText: true }
@@ -75,23 +90,43 @@ export function assertPublicUrl(url: URL): void {
   // Imena koja se razrjesavaju u privatne adrese odbija tek veza (createGuardedFetch), jer ovdje nema DNS-a.
 }
 
+/** Najvise otvorenih kopija koje se probaju po radu (svaka je zahtjev prema repozitoriju). */
+export const MAX_OPEN_LOCATIONS = 8
+
+/** Izdavacka verzija prvo (stranice vrijede), zatim prihvaceni rukopis, nepoznata verzija, na kraju preprint/radna verzija. */
+function versionRank(version: string | null): number {
+  if (version === 'publishedVersion') return 0
+  if (version === 'acceptedVersion') return 1
+  if (version === 'submittedVersion') return 3
+  return 2
+}
+
 export async function resolveOpenLocations(doi: string | null, candidateUrl: string | null, http: HttpClient, env: Record<string, string | undefined>): Promise<OpenLocation[]> {
-  const out: OpenLocation[] = []
-  const push = (loc: OpenLocation) => { if (!out.some((o) => o.url === loc.url)) out.push(loc) }
-  if (doi) {
-    // Registri se pitaju istodobno (svaki ima vlastiti razmak), a redoslijed prednosti ostaje fiksan.
-    const attempt = async (fn: () => Promise<OpenLocation | null>) => { try { return await fn() } catch { return null /* registar nedostupan */ } }
-    const found = await Promise.all([
-      env.KATEDRA_CONTACT_EMAIL?.trim()
-        ? attempt(async () => { const uw = await unpaywallByDoi(http, doi, env); return uw?.pdfUrl ? { url: uw.pdfUrl, via: 'unpaywall', license: uw.license, oaStatus: uw.oaStatus, version: uw.version } : null })
-        : Promise.resolve(null),
-      attempt(async () => { const r = await openalexOaByDoi(http, doi, env); return r.pdfUrl ? { url: r.pdfUrl, via: 'openalex', license: r.license, oaStatus: null, version: null } : null }),
-      attempt(async () => { const r = await epmcOaByDoi(http, doi); return r.pdfUrl ? { url: r.pdfUrl, via: 'europepmc', license: null, oaStatus: null, version: null } : null }),
-      attempt(async () => { const r = await coreOaByDoi(http, doi, env); return r.pdfUrl ? { url: r.pdfUrl, via: 'core', license: null, oaStatus: null, version: null } : null }),
-    ])
-    for (const loc of found) if (loc) push(loc)
+  const found: OpenLocation[] = []
+  const seen = new Set<string>()
+  const add = (via: OpenLocation['via'], copy: OaCopy) => {
+    // PDF iz registra ima prednost; kopija samo sa stranicom repozitorija ide kao "landing" (PDF iz citation_pdf_url).
+    const url = copy.pdfUrl ?? copy.landingUrl
+    if (!url || seen.has(url)) return
+    seen.add(url)
+    found.push({ url, via, license: copy.license, oaStatus: copy.oaStatus ?? null, version: copy.version, ...(copy.pdfUrl ? {} : { landing: true }) })
   }
-  if (candidateUrl) push({ url: candidateUrl, via: 'candidate', license: null, oaStatus: null, version: null })
+  if (doi) {
+    // Registri se pitaju istodobno (svaki ima vlastiti razmak); svaki daje SVE otvorene kopije, ne samo najbolju.
+    const attempt = async (fn: () => Promise<OaCopy[]>) => { try { return await fn() } catch { return [] /* registar nedostupan */ } }
+    const single = (url: string | null): OaCopy[] => (url ? [{ pdfUrl: url, landingUrl: null, license: null, version: null }] : [])
+    const [uw, oa, epmc, core] = await Promise.all([
+      env.KATEDRA_CONTACT_EMAIL?.trim() ? attempt(() => unpaywallCopiesByDoi(http, doi, env)) : Promise.resolve([] as OaCopy[]),
+      attempt(() => openalexOaCopiesByDoi(http, doi, env)),
+      attempt(async () => single((await epmcOaByDoi(http, doi)).pdfUrl)),
+      attempt(async () => single((await coreOaByDoi(http, doi, env)).pdfUrl)),
+    ])
+    for (const [via, copies] of [['unpaywall', uw], ['openalex', oa], ['europepmc', epmc], ['core', core]] as const) for (const copy of copies) add(via, copy)
+  }
+  // Stabilno razvrstavanje: verzija, pa izravni PDF prije stranice; redoslijed registara ostaje unutar iste ocjene.
+  const ranked = found.map((loc, order) => ({ loc, order })).sort((x, y) => versionRank(x.loc.version) - versionRank(y.loc.version) || Number(x.loc.landing ?? false) - Number(y.loc.landing ?? false) || x.order - y.order).map((x) => x.loc)
+  const out = ranked.slice(0, MAX_OPEN_LOCATIONS)
+  if (candidateUrl && !out.some((o) => o.url === candidateUrl)) out.push({ url: candidateUrl, via: 'candidate', license: null, oaStatus: null, version: null })
   return out
 }
 
@@ -112,6 +147,12 @@ async function robotsOk(url: URL, http: HttpClient, cache: Map<string, boolean |
   return robotsAllows(txt as string, url.pathname + url.search, 'katedra')
 }
 
+/** Zaglavlje Accept kao u obicnom pregledniku: neki repozitoriji (Apache content negotiation) vrate 404 na "samo PDF". */
+const ACCEPT_PDF = 'application/pdf,application/octet-stream;q=0.9,text/html;q=0.6,*/*;q=0.1'
+const MAX_HTML_BYTES = 1024 * 1024
+/** Stranica koja je rekla "ne" (zabrana, previse zahtjeva): na istom hostu se ne pokusava druga adresa. */
+const REFUSAL = /HTTP (403|418|429)\b/
+
 export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'>, options: FullTextOptions = {}): Promise<FullTextResult> {
   const env = options.env ?? process.env
   const http = options.http ?? createFullTextHttpClient(env)
@@ -122,53 +163,102 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
   if (!locations.length) return { ok: false, code: 'not_open_access', attempts: [] }
   const attempts: FullTextAttempt[] = []
   const robotsCache = new Map<string, boolean | string>()
+  const refusedHosts = new Set<string>()
   for (const location of locations) {
     let url: URL
     try { url = new URL(location.url); assertPublicUrl(url) } catch { attempts.push({ via: location.via, host: 'invalid', failure: 'forbidden_url' }); continue }
     const fail = (failure: FullTextFailure) => attempts.push({ via: location.via, host: url.hostname, failure })
     const left = () => (options.deadline === undefined ? Infinity : options.deadline - clock())
     if (left() <= 1000) { fail('deadline'); break }
+    if (refusedHosts.has(url.hostname)) { fail('fetch_failed'); continue }
     // robots.txt se provjerava za SVAKI skok, i za odrediste preusmjeravanja (drugi put ili drugi host).
     const robotsGate = async (hop: URL) => {
       if (!(await robotsOk(hop, http, robotsCache))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
     }
+    const get = (target: string, limit: number) => http.getBytes(target, { limiter: 'download', maxBytes: limit, timeoutMs: Math.min(30_000, left()), guard: assertPublicUrl, beforeHop: robotsGate, accept: ACCEPT_PDF })
     try {
-      const res = await http.getBytes(location.url, { limiter: 'download', maxBytes, timeoutMs: Math.min(30_000, left()), guard: assertPublicUrl, beforeHop: robotsGate, accept: 'application/pdf' })
+      let res = await get(location.url, maxBytes)
+      const isHtml = res.contentType.startsWith('text/html') || res.contentType.startsWith('application/xhtml')
+      if (isHtml) {
+        // Stranica umjesto PDF-a: slijedi se samo meta oznaka citation_pdf_url (jedan skok), uz iste provjere i robots.txt.
+        const next = res.bytes.byteLength <= MAX_HTML_BYTES ? pdfUrlFromHtml(new TextDecoder().decode(res.bytes), res.finalUrl) : null
+        if (next && next !== location.url) {
+          const nextUrl = new URL(next)
+          assertPublicUrl(nextUrl)
+          if (refusedHosts.has(nextUrl.hostname)) throw new SourceError('http_error', 'HTTP 403')
+          res = await get(next, maxBytes)
+        }
+      }
       const isPdfType = res.contentType.startsWith('application/pdf')
       const magic = new TextDecoder().decode(res.bytes.slice(0, 5)) === '%PDF-'
       if (!magic || !(isPdfType || res.contentType.startsWith('application/octet-stream'))) { fail('wrong_content_type'); continue }
+      if (options.accept) {
+        const rejected = await options.accept({ bytes: res.bytes, location })
+        if (rejected) { fail(rejected); continue }
+      }
       const slug = stableHash(candidate.doi ?? location.url).slice(0, 10)
       return { ok: true, bytes: res.bytes, fileName: `${slug}.pdf`, contentType: res.contentType, location, retrievedAt: (options.now ?? new Date()).toISOString() }
     } catch (error) {
       const code = (error as SourceError).code
+      if (code === 'http_error' || code === 'rate_limited') {
+        if (REFUSAL.test((error as Error).message) || code === 'rate_limited') refusedHosts.add(url.hostname)
+      }
       fail(code === 'too_large' || code === 'forbidden_url' || code === 'robots_disallowed' ? code : 'fetch_failed')
     }
   }
   return { ok: false, code: attempts[attempts.length - 1]?.failure ?? 'not_open_access', attempts }
 }
 
-export interface IngestedFullText { record: EvidenceSourceRecord; location: OpenLocation; retrievedAt: string }
-export type IngestFullTextResult = ({ ok: true } & IngestedFullText) | { ok: false; code: FullTextFailure | 'unreadable' | 'ingest_failed'; attempts: FullTextAttempt[]; message?: string }
+export interface IngestedFullText {
+  record: EvidenceSourceRecord
+  location: OpenLocation
+  retrievedAt: string
+  /** listed: oznake stranica vrijede za navedeno izdanje; dropped: druga verzija rada, odlomci su bez paginacije. */
+  pagination: Pagination
+}
+export type IngestFullTextResult = ({ ok: true } & IngestedFullText) | { ok: false; code: FullTextFailure | 'ingest_failed'; attempts: FullTextAttempt[]; message?: string }
 
-/** Dohvat + ekstrakcija odlomaka s tiskanim oznakama stranica (isti kod kao u pregledniku, lib/evidence). */
-export async function ingestOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'>, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
-  const got = await fetchOpenFullText(candidate, options)
-  if (got.ok === false) return { ok: false, code: got.code, attempts: got.attempts }
-  const sourceId = `src_${stableHash(candidate.doi ?? got.location.url).slice(0, 10)}`
-  let extracted: PdfExtraction
-  try {
-    extracted = await (options.extractPdf ?? extractPdfInWorker)(got.bytes)
-  } catch {
-    // Nit je pala, istekla ili prekoracila memoriju; pdfjs poruka se ne prosljeduje klijentu.
-    return { ok: false, code: 'unreadable', attempts: [] }
+/** Podaci o radu koji pomazu prosuditi vrijede li oznake stranica punog teksta (firstPage iz metapodataka). */
+export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'> & { firstPage?: string | null }
+
+/**
+ * Dohvat + ekstrakcija odlomaka s tiskanim oznakama stranica (isti kod kao u pregledniku, lib/evidence).
+ * Svaka otvorena kopija se ekstrahira i prosuduje: naslovnica ili prekratak tekst, nepročitljiv PDF ili prevelik izvor
+ * ne zaustavljaju dohvat, nego se proba sljedeca kopija. Kopija koja nije izdavacka verzija (radna verzija, preprint,
+ * prihvaceni rukopis) vrijedi kao tekst za tvrdnje, ali bez oznaka stranica (pagination: dropped).
+ */
+export async function ingestOpenFullText(candidate: FullTextCandidate, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
+  const sourceId = `src_${stableHash(candidate.doi ?? candidate.oaPdfUrl ?? candidate.title).slice(0, 10)}`
+  let accepted: { record: EvidenceSourceRecord; pagination: Pagination } | null = null
+  let hard: { message: string } | null = null
+  const accept: NonNullable<FullTextOptions['accept']> = async ({ bytes, location }) => {
+    let extracted: PdfExtraction
+    try {
+      extracted = await (options.extractPdf ?? extractPdfInWorker)(bytes)
+    } catch {
+      // Nit je pala, istekla ili prekoracila memoriju; pdfjs poruka se ne prosljeduje klijentu.
+      return 'unreadable'
+    }
+    if ('tooManyPages' in extracted) { hard = { message: `PDF ima vise od ${EVIDENCE_LIMITS.maxPages} stranica.` }; return 'too_large' }
+    if ('tooMuchText' in extracted) { hard = { message: 'Izvor je preopsezan za automatski dohvat; preuzmi ga i dodaj rucno.' }; return 'too_large' }
+    try {
+      const record = recordFromPdfPages(sourceId, 'x.pdf', extracted, { now: options.now, maxTextChars: SERVER_MAX_TEXT_CHARS })
+      if (!isUsableFullText(record)) return 'incomplete'
+      const pagination = paginationOf(location.version, record, candidate.firstPage)
+      accepted = { record: pagination === 'listed' ? record : withoutPagination(record), pagination }
+      return null
+    } catch (error) {
+      if (error instanceof EvidenceIngestError && (error.code === 'empty' || error.code === 'unreadable')) return 'unreadable'
+      hard = { message: error instanceof EvidenceIngestError ? error.message : '' }
+      return 'too_large'
+    }
   }
-  if ('tooManyPages' in extracted) return { ok: false, code: 'ingest_failed', attempts: [], message: `PDF ima vise od ${EVIDENCE_LIMITS.maxPages} stranica.` }
-  if ('tooMuchText' in extracted) return { ok: false, code: 'ingest_failed', attempts: [], message: 'Izvor je preopsezan za automatski dohvat; preuzmi ga i dodaj rucno.' }
-  try {
-    const record = recordFromPdfPages(sourceId, got.fileName, extracted, { now: options.now, maxTextChars: SERVER_MAX_TEXT_CHARS })
-    return { ok: true, record, location: got.location, retrievedAt: got.retrievedAt }
-  } catch (error) {
-    if (error instanceof EvidenceIngestError) return { ok: false, code: error.code === 'empty' || error.code === 'unreadable' ? 'unreadable' : 'ingest_failed', attempts: [], message: error.message }
-    return { ok: false, code: 'ingest_failed', attempts: [] }
+  const got = await fetchOpenFullText(candidate, { ...options, accept })
+  if (got.ok === false) {
+    if (hard) return { ok: false, code: 'ingest_failed', attempts: [], message: (hard as { message: string }).message || undefined }
+    return { ok: false, code: got.code, attempts: got.attempts }
   }
+  const done = accepted as { record: EvidenceSourceRecord; pagination: Pagination } | null
+  if (!done) return { ok: false, code: 'ingest_failed', attempts: [] }
+  return { ok: true, record: { ...done.record, fileName: got.fileName }, location: got.location, retrievedAt: got.retrievedAt, pagination: done.pagination }
 }

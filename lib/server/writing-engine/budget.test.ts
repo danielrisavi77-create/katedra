@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { countChatInputChars } from '../../chat/validation.js'
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
 import { WRITING_TASK_KINDS, type WritingTask, type WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { EVIDENCE_TOP, fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, PREVIOUS_FLOOR, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
+import { clipAtWord, EVIDENCE_TOP, fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, PREVIOUS_FLOOR, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
 import { buildTaskMessages, engineOverlay, resolveEngineProfile, SECTION_ORDER, WritingTaskInputError, type EngineContext } from './index'
 import { MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
 import { parseWritingTaskRequest } from './request'
@@ -417,4 +417,16 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(refused).toBeGreaterThan(0)
     // 35 sastavljanja s binarnom pretragom proračuna: pod opterećenjem gatea treba više od zadanih 5 s.
   }, 60_000)
+})
+
+describe('clipAtWord', () => {
+  it('kraj rečenice ima prednost, inače granica riječi, a tek bez razmaka tvrdi rez', () => {
+    expect(clipAtWord('Prva rečenica je nešto dulja ovdje. Druga rečenica je dulja od granice.', 45)).toBe('Prva rečenica je nešto dulja ovdje.…')
+    expect(clipAtWord('Kratka prva. Druga rečenica je dulja od granice.', 30)).toBe('Kratka prva. Druga rečenica…')
+    expect(clipAtWord('riječ riječ riječ riječ riječ riječ', 20)).toBe('riječ riječ riječ…')
+    expect(clipAtWord('x'.repeat(50), 20)).toBe(`${'x'.repeat(19)}…`)
+    // negativna kontrola: kratki tekst i nulta granica
+    expect(clipAtWord('kratko', 20)).toBe('kratko')
+    expect(clipAtWord('dugi tekst ovdje', 1)).toBe('')
+  })
 })

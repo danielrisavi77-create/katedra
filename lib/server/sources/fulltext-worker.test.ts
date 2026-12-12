@@ -13,7 +13,11 @@ import { testClient } from './testing'
 describe('dohvat punog teksta parsira PDF u izoliranoj niti', () => {
   it('zadana ekstrakcija ide kroz runInTerminableWorker s granicama stranica, teksta i vremena', async () => {
     worker.run.mockResolvedValue({
-      pages: [[{ str: 'Euroskepticizam u Hrvatskoj', transform: [1, 0, 0, 1, 72, 720], width: 200, height: 12, hasEOL: true }]],
+      // Prvi redak je prepoznatljiv; ostatak stranice dovodi tekst iznad praga naslovnice (MIN_FULLTEXT_CHARS).
+      pages: [[
+        { str: 'Euroskepticizam u Hrvatskoj', transform: [1, 0, 0, 1, 72, 720], width: 200, height: 12, hasEOL: true },
+        ...Array.from({ length: 50 }, (_, i) => ({ str: `Redak ${i} teksta rada o euroskepticizmu u Hrvatskoj kroz stranke i javno mnijenje.`, transform: [1, 0, 0, 1, 72, 700 - i * 12], width: 400, height: 12, hasEOL: true })),
+      ]],
       labels: null,
       meta: {},
     })
@@ -26,7 +30,8 @@ describe('dohvat punog teksta parsira PDF u izoliranoj niti', () => {
       { match: 'repo.example.org/a.pdf', body: buildPdf([{ paragraphs: [['x']] }]) },
     ], env)
     const res = await ingestOpenFullText({ doi: '10.1000/a', oaPdfUrl: null, title: 't' }, { http, env })
-    expect(res).toMatchObject({ ok: true, record: { pageCount: 1, passages: [{ text: 'Euroskepticizam u Hrvatskoj' }] } })
+    expect(res).toMatchObject({ ok: true, record: { pageCount: 1 } })
+    expect(res.ok && res.record.passages[0].text).toContain('Euroskepticizam u Hrvatskoj')
     expect(worker.run).toHaveBeenCalledTimes(1)
     const [task, opts] = worker.run.mock.calls[0]
     expect(task).toMatchObject({ kind: 'pdf-items', maxPdfPages: 300, maxTextChars: SERVER_MAX_TEXT_CHARS })
