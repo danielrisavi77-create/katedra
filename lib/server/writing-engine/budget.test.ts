@@ -143,11 +143,14 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
     expect(() => buildTaskMessages(task, ctx)).toThrow('Poglavlje je predugo za jednu provjeru citata')
   })
 
+  // Soba za aktivnu sekciju je granica minus fiksni dio upute. Doktrina pisanja (writing-doctrine.ts,
+  // RP2) je fiksni dio briefa, pa je soba za poboljšanje na FPZG radu oko 13.200 znakova (prije 15.000).
+  // Duljina 12.950 ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
   it('an active section just under the room still goes through with the context trimmed away', async () => {
-    const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', 15_000) })
+    const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', 12_950) })
     const messages = buildTaskMessages(task, ctx)
     expect(countChatInputChars(messages)).toBeLessThanOrEqual(AI_COST_LIMITS.maxInputChars)
-    expect(messages[0].content).toContain(prose('SKORO', 15_000))
+    expect(messages[0].content).toContain(prose('SKORO', 12_950))
   })
 })
 

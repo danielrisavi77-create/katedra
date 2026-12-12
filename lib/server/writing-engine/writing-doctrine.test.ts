@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+
+import { AUTOPILOT_SYSTEM, buildAutopilotMessages } from '../../agents/autopilot-run'
+import { createManuscript, plainTextDocument } from '../../manuscript/model'
+import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
+import { FPZG_OVERLAY } from './faculties/fpzg'
+import type { FacultyOverlay } from './faculties/types'
+import { buildTaskMessages } from './index'
+import { parseWritingTaskRequest } from './request'
+import { buildWritingDoctrine, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
+
+const RQ = 'Istraživačko pitanje rada glasi: u kojoj su mjeri i u kojim oblicima (usmjerenost na narod, antielitizam, isključivanje drugih) objave odabranih političkih aktera na društvenim mrežama u službenoj kampanji za parlamentarne izbore 2024. sadržavale populističke elemente te razlikuju li se po tome etablirane stranke i stranke izazivači?'
+const INTRO = `Kampanja 2024. bila je kratka. ${RQ} Cilj rada je dvojak. Prvo, rad opisuje oblike populizma.`
+
+function promptFor(kind: string, overlay: FacultyOverlay | null = null): string {
+  const parsed = parseWritingTaskRequest({
+    projectId: 'p1',
+    task: { kind, sectionId: 'teorija', ...(kind === 'expand' || kind === 'improve' || kind === 'shorten' ? { selection: 'Populizam je tanka ideologija.' } : {}) },
+    context: {
+      manuscript: {
+        title: 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine',
+        workType: 'z',
+        sections: [
+          { id: 'uvod', title: 'Uvod', kind: 'chapter', text: INTRO },
+          { id: 'teorija', title: 'Teorijski okvir', kind: 'chapter', text: 'Populizam je tanka ideologija.' },
+          { id: 'zakljucak', title: 'Zaključak', kind: 'chapter', text: '' },
+        ],
+        sources: [],
+        meta: {},
+      },
+    },
+  })
+  if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
+  return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay })[0].content
+}
+
+describe('doktrina pisanja u stvarnom promptu', () => {
+  it('blok je sažet (cilj do ~1.500 znakova bez sloja fakulteta)', () => {
+    const block = buildWritingDoctrine(null)
+    expect(block.startsWith(WRITING_DOCTRINE_HEADER)).toBe(true)
+    expect(block.length).toBeLessThan(1_800)
+  })
+
+  it('nosi pravila paketa: fraze, šavove, ograde (kvar 169), apoziciju među crticama i četiri oznake', () => {
+    const block = buildWritingDoctrine(null)
+    for (const needle of ['"kroz povijest"', '"Nadalje"', '"Riječ je o"', '"doduše"', '", a ne"', 'najviše oko 4 na 1.000 riječi', 'apozicije između dviju crtica', '[PROVJERI NN BR.]', 'Napomena za studenta', 'suprotno razini']) {
+      expect(block).toContain(needle)
+    }
+  })
+
+  it('ne proturječi odlukama vlasnika: ravni navodnici, crtice po glas_fpzg §7, student odobrava plan', () => {
+    const texts = [buildWritingDoctrine(FPZG_OVERLAY), TYPOGRAPHY_PROMPT_LINE, ...(FPZG_OVERLAY.houseStyle ?? [])]
+    for (const text of texts) {
+      expect(text).not.toMatch(/[„“”‚‘’]/)
+      expect(text).not.toMatch(/ne odobrava|bez odobrenja plana/i)
+      expect(text).not.toMatch(/bez dug\w* crtic|kao umetnuta crtica/i)
+    }
+    expect(TYPOGRAPHY_PROMPT_LINE).toContain('en crtica u rasponima')
+    expect(TYPOGRAPHY_PROMPT_LINE).toContain('crtica za umetak najviše dvaput u cijelom radu')
+    expect((FPZG_OVERLAY.houseStyle ?? []).join(' ')).toContain('Crtica za umetak najviše dvaput u cijelom radu')
+  })
+
+  it('stiže u zadatak /api/chat (i klijentski autopilot) za nacrt, proširenje i poboljšanje, s punim istraživačkim pitanjem', () => {
+    for (const kind of ['chapter_draft', 'expand', 'improve']) {
+      const prompt = promptFor(kind)
+      expect(prompt).toContain(WRITING_DOCTRINE_HEADER)
+      for (const line of WRITING_DOCTRINE_LINES) expect(prompt).toContain(line)
+    }
+    expect(promptFor('chapter_draft')).toContain(`TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${RQ}`)
+  })
+
+  it('nema ga u recenziji, skraćivanju ni pitanju', () => {
+    for (const kind of ['review_section', 'shorten', 'question']) expect(promptFor(kind)).not.toContain(WRITING_DOCTRINE_HEADER)
+  })
+
+  it('sloj FPZG dodaje registar, šablone, propise i neprihvatljive izvore samo pri pisanju', () => {
+    const write = promptFor('chapter_draft', FPZG_OVERLAY)
+    expect(write).toContain('PISANJE NA USTANOVI:')
+    for (const rule of FPZG_OVERLAY.writingRules ?? []) expect(write).toContain(rule)
+    expect(write).toContain('"Predmet ovoga rada"')
+    expect(promptFor('review_section', FPZG_OVERLAY)).not.toContain('PISANJE NA USTANOVI')
+    // Negativna kontrola: bez sloja nema pravila ustanove.
+    expect(promptFor('chapter_draft')).not.toContain('PISANJE NA USTANOVI')
+  })
+
+  it('serverski autopilot dobiva doktrinu u korisničkoj poruci, a system ostaje granica proizvoda', () => {
+    const manuscript = createManuscript({ projectId: 'p1', workType: 'z' })
+    manuscript.sections[0].content = plainTextDocument(INTRO)
+    const sectionId = manuscript.sections[1].id
+    const messages = buildAutopilotMessages(manuscript, {
+      mode: 'model', task: { kind: 'chapter_draft', sectionId }, context: {}, maxOutputTokens: 8_192, role: 'writing', generation: true,
+    }, { profile: null, overlay: FPZG_OVERLAY })
+    expect(messages[0].content).toContain(WRITING_DOCTRINE_HEADER)
+    expect(messages[0].content).toContain(RQ)
+    expect(AUTOPILOT_SYSTEM).not.toContain(WRITING_DOCTRINE_HEADER)
+  })
+})

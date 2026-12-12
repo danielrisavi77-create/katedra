@@ -18,6 +18,11 @@ export interface FacultyOverlay {
   citation?: string
   /** Kućni stil teksta: rečenica, interpunkcija, pozivi na prikaze, citiranje u tekstu. */
   houseStyle?: readonly string[]
+  /**
+   * Pravila proze specifična za ustanovu (registar, šablone koje se ne pišu, pravni izvori,
+   * neprihvatljivi izvori). Idu samo u brief pisanja, uz opću doktrinu (writing-doctrine.ts).
+   */
+  writingRules?: readonly string[]
   /** Redoslijed dijelova rada po vrsti rada (za plan). */
   structure?: Partial<Record<LegacyWorkType, readonly string[]>>
   /** Napomene uz strukturu i opseg (za plan i završni pregled). */
