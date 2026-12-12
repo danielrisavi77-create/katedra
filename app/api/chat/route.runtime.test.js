@@ -1291,6 +1291,20 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     expect(release).toHaveBeenCalledTimes(1)
   })
 
+  it('staging simulation never uses real provider keys that exist on the deploy (e.g. injected by the host)', async () => {
+    setupStreaming()
+    stubSimulation({ ANTHROPIC_API_KEY: 'stvarni-kljuc-ne-smije-van', OPENAI_API_KEY: 'stvarni-kljuc-ne-smije-van', GEMINI_API_KEY: 'stvarni-kljuc-ne-smije-van' })
+    vi.stubGlobal('fetch', vi.fn())
+
+    const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' })))
+    const body = await response.text()
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-katedra-ai-simulation')).toBe('active')
+    expect(body).toContain('[SIMULACIJA: tekst nije napisao AI]')
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
   it('refuses simulation on a production deploy with a clear 503 before any reservation or provider call', async () => {
     const { rpc } = setupStreaming()
     stubSimulation({ CONTEXT: 'production', ANTHROPIC_API_KEY: 'test-anthropic-key' })

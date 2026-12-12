@@ -126,6 +126,9 @@ try {
   if (signedIn) {
     await step('novi projekt', async () => {
       const newWork = page.getByRole('button', { name: /Novi rad/i })
+      // /pisi najprije prikazuje zaslon ucitavanja (.pis-boot) dok se rukopis ne inicijalizira; tek
+      // nakon njega se zna je li onboarding (gumb "Novi rad") ili vec otvoren projekt.
+      await page.locator('.pis-boot').waitFor({ state: 'detached', timeout: 30_000 })
       if (await newWork.isVisible().catch(() => false)) {
         await newWork.click()
         await page.getByRole('button', { name: /Seminarski/i }).click()

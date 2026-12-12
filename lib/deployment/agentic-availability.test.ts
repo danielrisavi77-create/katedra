@@ -115,4 +115,12 @@ describe('agentic availability with the simulated AI provider (staging)', () => 
     expect(isAgenticWorkspaceAvailable({ ...withoutAiKeys, ...staging, CONTEXT: 'production' })).toBe(false)
     expect(isAgentWebResearchAvailable({ ...completeEnvironment, ...RESEARCH })).toBe(true)
   })
+
+  it('refused simulation closes the workflow even with every real key, so no run is created that the worker refuses', () => {
+    expect(isAgenticWorkspaceAvailable(completeEnvironment)).toBe(true)
+    for (const refused of [{ ...staging, CONTEXT: 'production' }, { KATEDRA_AI_SIMULATION: 'true' }, { ...staging, KATEDRA_AI_SIMULATION: 'yes' }]) {
+      expect(isAgenticWorkspaceAvailable({ ...completeEnvironment, ...refused })).toBe(false)
+      expect(isServerAutopilotAvailable({ ...completeEnvironment, ...refused, KATEDRA_SERVER_AUTOPILOT: 'true' })).toBe(false)
+    }
+  })
 })

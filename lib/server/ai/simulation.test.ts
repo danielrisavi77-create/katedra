@@ -42,6 +42,8 @@ describe('resolveAiSimulation', () => {
     ['production Supabase URL', { ...STAGING, NEXT_PUBLIC_SUPABASE_URL: `https://${PRODUCTION_SUPABASE_REF}.supabase.co` }, {}, 'production_supabase'],
     ['production Supabase URL baked in the build', STAGING, { supabaseUrl: `https://${PRODUCTION_SUPABASE_REF}.supabase.co` }, 'production_supabase'],
     ['missing Supabase URL', { ...STAGING, NEXT_PUBLIC_SUPABASE_URL: undefined }, {}, 'missing_supabase_url'],
+    ['an unrecognised Supabase URL next to a valid one (custom production domain)', { ...STAGING, SUPABASE_URL: 'https://baza.katedra.hr' }, {}, 'missing_supabase_url'],
+    ['an unrecognised Supabase URL baked in the build', STAGING, { supabaseUrl: 'https://baza.katedra.hr' }, 'missing_supabase_url'],
     ['unexpected flag value', { ...STAGING, KATEDRA_AI_SIMULATION: 'yes' }, {}, 'invalid_flag'],
     ['runtime off but build on', { ...STAGING, KATEDRA_AI_SIMULATION: 'false' }, { simulation: 'true' }, 'invalid_flag'],
   ])('refuses (fail closed) on %s', (_name, env, build, reason) => {

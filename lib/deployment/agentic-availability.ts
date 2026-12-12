@@ -7,10 +7,14 @@ type RuntimeEnvironment = Record<string, unknown>
  * verifikatora: tada ANTHROPIC_API_KEY i verifikator gateway nisu uvjet dostupnosti. Agentni tijek
  * izvan autopilota u simulaciji staje na provjeri odlomaka (verifikator se ne simulira), zatvoreno.
  */
-function isAiSimulationActive(env: RuntimeEnvironment): boolean {
+function aiSimulationMode(env: RuntimeEnvironment): 'off' | 'active' | 'refused' {
   const text: Record<string, string | undefined> = {}
   for (const [key, value] of Object.entries(env)) if (typeof value === 'string') text[key] = value
-  return resolveAiSimulation(text, buildAiEnv()).mode === 'active'
+  return resolveAiSimulation(text, buildAiEnv()).mode
+}
+
+function isAiSimulationActive(env: RuntimeEnvironment): boolean {
+  return aiSimulationMode(env) === 'active'
 }
 
 const REQUIRED_TRUE_FLAGS = [
@@ -40,7 +44,11 @@ export function isAgenticWorkspaceAvailable(env: RuntimeEnvironment = process.en
   if (env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2') return false
   if (env.KATEDRA_RATE_LIMIT_STORE !== 'supabase') return false
   if (env.KATEDRA_MATERIAL_DELETE_RPC_CONTRACT !== 'v1') return false
-  const simulated = isAiSimulationActive(env)
+  const simulation = aiSimulationMode(env)
+  // Zatrazena a odbijena simulacija: agent worker odgovara 503 na svaki korak, pa run ne smije ni
+  // nastati (inace ostaje aktivan run sa spremljenim snapshotom koji nikad ne napreduje).
+  if (simulation === 'refused') return false
+  const simulated = simulation === 'active'
   if (REQUIRED_CONFIG.some((key) => !(simulated && key === 'ANTHROPIC_API_KEY') && !isConfigured(env[key]))) return false
 
   try {

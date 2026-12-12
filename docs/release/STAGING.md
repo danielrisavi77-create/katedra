@@ -38,11 +38,11 @@ na stagingu završi s `ZELENO`, i to zasebnom odlukom o izdanju.
 ### Zaštite (zatvoreno na kvar)
 
 Simulacija je aktivna samo kad vrijedi sve: `KATEDRA_AI_SIMULATION=true`,
-izričit `KATEDRA_ENV=staging`, Netlify kontekst nije `production` i Supabase URL
-nije produkcijski projekt. Zatražena simulacija koja to ne zadovoljava se
+izričit `KATEDRA_ENV=staging`, Netlify kontekst nije `production` i svaki
+postavljeni Supabase URL je ne-produkcijski Supabase projekt. Zatražena simulacija koja to ne zadovoljava se
 **odbija**: model router vraća prazan lanac, `/api/chat` i agent worker vraćaju
-503 s jasnom porukom (`code: ai_simulation_refused`), a mrežni sloj ne zove
-nijednog providera, ni pravog. Na stagingu simulacija ima prednost i pred
+503 s jasnom porukom (`code: ai_simulation_refused`), agentni tijek se ne nudi
+(run ne nastaje), a mrežni sloj ne zove nijednog providera, ni pravog. Na stagingu simulacija ima prednost i pred
 pravim ključevima, pa slučajno postavljen ključ ne troši novac. Vanjski gatewayi
 (istraživanje, neovisni verifikator) se u simulaciji ne zovu.
 
@@ -84,6 +84,7 @@ izvođenju (netlify.toml do funkcija ne dolazi):
 
 | Varijabla | Vrijednost |
 |---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://bnyemcnsphlitjradrst.supabase.co` (zaštita simulacije čita i vrijednost pri izvođenju; ako funkcije vide produkcijski URL, simulacija se odbija) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | publishable ključ staging projekta (`sb_publishable_...`, Supabase > Project Settings > API Keys) |
 | `KATEDRA_ENV` | `staging` |
 | `KATEDRA_AI_SIMULATION` | `true` |
@@ -91,6 +92,12 @@ izvođenju (netlify.toml do funkcija ne dolazi):
 | `KATEDRA_RATE_LIMIT_STORE` | `supabase` |
 | `KATEDRA_PROJECT_LOCKS_ENABLED` | `true` |
 | `KATEDRA_SELLABLE_PASSES` | `seminarski` (ili popis Passova koji se testiraju) |
+
+Neobavezno: `NEXT_PUBLIC_LEKTA_URL` (opseg Builds) s adresom staging Lekte, ako
+postoji. Poveznice iz Katedre u Lektu (predaja projekta, tehnička provjera) tada
+vode na nju; bez te varijable ili uz neispravnu vrijednost vode na produkcijsku
+Lektu `https://lektahr.netlify.app`. Prihvaća se samo `https://` adresa (ili
+`http://localhost`), a koristi se samo njezino ishodište.
 
 Za server autopilot dodatno (inače studio piše iz preglednika kroz `/api/chat`,
 što simulacija također pokriva): `KATEDRA_AGENT_RUNS_ENABLED=true`,
@@ -121,6 +128,14 @@ U Stripe test načinu dodaj webhook endpoint
 `checkout.session.completed`; njegov signing secret ide u `STRIPE_WEBHOOK_SECRET`.
 Aplikacija ne koristi Stripe publishable ključ (checkout se otvara s poslužitelja),
 pa ga ne treba postaviti.
+
+### Preflight
+
+`npm run preflight:production` i `npm run preflight:agentic` simulaciju
+prihvaćaju umjesto AI ključa (`ANTHROPIC_API_KEY`; za agentni tijek i
+`KATEDRA_VERIFIER_*`, jer ih worker u simulaciji ne zove) samo pod istim
+uvjetima pod kojima je aplikacija aktivira (`lib/server/ai/simulation-policy.mjs`).
+Zatražena a odbijena simulacija ruši preflight (`invalid: KATEDRA_AI_SIMULATION`).
 
 ## Pokretanje provjere
 
@@ -160,7 +175,7 @@ Izlazni kod je 0 samo za `ZELENO` (nijedan `FAIL`).
   kopiju rukopisa u oblaku (`DELETE /api/manuscripts/<projekt>`). Korak 10 zato
   ostaje `FAIL` dok se ne odluči gdje brisanje projekta živi.
 - **Lekta poveznica** vodi na produkcijsku Lektu (`lektahr.netlify.app`) i sa
-  staginga.
+  staginga, osim ako je postavljen `NEXT_PUBLIC_LEKTA_URL` (vidi korak 2).
 - **Duga poglavlja:** provjera citata prima najviše 20.000 znakova; poglavlje
   dulje od toga (npr. Razrada seminarskog rada od 3300 riječi) vraća
   "Poglavlje je predugo za jednu provjeru citata".
