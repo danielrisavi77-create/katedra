@@ -1,11 +1,12 @@
 // Neslaganja kodera (E5, odluka vlasnika 14.1, točka 2): treći model rješava neslaganja IZNAD praga, ostatak rješava
-// student. Prag je broj neslaganja koje student rješava sam; koja neslaganja idu studentu bira se sjemenom (ne po redu
-// jedinica ni po težini), pa izbor ne iskrivljuje uzorak i ponovljiv je iz zapisa. Iznos praga je odluka vlasnika i
-// ulazi kao parametar; ovdje nema zadane vrijednosti.
+// student. Prag vrijedi PO VARIJABLI: ako varijabla ima najviše `threshold` neslaganja, student rješava sva; iznad toga
+// student dobiva `threshold` neslaganja te varijable, a treći model ostatak. Koja neslaganja idu studentu bira se
+// sjemenom (ne po redu jedinica ni po težini), pa izbor ne iskrivljuje uzorak i ponovljiv je iz zapisa.
+// Zadani prag je 20 po varijabli (odluka koordinatora 12. 12. 2026.; zadano, vlasnik može promijeniti).
 //
 // Arbitar je treći model: nikad isti model kao ijedan koder (vrata u applyResolutions). Metodologija mora navesti
 // koliko je neslaganja riješio model, a koliko student (odjeljak 7, točka 6).
-import { codeInVariable, variableById, type Codebook } from './codebook'
+import { codeInVariable, UNDETERMINED_CODE, variableById, type Codebook } from './codebook'
 import type { Disagreement, ReliabilityReport } from './agreement'
 import { CodingIntegrityError } from './agreement'
 import type { ArbitrationDecision, ArbitrationItem } from './parse'
@@ -13,23 +14,49 @@ import { deriveSeed, seededShuffle } from './random'
 
 export const cellId = (unitId: string, variable: string): string => `${unitId}:${variable}`
 
+/** Zadani prag: neslaganja po varijabli koja student rješava sam (zadano, vlasnik može promijeniti). */
+export const DEFAULT_STUDENT_DISAGREEMENTS_PER_VARIABLE = 20
+
+const byCell = (x: Disagreement, y: Disagreement): number => {
+  const a = cellId(x.unitId, x.variable)
+  const b = cellId(y.unitId, y.variable)
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 export interface DisagreementSplit {
+  /** Prag po varijabli. */
   threshold: number
   seed: string
   student: Disagreement[]
   arbiter: Disagreement[]
 }
 
-/** Podjela neslaganja: do `threshold` ide studentu (izbor sjemenom), ostatak arbitru. */
-export function splitDisagreements(disagreements: readonly Disagreement[], options: { threshold: number; seed: string }): DisagreementSplit {
-  if (!Number.isInteger(options.threshold) || options.threshold < 0) throw new RangeError('prag neslaganja mora biti nenegativan cijeli broj (odluka vlasnika)')
-  const sorted = [...disagreements].sort((x, y) => (cellId(x.unitId, x.variable) < cellId(y.unitId, y.variable) ? -1 : 1))
+/**
+ * Podjela neslaganja po varijabli: do `threshold` neslaganja varijable ide studentu (sva, ako ih nema više), iznad toga
+ * student dobiva `threshold` izabranih sjemenom (zasebno sjeme po varijabli), a ostatak arbitru.
+ */
+export function splitDisagreements(disagreements: readonly Disagreement[], options: { threshold?: number; seed: string }): DisagreementSplit {
+  const threshold = options.threshold ?? DEFAULT_STUDENT_DISAGREEMENTS_PER_VARIABLE
+  if (!Number.isInteger(threshold) || threshold < 0) throw new RangeError('prag neslaganja mora biti nenegativan cijeli broj (po varijabli)')
+  const sorted = [...disagreements].sort(byCell)
   const ids = sorted.map((item) => cellId(item.unitId, item.variable))
   if (new Set(ids).size !== ids.length) throw new RangeError('neslaganja: dvostruka ćelija')
-  if (sorted.length <= options.threshold) return { threshold: options.threshold, seed: options.seed, student: sorted, arbiter: [] }
-  const order = seededShuffle(sorted, deriveSeed(options.seed, 'neslaganja'))
-  const byId = (list: Disagreement[]) => list.sort((x, y) => (cellId(x.unitId, x.variable) < cellId(y.unitId, y.variable) ? -1 : 1))
-  return { threshold: options.threshold, seed: options.seed, student: byId(order.slice(0, options.threshold)), arbiter: byId(order.slice(options.threshold)) }
+  const byVariable = new Map<string, Disagreement[]>()
+  for (const item of sorted) {
+    const list = byVariable.get(item.variable) ?? []
+    list.push(item)
+    byVariable.set(item.variable, list)
+  }
+  const student: Disagreement[] = []
+  const arbiter: Disagreement[] = []
+  for (const variable of [...byVariable.keys()].sort()) {
+    const list = byVariable.get(variable) as Disagreement[]
+    if (list.length <= threshold) { student.push(...list); continue }
+    const order = seededShuffle(list, deriveSeed(options.seed, `neslaganja:${variable}`))
+    student.push(...order.slice(0, threshold))
+    arbiter.push(...order.slice(threshold))
+  }
+  return { threshold, seed: options.seed, student: student.sort(byCell), arbiter: arbiter.sort(byCell) }
 }
 
 /** Stavke za upute arbitru (oznake d1, d2, ... unutar serije). */
@@ -84,10 +111,15 @@ export function applyResolutions(input: {
   const toStudent = new Set(split.student.map((item) => cellId(item.unitId, item.variable)))
   for (const id of [...toArbiter, ...toStudent]) if (!reported.has(id)) throw new RangeError('podjela neslaganja ne odgovara izvješću pouzdanosti')
   if (toArbiter.size + toStudent.size !== reported.size) throw new RangeError('podjela neslaganja ne pokriva sva neslaganja')
+  const disagreementById = new Map(report.disagreements.map((item) => [cellId(item.unitId, item.variable), item]))
   const arbiterDecisions = new Map<string, ArbitrationDecision>()
   for (const decision of input.arbiter?.decisions ?? []) {
     const id = cellId(decision.unitId, decision.variable)
     if (!toArbiter.has(id)) throw new RangeError('arbitar je odlučio o ćeliji koja mu nije dodijeljena')
+    // Arbitar bira kod kodera A, kod kodera B ili "ne može se odrediti" (isto pravilo kao parseArbitrationResponse; ovdje
+    // ponovno, jer odluke mogu doći iz pohrane, ne samo iz parsera).
+    const item = disagreementById.get(id) as Disagreement
+    if (decision.value !== item.a.value && decision.value !== item.b.value && decision.value !== UNDETERMINED_CODE) throw new RangeError('arbitar je izabrao kod koji nije kod nijednog kodera')
     arbiterDecisions.set(id, decision)
   }
   const studentDecisions = new Map<string, StudentResolution>()

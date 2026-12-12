@@ -44,3 +44,27 @@ describe('verbatim quotes', () => {
     expect(normalizeQuote('  a\r\n\tb  ')).toBe('a b')
   })
 })
+
+describe('verbatim quotes respect word boundaries (partial overlaps)', () => {
+  it('rejects a quote that starts or ends inside a word, even though it is a substring', () => {
+    const unit = 'Postupak je bio nepošteno vođen, a elita šuti.'
+    expect(locateVerbatim(unit, 'pošteno vođen')).toEqual({ ok: false, reason: 'quote_partial_word' })
+    expect(locateVerbatim(unit, 'a elit')).toEqual({ ok: false, reason: 'quote_partial_word' })
+    expect(locateVerbatim(unit, 'ostupak je')).toEqual({ ok: false, reason: 'quote_partial_word' })
+    // Kombinirajući znak iza zadnjeg slova je dio iste riječi.
+    expect(locateVerbatim('ba̲d vijest', 'ba')).toEqual({ ok: false, reason: 'quote_too_short' })
+    expect(locateVerbatim('bab̲ vijest danas', 'bab')).toEqual({ ok: false, reason: 'quote_partial_word' })
+  })
+
+  it('accepts whole words and quotes bounded by punctuation, and finds a later whole-word occurrence', () => {
+    const unit = 'Postupak je bio nepošteno vođen, a elita šuti.'
+    expect(isVerbatim(unit, 'nepošteno vođen,')).toBe(true)
+    expect(isVerbatim(unit, 'elita šuti.')).toBe(true)
+    const repeated = 'nepošteno i pošteno'
+    const found = locateVerbatim(repeated, 'pošteno')
+    expect(found.ok && found.span.offset).toBe(12)
+    // Nagovještaj modela usred riječi ne vrijedi; uzima se cijela riječ.
+    const hinted = locateVerbatim(repeated, 'pošteno', 2)
+    expect(hinted.ok && hinted.span.offset).toBe(12)
+  })
+})

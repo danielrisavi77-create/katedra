@@ -53,3 +53,14 @@ describe('units of analysis (E3)', () => {
     expect(await unitProblems([unit], new Map())).not.toEqual([])
   })
 })
+
+describe('paragraph split is independent of the newline encoding (review thread, PR #132)', () => {
+  it('a single CRLF inside a paragraph does not split it; a blank CRLF line does', async () => {
+    const crlf = await paragraphUnits({ itemId: hexId(7), text: 'Prvi redak.\r\nDrugi redak.\r\n\r\nNovi odlomak.' })
+    const lf = await paragraphUnits({ itemId: hexId(7), text: 'Prvi redak.\nDrugi redak.\n\nNovi odlomak.' })
+    expect(crlf.map((unit) => unit.text)).toEqual(['Prvi redak.\r\nDrugi redak.', 'Novi odlomak.'])
+    expect(lf.map((unit) => unit.text.replace(/\r/g, ''))).toEqual(crlf.map((unit) => unit.text.replace(/\r/g, '')))
+    // Samostalni CR i dalje je prijelom (stari Mac zapis).
+    expect((await paragraphUnits({ itemId: hexId(7), text: 'A je.\r\rB je.' })).map((unit) => unit.text)).toEqual(['A je.', 'B je.'])
+  })
+})

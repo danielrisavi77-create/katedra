@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Disagreement, ReliabilityReport } from './agreement'
 import { CodingIntegrityError } from './agreement'
-import { applyResolutions, arbitrationItems, cellId, splitDisagreements } from './arbitration'
+import { applyResolutions, arbitrationItems, cellId, DEFAULT_STUDENT_DISAGREEMENTS_PER_VARIABLE, splitDisagreements } from './arbitration'
 import { codebook, hexId } from './test-fixtures'
 
 const DISAGREEMENTS: Disagreement[] = Array.from({ length: 12 }, (_, i) => ({
@@ -67,5 +67,38 @@ describe('arbitration selection (owner decision 14.1, point 2)', () => {
     expect(() => applyResolutions({ ...base, arbiter: null, student: [{ unitId: stolen.unitId, variable: 'antielitizam', value: 'mozda' }] })).toThrow(/kodne knjige/)
     const arbiterCell = split.arbiter[0]
     expect(() => applyResolutions({ ...base, arbiter: { model: 'gemini-4-carbon', decisions: [{ ref: 'd1', unitId: arbiterCell.unitId, variable: arbiterCell.variable, value: 'odsutno', quote: null, quoteSpan: null }] }, student: [{ unitId: arbiterCell.unitId, variable: arbiterCell.variable, value: 'prisutno' }] })).toThrow(/nije dodijeljena/)
+  })
+
+  it('default threshold is 20 per variable: at most 20 all to the student, above 20 a seeded 20 to the student and the rest to the third model', () => {
+    const cells = (variable: string, count: number, from: number): Disagreement[] => Array.from({ length: count }, (_, i) => ({
+      unitId: hexId(from + i),
+      variable,
+      a: { value: variable === 'antielitizam' ? 'prisutno' : 'nizak', quote: 'elita' },
+      b: { value: variable === 'antielitizam' ? 'odsutno' : 'visok', quote: 'proračun' },
+    }))
+    expect(DEFAULT_STUDENT_DISAGREEMENTS_PER_VARIABLE).toBe(20)
+    // 15 + 15: svaka varijabla je ispod praga, pa sve ide studentu (globalni prag bi poslao 10 arbitru).
+    const below = splitDisagreements([...cells('antielitizam', 15, 1), ...cells('intenzitet', 15, 101)], { seed: 's1' })
+    expect(below.threshold).toBe(20)
+    expect(below.student).toHaveLength(30)
+    expect(below.arbiter).toEqual([])
+    // 25 + 3: prva varijabla 20 studentu i 5 arbitru, druga sve studentu.
+    const above = splitDisagreements([...cells('antielitizam', 25, 1), ...cells('intenzitet', 3, 101)], { seed: 's1' })
+    expect(above.student.filter((d) => d.variable === 'antielitizam')).toHaveLength(20)
+    expect(above.arbiter.filter((d) => d.variable === 'antielitizam')).toHaveLength(5)
+    expect(above.student.filter((d) => d.variable === 'intenzitet')).toHaveLength(3)
+    expect(above.arbiter.filter((d) => d.variable === 'intenzitet')).toEqual([])
+    expect(splitDisagreements([...cells('intenzitet', 3, 101), ...cells('antielitizam', 25, 1)].reverse(), { seed: 's1' })).toEqual(above)
+  })
+
+  it('negative control: an arbiter decision that is neither coder\'s code (e.g. from storage) is refused', () => {
+    const split = splitDisagreements(DISAGREEMENTS, { threshold: 5, seed: 's1' })
+    const cell = split.arbiter[0]
+    const base = { codebook: codebook(), report: report(), split, student: [] }
+    // 'mozda' nije kod; i valjan kod knjige koji nije kod nijednog kodera nije dopušten. Ovdje: oba kodera 'prisutno'/'odsutno'.
+    const forged = { ...DISAGREEMENTS[0], a: { value: 'prisutno', quote: 'elita' }, b: { value: 'prisutno', quote: 'elita' } }
+    const narrowReport = report(DISAGREEMENTS.map((d) => (d.unitId === cell.unitId ? { ...forged, unitId: d.unitId } : d)))
+    expect(() => applyResolutions({ ...base, report: narrowReport, arbiter: { model: 'gemini-4-carbon', decisions: [{ ref: 'd1', unitId: cell.unitId, variable: cell.variable, value: 'odsutno', quote: null, quoteSpan: null }] } })).toThrow(/nijednog kodera/)
+    expect(applyResolutions({ ...base, arbiter: { model: 'gemini-4-carbon', decisions: [{ ref: 'd1', unitId: cell.unitId, variable: cell.variable, value: 'ne_moze_se_odrediti', quote: null, quoteSpan: null }] } }).counts.arbiter).toBe(1)
   })
 })

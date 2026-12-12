@@ -41,7 +41,8 @@ describe('validation subsample (owner decision 14.1, point 3)', () => {
 
   it('alpha student vs model consensus; below 0.667 the main coding returns to the codebook', async () => {
     const book = codebook()
-    const unitIds = ALL.slice(0, 50)
+    const all = ALL.slice(0, 50)
+    const unitIds = drawValidationSample(all, 's')
     const values = unitIds.map((_, i) => (i % 2 ? 'prisutno' : 'odsutno'))
     const levels = ['nizak', 'srednji', 'visok']
     const resolved: ResolvedCell[] = unitIds.flatMap((unitId, i) => [
@@ -50,13 +51,34 @@ describe('validation subsample (owner decision 14.1, point 3)', () => {
     ])
     const agreeing = Object.fromEntries(unitIds.map((id, i) => [id, { antielitizam: values[i], intenzitet: levels[i % 3] }]))
     const session = { seed: 's', unitIds, modelCodesShownAt: null }
-    const good = await computeValidation({ codebook: book, workType: 'diplomski', session, student: agreeing, resolved })
+    const good = await computeValidation({ codebook: book, workType: 'diplomski', session, student: agreeing, resolved, allUnitIds: all })
     expect(good.returnToCodebook).toBe(false)
     expect(good.variables[0]).toMatchObject({ alpha: 1, passed: true, compared: 49 })
     expect(indexLedger(validationLedgerEntries(good)).has('V.alpha.antielitizam')).toBe(true)
     const disagreeing = Object.fromEntries(unitIds.map((id, i) => [id, { antielitizam: values[(i + 1) % 50], intenzitet: levels[i % 3] }]))
-    const bad = await computeValidation({ codebook: book, workType: 'diplomski', session, student: disagreeing, resolved })
+    const bad = await computeValidation({ codebook: book, workType: 'diplomski', session, student: disagreeing, resolved, allUnitIds: all })
     expect(bad.variables[0].passed).toBe(false)
     expect(bad.returnToCodebook).toBe(true)
+  })
+
+  it('counts only pairable ratings as n, and refuses a sample that is not the seeded one (review thread, PR #132)', async () => {
+    const book = codebook()
+    const all = ALL.slice(0, 4)
+    const unitIds = drawValidationSample(all, 's')
+    // intenzitet je ordinalan: dvije jedinice s "ne_moze_se_odrediti" ne ulaze u alfu ni u n.
+    const levels = ['nizak', 'visok', 'ne_moze_se_odrediti', 'ne_moze_se_odrediti']
+    const resolved: ResolvedCell[] = unitIds.flatMap((unitId, i) => [
+      { unitId, variable: 'antielitizam', value: i % 2 ? 'prisutno' : 'odsutno', resolution: 'agreement' as const },
+      { unitId, variable: 'intenzitet', value: levels[i], resolution: 'agreement' as const },
+    ])
+    const student = Object.fromEntries(unitIds.map((id, i) => [id, { antielitizam: i % 2 ? 'prisutno' : 'odsutno', intenzitet: levels[i] }]))
+    const session = { seed: 's', unitIds, modelCodesShownAt: null }
+    const report = await computeValidation({ codebook: book, workType: 'diplomski', session, student, resolved, allUnitIds: all })
+    const intensity = report.variables.find((variable) => variable.variable === 'intenzitet')!
+    expect(intensity.compared).toBe(2)
+    expect(validationLedgerEntries(report).find((entry) => entry.id === 'V.alpha.intenzitet')?.n).toBe(2)
+    // Negativna kontrola: ručno složen poduzorak (drugi redoslijed ili druge jedinice) se odbija.
+    await expect(computeValidation({ codebook: book, workType: 'diplomski', session: { ...session, unitIds: [...unitIds].reverse() }, student, resolved, allUnitIds: all })).rejects.toThrow(/sjemena/)
+    await expect(computeValidation({ codebook: book, workType: 'diplomski', session, student, resolved, allUnitIds: ALL.slice(0, 5) })).rejects.toThrow(/sjemena/)
   })
 })

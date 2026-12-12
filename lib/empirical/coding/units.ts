@@ -88,11 +88,12 @@ function trimSpan(text: string, offset: number, end: number): [number, number] |
   return stop > start ? [start, stop] : null
 }
 
-/** Odlomci: dijeli se na praznom retku (CR, LF ili CRLF); rubni razmaci odlomka nisu dio jedinice. */
+/** Odlomci: dijeli se na praznom retku (CR, LF ili CRLF, svaki kao jedan prijelom); rubni razmaci odlomka nisu dio jedinice. */
 export async function paragraphUnits(item: ArchivedItem): Promise<AnalysisUnit[]> {
   assertItem(item)
   const units: AnalysisUnit[] = []
-  const separator = /(?:\r\n|\r|\n)[^\S\r\n]*(?:(?:\r\n|\r|\n)[^\S\r\n]*)+/g
+  // CRLF je jedan prijelom: samostalni CR ne smije biti CR iz para CRLF (inače bi se "\r\n" brojio kao dva prijeloma).
+  const separator = /(?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:(?:\r\n|\r(?!\n)|\n)[^\S\r\n]*)+/g
   let from = 0
   const spans: Array<[number, number]> = []
   for (const match of item.text.matchAll(separator)) {

@@ -10,7 +10,7 @@ import { ALPHA_THRESHOLDS, krippendorffAlpha, type Code } from '../stats/reliabi
 import { codeInVariable, UNDETERMINED_CODE, type Codebook, type CodebookVariable } from './codebook'
 import type { ResolvedCell } from './arbitration'
 import { sha256Canonical } from './hash'
-import { deriveSeed, seededShuffle } from './random'
+import { deriveSeed, isValidSeed, seededShuffle } from './random'
 
 export const VALIDATION_SHARE = 0.1
 export const VALIDATION_MIN_UNITS = 50
@@ -78,7 +78,7 @@ export interface VariableValidation {
   variable: string
   alpha: number | null
   passed: boolean
-  /** Jedinice poduzorka s konsenzusom modela (ulaze u alfu). */
+  /** Jedinice poduzorka koje su ušle u alfu: obje vrijednosti na ljestvici (student i konsenzus modela). */
   compared: number
   decisions: string[]
 }
@@ -103,7 +103,8 @@ function scale(variable: CodebookVariable, code: string | undefined): Code {
 }
 
 /** Alfa student naspram konsenzusa modela po varijabli. Nedefinirana alfa ne prolazi (nema dokaza o valjanosti). */
-export async function computeValidation(input: { codebook: Codebook; workType: string | null | undefined; session: ValidationSession; student: StudentValidationCodes; resolved: readonly ResolvedCell[] }): Promise<ValidationReport> {
+export async function computeValidation(input: { codebook: Codebook; workType: string | null | undefined; session: ValidationSession; student: StudentValidationCodes; resolved: readonly ResolvedCell[]; /** Sve jedinice glavnog kodiranja: poduzorak mora biti točno onaj iz zapisanog sjemena. */ allUnitIds: readonly string[] }): Promise<ValidationReport> {
+  if (!isValidSeed(input.session.seed) || !sessionMatchesSeed(input.session, input.allUnitIds)) throw new RangeError('validacija: poduzorak nije onaj iz zapisanog sjemena (ručno birane jedinice ne validiraju kodiranje)')
   const check = checkStudentValidation({ ...input.session, modelCodesShownAt: null }, input.codebook, input.student)
   if (check.ok === false) throw new RangeError(`validacija: studentovi kodovi nisu valjani (${check.reason})`)
   const consensus = new Map<string, string>()
@@ -111,10 +112,8 @@ export async function computeValidation(input: { codebook: Codebook; workType: s
   const variables = input.codebook.variables.map((variable): VariableValidation => {
     const studentRow: Code[] = []
     const modelRow: Code[] = []
-    let compared = 0
     for (const unitId of input.session.unitIds) {
       const model = consensus.get(`${unitId}:${variable.id}`)
-      if (model !== undefined) compared++
       studentRow.push(scale(variable, input.student[unitId]?.[variable.id]))
       modelRow.push(scale(variable, model))
     }
@@ -129,7 +128,8 @@ export async function computeValidation(input: { codebook: Codebook; workType: s
       variable: variable.id,
       alpha: result.alpha,
       passed,
-      compared,
+      // Samo parovi koji su stvarno ušli u alfu (na ordinalnoj i intervalnoj ljestvici "ne može se odrediti" ispada).
+      compared: result.unitsUsed,
       decisions: [
         'konsenzus modela: slaganje kodera ili odluka arbitra; ćelije koje je riješio student ne ulaze',
         `prag ${ALPHA_THRESHOLDS.tentative}; nedefinirana alfa ne prolazi`,

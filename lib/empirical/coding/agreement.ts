@@ -2,8 +2,8 @@
 // Krippendorffova alfa po varijabli uz metriku razine iz kodne knjige, postotak slaganja i Cohenova kapa za dva kodera.
 //
 // Vrata prije izračuna (bacaju, jer takvo kodiranje ne smije ući u pouzdanost):
-// - oba kodera kodirala su istu verziju kodne knjige;
-// - za svaku jedinicu koder B nije isti MODEL kao koder A (model koji je stvarno kodirao, ne onaj iz konfiguracije).
+// - oba kodera kodirala su istu verziju kodne knjige, i to je verzija (hash) knjige nad kojom se računa;
+// - koder B nije nijedan MODEL koji je kodirao kao koder A (model koji je stvarno kodirao, ne onaj iz konfiguracije).
 // Neovisnost se izvještava kao 'cross-provider' ili 'same-provider' (isti oblik kao x-katedra-review-independence).
 //
 // Ćelija koju jedan koder nije kodirao ide u tablicu "isključeno" s razlogom, ne nestaje. "Ne može se odrediti" je
@@ -11,7 +11,7 @@
 // (zapisano u odlukama).
 import { ledgerEntry, type StatsLedgerEntry } from '../ledger'
 import { alphaVerdict, cohenKappa, krippendorffAlpha, type AlphaVerdict, type Code } from '../stats/reliability'
-import { UNDETERMINED_CODE, type Codebook, type CodebookVariable } from './codebook'
+import { codebookVersion as codebookVersionOf, UNDETERMINED_CODE, type Codebook, type CodebookVariable } from './codebook'
 import { sha256Canonical } from './hash'
 import type { CellCode, CoderRole, UnitCodes } from './parse'
 
@@ -103,6 +103,8 @@ function scaleLevels(variable: CodebookVariable): (string | number)[] {
  */
 export async function computeReliability(input: { codebook: Codebook; codebookVersion: string; unitIds: readonly string[]; a: readonly UnitCodes[]; b: readonly UnitCodes[] }): Promise<ReliabilityReport> {
   const { codebook, codebookVersion } = input
+  // Verzija se računa iz knjige, ne vjeruje se pozivatelju: kodovi verzije 1 nikad se ne čitaju kroz ljestvicu verzije 2.
+  if ((await codebookVersionOf(codebook)) !== codebookVersion) throw new CodingIntegrityError('codebook_version', 'verzija kodne knjige ne odgovara knjizi nad kojom se računa pouzdanost')
   const a = indexByUnit(input.a, 'A', codebookVersion)
   const b = indexByUnit(input.b, 'B', codebookVersion)
   const units = [...new Set(input.unitIds)].sort()
@@ -117,6 +119,10 @@ export async function computeReliability(input: { codebook: Codebook; codebookVe
     models.A.add(ra.model)
     models.B.add(rb.model)
   }
+  // Koder B isključuje SVE modele kodera A (ne samo onaj na istoj jedinici): model koji je kodirao kao A ne smije ni na
+  // jednoj jedinici kodirati kao B, inače dva "kodera" nisu dva neovisna kodera.
+  const shared = [...models.B].filter((model) => models.A.has(model)).sort()
+  if (shared.length) throw new CodingIntegrityError('same_model', `model ${shared.join(', ')} kodirao je i kao koder A i kao koder B; takvo kodiranje ne ulazi u pouzdanost`)
   const agreements: ReliabilityReport['agreements'] = []
   const disagreements: Disagreement[] = []
   const excluded: ExcludedCell[] = []

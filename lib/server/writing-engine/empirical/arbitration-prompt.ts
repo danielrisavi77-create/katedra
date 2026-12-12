@@ -19,7 +19,7 @@ export function buildArbitrationRequest(input: { codebook: Codebook; codebookVer
     'ULOGA: arbitar između dvaju kodera u analizi sadržaja. Za svako neslaganje odlučuješ po kodnoj knjizi.',
     'Pravila:',
     `1. Vrijednost je kod kodera A, kod kodera B ili "${UNDETERMINED_CODE}". Nijedna druga vrijednost nije dopuštena.`,
-    `2. Odluku opravdaj doslovnim, neprekinutim navodom iz teksta jedinice; za "${UNDETERMINED_CODE}" quote smije biti null.`,
+    `2. Odluku opravdaj doslovnim, neprekinutim navodom cijelih riječi iz teksta jedinice; za "${UNDETERMINED_CODE}" quote smije biti null.`,
     '3. Odlučuj iz teksta jedinice i pravila knjige, ne iz toga koji je koder "vjerojatnije" u pravu.',
     '',
     DATA_RULE,

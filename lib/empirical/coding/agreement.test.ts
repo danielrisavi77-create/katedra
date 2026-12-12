@@ -4,7 +4,10 @@ import { indexLedger } from '../ledger'
 import { cohenKappa, krippendorffAlpha } from '../stats/reliability'
 import { CodingIntegrityError, computeReliability, reliabilityLedgerEntries } from './agreement'
 import type { CellCode, CoderRole, UnitCodes } from './parse'
-import { codebook, hexId, VERSION } from './test-fixtures'
+import { codebookVersion } from './codebook'
+import { codebook, hexId } from './test-fixtures'
+
+const VERSION = await codebookVersion(codebook())
 
 const coded = (value: string): CellCode => ({ status: 'coded', value, quote: value === 'ne_moze_se_odrediti' ? null : 'navod', quoteSpan: null })
 
@@ -79,5 +82,16 @@ describe('reliability from both coders (E5)', () => {
     const index = indexLedger(entries)
     expect([...index.keys()]).toEqual(['K.alpha.antielitizam', 'K.kappa.antielitizam', 'K.slaganje.antielitizam', 'K.alpha.intenzitet', 'K.kappa.intenzitet', 'K.slaganje.intenzitet'])
     expect(index.get('K.slaganje.antielitizam')?.display).toBe('77,8 %')
+  })
+
+  it('binds the computation to the codebook hash and to disjoint coder models (critical review, PR #132)', async () => {
+    // Pozivatelj ne može podmetnuti verziju: knjiga s izmijenjenom varijablom ima drugi hash.
+    const edited = codebook()
+    edited.variables[0].definition = 'Izmijenjena definicija.'
+    await expect(computeReliability({ codebook: edited, codebookVersion: VERSION, unitIds: IDS, a: A, b: B })).rejects.toThrow(/ne odgovara knjizi/)
+    // Model koji je na nekim jedinicama bio koder A (rezervni model) ne smije ni na drugim jedinicama biti koder B.
+    const aWithFallback = A.map((r, i) => (i === 9 ? { ...r, model: 'gemini-3.8-flash', provider: 'google' } : r))
+    const bOther = B.map((r, i) => (i === 9 ? { ...r, model: 'gpt-6.2-sol', provider: 'openai' } : r))
+    await expect(computeReliability({ codebook: codebook(), codebookVersion: VERSION, unitIds: IDS, a: aWithFallback, b: bOther })).rejects.toThrow(/i kao koder A i kao koder B/)
   })
 })

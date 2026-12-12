@@ -663,7 +663,9 @@ Izvedba K1 (12. 12. 2026.; čista logika u `lib/empirical/coding/*`, upute samo 
 `lib/server/writing-engine/empirical/*`; bez ruta i sučelja, zastavica ostaje isključena):
 
 - **Doslovnost** (`text.ts`): izjednačavaju se samo CR, nizovi razmaka, NFC i nevidljivi znakovi; navod kraći od
-  tri znaka ne opravdava kod. Pomak i duljinu jedinice uvijek računa kod; pomak modela je samo nagovještaj.
+  tri znaka ne opravdava kod. Navod počinje i završava na granici riječi ("pošteno" nije navod iz "nepošteno";
+  razlog `quote_partial_word`). Pomak i duljinu jedinice uvijek računa kod; pomak modela je samo nagovještaj.
+  Odlomci se dijele na praznom retku, a CRLF je jedan prijelom (isti odlomci za CRLF i LF).
 - **Jedinice** (`units.ts`): odlomci i govori iz parsera deterministički; prijedlog modela samo kao doslovan navod,
   preklopljen ili dvostruk se odbija s razlogom. Atribucija govornika samo iz parsera.
 - **Kodna knjiga** (`codebook.ts`): izričita vrijednost `ne_moze_se_odrediti` u svakoj varijabli; izvor varijable
@@ -672,18 +674,22 @@ Izvedba K1 (12. 12. 2026.; čista logika u `lib/empirical/coding/*`, upute samo 
 - **Odgovori modela** (`strict-json.ts`, `parse.ts`): jedan JSON objekt ili jedan ograđeni blok bez proze; dvostruki
   ključ se odbija. Kod izvan knjige, navod koji nije podniz jedinice, jedinica izvan serije i dvostruka dodjela
   poništavaju ćeliju; svaka ćelija serije završi kao kodirana ili nekodirana s razlogom.
-- **Pouzdanost** (`agreement.ts`): alfa, kapa i postotak slaganja iz `stats/reliability.ts` po varijabli; isti model
-  kao koder A i B, miješane verzije knjige ili jedinica bez zapisa bacaju pogrešku. Na ordinalnoj i intervalnoj
+- **Pouzdanost** (`agreement.ts`): alfa, kapa i postotak slaganja iz `stats/reliability.ts` po varijabli; model koji
+  je ijednom kodirao kao koder A i kodirao kao koder B (na bilo kojoj jedinici), verzija koja nije hash predane knjige,
+  miješane verzije knjige ili jedinice bez zapisa bacaju pogrešku. Na ordinalnoj i intervalnoj
   ljestvici `ne_moze_se_odrediti` je nedostajuća vrijednost. Redci knjige izračuna `K.alpha.*`, `K.kappa.*`,
   `K.slaganje.*`.
 - **Koderi** (`routing.ts`): lanac kodera B dobiva modele koje je koder A STVARNO koristio (iz zapisa kodova) i
   isključuje sve njih; arbitar nikad nije model kodera, prednost ima treći provider.
-- **Neslaganja** (`arbitration.ts`): do praga rješava student, ostatak treći model; koja idu studentu bira sjeme.
-  Iznos praga je parametar bez zadane vrijednosti (odluka vlasnika o broju je još otvorena). Neslaganje koje arbitar
-  nije valjano riješio vraća se studentu; nerazriješeno ide u "isključeno".
+- **Neslaganja** (`arbitration.ts`): prag vrijedi po varijabli. Varijabla s najviše 20 neslaganja: sva rješava
+  student; iznad 20: student dobiva 20 izabranih sjemenom (zasebno sjeme po varijabli), ostatak rješava treći model.
+  Prag je parametar `threshold`, zadano 20 po varijabli (zadano, vlasnik može promijeniti). Arbitar smije izabrati samo
+  kod kodera A, kod kodera B ili `ne_moze_se_odrediti` (provjera i pri parsiranju i pri primjeni odluka iz pohrane).
+  Neslaganje koje arbitar nije valjano riješio vraća se studentu; nerazriješeno ide u "isključeno".
 - **Validacija** (`validation.ts`): 10 posto, najmanje 50, obvezna za završni i diplomski (i za nepoznatu vrstu),
-  izbor iz sjemena; studentovi kodovi samo dok mu kodovi modela nisu prikazani. Konsenzus modela je slaganje kodera
-  ili odluka arbitra; ćelije koje je riješio student ne ulaze. Nedefinirana alfa ne prolazi.
+  izbor iz sjemena; izračun odbija poduzorak koji nije točno onaj iz zapisanog sjemena nad svim jedinicama.
+  Studentovi kodovi samo dok mu kodovi modela nisu prikazani. Konsenzus modela je slaganje kodera ili odluka arbitra;
+  ćelije koje je riješio student ne ulaze. `n` u knjizi su samo parovi koji su ušli u alfu. Nedefinirana alfa ne prolazi.
 - **Mentorova potvrda** (`consent.ts`): `katedra_projects.gen.aiAck.empirical_llm_coding` sa serverskim `at` i
   verzijom izjave `mentor-empirical-coding-v1`. `/api/state` već odbacuje klijentov `gen.aiAck` i čuva spremljeni, pa
   potvrdu upisuje samo serverska ruta (T1). `empiricalCodingGate` traži zastavicu, pravilo fakulteta (kvar čitanja
@@ -700,7 +706,8 @@ Izvedba K1 (12. 12. 2026.; čista logika u `lib/empirical/coding/*`, upute samo 
   `{{ledger:id}}`, razina 95 % uz "interval pouzdanosti" ili "CI" je konstanta metode, knjiga se modelu šalje bez
   vrijednosti.
 - **Otvoreno za T1:** adapter providera (`providers.ts`) nema parametar temperature, pa "najniža temperatura" iz E5
-  traži izmjenu adaptera; trajna pohrana plana i kodova (lokalno, odjeljak 9) i zapis `modelCodesShownAt` dolaze s
+  traži izmjenu adaptera; ruta mentorove potvrde (`/api/projects/ai-ack`) još ne prihvaća ključ
+  `empirical_llm_coding` (popis `AI_ACK_KEYS` u `/api/state` ga ne poznaje), pa potvrdu upisuje i prikazuje tek T1; trajna pohrana plana i kodova (lokalno, odjeljak 9) i zapis `modelCodesShownAt` dolaze s
   rutama i sučeljem.
 - **Trošak na 100 jedinica** (cijene iz registra; koder A haiku, arbitraža 15 posto na gemini-4-carbon, izdvajanje
   za 40 dokumenata): 0,28 USD uz koder B gemini-3.8-flash (cijena 12. 12. 2026.), 0,41 USD od 15. 1. 2027., 0,45 USD

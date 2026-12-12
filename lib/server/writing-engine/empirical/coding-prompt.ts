@@ -35,7 +35,7 @@ export const CODER_INSTRUCTIONS = [
   'Pravila:',
   '1. Vrijednost je ISKLJUČIVO kod iz kodne knjige za tu varijablu. Ne izmišljaj kodove, ne spajaj ih i ne mijenjaj im oblik.',
   `2. Kad iz jedinice ne možeš odrediti vrijednost, upiši "${UNDETERMINED_CODE}" i quote null. To je valjan i očekivan odgovor, ne pogreška.`,
-  '3. Svaki drugi kod opravdaj navodom: doslovno kopiran, neprekinut dio teksta te jedinice (najmanje nekoliko riječi), bez skraćivanja, tri točke, prijevoda ili parafraze. Navod koji nije doslovno u jedinici poništava kod.',
+  '3. Svaki drugi kod opravdaj navodom: doslovno kopiran, neprekinut dio teksta te jedinice (najmanje nekoliko cijelih riječi; navod ne počinje ni ne završava usred riječi), bez skraćivanja, tri točke, prijevoda ili parafraze. Navod koji nije doslovno u jedinici poništava kod.',
   '4. Kodiraj samo iz teksta jedinice. Ne koristi znanje o govorniku, stranci ni događajima izvan jedinice.',
   '5. Svaka jedinica i varijabla točno jednom. Ne preskači jedinice; ne dodaj jedinice kojih nema u seriji.',
   '6. Primijeni pravila odlučivanja, primjer i protuprimjer iz knjige. Ne tumači knjigu šire nego što piše.',
