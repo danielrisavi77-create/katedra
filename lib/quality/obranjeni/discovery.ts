@@ -8,7 +8,7 @@
 // (kratkotrajni kljuc samo u testu).
 import { applyExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import { gatherPool, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
-import { screenCandidates } from '../../server/sources/screen'
+import { screenCandidates, screenItemOf } from '../../server/sources/screen'
 import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
 import { SCREEN_REASON_MIN, type ScreenAnswerRow } from '../../manuscript/source-screening'
 import type { SourceCandidate } from '../../server/sources/types'
@@ -126,7 +126,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
       pool = input.cachedPool ?? await gatherPool(options)
       const items = screenItems(pool, Math.max(30, spec.minSources.total))
       const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: spec.researchPlan.inclusion, exclusion: spec.researchPlan.exclusion }
-      const prompt = buildScreenPrompt({ ...info, items: items.map((c) => ({ id: c.id, title: c.title, abstract: c.abstract, year: c.year, ...(c.foundational ? { foundational: true } : {}), ...(c.citedBy ? { citedBy: c.citedBy } : {}) })) })
+      const prompt = buildScreenPrompt({ ...info, items: items.map(screenItemOf) })
       const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
       if (screenAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${SCREEN_STEP}`, pending: [SCREEN_STEP], pool }
       // Presude bez potpisa (vidi zaglavlje): ista odluka kao na serveru, ne cita se nikakav kljuc.

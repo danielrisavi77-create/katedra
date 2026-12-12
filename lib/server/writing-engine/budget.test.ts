@@ -62,7 +62,7 @@ function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}
         ...(task.kind === 'source_web_search' ? { concepts: Array.from({ length: 16 }, (_, index) => prose(`POJAM${index}`, 120)), language: 'hr' } : {}),
         ...(task.kind === 'source_screen' ? {
           concepts: Array.from({ length: 16 }, (_, index) => prose(`POJAM${index}`, 120)),
-          candidates: Array.from({ length: 40 }, (_, index) => ({ id: `doi:10.1000/${index}-${'i'.repeat(180)}`, title: prose(`NASLOV${index}`, 300), year: 2001, abstract: prose(`SAZETAK${index}`, 500), foundational: index === 0 })),
+          candidates: Array.from({ length: 40 }, (_, index) => ({ id: `doi:10.1000/${index}-${'i'.repeat(180)}`, title: prose(`NASLOV${index}`, 300), year: 2001, abstract: prose(`SAZETAK${index}`, 500), authors: prose(`AUTORI${index}`, 100), venue: prose(`IZDANJE${index}`, 80), type: 'article', doi: true, language: 'hr', foundational: index === 0 })),
         } : {}),
       } } : {}),
     },

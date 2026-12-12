@@ -14,13 +14,14 @@
 
 import { sectionEvidence } from '../../../../lib/evidence/snapshot'
 import type { EvidenceStore } from '../../../../lib/evidence/store'
-import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { compactAuthors } from '../../../../lib/manuscript/screen-meta'
 import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
   candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
-  screenSnapshot, sourceVerdict, type DiscoverResponse,
+  screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
 import { applyModelScreening, parseConceptAnswer, type ProposedConceptRow, type ScreenAnswerRow } from '../../../../lib/manuscript/source-screening'
 import {
@@ -258,6 +259,7 @@ function existingCandidate(source: ManuscriptSourceV1) {
     title: source.title.replace(/\s+/g, ' ').trim().slice(0, 300),
     ...(year ? { year } : {}),
     ...(abstract ? { abstract } : {}),
+    ...screenMeta({ authors: compactAuthors(source.authors, null, WRITING_TASK_LIMITS.screenAuthorsChars), venue: source.venue, type: source.type, doi: /10\.\d{4,9}\//.test(source.urlOrDoi ?? '') }),
     ...(sourceOrigin(source) === 'student' ? { origin: 'student' as const } : {}),
   }
 }

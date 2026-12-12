@@ -238,6 +238,16 @@ JSON (`lib/manuscript/source-screening.ts`, zajednički parser klijenta i server
 3. Temeljno djelo (nalaz benchmarka 2026-12-12: Moravcsik 1993 i Pierson 1996 ocijenjeni "mozda" samo zbog starosti):
    kandidat s `foundational: true` u uputi nosi `"temeljno_djelo": true`, a uputa kaže da vremenski prozor iz
    kriterija uključivanja za njega ne vrijedi i da starost nikad nije razlog za "mozda" ili "ne".
+4. Autori i izdanje (nalaz benchmarka 2026-12-12: kriteriji traže "jasan autor, godina i nakladnik ili časopis", a
+   kandidat ih nije imao, pa model pravilo o autoru nije mogao primijeniti): svaki kandidat nosi `autori` (prva tri
+   prezimena + "i sur." za hrvatski rad ili "et al."), `izdanje` (časopis ili nakladnik), `vrsta` (članak, knjiga,
+   poglavlje, pravni_akt, ocjenski_rad...), `doi: true` i `jezik` (`lib/manuscript/screen-meta.ts`; jedno mjesto za
+   produkciju i benchmark: `screenItemOf` u `lib/server/sources/screen.ts`). Podatak koji registar nema je `null`.
+   Pravilo: kandidat bez autora je "ne" samo kad nije pravni akt ni službeni ili institucionalni dokument (zakoni,
+   uredbe, direktive, presude i dokumenti EU imaju institucionalno autorstvo); `null` je "mozda", nikad "ne" samo zbog
+   toga. Granice: autori 100 i izdanje 80 znakova (`WRITING_TASK_LIMITS`; 120 + 120 ne stane pod `TASK_INPUT_CAP` kod
+   najvećeg probira, a predugo polje je 413, ne tiho rezanje). Potpis presude (`sourceIdentity`: id, naslov, godina,
+   porijeklo) se NE mijenja, pa postojeći tokeni ostaju valjani; ta polja nisu dio identiteta izvora.
 
 Granice: najveći probir stane u jedan poziv pod `TASK_INPUT_CAP` (`budget.test.ts`); izlaz i rezervacija idu po broju
 kandidata i duljini id-a (`screenMaxOutputTokens`: 100 tokena po kandidatu za ocjenu i razlog uz pola duljine id-a, strop 8000), jer je odrezan JSON plaćen i neupotrebljiv. Odrezan odgovor (granica izlaza ili granica walleta) ne propada cijeli: parser spašava cijele retke nakon ključa `"ocjene"`, a presječeni redak ostaje bez ocjene ("možda"). Trošak po radu (`node scripts/cost-per-paper.mjs`,

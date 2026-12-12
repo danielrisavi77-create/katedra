@@ -7,6 +7,8 @@
 // bez autora. Ocjenski rad (vrsta `thesis`) je dopušten izvor (odluka vlasnika 2026-12-12) i ne ispada ni kad
 // starija specifikacija spominje studentske radove; u retku izvora nosi oznaku "ocjenski rad".
 // Ovdje je i klasa kvalitete A do X (source_semantics.classify_quality): dodjeljuje se samo kad je dokazana.
+import { WRITING_TASK_LIMITS } from '../../manuscript/ai-task-contract'
+import { compactAuthors, compactVenue } from '../../manuscript/screen-meta'
 import type { SourceCandidate } from './types'
 
 const fold = (s: string) => s.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -145,7 +147,24 @@ export interface ScreenRequest {
   aspects?: string[]
   inclusion: string[]
   exclusion: string[]
-  items: Array<{ id: string; title: string; abstract: string | null; year: number | null; foundational?: boolean; citedBy?: number }>
+  items: ScreenItem[]
+}
+
+/** Kandidat u upitu probira. Autori, izdanje, vrsta, DOI i jezik su sazeti (lib/manuscript/screen-meta.ts); prazno znaci da ih registar nema. */
+export interface ScreenItem {
+  id: string; title: string; abstract: string | null; year: number | null; foundational?: boolean; citedBy?: number
+  authors?: string | null; venue?: string | null; type?: string | null; doi?: boolean; language?: string | null
+}
+
+/** Kandidat registra kao stavka upita probira (jedno mjesto za produkciju i benchmark). */
+export function screenItemOf(c: SourceCandidate & { foundational?: boolean }): ScreenItem {
+  return {
+    id: c.id, title: c.title, abstract: c.abstract, year: c.year,
+    authors: compactAuthors(c.authors, c.language, WRITING_TASK_LIMITS.screenAuthorsChars) || null,
+    venue: compactVenue(c.venue, WRITING_TASK_LIMITS.screenVenueChars) || null,
+    type: c.type, ...(c.doi ? { doi: true } : {}), language: c.language,
+    ...(c.foundational ? { foundational: true } : {}), ...(typeof c.citedBy === 'number' && c.citedBy > 0 ? { citedBy: c.citedBy } : {}),
+  }
 }
 
 /** Ocjena po kandidatu. Povratni oblik je nepouzdan (model), pa se validira. */
@@ -175,7 +194,7 @@ export async function screenCandidates(
   const verdicts = new Map<string, ScreenVerdict>(ruled.excluded.map((item) => [item.id, 'no']))
   const reasons = new Map<string, string>(ruled.excluded.map((item) => [item.id, `Isključeno pravilom: ${item.reason}.`]))
   const given = new Set(ruled.kept.map((c) => c.id))
-  const raw = ruled.kept.length ? await fn({ ...info, items: ruled.kept.map((c) => ({ id: c.id, title: c.title, abstract: c.abstract, year: c.year, ...(c.foundational ? { foundational: true } : {}), ...(typeof c.citedBy === 'number' && c.citedBy > 0 ? { citedBy: c.citedBy } : {}) })) }) : []
+  const raw = ruled.kept.length ? await fn({ ...info, items: ruled.kept.map(screenItemOf) }) : []
   let ignored = 0
   const list = Array.isArray(raw) ? raw : []
   for (const entry of list) {

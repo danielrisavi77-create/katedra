@@ -176,8 +176,8 @@ gore; `docs/product/IZVORI.md`, "Probir modelom u produkciji"):
 ```
 Probir izvora modelom (po radu, isti za svaku vrstu rada; 40 kandidata, model claude-haiku-5-5)
 source_concepts (pojmovi teme)           2650         300   $0.0004
-source_screen (probir izvora)           11050        3600   $0.0029
-UKUPNO probir                                               $0.0033 (ponovni pokušaj koraka izvora plaća probir ponovno)
+source_screen (probir izvora)           12450        3600   $0.0030
+UKUPNO probir                                               $0.0035 (ponovni pokušaj koraka izvora plaća probir ponovno)
 ```
 
 ```

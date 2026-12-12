@@ -11,6 +11,7 @@ import type { EvidenceSourceRecord } from '../evidence/types'
 import { countOpenCopies, hasOpenCopy } from '../server/sources/open-access'
 import { candidateToManuscriptSource, type SourceCandidate } from '../server/sources/types'
 import { WRITING_TASK_LIMITS, type ScreenCandidateSnapshot, type SourceScreenSnapshot } from './ai-task-contract'
+import { compactAuthors, compactVenue, isScreenSourceType } from './screen-meta'
 import type { ProposedConceptRow } from './source-screening'
 import type { WebHit } from './source-web'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
@@ -86,6 +87,16 @@ export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: 
  * Podaci za probir (source_screen): odabir registra pa pricuva, najvise WRITING_TASK_LIMITS.screenCandidates, sazetak
  * skracen na granicu. Temeljno djelo nosi oznaku (vremenski prozor kriterija za njega ne vrijedi).
  */
+/** Sazeti bibliografski podaci kandidata (screen-meta.ts); polje bez vrijednosti se ne salje. */
+export function screenMeta(input: { authors: string; venue?: string | null; type?: string | null; doi: boolean; language?: string | null }): Partial<ScreenCandidateSnapshot> {
+  const venue = compactVenue(input.venue, WRITING_TASK_LIMITS.screenVenueChars)
+  return {
+    ...(input.authors ? { authors: input.authors } : {}), ...(venue ? { venue } : {}),
+    ...(isScreenSourceType(input.type) ? { type: input.type } : {}), ...(input.doi ? { doi: true as const } : {}),
+    ...(input.language && /^[a-z]{2}$/.test(input.language) ? { language: input.language } : {}),
+  }
+}
+
 export function screenSnapshot(input: { topic: string; researchQuestion?: string; concepts: readonly string[]; candidates: readonly RankedCandidate[]; reserve?: readonly RankedCandidate[] }): SourceScreenSnapshot {
   const seen = new Set<string>()
   const candidates: ScreenCandidateSnapshot[] = []
@@ -97,6 +108,7 @@ export function screenSnapshot(input: { topic: string; researchQuestion?: string
       id: c.id, title: c.title.replace(/\s+/g, ' ').trim().slice(0, WRITING_TASK_LIMITS.screenTitleChars),
       ...(c.year !== null && c.year >= 1000 && c.year <= 2100 ? { year: c.year } : {}),
       ...(abstract ? { abstract } : {}),
+      ...screenMeta({ authors: compactAuthors(c.authors, c.language, WRITING_TASK_LIMITS.screenAuthorsChars), venue: c.venue, type: c.type, doi: Boolean(c.doi), language: c.language }),
       ...(c.foundational === true ? { foundational: true } : {}),
       ...(typeof c.citedBy === 'number' && c.citedBy > 0 ? { citedBy: Math.round(c.citedBy) } : {}),
     })
