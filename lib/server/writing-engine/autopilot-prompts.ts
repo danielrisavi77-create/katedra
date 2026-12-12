@@ -191,12 +191,13 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
     if (chapter) {
       parts.push(`Plan za ovo poglavlje: ${chapter.content || ROLE_CONTENT[chapter.role]}`)
       if (chapter.subchapters?.length && limits.planChars > 0) {
-        const subs = chapter.subchapters.map((sub, index) => `${index + 1}. ${sub.title}${sub.words > 0 ? ` (oko ${sub.words} riječi)` : ''}: ${sub.content}${sub.sources.length ? ` [izvori: ${sub.sources.join(', ')}]` : ''}`)
+        const subs = chapter.subchapters.map((sub, index) => `${index + 1}. ${sub.title}${sub.words > 0 ? ` (najviše ${sub.words} riječi)` : ''}: ${sub.content}${sub.sources.length ? ` [izvori: ${sub.sources.join(', ')}]` : ''}`)
         parts.push(`Potpoglavlja prema planu (redom): ${clip(subs.join(' | '), limits.planChars)}`)
       }
       if (chapter.sources?.length && limits.planChars > 0) parts.push(`Planirani izvori poglavlja (ključevi iz popisa izvora): ${chapter.sources.join(', ')}`)
       if (chapter.visuals.length && limits.planChars > 0) parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke): ${clip(chapter.visuals.join('; '), limits.planChars)}`)
       if (chapter.pages > 0 && !specLines.length) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
+      if (chapter.pages > 0 && !chapter.subchapters?.length) parts.push(`ČVRSTA GRANICA OPSEGA: najviše ${pagesToWords(chapter.pages)} riječi proze; tekst iznad granice se skraćuje.`)
     }
   }
   parts.push(...specLines)
@@ -213,7 +214,8 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
 /** pisanje.md §1.2: jedno potpoglavlje po ciklusu. Naslov upisuje determinističko slaganje, ne model. */
 function subchapterInstruction(part: number, total: number, sub: PlanSubchapter): string {
   return [
-    `PISANJE PO POTPOGLAVLJU (${part}. od ${total}): napiši SAMO potpoglavlje "${sub.title}"${sub.words > 0 ? ` (oko ${sub.words} riječi)` : ''}.`,
+    `PISANJE PO POTPOGLAVLJU (${part}. od ${total}): napiši SAMO potpoglavlje "${sub.title}"${sub.words > 0 ? ` (najviše ${sub.words} riječi)` : ''}.`,
+    sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze (ciljaj oko ${Math.max(1, Math.round(sub.words * 0.9))}); ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
     `Što ide unutra: ${sub.content || 'prema planu poglavlja'}.`,
     sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
     'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',
@@ -238,6 +240,16 @@ function revisionInstruction(revision: { findings: readonly string[]; previous: 
     '',
     fenceData('nalazi prethodnog pokušaja', revision.findings.map((finding, index) => `${index + 1}. ${finding}`).join('\n')),
     ...(previous ? ['', fenceData('prethodni tekst potpoglavlja', previous)] : []),
+  ].join('\n')
+}
+
+/** Uputa za jedan prolaz skraćivanja (lib/agents/length-budget): izlaz je kraći tekst s istim citatima, brojkama i oznakama. */
+export function buildShortenInstruction(ceiling: number, words: number): string {
+  return [
+    `SKRAĆIVANJE, jedan prolaz: označeni tekst ima ${words} riječi, a smije imati NAJVIŠE ${ceiling}. Skrati ga na oko ${Math.max(1, Math.round(ceiling * 0.95))} riječi bez gubitka citata i oznaka.`,
+    'Izbaci ponavljanja, najave i sažimanja, nabrajanja primjera i sporedne rečenice; spoji rečenice. Redoslijed tvrdnji i teza ostaju.',
+    'Zadrži SVAKI citat (autor, godina, stranica), svaku brojku i svaku oznaku [TREBA IZVOR] i [PROVJERI STR.]; ne dodaj nove tvrdnje ni izvore, ne mijenjaj naslove.',
+    'Vrati samo skraćeni tekst, bez komentara i bez objašnjenja što si izbacio.',
   ].join('\n')
 }
 

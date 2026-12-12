@@ -1,0 +1,160 @@
+// Tvrda gornja granica opsega (potpoglavlje, poglavlje, rad) i jedan ciljani prolaz skraćivanja.
+//
+// Problem: model piše 10 do 30 % iznad "oko N riječi", pa poglavlja i cijeli rad prelaze propisani raspon. Ovdje je
+// deterministički dio: izvođenje granice iz plana i građe, preraspodjela kad raniji dijelovi prekorače, odluka treba
+// li skraćivanje, uputa nalaza i prihvat skraćenog teksta. Model dobiva samo ono što je i inače dobivao (zahtjev
+// `improve` s popisom nalaza); sve odluke su ovdje i isti ulaz daje isti izlaz.
+//
+// Mjerenje opsega: proza. Ne broje se naslovi (#), redci tablice (| ... |) ni popis RUČNO PROVJERI (njega je odvojio
+// splitAnswerNotes prije mjerenja). Tablice se ne broje jer profil FPZG-a opseg mjeri u stranicama teksta i ne govori
+// o tablicama (pa je nejasno); isključene su da ne bi tjerale skraćivanje proze zbog građe koja nije proza.
+//
+// Čisto: bez modela, mreže i I/O (smije ga uvoziti i server i preglednik).
+import { pagesToWords, planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
+import type { ManuscriptSectionV1 } from '../manuscript/types'
+import { verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
+
+/** Skraćivanje se traži tek kad dio prelazi granicu za više od ovog udjela (5 %). */
+export const SHORTEN_TOLERANCE = 0.05
+/** Građa ne smanjuje dio ispod ovog udjela planiranog opsega (inače rad ispada ispod raspona). */
+export const MIN_EVIDENCE_SHARE = 0.6
+/** Preraspodjela nikad ne spušta granicu dijela ispod ovog broja riječi (ili planiranog opsega ako je manji). */
+export const MIN_PART_CEILING_WORDS = 150
+/** Prefiks nalaza koji server prepoznaje kao zahtjev za skraćivanje (zahtjev `improve` s fixFindings). */
+export const SHORTEN_FINDING_PREFIX = 'SKRATI NA NAJVIŠE '
+
+const WORD = /\S+/g
+const TABLE_ROW = /^\s*\|.*\|\s*$/
+const HEADING_LINE = /^\s*#{1,6}\s/
+
+/** Riječi proze: bez naslova (#) i redaka tablice. Naslov potpoglavlja koji slaže stitchParts nije proza. */
+export function proseWords(text: string): number {
+  let total = 0
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    if (HEADING_LINE.test(line) || TABLE_ROW.test(line)) continue
+    total += (line.match(WORD) ?? []).length
+  }
+  return total
+}
+
+export const headingWords = (heading: string): number => (heading.match(WORD) ?? []).length
+
+/** Presuda pokrivenosti u obliku koji granica treba (podskup CoverageInput). */
+export interface CoverageLike { verdict: string; plannedWords: number | null; recommendedWords: number | null }
+
+/**
+ * Udio planiranog opsega koji građa nosi: 1 kad je presuda `dovoljno` ili preporuke nema, inače
+ * preporučeno / planirano, ne ispod MIN_EVIDENCE_SHARE. `nije_izmjereno` i null ne smanjuju ništa.
+ */
+export function evidenceShare(coverage: CoverageLike | null | 'nije_izmjereno'): number {
+  if (!coverage || coverage === 'nije_izmjereno' || coverage.verdict !== 'smanjen_opseg') return 1
+  const { plannedWords, recommendedWords } = coverage
+  if (!plannedWords || plannedWords <= 0 || recommendedWords === null || recommendedWords <= 0) return 1
+  return Math.min(1, Math.max(MIN_EVIDENCE_SHARE, recommendedWords / plannedWords))
+}
+
+/** Početne granice dijelova: planirani opseg x udio građe, zatim sveden da zbroj stane u gornju granicu poglavlja. */
+export function initialCeilings(planned: readonly number[], share: number, chapterMax: number | null): number[] {
+  const base = planned.map((words) => (words > 0 ? Math.max(1, Math.round(words * share)) : 0))
+  const sum = base.reduce((a, b) => a + b, 0)
+  if (chapterMax === null || chapterMax <= 0 || sum <= chapterMax) return base
+  return base.map((words) => (words > 0 ? Math.max(1, Math.floor(words * chapterMax / sum)) : 0))
+}
+
+/**
+ * Granica sljedećeg dijela uz preraspodjelu: `used` su stvarne riječi dosad napisanih dijelova (naslov i proza), a
+ * poglavlje smije imati najviše `chapterMax` (null: zbroj početnih granica). Kad raniji dijelovi prekorače, ostatak
+ * proračuna dijeli se na preostale dijelove razmjerno njihovim početnim granicama. Granica nikad ne raste iznad
+ * početne ni ne pada ispod MIN_PART_CEILING_WORDS (ili početne, ako je manja).
+ */
+export function nextCeiling(initial: readonly number[], used: readonly number[], index: number, chapterMax: number | null): number {
+  const own = initial[index] ?? 0
+  if (own <= 0) return 0
+  const cap = chapterMax !== null && chapterMax > 0 ? Math.min(chapterMax, initial.reduce((a, b) => a + b, 0)) : initial.reduce((a, b) => a + b, 0)
+  const spent = used.slice(0, index).reduce((a, b) => a + b, 0)
+  const rest = initial.slice(index).reduce((a, b) => a + b, 0)
+  if (rest <= 0) return own
+  const left = cap - spent
+  if (left >= rest) return own
+  return Math.max(Math.min(own, MIN_PART_CEILING_WORDS), Math.floor(own * Math.max(0, left) / rest))
+}
+
+/**
+ * Gornja granica poglavlja u radu: manji od raspona dijela i onoga što ostaje u ukupnom rasponu rada kad se od njega
+ * oduzmu riječi napisanih poglavlja i najmanji opsezi poglavlja koja tek slijede.
+ */
+export function chapterCap(input: { sectionMax: number | null; paperMax: number | null; writtenBefore: number; laterMin: number }): number | null {
+  const fromPaper = input.paperMax !== null && input.paperMax > 0 ? Math.max(0, input.paperMax - input.writtenBefore - input.laterMin) : null
+  const caps = [input.sectionMax && input.sectionMax > 0 ? input.sectionMax : null, fromPaper].filter((value): value is number => value !== null)
+  return caps.length ? Math.min(...caps) : null
+}
+
+/** Treba li skraćivanje: riječi iznad granice za više od tolerancije. Bez granice (0) nikad. */
+export function exceedsCeiling(words: number, ceiling: number, tolerance = SHORTEN_TOLERANCE): boolean {
+  return ceiling > 0 && words > ceiling * (1 + tolerance)
+}
+
+/** Nalaz za zahtjev skraćivanja (jedini podatak koji ide modelu uz tekst). */
+export function shortenFinding(words: number, ceiling: number): string {
+  return `${SHORTEN_FINDING_PREFIX}${ceiling} RIJEČI (sada ${words})`
+}
+
+/** Granica iz nalaza skraćivanja ili null kad popis nije zahtjev skraćivanja. */
+export function parseShortenFinding(findings: readonly string[] | undefined): { ceiling: number; words: number } | null {
+  const first = findings?.[0]
+  if (!first || !first.startsWith(SHORTEN_FINDING_PREFIX) || findings.length !== 1) return null
+  const match = /^SKRATI NA NAJVIŠE (\d{1,6}) RIJEČI \(sada (\d{1,6})\)$/.exec(first)
+  return match ? { ceiling: Number(match[1]), words: Number(match[2]) } : null
+}
+
+export interface ShortenVerdict { safe: boolean; reasons: string[]; words: number }
+
+/**
+ * Prihvat skraćenog teksta: citati (autor, godina, stranica), brojke i oznake moraju ostati (verify-rewrite, kao kod
+ * mehaničkog popravka), tekst mora biti kraći od izvornog i ne prazan. Skraćeni tekst koji je i dalje iznad granice
+ * ostaje prihvaćen (kraći je), ali pozivatelj bilježi upozorenje.
+ */
+export function acceptShortened(before: string, after: string, options: { citationStyle?: string; headings?: readonly string[] }): ShortenVerdict {
+  const words = proseWords(after)
+  if (!after.trim() || words === 0) return { safe: false, reasons: ['skraćivanje nije vratilo tekst'], words }
+  if (words >= proseWords(before)) return { safe: false, reasons: ['skraćeni tekst nije kraći od izvornog'], words }
+  const report: RewriteReport = verifyRewrite(before, after, { mode: 'stil', citationStyle: options.citationStyle, headings: options.headings })
+  if (!report.safe) return { safe: false, reasons: report.findings.filter((item) => item.level === 'x').map((item) => item.message).slice(0, 8), words }
+  return { safe: true, reasons: [], words }
+}
+
+/** Trag jednog dijela za izvješće (AutopilotChecksV1.length). */
+export interface LengthTrace {
+  /** Redni broj potpoglavlja; 0 kad je poglavlje pisano cijelo. */
+  part: number
+  ceiling: number
+  before: number
+  after: number | null
+  shortened: boolean
+  warning?: string
+}
+
+export function lengthWarning(trace: LengthTrace, title: string): string | null {
+  const final = trace.after ?? trace.before
+  if (!exceedsCeiling(final, trace.ceiling)) return null
+  return `${title}: ${final} riječi, granica ${trace.ceiling}${trace.shortened ? ' (i nakon skraćivanja)' : trace.warning ? `; skraćivanje nije prihvaćeno: ${trace.warning}` : ''}`
+}
+
+/**
+ * Kopija plana s granicama u polju `words` potpoglavlja (a za poglavlje bez potpoglavlja u `pages`), da upute modelu
+ * navedu granicu. Samo za kontekst zahtjeva: odobreni plan i njegov otisak se ne diraju.
+ */
+export function budgetedPlan(plan: AutopilotPlan, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>, ceilings: ReadonlyMap<number, number>, chapterCeiling?: number): AutopilotPlan {
+  const target = planChapterFor(plan, section)
+  if (!target) return plan
+  return {
+    ...plan,
+    chapters: plan.chapters.map((chapter) => {
+      if (chapter !== target) return chapter
+      if (chapter.subchapters?.length) {
+        return { ...chapter, subchapters: chapter.subchapters.map((sub, position) => { const ceiling = ceilings.get(position + 1); return ceiling && ceiling > 0 ? { ...sub, words: ceiling } : sub }) }
+      }
+      return chapterCeiling && chapterCeiling > 0 ? { ...chapter, pages: chapterCeiling / pagesToWords(1) } : chapter
+    }),
+  }
+}
