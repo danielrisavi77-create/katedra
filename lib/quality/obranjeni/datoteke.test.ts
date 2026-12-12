@@ -44,6 +44,9 @@ describe('pružatelj datoteke', () => {
     expect(est).toMatchObject({ status: 'odgovor', answer: { text: 'odgovor', usageEstimated: true } })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.usage.json'), JSON.stringify({ inputTokens: 10, outputTokens: 5 }))
     expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A') })).toMatchObject({ answer: { usage: { inputTokens: 10, outputTokens: 5 }, usageEstimated: false } })
+    // Nova granica izlaza uz istu uputu: zahtjev pokazuje novu granicu, odgovor ostaje valjan.
+    expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A'), maxOutputTokens: 300 }).status).toBe('odgovor')
+    expect(JSON.parse(readFileSync(reqPath, 'utf8')).maxOutputTokens).toBe(300)
     // promijenjen prompt (npr. prethodni korak ponovno odgovoren): stari odgovor ne smije proći
     expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('B') }).status).toBe('ceka')
     expect(existsSync(path.join(out, 'odgovori', 'c', 'plan.txt'))).toBe(false)
@@ -96,7 +99,11 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     mkdirSync(answers, { recursive: true })
     const request = (name: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${name}.json`), 'utf8')) as { maxOutputTokens: number; messages: Array<{ content: string }> }
     let result = runKatedraPaper(p, testCase, spec, [])
+    let partRounds = 0
     for (let guard = 0; result.status === 'ceka' && guard < 40; guard += 1) {
+      // Svi dijelovi dugog poglavlja čekaju u istom prolazu, ne jedan po jedan.
+      const pendingParts = result.pending.filter((name) => name.startsWith('provjera-citata-02-d'))
+      if (pendingParts.length) { partRounds += 1; expect(pendingParts).toHaveLength(PARTS.length) }
       for (const name of result.pending) {
         let text = 'Kratko poglavlje bez citata.'
         if (name === 'plan') text = 'bez plana'
@@ -112,6 +119,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
       result = runKatedraPaper(p, testCase, spec, [])
     }
     expect(result.status).toBe('gotovo')
+    expect(partRounds).toBe(1)
     // Teorijski okvir (raspon do 5100 riječi) dobiva granicu po opsegu; uvod ostaje na granici rute.
     expect(request('poglavlje-01').maxOutputTokens).toBe(8192)
     expect(request('poglavlje-02').maxOutputTokens).toBe(14_336)

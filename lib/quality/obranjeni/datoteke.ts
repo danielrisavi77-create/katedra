@@ -93,7 +93,8 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
       const existing = existsSync(reqPath) ? (JSON.parse(readFileSync(reqPath, 'utf8')) as StepRequestFile) : null
       const stale = existing !== null && existing.promptHash !== request.promptHash
       if (stale && existsSync(ansPath)) renameSync(ansPath, `${ansPath}.zastarjelo`)
-      if (!existing || stale) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
+      // Granica izlaza nije dio otiska upute (odgovor ostaje valjan), ali zahtjev mora pokazati granicu kakvu bi dala ruta.
+      if (!existing || stale || existing.maxOutputTokens !== request.maxOutputTokens) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
       if (!existsSync(ansPath)) return { status: 'ceka', request }
       const text = readFileSync(ansPath, 'utf8')
       if (!text.trim()) return { status: 'ceka', request }
@@ -226,14 +227,17 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     // Isto kao klijent u produkciji (ai-task-client): samo kraj prethodnog poglavlja.
     previous = { title: section.title, text: section.text.slice(-WRITING_TASK_LIMITS.previousChapterChars) }
     // Isti dijelovi kao u produkciji; kratko poglavlje zadržava jedan korak pod dosadašnjim imenom.
+    // Dijelovi ovise samo o tekstu poglavlja, pa se svi zahtjevi pišu u istom prolazu (odgovaraju se zajedno).
     const parts = citationCheckParts(section.text)
     const outputs: string[] = []
+    let waiting = false
     for (let index = 0; index < parts.length; index += 1) {
       const name = parts.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
       const check = step(name, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: parts[index] }))
-      if (!check) return result
+      if (!check) { waiting = true; continue }
       outputs.push(check.text.trim())
     }
+    if (waiting) return result
     if (outputs.length === 1) result.citationChecks[section.title] = outputs[0]
     else {
       const merged = mergeCitationCheckOutputs(outputs)

@@ -16,6 +16,15 @@ export const OUTPUT_HEADROOM = 1.25
 /** Opseg iz plana (stranice) je cilj, ne gornji rub; gornji rub je ovoliko veći. */
 export const PLAN_RANGE_FACTOR = 1.2
 const STEP = 1_024
+/**
+ * Najveća granica izlaza koju smije dati mjerenje po opsegu, neovisno o modelu. Rezervacija je ulaz
+ * plus 5 x granica izlaza (lib/ai/cost-policy), a katedra_reserve_request (Lekta 0079) odbija svaku
+ * rezervaciju iznad dnevnog stropa korisnika (AI_COST_LIMITS.maxDailyCharge, 100000). Bez ove granice
+ * poglavlje s gornjim rubom iznad oko 6700 riječi (npr. diplomski u društvenim znanostima, 8700) traži
+ * rezervaciju iznad stropa i nikad ne može krenuti, ni u praznom danu. 16384 x 5 = 81920 ostavlja mjesta
+ * za ulaz i omotnicu autopilota; dulje poglavlje se reže kao i prije ove promjene.
+ */
+export const MAX_SIZED_OUTPUT_TOKENS = 16_384
 
 /** Tokeni za tekst od `words` riječi, s rezervom, zaokruženo naviše na 1024. 0 za neispravan unos. */
 export function outputTokensForWords(words: number): number {
@@ -34,10 +43,11 @@ export function chainOutputCeiling(models: ReadonlyArray<Pick<ModelSpec, 'maxOut
 
 /**
  * Granica izlaza za zadatak. `targetWords` je gornji rub opsega dijela (ili null kad nije poznat).
- * Nikad manje od `base` (ne smanjuje dosadašnju granicu), nikad više od `ceiling`.
+ * Nikad manje od `base` (ne smanjuje dosadašnju granicu), mjerenje nikad iznad MAX_SIZED_OUTPUT_TOKENS
+ * (dnevni strop rezervacije) i nikad više od `ceiling` (izlaz modela).
  */
 export function sizedOutputTokens(input: { targetWords: number | null; base?: number; ceiling: number }): number {
   const base = input.base ?? BASE_OUTPUT_TOKENS
-  const sized = input.targetWords ? outputTokensForWords(input.targetWords) : 0
+  const sized = input.targetWords ? Math.min(outputTokensForWords(input.targetWords), MAX_SIZED_OUTPUT_TOKENS) : 0
   return Math.max(1, Math.min(Math.max(base, sized), input.ceiling))
 }
