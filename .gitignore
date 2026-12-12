@@ -39,3 +39,6 @@ next-env.d.ts
 /evals/obranjeni/*.pdf
 /evals/obranjeni/*.txt
 /evals/obranjeni/*.docx
+
+# Hrcak skupljanje: stanje nastavka
+/.hrcak-harvest-state.json

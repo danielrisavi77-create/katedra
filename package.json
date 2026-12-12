@@ -12,6 +12,8 @@
     "typecheck:strict": "tsc --project tsconfig.strict.json --noEmit",
     "check": "node scripts/check.mjs",
     "check:full": "node scripts/check.mjs --full",
+    "hrcak:harvest": "node scripts/sources/hrcak-harvest.mjs",
+    "hrcak:check": "node scripts/sources/hrcak-harvest.mjs --check",
     "check:database-projection": "node scripts/check-database-projection.mjs",
     "test": "vitest run",
     "test:ci": "vitest run --maxWorkers=2",

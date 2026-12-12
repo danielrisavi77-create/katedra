@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fixture: odgovor OAI-PMH ListRecords (oai_dc) Hrčka, skraćen. Prvih pet zapisa su stvarni zapisi
+     Političke misli (set journal:176, snimljeno 2026-12-12; dc:rights izbačen radi veličine).
+     Zapis 990001 je SINTETSKI (izmišljen autor i naslov u istom obliku) jer snimljeni uzorak nema članak o
+     međuvladinosti i ZVSP-u; ne predstavlja stvarni članak. resumptionToken je također sintetski. -->
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">
+  <responseDate>2026-12-12T06:00:00Z</responseDate>
+  <request verb="ListRecords" metadataPrefix="oai_dc" set="journal:176">https://hrcak.srce.hr/oai</request>
+  <ListRecords>
+    <record>
+      <header>
+        <identifier>oai:hrcak.srce.hr:337242</identifier>
+        <datestamp>2025-10-29</datestamp>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+  <dc:title xml:lang="eng">Sovereignty to the Leader: Visegrad Four Eurosceptic Narratives on the Future of the European Union</dc:title>
+  <dc:creator>Góra, Magdalena</dc:creator>
+  <dc:creator>Ostatník, Viliam</dc:creator>
+  <dc:creator>Steuer, Max</dc:creator>
+  <dc:creator>Timková-Rungis, Natália</dc:creator>
+  <dc:subject xml:lang="eng">Future of the European Union</dc:subject>
+  <dc:subject xml:lang="eng">Parliaments and Parliamentary Discourse</dc:subject>
+  <dc:subject xml:lang="eng">Euroscepticism</dc:subject>
+  <dc:subject xml:lang="eng">Sovereignty</dc:subject>
+  <dc:subject xml:lang="eng">Democracy,</dc:subject>
+  <dc:subject xml:lang="eng">Visegrad Four</dc:subject>
+  <dc:date>2025</dc:date>
+  <dc:identifier>https://doi.org/10.20901/pm.62.2.03</dc:identifier>
+  <dc:type>text</dc:type>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+  <dc:description xml:lang="eng">The European Union gives rise to competing claims regarding the nature‎ of sovereignty and democracy. While some view European integration as a‎ source of non-democratic domination against sovereignty, others see sovereignty ‎and democracy reinforced by integration processes. The former views‎ have been made vocal by some political actors in the Visegrad countries –‎Czechia, Hungary, Poland, and Slovakia. Via analysing how sovereignty and‎ democracy are narrated by Eurosceptic actors in parliamentary debates on the‎ future of the EU between 2015 and 2019, we identify an archaic, absolutist,‎ pre-parliamentary, and pre-popular view of sovereignty by Eurosceptic actors ‎that, when linked to democracy, opposes EU integration. This narrative,‎ present particularly but not exclusively in Hungary, fosters a ‘discursive differentiation’ ‎in the EU that fails to be captured by the more traditional intergovernmental‎ narrative, whereby state sovereignty is contrasted to further EU ‎integration, and recognizes the extent to which the partisan leader-centric approach ‎can prevail.‎</dc:description>
+  <dc:language>eng</dc:language>
+  <dc:source>Politička misao : časopis za politologiju</dc:source>
+  <dc:publisher>University of Zagreb Faculty of Political Science</dc:publisher>
+  <dc:identifier>https://hrcak.srce.hr/337242</dc:identifier>
+  <dc:format>application/pdf</dc:format>
+  <dc:identifier xml:lang="eng">https://hrcak.srce.hr/file/487493</dc:identifier>
+  <dc:source>ISSN 1846-8721 (Online)</dc:source>
+  <dc:source>ISSN 0032-3241 (Print)</dc:source>
+  <dc:source>ISSN-L 0032-3241</dc:source>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.20901/pm.62.2.03</dc:relation>
+  <dc:source>Volume 62</dc:source>
+  <dc:source>Issue 2</dc:source>
+</oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:hrcak.srce.hr:340397</identifier>
+        <datestamp>2025-12-05</datestamp>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+  <dc:title xml:lang="hrv">Vojska Europske unije iz kantovske perspektive</dc:title>
+  <dc:title xml:lang="eng">Army of the European Union from a Kantian Perspective</dc:title>
+  <dc:creator>Grgić, Lovro</dc:creator>
+  <dc:subject xml:lang="hrv">Kant</dc:subject>
+  <dc:subject xml:lang="hrv">Europska unija</dc:subject>
+  <dc:subject xml:lang="hrv">vojska Europske unije</dc:subject>
+  <dc:subject xml:lang="hrv">supranacionalne zajednice</dc:subject>
+  <dc:subject xml:lang="hrv">rat</dc:subject>
+  <dc:subject xml:lang="eng">Kant</dc:subject>
+  <dc:subject xml:lang="eng">European Union</dc:subject>
+  <dc:subject xml:lang="eng">Army of the European Union</dc:subject>
+  <dc:subject xml:lang="eng">Supranational Entities</dc:subject>
+  <dc:subject xml:lang="eng">War</dc:subject>
+  <dc:date>2025</dc:date>
+  <dc:identifier>https://doi.org/10.20901/pm.62.3.01</dc:identifier>
+  <dc:type>text</dc:type>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+  <dc:description xml:lang="hrv">U tekstu nastojim pokazati kako bi se na aktualno pitanje o mogućnosti postojanja ‎zajedničke vojske Europske unije moglo odgovoriti iz perspektive ‎Immanuela Kanta, jednoga od njenih “duhovnih praotaca”. Razmatrajući ‎Kantove stavove o ulogama supranacionalnih zajednica u izgradnji mira,‎ o moralnoj dopustivosti samoga ratovanja (unutar zadanih ograničenja) te o‎ odgovarajućim pravnim procedurama za pokretanje ratova, povezujem ih sa‎ suvremenom europskom situacijom kako bih na pitanje o mogućnosti postojanja‎ europske vojske ponudio potvrdan odgovor. Tvrdim da je, iz kantovskoga ‎gledišta, suvremena Europska unija nešto najbliže ostvarenju mirotvorne‎ supranacionalne zajednice te da, iz iste te perspektive, postoji moralni temelj ‎za organiziranje zajedničkih vojnih snaga. Budući da u sadašnjem trenutku ‎sigurnosna situacija Europe ne izgleda idealno, osnivanje zajedničkih vojnih ‎snaga bila bi jedna od garancija dugoročne održivosti europskoga projekta.‎ Kao temeljni izazov na tom putu uočavam iznalazak deliberacijskih procedura ‎koje bi istovremeno imale i legitimacijsku težinu (na europskoj razini) i ‎razuman stupanj operabilnosti.‎</dc:description>
+  <dc:description xml:lang="eng">In this article I try to show how the imminent question of a joint army of the‎ European Union would be answered by Immanuel Kant, one of its “spiritual‎ forefathers”. I consider Kant’s views on the peacebuilding role of supranational ‎entities, the moral permissibility of warfare, and the legal procedures ‎for starting wars, and link them with the current European situation to produce ‎an affirmative answer to the issue of a possible European army. I claim‎ that the European Union is, from a Kantian perspective, the nearest thing to a ‎peace-enabling supranational entity, and thus provides a moral foundation for ‎a joint military. Considering that the current European situation is not promising, ‎such forces would constitute one of the pillars for a sustainable European ‎project. I envisage as the main challenge the need to construct deliberative ‎procedures that would make decision-making truly legitimate (on the European ‎scale), while also being operable.‎</dc:description>
+  <dc:language>hrv</dc:language>
+  <dc:language>eng</dc:language>
+  <dc:source>Politička misao : časopis za politologiju</dc:source>
+  <dc:publisher>University of Zagreb Faculty of Political Science</dc:publisher>
+  <dc:identifier>https://hrcak.srce.hr/340397</dc:identifier>
+  <dc:source>ISSN 1846-8721 (Online)</dc:source>
+  <dc:source>ISSN 0032-3241 (Print)</dc:source>
+  <dc:source>ISSN-L 0032-3241</dc:source>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.20901/pm.62.3.01</dc:relation>
+  <dc:source>Volume 62</dc:source>
+  <dc:source>Issue 3</dc:source>
+</oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:hrcak.srce.hr:344943</identifier>
+        <datestamp>2026-02-27</datestamp>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+  <dc:title xml:lang="eng">EU Leadership in Climate Diplomacy: Features and Prospects</dc:title>
+  <dc:creator>Rudyk, Oleksandr</dc:creator>
+  <dc:creator>Sydoruk, Tetiana</dc:creator>
+  <dc:subject xml:lang="eng">Climate Leadership</dc:subject>
+  <dc:subject xml:lang="eng">Climate Diplomacy</dc:subject>
+  <dc:subject xml:lang="eng">EU Leadership</dc:subject>
+  <dc:subject xml:lang="eng">COP UNFCCC</dc:subject>
+  <dc:subject xml:lang="eng">Energy Transition</dc:subject>
+  <dc:date>2025</dc:date>
+  <dc:identifier>https://doi.org/10.20901/pm.62.4.07</dc:identifier>
+  <dc:type>text</dc:type>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+  <dc:description xml:lang="eng">Climate diplomacy within the United Nations Framework Convention on Climate Change (UNFCCC) is a unique negotiation arena due to the practical‎ and far-reaching implications of climate action, the broadest possible national ‎representation, and the unprecedented time horizon of the Convention’s operation.‎ Therefore, assessing the current status and prospects of climate leadership ‎requires analyzing climate negotiations from the perspective of “small ‎steps” and those aspects of international climate cooperation on issues which ‎demand deep expertise and synchronized work at the technical level. At the‎ annual Climate Conferences of the Parties to the UNFCCC (COPs), there is a‎ growing tension with regard to raising the ambition of Nationally Determined‎ Contributions (NDCs) and conducting the Global Stocktake (GST). A source ‎of this tension is the increasing activity of developing countries. Their interests‎– overcoming the consequences of climate change, financing the energy‎ transition, and the risks of relocating carbon-intensive industries – align with‎ common interests. However, the search for compromise positions slows down ‎the negotiation process. As a result, a false impression of a lack of leadership ‎in international climate negotiations is formed. ‎The article aims to identify the direction of transformation and the features ‎of EU climate leadership based on classical typologies of political leadership,‎ examine the EU’s role in the UNFCCC process, and characterize the ‎prospects for the united Europe’s leadership in climate diplomacy. Therefore, ‎the article examines the participation of the EU as a party to the UNFCCC at‎ COPs to consider the prospects of climate leadership. It reviews the main negotiating ‎positions of the EU and the outcomes of conferences that influenced ‎the initial dynamics of climate diplomacy (in 1997, 2009, 2011, and 2015) as ‎well as the four most recent conferences that demonstrate current trends and‎ the EU’s role as an active participant in negotiations (2021–2025). The results ‎show that the EU’s climate diplomacy exhibits characteristics of all four ‎types of leadership. Ideational leadership is evident in its consistent promotion ‎of scientifically grounded climate targets in international negotiations;‎ directional leadership in the EU’s pioneering implementation of UNFCCC‎ mechanisms for energy transition in its internal policy; structural leadership in ‎its aspiration to create a transparent and effective climate infrastructure; and‎ instrumental leadership in combining financial, regulatory, and diplomatic levers ‎to accelerate the global climate transition.‎</dc:description>
+  <dc:language>eng</dc:language>
+  <dc:source>Politička misao : časopis za politologiju</dc:source>
+  <dc:publisher>University of Zagreb Faculty of Political Science</dc:publisher>
+  <dc:identifier>https://hrcak.srce.hr/344943</dc:identifier>
+  <dc:format>application/pdf</dc:format>
+  <dc:identifier xml:lang="eng">https://hrcak.srce.hr/file/498027</dc:identifier>
+  <dc:source>ISSN 1846-8721 (Online)</dc:source>
+  <dc:source>ISSN 0032-3241 (Print)</dc:source>
+  <dc:source>ISSN-L 0032-3241</dc:source>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.20901/pm.62.4.07</dc:relation>
+  <dc:source>Volume 62</dc:source>
+  <dc:source>Issue 4</dc:source>
+</oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:hrcak.srce.hr:347150</identifier>
+        <datestamp>2026-05-13</datestamp>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+  <dc:title xml:lang="hrv">Kohezijska politika Europske unije i obrazac institucionalne promjene: model za Grčku, Irsku i Portugal</dc:title>
+  <dc:title xml:lang="eng">EUROPEAN UNION COHESION POLICY AND THE PATTERN OF INSTITUTIONAL CHANGE: A MODEL FOR GREECE, IRELAND AND PORTUGAL</dc:title>
+  <dc:creator>Trnski, Marko</dc:creator>
+  <dc:subject xml:lang="hrv">kohezijska politika</dc:subject>
+  <dc:subject xml:lang="hrv">europeizacija</dc:subject>
+  <dc:subject xml:lang="hrv">višerazinsko upravljanje</dc:subject>
+  <dc:subject xml:lang="hrv">policy učenje</dc:subject>
+  <dc:subject xml:lang="hrv">socijalni kapital</dc:subject>
+  <dc:subject xml:lang="eng">Cohesion Policy</dc:subject>
+  <dc:subject xml:lang="eng">Europeanization</dc:subject>
+  <dc:subject xml:lang="eng">Multi Level Governance</dc:subject>
+  <dc:subject xml:lang="eng">Policy Learning</dc:subject>
+  <dc:subject xml:lang="eng">Social Capital</dc:subject>
+  <dc:date>2026</dc:date>
+  <dc:identifier>https://doi.org/10.20901/pm.63.1.07</dc:identifier>
+  <dc:type>text</dc:type>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+  <dc:description xml:lang="hrv">Rad polazi od osnovne pretpostavke da iako proces europeizacije ima ključnu‎ ulogu u transformaciji nacionalnih institucija te unapređenju njihovih institucionalnih ‎sposobnosti, uspjeh ili neuspjeh u implementaciji politika Europske ‎unije općenito, a nadasve njezine kohezijske politike, značajno ovisi o ‎sposobnosti postojećih (zatečenih) institucija u državama članicama Unije za‎ policy učenje. Pritom je nužno razmotriti ulogu učenja u olakšavanju (engl. facilitating) prilagodbe institucija i policy procesa višerazinskom sustavu‎ upravljanja Europske unije. Stoga je osmišljen i razrađen pojam snage institucija‎(engl. institutional thickness) kao ključnog preduvjeta učenja u okružju‎ politika EU-a. Time se obogaćuje i razrađuje pristup usklađenosti (engl. goodness‎of fit) koji je intervenirajuća varijabla između procesa europeizacije i ‎promjene policy procesa te institucija država članica Unije. Povezivanjem ‎ključnih značajki pristupa racionalnog izbora i sociološkog institucionalizma‎ obuhvaćaju se uloge formalnih i neformalnih institucija kao ključnih komponenti‎ snage institucija te posrednika između procesa europeizacije, kreiranja‎ politika te institucionalne i policy promjene u državama članicama, kao ‎i njihovih regionalnih i lokalnih institucija. To je osnova za kasnije komparativno ‎istraživanje provedbe kohezijske politike u Grčkoj, Irskoj i Portugalu‎ tijekom njezina prva tri ciklusa, tj. Okvira za podršku Zajednice, CSF-a‎(engl. Community Support Framework) u razdoblju od 1989. do 2006. godine.‎</dc:description>
+  <dc:description xml:lang="eng">The paper starts with the basic assumption that although the process of Europeanization plays a key role in the transformation of national institutions and the improvement of their institutional capabilities, the success or failure in the implementation of the policies of the European Union in general, and above all the cohesion policy of the Union, significantly depends on the policy learning ability of the existing institutions in the member states of the Union. In doing so, it is necessary to consider the role of the learning process in facilitating the adaptation of institutions and policy processes to the multi-level governance system of the EU. In this way, the concept of institutional thickness was used and elaborated as a key prerequisite for learning in the EU policy environment. This enriches and elaborates the approach of goodness of fit, which is an intervening variable from the process of Europeanization and changes in the policy process and institutions of the member states of the Union. By combining the key features of the rational choice approach and sociological institutionalism, the roles of formal and informal institutions as key components of the strength of institutions and mediators between the process of Europeanization, policy making, and institutional and policy changes in member states, as well as their regional and local institutions, are included. This forms the basis for a later comparative study of the implementation of cohesion policy in Greece, Ireland, and Portugal during its first three cycles, i.e. the Community Support Framework (CSF) in the 1989–2006 period.</dc:description>
+  <dc:language>hrv</dc:language>
+  <dc:language>eng</dc:language>
+  <dc:source>Politička misao : časopis za politologiju</dc:source>
+  <dc:publisher>University of Zagreb Faculty of Political Science</dc:publisher>
+  <dc:identifier>https://hrcak.srce.hr/347150</dc:identifier>
+  <dc:source>ISSN 1846-8721 (Online)</dc:source>
+  <dc:source>ISSN 0032-3241 (Print)</dc:source>
+  <dc:source>ISSN-L 0032-3241</dc:source>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.20901/pm.63.1.07</dc:relation>
+  <dc:source>Volume 63</dc:source>
+  <dc:source>Issue 1</dc:source>
+</oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:hrcak.srce.hr:352502</identifier>
+        <datestamp>2026-10-27</datestamp>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/ http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+  <dc:title xml:lang="hrv">Politička nada između utopije i političke eshatologije</dc:title>
+  <dc:title xml:lang="eng">Political Hope Between Utopia and Political Eschatology</dc:title>
+  <dc:creator>Špehar, Hrvoje</dc:creator>
+  <dc:subject xml:lang="hrv">politička nada</dc:subject>
+  <dc:subject xml:lang="hrv">utopija</dc:subject>
+  <dc:subject xml:lang="hrv">politička eshatologija</dc:subject>
+  <dc:subject xml:lang="hrv">Moltmann</dc:subject>
+  <dc:subject xml:lang="hrv">Metz</dc:subject>
+  <dc:subject xml:lang="hrv">Agamben</dc:subject>
+  <dc:subject xml:lang="eng">Political Hope</dc:subject>
+  <dc:subject xml:lang="eng">Utopia</dc:subject>
+  <dc:subject xml:lang="eng">Political Eschatology</dc:subject>
+  <dc:subject xml:lang="eng">Moltmann</dc:subject>
+  <dc:subject xml:lang="eng">Metz</dc:subject>
+  <dc:subject xml:lang="eng">Agamben</dc:subject>
+  <dc:date>2026</dc:date>
+  <dc:identifier>https://doi.org/10.20901/pm.63.3.04</dc:identifier>
+  <dc:type>text</dc:type>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+  <dc:description xml:lang="hrv">Rad nudi tipologiju oblikā političke nade izvedenu iz dvaju presijecajućih mjerila: daje li nada pozitivan sadržaj svojemu cilju ili ostaje negativna te raspolaže li rezervom koja priječi da se ijedan povijesni poredak poistovjeti s ispunjenjem. Iz tih se mjerila izvode tri konfiguracije – utopijsko-teleološka, kritičko-utopijska i prakseološko-emancipacijska nada. Povlašteno mjesto u okviru zauzima teologija nade Jürgena Moltmanna i Johanna Baptista Metza, kojoj se ovdje pridružuje politička misao Giorgia Agambena. Pokazuje se da ta tri autora artikuliraju nadu kroz tri vremenske dimenzije – budućnost (Moltmann), prošlost (Metz) i sadašnjost (Agamben) – i da zajedno tvore tipologiju koja nasljeđuje utopijsku orijentaciju prema novome, presijeca je eshatološkom suzdržanošću odnosno mesijanskom inoperativnošću te tako otvara, ali ujedno i ograničava, prijelaz prema prakseološkoj nadi oslobođenja.</dc:description>
+  <dc:description xml:lang="eng">This paper offers a typology of the forms of political hope derived from two intersecting criteria: whether hope assigns a positive content to its goal or remains negative, and whether it maintains a reserve that prevents any historical order from being identified with fulfillment. Three configurations are derived from these criteria: utopian-teleological, critical-utopian, and praxeological-emancipatory hope. A privileged place within this framework is held by the theology of hope of Jürgen Moltmann and Johann Baptist Metz, which is here joined by the political thought of Giorgio Agamben. It is shown that these three authors articulate hope through three temporal dimensions – future (Moltmann), past (Metz), and present (Agamben) – and together form a typology that inherits the utopian orientation toward the new, intersects it with eschatological restraint or messianic inoperativity, and thus opens, yet simultaneously limits, the transition toward a praxeological hope of liberation.</dc:description>
+  <dc:language>hrv</dc:language>
+  <dc:language>eng</dc:language>
+  <dc:source>Politička misao : časopis za politologiju</dc:source>
+  <dc:publisher>University of Zagreb Faculty of Political Science</dc:publisher>
+  <dc:identifier>https://hrcak.srce.hr/352502</dc:identifier>
+  <dc:source>ISSN 1846-8721 (Online)</dc:source>
+  <dc:source>ISSN 0032-3241 (Print)</dc:source>
+  <dc:source>ISSN-L 0032-3241</dc:source>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.20901/pm.63.3.04</dc:relation>
+  <dc:source>Volume 63</dc:source>
+  <dc:source>Issue 3</dc:source>
+</oai_dc:dc>
+      </metadata>
+    </record>
+    <record>
+      <header>
+        <identifier>oai:hrcak.srce.hr:990001</identifier>
+        <datestamp>2025-09-01</datestamp>
+      </header>
+      <metadata>
+        <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <dc:title xml:lang="hrv">Međuvladinost i uloga država članica u oblikovanju zajedničke vanjske i sigurnosne politike EU</dc:title>
+  <dc:title xml:lang="eng">Intergovernmentalism and the Role of Member States in Shaping the EU Common Foreign and Security Policy</dc:title>
+  <dc:creator>Primjerić, Čedomil</dc:creator>
+  <dc:creator>Uzorak, Đurđica Ana</dc:creator>
+  <dc:subject xml:lang="hrv">intergovernmentalizam</dc:subject>
+  <dc:subject xml:lang="hrv">ZVSP</dc:subject>
+  <dc:date>2025</dc:date>
+  <dc:type>text</dc:type>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+  <dc:description xml:lang="hrv">U radu se analizira intergovernmentalni pristup zajedničkoj vanjskoj i sigurnosnoj politici Europske unije, s naglaskom na ulogu država članica i Europskog vijeća u donošenju odluka nakon Lisabonskog ugovora.</dc:description>
+  <dc:description xml:lang="eng">The paper analyses the intergovernmental approach to the EU Common Foreign and Security Policy, focusing on the role of member states and the European Council in decision-making after the Lisbon Treaty.</dc:description>
+  <dc:language>hrv</dc:language>
+  <dc:source>Politička misao : časopis za politologiju</dc:source>
+  <dc:publisher>University of Zagreb Faculty of Political Science</dc:publisher>
+  <dc:identifier>https://doi.org/10.20901/pm.99.9.99</dc:identifier>
+  <dc:identifier>https://hrcak.srce.hr/990001</dc:identifier>
+  <dc:source>ISSN 1846-8721 (Online)</dc:source>
+  <dc:source>Volume 62</dc:source>
+  <dc:source>Issue 3</dc:source>
+        </oai_dc:dc>
+      </metadata>
+    </record>
+    <resumptionToken completeListSize="7" cursor="0">SINTETSKI-TOKEN-1</resumptionToken>
+  </ListRecords>
+</OAI-PMH>

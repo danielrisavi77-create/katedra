@@ -157,7 +157,7 @@ describe('discoverSources', () => {
     const dbs = res.coverage.map((r) => r.database).filter((v, k, all) => all.indexOf(v) === k)
     expect(dbs).toEqual(spec.researchPlan.databases.map((d) => d.name))
     expect(res.coverage.find((r) => r.database === 'katalog NSK')).toMatchObject({ status: 'skipped', connector: null })
-    expect(res.coverage.find((r) => r.connector === 'hrcak')).toMatchObject({ status: 'manual' })
+    expect(res.coverage.find((r) => r.connector === 'hrcak')).toMatchObject({ status: 'ok', hits: 0 })
     expect(order).not.toContain('semanticscholar')
     expect(res.coverage.findIndex((r) => r.connector === 'hrcak')).toBeLessThan(res.coverage.findIndex((r) => r.database === 'katalog NSK'))
   })

@@ -6,7 +6,8 @@ import { core, normalizeCoreWork } from './connectors/core'
 import { crossref, crossrefLookupDoi, normalizeCrossrefItem } from './connectors/crossref'
 import { doaj, normalizeDoajResult } from './connectors/doaj'
 import { europepmc, normalizeEpmcResult } from './connectors/europepmc'
-import { eurlex, eurlexCelexUrl, hrcak } from './connectors/manual'
+import { hrcak } from './connectors/hrcak'
+import { eurlex, eurlexCelexUrl } from './connectors/manual'
 import { invertedIndexToText, normalizeOpenAlexWork, openalex, openalexOaByDoi } from './connectors/openalex'
 import { normalizePubmedSummary, parseEfetchAbstracts, pubmed } from './connectors/pubmed'
 import { normalizeS2Paper, semanticscholar } from './connectors/semanticscholar'
@@ -171,7 +172,8 @@ describe('konektori: zahtjevi i odgovori (bez mreze)', () => {
 
   it('rucni konektori ne vracaju kandidate nego poveznicu', async () => {
     const ctx = ctxFor([])
-    const h = await hrcak.search('euroskepticizam', ctx)
+    // Bez lokalnog indeksa Hrčak vraća samo poveznicu (indeks: connectors/hrcak.test.ts).
+    const h = await hrcak.search('euroskepticizam', { ...ctx, env: { KATEDRA_HRCAK_INDEX: '/nema/indeksa.json.gz' } })
     expect(h.candidates).toEqual([])
     expect(h.manualLink).toContain('hrcak.srce.hr')
     expect((await eurlex.search('GDPR AND zaštita', ctx)).manualLink).toContain('text=GDPR%20za%C5%A1tita')

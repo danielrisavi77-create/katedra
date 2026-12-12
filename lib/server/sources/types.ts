@@ -30,6 +30,8 @@ export interface SourceCandidate {
   provider: ProviderId[]
   peerReviewed: boolean
   retrievedAt: string
+  /** Atribucija registra kad uvjeti to traze (Hrčak: "Izvor metapodataka: Hrčak"; poveznica je `url`). */
+  attribution?: string
 }
 
 export interface ConnectorResult {
@@ -84,6 +86,7 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     type: c.type,
     ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
+    ...(c.attribution ? { notes: `${c.attribution}${c.url ? `: ${c.url}` : ''}` } : {}),
     origin: 'registry',
     verified: false,
   }

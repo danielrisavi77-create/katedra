@@ -357,10 +357,12 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const done = new Set<string>()
   const ctxFor = { http, env, limit: perQuery, yearFrom: filters.yearFrom ?? undefined, now }
   let planHasOpenAlex = false
+  let planHasHrcak = false
 
   for (const db of [...spec.researchPlan.databases].sort((a, b) => a.order - b.order)) {
     const ids = connectorsForDatabase(db.name)
     if (ids.includes('openalex')) planHasOpenAlex = true
+    if (ids.includes('hrcak')) planHasHrcak = true
     if (!ids.length) {
       coverage.push({ database: db.name, connector: null, query: null, status: 'skipped', hits: 0, passedFilters: 0, kept: 0,
         note: db.access === 'institucijski' ? 'Institucijska baza: pretrazi ručno preko ustanove.' : 'Nema automatskog konektora: pretrazi ručno.' })
@@ -405,6 +407,17 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       const offset = coverage.length
       coverage.push(...r.rows)
       for (const f of r.found) entries.push({ candidate: f.candidate, row: offset + f.local })
+    }
+  }
+
+  // Hrčak: lokalni indeks metapodataka (OAI-PMH, connectors/hrcak.ts) za sve discipline, i kad ga plan ne navodi.
+  // Kandidati idu kroz isti filter relevantnosti kao ostali registri.
+  if (!planHasHrcak) {
+    for (const q of uniqueQueries([topic, ...croatianQueries(concepts), ...fromConcepts.en]).slice(0, 5)) {
+      const res = await registry.hrcak.search(q, ctxFor)
+      if (res.manualLink) break
+      const row = coverage.push({ database: 'Hrčak (hrvatski časopisi, lokalni indeks)', connector: 'hrcak', query: q, status: 'ok', hits: res.candidates.length, passedFilters: 0, kept: 0, ...(res.note ? { note: res.note } : {}) }) - 1
+      for (const candidate of res.candidates) entries.push({ candidate, row })
     }
   }
 

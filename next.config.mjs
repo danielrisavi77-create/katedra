@@ -28,6 +28,8 @@ const nextConfig = {
     '/api/materials': ['./lib/materials/extraction-worker.bundle.mjs'],
     // Dohvat OA punog teksta parsira PDF u istoj izoliranoj niti (pdfjs ne radi unutar bundlea rute).
     '/api/sources/fetch': ['./lib/materials/extraction-worker.bundle.mjs'],
+    // Lokalni indeks Hrčka (OAI-PMH snimka) čita se s diska u konektoru; samo server, nikad klijent.
+    '/api/sources/discover': ['./data/sources/hrcak-index.json.gz'],
   },
   allowedDevOrigins: ['localhost', '127.0.0.1'],
   async headers() {
