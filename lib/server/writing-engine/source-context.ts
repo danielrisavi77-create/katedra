@@ -227,7 +227,7 @@ const LEGAL_RULE = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": ključ za c
 export const SOURCE_RULES = [
   'PRAVILA ZA IZVORE:',
   '- [I1], [I2] ... su stalni id-ovi izvora (redom popisa rada), [I1.1] id odlomka iz punog teksta izvora. Ključ za citat je autor i godina iz retka izvora.',
-  `- Porijeklo: "${PROVENANCE_LABEL.registry}" znači da su autori, godina i naslov iz bibliografskog registra, ne da je itko izvor pročitao; "${PROVENANCE_LABEL.student}" znači da ga je student dodao; "${FULL_TEXT_LABEL}" znači da su odlomci izvučeni iz punog teksta.`,
+  `- Porijeklo: "${PROVENANCE_LABEL.registry}" znači da su autori, godina i naslov iz bibliografskog registra, ne da je itko izvor pročitao; "${PROVENANCE_LABEL.web}" znači da je poveznica stvarna, a autore i godinu treba provjeriti; "${PROVENANCE_LABEL.student}" znači da ga je student dodao; "${FULL_TEXT_LABEL}" znači da su odlomci izvučeni iz punog teksta.`,
   '- O sadržaju izvora tvrdi samo ono što piše u njegovu izvatku sažetka ili odlomcima ispod. Ne zaključuj o sadržaju iz naslova.',
   `- Izvor s oznakom "${METADATA_ONLY}" smiješ spomenuti samo kao postojeću literaturu, bez tvrdnje o tome što u njemu piše; tvrdnja kojoj treba takav izvor nosi ${MARKERS.needsSource}.`,
   PAGE_RULE,

@@ -27,6 +27,8 @@ export const WRITING_TASK_KINDS = [
   // Izvori iz registara (korak izvora u autopilotu): prijedlog pojmova teme i probir kandidata modelom (uloga checks).
   'source_concepts',
   'source_screen',
+  // Web pretraga modelom (alat web_search providera): prvi put do izvora, registri potvrduju metapodatke.
+  'source_web_search',
 ] as const
 
 export type WritingTaskKind = typeof WRITING_TASK_KINDS[number]
@@ -123,6 +125,8 @@ export interface SourceScreenSnapshot {
   /** Pojmovi teme po kojima je registar presudio (hrvatski oblici). */
   concepts?: string[]
   candidates?: ScreenCandidateSnapshot[]
+  /** Samo source_web_search: jezik rada (ISO 639-1); zadano hrvatski. */
+  language?: string
 }
 
 export interface EvidenceSnapshot {
@@ -162,7 +166,7 @@ export interface WritingTaskContext {
    * `previous` je prazan kad potpoglavlje u prethodnom pokušaju nije napisano.
    */
   revision?: { findings: string[]; previous: string }
-  /** Samo source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra (podaci, ne uputa). */
+  /** Samo source_concepts, source_screen i source_web_search: tema, pitanje, pojmovi i kandidati iz registra (podaci, ne uputa). */
   sourceScreen?: SourceScreenSnapshot
 }
 

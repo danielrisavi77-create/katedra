@@ -38,6 +38,7 @@ import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from '@/lib/server/writing-engine/system-boundary'
 import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, screeningKey, signScreenAnswer } from '@/lib/server/sources/verdict-token'
 import { topicNormal } from '@/lib/manuscript/source-verdict'
+import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
 import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
@@ -136,7 +137,8 @@ async function handlePOST(req, requestContext = {}) {
 
   // ---------- 1b. IZVORI: samo potpisano relevantni (odluka vlasnika 2026-12-12, lib/server/sources/verdict-token) ----------
   // Prije rezervacije i bez naplate. Probir (source_screen) traži ključ potpisa i temu jednaku naslovu rada; svaki drugi
-  // zadatak (osim prijedloga pojmova) odbija rukopis s izvorom bez valjane presude: 0 % nerelevantnih izvora.
+  // zadatak (osim prijedloga pojmova i web pretrage izvora, koji izvore rada ne koriste) odbija rukopis s izvorom bez valjane
+  // presude: 0 % nerelevantnih izvora.
   let screeningSigningKey = null
   let sourceOverrides = []
   if (taskRequest) {
@@ -148,7 +150,7 @@ async function handlePOST(req, requestContext = {}) {
       if (titleTopic.length < 3 || topicNormal(taskRequest.sourceScreen?.topic ?? '') !== titleTopic) {
         return json(400, { error: 'Relevantnost izvora provjerava se za naslov rada. Upiši naslov rada pa pokušaj ponovno.', reason: 'source_screening_topic' })
       }
-    } else if (kind !== 'source_concepts') {
+    } else if (kind !== 'source_concepts' && kind !== 'source_web_search') {
       const admission = admitSources(taskRequest.manuscript, { userId, projectId: project.projectId }, screeningSigningKey)
       if (!admission.ok && admission.reason === 'unavailable') {
         return json(503, { error: 'Provjera relevantnosti izvora trenutno nije konfigurirana, pa Katedra ne koristi izvore.', reason: 'source_screening_unavailable' })
@@ -243,6 +245,14 @@ async function handlePOST(req, requestContext = {}) {
     }, 'error')
     return json(503, { error: modelChain.simulation.message, code: 'ai_simulation_refused' })
   }
+  // Web pretraga modelom (source_web_search): samo prvi Anthropic model lanca uloge checks (alat web_search postoji samo
+  // ondje; bez prelaska na skuplji model jer rezervacija pretraga i tokena vrijedi za najskuplji model lanca).
+  const webSearch = taskRequest?.task.kind === WEB_SEARCH_TASK
+  const servingModels = webSearch ? modelChain.models.filter((spec) => spec.provider === 'anthropic').slice(0, 1) : modelChain.models
+  if (webSearch && modelChain.models.length && !servingModels.length) {
+    logAiEvent({ eventName: 'ai_model_chain_unavailable', requestId, userId, projectId: project.projectId || projectId, reason: 'web_search_requires_anthropic', outcome: 'failed' }, 'error')
+    return json(503, { error: 'Web pretraga izvora trenutno nije dostupna.' })
+  }
   if (!modelChain.models.length) {
     logAiEvent({
       eventName: 'ai_model_chain_unavailable', requestId, userId, projectId: project.projectId || projectId,
@@ -250,12 +260,12 @@ async function handlePOST(req, requestContext = {}) {
     }, 'error')
     return json(503, { error: 'AI usluga trenutno nije konfigurirana za ovu vrstu zadatka.' })
   }
-  const chainModelIds = modelChain.models.map((spec) => spec.id)
+  const chainModelIds = servingModels.map((spec) => spec.id)
   // Jedna granica izlaza za rezervaciju, granicu po walletu i max_tokens prema provideru: naplata po
   // stvarnom izlazu zato nikad ne prelazi rezervaciju. Lanac moze prijeci na drugi model, pa vrijedi
   // najmanji provjereni izlaz u lancu.
   const outputCap = taskRequest && engineContext
-    ? taskOutputTokens(taskRequest.task, engineContext, { base: MAX_TOKENS, ceiling: chainOutputCeiling(modelChain.models) })
+    ? taskOutputTokens(taskRequest.task, engineContext, { base: MAX_TOKENS, ceiling: chainOutputCeiling(servingModels) })
     : MAX_TOKENS
   // Cijena vrijedi za trenutak zahtjeva: rezervacija, granica izlaza i naplata koriste isti dan
   // (npr. Gemini promjena cijene u ponoc UTC ne smije podici naplatu iznad rezervacije).
@@ -265,14 +275,18 @@ async function handlePOST(req, requestContext = {}) {
   // The later wallet limit can only reduce provider output. Reserving a
   // smaller baseline would understate the atomic cross-instance daily cap
   // and the pending-reconciliation estimate when usage is unavailable.
-  const reservationEstimatedCharge = estimateChatCharge({
-    inputChars: billedInputChars,
-    model: chainModelIds,
-    attachmentChars,
-    maxOutputTokens: outputCap,
-    outputWeight: OUTPUT_WEIGHT,
-    at: pricedAt,
-  })
+  // Web pretraga: rezervacija pokriva tokene svih koraka modela (rezultati pretraga ostaju u kontekstu) i naknadu za
+  // svaku dopustenu pretragu (max_uses); naplata stvarne potrosnje nikad je ne prelazi (webSearchCharge).
+  const reservationEstimatedCharge = webSearch
+    ? estimateWebSearchCharge({ inputChars: billedInputChars, model: chainModelIds, maxOutputTokens: outputCap, at: pricedAt })
+    : estimateChatCharge({
+      inputChars: billedInputChars,
+      model: chainModelIds,
+      attachmentChars,
+      maxOutputTokens: outputCap,
+      outputWeight: OUTPUT_WEIGHT,
+      at: pricedAt,
+    })
   const billingContractEnabled = isBillingRpcContractEnabled()
   if (process.env.NODE_ENV === 'production' && !billingContractEnabled) {
     return json(503, { error: 'Naplate AI usluga još nije konfigurirana za siguran rad.' })
@@ -371,7 +385,8 @@ async function handlePOST(req, requestContext = {}) {
     return json(503, { error: 'Stanje walleta trenutno nije dostupno.' })
   }
   const balance = adminOverride ? Number.MAX_SAFE_INTEGER : projectAccess?.balance ?? wallet?.balance ?? 0
-  const requestMaxOutputTokens = maxAffordableOutputTokens({
+  // Web pretraga ne smanjuje izlaz po walletu: naknada za pretrage je fiksna, pa zahtjev koji ne stane cijeli ide na 402.
+  const requestMaxOutputTokens = webSearch ? outputCap : maxAffordableOutputTokens({
     balance,
     minimumBalance: MIN_BALANCE,
     inputChars: billedInputChars,
@@ -381,7 +396,7 @@ async function handlePOST(req, requestContext = {}) {
     maxOutputTokens: outputCap,
     at: pricedAt,
   })
-  const estimatedCharge = estimateChatCharge({
+  const estimatedCharge = webSearch ? reservationEstimatedCharge : estimateChatCharge({
     inputChars: billedInputChars,
     attachmentChars,
     model: chainModelIds,
@@ -546,7 +561,9 @@ async function handlePOST(req, requestContext = {}) {
   // Isti tekst kao routeSystemPrompt (system-boundary.ts), čija duljina s čuvarom je MAX_SYSTEM_PROMPT_CHARS.
   const system = policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY
   let upstream = null
-  for (const [index, spec] of modelChain.models.entries()) {
+  // Stvarni rezultati alata web_search i broj pretraga (naplata) iz toka providera; samo za web pretragu.
+  const webCollector = webSearch ? createWebSearchCollector() : null
+  for (const [index, spec] of servingModels.entries()) {
     const opened = await openModelStream({
       model: spec,
       apiKey: providerApiKey(spec.provider, process.env),
@@ -555,6 +572,7 @@ async function handlePOST(req, requestContext = {}) {
       maxOutputTokens: requestMaxOutputTokens,
       signal: upstreamController.signal,
       cacheSystemPrompt: true,
+      ...(webCollector ? { tools: [webSearchTool()], onEvent: webCollector.onEvent } : {}),
     })
     if (opened.ok) {
       upstream = opened
@@ -563,7 +581,7 @@ async function handlePOST(req, requestContext = {}) {
     logAiEvent({
       eventName: 'ai_provider_attempt_failed', requestId, userId, projectId: canonicalProjectId,
       provider: spec.provider, model: spec.id, attempt: index + 1, status: opened.status ?? undefined,
-      errorCode: opened.code, outcome: index + 1 < modelChain.models.length ? 'failover' : 'failed',
+      errorCode: opened.code, outcome: index + 1 < servingModels.length ? 'failover' : 'failed',
     }, 'error')
     if (opened.code === 'aborted') break
   }
@@ -616,8 +634,19 @@ async function handlePOST(req, requestContext = {}) {
         }
         throw new Error('Billing usage unavailable')
       }
-      // Stvarna potrošnja × cijena stvarnog modela iz registra, nikad više od današnje naplate.
-      const charged = adminOverride ? 0 : chargeUnitsForUsage(servedModel, usage, pricedAt, OUTPUT_WEIGHT)
+      // Stvarna potrošnja × cijena stvarnog modela iz registra, nikad više od današnje naplate. Web pretraga: tokeni i
+      // naknada po stvarnoj pretrazi (usage.server_tool_use.web_search_requests), nikad više od rezervacije.
+      const webBilling = webCollector && !adminOverride
+        ? webSearchCharge({ model: servedModel, usage, searches: webCollector.searches(), reserved: reservationEstimatedCharge, at: pricedAt })
+        : null
+      if (webBilling?.clamped) {
+        logAiEvent({
+          eventName: 'web_search_usage_over_reservation', requestId, billingRequestId, userId, projectId: canonicalProjectId,
+          model: servedModel, inputTokens, outputTokens, estimatedCharge: reservationEstimatedCharge, charged: webBilling.tokenUnits + webBilling.feeUnits,
+          webSearchRequests: webCollector.searches(), outcome: 'clamped_to_reservation',
+        }, 'error')
+      }
+      const charged = adminOverride ? 0 : webBilling ? webBilling.charged : chargeUnitsForUsage(servedModel, usage, pricedAt, OUTPUT_WEIGHT)
       let data
       let error
       try {
@@ -683,6 +712,7 @@ async function handlePOST(req, requestContext = {}) {
       logAiEvent({
         eventName: 'billing_settled', requestId, billingRequestId, userId, projectId: canonicalProjectId,
         model: servedModel, provider: upstream.model.provider, inputTokens, outputTokens, charged, billingState: 'settled', outcome: 'settled',
+        ...(webCollector ? { webSearchRequests: webCollector.searches() } : {}),
       })
     })().finally(async () => {
       clearTimeout(upstreamTimeout)
@@ -702,13 +732,23 @@ async function handlePOST(req, requestContext = {}) {
   }
   const counted = new ReadableStream({
     async start(controller) {
+      // Web pretraga: tekst modela se ne prosljeduje (mogao bi nositi poveznicu koje nema u rezultatima). Ruta ga skuplja,
+      // provjerava prema stvarnim rezultatima alata i salje JEDAN okvir s provjerenim JSON-om; dok traje, SSE komentar
+      // drzi vezu otvorenom (klijent cita samo `data:` retke).
+      const ping = webCollector ? setInterval(() => { try { controller.enqueue(encoder.encode(': ping\n\n')) } catch { /* zatvoreno */ } }, 10_000) : null
       try {
         const screenTask = taskRequest?.task.kind === 'source_screen'
+        let collected = ''
         let answer = ''
         for await (const text of upstream.text) {
-          if (screenTask) answer += text
-          controller.enqueue(encoder.encode(encodeTextDeltaFrame(text)))
+          if (webCollector) collected += text
+          else {
+            if (screenTask) answer += text
+            controller.enqueue(encoder.encode(encodeTextDeltaFrame(text)))
+          }
         }
+        if (ping) clearInterval(ping)
+        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(webSearchAnswer(collected, webCollector)))))
         if (screenTask) {
           // Potpisane presude tek nakon uspjesne naplate: pad naplate znaci da nema presude (fail closed, izvor ne ulazi).
           await consume()
@@ -731,6 +771,7 @@ async function handlePOST(req, requestContext = {}) {
         await consume()
         controller.close()
       } catch (error) {
+        if (ping) clearInterval(ping)
         await consume().catch(logFinalizationFailure)
         try { controller.error(error) } catch { /* client already cancelled */ }
       }

@@ -60,6 +60,8 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
   final_review: 'final_review',
   source_concepts: 'checks',
   source_screen: 'checks',
+  // Web pretraga: Haiku, samo Anthropic modeli lanca (alat web_search; ruta filtrira lanac, lib/server/sources/web-search.ts).
+  source_web_search: 'checks',
 }
 
 export function roleForTask(kind: string | null | undefined): ModelRole {

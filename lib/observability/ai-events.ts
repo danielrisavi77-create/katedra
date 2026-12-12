@@ -18,6 +18,8 @@ export interface AiEventMetadata {
   estimatedCharge?: number
   charged?: number
   citationCount?: number
+  /** Web pretraga modelom: broj stvarnih pretraga (naplata po pretrazi). */
+  webSearchRequests?: number
   inputArtifactCount?: number
   billingState?: string
   outcome?: string
@@ -50,6 +52,7 @@ export function safeAiEvent(event: AiEventMetadata): Record<string, unknown> {
     ...optionalInteger(event.estimatedCharge, 'estimatedCharge'),
     ...optionalInteger(event.charged, 'charged'),
     ...optionalInteger(event.citationCount, 'citationCount'),
+    ...optionalInteger(event.webSearchRequests, 'webSearchRequests'),
     ...optionalInteger(event.inputArtifactCount, 'inputArtifactCount'),
     ...optionalString(event.billingState, 'billingState', 80),
     ...optionalString(event.outcome, 'outcome', 80),

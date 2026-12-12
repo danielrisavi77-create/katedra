@@ -331,6 +331,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         // Potpisane presude servera (okvir nakon naplate); bez njih nijedan izvor ne ulazi u rad.
         screenSources: (sourceScreen) => screenSourcesTask({ manuscript, sourceScreen, signal }),
         updateSources: (update, projectId) => optionsRef.current.onUpdateSources ? optionsRef.current.onUpdateSources(update, projectId) : Promise.resolve(false),
+        searchWeb: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_web_search' }, context: { sourceScreen }, signal, onText: () => {} }),
       })
       if (stage.kind === 'aborted') return true
       if (stage.kind === 'pause') {

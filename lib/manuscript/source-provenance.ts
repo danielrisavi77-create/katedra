@@ -2,10 +2,11 @@
 // na oba mjesta, da sučelje ne tvrdi više od upute. Bez uputa modelu (to je samo vokabular oznaka).
 import type { ManuscriptSourceV1 } from './types'
 
-export type SourceProvenance = 'registry' | 'student'
+export type SourceProvenance = 'registry' | 'web' | 'student'
 
 export const PROVENANCE_LABEL: Readonly<Record<SourceProvenance, string>> = {
   registry: 'pronađeno u registru (metapodaci provjereni)',
+  web: 'pronađeno web pretragom (metapodaci nisu potvrđeni u registru)',
   student: 'student priložio',
 }
 export const FULL_TEXT_LABEL = 'puni tekst pročitan'
@@ -18,6 +19,10 @@ export const NOT_IN_LIST = 'nije na popisu izvora rada'
  */
 const REGISTRY_ID = /^(doi|openalex|crossref|semanticscholar|pubmed|europepmc|core|doaj|hrcak|eurlex|narodne-novine|data-link):\S/
 
+/** Web pogodak koji nijedan registar nije potvrdio (lib/server/sources/web-resolve.ts): id `web:<domena>:<sazetak>`. */
+const WEB_ID = /^web:\S/
+
 export function sourceProvenance(source: Pick<ManuscriptSourceV1, 'id' | 'origin'>): SourceProvenance {
-  return source.origin === 'registry' && REGISTRY_ID.test(source.id) ? 'registry' : 'student'
+  if (source.origin !== 'registry') return 'student'
+  return REGISTRY_ID.test(source.id) ? 'registry' : WEB_ID.test(source.id) ? 'web' : 'student'
 }

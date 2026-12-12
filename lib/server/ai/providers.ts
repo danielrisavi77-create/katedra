@@ -32,6 +32,13 @@ export interface ModelStreamRequest {
   fetchImpl?: FetchImpl
   /** Anthropic: oznaci stabilni system prefiks za prompt caching (ignorira se ispod minimalne duljine). */
   cacheSystemPrompt?: boolean
+  /**
+   * Serverski alati providera (samo Anthropic, npr. web_search u lib/server/sources/web-search.ts). Drugi provider s
+   * alatima se ne zove: otvaranje vraca `unsupported` prije ijednog mreznog poziva.
+   */
+  tools?: ReadonlyArray<Record<string, unknown>>
+  /** Svaki dogadaj toka providera, prije normalizacije (npr. rezultati alata i broj pretraga za naplatu). */
+  onEvent?: (event: Record<string, unknown>) => void
 }
 
 export type ModelStream = {
@@ -45,7 +52,7 @@ export type ModelStream = {
   cancel(): Promise<void>
 }
 
-export type ModelStreamOpenFailure = { ok: false; model: ModelSpec; status: number | null; code: 'network' | 'http' | 'no_body' | 'aborted' }
+export type ModelStreamOpenFailure = { ok: false; model: ModelSpec; status: number | null; code: 'network' | 'http' | 'no_body' | 'aborted' | 'unsupported' }
 
 export class ModelStreamError extends Error {
   constructor(readonly code: 'provider_error' | 'malformed') {
@@ -68,6 +75,7 @@ const count = (value: unknown): number => {
 /** Otvori tok kod providera modela. Neuspjeh prije prvog bajta vraca se kao vrijednost (za failover). */
 export async function openModelStream(request: ModelStreamRequest): Promise<ModelStream | ModelStreamOpenFailure> {
   const adapter = ADAPTERS[request.model.provider]
+  if (request.tools?.length && request.model.provider !== 'anthropic') return { ok: false, model: request.model, status: null, code: 'unsupported' }
   // Bez izricitog fetchImpl: simulacija na stagingu, odbijanje kad je simulacija odbijena, inace mreza.
   const fetchImpl = request.fetchImpl ?? providerFetch()
   const { url, init } = adapter.request(request)
@@ -99,6 +107,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
         throw new ModelStreamError('malformed')
       }
       if (!event || typeof event !== 'object') throw new ModelStreamError('malformed')
+      request.onEvent?.(event as Record<string, unknown>)
       const delta = adapter.event(event as Record<string, unknown>, usage, state)
       if (delta) yield delta
     }
@@ -165,7 +174,7 @@ type Obj = Record<string, unknown>
 const obj = (value: unknown): Obj => (value && typeof value === 'object' && !Array.isArray(value) ? value as Obj : {})
 
 const anthropic: Adapter = {
-  request({ model, apiKey, system, messages, maxOutputTokens, cacheSystemPrompt }) {
+  request({ model, apiKey, system, messages, maxOutputTokens, cacheSystemPrompt, tools }) {
     return {
       url: ANTHROPIC_URL,
       init: {
@@ -179,6 +188,7 @@ const anthropic: Adapter = {
             ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }]
             : system,
           messages,
+          ...(tools?.length ? { tools } : {}),
         }),
       },
     }

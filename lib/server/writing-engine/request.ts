@@ -323,7 +323,7 @@ export function parseEvidenceSnapshots(raw: unknown): { ok: true; value: Evidenc
   }
 }
 
-const SOURCE_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen'])
+const SOURCE_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen', 'source_web_search'])
 
 /**
  * Podaci za korak izvora: obvezni za source_concepts i source_screen, zabranjeni za ostale zadatke. Kandidati imaju
@@ -342,6 +342,11 @@ function parseSourceScreen(raw: unknown, kind: WritingTaskKind): SourceScreenSna
   const concepts = list(value.concepts, L.screenConcepts, 'sourceScreen.concepts').map((item) => text(item, L.screenConceptChars, 'sourceScreen.concepts').trim()).filter(Boolean)
   const rawCandidates = list(value.candidates, L.screenCandidates, 'sourceScreen.candidates')
   if (kind === 'source_concepts' && rawCandidates.length) bad('Prijedlog pojmova ne prima kandidate.')
+  // Web pretraga trazi izvore sama: kandidati registra ne idu uz nju (model ne smije "potvrditi" dani popis).
+  if (kind === 'source_web_search' && rawCandidates.length) bad('Web pretraga ne prima kandidate.')
+  const languageRaw = value.language === undefined || value.language === null ? '' : value.language
+  if (typeof languageRaw !== 'string' || (languageRaw && !/^[a-z]{2}$/.test(languageRaw))) bad('Neispravan jezik rada.')
+  if (languageRaw && kind !== 'source_web_search') bad('Jezik rada ide samo uz web pretragu.')
   if (kind === 'source_screen' && !rawCandidates.length) bad('Probir izvora traži kandidate.')
   const ids = new Set<string>()
   const candidates = rawCandidates.map((item) => {
@@ -357,7 +362,7 @@ function parseSourceScreen(raw: unknown, kind: WritingTaskKind): SourceScreenSna
     if (c.origin !== undefined && c.origin !== 'registry' && c.origin !== 'student') bad('Neispravan kandidat za probir.')
     return { id, title, ...(year ? { year } : {}), ...(abstract ? { abstract } : {}), ...(c.foundational === true ? { foundational: true } : {}), ...(c.origin === 'student' ? { origin: 'student' as const } : {}) }
   })
-  return { topic, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(candidates.length ? { candidates } : {}) }
+  return { topic, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(candidates.length ? { candidates } : {}), ...(languageRaw ? { language: languageRaw as string } : {}) }
 }
 
 /** Je li tijelo zahtjeva novi oblik (zadatak) umjesto naslijeđenih poruka. */

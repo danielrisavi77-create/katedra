@@ -111,3 +111,19 @@ describe('studentov izvor i obrazloženje', () => {
     expect(admitSources({ title: TITLE, sources: [forged] }, TEST_BINDING, TEST_SCREENING_KEY)).toMatchObject({ ok: false, refused: [{ code: 'invalid' }] })
   })
 })
+
+describe('web pogodak bez potvrde registra (PR 138)', () => {
+  const web: ManuscriptSourceV1 = { id: 'web:primjer.hr:abc123', title: 'Intergovernmentalizam u praksi', year: '2022', origin: 'registry', verified: false }
+  const sign = (ocjena: string) => signScreenAnswer({ key: TEST_SCREENING_KEY, binding: BIND, candidates: [{ id: web.id, title: web.title, year: 2022 }], answer: JSON.stringify({ ocjene: [{ id: web.id, ocjena, razlog: 'teorijski okvir rada' }] }), model: 'm', at: 't' }).verdicts[0]
+
+  it('potpis kandidata vrijedi za izvor u radu (Katedrin nalaz, isto porijeklo kao registar)', () => {
+    const row = sign('da')
+    expect(admitSources({ title: TITLE, sources: [{ ...web, screening: { token: row.token, verdict: 'yes', reason: '', topicKey: '', at: '' } }] }, TEST_BINDING, TEST_SCREENING_KEY)).toEqual({ ok: true, overrides: [] })
+  })
+
+  it('"ne" za web pogodak ne može se zadržati obrazloženjem (nije studentov izvor)', () => {
+    const row = sign('ne')
+    const kept = { ...web, screening: { token: row.token, verdict: 'no' as const, reason: '', topicKey: '', at: '', override: { justification: 'Ovaj izvor je ključan za analizu teme rada i mora ostati.', at: '' } } }
+    expect(admitSources({ title: TITLE, sources: [kept] }, TEST_BINDING, TEST_SCREENING_KEY)).toMatchObject({ ok: false, refused: [{ code: 'not_relevant' }] })
+  })
+})

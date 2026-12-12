@@ -18,12 +18,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import {
   OVERRIDE_MIN_CHARS, SCREENING_REASON_CHARS, SCREENING_TOKEN_CHARS, SCREENING_TOKEN_PREFIX, VERDICT_FRAME_TYPE,
   sourceIdentity, sourceOrigin, topicKey, topicNormal,
-  type ScreenVerdict, type SignedVerdictRow, type VerdictFrame,
+  type ScreeningOrigin, type ScreenVerdict, type SignedVerdictRow, type VerdictFrame,
 } from '../../manuscript/source-verdict'
 import type { ScreenCandidateSnapshot } from '../../manuscript/ai-task-contract'
 import { parseScreenAnswer, SCREEN_REASON_MIN } from '../../manuscript/source-screening'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
-import type { SourceProvenance } from '../../manuscript/source-provenance'
 
 const KEY_LABEL = 'katedra/source-screening/v1'
 const VERDICTS: ReadonlySet<string> = new Set(['yes', 'maybe', 'no'])
@@ -46,11 +45,11 @@ interface TokenPayload { d: ScreenVerdict; m: string; at: string }
 
 const b64 = (value: Buffer | string) => Buffer.from(value).toString('base64url')
 
-function mac(key: Buffer, binding: VerdictBinding, identity: string, origin: SourceProvenance, payload: string): Buffer {
+function mac(key: Buffer, binding: VerdictBinding, identity: string, origin: ScreeningOrigin, payload: string): Buffer {
   return createHmac('sha256', key).update(JSON.stringify([SCREENING_TOKEN_PREFIX, binding.userId, binding.projectId, topicNormal(binding.title), identity, origin, payload])).digest()
 }
 
-export function signVerdict(key: Buffer, binding: VerdictBinding, source: { id: string; title: string; year?: string | number | null; origin: SourceProvenance }, verdict: ScreenVerdict, model: string, at: string): string {
+export function signVerdict(key: Buffer, binding: VerdictBinding, source: { id: string; title: string; year?: string | number | null; origin: ScreeningOrigin }, verdict: ScreenVerdict, model: string, at: string): string {
   const payload = b64(JSON.stringify({ d: verdict, m: model.slice(0, 80), at } satisfies TokenPayload))
   return `${SCREENING_TOKEN_PREFIX}.${payload}.${b64(mac(key, binding, sourceIdentity(source), source.origin, payload))}`
 }
@@ -144,7 +143,7 @@ export function signScreenAnswer(input: {
     if (!row) continue
     const reason = row.reason.trim().slice(0, SCREENING_REASON_CHARS)
     const verdict: ScreenVerdict = row.verdict === 'yes' && reason.length < SCREEN_REASON_MIN ? 'maybe' : row.verdict
-    const origin: SourceProvenance = candidate.origin === 'student' ? 'student' : 'registry'
+    const origin: ScreeningOrigin = candidate.origin === 'student' ? 'student' : 'registry'
     verdicts.push({ id: candidate.id, verdict, reason, token: signVerdict(input.key, input.binding, { id: candidate.id, title: candidate.title, year: candidate.year ?? null, origin }, verdict, input.model, input.at) })
   }
   return { type: VERDICT_FRAME_TYPE, topicKey: topicKey(input.binding.title), model: input.model, at: input.at, verdicts }

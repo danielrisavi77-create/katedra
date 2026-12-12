@@ -8,7 +8,7 @@
  * zastarjelosti, a server vjeruje jedino tokenu. Promjena naslova rada mijenja temu, pa sve presude zastarijevaju.
  */
 
-import { sourceProvenance, type SourceProvenance } from './source-provenance'
+import { sourceProvenance } from './source-provenance'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export type ScreenVerdict = 'yes' | 'maybe' | 'no'
@@ -108,8 +108,14 @@ export function sourceIdentity(source: { id: string; title: string; year?: strin
   return JSON.stringify([source.id.trim(), normalizeForKey(source.title).slice(0, 200), yearKey(source.year)])
 }
 
-export function sourceOrigin(source: Pick<ManuscriptSourceV1, 'id' | 'origin'>): SourceProvenance {
-  return sourceProvenance(source)
+/**
+ * Porijeklo za potpis i odluke probira: izvor koji je pronašla Katedra (registar ili web pretraga modelom) ili studentov.
+ * Web pogodak bez potvrde registra vrijedi kao Katedrin nalaz: bez "da" izlazi iz rada i nema studentova obrazloženja.
+ */
+export type ScreeningOrigin = 'registry' | 'student'
+
+export function sourceOrigin(source: Pick<ManuscriptSourceV1, 'id' | 'origin'>): ScreeningOrigin {
+  return sourceProvenance(source) === 'student' ? 'student' : 'registry'
 }
 
 /**

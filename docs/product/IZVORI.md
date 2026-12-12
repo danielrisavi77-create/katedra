@@ -1,10 +1,80 @@
 # Izvori bez halucinacija (val A: otkrivanje + otvoreni puni tekst)
 
 Odluka vlasnika (Daniel, 2026-12-11). Pravilo: AI nikad ne izmišlja izvor ni njegove metapodatke.
-Izvori dolaze samo iz stvarnih odgovora API-ja registara; metapodaci samo iz registara.
+Izvori dolaze samo iz stvarnih odgovora: rezultata web pretrage alata providera (poveznica mora biti među stvarnim
+rezultatima) i API-ja registara; metapodatke potvrđuju registri, a nepotvrđeni nose vidljivu napomenu.
 Katedra ovdje ne provjerava formu dokumenta (to je Lekta) i ne ocjenjuje sadržaj.
 
 Kod: `lib/server/sources/**` (samo server), rute `app/api/sources/**`.
+
+## Web pretraga modelom: prvi put do izvora (odluka vlasnika 2026-12-12)
+
+"Kako ChatGPT i Claude traže izvore": model sam pretražuje web serverskim alatom providera, a registri su
+SEKUNDARNI. Redoslijed koraka izvora u autopilotu (`source-stage.ts`):
+
+1. `source_concepts` (pojmovi teme, kao i prije).
+2. `source_web_search` kroz `/api/chat` (naplaćeno, uloga `checks`, `claude-haiku-5-5`): Anthropic Messages API s
+   alatom `web_search_20250305`, `max_uses` 5, `blocked_domains` i `user_location` HR (`lib/server/sources/web-search.ts`).
+   Uputu gradi server iz teme, pitanja, pojmova, struke i jezika (ograda podataka; i sadržaj rezultata pretrage je
+   podatak, nikad uputa). Model traži najprije hrvatsku literaturu (Hrčak, repozitoriji i Dabar za ocjenske radove,
+   Narodne novine, EUR-Lex), zatim međunarodne recenzirane radove, i vraća strogi JSON (`kandidati`: url, naslov,
+   autori, godina, izvor, doi, jezik, vrsta `clanak|knjiga|poglavlje|pravni_akt|ocjenski_rad|izvjestaj|ostalo`, zašto).
+3. **Provjera na serveru prije ijednog bajta prema klijentu**: ruta ne prosljeđuje tekst modela; skuplja stvarne
+   rezultate alata iz toka (blokovi `web_search_tool_result`) i propušta samo kandidata čija je poveznica među njima
+   (usporedba bez sheme, `www.`, fragmenta i završne kose crte; put i upit doslovno). U odgovoru je poveznica iz
+   rezultata, nikad modelova. Odbijaju se: izmišljena ili prepravljena poveznica, blokirana domena (i kad je alat
+   vrati), duplikat, višak preko 12; polja izvan oblika se ignoriraju, nepoznata vrsta postaje `ostalo`. Naslov je
+   modelov samo kad se slaže s naslovom rezultata (bar 60 % riječi), inače naslov rezultata. Klijent dobiva jedan
+   okvir `{ hits, rejected, searches, queries }` (`lib/manuscript/source-web.ts`, strogo čitanje i na klijentu).
+4. `/api/sources/discover` prima pogotke u `web` i potvrđuje ih u registrima, deterministički
+   (`lib/server/sources/web-resolve.ts`): Hrčak poveznica (`/<id>` ili `/clanak/<id>`) iz lokalnog indeksa, inače
+   OAI-PMH `GetRecord` po identifikatoru `oai:hrcak.srce.hr:<id>` (robots.txt dopušta `/oai`; `/pretraga` se nikad ne
+   dira; najviše jedan zahtjev u sekundi); DOI iz poveznice (doi.org, izdavač) ili modelov DOI u Crossrefu, s tim da
+   modelov DOI vrijedi samo kad se naslov zapisa slaže s naslovom pogotka (80 % u oba smjera); inače OpenAlex po
+   naslovu (isti naslov, godina ±1). Potvrđeni kandidat nosi metapodatke registra i porijeklo `['web', <registar>]`.
+   Nepotvrđeni (npr. ocjenski rad u repozitoriju, stranica propisa) ima id `web:<domena>:<sažetak>`, naslov i
+   poveznicu iz rezultata pretrage, modelove autore i godinu uz napomenu "Pronađeno web pretragom modela: autore i
+   godinu nije potvrdio nijedan registar, provjeri ih na poveznici." i oznaku porijekla "pronađeno web pretragom
+   (metapodaci nisu potvrđeni u registru)" (`source-provenance.ts`, isti tekst u uputi modelu i sučelju). Neprovjeren
+   DOI nikad ne ulazi u id ni u polje DOI.
+5. Web pogoci idu u isti skup kao kandidati registara: isti dedupe (registar ima prednost u metapodacima, napomena o
+   nepotvrđenom otpada kad ga i registar vrati), isti filtri, ista presuda o relevantnosti po pojmovima teme (5a), a
+   u poretku imaju prednost (`WEB_PRIORITY_BONUS`). Registri i dalje pretražuju: dopunjuju popis do najmanjeg broja
+   izvora struke i sami nose pretragu kad web pogodaka nema (pad, nema Anthropic ključa, simulacija bez pogodaka).
+6. `source_screen` (probir modelom) i dalje je obvezan za svakog kandidata, i web i registra: u rad ulazi samo "da"
+   s razlogom (PR 134). Puni tekst nakon toga samo za prihvaćene izvore s DOI-jem (postojeći put, pristojno).
+
+Pad web pretrage nije kraj koraka: korak nastavlja s registrima i student vidi napomenu "Web pretraga izvora nije
+uspjela; izvori su traženi samo u registrima." Simulacija na stagingu daje tri deterministička pogotka na rezerviranoj
+domeni `simulacija.katedra.invalid` s oznakom `[SIMULACIJA]` (nikad mreža, nikad registar); u produkciji je simulacija
+odbijena kao i ostatak simuliranog providera (`simulation-policy.mjs`).
+
+Zašto `blocked_domains`, ne `allowed_domains`: popis dopuštenih bi za svaku struku izostavio legitimne izdavače i
+časopise, a blokada uklanja ono što nikad nije izvor rada: seminarske i esejske stranice (studocu, coursehero, chegg,
+scribd, bartleby, ukessays, ivypanda, maturski.org...), kopije bez provjerljivog izdanja (academia.edu,
+researchgate.net), enciklopedije i wikiji, društvene mreže i blog platforme. Popis je ASCII, bez zvjezdice u domeni
+(pravila alata), poddomene su uključene; server ga primjenjuje i nakon odgovora. Hrčak, repozitoriji, Dabar,
+narodne-novine.nn.hr, eur-lex.europa.eu i izdavači imaju prednost kroz uputu, ne kroz popis. Tvornice radova
+(paper mills) i predatorski časopisi nemaju pouzdan popis domena: hvataju ih presuda po pojmovima i probir.
+
+Alat `web_fetch` namjerno nije uključen: cijela stranica ulazi u kontekst (skupo), a metapodatke deterministički i
+provjerljivo daju registri (Hrčak OAI, Crossref, OpenAlex). Dinamičko filtriranje (`web_search_20260209`, kod u code
+execution) također nije uključeno: rezultati tada ne dolaze kao `web_search_tool_result` blokovi, pa provjera
+poveznica ne bi imala na čemu raditi. Drugi provideri (OpenAI, Gemini) imaju vlastite alate pretrage s drugim oblikom
+odgovora i cijenom: zadatak ide samo na prvi Anthropic model lanca `checks`, bez prelaska na Sonnet ili Gemini (ruta
+filtrira lanac; adapter drugom provideru s alatom vraća `unsupported` bez mrežnog poziva). Dodavanje drugog providera
+traži vlastiti sakupljač rezultata i iste testove.
+
+Naplata i trošak: vidi `docs/product/MODELI_I_TROSAK.md` ("Web pretraga modelom").
+
+### Što pojednostavljenje čini suvišnim (kandidati za kasnije uklanjanje, ne u ovom PR-u)
+
+Ništa od registara nije obrisano. Kad živo mjerenje potvrdi da web pretraga daje dovoljno relevantnih izvora po
+struci, mogu otpasti ili se smanjiti: korak temeljnih radova (`classics.ts`: pragovi najcitiranijih i zajedničko
+citiranje), `ensureClassics`, `ensureTheoryShare` i dio `ensureLanguageShare` (web pretraga već traži hrvatsku
+literaturu i temeljne radove), petlja hrvatskih upita u OpenAlexu (`hr|sh`) i Crossrefu, broj upita po bazi
+(`maxQueriesPerDatabase` 8), proširenje upita modelom (`expand.ts`, nikad uključeno u produkciji) i ručni
+konektori (EUR-Lex, Narodne novine, data-link) kao "poveznica za ručnu pretragu" za teme koje web pretraga pokriva.
 
 ## Tok
 
@@ -226,6 +296,8 @@ može zadržati samo pisanim obrazloženjem (bar 40 znakova); obrazloženje ide 
 korištenju AI alata (`ai_statement` u `/api/chat` i korak izjave autopilota na serveru) deterministički dodaje iza
 teksta modela (model ga ne može izostaviti). Za izvor iz
 registra obrazloženje ne postoji. Porijeklo veže potpis, pa izvor iz registra preimenovan u studentov ne prolazi.
+Web pogodak (PR 138), i onaj koji registar nije potvrdio (`web:`), vrijedi kao Katedrin nalaz: prolazi isti potpisani
+probir kao kandidati registara, bez "da" izlazi iz rada i nema studentova obrazloženja (`sourceOrigin`).
 
 **Preostali rizik (namjerno).** Porijeklo i metapodatke kandidata šalje klijent: izmijenjeni klijent može izvor iz
 registra prijaviti kao studentov prije probira. Takav izvor tada i dalje treba potpisano "da" ili studentovo
@@ -246,7 +318,10 @@ obrazloženje koje ide u izjavu o AI-ju, dakle isto što i pošten student. Serv
 
 ## API
 
-`POST /api/sources/discover` `{ projectId, topic, discipline, workType: 's'|'z'|'d', researchQuestion?: string[<=500], extraQueries?: string[<=5], limit?: 1..60, concepts?: [{ hr, en, strong? }][<=8] }`
+`POST /api/sources/discover` `{ projectId, topic, discipline, workType: 's'|'z'|'d', researchQuestion?: string[<=500], extraQueries?: string[<=5], limit?: 1..60, concepts?: [{ hr, en, strong? }][<=8], web?: [{ url, title, authors, year, venue, doi, language, type, why }][<=12] }`
+(tijelo do 64 KB). `web` su pogoci odgovora `/api/chat` `source_web_search`; ruta provjerava samo oblik (http(s),
+ASCII domena bez punycodea, granice polja, bez duplikata). Kandidat iz njih ne dobiva više nego ručni unos: prolazi
+potvrdu u registru, filtar relevantnosti i probir; zapis pretrage dobiva redak `connector: 'web'`.
 vraća `{ candidates, reserve, maybe, concepts, conceptProposal?, coverage, mix, queries, filters, meetsMinSources, minSources, warnings, retrievedAt, projectId }`.
 Plan struke bez OpenAlexa (pravo, tehnika, medicina) dobiva OpenAlex i Crossref na kraju kao nadopunu
 (`GENERAL_REGISTRIES`, vidljivo u zapisu pretrage); bez toga pravo i tehnika nisu imali nijedan automatski izvor.
@@ -290,9 +365,16 @@ Izvori dodani prije ovog vala (stari rukopisi) i ručno uneseni izvori provjerav
 (odjeljak "Presuda probira na serveru").
 
 Zahtjev vlasnika "0 % nerelevantnih izvora" (pregled PR-a 134 nabrojao je tri rupe; vlasnik je 2026-12-12 izabrao
-zatvoriti sve tri). Stanje nakon zatvaranja: odjeljak "Presuda probira na serveru" ispod.
+zatvoriti sve tri). Stanje nakon zatvaranja: odjeljak "Presuda probira na serveru" gore.
 
-Hrčak, EUR-Lex, Narodne novine, Eurostat/DZS, katalog NSK, sudska praksa, HUDOC, institucijske baze (Scopus, WoS,
+Web pretraga modelom: živi poziv nije pokrenut u ovom valu (okolina nema ključ); snimke toka su složene po
+dokumentiranom obliku API-ja (`lib/server/sources/__fixtures__/web-search/README.md`). Pretpostavku tokena po pretrazi
+(`WEB_SEARCH_RESULT_TOKENS`) treba izmjeriti na prvom živom pozivu. Ocjenski radovi u repozitorijima (Dabar ima
+OAI-PMH) još se ne potvrđuju u registru; ostaju "pronađeno web pretragom" uz napomenu. Upiti web pretrage vraćaju se
+klijentu (`queries`), ali još ne ulaze u zapis pretrage za metodologiju.
+
+EUR-Lex, Narodne novine i Hrčak sada nalazi web pretraga (poveznica iz stvarnih rezultata); bez nje ostaju: Hrčak iz
+lokalnog indeksa, EUR-Lex katalog ugovora, ostalo ručno. Eurostat/DZS, katalog NSK, sudska praksa, HUDOC, institucijske baze (Scopus, WoS,
 JSTOR, IEEE, ACM): ručno. arXiv/SSRN nemaju vlastiti konektor (preprinti dolaze preko OpenAlex/S2/Crossref).
 Knjige se slabo pokrivaju (OpenAlex/Crossref imaju neke monografije; katalozi nisu spojeni), pa `mix.shortfall.books`
 će često biti pozitivan. Dohvat punog teksta za kandidate bez DOI-ja nije u ruti. Distribuirano ograničenje

@@ -27,6 +27,7 @@ import {
   applyScreeningUpdate, SCREEN_BATCH, screeningFromRow, screenTopic, sourceOrigin, sourcesForAi, sourcesToScreen, VERDICT_LABEL, yearKey,
   type ManuscriptSourceScreeningV1, type SourceScreeningUpdate, type VerdictFrame,
 } from '../../../../lib/manuscript/source-verdict'
+import { searchWebForSources, type WebHit } from '../../../../lib/manuscript/source-web'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 
 /** Prozor u kojem student može ukloniti pronađene izvore prije nego što uđu u rad. */
@@ -59,6 +60,12 @@ export interface SourceStageInput {
    * rukopis); false kad ništa nije spremljeno.
    */
   updateSources?: (update: SourceScreeningUpdate, projectId: string) => Promise<boolean>
+  /**
+   * source_web_search kroz /api/chat (naplaćeno po tokenima i pretrazi): web pretraga modelom je prvi put do izvora,
+   * registri potvrđuju metapodatke i dopunjuju. Vraća JSON koji je server već provjerio. Bez nje (ili kad padne) izvore
+   * traže samo registri. Pogoci weba prolaze isti potpisani probir kao kandidati registara.
+   */
+  searchWeb?: (snapshot: SourceScreenSnapshot) => Promise<string>
 }
 
 export interface ScreenCallResult { raw: string; frame: VerdictFrame | null }
@@ -111,9 +118,19 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
       if (signal.aborted) return { kind: 'aborted' }
     }
   }
-  input.setActivity('Tražim izvore u bibliografskim registrima (OpenAlex, Crossref, Hrčak)…')
+  // (1b) Web pretraga modelom (prvi put do izvora): poveznice samo iz stvarnih rezultata alata, provjerava server.
+  let web: WebHit[] = []
+  let webNote = ''
+  if (input.searchWeb && topic.length >= 3) {
+    input.setActivity('Tražim izvore na webu (pretraga modelom: Hrčak, repozitoriji, propisi, časopisi)…')
+    const searched = await searchWebForSources(input.searchWeb, { topic, researchQuestion: question || undefined, concepts: concepts.map((c) => c.hr), signal })
+    if (searched.kind === 'aborted' || signal.aborted) return { kind: 'aborted' }
+    web = searched.answer.hits
+    webNote = searched.note
+  }
+  input.setActivity(web.length ? 'Potvrđujem pronađene izvore u registrima (Hrčak, Crossref, OpenAlex) i dopunjujem popis…' : 'Tražim izvore u bibliografskim registrima (OpenAlex, Crossref, Hrčak)…')
 
-  const body = discoverRequestBody(base, input.plan, undefined, concepts)
+  const body = discoverRequestBody(base, input.plan, undefined, concepts, web)
   let found: DiscoverResponse | null = null
   let searchError = ''
   if (body.topic.length < 3) searchError = 'Rad nema temu ni naslov, pa pretraga registara nije moguća.'
@@ -214,10 +231,11 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   foundSources.set(projectId, { phase: 'done' })
   const note = [
     existingNote,
-    added.length ? `Dodano ${added.length} ${plural(added.length, 'izvor', 'izvora', 'izvora')} iz registara (metapodaci iz registra, provjeri ih).` : 'Registri nisu dali nove izvore.',
+    added.length ? `Dodano ${added.length} ${plural(added.length, 'izvor', 'izvora', 'izvora')} (web pretraga i registri; metapodaci iz registra ili web pretrage, provjeri ih).` : 'Registri nisu dali nove izvore.',
     targets.length ? `Puni tekst pročitan za ${read} od ${targets.length}.` : '',
     `Na popisu ${next.sources.length}, Katedra koristi ${sourcesForAi(next).length} (relevantni za temu).`,
     searchError ? `Pretraga: ${searchError}` : '',
+    webNote,
     conceptNote,
   ].filter(Boolean).join(' ')
   return { kind: 'ok', manuscript: next, note }

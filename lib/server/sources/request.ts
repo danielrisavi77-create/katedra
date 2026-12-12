@@ -4,12 +4,13 @@ import type { LegacyWorkType } from '../../manuscript/types'
 import { CONCEPT_FORM_CHARS, CONCEPT_PROPOSAL_MAX } from '../../manuscript/source-screening'
 import type { ProposedConcept } from './concepts'
 import { cleanDoi } from './normalize'
+import { readWebHit, webUrlKey, WEB_HIT_LIMITS, type WebHit } from '../../manuscript/source-web'
 
 export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, researchQuestionMax: 500, queryMax: 160, extraQueries: 5, limitMax: 60, fetchMaxDois: 2 } as const
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number; researchQuestion?: string; concepts?: ProposedConcept[] }
+export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number; researchQuestion?: string; concepts?: ProposedConcept[]; web?: WebHit[] }
 export interface FetchRequest { projectId: string; dois: string[] }
 
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
@@ -52,9 +53,24 @@ export function parseDiscoverRequest(body: unknown): Parsed<DiscoverRequest> {
     if (!hr || !en || hr.length > CONCEPT_FORM_CHARS || en.length > CONCEPT_FORM_CHARS) return fail('Neispravni pojmovi teme.')
     concepts.push({ hr, en, strong: c.strong === true })
   }
+  // Pogoci web pretrage modelom (odgovor /api/chat source_web_search, koji je poveznice vec provjerio prema rezultatima
+  // alata). Ovdje samo oblik: http(s) poveznica, ogranicena polja, bez duplikata. Kandidat iz njih i dalje prolazi
+  // potvrdu u registru, filtar relevantnosti i probir; student koji ih sam posalje ne dobiva vise nego rucnim unosom.
+  const webRaw = body.web === undefined || body.web === null ? [] : body.web
+  if (!Array.isArray(webRaw) || webRaw.length > WEB_HIT_LIMITS.hits) return fail('Neispravni pogoci web pretrage.')
+  const web: WebHit[] = []
+  const seenWeb = new Set<string>()
+  for (const raw of webRaw) {
+    const hit = readWebHit(raw)
+    const key = hit ? webUrlKey(hit.url) : null
+    if (!hit || !key) return fail('Neispravni pogoci web pretrage.')
+    if (seenWeb.has(key)) continue
+    seenWeb.add(key)
+    web.push(hit)
+  }
   const limit = body.limit === undefined ? 30 : body.limit
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > SOURCE_REQUEST_LIMITS.limitMax) return fail('Neispravno ograničenje broja izvora.')
-  return { ok: true, value: { projectId, topic, discipline: body.discipline as DisciplineId, workType: body.workType, extraQueries, limit, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}) } }
+  return { ok: true, value: { projectId, topic, discipline: body.discipline as DisciplineId, workType: body.workType, extraQueries, limit, ...(researchQuestion ? { researchQuestion } : {}), ...(concepts.length ? { concepts } : {}), ...(web.length ? { web } : {}) } }
 }
 
 export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {

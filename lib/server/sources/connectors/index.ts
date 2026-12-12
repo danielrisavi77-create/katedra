@@ -1,4 +1,4 @@
-import type { ProviderId, SourceConnector } from '../types'
+import type { ProviderId, RegistryProviderId, SourceConnector } from '../types'
 import { core } from './core'
 import { crossref } from './crossref'
 import { doaj } from './doaj'
@@ -9,7 +9,7 @@ import { openalex } from './openalex'
 import { pubmed } from './pubmed'
 import { semanticscholar } from './semanticscholar'
 
-export const CONNECTORS: Record<ProviderId, SourceConnector> = {
+export const CONNECTORS: Record<RegistryProviderId, SourceConnector> = {
   openalex, crossref, semanticscholar, pubmed, europepmc, core, doaj,
   hrcak, eurlex, 'narodne-novine': narodneNovine, 'data-link': dataLink,
 }
