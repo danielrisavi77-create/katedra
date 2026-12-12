@@ -81,6 +81,7 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
     type,
     url: isHttpUrl(landing) ? landing : doi ? `https://doi.org/${doi}` : null,
     oaPdfUrl: isHttpUrl(pdf) ? pdf : isHttpUrl(oaUrl) && /\.pdf($|\?)/i.test(oaUrl) ? oaUrl : null,
+    openAccess: work.open_access?.is_oa === true,
     abstract: invertedIndexToText(work.abstract_inverted_index),
     language: normalizeLanguage(work.language),
     citedBy: work.cited_by_count ?? null,

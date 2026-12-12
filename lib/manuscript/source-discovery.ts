@@ -8,13 +8,14 @@
 import { detectDiscipline } from '../academic/disciplines'
 import { recordForSource } from '../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../evidence/types'
+import { countOpenCopies, hasOpenCopy } from '../server/sources/open-access'
 import { candidateToManuscriptSource, type SourceCandidate } from '../server/sources/types'
 import { WRITING_TASK_LIMITS, type ScreenCandidateSnapshot, type SourceScreenSnapshot } from './ai-task-contract'
 import type { ProposedConceptRow } from './source-screening'
 import type { WebHit } from './source-web'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
-export { candidateToManuscriptSource }
+export { candidateToManuscriptSource, countOpenCopies }
 export type { SourceCandidate }
 
 /** Najviše DOI-ja za dohvat punog teksta u jednom prolazu autopilota (ruta: 2 po pozivu, 4 poziva u minuti). */
@@ -148,8 +149,8 @@ export function withCandidates(sources: readonly ManuscriptSourceV1[], candidate
 /** DOI-ji za dohvat punog teksta: izvori s popisa koji imaju DOI, prvo oni za koje registar zna otvorenu kopiju. */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
   const withDoi = candidates.filter((candidate) => candidate.doi && sourceIds.has(candidate.id))
-  const open = withDoi.filter((candidate) => candidate.oaPdfUrl)
-  const rest = withDoi.filter((candidate) => !candidate.oaPdfUrl)
+  const open = withDoi.filter(hasOpenCopy)
+  const rest = withDoi.filter((candidate) => !hasOpenCopy(candidate))
   return [...open, ...rest].slice(0, Math.max(0, max))
 }
 

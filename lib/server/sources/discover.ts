@@ -12,6 +12,7 @@ import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
 import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
+import { countOpenCopies, hasOpenCopy } from './open-access'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 import { resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
@@ -88,6 +89,8 @@ export interface DiscoverResult {
    * `candidates`. Nikad ne ulaze u rad sami: klijent ih smije uzeti samo kad ih model prihvati ("da" s razlogom).
    */
   reserve: RankedSource[]
+  /** Koliko odabranih izvora ima vjerojatno otvoren puni tekst (otvorena kopija u registru, Hrcak, sluzbeni pravni tekst). */
+  openCopies?: number
   /** Prijedlog pojmova modela nakon provjere: prihvaceni (hrvatski oblici) i odbijeni s razlogom. Bez prijedloga nema polja. */
   conceptProposal?: TopicConcepts['proposal']
 }
@@ -191,6 +194,7 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     venue: a.venue ?? b.venue,
     url: a.url ?? b.url,
     oaPdfUrl: a.oaPdfUrl ?? b.oaPdfUrl,
+    ...(a.openAccess || b.openAccess ? { openAccess: true } : {}),
     abstract,
     language: a.language ?? b.language,
     citedBy: a.citedBy === null ? b.citedBy : b.citedBy === null ? a.citedBy : Math.max(a.citedBy, b.citedBy),
@@ -315,6 +319,34 @@ export function ensureTheoryShare(picked: RankedSource[], pool: RankedSource[], 
   const used = new Set(picked.map((p) => p.id))
   const extra = pool.filter((r) => !used.has(r.id) && matches(r) && !/^(book )?review\b/i.test(r.title)).sort((a, b) => (b.citedBy ?? 0) - (a.citedBy ?? 0) || (a.id < b.id ? -1 : 1)).slice(0, want - have)
   return swapWithinBucket(picked, extra, new Set(picked.filter(matches).map((p) => p.id)), (p) => !matches(p) && p.language !== 'hr')
+}
+
+/** Najveci zaostatak u bodovima i relevantnosti pri kojem otvoreni izvor jos smije zamijeniti zatvoreni (istu vrstu, isti jezik). */
+export const OPEN_SCORE_MARGIN = 0.15
+export const OPEN_RELEVANCE_MARGIN = 0.1
+
+/**
+ * Prednost otvorenog pristupa medu jednako relevantnima: zatvoreni izvor zamjenjuje otvoreni SAMO ako je otvoreni vec presudom
+ * relevantan (ulazi iz `pool`), iz iste kosare i istog jezika, bez bitno slabijeg ranga i relevantnosti, a glavni pojam teme ne gubi.
+ * Temeljni radovi, primarni izvori, izvori s web pretrage (plan) i pojmovni radovi ostaju. Broj izvora se ne mijenja (bez dopune slabijima).
+ */
+export function preferOpenCopies(picked: RankedSource[], pool: RankedSource[], conceptTokens: string[] = []): RankedSource[] {
+  const used = new Set(picked.map((p) => p.id))
+  const concept = (c: RankedSource) => { const t = new Set(tokenize(c.title)); return conceptTokens.some((k) => t.has(k)) }
+  const keep = (p: RankedSource) => p.classicRank !== undefined || p.foundational === true || p.bucket === 'primary' || p.relevanceBasis === 'primarni' || p.relevanceBasis === 'temeljni' || p.provider.includes(WEB_PROVIDER)
+  const incoming = pool.filter((r) => !used.has(r.id) && hasOpenCopy(r) && !/^(book )?review\b/i.test(r.title)).sort(rankOrder)
+  let out = [...picked]
+  for (const inc of incoming) {
+    const victim = out
+      .filter((p) => p.bucket === inc.bucket && !hasOpenCopy(p) && !keep(p) && (p.language === 'hr') === (inc.language === 'hr')
+        && inc.score >= p.score - OPEN_SCORE_MARGIN && inc.relevance >= p.relevance - OPEN_RELEVANCE_MARGIN
+        && (!p.headHit || inc.headHit) && (!concept(p) || concept(inc)))
+      .sort((a, b) => a.score - b.score || (a.id < b.id ? 1 : -1))[0]
+    if (!victim) continue
+    out = out.filter((p) => p.id !== victim.id)
+    out.push(inc)
+  }
+  return out.sort(rankOrder)
 }
 
 const rankOrder = (a: RankedSource, b: RankedSource) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -649,7 +681,7 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const balanced = balance(relevant, spec.sourceMix, limit)
   const concept = coreConcept(pool.concepts[0] ?? '')
   const conceptTokens = [...new Set(tokenize([concept.hr, concept.en].filter(Boolean).join(' ')))]
-  const picked = ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit)
+  const picked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
   const target = balanced.report.target
   const actual = Object.fromEntries(BUCKETS.map((b) => [b, picked.filter((p) => p.bucket === b).length])) as Record<MixBucket, number>
   const report: MixReport = { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }
@@ -665,7 +697,7 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   for (const b of BUCKETS) if (report.shortfall[b] > 0 && report.target[b] > 0) warnings.push(`Mješavina: nedostaje ${report.shortfall[b]} izvora vrste "${b}" (registri ih ne pokrivaju ili ih nema u rezultatima).`)
   const failed = coverage.filter((r) => r.status === 'error').length
   if (failed) warnings.push(`${failed} poziva registrima nije uspjelo; popis je možda nepotpun.`)
-  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
+  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, openCopies: countOpenCopies(picked), ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
 }
 
 export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverResult> {
