@@ -23,7 +23,27 @@ describe('buildWritingBrief', () => {
     expect(text).toContain('tematska rečenica')
     expect(text).toContain('[TREBA IZVOR]')
     expect(text).toContain('[PROVJERI STR.]')
-    expect(text).toContain('NAKON TEKSTA: navedi popis oznaka')
+    expect(text).toContain('NAKON TEKSTA (RUČNO PROVJERI): popis oznaka')
+    expect(text).toContain('DOKTRINA PISANJA')
+  })
+
+  it('quotes the full research question even when an ordinal year precedes a lowercase word', () => {
+    const rq = 'Istraživačko pitanje rada glasi: u kojoj su mjeri i u kojim oblicima (usmjerenost na narod, antielitizam, isključivanje drugih) objave odabranih političkih aktera na društvenim mrežama u službenoj kampanji za parlamentarne izbore 2024. sadržavale populističke elemente te razlikuju li se po tome etablirane stranke i stranke izazivači?'
+    const m = createManuscript({ projectId: 'p', workType: 'z' })
+    m.sections[0].content = doc(`Kampanja je bila kratka. ${rq} Cilj rada je dvojak. Prvo, rad opisuje oblike.`)
+    const found = findThesisStatement(m)
+    expect(found).toBe(`${rq} Cilj rada je dvojak.`)
+    // Negativna kontrola: stari regex dijeljenja reže pitanje na rednoj točki iza godine.
+    const legacy = `${rq} Cilj rada je dvojak.`.split(/(?<=[.!?])\s+/).filter((sentence) => /istraživačk\w+ pitanj\w*|cilj\w* rada/i.test(sentence)).join(' ')
+    expect(legacy).toContain('izbore 2024. Cilj rada je dvojak.')
+    expect(legacy).not.toContain('izazivači?')
+  })
+
+  it('keeps the first statement whole and drops the second when both would be too long', () => {
+    const long = `Istraživačko pitanje glasi: ${'zašto akteri biraju populistički okvir u kampanji '.repeat(10).trim()}?`
+    const m = createManuscript({ projectId: 'p', workType: 'z' })
+    m.sections[0].content = doc(`${long} Cilj rada je ${'pokazati obrazac i njegove granice '.repeat(10).trim()}.`)
+    expect(findThesisStatement(m)).toBe(long)
   })
 
   it('does not invent a thesis and quotes it only when the intro states one', () => {
@@ -99,6 +119,7 @@ describe('buildWritingBrief', () => {
     const text = brief(m, 'Uvod', { mode: 'review' })
     expect(text).toContain('BRIEF RECENZIJE')
     expect(text).not.toContain('NAKON TEKSTA')
+    expect(text).not.toContain('DOKTRINA PISANJA')
     expect(text).toContain('RECENZIJA:')
   })
 

@@ -7,6 +7,8 @@
 
 import { citationDialectText, citationLine, DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
 import { DISCIPLINE_RULES } from '../server/writing-engine/discipline-rules'
+import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
+import { splitSentences } from '../language/segment'
 import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
 import { documentText } from '../manuscript/model'
 import type { ManuscriptV1 } from '../manuscript/types'
@@ -83,20 +85,30 @@ const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'su
 
 const THESIS_RE = /(?:^|\b)(teza|hipotez\w*|istraživačk\w+ pitanj\w*|cilj\w* (?:ovog |ovoga )?(?:rada|istraživanja))/i
 
+/** Gornja granica jedne citirane rečenice; istraživačko pitanje stane cijelo (fpzg-populizam-2024: oko 330 znakova). */
+const THESIS_SENTENCE_MAX = 600
+/** Gornja granica cijelog retka teze; druga rečenica se izostavlja prije nego što se prva reže. */
+const THESIS_TOTAL_MAX = 800
+
 function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
 }
 
-/** Rečenice uvoda koje izrijekom spominju tezu, pitanje, cilj ili hipotezu; ništa se ne izvodi. */
+/**
+ * Rečenice uvoda koje izrijekom spominju tezu, pitanje, cilj ili hipotezu; ništa se ne izvodi.
+ * Rečenice dijeli prijenos hr_text.py (lib/language/segment.ts), pa redni broj iza godine
+ * ("izbore 2024. sadržavale") ne reže pitanje.
+ */
 export function findThesisStatement(manuscript: Pick<ManuscriptV1, 'sections'>): string | null {
   const intro = manuscript.sections.find((s) => sectionRole(s.title, s.kind) === 'uvod')
   if (!intro) return null
   const text = documentText(intro.content).replace(/\s+/g, ' ').trim()
   if (!text) return null
-  const sentences = text.split(/(?<=[.!?])\s+/)
-  const hits = sentences.filter((s) => THESIS_RE.test(s)).slice(0, 2)
-  return hits.length ? clip(hits.join(' '), 360) : null
+  const hits = splitSentences(text).filter((s) => THESIS_RE.test(s)).slice(0, 2).map((s) => clip(s, THESIS_SENTENCE_MAX))
+  if (!hits.length) return null
+  const both = hits.join(' ')
+  return both.length <= THESIS_TOTAL_MAX ? both : hits[0]
 }
 
 function citationBlock(manuscript: ManuscriptV1, profile: DoctrineProfileHint | null | undefined, discipline: DisciplineId, overlay?: FacultyOverlay | null): string {
@@ -146,7 +158,7 @@ export function buildWritingBrief({
   const thesis = findThesisStatement(manuscript)
   lines.push(thesis
     ? `TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${thesis}`
-    : 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili ostavi vidljivu napomenu.')
+    : 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.')
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]
@@ -162,9 +174,10 @@ export function buildWritingBrief({
   if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
   if (write) {
-    lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz. Citati samo iz priloženog konteksta.')
+    lines.push(buildWritingDoctrine(overlay))
+    lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     lines.push(`OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
-    lines.push('NAKON TEKSTA: navedi popis oznaka koje si ostavio, s razlogom.')
+    lines.push('NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')
   } else {
     lines.push('RECENZIJA: ocijeni dio prema protokolu i tezi; za svaki nalaz navedi mjesto i je li popravak mehanički ili treba autora.')
   }

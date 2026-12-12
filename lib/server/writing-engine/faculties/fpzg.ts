@@ -14,8 +14,15 @@ export const FPZG_OVERLAY: FacultyOverlay = {
     'Fusnote nose samo objašnjenja, nikad citate.',
     'Dvotočka samo kad uvodi nabrajanje ili definiciju. Kad iza nje dolazi samostalna rečenica koja razrađuje prethodnu tvrdnju, stavi točku i počni novu rečenicu (orijentacijski najviše 4 dvotočke na 100 rečenica).',
     'Ista formulacija se ne ponavlja u različitim poglavljima.',
-    'Bez duge crtice; zarez, točka ili zagrada umjesto nje.',
+    'Crtica za umetak najviše dvaput u cijelom radu, inače zagrade ili zarezi; en crtica u rasponima (2019–2024) nije ograničena.',
     'Prikaz se u tekstu poziva malim slovom ("u tablici 5", "na grafikonu 3") i svaki prikaz mora biti spomenut u tekstu. Redak izvora ispod prikaza je puna rečenica ("Izvor: izradio autor prema podacima provedenog istraživanja."), ne jedna riječ.',
+  ],
+  // glas_fpzg.md §1 (registar), §3 (propisi), §5 (izvori) i §6 (šablone); samo za brief pisanja.
+  writingRules: [
+    'Pojmovi struke ("politički akteri", "institucionalni okvir", "javna politika", "veto-igrač"), ne "vlast", "sustav"; svaki analitički odlomak imenuje pojam iz teorijskog okvira kroz koji čita građu.',
+    'Bez šablona "Predmet ovoga rada", "Cilj rada je sistematizirati", "Pri izradi rada primijenjeno je", "Rad je strukturiran u X poglavlja", "U odgovoru na istraživačko pitanje postavljeno"; cilj je tvrdnja, struktura slijed argumenta, odgovor prva rečenica zaključka.',
+    'Propis: prvi put puni naziv, NN i kratica ("u nastavku: ZPD"), dalje kratica; NN iz sjećanja nosi [PROVJERI NN BR.].',
+    'Tvrdnju ne nose Wikipedia, blog bez autora, novinski članak kao primarni izvor ni tuđi studentski rad.',
   ],
   structure: {
     d: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Popis tablica i Popis grafikona (ako rad ima prikaze)', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)'],
