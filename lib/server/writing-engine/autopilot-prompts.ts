@@ -4,7 +4,7 @@
 import { DISCIPLINES, type DisciplineId } from '../../academic/disciplines'
 import { MARKERS } from '../../academic/markers'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
-import { levelPromptLines } from '../../academic/level-registry'
+import { hasStudentData, levelPromptLines } from '../../academic/level-registry'
 import { citationDialectText, citationLine, DEFAULT_LEVEL, WORK_TYPE_LABEL } from '../../agents/doctrine'
 import {
   AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, ROLE_CONTENT, WORDS_PER_PAGE,
@@ -80,10 +80,8 @@ function previousPlanText(plan: AutopilotPlan, budget: number): string {
 
 const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi","why":"zašto je relevantna za pitanje","sources":["I2"]}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","sources":["I1","I4"],"additionalSources":["[D] vrsta izvora koju tek treba naći","[E] empirijska građa koju treba prikupiti"],"subchapters":[{"title":"naslov potpoglavlja bez numeracije","words":600,"content":"1 do 2 rečenice što točno ide unutra","sources":["I4"],"additionalSources":[]}],"visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"methodWarnings":[{"claim":"brojka ili tvrdnja koja se ne smije koristiti bez ograde","procedure":"postupak"}],"taskComponents":[{"name":"komponenta koju uputa izrijekom traži","needles":["riječ po kojoj se prepozna u tekstu"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
 
-/** Student je priložio podatke (izvor vrste dataset): tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
-export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'>): boolean {
-  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')
-}
+/** Jedini izvor je registar razine; izvoz ostaje radi postojecih uvoza. */
+export { hasStudentData }
 
 /** plan.md §3: koje sekcije plana nosi koja vrsta rada (seminarski skraćeno, diplomski s proširenom sekcijom 8). */
 const PLAN_SCOPE: Record<ManuscriptV1['workType'], string> = {

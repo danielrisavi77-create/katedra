@@ -14,11 +14,47 @@ export interface PackProfile {
 
 let cache: Promise<PackProfile[]> | null = null
 
+/** Pauze između ponovnih čitanja paketa nakon prolaznog pada; ukupno najviše 3 čitanja po pozivu. */
+export const PACK_READ_RETRY_DELAYS_MS: readonly number[] = [50, 200]
+
+const isMissing = (error: unknown) => (error as { code?: unknown })?.code === 'ENOENT'
+
+/** Čitanje paketa s ograničenim brojem ponavljanja: prolazni pad (EIO, EMFILE, ...) ne zaustavlja korak odmah. */
+async function readPackText(): Promise<string> {
+  const file = path.join(process.cwd(), 'public', 'katedra-pack.json')
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await readFile(file, 'utf8')
+    } catch (error) {
+      if (isMissing(error) || attempt >= PACK_READ_RETRY_DELAYS_MS.length) throw error
+      await new Promise((resolve) => setTimeout(resolve, PACK_READ_RETRY_DELAYS_MS[attempt]))
+    }
+  }
+}
+
+/**
+ * Paket je dio uputa agenta, a upute su dio identiteta izvodenja (provider-worker). Zato ishod mora biti
+ * deterministican za isti deploy: paket koji ne postoji (ENOENT) ili nije valjan JSON trajno daje prazan
+ * popis, a prolazni pad citanja (EIO, EMFILE, ...) nakon ogranicenog broja ponavljanja odbija se i NE
+ * pamti, da sljedeci poziv procita stvarni paket umjesto da proces do kraja zivota tiho radi bez profila.
+ * Pozivatelj koji gradi upute (provider-worker, resolveEngineProfile) odbijanje pretvara u
+ * AgentInputUnavailableError, nikad u upute bez profila.
+ */
 async function loadPack(): Promise<PackProfile[]> {
   if (!cache) {
-    cache = readFile(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')
-      .then((raw) => (JSON.parse(raw) as { profiles?: PackProfile[] }).profiles ?? [])
-      .catch(() => [])
+    const pending: Promise<PackProfile[]> = readPackText()
+      .then((raw) => {
+        try {
+          return (JSON.parse(raw) as { profiles?: PackProfile[] }).profiles ?? []
+        } catch {
+          return []
+        }
+      }, (error: unknown) => {
+        if (isMissing(error)) return []
+        if (cache === pending) cache = null
+        throw error
+      })
+    cache = pending
   }
   return cache
 }

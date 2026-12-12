@@ -17,6 +17,8 @@ import type { AgentStepResultPayloadV1 } from './run-result-storage'
 import { logAgentEvent } from '../observability/agent-events'
 import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
+import { AgentInputUnavailableError } from './billing-errors'
+import { hasStudentData } from '../academic/level-registry'
 
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 const MAX_SECTION_CONTEXT_CHARS = 120_000
@@ -60,7 +62,7 @@ export function createProviderBackedExecutor(input: {
     const model = input.billing.modelFor?.(provider, step) || provider.model || input.billing.model || provider.id
     const requestId = normalizeBillingRequestId(input.billing.requestIdFor?.(step) || `${input.runId}:${step.id}:${step.attempt}`)
     const startedAt = Date.now()
-    const profileHint = input.loadProfileHint ? await input.loadProfileHint(manuscript).catch(() => null) : null
+    const profileHint = await loadProfileHintForIdentity(input.loadProfileHint, manuscript)
     // Upute ne ovise o trenutnom stanju pravila (isto kao autopilot): pravilo odlucuje samo smije li
     // se pokrenuti novi poziv, a odgovor koji je ovaj pokusaj vec platio vraca se bez te odluke.
     const system = buildAgentSystemPrompt(step.agent, {
@@ -68,6 +70,7 @@ export function createProviderBackedExecutor(input: {
       profile: profileHint,
       runMode: input.runMode,
       gatePhase: GATE_PHASE_FOR_AGENT[step.agent],
+      hasData: hasStudentData(manuscript),
     })
     const policyGated = Boolean(input.loadGenerationPolicy) && writesSubmissionText(step.agent)
     let policy: Promise<AgentGenerationPolicyEvaluation> | null = null
@@ -161,6 +164,21 @@ export function createProviderBackedExecutor(input: {
       })
       throw error
     }
+  }
+}
+
+/** Klasa zivi u billing-errors.ts (dijeli je stroj za pisanje); izvoz ostaje radi postojecih uvoza. */
+export { AgentInputUnavailableError }
+
+async function loadProfileHintForIdentity(
+  load: ((manuscript: ManuscriptV1) => Promise<DoctrineProfileHint | null>) | undefined,
+  manuscript: ManuscriptV1,
+): Promise<DoctrineProfileHint | null> {
+  if (!load) return null
+  try {
+    return await load(manuscript)
+  } catch {
+    throw new AgentInputUnavailableError()
   }
 }
 

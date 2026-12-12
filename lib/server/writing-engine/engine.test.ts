@@ -84,7 +84,7 @@ describe('buildTaskMessages per task kind', () => {
     const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN as never, previousChapter: { title: '1. Uvod', text: 'Kraj uvoda.' } }, {}, { profile: { citation: 'ieee' } })
     expect(text.startsWith('BRIEF PISANJA')).toBe(true)
     expect(text).toContain('PROTOKOL DIJELA: Nalazi s brojkom i mjestom')
-    expect(text).toContain('RAZINA diplomski')
+    expect(text).toContain('RAZINA: Diplomski studij.')
     expect(text).toContain('IEEE numerički')
     expect(text).toContain('TEZA RADA (iz plana')
     expect(text).toContain('Plan za ovo poglavlje: Nalazi o prihodu.')
