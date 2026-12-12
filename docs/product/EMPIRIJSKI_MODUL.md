@@ -662,6 +662,17 @@ A2 prije C1 i C2. Nijedan paket ne uključuje zastavicu; uključenje je zasebna 
 10. **Novinski portali:** potvrda pravila iz 6.3 (nikad automatski; studentovi članci samo uz ručno kodiranje).
 11. **Cijena:** dodatak 1 do 5 USD po radu (odjeljak 8) ide u Pass ili se naplaćuje iz novčanika.
 
+### 14.1 Odlučeno (vlasnik, 12. 12. 2026.)
+
+- Mentorova potvrda za kodiranje modelom je obvezna, kao zasebna potvrda uz postojeću (točka 4).
+- Validacijski poduzorak: 10 posto jedinica, najmanje 50; obvezan za završni i diplomski rad, za seminarski nije (točka 3).
+- Neslaganja kodera: treći model rješava neslaganja iznad praga, ostatak rješava student (točka 2).
+- Podaci pacijenata nikad, ni kao upload (točka 8).
+- Novinski portali: nikad automatski; članke smije priložiti samo student (točka 10).
+- Trošak modula ulazi u cijenu Passa, bez zasebne naplate (točka 11).
+- Pravna provjera (ESS i GESIS u komercijalnom alatu, uloga po GDPR-u, doseg čl. 18 ZAPSP-a) obavlja se prije lansiranja (točka 1).
+- Još otvoreno: točke 5, 6, 7 i 9.
+
 ## 15. Izvori (pregledano 12. 12. 2026.)
 
 - Hrvatski sabor, pravna napomena: https://sabor.hr/en/legal-notice
