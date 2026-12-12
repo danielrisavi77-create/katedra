@@ -31,6 +31,12 @@ export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } fr
 export { TASK_INPUT_CAP } from './budget'
 export { BASE_OUTPUT_TOKENS, chainOutputCeiling, outputTokensForWords } from './output-cap'
 export { resolvePaperSpec, type PaperSpec } from './paper-spec'
+
+/** Vrsta istraživanja kojom se gradi plan i obrazloženje (za prikaz studentu uz plan). */
+export function researchKindFor(ctx: EngineContext): { kind: 'empirijski' | 'teorijski'; basis: string } | null {
+  const method = specFor(ctx).method
+  return method ? { kind: method.kind, basis: method.basis ?? '' } : null
+}
 export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../language'
 
 export type TaskMessage = { role: 'user'; content: string }
@@ -160,13 +166,22 @@ export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineCo
 
 /** Specifikacija rada iz konteksta: zadana ili izračunata iz profila, struke i vrste rada. */
 function specFor(ctx: EngineContext): PaperSpec {
-  const { manuscript, profile, overlay } = ctx
-  return ctx.spec ?? resolvePaperSpec({
+  return ctx.spec ?? specForManuscript(ctx)
+}
+
+/**
+ * Specifikacija iz rukopisa i profila; isti put koristi i upit agenata (provider-worker), pa vrsta istraživanja
+ * ne ovisi o tome tko pita. Studentova potvrđena vrsta (meta.researchKind) ima prednost pred procjenom.
+ */
+export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline?: DisciplineId | null }): PaperSpec {
+  const { manuscript, profile, overlay } = input
+  return resolvePaperSpec({
     profile,
-    discipline: ctx.discipline ?? disciplineFor(manuscript, profile),
+    discipline: input.discipline ?? disciplineFor(manuscript, profile),
     workType: manuscript.workType,
     topic: manuscript.title,
-    // Vrsta istraživanja: priloženi podaci i naslov (istraživačko pitanje rukopis još ne nosi prije plana).
+    // Vrsta istraživanja: studentov izbor, inače priloženi podaci i naslov (istraživačko pitanje rukopis još ne nosi prije plana).
+    research: manuscript.meta?.researchKind ?? null,
     hasData: hasStudentData(manuscript),
     level: DEFAULT_LEVEL[manuscript.workType],
     metaCitation: manuscript.meta?.citationStyle || overlay?.citation,

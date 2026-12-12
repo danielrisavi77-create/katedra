@@ -706,6 +706,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return true
   }
 
+  /** Student je uz plan potvrdio ili promijenio vrstu istraživanja: sprema se u rukopis kao njegova zadana vrsta. */
+  const applyResearchKind = (kind: 'empirijski' | 'teorijski') => {
+    updateManuscript((latest) => latest.meta.researchKind === kind ? latest : { ...latest, meta: { ...latest.meta, researchKind: kind } })
+  }
+
   /** Autopilot: izvori iz registara koje student nije uklonio ulaze na popis literature (samo dodavanje). */
   const applyLiveSources = async (sources: ManuscriptSourceV1[], projectId: string): Promise<boolean> => {
     const current = manuscriptRef.current
@@ -718,7 +723,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [mentorBlock, setMentorBlock] = useState<AcademicPolicyBlock | null>(null)
 
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
-  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current

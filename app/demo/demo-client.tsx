@@ -157,6 +157,13 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
     return true
   }, [setManuscript, store])
 
+  /** Student je uz plan potvrdio ili promijenio vrstu istraživanja: ostaje u rukopisu i za sljedeća pokretanja. */
+  const applyResearchKind = useCallback((kind: 'empirijski' | 'teorijski') => {
+    const current = manuscriptRef.current
+    if (!current || current.meta.researchKind === kind) return
+    setManuscript({ ...current, meta: { ...current.meta, researchKind: kind } })
+  }, [setManuscript])
+
   /** Plan postaje struktura samo dok je rukopis prazan i nepromijenjen. */
   const applyPlan = useCallback(async (next: ManuscriptV1, baseline: ManuscriptV1): Promise<boolean> => {
     const current = manuscriptRef.current
@@ -173,6 +180,7 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
     serverAutopilot: false,
     onAccept: acceptChapters,
     onApplyPlan: applyPlan,
+    onResearchKind: applyResearchKind,
     // Fakultet ne dopušta AI tekst: demonstracija to pokazuje i ne nudi zaobilaženje.
     onPolicyBlock: (info) => setPolicyMessage(info.message),
     onNeedPass: () => setPassOpen(true),
@@ -242,6 +250,7 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
           onRetry={live.retry}
           onRevisePlan={live.revisePlan}
           onApprovePlan={live.approvePlan}
+          onChangeResearchKind={live.changeResearchKind}
           planAwaitingApproval={live.awaitingPlanApproval}
           lektaHref={lektaUrl(manuscript)}
           acceptBusy={live.accepting}

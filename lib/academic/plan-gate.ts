@@ -166,6 +166,8 @@ export function approvalPayload(plan: AutopilotPlan, workType: LegacyWorkType): 
   return {
     teza: plan.thesis,
     tip: workType,
+    // Samo kad je poznata, da otisci starijih odobrenja ostanu valjani.
+    ...(plan.research ? { vrsta: plan.research.kind } : {}),
     poglavlja: plan.chapters.map((chapter) => ({
       naslov: chapter.title,
       uloga: chapter.role,
@@ -193,8 +195,20 @@ export function approvalFingerprint(plan: AutopilotPlan, workType: LegacyWorkTyp
   return `plan1:${fnv.toString(16).padStart(8, '0')}${djb.toString(16).padStart(8, '0')}`
 }
 
-/** Plan s izričitim odobrenjem studenta; null kad gate ne prolazi (neuspio gate ne smije odobriti). */
-export function approvePlan(plan: AutopilotPlan, workType: LegacyWorkType, at: string = new Date().toISOString()): AutopilotPlan | null {
+/**
+ * Plan izgrađen za drugu vrstu istraživanja od one koju student želi (empirijski ima Metodologiju, teorijski
+ * Pristup i građu u Uvodu): takav plan se ne smije odobriti. Bez zapisa o vrsti u planu nema što usporediti.
+ */
+export function researchKindMismatch(plan: Pick<AutopilotPlan, 'research'>, chosen: 'empirijski' | 'teorijski' | null | undefined): boolean {
+  return Boolean(chosen && plan.research && plan.research.kind !== chosen)
+}
+
+/**
+ * Plan s izričitim odobrenjem studenta; null kad gate ne prolazi (neuspio gate ne smije odobriti) ili kad je plan
+ * izgrađen za drugu vrstu istraživanja od odabrane (`chosenKind`).
+ */
+export function approvePlan(plan: AutopilotPlan, workType: LegacyWorkType, at: string = new Date().toISOString(), chosenKind?: 'empirijski' | 'teorijski' | null): AutopilotPlan | null {
+  if (researchKindMismatch(plan, chosenKind)) return null
   if (!evaluatePlanGate(plan, workType).passed) return null
   return { ...plan, approval: { actor: 'student', at, fingerprint: approvalFingerprint(plan, workType) } }
 }

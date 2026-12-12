@@ -61,3 +61,19 @@ describe('parseWritingTaskRequest', () => {
     expect(isWritingTaskBody(null)).toBe(false)
   })
 })
+
+describe('meta.researchKind (vrsta istraživanja koju je student potvrdio)', () => {
+  const metaOf = (researchKind: unknown) => {
+    const parsed = parseWritingTaskRequest(body({ kind: 'plan' }, { manuscript: { ...manuscript(), meta: { researchKind } } }))
+    if (!parsed.ok) throw new Error('očekivan valjan zahtjev')
+    return parsed.value.manuscript.meta.researchKind
+  }
+  it('prima samo empirijski ili teorijski', () => {
+    expect(metaOf('empirijski')).toBe('empirijski')
+    expect(metaOf('teorijski')).toBe('teorijski')
+  })
+  it('kontrola: nepoznata vrijednost ne ulazi, pa odlučuje procjena', () => {
+    expect(metaOf('mješoviti')).toBeUndefined()
+    expect(metaOf(7)).toBeUndefined()
+  })
+})

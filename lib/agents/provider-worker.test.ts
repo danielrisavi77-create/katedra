@@ -498,6 +498,47 @@ describe('provider-backed worker context', () => {
   })
 })
 
+describe('provider-backed worker: vrsta istraživanja u uputi', () => {
+  const systemFor = async (researchKind?: 'empirijski' | 'teorijski') => {
+    let system = ''
+    const provider: AgentProvider = {
+      id: 'fake',
+      capabilities: ['text'],
+      async *run(input) {
+        system = (input.payload as { system: string }).system
+        yield { type: 'completed', value: { output: 'Nacrt.', usage: { inputTokens: 10, outputTokens: 4 } } }
+      },
+    }
+    const execute = createProviderBackedExecutor({
+      contextRevision: executionContextFixture.contextRevision,
+      projectId: 'project-1',
+      runId: 'run-1',
+      // Završni rad bez priloženih podataka: razina traži redak PODACI.
+      loadContext: async () => ({ ...manuscript, workType: 'z' as const, title: 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine', sources: [], meta: { unitId: 'fpzg-politologija-zavrsni', ...(researchKind ? { researchKind } : {}) } }),
+      runMode: 'autonomous',
+      router: { providerFor: () => provider },
+      billing: billingDependencies(),
+    })
+    await execute({ id: 'step-1', agent: 'planning', verifier: 'planning_verifier', sectionId: 'section-1', order: 1, attempt: 1, status: 'pending', executionLease: { workerId: executionContextFixture.workerId, claimedAt: executionContextFixture.stepClaimedAt } })
+    return system
+  }
+
+  it('teorijski rad dobiva redak bez podataka i zabranu metodologije, uzorka i kodiranja', async () => {
+    const system = await systemFor('teorijski')
+    expect(system).toContain('PODACI: student nije priložio skup podataka, a rad je teorijski.')
+    expect(system).toContain('VRSTA ISTRAŽIVANJA: teorijski rad.')
+    expect(system).not.toContain('Bez podataka planiraj metodologiju i plan analize')
+    expect(system).not.toContain('VRSTA ISTRAŽIVANJA: empirijski rad.')
+  })
+
+  it('kontrola: studentova vrsta "empirijski" zadržava planiranje metodologije', async () => {
+    const system = await systemFor('empirijski')
+    expect(system).toContain('Bez podataka planiraj metodologiju i plan analize')
+    expect(system).toContain('VRSTA ISTRAŽIVANJA: empirijski rad.')
+    expect(system).not.toContain('a rad je teorijski.')
+  })
+})
+
 describe('provider-backed worker doctrine', () => {
   it.each(['absent', 'loaded'] as const)('builds the system prompt with %s optional loaders', async (loaderState) => {
     let payload: { system: string; messages: { content: string }[] } | undefined

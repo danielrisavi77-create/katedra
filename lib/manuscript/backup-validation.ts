@@ -93,7 +93,7 @@ function validateSource(value: unknown): boolean {
 
 function validateMeta(value: unknown): boolean {
   if (!isRecord(value)) return false
-  return ['institution', 'program', 'mentor', 'citationStyle', 'deadline', 'unitId', 'profileId'].every((field) => value[field] === undefined || validString(value[field]))
+  return ['institution', 'program', 'mentor', 'citationStyle', 'deadline', 'unitId', 'profileId'].every((field) => value[field] === undefined || validString(value[field])) && (value.researchKind === undefined || value.researchKind === 'empirijski' || value.researchKind === 'teorijski')
 }
 
 export function validateManuscriptBackup(value: unknown, projectId: string): BackupResult {

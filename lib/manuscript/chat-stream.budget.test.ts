@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { chatResponseFailure, readBudgetHeaders } from './chat-stream'
+import { chatResponseFailure, readBudgetHeaders, readResearchHeaders } from './chat-stream'
 import { classifyChatError } from '../../app/pisi/components/live-writing/use-chat-live-writing'
 import { ChatStreamError } from './chat-stream'
 import { budgetNote } from '../../app/pisi/components/live-writing/live-writing-studio'
@@ -35,5 +35,16 @@ describe('proracun Passa u klijentu (Lekta 0215)', () => {
     expect(readBudgetHeaders(new Response(''))).toBeNull()
     expect(readBudgetHeaders(new Response('', { headers: { 'x-katedra-budget-scope': 'pass', 'x-katedra-budget-total': '0', 'x-katedra-budget-remaining': '5' } }))).toBeNull()
     expect(budgetNote({ scope: 'daily', total: 100_000, remaining: 10 })).toBeNull()
+  })
+})
+
+describe('readResearchHeaders', () => {
+  const response = (headers: Record<string, string>) => new Response('', { headers })
+  it('čita vrstu istraživanja i dekodira obrazloženje s hrvatskim slovima', () => {
+    expect(readResearchHeaders(response({ 'x-katedra-research-kind': 'teorijski', 'x-katedra-research-basis': encodeURIComponent('struka bez uzorka (čitanje)') }))).toEqual({ kind: 'teorijski', basis: 'struka bez uzorka (čitanje)' })
+  })
+  it('kontrola: bez zaglavlja ili s nepoznatom vrstom vraća null', () => {
+    expect(readResearchHeaders(response({}))).toBeNull()
+    expect(readResearchHeaders(response({ 'x-katedra-research-kind': 'mjesoviti' }))).toBeNull()
   })
 })

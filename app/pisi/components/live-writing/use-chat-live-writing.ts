@@ -9,10 +9,10 @@ import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidenc
 import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
-import { ChatStreamError, readBudgetHeaders } from '../../../../lib/manuscript/chat-stream'
+import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
-import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved } from '../../../../lib/academic/plan-gate'
+import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
@@ -122,6 +122,8 @@ export interface ChatLiveWritingOptions {
   onAccept: (items: LiveChapterAcceptance[]) => Promise<boolean>
   /** Commits the plan-derived structure to the workspace (after a version snapshot). Resolves false when nothing was saved. */
   onApplyPlan?: (next: ManuscriptV1, baseline: ManuscriptV1) => Promise<boolean>
+  /** Sprema vrstu istraživanja koju je student potvrdio ili promijenio uz plan (meta.researchKind rukopisa). */
+  onResearchKind?: (kind: 'empirijski' | 'teorijski') => void
   onNeedPass?: () => void
   onLedgerChange?: () => void
   /**
@@ -172,6 +174,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     if (response.ok) { const next = readBudgetHeaders(response); if (next) setBudget(next) }
   }, [])
   const changeRef = useRef('')
+  /** Vrsta istraživanja koju je student odabrao uz plan; null dok nije odabrao (tada vrijedi procjena servera). */
+  const kindChoiceRef = useRef<'empirijski' | 'teorijski' | null>(null)
+  /** Promjena vrste traži novi plan: ne troši promjene plana i ne zaustavlja se na njihovoj granici. */
+  const kindSwitchRef = useRef(false)
   const approvalRef = useRef<ApprovalControl | null>(null)
   const approvedPlanRef = useRef<AutopilotPlan | null>(null)
   const [awaitingPlanApproval, setAwaitingPlanApproval] = useState(false)
@@ -275,6 +281,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       loadProfileHint(working.meta.profileId).catch(() => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
     ])
+    kindChoiceRef.current = working.meta.researchKind ?? null
+    kindSwitchRef.current = false
     let seen = optionsRef.current.manuscript
     // The workspace manuscript moves on (accepted chapters, applied plan); take it once it still holds every section we work with.
     const freshest = () => {
@@ -284,6 +292,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         const current = working as ManuscriptV1
         if (current.sections.every((section) => latest.sections.some((item) => item.id === section.id))) working = latest
       }
+      // Studentov izbor vrste istraživanja ide u svaki zahtjev, i prije nego što ga radni prostor spremi.
+      const chosen = kindChoiceRef.current
+      if (chosen && working && working.meta.researchKind !== chosen) working = { ...working, meta: { ...working.meta, researchKind: chosen } }
       return working as ManuscriptV1
     }
     const fail = async (taskId: string, error: unknown): Promise<void> => {
@@ -338,19 +349,21 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           let committedPlan: AutopilotPlan | null = null
           let revisions = 0
           for (;;) {
+            const manuscript = freshest()
             const request = changeRef.current
             changeRef.current = ''
             const previousPlan = sessionRef.current.plan?.plan ?? null
             apply({ type: 'start_task', taskId: task.id, activity: request ? 'Mijenjam plan prema tvojoj želji…' : 'Planiram rad: teza, pitanje i poglavlja…' })
             apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
             let raw = ''
+            let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
             try {
               raw = await streamAiTask({
                 manuscript,
                 task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
                 context: { plan: previousPlan },
                 signal,
-                onResponse: trackResponse,
+                onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
                 onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
               })
             } catch (error) {
@@ -360,7 +373,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               return
             }
             const parsed = parsePlan(raw, { workType: manuscript.workType, profile })
-            const drafted = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
+            const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
+            // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
+            const drafted: AutopilotPlan = research ? { ...built, research } : built
             apply({ type: 'set_plan', plan: drafted, streaming: false })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
@@ -370,16 +385,21 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (;;) {
               approvedPlanRef.current = null
               decision = await waitApproval(manuscript.workType, signal)
-              if (decision !== 'revise' || revisions < MAX_PLAN_REVISIONS) break
+              if (decision !== 'revise' || kindSwitchRef.current || revisions < MAX_PLAN_REVISIONS) break
               changeRef.current = ''
               apply({ type: 'set_activity', taskId: task.id, activity: `Plan se u jednom pokretanju može promijeniti najviše ${MAX_PLAN_REVISIONS} puta. Odobri ovaj plan ili zaustavi pisanje.` })
             }
             if (decision === 'abort' || signal.aborted) return
-            if (decision === 'revise') { revisions += 1; continue }
+            if (decision === 'revise') { if (!kindSwitchRef.current) revisions += 1; kindSwitchRef.current = false; continue }
             // Odobren je upravo prikazani plan (otisak sadržaja); bez toga nema pisanja.
             const plan = approvedPlanRef.current as AutopilotPlan | null
             approvedPlanRef.current = null
-            if (!plan || !isPlanApproved(plan, manuscript.workType)) { await fail(task.id, new Error('Odobrenje plana nije valjano. Pokreni pisanje ponovno.')); return }
+            if (!plan || !isPlanApproved(plan, manuscript.workType) || researchKindMismatch(plan, kindChoiceRef.current)) { await fail(task.id, new Error('Odobrenje plana nije valjano. Pokreni pisanje ponovno.')); return }
+            // Odobrenjem student potvrđuje i vrstu istraživanja: od sada je ona studentova zadana vrsta (specFor, prvi korak procjene).
+            if (plan.research) {
+              kindChoiceRef.current = plan.research.kind
+              if (manuscript.meta.researchKind !== plan.research.kind) optionsRef.current.onResearchKind?.(plan.research.kind)
+            }
             let finalPlan = plan
             let applied = false
             if (planApplicability(manuscript) === 'apply' && optionsRef.current.onApplyPlan) {
@@ -697,10 +717,30 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const ctl = approvalRef.current
     const current = sessionRef.current.plan
     if (!ctl || !current?.plan || current.streaming) return false
-    const approved = approvedPlanFor(current.plan, ctl.workType)
+    const approved = approvedPlanFor(current.plan, ctl.workType, undefined, kindChoiceRef.current)
     if (!approved) return false
     approvedPlanRef.current = approved
     ctl.finish('approve')
+    return true
+  }, [])
+
+  /**
+   * Student mijenja vrstu istraživanja uz plan. Odabir se sprema kao studentova vrsta (prvi korak procjene), a plan izgrađen
+   * za drugu vrstu odmah se odbacuje i gradi se novi: odobriti se može samo plan za odabranu vrstu. Vraća false kad plan
+   * ne čeka odobrenje.
+   */
+  const changeResearchKind = useCallback((kind: 'empirijski' | 'teorijski'): boolean => {
+    const ctl = approvalRef.current
+    if (!ctl) return false
+    kindChoiceRef.current = kind
+    optionsRef.current.onResearchKind?.(kind)
+    const built = sessionRef.current.plan?.plan?.research?.kind
+    if (built && built !== kind) {
+      approvedPlanRef.current = null
+      kindSwitchRef.current = true
+      changeRef.current = ''
+      ctl.finish('revise')
+    }
     return true
   }, [])
 
@@ -901,7 +941,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
   return {
-    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, approvePlan, awaitingPlanApproval, resumeAfterPolicyUnlock,
+    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
     budget,
   }

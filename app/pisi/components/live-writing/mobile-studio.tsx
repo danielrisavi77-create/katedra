@@ -1,5 +1,6 @@
 'use client'
 
+import { ResearchKindControl } from './research-kind-control'
 import { useMemo, useState } from 'react'
 
 import { evaluatePlanGate } from '../../../../lib/academic/plan-gate'
@@ -33,6 +34,7 @@ export interface MobileStudioProps {
   onNeedPass?: () => void
   /** Izričito odobrenje plana; bez njega se ne piše nijedno poglavlje. */
   onApprovePlan?: () => boolean
+  onChangeResearchKind?: (kind: 'empirijski' | 'teorijski') => boolean
   planAwaitingApproval?: boolean
   lektaHref?: string
   acceptBusy?: boolean
@@ -192,6 +194,7 @@ export function MobileStudio(props: MobileStudioProps) {
                 <li key={`${index}-${item.title}`}><span className="pis-mp-n">{index + 1}</span><span className="pis-mp-chapter">{item.title}</span><span className="pis-mp-leader" aria-hidden="true" /><span className="pis-mp-pages">{item.pages > 0 && item.role !== 'literatura' ? `${item.pages} str.` : ''}</span></li>
               ))}
             </ol>
+            {session.plan.plan.research && <ResearchKindControl className="pis-mst-p" research={session.plan.plan.research} canChange={planToApprove} onChange={props.onChangeResearchKind} />}
             {planGate && !planGate.passed && (
               <div className="pis-mst-note" role="alert">
                 <p><strong>Plan još ne može biti odobren.</strong> Promijeni ga tako da riješiš ovo:</p>

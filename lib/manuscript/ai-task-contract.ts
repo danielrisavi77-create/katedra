@@ -82,6 +82,7 @@ export interface MetaSnapshot {
   citationStyle?: string
   unitId?: string
   profileId?: string
+  researchKind?: 'empirijski' | 'teorijski'
 }
 
 export interface ManuscriptSnapshot {

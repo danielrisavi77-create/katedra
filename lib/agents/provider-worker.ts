@@ -19,6 +19,7 @@ import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLO
 import { RetryableAgentProviderError } from './provider-execution'
 import { AgentInputUnavailableError } from './billing-errors'
 import { hasStudentData } from '../academic/level-registry'
+import { specForManuscript } from '../server/writing-engine'
 
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 const MAX_SECTION_CONTEXT_CHARS = 120_000
@@ -71,6 +72,8 @@ export function createProviderBackedExecutor(input: {
       runMode: input.runMode,
       gatePhase: GATE_PHASE_FOR_AGENT[step.agent],
       hasData: hasStudentData(manuscript),
+      // Ista vrsta istraživanja kao u planu i pisanju poglavlja: studentova potvrda, inače procjena iz specifikacije.
+      research: specForManuscript({ manuscript, profile: profileHint }).method?.kind ?? null,
     })
     const policyGated = Boolean(input.loadGenerationPolicy) && writesSubmissionText(step.agent)
     let policy: Promise<AgentGenerationPolicyEvaluation> | null = null
