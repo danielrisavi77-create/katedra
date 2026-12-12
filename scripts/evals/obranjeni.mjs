@@ -314,7 +314,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
   entry.similarity = { coverage: sim.coverage, longestRun: sim.longestRun, flagged: sim.flagged, reasons: sim.reasons }
 
   // Sudac: dva prolaza (zamijenjeni položaji), uloga final_review po routeru
-  const criteria = lib.RUBRIC_DIMENSIONS
+  const criteria = lib.JUDGE_CRITERIA
   const instruction = lib.buildPairwiseInstruction(criteria)
   const asks = [['sud-1', katedra, original], ['sud-2', original, katedra]].map(([step, a, b]) => fileProvider.call({ caseId: c.id, step, role: 'final_review', messages: lib.buildPairwisePrompt({ instruction, a, b }) }))
   const waiting = asks.map((r, i) => (r.status === 'ceka' ? `sud-${i + 1}` : null)).filter(Boolean)

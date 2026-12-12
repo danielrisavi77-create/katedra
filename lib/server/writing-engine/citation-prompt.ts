@@ -4,6 +4,8 @@
 // RP8 (katedra-pkg rad-audit faza D, katedra-lite pisanje_dokazi.md §2.1): model dobiva građu izvora koje
 // ovaj dio citira (izvadak sažetka i odlomke punog teksta, redom citiranja, u proračunu) umjesto samog popisa,
 // pa može razlikovati potporu (supports), kontekstualizaciju (contextualizes) i proturječje (contradicts).
+// Prvi živi test: shema je za nalaze nudila samo contextualizes|contradicts|unknown, pa je nalaz "samo stranica nije
+// potvrđena" uz izvor koji tvrdnju nosi završavao kao unknown. supports je sada dopušten uz provjeri_stranicu.
 // Ostali izvori s popisa ostaju kratki popis bez sažetaka i režu se prvi. Brojke deterministički provjerava
 // lokalna provjera (lib/quality/claims/number-in-source.ts) nad istom građom.
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
@@ -61,15 +63,15 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     '',
     'ZADATAK:',
     'Prođi tekst rečenicu po rečenicu i izdvoji samo rečenice koje imaju problem s potporom: činjenična tvrdnja bez izvora, izvor koji tvrdnju ne podupire, brojka koje nema u građi citiranog izvora, stranica koju treba provjeriti, citat čiji izvor nije na popisu. Rečenice bez problema ne navodi. Ne dodaješ nove izvore i ne ispravljaš tekst.',
-    'Odnos (relation) građe citiranog izvora prema tvrdnji: supports (građa nosi tvrdnju; ne navodi), contextualizes (ista tema, ali građa ne nosi baš ovu tvrdnju: izvor_ne_podupire), contradicts (građa kaže suprotno: izvor_ne_podupire, kriticno; ne prešućuj), unknown (izvor bez prikazane građe: potporu ne procjenjuj, ni iz naslova).',
+    'Odnos (relation) građe citiranog izvora prema tvrdnji: supports (građa nosi tvrdnju: bez drugog problema rečenicu ne navodi; uz provjeri_stranicu kad je nepotvrđena samo stranica), contextualizes (ista tema, ali građa ne nosi baš ovu tvrdnju: izvor_ne_podupire), contradicts (građa kaže suprotno: izvor_ne_podupire, kriticno; ne prešućuj), unknown (izvor bez prikazane građe: potporu ne procjenjuj, ni iz naslova).',
     'Izvadak nije cijeli izvor: kad tvrdnje u njemu nema, note traži provjeru u punom tekstu. brojka_nije_u_izvoru samo za izvor s prikazanom građom.',
     'Ovo je sadržajna provjera potpore tvrdnje. Ne tvrdi ništa o ispravnosti bibliografske mehanike, oblika citata ni formata dokumenta; to provjerava Lekta.',
     '',
     `Vrati ISKLJUČIVO JSON blok između ${CITATION_JSON_OPEN} i ${CITATION_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
     CITATION_JSON_OPEN,
-    '{"findings":[{"quote":"točna rečenica iz teksta, najviše 200 znakova","problem":"bez_izvora|izvor_ne_podupire|brojka_nije_u_izvoru|provjeri_stranicu|izvor_nije_na_popisu","relation":"contextualizes|contradicts|unknown","source":"I3","note":"jedna kratka rečenica zašto i što student treba napraviti","severity":"kriticno|vazno|sitno"}]}',
+    '{"findings":[{"quote":"točna rečenica iz teksta, najviše 200 znakova","problem":"bez_izvora|izvor_ne_podupire|brojka_nije_u_izvoru|provjeri_stranicu|izvor_nije_na_popisu","relation":"supports|contextualizes|contradicts|unknown","source":"I3","note":"jedna kratka rečenica zašto i što student treba napraviti","severity":"kriticno|vazno|sitno"}]}',
     CITATION_JSON_CLOSE,
-    'Ako nema nalaza, vrati {"findings":[]}. "quote" mora biti doslovno kopirana rečenica iz teksta poglavlja; "relation" i "source" samo za nalaz o citiranom izvoru.',
+    'Ako nema nalaza, vrati {"findings":[]}. "quote" mora biti doslovno kopirana rečenica iz teksta poglavlja; "relation" i "source" samo za nalaz o citiranom izvoru; "supports" samo uz provjeri_stranicu.',
   ].join('\n')
   return [{ role: 'user' as const, content: prompt }]
 }

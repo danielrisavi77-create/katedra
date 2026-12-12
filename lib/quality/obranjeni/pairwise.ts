@@ -1,14 +1,15 @@
 // Slijepa parna usporedba Katedra naspram izvornika. Sudac vidi samo "A" i "B"; svaki kriterij se ocjenjuje
 // dvaput sa zamijenjenim polozajima (otklanja pristranost polozaja). Neslaganje dvaju prolaza je nerijeseno.
 import { MIN_QUOTE_CHARS } from '../judge'
-import { RUBRIC_DIMENSIONS, type QualityManuscript, type RubricDimension } from '../rubric'
+import { criteriaDefinitionLines, JUDGE_CRITERIA, judgeCorpus, type JudgeCriterion } from '../judge-criteria'
+import type { QualityManuscript } from '../rubric'
 
 export type Side = 'A' | 'B'
 export type Winner = Side | 'tie'
 export type Who = 'katedra' | 'original' | 'tie'
 
 export interface PairwiseRequest {
-  criteria: readonly RubricDimension[]
+  criteria: readonly JudgeCriterion[]
   a: QualityManuscript
   b: QualityManuscript
   instruction: string
@@ -16,24 +17,28 @@ export interface PairwiseRequest {
 /** Zamjenjiva funkcija suca; vraca neprovjereni izlaz. Davatelj suca mora biti razlicit od davatelja pisca. */
 export type PairwiseJudgeFn = (request: PairwiseRequest) => Promise<unknown>
 
-export interface PairwiseVerdict { criterion: RubricDimension; winner: Winner; rationale: string; evidence: Array<{ side: Side; quote: string }> }
+export interface PairwiseVerdict { criterion: JudgeCriterion; winner: Winner; rationale: string; evidence: Array<{ side: Side; quote: string }> }
 export interface PairwiseValidation { ok: boolean; verdicts: PairwiseVerdict[]; errors: string[] }
 
-export function buildPairwiseInstruction(criteria: readonly RubricDimension[]): string {
+export function buildPairwiseInstruction(criteria: readonly JudgeCriterion[]): string {
   return [
     'Usporedi dva rukopisa, A i B, istog zadatka. Ne znas tko ih je napisao. Za svaki kriterij odredi bolji (winner: "A", "B" ili "tie" kad nema jasne razlike).',
     `Svaka ocjena MORA imati evidence: barem jedan DOSLOVNI citat (najmanje ${MIN_QUOTE_CHARS} znakova) iz rukopisa koji navodis uz oznaku strane (side "A" ili "B"). Ocjena bez citata se odbacuje.`,
     'Ne prepravljaj tekst, ne piši nove rečenice i ne ocjenjuj formu dokumenta (margine, fontovi, polja); to radi samo Lekta.',
+    'Svaki kriterij ocjenjuj samo po njegovoj definiciji ispod; ne pogađaj značenje imena i ne prenosi ocjenu jednog kriterija na drugi.',
     `Kriteriji: ${criteria.join(', ')}.`,
+    'Definicije kriterija (što se gleda i što je bolje):',
+    ...criteriaDefinitionLines(criteria),
     'Izlaz je JSON: { "verdicts": [ { "criterion": string, "winner": "A"|"B"|"tie", "rationale": string, "evidence": [ { "side": "A"|"B", "quote": string } ] } ] }.',
   ].join('\n')
 }
 
 const squash = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
-const corpus = (m: QualityManuscript) => squash(m.sections.map((s) => s.text).join('\n'))
+// Sudac vidi naslove dijela ("## Naslov"), pa je i naslov doslovni citat (prvi živi test: "## 2. Teorijski okvir").
+const corpus = judgeCorpus
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
-export function validatePairwiseOutput(raw: unknown, a: QualityManuscript, b: QualityManuscript, criteria: readonly RubricDimension[] = RUBRIC_DIMENSIONS): PairwiseValidation {
+export function validatePairwiseOutput(raw: unknown, a: QualityManuscript, b: QualityManuscript, criteria: readonly JudgeCriterion[] = JUDGE_CRITERIA): PairwiseValidation {
   const errors: string[] = []
   let parsed: unknown = raw
   if (typeof raw === 'string') { try { parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')) } catch { return { ok: false, verdicts: [], errors: ['Izlaz suca nije valjan JSON.'] } } }
@@ -41,14 +46,14 @@ export function validatePairwiseOutput(raw: unknown, a: QualityManuscript, b: Qu
   const list = Array.isArray(parsed) ? parsed : root && Array.isArray(root.verdicts) ? root.verdicts : null
   if (!list) return { ok: false, verdicts: [], errors: ['Izlaz suca nema popis "verdicts".'] }
   const text: Record<Side, string> = { A: corpus(a), B: corpus(b) }
-  const accepted = new Map<RubricDimension, PairwiseVerdict>()
+  const accepted = new Map<JudgeCriterion, PairwiseVerdict>()
   list.forEach((item, index) => {
     const e = obj(item)
     const label = `verdicts[${index}]`
     if (!e) { errors.push(`${label}: nije objekt.`); return }
     const c = e.criterion
-    if (typeof c !== 'string' || !criteria.includes(c as RubricDimension)) { errors.push(`${label}: nepoznat ili netrazen kriterij.`); return }
-    const criterion = c as RubricDimension
+    if (typeof c !== 'string' || !criteria.includes(c as JudgeCriterion)) { errors.push(`${label}: nepoznat ili netrazen kriterij.`); return }
+    const criterion = c as JudgeCriterion
     if (accepted.has(criterion)) { errors.push(`${label}: kriterij ${criterion} je ocijenjen dvaput.`); return }
     if (e.winner !== 'A' && e.winner !== 'B' && e.winner !== 'tie') { errors.push(`${label} (${criterion}): winner mora biti "A", "B" ili "tie".`); return }
     const rationale = typeof e.rationale === 'string' ? e.rationale.trim() : ''
@@ -71,7 +76,7 @@ export function validatePairwiseOutput(raw: unknown, a: QualityManuscript, b: Qu
 }
 
 export interface CriterionResult {
-  criterion: RubricDimension
+  criterion: JudgeCriterion
   /** Presuda prolaza 1 (Katedra je A) i prolaza 2 (Katedra je B), preracunate na tko je bolji. */
   run1: Who
   run2: Who
@@ -93,7 +98,7 @@ export interface PairwiseResult {
 const whoOf = (winner: Winner, katedraSide: Side): Who => (winner === 'tie' ? 'tie' : winner === katedraSide ? 'katedra' : 'original')
 
 /** Spaja dva prolaza. Slaganje daje ishod; neslaganje je tie. Neispravan prolaz obara cijelo mjerenje. */
-export function aggregatePairwise(run1: PairwiseValidation, run2: PairwiseValidation, criteria: readonly RubricDimension[] = RUBRIC_DIMENSIONS): PairwiseResult {
+export function aggregatePairwise(run1: PairwiseValidation, run2: PairwiseValidation, criteria: readonly JudgeCriterion[] = JUDGE_CRITERIA): PairwiseResult {
   const errors = [...run1.errors.map((e) => `prolaz 1: ${e}`), ...run2.errors.map((e) => `prolaz 2: ${e}`)]
   const rows: CriterionResult[] = []
   const tally = { win: 0, tie: 0, loss: 0 }
@@ -122,7 +127,7 @@ export function aggregatePairwise(run1: PairwiseValidation, run2: PairwiseValida
 }
 
 /** Dva prolaza sa zamijenjenim polozajima. Sudac ne dobiva nikakvu oznaku koji je rukopis Katedrin. */
-export async function runPairwise(judge: PairwiseJudgeFn, katedra: QualityManuscript, original: QualityManuscript, criteria: readonly RubricDimension[] = RUBRIC_DIMENSIONS): Promise<PairwiseResult> {
+export async function runPairwise(judge: PairwiseJudgeFn, katedra: QualityManuscript, original: QualityManuscript, criteria: readonly JudgeCriterion[] = JUDGE_CRITERIA): Promise<PairwiseResult> {
   const instruction = buildPairwiseInstruction(criteria)
   const [raw1, raw2] = await Promise.all([
     judge({ criteria, a: katedra, b: original, instruction }),
@@ -132,6 +137,6 @@ export async function runPairwise(judge: PairwiseJudgeFn, katedra: QualityManusc
 }
 
 /** Obrada dvaju sirovih sudačkih izlaza (prolaz 1: Katedra je A; prolaz 2: Katedra je B). Koristi je i način s datotekama. */
-export function pairwiseFromRaw(raw1: unknown, raw2: unknown, katedra: QualityManuscript, original: QualityManuscript, criteria: readonly RubricDimension[] = RUBRIC_DIMENSIONS): PairwiseResult {
+export function pairwiseFromRaw(raw1: unknown, raw2: unknown, katedra: QualityManuscript, original: QualityManuscript, criteria: readonly JudgeCriterion[] = JUDGE_CRITERIA): PairwiseResult {
   return aggregatePairwise(validatePairwiseOutput(raw1, katedra, original, criteria), validatePairwiseOutput(raw2, original, katedra, criteria), criteria)
 }
