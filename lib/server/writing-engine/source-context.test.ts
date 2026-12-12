@@ -11,8 +11,8 @@ import { DATA_CLOSE, DATA_OPEN, DATA_RULE } from './fence'
 import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
 import {
-  ABSTRACT_EXCERPT_CHARS, authorKey, buildSourceBlock, cleanAbstract, familyNames, FULL_TEXT_LABEL, METADATA_ONLY,
-  PROVENANCE_LABEL, sourceProvenance,
+  ABSTRACT_EXCERPT_CHARS, authorKey, buildSourceBlock, buildSourceParts, cleanAbstract, familyNames, firstPageOf, formatSourceSection, FULL_TEXT_LABEL,
+  METADATA_ONLY, PROVENANCE_LABEL, QUALITY_LABEL, SOURCE_RULES, sourceProvenance,
 } from './source-context'
 
 const THEORY_ABSTRACT = 'Populism is defined as a thin ideology and a communication style. The article proposes a conceptual framework and a definition of populist communication built on references to the people, elites and others.'
@@ -239,5 +239,77 @@ describe('source budget', () => {
     expect(parsed.ok).toBe(true)
     const tooBig = parseWritingTaskRequest({ projectId: 'p', task: { kind: 'plan' }, context: { manuscript: { title: 'R', workType: 'z', sections: [{ id: 'a', title: 'A', kind: 'chapter', text: '' }], sources: [{ ...snapshots[0], abstract: 'x'.repeat(WRITING_TASK_LIMITS.sourceAbstractChars + 1) }], meta: {} } } })
     expect(tooBig).toMatchObject({ ok: false, status: 413 })
+  })
+})
+
+// RP1: izvor bez građe je jedan kratak redak na kraju; FPZG tvrdnja iz sažetka članka citira prvu stranicu članka
+// kad je poznata iz metapodataka (fpzg-diplomski stranice-i-izvori.md §2), inače marker; klasa samo kad je dokazana.
+describe('metadata-only sources, first page from the abstract and quality class (RP1)', () => {
+  const bare: ManuscriptSourceV1[] = Array.from({ length: 6 }, (_, index) => ({
+    id: `doi:10.2/${index}`, title: `Rad bez sažetka ${index} ${'o populizmu '.repeat(20)}`, authors: `Prezime${index}, Ime`, year: '2020',
+    venue: 'Časopis', type: 'article', urlOrDoi: `https://doi.org/10.2/${index}`, origin: 'registry', verified: false,
+  }))
+
+  it('one short line per metadata-only source, after every source with material', () => {
+    const parts = buildSourceParts({ sources: [...bare, REGISTRY], budget: 20_000 })
+    const lines = parts.metadataOnly.split('\n')
+    expect(lines).toHaveLength(6)
+    for (const line of lines) {
+      expect(line).toMatch(/^\[I\d\] Prezime\d \(2020\) \| Rad bez sažetka \d/)
+      expect(line.endsWith(`| ${METADATA_ONLY}`)).toBe(true)
+      expect(line).not.toContain('doi:10.2/')
+      expect(line).not.toContain('Časopis')
+    }
+    expect(parts.evidence).toContain('[I7] Bobba (2019)')
+    const block = buildSourceBlock({ sources: [...bare, REGISTRY], budget: 20_000 })
+    expect(block).toBe(`${parts.evidence}\n${parts.metadataOnly}`)
+    expect(block.indexOf('[I7]')).toBeLessThan(block.indexOf('[I1]'))
+  })
+
+  it('a source whose abstract does not fit becomes a short line; with room it gets its full line and abstract', () => {
+    const tight = buildSourceParts({ sources: [REGISTRY], budget: 120 })
+    expect(tight.evidence).toBe('')
+    expect(tight.metadataOnly.split('\n')).toHaveLength(1)
+    const roomy = buildSourceParts({ sources: [REGISTRY], budget: 5_000 })
+    expect(roomy.metadataOnly).toBe('')
+    expect(roomy.evidence).toContain('  sažetak (izvadak): ')
+  })
+
+  it('the citation check list (compact) keeps full lines without the metadata label', () => {
+    const block = buildSourceBlock({ sources: [...bare, REGISTRY], budget: 20_000, compact: true })
+    expect(block).not.toContain(METADATA_ONLY)
+    expect(block).not.toContain('sažetak (izvadak)')
+    expect(block).toContain('doi:10.2/0')
+  })
+
+  it('FPZG: an article abstract carries the first page from metadata, and the rule says to cite it', () => {
+    const firstPages = new Map([[REGISTRY.id, '338-355']])
+    const section = formatSourceSection({ sources: [REGISTRY], budget: 5_000, unitId: 'fpzg', firstPages })
+    expect(section).toContain('| prva str. 338 |')
+    expect(section).toContain('citira stranicu N (sažetak je na prvoj stranici članka)')
+    expect(section).toContain('Za tvrdnju iz sažetka bez te oznake')
+  })
+
+  it('negative controls: another faculty, an unknown first page, a book or no abstract in the prompt keep the marker', () => {
+    const firstPages = new Map([[REGISTRY.id, '338-355']])
+    const other = formatSourceSection({ sources: [REGISTRY], budget: 5_000, unitId: 'efzg', firstPages })
+    expect(other).not.toContain('| prva str.')
+    expect(other).toContain(SOURCE_RULES)
+    expect(formatSourceSection({ sources: [REGISTRY], budget: 5_000, unitId: 'fpzg' })).not.toContain('| prva str.')
+    expect(formatSourceSection({ sources: [{ ...REGISTRY, type: 'book' }], budget: 5_000, unitId: 'fpzg', firstPages })).not.toContain('| prva str.')
+    expect(buildSourceBlock({ sources: [REGISTRY], budget: 120, unitId: 'fpzg', firstPages })).not.toContain('| prva str.')
+    expect(firstPageOf('338–355')).toBe('338')
+    expect(firstPageOf('e1234')).toBe('e1234')
+    expect(firstPageOf('n/a')).toBeNull()
+  })
+
+  it('a quality class shows only when proven, with its rule', () => {
+    const wiki: ManuscriptSourceV1 = { id: 'web:1', title: 'Populizam', authors: 'Wikipedia', year: '2024', urlOrDoi: 'https://hr.wikipedia.org/wiki/Populizam', origin: 'student', verified: false }
+    const section = formatSourceSection({ sources: [REGISTRY, wiki], budget: 5_000 })
+    expect(section).toContain(`| ${QUALITY_LABEL.X} | ${METADATA_ONLY}`)
+    expect(section).toContain('"klasa E" ili "klasa X" ne nosi nijednu tvrdnju')
+    // Negativna kontrola: recenzirani članak nema klasu iz same vrste, pa ni pravila klase.
+    const plain = formatSourceSection({ sources: [REGISTRY], budget: 5_000 })
+    expect(plain).not.toContain('klasa ')
   })
 })
