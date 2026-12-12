@@ -5,6 +5,9 @@
 // Upiti: deterministicki graditelj (lib/server/sources/queries.ts) uvijek radi. Sirenje upita modelom (`expand`, uloga
 // "checks", lib/server/sources/expand.ts) NIJE ukljuceno: ova ruta nema put naplate pa ne zove model; kuka ostaje
 // izbirna dok se ne odluci o naplati. Benchmark (--provider=datoteke) je koristi izravno.
+// Relevantnost je stroga i deterministicka (lib/server/sources/concepts.ts): `candidates` su samo izvori koji pogadaju
+// jezgru teme, svaki s `relevanceReason`; djelomicni pogoci su u `maybe` i ne ulaze u rad bez studenta.
+// Ocjena modelom (`screen`) ovdje nije ukljucena iz istog razloga kao `expand` (nema puta naplate).
 // Ruta ne sprema nista: vraca kandidate i zapis pretrage; klijent odabire sto ide u rad.
 // ============================================================
 import { createClient } from '@/lib/supabase/server'

@@ -272,11 +272,36 @@ describe('hrvatski udio i upiti modela u relevantnosti', () => {
     // primijenjeni radovi o pojmu (isti pojam + drugi pojmovi teme) ne ispunjavaju kvotu pa je mjesto zajamceno
     expect(topicalPop.slice(0, 3).map((p) => p.id).every((id) => out.map((o) => o.id).includes(id))).toBe(true) // negativna kontrola: bez pojma nema promjene
   })
-  it('upit modela koji rad ima u naslovu daje mu relevantnost (temeljni rad izvan hrvatskih pojmova teme)', async () => {
+  it('upit modela ne stvara relevantnost: rad izvan pojmova teme ne ulazi ni s upitom modela koji ga pogada (odluka 2026-12-12)', async () => {
     const mudde = cand({ id: 'doi:10.1/m', doi: '10.1/m', title: 'Populism: An Ideational Approach', abstract: null })
-    const run = (expand?: () => Promise<string[]>) => discoverSources({ spec: resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Komunikacija političara na društvenim mrežama' }), topic: 'Komunikacija političara na društvenim mrežama', now: NOW, env: {}, limit: 5, connectors: { openalex: fake('openalex', [mudde]), crossref: fake('crossref', []) }, expand })
-    expect((await run(async () => ['populism ideational approach'])).candidates.map((c) => c.id)).toContain('doi:10.1/m')
-    expect((await run()).candidates.map((c) => c.id)).not.toContain('doi:10.1/m')
+    const onTopic = cand({ id: 'doi:10.1/sm', doi: '10.1/sm', title: 'Politicians on social media: communication strategies', abstract: null })
+    const topic = 'Komunikacija političara na društvenim mrežama'
+    const run = (expand?: () => Promise<string[]>) => discoverSources({ spec: resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic }), topic, now: NOW, env: {}, limit: 5, connectors: { openalex: fake('openalex', [mudde, onTopic]), crossref: fake('crossref', []) }, expand })
+    const withModel = await run(async () => ['populism ideational approach'])
+    expect(withModel.candidates.map((c) => c.id)).not.toContain('doi:10.1/m')
+    expect(withModel.maybe.map((c) => c.id)).not.toContain('doi:10.1/m')
+    // pozitivna kontrola: rad koji pogada pojmove teme ulazi
+    expect(withModel.candidates.map((c) => c.id)).toContain('doi:10.1/sm')
+  })
+})
+
+describe('stroga presuda bez modela (produkcijska ruta)', () => {
+  const topic = 'Populizam u komunikaciji političara na društvenim mrežama'
+  const popSpec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic })
+  const withHead = cand({ id: 'doi:10.1/p', doi: '10.1/p', title: 'Populism and social media: how politicians communicate', abstract: null })
+  const noHead = cand({ id: 'doi:10.1/n', doi: '10.1/n', title: 'Following politicians on social media: effects on political information', abstract: null })
+  const run = (screen?: import('./screen').ScreenFn) => discoverSources({ spec: popSpec, topic, now: NOW, env: {}, limit: 5, connectors: { openalex: fake('openalex', [withHead, noHead]), crossref: fake('crossref', []) }, screen })
+
+  it('bez ocjene modelom rad bez glavnog pojma teme ide na "mozda", s razlogom', async () => {
+    const res = await run()
+    expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/p'])
+    expect(res.maybe.map((c) => c.id)).toEqual(['doi:10.1/n'])
+    expect(res.maybe[0].relevanceReason).toContain('Bez glavnog pojma teme')
+    expect(res.candidates[0].relevanceReason).toContain('populizam')
+  })
+  it('negativna kontrola: s ocjenom modelom (da + razlog) isti rad moze u rad', async () => {
+    const res = await run(async (req) => req.items.map((i) => ({ id: i.id, verdict: 'yes', reason: 'komunikacija političara na mrežama' })))
+    expect(res.candidates.map((c) => c.id).sort()).toEqual(['doi:10.1/n', 'doi:10.1/p'])
   })
 })
 
@@ -286,22 +311,34 @@ describe('AI kuke', () => {
   const connectors = { openalex: fake('openalex', [a, b]), crossref: fake('crossref', []) }
   const base = { spec, topic: TOPIC, now: NOW, env: {}, connectors, limit: 5 }
 
-  it('screener smije samo ocijeniti dane id-ove: izmisljeni id se odbacuje i ne postaje izvor', async () => {
-    const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'yes' }, { id: 'doi:10.9/invented', verdict: 'yes' }, { id: 'doi:10.1/b', verdict: 'banana' }, 'junk'] })
-    expect(res.candidates.map((c) => c.id).sort()).toEqual(['doi:10.1/a', 'doi:10.1/b'])
-    expect(res.candidates.find((c) => c.id === 'doi:10.1/a')?.screening).toBe('yes')
-    expect(res.candidates.find((c) => c.id === 'doi:10.1/b')?.screening).toBeUndefined()
+  it('screener smije samo ocijeniti dane id-ove: izmisljeni id se odbacuje i ne postaje izvor; neocijenjen ide na "mozda"', async () => {
+    const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'yes', reason: 'teorijski okvir' }, { id: 'doi:10.9/invented', verdict: 'yes', reason: 'x' }, { id: 'doi:10.1/b', verdict: 'banana' }, 'junk'] })
+    expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/a'])
+    expect(res.candidates[0]).toMatchObject({ screening: 'yes', relevanceBasis: 'model' })
+    expect(res.candidates[0].relevanceReason).toContain('teorijski okvir')
+    expect(res.maybe.map((c) => c.id)).toEqual(['doi:10.1/b'])
+    expect([...res.candidates, ...res.maybe].map((c) => c.id)).not.toContain('doi:10.9/invented')
   })
 
-  it('verdikt "no" izbacuje kandidata, "maybe" ga zadrzava', async () => {
-    const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'no' }, { id: 'doi:10.1/b', verdict: 'maybe' }] })
-    expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/b'])
+  it('"no" izbacuje, "maybe" i "yes" bez razloga idu samo na popis "mozda", nikad u rad', async () => {
+    const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'no', reason: 'druga tema' }, { id: 'doi:10.1/b', verdict: 'maybe', reason: 'rubno' }] })
+    expect(res.candidates).toEqual([])
+    expect(res.maybe.map((c) => c.id)).toEqual(['doi:10.1/b'])
+    const noReason = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'yes' }, { id: 'doi:10.1/b', verdict: 'yes', reason: 'pojam teme' }] })
+    expect(noReason.candidates.map((c) => c.id)).toEqual(['doi:10.1/b'])
+    expect(noReason.maybe.map((c) => c.id)).toEqual(['doi:10.1/a'])
+    expect(noReason.meetsMinSources).toBe(false) // premalo relevantnih: nema dopune sumnjivima
   })
 
-  it('pad screenera ne rusi pretragu', async () => {
+  it('pad screenera ne rusi pretragu: vrijedi stroga presuda po pojmovima', async () => {
     const res = await discoverSources({ ...base, screen: async () => { throw new Error('model down') } })
     expect(res.candidates).toHaveLength(2)
-    expect(res.warnings.join(' ')).toContain('Ocjena sazetaka')
+    expect(res.warnings.join(' ')).toContain('Ocjena relevantnosti modelom nije uspjela')
+  })
+
+  it('ScreenPending (datoteke-nacin ceka odgovor) se ne guta: otkrivanje staje', async () => {
+    const { ScreenPending } = await import('./screen')
+    await expect(discoverSources({ ...base, screen: async () => { throw new ScreenPending('probir') } })).rejects.toBeInstanceOf(ScreenPending)
   })
 
   it('prosireni upiti su samo tekst: URL-ovi, duplikati i netekst se odbacuju; idu u registre', async () => {
@@ -313,7 +350,7 @@ describe('AI kuke', () => {
 })
 
 describe('zastita od curenja (popis izuzeca)', () => {
-  const original = cand({ id: 'hr:orig', title: 'Povjerenje u institucije Europske unije u Hrvatskoj', authors: [{ family: 'Kovač', given: 'Ana' }], type: 'thesis', url: 'https://repozitorij.example.hr/islandora/object/fpzg:123', peerReviewed: false })
+  const original = cand({ id: 'hr:orig', title: 'Euroskepticizam i povjerenje u institucije Europske unije u Hrvatskoj', authors: [{ family: 'Kovač', given: 'Ana' }], type: 'thesis', url: 'https://repozitorij.example.hr/islandora/object/fpzg:123', peerReviewed: false })
   const other = cand({ id: 'doi:10.1000/drugi', title: 'Euroskepticizam i izbori u Hrvatskoj', doi: '10.1000/drugi' })
   const run = (exclude?: import('./exclusion').SourceExclusion) => discoverSources({
     spec, topic: TOPIC, now: NOW, env: {}, limit: 10, filters: { minRelevance: 0 },
@@ -322,7 +359,7 @@ describe('zastita od curenja (popis izuzeca)', () => {
   })
 
   it('izbacuje izvorni rad po naslovu, a ostale zadrzava', async () => {
-    const res = await run({ titles: ['Povjerenje u institucije Europske unije u Hrvatskoj'] })
+    const res = await run({ titles: ['Euroskepticizam i povjerenje u institucije Europske unije u Hrvatskoj'] })
     expect(res.candidates.map((c) => c.id)).not.toContain('hr:orig')
     expect(res.candidates.map((c) => c.id)).toContain('doi:10.1000/drugi')
     expect(res.excluded).toEqual([{ id: 'hr:orig', title: original.title, reason: 'naslov' }])

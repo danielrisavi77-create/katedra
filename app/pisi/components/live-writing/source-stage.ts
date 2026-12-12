@@ -60,7 +60,7 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
 
   const fresh = found ? newCandidates(found.candidates, manuscript.sources) : []
   if (fresh.length) {
-    foundSources.set(projectId, { candidates: fresh, queries: found?.queries ?? [], phase: 'review' })
+    foundSources.set(projectId, { candidates: fresh, maybe: found?.maybe ?? [], queries: found?.queries ?? [], phase: 'review' })
     input.setActivity(`Pronađeno ${fresh.length} ${plural(fresh.length, 'izvor', 'izvora', 'izvora')} u registrima. Ukloni one koje ne želiš; nastavljam za nekoliko sekundi.`)
     await foundSources.waitReview(projectId, input.graceMs, signal)
     if (signal.aborted) return { kind: 'aborted' }

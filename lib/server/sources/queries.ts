@@ -12,7 +12,11 @@ const HR_STOP = new Set((
   // opce akademske rijeci koje same ne govore o temi
   'prisutnost intenzitet analiza analize utjecaj uloga odnos pitanje problem slucaj slučaj primjer primjeru razdoblje razdoblju ' +
   'komparativna usporedba usporedna istrazivanje istraživanje studija pristup perspektiva aspekti aspekt ' +
-  'vodecih vodeći vodeće vodeca vodećih'
+  'vodecih vodeći vodeće vodeca vodećih ' +
+  // glagoli i okviri iz istrazivackih pitanja (ne nose temu): "koliko teorije ... objasnjavaju nacin na koji se oblikuje"
+  'teorija teorije teoriji teorijom teorijama objasnjava objašnjava objasnjavaju objašnjavaju nacin način nacina načina oblikuje oblikuju ' +
+  'imaju ulogu ulozi uloge djeluje djeluju podrucju području podrucje područje ponajprije okvir okviru akter akterom odlucuju odlučuju ' +
+  'mjeri mjera kojoj kojem kojim kakvu kakvoj njoj njemu njima njih'
 ).split(/\s+/).map((w) => foldDiacritics(w)))
 
 const EN_STOP = new Set('the of in on and or for to a an by with from at as is are was were between during after before'.split(' '))
@@ -31,9 +35,14 @@ const GLOSSARY: Array<[string, string]> = [
   ['lokaln', 'local'], ['mladi', 'youth'], ['obrazov', 'education'], ['okolis', 'environment'], ['klimat', 'climate'],
   ['rodn', 'gender'], ['zensk', 'women'], ['vodstv', 'leadership'], ['lider', 'leader'], ['populac', 'population'],
   ['latinsk', 'Latin American'], ['amerik', 'America'], ['integrac', 'integration'], ['legitim', 'legitimacy'], ['povjerenj', 'trust'],
-  ['hrvatsk', 'Croatia'],
+  ['hrvatsk', 'Croatia'], ['skol', 'school'], ['euroskept', 'Euroscepticism'], ['intergovern', 'intergovernmentalism'], ['nadnacional', 'supranational'], ['supranacional', 'supranational'],
 ]
 const BIGRAMS: Array<[RegExp, string]> = [
+  // Pojmovi EU: inace se raspadnu na opce rijeci ("security politics state") koje vracaju radove izvan teme.
+  [/\b(?:zajednick\w*\s+)?vanjsk\w*\s+i\s+sigurnosn\w*\s+politik\w*/, 'common foreign and security policy'],
+  [/\bdrzav\w*\s+clanic\w*/, 'member states'],
+  [/\blisabonsk\w*\s+ugovor\w*/, 'Lisbon Treaty'],
+  [/\beuropsk\w*\s+unij\w*/, 'European Union'],
   [/\bdrustven\w*\s+mrez\w*/, 'social media'],
   [/\bsocijaln\w*\s+mrez\w*/, 'social media'],
   [/\bjavn\w*\s+mnijenj\w*/, 'public opinion'],
@@ -41,12 +50,18 @@ const BIGRAMS: Array<[RegExp, string]> = [
   [/\bmedjunarodn\w*\s+odnos\w*/, 'international relations'],
 ]
 
+/** Engleski pojam iz rjecnika za jednu (svedenu) hrvatsku rijec, ili null. */
+export function glossaryEnglish(word: string): string | null {
+  const f = foldDiacritics(word)
+  return GLOSSARY.find(([root]) => f.startsWith(root))?.[1] ?? null
+}
+
 /** Grubo svodenje na osnovni oblik za imenice na -izam (populizma, populizmu) koje trazilice slabo prepoznaju. */
 export function lemmaGuess(word: string): string {
   return word.replace(/(izm)(a|u|om|e|ima|om)$/i, '$1').replace(/izm$/i, 'izam')
 }
 
-const HR_PHRASES: RegExp[] = [/(?:dru[sš]tven|socijaln)\p{L}*\s+mre[zž]\p{L}*/iu, /javn\p{L}*\s+mnijenj\p{L}*/iu, /javn\p{L}*\s+politik\p{L}*/iu, /me[dđ]unarodn\p{L}*\s+odnos\p{L}*/iu]
+const HR_PHRASES: RegExp[] = [/(?:zajedni[cč]k\p{L}*\s+)?vanjsk\p{L}*\s+i\s+sigurnosn\p{L}*\s+politik\p{L}*/iu, /dr[zž]av\p{L}*\s+[cč]lanic\p{L}*/iu, /lisabonsk\p{L}*\s+ugovor\p{L}*/iu, /europsk\p{L}*\s+unij\p{L}*/iu, /(?:dru[sš]tven|socijaln)\p{L}*\s+mre[zž]\p{L}*/iu, /javn\p{L}*\s+mnijenj\p{L}*/iu, /javn\p{L}*\s+politik\p{L}*/iu, /me[dđ]unarodn\p{L}*\s+odnos\p{L}*/iu]
 
 function words(text: string): string[] {
   return text.replace(/[^\p{L}\p{N}\s_-]+/gu, ' ').split(/\s+/).map((w) => w.replace(/^-+|-+$/g, '')).filter(Boolean)
@@ -99,7 +114,8 @@ function combine(terms: string[], max: number): string[] {
   const push = (parts: string[]) => {
     const q = parts.join(' ').trim()
     const n = parts.join(' ').split(/\s+/).length
-    if (n >= 2 && n <= 5 && !out.includes(q)) out.push(q)
+    // Vise rijeci samo kad su to visecrijecni pojmovi ("common foreign and security policy"), najvise tri pojma.
+    if (n >= 2 && (n <= 5 || (parts.length <= 3 && n <= 8)) && !out.includes(q)) out.push(q)
   }
   if (terms.length < 2) return terms.length ? [terms[0]] : []
   push(terms.slice(0, Math.min(4, terms.length)))

@@ -20,8 +20,31 @@ Kod: `lib/server/sources/**` (samo server), rute `app/api/sources/**`.
 4. **Dedupe**: DOI, zatim normalizirani naslov + godina (razlika do 1); zapisi se spajaju (unija providera,
    najveća citiranost, duži sažetak). Preprint ostaje nerecenziran i nakon spajanja.
 5. **Filtri iz kriterija plana**: prozor godina ("zadnjih N godina"), jezik hr/en (nepoznat jezik prolazi),
-   obvezna godina i autor (osim propisa, izvješća, podataka). Klasična djela izvan prozora se NE uvode
-   automatski; student ih dodaje ručno uz obrazloženje.
+   obvezna godina i autor (osim propisa, izvješća, podataka). Temeljni rad s dokazom citiranja i osnivački
+   ugovor EU nisu vezani prozorom godina (stari su po naravi).
+5a. **Presuda o relevantnosti** (`concepts.ts`, odluka vlasnika 2026-12-12: 0 % nerelevantnih izvora u radu).
+   Iz teme i pitanja izvlače se pojmovne skupine (rječnik struke s hrvatskim i engleskim oblicima; bez rječnika
+   razlikovni pojmovi teme s engleskim oblikom iz glosara). Opće riječi ("security", "state", "politika") nikad
+   nisu pojam. Rad je **relevantan** samo kad u naslovu ima jak pojam teme i uz njega glavni pojam ili drugi pojam
+   jezgre, a naslov je usmjeren na temu (bar 30 % sadržajnih riječi naslova su pojmovi teme, ili kratak naslov s
+   glavnim pojmom). Djelomičan pogodak ide na popis **"možda relevantno"** (`maybe`), koji nikad ne ulazi u rad
+   sam; student ga može dodati. Svaki izvor nosi `relevanceReason`. Kad relevantnih ima manje od minimuma, popis
+   je kraći, `meetsMinSources=false` i autopilot staje; nema dopune sumnjivima.
+5b. **Temeljni radovi** (`classics.ts`, paket: snowball unatrag vodi prema temeljnim tekstovima): OpenAlex
+   `title_and_abstract.search.exact` za glavni pojam, sortirano po citiranosti, bez godišnjeg filtra; (1)
+   najcitiraniji s pojmom u naslovu, (2) zajedničko citiranje: reference koje citira bar 10 % (najmanje 3) tih
+   radova, s pojmom teme ili teorije integracije u naslovu. Zajamčeno do max(3, šestina popisa) mjesta. Nijedan
+   naslov nije upisan.
+5c. **Hrvatski radovi**: Hrčak nema API za pretragu (provjereno 2026-12-12: `https://hrcak.srce.hr/oai/` odgovara
+   na OAI-PMH `Identify`, ali OAI-PMH služi za skupljanje po skupovima i datumima, ne za upit; `robots.txt`
+   zabranjuje `/pretraga*` svim agentima; `/api` vraća 404). Zato nema Hrčak konektora; pojmovni hrvatski upiti
+   idu u OpenAlex s filtrom `language:hr` (OpenAlex indeksira hrvatske časopise i repozitorije).
+5d. **Primarni izvori EU** (`primary.ts`): za prepoznato područje politike (npr. ZVSP) katalog osnivačkih
+   ugovora po CELEX broju (UEU `12016M/TXT`, UFEU `12016E/TXT`) s člancima kao lokatorima. Bez mrežnog dohvata:
+   EUR-Lex automatskom klijentu vraća WAF izazov (HTTP 202 bez tijela, provjereno 2026-12-12) koji Katedra ne
+   rješava, a web servis i Cellar u registru politika izvora (`lib/empirical/source-policy.ts`) nisu dopušteni.
+   Priopćenja Vijeća, Strateški kompas (ESVD) i ostali akti su samo ručne poveznice: uvjeti automatskog dohvata
+   za consilium.europa.eu i eeas.europa.eu nisu provjereni, pa za njih nema retka u registru.
 6. **Bodovanje** (deterministički, bez modela): 0.5 relevantnost (preklapanje tokena teme s naslovom 0.7 i
    sažetkom 0.3), 0.15 svježina, 0.15 citiranost (log), 0.1 recenzirano, 0.1 OA PDF. Prag relevantnosti 0.1
    (kandidat bez ikakve veze s temom otpada).
@@ -49,8 +72,8 @@ registra, ne dokaz recenzije; student ju potvrđuje.
 | Unpaywall | OA lokacija po DOI-ju, licenca, verzija | besplatno | `KATEDRA_CONTACT_EMAIL` OBVEZAN (uvjet usluge) | bez e-pošte se ne zove |
 | CORE | pretraga, downloadUrl | besplatno uz ključ | `CORE_API_KEY` OBVEZAN | bez ključa preskočen (redak `skipped`) |
 | DOAJ | članci iz OA časopisa | besplatno | ne | fulltext poveznica je stranica, ne nužno PDF |
-| Hrčak | RUČNO | n/a | n/a | koliko je poznato, OAI-PMH služi za prikupljanje metapodataka, ne za pretragu po upitu (nije provjereno uživo); samo poveznica |
-| EUR-Lex | RUČNO | n/a | n/a | poveznica za pretragu + `eurlexCelexUrl`; SPARQL/REST nije uključen |
+| Hrčak | RUČNO | n/a | n/a | OAI-PMH postoji (`/oai/`, provjereno 2026-12-12), ali bez pretrage po upitu; `/pretraga*` zabranjen u robots.txt; hrvatski radovi preko OpenAlexa (`language:hr`) |
+| EUR-Lex | KATALOG + RUČNO | n/a | n/a | ugovori EU po CELEX broju za prepoznato područje (bez dohvata, WAF izazov); ostalo ručna poveznica + `eurlexCelexUrl` |
 | Narodne novine | RUČNO | n/a | n/a | uvjeti korištenja za strojno preuzimanje nisu potvrđeni: bez scrapinga, samo početna poveznica |
 | Eurostat, DZS, Eurobarometar | RUČNO (poveznica na podatke) | n/a | n/a | podaci se citiraju kao skup podataka s datumom preuzimanja |
 
@@ -86,10 +109,14 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
 
 - `expand(request) => string[]`: proširenje upita. Prihvaća se samo kratki tekst bez adresa; ide u registre
   kao upit, nikad kao izvor.
-- `screen(request) => [{ id, verdict: yes|maybe|no }]`: ocjena sažetaka. Odgovor se validira: ID-ovi koji nisu
-  u danom popisu, nepoznati verdikti i duplikati se odbacuju. `no` izbacuje kandidata, `maybe` ga zadržava.
-  Model ne može dodati izvor ni izmijeniti metapodatak. Pad kuke samo ostavlja upozorenje.
-- Ruta ih još ne prosljeđuje (nema LLM poziva, pa ni naplate). Usmjerivač modela može dati Haiku funkciju.
+- `screen(request) => [{ id, verdict: yes|maybe|no, reason }]`: ocjena relevantnosti (uloga `checks`, Haiku;
+  upit i strogo parsiranje u `screen-prompt.ts`, kandidati su ograda podataka). Odgovor se validira: ID-ovi koji
+  nisu u danom popisu, nepoznati verdikti i duplikati se odbacuju. U rad ide samo izvor koji je relevantan po
+  pojmovima I koji model prihvati (`yes`) s razlogom; `maybe`, `yes` bez razloga i neocijenjeni idu na "možda",
+  `no` ispada. Model ne može dodati izvor ni izmijeniti metapodatak. Pad kuke ostavlja upozorenje i strogu presudu.
+- Ruta ih još ne prosljeđuje (nema puta naplate, pa ni LLM poziva): u produkciji vrijedi stroga deterministička
+  presuda. Benchmark (`--provider=datoteke`) koristi oba koraka (`upiti`, `probir`) i sprema skup kandidata
+  (`izvori/<id>.bazen.json`) da zahtjev za probir bude isti pri nastavku.
 
 ## API
 

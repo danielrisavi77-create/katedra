@@ -20,3 +20,7 @@
 .pis-found-state { flex: none; font-size: 12px; color: var(--pis-muted); }
 html[data-theme='dark'] .pis-found button.is-primary, html[data-theme='dark'] .pis-found-continue, html[data-theme='dark'] .pis-found-search { color: #101820; }
 @media (max-width: 640px) { .pis-found-item { flex-direction: column; } .pis-found button { width: 100%; } }
+
+.pis-found-maybe { margin-top: 0.75rem; }
+.pis-found-maybe > summary { cursor: pointer; font-size: 0.875rem; }
+.pis-found-reason { display: block; opacity: 0.8; }
