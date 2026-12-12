@@ -8,6 +8,7 @@ import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
+import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
@@ -547,6 +548,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               if (result.kind === 'partial') {
                 // Plaćeni dijelovi ostaju vidljivi; poglavlje je prekinuto i čeka studentovu odluku ili novi pokušaj.
                 apply({ type: 'set_text', taskId: task.id, text: result.text })
+                apply({ type: 'set_notes', taskId: task.id, notes: result.notes })
                 attempt.complete()
                 delivered = true
                 apply({ type: 'finish_chapter', taskId: task.id, interrupted: true })
@@ -557,6 +559,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               if (!result.text) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
               apply({ type: 'set_text', taskId: task.id, text: result.text })
               apply({ type: 'set_checks', taskId: task.id, checks: result.checks })
+              apply({ type: 'set_notes', taskId: task.id, notes: result.notes })
               const worst = worstCategory(result.checks.hard)
               if (!worst) break
               lastRound = { attempt: round, text: result.text, checks: result.checks }
@@ -621,8 +624,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             onResponse: (response) => { trackResponse(response); attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')) },
             onText: (full) => { if (full.length > shown) { apply({ type: 'append_text', taskId: task.id, delta: full.slice(shown) }); shown = full.length } },
           })
-          if (!text.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
-          apply({ type: 'set_text', taskId: task.id, text: text.trim() })
+          // Popis napomena nakon teksta (RUČNO PROVJERI) ide uz poglavlje, ne u tekst rada.
+          const split = splitAnswerNotes(text)
+          if (!split.body) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
+          apply({ type: 'set_text', taskId: task.id, text: split.body })
+          apply({ type: 'set_notes', taskId: task.id, notes: split.notes })
           attempt.complete()
           apply({ type: 'finish_chapter', taskId: task.id })
         } catch (error) {
@@ -849,7 +855,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   }), [apply, continueWhenDecided, decideLedger, guarded])
 
   const reject = useCallback((taskId: string) => { decideLedger(taskId, 'rejected'); apply({ type: 'reject', taskId }); continueWhenDecided() }, [apply, continueWhenDecided, decideLedger])
-  const edit = useCallback((taskId: string, text: string) => apply({ type: 'edit', taskId, text }), [apply])
+  const edit = useCallback((taskId: string, text: string, notes?: string[]) => {
+    apply({ type: 'edit', taskId, text })
+    // Izmjena kroz "Promijeni" donosi nove napomene nakon teksta (RUČNO PROVJERI) uz novi prijedlog.
+    if (notes) apply({ type: 'set_notes', taskId, notes })
+  }, [apply])
   const acceptAll = useCallback(() => guarded(async () => {
     const ids = undecidedChapterIds(sessionRef.current)
     const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text, ...(chapter.baseRevision ? { baseRevision: chapter.baseRevision } : {}) }))

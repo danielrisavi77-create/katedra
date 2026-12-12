@@ -16,6 +16,7 @@ import {
   acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../agents/autopilot-checks'
+import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
 import { sectionRole } from '../../academic/section-roles'
 import { sectionEvidence } from '../../evidence/snapshot'
@@ -63,6 +64,8 @@ export interface ChapterReport {
   checks: AutopilotChecksV1 | null
   citationCheck: 'provedena' | 'ceka' | `preskočena: ${string}`
   note?: string
+  /** Popis napomena nakon teksta iz odgovora modela (RUČNO PROVJERI); nije u tekstu poglavlja. */
+  notes?: string[]
 }
 
 export interface PipelineResult {
@@ -229,6 +232,12 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     }
     const evidenceContext = passages.length ? { evidence: passages } : {}
     const ask = (name: string, task: Record<string, unknown>, context: Record<string, unknown>) => { report.steps.push(name); return step(name, task, context) }
+    /** Kao produkcija: popis napomena nakon teksta (RUČNO PROVJERI) ide uz poglavlje, ne u tekst, opseg ni provjere. */
+    const bodyOf = (raw: string) => {
+      const split = splitAnswerNotes(raw)
+      if (split.notes.length) report.notes = mergeAnswerNotes(report.notes, split.notes)
+      return split.body
+    }
 
     const parts = draftParts(plan, section)
     let written: Array<{ part: DraftPart; text: string }> | null = null
@@ -240,13 +249,13 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
         const prev = written.length ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) } : previous
         const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan, previousChapter: prev, ...evidenceContext })
         if (!answer) return result
-        written.push({ part, text: answer.text.trim() })
+        written.push({ part, text: bodyOf(answer.text) })
       }
       text = stitchParts(written)
     } else {
       const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous, ...evidenceContext })
       if (!answer) return result
-      text = answer.text.trim()
+      text = bodyOf(answer.text)
     }
 
     const citationStyle = testCase.citationStyle
@@ -269,7 +278,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
         report.steps.push(name)
         const answer = call(name, req)
         if (!answer) return result
-        const output = answer.text.trim()
+        const output = bodyOf(answer.text)
         const verdict = acceptFix(before, output, { citationStyle, headings })
         if (verdict.safe) {
           if (target && written) { target.text = output; text = stitchParts(written) } else text = output
@@ -313,13 +322,13 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       if (!assembleBody(manuscript, proposed).length) continue
       const answer = step('sazetak', { kind: 'summary', sectionId: section.id }, { plan, proposed })
       if (!answer) return result
-      texts.set(section.id, answer.text.trim())
+      texts.set(section.id, splitAnswerNotes(answer.text).body)
     } else {
       const croatian = manuscript.sections.some((item) => sectionRole(item.title, item.kind) === 'sazetak' && Boolean(proposed[item.id]?.trim()))
       if (!croatian) continue
       const answer = step('summary', { kind: 'summary_en', sectionId: section.id }, { proposed })
       if (!answer) return result
-      texts.set(section.id, answer.text.trim())
+      texts.set(section.id, splitAnswerNotes(answer.text).body)
     }
   }
   const referencesText = sources.map((s) => [s.authors, s.year ? `(${s.year})` : '', s.title, s.doi ? `https://doi.org/${s.doi}` : s.url ?? ''].filter(Boolean).join(' ')).join('\n')

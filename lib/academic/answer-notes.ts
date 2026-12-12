@@ -1,0 +1,103 @@
+// Odgovor modela za dio rada u dva dijela: tijelo (ide u rukopis) i napomene nakon teksta (popis "RUČNO PROVJERI",
+// "NAKON TEKSTA" s [PROVJERI STR.] i [TREBA IZVOR] stavkama). Doktrina traži taj popis na kraju izlaza (pravilo 7,
+// writing-brief "NAKON TEKSTA"), ali on nije dio rada: ne ide u sekciju, izvoz u Word, opseg, stil, pokrivenost ni
+// provjeru citata. Studio ga prikazuje uz poglavlje kao "Ručno provjeri". Oznake unutar proze ostaju u tekstu.
+//
+// Čisto i determinističko: bez modela, bez I/O. Dijeli samo kad je sve nakon naslova popisa (ili cijeli završni blok)
+// popis, tablica ili prazan redak; proza nakon naslova znači da to nije popis napomena i tekst ostaje netaknut.
+
+/** Najviše napomena po odgovoru i znakova po napomeni (pohrana uz poglavlje). */
+export const ANSWER_NOTES_MAX = 40
+export const ANSWER_NOTE_CHARS = 600
+
+export interface AnswerParts {
+  /** Tekst rada bez popisa napomena. */
+  body: string
+  /** Stavke popisa napomena, bez oznake stavke; prazno kad popisa nema. */
+  notes: string[]
+}
+
+/** Naslov popisa napomena: RUČNO PROVJERI, NAKON TEKSTA (uz zagrade, dvotočku, markdown naglasak ili naslov). */
+const NOTES_HEADING = /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:ručno\s+provjeri|rucno\s+provjeri|nakon\s+teksta|napomene\s+nakon\s+teksta)\b[^\n]*$/i
+const BULLET = /^\s*(?:[-*•–]|\d{1,3}[.)])\s+/
+const TABLE_ROW = /^\s*\|.*\|\s*$/
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/
+const SEPARATOR = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/
+/** Fiksne oznake (lib/academic/markers) na početku stavke popisa bez naslova. */
+const MARKER_ITEM = /^\[(?:TREBA IZVOR|PROVJERI[^\]]*|TREBA AUTORA[^\]]*)\]/i
+
+const HEADING_MAX = 80
+const clip = (value: string) => (value.length <= ANSWER_NOTE_CHARS ? value : `${value.slice(0, ANSWER_NOTE_CHARS - 1).trimEnd()}…`)
+
+/** Stavke popisa iz redaka nakon naslova; null kad među njima ima proze (tada to nije popis napomena). */
+function listItems(lines: readonly string[]): string[] | null {
+  const items: string[] = []
+  for (const line of lines) {
+    if (!line.trim() || SEPARATOR.test(line) || TABLE_RULE.test(line)) continue
+    if (BULLET.test(line)) { items.push(line.replace(BULLET, '').trim()); continue }
+    if (TABLE_ROW.test(line)) {
+      const cells = line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim()).filter(Boolean)
+      if (cells.length) items.push(cells.join(' | '))
+      continue
+    }
+    // Nastavak prethodne stavke (uvučen redak) pripada stavci; nova proza bez stavke nije popis.
+    if (/^\s{2,}\S/.test(line) && items.length) { items[items.length - 1] = `${items[items.length - 1]} ${line.trim()}`; continue }
+    return null
+  }
+  return items
+}
+
+/**
+ * Razdvaja tijelo i popis napomena nakon teksta. Popis je (a) naslov RUČNO PROVJERI ili NAKON TEKSTA nakon kojeg do
+ * kraja stoje samo stavke, retci tablice ili prazni retci, ili (b) završni blok stavki koje sve počinju fiksnom
+ * oznakom ([PROVJERI STR.], [TREBA IZVOR] ...). Zadnji takav popis se uzima; tablica-zaglavlje ("Oznaka | Razlog") se
+ * ne broji kao napomena. Bez popisa tijelo je ulazni tekst (normaliziran CR) i napomena nema.
+ */
+export function splitAnswerNotes(text: string): AnswerParts {
+  const normalized = text.replace(/\r\n?/g, '\n')
+  const lines = normalized.split('\n')
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    // Naslov je kratak redak; rečenica proze koja počinje istim riječima nije naslov popisa.
+    if (lines[at].trim().length > HEADING_MAX || !NOTES_HEADING.test(lines[at])) continue
+    const items = listItems(lines.slice(at + 1))
+    if (items === null) break
+    // Naslov s popisom u istom retku ("RUČNO PROVJERI: [PROVJERI STR.] uz ...").
+    const inline = lines[at].replace(/^[^:]*:\s*/, '').replace(/\*\*|__/g, '').trim()
+    const own = lines[at].includes(':') && MARKER_ITEM.test(inline) ? [inline] : []
+    if (!items.length && !own.length) break
+    let end = at
+    while (end > 0 && (!lines[end - 1].trim() || SEPARATOR.test(lines[end - 1]))) end -= 1
+    return finish(lines.slice(0, end).join('\n'), [...own, ...items])
+  }
+  // Bez naslova: završni blok stavki koje sve počinju fiksnom oznakom.
+  let start = lines.length
+  while (start > 0 && !lines[start - 1].trim()) start -= 1
+  const tailEnd = start
+  while (start > 0 && BULLET.test(lines[start - 1]) && MARKER_ITEM.test(lines[start - 1].replace(BULLET, '').trim())) start -= 1
+  if (start < tailEnd && start > 0 && !lines[start - 1].trim()) {
+    const items = lines.slice(start, tailEnd).map((line) => line.replace(BULLET, '').trim())
+    let end = start
+    while (end > 0 && (!lines[end - 1].trim() || SEPARATOR.test(lines[end - 1]))) end -= 1
+    return finish(lines.slice(0, end).join('\n'), items)
+  }
+  return { body: normalized.trim(), notes: [] }
+}
+
+function finish(body: string, items: string[]): AnswerParts {
+  const header = /^(?:oznaka|stavka|što|sto|mjesto)\b.*\|/i
+  const notes = items.filter((item) => item && !header.test(item)).map(clip)
+  return { body: body.trim(), notes: notes.slice(0, ANSWER_NOTES_MAX) }
+}
+
+/** Pohranjene napomene: popis kratkih nepraznih nizova unutar granica (rezultat koraka, poglavlje u studiju). */
+export function isAnswerNotes(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= ANSWER_NOTES_MAX
+    && value.every((item) => typeof item === 'string' && item.trim().length > 0 && item.length <= ANSWER_NOTE_CHARS)
+}
+
+/** Napomene više dijelova jednog poglavlja, redom, bez ponavljanja i unutar granice. */
+export function mergeAnswerNotes(...lists: ReadonlyArray<readonly string[] | undefined>): string[] {
+  const out: string[] = []
+  for (const list of lists) for (const note of list ?? []) if (!out.includes(note) && out.length < ANSWER_NOTES_MAX) out.push(note)
+  return out
+}

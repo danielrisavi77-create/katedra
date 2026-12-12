@@ -238,6 +238,12 @@ isključen i studio piše iz preglednika kao i dosad.
   (`createdAt` izvodenja, isti pri oporavku). Nakon toga korak isporucuje placene dijelove uz popis nenapisanih
   potpoglavlja u RUCNO PROVJERI, pa placeni tekst ne ostaje neisporucen kad spremljeni odgovori (72 h) i
   kontekst runa isteknu.
+- Napomene nakon teksta. Popis koji model daje na kraju odgovora (RUCNO PROVJERI, NAKON TEKSTA, stavke s
+  [PROVJERI STR.] ili [TREBA IZVOR]) deterministicki se odvaja od tijela (`lib/academic/answer-notes`) u svakom
+  odgovoru pisanja: po potpoglavlju prije slaganja poglavlja, u popravku, u sazetku, u pregledniku, u "Promijeni", u
+  prijedlogu urednika i u benchmarku. Tijelo ide u sekciju i u provjere (opseg, stil, pokrivenost, provjera citata);
+  napomene se spremaju uz rezultat koraka (`answerNotes`, isti privatni payload kao tekst) i uz poglavlje u studiju
+  (`LiveChapter.notes`) i prikazuju kao "Ručno provjeri". Nikad ne idu u izvoz. Oznake unutar proze ostaju u tekstu.
 - Prihvat poglavlja je idempotentan po sekciji (`lib/manuscript/live-acceptance.ts`): tekst koji je
   vec u sekciji ne dodaje se ponovno, a sekcija promijenjena nakon pokretanja runa (druga revizija s
   tekstom) se ne puni.

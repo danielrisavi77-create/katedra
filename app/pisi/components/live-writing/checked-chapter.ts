@@ -10,6 +10,7 @@ import {
   acceptFix, acceptRevision, coverageBlocks, draftParts, revisionPlan, revisionRemainder, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
   summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../../../lib/agents/autopilot-checks'
+import { mergeAnswerNotes, splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
@@ -37,14 +38,21 @@ export interface CheckedChapterInput {
 }
 
 export type CheckedChapterResult =
-  | { kind: 'done'; text: string; checks: AutopilotChecksV1 }
+  | { kind: 'done'; text: string; checks: AutopilotChecksV1; notes: string[] }
   /** Dio je napisan, a sljedeći poziv nije uspio: plaćeni dijelovi ostaju vidljivi, poglavlje je prekinuto. */
-  | { kind: 'partial'; text: string; error: unknown }
+  | { kind: 'partial'; text: string; error: unknown; notes: string[] }
   /** Poglavlje nema građe: staje prije prvog poziva modela s pitanjima za autora (pravilo 2, treća kategorija). */
   | { kind: 'needs_author'; checks: AutopilotChecksV1 }
 
 export async function writeCheckedChapter(input: CheckedChapterInput): Promise<CheckedChapterResult> {
-  const { section, plan, stream } = input
+  const { section, plan } = input
+  // Popis napomena nakon teksta (RUČNO PROVJERI) nije dio rada: tijelo ide u poglavlje i provjere, napomene uz poglavlje.
+  let notes: string[] = []
+  const stream: ChapterStream = async (task, context, onText) => {
+    const split = splitAnswerNotes(await input.stream(task, context, (full) => onText(splitAnswerNotes(full).body)))
+    notes = mergeAnswerNotes(notes, split.notes)
+    return split.body
+  }
   const evidence = input.evidence?.length ? { evidence: input.evidence } : {}
   const coverage: CoverageState = input.sources ? measureCoverage(plan, section, input.sources, input.evidence ?? []) : 'nije_izmjereno'
   if (coverageBlocks(coverage)) {
@@ -82,7 +90,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
         if (!paid) throw error
         // Revizija ne gubi postojeci tekst: ostala potpoglavlja zadrzavaju tekst prethodnog kruga.
         if (revision) written.push(...revisionRemainder(revision, parts, written.length).map(({ part: item, text: body }) => ({ part: item, text: body })))
-        return { kind: 'partial', text: stitchParts(written), error }
+        return { kind: 'partial', text: stitchParts(written), error, notes }
       }
     }
     text = stitchParts(written)
@@ -112,5 +120,5 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       fix = { attempted: true, applied: false, reasons: ['popravak nije dovršen'] }
     }
   }
-  return { kind: 'done', text, checks: summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) }) }
+  return { kind: 'done', text, checks: summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) }), notes }
 }

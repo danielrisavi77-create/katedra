@@ -30,6 +30,7 @@ export function WritingComposer({
   sectionTitle,
   selectionText,
   proposal,
+  proposalNotes,
   busy = false,
   onRun,
   onUpload,
@@ -44,6 +45,8 @@ export function WritingComposer({
   sectionTitle: string
   selectionText?: string
   proposal?: AiProposalV1 | null
+  /** Napomene nakon teksta (RUČNO PROVJERI) uz prijedlog; ne ulaze u tekst prijedloga ni u sekciju. */
+  proposalNotes?: readonly string[]
   busy?: boolean
   onRun: (action: ManuscriptAiAction, instruction?: string) => void
   onUpload?: (file: File) => Promise<{ warnings?: string[] } | void>
@@ -149,6 +152,10 @@ export function WritingComposer({
       {proposal && <section className={`pis-proposal is-${proposal.status}`} aria-live="polite">
         <div className="pis-proposal-label"><span>Prijedlog</span><b>{proposal.status === 'streaming' ? 'Katedra piše…' : proposal.status === 'stale' ? 'Tekst se u međuvremenu promijenio' : 'Čeka tvoju odluku'}</b></div>
         <textarea aria-label="Tekst AI prijedloga" value={proposal.proposedText} onChange={(event) => onEdit?.(event.target.value)} readOnly={proposal.status === 'streaming'} />
+        {proposalNotes && proposalNotes.length > 0 && <details className="pis-proposal-notes">
+          <summary>Ručno provjeri ({proposalNotes.length})</summary>
+          <ul>{proposalNotes.map((note, index) => <li key={`${index}-${note.slice(0, 24)}`}>{note}</li>)}</ul>
+        </details>}
         {proposal.status === 'stale' ? <>
           <p className="pis-proposal-warning">Prijedlog više ne odgovara trenutnoj verziji rukopisa. Odbaci ga i pokreni novu provjeru.</p>
           <div className="pis-proposal-actions"><button type="button" onClick={onReject}>Odbaci</button></div>

@@ -1380,6 +1380,35 @@ const NOTE_FINDING = { id: 'napomena-autoru', source: 'stil', level: 'HARD', cat
 const claimedKeys = (fixture: ReturnType<typeof executionRecoveryFixture>) => fixture.rpc.mock.calls
   .filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
 
+// Zivi test kvalitete: popis napomena nakon teksta (RUCNO PROVJERI) ostajao je u tekstu poglavlja (opseg, stil, jedan
+// dio provjere citata sa samim napomenama). Napomene se odvajaju od tijela u svakom odgovoru pisanja.
+describe('napomene nakon teksta odvojene od poglavlja', () => {
+  const NOTES_ONE = '\n\nRUČNO PROVJERI:\n- [PROVJERI STR.] uz Horvat (2020): tvrdnja je iz sažetka.'
+  const NOTES_TWO = '\n\nNAKON TEKSTA (RUČNO PROVJERI):\n- [TREBA IZVOR] za podatak o institucijama.'
+
+  it('tijelo ide u poglavlje i provjere, napomene uz rezultat (oba dijela, redom)', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { writer: writer7({ one: PART_ONE + NOTES_ONE, two: PART_TWO + NOTES_TWO }) })
+    const result = await built.execute(analizaStep())
+    expect(result.output).not.toContain('RUČNO PROVJERI')
+    expect(result.output).not.toContain('NAKON TEKSTA')
+    expect(result.output).toContain(PART_ONE)
+    expect(result.output).toContain(PART_TWO)
+    expect(result.answerNotes).toEqual(['[PROVJERI STR.] uz Horvat (2020): tvrdnja je iz sažetka.', '[TREBA IZVOR] za podatak o institucijama.'])
+    // Opseg potpoglavlja broji samo tijelo, a provjera citata ne vidi napomene.
+    expect(result.autopilotChecks?.parts.map((part) => part.words)).toEqual([PART_ONE, PART_TWO].map((text) => text.split(/\s+/).length))
+    expect(payloadText(built.checker.run.mock.calls[0][0])).not.toContain('tvrdnja je iz sažetka')
+  })
+
+  it('negativna kontrola: odgovor bez popisa nema napomena ni promjene teksta', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db)
+    const result = await built.execute(analizaStep())
+    expect(result).not.toHaveProperty('answerNotes')
+    expect(result.output).toContain(PART_ONE)
+  })
+})
+
 describe('dio B: revizija koja stane usred poglavlja', () => {
   it('ne gubi prethodni tekst nedovršenog cilja ni preuzeta potpoglavlja (nalaz pregleda PR-a #118)', async () => {
     const fixture = executionRecoveryFixture()

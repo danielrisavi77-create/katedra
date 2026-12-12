@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { splitAnswerNotes } from '../../../lib/academic/answer-notes'
 
 import { normalizeLektaHandoffHashForLegacyEngine } from '../../../lib/academic-suite/handoff'
 import { ensureGuestProjectIdentity } from '../../../lib/academic-suite/guest-project'
@@ -126,6 +127,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [agenticView, setAgenticView] = useState<AgenticWorkspacePhase>('preparation')
   const [selection, setSelection] = useState<EditorSelection | null>(null)
   const [proposal, setProposal] = useState<AiProposalV1 | null>(null)
+  /** Napomene nakon teksta uz zadnji AI prijedlog (nisu dio teksta prijedloga). */
+  const [proposalNotes, setProposalNotes] = useState<{ proposalId: string; notes: string[] } | null>(null)
   const [assistantBusy, setAssistantBusy] = useState(false)
   const [assistantError, setAssistantError] = useState('')
   const [, setLedgerRevision] = useState(0)
@@ -630,13 +633,16 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         if (done) break
         if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
         full += parser.push(decoder.decode(value, { stream: true }))
-        setProposal({ ...base, proposedText: full, status: 'streaming' })
+        setProposal({ ...base, proposedText: splitAnswerNotes(full).body, status: 'streaming' })
       }
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
       full += parser.push(decoder.decode()) + parser.flush()
-      if (!full.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
+      // Popis napomena nakon teksta (RUČNO PROVJERI) ide uz prijedlog, ne u tekst koji ulazi u sekciju.
+      const split = splitAnswerNotes(full)
+      if (!split.body) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
       ledgerAttempt.complete()
-      setProposal({ ...base, proposedText: full.trim(), status: 'ready' })
+      setProposalNotes({ proposalId: base.id, notes: split.notes })
+      setProposal({ ...base, proposedText: split.body, status: 'ready' })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
@@ -1075,7 +1081,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}
