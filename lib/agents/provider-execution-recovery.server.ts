@@ -58,6 +58,8 @@ const pending = () => new AgentBillingReconciliationError('Original agent respon
  */
 export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClient, input: RecoverableOperation<T>): Promise<{
   value: T; usage: UsageRecord; billingState: 'settled'; charged: number
+  /** Trenutak kanonskog pokretanja izvodenja (isti pri svakom oporavku istog kljuca). */
+  createdAt?: string
 }> {
   try {
     if (!input.execution?.contextRevision || !input.execution.stepId || !input.execution.workerId
@@ -182,7 +184,10 @@ async function settle<T>(db: TrackedUploadClient, record: Metadata, envelope: Me
     || !Number.isSafeInteger(settled.charged) || Number(settled.charged) <= 0
     || settled.charged !== envelope.charged || settled.inputTokens !== usage.inputTokens
     || settled.outputTokens !== usage.outputTokens || settled.pricingVersion !== envelope.pricingVersion) throw pending()
-  return { value: envelope.value as T, usage, billingState: 'settled' as const, charged: Number(settled.charged) }
+  return {
+    value: envelope.value as T, usage, billingState: 'settled' as const, charged: Number(settled.charged),
+    ...(typeof envelope.createdAt === 'string' ? { createdAt: envelope.createdAt } : {}),
+  }
 }
 
 function describe(envelope: Metadata, body: Uint8Array) {

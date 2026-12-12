@@ -232,8 +232,12 @@ isključen i studio piše iz preglednika kao i dosad.
   vidi isti plan i isti ulaz. Isto vrijedi u pregledniku izmedu krugova.
 - Kratko nedostupna pravila fakulteta izmedu potpoglavlja odgadaju korak na isti pokusaj
   (`AutopilotStepDeferredError`, kao kod leasea) umjesto da poglavlje zavrsi prekinuto; prije ikakvog
-  napretka u koraku to ostaje ponovni pokusaj bez troska. Odgoda nema gornju granicu broja ponavljanja:
-  trajno nedostupna pravila zadrzavaju korak dok ne postanu citljiva.
+  napretka u koraku placenog u tom pokusaju (i kad su dijelovi samo preuzeti iz ranijeg pokusaja) to ostaje
+  ponovni pokusaj bez troska, ogranicen s tri pokusaja. Odgoda je ogranicena: najvise
+  `AUTOPILOT_RULES_DEFERRAL_MAX_MS` (30 min, oko 6 leaseova) od kanonskog pokretanja zadnjeg placenog dijela
+  (`createdAt` izvodenja, isti pri oporavku). Nakon toga korak isporucuje placene dijelove uz popis nenapisanih
+  potpoglavlja u RUCNO PROVJERI, pa placeni tekst ne ostaje neisporucen kad spremljeni odgovori (72 h) i
+  kontekst runa isteknu.
 - Prihvat poglavlja je idempotentan po sekciji (`lib/manuscript/live-acceptance.ts`): tekst koji je
   vec u sekciji ne dodaje se ponovno, a sekcija promijenjena nakon pokretanja runa (druga revizija s
   tekstom) se ne puni.

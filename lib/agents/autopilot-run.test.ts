@@ -11,7 +11,7 @@ import { citationCheckParts } from '../manuscript/citation-chunks'
 import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/plan-gate'
 import { isAutopilotChecks, summarizeChecks } from './autopilot-checks'
 import {
-  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
+  AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_RULES_DEFERRAL_MAX_MS, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
   autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId,
   CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
   prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
@@ -1452,6 +1452,35 @@ describe('dio B: ciljana revizija umjesto slijepog ponovnog pisanja', () => {
     expect(resumed.writer.calls).toEqual(['two'])
     expect(result.autopilotChecks?.manual.some((item) => item.id === 'potpoglavlje-prekinuto')).toBe(false)
     expect(fixture.debitCount()).toBe(3)
+  })
+
+  it('odgoda zbog necitljivih pravila je ograničena: nakon granice plaćeni dio se isporučuje uz popis nenapisanih', async () => {
+    const fixture = executionRecoveryFixture()
+    let state: 'allowed' | 'unavailable' = 'allowed'
+    let clock = CLAIMED_AT + 20_000
+    const writer = writer7()
+    writer.run.mockImplementationOnce(async function* () {
+      state = 'unavailable'
+      // Pravila ostaju necitljiva dulje od granice, mjereno od kanonskog pokretanja placenog dijela.
+      clock = Date.now() + AUTOPILOT_RULES_DEFERRAL_MAX_MS + 1
+      yield { type: 'completed' as const, value: { output: PART_ONE, usage: { inputTokens: 100, outputTokens: 200 } } }
+    })
+    const built = executor7(fixture.db, { writer, policy: async () => ({ state }), now: () => clock })
+    const result = await built.execute(analizaStep())
+    expect(writer.run).toHaveBeenCalledTimes(1)
+    expect(result.output).toContain(PART_ONE)
+    const missing = result.autopilotChecks?.manual.find((item) => item.id === 'potpoglavlje-prekinuto')
+    expect(missing?.advice).toContain('Pravila fakulteta dulje vrijeme nije moguće provjeriti')
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('odgoda zbog pravila bez plaćenog dijela u pokušaju (samo preuzeti) ide workeru kao ponovni pokušaj bez troška', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { policy: async () => ({ state: 'unavailable' }), previousAttempts: [previousAttempt([NOTE_FINDING])] })
+    const error = await built.execute(analizaStep(2)).catch((caught: unknown) => caught)
+    expect(error).not.toBeInstanceOf(AutopilotStepDeferredError)
+    expect((error as { retryable?: boolean }).retryable).toBe(true)
+    expect(fixture.debitCount()).toBe(0)
   })
 
   it('negativna kontrola: nedostupna pravila prije prvog dijela ostaju ponovni pokušaj bez troška', async () => {

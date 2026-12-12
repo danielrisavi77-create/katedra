@@ -515,6 +515,15 @@ class FacultyRulesUnavailableError extends RetryableAgentProviderError {
   constructor() { super('Pravila fakulteta trenutno nije moguće provjeriti.'); this.name = 'FacultyRulesUnavailableError' }
 }
 
+/**
+ * Najdulja odgoda koraka zbog necitljivih pravila fakulteta, mjerena od zadnjeg dijela koji je model napisao u tom
+ * pokusaju (kanonski `createdAt` izvodenja, isti pri svakom oporavku). Uz lease od 5 min to je najvise oko 6 odgoda.
+ * Nakon toga korak isporucuje placene dijelove uz popis nenapisanih potpoglavlja, umjesto da ceka dok spremljeni
+ * odgovori (72 h) i kontekst runa ne isteknu i placeni tekst ostane neisporucen.
+ */
+export const AUTOPILOT_RULES_DEFERRAL_MAX_MS = 30 * 60_000
+const RULES_UNAVAILABLE_PARTIAL = 'Pravila fakulteta dulje vrijeme nije moguće provjeriti, pa je isporučeno ono što je napisano.'
+
 /** Odluka da se novo izvodenje ne pokrene; nikad ne vrijedi za odgovor koji vec postoji. */
 class CitationCheckNotStarted extends Error {
   constructor(message: string) { super(message); this.name = 'CitationCheckNotStarted' }
@@ -719,6 +728,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     let usage: UsageRecord | undefined
     let newCalls = 0
     let started = false
+    /** Najkasnije kanonsko pokretanje dijela ovog pokusaja (ms); granica odgode zbog necitljivih pravila. */
+    let lastPaidAt: number | null = null
     const call = async (plan: Extract<AutopilotStepPlan, { mode: 'model' }>, requestId: string, minMs: number) => {
       // Svjeza evaluacija pravila prije svakog NOVOG poziva (potpoglavlja jednog koraka mogu trajati minutama).
       const fresh = policyReader()
@@ -750,6 +761,10 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         providerTimeoutMs: () => {
           const budget = stepBudgetMs(step, now())
           return budget === null ? undefined : Math.max(1, Math.min(PART_MAX_MS, budget))
+        },
+        onSettled: ({ createdAt }) => {
+          const at = createdAt ? Date.parse(createdAt) : NaN
+          if (Number.isFinite(at)) lastPaidAt = lastPaidAt === null ? at : Math.max(lastPaidAt, at)
         },
       })
       usage = usage ? addUsage(usage, result.usage) : result.usage
@@ -802,9 +817,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           // cuvaju isti pokusaj, kao i kratko nedostupna pravila fakulteta (FacultyRulesUnavailableError, odgoda na
           // isti pokusaj). Svaka druga greska (blokada pravilom, iskljuceno pisanje, provider) zaustavlja pisanje i
           // isporucuje ono sto je napisano, uz popis nenapisanih potpoglavlja u RUCNO PROVJERI.
-          if (error instanceof FacultyRulesUnavailableError && written.length) throw new AutopilotStepDeferredError()
+          // Odgoda je ogranicena (AUTOPILOT_RULES_DEFERRAL_MAX_MS od zadnjeg placenog dijela): nakon nje placeni dijelovi
+          // se isporucuju uz popis nenapisanih. Bez placenog dijela u ovom pokusaju (samo preuzeti) greska ide workeru:
+          // ponovni pokusaj bez troska, ograniceno s tri pokusaja.
+          const rulesUnavailable = error instanceof FacultyRulesUnavailableError
+          if (rulesUnavailable && paid && lastPaidAt !== null && now() - lastPaidAt < AUTOPILOT_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError()
           if (!paid || error instanceof AgentBillingReconciliationError) throw error
-          unwritten = { parts: parts.slice(written.length), reason: error instanceof AgentStepBlockedError ? error.message : 'AI poziv nije uspio' }
+          unwritten = { parts: parts.slice(written.length), reason: error instanceof AgentStepBlockedError ? error.message : rulesUnavailable ? RULES_UNAVAILABLE_PARTIAL : 'AI poziv nije uspio' }
           break
         }
       }

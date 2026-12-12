@@ -11,6 +11,8 @@ export interface BilledOperationResult<T> {
   usage: UsageRecord
   billingState: 'settled'
   charged: number
+  /** Trenutak kanonskog pokretanja izvodenja; oporavak istog kljuca vraca isti. */
+  createdAt?: string
 }
 
 export async function executeBilledAgentProvider(
@@ -33,6 +35,11 @@ export async function executeBilledAgentProvider(
      * otisak ulaza, pa ne mijenja identitet izvodenja ni oporavak.
      */
     providerTimeoutMs?: () => number | undefined
+    /**
+     * Javlja kad je izvodenje nastalo (kanonski `createdAt`, isti pri oporavku). Ne ide u rezultat ni u otisak ulaza;
+     * autopilot njime ogranicava odgodu koraka od zadnjeg placenog dijela.
+     */
+    onSettled?: (meta: { createdAt?: string }) => void
   },
 ): Promise<Omit<AgentResultV1, 'agent'>> {
   const billed = await executeBilledOperation(db, {
@@ -69,6 +76,7 @@ export async function executeBilledAgentProvider(
       }
     },
   })
+  input.onSettled?.({ ...(billed.createdAt ? { createdAt: billed.createdAt } : {}) })
   return { ...billed.value, usage: billed.usage, billingState: billed.billingState }
 }
 
