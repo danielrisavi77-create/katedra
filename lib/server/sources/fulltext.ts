@@ -172,7 +172,12 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
     if (left() <= 1000) { fail('deadline'); break }
     if (refusedHosts.has(url.hostname)) { fail('fetch_failed'); continue }
     // robots.txt se provjerava za SVAKI skok, i za odrediste preusmjeravanja (drugi put ili drugi host).
+    // Svaki skok (i preusmjeravanje, i adresa iz citation_pdf_url) bilježi host na koji ide, da se odbijanje (403, 418, 429)
+    // pripiše hostu koji je stvarno odbio, a host koji je već odbio ne dobiva novi zahtjev ni preko preusmjeravanja.
+    let respondingHost = url.hostname
     const robotsGate = async (hop: URL) => {
+      respondingHost = hop.hostname
+      if (refusedHosts.has(hop.hostname)) throw new SourceError('http_error', 'HTTP 403 (host je već odbio)')
       if (!(await robotsOk(hop, http, robotsCache))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
     }
     const get = (target: string, limit: number) => http.getBytes(target, { limiter: 'download', maxBytes: limit, timeoutMs: Math.min(30_000, left()), guard: assertPublicUrl, beforeHop: robotsGate, accept: ACCEPT_PDF })
@@ -183,9 +188,7 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
         // Stranica umjesto PDF-a: slijedi se samo meta oznaka citation_pdf_url (jedan skok), uz iste provjere i robots.txt.
         const next = res.bytes.byteLength <= MAX_HTML_BYTES ? pdfUrlFromHtml(new TextDecoder().decode(res.bytes), res.finalUrl) : null
         if (next && next !== location.url) {
-          const nextUrl = new URL(next)
-          assertPublicUrl(nextUrl)
-          if (refusedHosts.has(nextUrl.hostname)) throw new SourceError('http_error', 'HTTP 403')
+          assertPublicUrl(new URL(next))
           res = await get(next, maxBytes)
         }
       }
@@ -201,7 +204,7 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
     } catch (error) {
       const code = (error as SourceError).code
       if (code === 'http_error' || code === 'rate_limited') {
-        if (REFUSAL.test((error as Error).message) || code === 'rate_limited') refusedHosts.add(url.hostname)
+        if (REFUSAL.test((error as Error).message) || code === 'rate_limited') refusedHosts.add(respondingHost)
       }
       fail(code === 'too_large' || code === 'forbidden_url' || code === 'robots_disallowed' ? code : 'fetch_failed')
     }

@@ -38,7 +38,10 @@ export function paginationOf(version: string | null, record: Pick<EvidenceSource
   return labels.length > 0 && Number.isFinite(labels[0]) && labels[0] > 1 ? 'listed' : 'dropped'
 }
 
-/** Odlomci bez paginacije (pageKind none, pageLabel null): pisac ih citira bez stranice, uz oznaku za provjeru. */
+/**
+ * Odlomci bez paginacije (pageKind none, pageLabel null): pisac ih citira bez stranice, uz oznaku za provjeru.
+ * Redni broj odlomka se mijenja u slijed kroz cijeli izvor (broj je inace po stranici), da lokator "odl. N" ostane jedinstven.
+ */
 export function withoutPagination<T extends Pick<EvidenceSourceRecord, 'passages' | 'pageKind'>>(record: T): T {
-  return { ...record, pageKind: 'none', passages: record.passages.map((passage) => ({ ...passage, pageLabel: null, pageKind: 'none' as const })) }
+  return { ...record, pageKind: 'none', passages: record.passages.map((passage, index) => ({ ...passage, pageLabel: null, pageKind: 'none' as const, passage: index + 1 })) }
 }

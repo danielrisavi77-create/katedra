@@ -243,6 +243,33 @@ describe('sve otvorene kopije, stranice repozitorija i druga verzija rada', () =
     expect(only).toMatchObject({ ok: false, code: 'fetch_failed' })
   })
 
+  it('odbijanje (403) se pripisuje hostu koji je stvarno odbio, i preko citation_pdf_url i preko preusmjeravanja', async () => {
+    const html = (pdf: string): FakeRoute => ({ match: 'repo-a.example.org/rec/1', body: `<meta name="citation_pdf_url" content="${pdf}">`, headers: { 'content-type': 'text/html' } })
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const viaMeta = [
+      openalex([{ is_oa: true, landing_page_url: 'https://repo-a.example.org/rec/1', version: 'acceptedVersion' }, oaLoc('https://cdn-b.example.net/b2.pdf', 'submittedVersion'), oaLoc('https://repo-a.example.org/files/a2.pdf', 'submittedVersion')]),
+      open('repo-a.example.org'), open('cdn-b.example.net'),
+      html('https://cdn-b.example.net/b1.pdf'),
+      { match: 'cdn-b.example.net', status: 403, body: 'x' },
+      { match: 'repo-a.example.org/files/a2.pdf', body: longPdf(['1', '2']) },
+    ] as FakeRoute[]
+    const res = await fetchOpenFullText(candidate, { http: testClient(viaMeta, {}, log), env: {} })
+    // A nije odbio, pa njegova druga kopija vrijedi; B jest, pa se b2.pdf ne trazi.
+    expect(res).toMatchObject({ ok: true, location: { url: 'https://repo-a.example.org/files/a2.pdf' } })
+    expect(log.filter((l) => l.url.includes('cdn-b.example.net') && l.url.endsWith('.pdf')).map((l) => l.url)).toEqual(['https://cdn-b.example.net/b1.pdf'])
+    // Preusmjeravanje: kopija na A preusmjerava na B koji odbija; druga kopija na B se ne trazi.
+    const log2: Array<{ url: string; headers: Record<string, string> }> = []
+    const viaRedirect = [
+      openalex([oaLoc('https://repo-a.example.org/dl/1', 'acceptedVersion'), oaLoc('https://cdn-b.example.net/other.pdf', 'acceptedVersion')]),
+      open('repo-a.example.org'), open('cdn-b.example.net'),
+      { match: 'repo-a.example.org/dl/1', status: 302, headers: { location: 'https://cdn-b.example.net/real.pdf' }, body: '' },
+      { match: 'cdn-b.example.net', status: 403, body: 'x' },
+    ] as FakeRoute[]
+    const res2 = await fetchOpenFullText(candidate, { http: testClient(viaRedirect, {}, log2), env: {} })
+    expect(res2.ok).toBe(false)
+    expect(log2.some((l) => l.url.includes('other.pdf'))).toBe(false)
+  })
+
   it('izdavacka verzija ide prije prihvacenog rukopisa, a preprint zadnji, neovisno o redoslijedu registra', async () => {
     const log: Array<{ url: string; headers: Record<string, string> }> = []
     const routes = [openalex([oaLoc('https://wp.example.org/wp.pdf', 'submittedVersion'), oaLoc('https://repo.example.org/am.pdf', 'acceptedVersion'), oaLoc('https://pub.example.org/vor.pdf', 'publishedVersion')]), open('wp.example.org'), open('repo.example.org'), open('pub.example.org'), { match: 'pdf', status: 404, body: '' }] as FakeRoute[]
@@ -296,6 +323,11 @@ describe('sve otvorene kopije, stranice repozitorija i druga verzija rada', () =
     expect(wp.record.pageKind).toBe('none')
     expect(new Set(wp.record.passages.map((p) => `${p.pageLabel}/${p.pageKind}`))).toEqual(new Set(['null/none']))
     expect(wp.record.passages.length).toBeGreaterThan(0)
+    // Lokator "odl. N" mora ostati jedinstven kad nema stranica: brojevi odlomaka idu kroz cijeli izvor, ne po stranici.
+    expect(wp.record.passages.map((p) => p.passage)).toEqual(wp.record.passages.map((_, i) => i + 1))
+    // Negativna kontrola: s paginacijom broj odlomka vrijedi po stranici (dvije stranice, oba pocinju od 1).
+    const kept = await ingest('publishedVersion', ['1', '2'], '433')
+    expect(kept.record.passages.filter((p) => p.passage === 1).length).toBeGreaterThan(1)
     // Negativne kontrole: ista oznaka stranice kao u casopisu ili izdavacka verzija ostaju s paginacijom.
     expect((await ingest('submittedVersion', ['433', '434'], '433')).pagination).toBe('listed')
     expect((await ingest('publishedVersion', ['1', '2'], '433')).pagination).toBe('listed')
