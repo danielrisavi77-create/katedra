@@ -132,7 +132,7 @@ describe('ocjenski radovi kao izvori (odluka vlasnika 2026-12-12)', () => {
 describe('uputa za poglavlje iz plana', () => {
   it('nosi potpoglavlja s opsegom i planirane izvore poglavlja', () => {
     const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { extra: { plan: RICH_PLAN as never } })
-    expect(text).toContain('Potpoglavlja prema planu (redom): 1. Uzorak objava (oko 600 riječi): Razdoblje i čelnici. [izvori: I1]')
+    expect(text).toContain('Potpoglavlja prema planu (redom): 1. Uzorak objava (najviše 600 riječi): Razdoblje i čelnici. [izvori: I1]')
     expect(text).toContain('Planirani izvori poglavlja (ključevi iz popisa izvora): I1')
   })
 

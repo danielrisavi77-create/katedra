@@ -7,13 +7,14 @@ import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { hasStudentData } from '../../academic/level-registry'
 import { sectionRole } from '../../academic/section-roles'
 import { AgentInputUnavailableError } from '../../agents/billing-errors'
+import { parseShortenFinding } from '../../agents/length-budget'
 import { packProfileRecord } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
-  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildPlanMessages,
+  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildShortenInstruction, buildPlanMessages,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
@@ -374,7 +375,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const action = SECTION_ACTION[task.kind]
       if (!action || !section) throw new WritingTaskInputError('Nepodržan zadatak.')
       // Jedan ciljani mehanički popravak (RP7): uputu gradi server iz popisa nalaza; studentova uputa se ne miješa.
-      const instruction = task.kind === 'improve' && ctx.fixFindings?.length ? buildFixInstruction(ctx.fixFindings) : task.instruction
+      const shorten = task.kind === 'improve' ? parseShortenFinding(ctx.fixFindings) : null
+      const instruction = shorten ? buildShortenInstruction(shorten.ceiling, shorten.words)
+        : task.kind === 'improve' && ctx.fixFindings?.length ? buildFixInstruction(ctx.fixFindings) : task.instruction
       return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction }), SECTION_ORDER, cap)
     }
   }

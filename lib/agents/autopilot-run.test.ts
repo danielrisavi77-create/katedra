@@ -16,7 +16,7 @@ import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/
 import { isAutopilotChecks, REVISION_NOT_FINISHED, summarizeChecks } from './autopilot-checks'
 import {
   AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_RULES_DEFERRAL_MAX_MS, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
-  autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId,
+  autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId, autopilotShortenRequestId,
   CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
   prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
@@ -976,14 +976,14 @@ const PART_TWO = 'Potpora ovisi o povjerenju u institucije (Horvat, 2020). Razli
 const WHOLE = 'Zaključak odgovara na pitanje: potpora je uvjetna i ovisi o povjerenju.'
 
 /** Pisac koji odgovara po vrsti poziva (potpoglavlje 1 ili 2, popravak, cijelo poglavlje). */
-function writer7(outputs: { one?: string; two?: string; fix?: string; whole?: string } = {}) {
+function writer7(outputs: { one?: string; two?: string; fix?: string; whole?: string; shorten?: string } = {}) {
   const calls: string[] = []
   const run = vi.fn(async function* (input: AgentInput) {
     const payload = input.payload as { messages: Array<{ content: string }> }
     const content = payload.messages.map((message) => message.content).join('\n')
-    const kind = content.includes('MEHANIČKI POPRAVAK') ? 'fix' : content.includes('PISANJE PO POTPOGLAVLJU (1. od 2)') ? 'one' : content.includes('PISANJE PO POTPOGLAVLJU (2. od 2)') ? 'two' : 'whole'
+    const kind = content.includes('SKRAĆIVANJE, jedan prolaz') ? 'shorten' : content.includes('MEHANIČKI POPRAVAK') ? 'fix' : content.includes('PISANJE PO POTPOGLAVLJU (1. od 2)') ? 'one' : content.includes('PISANJE PO POTPOGLAVLJU (2. od 2)') ? 'two' : 'whole'
     calls.push(kind)
-    const output = kind === 'fix' ? outputs.fix ?? '' : kind === 'one' ? outputs.one ?? PART_ONE : kind === 'two' ? outputs.two ?? PART_TWO : outputs.whole ?? WHOLE
+    const output = kind === 'shorten' ? outputs.shorten ?? '' : kind === 'fix' ? outputs.fix ?? '' : kind === 'one' ? outputs.one ?? PART_ONE : kind === 'two' ? outputs.two ?? PART_TWO : outputs.whole ?? WHOLE
     yield { type: 'completed' as const, value: { output, usage: { inputTokens: 100, outputTokens: 200 } } }
   })
   const provider: AgentProvider = { id: 'anthropic', model: 'anthropic-model', capabilities: ['text'], run }
@@ -1065,6 +1065,37 @@ describe('RP7: pisanje po potpoglavlju (pisanje.md §1.2)', () => {
       { title: '2.1. Stavovi građana', words: expect.any(Number), plannedWords: 300 },
       { title: '2.2. Uvjetna potpora', words: expect.any(Number), plannedWords: 300 },
     ])
+  })
+
+  describe('tvrda granica opsega potpoglavlja', () => {
+    const VOCAB = ['stranka', 'program', 'institucija', 'povjerenje', 'koalicija', 'izbor', 'sloboda', 'solidarnost', 'tržište', 'država', 'mirovina', 'zdravstvo', 'obrazovanje', 'migracija', 'sigurnost', 'razvoj', 'regija', 'zajednica', 'pravda', 'jednakost']
+    const sentence = (i: number) => `Pojam ${VOCAB[i % 20]} objašnjava ponašanje birača u kontekstu ${VOCAB[(i + 7) % 20]} politike i ${VOCAB[(i + 13) % 20]} reforme.`
+    const LONG = `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: 60 }, (_, i) => sentence(i)).join(' ')}`
+    const SHORT = `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: 15 }, (_, i) => sentence(i)).join(' ')}`
+    const claimsOf = (fixture: ReturnType<typeof executionRecoveryFixture>) => fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+
+    it('predugo potpoglavlje: točno jedan prolaz skraćivanja pod vlastitim ključem; kraći tekst s istim citatom ulazi u poglavlje', async () => {
+      const fixture = executionRecoveryFixture()
+      const built = executor7(fixture.db, { writer: writer7({ one: LONG, shorten: SHORT }) })
+      const result = await built.execute(analizaStep())
+      expect(built.writer.calls).toEqual(['one', 'shorten', 'two'])
+      expect(claimsOf(fixture)).toContain(autopilotShortenRequestId(RUN, analizaStep(), 1))
+      expect(result.output).toContain(SHORT)
+      expect(result.output).not.toContain(LONG)
+      expect(result.autopilotChecks?.length?.[0]).toMatchObject({ part: 1, shortened: true })
+      const first = (built.writer.inputs()[0].payload as { messages: Array<{ content: string }> }).messages.map((m) => m.content).join('\n')
+      expect(first).toContain('ČVRSTA GRANICA OPSEGA: najviše')
+    })
+
+    it('negativna kontrola: skraćeni tekst koji izgubi citat se odbija, ostaje izvorni dio uz upozorenje i bez drugog prolaza', async () => {
+      const fixture = executionRecoveryFixture()
+      const built = executor7(fixture.db, { writer: writer7({ one: LONG, shorten: SHORT.replace(' (Horvat, 2020)', '') }) })
+      const result = await built.execute(analizaStep())
+      expect(built.writer.calls.filter((kind) => kind === 'shorten')).toHaveLength(1)
+      expect(result.output).toContain(LONG)
+      expect(result.autopilotChecks?.length?.[0]).toMatchObject({ part: 1, shortened: false })
+      expect(result.autopilotChecks?.manual.some((item) => item.id === 'opseg-preko-granice' && item.part === 1)).toBe(true)
+    })
   })
 
   it('poglavlje bez potpoglavlja i dalje ide jednim pozivom pod izvornim ključem', async () => {

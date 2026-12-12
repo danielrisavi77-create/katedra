@@ -10,6 +10,7 @@ import { createFileProvider, extractPlanRevisionLimit, type PipelineSource } fro
 import { planFixInstruction, runKatedraPaper, SIMULATED_APPROVAL_AT } from './pipeline'
 import { chapterEntry, renderFlow } from './report'
 
+const proseWordsOf = (value: string) => (value.match(/\S+/g) ?? []).length
 const STUDIO = readFileSync(path.join(__dirname, '../../../app/pisi/components/live-writing/use-chat-live-writing.ts'), 'utf8')
 
 const PLAN = {
@@ -132,6 +133,53 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     expect(text).not.toContain('Napomena za studenta')
     // summary prevodi hrvatski sažetak iz proposed
     expect(h.content('summary')).toContain('Rad pokazuje da je potpora socijalnoj Europi uvjetna.')
+  })
+
+  describe('tvrda granica opsega potpoglavlja', () => {
+    const WORDS = ['biračka', 'stranka', 'program', 'institucija', 'povjerenje', 'koalicija', 'izbor', 'koristi', 'sloboda', 'solidarnost', 'tržište', 'rad', 'država', 'mirovina', 'zdravstvo', 'obrazovanje', 'migracija', 'sigurnost', 'razvoj', 'regija', 'zajednica', 'pravda', 'jednakost', 'reforma', 'proračun', 'dug', 'plaća', 'sindikat', 'udruga', 'mediji']
+    const sentence = (i: number) => `Pojam ${WORDS[i % 30]} objašnjava ponašanje birača u kontekstu ${WORDS[(i + 7) % 30]} politike i ${WORDS[(i + 13) % 30]} reforme.`
+    /** Proza od otprilike `n` riječi (10 riječi po rečenici), jedan citat na početku, bez brojki. */
+    const prose = (n: number) => `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: Math.ceil(n / 10) }, (_, i) => sentence(i)).join(' ')}`
+    const SHORT = `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: 10 }, (_, i) => sentence(i)).join(' ')}`
+
+    it('predugo potpoglavlje daje točno jedan zahtjev skraćivanja; prihvaćen je kraći tekst s istim citatom', () => {
+      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(400), 'poglavlje-02-dio-1-skracivanje': SHORT, 'poglavlje-02-popravak': SHORT })
+      const result = h.drive()
+      expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
+      expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual(['poglavlje-02-dio-1-skracivanje'])
+      const request = h.content('poglavlje-02-dio-1-skracivanje')
+      expect(request).toContain('SKRAĆIVANJE, jedan prolaz')
+      expect(request).toContain('bez gubitka citata i oznaka')
+      expect(h.content('poglavlje-02-dio-2')).toContain('ČVRSTA GRANICA OPSEGA: najviše')
+      const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))
+      expect(analiza?.steps).toContain('poglavlje-02-dio-1-skracivanje')
+      expect(analiza?.checks?.length?.[0]).toMatchObject({ part: 1, shortened: true })
+      expect(analiza?.checks?.manual.some((f) => f.id === 'opseg-preko-granice')).toBe(false)
+      const text = result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text ?? ''
+      expect(text).toContain('(Horvat, 2020)')
+      expect(proseWordsOf(text)).toBeLessThan(400)
+    })
+
+    it('negativna kontrola: dio unutar tolerancije se ne skraćuje', () => {
+      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(100), 'poglavlje-02-popravak': prose(100) })
+      const result = h.drive()
+      expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
+      expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual([])
+    })
+
+    it('skraćeni tekst koji izgubi citat se odbija: ostaje izvorni dio uz upozorenje, bez drugog zahtjeva', () => {
+      const withoutCitation = SHORT.replace(' (Horvat, 2020)', '')
+      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(400), 'poglavlje-02-dio-1-skracivanje': withoutCitation, 'poglavlje-02-popravak': prose(400) })
+      const result = h.drive()
+      expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
+      expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual(['poglavlje-02-dio-1-skracivanje'])
+      const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))
+      expect(analiza?.checks?.length?.[0]).toMatchObject({ part: 1, shortened: false, warning: expect.stringContaining('citati') })
+      expect(analiza?.checks?.manual.some((f) => f.id === 'opseg-preko-granice')).toBe(true)
+      const text = result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text ?? ''
+      expect(text).toContain('Pojam biračka')
+      expect(text).toContain('(Horvat, 2020)')
+    })
   })
 
   it('popravak koji izgubi citat odbija se: ostaje nacrt, blokirajući nalaz i bez provjere citata (kao na serveru)', () => {

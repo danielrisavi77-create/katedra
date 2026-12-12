@@ -42,13 +42,13 @@ import { manuscriptSnapshot } from '../manuscript/ai-task-client'
 import type { EvidenceSnapshot, WritingTask, WritingTaskContext, WritingTaskKind } from '../manuscript/ai-task-contract'
 import {
   assembleBody, AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, chapterSectionsToWrite, isSummaryRole, parseAuditResponse, PLAN_JSON_CLOSE, PLAN_JSON_OPEN,
-  planTotalPages, summarySectionsToWrite, type AutopilotPlan,
+  pagesToWords, planChapterFor, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved } from '../academic/plan-gate'
 import {
-  acceptFix, acceptRevision, coverageBlocks, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, coverageBlocks, lengthFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { AgentBillingReconciliationError } from './billing-errors'
@@ -56,7 +56,11 @@ import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../m
 import type { ManuscriptV1 } from '../manuscript/types'
 import { getModelSpec } from '../server/ai/model-registry'
 import { roleForTask, type ModelRole } from '../server/ai/model-router'
-import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
+import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, specForManuscript, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
+import { specSectionFor } from '../server/writing-engine/paper-spec'
+import {
+  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, shortenFinding, type LengthTrace,
+} from './length-budget'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { parseEvidenceSnapshots } from '../server/writing-engine/request'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
@@ -461,6 +465,11 @@ export function autopilotFixRequestId(runId: string, step: Pick<AgentStepRecord,
   return requestIdFor(`${runId}:${step.id}:${step.attempt}:popravak`, 'katedra-popravak')
 }
 
+/** Kljuc prolaza skracivanja jednog dijela (length-budget); vlastita rezervacija, naplata i oporavak. Dio 0 je poglavlje bez potpoglavlja. */
+export function autopilotShortenRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, part: number): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:skracivanje:${part}`, 'katedra-skracivanje')
+}
+
 /**
  * Drugo naplaceno izvodenje istog koraka pisanja: AI provjera citata poglavlja. Lekta naplatu veze uz
  * `requestId` (jedinstven kljuc u agent_provider_executions, migracija 0114), ne uz par korak i
@@ -780,6 +789,45 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       return { result, output: split.body }
     }
 
+    // Tvrda granica opsega (length-budget): iz plana, građe te raspona poglavlja i rada; dio iznad granice (uz toleranciju)
+    // dobiva jedan prolaz skracivanja, naplacen pod vlastitim kljucem. Odbijeno skracivanje ostavlja tekst uz upozorenje.
+    const lengthSpec = specForManuscript({ manuscript: input.manuscript, profile: engine.profile, overlay: engine.overlay })
+    const chapterOrder = chapterSectionsToWrite(input.manuscript)
+    const deliveredBefore = deliveredSections(input.results, { runId: input.runId, projectId: input.projectId, beforeOrder: step.order })
+      .filter((item) => isChapterSection(input.manuscript, item.sectionId))
+    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + (item.text.match(/\S+/g) ?? []).length, 0)
+    const laterMin = chapterOrder.slice(chapterOrder.findIndex((item) => item.id === section.id) + 1).reduce((sum, later) => {
+      const match = specSectionFor(lengthSpec, later, input.manuscript.sections)
+      return sum + (match && !match.outsideTotal ? match.wordMin : 0)
+    }, 0)
+    const lengthCap = chapterCap({ sectionMax: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMax || null, paperMax: lengthSpec.totalWords.max || null, writtenBefore, laterMin })
+    const lengthShare = evidenceShare(coverage)
+    const lengthTrace: LengthTrace[] = []
+    const shorten = async (body: string, ceiling: number, partIndex: number): Promise<string> => {
+      const trace: LengthTrace = { part: partIndex, ceiling, before: proseWords(body), after: null, shortened: false }
+      lengthTrace.push(trace)
+      if (!exceedsCeiling(trace.before, ceiling)) return body
+      try {
+        const shortenPlan = model({ kind: 'improve', sectionId: section.id, selection: body }, { fixFindings: [shortenFinding(trace.before, ceiling)] }, true)
+        if (shortenPlan.mode !== 'model') throw new AutopilotContextError('Skracivanje nema zadatak modela.')
+        const run = () => call(shortenPlan, autopilotShortenRequestId(input.runId, step, partIndex), PART_MIN_MS)
+        let shortened: Awaited<ReturnType<typeof run>>
+        try { shortened = await run() } catch (error) {
+          if (!(error instanceof AgentBillingReconciliationError) || error instanceof AutopilotStepDeferredError) throw error
+          shortened = await run()
+        }
+        const verdict = acceptShortened(body, shortened.output, { citationStyle: input.manuscript.meta?.citationStyle })
+        if (!verdict.safe) { trace.warning = verdict.reasons.join('; ').slice(0, 300); return body }
+        trace.after = verdict.words
+        trace.shortened = true
+        return shortened.output
+      } catch (error) {
+        // Skracivanje je dodatak vec placenom dijelu: samo odgoda cuva pokusaj, sve ostalo je upozorenje uz isporuceni dio.
+        if (error instanceof AutopilotStepDeferredError) throw error
+        trace.warning = error instanceof AgentStepBlockedError ? clipIssue(error.message) : 'skraćivanje nije dovršeno'
+        return body
+      }
+    }
     const parts = draftParts(input.spec.plan, section)
     // Dio B: pokusaj nakon blokirajuceg nalaza prepisuje samo potpoglavlja s nalazom (rad-orchestrator: ciljani zahvat).
     const revision = parts ? revisionPlan(parts, previousAttemptOf(step, section.id)) : null
@@ -794,11 +842,14 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     let stopped = false
     if (parts) {
       written = []
+      /** Stvarne riječi dosad napisanih dijelova (naslov i proza): osnova preraspodjele granica. */
+      const partWords: number[] = []
       for (const part of parts) {
         const kept = revision?.kept.get(part.index)
         if (kept !== undefined) {
           // Tekst iz spremljenog rezultata prethodnog pokusaja: sadrzaj rada, ne ponovljena naplata.
           written.push({ part, text: kept })
+          partWords.push(headingWords(part.heading) + proseWords(kept))
           continue
         }
         const stitched = stitchParts(written)
@@ -807,8 +858,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           : chapterPlan.context.previousChapter ?? null
         const evidence = chapterPlan.context.evidence ?? []
         const target = revision?.rewrite.get(part.index)
+        const ceiling = nextCeiling(initialCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap), partWords, part.index - 1, lengthCap)
         const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
-          plan: input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
+          plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
           ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
         }, true)
         if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')
@@ -821,7 +873,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
             const verdict = acceptRevision(target, output, { citationStyle: input.manuscript.meta?.citationStyle })
             written.push({ part, text: verdict.safe ? output : target.previous })
             revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
-          } else written.push({ part, text: output })
+          } else {
+            const body = await shorten(output, ceiling, part.index)
+            written.push({ part, text: body })
+          }
+          partWords.push(headingWords(part.heading) + proseWords(written[written.length - 1].text))
         } catch (error) {
           // Prije prvog dijela koji je model napisao u ovom pokusaju greska ide workeru kao i kod jednog poziva (nista
           // nije placeno). Nakon toga novi pokusaj bi ponovno naplatio gotove dijelove: odgoda i nepoznata naplata
@@ -852,7 +908,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     } else {
       const { result, output } = await call(chapterPlan, autopilotBillingRequestId(input.runId, step), PART_MIN_MS)
       first = result
-      text = output
+      const wholeChapter = planChapterFor(input.spec.plan, section)
+      const planned = wholeChapter && wholeChapter.pages > 0 ? pagesToWords(wholeChapter.pages) : 0
+      text = planned > 0 ? await shorten(output, Math.min(Math.round(planned * lengthShare), lengthCap ?? Infinity), 0) : output
     }
 
     const citationStyle = input.manuscript.meta?.citationStyle
@@ -910,7 +968,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         message: `potpoglavlje nije napisano: ${part.heading}`, advice: clipIssue(`${reason} Napiši ga sam ili pokreni pisanje kad bude moguće.`),
       }))], notRun: [...checked.notRun, `pisanje prekinuto prije ${missing.length} od ${parts?.length ?? missing.length} potpoglavlja`] }
     }
-    const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) })
+    checked = { ...checked, findings: [...checked.findings, ...lengthFindings(lengthTrace, (index) => (index ? written?.[index - 1]?.part.heading : null) ?? section.title)] }
+    const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, length: lengthTrace, ...(revisionTrace ? { revision: revisionTrace } : {}) })
     return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: stopped || Boolean(unwritten), autopilotChecks, notes }
   }
 

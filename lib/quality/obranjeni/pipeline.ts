@@ -14,18 +14,21 @@
 // (scripts/evals/obranjeni.mjs), pa uputa za plan nosi otkrivene izvore s ključevima I1, I2 ... i plan ih raspoređuje.
 import { citedReferenceList, referenceEntryText, referenceNotes } from '../../manuscript/reference-list'
 import {
-  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
+  acceptFix, coverageBlocks, draftParts, lengthFindings, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
 import { sectionRole } from '../../academic/section-roles'
+import {
+  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, shortenFinding, type LengthTrace,
+} from '../../agents/length-budget'
 import { sectionEvidence } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import {
-  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, fallbackPlan, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
+  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, fallbackPlan, pagesToWords, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
 } from '../../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import { createManuscript } from '../../manuscript/model'
@@ -33,7 +36,7 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
 import { resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
-import type { PaperSpec } from '../../server/writing-engine/paper-spec'
+import { specSectionFor, type PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
 import type { ObranjeniSource } from './checks'
 import { listPriceUsd, type FileProvider, type PaperCase, type PipelineSource, type StepAnswer } from './datoteke'
@@ -214,7 +217,10 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   const texts = new Map<string, string>()
   let previous: { title: string; text: string } | null = null
   let n = 0
-  for (const section of chapterSectionsToWrite(manuscript)) {
+  const chapterSections = chapterSectionsToWrite(manuscript)
+  /** Riječi do sada napisanih poglavlja (naslovi i proza): osnova granice poglavlja prema ukupnom rasponu rada. */
+  const wordsOfText = (value: string) => (value.match(/\S+/g) ?? []).length
+  for (const section of chapterSections) {
     n += 1
     const tag = String(n).padStart(2, '0')
     const report: ChapterReport = { title: section.title, steps: [], written: true, checks: null, citationCheck: 'ceka' }
@@ -245,23 +251,68 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     const parts = draftParts(plan, section)
     let written: Array<{ part: DraftPart; text: string }> | null = null
     let text: string
+    const citationStyle = testCase.citationStyle
+    // Tvrda granica opsega (lib/agents/length-budget): iz plana, građe i raspona poglavlja i rada; dio iznad granice
+    // (uz toleranciju) dobiva jedan prolaz skraćivanja kao običan zahtjev pisaćem modelu.
+    const writtenBefore = [...texts.values()].reduce((sum, value) => sum + wordsOfText(value), 0)
+    const laterMin = chapterSections.slice(chapterSections.indexOf(section) + 1).reduce((sum, later) => {
+      const match = specSectionFor(spec, later, manuscript.sections)
+      return sum + (match && !match.outsideTotal ? match.wordMin : 0)
+    }, 0)
+    const sectionMax = specSectionFor(spec, section, manuscript.sections)?.wordMax || null
+    const paperMax = [spec.totalWords.max, testCase.wordCount?.max].filter((value): value is number => typeof value === 'number' && value > 0).reduce<number | null>((min, value) => (min === null ? value : Math.min(min, value)), null)
+    const cap = chapterCap({ sectionMax, paperMax, writtenBefore, laterMin })
+    const share = evidenceShare(coverage)
+    const lengthTrace: LengthTrace[] = []
+    /** Jedan prolaz skraćivanja: nikad ne gubi citat, brojku ni oznaku; odbijen prolaz ostavlja izvorni tekst uz upozorenje. */
+    const shorten = (name: string, body: string, ceiling: number, partIndex: number): { text: string; pending: boolean } => {
+      const trace: LengthTrace = { part: partIndex, ceiling, before: proseWords(body), after: null, shortened: false }
+      lengthTrace.push(trace)
+      if (!exceedsCeiling(trace.before, ceiling)) return { text: body, pending: false }
+      let req: ReturnType<typeof request> | null = null
+      try {
+        req = request({ kind: 'improve', sectionId: section.id, selection: body }, { fixFindings: [shortenFinding(trace.before, ceiling)] })
+      } catch (error) { trace.warning = errorText(error) }
+      if (!req) return { text: body, pending: false }
+      report.steps.push(name)
+      const answer = call(name, req)
+      if (!answer) return { text: body, pending: true }
+      const output = bodyOf(answer.text)
+      const verdict = acceptShortened(body, output, { citationStyle })
+      if (!verdict.safe) { trace.warning = verdict.reasons.join('; '); return { text: body, pending: false } }
+      trace.after = verdict.words
+      trace.shortened = true
+      return { text: output, pending: false }
+    }
     if (parts) {
       written = []
+      const initial = initialCeilings(parts.map((item) => item.plannedWords), share, cap)
+      const used: number[] = []
       for (const part of parts) {
         const stitched = stitchParts(written)
         const prev = written.length ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) } : previous
-        const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan, previousChapter: prev, ...evidenceContext })
+        const ceiling = nextCeiling(initial, used, part.index - 1, cap)
+        const partPlan = ceiling > 0 ? budgetedPlan(plan, section, new Map([[part.index, ceiling]])) : plan
+        const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: partPlan, previousChapter: prev, ...evidenceContext })
         if (!answer) return result
-        written.push({ part, text: bodyOf(answer.text) })
+        const short = shorten(`poglavlje-${tag}-dio-${part.index}-skracivanje`, bodyOf(answer.text), ceiling, part.index)
+        if (short.pending) return result
+        written.push({ part, text: short.text })
+        used.push(headingWords(part.heading) + proseWords(short.text))
       }
       text = stitchParts(written)
     } else {
-      const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous, ...evidenceContext })
+      const chapter = planChapterFor(plan, section)
+      const planned = chapter && chapter.pages > 0 ? pagesToWords(chapter.pages) : 0
+      const ceiling = planned > 0 ? Math.min(Math.round(planned * share), cap ?? Infinity) : 0
+      const chapterPlan = ceiling > 0 ? budgetedPlan(plan, section, new Map(), ceiling) : plan
+      const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan: chapterPlan, previousChapter: previous, ...evidenceContext })
       if (!answer) return result
-      text = bodyOf(answer.text)
+      const short = shorten(`poglavlje-${tag}-skracivanje`, bodyOf(answer.text), ceiling, 0)
+      if (short.pending) return result
+      text = short.text
     }
 
-    const citationStyle = testCase.citationStyle
     let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle })
     let fix: AutopilotChecksV1['fix'] = null
     if (text && worstCategory(checked.findings) === 'mehanicko') {
@@ -290,7 +341,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
         } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
       }
     }
-    report.checks = summarizeChecks({ text, run: checked, coverage, parts: written, fix })
+    checked = { ...checked, findings: [...checked.findings, ...lengthFindings(lengthTrace, (index) => (index ? written?.[index - 1]?.part.heading : null) ?? section.title)] }
+    report.checks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, length: lengthTrace })
     if (text) {
       texts.set(section.id, text)
       previous = { title: section.title, text: text.slice(-PREVIOUS_PART_TAIL) }

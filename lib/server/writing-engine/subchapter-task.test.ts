@@ -38,7 +38,7 @@ describe('zadatak potpoglavlja i popravka', () => {
     const engine = { ...parsed.value, profile: null, overlay: null }
     const content = buildTaskMessages(parsed.value.task, engine).map((message) => message.content).join('\n')
     expect(content).toContain('PISANJE PO POTPOGLAVLJU (2. od 2)')
-    expect(content).toContain('"Potpora" (oko 900 riječi)')
+    expect(content).toContain('"Potpora" (najviše 900 riječi)')
     expect(content).toContain('Prethodni dio ovog poglavlja')
     const short = request({ kind: 'chapter_draft', sectionId: 'sec-a', part: 1 })
     if (short.ok === false) throw new Error(short.error)

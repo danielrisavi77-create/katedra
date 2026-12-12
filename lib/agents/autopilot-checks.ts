@@ -19,6 +19,7 @@ import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../manuscript/type
 import { checkArgument } from '../quality/argument'
 import { checkNumbers } from '../quality/numbers'
 import { checkStyle, type CitationStyle } from '../quality/style'
+import { lengthWarning, type LengthTrace } from './length-budget'
 import { numberTokens, verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
 export const AUTOPILOT_CHECKS_SCHEMA_VERSION = 1
@@ -96,6 +97,8 @@ export interface AutopilotChecksV1 {
    * Ciljana revizija (dio B): pokušaj nakon blokirajućeg nalaza prepisao je samo potpoglavlja s nalazom, a ostala
    * preuzeo iz prethodnog pokušaja. Bez polja poglavlje je napisano cijelo.
    */
+  /** Granice opsega dijelova i ishod skraćivanja (length-budget); bez polja nijedan dio nije mjeren prema granici. */
+  length?: LengthTrace[]
   revision?: { fromAttempt: number; kept: number[]; rewritten: Array<{ part: number; applied: boolean; reasons: string[] }> }
 }
 
@@ -363,6 +366,16 @@ export function worstCategory(findings: readonly AutopilotCheckFinding[]): Findi
   return hard.length ? 'mehanicko' : null
 }
 
+/** Signali o dijelovima koji su i nakon (neuspjelog ili neprihvaćenog) skraćivanja iznad granice; ne blokiraju. */
+export function lengthFindings(traces: readonly LengthTrace[], titleOf: (part: number) => string): AutopilotCheckFinding[] {
+  const out: AutopilotCheckFinding[] = []
+  for (const trace of traces) {
+    const message = lengthWarning(trace, titleOf(trace.part))
+    if (message) out.push({ id: 'opseg-preko-granice', source: 'plan', level: 'SIGNAL', ...(trace.part ? { part: trace.part } : {}), message, advice: 'Skrati ručno ili zapiši odstupanje od plana s razlogom; prekoračenje ide na račun ukupnog opsega rada.' })
+  }
+  return out
+}
+
 export function summarizeChecks(input: {
   text: string
   run: ReturnType<typeof runChapterChecks>
@@ -370,6 +383,7 @@ export function summarizeChecks(input: {
   parts: ChapterCheckInput['parts']
   fix: AutopilotChecksV1['fix']
   revision?: AutopilotChecksV1['revision']
+  length?: LengthTrace[]
 }): AutopilotChecksV1 {
   const bounded = (item: AutopilotCheckFinding): AutopilotCheckFinding => ({ ...item, message: clip(item.message, 400), ...(item.advice ? { advice: clip(item.advice, 400) } : {}) })
   const rank: Record<FindingCategory, number> = { treba_autora: 0, strukturno: 1, mehanicko: 2 }
@@ -401,6 +415,7 @@ export function summarizeChecks(input: {
     parts: (input.parts ?? []).map(({ part, text }) => ({ title: part.heading, words: wordCount(cleanPartText(text, part)), plannedWords: part.plannedWords || null })),
     fix: input.fix,
     ...(input.revision ? { revision: input.revision } : {}),
+    ...(input.length?.length ? { length: input.length } : {}),
   }
 }
 
