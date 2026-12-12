@@ -24,6 +24,7 @@ import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/pro
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { getRequestId, withRequestId } from '@/lib/observability/request-id.js'
 import { logOperationalEvent } from '@/lib/observability/operational-events'
+import { isBillingRpcContractEnabled } from '@/lib/ai/billing-rpc-contract.mjs'
 
 export async function GET(req) {
   return withRequestId(await handleGET(req), getRequestId(req))
@@ -35,7 +36,7 @@ async function handleGET(req) {
   if (!user) return Response.json({ error: 'Prijavi se.' }, { status: 401 })
   if (
     process.env.NODE_ENV === 'production'
-    && (process.env.KATEDRA_PROJECT_LOCKS_ENABLED !== 'true' || process.env.KATEDRA_BILLING_RPC_CONTRACT !== 'v2')
+    && (process.env.KATEDRA_PROJECT_LOCKS_ENABLED !== 'true' || !isBillingRpcContractEnabled())
   ) {
     console.error(JSON.stringify({ eventName: 'balance_project_contract_unavailable', userId: user.id }))
     return Response.json({ error: 'Stanje AI pristupa još nije konfigurirano za siguran projektni rad.' }, { status: 503 })
@@ -101,7 +102,7 @@ async function handleGET(req) {
   }
   const hasPass = passLookup.active
 
-  const billingContractEnabled = process.env.KATEDRA_BILLING_RPC_CONTRACT === 'v2'
+  const billingContractEnabled = isBillingRpcContractEnabled()
   let projectAccess = null
   if (!hasPass && project && billingContractEnabled) {
     projectAccess = await authorizeProjectAiRequest(db, {

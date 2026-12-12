@@ -24,6 +24,8 @@ import { buildBillingConsumeParams, buildBillingPendingParams, resolveBillingOut
 import { authorizeProjectAiRequest } from '@/lib/ai/project-access'
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { isDistributedRateLimitConfigured, releaseRateLimitReservation, reserveDistributedRequest, reserveUserRequest } from '@/lib/ai/rate-limit'
+import { budgetHeaders, reservationDenialResponse } from '@/lib/ai/reservation-denial'
+import { hasPassBudgetContract, isBillingRpcContractEnabled } from '@/lib/ai/billing-rpc-contract.mjs'
 import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
 import { providerApiKey, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
 import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
@@ -43,7 +45,6 @@ const MIN_OUTPUT_TOKENS = 128
 // Težina izlaza u današnjoj (gornjoj) naplati: interna jedinica = ulazni token naslijeđenog
 // zadanog modela, izlaz = 5 jedinica; paketi (app/api/checkout) kalibrirani su na tu jedinicu.
 const OUTPUT_WEIGHT = 5
-const KATEDRA_BILLING_RPC_CONTRACT = 'v2'
 
 const POLICY_GATED_CHAT_CAPABILITIES = new Set([
   'paraphrase_for_submission',
@@ -226,22 +227,23 @@ async function handlePOST(req, requestContext = {}) {
     outputWeight: OUTPUT_WEIGHT,
     at: pricedAt,
   })
-  const billingContractEnabled = process.env.KATEDRA_BILLING_RPC_CONTRACT === KATEDRA_BILLING_RPC_CONTRACT
+  const billingContractEnabled = isBillingRpcContractEnabled()
   if (process.env.NODE_ENV === 'production' && !billingContractEnabled) {
     return json(503, { error: 'Naplate AI usluga još nije konfigurirana za siguran rad.' })
   }
+  // v3 (Lekta 0215): rezervacija tereti proracun placenog Passa projekta, ne dnevni strop korisnika.
   const reservation = useDistributedRateLimit
-    ? await reserveDistributedRequest(db, { userId, requestId: billingRequestId, estimatedCharge: reservationEstimatedCharge })
+    ? await reserveDistributedRequest(db, {
+      userId,
+      requestId: billingRequestId,
+      estimatedCharge: reservationEstimatedCharge,
+      projectId: project.projectId || null,
+      passBudget: hasPassBudgetContract(),
+    })
     : reserveUserRequest(userId)
   if (!reservation.allowed) {
-    if (reservation.reason === 'unavailable') {
-      return json(503, { error: 'Ograničavanje zahtjeva trenutno nije dostupno.' })
-    }
-    return json(429, {
-      error: reservation.reason === 'concurrency'
-        ? 'Već obrađujem dva odgovora — pričekaj da jedan završi.'
-        : 'Previše zahtjeva — pričekaj minutu.',
-    })
+    const denial = reservationDenialResponse(reservation)
+    return json(denial.status, denial.body)
   }
   const releaseReservation = async () => {
     await releaseRateLimitReservation(reservation, (error, attempt) => {
@@ -680,6 +682,8 @@ async function handlePOST(req, requestContext = {}) {
       // Model bira server (uloga zadatka + failover) — ovo javlja koji je STVARNO
       // odgovorio, za lokalni AI ledger; klijent ga nikad ne bira ni ne pogađa.
       'x-katedra-model': servedModel,
+      // Preostali proracun Passa (v3), za prikaz u studiju; bez v3 nema zaglavlja.
+      ...budgetHeaders(reservation.budget),
       // final_review: 'cross-provider' (prednost) ili 'same-provider' (drugi model istog providera
       // kad drugi provider nema kljuc ili nije dostupan; odluka vlasnika 2026-12-11).
       ...(independence ? { 'x-katedra-review-independence': independence } : {}),

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { approvePlan } from '@/lib/academic/plan-gate'
 import { createManuscript } from '@/lib/manuscript/model'
 
 const mocks = vi.hoisted(() => ({
@@ -42,7 +43,12 @@ const PROJECT = '11111111-1111-4111-8111-111111111111'
 const NOW = '2026-12-11T10:00:00.000Z'
 const manuscript = { ...createManuscript({ projectId: PROJECT, title: 'Turizam', workType: 's', now: NOW }) }
 const chapterIds = manuscript.sections.filter((section) => section.kind === 'chapter' || section.kind === 'conclusion').map((section) => section.id)
-const plan = { thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [{ title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 2, content: 'Kontekst.', visuals: [] }] }
+// RP7: server prihvaca samo plan koji prolazi PLAN GATE i nosi studentovo odobrenje vezano uz otisak plana.
+const draftPlan = { thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [
+  { title: 'Uvod', role: 'uvod', kind: 'chapter', pages: 2, content: 'Kontekst.', visuals: [] },
+  { title: 'Analiza', role: 'analiza', kind: 'chapter', pages: 2, content: 'Analiza.', visuals: [], sources: ['I1'], subchapters: [{ title: 'Dio', words: 300, content: 'Sadržaj.', sources: ['I1'] }] },
+] }
+const plan = approvePlan(draftPlan, 's', '2026-12-11T10:00:00.000Z')
 
 function request(body) {
   return new Request(`http://localhost/api/agent-runs?projectId=${PROJECT}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -96,6 +102,16 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
     const stored = mocks.storeAgentRunContext.mock.calls[0][1]
     expect(stored.autopilot).toMatchObject({ schemaVersion: 1, kind: 'autopilot', sectionIds: created.sectionIds, plan: { thesis: 'Teza.' } })
     expect(stored.autopilot.planRevision).toMatch(/^[a-f0-9]{64}$/)
+    expect(stored.autopilot.pipelineVersion).toBe(2)
+  })
+
+  it('refuses a plan without a valid approval before creating a run (server-side plan_gate approval_is_valid)', async () => {
+    const { POST } = await import('./route')
+    for (const unapproved of [draftPlan, { ...plan, thesis: 'Promijenjena teza nakon odobrenja.' }]) {
+      const response = await POST(request(startBody({ autopilot: { plan: unapproved } })))
+      expect(response.status).toBe(409)
+    }
+    expect(mocks.createAgentRun).not.toHaveBeenCalled()
   })
 
   it('refuses before creating a run when the faculty rule blocks generation, with the mentor dialog body', async () => {

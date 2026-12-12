@@ -5,7 +5,7 @@ import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
   type EvidenceSnapshot, type MaterialSnapshot, type WritingTask, type WritingTaskKind,
 } from '../../manuscript/ai-task-contract'
-import type { AutopilotPlan, PlanApproval, PlanChapter, PlanMethodWarning, PlanPerspective, PlanSubchapter, PlanTaskComponent } from '../../manuscript/autopilot'
+import { planChapterFor, type AutopilotPlan, type PlanApproval, type PlanChapter, type PlanMethodWarning, type PlanPerspective, type PlanSubchapter, type PlanTaskComponent } from '../../manuscript/autopilot'
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { firstPageOf } from '../sources/normalize'
@@ -22,6 +22,8 @@ export interface ParsedWritingTask {
   totalChapters: number
   materials: MaterialSnapshot[]
   evidence: EvidenceSnapshot[]
+  /** improve: nalazi za jedan ciljani mehanički popravak (RP7); prazno za običan zadatak. */
+  fixFindings?: string[]
 }
 
 export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; status: 400 | 413; error: string }
@@ -293,6 +295,10 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     if (sectionId) task.sectionId = sectionId
     if (instruction.trim()) task.instruction = instruction
     if (selection.trim()) task.selection = selection
+    if (rawTask.part !== undefined && rawTask.part !== null) {
+      if (kind !== 'chapter_draft') bad('Potpoglavlje se zadaje samo uz pisanje poglavlja.')
+      task.part = int(rawTask.part, 1, L.parts, 'task.part')
+    }
     if (SECTION_TASK_KINDS.has(kind) && !task.sectionId) bad('Zadatak traži sekciju.')
     if (kind === 'plan_revision' && !task.instruction) bad('Promjena plana traži opis promjene.')
     if (!isObject(request.context)) bad('Nedostaje kontekst zadatka.')
@@ -308,13 +314,22 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         : bad('Neispravno prethodno poglavlje.')
     const chapterText = text(context.chapterText, L.chapterTextChars, 'chapterText')
     if (kind === 'citation_check' && !chapterText.trim()) bad('Provjera citata traži tekst poglavlja.')
+    const plan = parsePlanSnapshot(context.plan)
+    if (task.part !== undefined) {
+      const section = manuscript.sections.find((item) => item.id === task.sectionId)
+      const subchapters = section ? planChapterFor(plan, section)?.subchapters ?? [] : []
+      if (task.part > subchapters.length) bad('Potpoglavlje ne postoji u planu poglavlja.')
+    }
+    const fixFindings = list(context.fixFindings, L.fixFindings, 'fixFindings').map((item) => text(item, L.fixFindingChars, 'fixFindings').trim()).filter(Boolean)
+    if (fixFindings.length && kind !== 'improve') bad('Popis nalaza za popravak ide samo uz popravak teksta.')
+    if (fixFindings.length && !task.selection) bad('Popravak traži tekst koji se popravlja.')
     return {
       ok: true,
       value: {
         projectId,
         task,
         manuscript,
-        plan: parsePlanSnapshot(context.plan),
+        plan,
         previousChapter: previousChapter as ParsedWritingTask['previousChapter'],
         proposed: parseProposed(context.proposed, sectionIds),
         chapterText,
@@ -322,6 +337,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         totalChapters: int(context.totalChapters, 0, 1_000, 'totalChapters'),
         materials: parseMaterials(context.materials),
         evidence: parseEvidence(context.evidence),
+        ...(fixFindings.length ? { fixFindings } : {}),
       },
     }
   } catch (error) {

@@ -1,4 +1,5 @@
 import type { BillingAttemptState } from '../ai/billing-contract'
+import type { AutopilotChecksV1 } from './autopilot-checks'
 
 export const AGENT_IDS = ['intake', 'sources', 'structure', 'planning', 'writing', 'citation', 'review', 'export'] as const
 export type AgentId = typeof AGENT_IDS[number]
@@ -120,6 +121,11 @@ export interface AgentResultV1 {
    * isporuci (oporavak istog koraka) pravilo ga vise ne dopusta. Studio ga mora prikazati uz tekst.
    */
   policyNotice?: AgentPolicyNoticeV1
+  /**
+   * Autopilot (RP7): ishod determinističkih sadržajnih provjera poglavlja (isporučeno naspram provjereno, RUČNO
+   * PROVJERI, pitanja za autora). Nije tehnička provjera dokumenta; formu provjerava samo Lekta.
+   */
+  autopilotChecks?: AutopilotChecksV1
 }
 
 export interface AgentPolicyNoticeV1 {
@@ -146,7 +152,7 @@ export interface AgentPolicyBlockFact {
 }
 
 export interface VerificationIssue {
-  code: 'missing_source' | 'missing_claim_evidence' | 'missing_passage_evidence' | 'unverified_passage_evidence' | 'unsupported_passage_evidence' | 'unverified_source' | 'incomplete_source' | 'invalid_output' | 'provider_capability_unavailable' | 'billing_released' | 'billing_reconciliation_pending' | 'gate_finding' | 'gate_step_skipped' | 'gate_step_failed' | 'verifier_error' | 'academic_policy_block'
+  code: 'missing_source' | 'missing_claim_evidence' | 'missing_passage_evidence' | 'unverified_passage_evidence' | 'unsupported_passage_evidence' | 'unverified_source' | 'incomplete_source' | 'invalid_output' | 'provider_capability_unavailable' | 'billing_released' | 'billing_reconciliation_pending' | 'gate_finding' | 'gate_step_skipped' | 'gate_step_failed' | 'verifier_error' | 'academic_policy_block' | 'pass_budget_exhausted'
   message: string
   citationId?: string
   /** Samo uz `academic_policy_block`: koje pravilo je zaustavilo korak. */

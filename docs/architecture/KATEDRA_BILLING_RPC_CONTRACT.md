@@ -68,3 +68,46 @@ covering two concurrent calls with the same `p_request_id`, a repeated call
 after a successful settlement, insufficient balance, and a timeout/retry
 reconciliation path. Until that evidence exists, chat fails closed with HTTP
 503 before contacting Anthropic.
+
+## v3: AI budget per paid Pass (Lekta 0215)
+
+Owner decision 2026-12-12: the AI spending limit applies per paid Pass (per
+project package), not per day. Lekta migration `0215_katedra_pass_budget.sql`
+adds an overload of the reservation RPC:
+
+```text
+katedra_reserve_request(p_user, p_request_id, p_estimated_charge, p_project_id)
+```
+
+- A project with an active Katedra Pass spends the budget of that Pass
+  (`public.katedra_pass_budgets`, internal units `in + 5 x out`): settled or
+  reconciling charges of reservations tied to the Pass, open estimates, and
+  project charges without a reservation since the Pass was bought. When the
+  budget is exhausted the RPC returns `status: "budget"`, never `"rate"`.
+- `"rate"` and `"concurrency"` remain the per-user abuse guard (8 requests and
+  2 open reservations per minute).
+- A project without a Pass keeps the daily safety ceiling (100000 units) and
+  returns `status: "daily_ceiling"`.
+- Every v3 answer carries `scope`, `budget`, `spent` and `remaining`; Katedra
+  forwards `scope`, total and remaining as `x-katedra-budget-*` headers and the
+  studio shows the remaining share of the Pass budget.
+- The 3-argument v2 signature is unchanged for current deployments; its daily
+  ceiling no longer counts reservations tied to a Pass.
+
+Proposed budgets (owner can change them with
+`update public.katedra_pass_budgets set budget_units = ... where work_type = ...`;
+a later `supabase db push` does not overwrite them):
+
+| Pass | Budget (units) | Full paper estimate (units, 2.2 tokens/word) | Worst-case cost |
+|---|---|---|---|
+| seminarski | 1 000 000 | about 254 000 | about 4 USD |
+| zavrsni | 1 500 000 | about 373 000 | about 6 USD |
+| diplomski | 2 000 000 | about 479 000 | about 8 USD |
+
+Katedra switches with `KATEDRA_BILLING_RPC_CONTRACT=v3` only after 0215 is
+applied in the Lekta database; `v3` is accepted everywhere `v2` is. Responses:
+`budget` returns HTTP 402 with reason `budget` and the message "Iskorišten je
+proračun ovog paketa za AI pisanje. ..."; `rate`/`concurrency` return 429 with
+the wait message; `daily_ceiling` returns 429 with reason `daily_ceiling`. The
+server autopilot stops the step as `blocked` with issue code
+`pass_budget_exhausted` instead of waiting for reconciliation.

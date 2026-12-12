@@ -3,6 +3,9 @@ import { chargeUnitsForUsage, estimateChatCharge } from '../ai/cost-policy'
 import { releaseRateLimitReservation, reserveDistributedRequest } from '../ai/rate-limit.js'
 import type { UsageRecord } from './contracts'
 import { AgentBillingReconciliationError } from './billing-errors'
+import { AgentStepBlockedError } from './step-errors'
+import { BUDGET_EXHAUSTED_MESSAGE } from '../ai/reservation-denial.js'
+import { hasPassBudgetContract } from '../ai/billing-rpc-contract.mjs'
 import { trackedPayloadUpload, type TrackedUploadClient } from './tracked-upload'
 
 const MAX_BYTES = 1_500_000
@@ -84,7 +87,13 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     const reservation = await reserveDistributedRequest(db, {
       userId: input.userId, requestId: input.requestId,
       estimatedCharge: estimateChatCharge({ inputChars: fingerprint.length, model: input.model, maxOutputTokens, outputWeight: OUTPUT_WEIGHT, at: pricedAt }),
+      projectId: input.projectId, passBudget: hasPassBudgetContract(),
     })
+    if (reservation.allowed === false && reservation.reason === 'budget') {
+      // Iscrpljen proracun Passa nije prolazna greska: korak staje s jasnom porukom umjesto da
+      // ceka rekoncilijaciju i pokusava ponovno. Claim bez pokretanja nema rezervaciju ni naplatu.
+      throw new ProviderStartRefused(new AgentStepBlockedError('pass_budget_exhausted', BUDGET_EXHAUSTED_MESSAGE))
+    }
     if (!reservation.allowed || typeof reservation.release !== 'function') {
       throw new AgentBillingReconciliationError('Agent billing reservation unavailable.', 'released')
     }

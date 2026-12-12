@@ -2,25 +2,47 @@ import { createTextDeltaParser } from './client-sse'
 
 export class ChatStreamError extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  /** Razlog odbijanja iz tijela odgovora (npr. 'budget' kad je proracun Passa iskoristen). */
+  readonly reason: string | null
+  constructor(message: string, status: number, reason: string | null = null) {
     super(message)
     this.name = 'ChatStreamError'
     this.status = status
+    this.reason = reason
   }
 }
 
-/** Croatian, user-facing explanation of a failed `/api/chat` response (billing, auth, limits). */
-export async function chatResponseMessage(response: Response): Promise<string> {
+/** Croatian, user-facing explanation and machine reason of a failed `/api/chat` response (billing, auth, limits). */
+export async function chatResponseFailure(response: Response): Promise<{ message: string; reason: string | null }> {
   const requestId = response.headers.get('x-request-id')
   const withReference = (message: string) => requestId ? `${message} Referenca: ${requestId}` : message
   try {
     const body = await response.json()
-    if (response.status === 401) return withReference('Prijavi se za korištenje Katedrina urednika.')
-    if (response.status === 402) return withReference(body.reason === 'cap-reached' ? 'Dosegnut je sigurnosni limit projekta. Javi se podršci.' : 'Aktiviraj Pass za ovaj projekt.')
-    if (response.status === 403) return withReference(body.error || 'AI politika ustanove dopušta samo vođenje pitanjima.')
-    if (response.status === 429) return withReference(body.error || 'Pričekaj završetak prethodnog odgovora.')
-    return withReference(body.error || 'Katedra trenutačno nije dostupna.')
-  } catch { return withReference('Katedra trenutačno nije dostupna.') }
+    const reason = typeof body?.reason === 'string' ? body.reason : null
+    const fail = (message: string) => ({ message: withReference(message), reason })
+    if (response.status === 401) return fail('Prijavi se za korištenje Katedrina urednika.')
+    // Proracun Passa je iskoristen: nije "aktiviraj Pass" ni "pricekaj minutu".
+    if (reason === 'budget') return fail(body.error || 'Iskorišten je proračun ovog paketa za AI pisanje.')
+    if (response.status === 402) return fail(reason === 'cap-reached' ? 'Dosegnut je sigurnosni limit projekta. Javi se podršci.' : 'Aktiviraj Pass za ovaj projekt.')
+    if (response.status === 403) return fail(body.error || 'AI politika ustanove dopušta samo vođenje pitanjima.')
+    if (response.status === 429) return fail(body.error || 'Pričekaj završetak prethodnog odgovora.')
+    return fail(body.error || 'Katedra trenutačno nije dostupna.')
+  } catch { return { message: withReference('Katedra trenutačno nije dostupna.'), reason: null } }
+}
+
+/** Croatian, user-facing explanation of a failed `/api/chat` response (billing, auth, limits). */
+export async function chatResponseMessage(response: Response): Promise<string> {
+  return (await chatResponseFailure(response)).message
+}
+
+/** Preostali proracun iz zaglavlja uspjesnog `/api/chat` odgovora (Lekta 0215, ugovor v3); inace null. */
+export function readBudgetHeaders(response: Pick<Response, 'headers'>): { scope: 'pass' | 'daily'; total: number; remaining: number } | null {
+  const scope = response.headers.get('x-katedra-budget-scope')
+  const total = Number(response.headers.get('x-katedra-budget-total'))
+  const remaining = Number(response.headers.get('x-katedra-budget-remaining'))
+  if (scope !== 'pass' && scope !== 'daily') return null
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(remaining) || remaining < 0) return null
+  return { scope, total, remaining: Math.min(remaining, total) }
 }
 
 /**
@@ -41,7 +63,10 @@ export async function streamChatBody(input: {
     body: JSON.stringify(input.body),
   })
   input.onResponse?.(response)
-  if (!response.ok || !response.body) throw new ChatStreamError(await chatResponseMessage(response), response.status)
+  if (!response.ok || !response.body) {
+    const failure = await chatResponseFailure(response)
+    throw new ChatStreamError(failure.message, response.status, failure.reason)
+  }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   const parser = createTextDeltaParser()
