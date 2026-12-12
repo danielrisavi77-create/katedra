@@ -4,16 +4,18 @@
 // i §4 (self-check nakon potpoglavlja), plan_state.py odstupanje i service/gate_mapping.py (preslikavanje stanja).
 //
 // Čisto: bez modela, mreže i I/O. Isti modul koriste autopilot na serveru (lib/agents/autopilot-run) i u pregledniku
-// (use-chat-live-writing), pa ne smije uvoziti lib/server (gard bundle-guard.test.ts). Pokrivenost dokazima (RP1,
-// lib/server/writing-engine/evidence-coverage) zato ulazi kao gotov podatak: server je računa, preglednik je ne zna
-// izmjeriti i to kaže (pokrivenost "nije izmjerena" nikad nije "prošla").
+// (use-chat-live-writing), pa ne smije uvoziti lib/server/writing-engine (gard bundle-guard.test.ts). Pokrivenost
+// dokazima (RP1) mjeri čisti lib/academic/evidence-coverage nad odlomcima koje model dobiva (measureCoverage), isto na
+// serveru i u pregledniku. Tijek koji odlomke ne zna izmjeriti to kaže: "nije izmjerena" nikad nije "prošla".
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { chapterEvidence } from '../academic/evidence-coverage'
 import { MARKERS } from '../academic/markers'
 import { sectionRole, type SectionRole } from '../academic/section-roles'
 import { pagesToWords, planChapterFor, type AutopilotPlan, type PlanChapter } from '../manuscript/autopilot'
-import type { ManuscriptSectionV1 } from '../manuscript/types'
+import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
+import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../manuscript/types'
 import { checkArgument } from '../quality/argument'
 import { checkNumbers } from '../quality/numbers'
 import { checkStyle, type CitationStyle } from '../quality/style'
@@ -253,7 +255,7 @@ function coverageFindings(coverage: CoverageState, title: string): { findings: A
     findings: [{
       id: 'pokrivenost-smanjen-opseg', source: 'pokrivenost', level: 'SIGNAL',
       message: `pokrivenost: smanjen opseg${coverage.recommendedWords !== null ? ` (građa nosi oko ${coverage.recommendedWords} od ${coverage.plannedWords ?? '?'} riječi)` : ''}`,
-      advice: read.length ? `Za puni opseg pročitaj ili priloži: ${read.join('; ')}.` : undefined,
+      advice: read.length ? `Za puni opseg pročitaj ili priloži: ${read.join('; ')}.` : coverage.reasons[0],
     }],
     questions: [],
     notRun: [],
@@ -281,6 +283,22 @@ export function coveragePlanChapter(plan: AutopilotPlan | null | undefined, sect
   const sources = [...new Set([...(chapter.sources ?? []), ...(chapter.subchapters ?? []).flatMap((sub) => sub.sources)].map((item) => item.trim()).filter(Boolean))]
   const words = (chapter.subchapters ?? []).reduce((sum, sub) => sum + (sub.words > 0 ? sub.words : 0), 0)
   return { title: chapter.title, content: chapter.content, pages: chapter.pages, ...(words > 0 ? { words } : {}), ...(sources.length ? { sources } : {}) }
+}
+
+/**
+ * Pokrivenost dokazima jednog poglavlja (RP1) nad odlomcima koje model za to poglavlje dobiva. `null` kad se ne traži
+ * (okvir bez planiranih izvora) ili plan nema poglavlje. Isti poziv koriste server i preglednik, pa ista građa daje
+ * istu presudu, a poglavlje s punim tekstom svih planiranih izvora može biti "provjereno" na obje strane.
+ */
+export function measureCoverage(
+  plan: AutopilotPlan | null | undefined,
+  section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>,
+  sources: readonly ManuscriptSourceV1[],
+  passages: readonly EvidenceSnapshot[],
+): CoverageState {
+  if (!coverageApplies(plan, section)) return null
+  const planChapter = coveragePlanChapter(plan, section)
+  return planChapter ? chapterEvidence(planChapter, sources, passages, { chapterPassages: true }) : null
 }
 
 /** Sve sadržajne provjere jednog nacrta. Ne baca: provjera koja pukne ide u `failed` (pravilo 5). */

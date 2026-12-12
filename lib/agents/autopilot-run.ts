@@ -24,6 +24,13 @@
 // RUCNO PROVJERI uz poglavlje. Najvise jedan ciljani mehanicki popravak po koraku, i samo ako ga
 // lib/quality/verify-rewrite prihvati.
 //
+// Dokazi na serveru (dokazi-svugdje): studio pri pokretanju zamrzava odlomke punog teksta po poglavlju (isti izbor
+// koji bi poglavlje dobilo u pregledniku: OA puni tekst iz koraka izvora i studentovi PDF-ovi) u spec runa. Spremaju se
+// u privatni kontekst runa (katedra-temporary-materials, isti TTL i brisanje kao rukopis), nikad u log ni /api/state.
+// Server ih provjerava istim parserom i granicama kao /api/chat, samo za izvore s popisa i poglavlja koja run pise.
+// Worker ne dohvaca puni tekst sam: nema novog mreznog izlaza iz workera, nema trosenja leasea na dohvat, a oporavak
+// vidi iste odlomke jer su dio nepromjenjivog konteksta (docs/architecture/AGENTIC_RUN_CONTRACT.md, odlomci punog teksta).
+//
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
 import { createHash } from 'node:crypto'
@@ -31,25 +38,25 @@ import { createHash } from 'node:crypto'
 import type { DoctrineProfileHint } from '../academic/profile-hint'
 import { sectionRole } from '../academic/section-roles'
 import { manuscriptSnapshot } from '../manuscript/ai-task-client'
-import type { WritingTask, WritingTaskContext, WritingTaskKind } from '../manuscript/ai-task-contract'
+import type { EvidenceSnapshot, WritingTask, WritingTaskContext, WritingTaskKind } from '../manuscript/ai-task-contract'
 import {
   assembleBody, AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, chapterSectionsToWrite, isSummaryRole, parseAuditResponse, PLAN_JSON_CLOSE, PLAN_JSON_OPEN,
   planTotalPages, summarySectionsToWrite, type AutopilotPlan,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { isPlanApproved } from '../academic/plan-gate'
-import { chapterEvidence } from '../server/writing-engine/evidence-coverage'
 import {
-  acceptFix, coverageApplies, coverageBlocks, coveragePlanChapter, draftParts, fixFindings, fixUnit, previousPartTail, rewriteReasons,
-  runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
+  acceptFix, coverageBlocks, draftParts, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { AgentBillingReconciliationError } from './billing-errors'
-import { SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
+import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { getModelSpec } from '../server/ai/model-registry'
 import { roleForTask, type ModelRole } from '../server/ai/model-router'
 import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
+import { parseEvidenceSnapshots } from '../server/writing-engine/request'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
 import type { AgentCitationCheckV1, AgentProvider, AgentResultV1, UsageRecord, VerificationResultV1 } from './contracts'
 import { executeBilledAgentProvider, type BillingDatabase } from './billed-provider-execution'
@@ -112,6 +119,12 @@ export interface AutopilotRunSpecV1 {
   excludeSectionIds?: string[]
   /** 2 = RP7 (pisanje po potpoglavlju i provjere). Bez polja stari tijek (jedan poziv po poglavlju, bez provjera). */
   pipelineVersion?: 2
+  /**
+   * Odlomci punog teksta po poglavlju (sectionId -> odlomci), zamrznuti pri pokretanju: ulaze u nacrt, potpoglavlja i
+   * provjeru citata tog poglavlja i u mjerenje pokrivenosti. Samo poglavlja koja run pise i samo izvori s popisa rada.
+   * Bez polja (runovi od prije) poglavlja se pisu bez odlomaka, isto kao prije, pa oporavak vidi isti ulaz.
+   */
+  evidence?: Record<string, EvidenceSnapshot[]>
 }
 
 export class AutopilotContextError extends Error {
@@ -142,7 +155,7 @@ export function autopilotPlanRevision(manuscript: ManuscriptV1, plan: AutopilotP
  * Plan iz studija prolazi isti parser i iste granice kao kontekst zadatka u /api/chat. Sekcije za
  * pisanje racuna server iz rukopisa; klijent ih ne bira.
  */
-export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1, options: { excludeSectionIds?: unknown; legacyPipeline?: boolean } = {}):
+export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1, options: { excludeSectionIds?: unknown; evidence?: unknown; legacyPipeline?: boolean } = {}):
   | { ok: true; spec: AutopilotRunSpecV1 }
   | { ok: false; status: 400 | 409 | 413; error: string } {
   const exclusion = parseExcludedSections(options.excludeSectionIds)
@@ -166,14 +179,53 @@ export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1,
   const sectionIds = candidates.filter((id) => !exclusion.ids.has(id))
   if (!sectionIds.length) return { ok: false, status: 400, error: 'Sva poglavlja već imaju tekst. Nema što pisati.' }
   if (sectionIds.length > AUTOPILOT_MAX_SECTIONS) return { ok: false, status: 413, error: 'Rad ima previše praznih dijelova za jedno pokretanje.' }
+  const evidence = parseAutopilotEvidence(options.evidence, manuscript, sectionIds)
+  if (evidence.ok === false) return evidence
   return {
     ok: true,
     spec: {
       schemaVersion: 1, kind: 'autopilot', plan, planRevision: autopilotPlanRevision(manuscript, plan), sectionIds,
       ...(excluded.length ? { excludeSectionIds: excluded } : {}),
       ...(options.legacyPipeline ? {} : { pipelineVersion: AUTOPILOT_PIPELINE_VERSION }),
+      ...(evidence.value ? { evidence: evidence.value } : {}),
     },
   }
+}
+
+const EVIDENCE_INVALID = 'Odlomci izvora za pisanje na serveru nisu valjani. Pokreni pisanje ponovno iz studija.'
+
+/**
+ * Odlomci po poglavlju iz studija: isti parser i iste granice kao `context.evidence` u /api/chat, samo poglavlja koja
+ * run pise (ne sazetak) i samo izvori s popisa rada. Sve ostalo je odbijanje, ne tiho brisanje: studio salje tocno taj
+ * skup, pa razlika znaci krivi ili krivotvoreni zahtjev. Kanonski oblik (redoslijed sekcija runa, bez praznih) je ono
+ * sto se zamrzava, pa readAutopilotSpec isti ulaz uvijek procita jednako.
+ */
+function parseAutopilotEvidence(raw: unknown, manuscript: ManuscriptV1, sectionIds: readonly string[]):
+  | { ok: true; value: Record<string, EvidenceSnapshot[]> | null }
+  | { ok: false; status: 400 | 413; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: null }
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, status: 400, error: EVIDENCE_INVALID }
+  const entries = Object.entries(raw as Record<string, unknown>)
+  const chapters = new Set(sectionIds.filter((id) => isChapterSection(manuscript, id)))
+  const sourceIds = new Set(manuscript.sources.map((source) => source.id))
+  const bySection = new Map<string, EvidenceSnapshot[]>()
+  let total = 0
+  for (const [sectionId, passages] of entries) {
+    if (!chapters.has(sectionId)) return { ok: false, status: 400, error: EVIDENCE_INVALID }
+    const parsed = parseEvidenceSnapshots(passages)
+    if (parsed.ok === false) return { ok: false, status: parsed.status, error: parsed.status === 413 ? 'Odlomci izvora za jedno poglavlje su preveliki.' : EVIDENCE_INVALID }
+    if (parsed.value.some((passage) => !sourceIds.has(passage.sourceId) || !passage.text.trim())) return { ok: false, status: 400, error: EVIDENCE_INVALID }
+    total += parsed.value.reduce((sum, passage) => sum + passage.text.length, 0)
+    if (total > SERVER_AUTOPILOT_EVIDENCE_CHARS) return { ok: false, status: 413, error: 'Odlomci izvora su preveliki za jedno pokretanje.' }
+    if (parsed.value.length) bySection.set(sectionId, parsed.value)
+  }
+  if (!bySection.size) return { ok: true, value: null }
+  return { ok: true, value: Object.fromEntries(sectionIds.filter((id) => bySection.has(id)).map((id) => [id, bySection.get(id) as EvidenceSnapshot[]])) }
+}
+
+/** Odlomci zamrznuti za poglavlje (prazno kad ih nema ili run nije RP7). */
+export function autopilotEvidence(spec: Pick<AutopilotRunSpecV1, 'evidence'>, sectionId: string): EvidenceSnapshot[] {
+  return spec.evidence?.[sectionId] ?? []
 }
 
 function parseExcludedSections(raw: unknown): { ok: true; ids: Set<string> } | { ok: false } {
@@ -193,9 +245,11 @@ export function readAutopilotSpec(raw: unknown, manuscript: ManuscriptV1): Autop
   if (value.schemaVersion !== AUTOPILOT_RUN_SCHEMA_VERSION || value.kind !== 'autopilot') throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
   if (value.pipelineVersion !== undefined && value.pipelineVersion !== AUTOPILOT_PIPELINE_VERSION) throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
   const legacyPipeline = value.pipelineVersion === undefined
-  const prepared = prepareAutopilotSpec(value.plan, manuscript, { excludeSectionIds: value.excludeSectionIds, legacyPipeline })
+  const prepared = prepareAutopilotSpec(value.plan, manuscript, { excludeSectionIds: value.excludeSectionIds, evidence: value.evidence, legacyPipeline })
   if (prepared.ok === false) throw new AutopilotContextError(prepared.status === 409 ? prepared.error : 'Plan u kontekstu autopilota nije valjan.')
   if (value.planRevision !== prepared.spec.planRevision) throw new AutopilotContextError('Plan ili rukopis promijenili su se nakon pokretanja autopilota.')
+  // Zamrznuti odlomci moraju biti upravo kanonski oblik (redoslijed, bez praznih): drugaciji zapis nije nastao ovdje.
+  if (JSON.stringify(value.evidence ?? null) !== JSON.stringify(prepared.spec.evidence ?? null)) throw new AutopilotContextError('Odlomci izvora u kontekstu autopilota nisu valjani.')
   const storedExcluded = Array.isArray(value.excludeSectionIds) ? value.excludeSectionIds : []
   const preparedExcluded = prepared.spec.excludeSectionIds ?? []
   if (storedExcluded.length !== preparedExcluded.length || storedExcluded.some((id, index) => id !== preparedExcluded[index])) {
@@ -258,7 +312,9 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
     case 'sources': {
       const total = manuscript.sources.length
       const verified = manuscript.sources.filter((source) => source.verified).length
-      return { mode: 'deterministic', output: total ? `${total} izvora na popisu, ${verified} tvoje provjereno. Ne dodajem izvore koje nemaš.` : 'Nema dodanih izvora. Pišem bez citata; tvrdnje bez potpore nose oznaku [TREBA IZVOR].' }
+      const withPassages = Object.keys(spec.evidence ?? {}).length
+      const passages = withPassages ? ` Odlomci punog teksta zamrznuti su za ${withPassages} od ${chapterIds.length} poglavlja.` : ''
+      return { mode: 'deterministic', output: total ? `${total} izvora na popisu, ${verified} tvoje provjereno. Ne dodajem izvore koje nemaš.${passages}` : 'Nema dodanih izvora. Uvod i zaključak pišem bez citata; poglavlja tijela trebaju izvore i bez njih staju prije pisanja.' }
     }
     case 'structure': {
       const count = spec.plan.chapters.length
@@ -285,9 +341,12 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
       }
       const previous = [...delivered].reverse().find((item) => item.sectionId !== sectionId && isChapterSection(manuscript, item.sectionId))
       const previousSection = previous ? manuscript.sections.find((item) => item.id === previous.sectionId) : undefined
+      const evidence = autopilotEvidence(spec, sectionId)
       return model({ kind: 'chapter_draft', sectionId }, {
         plan: spec.plan,
         previousChapter: previous && previousSection ? { title: previousSection.title, text: previous.text.slice(-PREVIOUS_CHAPTER_TAIL) } : null,
+        // Bez odlomaka kontekst ostaje istog oblika kao prije (isti payload, isti oporavak starih runova).
+        ...(evidence.length ? { evidence } : {}),
       }, true)
     }
     case 'review': {
@@ -541,7 +600,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const parts = citationCheckParts(chapterText)
     const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
     for (let index = 0; index < parts.length; index += 1) {
-      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index] }, false)
+      const evidence = autopilotEvidence(input.spec, sectionId)
+      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}) }, false)
       if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
       try {
         prepared.push({
@@ -608,12 +668,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     return { check: { status: 'done', output: merged.raw }, usage }
   }
 
-  /** Pokrivenost dokazima poglavlja (RP1) iz zamrznutog rukopisa; server pise bez odlomaka, pa ih ni ne broji. */
-  const coverageFor = (section: ManuscriptV1['sections'][number]): CoverageState => {
-    if (!coverageApplies(input.spec.plan, section)) return null
-    const planChapter = coveragePlanChapter(input.spec.plan, section)
-    return planChapter ? chapterEvidence(planChapter, input.manuscript.sources, []) : null
-  }
+  /** Pokrivenost dokazima poglavlja (RP1) nad zamrznutim rukopisom i odlomcima koje model za poglavlje dobiva. */
+  const coverageFor = (section: ManuscriptV1['sections'][number]): CoverageState =>
+    measureCoverage(input.spec.plan, section, input.manuscript.sources, autopilotEvidence(input.spec, section.id))
 
   /**
    * RP7: nacrt poglavlja po potpoglavlju (ili cijelog poglavlja bez potpoglavlja), deterministicke provjere i
@@ -685,7 +742,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         const previous = written.length
           ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) }
           : chapterPlan.context.previousChapter ?? null
-        const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: input.spec.plan, previousChapter: previous }, true)
+        const evidence = chapterPlan.context.evidence ?? []
+        const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}) }, true)
         if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')
         try {
           const { result, output } = await call(partPlan, autopilotPartRequestId(input.runId, step, part.index), PART_MIN_MS)

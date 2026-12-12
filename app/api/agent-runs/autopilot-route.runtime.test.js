@@ -105,6 +105,22 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
     expect(stored.autopilot.pipelineVersion).toBe(2)
   })
 
+  it('freezes the full-text passages of a chapter with the spec, and refuses passages of a source not on the list before creating a run', async () => {
+    const withSource = { ...manuscript, sources: [{ id: 'src-1', title: 'Izvor', authors: 'Horvat, Ana', year: '2020', verified: true }] }
+    const passage = { sourceId: 'src-1', pageLabel: '7', pageKind: 'printed', passage: 2, text: 'Odlomak punog teksta.' }
+    const { POST } = await import('./route')
+    const response = await POST(request(startBody({ manuscript: withSource, autopilot: { plan, evidence: { [chapterIds[0]]: [passage] } } })))
+    expect(response.status).toBe(200)
+    expect(mocks.storeAgentRunContext.mock.calls[0][1].autopilot.evidence).toEqual({ [chapterIds[0]]: [passage] })
+
+    vi.clearAllMocks()
+    mocks.serverAutopilot.mockReturnValue(true)
+    const forged = await POST(request(startBody({ manuscript: withSource, autopilot: { plan, evidence: { [chapterIds[0]]: [{ ...passage, sourceId: 'src-tudji' }] } } })))
+    expect(forged.status).toBe(400)
+    expect(mocks.createAgentRun).not.toHaveBeenCalled()
+    expect(mocks.storeAgentRunContext).not.toHaveBeenCalled()
+  })
+
   it('refuses a plan without a valid approval before creating a run (server-side plan_gate approval_is_valid)', async () => {
     const { POST } = await import('./route')
     for (const unapproved of [draftPlan, { ...plan, thesis: 'Promijenjena teza nakon odobrenja.' }]) {

@@ -917,8 +917,8 @@ function approved(plan: AutopilotPlan = PLAN7_DRAFT): AutopilotPlan {
   return value
 }
 
-function spec7(m = manuscript7(), plan = approved()): AutopilotRunSpecV1 {
-  const prepared = prepareAutopilotSpec(plan, m)
+function spec7(m = manuscript7(), plan = approved(), evidence?: unknown): AutopilotRunSpecV1 {
+  const prepared = prepareAutopilotSpec(plan, m, evidence === undefined ? {} : { evidence })
   if (prepared.ok === false) throw new Error(prepared.error)
   return prepared.spec
 }
@@ -942,13 +942,13 @@ function writer7(outputs: { one?: string; two?: string; fix?: string; whole?: st
   return { provider, run, calls, inputs: () => run.mock.calls.map(([input]) => input) }
 }
 
-function executor7(db: AutopilotExecutorInput['billing']['db'], options: { writer?: ReturnType<typeof writer7>; m?: ManuscriptV1; plan?: AutopilotPlan; now?: () => number; policy?: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation> } = {}) {
+function executor7(db: AutopilotExecutorInput['billing']['db'], options: { writer?: ReturnType<typeof writer7>; m?: ManuscriptV1; plan?: AutopilotPlan; now?: () => number; policy?: () => Promise<AgentGenerationPolicy | AgentGenerationPolicyEvaluation>; evidence?: unknown } = {}) {
   const m = options.m ?? manuscript7()
   const writer = options.writer ?? writer7()
   const checker = fakeProvider('anthropic-checks', CHECK_OUTPUT)
   const built = createAutopilotExecutor({
     projectId: PROJECT, runId: RUN, userId: 'user-1', contextRevision: executionContextFixture.contextRevision,
-    manuscript: m, spec: spec7(m, options.plan ?? approved()), results: [],
+    manuscript: m, spec: spec7(m, options.plan ?? approved(), options.evidence), results: [],
     providerForRole: (role) => role === 'checks' ? checker.provider : writer.provider,
     loadEngineProfile: async () => ({ profile: null, overlay: null }),
     loadGenerationPolicy: options.policy ?? (async () => 'allowed'),
@@ -1260,3 +1260,103 @@ describe('RP7: provjere nakon nacrta i jedan ciljani popravak', () => {
     expect(isAutopilotChecks({ ...checks, hard: [{ id: 'x' }] })).toBe(false)
   })
 })
+
+// ---------------------------------------------------------------------------------------------- dokazi svugdje
+// Odlomci punog teksta iz koraka izvora zamrzavaju se uz run, pa poglavlje na serveru piše iz njih i može biti provjereno.
+
+const PASSAGE_A = 'Potpora socijalnoj Europi u uzorku od 1200 ispitanika uvjetna je i ovisi o povjerenju u institucije.'
+const PASSAGE_B = 'Razlike među skupinama su umjerene, a procjena vlastitog položaja na tržištu rada pojačava potporu.'
+const passage = (text: string, n: number, sourceId = 'src-1') => ({ sourceId, pageLabel: String(10 + n), pageKind: 'printed' as const, passage: n, text })
+const EVIDENCE = { 'sec-analiza': [passage(PASSAGE_A, 1), passage(PASSAGE_B, 2)] }
+const payloadText = (input: AgentInput) => (input.payload as { messages: Array<{ content: string }> }).messages.map((message) => message.content).join('\n')
+
+describe('dokazi svugdje: odlomci iz koraka izvora na serveru', () => {
+  it('zamrzava odlomke po poglavlju u kanonskom obliku; isti zapis prolazi spremanje i čitanje konteksta nepromijenjen', () => {
+    const m = manuscript7()
+    const s = spec7(m, approved(), EVIDENCE)
+    expect(s.evidence).toEqual(EVIDENCE)
+    const stored = JSON.parse(JSON.stringify({ manuscript: m, autopilot: s })) as { manuscript: ManuscriptV1; autopilot: unknown }
+    const context = validateAgentRunContext(stored, PROJECT)
+    if (context.ok === false) throw new Error(context.error)
+    expect(readAutopilotSpec(stored.autopilot, context.manuscript)).toEqual(s)
+    // Bez odlomaka spec ostaje istog oblika kao prije (runovi bez polja čitaju se jednako).
+    expect('evidence' in spec7(m)).toBe(false)
+    expect('evidence' in spec7(m, approved(), {})).toBe(false)
+  })
+
+  it('odbija odlomke za sekciju koju run ne piše, izvor kojeg nema na popisu, krivi oblik i prevelik zapis (negativne kontrole)', () => {
+    const m = manuscript7()
+    const plan = approved()
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-sazetak': [passage(PASSAGE_A, 1)] } })).toMatchObject({ ok: false, status: 400 })
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-nema': [passage(PASSAGE_A, 1)] } })).toMatchObject({ ok: false, status: 400 })
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [passage(PASSAGE_A, 1, 'src-tudji')] } })).toMatchObject({ ok: false, status: 400 })
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [{ ...passage(PASSAGE_A, 1), pageKind: 'izmisljeno' }] } })).toMatchObject({ ok: false, status: 400 })
+    expect(prepareAutopilotSpec(plan, m, { evidence: [passage(PASSAGE_A, 1)] })).toMatchObject({ ok: false, status: 400 })
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': [passage('x'.repeat(12_001), 1)] } })).toMatchObject({ ok: false, status: 413 })
+    const many = Array.from({ length: 41 }, (_, index) => passage(PASSAGE_A, index))
+    expect(prepareAutopilotSpec(plan, m, { evidence: { 'sec-analiza': many } })).toMatchObject({ ok: false, status: 413 })
+    // Zbroj preko granice runa: svaka sekcija je unutar granice zahtjeva, ali ukupno ne stane.
+    const sections = Array.from({ length: 31 }, (_, index) => ({ ...m.sections[2], id: `sec-dio-${index}`, title: `${index + 2}. Dio`, order: 10 + index }))
+    const big = { ...m, sections: [...m.sections, ...sections] }
+    const chunk = [passage('y'.repeat(11_999), 1)]
+    const prepared = prepareAutopilotSpec(plan, big, { evidence: Object.fromEntries(sections.map((section) => [section.id, chunk])) })
+    expect(prepared).toMatchObject({ ok: false, status: 413 })
+  })
+
+  it('odbija zamrznuti kontekst s izmijenjenim ili nekanonskim odlomcima', () => {
+    const m = manuscript7()
+    const s = spec7(m, approved(), EVIDENCE)
+    expect(() => readAutopilotSpec({ ...s, evidence: { 'sec-analiza': [passage(PASSAGE_A, 1, 'src-tudji')] } }, m)).toThrow()
+    expect(() => readAutopilotSpec({ ...s, evidence: { 'sec-analiza': [] } }, m)).toThrow(/Odlomci/)
+    expect(readAutopilotSpec({ ...s, evidence: { 'sec-analiza': [passage(PASSAGE_A, 1)] } }, m)?.evidence).toEqual({ 'sec-analiza': [passage(PASSAGE_A, 1)] })
+  })
+
+  it('poglavlje s punim tekstom svih planiranih izvora je provjereno; isti rad bez odlomaka samo isporučen (negativna kontrola)', async () => {
+    const withPassages = await executor7(executionRecoveryFixture().db, { evidence: EVIDENCE }).execute(analizaStep())
+    expect(withPassages.autopilotChecks).toMatchObject({ status: 'provjereno', delivered: true, verified: true, coverage: { verdict: 'dovoljno' } })
+    const without = await executor7(executionRecoveryFixture().db).execute(analizaStep())
+    expect(without.autopilotChecks).toMatchObject({ status: 'isporuceno', verified: false, coverage: { verdict: 'smanjen_opseg' } })
+  })
+
+  it('odlomci idu u svako potpoglavlje i u provjeru citata tog poglavlja, ne u druga poglavlja', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { evidence: EVIDENCE })
+    await built.execute(analizaStep())
+    const parts = built.writer.inputs().map(payloadText)
+    expect(parts).toHaveLength(2)
+    for (const text of parts) expect(text).toContain(PASSAGE_A)
+    expect(payloadText(built.checker.run.mock.calls[0][0])).toContain(PASSAGE_A)
+    const zakljucak = executor7(executionRecoveryFixture().db, { evidence: EVIDENCE })
+    await zakljucak.execute(step({ agent: 'writing', order: 7, sectionId: 'sec-zakljucak' }))
+    expect(payloadText(zakljucak.writer.inputs()[0])).not.toContain(PASSAGE_A)
+  })
+
+  it('oporavak s odlomcima vraća naplaćeni dio pod istim ključem i istim ulazom, bez druge naplate', async () => {
+    const fixture = executionRecoveryFixture()
+    const first = executor7(fixture.db, { evidence: EVIDENCE })
+    fixture.faults.add('settle_agent_provider_execution:after')
+    await expect(first.execute(analizaStep())).rejects.toThrow()
+    const second = executor7(fixture.db, { evidence: EVIDENCE })
+    const result = await second.execute(analizaStep())
+    expect(second.writer.calls).toEqual(['two'])
+    const third = executor7(fixture.db, { evidence: EVIDENCE })
+    const replayed = await third.execute(analizaStep())
+    expect(third.writer.run).not.toHaveBeenCalled()
+    expect(third.checker.run).not.toHaveBeenCalled()
+    expect(replayed.output).toBe(result.output)
+    expect(replayed.autopilotChecks?.status).toBe('provjereno')
+    expect(fixture.debitCount()).toBe(3)
+  })
+
+  it('korak izvora kaže za koliko poglavlja su odlomci zamrznuti; poglavlje bez odlomaka zadržava stari oblik konteksta', () => {
+    const m = manuscript7()
+    const s = spec7(m, approved(), EVIDENCE)
+    const sources = planAutopilotStep({ agent: 'sources', sectionId: undefined, order: 2 }, { manuscript: m, spec: s, results: [], runId: RUN })
+    expect(sources.mode === 'deterministic' && sources.output).toContain('Odlomci punog teksta zamrznuti su za 1 od 3 poglavlja.')
+    const uvod = planAutopilotStep({ agent: 'writing', sectionId: 'sec-uvod', order: 5 }, { manuscript: m, spec: s, results: [], runId: RUN })
+    expect(uvod.mode === 'model' && 'evidence' in uvod.context).toBe(false)
+    const analiza = planAutopilotStep({ agent: 'writing', sectionId: 'sec-analiza', order: 6 }, { manuscript: m, spec: s, results: [], runId: RUN })
+    expect(analiza.mode === 'model' && analiza.context.evidence).toEqual(EVIDENCE['sec-analiza'])
+  })
+})
+

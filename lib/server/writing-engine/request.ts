@@ -272,6 +272,20 @@ function parseEvidence(raw: unknown): EvidenceSnapshot[] {
   })
 }
 
+/**
+ * Odlomci izvora po istim pravilima i granicama kao `context.evidence`. Autopilot na serveru njima provjerava odlomke
+ * koje studio zamrzava po poglavlju pri pokretanju runa (lib/agents/autopilot-run), pa poglavlje na serveru dobiva
+ * točno ono što bi isti zahtjev kroz /api/chat smio nositi.
+ */
+export function parseEvidenceSnapshots(raw: unknown): { ok: true; value: EvidenceSnapshot[] } | { ok: false; status: 400 | 413; error: string } {
+  try {
+    return { ok: true, value: parseEvidence(raw) }
+  } catch (error) {
+    if (error instanceof Reject) return { ok: false, status: error.status, error: error.message }
+    throw error
+  }
+}
+
 /** Je li tijelo zahtjeva novi oblik (zadatak) umjesto naslijeđenih poruka. */
 export function isWritingTaskBody(body: unknown): boolean {
   return isObject(body) && body.task !== undefined

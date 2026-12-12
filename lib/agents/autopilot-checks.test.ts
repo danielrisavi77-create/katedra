@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import {
-  acceptFix, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, planDeviation, runChapterChecks, stitchParts,
+  acceptFix, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, planDeviation, runChapterChecks, stitchParts,
   summarizeChecks, worstCategory, type CoverageInput, type DraftPart,
 } from './autopilot-checks'
 
@@ -103,3 +103,20 @@ describe('provjere poglavlja', () => {
     expect(acceptFix('Tekst (Horvat, 2020). Napomena za studenta: x.', 'Tekst (Horvat, 2020).', {}).safe).toBe(true)
   })
 })
+
+describe('measureCoverage: ista presuda na serveru i u pregledniku', () => {
+  const sources = [
+    { id: 'src-1', title: 'A', authors: 'Horvat, Ana', year: '2020', verified: true, abstract: 'Sažetak prvog izvora.' },
+    { id: 'src-2', title: 'B', authors: 'Kovač, Ivo', year: '2021', verified: true, abstract: 'Sažetak drugog izvora.' },
+  ]
+  const full = (sourceId: string) => ({ sourceId, pageLabel: '3', pageKind: 'printed' as const, passage: 1, text: 'Odlomak.' })
+
+  it('okvir bez izvora ne traži pokrivenost; poglavlje tijela čita izvore poglavlja i svih potpoglavlja', () => {
+    expect(measureCoverage(PLAN, { id: 'sec-uvod', title: '1. Uvod', kind: 'chapter' }, sources, [])).toBeNull()
+    const both = measureCoverage(PLAN, SECTION, sources, [full('src-1'), full('src-2')])
+    expect(both).toMatchObject({ verdict: 'dovoljno' })
+    // Negativna kontrola: odlomak samo jednog planiranog izvora nije dovoljan.
+    expect(measureCoverage(PLAN, SECTION, sources, [full('src-1')])).toMatchObject({ verdict: 'smanjen_opseg' })
+  })
+})
+

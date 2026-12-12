@@ -1,6 +1,6 @@
 import type { AgentRunMode, SourcePolicy } from './run-state'
 
-export type AgentRunRequest = { mode: AgentRunMode; sourcePolicy: SourcePolicy; sectionIds: string[]; materialIds?: string[]; manuscript?: unknown; autopilot?: { plan: unknown; excludeSectionIds?: unknown } }
+export type AgentRunRequest = { mode: AgentRunMode; sourcePolicy: SourcePolicy; sectionIds: string[]; materialIds?: string[]; manuscript?: unknown; autopilot?: { plan: unknown; excludeSectionIds?: unknown; evidence?: unknown } }
 
 export type AgentRunSectionSelection =
   | { ok: true; value: string[] }
@@ -32,8 +32,9 @@ export function parseAgentRunRequest(body: unknown):
     if (mode !== 'autonomous' || sourcePolicy !== 'uploaded_only' || value.materialIds?.length || sectionIds.length) return invalid()
     // excludeSectionIds: nastavak nakon mentorove potvrde ne pise ponovno sekcije koje je prethodni
     // run vec isporucio. Server ih provjerava (lib/agents/autopilot-run) i preskace samo prazne.
-    const { plan, excludeSectionIds } = autopilot as Record<string, unknown>
-    value.autopilot = { plan, ...(excludeSectionIds !== undefined ? { excludeSectionIds } : {}) }
+    // evidence: odlomci punog teksta po poglavlju iz studija; server ih provjerava i zamrzava (lib/agents/autopilot-run).
+    const { plan, excludeSectionIds, evidence } = autopilot as Record<string, unknown>
+    value.autopilot = { plan, ...(excludeSectionIds !== undefined ? { excludeSectionIds } : {}), ...(evidence !== undefined ? { evidence } : {}) }
   }
   return { ok: true, value }
 }

@@ -192,6 +192,32 @@ isključen i studio piše iz preglednika kao i dosad.
   Ponovni pokusaj nakon nejasnog pokretanja prvo trazi aktivni run projekta, pa najnoviji run nastao
   nakon tog pokretanja i kad je vec zavrsen ili blokiran; tek kad ga sigurno nema pokrece novi.
   Zaustavi prekida i provjeru i nastavak (run stvoren nakon zaustavljanja se otkazuje).
+- Odlomci punog teksta (dokazi svugdje). Studio pri pokretanju salje `autopilot.evidence`: za svako
+  poglavlje koje run pise isti izbor odlomaka koji bi poglavlje dobilo u pregledniku (OA puni tekst iz
+  koraka izvora i studentovi PDF-ovi, `serverRunEvidence`). Server ih provjerava istim parserom i
+  granicama kao `context.evidence` u `/api/chat` (najvise 40 odlomaka i 12.000 znakova po poglavlju,
+  ukupno `SERVER_AUTOPILOT_EVIDENCE_CHARS`), samo za poglavlja koja run pise i samo za izvore s popisa
+  rada; sve ostalo je 400 ili 413 prije stvaranja runa. Kanonski oblik sprema se u `autopilot.evidence`
+  zamrznutog konteksta, a `readAutopilotSpec` odbija svaki drugaciji zapis. Odlomci idu u nacrt, u svako
+  potpoglavlje i u AI provjeru citata tog poglavlja, i u mjerenje pokrivenosti (`measureCoverage`), pa
+  poglavlje s punim tekstom svih planiranih izvora moze biti "provjereno" i na serveru.
+  Izabrana opcija i razlog: worker ne dohvaca puni tekst sam (`lib/server/sources/fulltext` u koraku
+  `sources`). Pohrana uz kontekst nema novog mreznog izlaza iz workera (nema nove SSRF povrsine ni
+  ovisnosti o robots i dostupnosti izdavaca usred runa), ne trosi lease koraka na dohvat i parsiranje
+  PDF-a, obuhvaca i studentove PDF-ove koje server nikad ne vidi, i daje isti ulaz pri svakom
+  oporavku jer je kontekst nepromjenjiv (isti otisak naplate, nema druge naplate). Nema nove tablice ni
+  migracije: odlomci zive u istom privatnom objektu `manuscript-context.json` (bucket
+  `katedra-temporary-materials`), s istim TTL-om, ciscenjem i brisanjem runa kao rukopis, i nikad ne
+  idu u `/api/state`, log ni odgovor rute (`GET /api/agent-runs/[runId]` vraca samo vrstu runa).
+  Povjerenje je isto kao u `/api/chat`: odlomke salje studentov preglednik, a server jamci samo oblik,
+  granice i pripadnost popisu izvora. Runovi bez polja pisu bez odlomaka kao prije.
+- Pokrivenost dokazima (RP1) zivi u `lib/academic/evidence-coverage.ts` (cisto, smije u preglednik;
+  `lib/server/writing-engine/evidence-coverage.ts` je ponovni izvoz). Preglednik je mjeri istom
+  funkcijom nad odlomcima poglavlja: poglavlje bez ikakve grade staje prije prvog poziva modela s
+  pitanjem za autora (bez troska), a poglavlje s punim tekstom svih planiranih izvora moze biti
+  "provjereno". Plan nastao prije koraka izvora ne imenuje izvore koje je taj korak tek pronasao: tada
+  izvori odlomaka izabranih za poglavlje postaju planirani skup (`plannedFrom: 'odlomci'`), ali presuda
+  je najvise `smanjen_opseg` s razlogom, dok student izvore ne upise u plan.
 - Prihvat poglavlja je idempotentan po sekciji (`lib/manuscript/live-acceptance.ts`): tekst koji je
   vec u sekciji ne dodaje se ponovno, a sekcija promijenjena nakon pokretanja runa (druga revizija s
   tekstom) se ne puni.

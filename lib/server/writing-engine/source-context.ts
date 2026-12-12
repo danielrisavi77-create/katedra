@@ -10,18 +10,21 @@
 // odvojeno, da proračun može njega rezati prvog); klasa A do X stoji u retku samo kad je dokazana; za FPZG
 // tvrdnja iz sažetka članka citira prvu stranicu članka kad je poznata iz metapodataka, inače marker.
 import { MARKERS } from '../../academic/markers'
+import { authorKey, cleanAbstract, familyNames } from '../../academic/source-names'
 import type { SectionRole } from '../../academic/section-roles'
 import { rankPassages } from '../../evidence/rank'
 import { tokenize } from '../../evidence/text'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
-import { firstPageOf, isInitials, normalizeAuthor, splitName } from '../sources/normalize'
+import { firstPageOf } from '../sources/normalize'
 import { sourceQualityClass, type QualityClass } from '../sources/screen'
 import { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
 import { clip } from './budget'
 import { fenceData } from './fence'
 
 export { firstPageOf } from '../sources/normalize'
+// Imena autora i čisti sažetak žive u neutralnom modulu (preglednik ih treba za pokrivenost dokazima).
+export { authorKey, cleanAbstract, familyNames } from '../../academic/source-names'
 export { FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
 /** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. */
@@ -54,56 +57,6 @@ const TYPE_LABEL: Readonly<Record<string, string>> = {
   thesis: 'ocjenski rad',
   legal: 'pravni izvor',
   dataset: 'skup podataka',
-}
-
-/**
- * "Prezime, Ime" a ne popis punih imena: prezime ne počinje inicijalom, a jedna je riječ, počinje
- * česticom, ili je ime samo od inicijala ili ime s inicijalima iza imena ("Jeroen K. G."). Popis
- * "J. Smith, A. Jones" ostaje dva autora.
- */
-function familyGivenPair(pieces: string[]): boolean {
-  if (pieces.length !== 2) return false
-  const family = pieces[0].split(' ')
-  const given = pieces[1].split(' ')
-  if (isInitials(family[0])) return false
-  return family.length === 1 || given.length === 1 || /^\p{Ll}/u.test(family[0]) || given.every((token) => isInitials(token)) || (!isInitials(given[0]) && given.some((token) => isInitials(token)))
-}
-
-/**
- * Prezimena iz "Prezime, Ime; Prezime, Ime" ili studentova zapisa ("Ime Prezime, Ime Prezime").
- * Čestice ostaju u prezimenu ("de Vreese"), a inicijali nikad nisu prezime ("Hopster, Jeroen K. G.").
- */
-export function familyNames(authors: string | undefined): string[] {
-  const raw = (authors ?? '').replace(/\s+/g, ' ').trim()
-  if (!raw) return []
-  const listed = /;/.test(raw)
-  const out: string[] = []
-  for (const part of raw.split(/;|&|\s+and\s+/i).map((item) => item.trim()).filter(Boolean)) {
-    if (!part.includes(',')) { out.push(splitName(part).family); continue }
-    const pieces = part.split(',').map((item) => item.trim()).filter(Boolean)
-    if (listed || familyGivenPair(pieces)) out.push(normalizeAuthor({ family: pieces[0], given: pieces.slice(1).join(' ') }).family)
-    else for (const name of pieces) out.push(splitName(name).family)
-  }
-  return out.filter((family) => family && !isInitials(family))
-}
-
-/** Ključ za citat po hrvatskoj konvenciji: do tri prezimena, a za više od tri prvo prezime i "i sur.". */
-export function authorKey(families: readonly string[]): string | null {
-  if (!families.length) return null
-  if (families.length > 3) return `${families[0]} i sur.`
-  if (families.length === 1) return families[0]
-  return `${families.slice(0, -1).join(', ')} i ${families[families.length - 1]}`
-}
-
-/** Tekst iz registra kao čisti tekst (JATS i HTML oznake i nevidljivi znakovi smjera van, entiteti dekodirani). */
-export function cleanAbstract(text: string | undefined): string {
-  return (text ?? '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
-    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_match, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' })[name] ?? ' ')
-    .replace(/\r\n?/g, '\n')
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 function locatorOf(urlOrDoi: string | undefined): string | null {

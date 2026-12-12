@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
 import { writeCheckedChapter, type ChapterStream } from './checked-chapter'
 
 const SECTION = { id: 'sec-a', title: '2. Analiza', kind: 'chapter' as const }
@@ -58,3 +60,45 @@ describe('poglavlje u pregledniku (RP7)', () => {
     await expect(writeCheckedChapter({ ...base, stream: first.fn })).rejects.toThrow('odmah')
   })
 })
+
+// Pokrivenost dokazima u pregledniku: ista čista funkcija kao na serveru, nad odlomcima koje poglavlje šalje modelu.
+const HORVAT: ManuscriptSourceV1 = { id: 'src-1', title: 'Socijalna Europa', authors: 'Horvat, Ana', year: '2020', verified: true, abstract: 'Rad analizira stavove građana prema socijalnoj Europi.' }
+const FULL: EvidenceSnapshot[] = [{ sourceId: 'src-1', pageLabel: '12', pageKind: 'printed', passage: 3, text: 'Potpora socijalnoj Europi uvjetna je i ovisi o povjerenju.' }]
+
+describe('pokrivenost dokazima u pregledniku', () => {
+  it('poglavlje s punim tekstom svih planiranih izvora je provjereno, kao na serveru', async () => {
+    const { fn } = stream({})
+    const result = await writeCheckedChapter({ ...base, sources: [HORVAT], evidence: FULL, stream: fn })
+    expect(result).toMatchObject({ kind: 'done', checks: { status: 'provjereno', verified: true, coverage: { verdict: 'dovoljno' } } })
+  })
+
+  it('negativna kontrola: isti izvor sa samo sažetkom daje isporučeno i smanjen opseg, nikad provjereno', async () => {
+    const { fn } = stream({})
+    const result = await writeCheckedChapter({ ...base, sources: [HORVAT], stream: fn })
+    expect(result).toMatchObject({ kind: 'done', checks: { status: 'isporuceno', verified: false, coverage: { verdict: 'smanjen_opseg' } } })
+  })
+
+  it('bez ikakve građe staje prije prvog poziva modela s pitanjem za autora (bez troška)', async () => {
+    const { fn } = stream({})
+    const result = await writeCheckedChapter({ ...base, sources: [{ ...HORVAT, abstract: undefined }], stream: fn })
+    expect(fn).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ kind: 'needs_author', checks: { status: 'treba_autora', delivered: false, verified: false } })
+    if (result.kind === 'needs_author') expect(result.checks.questions.join(' ')).toContain('[I1] Horvat (2020)')
+    // Negativna kontrola: plan koji izvor ne imenuje, bez ikakvog izvora na popisu, također staje.
+    const empty = stream({})
+    expect(await writeCheckedChapter({ ...base, sources: [], stream: empty.fn })).toMatchObject({ kind: 'needs_author' })
+    expect(empty.fn).not.toHaveBeenCalled()
+  })
+
+  it('plan prije koraka izvora (bez imenovanih izvora): odlomci izabrani za poglavlje nose pisanje, ali poglavlje nije provjereno', async () => {
+    const unnamed: AutopilotPlan = { ...PLAN, chapters: [{ ...PLAN.chapters[0], sources: [], subchapters: PLAN.chapters[0].subchapters?.map((sub) => ({ ...sub, sources: [] })) }] }
+    const { fn, calls } = stream({})
+    const result = await writeCheckedChapter({ ...base, plan: unnamed, sources: [HORVAT], evidence: FULL, stream: fn })
+    expect(calls).toHaveLength(2)
+    expect(result).toMatchObject({ kind: 'done', checks: { status: 'isporuceno', verified: false, coverage: { verdict: 'smanjen_opseg' } } })
+    // Negativna kontrola: bez odlomaka isti plan nema građe i staje prije pisanja.
+    const none = stream({})
+    expect(await writeCheckedChapter({ ...base, plan: unnamed, sources: [HORVAT], stream: none.fn })).toMatchObject({ kind: 'needs_author' })
+  })
+})
+

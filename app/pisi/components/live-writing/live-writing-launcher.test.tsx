@@ -8,7 +8,7 @@ import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { useEffect, useState } from 'react'
 import { LiveWritingLauncher, LiveWritingLauncherView } from './live-writing-launcher'
 import { useChatLiveWriting } from './use-chat-live-writing'
-import { APPROVABLE_PLAN, callsOf, json, routeFetch, sectionTitleOf, streamOf, useApprovedPlan } from './test-fetch'
+import { APPROVABLE_PLAN, callsOf, json, routeFetch, sectionTitleOf, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
 
 const encoder = new TextEncoder()
 const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text } })}\n\n`)
@@ -20,7 +20,8 @@ function streamResponse(parts: string[]): Response {
 
 function manuscript(): ManuscriptV1 {
   const base = createManuscript({ projectId: 'p1', title: 'Moj rad', workType: 's' })
-  return { ...base, sections: [createSection({ title: '1. Uvod', order: 0 }), createSection({ title: '2. Teorija', order: 1 })] }
+  // Izvor sa sažetkom: tijelo rada bez ikakve građe staje prije pisanja (pokrivenost dokazima).
+  return { ...base, sources: [TEST_SOURCE], sections: [createSection({ title: '1. Uvod', order: 0 }), createSection({ title: '2. Teorija', order: 1 })] }
 }
 
 const fetchMock = vi.fn()
