@@ -1,5 +1,6 @@
 import type { ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
 import { isSafeManuscriptHref } from './links'
+import { validScreening } from './source-verdict'
 
 const MAX_SECTIONS = 100
 const MAX_SOURCES = 500
@@ -96,6 +97,17 @@ function validateMeta(value: unknown): boolean {
   return ['institution', 'program', 'mentor', 'citationStyle', 'deadline', 'unitId', 'profileId'].every((field) => value[field] === undefined || validString(value[field])) && (value.researchKind === undefined || value.researchKind === 'empirijski' || value.researchKind === 'teorijski')
 }
 
+/**
+ * Presuda probira (source-verdict.ts) je neobavezna: stari rukopisi je nemaju. Oštećen ili nepoznat oblik se ne odbija
+ * (rukopis se mora otvoriti), nego ispada, pa je izvor neprovjeren i Katedra ga ne koristi dok se ponovno ne provjeri.
+ */
+function withValidScreening(source: Record<string, unknown>): Record<string, unknown> {
+  if (source.screening === undefined || validScreening(source.screening)) return source
+  const rest = { ...source }
+  delete rest.screening
+  return rest
+}
+
 export function validateManuscriptBackup(value: unknown, projectId: string): BackupResult {
   if (!isRecord(value)) return failure('invalid', 'Backup nije objekt.')
   if (value.projectId !== projectId) return failure('project_mismatch', 'Backup pripada drugom projektu.')
@@ -118,7 +130,7 @@ export function validateManuscriptBackup(value: unknown, projectId: string): Bac
     value: {
       ...value,
       sections: [...value.sections].sort((a, b) => a.order - b.order),
-      sources: [...value.sources],
-    } as ManuscriptV1,
+      sources: (value.sources as Array<Record<string, unknown>>).map(withValidScreening),
+    } as unknown as ManuscriptV1,
   }
 }

@@ -65,6 +65,7 @@ export async function streamChatBody(input: {
   signal?: AbortSignal
   onResponse?: (response: Response) => void
   onText: (fullText: string) => void
+  onEvent?: (event: unknown) => void
 }): Promise<string> {
   const response = await fetch('/api/chat', {
     method: 'POST',
@@ -79,7 +80,7 @@ export async function streamChatBody(input: {
   }
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  const parser = createTextDeltaParser()
+  const parser = createTextDeltaParser(input.onEvent)
   let full = ''
   while (true) {
     const { done, value } = await reader.read()

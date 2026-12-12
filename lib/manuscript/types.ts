@@ -1,3 +1,5 @@
+import type { ManuscriptSourceScreeningV1 } from './source-verdict'
+
 export type LegacyWorkType = 's' | 'z' | 'd'
 
 export type TiptapNode = {
@@ -45,6 +47,11 @@ export interface ManuscriptSourceV1 {
   origin?: ManuscriptSourceOrigin
   /** Identitet izvora potvrđen (prikaz u sučelju); ne govori tko ga je potvrdio. */
   verified: boolean
+  /**
+   * Presuda probira relevantnosti za temu rada (potpisuje server, lib/manuscript/source-verdict.ts). Bez nje izvor je
+   * neprovjeren i Katedra ga ne koristi; stari rukopisi je nemaju i ostaju valjani.
+   */
+  screening?: ManuscriptSourceScreeningV1
 }
 
 export interface ManuscriptMetaV1 {

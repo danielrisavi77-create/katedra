@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { screenedSource, TEST_SCREENING_ENV } from '@/lib/server/sources/__fixtures__/signed-screen'
+
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   readProjectLock: vi.fn(),
@@ -310,5 +312,32 @@ describe('POST /api/agent-runs/:runId/context server autopilot guard', () => {
     mocks.loadActiveRunContextSnapshot.mockRejectedValue(new Error('Aktivni kontekst rukopisa nije dostupan.'))
     expect((await post({ intake: 'anthropic' })).status).toBe(200)
     expect(mocks.storeAgentRunContext).toHaveBeenCalledOnce()
+  })
+})
+
+describe('POST /api/agent-runs/:runId/context: izvori samo uz potpisanu presudu probira', () => {
+  async function post(sources) {
+    vi.stubEnv('KATEDRA_AGENT_RUNS_ENABLED', 'true')
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', TEST_SCREENING_ENV.SUPABASE_SERVICE_ROLE_KEY)
+    const { POST } = await import('./[runId]/context/route')
+    const query = { select() { return query }, eq() { return query }, async maybeSingle() { return { data: { run_id: 'run-1', project_id: 'project-1', status: 'paused' }, error: null } } }
+    mocks.createClient.mockResolvedValue({ auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) }, from: vi.fn(() => query) })
+    mocks.readProjectLock.mockResolvedValue({ ok: true, lock: { userId: 'user-1', projectId: 'project-1', topic: 'Rad', workType: 'zavrsni', productKey: 'zavrsni', paymentId: 'payment-1', lockedAt: '2026-08-14T10:00:00.000Z', status: 'locked' } })
+    mocks.lookupActiveProjectPassForProduct.mockResolvedValue({ ok: true, active: true })
+    mocks.storeAgentRunContext.mockResolvedValue({ ok: true, value: { manifestId: 'manifest-1', expiresAt: '2026-08-17T10:00:00.000Z' } })
+    const manuscript = {
+      schemaVersion: 1, projectId: 'project-1', title: 'Rad', workType: 'z', activeSectionId: 'intro',
+      sections: [{ id: 'intro', title: 'Uvod', kind: 'chapter', order: 0, status: 'empty', content: { type: 'doc', content: [{ type: 'paragraph' }] }, updatedAt: '2026-08-15T10:00:00.000Z' }],
+      sources, meta: {}, createdAt: '2026-08-15T10:00:00.000Z', updatedAt: '2026-08-15T10:00:00.000Z',
+    }
+    return POST(new Request('http://localhost/api/agent-runs/run-1/context', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ manuscript, materialIds: [] }) }), { params: { runId: 'run-1' } })
+  }
+  const registry = { id: 'doi:10.1000/r1', title: 'Izvor', year: '2020', origin: 'registry', verified: false }
+
+  it('odbija novi kontekst s neprovjerenim izvorom ili presudom drugog projekta; valjan "da" prolazi', async () => {
+    expect((await post([registry])).status).toBe(409)
+    expect((await post([screenedSource(registry, 'Rad', 'yes', { userId: 'user-1', projectId: 'project-2' })])).status).toBe(409)
+    expect(mocks.storeAgentRunContext).not.toHaveBeenCalled()
+    expect((await post([screenedSource(registry, 'Rad', 'yes', { userId: 'user-1', projectId: 'project-1' })])).status).toBe(200)
   })
 })

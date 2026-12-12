@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
 import {
-  checkChapter, checkDocx, checkLektaLink, checkoutMode, checkPlan, checkTargetUrl, FALLBACK_SOURCES, parseArgs, readChatSse,
+  checkChapter, checkDocx, checkLektaLink, checkoutMode, checkPlan, checkTargetUrl, FALLBACK_SOURCES, parseArgs, readChatSse, screenedSources,
   SIMULATION_MARKER, sourcesFromCandidates, summarize,
 } from './provjera-lib.mjs'
 
@@ -83,5 +83,19 @@ describe('staging provjera helpers', () => {
   it('is green only without any FAIL', () => {
     expect(summarize([{ step: 'a', status: 'PASS' }, { step: 'b', status: 'SKIP', detail: 'nema' }]).exitCode).toBe(0)
     expect(summarize([{ step: 'a', status: 'PASS' }, { step: 'b', status: 'FAIL', detail: 'x' }]).exitCode).toBe(1)
+  })
+})
+
+describe('screenedSources (probir relevantnosti na stagingu)', () => {
+  const frameLine = (verdicts) => `event: katedra_source_verdicts\ndata: ${JSON.stringify({ type: 'katedra_source_verdicts', topicKey: 'k', model: 'm', at: 't', verdicts })}\n\n`
+  const sources = [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]
+
+  it('zadržava samo izvore s "da" i uz njih stavlja token', () => {
+    const kept = screenedSources(frameLine([{ id: 'a', verdict: 'yes', token: 'ks1.x.y' }, { id: 'b', verdict: 'no', token: 'ks1.z.w' }]), sources)
+    expect(kept).toEqual({ verdicts: 2, sources: [{ id: 'a', title: 'A', screening: { token: 'ks1.x.y' } }] })
+  })
+
+  it('negativna kontrola: bez okvira nema nijednog izvora', () => {
+    expect(screenedSources('data: {"type":"message_stop"}\n\n', sources)).toEqual({ verdicts: 0, sources: [] })
   })
 })

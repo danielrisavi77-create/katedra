@@ -61,6 +61,7 @@ import { chatResponseFailure } from '../../../lib/manuscript/chat-stream'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
 import { appendSources } from '../../../lib/manuscript/source-discovery'
+import { applyScreeningUpdate, type SourceScreeningUpdate } from '../../../lib/manuscript/source-verdict'
 import { mergeSourceLists, withAppliedPlan } from '../../../lib/manuscript/source-list'
 import { PassDialog, isPassSellable } from './pass-dialog'
 import { PassStatusButton } from './pass-status-button'
@@ -720,10 +721,23 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return true
   }
 
+  /**
+   * Probir relevantnosti (autopilot i Literatura): presude uz izvore i uklanjanje izvora iz registra koje probir nije
+   * potvrdio. Uklanjanje je uvijek imenovano u bilješci koraka ili u Literaturi; ovdje ide i u lokalnu povijest projekta.
+   */
+  const applySourceScreening = async (update: SourceScreeningUpdate, projectId: string): Promise<boolean> => {
+    const current = manuscriptRef.current
+    if (!current || current.projectId !== projectId) return false
+    updateManuscript((latest) => latest.projectId !== projectId ? latest : { ...latest, sources: applyScreeningUpdate(latest.sources, update) })
+    const removed = current.sources.filter((source) => update.remove.includes(source.id)).map((source) => source.title.slice(0, 80))
+    appendProcessLog(projectId, `Provjera relevantnosti izvora: ${Object.keys(update.screenings).length} presuda${removed.length ? `, uklonjeno (nije relevantno za temu): ${removed.join('; ')}` : ''}`, current.activeSectionId)
+    return true
+  }
+
   const [mentorBlock, setMentorBlock] = useState<AcademicPolicyBlock | null>(null)
 
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
-  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
+  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onUpdateSources: applySourceScreening, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current
@@ -1099,6 +1113,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onMetaChange={(field, value) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, [field]: value } }))}
         onAddSource={(source: ManuscriptSourceV1) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))}
         onRemoveSource={(id) => updateManuscript((current) => ({ ...current, sources: current.sources.filter((source) => source.id !== id) }))}
+        onUpdateSources={(update) => void applySourceScreening(update, manuscript.projectId)}
+        onReplaceSource={(next: ManuscriptSourceV1) => updateManuscript((current) => ({ ...current, sources: current.sources.map((source) => source.id === next.id ? next : source) }))}
         onAddMentorTask={(text) => { const next = [...mentorTasks, { id: `mentor-${Date.now().toString(36)}`, text, done: false, sectionId: activeSection.id }]; setMentorTasks(next); writeStorage(getBrowserStorage(), `${MENTOR_PREFIX}${manuscript.projectId}`, JSON.stringify(next)) }}
         onToggleMentorTask={(id) => { const next = mentorTasks.map((task) => task.id === id ? { ...task, done: !task.done } : task); setMentorTasks(next); writeStorage(getBrowserStorage(), `${MENTOR_PREFIX}${manuscript.projectId}`, JSON.stringify(next)) }}
         onBackup={() => downloadJson(manuscript)}

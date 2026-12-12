@@ -36,6 +36,8 @@ import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from '@/lib/server/writing-engine/system-boundary'
+import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, screeningKey, signScreenAnswer } from '@/lib/server/sources/verdict-token'
+import { topicNormal } from '@/lib/manuscript/source-verdict'
 import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
@@ -131,6 +133,37 @@ async function handlePOST(req, requestContext = {}) {
   }
   const project = projectResult.value
   if (!project) return json(404, { error: 'Projekt nije pronađen za ovaj račun.' })
+
+  // ---------- 1b. IZVORI: samo potpisano relevantni (odluka vlasnika 2026-12-12, lib/server/sources/verdict-token) ----------
+  // Prije rezervacije i bez naplate. Probir (source_screen) traži ključ potpisa i temu jednaku naslovu rada; svaki drugi
+  // zadatak (osim prijedloga pojmova) odbija rukopis s izvorom bez valjane presude: 0 % nerelevantnih izvora.
+  let screeningSigningKey = null
+  let sourceOverrides = []
+  if (taskRequest) {
+    const kind = taskRequest.task.kind
+    screeningSigningKey = screeningKey()
+    if (kind === 'source_screen') {
+      if (!screeningSigningKey) return json(503, { error: 'Provjera relevantnosti izvora trenutno nije konfigurirana.', reason: 'source_screening_unavailable' })
+      const titleTopic = topicNormal(taskRequest.manuscript.title)
+      if (titleTopic.length < 3 || topicNormal(taskRequest.sourceScreen?.topic ?? '') !== titleTopic) {
+        return json(400, { error: 'Relevantnost izvora provjerava se za naslov rada. Upiši naslov rada pa pokušaj ponovno.', reason: 'source_screening_topic' })
+      }
+    } else if (kind !== 'source_concepts') {
+      const admission = admitSources(taskRequest.manuscript, { userId, projectId: project.projectId }, screeningSigningKey)
+      if (!admission.ok && admission.reason === 'unavailable') {
+        return json(503, { error: 'Provjera relevantnosti izvora trenutno nije konfigurirana, pa Katedra ne koristi izvore.', reason: 'source_screening_unavailable' })
+      }
+      if (!admission.ok) {
+        logAiEvent({ eventName: 'source_screening_refused', requestId, userId, projectId: project.projectId, reason: admission.refused.map((item) => item.code).join(',').slice(0, 120), outcome: 'failed' })
+        return json(409, {
+          error: refusalMessage(admission.refused),
+          reason: 'source_screening_required',
+          sources: admission.refused.map((item) => ({ id: item.id, code: item.code })),
+        })
+      }
+      sourceOverrides = admission.overrides
+    }
+  }
   // Za zadatak se capability iz tijela ignorira: server ga izvodi iz vrste zadatka.
   const capability = taskRequest
     ? capabilityForTask(taskRequest.task.kind)
@@ -670,9 +703,30 @@ async function handlePOST(req, requestContext = {}) {
   const counted = new ReadableStream({
     async start(controller) {
       try {
+        const screenTask = taskRequest?.task.kind === 'source_screen'
+        let answer = ''
         for await (const text of upstream.text) {
+          if (screenTask) answer += text
           controller.enqueue(encoder.encode(encodeTextDeltaFrame(text)))
         }
+        if (screenTask) {
+          // Potpisane presude tek nakon uspjesne naplate: pad naplate znaci da nema presude (fail closed, izvor ne ulazi).
+          await consume()
+          controller.enqueue(encoder.encode(encodeVerdictFrame(signScreenAnswer({
+            key: screeningSigningKey,
+            binding: { userId, projectId: canonicalProjectId, title: taskRequest.manuscript.title },
+            candidates: taskRequest.sourceScreen?.candidates ?? [],
+            answer,
+            model: servedModel,
+            at: new Date().toISOString(),
+          }))))
+          controller.enqueue(encoder.encode(encodeStopFrame()))
+          controller.close()
+          return
+        }
+        // Izjava o AI-ju: studentovi izvori zadrzani unatoc probiru i njegovo obrazlozenje, deterministicki iza teksta modela.
+        const statementTail = taskRequest?.task.kind === 'ai_statement' ? overrideStatement(sourceOverrides) : ''
+        if (statementTail) controller.enqueue(encoder.encode(encodeTextDeltaFrame(statementTail)))
         controller.enqueue(encoder.encode(encodeStopFrame()))
         await consume()
         controller.close()

@@ -1,6 +1,10 @@
 import { useEffect } from 'react'
 import type { Mock } from 'vitest'
 
+import type { ScreenCandidateSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { screenedSource, TEST_BINDING, TEST_SCREENING_KEY } from '../../../../lib/server/sources/__fixtures__/signed-screen'
+import { encodeVerdictFrame, signScreenAnswer } from '../../../../lib/server/sources/verdict-token'
+
 const encoder = new TextEncoder()
 const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text } })}\n\n`)
 
@@ -86,3 +90,21 @@ export function routeFetch(mock: Mock, handlers: Partial<Record<CallKind, Handle
 export const callsOf = (mock: Mock, kind: CallKind) => mock.mock.calls
   .map((call) => JSON.parse(String((call[1] as RequestInit).body)) as TaskBody)
   .filter((body) => kindOfTask(body.task.kind) === kind)
+
+/**
+ * Odgovor /api/chat na source_screen kakav daje ruta: tekst modela pa okvir potpisanih presuda (testni ključ, tema je
+ * naslov rukopisa iz zahtjeva). Bez okvira klijent ne dodaje nijedan izvor.
+ */
+export function screenStream(task: TaskBody, answer: string): Response {
+  const manuscript = task.context.manuscript as unknown as { title: string }
+  const candidates = ((task.context.sourceScreen as { candidates?: ScreenCandidateSnapshot[] } | undefined)?.candidates ?? [])
+  const frame = signScreenAnswer({ key: TEST_SCREENING_KEY, binding: { ...TEST_BINDING, title: manuscript.title }, candidates, answer, model: 'claude-haiku-test', at: '2026-12-12T10:00:00.000Z' })
+  return new Response(new ReadableStream<Uint8Array>({ start(controller) {
+    controller.enqueue(sse(answer))
+    controller.enqueue(encoder.encode(encodeVerdictFrame(frame)))
+    controller.close()
+  } }), { status: 200 })
+}
+
+/** TEST_SOURCE s presudom "da" za naslov rada (kao da je prošao probir na serveru). */
+export const screenedTestSource = (title: string) => screenedSource({ ...TEST_SOURCE }, title)

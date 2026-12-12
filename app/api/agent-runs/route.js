@@ -17,6 +17,7 @@ import { evaluateAgentGenerationPolicy } from '@/lib/agents/policy-gate'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { logOperationalEvent } from '@/lib/observability/operational-events'
+import { admitSources, refusalMessage, screeningKey } from '@/lib/server/sources/verdict-token'
 
 const ENABLED = process.env.KATEDRA_AGENT_RUNS_ENABLED === 'true'
 const BUCKET = process.env.KATEDRA_TEMP_MATERIALS_BUCKET || 'katedra-temporary-materials'
@@ -61,6 +62,15 @@ async function handlePost(req) {
   if (!validatedContext.ok) {
     const status = validatedContext.reason === 'project_mismatch' ? 403 : validatedContext.reason === 'too_large' ? 413 : 400
     return Response.json({ error: validatedContext.error }, { status })
+  }
+  // Zamrzavanje runa: izvori koje run koristi moraju imati potpisanu presudu probira za ovu temu (verdict-token.ts),
+  // isto kao /api/chat; run nikad ne pise iz izvora koji nije provjeren za temu. Prije Passa i bez naplate.
+  const admission = admitSources(validatedContext.manuscript, { userId: user.id, projectId: project.projectId }, screeningKey())
+  if (!admission.ok && admission.reason === 'unavailable') {
+    return Response.json({ error: 'Provjera relevantnosti izvora trenutno nije konfigurirana, pa Katedra ne koristi izvore.', reason: 'source_screening_unavailable' }, { status: 503 })
+  }
+  if (!admission.ok) {
+    return Response.json({ error: refusalMessage(admission.refused), reason: 'source_screening_required', sources: admission.refused.map((item) => ({ id: item.id, code: item.code })) }, { status: 409 })
   }
   const lock = await readProjectLock(supabase, { userId: user.id, projectId: project.projectId })
   if (!lock.ok) return Response.json({ error: 'Provjera zaključavanja projekta nije uspjela.' }, { status: 503 })

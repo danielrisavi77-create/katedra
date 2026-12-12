@@ -33,6 +33,7 @@
 //
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
+import { frozenOverrides, overrideStatement } from '../server/sources/verdict-token'
 import { createHash } from 'node:crypto'
 
 import type { DoctrineProfileHint } from '../academic/profile-hint'
@@ -987,7 +988,10 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       const checked = await checkCitations(step, step.sectionId, output, engine, policy)
       return { ...result, output, citations: [], ...scope, usage: addUsage(result.usage, checked.usage), citationCheck: checked.check, ...notice, ...answerNotes }
     }
-    return { ...result, output, citations: [], ...scope, ...notice, ...answerNotes }
+    // Izjava o AI-ju: studentovi izvori zadrzani unatoc probiru relevantnosti i njegovo obrazlozenje, deterministicki iza
+    // teksta modela (isto kao /api/chat; lib/server/sources/verdict-token.ts).
+    const statementTail = plan.task.kind === 'ai_statement' && output ? overrideStatement(frozenOverrides(input.manuscript)) : ''
+    return { ...result, output: output + statementTail, citations: [], ...scope, ...notice, ...answerNotes }
   }
 
   const allowUnbilledVerified = (_step: AgentStepRecord, result: Omit<AgentResultV1, 'agent'>) => unbilled.has(result)

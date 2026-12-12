@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto'
 
 import {
   checkChapter, checkCitationCheck, checkDocx, checkLektaLink, checkMarkedText, checkoutMode, checkPlan, checkReview, checkTargetUrl,
-  FALLBACK_SOURCES, helpText, parseArgs, readChatSse, SIMULATION_HEADER, sourcesFromCandidates, summarize, WITHDRAWAL_WAIVER_VERSION,
+  FALLBACK_SOURCES, helpText, parseArgs, readChatSse, screenedSources, SIMULATION_HEADER, sourcesFromCandidates, summarize, WITHDRAWAL_WAIVER_VERSION,
 } from './provjera-lib.mjs'
 
 const options = parseArgs(process.argv.slice(2), process.env)
@@ -95,7 +95,7 @@ async function chat(task, contextData, check) {
   if (sse.errors) throw new Error('Tok sadrži neispravne ili greške događaje.')
   const verdict = check(sse.text)
   if (!verdict.ok) throw new Error(verdict.detail)
-  return { text: sse.text, verdict, detail: `${verdict.detail}; model ${response.headers()['x-katedra-model'] ?? '?'}` }
+  return { text: sse.text, raw, verdict, detail: `${verdict.detail}; model ${response.headers()['x-katedra-model'] ?? '?'}` }
 }
 
 let projectId = ''
@@ -202,6 +202,17 @@ try {
       { id: 'razrada', title: '2. Razrada', kind: 'chapter', text: '' },
       { id: 'zakljucak', title: '3. Zaključak', kind: 'conclusion', text: '' },
     ]
+
+    // Probir relevantnosti (odluka vlasnika 2026-12-12): server koristi samo izvore s potpisanom presudom "da" za temu
+    // rada (naslov), pa plan i poglavlja bez ovog koraka dobivaju 409. Izvori bez "da" ne idu dalje.
+    await step('izvori: probir relevantnosti (potpisane presude)', async () => {
+      const candidates = sources.map((source) => ({ id: source.id, title: source.title.slice(0, 300), ...(Number(source.year) ? { year: Number(source.year) } : {}), ...(source.origin === 'student' ? { origin: 'student' } : {}) }))
+      const result = await chat({ kind: 'source_screen' }, { manuscript: manuscript(baseSections), sourceScreen: { topic: TOPIC, candidates } }, () => ({ ok: true, detail: 'odgovor probira' }))
+      const kept = screenedSources(result.raw, sources)
+      if (!kept.verdicts) throw new Error('Odgovor probira nema okvir potpisanih presuda (katedra_source_verdicts).')
+      sources = kept.sources
+      return { detail: `${kept.verdicts} presuda, ${sources.length} izvora s "da"; ${result.detail}` }
+    })
 
     const planned = await step('autopilot: plan', async () => {
       const result = await chat({ kind: 'plan' }, { manuscript: manuscript(baseSections) }, checkPlan)

@@ -9,7 +9,7 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import { foundSources, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
-import { json, kindOfTask, streamOf, TEST_SOURCE, useApprovedPlan, type TaskBody } from './test-fetch'
+import { json, kindOfTask, screenStream, streamOf, TEST_SOURCE, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Turizam raste.","question":"Koliko turizam donosi prihoda?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
@@ -59,7 +59,7 @@ function route(options: { candidates?: SourceCandidate[]; reserve?: SourceCandid
     }
     const task = body as unknown as TaskBody
     if (task.task.kind === 'source_concepts') return streamOf('{"pojmovi":[]}')
-    if (task.task.kind === 'source_screen') return options.screenStatus ? json(options.screenStatus, { error: 'Ova AI mogućnost nije otključana za ovaj projekt.', reason: 'pass_required' }) : streamOf(screenAnswer(task, options.screen))
+    if (task.task.kind === 'source_screen') return options.screenStatus ? json(options.screenStatus, { error: 'Ova AI mogućnost nije otključana za ovaj projekt.', reason: 'pass_required' }) : screenStream(task, screenAnswer(task, options.screen))
     const kind = kindOfTask(task.task.kind)
     if (kind === 'plan') return streamOf(options.plan ?? PLAN)
     if (kind === 'check') return streamOf('<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->')

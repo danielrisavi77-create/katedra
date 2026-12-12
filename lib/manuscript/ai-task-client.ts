@@ -13,6 +13,7 @@ import {
 } from './ai-task-contract'
 import { streamChatBody } from './chat-stream'
 import { documentText } from './model'
+import { parseVerdictFrame, sourcesForAi, type VerdictFrame } from './source-verdict'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export type { WritingTask, WritingTaskContext, WritingTaskKind } from './ai-task-contract'
@@ -42,6 +43,10 @@ export function sourceSnapshots(sources: readonly ManuscriptSourceV1[]): SourceS
       ...(source.firstPage?.trim() ? { firstPage: source.firstPage.trim().slice(0, WRITING_TASK_LIMITS.sourceFirstPageChars) } : {}),
       ...(source.origin === 'registry' || source.origin === 'student' ? { origin: source.origin } : {}),
       verified: source.verified,
+      ...(source.screening?.token ? { screening: {
+        token: source.screening.token,
+        ...(source.screening.override?.justification ? { override: source.screening.override.justification.slice(0, WRITING_TASK_LIMITS.overrideChars) } : {}),
+      } } : {}),
     }
   })
 }
@@ -72,8 +77,22 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
   }
 }
 
-/** Tijelo zahtjeva za /api/chat. Studentove riječi skraćuju se na granicu servera umjesto odbijanja. */
-export function aiTaskRequest(manuscript: ManuscriptV1, task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'> = {}): WritingTaskRequest {
+/**
+ * Rukopis kakav ide Katedri: samo izvori s presudom "da" za sadašnju temu ili studentovi izvori sa zapisanim
+ * obrazloženjem (source-verdict.ts). Neprovjereni i blokirani izvori ostaju u radu i u Literaturi, s oznakom stanja.
+ */
+export function manuscriptForAi(manuscript: ManuscriptV1): ManuscriptV1 {
+  const sources = sourcesForAi(manuscript)
+  return sources.length === manuscript.sources.length ? manuscript : { ...manuscript, sources }
+}
+
+/**
+ * Tijelo zahtjeva za /api/chat. Studentove riječi skraćuju se na granicu servera umjesto odbijanja. Izvori i odlomci idu
+ * samo za izvore koje Katedra smije koristiti (manuscriptForAi); server isto provjerava potpisom.
+ */
+export function aiTaskRequest(input: ManuscriptV1, task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'> = {}): WritingTaskRequest {
+  const manuscript = manuscriptForAi(input)
+  const usable = new Set(manuscript.sources.map((source) => source.id))
   const bounded: WritingTask = { ...task }
   if (bounded.instruction) bounded.instruction = bounded.instruction.slice(0, WRITING_TASK_LIMITS.instructionChars)
   if (bounded.selection) bounded.selection = bounded.selection.slice(0, WRITING_TASK_LIMITS.selectionChars)
@@ -90,6 +109,7 @@ export function aiTaskRequest(manuscript: ManuscriptV1, task: WritingTask, conte
     task: bounded,
     context: {
       ...context,
+      ...(context.evidence ? { evidence: context.evidence.filter((passage) => usable.has(passage.sourceId)) } : {}),
       ...(materials ? { materials } : {}),
       ...(previous ? { previousChapter: { title: previous.title, text: previous.text.slice(-WRITING_TASK_LIMITS.previousChapterChars) } } : {}),
       manuscript: manuscriptSnapshot(manuscript),
@@ -105,11 +125,35 @@ export function streamAiTask(input: {
   signal?: AbortSignal
   onResponse?: (response: Response) => void
   onText: (fullText: string) => void
+  /** Okviri izvan teksta (npr. potpisane presude probira); tekst ide kroz onText. */
+  onEvent?: (event: unknown) => void
 }): Promise<string> {
   return streamChatBody({
     body: aiTaskRequest(input.manuscript, input.task, input.context),
     signal: input.signal,
     onResponse: input.onResponse,
     onText: input.onText,
+    onEvent: input.onEvent,
   })
+}
+
+/**
+ * Jedan naplaćen probir relevantnosti (source_screen) s potpisanim presudama servera. Okvir presuda stiže tek nakon
+ * uspješne naplate; bez njega (pad, prekid, stari server) nema presude i nijedan izvor ne ulazi u rad.
+ */
+export async function screenSourcesTask(input: {
+  manuscript: ManuscriptV1
+  sourceScreen: NonNullable<WritingTaskContext['sourceScreen']>
+  signal?: AbortSignal
+}): Promise<{ raw: string; frame: VerdictFrame | null }> {
+  let frame: VerdictFrame | null = null
+  const raw = await streamAiTask({
+    manuscript: input.manuscript,
+    task: { kind: 'source_screen' },
+    context: { sourceScreen: input.sourceScreen },
+    signal: input.signal,
+    onText: () => {},
+    onEvent: (event) => { frame = parseVerdictFrame(event) ?? frame },
+  })
+  return { raw, frame }
 }

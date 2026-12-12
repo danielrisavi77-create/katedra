@@ -11,7 +11,8 @@ import { describe, expect, it } from 'vitest'
 
 // lib/server/ai/: registar modela, router i adapteri providera (samo server).
 // lib/server/legal-texts/: snimka službenog teksta ugovora (75 KB) ulazi samo u upute modelu na serveru.
-const BANNED = ['lib/agents/doctrine', 'lib/academic/writing-brief', 'lib/server/writing-engine/', 'lib/evidence/select', 'lib/server/ai/', 'lib/server/legal-texts/']
+// lib/server/sources/verdict-token: potpis presude probira (node:crypto, ključ izveden iz tajne servera).
+const BANNED = ['lib/agents/doctrine', 'lib/academic/writing-brief', 'lib/server/writing-engine/', 'lib/evidence/select', 'lib/server/ai/', 'lib/server/legal-texts/', 'lib/server/sources/verdict-token']
 const CODE_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs']
 const CLIENT_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/
 const SPECIFIER = /(?:^|[^\w.$])(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,$]+?\s+from\s+)?['"]([^'"]+)['"]|(?:import|require)\s*\(\s*(?:['"]([^'"]+)['"]|`([^`$]+)`)\s*\)/g

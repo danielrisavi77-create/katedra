@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { screenedSource } from '../server/sources/__fixtures__/signed-screen'
 import { createManuscript, createSection, plainTextDocument } from '../manuscript/model'
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
@@ -645,6 +646,23 @@ describe('autopilot recovery before the faculty rule (one charge per step)', () 
     expect(Boolean(review.policyNotice)).toBe(marked)
     expect(Boolean(statement.policyNotice)).toBe(marked)
     expect(fixture.debitCount()).toBe(2)
+  })
+})
+
+describe('izjava o AI-ju na serveru navodi studentove izvore zadržane unatoč probiru', () => {
+  it('dodaje obrazloženje deterministički iza teksta modela; bez obrazloženja izjava je samo tekst modela', async () => {
+    const justification = 'Intervju je primarni izvor o politici turizma koji rad izravno analizira.'
+    const base = manuscript()
+    const blocked = screenedSource({ id: 'source-moj', title: 'Moj intervju', origin: 'student' as const, verified: false }, base.title, 'no')
+    const kept = { ...base, sources: [...base.sources, { ...blocked, screening: { ...blocked.screening!, override: { justification, at: '' } } }] }
+    const results = [delivered('sec-uvod', 5, 'Uvodni tekst.')]
+    const withOverride = await executor({ db: executionRecoveryFixture().db, manuscript: kept, results }).execute(step({ agent: 'export', order: 11 }))
+    expect(withOverride.output).toContain('Tekst poglavlja iz modela.')
+    expect(withOverride.output).toContain('„Moj intervju"')
+    expect(withOverride.output).toContain(justification)
+    // Negativna kontrola: blokiran izvor bez obrazloženja nije u izjavi.
+    const plain = await executor({ db: executionRecoveryFixture().db, manuscript: { ...base, sources: [...base.sources, blocked] }, results }).execute(step({ agent: 'export', order: 11 }))
+    expect(plain.output).toBe('Tekst poglavlja iz modela.')
   })
 })
 

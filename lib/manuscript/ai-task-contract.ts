@@ -73,6 +73,11 @@ export interface SourceSnapshot {
   firstPage?: string
   origin?: ManuscriptSourceOrigin
   verified: boolean
+  /**
+   * Potpisana presuda probira (token servera) i, samo za studentov izvor bez "da", studentovo pisano obrazloženje.
+   * Server izvor bez valjanog tokena odbija (lib/server/sources/verdict-token.ts); prikazna polja presude se ne šalju.
+   */
+  screening?: { token: string; override?: string }
 }
 
 export interface MetaSnapshot {
@@ -107,6 +112,8 @@ export interface ScreenCandidateSnapshot {
   abstract?: string
   /** Temeljno djelo iz koraka temeljnih radova: vremenski prozor kriterija za njega ne vrijedi. */
   foundational?: boolean
+  /** Porijeklo izvora (veže se u potpis presude); bez polja kandidat je iz registra. */
+  origin?: ManuscriptSourceOrigin
 }
 
 /** Podaci za source_concepts (tema i pitanje) i source_screen (uz to pojmovi teme i kandidati). */
@@ -215,4 +222,7 @@ export const WRITING_TASK_LIMITS = {
   screenQuestionChars: 500,
   screenConcepts: 16,
   screenConceptChars: 120,
+  /** Potpisana presuda probira uz izvor i studentovo obrazloženje za zadržavanje izvora bez "da". */
+  screeningTokenChars: 400,
+  overrideChars: 1_000,
 } as const

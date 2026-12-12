@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
-import { streamAiTask } from '../../../../lib/manuscript/ai-task-client'
+import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
+import type { SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
@@ -137,6 +138,8 @@ export interface ChatLiveWritingOptions {
    */
   sourceDiscovery?: boolean
   onAddSources?: (sources: ManuscriptSourceV1[], projectId: string) => Promise<boolean>
+  /** Presude probira za izvore koji su već u radu i uklanjanje nerelevantnih izvora iz registra (source-stage.ts). */
+  onUpdateSources?: (update: SourceScreeningUpdate, projectId: string) => Promise<boolean>
   /** Prozor za uklanjanje pronađenih izvora; 0 ga preskače. */
   sourceGraceMs?: number
   /** Lokalni odlomci izvora (zadano IndexedDB, u testovima memorija). */
@@ -324,7 +327,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         addSources: (sources, projectId) => optionsRef.current.onAddSources ? optionsRef.current.onAddSources(sources, projectId) : Promise.resolve(false),
         // Probir modelom: isti put, prijava i naplata kao provjera citata (uloga checks); upute gradi server.
         proposeConcepts: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_concepts' }, context: { sourceScreen }, signal, onText: () => {} }),
-        screenSources: (sourceScreen) => streamAiTask({ manuscript, task: { kind: 'source_screen' }, context: { sourceScreen }, signal, onText: () => {} }),
+        // Potpisane presude servera (okvir nakon naplate); bez njih nijedan izvor ne ulazi u rad.
+        screenSources: (sourceScreen) => screenSourcesTask({ manuscript, sourceScreen, signal }),
+        updateSources: (update, projectId) => optionsRef.current.onUpdateSources ? optionsRef.current.onUpdateSources(update, projectId) : Promise.resolve(false),
       })
       if (stage.kind === 'aborted') return true
       if (stage.kind === 'pause') {

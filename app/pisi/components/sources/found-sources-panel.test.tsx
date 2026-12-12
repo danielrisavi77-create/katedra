@@ -8,7 +8,17 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import { foundSources, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
 import { FULL_TEXT_LABEL, PROVENANCE_LABEL } from '../../../../lib/manuscript/source-provenance'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { FoundSourcesPanel, provenanceLabels } from './found-sources-panel'
+import { signedScreen } from '../../../../lib/server/sources/__fixtures__/signed-screen'
+import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { screeningState } from '../../../../lib/manuscript/source-verdict'
+import { ADD_COST_NOTE, FoundSourcesPanel, provenanceLabels } from './found-sources-panel'
+
+/** Probir jednog kandidata: zadana ocjena po id-u (zadano "da" s razlogom), potpisano kao na serveru. */
+const screenWith = (verdicts: Record<string, { ocjena: string; razlog: string }> = {}) => {
+  const raw = vi.fn(async (snapshot: SourceScreenSnapshot) => JSON.stringify({ ocjene: (snapshot.candidates ?? []).map((item) => ({ id: item.id, ...(verdicts[item.id] ?? { ocjena: 'da', razlog: 'populistička komunikacija u kampanji' }) })) }))
+  const signed = signedScreen(raw)
+  return { raw, call: vi.fn((_manuscript: ManuscriptV1, snapshot: SourceScreenSnapshot) => signed(snapshot)) }
+}
 
 const c = (n: number, extra: Partial<SourceCandidate> = {}): SourceCandidate => ({
   id: `doi:10.1000/p${n}`, title: `Populizam ${n}`, authors: [{ family: 'de Vreese', given: 'Claes H.' }], year: 2018, venue: 'IJPP', type: 'article',
@@ -29,7 +39,10 @@ describe('Pronađeni izvori (Literatura)', () => {
     })
     const onAddSource = vi.fn()
     const evidenceStore = createMemoryEvidenceStore()
-    render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} fetchImpl={fetchMock as unknown as typeof fetch} evidenceStore={evidenceStore} />)
+    const screening = screenWith()
+    render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} fetchImpl={fetchMock as unknown as typeof fetch} evidenceStore={evidenceStore} screenCall={screening.call} />)
+    // Cijena klika vidljiva prije klika.
+    expect(screen.getByText(ADD_COST_NOTE)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Pronađi izvore' }))
     await screen.findByText('Populizam 1')
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ topic: 'Populizam u kampanji', workType: 'd' })
@@ -37,9 +50,37 @@ describe('Pronađeni izvori (Literatura)', () => {
     expect(screen.getAllByText(/de Vreese · \(2018\)/)).toHaveLength(2)
 
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 1' }))
-    expect(onAddSource).toHaveBeenCalledWith(expect.objectContaining({ id: 'doi:10.1000/p1', origin: 'registry', verified: false }))
+    await waitFor(() => expect(onAddSource).toHaveBeenCalledWith(expect.objectContaining({ id: 'doi:10.1000/p1', origin: 'registry', verified: false })))
+    // Jedan naplaćen probir za taj kandidat i temu rada; dodani izvor nosi potpisanu presudu "da".
+    expect(screening.raw).toHaveBeenCalledTimes(1)
+    expect(screening.raw.mock.calls[0][0]).toMatchObject({ topic: 'Populizam u kampanji', candidates: [{ id: 'doi:10.1000/p1', title: 'Populizam 1' }] })
+    expect(screeningState(onAddSource.mock.calls[0][0], manuscript.title)).toBe('admitted')
     await waitFor(() => expect(foundSources.get('p1').fullText['doi:10.1000/p1']).toBe('read'))
     expect((await evidenceStore.list('p1')).map((r) => r.sourceId)).toEqual(['doi:10.1000/p1'])
+  })
+
+  it('"Dodaj u rad" ne dodaje izvor kojem probir ne da "da" s razlogom, ni kad presude nema; razlog je vidljiv', async () => {
+    const manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Populizam u kampanji', workType: 'd' }), sources: [] }
+    foundSources.set('p1', { candidates: [c(1), c(2), c(3)], phase: 'done' })
+    const onAddSource = vi.fn()
+    const screening = screenWith({ 'doi:10.1000/p1': { ocjena: 'ne', razlog: 'rad o monetarnoj politici' }, 'doi:10.1000/p2': { ocjena: 'da', razlog: 'ok' } })
+    const failing = vi.fn(async () => ({ raw: '', frame: null }))
+    const { rerender } = render(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} evidenceStore={createMemoryEvidenceStore()} screenCall={screening.call} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 1' }))
+    await screen.findByText(/Nije dodano: nije relevantan za temu \(rad o monetarnoj politici\)/)
+    // Isti kandidat za istu temu se ne naplaćuje ponovno.
+    expect((screen.getByRole('button', { name: 'Nije relevantan za temu Populizam 1' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screening.raw).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 2' }))
+    await screen.findByText(/Nije dodano: relevantnost nije potvrđena/)
+    rerender(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} evidenceStore={createMemoryEvidenceStore()} screenCall={failing} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 3' }))
+    await screen.findByText(/Provjera nije dala presudu/)
+    expect(onAddSource).not.toHaveBeenCalled()
+    // Negativna kontrola: "da" s razlogom dodaje.
+    rerender(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} evidenceStore={createMemoryEvidenceStore()} screenCall={screenWith().call} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 3' }))
+    await waitFor(() => expect(onAddSource).toHaveBeenCalledTimes(1))
   })
 
   it('a source already in the work can be removed; the studio variant hides when nothing was found', () => {

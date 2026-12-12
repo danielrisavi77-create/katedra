@@ -6,6 +6,7 @@ import { SNAPSHOT_CONSENT_VERSION } from '../../../../lib/agents/snapshot-consen
 import { parseAcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/manuscript/browser-storage'
 import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { manuscriptForAi } from '../../../../lib/manuscript/ai-task-client'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
@@ -253,7 +254,9 @@ export function useServerAutopilotLink(options: LinkOptions) {
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [], manuscript,
+          mode: 'autonomous', sourcePolicy: 'uploaded_only', sectionIds: [],
+          // Samo izvori s presudom probira za temu (server ih provjerava potpisom pri zamrzavanju runa).
+          manuscript: manuscriptForAi(manuscript),
           snapshotConsent: { accepted: true, version: SNAPSHOT_CONSENT_VERSION },
           autopilot: {
             plan,
