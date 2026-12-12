@@ -102,8 +102,9 @@ export const CRITERION_DEFINITIONS: Record<JudgeCriterion, CriterionDefinition> 
   },
   sourceUse: {
     naziv: 'Izvori i dokazna potpora',
-    gleda: 'podupire li citirani izvor baš tu tvrdnju, je li tvrdnja objašnjena i kontekstualizirana, a ne samo iznesena, i iznosi li se proturječje izvora umjesto da se prešuti. Izvor koji samo kontekstualizira tvrdnju nije potpora.',
-    bolje: 'rukopis čije tvrdnje nose izvori. Tvrdnja bez potpore ili izmišljena potpora teži je nedostatak od poštene oznake [TREBA IZVOR].',
+    gleda: 'kako rad koristi izvore u tekstu: je li tvrdnja pripisana izvoru, objašnjena i kontekstualizirana, a ne samo iznesena, i iznosi li se neslaganje ili proturječje u literaturi umjesto da se prešuti. Sadržaj izvora ne vidiš: ne procjenjuj podupire li izvor doista tvrdnju (to radi provjera citata nad građom izvora).',
+    bolje: 'rukopis u kojem izvori nose argument, a ne samo stoje uz rečenice. Činjenična tvrdnja bez ikakve potpore teži je nedostatak od poštene oznake [TREBA IZVOR].',
+    // Sudac vidi samo rukopise, ne građu izvora (pregled PR-a #122): potporu izvora mjeri provjera citata, ne sudac.
     izvor: 'rubrika.json izvori; pisanje_dokazi.md §2.1; pisanje.md §4',
   },
   methodologyFit: {

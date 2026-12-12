@@ -26,6 +26,12 @@ describe('definicije kriterija suca (prvi živi test: sudac je pogađao značenj
     expect(CRITERION_DEFINITIONS.conclusionAnswers.gleda).toContain('istraživačko pitanje')
   })
 
+  it('sourceUse se ocjenjuje iz rukopisa: sudac ne vidi građu izvora pa potporu izvora ne procjenjuje', () => {
+    expect(CRITERION_DEFINITIONS.sourceUse.gleda).toContain('Sadržaj izvora ne vidiš: ne procjenjuj podupire li izvor doista tvrdnju')
+    // Negativna kontrola: definicija ne traži od suca presudu o potpori koju bez građe ne može dati.
+    expect(CRITERION_DEFINITIONS.sourceUse.gleda).not.toMatch(/^podupire li citirani izvor/)
+  })
+
   it('markers su četiri oznake paketa, a pravi veznici nisu popunjalice', () => {
     for (const marker of ['[TREBA IZVOR]', '[PROVJERI STR.]', '[PROVJERI ČL.]', '[PROVJERI NN BR.]']) expect(CRITERION_DEFINITIONS.markers.gleda).toContain(marker)
     expect(CRITERION_DEFINITIONS.fillers.gleda).toContain('"Nadalje"')
