@@ -18,7 +18,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
-import { legalEvidence } from '../legal-texts'
+import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
@@ -290,6 +290,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   // Izvori se rangiraju za ovaj dio: plan poglavlja i njegova uloga (teorija ili analiza) imaju prednost.
   const chapter = section ? planChapterFor(ctx.plan, section) : null
   const planned = plannedSourcesFor(chapter, task.kind === 'chapter_draft' ? task.part : undefined)
+  const partFocus = task.kind === 'chapter_draft' && task.part ? chapter?.subchapters?.[task.part - 1] : undefined
   const sourceFocus = section ? {
     title: section.title,
     text: [chapter?.content, manuscript.title].filter(Boolean).join(' '),
@@ -298,7 +299,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   } : undefined
   const evidenceIn = withLegalText(ctx.evidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
-    query: [section?.title, chapter?.content, manuscript.title].filter(Boolean).join(' '),
+    // Fokus je dio koji se piše (naslov i sadržaj potpoglavlja, inače poglavlja); plan cijelog poglavlja je drugi prioritet.
+    focus: [section?.title, partFocus?.title, partFocus?.content ?? chapter?.content].filter(Boolean).join(' '),
+    query: [section?.title, chapter?.content, ...(chapter?.subchapters ?? []).flatMap((sub) => [sub.title, sub.content]), manuscript.title].filter(Boolean).join(' '),
   }))
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
@@ -336,7 +339,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       // Službeni tekst članaka koje poglavlje citira ide prvi: provjera uspoređuje tvrdnju s tekstom članka.
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
       const passages = [...cited, ...ctx.evidence]
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+      const legalNote = legalMissingNote(legalMissingArticles(manuscript.sources, ctx.chapterText))
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     }
     case 'source_concepts':
     case 'source_screen': {

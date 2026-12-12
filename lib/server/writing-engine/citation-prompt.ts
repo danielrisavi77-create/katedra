@@ -19,7 +19,7 @@ import { DATA_RULE, fenceData } from './fence'
 import { buildCitedSourceBlock, buildSourceBlock, FIRST_PAGE_TAG, firstPagesOf, usesAbstractFirstPage } from './source-context'
 
 /** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
-export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
+export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], legalNote = '', sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
   manuscript: ManuscriptV1
   sectionId: string
   chapterText: string
@@ -27,6 +27,8 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   overlay?: FacultyOverlay | null
   /** Odlomci punog teksta izvora (kontekst zadatka); ulaze samo odlomci citiranih izvora. */
   passages?: readonly EvidenceSnapshot[]
+  /** Bilješka o citiranim člancima koji nisu u snimci službenog teksta (legalMissingNote). */
+  legalNote?: string
   /** Proračun za građu citiranih izvora. */
   sourcesChars?: number
   /** Proračun za kratki popis ostalih izvora (reže se prvi). */
@@ -52,6 +54,7 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     DATA_RULE,
     'CITIRANI IZVORI (redom citiranja; izvadak sažetka i odlomci jedina su građa izvora koju vidiš):',
     citedBlock ? fenceData('citirani izvori', citedBlock) : '- Tekst ne citira nijedan izvor s popisa.',
+    ...(legalNote ? [legalNote] : []),
     ...(manuscript.sources.length === 0
       ? ['', 'POPIS IZVORA:', '- Nema dodanih izvora.']
       : others > 0
