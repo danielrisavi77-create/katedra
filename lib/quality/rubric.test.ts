@@ -56,6 +56,28 @@ describe('rubric: elementi uvoda', () => {
   })
 })
 
+describe('rubric: elementi uvoda, rječnik iz benchmarka (runda 3)', () => {
+  const INTRO_R3 = 'Zbog toga se postavlja pitanje o ulozi država članica. Cilj je pokazati da se uloga ne iscrpljuje pregovaranjem. Korpus čine ugovorne odredbe i recenzirana literatura. Teorijski okvir stoga suočava pristupe, analiza ih primjenjuje, a zaključak iz njih izvodi odgovor.'
+  const chapters = [{ title: '2. Teorijski okvir', text: 'Tekst.' }, { title: '3. Analiza', text: 'Tekst.' }, { title: '4. Zaključak', text: 'Tekst.' }]
+  const build = (intro: string): QualityManuscript => ({ researchQuestion: 'Pitanje?', sections: [{ title: '1. Uvod', text: intro }, ...chapters], sources: [] })
+  it('cilj ("Cilj je pokazati"), korpus i struktura imenovanjem poglavlja se prepoznaju', () => {
+    const findings = runRubric(build(INTRO_R3)).findings.filter((f) => f.dimension === 'introElements')
+    expect(findings.map((f) => f.message).join(' ')).not.toMatch(/cilj rada|metoda i izvori|struktura rada/)
+    expect(findings.every((f) => f.severity !== 'fail')).toBe(true)
+  })
+  it('negativna kontrola: uvod bez cilja, građe i strukture i dalje pada', () => {
+    const result = runRubric(build('Zbog toga se postavlja pitanje o ulozi država članica. Povjerenje je važno.'))
+    const finding = result.findings.find((f) => f.dimension === 'introElements')
+    expect(finding?.severity).toBe('fail')
+    expect(finding?.message).toMatch(/cilj rada/)
+    expect(finding?.message).toMatch(/struktura rada/)
+  })
+  it('negativna kontrola: struktura traži barem dva kasnija poglavlja, jedno spomenuto ne vrijedi', () => {
+    const result = runRubric(build('Zbog toga se postavlja pitanje. Analiza je zanimljiva.'))
+    expect(result.findings.find((f) => f.dimension === 'introElements')?.message).toMatch(/struktura rada/)
+  })
+})
+
 describe('rubric: zaključak odgovara na pitanje', () => {
   it('visok kad zaključak preuzima pojmove pitanja', () => expect(score(manuscript(), 'conclusionAnswers')).toBe(1))
   it('nizak kad zaključak govori o nečem drugom', () => {
@@ -95,6 +117,25 @@ describe('rubric: citirano prema popisu', () => {
     const messages = result.findings.filter((f) => f.dimension === 'sourceConsistency').map((f) => f.message).join(' ')
     expect(messages).toContain('bez izvora u popisu')
     expect(messages).toContain('nije citirano')
+  })
+  it('citat s tri autora "A, B i C, godina" vezuje se uz prvog autora (benchmark runda 3)', () => {
+    const sources = [{ authors: 'Bickerton, Christopher J.; Hodson, Dermot; Puetter, Uwe', year: '2014', title: 'T' }]
+    const m = manuscript({ sections: [{ title: 'Analiza', text: 'Tvrdnja (Bickerton, Hodson i Puetter, 2014: 703). Druga (Bickerton, Hodson i Puetter, 2014: [PROVJERI STR.]).' }], sources })
+    expect(score(m, 'sourceConsistency')).toBe(1)
+    // negativna kontrola: isti zapis s drugim prvim autorom je siroče
+    const orphan = manuscript({ sections: [{ title: 'Analiza', text: 'Tvrdnja (Nepoznat, Hodson i Puetter, 2014: 703).' }], sources })
+    expect(runRubric(orphan).findings.some((f) => f.dimension === 'sourceConsistency' && /bez izvora/.test(f.message))).toBe(true)
+  })
+  it('pravni izvor bez autora citira se kraticom koju tekst uvodi ("u nastavku: UEU")', () => {
+    const sources = [{ year: '2016', title: 'Ugovor o Europskoj uniji (pročišćena verzija)' }]
+    const declared = manuscript({ sections: [{ title: 'Uvod', text: 'Korpus čini Ugovor o Europskoj uniji (SL C 202; u nastavku: UEU). Odredba (UEU, 2016: čl. 24) vrijedi.' }], sources })
+    expect(score(declared, 'sourceConsistency')).toBe(1)
+    // negativna kontrola: kratica koju tekst nije uveo ostaje siroče
+    const undeclared = manuscript({ sections: [{ title: 'Uvod', text: 'Odredba (UEU, 2016: čl. 24) vrijedi.' }], sources })
+    expect(score(undeclared, 'sourceConsistency')).toBeLessThan(1)
+    // negativna kontrola: kratica uz pogrešnu godinu nije izvor
+    const wrongYear = manuscript({ sections: [{ title: 'Uvod', text: 'Ugovor (u nastavku: UEU). Odredba (UEU, 2009: čl. 24).' }], sources })
+    expect(score(wrongYear, 'sourceConsistency')).toBeLessThan(1)
   })
   it('numerički citat izvan popisa je siroče', () => {
     const m = manuscript({ sections: [{ title: 'Uvod', text: 'Tvrdnja [1] i tvrdnja [7].' }] })

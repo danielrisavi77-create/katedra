@@ -26,8 +26,8 @@ export interface LegalAct {
  * katalogu ugovora lib/server/sources/primary.ts (EU_TREATIES); legal-source.test.ts čuva da se ne raziđu.
  */
 export const LEGAL_ACTS: readonly LegalAct[] = [
-  { celex: '12016M/TXT', key: 'UEU', title: 'Ugovor o Europskoj uniji (pročišćena verzija)', year: 2016, journal: 'Službeni list Europske unije C 202', pages: '13-45' },
-  { celex: '12016E/TXT', key: 'UFEU', title: 'Ugovor o funkcioniranju Europske unije (pročišćena verzija)', year: 2016, journal: 'Službeni list Europske unije C 202', pages: '47-199' },
+  { celex: '12016M/TXT', key: 'UEU', title: 'Ugovor o Europskoj uniji (pročišćena verzija)', year: 2016, journal: 'Službeni list Europske unije C 202', pages: '13–45' },
+  { celex: '12016E/TXT', key: 'UFEU', title: 'Ugovor o funkcioniranju Europske unije (pročišćena verzija)', year: 2016, journal: 'Službeni list Europske unije C 202', pages: '47–199' },
 ]
 
 export interface LegalSourceLike {
@@ -91,7 +91,7 @@ export function legalInTextExample(source: LegalSourceLike): string | null {
 
 /**
  * Jedinica popisa literature za pravni izvor bez autora u FPZG dijalektu: "Ugovor o Europskoj uniji (pročišćena
- * verzija) (2016) Službeni list Europske unije C 202: 13-45." Nepoznati akt: naslov (godina) glasilo iz metapodataka.
+ * verzija) (2016) Službeni list Europske unije C 202: 13–45." Nepoznati akt: naslov (godina) glasilo iz metapodataka.
  */
 export function legalReference(source: LegalSourceLike): string | null {
   if (!isAuthorlessLegal(source)) return null

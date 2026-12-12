@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import {
-  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, initialCeilings, lengthWarning, nextCeiling, parseShortenFinding, proseWords,
+  acceptShortened, budgetedPlan, raiseToFloor, specFloor, wholeChapterCeiling, chapterCap, evidenceShare, exceedsCeiling, initialCeilings, lengthWarning, nextCeiling, parseShortenFinding, proseWords,
   SHORTEN_TOLERANCE, shortenFinding,
 } from './length-budget'
 
@@ -109,5 +109,34 @@ describe('skraćivanje: odluka i prihvat', () => {
     expect(lengthWarning({ part: 1, ceiling: 600, before: 700, after: 660, shortened: true }, 'x')).toContain('nakon skraćivanja')
     expect(lengthWarning({ part: 1, ceiling: 600, before: 700, after: null, shortened: false, warning: 'citati odstupaju' }, 'x')).toContain('citati odstupaju')
     expect(lengthWarning({ part: 1, ceiling: 600, before: 620, after: null, shortened: false }, 'x')).toBeNull()
+  })
+})
+
+describe('donja granica iz specifikacije (benchmark runda 3: "najviše 300" uz "cilj oko 350, raspon 300 do 400")', () => {
+  const SPEC_CONCLUSION = { wordTarget: 350, wordMin: 300, wordMax: 400 }
+  it('granica iz građe ne ide ispod cilja specifikacije, a ne iznad raspona ni gornje granice rada', () => {
+    expect(specFloor(SPEC_CONCLUSION, null)).toBe(350)
+    expect(specFloor({ wordTarget: 500, wordMin: 300, wordMax: 400 }, null)).toBe(400)
+    expect(specFloor(SPEC_CONCLUSION, 320)).toBe(320)
+    // negativna kontrola: bez specifikacije nema donje granice
+    expect(specFloor(null, 500)).toBe(0)
+    expect(specFloor(undefined, null)).toBe(0)
+  })
+  it('poglavlje u cjelini: smanjen opseg zbog građe (0,86 od 350) ne spušta granicu ispod cilja', () => {
+    const share = evidenceShare({ verdict: 'smanjen_opseg', plannedWords: 350, recommendedWords: 300 })
+    expect(wholeChapterCeiling(350, share, null, 0)).toBe(300)
+    expect(wholeChapterCeiling(350, share, null, specFloor(SPEC_CONCLUSION, null))).toBe(350)
+    // gornja granica rada i dalje vrijedi ispred
+    expect(wholeChapterCeiling(350, share, 330, specFloor(SPEC_CONCLUSION, 330))).toBe(330)
+    expect(wholeChapterCeiling(0, 1, null, 350)).toBe(0)
+  })
+  it('potpoglavlja: zbroj granica se podiže razmjerno do donje granice, nikad ne spušta', () => {
+    const initial = initialCeilings([200, 100], 0.6, null)
+    expect(initial.reduce((a, b) => a + b, 0)).toBe(180)
+    const raised = raiseToFloor(initial, 300)
+    expect(raised.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(300)
+    expect(raised[0]).toBeGreaterThan(raised[1])
+    expect(raiseToFloor(initial, 100)).toEqual(initial)
+    expect(raiseToFloor(initial, 0)).toEqual(initial)
   })
 })

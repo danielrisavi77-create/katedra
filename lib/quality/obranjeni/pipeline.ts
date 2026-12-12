@@ -21,7 +21,7 @@ import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
 import { sectionRole } from '../../academic/section-roles'
 import {
-  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, shortenFinding, type LengthTrace,
+  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, raiseToFloor, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from '../../agents/length-budget'
 import { sectionEvidence } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
@@ -263,6 +263,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     const paperMax = [spec.totalWords.max, testCase.wordCount?.max].filter((value): value is number => typeof value === 'number' && value > 0).reduce<number | null>((min, value) => (min === null ? value : Math.min(min, value)), null)
     const cap = chapterCap({ sectionMax, paperMax, writtenBefore, laterMin })
     const share = evidenceShare(coverage)
+    const floor = specFloor(specSectionFor(spec, section, manuscript.sections), cap)
     const lengthTrace: LengthTrace[] = []
     /** Jedan prolaz skraćivanja: nikad ne gubi citat, brojku ni oznaku; odbijen prolaz ostavlja izvorni tekst uz upozorenje. */
     const shorten = (name: string, body: string, ceiling: number, partIndex: number): { text: string; pending: boolean } => {
@@ -286,7 +287,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     }
     if (parts) {
       written = []
-      const initial = initialCeilings(parts.map((item) => item.plannedWords), share, cap)
+      const initial = raiseToFloor(initialCeilings(parts.map((item) => item.plannedWords), share, cap), floor)
       const used: number[] = []
       for (const part of parts) {
         const stitched = stitchParts(written)
@@ -304,7 +305,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     } else {
       const chapter = planChapterFor(plan, section)
       const planned = chapter && chapter.pages > 0 ? pagesToWords(chapter.pages) : 0
-      const ceiling = planned > 0 ? Math.min(Math.round(planned * share), cap ?? Infinity) : 0
+      const ceiling = wholeChapterCeiling(planned, share, cap, floor)
       const chapterPlan = ceiling > 0 ? budgetedPlan(plan, section, new Map(), ceiling) : plan
       const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan: chapterPlan, previousChapter: previous, ...evidenceContext })
       if (!answer) return result

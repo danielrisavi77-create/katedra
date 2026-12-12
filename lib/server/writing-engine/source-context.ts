@@ -227,6 +227,8 @@ export function usesAbstractFirstPage(unitId: string | null | undefined): boolea
 /** Pravila koja idu uz blok izvora (izvan ograde, jer su uputa, ne podaci). */
 const PAGE_RULE = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi samo iz oznake "str." uz odlomak; za tvrdnju iz sažetka, iz odlomka bez paginacije ili sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice.`
 const PAGE_RULE_FPZG = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi iz oznake "str." uz odlomak. Tvrdnja koja stoji u izvatku sažetka članka s oznakom "prva str. N" citira stranicu N (sažetak je na prvoj stranici članka), a šira interpretacija ide u sljedeću rečenicu bez stranice. Za tvrdnju iz sažetka bez te oznake, iz odlomka bez paginacije ili sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice.`
+/** FPZG kućni stil: "bez stranice samo kad se upućuje na djelo u cjelini". Sprječava preplavu oznaka uz izvore bez paginacije (benchmark runda 3: 26 oznaka na 5 500 riječi). */
+const WHOLE_WORK_RULE_FPZG = `- Tvrdnja o izvoru u cjelini (njegova teza, okvir ili pojam koji uvodi) citira se bez stranice, (Autor, godina), kako traži kućni stil. ${MARKERS.checkPage} nosi samo tvrdnja vezana uz određeno mjesto u izvoru (broj, navod, slučaj), i to jednom po izvoru u poglavlju, ne uz svaki citat istog izvora.`
 const QUALITY_RULE = '- Izvor s oznakom "klasa E" ili "klasa X" ne nosi nijednu tvrdnju.'
 /** glas_fpzg.md §3 i pisanje.md §2: pravni izvor citira se kraticom iz retka i člankom, ne stranicom. */
 const LEGAL_RULE = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": ključ za citat je kratica iz retka (prvi put puni naziv i "u nastavku: kratica"), lokator je članak, npr. (UEU, 2016: čl. 24), nikad ${MARKERS.checkPage}. Broj članka uzmi iz odlomka "čl. N" ili iz izvatka; što piše u članku tvrdi samo iz odlomka službenog teksta, a broj koji nemaš u građi nosi ${MARKERS.checkArticle}.`
@@ -255,6 +257,7 @@ export const FIRST_PAGE_TAG = '| prva str. '
 export function sourceRules(options: { unitId?: string | null; withQualityClass?: boolean; block?: string } = {}): string {
   let rules = SOURCE_RULES
   if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
+  if (usesAbstractFirstPage(options.unitId)) rules = `${rules}\n${WHOLE_WORK_RULE_FPZG}`
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${LEGAL_RULE}`
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules
 }

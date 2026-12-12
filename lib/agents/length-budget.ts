@@ -61,6 +61,36 @@ export function initialCeilings(planned: readonly number[], share: number, chapt
   return base.map((words) => (words > 0 ? Math.max(1, Math.floor(words * chapterMax / sum)) : 0))
 }
 
+/** Dio specifikacije koji određuje donju granicu tvrde granice opsega (podskup PaperSpecSection). */
+export interface SpecWordsLike { wordTarget: number; wordMin: number; wordMax: number }
+
+/**
+ * Donja granica tvrde granice poglavlja iz specifikacije: cilj (wordTarget), nikad ispod wordMin, najviše wordMax i
+ * gornja granica rada `cap`. Specifikacija vrijedi ispred opsega iz plana, a isti zahtjev navodi njezin cilj i raspon:
+ * granica iz građe ne smije biti ispod toga, inače prompt sam sebi proturječi ("najviše 300" uz "cilj oko 350, raspon
+ * 300 do 400"). Smanjen opseg zbog građe i dalje ide u izvješće pokrivenosti kao SIGNAL. Bez specifikacije 0.
+ */
+export function specFloor(match: SpecWordsLike | null | undefined, cap: number | null): number {
+  if (!match || !(match.wordTarget > 0 || match.wordMin > 0)) return 0
+  let floor = Math.max(match.wordMin, match.wordTarget)
+  if (match.wordMax > 0) floor = Math.min(floor, match.wordMax)
+  if (cap !== null && cap > 0) floor = Math.min(floor, cap)
+  return Math.max(0, floor)
+}
+
+/** Podiže granice dijelova razmjerno tako da njihov zbroj nije ispod `floor` (zaokruženo prema gore). */
+export function raiseToFloor(ceilings: readonly number[], floor: number): number[] {
+  const sum = ceilings.reduce((a, b) => a + b, 0)
+  if (floor <= 0 || sum <= 0 || sum >= floor) return [...ceilings]
+  return ceilings.map((words) => (words > 0 ? Math.ceil(words * floor / sum) : 0))
+}
+
+/** Granica poglavlja pisanog u cjelini: planirano x udio građe, do gornje granice rada, ali ne ispod donje iz specifikacije. */
+export function wholeChapterCeiling(planned: number, share: number, cap: number | null, floor: number): number {
+  if (!(planned > 0)) return 0
+  return Math.max(Math.min(Math.round(planned * share), cap ?? Infinity), floor)
+}
+
 /**
  * Granica sljedećeg dijela uz preraspodjelu: `used` su stvarne riječi dosad napisanih dijelova (naslov i proza), a
  * poglavlje smije imati najviše `chapterMax` (null: zbroj početnih granica). Kad raniji dijelovi prekorače, ostatak

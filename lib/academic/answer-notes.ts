@@ -26,6 +26,10 @@ const SEPARATOR = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/
 /** Fiksne oznake (lib/academic/markers) na početku stavke popisa bez naslova. */
 const MARKER_ITEM = /^\[(?:TREBA IZVOR|PROVJERI[^\]]*|TREBA AUTORA[^\]]*)\]/i
 
+/** Oznaka napomene uz tekst u istom retku (velika slova): RUČNO PROVJERI, NAKON TEKSTA, MANUAL CHECK. */
+const NOTE_LABEL = /^\s*(?:\*\*|__)?\s*(?:RUČNO PROVJERI|RUCNO PROVJERI|NAKON TEKSTA|MANUAL CHECK|MANUAL VERIFICATION)\s*:?\s*(?:\*\*|__)?\s*:?\s*(\S.*)$/
+
+const NOTE_PROSE_MAX = 1200
 const HEADING_MAX = 80
 const clip = (value: string) => (value.length <= ANSWER_NOTE_CHARS ? value : `${value.slice(0, ANSWER_NOTE_CHARS - 1).trimEnd()}…`)
 
@@ -68,6 +72,23 @@ export function splitAnswerNotes(text: string): AnswerParts {
     let end = at
     while (end > 0 && (!lines[end - 1].trim() || SEPARATOR.test(lines[end - 1]))) end -= 1
     return finish(lines.slice(0, end).join('\n'), [...own, ...items])
+  }
+  // Napomena kao proza: završni odlomak "RUČNO PROVJERI: sažetak ne nosi oznake; ..." (sažetak i summary nemaju popis
+  // stavki, pa model napomenu piše kao rečenicu iza oznake). Veliko slovo je dio oznake; prijevod "MANUAL CHECK:" isto.
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    const found = NOTE_LABEL.exec(lines[at])
+    if (!found) continue
+    if (at > 0 && lines[at - 1].trim() && !SEPARATOR.test(lines[at - 1])) continue
+    const rest = lines.slice(at + 1)
+    // Napomena je kratka: dulji nastavak je proza rada, ne napomena.
+    if (`${found[1]} ${rest.join(' ')}`.length > NOTE_PROSE_MAX) continue
+    const items = listItems(rest)
+    const lead = found[1].trim()
+    const tail = items ?? []
+    const prose = items === null ? [`${lead} ${rest.map((line) => line.trim()).filter(Boolean).join(' ')}`.trim()] : [lead]
+    let end = at
+    while (end > 0 && (!lines[end - 1].trim() || SEPARATOR.test(lines[end - 1]))) end -= 1
+    return finish(lines.slice(0, end).join('\n'), [...prose, ...tail])
   }
   // Bez naslova: završni blok stavki koje sve počinju fiksnom oznakom.
   let start = lines.length

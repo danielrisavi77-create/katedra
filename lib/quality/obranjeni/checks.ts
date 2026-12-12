@@ -1,5 +1,5 @@
 // Tvrde provjere nad Katedrinim radom: izvori, specifikacija, linter, opseg i curenje izvornika kroz popis literature.
-import { lintReport } from '../../language/croatian'
+import { lintCroatian, lintReport } from '../../language/croatian'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
@@ -54,6 +54,32 @@ function toCandidate(s: ObranjeniSource): SourceCandidate {
   }
 }
 
+const clip = (value: string, max: number) => (value.length <= max ? value : `${value.slice(0, max - 1)}…`)
+const MAX_LISTED = 8
+
+/** Pad rubrike po dimenziji, poruci i dokazu: izvješće mora reći što je palo, ne samo koliko. */
+export function rubricFailDetail(findings: ReadonlyArray<{ dimension: string; severity: string; message: string; evidence?: string }>): string {
+  const fails = findings.filter((f) => f.severity === 'fail')
+  const listed = fails.slice(0, MAX_LISTED).map((f) => `${f.dimension}: ${f.message}${f.evidence ? ` [${clip(f.evidence, 160)}]` : ''}`)
+  return `${fails.length} nalaza razine fail${listed.length ? ` (${listed.join('; ')}${fails.length > listed.length ? `; još ${fails.length - listed.length}` : ''})` : ''}`
+}
+
+/** Greške lintera po pravilu, poglavlju i odlomku teksta (poglavlja su spojena s dva prijeloma retka, kao u `text`). */
+export function lintErrorDetail(sections: ReadonlyArray<{ title: string; text: string }>): string {
+  const joined = sections.map((s) => s.text).join('\n\n')
+  const errors = lintCroatian(joined).filter((f) => f.severity === 'greska')
+  const starts: number[] = []
+  let at = 0
+  for (const section of sections) { starts.push(at); at += section.text.length + 2 }
+  const where = (offset: number) => {
+    let index = 0
+    for (let i = 0; i < starts.length; i += 1) if (starts[i] <= offset) index = i
+    return sections[index]?.title.trim() ?? '?'
+  }
+  const listed = errors.slice(0, MAX_LISTED).map((f) => `${f.ruleId} [${where(f.start)}] „${clip(joined.slice(f.start, f.end), 60)}”`)
+  return `${errors.length} grešaka${listed.length ? ` (${listed.join('; ')}${errors.length > listed.length ? `; još ${errors.length - listed.length}` : ''})` : ''}`
+}
+
 /** Drugi sloj zastite od curenja: izvornik se ne smije pojaviti u popisu literature gotovog rada. */
 export function leakedSources(sources: readonly ObranjeniSource[], exclusion: SourceExclusion): ObranjeniSource[] {
   return sources.filter((s) => matchExclusion(toCandidate(s), exclusion) !== null)
@@ -86,8 +112,8 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   add('izvori: svi provjereni', sources.length > 0 && verified === sources.length, `${verified} od ${sources.length} provjereno`)
   add('izvori: svaki ima DOI ili poveznicu', sources.length > 0 && located === sources.length, `${located} od ${sources.length} ima lokator`)
   add('opseg unutar raspona slucaja', words >= testCase.wordCount.min && words <= testCase.wordCount.max, `${words} izvan ${testCase.wordCount.min} do ${testCase.wordCount.max}`)
-  add('specifikacija: bez pada rubrike', rubricFails === 0, `${rubricFails} nalaza razine fail`)
-  add('linter: bez grešaka', lint.bySeverity.greska === 0, `${lint.bySeverity.greska} grešaka`)
+  add('specifikacija: bez pada rubrike', rubricFails === 0, rubricFailDetail(rubric.findings))
+  add('linter: bez grešaka', lint.bySeverity.greska === 0, lint.bySeverity.greska === 0 ? '' : lintErrorDetail(manuscript.sections))
   add('curenje: izvornik nije u literaturi', leaks.length === 0, `${leaks.length} izvora odgovara izvorniku`)
 
   // Nove determinističke provjere (RP5, RP6, RP1): HARD nalaz obara slučaj, SIGNAL ide u izvješće.

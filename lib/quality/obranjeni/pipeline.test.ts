@@ -135,6 +135,43 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     expect(h.content('summary')).toContain('Rad pokazuje da je potpora socijalnoj Europi uvjetna.')
   })
 
+  it('napomena RUČNO PROVJERI iz sažetka ne ulazi u summary, prijevod ni rukopis (benchmark runda 3)', () => {
+    const NOTE = 'sažetak ne nosi oznake; treba ga uskladiti s konačnim tekstom.'
+    const h = harness({ ...FULL, sazetak: `Rad pokazuje da je potpora socijalnoj Europi uvjetna.\n\nRUČNO PROVJERI: ${NOTE}`, summary: 'The paper shows that support is conditional.\n\nMANUAL CHECK: the summary carries no markers.' })
+    const result = h.drive()
+    expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
+    expect(h.content('summary')).toContain('Rad pokazuje da je potpora socijalnoj Europi uvjetna.')
+    expect(h.content('summary')).not.toContain(NOTE)
+    const all = (result.manuscript?.sections ?? []).map((section) => section.text).join('\n')
+    expect(all).not.toMatch(/RUČNO PROVJERI|MANUAL CHECK/)
+    // negativna kontrola: sam sažetak ostaje u rukopisu
+    expect(all).toContain('The paper shows that support is conditional.')
+  })
+
+  describe('granica opsega ne proturječi specifikaciji u istom zahtjevu (benchmark runda 3)', () => {
+    const limitAndTarget = (request: string) => ({
+      limit: Number(/ČVRSTA GRANICA OPSEGA: najviše (\d+) riječi/.exec(request)?.[1]),
+      target: Number(/SPECIFIKACIJA ZA OVAJ DIO[^\n]*cilj oko (\d+) riječi/.exec(request)?.[1]),
+      min: Number(/SPECIFIKACIJA ZA OVAJ DIO[^\n]*raspon (\d+) do/.exec(request)?.[1]),
+    })
+    it('zaključak (poglavlje bez potpoglavlja): tvrda granica nije ispod cilja ni najmanjeg opsega iz specifikacije', () => {
+      const h = harness(FULL)
+      const result = h.drive()
+      expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
+      const { limit, target, min } = limitAndTarget(h.content('poglavlje-03'))
+      expect(Number.isFinite(limit) && Number.isFinite(target) && Number.isFinite(min)).toBe(true)
+      expect(limit).toBeGreaterThanOrEqual(target)
+      expect(limit).toBeGreaterThanOrEqual(min)
+    })
+    it('potpoglavlja: zbroj tvrdih granica nije ispod cilja poglavlja iz specifikacije', () => {
+      const h = harness(FULL)
+      h.drive()
+      const first = limitAndTarget(h.content('poglavlje-02-dio-1'))
+      const second = limitAndTarget(h.content('poglavlje-02-dio-2'))
+      expect(first.limit + second.limit).toBeGreaterThanOrEqual(first.target)
+    })
+  })
+
   describe('tvrda granica opsega potpoglavlja', () => {
     const WORDS = ['biračka', 'stranka', 'program', 'institucija', 'povjerenje', 'koalicija', 'izbor', 'koristi', 'sloboda', 'solidarnost', 'tržište', 'rad', 'država', 'mirovina', 'zdravstvo', 'obrazovanje', 'migracija', 'sigurnost', 'razvoj', 'regija', 'zajednica', 'pravda', 'jednakost', 'reforma', 'proračun', 'dug', 'plaća', 'sindikat', 'udruga', 'mediji']
     const sentence = (i: number) => `Pojam ${WORDS[i % 30]} objašnjava ponašanje birača u kontekstu ${WORDS[(i + 7) % 30]} politike i ${WORDS[(i + 13) % 30]} reforme.`
@@ -143,7 +180,7 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     const SHORT = `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: 10 }, (_, i) => sentence(i)).join(' ')}`
 
     it('predugo potpoglavlje daje točno jedan zahtjev skraćivanja; prihvaćen je kraći tekst s istim citatom', () => {
-      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(400), 'poglavlje-02-dio-1-skracivanje': SHORT, 'poglavlje-02-popravak': SHORT })
+      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(2600), 'poglavlje-02-dio-1-skracivanje': SHORT, 'poglavlje-02-popravak': SHORT })
       const result = h.drive()
       expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
       expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual(['poglavlje-02-dio-1-skracivanje'])
@@ -169,7 +206,7 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
 
     it('skraćeni tekst koji izgubi citat se odbija: ostaje izvorni dio uz upozorenje, bez drugog zahtjeva', () => {
       const withoutCitation = SHORT.replace(' (Horvat, 2020)', '')
-      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(400), 'poglavlje-02-dio-1-skracivanje': withoutCitation, 'poglavlje-02-popravak': prose(400) })
+      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(2600), 'poglavlje-02-dio-1-skracivanje': withoutCitation, 'poglavlje-02-popravak': prose(2600) })
       const result = h.drive()
       expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
       expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual(['poglavlje-02-dio-1-skracivanje'])

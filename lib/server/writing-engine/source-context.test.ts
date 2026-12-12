@@ -12,7 +12,7 @@ import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
 import {
   ABSTRACT_EXCERPT_CHARS, abstractExcerpt, authorKey, buildSourceBlock, buildSourceParts, cleanAbstract, familyNames, firstPageOf, formatSourceSection, FULL_TEXT_LABEL,
-  METADATA_ONLY, PROVENANCE_LABEL, QUALITY_LABEL, SOURCE_RULES, sourceProvenance,
+  METADATA_ONLY, PROVENANCE_LABEL, QUALITY_LABEL, SOURCE_RULES, sourceProvenance, sourceRules,
 } from './source-context'
 
 const THEORY_ABSTRACT = 'Populism is defined as a thin ideology and a communication style. The article proposes a conceptual framework and a definition of populist communication built on references to the people, elites and others.'
@@ -306,6 +306,15 @@ describe('metadata-only sources, first page from the abstract and quality class 
     expect(section).toContain('| prva str. 338 |')
     expect(section).toContain('citira stranicu N (sažetak je na prvoj stranici članka)')
     expect(section).toContain('Za tvrdnju iz sažetka bez te oznake')
+  })
+
+  it('FPZG: whole-work citations go without a page and the page marker is not repeated per citation (benchmark round 3)', () => {
+    const fpzg = sourceRules({ unitId: 'fpzg', block: 'bez oznake prve stranice' })
+    expect(fpzg).toContain('Tvrdnja o izvoru u cjelini')
+    expect(fpzg).toContain('jednom po izvoru u poglavlju')
+    // negative control: other faculties and unknown unit keep the unchanged rules
+    expect(sourceRules({ unitId: 'efzg', block: 'x' })).not.toContain('Tvrdnja o izvoru u cjelini')
+    expect(sourceRules({ block: 'x' })).toBe(SOURCE_RULES)
   })
 
   it('negative controls: another faculty, an unknown first page, a book or no abstract in the prompt keep the marker', () => {

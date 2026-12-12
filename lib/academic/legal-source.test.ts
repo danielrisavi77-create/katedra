@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { lintReport } from '../language'
 import { scanChapterCitations } from '../manuscript/citation-check'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { EU_TREATIES, eurlexUrl } from '../server/sources/primary'
@@ -15,8 +16,17 @@ describe('pravni izvori bez autora: ključ, lokator i popis literature (glas_fpz
     expect(citationKeyOf(TEU)).toBe('UEU')
     expect(citationKeyOf(TFEU)).toBe('UFEU')
     expect(legalInTextExample(TEU)).toBe('(UEU, 2016: čl. N)')
-    expect(legalReference(TEU)).toBe('Ugovor o Europskoj uniji (pročišćena verzija) (2016) Službeni list Europske unije C 202: 13-45.')
-    expect(legalReference(TFEU)).toBe('Ugovor o funkcioniranju Europske unije (pročišćena verzija) (2016) Službeni list Europske unije C 202: 47-199.')
+    expect(legalReference(TEU)).toBe('Ugovor o Europskoj uniji (pročišćena verzija) (2016) Službeni list Europske unije C 202: 13–45.')
+    expect(legalReference(TFEU)).toBe('Ugovor o funkcioniranju Europske unije (pročišćena verzija) (2016) Službeni list Europske unije C 202: 47–199.')
+  })
+
+  it('benchmark runda 3: jedinica popisa i glasilo iz kataloga prolaze lint bez grešaka (raspon en crticom, datum s razmacima)', () => {
+    for (const act of LEGAL_ACTS) expect(lintReport(legalReference({ ...TEU, title: act.title, urlOrDoi: eurlexUrl(act.celex) }) ?? '').bySeverity.greska).toBe(0)
+    for (const treaty of EU_TREATIES) expect(lintReport(treaty.oj).bySeverity.greska).toBe(0)
+  })
+  it('negativna kontrola: stari zapis (spojnica u rasponu, datum bez razmaka) lint prijavljuje', () => {
+    expect(lintReport('Službeni list Europske unije C 202: 13-45.').byRule['raspon-spojnica']).toBe(1)
+    expect(lintReport('SL C 202, 7.6.2016.').byRule['datum-razmaci']).toBe(1)
   })
 
   it('akt se prepoznaje i po naslovu kad poveznica nema CELEX', () => {
