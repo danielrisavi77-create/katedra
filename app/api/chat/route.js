@@ -34,8 +34,10 @@ import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY } from '@/lib/server/writing-engine/system-boundary'
-import { buildTaskMessages, capabilityForTask, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, WritingTaskInputError } from '@/lib/server/writing-engine'
+import { buildTaskMessages, capabilityForTask, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
+// Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
+// granicu po opsegu dijela (taskOutputTokens), nikad manju od ove ni vecu od izlaza modela lanca.
 const MAX_TOKENS = 8192
 const MIN_OUTPUT_TOKENS = 128
 // Težina izlaza u današnjoj (gornjoj) naplati: interna jedinica = ulazni token naslijeđenog
@@ -143,13 +145,15 @@ async function handlePOST(req, requestContext = {}) {
       return json(status, { error: decision.code === 'policy_unverified' ? 'Institucijska pravila za ovu AI mogućnost još nisu verificirana.' : 'Ova AI mogućnost nije otključana za ovaj projekt.', reason: decision.code })
     }
   }
+  let engineContext = null
   if (taskRequest) {
     const { profile, overlay } = await resolveEngineProfile({
       profileId: taskRequest.manuscript.meta.profileId,
       unitId: taskRequest.manuscript.meta.unitId,
     })
     try {
-      messages = buildTaskMessages(taskRequest.task, { ...taskRequest, profile, overlay })
+      engineContext = { ...taskRequest, profile, overlay }
+      messages = buildTaskMessages(taskRequest.task, engineContext)
     } catch (taskError) {
       // Vlastite hrvatske poruke stroja (npr. nema poglavlja za sažetak), nikad tekst iznimke treće strane.
       if (taskError instanceof WritingTaskInputError) return json(400, { error: taskError.message })
@@ -200,6 +204,12 @@ async function handlePOST(req, requestContext = {}) {
     return json(503, { error: 'AI usluga trenutno nije konfigurirana za ovu vrstu zadatka.' })
   }
   const chainModelIds = modelChain.models.map((spec) => spec.id)
+  // Jedna granica izlaza za rezervaciju, granicu po walletu i max_tokens prema provideru: naplata po
+  // stvarnom izlazu zato nikad ne prelazi rezervaciju. Lanac moze prijeci na drugi model, pa vrijedi
+  // najmanji provjereni izlaz u lancu.
+  const outputCap = taskRequest && engineContext
+    ? taskOutputTokens(taskRequest.task, engineContext, { base: MAX_TOKENS, ceiling: chainOutputCeiling(modelChain.models) })
+    : MAX_TOKENS
   // Cijena vrijedi za trenutak zahtjeva: rezervacija, granica izlaza i naplata koriste isti dan
   // (npr. Gemini promjena cijene u ponoc UTC ne smije podici naplatu iznad rezervacije).
   const pricedAt = new Date()
@@ -212,7 +222,7 @@ async function handlePOST(req, requestContext = {}) {
     inputChars,
     model: chainModelIds,
     attachmentChars,
-    maxOutputTokens: MAX_TOKENS,
+    maxOutputTokens: outputCap,
     outputWeight: OUTPUT_WEIGHT,
     at: pricedAt,
   })
@@ -320,7 +330,7 @@ async function handlePOST(req, requestContext = {}) {
     attachmentChars,
     model: chainModelIds,
     outputWeight: OUTPUT_WEIGHT,
-    maxOutputTokens: MAX_TOKENS,
+    maxOutputTokens: outputCap,
     at: pricedAt,
   })
   const estimatedCharge = estimateChatCharge({

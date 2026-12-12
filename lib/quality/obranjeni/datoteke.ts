@@ -1,7 +1,7 @@
 // Pružatelj "datoteke": svaki korak modela zapisuje se kao datoteka zahtjeva (uloga, točan model po routeru, system i user poruke
 // sastavljene pravim kodom writing-enginea, gornja granica izlaza) i staje; odgovor se dostavlja kao datoteka pa se nastavlja.
 // Sve nakon poziva modela (parsiranje plana, provjere, linter, bodovanje, sličnost, parsiranje suca) je pravi kod.
-// Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
+// Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev (uputa ili granica izlaza) odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -11,10 +11,11 @@ import { WRITING_TASK_LIMITS, type SourceSnapshot } from '../../manuscript/ai-ta
 import type { ManuscriptSectionKind } from '../../manuscript/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { fallbackPlan, parsePlan, type AutopilotPlan } from '../../manuscript/autopilot'
+import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import type { SourceCandidate } from '../../server/sources/types'
 import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
 import { resolveModelChain, reviewIndependence, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
-import { buildTaskMessages, parseWritingTaskRequest, type TaskMessage } from '../../server/writing-engine'
+import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../../server/writing-engine/system-boundary'
 import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
@@ -90,7 +91,9 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
         promptHash: hashOf({ model: pick.model, system, messages }), answerPath: ansPath,
       }
       const existing = existsSync(reqPath) ? (JSON.parse(readFileSync(reqPath, 'utf8')) as StepRequestFile) : null
-      const stale = existing !== null && existing.promptHash !== request.promptHash
+      // Promijenjena granica izlaza je drugi pokus (stari odgovor je mogao biti odrezan), pa i ona odlaže
+      // odgovor; usporedba je po polju, ne kroz otisak, da se ne zastare koraci kojima se granica nije promijenila.
+      const stale = existing !== null && (existing.promptHash !== request.promptHash || existing.maxOutputTokens !== request.maxOutputTokens)
       if (stale && existsSync(ansPath)) renameSync(ansPath, `${ansPath}.zastarjelo`)
       if (!existing || stale) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
       if (!existsSync(ansPath)) return { status: 'ceka', request }
@@ -180,13 +183,23 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     }))),
     meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
   })
-  const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
+  const engineFor = (task: Record<string, unknown>, context: Record<string, unknown>) => {
     const parsed = parseWritingTaskRequest({ projectId: `obranjeni-${testCase.id}`, task, context: { manuscript: snapshot(), ...context } })
     if (!parsed.ok) throw new Error(`zahtjev odbijen: ${(parsed as { error: string }).error}`)
-    return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null, spec })
+    return { task: parsed.value.task, ctx: { ...parsed.value, profile: null, overlay: null, spec } }
   }
-  const step = (name: string, role: ModelRole, messages: TaskMessage[]): StepAnswer | null => {
-    const r = provider.call({ caseId: testCase.id, step: name, role, messages })
+  const messagesFor = (task: Record<string, unknown>, context: Record<string, unknown>): TaskMessage[] => {
+    const built = engineFor(task, context)
+    return buildTaskMessages(built.task, built.ctx)
+  }
+  /** Granica izlaza kakvu bi postavila ruta: po opsegu dijela, rezana najmanjim izlazom lanca uloge. */
+  const outputCapFor = (role: ModelRole, task: Record<string, unknown>, context: Record<string, unknown>): number => {
+    const built = engineFor(task, context)
+    const env = Object.fromEntries(provider.available.map((p) => [PROVIDER_KEY_ENV[p], 'datoteke']))
+    return taskOutputTokens(built.task, built.ctx, { base: provider.constants.maxOutputTokens, ceiling: chainOutputCeiling(resolveModelChain(role, env).models) })
+  }
+  const step = (name: string, role: ModelRole, messages: TaskMessage[], maxOutputTokens?: number): StepAnswer | null => {
+    const r = provider.call({ caseId: testCase.id, step: name, role, messages, ...(maxOutputTokens ? { maxOutputTokens } : {}) })
     if (r.status === 'ceka') { result.pending.push(name); return null }
     result.steps.push({ step: name, role, model: r.answer.pick.model, usd: listPriceUsd(r.answer.pick.model, r.answer.usage), usageEstimated: r.answer.usageEstimated, independence: r.answer.pick.independence })
     return r.answer
@@ -207,14 +220,31 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     // Odlomci punog teksta kroz isti odabir kao u pregledniku (lib/evidence/snapshot.ts).
     const passages = sectionEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), section: { id: section.id, title: section.title, kind: section.kind as ManuscriptSectionKind }, plan, workTitle: testCase.title, queries: evidence.queries })
     result.evidencePassages[section.title] = passages.length
-    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: previous, ...(passages.length ? { evidence: passages } : {}) }))
+    const chapterTask = { kind: 'chapter_draft', sectionId: section.id }
+    const chapterContext = { plan, previousChapter: previous, ...(passages.length ? { evidence: passages } : {}) }
+    const answer = step(`poglavlje-${tag}`, 'writing', messagesFor(chapterTask, chapterContext), outputCapFor('writing', chapterTask, chapterContext))
     if (!answer) return result
     section.text = answer.text.trim()
     // Isto kao klijent u produkciji (ai-task-client): samo kraj prethodnog poglavlja.
     previous = { title: section.title, text: section.text.slice(-WRITING_TASK_LIMITS.previousChapterChars) }
-    const check = step(`provjera-citata-${tag}`, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: section.text }))
-    if (!check) return result
-    result.citationChecks[section.title] = check.text.trim()
+    // Isti dijelovi kao u produkciji; kratko poglavlje zadržava jedan korak pod dosadašnjim imenom.
+    // Dijelovi ovise samo o tekstu poglavlja, pa se svi zahtjevi pišu u istom prolazu (odgovaraju se zajedno).
+    const parts = citationCheckParts(section.text)
+    const outputs: string[] = []
+    let waiting = false
+    for (let index = 0; index < parts.length; index += 1) {
+      const name = parts.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
+      const check = step(name, 'checks', messagesFor({ kind: 'citation_check', sectionId: section.id }, { plan, chapterText: parts[index] }))
+      if (!check) { waiting = true; continue }
+      outputs.push(check.text.trim())
+    }
+    if (waiting) return result
+    if (outputs.length === 1) result.citationChecks[section.title] = outputs[0]
+    else {
+      const merged = mergeCitationCheckOutputs(outputs)
+      // Nečitljiv dio ostaje vidljiv kao nečitljiva provjera (parser je kasnije prijavi), ne kao "bez nalaza".
+      result.citationChecks[section.title] = merged.ok === false ? `nečitljiv odgovor provjere za dio ${merged.part}: ${merged.reason}` : merged.raw
+    }
   }
   const summary = sections.find((s) => s.kind === 'frontmatter')
   if (summary) {

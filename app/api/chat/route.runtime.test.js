@@ -906,6 +906,40 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(upstream.system).toContain('Ti si Katedra')
     })
 
+    it('sizes the chapter output cap from the section range; reservation, wallet cap and max_tokens use the same number', async () => {
+      const { resolveCapability } = await vi.importActual('@/lib/academic-suite/process-facts')
+      mocks.resolveCapability.mockImplementation(resolveCapability)
+      mocks.maxAffordableOutputTokens.mockImplementation(({ maxOutputTokens }) => maxOutputTokens)
+      setupPolicyCase()
+      // FPZG završni: teorijski okvir cilj 4250 riječi, raspon 3400 do 5100.
+      const zavrsni = {
+        title: 'Populizam', workType: 'z', sources: [], meta: {},
+        sections: [
+          { id: 'uvod', title: 'Uvod', kind: 'chapter', text: '' },
+          { id: 'teorija', title: 'Teorijski okvir', kind: 'chapter', text: '' },
+        ],
+      }
+      const body = (sectionId) => ({ projectId: project.projectId, task: { kind: 'chapter_draft', sectionId }, context: { manuscript: zavrsni } })
+
+      const response = await POST(request(body('teorija')))
+      await response.text()
+      expect(response.status).toBe(200)
+      const reservation = mocks.estimateChatCharge.mock.calls[0][0]
+      expect(reservation.maxOutputTokens).toBe(14_336)
+      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(14_336)
+      expect(sent().max_tokens).toBe(14_336)
+      expect(sent().max_tokens).toBeLessThanOrEqual(reservation.maxOutputTokens)
+
+      // Negativne kontrole: kratko poglavlje i slobodno pitanje zadržavaju granicu rute.
+      mocks.estimateChatCharge.mockClear()
+      mocks.maxAffordableOutputTokens.mockClear()
+      await (await POST(request(body('uvod')))).text()
+      expect(mocks.estimateChatCharge.mock.calls[0][0].maxOutputTokens).toBe(8_192)
+      mocks.estimateChatCharge.mockClear()
+      await (await POST(request({ projectId: project.projectId, capability: 'contextual_ai', messages: [{ role: 'user', content: 'Bok' }] }))).text()
+      expect(mocks.estimateChatCharge.mock.calls[0][0].maxOutputTokens).toBe(8_192)
+    })
+
     it('derives the policy capability from the kind: a draft sent as contextual_ai is still blocked', async () => {
       mocks.resolveCapability.mockReturnValue(VERIFIED_BAN)
       const { release } = setupPolicyCase()

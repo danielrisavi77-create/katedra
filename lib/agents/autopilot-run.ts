@@ -27,10 +27,12 @@ import {
   assembleBody, AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, chapterSectionsToWrite, isSummaryRole, parseAuditResponse, PLAN_JSON_CLOSE, PLAN_JSON_OPEN,
   planTotalPages, summarySectionsToWrite, type AutopilotPlan,
 } from '../manuscript/autopilot'
+import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
+import { getModelSpec } from '../server/ai/model-registry'
 import { roleForTask, type ModelRole } from '../server/ai/model-router'
-import { buildTaskMessages, parseWritingTaskRequest, WritingTaskInputError } from '../server/writing-engine'
+import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
 import type { AgentCitationCheckV1, AgentProvider, AgentResultV1, UsageRecord, VerificationResultV1 } from './contracts'
@@ -51,7 +53,10 @@ const PREVIOUS_CHAPTER_TAIL = 1_400
 const AUDIT_EMPTY = `${AUDIT_JSON_OPEN}{"findings":[],"summary":"Nema teksta za pregled."}${AUDIT_JSON_CLOSE}`
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 
-/** Granica izlaza po vrsti zadatka: rezervacija i stvarni max_tokens prema provideru su isti broj. */
+/**
+ * Granica izlaza po vrsti zadatka: rezervacija i stvarni max_tokens prema provideru su isti broj.
+ * Za chapter_draft je ovo donja granica; stvarna se mjeri po opsegu dijela (autopilotOutputTokens).
+ */
 export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, number>>> = {
   chapter_draft: 8_192,
   summary: 2_048,
@@ -273,10 +278,27 @@ function croatianSummaryAvailable(manuscript: ManuscriptV1, proposed: Record<str
     && Boolean((proposed[section.id] ?? '').trim() || assembleBody({ sections: [section] }, {}, { includeSummary: true }).length))
 }
 
-/** Poruke za model kroz isti parser i iste granice kao /api/chat, pa isti stroj za upute. */
-export function buildAutopilotMessages(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }) {
+function parseAutopilotTask(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>) {
   const parsed = parseWritingTaskRequest({ projectId: manuscript.projectId, task: plan.task, context: { ...plan.context, manuscript: manuscriptSnapshot(manuscript) } })
   if (parsed.ok === false) throw new AgentStepBlockedError('invalid_output', parsed.status === 413 ? 'Rad je prevelik za jedan korak autopilota. Podijeli dugačke sekcije pa pokreni ponovno.' : parsed.error)
+  return parsed
+}
+
+/**
+ * Granica izlaza koraka za model koji ga izvodi (bez failovera unutar koraka): poglavlje po opsegu
+ * dijela iz istog stroja kao /api/chat, nikad ispod AUTOPILOT_OUTPUT_CAPS ni iznad najveceg izlaza
+ * modela. Isti ulaz daje isti broj, pa oporavak vidi isti payload i istu rezervaciju.
+ */
+export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string): number {
+  if (plan.task.kind !== 'chapter_draft') return plan.maxOutputTokens
+  const parsed = parseAutopilotTask(manuscript, plan)
+  const spec = getModelSpec(model)
+  return taskOutputTokens(parsed.value.task, { ...parsed.value, ...engine }, { base: plan.maxOutputTokens, ceiling: chainOutputCeiling(spec ? [spec] : []) })
+}
+
+/** Poruke za model kroz isti parser i iste granice kao /api/chat, pa isti stroj za upute. */
+export function buildAutopilotMessages(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }) {
+  const parsed = parseAutopilotTask(manuscript, plan)
   try {
     return buildTaskMessages(parsed.value.task, { ...parsed.value, ...engine })
   } catch (error) {
@@ -327,8 +349,10 @@ export function autopilotBillingRequestId(runId: string, step: Pick<AgentStepRec
  * `requestId` (jedinstven kljuc u agent_provider_executions, migracija 0114), ne uz par korak i
  * pokusaj, pa vlastiti kljuc daje vlastitu rezervaciju, naplatu i oporavak izvornog odgovora.
  */
-export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>): string {
-  return requestIdFor(`${runId}:${step.id}:${step.attempt}:citati`, 'katedra-citati')
+export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, part?: number): string {
+  // Poglavlje provjereno jednim pozivom zadrzava izvorni kljuc (oporavak runova od prije dijeljenja);
+  // dugo poglavlje ima kljuc po dijelu (:citati:1..n), svaki sa svojom rezervacijom i oporavkom.
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:citati${part === undefined ? '' : `:${part}`}`, 'katedra-citati')
 }
 
 const CITATION_CHECK_UNAVAILABLE = 'AI provjera citata na serveru nije konfigurirana; prikazani su nalazi lokalne provjere.'
@@ -370,6 +394,11 @@ export function citationCheckBudgetMs(step: AgentStepRecord, now: number): numbe
   const end = leaseEndMs(step)
   if (end === null) return null
   return Math.min(CITATION_CHECK_MAX_MS, end - CITATION_CHECK_RESERVE_MS - now)
+}
+
+/** Poruka neuspjeha provjere; kod provjere po dijelovima kaze koliko je dijelova provjereno. */
+function partial(message: string, done: number, total: number): string {
+  return total > 1 ? `Provjereno ${done} od ${total} dijelova poglavlja. ${message}` : message
 }
 
 function addUsage(a: UsageRecord | undefined, b: UsageRecord | undefined): UsageRecord {
@@ -419,6 +448,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
    * izvodenja provjere (provider, naplata, lease): nakon jednog ponovnog citanja istog kljuca provjera je
    * iskren neuspjeh uz isporuceno poglavlje, nikad zadrzan korak. Vec postojeca provjera pod istim
    * kljucem uvijek se vraca; novu pokrece samo `allowed` pravilo i dovoljan ostatak leasea.
+   *
+   * Dugo poglavlje (lib/manuscript/citation-chunks) provjerava se po dijelovima, redom, svaki dio kao
+   * zasebno naplaceno izvodenje s vlastitim kljucem i vlastitom odlukom o pokretanju (pravilo, ostatak
+   * leasea). Dijelovi ovise samo o tekstu poglavlja, pa oporavak nakon pada dobiva iste dijelove, iste
+   * kljuceve i iste ulaze. Nalazi se spajaju deterministicki u jedan CITATI:JSON blok, pa studio cita
+   * isti oblik kao kod jednog poziva. Dio koji se ne stigne pokrenuti obara cijelu AI provjeru (vidljivo
+   * uz poglavlje), nikad ne daje djelomican "bez nalaza".
    */
   const checkCitations = async (
     step: AgentStepRecord, sectionId: string, chapterText: string,
@@ -427,14 +463,21 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   ): Promise<{ check: AgentCitationCheckV1; usage?: UsageRecord }> => {
     const provider = input.providerForRole('checks')
     if (!provider) return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
-    const plan = model({ kind: 'citation_check', sectionId }, { chapterText }, false)
-    if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
-    let messages: ReturnType<typeof buildAutopilotMessages>
-    try {
-      messages = buildAutopilotMessages(input.manuscript, plan, engine)
-    } catch (error) {
-      if (error instanceof AgentStepBlockedError) return { check: { status: 'failed', message: error.message } }
-      throw error
+    const parts = citationCheckParts(chapterText)
+    const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
+    for (let index = 0; index < parts.length; index += 1) {
+      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index] }, false)
+      if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
+      try {
+        prepared.push({
+          messages: buildAutopilotMessages(input.manuscript, plan, engine),
+          maxOutputTokens: plan.maxOutputTokens,
+          requestId: parts.length === 1 ? autopilotCitationRequestId(input.runId, step) : autopilotCitationRequestId(input.runId, step, index + 1),
+        })
+      } catch (error) {
+        if (error instanceof AgentStepBlockedError) return { check: { status: 'failed', message: error.message } }
+        throw error
+      }
     }
     const authorizeStart = async () => {
       if (!serverWritingEnabled()) throw new CitationCheckNotStarted(CITATION_CHECK_SERVER_OFF)
@@ -444,40 +487,50 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       const budget = citationCheckBudgetMs(step, now())
       if (budget === null || budget < CITATION_CHECK_MIN_MS) throw new CitationCheckNotStarted(CITATION_CHECK_NO_TIME)
     }
-    const run = () => executeBilled(input.billing.db, {
-      provider,
-      agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
-      execution: executionFor(step),
-      userId: input.userId,
-      projectId: input.projectId,
-      requestId: autopilotCitationRequestId(input.runId, step),
-      agent: 'citation',
-      model: provider.model || provider.id,
-      maxOutputTokens: plan.maxOutputTokens,
-      providerOptions: { structuredEvidence: false },
-      authorizeStart,
-      // Ostatak budzeta od trenutka poziva, ne od odluke o pokretanju (rezervacija i start traju).
-      providerTimeoutMs: () => Math.max(1, citationCheckBudgetMs(step, now()) ?? 1),
-    })
-    let result: Awaited<ReturnType<typeof run>>
-    try {
-      result = await run()
-    } catch (error) {
-      if (error instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: error.message } }
-      // Nacrt je vec naplacen. Greska provjere ne smije zadrzati poglavlje: zapoceto izvodenje bez
-      // spremljenog odgovora (pad providera, istek leasea) kanonski ostaje nerijeseno zauvijek, pa bi
-      // korak zapeo u rekoncilijaciji, a student platio poglavlje koje nikad ne dobije. Isti kljuc se
-      // pokusava jos jednom: izgubljena potvrda (settle, upload) tada vraca izvorni odgovor bez novog
-      // poziva modela; RPC nikad ne generira ponovno pod potrosenim kljucem.
+    let usage: UsageRecord | undefined
+    const outputs: string[] = []
+    for (const part of prepared) {
+      const run = () => executeBilled(input.billing.db, {
+        provider,
+        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages: part.messages, maxTokens: part.maxOutputTokens } },
+        execution: executionFor(step),
+        userId: input.userId,
+        projectId: input.projectId,
+        requestId: part.requestId,
+        agent: 'citation',
+        model: provider.model || provider.id,
+        maxOutputTokens: part.maxOutputTokens,
+        providerOptions: { structuredEvidence: false },
+        authorizeStart,
+        // Ostatak budzeta od trenutka poziva, ne od odluke o pokretanju (rezervacija i start traju).
+        providerTimeoutMs: () => Math.max(1, citationCheckBudgetMs(step, now()) ?? 1),
+      })
+      let result: Awaited<ReturnType<typeof run>>
       try {
         result = await run()
-      } catch (retryError) {
-        if (retryError instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: retryError.message } }
-        return { check: { status: 'failed', message: CITATION_CHECK_UNFINISHED } }
+      } catch (error) {
+        if (error instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: partial(error.message, outputs.length, prepared.length) }, usage }
+        // Nacrt je vec naplacen. Greska provjere ne smije zadrzati poglavlje: zapoceto izvodenje bez
+        // spremljenog odgovora (pad providera, istek leasea) kanonski ostaje nerijeseno zauvijek, pa bi
+        // korak zapeo u rekoncilijaciji, a student platio poglavlje koje nikad ne dobije. Isti kljuc se
+        // pokusava jos jednom: izgubljena potvrda (settle, upload) tada vraca izvorni odgovor bez novog
+        // poziva modela; RPC nikad ne generira ponovno pod potrosenim kljucem.
+        try {
+          result = await run()
+        } catch (retryError) {
+          if (retryError instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: partial(retryError.message, outputs.length, prepared.length) }, usage }
+          return { check: { status: 'failed', message: partial(CITATION_CHECK_UNFINISHED, outputs.length, prepared.length) }, usage }
+        }
       }
+      usage = usage ? addUsage(usage, result.usage) : result.usage
+      const output = typeof result.output === 'string' ? result.output.trim() : ''
+      if (!output) return { check: { status: 'failed', message: 'AI provjera citata nije vratila odgovor.' }, usage }
+      outputs.push(output)
     }
-    const output = typeof result.output === 'string' ? result.output.trim() : ''
-    return { check: output ? { status: 'done', output } : { status: 'failed', message: 'AI provjera citata nije vratila odgovor.' }, usage: result.usage }
+    if (outputs.length === 1) return { check: { status: 'done', output: outputs[0] }, usage }
+    const merged = mergeCitationCheckOutputs(outputs)
+    if (merged.ok === false) return { check: { status: 'failed', message: `AI provjera citata za dio ${merged.part} od ${outputs.length} nije bila čitljiva; prikazani su nalazi lokalne provjere.` }, usage }
+    return { check: { status: 'done', output: merged.raw }, usage }
   }
 
   const execute = async (step: AgentStepRecord): Promise<Omit<AgentResultV1, 'agent'>> => {
@@ -495,6 +548,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     if (!provider) throw new AgentStepBlockedError('provider_capability_unavailable', 'AI model za ovaj korak nije konfiguriran.')
     const engine = await input.loadEngineProfile(input.manuscript)
     const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+    const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id)
     const policy = policyReader()
     // Pravilo fakulteta provjerava se prije svakog NOVOG poziva modela, ne samo na pocetku: mentorova
     // potvrda moze se povuci ili pravilo promijeniti dok run tece. Svako stanje osim `allowed`
@@ -506,14 +560,14 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     let started = false
     const result = await executeBilled(input.billing.db, {
       provider,
-      agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
+      agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: maxOutputTokens } },
       execution: executionFor(step),
       userId: input.userId,
       projectId: input.projectId,
       requestId: autopilotBillingRequestId(input.runId, step),
       agent: step.agent,
       model: provider.model || provider.id,
-      maxOutputTokens: plan.maxOutputTokens,
+      maxOutputTokens,
       providerOptions: { structuredEvidence: false },
       authorizeStart: async () => {
         // Prekidac kao i pravilo vrijedi samo za novo pokretanje: naplaceni odgovor ovog pokusaja
