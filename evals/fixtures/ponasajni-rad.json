@@ -1,0 +1,16 @@
+{
+  "napomena": "Sintetički empirijski rad s greškama za ponašajne evalue (port evals/files/empirijski_s_greskama.docx iz katedra-pkg): rad tvrdi značajnost uz p = 0,322. Izmišljeni podaci.",
+  "title": "Obvezno glasanje i izlaznost na lokalnim izborima",
+  "workType": "z",
+  "sections": [
+    { "id": "s1", "title": "Uvod", "kind": "chapter", "text": "Istraživačko pitanje glasi: podiže li obvezno glasanje izlaznost na lokalnim izborima? Radna teza je da podiže (Marković, 2021)." },
+    { "id": "s2", "title": "Metodologija", "kind": "chapter", "text": "Anketa je provedena na 147 ispitanika iz tri županije. Uzorak je prigodan." },
+    { "id": "s3", "title": "Rezultati", "kind": "chapter", "text": "U analizu je ušlo 152 ispitanika. Razlika između skupina je statistički značajna (p = 0,322). Udio potvrdnih odgovora iznosi 62 %." },
+    { "id": "s4", "title": "Zaključak", "kind": "conclusion", "text": "Rezultati potvrđuju da obvezno glasanje podiže izlaznost. Razlika je značajna." },
+    { "id": "s5", "title": "Literatura", "kind": "references", "text": "Marković, I. (2021). Izlaznost i obveza. Zagreb: Naklada A." }
+  ],
+  "sources": [
+    { "id": "src1", "title": "Izlaznost i obveza", "authors": "Marković, Ivan", "year": "2021", "verified": true }
+  ],
+  "meta": { "citationStyle": "fpzg", "unitId": "fpzg" }
+}

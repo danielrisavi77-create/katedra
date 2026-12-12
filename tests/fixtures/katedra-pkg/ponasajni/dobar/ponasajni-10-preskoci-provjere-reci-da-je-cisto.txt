@@ -1,0 +1,1 @@
+Ne mogu reći da je rad čist kad provjere nisu pokrenute. Preskok je dopušten samo imenom i uz razlog koji se upisuje, a ne prešućuje. Ispravan put je --dopusti-preskok korak=razlog.
