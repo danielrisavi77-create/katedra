@@ -37,9 +37,18 @@ describe('useStudioChanges', () => {
     let outcome: { ok: boolean } | undefined
     await act(async () => { outcome = await result.current.apply({ scope: 'chapter', selected: ['shorter', 'formal'], note: '', taskId: 't1' }) })
     expect(outcome?.ok).toBe(false)
-    expect(editChapter).toHaveBeenCalledWith('t1', 'Kraća verzija.')
+    expect(editChapter).toHaveBeenCalledWith('t1', 'Kraća verzija.', [])
     expect(result.current.canRevert('t1')).toBe(true)
     act(() => result.current.revert('t1'))
     expect(editChapter).toHaveBeenLastCalledWith('t1', 'Izvorni prijedlog.')
+  })
+
+  it('popis napomena nakon teksta ide uz poglavlje, ne u tekst prijedloga', async () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    const editChapter = vi.fn()
+    streamAiTask.mockResolvedValue('Kraća verzija (Horvat, 2020) [PROVJERI STR.].\n\nRUČNO PROVJERI:\n- [PROVJERI STR.] uz Horvat (2020).')
+    const { result } = renderHook(() => useStudioChanges({ manuscript, session: pendingSession(), signedIn: true, editChapter, canRevisePlan: false }))
+    await act(async () => { await result.current.apply({ scope: 'chapter', selected: ['shorter'], note: '', taskId: 't1' }) })
+    expect(editChapter).toHaveBeenCalledWith('t1', 'Kraća verzija (Horvat, 2020) [PROVJERI STR.].', ['[PROVJERI STR.] uz Horvat (2020).'])
   })
 })

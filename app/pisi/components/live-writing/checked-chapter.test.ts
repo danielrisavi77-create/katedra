@@ -131,3 +131,19 @@ describe('ciljana revizija u pregledniku (dio B)', () => {
   })
 })
 
+
+describe('napomene nakon teksta u pregledniku', () => {
+  const NOTES = '\n\nRUČNO PROVJERI:\n- [PROVJERI STR.] uz Horvat (2020).'
+  it('tijelo ide u poglavlje, prikaz i sljedeći dio; napomene uz rezultat', async () => {
+    const shown: string[] = []
+    const { fn, calls } = stream({ one: ONE + NOTES })
+    const result = await writeCheckedChapter({ ...base, stream: fn, show: (text) => shown.push(text) })
+    expect(result).toMatchObject({ kind: 'done', text: `2.1. Stavovi\n\n${ONE}\n\n2.2. Potpora\n\n${TWO}`, notes: ['[PROVJERI STR.] uz Horvat (2020).'] })
+    expect(calls[1].previous).not.toContain('RUČNO PROVJERI')
+    expect(shown.every((text) => !text.includes('RUČNO PROVJERI'))).toBe(true)
+  })
+  it('negativna kontrola: bez popisa nema napomena', async () => {
+    const { fn } = stream({})
+    expect(await writeCheckedChapter({ ...base, stream: fn })).toMatchObject({ kind: 'done', notes: [] })
+  })
+})

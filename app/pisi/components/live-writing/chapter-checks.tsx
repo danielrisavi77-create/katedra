@@ -45,3 +45,19 @@ export function ChapterChecks({ checks, stale = false, className = 'lws-note' }:
     </div>
   )
 }
+
+/**
+ * Napomene nakon teksta koje je model dao uz poglavlje (popis RUČNO PROVJERI s oznakama i razlozima). Odvojene su od
+ * teksta rada (lib/academic/answer-notes): ne idu u rukopis, izvoz u Word, opseg ni provjere, nego ovdje studentu.
+ */
+export function ChapterNotes({ notes, className = 'lws-note' }: { notes: readonly string[] | undefined; className?: string }) {
+  if (!notes?.length) return null
+  return (
+    <div className={className} role="note" data-chapter-notes="">
+      <details>
+        <summary>Ručno provjeri ({notes.length})</summary>
+        <ul>{notes.map((note, index) => <li key={`${index}-${note.slice(0, 24)}`}>{note}</li>)}</ul>
+      </details>
+    </div>
+  )
+}

@@ -126,6 +126,11 @@ export interface AgentResultV1 {
    * PROVJERI, pitanja za autora). Nije tehnička provjera dokumenta; formu provjerava samo Lekta.
    */
   autopilotChecks?: AutopilotChecksV1
+  /**
+   * Autopilot: popis napomena nakon teksta (RUCNO PROVJERI) odvojen od teksta rada (lib/academic/answer-notes). Nije dio
+   * rada: ne ide u sekciju, izvoz, opseg ni provjere; studio ga prikazuje uz poglavlje.
+   */
+  answerNotes?: string[]
 }
 
 export interface AgentPolicyNoticeV1 {

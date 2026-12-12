@@ -91,6 +91,25 @@ describe('runHardChecks: pokrivenost poglavlja', () => {
     expect(failed(withPassage)).not.toContain('pokrivenost: bez HARD nalaza')
   })
 
+  // Prvi živi test (fpzg-populizam-2024): Sažetak (470 riječi) i Summary (464) bili su HARD "treba_autora" jer im plan
+  // ne navodi izvore. Sažetak se provjerava protiv rada, ne protiv izvora (katedra-pkg pisanje_dokument.md §3.0b).
+  it('sažetak, summary i literatura nisu predmet pokrivenosti: napisani bez izvora ne obaraju slučaj', () => {
+    const apparatus = [{ title: 'Sažetak', pages: 1 }, { title: 'Summary', pages: 1 }, { title: 'Literatura', pages: 1 }, { title: 'Prilog 1', role: 'prilozi', pages: 1 }]
+    const plan = { chapters: [...(pack.plan?.chapters ?? []), ...apparatus] }
+    const r = run(manuscript([written('Sažetak', 470), written('Summary', 464), written('Literatura', 745), written('Prilog 1', 300)]), { plan, passages: pack.passages })
+    expect(failed(r)).not.toContain('pokrivenost: bez HARD nalaza')
+    expect(r.coverage.map((c) => c.title)).toEqual(['Teorijski okvir', 'Analiza', 'Rasprava'])
+    expect(r.signals.filter((s) => s.source === 'pokrivenost' && /Sažetak|Summary|Literatura|Prilog/.test(s.message))).toEqual([])
+  })
+
+  it('negativna kontrola: poglavlje razrade bez izvora u planu i dalje je HARD treba_autora kad je napisano', () => {
+    const plan = { chapters: [...(pack.plan?.chapters ?? []), { title: 'Sažetak', pages: 1 }, { title: 'Studija slučaja', pages: 3 }] }
+    const r = run(manuscript([written('Sažetak', 470), written('Studija slučaja', 400)]), { plan, passages: pack.passages })
+    const detail = r.checks.find((c) => c.name === 'pokrivenost: bez HARD nalaza')?.detail ?? ''
+    expect(detail).toContain('[Studija slučaja]')
+    expect(detail).not.toContain('[Sažetak]')
+  })
+
   it('SIGNAL: smanjen opseg i prekoračenje preporučenog opsega idu u signale, ne u pad', () => {
     const r = run(manuscript([written('Analiza', 1500)]), { plan: pack.plan, passages: pack.passages })
     expect(r.signals.filter((s) => s.source === 'pokrivenost').map((s) => s.id)).toContain('pokrivenost-opseg-iznad-gradje')

@@ -4,7 +4,7 @@ import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import type { SourceCandidate } from '../../server/sources/types'
-import { chapterEvidence, type ChapterEvidence, type CoveragePlanChapter } from '../../academic/evidence-coverage'
+import { chapterEvidence, coverageExempt, type ChapterEvidence, type CoveragePlanChapter } from '../../academic/evidence-coverage'
 import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
 import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
@@ -121,6 +121,8 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
     const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(s.text)]))
     const stopped: RawFinding[] = []
     for (const chapter of extras.plan.chapters) {
+      // Sažetak, summary, literatura i prilozi nemaju vlastite izvore: pokrivenost se na njih ne primjenjuje (kao u pisanju).
+      if (coverageExempt(chapter)) continue
       const evidence = chapterEvidence(chapter, msources, extras.passages ?? [])
       coverage.push({ title: evidence.title, verdict: evidence.verdict, counts: evidence.counts, plannedWords: evidence.plannedWords, recommendedWords: evidence.recommendedWords })
       const wrote = written.get(normTitle(chapter.title)) ?? 0

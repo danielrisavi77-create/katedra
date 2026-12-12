@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { runJudge, validateJudgeOutput, type JudgeFn } from './judge'
+import type { JudgeCriterion } from './judge-criteria'
 import { RUBRIC_DIMENSIONS, type QualityManuscript, type RubricDimension } from './rubric'
 
 const MANUSCRIPT: QualityManuscript = {
@@ -8,7 +9,7 @@ const MANUSCRIPT: QualityManuscript = {
   sources: [],
 }
 const DIMS: RubricDimension[] = ['thesis', 'fillers']
-const good = (dimension: RubricDimension) => ({ dimension, score: 0.8, rationale: 'Teza je izrečena.', evidence: [{ quote: 'u radu se tvrdi da je povjerenje povezano s nacionalnim institucijama' }] })
+const good = (dimension: JudgeCriterion) => ({ dimension, score: 0.8, rationale: 'Teza je izrečena.', evidence: [{ quote: 'u radu se tvrdi da je povjerenje povezano s nacionalnim institucijama' }] })
 
 describe('validateJudgeOutput', () => {
   it('prihvaća ocjene s doslovnim citatom (razmaci i velika slova se normaliziraju)', () => {

@@ -10,6 +10,7 @@ import { isChapterTask, type LiveSession } from '../../../../lib/manuscript/live
 import { plainTextDocument } from '../../../../lib/manuscript/model'
 import { isRestoreSnapshotSafe, recordManuscriptVersion } from '../../../../lib/manuscript/versions-history'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { planChangeRequest, planChangeSteps, type ChangeKey, type ChangeScope } from './studio-changes'
 
 export interface ChangeRequest {
@@ -28,7 +29,7 @@ export interface StudioChangesOptions {
   session: LiveSession
   signedIn: boolean
   /** Zamjenjuje tekst poglavlja koje još čeka odluku (prijedlog); ništa ne ulazi u rukopis. */
-  editChapter: (taskId: string, text: string) => void
+  editChapter: (taskId: string, text: string, notes?: string[]) => void
   revisePlan?: (request: string) => void
   /** Plan se smije mijenjati samo dok se piše plan, prije prvog poglavlja. */
   canRevisePlan: boolean
@@ -107,11 +108,13 @@ export function useStudioChanges(options: StudioChangesOptions) {
               onResponse: (response) => attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')),
               onText: () => undefined,
             })
-            if (!result.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
+            // Popis napomena nakon teksta (RUČNO PROVJERI) ide uz poglavlje, ne u tekst prijedloga.
+            const split = splitAnswerNotes(result)
+            if (!split.body) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
             attempt.complete()
-            text = result.trim()
+            text = split.body
             history.push(text)
-            editChapter(task.id, text)
+            editChapter(task.id, text, split.notes)
           } catch (error) {
             attempt.cancel()
             if (error instanceof DOMException && error.name === 'AbortError') {

@@ -12,7 +12,7 @@ import { wordCount } from './studio-stats'
 import { useStudioChanges } from './use-studio-changes'
 import { MobileFinished } from './mobile-finished'
 import { CitationPanel } from './live-writing-studio'
-import { ChapterChecks } from './chapter-checks'
+import { ChapterChecks, ChapterNotes } from './chapter-checks'
 
 export interface MobileStudioProps {
   session: LiveSession
@@ -27,7 +27,7 @@ export interface MobileStudioProps {
   onClose?: () => void
   onAccept?: (taskId: string) => void
   onReject?: (taskId: string) => void
-  onEdit?: (taskId: string, text: string) => void
+  onEdit?: (taskId: string, text: string, notes?: string[]) => void
   onAcceptAll?: () => void
   onRevisePlan?: (request: string) => void
   onNeedPass?: () => void
@@ -97,7 +97,7 @@ export function MobileStudio(props: MobileStudioProps) {
     manuscript,
     session,
     signedIn: props.signedIn,
-    editChapter: (taskId, text) => props.onEdit?.(taskId, text),
+    editChapter: (taskId, text, notes) => props.onEdit?.(taskId, text, notes),
     revisePlan: props.onRevisePlan,
     canRevisePlan: canChangePlan,
     onNeedPass: props.onNeedPass,
@@ -180,6 +180,7 @@ export function MobileStudio(props: MobileStudioProps) {
             )}
             {chapter.text && chapter.policyNotice && <p className="pis-mst-note" role="note">{chapter.policyNotice}</p>}
             {chapter.text && !editing && <ChapterChecks checks={chapter.checks} stale={chapter.checksStale} className="pis-mst-note" />}
+            {chapter.text && !editing && <ChapterNotes notes={chapter.notes} className="pis-mst-note" />}
             {chapter.text && !editing && <p className="pis-mst-count">{wordCount(chapter.text)} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && viewTask.status !== 'running' && !decisionsElsewhere ? ' · prijedlog, još nije u rukopisu' : chapter.decision === 'accepted' ? ' · u rukopisu' : ''}</p>}
           </article>
         ) : planOpen && session.plan?.plan ? (

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
-import { chapterEvidence, sourceEvidenceLevel } from './evidence-coverage'
+import { chapterEvidence, coverageExempt, sourceEvidenceLevel } from './evidence-coverage'
 
 const abstractOf = (words: number) => Array.from({ length: words }, (_, index) => `rijec${index}`).join(' ')
 const src = (id: string, authors: string, year: string, abstract?: string, extra: Partial<ManuscriptSourceV1> = {}): ManuscriptSourceV1 => ({ id, title: `Naslov ${id}`, authors, year, abstract, origin: 'registry', verified: false, ...extra })
@@ -111,5 +111,17 @@ describe('odlomci izabrani za poglavlje kad ih plan ne imenuje (plan prije korak
     const named = chapterEvidence({ ...unnamed, sources: ['I1'] }, SOURCES, [passage('doi:10.1/maz'), passage('doi:10.1/sen', 2)], { chapterPassages: true })
     expect(named).toMatchObject({ verdict: 'dovoljno', plannedFrom: 'plan' })
     expect(named.planned.map((item) => item.key)).toEqual(['I1'])
+  })
+})
+
+describe('coverageExempt: dijelovi bez vlastitih izvora (sažetak se provjerava protiv rada)', () => {
+  it('sažetak, summary, literatura i prilozi su izuzeti, iz naslova ili iz uloge plana', () => {
+    for (const title of ['Sažetak', 'Summary', 'Abstract', 'Literatura', 'Popis literature', 'Prilozi']) expect(coverageExempt({ title }), title).toBe(true)
+    expect(coverageExempt({ title: 'Kratki pregled', role: 'sazetak' })).toBe(true)
+  })
+
+  it('negativna kontrola: uvod, razrada i zaključak nisu izuzeti; uloga plana ima prednost pred naslovom', () => {
+    for (const title of ['1. Uvod', '2. Teorijski okvir', '4. Analiza', '5. Zaključak']) expect(coverageExempt({ title }), title).toBe(false)
+    expect(coverageExempt({ title: 'Sažetak nalaza', role: 'analiza' })).toBe(false)
   })
 })

@@ -114,4 +114,12 @@ describe('WritingComposer', () => {
     await user.click(screen.getByRole('button', { name: 'Fokus način rada' }))
     expect(onToggleFocus).toHaveBeenCalled()
   })
+
+  it('napomene nakon teksta stoje uz prijedlog, odvojeno od teksta prijedloga', () => {
+    const proposal = { id: 'p1', sectionId: 's1', action: 'draft', baseRevision: 'r', proposedText: 'Tekst rada.', status: 'ready' as const, createdAt: '2026-12-12T10:00:00.000Z' }
+    render(<WritingComposer sectionTitle="Uvod" onRun={vi.fn()} proposal={proposal} proposalNotes={['[PROVJERI STR.] uz Horvat (2020).']} />)
+    expect(screen.getByRole('textbox', { name: 'Tekst AI prijedloga' })).toHaveProperty('value', 'Tekst rada.')
+    expect(screen.getByText('Ručno provjeri (1)')).toBeTruthy()
+    expect(screen.getByText('[PROVJERI STR.] uz Horvat (2020).')).toBeTruthy()
+  })
 })

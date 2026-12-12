@@ -14,6 +14,7 @@ import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { sourceQualityClass, type QualityClass } from '../server/sources/screen'
 import { foldDiacritics } from '../evidence/text'
+import { sectionRole, type SectionRole } from './section-roles'
 import { authorKey, cleanAbstract, familyNames } from './source-names'
 
 /** Riječi po stranici plana (PlanChapter.pages * 300). */
@@ -33,6 +34,22 @@ export interface CoveragePlanChapter {
   words?: number
   /** Planirani izvori poglavlja: id izvora ili ključ iz konteksta ("I3"). Bez njih se čitaju iz `content`. */
   sources?: readonly string[]
+  /** Uloga iz plana (AutopilotPlan.chapters[n].role); bez nje se izvodi iz naslova (sectionRole). */
+  role?: string
+}
+
+/**
+ * Dijelovi bez vlastitih izvora, na koje se pokrivenost ne primjenjuje: sažetak i summary (katedra-pkg
+ * pisanje_dokument.md §3.0b: sažetak se provjerava protiv rada, ne protiv izvora, i ne uvodi citate), popis literature
+ * i prilozi. Isti skup kao aparat u PLAN GATE-u (plan-gate.ts APPARATUS_ROLES), koji im ne traži izvore. Prvi živi test
+ * (fpzg-populizam-2024): benchmark je Sažetak i Summary proglasio HARD "treba_autora" jer im plan ne navodi izvore.
+ */
+export const COVERAGE_EXEMPT_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazetak', 'summary', 'literatura', 'prilozi'])
+
+/** Vrijedi li pokrivenost za dio: uloga iz plana ima prednost, inače se izvodi iz naslova i vrste sekcije. */
+export function coverageExempt(part: { title: string; role?: string | null; kind?: Parameters<typeof sectionRole>[1] }): boolean {
+  const role = part.role?.trim() || sectionRole(part.title, part.kind)
+  return COVERAGE_EXEMPT_ROLES.has(role as SectionRole)
 }
 
 export interface SourceCoverage {

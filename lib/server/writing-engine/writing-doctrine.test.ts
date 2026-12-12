@@ -7,7 +7,7 @@ import { FPZG_OVERLAY } from './faculties/fpzg'
 import type { FacultyOverlay } from './faculties/types'
 import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
-import { buildWritingDoctrine, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
+import { buildWritingDoctrine, COHESION_RULE, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
 
 const RQ = 'Istraživačko pitanje rada glasi: u kojoj su mjeri i u kojim oblicima (usmjerenost na narod, antielitizam, isključivanje drugih) objave odabranih političkih aktera na društvenim mrežama u službenoj kampanji za parlamentarne izbore 2024. sadržavale populističke elemente te razlikuju li se po tome etablirane stranke i stranke izazivači?'
 const INTRO = `Kampanja 2024. bila je kratka. ${RQ} Cilj rada je dvojak. Prvo, rad opisuje oblike populizma.`
@@ -46,6 +46,22 @@ describe('doktrina pisanja u stvarnom promptu', () => {
     for (const needle of ['"kroz povijest"', '"Nadalje"', '"Riječ je o"', '"doduše"', '", a ne"', 'najviše oko 4 na 1.000 riječi', 'apozicije između dviju crtica', '[PROVJERI NN BR.]', 'Napomena za studenta', 'suprotno razini']) {
       expect(block).toContain(needle)
     }
+  })
+
+  // Prvi živi test (fpzg-populizam-2024): kohezija 6,6 do 10,5 na 1.000 riječi (prag 15), dominantno "pa". Doktrina je
+  // samo zabranjivala šavove; stil_pipeline.md korak 2 traži i zamjenu pravim veznicima (check_ai_style.py VEZNICI).
+  it('kohezija: pozitivna uputa s pravim veznicima paketa, bez praznih šavova i ograda, i bez dominantnog "pa"', () => {
+    const VEZNICI = ['jer', 'budući da', 's obzirom na to da', 'zbog toga', 'zbog čega', 'stoga', 'tako da', 'pa', 'naime', 'utoliko', 'upravo zato', 'prema tome', 'međutim', 'no', 'ipak', 'doduše', 'nasuprot tome', 's druge strane', 'za razliku od toga', 'premda', 'iako', 'dok', 'umjesto toga', 'pritom', 'ujedno', 'istodobno', 'usto', 'povrh toga', 'zauzvrat', 'dakle', 'čime', 'time', 'doista', 'štoviše', 'čim', 'otkako']
+    const BANNED = ['nadalje', 'osim toga', 'također', 'doduše', 'svakako', 'zapravo', 'dakako']
+    const notGenuine = (words: string[]) => words.filter((word) => !VEZNICI.includes(word) || BANNED.includes(word))
+    const examples = (/\(([^)]*)\)/.exec(COHESION_RULE)?.[1] ?? '').split(', ')
+    expect(buildWritingDoctrine(null)).toContain(COHESION_RULE)
+    expect(COHESION_RULE).toContain('stvaran odnos')
+    expect(COHESION_RULE).toContain('nijedan veznik, ni "pa", ne prevladava')
+    expect(examples.length).toBeGreaterThanOrEqual(4)
+    expect(notGenuine(examples)).toEqual([])
+    // Negativna kontrola: prazni šav i ograda u primjerima bili bi uhvaćeni.
+    expect(notGenuine([...examples, 'također', 'doduše'])).toEqual(['također', 'doduše'])
   })
 
   it('ne proturječi odlukama vlasnika: ravni navodnici, crtice po glas_fpzg §7, student odobrava plan', () => {
