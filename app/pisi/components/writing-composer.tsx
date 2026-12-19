@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { type ChangeEvent, type FormEvent, useState } from 'react'
 
 import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../../lib/manuscript/context'
 import type { AiProposalV1 } from '../../../lib/manuscript/types'
@@ -41,6 +41,7 @@ export function WritingComposer({
   onReject,
   onEdit,
   onToggleFocus,
+  preset,
 }: {
   sectionTitle: string
   selectionText?: string
@@ -57,6 +58,8 @@ export function WritingComposer({
   onReject?: () => void
   onEdit?: (text: string) => void
   onToggleFocus?: () => void
+  /** Unaprijed pripremljen zahtjev (npr. mentorova primjedba); novi `id` ga ponovno upisuje. Ne šalje se sam. */
+  preset?: { id: number; action: ManuscriptAiAction; text: string } | null
 }) {
   const [prompt, setPrompt] = useState('')
   const [requestType, setRequestType] = useState<ManuscriptAiAction>('question')
@@ -65,6 +68,13 @@ export function WritingComposer({
   const [removedAttachments, setRemovedAttachments] = useState<string[]>([])
   const [uploadError, setUploadError] = useState('')
   const [uploading, setUploading] = useState(false)
+  // Novi pripremljeni zahtjev upisuje se jednom, pri renderu (bez efekta), pa ga student zatim slobodno uređuje.
+  const [presetId, setPresetId] = useState<number | null>(null)
+  if (preset && preset.id !== presetId) {
+    setPresetId(preset.id)
+    setPrompt(preset.text)
+    setRequestType(preset.action)
+  }
   const effectiveRequestType = !selectionText && (requestType === 'expand' || requestType === 'shorten') ? 'question' : requestType
 
   const attachments = Array.from(new Set([...(materials || []).map((material) => material.name), ...localAttachments])).filter((name) => !removedAttachments.includes(name))

@@ -41,6 +41,7 @@ export function ProjectDrawer({
   onAddMentorTask,
   onToggleMentorTask,
   onImportMentorFeedback,
+  onWorkOnMentorTask,
   onBackup,
   onRestore,
   onImportText,
@@ -73,6 +74,7 @@ export function ProjectDrawer({
   onToggleMentorTask: (id: string) => void
   /** Komentari iz Worda ili e-maila; vraća broj dodanih zadataka. */
   onImportMentorFeedback?: (items: MentorFeedbackItem[]) => number
+  onWorkOnMentorTask?: (task: MentorTaskV1) => void
   onBackup: () => void
   onRestore: (file: File) => void
   onImportText: (file: File) => void
@@ -146,7 +148,7 @@ export function ProjectDrawer({
           )}
 
           {tab === 'mentor' && (
-            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} />
+            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} onWorkOn={onWorkOnMentorTask} />
           )}
 
           {tab === 'rules' && (

@@ -2,7 +2,7 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
-import { anchorStatus, feedbackToTasks, locateFeedback, parseDocxComments, parseFeedbackText, readMentorTasks, FeedbackImportError } from './mentor-feedback'
+import { anchorStatus, feedbackToTasks, mentorFixInstruction, locateFeedback, parseDocxComments, parseFeedbackText, readMentorTasks, FeedbackImportError } from './mentor-feedback'
 import type { ManuscriptV1, TiptapNode } from './types'
 
 const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -79,5 +79,12 @@ describe('komentari iz Worda', () => {
   it('dokument bez komentara daje prazno, a datoteka koja nije .docx grešku', async () => {
     expect(await parseDocxComments(await docx({ 'word/document.xml': `<w:document ${W}><w:body/></w:document>` }))).toEqual([])
     await expect(parseDocxComments(new TextEncoder().encode('nije zip'))).rejects.toBeInstanceOf(FeedbackImportError)
+  })
+})
+
+describe('uputa za izmjenu po primjedbi', () => {
+  it('navodi primjedbu, dio rada i ograničava izmjenu na primjedbu', () => {
+    expect(mentorFixInstruction({ text: 'Navedite izvor.', anchor: 'stabilno visok' })).toBe('Mentorova primjedba: "Navedite izvor.". Odnosi se na dio: "stabilno visok". Promijeni samo ono što primjedba traži, ostatak teksta ostavi kako jest.')
+    expect(mentorFixInstruction({ text: 'Uvod treba tezu.' })).toBe('Mentorova primjedba: "Uvod treba tezu.". Promijeni samo ono što primjedba traži, ostatak teksta ostavi kako jest.')
   })
 })
