@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { documentText } from '../../../lib/manuscript/model'
 import type { ManuscriptVersion, VersionHistoryStatus } from '../../../lib/manuscript/versions-history'
+import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+import { compareManuscripts, type ManuscriptDiff } from '../../../lib/manuscript/version-diff'
 
 const REASON_LABEL: Record<ManuscriptVersion['reason'], string> = { auto: 'Automatski', manual: 'Ručno', before_restore: 'Prije vraćanja' }
 const EXCERPT_CHARS = 500
@@ -13,14 +15,17 @@ function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('hr-HR')
 }
 
-export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore }: {
+export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, current }: {
   status: VersionHistoryStatus
   versions: ManuscriptVersion[]
   onSaveNow: () => void
   onRestore: (versionId: string) => void
+  /** Trenutni rukopis, za usporedbu s odabranom verzijom. */
+  current?: Pick<ManuscriptV1, 'sections'>
 }) {
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [comparing, setComparing] = useState(false)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const restoreRef = useRef<HTMLButtonElement>(null)
   const ordered = [...versions].reverse()
@@ -43,7 +48,7 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore }: 
                 <b>{version.label}</b>
                 <small>{formatDate(version.createdAt)} · {REASON_LABEL[version.reason]} · {version.wordCount} riječi · sekcija {version.sectionCount}</small>
               </div>
-              <button type="button" aria-pressed={previewId === version.id} aria-label={`Pregledaj verziju od ${formatDate(version.createdAt)}`} onClick={() => { setPreviewId(previewId === version.id ? null : version.id); setConfirming(false) }}>Pregledaj</button>
+              <button type="button" aria-pressed={previewId === version.id} aria-label={`Pregledaj verziju od ${formatDate(version.createdAt)}`} onClick={() => { setPreviewId(previewId === version.id ? null : version.id); setConfirming(false); setComparing(false) }}>Pregledaj</button>
             </li>
           ))}
         </ul>}
@@ -54,6 +59,8 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore }: 
             const text = documentText(section.content)
             return <article key={section.id}><b>{section.title}</b><p>{text ? (text.length > EXCERPT_CHARS ? `${text.slice(0, EXCERPT_CHARS)}…` : text) : 'Prazna sekcija.'}</p></article>
           })}
+          {current && <button type="button" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>{comparing ? 'Sakrij usporedbu' : 'Usporedi s trenutnim tekstom'}</button>}
+          {current && comparing && <VersionDiffView diff={compareManuscripts(preview.manuscript, current)} />}
           {!confirming
             ? <button type="button" ref={restoreRef} onClick={() => setConfirming(true)}>Vrati ovu verziju</button>
             : <div role="alertdialog" aria-modal="false" aria-labelledby="pis-version-confirm-title" aria-describedby="pis-version-confirm-body">
@@ -64,6 +71,38 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore }: 
             </div>}
         </section>
       )}
+    </div>
+  )
+}
+
+const STATUS_LABEL: Record<ManuscriptDiff['sections'][number]['status'], string> = { dodano: 'Novo poglavlje', uklonjeno: 'Uklonjeno poglavlje', izmijenjeno: 'Izmijenjeno', isto: 'Bez promjena' }
+const MAX_SHOWN_CHANGES = 12
+const signed = (value: number): string => (value > 0 ? `+${value}` : String(value))
+
+/** Što se promijenilo od odabrane verzije do trenutnog teksta, po poglavljima i odlomcima. */
+export function VersionDiffView({ diff }: { diff: ManuscriptDiff }) {
+  if (!diff.changedSections) return <p role="status">Trenutni tekst jednak je ovoj verziji.</p>
+  return (
+    <div className="pis-version-diff" aria-label="Usporedba s trenutnim tekstom">
+      <p>Od ove verzije: {diff.changedSections} {diff.changedSections === 1 ? 'promijenjeno poglavlje' : 'promijenjenih poglavlja'}, {signed(diff.wordDelta)} riječi.</p>
+      <ul className="pis-tool-list">
+        {diff.sections.filter((section) => section.status !== 'isto').map((section) => (
+          <li key={section.sectionId}>
+            <div>
+              <b>{section.title}</b>
+              <small>{STATUS_LABEL[section.status]}{section.previousTitle ? ` (prije: ${section.previousTitle})` : ''} · {signed(section.wordDelta)} riječi</small>
+            </div>
+            {section.changes.length > 0 && <ul className="pis-diff-changes">
+              {section.changes.slice(0, MAX_SHOWN_CHANGES).map((change, index) => (
+                <li key={index} data-change={change.kind}>
+                  {change.kind === 'dodano' ? <ins>+ {change.text.length > 300 ? `${change.text.slice(0, 300)}…` : change.text}</ins> : <del>− {change.text.length > 300 ? `${change.text.slice(0, 300)}…` : change.text}</del>}
+                </li>
+              ))}
+              {section.changes.length > MAX_SHOWN_CHANGES && <li>… još {section.changes.length - MAX_SHOWN_CHANGES} promjena</li>}
+            </ul>}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
