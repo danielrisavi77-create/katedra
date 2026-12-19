@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import {
-  acceptFix, acceptRevision, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, planDeviation, revisionPlan, runChapterChecks, splitStitched, stitchParts,
+  acceptFix, acceptRevision, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, planDeviation, revisionPlan, runChapterChecks, shortChapterFindings, splitStitched, stitchParts,
   summarizeChecks, worstCategory, type CoverageInput, type DraftPart,
 } from './autopilot-checks'
 
@@ -189,3 +189,10 @@ describe('ciljana revizija: plan iz prethodnog pokušaja (dio B)', () => {
   })
 })
 
+describe('prekratko poglavlje (test s modelom, 19. 12. 2026.)', () => {
+  it('poglavlje ispod donje granice specifikacije dobiva signal, a na granici ili bez granice ne', () => {
+    expect(shortChapterFindings(971, 1050, '1. Uvod')).toEqual([{ id: 'opseg-ispod-granice', source: 'plan', level: 'SIGNAL', message: 'poglavlje "1. Uvod" ima 971 riječi, ispod donje granice od 1050 riječi', advice: 'Dopiši ono što plan poglavlja traži ili zapiši odstupanje od plana s razlogom; manjak ide na račun ukupnog opsega rada.' }])
+    expect(shortChapterFindings(1050, 1050, '1. Uvod')).toEqual([])
+    expect(shortChapterFindings(10, 0, '1. Uvod')).toEqual([])
+  })
+})

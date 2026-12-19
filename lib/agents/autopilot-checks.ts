@@ -421,6 +421,16 @@ export function lengthFindings(traces: readonly LengthTrace[], titleOf: (part: n
   return out
 }
 
+/**
+ * Poglavlje kraće od donje granice specifikacije (wordMin, ne cilj). Granice izlaza paze samo da poglavlje ne bude
+ * predugo, pa bi prekratko poglavlje inače prošlo bez traga. Signal, ne blokada: kratko poglavlje može biti
+ * opravdano (malo građe), ali student to mora vidjeti i odlučiti.
+ */
+export function shortChapterFindings(words: number, floor: number, title: string): AutopilotCheckFinding[] {
+  if (!(floor > 0) || words >= floor) return []
+  return [{ id: 'opseg-ispod-granice', source: 'plan', level: 'SIGNAL', message: `poglavlje "${title}" ima ${words} riječi, ispod donje granice od ${floor} riječi`, advice: 'Dopiši ono što plan poglavlja traži ili zapiši odstupanje od plana s razlogom; manjak ide na račun ukupnog opsega rada.' }]
+}
+
 export function summarizeChecks(input: {
   text: string
   run: ReturnType<typeof runChapterChecks>

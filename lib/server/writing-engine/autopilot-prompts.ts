@@ -16,7 +16,7 @@ import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, fitBody, fitLines, FULL_LIMITS, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
-import { formatSpecForPlan, formatSpecForSection, type PaperSpec } from './paper-spec'
+import { formatSpecForPlan, formatSpecForSection, specSectionFor, type PaperSpec } from './paper-spec'
 import { formatSourceSection } from './source-context'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
@@ -199,7 +199,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
       if (chapter.sources?.length && limits.planChars > 0) parts.push(`Planirani izvori poglavlja (ključevi iz popisa izvora): ${chapter.sources.join(', ')}`)
       if (chapter.visuals.length && limits.planChars > 0) parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke): ${clip(chapter.visuals.join('; '), limits.planChars)}`)
       if (chapter.pages > 0 && !specLines.length) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
-      if (chapter.pages > 0 && !chapter.subchapters?.length) parts.push(`ČVRSTA GRANICA OPSEGA: najviše ${pagesToWords(chapter.pages)} riječi proze; tekst iznad granice se skraćuje.`)
+      if (chapter.pages > 0 && !chapter.subchapters?.length) parts.push(`ČVRSTA GRANICA OPSEGA: najviše ${chapterHardCap(chapter.pages, spec, section, sections)} riječi proze; tekst iznad granice se skraćuje.`)
     }
   }
   parts.push(...specLines)
@@ -214,12 +214,21 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   return parts.join('\n\n')
 }
 
+/**
+ * Tvrda granica poglavlja pisanog u cjelini, iz istog izvora kao granica izlaza (chapterWordCeiling): dio
+ * specifikacije ima prednost pred stranicama iz plana, pa granica nikad nije ispod cilja specifikacije.
+ */
+function chapterHardCap(pages: number, spec: PaperSpec | null | undefined, section: ChapterInstructionInput['section'], sections: ChapterInstructionInput['sections']): number {
+  const match = spec ? specSectionFor(spec, section, sections) : null
+  return match && match.wordTarget ? Math.max(match.wordMax, match.wordTarget) : pagesToWords(pages)
+}
+
 /** pisanje.md §1.2: jedno potpoglavlje po ciklusu. Naslov upisuje determinističko slaganje, ne model. */
 function subchapterInstruction(part: number, total: number, sub: PlanSubchapter): string {
   return [
     `PISANJE PO POTPOGLAVLJU (${part}. od ${total}): napiši SAMO potpoglavlje "${sub.title}"${sub.words > 0 ? ` (najviše ${sub.words} riječi)` : ''}.`,
     sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze (ciljaj oko ${Math.max(1, Math.round(sub.words * 0.9))}); ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
-    `Što ide unutra: ${sub.content || 'prema planu poglavlja'}.`,
+    `Što ide unutra: ${(sub.content || 'prema planu poglavlja').replace(/[.!?…\s]+$/u, '')}.`,
     sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
     'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',
     'Ne piši naslov potpoglavlja ni poglavlja, ne najavljuj ni ne sažimaj druga potpoglavlja i ne ponavljaj ono što je već napisano u prethodnom dijelu.',

@@ -52,6 +52,7 @@ export function buildSectionMessages({
   profile,
   discipline,
   overlay,
+  thesisInTask,
   limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
@@ -68,6 +69,8 @@ export function buildSectionMessages({
   profile?: DoctrineProfileHint | null
   discipline?: DisciplineId
   overlay?: FacultyOverlay | null
+  /** Uputa zadatka navodi tezu i pitanje iz odobrenog plana (nacrt poglavlja). */
+  thesisInTask?: boolean
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
   limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
 }) {
@@ -93,7 +96,7 @@ export function buildSectionMessages({
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
-  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay }) : null
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask }) : null
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,

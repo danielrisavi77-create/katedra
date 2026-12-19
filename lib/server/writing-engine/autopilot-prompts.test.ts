@@ -169,3 +169,38 @@ describe('memorija rada u uputi poglavlja (Val 7)', () => {
     expect(buildChapterInstruction({ base: 'Napiši poglavlje.', section })).not.toContain('MEMORIJA RADA')
   })
 })
+
+describe('dosljednost upute za poglavlje (test s modelom, 19. 12. 2026.)', () => {
+  it('teza iz plana: brief ne kaže da teza ne postoji kad je zadatak navodi', () => {
+    const text = prompt({ kind: 'chapter_draft', sectionId: 'uvod' }, { extra: { plan: RICH_PLAN as never } })
+    expect(text).toContain('TEZA I PITANJE: tekst rada ih još ne nosi; vrijede teza i istraživačko pitanje iz odobrenog plana navedeni u zadatku ispod')
+    expect(text).toContain('TEZA RADA (iz plana, provlači se kroz poglavlja): Populizam je u kampanji 2024. bio stil, ne ideologija.')
+    expect(text).not.toContain('u rukopisu nisu zapisani')
+  })
+
+  it('negativna kontrola: bez plana brief i dalje traži da se teza ne izmišlja', () => {
+    expect(prompt({ kind: 'chapter_draft', sectionId: 'uvod' })).toContain('TEZA I PITANJE: u rukopisu nisu zapisani')
+  })
+
+  it('outline ne udvostručuje broj naslova koji ga već nosi', () => {
+    const text = prompt({ kind: 'chapter_draft', sectionId: 'uvod' })
+    expect(text).toContain('\n1. Uvod\n2. Analiza\n')
+    expect(text).not.toContain('1. 1. Uvod')
+  })
+
+  it('tvrda granica poglavlja u cjelini nije ispod cilja specifikacije', () => {
+    const plan = { ...RICH_PLAN, chapters: [{ ...RICH_PLAN.chapters[0], pages: 1 }] }
+    const text = prompt({ kind: 'chapter_draft', sectionId: 'uvod' }, { workType: 'd', extra: { plan: plan as never } })
+    const target = Number(text.match(/SPECIFIKACIJA ZA OVAJ DIO[^\n]*cilj oko (\d+) riječi/)?.[1])
+    const cap = Number(text.match(/ČVRSTA GRANICA OPSEGA: najviše (\d+) riječi/)?.[1])
+    expect(target).toBeGreaterThan(300)
+    expect(cap).toBeGreaterThanOrEqual(target)
+  })
+
+  it('opis potpoglavlja ne dobiva dvostruku točku', () => {
+    const plan = { ...RICH_PLAN, chapters: [RICH_PLAN.chapters[0], { ...RICH_PLAN.chapters[1], subchapters: [{ title: 'Uzorak objava', words: 600, content: 'Razdoblje i čelnici.', sources: ['I1'] }] }] }
+    const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza', part: 1 }, { extra: { plan: plan as never } })
+    expect(text).toContain('Što ide unutra: Razdoblje i čelnici.\n')
+    expect(text).not.toContain('čelnici..')
+  })
+})

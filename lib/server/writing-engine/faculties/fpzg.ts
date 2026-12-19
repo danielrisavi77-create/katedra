@@ -28,10 +28,14 @@ export const FPZG_OVERLAY: FacultyOverlay = {
     d: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Popis tablica i Popis grafikona (ako rad ima prikaze)', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)'],
     z: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)'],
   },
+  // Opseg i najmanji broj izvora iz obranjenog rada; specifikacija ih koristi kad Lektin profil šuti (profil ima prednost),
+  // pa napomene ispod ne ponavljaju brojke koje bi mogle proturječiti specifikaciji.
+  wordRange: { d: { min: 10000, max: 15000 } },
+  minSources: { d: 15 },
   structureNotes: [
     'Sažetak i Summary idu na kraj rada, iza priloga, ne na početak; engleski Summary s ključnim riječima je u praksi obavezan.',
-    'Diplomski rad: oko 10.000 do 15.000 riječi tijela rada (od Uvoda do Literature; predtekst, literatura, prilozi i tablice se ne broje).',
-    'Literatura: najmanje 15 izvora, od toga 3 knjige; mrežni izvor s datumom pristupa; puno ime autora u popisu.',
+    'Opseg tijela rada broji se od Uvoda do Literature; predtekst, literatura, prilozi i tablice se ne broje (broj riječi navodi specifikacija rada).',
+    'Literatura: među izvorima barem 3 knjige (najmanji broj izvora navodi specifikacija rada); mrežni izvor s datumom pristupa; puno ime autora u popisu.',
     'Prilog s anketnim upitnikom rekonstruira se iz izvoza odgovora doslovno, ne po sjećanju; praznina u numeraciji pitanja se prijavljuje u napomeni.',
   ],
   sectionProtocol: {

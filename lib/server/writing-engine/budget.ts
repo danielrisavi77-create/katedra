@@ -172,7 +172,8 @@ export function fitLines(lines: readonly string[], budget: number, omitted: (cou
  * najbliži susjedi, a praznine se označe s "…".
  */
 export function outlineAround(titles: readonly string[], activeIndex: number, budget: number): string {
-  const lines = titles.map((title, index) => `${index + 1}. ${title}`)
+  // Naslov koji već nosi svoj broj ("1. Uvod") ne dobiva drugi.
+  const lines = titles.map((title, index) => (/^\s*\d+(?:\.\d+)*\.?\s/.test(title) ? title.trim() : `${index + 1}. ${title}`))
   const all = lines.join('\n')
   if (all.length <= budget) return all
   const center = activeIndex >= 0 && activeIndex < lines.length ? activeIndex : 0

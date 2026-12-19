@@ -25,6 +25,10 @@ export interface PaperSpecInput {
   metaCitation?: string | null
   /** Redoslijed dijelova sloja fakulteta za ovu vrstu rada; "poglavlja razrade" označava mjesto tijela. */
   overlayStructure?: readonly string[] | null
+  /** Opseg tijela rada iz sloja fakulteta za ovu vrstu rada; vrijedi tek kad profil opseg ne navodi. */
+  overlayWords?: { min: number; max: number } | null
+  /** Najmanji broj izvora iz sloja fakulteta; vrijedi tek kad ga profil ne navodi. */
+  overlayMinSources?: number | null
   /**
    * Vrsta istraživanja kad je student zada. Bez nje odlučuje classifyResearch (research-kind.ts): struka,
    * priloženi podaci, struktura profila, tema i pitanje; bez signala završni u društvenim znanostima je teorijski.
@@ -204,6 +208,10 @@ function resolveTotal(input: PaperSpecInput): { min: number; max: number; target
     const mid = min !== undefined && max !== undefined ? (a + b) / 2 : min !== undefined ? a * 1.1 : b * 0.9
     return { min: a, max: b, target: Math.max(STEP, round50(mid)), basis, provenance: prov }
   }
+  if (input.overlayWords && input.overlayWords.min > 0 && input.overlayWords.max >= input.overlayWords.min) {
+    const { min: lo, max: hi } = input.overlayWords
+    return { min: lo, max: hi, target: Math.max(STEP, round50((lo + hi) / 2)), basis: `sloj fakulteta: riječi ${lo} do ${hi}`, provenance: 'fakultet:sloj' }
+  }
   const [a, b] = DEFAULT_WORDS[workType][discipline]
   return { min: a, max: b, target: round50((a + b) / 2), basis: `zadana vrijednost struke (${DISCIPLINES[discipline].label}, vrsta ${workType}): riječi ${a} do ${b}`, provenance: 'struka' }
 }
@@ -350,7 +358,8 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
 
   const citation = resolveCitation(input)
   const profileMin = prof?.minReferences
-  const minTotal = profileMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
+  const overlayMin = input.overlayMinSources && input.overlayMinSources > 0 ? input.overlayMinSources : undefined
+  const minTotal = profileMin ?? overlayMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
   const books = minBooksFromProfile(prof)
   const mix = SOURCE_MIX[input.discipline]
   const keywords = topicKeywords(input.topic ?? '')
@@ -378,7 +387,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
       totalWords: total.provenance,
       sectionWords: 'struka',
       citation: citation.provenance,
-      minSources: profileMin ? profProv : 'struka',
+      minSources: profileMin ? profProv : overlayMin ? 'fakultet:sloj' : 'struka',
       sourceMix: 'struka',
       researchPlan: 'struka',
     },

@@ -373,3 +373,25 @@ describe('RP4: metodologija i dijelovi iz sloja fakulteta', () => {
     expect(spec.method).toMatchObject({ kind: 'empirijski', placement: 'profil' })
   })
 })
+
+describe('sloj fakulteta navodi opseg i najmanji broj izvora (test s modelom, 19. 12. 2026.)', () => {
+  it('bez profila specifikacija uzima opseg i izvore iz sloja, ne zadanu vrijednost struke', () => {
+    const spec = resolvePaperSpec({ profile: null, discipline: 'drustvene', workType: 'd', overlayWords: { min: 10000, max: 15000 }, overlayMinSources: 15 })
+    expect(spec.totalWords).toMatchObject({ min: 10000, max: 15000, target: 12500 })
+    expect(spec.provenance.totalWords).toBe('fakultet:sloj')
+    expect(spec.minSources.total).toBe(15)
+    expect(spec.provenance.minSources).toBe('fakultet:sloj')
+  })
+
+  it('profil s opsegom ima prednost pred slojem', () => {
+    const spec = resolvePaperSpec({ profile: packProfile('fpzg-politologija-diplomski'), discipline: 'drustvene', workType: 'd', overlayWords: { min: 10000, max: 15000 }, overlayMinSources: 20 })
+    expect(spec.totalWords).toMatchObject({ min: 10000, max: 12000 })
+    expect(spec.minSources.total).toBe(15)
+  })
+
+  it('negativna kontrola: bez sloja i profila vrijedi zadana vrijednost struke', () => {
+    const spec = resolvePaperSpec({ profile: null, discipline: 'drustvene', workType: 'd' })
+    expect(spec.provenance.totalWords).toBe('struka')
+    expect(spec.totalWords.min).toBe(DEFAULT_WORDS.d.drustvene[0])
+  })
+})
