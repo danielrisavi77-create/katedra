@@ -1,13 +1,16 @@
 import type { ManuscriptSectionKind, ManuscriptV1, TiptapNode } from './types'
 import { footnoteText, isFootnote } from './footnotes'
+import { tableData, type TableData } from './tables'
 import { isSafeManuscriptHref } from './links'
 
 /** Odsječak teksta; s `footnote` je to oznaka fusnote (tekst prazan), a `footnote` je tekst bilješke. */
 export type ExportRun = { text: string; bold: boolean; italic: boolean; link?: string; footnote?: string }
 export type ExportBlock = {
-  type: 'paragraph' | 'heading' | 'bullet' | 'numbered' | 'quote'
+  type: 'paragraph' | 'heading' | 'bullet' | 'numbered' | 'quote' | 'table'
   level?: number
   runs: ExportRun[]
+  /** Samo za `table`: natpis, izvor i ćelije (prvi redak je zaglavlje). */
+  table?: TableData
 }
 export type ManuscriptExportModel = {
   title: string
@@ -52,6 +55,8 @@ function nodesToBlocks(nodes: TiptapNode[], listType?: 'bullet' | 'numbered'): E
       continue
     }
     if (node.type === 'paragraph') result.push({ type: 'paragraph', runs: inlineRuns(node.content || []) })
+    const table = tableData(node)
+    if (table) result.push({ type: 'table', runs: [], table })
   }
   return result
 }

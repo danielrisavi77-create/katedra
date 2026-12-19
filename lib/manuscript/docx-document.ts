@@ -14,14 +14,19 @@ import {
   PageNumber,
   Paragraph,
   StyleLevel,
+  Table,
+  TableCell,
   TableOfContents,
+  TableRow,
   TextRun,
+  WidthType,
 } from 'docx'
 
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
 import { partKeys, type DocumentFormat, type PageNumberScheme, type PartKey, type TocPlacement } from '../academic/document-format'
 import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
+import type { TableData } from './tables'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
 
 export interface TitlePageInfo {
@@ -134,6 +139,29 @@ interface BodyContext {
   bibliography: boolean
   line: number
 }
+
+/**
+ * Tablica rukopisa: natpis iznad (stil natpisa, pa ulazi u popis tablica), prava Wordova tablica sa
+ * zaglavljem koje se ponavlja na novoj stranici, i izvor ispod. Ćelije su studentov tekst, nepromijenjen.
+ */
+function tableBlock(data: TableData, number: number, ctx: BodyContext): Array<Paragraph | Table> {
+  const caption = data.caption ? `Tablica ${number}. ${data.caption}` : `Tablica ${number}.`
+  const width = Math.max(1, ...data.rows.map((row) => row.length))
+  const rows = data.rows.map((row, index) => new TableRow({
+    tableHeader: index === 0,
+    cantSplit: true,
+    children: Array.from({ length: width }, (_, column) => new TableCell({
+      children: [new Paragraph({ spacing: { line: 240, before: 40, after: 40 }, children: [new TextRun({ text: row[column] ?? '', bold: index === 0 })] })],
+    })),
+  }))
+  return [
+    new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] }),
+    new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }),
+    new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] }),
+  ]
+}
+
+export const SOURCE_STYLE = 'IzvorPrikaza'
 
 function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
   const children = block.runs.flatMap((run) => runToChildren(run, ctx.notes))
@@ -254,12 +282,15 @@ export function buildManuscriptDocument(
     .flatMap((section) => section.blocks)
     .filter((block) => block.type === 'paragraph')
   const hasTableCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
+    || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'table'))
   const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
   const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
 
   const footnoteTexts: string[] = []
   const notes: FootnoteSink = { add: (text) => { footnoteTexts.push(text); return footnoteTexts.length } }
-  const body: Array<Paragraph | TableOfContents> = []
+  const body: Array<Paragraph | TableOfContents | Table> = []
+  // Tablice rukopisa se numeriraju redom (Tablica 1., 2., ...), kao natpisi koje student piše sam.
+  let tableNumber = 0
   let first = true
   const scheme = format.pageNumbers.value.scheme
   // Indeks u `body` gdje počinje Uvod: tu počinje novi odjeljak Worda s brojem 1.
@@ -311,7 +342,10 @@ export function buildManuscriptDocument(
       body.push(sectionHeading(section.title, section.numbered))
     }
     const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line }
-    body.push(...section.blocks.map((block) => blockToParagraph(block, ctx)))
+    for (const block of section.blocks) {
+      if (block.type === 'table' && block.table) body.push(...tableBlock(block.table, ++tableNumber, ctx))
+      else body.push(blockToParagraph(block, ctx))
+    }
     return bibliography
   }
 
@@ -357,6 +391,7 @@ export function buildManuscriptDocument(
       paragraphStyles: [
         { id: 'NaslovSadrzaja', name: 'NaslovSadrzaja', basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(format.size.value + 2), bold: true }, paragraph: { spacing: { after: 240 } } },
         { id: CAPTION_STYLES.tablica, name: CAPTION_STYLES.tablica, basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(Math.max(format.size.value - 1, 9)) }, paragraph: { spacing: { before: 120, after: 120, line: 240 }, keepNext: true } },
+        { id: SOURCE_STYLE, name: SOURCE_STYLE, basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(Math.max(format.size.value - 2, 9)) }, paragraph: { spacing: { before: 60, after: 240 } } },
         { id: CAPTION_STYLES.slika, name: CAPTION_STYLES.slika, basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(Math.max(format.size.value - 1, 9)) }, paragraph: { spacing: { before: 120, after: 120, line: 240 } } },
       ],
     },
@@ -412,7 +447,7 @@ type PageProps = { size: typeof A4; margin: { top: number; right: number; bottom
  * počinje novi odjeljak s arapskim brojem 1. Odjeljak bez podnožja nasljeđuje prethodni, a
  * naslovnica podnožje nema, pa prednje stranice bez broja ostaju bez broja.
  */
-function bodySections(body: Array<Paragraph | TableOfContents>, introAt: number | null, scheme: PageNumberScheme, page: PageProps) {
+function bodySections(body: Array<Paragraph | TableOfContents | Table>, introAt: number | null, scheme: PageNumberScheme, page: PageProps) {
   if (introAt === null || scheme === 'neprekinuto') return [{ properties: { page }, footers: pageFooter(), children: body }]
   const front = body.slice(0, introAt)
   const main = { properties: { page: { ...page, pageNumbers: { start: 1, formatType: NumberFormat.DECIMAL } } }, footers: pageFooter(), children: body.slice(introAt) }

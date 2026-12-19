@@ -19,7 +19,7 @@ describe('accepting live chapters into the manuscript', () => {
     const outcome = acceptLiveChaptersInto(manuscript(), [{ sectionId: 'sec-uvod', text: 'Prvi odlomak.\n\nDrugi odlomak.', baseRevision: BASE }], LATER)
     if (outcome.ok === false) throw new Error(outcome.reason)
     expect(outcome.appended).toEqual(['sec-uvod'])
-    expect(text(outcome.manuscript)).toBe('Prvi odlomak. Drugi odlomak.')
+    expect(text(outcome.manuscript)).toBe('Prvi odlomak.\n\nDrugi odlomak.')
     expect(outcome.manuscript.sections[0]).toMatchObject({ status: 'draft', updatedAt: LATER })
   })
 
@@ -47,7 +47,7 @@ describe('accepting live chapters into the manuscript', () => {
     const typed = { ...m, sections: [{ ...m.sections[0], content: plainTextDocument('Bilješka.'), updatedAt: LATER }] }
     const outcome = acceptLiveChaptersInto(typed, [{ sectionId: 'sec-uvod', text: 'Klijentski tekst.' }], LATER)
     if (outcome.ok === false) throw new Error(outcome.reason)
-    expect(text(outcome.manuscript)).toBe('Bilješka. Klijentski tekst.')
+    expect(text(outcome.manuscript)).toBe('Bilješka.\n\nKlijentski tekst.')
     expect(acceptLiveChaptersInto(m, [{ sectionId: 'nema', text: 'X.' }], LATER)).toMatchObject({ ok: false, reason: 'missing' })
   })
 

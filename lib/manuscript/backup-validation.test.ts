@@ -41,6 +41,13 @@ describe('validateManuscriptBackup', () => {
     expect(validateManuscriptBackup(withNote({ type: 'footnote', attrs: { text: 'x'.repeat(2_001) } }), PROJECT_ID)).toMatchObject({ ok: false })
   })
 
+  it('keeps a table block and rejects a malformed one', () => {
+    const withBlock = (node: unknown) => ({ ...validBackup, sections: [{ ...validBackup.sections[0], content: { type: 'doc', content: [node] } }] })
+    expect(validateManuscriptBackup(withBlock({ type: 'dataTable', attrs: { caption: 'T', source: 'S', rows: [['a', 'b'], ['1', '2']] } }), PROJECT_ID)).toMatchObject({ ok: true })
+    expect(validateManuscriptBackup(withBlock({ type: 'dataTable', attrs: { caption: 'T', source: 'S', rows: [[{ x: 1 }]] } }), PROJECT_ID)).toMatchObject({ ok: false })
+    expect(validateManuscriptBackup(withBlock({ type: 'dataTable', attrs: { caption: 'T', source: 'S', rows: 'a,b' } }), PROJECT_ID)).toMatchObject({ ok: false })
+  })
+
   it('rejects a backup from another project', () => {
     expect(validateManuscriptBackup(validBackup, 'project-2')).toMatchObject({ ok: false, reason: 'project_mismatch' })
   })

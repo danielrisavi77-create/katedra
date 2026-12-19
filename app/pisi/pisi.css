@@ -434,6 +434,16 @@ html[data-theme='dark'] .pis-paper.is-accepted { background: var(--pis-paper); }
 .pis-prosemirror { min-height: 720px; outline: 0; color: var(--pis-ink); font-size: 17px; line-height: 1.78; }
 .pis-prosemirror p { margin: 0 0 1.15em; }
 .pis-prosemirror { counter-reset: pis-footnote; }
+.pis-prosemirror figure.pis-table { margin: 1.2em 0; overflow-x: auto; }
+.pis-prosemirror figure.pis-table figcaption { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.pis-prosemirror figure.pis-table table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.4; }
+.pis-prosemirror figure.pis-table th, .pis-prosemirror figure.pis-table td { border: 1px solid var(--pis-line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.pis-prosemirror figure.pis-table .pis-table-source { margin: 6px 0 0; color: var(--pis-muted); font-size: 13px; }
+.pis-prosemirror figure.pis-table.ProseMirror-selectednode { outline: 2px solid var(--pis-ink); }
+.pis-table-dialog label { display: block; margin: 10px 0; }
+.pis-table-dialog input, .pis-table-dialog textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
+.pis-table-dialog textarea { font-family: ui-monospace, monospace; font-size: 13px; }
+.pis-table-preview { max-height: 160px; overflow: auto; padding: 8px; border: 1px solid var(--pis-line); font-size: 12px; white-space: pre; }
 .pis-lint-panel { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--pis-line); background: var(--pis-formatbar-surface); font-size: 14px; }
 .pis-lint-panel ul { margin: 8px 0; padding-left: 18px; }
 .pis-lint-panel li { margin: 4px 0; }

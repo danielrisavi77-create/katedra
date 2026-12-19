@@ -374,6 +374,27 @@ describe('Word po fakultetu: fusnote', () => {
   })
 })
 
+describe('Word po fakultetu: tablice', () => {
+  it('tablica rukopisa postaje Wordova tablica s natpisom iznad, ponovljenim zaglavljem i izvorom ispod', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(para('Tekst prije.'), { type: 'dataTable', attrs: { caption: 'Udio po godinama', source: 'DZS (2024)', rows: [['Godina', 'Udio'], ['2023', '12,5']] } }, para('Tekst poslije.'))
+    const { document, summary } = buildManuscriptDocument(manuscript, resolveDocumentFormat(FPZG), TITLE)
+    const files = unzip(await Packer.toBuffer(document))
+    const body = xml(files, 'word/document.xml')
+    const tables = all(body, 'tbl')
+    expect(tables).toHaveLength(1)
+    const rows = all(tables[0], 'tr')
+    expect(rows.map((row) => all(row, 'tc').map(textOf))).toEqual([['Godina', 'Udio'], ['2023', '12,5']])
+    expect(all(rows[0], 'tblHeader')).toHaveLength(1)
+    const paragraphs = all(body, 'p').filter((p) => !p.parentNode || (p.parentNode as Element).localName !== 'tc')
+    const caption = paragraphs.find((p) => textOf(p) === 'Tablica 1. Udio po godinama') as Element
+    expect(pStyle(caption)).toBe('NatpisTablice')
+    expect(paragraphs.some((p) => textOf(p) === 'Izvor: DZS (2024)')).toBe(true)
+    // Tablica s natpisom ulazi u popis tablica.
+    expect(summary.hasTableCaptions).toBe(true)
+  })
+})
+
 describe('Word po fakultetu: naslovnica iz profila', () => {
   const SCSR: DocumentFacts = {
     ...FPZG, institution: 'Sveučilište u Zagrebu', unitName: 'Pravni fakultet',
