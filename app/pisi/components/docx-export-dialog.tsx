@@ -15,7 +15,7 @@ type Phase =
   | { kind: 'loading' }
   | { kind: 'ready' }
   | { kind: 'busy' }
-  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean }
+  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean; chartsAsTables?: number }
   | { kind: 'error' }
 
 export function DocxExportDialog({
@@ -69,7 +69,7 @@ export function DocxExportDialog({
         city: city.trim() || undefined,
         year: year.trim(),
       })
-      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback })
+      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables })
     } catch {
       setPhase({ kind: 'error' })
     }
@@ -84,6 +84,7 @@ export function DocxExportDialog({
             <>
               <h2 id="pis-export-title">Word je preuzet.</h2>
               <p>Datoteka <b>{phase.filename}</b> spremljena je na tvoj uređaj.</p>
+              {phase.chartsAsTables ? <p className="pis-import-note" role="note" data-charts-as-tables>{`Preglednik nije uspio iscrtati ${phase.chartsAsTables === 1 ? 'jedan grafikon' : `${phase.chartsAsTables} grafikona`}, pa je u Wordu tablica istih podataka. Pokušaj ponovno u drugom pregledniku.`}</p> : null}
               {phase.pageNumberingFallback && <p className="pis-import-note" role="note" data-page-numbering-fallback>Profil traži brojeve stranica od Uvoda, ali rad nema dio naslovljen Uvod. Stranice su zato numerirane redom od prve stranice iza naslovnice.</p>}
               <p>Pri otvaranju Word pita smije li ažurirati polja. Odaberi Da: tako se popune sadržaj, popisi i brojevi stranica.</p>
               <div className="pis-export-next">

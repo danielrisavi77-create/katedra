@@ -302,7 +302,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 |---|---|---|---|
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
 | 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | gotovo: čvor, uređivač, Word izvoz i uvoz, provjera pravila u provjerama poglavlja |
-| 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | u izradi: tablice gotove (uređivač, Word izvoz i uvoz); grafikoni i slike planirani |
+| 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | u izradi: tablice i grafikoni gotovi (uređivač, Word); slike s licencom planirane |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
@@ -325,8 +325,14 @@ nema, tekst nosi oznaku, a student odlučuje.
   se ponavlja na novoj stranici, i redak "Izvor: ..." ispod. Uvoz Worda pretvara Wordove tablice u blok i
   spaja natpis iznad i redak izvora ispod; napomena o mediju ostaje samo za slike.
 - Opseg ne broji tablice; lektor ih ne dira.
-- Još nije: grafikoni (kod crta iz podataka tablice), slike s licencom, provjera da je svaki prikaz
-  spomenut u tekstu.
+- Grafikoni: blok `dataChart` (`lib/manuscript/charts.ts`), podaci u obliku tablice (prvi stupac kategorije,
+  ostali brojke, prvi redak nazivi), vrsta `stupci` ili `linija`. Kod crta SVG (`chartSvg`, sivi tonovi i
+  uzorci crta za crno-bijeli ispis, os u hrvatskom zapisu, prazna ćelija je rupa, ne nula). Dijalog traži
+  natpis, izvor i barem jedan stupac s brojkama. Word: "Grafikon N. ..." u stilu natpisa slike (popis
+  slika), SVG uz PNG zamjenu koju preglednik iscrta iz istog SVG-a, i izvor ispod; kad PNG ne uspije,
+  izvoz ne pogađa sliku nego daje tablicu istih podataka i dijalog to kaže. Uvoz Worda grafikon vraća kao
+  sliku (napomena o mediju).
+- Još nije: slike s licencom, provjera da je svaki prikaz spomenut u tekstu.
 
 ### Val 2: Prave fusnote (stanje)
 

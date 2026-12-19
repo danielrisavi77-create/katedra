@@ -6,6 +6,7 @@ import { createAgenticDraft, upsertSectionRevision, type AgenticDraftV1 } from '
 import { buildRunStudioEvents, currentRunStudioStatus, type RunStudioEvent } from '../../../lib/agents/run-studio'
 import { plainTextDocument } from '../../../lib/manuscript/model'
 import { isValidTableNode } from '../../../lib/manuscript/tables'
+import { isValidChartNode } from '../../../lib/manuscript/charts'
 import { isSafeManuscriptHref } from '../../../lib/manuscript/links'
 import type { ManuscriptV1, TiptapNode } from '../../../lib/manuscript/types'
 import type { AgenticWorkspacePhase } from '../../../lib/manuscript/workspace-view'
@@ -414,8 +415,9 @@ function isRecord(value: unknown): value is Record<string, any> {
 }
 
 function isSafeTiptapNode(value: unknown): value is TiptapNode {
-  if (!isRecord(value) || typeof value.type !== 'string' || !['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'horizontalRule', 'footnote', 'dataTable'].includes(value.type)) return false
+  if (!isRecord(value) || typeof value.type !== 'string' || !['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'horizontalRule', 'footnote', 'dataTable', 'dataChart'].includes(value.type)) return false
   if (value.type === 'dataTable') return isValidTableNode(value)
+  if (value.type === 'dataChart') return isValidChartNode(value)
   if (value.type === 'footnote' && (typeof value.attrs?.text !== 'string' || value.content !== undefined)) return false
   if (value.type === 'text' && typeof value.text !== 'string') return false
   return value.content === undefined || (Array.isArray(value.content) && value.content.every(isSafeTiptapNode))

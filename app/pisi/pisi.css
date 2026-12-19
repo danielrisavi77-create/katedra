@@ -440,9 +440,13 @@ html[data-theme='dark'] .pis-paper.is-accepted { background: var(--pis-paper); }
 .pis-prosemirror figure.pis-table th, .pis-prosemirror figure.pis-table td { border: 1px solid var(--pis-line); padding: 4px 8px; text-align: left; vertical-align: top; }
 .pis-prosemirror figure.pis-table .pis-table-source { margin: 6px 0 0; color: var(--pis-muted); font-size: 13px; }
 .pis-prosemirror figure.pis-table.ProseMirror-selectednode { outline: 2px solid var(--pis-ink); }
+.pis-prosemirror figure.pis-chart .pis-chart-image { display: block; max-width: 100%; height: auto; background: #fff; }
 .pis-table-dialog label { display: block; margin: 10px 0; }
 .pis-table-dialog input, .pis-table-dialog textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
 .pis-table-dialog textarea { font-family: ui-monospace, monospace; font-size: 13px; }
+.pis-table-dialog .pis-chart-kind { border: 0; padding: 0; margin: 10px 0; display: flex; gap: 16px; flex-wrap: wrap; }
+.pis-table-dialog .pis-chart-kind label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.pis-table-dialog .pis-chart-kind input { display: inline; width: auto; margin: 0; }
 .pis-table-preview { max-height: 160px; overflow: auto; padding: 8px; border: 1px solid var(--pis-line); font-size: 12px; white-space: pre; }
 .pis-lint-panel { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--pis-line); background: var(--pis-formatbar-surface); font-size: 14px; }
 .pis-lint-panel ul { margin: 8px 0; padding-left: 18px; }
