@@ -11,6 +11,7 @@ import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
 import { displayReferenceNotes } from '../../../lib/manuscript/displays'
 import { abbreviationReport, consistencyNotes } from '../../../lib/manuscript/consistency'
+import { empiricalNotes } from '../../../lib/empirical/text-numbers'
 import { termVariants } from '../../../lib/quality/field/check'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
@@ -61,6 +62,7 @@ export function DocxExportDialog({
   const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
   const abbreviations = useMemo(() => abbreviationReport(manuscript).defined, [manuscript])
   const consistencyNote = useMemo(() => consistencyNotes(manuscript), [manuscript])
+  const empiricalNote = useMemo(() => empiricalNotes(manuscript), [manuscript])
   const [withAbbreviations, setWithAbbreviations] = useState(true)
   const termNote = useMemo(() => {
     const variants = termVariants(manuscriptBodyText(manuscript)).slice(0, 5)
@@ -118,6 +120,7 @@ export function DocxExportDialog({
                   {displayNote.map((note) => <p key={note} className="pis-import-note" role="note" data-display-note>{note}</p>)}
                   {termNote.map((note) => <p key={note} className="pis-import-note" role="note" data-term-note>{note}</p>)}
                   {consistencyNote.map((note) => <p key={note} className="pis-import-note" role="note" data-consistency-note>{note}</p>)}
+                  {empiricalNote.map((note) => <p key={note} className="pis-import-note" role="note" data-empirical-note>{note}</p>)}
                   {abbreviations.length > 0 && (
                     <label className="pis-export-option"><input type="checkbox" checked={withAbbreviations} onChange={(event) => setWithAbbreviations(event.target.checked)} /> {`Dodaj popis kratica (${abbreviations.length}: ${abbreviations.slice(0, 4).map((item) => item.abbreviation).join(', ')}${abbreviations.length > 4 ? ', ...' : ''})`}</label>
                   )}
