@@ -32,6 +32,15 @@ describe('validateManuscriptBackup', () => {
     if (result.ok) expect(result.value.meta).toEqual({ institution: 'FPZG' })
   })
 
+  it('keeps footnotes, and rejects a footnote without text or with children', () => {
+    const withNote = (node: unknown) => ({ ...validBackup, sections: [{ ...validBackup.sections[0], content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tekst.' }, node] }] } }] })
+    expect(validateManuscriptBackup(withNote({ type: 'footnote', attrs: { text: 'Ivić 2020, 12.' } }), PROJECT_ID)).toMatchObject({ ok: true })
+    // Negativne kontrole: prazna bilješka, bilješka s djecom i predugačka bilješka ne prolaze ponovno učitavanje.
+    expect(validateManuscriptBackup(withNote({ type: 'footnote', attrs: { text: ' ' } }), PROJECT_ID)).toMatchObject({ ok: false })
+    expect(validateManuscriptBackup(withNote({ type: 'footnote', attrs: { text: 'x' }, content: [{ type: 'text', text: 'y' }] }), PROJECT_ID)).toMatchObject({ ok: false })
+    expect(validateManuscriptBackup(withNote({ type: 'footnote', attrs: { text: 'x'.repeat(2_001) } }), PROJECT_ID)).toMatchObject({ ok: false })
+  })
+
   it('rejects a backup from another project', () => {
     expect(validateManuscriptBackup(validBackup, 'project-2')).toMatchObject({ ok: false, reason: 'project_mismatch' })
   })

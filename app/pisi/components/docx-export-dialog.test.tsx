@@ -33,7 +33,7 @@ describe('DocxExportDialog', () => {
   })
 
   it('exports with the resolved format and title page, then offers the project-bound Lekta check', async () => {
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false, footnotes: 0 }))
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={exportDocx} now={() => new Date('2026-12-11T10:00:00Z')} />)
     await userEvent.type(await screen.findByLabelText('Ime i prezime'), 'Ivo Ivić')
     await userEvent.click(screen.getByRole('button', { name: 'Preuzmi Word' }))
@@ -50,7 +50,7 @@ describe('DocxExportDialog', () => {
   })
 
   it('shows the page-number scheme from the profile and says so when the paper has no Uvod', async () => {
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: true }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: true, footnotes: 0 }))
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => ({ ...FACTS, margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, pageNumbering: 'rimski-pa-arapski' as const })} exportDocx={exportDocx} />)
     const margins = await screen.findByRole('row', { name: /Margine/ })
     expect(margins.textContent).toContain('lijevo 3,5 cm')

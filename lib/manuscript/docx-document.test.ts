@@ -335,6 +335,38 @@ describe('Word po fakultetu: margine i brojevi stranica iz Lektinih pravila', ()
   })
 })
 
+describe('Word po fakultetu: fusnote', () => {
+  const noted = () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[1].content = doc({ type: 'paragraph', content: [
+      { type: 'text', text: 'Uvodni odlomak.' },
+      { type: 'footnote', attrs: { text: 'Zakon o radu, NN 93/14, čl. 7.' } },
+      { type: 'text', text: ' Druga rečenica.' },
+      { type: 'footnote', attrs: { text: 'Ibid., čl. 8.' } },
+    ] })
+    return manuscript
+  }
+
+  it('fusnota rukopisa postaje prava Wordova fusnota s oznakom u tekstu, redom kojim se pojavljuje', async () => {
+    const { document, summary } = buildManuscriptDocument(noted(), resolveDocumentFormat(FPZG), TITLE)
+    const files = unzip(await Packer.toBuffer(document))
+    expect(summary.footnotes).toBe(2)
+    const notes = all(xml(files, 'word/footnotes.xml'), 'footnote').filter((note) => Number(attr(note, 'id')) > 0)
+    expect(notes.map((note) => [attr(note, 'id'), textOf(note)])).toEqual([['1', 'Zakon o radu, NN 93/14, čl. 7.'], ['2', 'Ibid., čl. 8.']])
+    const body = xml(files, 'word/document.xml')
+    expect(all(body, 'footnoteReference').map((ref) => attr(ref, 'id'))).toEqual(['1', '2'])
+    // Tekst bilješke nije u glavnom tekstu, a tekst oko oznake ostaje nepromijenjen.
+    const paragraph = all(body, 'p').find((p) => textOf(p).startsWith('Uvodni odlomak.')) as Element
+    expect(textOf(paragraph)).toBe('Uvodni odlomak. Druga rečenica.')
+  })
+
+  it('rad bez fusnota nema nijednu oznaku fusnote', async () => {
+    const { document, summary } = buildManuscriptDocument(sampleManuscript(), resolveDocumentFormat(FPZG), TITLE)
+    expect(summary.footnotes).toBe(0)
+    expect(all(xml(unzip(await Packer.toBuffer(document)), 'word/document.xml'), 'footnoteReference')).toHaveLength(0)
+  })
+})
+
 describe('pomoćna pravila izvoza', () => {
   it('skida ručni broj naslova, ali ne godinu ni prazan naslov', () => {
     expect(stripHeadingNumber('2.1. Pojam')).toBe('Pojam')

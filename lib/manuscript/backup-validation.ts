@@ -14,7 +14,7 @@ const MAX_ATTRIBUTE_STRING_LENGTH = 2_000
 const SECTION_KINDS = new Set(['frontmatter', 'chapter', 'conclusion', 'references'])
 const SECTION_STATUSES = new Set(['empty', 'draft', 'review', 'approved'])
 const WORK_TYPES = new Set(['s', 'z', 'd'])
-const NODE_TYPES = new Set(['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak'])
+const NODE_TYPES = new Set(['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'footnote'])
 const MARK_TYPES = new Set(['bold', 'italic', 'link'])
 
 type BackupFailureReason = 'invalid' | 'project_mismatch' | 'too_large'
@@ -68,6 +68,12 @@ function validateNode(value: unknown, counters: { count: number; text: number },
   if (value.text !== undefined) return false
   if (!validateAttributes(value.attrs)) return false
   if (value.content !== undefined && (!Array.isArray(value.content) || value.content.some((child) => !validateNode(child, counters, depth + 1)))) return false
+  if (value.type === 'footnote') {
+    // Fusnota: tekst bilješke u attrs.text, bez djece (lib/manuscript/footnotes.ts).
+    if (value.content !== undefined || !isRecord(value.attrs) || !nonEmptyString(value.attrs.text, MAX_ATTRIBUTE_STRING_LENGTH)) return false
+    counters.text += value.attrs.text.length
+    if (counters.text > MAX_TEXT_LENGTH) return false
+  }
   if (value.type === 'heading') {
     const level = isRecord(value.attrs) ? value.attrs.level : undefined
     if (level !== 1 && level !== 2 && level !== 3) return false

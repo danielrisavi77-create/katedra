@@ -44,6 +44,14 @@ describe('studio changes', () => {
     expect(JSON.stringify(paragraphs)).not.toContain('TREBA IZVOR')
   })
 
+  it('shows real footnotes ^[...] as numbered notes alongside markers, in one sequence', () => {
+    const { paragraphs, notes } = chapterFootnotes('Propis to traži.^[Zakon o radu, NN 93/14, čl. 7.] Tvrdnja [TREBA IZVOR].')
+    expect(paragraphs[0]).toEqual([{ text: 'Propis to traži.' }, { note: 1 }, { text: ' Tvrdnja' }, { note: 2 }, { text: '.' }])
+    expect(notes[0]).toBe('Zakon o radu, NN 93/14, čl. 7.')
+    expect(notes[1]).toMatch(/nema izvora/)
+    expect(JSON.stringify(paragraphs)).not.toContain('^[')
+  })
+
   it('counts open markers', () => {
     expect(countOpenMarkers('a [TREBA IZVOR] b [PROVJERI NN BR.] c')).toBe(2)
     expect(countOpenMarkers('bez oznaka')).toBe(0)

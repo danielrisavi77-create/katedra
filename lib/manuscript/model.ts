@@ -1,3 +1,4 @@
+import { footnoteText, inlineFootnote, inlineNodesWithFootnotes, isFootnote } from './footnotes'
 import type {
   LegacyWorkType,
   ManuscriptSectionKind,
@@ -90,13 +91,15 @@ export function createManuscript({
   }
 }
 
+/** Riječi glavnog teksta; fusnote se ne broje (opseg rada broji tekst, bilješke su ispod crte). */
 export function countDocumentWords(node: TiptapNode | null | undefined): number {
-  const text = collectText(node).trim()
+  const text = collectText(node, false).trim()
   return text ? text.split(/\s+/u).filter(Boolean).length : 0
 }
 
+/** Tekst sekcije; fusnote kao ^[tekst bilješke], pa ih plainTextDocument vraća u čvorove. */
 export function documentText(node: TiptapNode | null | undefined): string {
-  return collectText(node).replace(/\s+\n/g, '\n').trim()
+  return collectText(node, true).replace(/\s+\n/g, '\n').trim()
 }
 
 export function plainTextDocument(text: string): TiptapNode {
@@ -104,7 +107,7 @@ export function plainTextDocument(text: string): TiptapNode {
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => ({ type: 'paragraph', content: [{ type: 'text', text: paragraph }] }))
+    .map((paragraph) => ({ type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) }))
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
@@ -117,11 +120,16 @@ export function appendPlainText(document: TiptapNode, text: string): TiptapNode 
   return { ...document, type: 'doc', content: [...(onlyEmptyParagraph ? [] : existing), ...imported] }
 }
 
-function collectText(node: TiptapNode | null | undefined): string {
+function collectText(node: TiptapNode | null | undefined, notes: boolean): string {
   if (!node) return ''
+  if (isFootnote(node)) return notes ? inlineFootnote(footnoteText(node)) : ''
   const own = typeof node.text === 'string' ? node.text : ''
-  const separator = node.type === 'paragraph' || node.type === 'heading' ? '\n' : ' '
-  return own + (node.content || []).map(collectText).join(separator)
+  // Odlomak i naslov: odsječci teksta nose vlastite razmake, pa se spajaju bez razdjelnika
+  // (inače bi podebljana riječ ili fusnota razbila redak); prijelom retka ostaje prijelom.
+  if (node.type === 'paragraph' || node.type === 'heading') {
+    return own + (node.content || []).map((child) => child.type === 'hardBreak' ? '\n' : collectText(child, notes)).join('')
+  }
+  return own + (node.content || []).map((child) => collectText(child, notes)).join(' ')
 }
 
 export function moveSection(

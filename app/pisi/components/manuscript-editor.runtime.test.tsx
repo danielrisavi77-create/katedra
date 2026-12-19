@@ -8,7 +8,7 @@ import Link from '@tiptap/extension-link'
 import type { ManuscriptSectionV1, TiptapNode } from '../../../lib/manuscript/types'
 
 const mocks = vi.hoisted(() => ({ editor: null as unknown }))
-vi.mock('@tiptap/react', () => ({ useEditor: () => mocks.editor, EditorContent: () => <div /> }))
+vi.mock('@tiptap/react', async (importOriginal) => ({ ...(await importOriginal<typeof import('@tiptap/react')>()), useEditor: () => mocks.editor, EditorContent: () => <div /> }))
 
 import { ManuscriptEditor, type EditorApplyRequest } from './manuscript-editor'
 

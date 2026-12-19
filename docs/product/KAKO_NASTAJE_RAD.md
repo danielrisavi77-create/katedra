@@ -301,7 +301,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | # | Val | Bit | Status |
 |---|---|---|---|
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
-| 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | planirano |
+| 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | u izradi: čvor, uređivač, Word izvoz i uvoz gotovi; provjera pravila planirana |
 | 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | planirano |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | u izradi |
@@ -312,6 +312,23 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 2: Prave fusnote (stanje)
+
+- Rukopis: inline čvor `footnote` s tekstom bilješke u `attrs.text` (najviše 2.000 znakova, kao granica
+  atributa u `backup-validation.ts`); modul `lib/manuscript/footnotes.ts`.
+- Tekstualni oblik: `^[tekst bilješke]` odmah iza riječi ili interpunkcije. `documentText` ga piše,
+  `plainTextDocument` ga vraća u čvor, pa prijedlozi modela, polje za uređivanje prijedloga i provjera
+  citata vide bilješke. Opseg (`countDocumentWords`) broji samo glavni tekst.
+- Model piše fusnote u tom obliku: dijalekti s bilješkama (`pravo-fusnote`, `chicago-notes`) i FPZG kućni
+  stil nose `FOOTNOTE_SYNTAX` iz `lib/agents/doctrine.ts`.
+- Uređivač: gumb "Fusnota" umeće bilješku ili uređuje označenu; prikaz je nadredni broj (CSS brojač).
+  Studio pisanja uživo prikazuje bilješke kao nadredni znak (računalo) ili u popisu bilježaka (mobitel).
+- Word: svaka fusnota postaje prava Wordova fusnota (`footnoteReference` i `word/footnotes.xml`), redom
+  pojavljivanja, 10 pt jednostruko (zadano; pravilo fakulteta provjerava Lekta). Uvoz Worda pretvara
+  Wordove fusnote i bilješke na kraju u čvorove; napomena ostaje samo za bilješku bez teksta.
+- Još nije: provjera pravila bilježaka u kodu (puni pa skraćeni oblik, ibid., kontinuitet) i veličina
+  slova fusnote iz Lekta profila.
 
 ### Val 1: Word po fakultetu (stanje)
 

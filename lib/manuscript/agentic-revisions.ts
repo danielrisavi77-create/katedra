@@ -36,6 +36,7 @@ const NODE_TYPES = new Set([
   'blockquote',
   'hardBreak',
   'horizontalRule',
+  'footnote',
 ])
 
 const REVISION_STATUSES = new Set(['generated', 'verified', 'blocked', 'stale', 'accepted', 'rejected'])

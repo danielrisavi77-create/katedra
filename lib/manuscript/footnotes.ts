@@ -1,0 +1,66 @@
+// Fusnote u rukopisu: čvor `footnote` (inline, atom) s tekstom bilješke u `attrs.text`.
+// U tekstualnom obliku rukopisa (documentText, prijedlozi modela, polje za uređivanje) fusnota
+// se piše kao ^[tekst bilješke] odmah iza riječi ili interpunkcije, kao inline bilješka u Pandocu.
+// Isti zapis se pri pretvorbi teksta u rukopis vraća u čvor, pa obilazak tekst > rukopis > tekst
+// ne gubi bilješke. Word izvoz od čvora radi pravu Wordovu fusnotu (docx-document.ts).
+import type { TiptapNode } from './types'
+
+export const FOOTNOTE_NODE = 'footnote'
+/** Isto kao gornja granica atributa u backup-validation.ts: dulja bilješka ne bi prošla ponovno učitavanje. */
+export const MAX_FOOTNOTE_CHARS = 2_000
+
+const INLINE_NOTE = /\^\[([^[\]\n]+)\]/g
+
+export function footnoteNode(text: string): TiptapNode {
+  return { type: FOOTNOTE_NODE, attrs: { text: text.trim().slice(0, MAX_FOOTNOTE_CHARS) } }
+}
+
+export function isFootnote(node: TiptapNode | null | undefined): boolean {
+  return node?.type === FOOTNOTE_NODE
+}
+
+/** Tekst bilješke; prazan kad čvor nije fusnota ili nema teksta. */
+export function footnoteText(node: TiptapNode | null | undefined): string {
+  if (!isFootnote(node)) return ''
+  const text = node?.attrs?.text
+  return typeof text === 'string' ? text.trim() : ''
+}
+
+/** Tekstualni zapis fusnote za documentText i prijedloge modela. */
+export function inlineFootnote(text: string): string {
+  return `^[${text.replace(/[[\]\n]/g, ' ').trim()}]`
+}
+
+/**
+ * Tekst odlomka u inline čvorove: ^[...] postaje fusnota, ostalo tekst s istim oznakama.
+ * Prazna bilješka ^[ ] ostaje običan tekst, da se ništa tiho ne izgubi.
+ */
+export function inlineNodesWithFootnotes(text: string, marks?: TiptapNode['marks']): TiptapNode[] {
+  const out: TiptapNode[] = []
+  const pushText = (value: string) => {
+    if (!value) return
+    out.push(marks?.length ? { type: 'text', text: value, marks } : { type: 'text', text: value })
+  }
+  let last = 0
+  for (const match of text.matchAll(INLINE_NOTE)) {
+    const note = match[1].trim()
+    if (!note) continue
+    pushText(text.slice(last, match.index))
+    out.push(footnoteNode(note))
+    last = (match.index ?? 0) + match[0].length
+  }
+  pushText(text.slice(last))
+  return out
+}
+
+/** Tekst razdijeljen na obične dijelove i bilješke ^[...], za prikaz teksta koji tek nastaje. */
+export function splitInlineFootnotes(text: string): Array<{ text: string; note?: undefined } | { text?: undefined; note: string }> {
+  return inlineNodesWithFootnotes(text).map((node) => isFootnote(node) ? { note: footnoteText(node) } : { text: node.text || '' })
+}
+
+/** Sve bilješke dokumenta redom kojim se pojavljuju. */
+export function collectFootnotes(node: TiptapNode | null | undefined): string[] {
+  if (!node) return []
+  if (isFootnote(node)) return [footnoteText(node)].filter(Boolean)
+  return (node.content || []).flatMap(collectFootnotes)
+}
