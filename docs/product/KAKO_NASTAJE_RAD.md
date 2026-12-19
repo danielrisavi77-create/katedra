@@ -309,9 +309,22 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica, unakrsne reference i memorija rada (odluke) gotovi; proturječja planirana |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
 | 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | u izradi: uvoz komentara, zadaci po poglavlju i usporedba verzija gotovi; provedba po zamjerci modelom planirana |
-| 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
+| 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | u izradi: kostur, ključne brojke i pitanja iz teksta rada gotovi; slajdovi i probna obrana modelom planirani |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 10: Obrana (stanje)
+
+- `lib/defense/defense-pack.ts` (`buildDefensePack`): kostur prezentacije od sedam slajdova (naslov, cilj i pitanje,
+  teorijski okvir, metodologija, rezultati, zaključak, ograničenja). Točke su doslovne rečenice iz rada uz poglavlje
+  iz kojeg dolaze; teorijski okvir su naslovi potpoglavlja. Kad rad nema građu za slajd, slajd kaže što dopisati.
+- Ključne brojke: rečenice s postotkom, N, decimalnim brojem, p-vrijednošću ili brojem ispitanika, s oznakom ima li
+  rečenica izvor (autor, godina). Literatura i prilozi ne ulaze.
+- Vjerojatna pitanja povjerenstva iz sadržaja rada (istraživačko pitanje, svaka hipoteza H1..., metoda, uzorak,
+  najcitiraniji autor, doprinos, ograničenja, daljnja istraživanja, brojke bez izvora), uz poglavlje gdje rad odgovara
+  ili napomenu da izravnog odgovora nema.
+- Ploča Obrana pokazuje sve troje; kostur se preuzima kao .md ili kopira. Bez modela i bez procjene ishoda.
+- Još nije: gotovi slajdovi (Slides) i probna obrana s modelom koji glumi povjerenstvo.
 
 ### Val 9: Mentor i verzije (stanje)
 
