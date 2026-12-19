@@ -327,8 +327,8 @@ nema, tekst nosi oznaku, a student odlučuje.
 - Word: svaka fusnota postaje prava Wordova fusnota (`footnoteReference` i `word/footnotes.xml`), redom
   pojavljivanja, 10 pt jednostruko (zadano; pravilo fakulteta provjerava Lekta). Uvoz Worda pretvara
   Wordove fusnote i bilješke na kraju u čvorove; napomena ostaje samo za bilješku bez teksta.
-- Još nije: provjera pravila bilježaka u kodu (puni pa skraćeni oblik, ibid., kontinuitet) i veličina
-  slova fusnote iz Lekta profila.
+- Veličina slova fusnote dolazi iz Lekta profila (`footnoteSize`, 67 profila), inače 10 pt zadano.
+- Još nije: provjera pravila bilježaka u kodu (puni pa skraćeni oblik, ibid., kontinuitet).
 
 ### Val 1: Word po fakultetu (stanje)
 
@@ -350,6 +350,10 @@ Izvoz ide kroz dijalog `app/pisi/components/docx-export-dialog.tsx`; dokument sl
 - Zadano i tako prijavljeno studentu ("zadano, provjeri s mentorom") kad profil šuti: margine 2,5 cm,
   obostrano poravnanje, neprekinuti brojevi, broj stranice dolje desno, numeracija naslova 1., 1.1.,
   1.1.1., opći predložak naslovnice, popis tablica i slika iza literature.
+- Naslovnica iz Lekta profila (`titlePage`, zasad 11 profila Pravnog fakulteta): retci koje profil traži, a
+  nisu sveučilište ni sastavnica (npr. Studijski centar socijalnog rada), predložak socijalnog rada
+  (Times New Roman 14 bold, naslov 16 bold) i napomena u dijalogu kad profil traži mentora, a polje je
+  prazno. Ostali profili imaju opći predložak, označen kao zadano.
 - Word polja: sadržaj (`TOC \o "1-3"`), popis tablica i slika (`TOC \t` nad stilovima
   `NatpisTablice` i `NatpisSlike`, samo kad rad ima natpise), `PAGE` u podnožju; `updateFields` u
   postavkama pa Word polja ažurira pri otvaranju. Naslovnica je zaseban odjeljak bez podnožja.

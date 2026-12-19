@@ -56,7 +56,6 @@ export const CAPTION_STYLES = { tablica: 'NatpisTablice', slika: 'NatpisSlike' }
 export const HEADING_NUMBERING = 'katedra-naslovi'
 const LIST_NUMBERING = 'default-numbering'
 const TWIPS_PER_CM = 567
-const FOOTNOTE_SIZE_PT = 10
 const A4 = { width: 11906, height: 16838 }
 
 export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
@@ -171,22 +170,29 @@ function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
 }
 
 function titlePageChildren(model: ManuscriptExportModel, info: TitlePageInfo, workType: LegacyWorkType, format: DocumentFormat): Paragraph[] {
+  const page = format.titlePage.value
   const base = format.size.value
+  // Studijski centar socijalnog rada: svi standardni retci Times New Roman 14 bold, naslov 16 bold.
+  const social = page.template === 'socijalni-rad'
+  const font = social ? 'Times New Roman' : undefined
+  const standard = (size: number) => (social ? { size: 14, bold: true } : { size })
   const line = (text: string, options: { size?: number; bold?: boolean; before?: number; caps?: boolean } = {}) => new Paragraph({
     alignment: AlignmentType.CENTER,
     spacing: { before: options.before ?? 0, after: 120 },
-    children: [new TextRun({ text, bold: options.bold, allCaps: options.caps, size: halfPoints(options.size ?? base) })],
+    children: [new TextRun({ text, font, bold: options.bold, allCaps: options.caps, size: halfPoints(options.size ?? base) })],
   })
   const out: Paragraph[] = []
-  if (info.institution) out.push(line(info.institution, { size: base + 2, caps: true }))
-  if (info.unitName) out.push(line(info.unitName, { size: base + 2, caps: true }))
-  if (info.program) out.push(line(info.program))
-  out.push(line(info.author || '', { size: base + 2, before: 2400 }))
-  out.push(line(model.title, { size: Math.max(base + 6, 16), bold: true, before: 1200 }))
-  out.push(line(WORK_TYPE_LABEL[workType], { size: base + 2, caps: true, before: 480 }))
-  if (info.mentor) out.push(line(`Mentor: ${info.mentor}`, { before: 1800 }))
+  if (info.institution) out.push(line(info.institution, { ...standard(base + 2), caps: true }))
+  if (info.unitName) out.push(line(info.unitName, { ...standard(base + 2), caps: true }))
+  // Retci koje profil traži, a nisu sveučilište ni sastavnica (npr. Studijski centar socijalnog rada).
+  for (const extra of page.extraLines) out.push(line(extra, { ...standard(base + 2), caps: true }))
+  if (info.program) out.push(line(info.program, social ? standard(base) : {}))
+  out.push(line(info.author || '', { ...standard(base + 2), before: 2400 }))
+  out.push(line(model.title, { size: social ? 16 : Math.max(base + 6, 16), bold: true, caps: social, before: 1200 }))
+  out.push(line(WORK_TYPE_LABEL[workType], { ...standard(base + 2), caps: true, before: 480 }))
+  if (info.mentor) out.push(line(`Mentor: ${info.mentor}`, { ...(social ? standard(base) : {}), before: 1800 }))
   const place = [info.city, info.year].filter(Boolean).join(', ')
-  out.push(line(place ? `${place}.` : '', { before: info.mentor ? 2400 : 4200 }))
+  out.push(line(place ? `${place}.` : '', { ...(social ? standard(base) : {}), before: info.mentor ? 2400 : 4200 }))
   return out
 }
 
@@ -345,8 +351,8 @@ export function buildManuscriptDocument(
         heading1: heading(format.size.value + 2),
         heading2: heading(format.size.value),
         heading3: { ...heading(format.size.value), run: { font, size, bold: true, italics: true, color: '000000' } },
-        // Fusnote: isti font, manja slova i jednostruki prored (zadano 10 pt; Lekta provjerava pravilo fakulteta).
-        footnoteText: { run: { font, size: halfPoints(FOOTNOTE_SIZE_PT) }, paragraph: { spacing: { line: 240, after: 0 } } },
+        // Fusnote: isti font, veličina iz Lekta profila (zadano 10 pt) i jednostruki prored; pravilo provjerava Lekta.
+        footnoteText: { run: { font, size: halfPoints(format.footnoteSize.value) }, paragraph: { spacing: { line: 240, after: 0 } } },
       },
       paragraphStyles: [
         { id: 'NaslovSadrzaja', name: 'NaslovSadrzaja', basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(format.size.value + 2), bold: true }, paragraph: { spacing: { after: 240 } } },

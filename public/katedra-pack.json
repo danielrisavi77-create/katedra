@@ -1637,6 +1637,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o studiranju (Akademija dramske umjetnosti)",
@@ -2029,6 +2030,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "facts": [
         "Diplomski rad ima praktični dio (uključuje pisanu dokumentaciju konzervatorsko-restauratorskog rada) i teorijski dio (čl. 92).",
         "Integralni konzervatorsko-restauratorski rad prema pravilima struke i Zakonu o zaštiti spomenika kulture."
@@ -2066,6 +2068,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada (ALU, Odsjek za konzerviranje i restauriranje umjetnina, 2012., izmjene 2025.)",
@@ -2154,6 +2157,7 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "footnoteSize": 10,
       "sections": [
         "Sažetak",
         "Sadržaj",
@@ -2187,6 +2191,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na sveucilisnim prijediplomskim studijima (APURI, 27.03.2025.)",
@@ -2214,6 +2219,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu seminarskih radova, prijediplomski strucni studij Inspekcijskog i kadrovskog menadzmenta u pomorstvu (Veleuciliste Arca, Split, 2024., s kriterijima ocjenjivanja)",
@@ -2317,6 +2323,7 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2337,6 +2344,7 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2357,6 +2365,7 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2377,6 +2386,7 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2819,6 +2829,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova (EFOS, 2023)",
@@ -4504,6 +4515,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -4538,6 +4550,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -4624,6 +4637,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Leitfaden - Standards des wissenschaftlichen Arbeitens (Odsjek za germanistiku FFRI, 2018)",
@@ -4654,6 +4668,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Leitfaden: Standards des wissenschaftlichen Arbeitens, 5. Version (Odsjek za germanistiku, FFRI)",
@@ -4681,6 +4696,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Leitfaden - Standards des wissenschaftlichen Arbeitens (Odsjek za germanistiku FFRI, 2018)",
@@ -4711,6 +4727,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu zavrsnoga rada (Odsjek za kroatistiku, FFRI)",
@@ -4742,6 +4759,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu diplomskoga rada (Odsjek za kulturalne studije FFRI, 2021)",
@@ -4799,6 +4817,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (Odsjek za povijest umjetnosti FFRI)",
@@ -4834,6 +4853,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (Odsjek za povijest umjetnosti FFRI)",
@@ -5155,6 +5175,7 @@
         "bottom": 3,
         "left": 3
       },
+      "footnoteSize": 10,
       "sections": [
         "sadržaj",
         "uvod",
@@ -5773,6 +5794,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada iz podrucja stare i moderne povijesti (Hrvatski studiji, Odjel za povijest, 2013.)",
@@ -5839,6 +5861,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -5873,6 +5896,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -6320,6 +6344,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sections": [
         "Uvod",
         "Zaključak",
@@ -7454,6 +7479,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnih i diplomskih radova (Znanost o moru, Fakultet prirodnih znanosti u Puli)",
@@ -7484,6 +7510,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnih i diplomskih radova (Znanost o moru, Fakultet prirodnih znanosti u Puli)",
@@ -8380,6 +8407,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Opce upute za izradu diplomskog rada (HKS, izmjene prosinac 2023)",
@@ -8695,6 +8723,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pojedinosti o tehničkim postavkama diplomskoga rada (KBF Split)",
@@ -9289,6 +9318,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -9323,6 +9353,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -9851,6 +9882,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Medimursko veleuciliste u Cakovcu, 19.9.2024)",
@@ -9887,6 +9919,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Medimursko veleuciliste u Cakovcu, 19.9.2024)",
@@ -9921,6 +9954,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Medimursko veleuciliste u Cakovcu, 19.9.2024)",
@@ -9954,6 +9988,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -10102,6 +10137,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Diplomski sveučilišni studij Protestantska teologija",
@@ -10131,6 +10167,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Prijediplomski sveučilišni studij Protestantska teologija",
@@ -10161,6 +10198,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pismene radove, odjeljak Format",
@@ -10940,6 +10978,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sections": [
         "uvod",
         "sredisnji dio",
@@ -10987,6 +11026,15 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "typography": "legal-centered",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11053,6 +11101,15 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "typography": "legal-centered",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11118,6 +11175,15 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "typography": "legal-centered",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11186,6 +11252,14 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "mentorRequired": true
+      },
       "sections": [
         "uvod",
         "sredisnji dio",
@@ -11237,6 +11311,15 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "typography": "legal-centered",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11305,6 +11388,16 @@
       },
       "justify": true,
       "pageNumbering": "od-uvoda",
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet",
+          "Studijski centar socijalnog rada"
+        ],
+        "typography": "social-work",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11376,6 +11469,13 @@
         "left": 2.5
       },
       "justify": true,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "mentorRequired": true
+      },
       "sections": [
         "sažetak na hrvatskom",
         "abstract na engleskom",
@@ -11430,6 +11530,13 @@
         "left": 2.5
       },
       "justify": true,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet"
+        ],
+        "mentorRequired": true
+      },
       "sections": [
         "sadržaj",
         "uvod",
@@ -11478,6 +11585,14 @@
         "left": 3.5
       },
       "justify": true,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet",
+          "Studijski centar socijalnog rada"
+        ],
+        "mentorRequired": true
+      },
       "sections": [
         "sazetak",
         "uvod",
@@ -11532,6 +11647,16 @@
       },
       "justify": true,
       "pageNumbering": "od-uvoda",
+      "footnoteSize": 10,
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet",
+          "Studijski centar socijalnog rada"
+        ],
+        "typography": "social-work",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11604,6 +11729,15 @@
       },
       "justify": true,
       "pageNumbering": "od-uvoda",
+      "titlePage": {
+        "lines": [
+          "Sveučilište u Zagrebu",
+          "Pravni fakultet",
+          "Studijski centar socijalnog rada"
+        ],
+        "typography": "social-work",
+        "mentorRequired": true
+      },
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -11669,6 +11803,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sections": [
         "uvod",
         "sredisnji dio",
@@ -12267,6 +12402,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu seminarskih radova, preddiplomski strucni studij Racunovodstvo i financije (RRiF Visoka skola za financijski menadzment u Zagrebu, 2017.)",
@@ -12293,6 +12429,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu seminarskih radova, preddiplomski strucni studij Racunovodstvo i financije i specijalisticki diplomski strucni studij Korporativne financije (RRiF, 2017.)",
@@ -13010,6 +13147,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova na Odsjeku za kulturu, medije i menadžment (AUK Osijek)",
@@ -14286,6 +14424,7 @@
       },
       "justify": true,
       "pageNumbering": "od-uvoda",
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada (Odjel za francuske i frankofonske studije, Zadar)",
@@ -14331,6 +14470,7 @@
         "bottom": 3,
         "left": 3
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o izradi diplomskog rada (Odjel za germanistiku, 2017)",
@@ -14357,6 +14497,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Pravilnik o izradi diplomskog rada (Odjel za germanistiku, 2017)",
@@ -14473,6 +14614,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za oblikovanje seminarskih, zavrsnih i diplomskih radova (Odjel za klasicnu filologiju, 2021)",
@@ -14499,6 +14641,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za oblikovanje seminarskih, zavrsnih i diplomskih radova (Odjel za klasicnu filologiju, 2021)",
@@ -14656,6 +14799,7 @@
         "bottom": 2.5,
         "left": 3.5
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za povijest, 2012)",
@@ -14740,6 +14884,7 @@
         "left": 3.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za povijest, 2012)",
@@ -14834,6 +14979,7 @@
         "left": 2.5
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za prijavu zavrsnog rada (Odjel za sociologiju, administrativne)",
@@ -15214,6 +15360,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za formalni izgled zavrsnog i diplomskog rada (Veleuciliste u Rijeci, 2025)",
@@ -15250,6 +15397,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za formalni izgled zavrsnog i diplomskog rada (Veleuciliste u Rijeci, 2025)",
@@ -15929,6 +16077,7 @@
         "bottom": 2.54,
         "left": 2.54
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -15957,6 +16106,7 @@
         "bottom": 2.54,
         "left": 2.54
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -15976,6 +16126,7 @@
       "pageMin": 60,
       "size": 12,
       "spacing": 1.5,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova - Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -16002,6 +16153,7 @@
         "bottom": 2.54,
         "left": 2.54
       },
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -16205,6 +16357,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pripremu i pisanje završnog i diplomskog rada (Veleučilište u Virovitici, 2025)",
@@ -16233,6 +16386,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pripremu i pisanje seminarskog rada, strucni prijediplomski i strucni diplomski studij (Veleuciliste u Virovitici, 2025.)",
@@ -16262,6 +16416,7 @@
         "left": 3
       },
       "justify": true,
+      "footnoteSize": 10,
       "sources": [
         {
           "t": "Upute za pripremu i pisanje završnog i diplomskog rada (Veleučilište u Virovitici, 2025)",

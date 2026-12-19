@@ -123,6 +123,7 @@ export function DocxExportDialog({
                     <label>Mjesto<input value={city} onChange={(event) => setCity(event.target.value)} /></label>
                     <label>Godina<input value={year} inputMode="numeric" onChange={(event) => setYear(event.target.value)} /></label>
                   </fieldset>
+                  {format.titlePage.value.mentorRequired && !mentor.trim() && <p className="pis-import-note" role="note" data-mentor-required>Profil fakulteta traži ime mentora na naslovnici. Upiši ga prije preuzimanja.</p>}
                   <p className="pis-import-note">Podaci za naslovnicu ostaju samo u ovom dokumentu; Katedra ih ne sprema.</p>
                 </>
               )}

@@ -28,6 +28,8 @@ type PackProfile = {
   margins?: unknown
   justify?: unknown
   pageNumbering?: unknown
+  footnoteSize?: unknown
+  titlePage?: unknown
 }
 
 type PackUnit = { id?: string; name?: string; inst?: string }
@@ -108,6 +110,19 @@ export function packMargins(value: unknown): Margins | undefined {
   return out as Margins
 }
 
+/** Naslovnica iz paketa: samo poznata polja, retci kao kratki tekst. */
+export function packTitlePage(value: unknown): DocumentFacts['titlePage'] {
+  if (!value || typeof value !== 'object') return undefined
+  const source = value as Record<string, unknown>
+  const lines = Array.isArray(source.lines) ? source.lines.map((line) => text(line, 160)).filter((line): line is string => Boolean(line)).slice(0, 8) : []
+  const typography = text(source.typography, 40)
+  const page: NonNullable<DocumentFacts['titlePage']> = {}
+  if (lines.length) page.lines = lines
+  if (typography) page.typography = typography
+  if (source.mentorRequired === true) page.mentorRequired = true
+  return Object.keys(page).length ? page : undefined
+}
+
 export async function loadDocumentFacts(profileId?: string | null, unitId?: string | null): Promise<DocumentFacts> {
   if (!profileId && !unitId) return { profileFound: false }
   const pack = await readPack()
@@ -130,6 +145,10 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     if (margins) facts.margins = margins
     if (profile.justify === true) facts.justify = true
     if (profile.pageNumbering === 'od-uvoda' || profile.pageNumbering === 'rimski-pa-arapski') facts.pageNumbering = profile.pageNumbering
+    const footnoteSize = inRange(profile.footnoteSize, 6, 14)
+    if (footnoteSize !== undefined) facts.footnoteSize = footnoteSize
+    const titlePage = packTitlePage(profile.titlePage)
+    if (titlePage) facts.titlePage = titlePage
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')
   }
   const unitName = text(unit?.name, 160)
