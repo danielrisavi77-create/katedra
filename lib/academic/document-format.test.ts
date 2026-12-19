@@ -17,6 +17,18 @@ describe('resolveDocumentFormat', () => {
     expect(format.bibliographyHangingCm.value).toBe(0)
   })
 
+  it('margine, poravnanje i shema brojeva stranica iz Lektinih pravila kad ih profil nosi', () => {
+    const format = resolveDocumentFormat({ profileFound: true, margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, justify: true, pageNumbering: 'rimski-pa-arapski' })
+    expect(format.marginsCm).toEqual({ value: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, source: 'profil' })
+    expect(format.justified).toEqual({ value: true, source: 'profil' })
+    expect(format.pageNumbers).toEqual({ value: { position: 'dolje-desno', titlePageNumbered: false, scheme: 'rimski-pa-arapski' }, source: 'profil' })
+    const report = formatReport(format)
+    expect(report.find((line) => line.key === 'marginsCm')?.value).toBe('gore 2,5, desno 2,5, dolje 2,5, lijevo 3,5 cm')
+    expect(report.find((line) => line.key === 'pageNumbers')?.value).toBe('dolje desno, rimski brojevi prije Uvoda, arapski od 1 u Uvodu')
+    // Bez sheme u profilu: neprekinuto i zadano.
+    expect(resolveDocumentFormat({ profileFound: true }).pageNumbers).toEqual({ value: { position: 'dolje-desno', titlePageNumbered: false, scheme: 'neprekinuto' }, source: 'zadano' })
+  })
+
   it('bez profila je sve zadano i tako se prijavljuje studentu', () => {
     const format = resolveDocumentFormat({ profileFound: false })
     const report = formatReport(format)

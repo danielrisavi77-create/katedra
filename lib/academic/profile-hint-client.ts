@@ -3,7 +3,7 @@
  * Paket se dohvaća jednom i čuva u memoriji; neuspjeh ne ostaje u predmemoriji.
  */
 
-import type { DocumentFacts } from './document-format'
+import type { DocumentFacts, Margins } from './document-format'
 import type { DoctrineProfileHint } from './profile-hint'
 
 const PACK_URL = '/katedra-pack.json'
@@ -25,6 +25,9 @@ type PackProfile = {
   font?: unknown
   size?: unknown
   spacing?: unknown
+  margins?: unknown
+  justify?: unknown
+  pageNumbering?: unknown
 }
 
 type PackUnit = { id?: string; name?: string; inst?: string }
@@ -92,6 +95,19 @@ const inRange = (value: unknown, min: number, max: number): number | undefined =
  * DoctrineProfileHint jer upute modelu ne trebaju font ni prored. Neuspjeh dohvata vraća
  * prazne činjenice, pa izvoz otvoreno pada na zadane vrijednosti (i tako ih prijavljuje).
  */
+/** Margine iz paketa samo kad su sve četiri strane broj u razumnom rasponu (cm); inače zadane. */
+export function packMargins(value: unknown): Margins | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const source = value as Record<string, unknown>
+  const out: Partial<Margins> = {}
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const cm = source[side]
+    if (typeof cm !== 'number' || !Number.isFinite(cm) || cm < 1 || cm > 5) return undefined
+    out[side] = cm
+  }
+  return out as Margins
+}
+
 export async function loadDocumentFacts(profileId?: string | null, unitId?: string | null): Promise<DocumentFacts> {
   if (!profileId && !unitId) return { profileFound: false }
   const pack = await readPack()
@@ -110,6 +126,10 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     if (size !== undefined) facts.size = size
     if (spacing !== undefined) facts.spacing = spacing
     if (citation) facts.citation = citation
+    const margins = packMargins(profile.margins)
+    if (margins) facts.margins = margins
+    if (profile.justify === true) facts.justify = true
+    if (profile.pageNumbering === 'od-uvoda' || profile.pageNumbering === 'rimski-pa-arapski') facts.pageNumbering = profile.pageNumbering
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')
   }
   const unitName = text(unit?.name, 160)

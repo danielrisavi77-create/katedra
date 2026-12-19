@@ -54,7 +54,7 @@ const pStyle = (p: Element): string | null => attr(all(p, 'pStyle')[0], 'val')
 
 interface DocxFacts {
   updateFields: boolean
-  sections: Array<{ footer: boolean; margins: Record<string, number> }>
+  sections: Array<{ footer: boolean; margins: Record<string, number>; pageNumbers: { start: string | null; format: string | null } | null }>
   footerFields: string[]
   bodyFieldInstructions: string[]
   bodyParagraphs: Element[]
@@ -84,6 +84,7 @@ function inspect(buffer: Buffer): DocxFacts {
       return {
         footer: all(sect, 'footerReference').length > 0,
         margins: Object.fromEntries(['top', 'right', 'bottom', 'left'].map((side) => [side, Number(attr(margin, side))])),
+        pageNumbers: (() => { const type = all(sect, 'pgNumType')[0]; const start = attr(type, 'start'); const format = attr(type, 'fmt'); return start || format ? { start, format } : null })(),
       }
     }),
     footerFields,
@@ -276,6 +277,61 @@ describe('Word po fakultetu: struktura paketa', () => {
     expect(facts.footerFields).toEqual([])
     expect(facts.sections).toHaveLength(1)
     expect(facts.sections[0].footer).toBe(false)
+  })
+})
+
+describe('Word po fakultetu: margine i brojevi stranica iz Lektinih pravila', () => {
+  /** Paragrafi po odjeljcima: odjeljak završava paragrafom koji nosi sectPr, zadnji je tijelo. */
+  const bySection = (paragraphs: Element[]): Element[][] => {
+    const out: Element[][] = [[]]
+    for (const p of paragraphs) {
+      out[out.length - 1].push(p)
+      if (all(p, 'sectPr').length) out.push([])
+    }
+    return out
+  }
+  const firstText = (paragraphs: Element[]) => paragraphs.map(textOf).find(Boolean)
+
+  it('margine iz profila (lijevo 3,5 cm) idu u sve odjeljke', async () => {
+    const { facts } = await render(sampleManuscript(), { ...FPZG, margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 } })
+    for (const section of facts.sections) expect(section.margins).toEqual({ top: 1418, right: 1418, bottom: 1418, left: 1985 })
+  })
+
+  it('rimski pa arapski: prednje stranice i, ii, Uvod počinje novim odjeljkom s brojem 1', async () => {
+    const { facts, summary } = await render(sampleManuscript(), { ...FPZG, pageNumbering: 'rimski-pa-arapski' })
+    expect(summary).toMatchObject({ pageNumbering: 'rimski-pa-arapski', pageNumberingFallback: false })
+    expect(facts.sections.map((section) => section.footer)).toEqual([false, true, true])
+    expect(facts.sections[1].pageNumbers).toEqual({ start: '1', format: 'lowerRoman' })
+    expect(facts.sections[2].pageNumbers).toEqual({ start: '1', format: 'decimal' })
+    const parts = bySection(facts.bodyParagraphs)
+    expect(parts[1].map(textOf)).toEqual(expect.arrayContaining(['Sažetak', 'Sadržaj']))
+    expect(firstText(parts[2])).toBe('Uvod')
+    // Prijelom odjeljka već otvara novu stranicu: Uvod nema i prijelom stranice ispred sebe.
+    const uvod = parts[2].find((p) => textOf(p) === 'Uvod') as Element
+    expect(all(uvod, 'pageBreakBefore')).toHaveLength(0)
+  })
+
+  it('od Uvoda: prednje stranice bez broja, Uvod s brojem 1', async () => {
+    const { facts, summary } = await render(sampleManuscript(), { ...FPZG, pageNumbering: 'od-uvoda' })
+    expect(summary.pageNumbering).toBe('od-uvoda')
+    expect(facts.sections.map((section) => section.footer)).toEqual([false, false, true])
+    expect(facts.sections[1].pageNumbers).toBeNull()
+    expect(facts.sections[2].pageNumbers).toEqual({ start: '1', format: 'decimal' })
+    expect(facts.footerFields).toEqual(['PAGE'])
+  })
+
+  it('rad bez Uvoda: neprekinuta numeracija i prijava zamjene', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections = manuscript.sections.filter((section) => section.id !== 's1')
+    const { facts, summary } = await render(manuscript, { ...FPZG, pageNumbering: 'rimski-pa-arapski' })
+    expect(summary).toMatchObject({ pageNumbering: 'neprekinuto', pageNumberingFallback: true })
+    expect(facts.sections.map((section) => section.footer)).toEqual([false, true])
+  })
+
+  it('bez sheme u profilu ostaje dosadašnji izvoz: dva odjeljka, bez početnog broja', async () => {
+    const { facts, summary } = await render(sampleManuscript(), FPZG)
+    expect(summary).toMatchObject({ pageNumbering: 'neprekinuto', pageNumberingFallback: false })
+    expect(facts.sections.map((section) => section.pageNumbers)).toEqual([null, null])
   })
 })
 

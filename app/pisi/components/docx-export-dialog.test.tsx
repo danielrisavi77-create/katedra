@@ -33,7 +33,7 @@ describe('DocxExportDialog', () => {
   })
 
   it('exports with the resolved format and title page, then offers the project-bound Lekta check', async () => {
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0 }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false }))
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={exportDocx} now={() => new Date('2026-12-11T10:00:00Z')} />)
     await userEvent.type(await screen.findByLabelText('Ime i prezime'), 'Ivo Ivić')
     await userEvent.click(screen.getByRole('button', { name: 'Preuzmi Word' }))
@@ -46,6 +46,18 @@ describe('DocxExportDialog', () => {
     expect(url.searchParams.get('project')).toBe('project-export')
     expect(url.searchParams.get('unit')).toBe('fpzg')
     expect(document.body.textContent).toContain('provjerava samo Lekta')
+    expect(document.querySelector('[data-page-numbering-fallback]')).toBeNull()
+  })
+
+  it('shows the page-number scheme from the profile and says so when the paper has no Uvod', async () => {
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: true }))
+    render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => ({ ...FACTS, margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, pageNumbering: 'rimski-pa-arapski' as const })} exportDocx={exportDocx} />)
+    const margins = await screen.findByRole('row', { name: /Margine/ })
+    expect(margins.textContent).toContain('lijevo 3,5 cm')
+    expect(margins.textContent).toContain('iz Lekta profila')
+    expect(screen.getByRole('row', { name: /Brojevi stranica/ }).textContent).toContain('rimski brojevi prije Uvoda')
+    await userEvent.click(screen.getByRole('button', { name: 'Preuzmi Word' }))
+    await waitFor(() => expect(document.querySelector('[data-page-numbering-fallback]')?.textContent).toContain('nema dio naslovljen Uvod'))
   })
 
   it('falls back to defaults when the profile pack cannot be loaded', async () => {
