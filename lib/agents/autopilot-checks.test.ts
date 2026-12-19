@@ -72,6 +72,24 @@ describe('provjere poglavlja', () => {
     expect(fixFindings(run.findings)[0]).toContain('napomena autoru stoji usred proze rada')
   })
 
+  it('lektor i fusnote: pravopis i tipografija te disciplina bilježaka idu u RUČNO PROVJERI', () => {
+    const text = 'Rast je bio velik u razdoblju 2019-2023 (Horvat, 2020).^[Smerdel, nav. dj., str. 50.] Drugi „primjer“ (Horvat, 2020).'
+    const run = runChapterChecks({ text, section: SECTION, plan: PLAN, parts: null, coverage: null, priorFootnotes: [], sources: [{ authors: 'Horvat, Ana' }] })
+    expect(run.failed).toEqual([])
+    const ids = run.findings.map((item) => item.id)
+    expect(ids).toEqual(expect.arrayContaining(['jezik-raspon-godine', 'jezik-navodnici-tipografski', 'fusnota-skraceno-prvo', 'fusnota-siroce']))
+    for (const item of run.findings.filter((finding) => finding.source === 'jezik' || finding.source === 'fusnote')) expect(item.level).toBe('SIGNAL')
+    expect(worstCategory(run.findings)).toBeNull()
+  })
+
+  it('fusnote bez konteksta ranijih poglavlja: provjera se ne izvodi i poglavlje nije "provjereno"', () => {
+    const run = runChapterChecks({ text: 'Tvrdnja (Horvat, 2020).^[Horvat, nav. dj., str. 3.]', section: SECTION, plan: PLAN, parts: null, coverage: null })
+    expect(run.notRun.join(' ')).toMatch(/ranijih poglavlja/)
+    // Poglavlje bez fusnota nema što provjeriti, pa ništa ne ostaje neizvedeno zbog fusnota.
+    const plain = runChapterChecks({ text: 'Tvrdnja (Horvat, 2020).', section: SECTION, plan: PLAN, parts: null, coverage: null })
+    expect(plain.notRun.join(' ')).not.toMatch(/fusnote/)
+  })
+
   it('pokrivenost: treba_autora blokira s pitanjem, smanjen opseg je signal, nije izmjereno nikad nije provjereno', () => {
     expect(coverageBlocks(coverage('treba_autora'))).toBe(true)
     expect(coverageBlocks(coverage('smanjen_opseg'))).toBe(false)

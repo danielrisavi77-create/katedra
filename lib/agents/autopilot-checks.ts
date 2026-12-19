@@ -10,6 +10,10 @@
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { lintCroatian } from '../language/croatian'
+import type { LanguageFinding } from '../language/types'
+import { splitInlineFootnotes } from '../manuscript/footnotes'
+import { checkFootnotes, sourceSurname } from '../quality/footnotes/check'
 import { chapterEvidence, COVERAGE_EXEMPT_ROLES } from '../academic/evidence-coverage'
 import { MARKERS } from '../academic/markers'
 import { sectionRole, type SectionRole } from '../academic/section-roles'
@@ -39,7 +43,7 @@ const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazeta
 const CHAPTER_ARGUMENT_IDS: ReadonlySet<string> = new Set(['argument-deskriptivnost', 'argument-citatna-gustoca'])
 
 export type FindingCategory = 'mehanicko' | 'strukturno' | 'treba_autora'
-export type CheckSource = 'stil' | 'brojke' | 'argument' | 'oznake' | 'plan' | 'pokrivenost' | 'dio'
+export type CheckSource = 'stil' | 'brojke' | 'argument' | 'oznake' | 'plan' | 'pokrivenost' | 'dio' | 'jezik' | 'fusnote'
 
 export interface AutopilotCheckFinding {
   id: string
@@ -173,6 +177,10 @@ export interface ChapterCheckInput {
   parts: ReadonlyArray<{ part: DraftPart; text: string }> | null
   coverage: CoverageState
   citationStyle?: string
+  /** Fusnote ranijih poglavlja, redom; bez njih "prvo puni pa skraćeni oblik" nije izveden. */
+  priorFootnotes?: readonly string[]
+  /** Izvori rada: prezimena autora za razrješavanje fusnota. */
+  sources?: readonly Pick<ManuscriptSourceV1, 'authors'>[]
 }
 
 const AUTHOR_YEAR: ReadonlySet<string> = new Set(['autor-godina', 'apa', 'apa-hr', 'harvard'])
@@ -348,6 +356,32 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
       if (!CHAPTER_ARGUMENT_IDS.has(item.id)) continue
       findings.push({ id: item.id, source: 'argument', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
         message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
+    }
+  })
+  guard('lektor (lintCroatian)', () => {
+    // Pravopis i tipografija (val 5): jedan nalaz po pravilu, s prvom pojavom kao isječkom; stilske sitnice ostaju lektori.
+    const byRule = new Map<string, { count: number; first: LanguageFinding }>()
+    for (const item of lintCroatian(input.text)) {
+      if (item.severity === 'stil') continue
+      const entry = byRule.get(item.ruleId)
+      if (entry) entry.count += 1
+      else byRule.set(item.ruleId, { count: 1, first: item })
+    }
+    for (const { count, first } of byRule.values()) {
+      findings.push({ id: `jezik-${first.ruleId}`, source: 'jezik', level: 'SIGNAL',
+        message: count > 1 ? `${first.message} (${count} mjesta)` : first.message,
+        advice: first.fix !== null ? 'Gumb Lektura u uređivaču ovo ispravlja automatski.' : 'Ispravi ručno na označenom mjestu.',
+        excerpt: clip(first.quote), part: partOf(first.quote, input.parts) })
+    }
+  })
+  guard('fusnote (provjeri_fusnote)', () => {
+    const notes = splitInlineFootnotes(input.text).flatMap((chunk) => (chunk.note !== undefined ? [chunk.note] : []))
+    if (!notes.length) return
+    const surnames = (input.sources ?? []).map((item) => sourceSurname(item.authors)).filter((name): name is string => Boolean(name))
+    const report = checkFootnotes(notes, { prior: input.priorFootnotes, sourceSurnames: surnames })
+    notRun.push(...report.notRun)
+    for (const item of report.findings) {
+      findings.push({ id: item.id, source: 'fusnote', level: 'SIGNAL', message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
     }
   })
   findings.push(...markerFindings(input.text))

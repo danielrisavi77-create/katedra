@@ -45,6 +45,7 @@ import {
   pagesToWords, planChapterFor, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
+import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved } from '../academic/plan-gate'
 import {
@@ -915,7 +916,12 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     }
 
     const citationStyle = input.manuscript.meta?.citationStyle
-    let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle })
+    // Fusnote ranijih poglavlja (spremljene ili napisane u ovom runu) i izvori rada za provjeru bilježaka.
+    const footnoteContext = {
+      priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
+      sources: input.manuscript.sources,
+    }
+    let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle, ...footnoteContext })
     let fix: AutopilotChecksV1['fix'] = null
     // Najvise jedan ciljani mehanicki popravak (pravilo 2: mehanicko), i samo kad nema strukturnog ni autorova nalaza.
     if (text && worstCategory(checked.findings) === 'mehanicko') {
@@ -960,7 +966,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         else outcome = { applied: false, reasons: ['popravak nije dovršen'] }
       }
       fix = { attempted: true, ...outcome }
-      if (outcome.applied) checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle })
+      if (outcome.applied) checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle, ...footnoteContext })
     }
     if (unwritten) {
       const { parts: missing, reason } = unwritten

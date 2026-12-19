@@ -25,6 +25,8 @@ export interface CheckedChapterInput {
   /** Popis izvora rada: s njim se mjeri pokrivenost dokazima (bez njega "nije izmjerena"). */
   sources?: readonly ManuscriptSourceV1[]
   citationStyle?: string
+  /** Fusnote ranijih poglavlja, redom; bez njih provjera "prvo puni pa skraćeni oblik" nije izvedena. */
+  priorFootnotes?: readonly string[]
   stream: ChapterStream
   /** Tekst koji studio prikazuje dok nastaje (složeni dijelovi i dio koji upravo stiže). */
   show: (text: string) => void
@@ -99,7 +101,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
   }
   input.show(text)
 
-  let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle })
+  let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources })
   let fix: AutopilotChecksV1['fix'] = null
   if (text && worstCategory(checked.findings) === 'mehanicko') {
     const unit = fixUnit(checked.findings, written)
@@ -112,7 +114,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       if (verdict.safe) {
         if (target && written) { target.text = output; text = stitchParts(written) } else text = output
         fix = { attempted: true, applied: true, reasons: [] }
-        checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle })
+        checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources })
         input.show(text)
       } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
     } catch (error) {

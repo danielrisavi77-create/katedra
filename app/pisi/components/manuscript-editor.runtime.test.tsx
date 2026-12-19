@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
@@ -91,5 +91,19 @@ describe('manuscript editor proposal commit boundary', () => {
     render(<ManuscriptEditor section={section} applyRequest={applyRequest} onChange={vi.fn()} onSelectionChange={vi.fn()} onApplied={onApplied} onApplyRejected={onApplyRejected} />)
     expect(onApplied).not.toHaveBeenCalled()
     expect(onApplyRejected).toHaveBeenCalledOnce()
+  })
+})
+
+describe('manuscript editor Lektura', () => {
+  it('lists language findings for the section and applies only the safe fixes', () => {
+    content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'On kaže „tekst“ svima, str. 12-15.' }] }] }
+    const onChange = vi.fn()
+    render(<ManuscriptEditor section={{ ...section, content }} onChange={onChange} onSelectionChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Lektura/ }))
+    expect(screen.getByRole('status').textContent).toMatch(/se može sigurno ispraviti/)
+    fireEvent.click(screen.getByRole('button', { name: /Primijeni \d+ sigurn/ }))
+    expect(onChange).toHaveBeenCalledOnce()
+    expect(JSON.stringify(content)).toContain('On kaže \\"tekst\\" svima, str. 12–15.')
+    expect(screen.getByRole('status').textContent).toMatch(/nije našla/)
   })
 })

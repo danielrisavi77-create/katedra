@@ -301,10 +301,10 @@ nema, tekst nosi oznaku, a student odlučuje.
 | # | Val | Bit | Status |
 |---|---|---|---|
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
-| 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | u izradi: čvor, uređivač, Word izvoz i uvoz gotovi; provjera pravila planirana |
+| 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | gotovo: čvor, uređivač, Word izvoz i uvoz, provjera pravila u provjerama poglavlja |
 | 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | planirano |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
-| 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | u izradi |
+| 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | planirano |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
@@ -328,7 +328,19 @@ nema, tekst nosi oznaku, a student odlučuje.
   pojavljivanja, 10 pt jednostruko (zadano; pravilo fakulteta provjerava Lekta). Uvoz Worda pretvara
   Wordove fusnote i bilješke na kraju u čvorove; napomena ostaje samo za bilješku bez teksta.
 - Veličina slova fusnote dolazi iz Lekta profila (`footnoteSize`, 67 profila), inače 10 pt zadano.
-- Još nije: provjera pravila bilježaka u kodu (puni pa skraćeni oblik, ibid., kontinuitet).
+- Provjera bilježaka (`lib/quality/footnotes/check.ts`, prijenos `provjeri_fusnote.py`): "ibid." u prvoj
+  fusnoti rada, lanac "ibid.", skraćeni oblik prije punog, ponovljeni puni oblik i prezime iz fusnote kojega
+  nema u izvorima rada; propisi su izuzeti. Radi u provjerama poglavlja (izvor `fusnote`, SIGNAL) s
+  bilješkama ranijih poglavlja (`priorFootnotes`); bez njih "prvo puni" nije izveden i poglavlje nije
+  "provjereno". Numeracija otpada jer brojeve daje Word.
+
+### Val 5: Hrvatski jezik i tipografija (stanje)
+
+- Lektor `lib/language` (`lintCroatian`, sigurni ispravci `applySafeFixes`) sad radi u proizvodu: u
+  provjerama poglavlja (izvor `jezik`, SIGNAL, jedan nalaz po pravilu s prvom pojavom, bez stilskih
+  sitnica) i kao gumb Lektura u uređivaču (`lib/language/manuscript-lint.ts`): popis nalaza sekcije i
+  fusnota, a "Primijeni sigurne ispravke" mijenja samo nalaze unutar jednog odsječka teksta, pa oznake
+  i fusnote ostaju na mjestu. Model i dalje dobiva istu uputu (`TYPOGRAPHY_PROMPT_LINE`).
 
 ### Val 1: Word po fakultetu (stanje)
 

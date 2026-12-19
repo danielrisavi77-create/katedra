@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import Link from '@tiptap/extension-link'
 import StarterKit from '@tiptap/starter-kit'
 
 import { isSafeManuscriptHref } from '../../../lib/manuscript/links'
+import { applySafeFixesToDocument, lintDocument, type DocumentLintReport } from '../../../lib/language/manuscript-lint'
 import { footnoteNode } from '../../../lib/manuscript/footnotes'
 import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/model'
 import { Footnote } from './footnote-extension'
@@ -33,6 +34,8 @@ export function ManuscriptEditor({
   onApplyRejected?: () => void
 }) {
   const handledRequestRef = useRef<string | null>(null)
+  // Lektura (val 5): nalazi determinističkog lektora za sekciju; null kad je ploča zatvorena.
+  const [lint, setLint] = useState<DocumentLintReport | null>(null)
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -125,6 +128,16 @@ export function ManuscriptEditor({
     if (text.trim()) editor.chain().focus().insertContent(footnoteNode(text)).run()
   }
 
+  const toggleLint = () => setLint((current) => (current ? null : lintDocument(editor.getJSON() as TiptapNode)))
+  const applyLintFixes = () => {
+    const { doc, applied } = applySafeFixesToDocument(editor.getJSON() as TiptapNode)
+    if (applied) {
+      editor.commands.setContent(doc, { emitUpdate: false })
+      onChange(doc)
+    }
+    setLint(lintDocument(doc))
+  }
+
   return (
     <article className={`pis-paper${acceptedFlash ? ' is-accepted' : ''}`}>
       <div className="pis-section-heading">
@@ -145,12 +158,45 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('blockquote') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleBlockquote().run()}>{'"'} Citat</button>
         <button type="button" className={editor.isActive('link') ? 'is-active' : ''} onClick={setLink}>↗ Link</button>
         <button type="button" className={editor.isActive('footnote') ? 'is-active' : ''} title="Fusnota na mjestu pokazivača; označi postojeću za uređivanje" onClick={editFootnote}>¹ Fusnota</button>
+        <i />
+        <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
       </div>
+      {lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
       <EditorContent editor={editor} />
       <footer className="pis-paper-footer">
         <span>{section.status === 'approved' ? 'Odobreno' : section.status === 'review' ? 'Za pregled' : section.status === 'draft' ? 'Radna verzija' : 'Prazna sekcija'}</span>
         <span>Rukopis ostaje na ovom uređaju</span>
       </footer>
     </article>
+  )
+}
+
+const LINT_SHOWN = 8
+
+function LintPanel({ report, onApply, onClose }: { report: DocumentLintReport; onApply: () => void; onClose: () => void }) {
+  const shown = report.findings.slice(0, LINT_SHOWN)
+  return (
+    <section id="pis-lint-panel" className="pis-lint-panel" aria-label="Lektura" role="region">
+      <p role="status">
+        {report.findings.length
+          ? `Lektura je našla ${report.findings.length} ${report.findings.length === 1 ? 'mjesto' : 'mjesta'} za provjeru; ${report.applicable} se može sigurno ispraviti automatski.`
+          : 'Lektura u ovoj sekciji nije našla pravopisnu ni tipografsku pogrešku.'}
+      </p>
+      {shown.length > 0 && (
+        <ul>
+          {shown.map((finding) => (
+            <li key={`${finding.ruleId}-${finding.start}-${finding.inFootnote ? 'f' : 't'}`}>
+              <q>{finding.quote}</q>{finding.inFootnote ? ' (fusnota)' : ''}: {finding.message}{finding.fix !== null && finding.applicable ? ` Ispravak: ${JSON.stringify(finding.fix)}.` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {report.findings.length > LINT_SHOWN && <p>{`I još ${report.findings.length - LINT_SHOWN}.`}</p>}
+      <p className="pis-lint-note">Ostala mjesta ispravi sam: lektor ne mijenja riječi ni rečenice, a citate, URL-ove i popis literature ne dira.</p>
+      <div className="pis-lint-actions">
+        {report.applicable > 0 && <button type="button" className="pis-primary-button" onClick={onApply}>{`Primijeni ${report.applicable} ${report.applicable === 1 ? 'siguran ispravak' : 'sigurnih ispravaka'}`}</button>}
+        <button type="button" className="pis-text-button" onClick={onClose}>Zatvori</button>
+      </div>
+    </section>
   )
 }
