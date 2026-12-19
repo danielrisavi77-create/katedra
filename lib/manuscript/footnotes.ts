@@ -3,7 +3,7 @@
 // se piše kao ^[tekst bilješke] odmah iza riječi ili interpunkcije, kao inline bilješka u Pandocu.
 // Isti zapis se pri pretvorbi teksta u rukopis vraća u čvor, pa obilazak tekst > rukopis > tekst
 // ne gubi bilješke. Word izvoz od čvora radi pravu Wordovu fusnotu (docx-document.ts).
-import type { TiptapNode } from './types'
+import type { ManuscriptSectionV1, TiptapNode } from './types'
 
 export const FOOTNOTE_NODE = 'footnote'
 /** Isto kao gornja granica atributa u backup-validation.ts: dulja bilješka ne bi prošla ponovno učitavanje. */
@@ -63,4 +63,23 @@ export function collectFootnotes(node: TiptapNode | null | undefined): string[] 
   if (!node) return []
   if (isFootnote(node)) return [footnoteText(node)].filter(Boolean)
   return (node.content || []).flatMap(collectFootnotes)
+}
+
+/**
+ * Fusnote rada ispred zadane sekcije, redom sekcija. Za sekciju s novim nacrtom (`drafts`, tekst sa zapisom ^[...])
+ * vrijedi nacrt, inače spremljeni sadržaj. Služi provjeri "prvo puni pa skraćeni oblik" preko granice poglavlja.
+ */
+export function priorFootnotes(
+  sections: readonly Pick<ManuscriptSectionV1, 'id' | 'order' | 'content'>[],
+  sectionId: string,
+  drafts: Readonly<Record<string, string>> = {},
+): string[] {
+  const ordered = [...sections].sort((a, b) => a.order - b.order)
+  const index = ordered.findIndex((section) => section.id === sectionId)
+  if (index < 0) return []
+  return ordered.slice(0, index).flatMap((section) => {
+    const draft = drafts[section.id]
+    if (draft === undefined) return collectFootnotes(section.content)
+    return splitInlineFootnotes(draft).flatMap((chunk) => (chunk.note !== undefined ? [chunk.note] : []))
+  })
 }

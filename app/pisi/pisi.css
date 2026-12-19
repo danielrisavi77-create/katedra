@@ -434,6 +434,11 @@ html[data-theme='dark'] .pis-paper.is-accepted { background: var(--pis-paper); }
 .pis-prosemirror { min-height: 720px; outline: 0; color: var(--pis-ink); font-size: 17px; line-height: 1.78; }
 .pis-prosemirror p { margin: 0 0 1.15em; }
 .pis-prosemirror { counter-reset: pis-footnote; }
+.pis-lint-panel { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--pis-line); background: var(--pis-formatbar-surface); font-size: 14px; }
+.pis-lint-panel ul { margin: 8px 0; padding-left: 18px; }
+.pis-lint-panel li { margin: 4px 0; }
+.pis-lint-note { color: var(--pis-muted); font-size: 13px; }
+.pis-lint-actions { display: flex; gap: 10px; align-items: center; }
 .pis-prosemirror sup.pis-footnote { counter-increment: pis-footnote; padding: 0 1px; color: var(--pis-ink); font-weight: 600; cursor: pointer; }
 .pis-prosemirror sup.pis-footnote::after { content: counter(pis-footnote); }
 .pis-prosemirror sup.pis-footnote.ProseMirror-selectednode { outline: 1px solid currentColor; }

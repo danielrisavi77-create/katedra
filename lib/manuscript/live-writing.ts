@@ -417,3 +417,13 @@ function revealText(session: LiveSession, chars: number): LiveSession {
 export function isRevealing(session: LiveSession): boolean {
   return Object.values(session.chapters).some((chapter) => chapter.target !== undefined && chapter.text.length < chapter.target.length)
 }
+
+/** Nacrti poglavlja ove sesije po sekciji (bez odbačenih i bez zadanog zadatka), za kontekst ranijih poglavlja. */
+export function sessionDrafts(session: LiveSession, exceptTaskId?: string): Record<string, string> {
+  const drafts: Record<string, string> = {}
+  for (const chapter of Object.values(session.chapters)) {
+    if (chapter.taskId === exceptTaskId || chapter.decision === 'rejected' || !chapter.text) continue
+    drafts[chapter.sectionId] = chapter.text
+  }
+  return drafts
+}
