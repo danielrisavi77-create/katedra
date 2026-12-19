@@ -208,6 +208,15 @@ export function anchorStatus(manuscript: Pick<ManuscriptV1, 'sections'>, task: P
   return sectionTexts(manuscript).some((section) => section.text.includes(anchor)) ? 'nepromijenjeno' : 'izmijenjeno'
 }
 
+/**
+ * Uputa za Katedrin prijedlog izmjene po jednoj primjedbi (Val 9, provedba po zamjerci). Ide u polje za pitanje kao
+ * "Poboljšaj"; student je može urediti, zahtjev šalje sam, a prijedlog ulazi u rad tek kad ga prihvati.
+ */
+export function mentorFixInstruction(task: Pick<MentorTaskV1, 'text' | 'anchor'>): string {
+  const anchor = task.anchor ? ` Odnosi se na dio: "${task.anchor.length > 200 ? `${task.anchor.slice(0, 200)}…` : task.anchor}".` : ''
+  return `Mentorova primjedba: "${task.text}".${anchor} Promijeni samo ono što primjedba traži, ostatak teksta ostavi kako jest.`
+}
+
 /** Učitani zadaci iz pohrane: neispravni zapisi ispadaju, poznata polja se zadržavaju. */
 export function readMentorTasks(value: unknown): MentorTaskV1[] {
   if (!Array.isArray(value)) return []

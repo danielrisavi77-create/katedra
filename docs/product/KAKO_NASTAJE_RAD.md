@@ -308,7 +308,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | u izradi: brojke u tekstu naspram tablica i grafikona i veličina uzorka gotovi; analiza podataka kodom planirana |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica, unakrsne reference i memorija rada (odluke) gotovi; proturječja planirana |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
-| 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | u izradi: uvoz komentara, zadaci po poglavlju i usporedba verzija gotovi; provedba po zamjerci modelom planirana |
+| 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | gotovo: uvoz komentara, zadaci po poglavlju, priprema izmjene po primjedbi i usporedba verzija |
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | u izradi: kostur, ključne brojke i pitanja iz teksta rada gotovi; slajdovi i probna obrana modelom planirani |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
@@ -350,8 +350,11 @@ nema, tekst nosi oznaku, a student odlučuje.
   Oznaku "riješeno" uvijek stavlja student; Katedra je ne stavlja sama.
 - Usporedba verzija (`lib/manuscript/version-diff.ts`): u povijesti verzija "Usporedi s trenutnim tekstom" pokazuje po
   poglavljima što je dodano, uklonjeno ili izmijenjeno, razliku u riječima i dodane i uklonjene odlomke.
-- Još nije: provedba po zamjerci (model predlaže izmjenu za jednu primjedbu, student prihvaća) i uvoz komentara iz
-  e-maila s privitkom kroz Gmail.
+- Provedba po zamjerci: otvorena primjedba s poznatim poglavljem ima gumb "Pripremi izmjenu s Katedrom". On otvara
+  to poglavlje i upisuje u polje za pitanje zahtjev "Poboljšaj" s primjedbom i dijelom rada na koji se odnosi
+  (`mentorFixInstruction`). Student ga može urediti i šalje ga sam; prijedlog ulazi u rad tek kad ga prihvati, kroz
+  postojeći tok prijedloga (radi kad je AI na produkciji uključen).
+- Još nije: uvoz komentara iz e-maila s privitkom kroz Gmail.
 
 ### Val 7: Dosljednost cijelog rada (stanje)
 

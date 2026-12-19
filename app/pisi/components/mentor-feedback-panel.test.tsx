@@ -31,4 +31,17 @@ describe('MentorFeedbackPanel', () => {
     expect(screen.getByText(/Tekst uz ovaj komentar je u međuvremenu izmijenjen/)).toBeTruthy()
     expect(screen.getByText('Riješeno 1 od 2.')).toBeTruthy()
   })
+
+  it('otvorena primjedba s poglavljem nudi pripremu izmjene; riješena i bez poglavlja ne', async () => {
+    const user = userEvent.setup()
+    const onWorkOn = vi.fn()
+    const task = { id: 'a', text: 'Uvod treba tezu.', done: false, sectionId: 'u' }
+    render(<MentorFeedbackPanel manuscript={manuscript} onAdd={vi.fn()} onToggle={vi.fn()} onImport={() => 0} onWorkOn={onWorkOn}
+      tasks={[task, { id: 'b', text: 'Bez poglavlja.', done: false }, { id: 'c', text: 'Gotovo.', done: true, sectionId: 'u' }]} />)
+    const buttons = screen.getAllByRole('button', { name: 'Pripremi izmjenu s Katedrom' })
+    expect(buttons).toHaveLength(1)
+    await user.click(buttons[0])
+    expect(onWorkOn).toHaveBeenCalledWith(task)
+  })
 })
+

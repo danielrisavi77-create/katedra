@@ -6,13 +6,15 @@ import { anchorStatus, FeedbackImportError, parseDocxComments, parseFeedbackText
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 /** Mentorove primjedbe kao zadaci: ručni unos, komentari iz Wordove datoteke ili zalijepljeni e-mail (Val 9). */
-export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImport }: {
+export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImport, onWorkOn }: {
   manuscript: Pick<ManuscriptV1, 'sections'>
   tasks: readonly MentorTaskV1[]
   onAdd: (text: string) => void
   onToggle: (id: string) => void
   /** Vraća broj stvarno dodanih zadataka (duplikati se preskaču). */
   onImport: (items: MentorFeedbackItem[]) => number
+  /** Otvara poglavlje primjedbe i upisuje uputu za Katedrin prijedlog izmjene (student ga šalje sam). */
+  onWorkOn?: (task: MentorTaskV1) => void
 }) {
   const [text, setText] = useState('')
   const [email, setEmail] = useState('')
@@ -72,6 +74,7 @@ export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImpo
                 {[section && `Poglavlje: ${section}`, task.author && `Mentor: ${task.author}`].filter(Boolean).join(' · ')}
                 {task.anchor && <> {section || task.author ? '· ' : ''}Uz tekst: „{task.anchor.length > 120 ? `${task.anchor.slice(0, 120)}…` : task.anchor}”</>}
               </small>}
+              {!task.done && onWorkOn && task.sectionId && <button type="button" className="pis-link-button" onClick={() => onWorkOn(task)}>Pripremi izmjenu s Katedrom</button>}
               {!task.done && anchor === 'izmijenjeno' && <small>Tekst uz ovaj komentar je u međuvremenu izmijenjen. Provjeri je li primjedba riješena pa je označi.</small>}
             </li>
           )

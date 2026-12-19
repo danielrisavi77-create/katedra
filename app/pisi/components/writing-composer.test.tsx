@@ -9,6 +9,16 @@ import { WritingComposer } from './writing-composer'
 afterEach(cleanup)
 
 describe('WritingComposer', () => {
+  it('upisuje pripremljeni zahtjev, ali ga šalje tek student', async () => {
+    const user = userEvent.setup()
+    const onRun = vi.fn()
+    render(<WritingComposer sectionTitle="Uvod" onRun={onRun} preset={{ id: 1, action: 'improve', text: 'Mentorova primjedba: "Teza".' }} />)
+    expect((screen.getByRole('textbox', { name: 'Pitaj Katedru' }) as HTMLTextAreaElement).value).toBe('Mentorova primjedba: "Teza".')
+    expect(onRun).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /Pošalji|Pitaj/ }))
+    expect(onRun).toHaveBeenCalledWith('improve', 'Mentorova primjedba: "Teza".')
+  })
+
   it('sends a question for the active section', async () => {
     const user = userEvent.setup()
     const onRun = vi.fn()
