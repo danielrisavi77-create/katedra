@@ -189,6 +189,8 @@ export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: D
     level: DEFAULT_LEVEL[manuscript.workType],
     metaCitation: manuscript.meta?.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[manuscript.workType],
+    overlayWords: overlay?.wordRange?.[manuscript.workType] ?? null,
+    overlayMinSources: overlay?.minSources?.[manuscript.workType] ?? null,
   })
 }
 
@@ -324,6 +326,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
+        thesisInTask: Boolean(ctx.plan?.thesis || ctx.plan?.question),
         instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions }),
       }), SECTION_ORDER, cap)
     }

@@ -21,5 +21,7 @@ export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'top
     level: DEFAULT_LEVEL[c.workType],
     metaCitation: c.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[c.workType],
+    overlayWords: overlay?.wordRange?.[c.workType] ?? null,
+    overlayMinSources: overlay?.minSources?.[c.workType] ?? null,
   })
 }

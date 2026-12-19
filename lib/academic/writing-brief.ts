@@ -138,6 +138,7 @@ export function buildWritingBrief({
   discipline,
   mode = 'write',
   overlay,
+  thesisInTask = false,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
@@ -146,6 +147,8 @@ export function buildWritingBrief({
   mode?: WritingBriefMode
   /** Sloj fakulteta: zamjene protokola, kućni stil i očekivanja mentora. */
   overlay?: FacultyOverlay | null
+  /** Zadatak ispod briefa navodi tezu i pitanje iz odobrenog plana (nacrt poglavlja); vrijede kad ih tekst rada još ne nosi. */
+  thesisInTask?: boolean
 }): string {
   const index = manuscript.sections.findIndex((s) => s.id === sectionId)
   if (index < 0) throw new Error('Aktivna sekcija ne postoji.')
@@ -168,7 +171,9 @@ export function buildWritingBrief({
   const thesis = findThesisStatement(manuscript)
   lines.push(thesis
     ? `TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${thesis}`
-    : 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.')
+    : thesisInTask
+      ? 'TEZA I PITANJE: tekst rada ih još ne nosi; vrijede teza i istraživačko pitanje iz odobrenog plana navedeni u zadatku ispod, ne mijenjaj ih.'
+      : 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.')
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]

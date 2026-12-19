@@ -137,3 +137,11 @@ describe('FPZG pravilo prve stranice u produkcijskoj uputi (RP3 nalaz)', () => {
     expect(prompt({ unitId: 'fpzg' })).not.toContain('smije citirati stranicu N')
   })
 })
+
+describe('tvrdnja pripisana izvoru bez građe (test s modelom, 19. 12. 2026.)', () => {
+  it('uputa traži nalaz kad rečenica izvoru bez građe pripisuje sadržaj, a samo spominjanje nije nalaz', () => {
+    const text = prompt()
+    expect(text).toContain('kad rečenica takvom izvoru pripisuje određen sadržaj (što autor tvrdi, pokazuje, nalazi ili kritizira), prijavi izvor_ne_podupire s relation unknown')
+    expect(text).toContain('samo spominjanje izvora kao postojeće literature ili pristupa kojem pripada nije nalaz')
+  })
+})

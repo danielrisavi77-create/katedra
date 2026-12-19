@@ -50,7 +50,7 @@ import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved } from '../academic/plan-gate'
 import {
-  acceptFix, acceptRevision, coverageBlocks, lengthFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { AgentBillingReconciliationError } from './billing-errors'
@@ -977,7 +977,9 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         message: `potpoglavlje nije napisano: ${part.heading}`, advice: clipIssue(`${reason} Napiši ga sam ili pokreni pisanje kad bude moguće.`),
       }))], notRun: [...checked.notRun, `pisanje prekinuto prije ${missing.length} od ${parts?.length ?? missing.length} potpoglavlja`] }
     }
-    checked = { ...checked, findings: [...checked.findings, ...lengthFindings(lengthTrace, (index) => (index ? written?.[index - 1]?.part.heading : null) ?? section.title)] }
+    const shortFloor = Math.min(specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMin ?? 0, lengthCap ?? Number.POSITIVE_INFINITY)
+    const short = stopped || unwritten ? [] : shortChapterFindings(proseWords(text), shortFloor, section.title)
+    checked = { ...checked, findings: [...checked.findings, ...lengthFindings(lengthTrace, (index) => (index ? written?.[index - 1]?.part.heading : null) ?? section.title), ...short] }
     const autopilotChecks = summarizeChecks({ text, run: checked, coverage, parts: written, fix, length: lengthTrace, ...(revisionTrace ? { revision: revisionTrace } : {}) })
     return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: stopped || Boolean(unwritten), autopilotChecks, notes }
   }

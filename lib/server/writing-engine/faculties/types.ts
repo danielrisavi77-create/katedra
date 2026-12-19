@@ -25,6 +25,10 @@ export interface FacultyOverlay {
   writingRules?: readonly string[]
   /** Redoslijed dijelova rada po vrsti rada (za plan). */
   structure?: Partial<Record<LegacyWorkType, readonly string[]>>
+  /** Opseg tijela rada u riječima po vrsti rada, kad ga ustanova navodi; vrijedi tek kad profil opseg ne navodi. */
+  wordRange?: Partial<Record<LegacyWorkType, { min: number; max: number }>>
+  /** Najmanji broj izvora po vrsti rada, kad ga ustanova navodi; vrijedi tek kad ga profil ne navodi. */
+  minSources?: Partial<Record<LegacyWorkType, number>>
   /** Napomene uz strukturu i opseg (za plan i završni pregled). */
   structureNotes?: readonly string[]
   /** Zamjena protokola dijela rada; ima prednost pred protokolom struke. */
