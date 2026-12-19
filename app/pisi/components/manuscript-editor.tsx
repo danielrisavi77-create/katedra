@@ -10,6 +10,9 @@ import { applySafeFixesToDocument, lintDocument, type DocumentLintReport } from 
 import { footnoteNode } from '../../../lib/manuscript/footnotes'
 import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/model'
 import { Footnote } from './footnote-extension'
+import { DataTable } from './table-extension'
+import { TableDialog } from './table-dialog'
+import { tableData, tableNode, type TableData } from '../../../lib/manuscript/tables'
 import type { ManuscriptSectionV1, TiptapNode } from '../../../lib/manuscript/types'
 import type { ProposalApplication } from '../../../lib/manuscript/proposal-application'
 
@@ -36,6 +39,8 @@ export function ManuscriptEditor({
   const handledRequestRef = useRef<string | null>(null)
   // Lektura (val 5): nalazi determinističkog lektora za sekciju; null kad je ploča zatvorena.
   const [lint, setLint] = useState<DocumentLintReport | null>(null)
+  // Tablica (Val 3): null zatvoreno, 'new' nova, inače podaci označene tablice za uređivanje.
+  const [tableEdit, setTableEdit] = useState<'new' | TableData | null>(null)
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -54,6 +59,7 @@ export function ManuscriptEditor({
         isAllowedUri: (url) => isSafeManuscriptHref(url),
       }),
       Footnote,
+      DataTable,
     ],
     content: section.content,
     editorProps: {
@@ -128,6 +134,16 @@ export function ManuscriptEditor({
     if (text.trim()) editor.chain().focus().insertContent(footnoteNode(text)).run()
   }
 
+  const openTable = () => {
+    const selected = editor.isActive('dataTable') ? tableData({ type: 'dataTable', attrs: editor.getAttributes('dataTable') }) : null
+    setTableEdit(selected ?? 'new')
+  }
+  const saveTable = (data: TableData) => {
+    const node = tableNode(data)
+    if (tableEdit !== 'new' && editor.isActive('dataTable')) editor.chain().focus().updateAttributes('dataTable', node.attrs ?? {}).run()
+    else editor.chain().focus().insertContent(node).run()
+    setTableEdit(null)
+  }
   const toggleLint = () => setLint((current) => (current ? null : lintDocument(editor.getJSON() as TiptapNode)))
   const applyLintFixes = () => {
     const { doc, applied } = applySafeFixesToDocument(editor.getJSON() as TiptapNode)
@@ -158,9 +174,11 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('blockquote') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleBlockquote().run()}>{'"'} Citat</button>
         <button type="button" className={editor.isActive('link') ? 'is-active' : ''} onClick={setLink}>↗ Link</button>
         <button type="button" className={editor.isActive('footnote') ? 'is-active' : ''} title="Fusnota na mjestu pokazivača; označi postojeću za uređivanje" onClick={editFootnote}>¹ Fusnota</button>
+        <button type="button" className={editor.isActive('dataTable') ? 'is-active' : ''} title="Tablica iz Excela s natpisom i izvorom; označi postojeću za uređivanje" onClick={openTable}>▦ Tablica</button>
         <i />
         <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
       </div>
+      {tableEdit && <TableDialog initial={tableEdit === 'new' ? null : tableEdit} onSave={saveTable} onClose={() => setTableEdit(null)} />}
       {lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
       <EditorContent editor={editor} />
       <footer className="pis-paper-footer">

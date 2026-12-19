@@ -1,6 +1,7 @@
 // Content import only: turns the text/structure of a student's own .docx into editable
 // manuscript sections. It never inspects or certifies Word formatting; that stays with Lekta.
 import { footnoteNode, MAX_FOOTNOTE_CHARS } from './footnotes'
+import { tableData, tableNode } from './tables'
 import { countDocumentWords, createSection, emptyDocument } from './model'
 import type { ManuscriptSectionKind, ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
 
@@ -20,7 +21,7 @@ export function canAppendImportedSections(manuscript: ManuscriptV1, imported: Ma
   return manuscript.sections.length + imported.length <= MANUSCRIPT_MAX_SECTIONS
 }
 
-export const DOCX_IMPORT_MEDIA_NOTE = 'Tablice i slike nisu uvezene; ostaju u tvom Word dokumentu.'
+export const DOCX_IMPORT_MEDIA_NOTE = 'Slike nisu uvezene; ostaju u tvom Word dokumentu.'
 export const DOCX_IMPORT_NOTES_NOTE = 'Neke fusnote nisu uvezene jer im nedostaje tekst; provjeri ih u svom Word dokumentu.'
 const PREAMBLE_TITLE = 'Početak dokumenta'
 const FALLBACK_TITLE = 'Uvezeni tekst'
@@ -239,10 +240,40 @@ function blocksFrom(el: Element, state: ParseState, push: (block: TiptapNode) =>
     if (content.length) push({ type: 'blockquote', content })
     return
   }
-  if (tag === 'table') { state.media = true; return }
+  if (tag === 'table') {
+    // Wordova tablica postaje tablica rukopisa (tekst ćelija); natpis i izvor oko nje spaja attachTableCaptions.
+    const rows = Array.from(el.querySelectorAll('tr')).map((tr) => Array.from(tr.querySelectorAll('th, td')).map((td) => (td.textContent || '').replace(NBSP, ' ')))
+    const node = rows.length ? tableNode({ caption: '', source: '', rows }) : null
+    if (node && tableData(node)) push(node)
+    else state.media = true
+    return
+  }
   if (tag === 'img') { state.media = true; return }
   // Unknown wrapper: descend so no text is silently lost.
   Array.from(el.children).forEach((child) => blocksFrom(child, state, push, startSection))
+}
+
+const inlineTextOf = (node: TiptapNode | undefined): string => (node?.content || []).map((child) => child.text || '').join('').trim()
+
+/**
+ * Natpis iznad tablice ("Tablica 3. Udio ...") i redak izvora ispod nje ("Izvor: DZS") postaju dio tablice,
+ * da se u izvozu ne udvostruče. Odlomci koji tako ne izgledaju ostaju gdje jesu.
+ */
+export function attachTableCaptions(blocks: TiptapNode[]): TiptapNode[] {
+  const out: TiptapNode[] = []
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index]
+    const data = tableData(block)
+    if (!data) { out.push(block); continue }
+    const previous = out[out.length - 1]
+    const caption = previous?.type === 'paragraph' ? /^(?:Tablica|Tabela)\s+\d+(?:\.\d+)*\.?\s*[:.]?\s*(.*)$/.exec(inlineTextOf(previous)) : null
+    if (caption) out.pop()
+    const next = blocks[index + 1]
+    const source = next?.type === 'paragraph' ? /^Izvor\s*:\s*(.*)$/.exec(inlineTextOf(next)) : null
+    if (source) index += 1
+    out.push(tableNode({ ...data, caption: caption?.[1] ?? data.caption, source: source?.[1] ?? data.source }))
+  }
+  return out
 }
 
 /** Pure conversion of mammoth HTML into manuscript sections (Tiptap JSON content). */
@@ -272,7 +303,7 @@ export function docxHtmlToImport(html: string, { now = new Date().toISOString() 
     const kind = draft.kind ?? sectionKindForTitle(draft.title)
     const section = createSection({ title: draft.title, order, kind, now })
     if (draft.blocks.length) {
-      section.content = { type: 'doc', content: draft.blocks }
+      section.content = { type: 'doc', content: attachTableCaptions(draft.blocks) }
       section.status = 'draft'
     } else section.content = emptyDocument()
     return section

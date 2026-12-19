@@ -302,7 +302,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 |---|---|---|---|
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
 | 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | gotovo: čvor, uređivač, Word izvoz i uvoz, provjera pravila u provjerama poglavlja |
-| 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | planirano |
+| 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | u izradi: tablice gotove (uređivač, Word izvoz i uvoz); grafikoni i slike planirani |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
@@ -312,6 +312,21 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 3: Tablice, grafikoni, slike (stanje)
+
+- Tablice: blok `dataTable` (`lib/manuscript/tables.ts`) s natpisom, izvorom i ćelijama kao tekstom (najviše
+  200 redaka, 20 stupaca, 500 znakova po ćeliji). Brojke unosi student lijepljenjem iz Excela, Google
+  tablica ili Worda (tabulatori, | ili ;); model ih ne piše. Bez natpisa i izvora dijalog ne umeće tablicu.
+- Tekstualni oblik je jedan odlomak ("Tablica: natpis", retci "| a | b |", "Izvor: ..."); `documentText`
+  ga piše, `plainTextDocument` vraća u blok. Uz to `documentText` sad odvaja blokove praznim retkom
+  (prije su se odlomci spajali razmakom, pa se struktura gubila u polju za uređivanje prijedloga).
+- Word: natpis "Tablica N. ..." u stilu natpisa (ulazi u popis tablica), prava tablica sa zaglavljem koje
+  se ponavlja na novoj stranici, i redak "Izvor: ..." ispod. Uvoz Worda pretvara Wordove tablice u blok i
+  spaja natpis iznad i redak izvora ispod; napomena o mediju ostaje samo za slike.
+- Opseg ne broji tablice; lektor ih ne dira.
+- Još nije: grafikoni (kod crta iz podataka tablice), slike s licencom, provjera da je svaki prikaz
+  spomenut u tekstu.
 
 ### Val 2: Prave fusnote (stanje)
 

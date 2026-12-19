@@ -22,7 +22,7 @@ describe('ai task client', () => {
     expect(request).not.toHaveProperty('messages')
     expect(request).not.toHaveProperty('capability')
     expect(request.task).toEqual({ kind: 'improve', sectionId: doc.sections[0].id, instruction: 'Jasnije.' })
-    expect(request.context.manuscript.sections[0].text).toBe('Prvi odlomak. Drugi odlomak.')
+    expect(request.context.manuscript.sections[0].text).toBe('Prvi odlomak.\n\nDrugi odlomak.')
     expect(request.context.manuscript.meta).toEqual({ profileId: 'fpzg-politologija-zavrsni', unitId: 'fpzg', mentor: 'Dr. A' })
     expect(JSON.stringify(request)).not.toMatch(/BRIEF|PROTOKOL|ZADATAK|KUĆNI STIL/)
   })

@@ -48,7 +48,8 @@ describe('docx import', () => {
       { type: 'text', text: ' rečenica.' },
     ])
     const theory = result.sections[1].content.content!.map((n) => n.type)
-    expect(theory).toEqual(['heading', 'bulletList', 'orderedList', 'blockquote'])
+    // Wordova tablica u fixturi je sad tablica rukopisa, ne odbačeni medij.
+    expect(theory).toEqual(['heading', 'bulletList', 'orderedList', 'blockquote', 'dataTable'])
     expect(result.sections[1].content.content![0].attrs).toEqual({ level: 2 })
     expect(result.sections[1].content.content![1].content).toHaveLength(2)
     expect(result.sections[1].status).toBe('draft')
@@ -94,6 +95,18 @@ describe('docx import', () => {
     expect(result.sections.flatMap((section) => collectFootnotes(section.content))).toEqual(['Zakon o radu, NN 93/14, čl. 7.'])
   })
 
+  it('a table exported by Katedra comes back as the same table when the Word file is imported again', async () => {
+    const manuscript = createManuscript({ projectId: 'p', title: 'Rad', workType: 'z', now: '2026-12-19T10:00:00.000Z' })
+    const table = { type: 'dataTable', attrs: { caption: 'Udio po godinama', source: 'DZS (2024)', rows: [['Godina', 'Udio'], ['2023', '12,5']] } }
+    manuscript.sections = [{ ...manuscript.sections[0], title: 'Analiza', content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tekst.' }] }, table] } }]
+    const { document } = buildManuscriptDocument(manuscript, resolveDocumentFormat({ profileFound: false }), { year: '2026' })
+    const { value } = await mammoth.convertToHtml({ buffer: await Packer.toBuffer(document) }, docxMammothOptions(mammoth))
+    const result = docxHtmlToImport(value)
+    if (result.ok === false) throw new Error(result.reason)
+    const blocks = result.sections.flatMap((section) => section.content.content ?? [])
+    expect(blocks.filter((block) => block.type === 'dataTable')).toEqual([table])
+  })
+
   it('flags a Word footnote whose text is missing instead of dropping it silently', () => {
     const result = docxHtmlToImport('<h1>Uvod</h1><p>A<sup><a href="#footnote-7">[7]</a></sup></p>')
     if (result.ok === false) throw new Error(result.reason)
@@ -108,6 +121,17 @@ describe('docx import', () => {
     expect(sectionKindForTitle('Sažetak')).toBe('frontmatter')
     expect(sectionKindForTitle('Uvod')).toBe('frontmatter')
     expect(sectionKindForTitle('Metodologija')).toBe('chapter')
+  })
+
+  it('imports a Word table with the caption above and the source below as one manuscript table', () => {
+    const result = docxHtmlToImport('<h1>Analiza</h1><p>Uvodna rečenica.</p><p>Tablica 2. Udio po godinama</p><table><tr><th>Godina</th><th>Udio</th></tr><tr><td>2023</td><td>12,5</td></tr></table><p>Izvor: DZS (2024)</p><p>Dalje.</p>')
+    if (result.ok === false) throw new Error(result.reason)
+    expect(result.sections[0].content.content).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: 'Uvodna rečenica.' }] },
+      { type: 'dataTable', attrs: { caption: 'Udio po godinama', source: 'DZS (2024)', rows: [['Godina', 'Udio'], ['2023', '12,5']] } },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Dalje.' }] },
+    ])
+    expect(result.notes).toEqual([])
   })
 
   it('rejects empty, oversized and over-sectioned input', () => {

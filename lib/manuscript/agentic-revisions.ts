@@ -1,4 +1,5 @@
 import type { ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
+import { isValidTableNode } from './tables'
 
 export interface AgenticSectionRevisionV1 {
   sectionId: string
@@ -37,6 +38,7 @@ const NODE_TYPES = new Set([
   'hardBreak',
   'horizontalRule',
   'footnote',
+  'dataTable',
 ])
 
 const REVISION_STATUSES = new Set(['generated', 'verified', 'blocked', 'stale', 'accepted', 'rejected'])
@@ -173,6 +175,7 @@ function isTiptapNode(value: unknown): value is TiptapNode {
   if (!isRecord(value) || typeof value.type !== 'string' || !NODE_TYPES.has(value.type)) return false
   if (value.type === 'text' && typeof value.text !== 'string') return false
   if (value.text !== undefined && typeof value.text !== 'string') return false
+  if (value.type === 'dataTable') return isValidTableNode(value)
   if (value.content !== undefined && (!Array.isArray(value.content) || value.content.some((child) => !isTiptapNode(child)))) return false
   return true
 }

@@ -1,4 +1,5 @@
 import { footnoteText, inlineFootnote, inlineNodesWithFootnotes, isFootnote } from './footnotes'
+import { isTable, parseTableText, tableData, tableText } from './tables'
 import type {
   LegacyWorkType,
   ManuscriptSectionKind,
@@ -99,7 +100,7 @@ export function countDocumentWords(node: TiptapNode | null | undefined): number 
 
 /** Tekst sekcije; fusnote kao ^[tekst bilješke], pa ih plainTextDocument vraća u čvorove. */
 export function documentText(node: TiptapNode | null | undefined): string {
-  return collectText(node, true).replace(/\s+\n/g, '\n').trim()
+  return collectText(node, true).replace(/[ \t]+\n/g, '\n').trim()
 }
 
 export function plainTextDocument(text: string): TiptapNode {
@@ -107,7 +108,7 @@ export function plainTextDocument(text: string): TiptapNode {
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => ({ type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) }))
+    .map((paragraph) => parseTableText(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
@@ -123,13 +124,16 @@ export function appendPlainText(document: TiptapNode, text: string): TiptapNode 
 function collectText(node: TiptapNode | null | undefined, notes: boolean): string {
   if (!node) return ''
   if (isFootnote(node)) return notes ? inlineFootnote(footnoteText(node)) : ''
+  // Tablica: u tekstu rada kao tekstualni oblik (vraća se u blok), u opsegu se ne broji.
+  if (isTable(node)) { const data = tableData(node); return notes && data ? tableText(data) : '' }
   const own = typeof node.text === 'string' ? node.text : ''
   // Odlomak i naslov: odsječci teksta nose vlastite razmake, pa se spajaju bez razdjelnika
   // (inače bi podebljana riječ ili fusnota razbila redak); prijelom retka ostaje prijelom.
   if (node.type === 'paragraph' || node.type === 'heading') {
     return own + (node.content || []).map((child) => child.type === 'hardBreak' ? '\n' : collectText(child, notes)).join('')
   }
-  return own + (node.content || []).map((child) => collectText(child, notes)).join(' ')
+  // Dokument: blokovi odvojeni praznim retkom, kako ih plainTextDocument dijeli natrag.
+  return own + (node.content || []).map((child) => collectText(child, notes)).join(node.type === 'doc' ? '\n\n' : ' ')
 }
 
 export function moveSection(
