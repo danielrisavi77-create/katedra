@@ -8,6 +8,7 @@ import {
   ExternalHyperlink,
   Footer,
   FootnoteReferenceRun,
+  ImageRun,
   HeadingLevel,
   LevelFormat,
   NumberFormat,
@@ -27,6 +28,7 @@ import { partKeys, type DocumentFormat, type PageNumberScheme, type PartKey, typ
 import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { TableData } from './tables'
+import { CHART_SIZE, chartSvg, type ChartData } from './charts'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
 
 export interface TitlePageInfo {
@@ -49,6 +51,9 @@ export interface ManuscriptDocumentSummary {
   replacedSections: number
   /** Broj pravih Wordovih fusnota u dokumentu. */
   footnotes: number
+  /** Grafikoni u dokumentu; `chartsAsTables` od njih nije dobio sliku pa je izvezen kao tablica podataka. */
+  charts: number
+  chartsAsTables: number
   /**
    * Shema brojeva stranica koja je stvarno u dokumentu. Kad profil traži brojeve od Uvoda, a rad
    * nema dio Uvod, izvoz ostaje neprekinut i to prijavljuje (`pageNumberingFallback`).
@@ -163,6 +168,32 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext): Array<Pa
 
 export const SOURCE_STYLE = 'IzvorPrikaza'
 
+/** Veličina grafikona u Wordu (piksela pri 96 dpi): oko 15 cm širine, omjer kao CHART_SIZE. */
+const CHART_DOCX = { width: 576, height: Math.round(576 * CHART_SIZE.height / CHART_SIZE.width) }
+
+/**
+ * Grafikon: natpis "Grafikon N." u stilu natpisa slike (popis slika), slika i izvor ispod. Slika je SVG
+ * koji crta kod uz PNG zamjenu za starije Wordove; bez PNG-a (npr. preglednik ga nije uspio iscrtati)
+ * izvoz ne pogađa sliku nego daje tablicu istih podataka, a sažetak to broji.
+ */
+function chartBlock(data: ChartData, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
+  const caption = data.caption ? `Grafikon ${number}. ${data.caption}` : `Grafikon ${number}.`
+  const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
+  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] })
+  if (!png) {
+    const [, table] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows }, number, ctx)
+    return [head, table, source]
+  }
+  const image = new ImageRun({
+    type: 'svg',
+    data: new TextEncoder().encode(chartSvg(data, { font: ctx.format.font.value })),
+    transformation: CHART_DOCX,
+    fallback: { type: 'png', data: png },
+    altText: { name: caption, title: caption, description: `${caption}${data.source ? `. Izvor: ${data.source}` : ''}` },
+  })
+  return [head, new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [image] }), source]
+}
+
 function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
   const children = block.runs.flatMap((run) => runToChildren(run, ctx.notes))
   if (block.type === 'heading') {
@@ -260,6 +291,8 @@ export function buildManuscriptDocument(
   manuscript: ManuscriptV1,
   format: DocumentFormat,
   titlePage: TitlePageInfo,
+  /** PNG svakog grafikona redom pojavljivanja (iscrtava ga preglednik iz chartSvg); null ili izostavljeno: tablica. */
+  options: { chartImages?: ReadonlyArray<Uint8Array | null> } = {},
 ): { document: Document; summary: ManuscriptDocumentSummary } {
   const model = manuscriptToExportModel(withCitedReferences(manuscript))
   const line = Math.round(240 * format.lineSpacing.value)
@@ -284,6 +317,7 @@ export function buildManuscriptDocument(
   const hasTableCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
     || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'table'))
   const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
+    || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'chart'))
   const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
 
   const footnoteTexts: string[] = []
@@ -291,6 +325,8 @@ export function buildManuscriptDocument(
   const body: Array<Paragraph | TableOfContents | Table> = []
   // Tablice rukopisa se numeriraju redom (Tablica 1., 2., ...), kao natpisi koje student piše sam.
   let tableNumber = 0
+  let chartNumber = 0
+  let chartsAsTables = 0
   let first = true
   const scheme = format.pageNumbers.value.scheme
   // Indeks u `body` gdje počinje Uvod: tu počinje novi odjeljak Worda s brojem 1.
@@ -344,6 +380,11 @@ export function buildManuscriptDocument(
     const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line }
     for (const block of section.blocks) {
       if (block.type === 'table' && block.table) body.push(...tableBlock(block.table, ++tableNumber, ctx))
+      else if (block.type === 'chart' && block.chart) {
+        const png = options.chartImages?.[chartNumber] ?? null
+        if (!png) chartsAsTables += 1
+        body.push(...chartBlock(block.chart, ++chartNumber, png, ctx))
+      }
       else body.push(blockToParagraph(block, ctx))
     }
     return bibliography
@@ -427,6 +468,8 @@ export function buildManuscriptDocument(
       numberedSections: sections.filter((section) => section.numbered).length,
       replacedSections: removedSections,
       footnotes: footnoteTexts.length,
+      charts: chartNumber,
+      chartsAsTables,
       pageNumbering: applied,
       pageNumberingFallback: applied !== scheme,
     },

@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest'
 
 import { Footnote } from './footnote-extension'
 import { DataTable } from './table-extension'
+import { DataChart } from './chart-extension'
 
-const schema = getSchema([StarterKit.configure({ link: false }), Link, Footnote, DataTable])
+const schema = getSchema([StarterKit.configure({ link: false }), Link, Footnote, DataTable, DataChart])
 
 describe('Footnote u uređivaču', () => {
   it('prima JSON fusnote iz rukopisa i prikazuje je kao nadredni znak s tekstom bilješke', () => {
@@ -29,5 +30,15 @@ describe('Footnote u uređivaču', () => {
     expect(html.querySelector('figcaption')?.textContent).toBe('Tablica: Udio')
     expect(Array.from(html.querySelectorAll('td')).map((cell) => cell.textContent)).toEqual(['2023', '12,5'])
     expect(html.querySelector('.pis-table-source')?.textContent).toBe('Izvor: DZS')
+  })
+  it('prima grafikon i prikazuje ga kao sliku iz istog SVG-a s opisom', () => {
+    const json = { type: 'dataChart', attrs: { caption: 'Udio', source: 'DZS', kind: 'stupci', rows: [['Godina', 'Udio'], ['2023', '12,5']] } }
+    const doc = schema.nodeFromJSON({ type: 'doc', content: [json] })
+    expect(doc.toJSON().content[0]).toEqual(json)
+    const html = document.createElement('div')
+    html.appendChild(DOMSerializer.fromSchema(schema).serializeFragment(doc.content))
+    const image = html.querySelector('img.pis-chart-image') as HTMLImageElement
+    expect(image.getAttribute('alt')).toBe('Grafikon: Udio')
+    expect(decodeURIComponent(image.getAttribute('src') || '')).toContain('<svg')
   })
 })

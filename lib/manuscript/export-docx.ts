@@ -1,8 +1,37 @@
 import { Packer } from 'docx'
 
 import type { DocumentFormat } from '../academic/document-format'
+import { CHART_SIZE, chartData, chartSvg } from './charts'
 import { buildManuscriptDocument, docxFilename, type ManuscriptDocumentSummary, type TitlePageInfo } from './docx-document'
-import type { ManuscriptV1 } from './types'
+import type { ManuscriptV1, TiptapNode } from './types'
+
+/** Grafikoni rukopisa redom kojim ih izvoz numerira (sekcije po redu, blokovi po redu). */
+export function manuscriptCharts(manuscript: ManuscriptV1): TiptapNode[] {
+  const out: TiptapNode[] = []
+  const visit = (node: TiptapNode) => { if (chartData(node)) out.push(node); else (node.content || []).forEach(visit) }
+  ;[...manuscript.sections].sort((a, b) => a.order - b.order).forEach((section) => visit(section.content))
+  return out
+}
+
+/** PNG grafikona iscrtan u pregledniku iz istog SVG-a (dvostruka rezolucija za ispis); null kad ne uspije. */
+export async function rasterizeSvg(svg: string, width: number, height: number): Promise<Uint8Array | null> {
+  try {
+    const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+    const image = new Image()
+    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('svg')); image.src = url })
+    const canvas = window.document.createElement('canvas')
+    canvas.width = width * 2
+    canvas.height = height * 2
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.scale(2, 2)
+    context.drawImage(image, 0, 0, width, height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null
+  } catch {
+    return null
+  }
+}
 
 /**
  * Preuzimanje Word dokumenta u pregledniku. Izgled dolazi iz Lekta profila (ili zadanih
@@ -13,7 +42,11 @@ export async function exportManuscriptDocx(
   format: DocumentFormat,
   titlePage: TitlePageInfo,
 ): Promise<ManuscriptDocumentSummary & { filename: string }> {
-  const { document, summary } = buildManuscriptDocument(manuscript, format, titlePage)
+  const chartImages = await Promise.all(manuscriptCharts(manuscript).map((node) => {
+    const data = chartData(node)
+    return data ? rasterizeSvg(chartSvg(data, { font: format.font.value }), CHART_SIZE.width, CHART_SIZE.height) : null
+  }))
+  const { document, summary } = buildManuscriptDocument(manuscript, format, titlePage, { chartImages })
   const blob = await Packer.toBlob(document)
   const filename = docxFilename(manuscript.title || 'Rad bez naslova')
   const anchor = window.document.createElement('a')

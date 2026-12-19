@@ -1,5 +1,6 @@
 import { footnoteText, inlineFootnote, inlineNodesWithFootnotes, isFootnote } from './footnotes'
 import { isTable, parseTableText, tableData, tableText } from './tables'
+import { chartData, chartText, isChart, parseChartText } from './charts'
 import type {
   LegacyWorkType,
   ManuscriptSectionKind,
@@ -108,7 +109,7 @@ export function plainTextDocument(text: string): TiptapNode {
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => parseTableText(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
+    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
@@ -126,6 +127,7 @@ function collectText(node: TiptapNode | null | undefined, notes: boolean): strin
   if (isFootnote(node)) return notes ? inlineFootnote(footnoteText(node)) : ''
   // Tablica: u tekstu rada kao tekstualni oblik (vraća se u blok), u opsegu se ne broji.
   if (isTable(node)) { const data = tableData(node); return notes && data ? tableText(data) : '' }
+  if (isChart(node)) { const data = chartData(node); return notes && data ? chartText(data) : '' }
   const own = typeof node.text === 'string' ? node.text : ''
   // Odlomak i naslov: odsječci teksta nose vlastite razmake, pa se spajaju bez razdjelnika
   // (inače bi podebljana riječ ili fusnota razbila redak); prijelom retka ostaje prijelom.
