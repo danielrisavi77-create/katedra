@@ -121,21 +121,22 @@ describe('resolvePaperSpec: opseg', () => {
   })
 
   it('opseg naveden samo tekstom profila vrijedi ispred struke, podrijetlo fakultet:profil', () => {
-    const profile = packProfile('ffzg-sociologija-diplomski')
-    expect(profile.wordMin ?? profile.wordMax ?? profile.pageMin ?? profile.pageMax).toBeUndefined()
+    const profile = packProfile('ffzg-povijest-umjetnosti-diplomski')
+    expect(profile.wordMin ?? profile.wordMax ?? profile.pageMin ?? profile.pageMax ?? profile.charMin ?? profile.charMax).toBeUndefined()
     const spec = resolvePaperSpec({ profile, discipline: 'humanistika', workType: 'd' })
-    expect(spec.totalWords).toMatchObject({ min: 13500, max: 18000, target: 15750 })
+    expect(spec.totalWords).toMatchObject({ min: 13500, max: 16500, target: 15000 })
     expect(spec.provenance.totalWords).toBe('fakultet:profil')
-    expect(spec.totalWords.basis).toContain('45 do 60 kartica')
+    expect(spec.totalWords.basis).toContain('50 kartica')
     expect(spec.totalWords.basis).toContain('1800')
     expect(formatSpecForPlan(spec)).toContain('fakultet, navedeno u profilu')
-    expect(countedSum(spec)).toBe(15750)
+    expect(countedSum(spec)).toBe(15000)
   })
 
   it('stranice iz teksta profila pomnožene s 300, približna vrijednost daje raspon 90 do 110 posto', () => {
     const pages = resolvePaperSpec({ profile: packProfile('agr-zavrsni'), discipline: 'prirodne', workType: 'z' })
+    // agr-zavrsni od 2026-12-19 ima potpisana polja (Lekta #497), pa isti raspon dolazi iz polja.
     expect(pages.totalWords).toMatchObject({ min: 6000, max: 9000, target: 7500 })
-    expect(pages.provenance.totalWords).toBe('fakultet:profil')
+    expect(pages.provenance.totalWords).toMatch(/^profil:/)
     const approx = resolvePaperSpec({ profile: packProfile('pravo-integrirani-diplomski'), discipline: 'pravo', workType: 'd' })
     expect(approx.totalWords).toMatchObject({ min: 8100, max: 9900, target: 9000 })
   })
@@ -153,7 +154,7 @@ describe('resolvePaperSpec: opseg', () => {
     let fromFields = 0, fromText = 0, none = 0
     for (const profile of PACK) {
       const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z' })
-      const fields = Boolean(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax)
+      const fields = Boolean(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax || profile.charMin || profile.charMax)
       const prov = spec.provenance.totalWords
       if (fields) { fromFields += 1; expect(prov, profile.id).toMatch(/^profil:/) }
       else if (prov === 'fakultet:profil') fromText += 1
@@ -162,8 +163,9 @@ describe('resolvePaperSpec: opseg', () => {
       expect(spec.totalWords.target, profile.id).toBeLessThanOrEqual(spec.totalWords.max)
     }
     expect(fromFields + fromText + none).toBe(PACK.length)
-    // Snimak paketa 2026-12-19 (sinkronizacija s Lekta PR #475): opseg samo u tekstu ima 21 profil; promjena broja znači novi paket ili novi parser.
-    expect(fromText).toBe(21)
+    // Snimak paketa 2026-12-20 (Lekta #497 i #499: paket iz složenih pravila): opseg samo u tekstu ima 8 profila,
+    // ostali su dobili potpisana polja; promjena broja znači novi paket ili novi parser.
+    expect(fromText).toBe(8)
   })
 
   it('profil s riječima ima prednost pred stranicama', () => {
@@ -421,6 +423,16 @@ describe('pravila za pisanje iz profila ulaze u specifikaciju i upute', () => {
     expect(formatSpecForPlan(plain)).not.toContain('PRAVILA PISANJA IZ PROFILA')
     expect(plain.writing).toBeNull()
     expect(plain.sections.find((s) => s.role === 'sazetak')!.wordMax).toBeGreaterThan(200)
+  })
+
+  it('opseg u znakovima iz profila (Lekta char-count) pretvara se u riječi i ima prednost pred stranicama', () => {
+    const spec = resolvePaperSpec({ profile: { status: 'verified', charMin: 54000, charMax: 90000, pageMin: 5, pageMax: 6 }, discipline: 'drustvene', workType: 'z' })
+    expect(spec.totalWords.min).toBe(9000)
+    expect(spec.totalWords.max).toBe(15000)
+    expect(spec.totalWords.basis).toContain('znakovi 54000 do 90000')
+    // Negativna kontrola: bez znakova vrijede stranice.
+    const pages = resolvePaperSpec({ profile: { status: 'verified', pageMin: 5, pageMax: 6 }, discipline: 'drustvene', workType: 'z' })
+    expect(pages.totalWords.max).toBeLessThan(15000)
   })
 })
 

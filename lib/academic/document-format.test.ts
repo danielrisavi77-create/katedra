@@ -87,7 +87,7 @@ describe('resolveDocumentFormat', () => {
 
   it('svaki citatni ključ iz kataloga ima poznat raspored ili ga otvoreno ne zna', () => {
     const pack = JSON.parse(readFileSync(path.join(process.cwd(), 'public/katedra-pack.json'), 'utf8')) as { profiles: Array<{ citation?: string }> }
-    const keys = new Set(pack.profiles.map((profile) => profile.citation).filter((key): key is string => Boolean(key)))
+    const keys = new Set(pack.profiles.map((profile) => profile.citation).filter((key): key is string => typeof key === 'string' && Boolean(key)))
     const unknown = [...keys].filter((key) => citationLayout(key) === 'nepoznato')
     expect(unknown).toEqual(['custom'])
   })

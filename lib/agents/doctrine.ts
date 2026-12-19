@@ -113,6 +113,7 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
   lines.push(`- ${citationLine(profile)}`)
   const scope: string[] = []
   if (profile.wordMin || profile.wordMax) scope.push(`riječi ${profile.wordMin ?? '?'} do ${profile.wordMax ?? '?'}`)
+  if (profile.charMin || profile.charMax) scope.push(`znakovi s razmacima ${profile.charMin ?? '?'} do ${profile.charMax ?? '?'}`)
   if (profile.pageMin || profile.pageMax) scope.push(`stranice ${profile.pageMin ?? '?'} do ${profile.pageMax ?? '?'}`)
   if (profile.minReferences) scope.push(`najmanje ${profile.minReferences} bibliografskih jedinica`)
   if (scope.length) lines.push(`- opseg: ${scope.join(', ')}`)

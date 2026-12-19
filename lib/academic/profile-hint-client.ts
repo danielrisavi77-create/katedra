@@ -18,6 +18,8 @@ type PackProfile = {
   wordMax?: number
   pageMin?: number
   pageMax?: number
+  charMin?: number
+  charMax?: number
   minReferences?: number
   sections?: string[]
   manualChecks?: string[]
@@ -70,11 +72,13 @@ function toHint(p: PackProfile): DoctrineProfileHint {
   const hint: DoctrineProfileHint = {}
   if (p.label) hint.label = p.label
   if (p.status) hint.status = p.status
-  if (p.citation) hint.citation = p.citation
+  if (typeof p.citation === 'string' && p.citation) hint.citation = p.citation
   if (typeof p.wordMin === 'number') hint.wordMin = p.wordMin
   if (typeof p.wordMax === 'number') hint.wordMax = p.wordMax
   if (typeof p.pageMin === 'number') hint.pageMin = p.pageMin
   if (typeof p.pageMax === 'number') hint.pageMax = p.pageMax
+  if (typeof p.charMin === 'number') hint.charMin = p.charMin
+  if (typeof p.charMax === 'number') hint.charMax = p.charMax
   if (typeof p.minReferences === 'number') hint.minReferences = p.minReferences
   if (Array.isArray(p.sections)) hint.sections = p.sections
   if (Array.isArray(p.manualChecks)) hint.manualChecks = p.manualChecks

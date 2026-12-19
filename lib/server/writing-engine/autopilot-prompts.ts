@@ -37,6 +37,7 @@ export function planProfileLines(profile?: DoctrineProfileHint | null): string[]
   const scope: string[] = []
   if (profile.pageMin || profile.pageMax) scope.push(`${profile.pageMin ?? '?'} do ${profile.pageMax ?? '?'} stranica`)
   if (profile.wordMin || profile.wordMax) scope.push(`${profile.wordMin ?? '?'} do ${profile.wordMax ?? '?'} riječi`)
+  if (profile.charMin || profile.charMax) scope.push(`${profile.charMin ?? '?'} do ${profile.charMax ?? '?'} znakova s razmacima`)
   if (profile.minReferences) scope.push(`najmanje ${profile.minReferences} bibliografskih jedinica`)
   if (scope.length) lines.push(`OPSEG PO PROFILU: ${scope.join(', ')}`)
   if (profile.sections?.length) lines.push(`OBVEZNI DIJELOVI PO PROFILU: ${profile.sections.join(', ')}`)
