@@ -308,8 +308,8 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | u izradi: brojke u tekstu naspram tablica i grafikona i veličina uzorka gotovi; analiza podataka kodom planirana |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica, unakrsne reference i memorija rada (odluke) gotovi; proturječja planirana |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
-| 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | planirano |
-| 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
+| 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | u izradi: uvoz komentara, zadaci po poglavlju i usporedba verzija gotovi; provedba po zamjerci modelom planirana |
+| 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | u izradi: kostur, ključne brojke i pitanja iz teksta rada gotovi; slajdovi i probna obrana modelom planirani |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
 
@@ -324,6 +324,34 @@ nema, tekst nosi oznaku, a student odlučuje.
   za isti pojam javlja postojeći `sampleMismatches`.
 - Napomene se pokazuju u dijalogu za izvoz u Word, uz ostale napomene. Alat pita, ne presuđuje.
 - Još nije: analiza studentovih podataka kodom i javni podaci (dizajn u `EMPIRIJSKI_MODUL.md`).
+
+### Val 10: Obrana (stanje)
+
+- `lib/defense/defense-pack.ts` (`buildDefensePack`): kostur prezentacije od sedam slajdova (naslov, cilj i pitanje,
+  teorijski okvir, metodologija, rezultati, zaključak, ograničenja). Točke su doslovne rečenice iz rada uz poglavlje
+  iz kojeg dolaze; teorijski okvir su naslovi potpoglavlja. Kad rad nema građu za slajd, slajd kaže što dopisati.
+- Ključne brojke: rečenice s postotkom, N, decimalnim brojem, p-vrijednošću ili brojem ispitanika, s oznakom ima li
+  rečenica izvor (autor, godina). Literatura i prilozi ne ulaze.
+- Vjerojatna pitanja povjerenstva iz sadržaja rada (istraživačko pitanje, svaka hipoteza H1..., metoda, uzorak,
+  najcitiraniji autor, doprinos, ograničenja, daljnja istraživanja, brojke bez izvora), uz poglavlje gdje rad odgovara
+  ili napomenu da izravnog odgovora nema.
+- Ploča Obrana pokazuje sve troje; kostur se preuzima kao .md ili kopira. Bez modela i bez procjene ishoda.
+- Još nije: gotovi slajdovi (Slides) i probna obrana s modelom koji glumi povjerenstvo.
+
+### Val 9: Mentor i verzije (stanje)
+
+- Uvoz komentara (`lib/manuscript/mentor-feedback.ts`): iz .docx-a koji je mentor vratio čita `word/comments.xml`
+  (autor, tekst) i tekst rada na koji je komentar vezan (commentRangeStart do commentRangeEnd). Zalijepljeni e-mail
+  rastavlja na primjedbe po numeriranim točkama ili odlomcima; pozdrav, potpis i citirani odgovor ispadaju.
+- Svaka primjedba postaje mentorov zadatak (postojeći popis u ploči Mentor, i dalje samo na uređaju). Poglavlje se
+  traži po tekstu iz Worda, pa po broju ("poglavlje 2") ili naslovu poglavlja u primjedbi; nejasno ostaje bez poglavlja.
+  Ista primjedba se ne dodaje dvaput.
+- Kad tekst uz komentar iz Worda u radu više ne postoji, zadatak to javlja kao znak da je student na tom mjestu radio.
+  Oznaku "riješeno" uvijek stavlja student; Katedra je ne stavlja sama.
+- Usporedba verzija (`lib/manuscript/version-diff.ts`): u povijesti verzija "Usporedi s trenutnim tekstom" pokazuje po
+  poglavljima što je dodano, uklonjeno ili izmijenjeno, razliku u riječima i dodane i uklonjene odlomke.
+- Još nije: provedba po zamjerci (model predlaže izmjenu za jednu primjedbu, student prihvaća) i uvoz komentara iz
+  e-maila s privitkom kroz Gmail.
 
 ### Val 7: Dosljednost cijelog rada (stanje)
 
