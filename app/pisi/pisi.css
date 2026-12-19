@@ -450,6 +450,7 @@ html[data-theme='dark'] .pis-paper.is-accepted { background: var(--pis-paper); }
 .pis-table-dialog .pis-chart-kind label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .pis-table-dialog .pis-chart-kind input { display: inline; width: auto; margin: 0; }
 .pis-table-preview { max-height: 160px; overflow: auto; padding: 8px; border: 1px solid var(--pis-line); font-size: 12px; white-space: pre; }
+.pis-export-option { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 14px; }
 .pis-lint-panel { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--pis-line); background: var(--pis-formatbar-surface); font-size: 14px; }
 .pis-lint-panel ul { margin: 8px 0; padding-left: 18px; }
 .pis-lint-panel li { margin: 4px 0; }

@@ -43,6 +43,7 @@ export async function exportManuscriptDocx(
   manuscript: ManuscriptV1,
   format: DocumentFormat,
   titlePage: TitlePageInfo,
+  extra: { abbreviations?: ReadonlyArray<{ abbreviation: string; expansion: string }> } = {},
 ): Promise<ManuscriptDocumentSummary & { filename: string }> {
   const chartImages = await Promise.all(manuscriptCharts(manuscript).map((node) => {
     const data = chartData(node)
@@ -57,7 +58,7 @@ export async function exportManuscriptDocx(
       if (image) figureImages.set(imageId, image)
     }
   }
-  const { document, summary } = buildManuscriptDocument(manuscript, format, titlePage, { chartImages, figureImages })
+  const { document, summary } = buildManuscriptDocument(manuscript, format, titlePage, { chartImages, figureImages, abbreviations: extra.abbreviations })
   const blob = await Packer.toBlob(document)
   const filename = docxFilename(manuscript.title || 'Rad bez naslova')
   const anchor = window.document.createElement('a')

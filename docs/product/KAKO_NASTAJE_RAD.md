@@ -306,12 +306,26 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | gotovo bez Strune: provjere po struci za svih osam struka gdje ima pravila i dosljednost pojmova; Struna čeka dozvolu IHJJ-a |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
-| 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | planirano |
+| 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica i unakrsne reference gotovi; memorija rada i proturječja planirani |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
 | 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | planirano |
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 7: Dosljednost cijelog rada (stanje)
+
+- Kratice (`lib/manuscript/consistency.ts`): uvođenje "Puni naziv (KRATICA)", "(u nastavku: KRATICA)" ili
+  "(dalje: KRATICA)" prepoznaje se preko cijelog rada (i u fusnotama, bez literature). Dijalog izvoza
+  imenuje kraticu upotrijebljenu prije uvođenja, kraticu bez punog naziva i dvostruko uvođenje. Opće
+  poznate (EU, RH, SAD, UN, NATO, NN ...) su izuzete, a riječ velikim slovima (naslov "UVOD") nije kratica.
+- Popis kratica: dijalog nudi kvačicu "Dodaj popis kratica" (zadano uključeno); Word dobiva dio "Popis
+  kratica" iza popisa tablica i slika (kratica, tabulator, puni naziv, abecedno). Studentov vlastiti
+  "Popis kratica" ima prednost.
+- Unakrsne reference: poziv "u poglavlju 5" ili "potpoglavlje 2.3" na broj kojega u radu nema, prema
+  brojevima koje daje Word izvoz (`headingNumbers`).
+- Još nije: memorija rada (sažetak svakog poglavlja i list stilskih odluka u uputi modelu) i provjera
+  proturječja (traži model).
 
 ### Val 4: Prilagodba području (stanje)
 

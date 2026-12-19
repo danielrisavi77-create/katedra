@@ -15,6 +15,7 @@ import {
   PageNumber,
   Paragraph,
   StyleLevel,
+  TabStopType,
   Table,
   TableCell,
   TableOfContents,
@@ -59,6 +60,8 @@ export interface ManuscriptDocumentSummary {
   /** Slike u dokumentu; `figuresMissing` od njih nema bajtova na ovom uređaju pa stoji samo natpis i napomena. */
   figures: number
   figuresMissing: number
+  /** Broj kratica u generiranom popisu kratica (0: popis nije dodan). */
+  abbreviations: number
   /**
    * Shema brojeva stranica koja je stvarno u dokumentu. Kad profil traži brojeve od Uvoda, a rad
    * nema dio Uvod, izvoz ostaje neprekinut i to prijavljuje (`pageNumberingFallback`).
@@ -325,7 +328,12 @@ export function buildManuscriptDocument(
   format: DocumentFormat,
   titlePage: TitlePageInfo,
   /** PNG svakog grafikona redom pojavljivanja (iscrtava ga preglednik iz chartSvg); null ili izostavljeno: tablica. */
-  options: { chartImages?: ReadonlyArray<Uint8Array | null>; figureImages?: ReadonlyMap<string, StoredImage> } = {},
+  options: {
+    chartImages?: ReadonlyArray<Uint8Array | null>
+    figureImages?: ReadonlyMap<string, StoredImage>
+    /** Popis kratica (lib/manuscript/consistency.ts) kao zaseban dio iza popisa tablica i slika; prazno: bez popisa. */
+    abbreviations?: ReadonlyArray<{ abbreviation: string; expansion: string }>
+  } = {},
 ): { document: Document; summary: ManuscriptDocumentSummary } {
   const model = manuscriptToExportModel(withCitedReferences(manuscript))
   const line = Math.round(240 * format.lineSpacing.value)
@@ -442,6 +450,15 @@ export function buildManuscriptDocument(
   })
   if (tocAt >= sections.length) pushToc()
   pushLists()
+  // Popis kratica: kratica, tabulator, puni naziv; studentov vlastiti "Popis kratica" ima prednost.
+  const studentAbbreviations = sections.some((section) => /^popis kratica/.test(normalizeSectionTitle(section.title)))
+  if (options.abbreviations?.length && !studentAbbreviations) {
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: 'Popis kratica', bold: true })] }))
+    for (const item of options.abbreviations) {
+      body.push(new Paragraph({ tabStops: [{ type: TabStopType.LEFT, position: cm(3) }], indent: { left: cm(3), hanging: cm(3) }, spacing: { after: 60, line }, children: [new TextRun({ text: item.abbreviation, bold: true }), new TextRun({ text: `\t${item.expansion}` })] }))
+    }
+    first = false
+  }
 
   const heading = (pt: number) => ({
     run: { font, size: halfPoints(pt), bold: true, color: '000000' },
@@ -511,6 +528,7 @@ export function buildManuscriptDocument(
       chartsAsTables,
       figures: figureNumber,
       figuresMissing,
+      abbreviations: options.abbreviations?.length && !studentAbbreviations ? options.abbreviations.length : 0,
       pageNumbering: applied,
       pageNumberingFallback: applied !== scheme,
     },

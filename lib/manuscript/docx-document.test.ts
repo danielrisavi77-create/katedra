@@ -453,6 +453,25 @@ describe('Word po fakultetu: slike', () => {
   })
 })
 
+describe('Word po fakultetu: popis kratica', () => {
+  const ABBR = [{ abbreviation: 'BDP', expansion: 'bruto domaći proizvod' }, { abbreviation: 'HNB', expansion: 'Hrvatska narodna banka' }]
+  it('dodaje popis kratica iza popisa tablica i slika, kratica i puni naziv u retku', async () => {
+    const { document, summary } = buildManuscriptDocument(sampleManuscript(), resolveDocumentFormat(FPZG), TITLE, { abbreviations: ABBR })
+    const texts = all(xml(unzip(await Packer.toBuffer(document)), 'word/document.xml'), 'p').map(textOf)
+    expect(summary.abbreviations).toBe(2)
+    const at = texts.indexOf('Popis kratica')
+    expect(at).toBeGreaterThan(texts.indexOf('Popis slika'))
+    expect(texts.slice(at + 1, at + 3)).toEqual(['BDP\tbruto domaći proizvod', 'HNB\tHrvatska narodna banka'])
+  })
+
+  it('negativna kontrola: studentov vlastiti popis kratica ima prednost, bez dupliciranja', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections.push({ ...manuscript.sections[0], id: 's9', title: 'Popis kratica', kind: 'frontmatter', order: 9, content: doc(para('BDP bruto domaći proizvod')) })
+    const { summary } = buildManuscriptDocument(manuscript, resolveDocumentFormat(FPZG), TITLE, { abbreviations: ABBR })
+    expect(summary.abbreviations).toBe(0)
+  })
+})
+
 describe('Word po fakultetu: naslovnica iz profila', () => {
   const SCSR: DocumentFacts = {
     ...FPZG, institution: 'Sveučilište u Zagrebu', unitName: 'Pravni fakultet',
