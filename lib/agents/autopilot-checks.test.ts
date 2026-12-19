@@ -82,6 +82,14 @@ describe('provjere poglavlja', () => {
     expect(worstCategory(run.findings)).toBeNull()
   })
 
+  it('provjere po struci rade samo uz struku rada i idu u RUČNO PROVJERI', () => {
+    const text = 'Zakon o obveznim odnosima to uređuje (Horvat, 2020).'
+    const legal = runChapterChecks({ text, section: SECTION, plan: PLAN, parts: null, coverage: null, discipline: 'pravo' })
+    expect(legal.findings).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'struka-pravo-propis-bez-nn', source: 'struka', level: 'SIGNAL' })]))
+    const none = runChapterChecks({ text, section: SECTION, plan: PLAN, parts: null, coverage: null })
+    expect(none.findings.some((item) => item.source === 'struka')).toBe(false)
+  })
+
   it('fusnote bez konteksta ranijih poglavlja: provjera se ne izvodi i poglavlje nije "provjereno"', () => {
     const run = runChapterChecks({ text: 'Tvrdnja (Horvat, 2020).^[Horvat, nav. dj., str. 3.]', section: SECTION, plan: PLAN, parts: null, coverage: null })
     expect(run.notRun.join(' ')).toMatch(/ranijih poglavlja/)
