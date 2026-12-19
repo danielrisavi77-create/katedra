@@ -4,6 +4,7 @@ import type { WritingTask, WritingTaskContext } from '../../manuscript/ai-task-c
 import { FPZG_OVERLAY } from './faculties/fpzg'
 import { buildTaskMessages, type EngineContext } from './index'
 import { parseWritingTaskRequest } from './request'
+import { buildChapterInstruction } from './autopilot-prompts'
 
 function snapshot(workType: 's' | 'z' | 'd', sources: Array<Record<string, unknown>> = [], title = 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine') {
   return {
@@ -157,5 +158,14 @@ describe('plan kroz parser zahtjeva', () => {
     const old = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'plan' }, context: { manuscript: snapshot('z'), plan: { ...RICH_PLAN, chapters: [RICH_PLAN.chapters[0]], perspectives: [{ label: 'A', position: 'B' }], methodWarnings: undefined, approval: undefined } } })
     if (!old.ok) throw new Error('parse')
     expect(old.value.plan).toEqual({ thesis: RICH_PLAN.thesis, question: RICH_PLAN.question, perspectives: [{ label: 'A', position: 'B' }], chapters: [RICH_PLAN.chapters[0]], visuals: [], origin: 'ai' })
+  })
+})
+
+describe('memorija rada u uputi poglavlja (Val 7)', () => {
+  it('odluke iz ranijih poglavlja idu u uputu kao zaseban blok, a bez njih bloka nema', () => {
+    const section = { id: 's', title: 'Analiza', kind: 'chapter' as const }
+    const withDecisions = buildChapterInstruction({ base: 'Napiši poglavlje.', section, decisions: ['Kratice već uvedene: HNB (Hrvatska narodna banka).'] })
+    expect(withDecisions).toContain('MEMORIJA RADA (odluke iz ranijih poglavlja):\n- Kratice već uvedene: HNB (Hrvatska narodna banka).')
+    expect(buildChapterInstruction({ base: 'Napiši poglavlje.', section })).not.toContain('MEMORIJA RADA')
   })
 })

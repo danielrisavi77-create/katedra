@@ -10,6 +10,7 @@ import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
 import { displayReferenceNotes } from '../../../lib/manuscript/displays'
+import { abbreviationReport, consistencyNotes } from '../../../lib/manuscript/consistency'
 import { termVariants } from '../../../lib/quality/field/check'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
@@ -58,6 +59,9 @@ export function DocxExportDialog({
   const notes = useMemo(() => formatNotes(facts), [facts])
   const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)), [manuscript])
   const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
+  const abbreviations = useMemo(() => abbreviationReport(manuscript).defined, [manuscript])
+  const consistencyNote = useMemo(() => consistencyNotes(manuscript), [manuscript])
+  const [withAbbreviations, setWithAbbreviations] = useState(true)
   const termNote = useMemo(() => {
     const variants = termVariants(manuscriptBodyText(manuscript)).slice(0, 5)
     return variants.length ? [`Isti pojam u više oblika: ${variants.map((item) => item.forms.map((form) => `"${form}"`).join(' / ')).join('; ')}. Odaberi jedan oblik i drži ga se u cijelom radu.`] : []
@@ -75,7 +79,7 @@ export function DocxExportDialog({
         mentor: mentor.trim() || undefined,
         city: city.trim() || undefined,
         year: year.trim(),
-      })
+      }, { abbreviations: withAbbreviations ? abbreviations : [] })
       setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables, figuresMissing: result.figuresMissing })
     } catch {
       setPhase({ kind: 'error' })
@@ -113,6 +117,10 @@ export function DocxExportDialog({
                   {referenceNote.map((note) => <p key={note} className="pis-import-note" role="note" data-reference-note>{note}</p>)}
                   {displayNote.map((note) => <p key={note} className="pis-import-note" role="note" data-display-note>{note}</p>)}
                   {termNote.map((note) => <p key={note} className="pis-import-note" role="note" data-term-note>{note}</p>)}
+                  {consistencyNote.map((note) => <p key={note} className="pis-import-note" role="note" data-consistency-note>{note}</p>)}
+                  {abbreviations.length > 0 && (
+                    <label className="pis-export-option"><input type="checkbox" checked={withAbbreviations} onChange={(event) => setWithAbbreviations(event.target.checked)} /> {`Dodaj popis kratica (${abbreviations.length}: ${abbreviations.slice(0, 4).map((item) => item.abbreviation).join(', ')}${abbreviations.length > 4 ? ', ...' : ''})`}</label>
+                  )}
                   <table className="pis-export-values">
                     <caption>Izgled dokumenta</caption>
                     <thead><tr><th scope="col">Postavka</th><th scope="col">Vrijednost</th><th scope="col">Podrijetlo</th></tr></thead>
