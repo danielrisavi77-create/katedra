@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 
 import { documentText, plainTextDocument } from '../../../lib/manuscript/model'
+import { collectFigures } from '../../../lib/manuscript/figures'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { ManuscriptV1, TiptapNode } from '../../../lib/manuscript/types'
 import { isSafeManuscriptHref } from '../../../lib/manuscript/links'
@@ -57,7 +58,7 @@ export function AgenticReview({ manuscript, draft, automatic = false, onAccept, 
             <div className="pis-review-diff-version is-proposed"><span>Novi prijedlog</span><p>{documentText(revision.proposedContent) || 'Prijedlog nema tekst.'}</p></div>
           </div>
         </div>
-        <textarea ref={(element) => { textareas.current[section.id] = element }} aria-label={`Prijedlog za ${section.title}`} value={documentText(revision.proposedContent)} onChange={(event) => onEdit(section.id, plainTextDocument(event.target.value))} readOnly={!canReview} />
+        <textarea ref={(element) => { textareas.current[section.id] = element }} aria-label={`Prijedlog za ${section.title}`} value={documentText(revision.proposedContent)} onChange={(event) => onEdit(section.id, plainTextDocument(event.target.value, collectFigures(revision.proposedContent, collectFigures(section.content))))} readOnly={!canReview} />
         <div className="pis-review-evidence" aria-label={`Izvori za ${section.title}`}>
           <strong>Izvori i dokazi</strong>
           {evidence.length > 0 ? <ul>{evidence.map((item) => <li key={item.id}><span>{item.title || item.url || item.doi || 'Neimenovani izvor'}</span>{item.authors && <small>{item.authors}</small>}{item.url && isSafeManuscriptHref(item.url) && <a href={item.url} target="_blank" rel="noreferrer">{item.url}</a>}{item.doi && <small>DOI: {item.doi}</small>}<em>{item.verified ? 'Identitet izvora provjeren' : item.status || 'Potrebna provjera'}</em></li>)}</ul> : <p>Nema priloženih izvora za ovaj rezultat.</p>}

@@ -302,7 +302,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 |---|---|---|---|
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
 | 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | gotovo: čvor, uređivač, Word izvoz i uvoz, provjera pravila u provjerama poglavlja |
-| 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | u izradi: tablice i grafikoni gotovi (uređivač, Word); slike s licencom planirane |
+| 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | gotovo: tablice, grafikoni i slike s licencijom (uređivač, Word), provjera da je svaki prikaz spomenut u tekstu |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
@@ -332,7 +332,17 @@ nema, tekst nosi oznaku, a student odlučuje.
   slika), SVG uz PNG zamjenu koju preglednik iscrta iz istog SVG-a, i izvor ispod; kad PNG ne uspije,
   izvoz ne pogađa sliku nego daje tablicu istih podataka i dijalog to kaže. Uvoz Worda grafikon vraća kao
   sliku (napomena o mediju).
-- Još nije: slike s licencom, provjera da je svaki prikaz spomenut u tekstu.
+- Slike: blok `figureImage` (`lib/manuscript/figures.ts`) nosi referencu `imageId`, natpis, izvor, licenciju
+  (vlastito djelo, CC0, CC BY, CC BY-SA, javno dobro, pisano dopuštenje) i opis; bajtovi su u spremištu na
+  uređaju (`lib/manuscript/figure-store.ts`, IndexedDB), ne u rukopisu, snimci ni sinkronizaciji. Bez
+  licencije, natpisa i izvora dijalog ne umeće sliku; Katedra ne preuzima slike s weba. Datoteka se smanji
+  na najviše 1600 px (JPEG ostaje JPEG, ostalo PNG, do 3 MB). Word: "Slika N. ..." (popis slika), slika do
+  15 cm i "Izvor: ..., licencija"; slika koje nema na uređaju izvozi se kao natpis s vidljivom napomenom.
+  Tekstualni oblik ("Slika [id]: ...") vraća se u blok samo za sliku koja je već u rukopisu.
+- Spominjanje prikaza (`lib/manuscript/displays.ts`): dijalog izvoza imenuje tablicu, grafikon ili sliku
+  koju tekst ne poziva brojem ("u tablici 2", "grafikon 1", i u fusnoti); studentov vlastiti natpis nije poziv.
+- Ograničenja: slike se ne prenose na drugi uređaj ni u JSON sigurnosnu kopiju rukopisa; uvoz Worda slike
+  i dalje ne uvozi (napomena o mediju).
 
 ### Val 2: Prave fusnote (stanje)
 
