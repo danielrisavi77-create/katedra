@@ -1669,6 +1669,9 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "accessDate": true
+      },
       "facts": [
         "Numeracija stranica ide od sažetka do kraja teksta, u donjem desnom kutu (imperativ).",
         "Sadržaj je obvezna cjelina rada (imperativ).",
@@ -1699,6 +1702,9 @@
         "right": 2.5,
         "bottom": 2.5,
         "left": 2.5
+      },
+      "writing": {
+        "accessDate": true
       },
       "facts": [
         "Postavke stranice su imperativne: font 12, prored 1,5, margine 2,5 cm, A4.",
@@ -1733,6 +1739,9 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "accessDate": true
+      },
       "facts": [
         "Numeracija stranica od sažetka, u donjem desnom kutu (imperativ).",
         "Sadržaj je obvezna cjelina rada (imperativ).",
@@ -1800,6 +1809,9 @@
       "verifiedAt": "2026-07-17",
       "wordMin": 20000,
       "wordMax": 25000,
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom, diplomskom odnosno specijalistickom radu i zavrsnom ispitu (Sveuciliste Algebra Bernays, 20.02.2026.)",
@@ -1830,6 +1842,9 @@
       "verifiedAt": "2026-07-17",
       "wordMin": 20000,
       "wordMax": 25000,
+      "writing": {
+        "language": "hr"
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom, diplomskom odnosno specijalistickom radu i zavrsnom ispitu (Sveuciliste Algebra Bernays, 20.02.2026.)",
@@ -2345,6 +2360,9 @@
       "spacing": 1.5,
       "justify": true,
       "footnoteSize": 10,
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2387,6 +2405,9 @@
       "spacing": 1.5,
       "justify": true,
       "footnoteSize": 10,
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2800,6 +2821,9 @@
         "right": 2.5,
         "bottom": 2.5,
         "left": 2.5
+      },
+      "writing": {
+        "accessDate": true
       },
       "sources": [
         {
@@ -4037,6 +4061,9 @@
         "Uvod",
         "Literatura"
       ],
+      "writing": {
+        "headingMaxLevel": 3
+      },
       "sources": [
         {
           "t": "Naputak o izradi seminarskog rada (Fakultet ekonomije i turizma Dr. Mijo Mirkovic, Pula)",
@@ -6562,6 +6589,12 @@
         "literatura",
         "životopis"
       ],
+      "writing": {
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "Doktorski rad",
         "PDF/A + Word nakon obrane",
@@ -6629,6 +6662,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "18 ECTS",
         "program na engleskom",
@@ -6703,6 +6743,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "10.000–12.000 riječi",
         "najmanje 15 znanstvenih izvora",
@@ -6780,6 +6827,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "12.000–15.000 riječi",
         "najmanje 15 znanstvenih izvora",
@@ -6845,6 +6899,11 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "quoteLocator": true,
+        "accessDate": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "Audiovizualni završni rad",
         "oko 150 sati",
@@ -6921,6 +6980,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "5.000–6.000 riječi",
         "5 ECTS",
@@ -6987,6 +7053,11 @@
       },
       "justify": true,
       "pageNumbering": "rimski-pa-arapski",
+      "writing": {
+        "quoteLocator": true,
+        "accessDate": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "FPZG autor–godina",
         "opseg prema silabusu",
@@ -7032,7 +7103,7 @@
       "verifiedAt": "2026-06-28",
       "citation": "fpzg",
       "wordMin": 10000,
-      "wordMax": 12000,
+      "wordMax": 15000,
       "minReferences": 15,
       "font": "Times New Roman",
       "size": 12,
@@ -7054,8 +7125,15 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
-        "10.000–12.000 riječi (Upute); Pravilnik 2022. čl. 9. st. 2. navodi 10.000–15.000, proturječje čeka odluku vlasnika",
+        "10.000–15.000 riječi (Pravilnik 2022. čl. 9. st. 2., \"u pravilu\"); Upute navode 10.000–12.000, ali obvezujući pravilnik ima prednost (odluka vlasnika 2026-12-19)",
         "najmanje 15 znanstvenih izvora",
         "najmanje 3 knjige",
         "FPZG autor–godina"
@@ -7129,6 +7207,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "5.000–6.000 riječi",
         "5 ECTS",
@@ -7205,6 +7290,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "8.000–12.000 riječi",
         "najmanje 15 znanstvenih izvora",
@@ -7277,6 +7369,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "8.000–12.000 riječi",
         "najmanje 15 znanstvenih izvora",
@@ -7349,6 +7448,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "8.000–12.000 riječi",
         "najmanje 15 znanstvenih izvora",
@@ -7421,6 +7527,13 @@
         "sažetak / abstract",
         "ključne riječi / keywords"
       ],
+      "writing": {
+        "headingMaxLevel": 4,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true,
+        "footnotesInWordCount": true
+      },
       "facts": [
         "8.000–12.000 riječi",
         "najmanje 15 znanstvenih izvora",
@@ -7615,6 +7728,9 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "accessDate": true
+      },
       "sources": [
         {
           "t": "Upute za pisanje seminarskog, zavrsnog i diplomskog rada (FSB, 2020)",
@@ -7916,6 +8032,9 @@
       ],
       "verifiedAt": "2026-07-06",
       "citation": "harvard",
+      "writing": {
+        "accessDate": true
+      },
       "sources": [
         {
           "t": "Opci naputak za pisanje ocjenskih radova na Geodetskom fakultetu",
@@ -7946,6 +8065,12 @@
         "sazetak",
         "kljucne rijeci"
       ],
+      "writing": {
+        "captions": {
+          "table": "above",
+          "figure": "below"
+        }
+      },
       "sources": [
         {
           "t": "O diplomskom studiju Inženjerstvo okoliša",
@@ -8008,6 +8133,12 @@
         "sazetak",
         "kljucne rijeci"
       ],
+      "writing": {
+        "captions": {
+          "table": "above",
+          "figure": "below"
+        }
+      },
       "sources": [
         {
           "t": "Upute za pisanje završnog rada na prijediplomskom studiju Geotehničkog fakulteta (2026)",
@@ -8169,6 +8300,9 @@
         "left": 3
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 3
+      },
       "sources": [
         {
           "t": "Upute za pisanje, prezentaciju i obranu zavrsnog i diplomskog rada (Gradjevinski fakultet u Rijeci, lipanj 2022.)",
@@ -8218,6 +8352,9 @@
         "left": 3
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 3
+      },
       "sources": [
         {
           "t": "Upute za pisanje, prezentaciju i obranu zavrsnog i diplomskog rada (Gradjevinski fakultet u Rijeci, lipanj 2022.)",
@@ -9166,6 +9303,9 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu (Libertas, srpanj 2024)",
@@ -9231,6 +9371,9 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu (Libertas, srpanj 2024)",
@@ -9407,6 +9550,9 @@
       "verifiedAt": "2026-07-17",
       "pageMin": 30,
       "pageMax": 90,
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o diplomskom radu na sveucilisnim diplomskim studijima Fakulteta za matematiku (20.12.2023.)",
@@ -11043,6 +11189,10 @@
         "zaključak",
         "izvori i literatura / bibliografija"
       ],
+      "writing": {
+        "headingMaxLevel": 3,
+        "legalFootnotes": true
+      },
       "facts": [
         "preporučeni opseg oko 30 stranica",
         "Times New Roman 12 · prored 1,5",
@@ -11118,6 +11268,10 @@
         "zaključak",
         "izvori i literatura / bibliografija"
       ],
+      "writing": {
+        "headingMaxLevel": 3,
+        "legalFootnotes": true
+      },
       "facts": [
         "diplomski rad",
         "Times New Roman 12 · prored 1,5",
@@ -11192,6 +11346,10 @@
         "zaključak",
         "izvori i literatura / bibliografija"
       ],
+      "writing": {
+        "headingMaxLevel": 3,
+        "legalFootnotes": true
+      },
       "facts": [
         "završni rad",
         "Times New Roman 12 · prored 1,5",
@@ -11266,6 +11424,9 @@
         "zakljucak",
         "popis koristenih izvora i literature"
       ],
+      "writing": {
+        "legalFootnotes": true
+      },
       "facts": [
         "pravne fusnote",
         "TNR 12 · prored 1,5",
@@ -11328,6 +11489,10 @@
         "zaključak",
         "izvori i literatura / bibliografija"
       ],
+      "writing": {
+        "headingMaxLevel": 3,
+        "legalFootnotes": true
+      },
       "facts": [
         "završni rad",
         "Times New Roman 12 · prored 1,5",
@@ -11409,6 +11574,21 @@
         "zaključak",
         "literatura"
       ],
+      "writing": {
+        "keywords": {
+          "min": 3,
+          "max": 5
+        },
+        "abstractMaxWords": {
+          "hr": 300,
+          "en": 300
+        },
+        "bilingualAbstract": true,
+        "headingMaxLevel": 5,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true
+      },
       "facts": [
         "30–60 stranica",
         "TNR 12 · prored 1,5",
@@ -11484,6 +11664,15 @@
         "zaključak",
         "literatura"
       ],
+      "writing": {
+        "abstractMaxWords": {
+          "hr": 1000
+        },
+        "headingMaxLevel": 5,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true
+      },
       "facts": [
         "45.000–60.000 riječi",
         "sažetak HR + EN do 1.000 riječi",
@@ -11543,6 +11732,12 @@
         "zaključak",
         "literatura"
       ],
+      "writing": {
+        "headingMaxLevel": 5,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true
+      },
       "facts": [
         "20.000–25.000 riječi",
         "TNR ili Arial 12 · prored 1,5",
@@ -11600,6 +11795,16 @@
         "zakljucak",
         "literatura"
       ],
+      "writing": {
+        "keywords": {
+          "min": 3,
+          "max": 5
+        },
+        "headingMaxLevel": 5,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true
+      },
       "facts": [
         "autor–godina",
         "TNR 12 · prored 1,5",
@@ -11668,6 +11873,21 @@
         "zaključak",
         "literatura"
       ],
+      "writing": {
+        "keywords": {
+          "min": 3,
+          "max": 5
+        },
+        "abstractMaxWords": {
+          "hr": 300,
+          "en": 300
+        },
+        "bilingualAbstract": true,
+        "headingMaxLevel": 5,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true
+      },
       "facts": [
         "30–60 stranica",
         "TNR 12 · prored 1,5",
@@ -11749,6 +11969,20 @@
         "zaključak",
         "literatura"
       ],
+      "writing": {
+        "keywords": {
+          "min": 3,
+          "max": 5
+        },
+        "abstractMaxWords": {
+          "hr": 200
+        },
+        "bilingualAbstract": true,
+        "headingMaxLevel": 5,
+        "quoteLocator": true,
+        "accessDate": true,
+        "displaySources": true
+      },
       "facts": [
         "20–30 stranica",
         "TNR 12 · prored 1,5",
@@ -12008,6 +12242,9 @@
         "right": 2.5,
         "bottom": 2.5,
         "left": 2.5
+      },
+      "writing": {
+        "accessDate": true
       },
       "sources": [
         {
@@ -12323,6 +12560,9 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 3
+      },
       "sources": [
         {
           "t": "Upute za izradu i samoarhiviranje završnog / diplomskog rada (RITEH, 2025)",
@@ -12376,6 +12616,9 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 3
+      },
       "sources": [
         {
           "t": "Upute za izradu i samoarhiviranje završnog / diplomskog rada (RITEH, 2025)",
@@ -13749,6 +13992,9 @@
         "left": 2.25
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 4
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -13776,6 +14022,9 @@
         "left": 2.25
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 4
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -13827,6 +14076,9 @@
         "left": 2.25
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 4
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -13854,6 +14106,9 @@
         "left": 2.25
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 4
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -13881,6 +14136,9 @@
         "left": 2.25
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 4
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -13908,6 +14166,9 @@
         "left": 2.25
       },
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 4
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -16107,6 +16368,9 @@
         "left": 2.54
       },
       "footnoteSize": 10,
+      "writing": {
+        "accessDate": true
+      },
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -16483,6 +16747,10 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "writing": {
+        "headingMaxLevel": 3,
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada na prijediplomskim strucnim studijima (ZSEM, 2023)",
@@ -16533,6 +16801,9 @@
       "size": 12,
       "spacing": 1.5,
       "justify": true,
+      "writing": {
+        "language": "en"
+      },
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada na prijediplomskim strucnim studijima (ZSEM, 2023)",

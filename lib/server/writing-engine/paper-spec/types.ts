@@ -1,3 +1,4 @@
+import type { ProfileWriting } from '../../../academic/profile-hint'
 // Specifikacija rada: deterministički izračun strukture, opsega, citiranja, minimuma izvora i
 // plana istraživanja iz profila (Lekta), struke i vrste rada. Model piše unutar specifikacije,
 // ne izmišlja je. Informativno: formu dokumenta provjerava samo Lekta.
@@ -77,6 +78,8 @@ export interface PaperSpec {
   citation: { key: string; known: boolean; confirmed: boolean }
   minSources: { total: number; books: number | null; mixCounts: { primary: number; peerReviewed: number; books: number; other: number } }
   sourceMix: SourceMix
+  /** Pravila za pisanje iz Lektinog profila (katedra-pack `writing`); null kad ih profil ne navodi. */
+  writing?: ProfileWriting | null
   researchPlan: {
     databases: ResearchSource[]
     keywords: string[]

@@ -9,6 +9,16 @@ beforeEach(() => {
 })
 
 describe('packProfileHint', () => {
+  it('prenosi pravila za pisanje iz paketa, a neispravna odbacuje', async () => {
+    readFile.mockResolvedValue(JSON.stringify({ profiles: [
+      { id: 'puno', unitId: 'u', writing: { keywords: { min: 3, max: 5 }, quoteLocator: true } },
+      { id: 'krivo', unitId: 'u', writing: { keywords: { min: -1 }, quoteLocator: 'da' } },
+    ] }))
+    const { packProfileHint } = await import('./pack-profile.server')
+    expect((await packProfileHint('puno'))?.writing).toEqual({ keywords: { min: 3, max: 5 }, quoteLocator: true })
+    expect((await packProfileHint('krivo'))?.writing).toBeUndefined()
+  })
+
   it('returns null for an unknown profileId', async () => {
     readFile.mockResolvedValue(JSON.stringify({ profiles: [{ id: 'known', unitId: 'unit-1', citation: 'fpzg' }] }))
     const { packProfileHint } = await import('./pack-profile.server')
