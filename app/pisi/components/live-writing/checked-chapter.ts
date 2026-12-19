@@ -11,6 +11,7 @@ import {
   summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../../../lib/agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../../../lib/academic/answer-notes'
+import type { DisciplineId } from '../../../../lib/academic/disciplines'
 import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
@@ -27,6 +28,8 @@ export interface CheckedChapterInput {
   citationStyle?: string
   /** Fusnote ranijih poglavlja, redom; bez njih provjera "prvo puni pa skraćeni oblik" nije izvedena. */
   priorFootnotes?: readonly string[]
+  /** Struka rada za provjere po struci (Val 4). */
+  discipline?: DisciplineId
   stream: ChapterStream
   /** Tekst koji studio prikazuje dok nastaje (složeni dijelovi i dio koji upravo stiže). */
   show: (text: string) => void
@@ -101,7 +104,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
   }
   input.show(text)
 
-  let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources })
+  let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources, discipline: input.discipline })
   let fix: AutopilotChecksV1['fix'] = null
   if (text && worstCategory(checked.findings) === 'mehanicko') {
     const unit = fixUnit(checked.findings, written)
@@ -114,7 +117,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       if (verdict.safe) {
         if (target && written) { target.text = output; text = stitchParts(written) } else text = output
         fix = { attempted: true, applied: true, reasons: [] }
-        checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources })
+        checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources, discipline: input.discipline })
         input.show(text)
       } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
     } catch (error) {

@@ -43,6 +43,7 @@ import type { EvidenceSnapshot, WritingTask, WritingTaskContext, WritingTaskKind
 import {
   assembleBody, AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, chapterSectionsToWrite, isSummaryRole, parseAuditResponse, PLAN_JSON_CLOSE, PLAN_JSON_OPEN,
   pagesToWords, planChapterFor, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
+  disciplineFor,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { priorFootnotes } from '../manuscript/footnotes'
@@ -920,6 +921,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const footnoteContext = {
       priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
       sources: input.manuscript.sources,
+      discipline: disciplineFor(input.manuscript, engine.profile),
     }
     let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle, ...footnoteContext })
     let fix: AutopilotChecksV1['fix'] = null

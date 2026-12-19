@@ -303,7 +303,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
 | 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | gotovo: čvor, uređivač, Word izvoz i uvoz, provjera pravila u provjerama poglavlja |
 | 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | gotovo: tablice, grafikoni i slike s licencijom (uređivač, Word), provjera da je svaki prikaz spomenut u tekstu |
-| 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | planirano |
+| 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | u izradi: provjere po struci za pravo, medicinu i prirodne znanosti te tehniku; nazivlje planirano |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | planirano |
@@ -312,6 +312,20 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 4: Prilagodba području (stanje)
+
+- Pravila pisanja po struci model već dobiva (`lib/server/writing-engine/discipline-rules.ts`). Novo je
+  determinističko provjeravanje napisanog (`lib/quality/field/check.ts`) u provjerama poglavlja (izvor
+  `struka`, SIGNAL), uz struku rada iz `disciplineFor` (server i pisanje uživo):
+  - pravo: miješani oblici navođenja Narodnih novina, broj članka ili stavka bez redničke točke (FPZG
+    citat "(UEU, 2016: čl. 24)" je izuzet), propis bez oznake glasila, sudska odluka bez poslovnog broja;
+  - medicina i prirodne znanosti (samo dio s metodologijom): etičko povjerenstvo i privola kad ima
+    ispitanika, te stavke smjernica prema nacrtu (CONSORT, STROBE, PRISMA);
+  - tehnika: evaluacija ili rezultati bez ijednog mjerenja s jedinicom.
+- Oznake [PROVJERI ...] se ne broje kao kršenje. Statistiku već provjerava `lib/quality/numbers`.
+- Još nije: nazivlje (Struna) i dosljednost pojmova, humanistika (primarna građa), umjetnost
+  (dokumentacija rada), jednadžbe i kod u tehnici.
 
 ### Val 3: Tablice, grafikoni, slike (stanje)
 

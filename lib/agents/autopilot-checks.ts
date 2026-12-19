@@ -14,6 +14,8 @@ import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
 import { splitInlineFootnotes } from '../manuscript/footnotes'
 import { checkFootnotes, sourceSurname } from '../quality/footnotes/check'
+import { checkField } from '../quality/field/check'
+import type { DisciplineId } from '../academic/disciplines'
 import { chapterEvidence, COVERAGE_EXEMPT_ROLES } from '../academic/evidence-coverage'
 import { MARKERS } from '../academic/markers'
 import { sectionRole, type SectionRole } from '../academic/section-roles'
@@ -43,7 +45,7 @@ const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazeta
 const CHAPTER_ARGUMENT_IDS: ReadonlySet<string> = new Set(['argument-deskriptivnost', 'argument-citatna-gustoca'])
 
 export type FindingCategory = 'mehanicko' | 'strukturno' | 'treba_autora'
-export type CheckSource = 'stil' | 'brojke' | 'argument' | 'oznake' | 'plan' | 'pokrivenost' | 'dio' | 'jezik' | 'fusnote'
+export type CheckSource = 'stil' | 'brojke' | 'argument' | 'oznake' | 'plan' | 'pokrivenost' | 'dio' | 'jezik' | 'fusnote' | 'struka'
 
 export interface AutopilotCheckFinding {
   id: string
@@ -181,6 +183,8 @@ export interface ChapterCheckInput {
   priorFootnotes?: readonly string[]
   /** Izvori rada: prezimena autora za razrješavanje fusnota. */
   sources?: readonly Pick<ManuscriptSourceV1, 'authors'>[]
+  /** Struka rada (disciplineFor); bez nje provjere po struci ne rade. */
+  discipline?: DisciplineId
 }
 
 const AUTHOR_YEAR: ReadonlySet<string> = new Set(['autor-godina', 'apa', 'apa-hr', 'harvard'])
@@ -382,6 +386,13 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     notRun.push(...report.notRun)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'fusnote', level: 'SIGNAL', message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
+    }
+  })
+  guard('provjere po struci (Val 4)', () => {
+    if (!input.discipline) return
+    const role = sectionRole(input.section.title, input.section.kind)
+    for (const item of checkField({ text: input.text, discipline: input.discipline, role, sectionTitle: input.section.title })) {
+      findings.push({ id: item.id, source: 'struka', level: 'SIGNAL', message: item.message, advice: item.advice, ...(item.excerpt ? { excerpt: clip(item.excerpt) } : {}), part: partOf(item.excerpt, input.parts) })
     }
   })
   findings.push(...markerFindings(input.text))
