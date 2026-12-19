@@ -413,7 +413,8 @@ function isRecord(value: unknown): value is Record<string, any> {
 }
 
 function isSafeTiptapNode(value: unknown): value is TiptapNode {
-  if (!isRecord(value) || typeof value.type !== 'string' || !['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'horizontalRule'].includes(value.type)) return false
+  if (!isRecord(value) || typeof value.type !== 'string' || !['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'horizontalRule', 'footnote'].includes(value.type)) return false
+  if (value.type === 'footnote' && (typeof value.attrs?.text !== 'string' || value.content !== undefined)) return false
   if (value.type === 'text' && typeof value.text !== 'string') return false
   return value.content === undefined || (Array.isArray(value.content) && value.content.every(isSafeTiptapNode))
 }

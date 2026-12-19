@@ -1,5 +1,6 @@
 // Content import only: turns the text/structure of a student's own .docx into editable
 // manuscript sections. It never inspects or certifies Word formatting; that stays with Lekta.
+import { footnoteNode, MAX_FOOTNOTE_CHARS } from './footnotes'
 import { countDocumentWords, createSection, emptyDocument } from './model'
 import type { ManuscriptSectionKind, ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
 
@@ -20,7 +21,7 @@ export function canAppendImportedSections(manuscript: ManuscriptV1, imported: Ma
 }
 
 export const DOCX_IMPORT_MEDIA_NOTE = 'Tablice i slike nisu uvezene; ostaju u tvom Word dokumentu.'
-export const DOCX_IMPORT_NOTES_NOTE = 'Fusnote i bilješke na kraju nisu uvezene; ostaju u tvom Word dokumentu.'
+export const DOCX_IMPORT_NOTES_NOTE = 'Neke fusnote nisu uvezene jer im nedostaje tekst; provjeri ih u svom Word dokumentu.'
 const PREAMBLE_TITLE = 'Početak dokumenta'
 const FALLBACK_TITLE = 'Uvezeni tekst'
 
@@ -99,7 +100,8 @@ export function sectionKindForTitle(title: string): ManuscriptSectionKind {
 
 type Mark = { type: 'bold' | 'italic' }
 type Draft = { title: string; blocks: TiptapNode[]; kind?: ManuscriptSectionKind }
-type ParseState = { media: boolean; notes: boolean }
+/** `notes`: barem jedna bilješka nije uvezena; `noteTexts`: tekst bilježaka po id-u sidra (footnote-1, endnote-2). */
+type ParseState = { media: boolean; notes: boolean; noteTexts: Map<string, string> }
 
 const NBSP = / /g
 
@@ -116,7 +118,14 @@ function inlineNodes(node: Node, marks: Mark[], state: ParseState): TiptapNode[]
     const tag = el.tagName.toLowerCase()
     if (tag === 'img') { state.media = true; return }
     if (tag === 'br') { out.push({ type: 'hardBreak' }); return }
-    if (tag === 'sup' && el.querySelector('a[href^="#footnote"], a[href^="#endnote"]')) { state.notes = true; return }
+    if (tag === 'sup' && el.querySelector('a[href^="#footnote"], a[href^="#endnote"]')) {
+      // Wordova fusnota ili bilješka na kraju postaje fusnota rukopisa; bez teksta ostaje napomena.
+      const id = (el.querySelector('a[href^="#footnote"], a[href^="#endnote"]')?.getAttribute('href') || '').slice(1)
+      const text = state.noteTexts.get(id)
+      if (text) out.push(footnoteNode(text))
+      else state.notes = true
+      return
+    }
     const next = tag === 'strong' || tag === 'b' ? withMark(marks, 'bold')
       : tag === 'em' || tag === 'i' ? withMark(marks, 'italic')
         : marks
@@ -182,6 +191,18 @@ function document_fragment_inline(li: Element, state: ParseState): TiptapNode[] 
   return inlineNodes(clone, [], state)
 }
 
+/** Tekst bilježaka iz mammothovih popisa na kraju (li#footnote-N, li#endnote-N), bez povratne poveznice. */
+function collectNoteTexts(body: HTMLElement): Map<string, string> {
+  const texts = new Map<string, string>()
+  body.querySelectorAll('li[id^="footnote-"], li[id^="endnote-"]').forEach((li) => {
+    const clone = li.cloneNode(true) as Element
+    clone.querySelectorAll('a[href^="#footnote-ref"], a[href^="#endnote-ref"]').forEach((back) => back.remove())
+    const text = (clone.textContent || '').replace(NBSP, ' ').replace(/\s+/g, ' ').trim()
+    if (text) texts.set(li.getAttribute('id') || '', text.slice(0, MAX_FOOTNOTE_CHARS))
+  })
+  return texts
+}
+
 function isNotesList(el: Element): boolean {
   const id = el.querySelector('li')?.getAttribute('id') || ''
   return /^(footnote|endnote)-/.test(id)
@@ -205,7 +226,8 @@ function blocksFrom(el: Element, state: ParseState, push: (block: TiptapNode) =>
     return
   }
   if (tag === 'ul' || tag === 'ol') {
-    if (isNotesList(el)) { state.notes = true; return }
+    // Popis bilježaka je već pretvoren u fusnote uz svoja sidra.
+    if (isNotesList(el)) return
     const list = listNode(el, state)
     if (list) push(list)
     return
@@ -232,7 +254,7 @@ export function docxHtmlToImport(html: string, { now = new Date().toISOString() 
     return { ok: false, reason: 'unreadable' }
   }
 
-  const state: ParseState = { media: false, notes: false }
+  const state: ParseState = { media: false, notes: false, noteTexts: collectNoteTexts(body) }
   const drafts: Draft[] = []
   const preamble: TiptapNode[] = []
   let current: Draft | null = null

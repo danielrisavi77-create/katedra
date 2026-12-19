@@ -1,5 +1,6 @@
 import { MARKERS } from '../../../../lib/academic/markers'
 import { splitMarkers } from '../../../../lib/manuscript/citation-check'
+import { splitInlineFootnotes } from '../../../../lib/manuscript/footnotes'
 import type { WritingTaskKind } from '../../../../lib/manuscript/ai-task-contract'
 
 /** Što student može tražiti u prozoru "Promijeni" (mobilno). Ključevi su stabilni, nazivi su vidljivi tekst. */
@@ -77,14 +78,21 @@ const MARKER_FOOTNOTE: Record<string, string> = {
 export type FootnoteSegment = { text: string; note?: never } | { text?: never; note: number }
 
 /**
- * Odlomci poglavlja kao tekst i brojevi bilježaka: svaka oznaka ([TREBA IZVOR] ...) postaje gornji indeks,
- * a objašnjenje ide u popis bilježaka ispod teksta. Brojevi teku kroz cijelo poglavlje.
+ * Odlomci poglavlja kao tekst i brojevi bilježaka: svaka oznaka ([TREBA IZVOR] ...) i svaka fusnota ^[...]
+ * postaje gornji indeks, a objašnjenje ili tekst fusnote ide u popis bilježaka ispod teksta. Brojevi teku kroz cijelo poglavlje.
  */
 export function chapterFootnotes(text: string): { paragraphs: FootnoteSegment[][]; notes: string[] } {
   const notes: string[] = []
   const paragraphs = text.split(/\n{2,}/).map((part) => part.replace(/\n/g, ' ').trim()).filter(Boolean).map((paragraph) => {
     const segments: FootnoteSegment[] = []
-    for (const piece of splitMarkers(paragraph)) {
+    for (const piece of splitInlineFootnotes(paragraph).flatMap((chunk) => chunk.note !== undefined
+      ? [{ text: chunk.note, footnote: true, marker: false }]
+      : splitMarkers(chunk.text).map((part) => ({ ...part, footnote: false })))) {
+      if (piece.footnote) {
+        notes.push(piece.text)
+        segments.push({ note: notes.length })
+        continue
+      }
       if (!piece.text) continue
       if (piece.marker) {
         notes.push(MARKER_FOOTNOTE[piece.text] ?? 'Ovdje treba tvoju provjeru.')

@@ -6,6 +6,7 @@ import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { planTotalPages, pagesToWords, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS } from '../../../../lib/academic/plan-gate'
 import { PROBLEM_LABEL, SEVERITY_LABEL, citationSummaryLine, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
+import { splitInlineFootnotes } from '../../../../lib/manuscript/footnotes'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveChapter, type LiveSession, type LiveTask, type LiveTaskStatus } from '../../../../lib/manuscript/live-writing'
 import './live-writing.css'
 import { useAutoFollow } from './use-auto-follow'
@@ -98,7 +99,7 @@ function chapterBadge(task: LiveTask, chapter?: LiveChapter): string {
 
 function wordCount(text: string): number { return text.trim() ? text.trim().split(/\s+/).length : 0 }
 
-interface InlinePart { text: string; marker?: boolean; severity?: CitationFinding['severity'] }
+interface InlinePart { text: string; marker?: boolean; severity?: CitationFinding['severity']; footnote?: string }
 
 /** Paragraph split into plain text, highlighted finding quotes and amber marker chips. */
 export function inlineParts(paragraph: string, findings: CitationFinding[]): InlinePart[] {
@@ -112,7 +113,10 @@ export function inlineParts(paragraph: string, findings: CitationFinding[]): Inl
   const parts: InlinePart[] = []
   let cursor = 0
   const push = (text: string, severity?: InlinePart['severity']) => {
-    for (const piece of splitMarkers(text)) if (piece.text) parts.push({ text: piece.text, marker: piece.marker || undefined, severity: piece.marker ? undefined : severity })
+    for (const chunk of splitInlineFootnotes(text)) {
+      if (chunk.note !== undefined) { parts.push({ text: '', footnote: chunk.note }); continue }
+      for (const piece of splitMarkers(chunk.text)) if (piece.text) parts.push({ text: piece.text, marker: piece.marker || undefined, severity: piece.marker ? undefined : severity })
+    }
   }
   for (const range of ranges) { push(paragraph.slice(cursor, range.start)); push(paragraph.slice(range.start, range.end), range.severity); cursor = range.end }
   push(paragraph.slice(cursor))
@@ -123,7 +127,9 @@ function Prose({ text, caret, findings = [] }: { text: string; caret: boolean; f
   const paragraphs = text.split(/\n{2,}/).map((part) => part.replace(/\n/g, ' ').trim()).filter(Boolean)
   if (paragraphs.length === 0) return caret ? <p className="lws-p"><span className="lws-caret" data-live-caret aria-hidden="true" /></p> : null
   return <>{paragraphs.map((paragraph, index) => (
-    <p className="lws-p" key={index}>{inlineParts(paragraph, findings).map((part, partIndex) => part.marker
+    <p className="lws-p" key={index}>{inlineParts(paragraph, findings).map((part, partIndex) => part.footnote !== undefined
+      ? <sup className="lws-footnote" key={partIndex} title={part.footnote} aria-label={`Fusnota: ${part.footnote}`}>*</sup>
+      : part.marker
       ? <mark className="lws-marker" key={partIndex}>{part.text}</mark>
       : part.severity ? <mark className="lws-cite-hit" data-severity={part.severity} key={partIndex}>{part.text}</mark> : part.text)}{caret && index === paragraphs.length - 1 && <span className="lws-caret" data-live-caret aria-hidden="true" />}</p>
   ))}</>

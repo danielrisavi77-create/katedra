@@ -433,6 +433,10 @@ html[data-theme='dark'] .pis-paper.is-accepted { background: var(--pis-paper); }
 .pis-formatbar i { width: 1px; height: 18px; margin: 0 4px; background: var(--pis-line); }
 .pis-prosemirror { min-height: 720px; outline: 0; color: var(--pis-ink); font-size: 17px; line-height: 1.78; }
 .pis-prosemirror p { margin: 0 0 1.15em; }
+.pis-prosemirror { counter-reset: pis-footnote; }
+.pis-prosemirror sup.pis-footnote { counter-increment: pis-footnote; padding: 0 1px; color: var(--pis-ink); font-weight: 600; cursor: pointer; }
+.pis-prosemirror sup.pis-footnote::after { content: counter(pis-footnote); }
+.pis-prosemirror sup.pis-footnote.ProseMirror-selectednode { outline: 1px solid currentColor; }
 .pis-prosemirror h1,
 .pis-prosemirror h2,
 .pis-prosemirror h3 { margin: 1.55em 0 .55em; line-height: 1.2; font-weight: 600; }

@@ -1,7 +1,9 @@
 import type { ManuscriptSectionKind, ManuscriptV1, TiptapNode } from './types'
+import { footnoteText, isFootnote } from './footnotes'
 import { isSafeManuscriptHref } from './links'
 
-export type ExportRun = { text: string; bold: boolean; italic: boolean; link?: string }
+/** Odsječak teksta; s `footnote` je to oznaka fusnote (tekst prazan), a `footnote` je tekst bilješke. */
+export type ExportRun = { text: string; bold: boolean; italic: boolean; link?: string; footnote?: string }
 export type ExportBlock = {
   type: 'paragraph' | 'heading' | 'bullet' | 'numbered' | 'quote'
   level?: number
@@ -55,7 +57,11 @@ function nodesToBlocks(nodes: TiptapNode[], listType?: 'bullet' | 'numbered'): E
 }
 
 function inlineRuns(nodes: TiptapNode[]): ExportRun[] {
-  return nodes.flatMap((node) => {
+  return nodes.flatMap((node): ExportRun[] => {
+    if (isFootnote(node)) {
+      const note = footnoteText(node)
+      return note ? [{ text: '', bold: false, italic: false, footnote: note }] : []
+    }
     if (typeof node.text !== 'string') return inlineRuns(node.content || [])
     const link = node.marks?.find((mark) => mark.type === 'link')?.attrs?.href
     return [{

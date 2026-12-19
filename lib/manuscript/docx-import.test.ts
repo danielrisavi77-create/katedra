@@ -8,6 +8,7 @@ import {
   DOCX_IMPORT_MEDIA_NOTE,
   applyImportedSections,
   docxHtmlToImport,
+  DOCX_IMPORT_NOTES_NOTE,
   docxMammothOptions,
   manuscriptHasContent,
   sectionKindForTitle,
@@ -16,6 +17,10 @@ import {
   validateDocxImportFile,
 } from './docx-import'
 import { countDocumentWords, createManuscript } from './model'
+import { Packer } from 'docx'
+import { resolveDocumentFormat } from '../academic/document-format'
+import { buildManuscriptDocument } from './docx-document'
+import { collectFootnotes } from './footnotes'
 
 const fixture = (name: string) => readFileSync(path.join(process.cwd(), 'lib/manuscript/__fixtures__', name))
 async function convert(name: string) {
@@ -61,13 +66,39 @@ describe('docx import', () => {
     expect(result.notes).toEqual([])
   })
 
-  it('puts text before the first Heading 1 into a front section and flags notes', () => {
-    const result = docxHtmlToImport('<p>Sažetak u zagradi</p><h1>Uvod</h1><p>A<sup><a href="#footnote-1">[1]</a></sup></p><ol><li id="footnote-1">Bilješka</li></ol>')
+  it('puts text before the first Heading 1 into a front section and imports Word footnotes as footnotes', () => {
+    const result = docxHtmlToImport('<p>Sažetak u zagradi</p><h1>Uvod</h1><p>A<sup><a href="#footnote-1" id="footnote-ref-1">[1]</a></sup> dalje.</p><ol><li id="footnote-1"><p>Bilješka, str. 12. <a href="#footnote-ref-1">↑</a></p></li></ol>')
     if (result.ok === false) throw new Error(result.reason)
     expect(result.sections.map((s) => s.title)).toEqual(['Početak dokumenta', 'Uvod'])
     expect(result.sections[0].kind).toBe('frontmatter')
-    expect(result.notes).toHaveLength(1)
+    expect(result.notes).toEqual([])
+    expect(result.sections[1].content.content?.[0].content).toEqual([
+      { type: 'text', text: 'A' },
+      { type: 'footnote', attrs: { text: 'Bilješka, str. 12.' } },
+      { type: 'text', text: ' dalje.' },
+    ])
+    // Popis bilježaka na kraju ne postaje tekst rada.
     expect(result.text).not.toContain('Bilješka')
+  })
+
+  it('a footnote exported by Katedra comes back as a footnote when the Word file is imported again', async () => {
+    const manuscript = createManuscript({ projectId: 'p', title: 'Rad', workType: 'z', now: '2026-12-19T10:00:00.000Z' })
+    manuscript.sections = [{ ...manuscript.sections[0], title: 'Uvod', content: { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'Tvrdnja.' }, { type: 'footnote', attrs: { text: 'Zakon o radu, NN 93/14, čl. 7.' } }, { type: 'text', text: ' Dalje.' },
+    ] }] } }]
+    const { document } = buildManuscriptDocument(manuscript, resolveDocumentFormat({ profileFound: false }), { year: '2026' })
+    const { value } = await mammoth.convertToHtml({ buffer: await Packer.toBuffer(document) }, docxMammothOptions(mammoth))
+    const result = docxHtmlToImport(value)
+    if (result.ok === false) throw new Error(result.reason)
+    expect(result.notes).toEqual([])
+    expect(result.sections.flatMap((section) => collectFootnotes(section.content))).toEqual(['Zakon o radu, NN 93/14, čl. 7.'])
+  })
+
+  it('flags a Word footnote whose text is missing instead of dropping it silently', () => {
+    const result = docxHtmlToImport('<h1>Uvod</h1><p>A<sup><a href="#footnote-7">[7]</a></sup></p>')
+    if (result.ok === false) throw new Error(result.reason)
+    expect(result.notes).toEqual([DOCX_IMPORT_NOTES_NOTE])
+    expect(JSON.stringify(result.sections[0].content)).not.toContain('footnote')
   })
 
   it('classifies section titles consistently with the defaults', () => {

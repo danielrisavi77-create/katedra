@@ -130,6 +130,7 @@ button.lws-task-row:hover .lws-task-title { text-decoration: underline; text-und
 
 /* Provjera citata */
 .lws-marker { padding: 0 4px; border: 1px solid var(--pis-yellow); border-radius: 2px; background: color-mix(in srgb, var(--pis-yellow), transparent 62%); color: var(--pis-ink); font: 700 .8125em/1.4 var(--pis-sans); white-space: nowrap; }
+.lws-footnote { padding: 0 1px; color: var(--pis-ink); font-weight: 700; cursor: help; }
 .lws-cite-hit { padding: 0; background: transparent; color: inherit; text-decoration: underline wavy var(--pis-yellow); text-underline-offset: 4px; }
 .lws-cite-hit[data-severity='kriticno'] { text-decoration-color: var(--pis-red); }
 .lws-cite { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--pis-line-strong); border-left: 3px solid var(--pis-yellow); border-radius: 2px; background: var(--pis-paper-deep); font-family: var(--pis-sans); }

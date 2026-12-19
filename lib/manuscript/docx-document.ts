@@ -7,6 +7,7 @@ import {
   Document,
   ExternalHyperlink,
   Footer,
+  FootnoteReferenceRun,
   HeadingLevel,
   LevelFormat,
   NumberFormat,
@@ -41,6 +42,8 @@ export interface ManuscriptDocumentSummary {
   numberedSections: number
   /** Studentovi dijelovi "Sadržaj" koje je zamijenilo polje sadržaja. */
   replacedSections: number
+  /** Broj pravih Wordovih fusnota u dokumentu. */
+  footnotes: number
   /**
    * Shema brojeva stranica koja je stvarno u dokumentu. Kad profil traži brojeve od Uvoda, a rad
    * nema dio Uvod, izvoz ostaje neprekinut i to prijavljuje (`pageNumberingFallback`).
@@ -53,6 +56,7 @@ export const CAPTION_STYLES = { tablica: 'NatpisTablice', slika: 'NatpisSlike' }
 export const HEADING_NUMBERING = 'katedra-naslovi'
 const LIST_NUMBERING = 'default-numbering'
 const TWIPS_PER_CM = 567
+const FOOTNOTE_SIZE_PT = 10
 const A4 = { width: 11906, height: 16838 }
 
 export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
@@ -115,12 +119,17 @@ export function generatedPartOf(title: string): { toc: true } | { lists: ListKin
   return lists.length ? { lists } : null
 }
 
-function runToChildren(run: ExportRun): Array<TextRun | ExternalHyperlink> {
+/** Fusnote dokumenta: redni broj (od 1) i tekst, u redoslijedu pojavljivanja. */
+type FootnoteSink = { add: (text: string) => number }
+
+function runToChildren(run: ExportRun, notes?: FootnoteSink): Array<TextRun | ExternalHyperlink | FootnoteReferenceRun> {
+  if (run.footnote !== undefined) return notes ? [new FootnoteReferenceRun(notes.add(run.footnote))] : []
   const text = new TextRun({ text: run.text, bold: run.bold, italics: run.italic })
   return run.link ? [new ExternalHyperlink({ link: run.link, children: [text] })] : [text]
 }
 
 interface BodyContext {
+  notes: FootnoteSink
   format: DocumentFormat
   numbered: boolean
   bibliography: boolean
@@ -128,12 +137,12 @@ interface BodyContext {
 }
 
 function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
-  const children = block.runs.flatMap(runToChildren)
+  const children = block.runs.flatMap((run) => runToChildren(run, ctx.notes))
   if (block.type === 'heading') {
     const sub = (block.level ?? 2) >= 3 ? 2 : 1
     return new Paragraph({
       heading: sub === 1 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
-      children: ctx.numbered && ctx.format.headingNumbering.value ? stripRunsNumber(block.runs).flatMap(runToChildren) : children,
+      children: ctx.numbered && ctx.format.headingNumbering.value ? stripRunsNumber(block.runs).flatMap((run) => runToChildren(run, ctx.notes)) : children,
       numbering: ctx.numbered && ctx.format.headingNumbering.value ? { reference: HEADING_NUMBERING, level: sub } : undefined,
       outlineLevel: sub,
     })
@@ -242,6 +251,8 @@ export function buildManuscriptDocument(
   const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
   const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
 
+  const footnoteTexts: string[] = []
+  const notes: FootnoteSink = { add: (text) => { footnoteTexts.push(text); return footnoteTexts.length } }
   const body: Array<Paragraph | TableOfContents> = []
   let first = true
   const scheme = format.pageNumbers.value.scheme
@@ -293,7 +304,7 @@ export function buildManuscriptDocument(
     } else {
       body.push(sectionHeading(section.title, section.numbered))
     }
-    const ctx: BodyContext = { format, numbered: section.numbered, bibliography, line }
+    const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line }
     body.push(...section.blocks.map((block) => blockToParagraph(block, ctx)))
     return bibliography
   }
@@ -322,6 +333,9 @@ export function buildManuscriptDocument(
     title: model.title,
     description: 'Word izvezen iz Katedre prema podacima Lekta profila. Formalnu ispravnost provjerava Lekta.',
     features: { updateFields: true },
+    footnotes: Object.fromEntries(footnoteTexts.map((text, index) => [String(index + 1), {
+      children: [new Paragraph({ children: [new TextRun(text)] })],
+    }])),
     styles: {
       default: {
         document: {
@@ -331,6 +345,8 @@ export function buildManuscriptDocument(
         heading1: heading(format.size.value + 2),
         heading2: heading(format.size.value),
         heading3: { ...heading(format.size.value), run: { font, size, bold: true, italics: true, color: '000000' } },
+        // Fusnote: isti font, manja slova i jednostruki prored (zadano 10 pt; Lekta provjerava pravilo fakulteta).
+        footnoteText: { run: { font, size: halfPoints(FOOTNOTE_SIZE_PT) }, paragraph: { spacing: { line: 240, after: 0 } } },
       },
       paragraphStyles: [
         { id: 'NaslovSadrzaja', name: 'NaslovSadrzaja', basedOn: 'Normal', next: 'Normal', run: { font, size: halfPoints(format.size.value + 2), bold: true }, paragraph: { spacing: { after: 240 } } },
@@ -369,6 +385,7 @@ export function buildManuscriptDocument(
       hasFigureCaptions,
       numberedSections: sections.filter((section) => section.numbered).length,
       replacedSections: removedSections,
+      footnotes: footnoteTexts.length,
       pageNumbering: applied,
       pageNumberingFallback: applied !== scheme,
     },

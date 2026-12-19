@@ -65,7 +65,9 @@ export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
 /** Zadana razina po tipu rada: razina.py PRIJEDLOG_PO_TIPU iz registra razine, ne kopija. */
 export const DEFAULT_LEVEL: Readonly<Record<LegacyWorkType, DoctrineLevel>> = LEVEL_FOR_WORK_TYPE
 
-const LEGAL_FOOTNOTE = 'pravni fusnotni stil: nadredni broj fusnote; fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom.'
+/** Zapis fusnote u tekstu koji model piše; lib/manuscript/footnotes.ts ga pretvara u pravu fusnotu. */
+export const FOOTNOTE_SYNTAX = 'Fusnotu piši u tekstu kao ^[tekst fusnote] odmah iza riječi ili interpunkcije na koju se odnosi, bez razmaka ispred i bez uglatih zagrada u tekstu fusnote; ne piši brojeve fusnota ni popis bilježaka na kraju.'
+const LEGAL_FOOTNOTE = `pravni fusnotni stil: fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom. ${FOOTNOTE_SYNTAX}`
 
 export const CITATION_DIALECTS: Record<string, string> = {
   'autor-godina': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
@@ -80,7 +82,7 @@ export const CITATION_DIALECTS: Record<string, string> = {
   'pravo-fusnote': LEGAL_FOOTNOTE,
   'pravo-fusnota': LEGAL_FOOTNOTE,
   apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina, str. N); popis abecedno po prezimenu.',
-  'chicago-notes': 'Chicago fusnote: nadredni broj; prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno.',
+  'chicago-notes': `Chicago fusnote: prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno. ${FOOTNOTE_SYNTAX}`,
   'chicago-author': 'Chicago autor-godina: u tekstu (Prezime godina, N); popis abecedno po prezimenu.',
   'pravo-social-author': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
 }

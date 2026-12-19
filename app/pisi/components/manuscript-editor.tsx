@@ -6,7 +6,9 @@ import Link from '@tiptap/extension-link'
 import StarterKit from '@tiptap/starter-kit'
 
 import { isSafeManuscriptHref } from '../../../lib/manuscript/links'
-import { countDocumentWords } from '../../../lib/manuscript/model'
+import { footnoteNode } from '../../../lib/manuscript/footnotes'
+import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/model'
+import { Footnote } from './footnote-extension'
 import type { ManuscriptSectionV1, TiptapNode } from '../../../lib/manuscript/types'
 import type { ProposalApplication } from '../../../lib/manuscript/proposal-application'
 
@@ -48,6 +50,7 @@ export function ManuscriptEditor({
         linkOnPaste: false,
         isAllowedUri: (url) => isSafeManuscriptHref(url),
       }),
+      Footnote,
     ],
     content: section.content,
     editorProps: {
@@ -87,10 +90,8 @@ export function ManuscriptEditor({
       onApplyRejected?.()
       return
     }
-    const paragraphs = applyRequest.text.split(/\n{2,}/).filter(Boolean).map((text) => ({
-      type: 'paragraph',
-      content: [{ type: 'text', text }],
-    }))
+    // Isti pretvarač kao ostatak rukopisa: ^[...] u prijedlogu postaje fusnota.
+    const paragraphs = (plainTextDocument(applyRequest.text).content || []).filter((node) => node.content?.length)
     let applied = false
     if (applyRequest.mode === 'replace' && applyRequest.from != null && applyRequest.to != null) {
       applied = editor.chain().focus().insertContentAt({ from: applyRequest.from, to: applyRequest.to }, paragraphs).run()
@@ -112,6 +113,18 @@ export function ManuscriptEditor({
     else window.alert('Unesi poveznicu koja počinje s http://, https:// ili mailto:.')
   }
 
+  const editFootnote = () => {
+    const selected = editor.isActive('footnote') ? String(editor.getAttributes('footnote').text || '') : ''
+    const text = window.prompt(selected ? 'Tekst fusnote' : 'Nova fusnota', selected)
+    if (text === null) return
+    if (selected) {
+      if (text.trim()) editor.chain().focus().updateAttributes('footnote', { text: text.trim() }).run()
+      else editor.chain().focus().deleteSelection().run()
+      return
+    }
+    if (text.trim()) editor.chain().focus().insertContent(footnoteNode(text)).run()
+  }
+
   return (
     <article className={`pis-paper${acceptedFlash ? ' is-accepted' : ''}`}>
       <div className="pis-section-heading">
@@ -131,6 +144,7 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('orderedList') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleOrderedList().run()}>1. Lista</button>
         <button type="button" className={editor.isActive('blockquote') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleBlockquote().run()}>{'"'} Citat</button>
         <button type="button" className={editor.isActive('link') ? 'is-active' : ''} onClick={setLink}>↗ Link</button>
+        <button type="button" className={editor.isActive('footnote') ? 'is-active' : ''} title="Fusnota na mjestu pokazivača; označi postojeću za uređivanje" onClick={editFootnote}>¹ Fusnota</button>
       </div>
       <EditorContent editor={editor} />
       <footer className="pis-paper-footer">
