@@ -74,6 +74,13 @@ describe('DocxExportDialog', () => {
     expect((await screen.findByText(/Tekst ne spominje: Tablica 1 \(Udio\)/)).hasAttribute('data-display-note')).toBe(true)
   })
 
+  it('names a term written in more than one form across the paper', async () => {
+    const base = manuscript()
+    const varied = { ...base, sections: base.sections.map((section, index) => index === 0 ? { ...section, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Socio-ekonomski status i socioekonomski položaj.' }] }] } } : section) }
+    render(<DocxExportDialog manuscript={varied} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={vi.fn()} />)
+    expect((await screen.findByText(/Isti pojam u više oblika: "socio-ekonomski" \/ "socioekonomski"/)).hasAttribute('data-term-note')).toBe(true)
+  })
+
   it('falls back to defaults when the profile pack cannot be loaded', async () => {
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => { throw new Error('mreža') }} exportDocx={vi.fn()} />)
     expect(await screen.findByText(/nije dostupan, pa su sve vrijednosti zadane/)).toBeTruthy()

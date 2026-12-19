@@ -303,7 +303,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 1 | Word po fakultetu | naslovnica po predlošku, polje sadržaja, numeracija, brojevi stranica, popisi tablica i slika, margine i font iz Lekta profila; nakon izvoza automatski Lekta provjera i popravak | u izradi |
 | 2 | Prave fusnote | čvor fusnote u rukopisu i Word fusnote; pravila iz `fusnote.md` (puni pa skraćeni oblik, ibid., kontinuitet) provjerava kod | gotovo: čvor, uređivač, Word izvoz i uvoz, provjera pravila u provjerama poglavlja |
 | 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | gotovo: tablice, grafikoni i slike s licencijom (uređivač, Word), provjera da je svaki prikaz spomenut u tekstu |
-| 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | u izradi: provjere po struci za pravo, medicinu i prirodne znanosti te tehniku; nazivlje planirano |
+| 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | gotovo bez Strune: provjere po struci (pravo, medicina, prirodne, tehnika, humanistika) i dosljednost pojmova; Struna čeka dozvolu IHJJ-a |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | planirano |
@@ -324,8 +324,14 @@ nema, tekst nosi oznaku, a student odlučuje.
     ispitanika, te stavke smjernica prema nacrtu (CONSORT, STROBE, PRISMA);
   - tehnika: evaluacija ili rezultati bez ijednog mjerenja s jedinicom.
 - Oznake [PROVJERI ...] se ne broje kao kršenje. Statistiku već provjerava `lib/quality/numbers`.
-- Još nije: nazivlje (Struna) i dosljednost pojmova, humanistika (primarna građa), umjetnost
-  (dokumentacija rada), jednadžbe i kod u tehnici.
+  - humanistika: doslovni navod od barem osam riječi bez lokatora (stranica, stih, folio, signatura ili fusnota).
+- Dosljednost pojmova (sve struke, `termVariants`): isti pojam napisan sa spojnicom, odvojeno i sastavljeno
+  ("e-učenje", "e učenje", "eučenje"); u provjerama poglavlja i, preko cijelog rada, u dijalogu izvoza.
+  Bez rječnika: uspoređuju se samo oblici koji se razlikuju spojnicom ili razmakom; kratice su izuzete.
+- Struna (IHJJ) se besplatno pretražuje na webu, ali nema javnog sučelja ni licencije za preuzimanje
+  podataka (provjereno 19. 12. 2026.), pa Katedra njezine podatke ne preuzima. Za stvarnu provjeru nazivlja
+  treba dogovor s IHJJ-om; dotad savjet upućuje studenta na Strunu.
+- Još nije: umjetnost (dokumentacija rada), jednadžbe i kod u tehnici.
 
 ### Val 3: Tablice, grafikoni, slike (stanje)
 

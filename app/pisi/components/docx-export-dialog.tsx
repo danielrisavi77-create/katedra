@@ -10,6 +10,7 @@ import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
 import { displayReferenceNotes } from '../../../lib/manuscript/displays'
+import { termVariants } from '../../../lib/quality/field/check'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 type Phase =
@@ -57,6 +58,10 @@ export function DocxExportDialog({
   const notes = useMemo(() => formatNotes(facts), [facts])
   const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)), [manuscript])
   const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
+  const termNote = useMemo(() => {
+    const variants = termVariants(manuscriptBodyText(manuscript)).slice(0, 5)
+    return variants.length ? [`Isti pojam u više oblika: ${variants.map((item) => item.forms.map((form) => `"${form}"`).join(' / ')).join('; ')}. Odaberi jedan oblik i drži ga se u cijelom radu.`] : []
+  }, [manuscript])
   const fallbackCount = report.filter((line) => line.source === 'zadano').length
 
   const download = async () => {
@@ -107,6 +112,7 @@ export function DocxExportDialog({
                   {notes.map((note) => <p key={note} className="pis-import-note" role="note">{note}</p>)}
                   {referenceNote.map((note) => <p key={note} className="pis-import-note" role="note" data-reference-note>{note}</p>)}
                   {displayNote.map((note) => <p key={note} className="pis-import-note" role="note" data-display-note>{note}</p>)}
+                  {termNote.map((note) => <p key={note} className="pis-import-note" role="note" data-term-note>{note}</p>)}
                   <table className="pis-export-values">
                     <caption>Izgled dokumenta</caption>
                     <thead><tr><th scope="col">Postavka</th><th scope="col">Vrijednost</th><th scope="col">Podrijetlo</th></tr></thead>
