@@ -74,6 +74,14 @@ describe('DocxExportDialog', () => {
     expect((await screen.findByText(/Tekst ne spominje: Tablica 1 \(Udio\)/)).hasAttribute('data-display-note')).toBe(true)
   })
 
+  it('names a number in the text that the referenced table does not contain', async () => {
+    const base = manuscript()
+    const content = [{ type: 'dataTable', attrs: { caption: 'Odaziv', source: 'Vlastito', rows: [['Država', '%'], ['Belgija', '88,4']] } }, { type: 'paragraph', content: [{ type: 'text', text: 'Prema tablici 1 odaziv u Belgiji iznosi 91 %.' }] }]
+    const withTable = { ...base, sections: base.sections.map((section, index) => index === 0 ? { ...section, content: { type: 'doc', content } } : section) }
+    render(<DocxExportDialog manuscript={withTable} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={vi.fn()} />)
+    expect((await screen.findByText(/Tablica 1 nema vrijednost 91/)).hasAttribute('data-empirical-note')).toBe(true)
+  })
+
   it('names a term written in more than one form across the paper', async () => {
     const base = manuscript()
     const varied = { ...base, sections: base.sections.map((section, index) => index === 0 ? { ...section, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Socio-ekonomski status i socioekonomski položaj.' }] }] } } : section) }

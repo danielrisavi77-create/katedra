@@ -305,13 +305,25 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 3 | Tablice, grafikoni, slike | brojke samo iz stvarnih podataka (Eurostat, DZS, HNB, studentov Excel); prikaz crta kod, AI predlaže; natpis s izvorom; slike samo s licencom | gotovo: tablice, grafikoni i slike s licencijom (uređivač, Word), provjera da je svaki prikaz spomenut u tekstu |
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | gotovo bez Strune: provjere po struci za svih osam struka gdje ima pravila i dosljednost pojmova; Struna čeka dozvolu IHJJ-a |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
-| 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
+| 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | u izradi: brojke u tekstu naspram tablica i grafikona i veličina uzorka gotovi; analiza podataka kodom planirana |
 | 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica, unakrsne reference i memorija rada (odluke) gotovi; proturječja planirana |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
 | 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | planirano |
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
 | 11 | Mjerenje kvalitete | testni skup ocijenjenih radova po fakultetu, rubrika, automatski test svake promjene prompta ili modela | u izradi |
 | 12 | Privatnost i pravno | rok čuvanja tekstova, popis podizvršitelja (Anthropic, OpenAI, Google), ugovori o obradi, smještaj podataka u EU | planirano |
+
+### Val 6: Empirijski radovi (stanje, deterministički dio)
+
+- `lib/empirical/text-numbers.ts`: rečenica koja poziva tablicu ili grafikon ("u tablici 2", "Grafikon 1") i navodi
+  brojku koje u tom prikazu nema dobiva napomenu; vrijednost prikaza zaokružena na decimale rečenice prolazi (88,4 u
+  tablici, 88 % u tekstu). Godine, redni brojevi, broj samog prikaza i rečenice s citatom ne ulaze. Poziv na prikaz
+  koji ne postoji također se javlja.
+- Veličina uzorka: rad koji je student označio kao empirijski, ili čija metodologija spominje anketu, upitnik,
+  intervju ili ispitanike, a nigdje ne navodi N ni broj ispitanika, dobiva napomenu. Različite ukupne veličine uzorka
+  za isti pojam javlja postojeći `sampleMismatches`.
+- Napomene se pokazuju u dijalogu za izvoz u Word, uz ostale napomene. Alat pita, ne presuđuje.
+- Još nije: analiza studentovih podataka kodom i javni podaci (dizajn u `EMPIRIJSKI_MODUL.md`).
 
 ### Val 7: Dosljednost cijelog rada (stanje)
 
