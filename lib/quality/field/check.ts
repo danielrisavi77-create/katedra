@@ -156,11 +156,84 @@ function technicalFindings(input: FieldCheckInput): FieldFinding[] {
   return []
 }
 
-/** Provjere za struku rada; struka bez posebnih provjera vraća prazan popis. */
+// ---------------------------------------------------------------- humanistika
+
+/**
+ * Primarna građa citira se doslovno uz točan lokator (stranica, stih, folio, signatura). Doslovni navod od
+ * barem osam riječi bez lokatora u istoj rečenici ili fusnoti je SIGNAL; kraći navodi su često sintagme.
+ */
+function humanitiesFindings(input: FieldCheckInput): FieldFinding[] {
+  const text = withoutMarkers(input.text)
+  const out: FieldFinding[] = []
+  const quotes = [...text.matchAll(/"([^"\n]{20,600})"/g)]
+  const missing = quotes.filter((match) => {
+    if ((match[1].match(/\S+/g) ?? []).length < 8) return false
+    const after = text.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 160)
+    const tail = after.split(/(?<=[.!?])\s+(?=\p{Lu})/u)[0]
+    return !/(?:str\.|s\.|stih|st\.|f\.|fol\.|sign\.|\b\d{4}:\s*\d|:\s*\d+|\^\[)/iu.test(tail)
+  })
+  if (missing.length) {
+    const first = missing[0]
+    out.push({ id: 'struka-humanistika-navod-bez-lokatora', level: 'SIGNAL',
+      message: `Doslovni navod bez lokatora (${missing.length} ${missing.length === 1 ? 'mjesto' : 'mjesta'}).`,
+      advice: 'Uz doslovni navod primarne građe navedi točno mjesto: stranicu, stih, folio ili signaturu.', excerpt: around(text, first.index ?? 0, Math.min(first[0].length, 60)) })
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- dosljednost pojmova (sve struke)
+
+const fold = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/đ/g, 'd')
+
+/**
+ * Isti pojam napisan na više načina u istom tekstu: sa spojnicom, odvojeno i sastavljeno ("e-učenje", "e učenje",
+ * "eučenje"; "socio-ekonomski" i "socioekonomski"). Bez rječnika: uspoređuju se samo oblici koji se razlikuju
+ * spojnicom ili razmakom, pa nalaz ne ovisi o terminološkoj bazi. Pravopisnu odluku donosi student.
+ */
+export function termVariants(text: string): Array<{ forms: string[]; count: number }> {
+  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ')
+  const hyphenated = [...clean.matchAll(/(?<![\p{L}\d-])(\p{L}{1,12})-(\p{L}{2,20})(?![\p{L}\d-])/gu)]
+  const groups = new Map<string, Map<string, number>>()
+  for (const match of hyphenated) {
+    const [whole, left, right] = match
+    if (/^\p{Lu}{2,}$/u.test(left)) continue // kratice: "EU-a", "COVID-19" nije pojam s varijantama
+    const key = fold(left + right)
+    const forms = groups.get(key) ?? new Map<string, number>()
+    // Veliko slovo na početku rečenice nije drugi oblik pojma.
+    const form = whole.toLocaleLowerCase('hr')
+    forms.set(form, (forms.get(form) ?? 0) + 1)
+    groups.set(key, forms)
+  }
+  const out: Array<{ forms: string[]; count: number }> = []
+  for (const [key, forms] of groups) {
+    const [sample] = forms.keys()
+    const [left, right] = sample.split('-')
+    for (const variant of [`${left} ${right}`, `${left}${right}`]) {
+      const pattern = new RegExp(`(?<![\\p{L}\\d-])${variant.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d-])`, 'giu')
+      const hits = clean.match(pattern)
+      if (hits?.length && fold(variant.replace(' ', '')) === key) for (const hit of hits) { const form = hit.toLocaleLowerCase('hr'); forms.set(form, (forms.get(form) ?? 0) + 1) }
+    }
+    if (forms.size > 1) out.push({ forms: [...forms.keys()], count: [...forms.values()].reduce((a, b) => a + b, 0) })
+  }
+  return out
+}
+
+function consistencyFindings(input: FieldCheckInput): FieldFinding[] {
+  return termVariants(input.text).slice(0, 5).map((variant) => ({
+    id: 'struka-pojam-vise-oblika', level: 'SIGNAL' as const,
+    message: `Isti pojam napisan je na ${variant.forms.length} načina: ${variant.forms.map((form) => `"${form}"`).join(', ')}.`,
+    advice: 'Odaberi jedan oblik (provjeri ga u Hrvatskom pravopisu ili terminološkoj bazi Struna) i drži ga se u cijelom radu.',
+    excerpt: variant.forms.join(' / '),
+  }))
+}
+
+/** Provjere za struku rada i dosljednost pojmova (sve struke). */
 export function checkField(input: FieldCheckInput): FieldFinding[] {
   if (!input.text.trim()) return []
-  if (input.discipline === 'pravo') return legalFindings(input)
-  if (input.discipline === 'medicina' || input.discipline === 'prirodne') return medicalFindings(input)
-  if (input.discipline === 'tehnika') return technicalFindings(input)
-  return []
+  const byField = input.discipline === 'pravo' ? legalFindings(input)
+    : input.discipline === 'medicina' || input.discipline === 'prirodne' ? medicalFindings(input)
+      : input.discipline === 'tehnika' ? technicalFindings(input)
+        : input.discipline === 'humanistika' ? humanitiesFindings(input)
+          : []
+  return [...byField, ...consistencyFindings(input)]
 }
