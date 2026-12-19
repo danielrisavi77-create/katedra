@@ -7,7 +7,9 @@ const pack = {
     { id: 'fpzg-diplomski', label: 'FPZG, diplomski', status: 'verified', citation: 'fpzg', wordMin: 1, minReferences: 20, sections: ['Uvod'], font: 'x' },
     { id: 'bez-stila', unitId: 'x' },
     { id: 'fpzg-zavrsni', unitId: 'fpzg', label: 'FPZG, završni', status: 'partial', font: 'Times New Roman', size: 12, spacing: 1.5, citation: 'fpzg', sections: ['sadržaj', 'uvod'] },
-    { id: 'los-unos', unitId: 'fpzg', font: '', size: 72, spacing: '1,5' },
+    { id: 'los-unos', unitId: 'fpzg', font: '', size: 72, spacing: '1,5', margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 30 }, justify: 'da', pageNumbering: 'roman' },
+    { id: 'kbf-diplomski', unitId: 'fpzg', status: 'partial', margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, justify: true, pageNumbering: 'od-uvoda' },
+    { id: 'pola-margina', unitId: 'fpzg', margins: { top: 2.5, left: 3 } },
   ],
   units: [{ id: 'fpzg', name: 'Fakultet političkih znanosti', inst: 'Sveučilište u Zagrebu' }],
 }
@@ -62,6 +64,15 @@ describe('loadDocumentFacts', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(pack))))
     const facts = await loadDocumentFacts('los-unos', null)
     expect(facts).toEqual({ profileFound: true, status: 'partial', unitName: 'Fakultet političkih znanosti', institution: 'Sveučilište u Zagrebu' })
+  })
+
+  it('maps structured margins, justify and the page-number scheme when the pack carries them', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(pack))))
+    expect(await loadDocumentFacts('kbf-diplomski', null)).toMatchObject({
+      margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, justify: true, pageNumbering: 'od-uvoda',
+    })
+    // Djelomične margine nisu margine: bez nagađanja strana koje nedostaju.
+    expect(await loadDocumentFacts('pola-margina', null)).not.toHaveProperty('margins')
   })
 
   it('reports an unavailable pack and an empty selection openly', async () => {

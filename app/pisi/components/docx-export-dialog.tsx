@@ -15,7 +15,7 @@ type Phase =
   | { kind: 'loading' }
   | { kind: 'ready' }
   | { kind: 'busy' }
-  | { kind: 'done'; filename: string }
+  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean }
   | { kind: 'error' }
 
 export function DocxExportDialog({
@@ -69,7 +69,7 @@ export function DocxExportDialog({
         city: city.trim() || undefined,
         year: year.trim(),
       })
-      setPhase({ kind: 'done', filename: result.filename })
+      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback })
     } catch {
       setPhase({ kind: 'error' })
     }
@@ -84,6 +84,7 @@ export function DocxExportDialog({
             <>
               <h2 id="pis-export-title">Word je preuzet.</h2>
               <p>Datoteka <b>{phase.filename}</b> spremljena je na tvoj uređaj.</p>
+              {phase.pageNumberingFallback && <p className="pis-import-note" role="note" data-page-numbering-fallback>Profil traži brojeve stranica od Uvoda, ali rad nema dio naslovljen Uvod. Stranice su zato numerirane redom od prve stranice iza naslovnice.</p>}
               <p>Pri otvaranju Word pita smije li ažurirati polja. Odaberi Da: tako se popune sadržaj, popisi i brojevi stranica.</p>
               <div className="pis-export-next">
                 <p><b>Sljedeći korak: provjera u Lekti.</b> Katedra je dokument samo složila. Je li formalno ispravan (margine, fontovi, polja, citati i popis literature), provjerava samo Lekta. Učitaj preuzetu datoteku u Lekti; nalazi se vraćaju u ovaj projekt.</p>

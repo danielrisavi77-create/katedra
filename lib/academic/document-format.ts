@@ -25,7 +25,19 @@ export interface DocumentFacts {
   sections?: string[]
   unitName?: string
   institution?: string
+  /** Margine u cm iz Lektinih pravila profila (rules.margins); nema ih kad profil margine ne propisuje. */
+  margins?: Margins
+  /** Profil propisuje obostrano poravnanje. */
+  justify?: boolean
+  /** Shema brojeva stranica iz Lektinih pravila: od Uvoda, ili rimski prije Uvoda i arapski od Uvoda. */
+  pageNumbering?: PageNumberScheme
 }
+
+/**
+ * Brojevi stranica: neprekinuto od prve stranice iza naslovnice, od 1 na prvoj stranici Uvoda
+ * (prednje stranice bez broja) ili rimski na prednjim stranicama pa arapski od 1 u Uvodu.
+ */
+export type PageNumberScheme = 'neprekinuto' | 'od-uvoda' | 'rimski-pa-arapski'
 
 export type FormatSource = 'profil' | 'student' | 'zadano'
 export interface Sourced<T> { value: T; source: FormatSource }
@@ -55,7 +67,7 @@ export interface DocumentFormat {
   lineSpacing: Sourced<number>
   marginsCm: Sourced<Margins>
   justified: Sourced<boolean>
-  pageNumbers: Sourced<{ position: 'dolje-desno'; titlePageNumbered: false }>
+  pageNumbers: Sourced<{ position: 'dolje-desno'; titlePageNumbered: false; scheme: PageNumberScheme }>
   headingNumbering: Sourced<boolean>
   tocPosition: Sourced<TocPlacement>
   citation: Sourced<{ key: string | null; layout: CitationLayout }>
@@ -160,10 +172,13 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     font: fromProfile(facts.font, FORMAT_DEFAULTS.font),
     size: fromProfile(facts.size, FORMAT_DEFAULTS.size),
     lineSpacing: fromProfile(facts.spacing, FORMAT_DEFAULTS.lineSpacing),
-    // Paket profila ne nosi strukturirane margine, poravnanje ni položaj broja stranice.
-    marginsCm: zadano({ ...FORMAT_DEFAULTS.marginsCm }),
-    justified: zadano(true),
-    pageNumbers: zadano({ position: 'dolje-desno', titlePageNumbered: false }),
+    // Margine, poravnanje i shema brojeva dolaze iz Lektinih pravila kad ih paket nosi; položaj
+    // broja (dolje desno) paket ne nosi pa ostaje zadan i tako prijavljen.
+    marginsCm: facts.margins ? { value: { ...facts.margins }, source: 'profil' } : zadano({ ...FORMAT_DEFAULTS.marginsCm }),
+    justified: facts.justify === true ? { value: true, source: 'profil' } : zadano(true),
+    pageNumbers: facts.pageNumbering
+      ? { value: { position: 'dolje-desno', titlePageNumbered: false, scheme: facts.pageNumbering }, source: 'profil' }
+      : zadano({ position: 'dolje-desno', titlePageNumbered: false, scheme: 'neprekinuto' }),
     headingNumbering: zadano(true),
     tocPosition: toc ? { value: toc, source: 'profil' } : zadano({ before: [], after: [], beforeLabels: [] }),
     citation,
@@ -189,6 +204,12 @@ const LAYOUT_TEXT: Record<CitationLayout, string> = {
   nepoznato: 'nije poznat',
 }
 
+const SCHEME_TEXT: Record<PageNumberScheme, string> = {
+  neprekinuto: 'naslovnica bez broja, ostalo redom od 1',
+  'od-uvoda': 'od 1 na prvoj stranici Uvoda, prednje stranice bez broja',
+  'rimski-pa-arapski': 'rimski brojevi prije Uvoda, arapski od 1 u Uvodu',
+}
+
 function marginsText(margins: Margins): string {
   const values = [margins.top, margins.right, margins.bottom, margins.left]
   return values.every((value) => value === values[0])
@@ -205,7 +226,7 @@ export function formatReport(format: DocumentFormat): FormatReportLine[] {
     { key: 'lineSpacing', label: 'Prored', value: decimal(format.lineSpacing.value), source: format.lineSpacing.source },
     { key: 'marginsCm', label: 'Margine', value: marginsText(format.marginsCm.value), source: format.marginsCm.source },
     { key: 'justified', label: 'Poravnanje teksta', value: format.justified.value ? 'obostrano' : 'lijevo', source: format.justified.source },
-    { key: 'pageNumbers', label: 'Brojevi stranica', value: 'dolje desno, naslovnica bez broja', source: format.pageNumbers.source },
+    { key: 'pageNumbers', label: 'Brojevi stranica', value: `dolje desno, ${SCHEME_TEXT[format.pageNumbers.value.scheme]}`, source: format.pageNumbers.source },
     { key: 'headingNumbering', label: 'Numeracija naslova', value: format.headingNumbering.value ? '1., 1.1., 1.1.1.' : 'bez numeracije', source: format.headingNumbering.source },
     { key: 'tocPosition', label: 'Položaj sadržaja', value: format.tocPosition.value.beforeLabels.length ? `iza dijelova: ${format.tocPosition.value.beforeLabels.join(', ')}` : 'odmah iza naslovnice', source: format.tocPosition.source },
     { key: 'citation', label: 'Citatni stil', value: citation.key ? `${citation.key} (${LAYOUT_TEXT[citation.layout]})` : 'nije zadan', source: format.citation.source },

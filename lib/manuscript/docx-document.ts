@@ -9,6 +9,7 @@ import {
   Footer,
   HeadingLevel,
   LevelFormat,
+  NumberFormat,
   PageNumber,
   Paragraph,
   StyleLevel,
@@ -17,7 +18,7 @@ import {
 } from 'docx'
 
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
-import { partKeys, type DocumentFormat, type PartKey, type TocPlacement } from '../academic/document-format'
+import { partKeys, type DocumentFormat, type PageNumberScheme, type PartKey, type TocPlacement } from '../academic/document-format'
 import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
@@ -40,6 +41,12 @@ export interface ManuscriptDocumentSummary {
   numberedSections: number
   /** Studentovi dijelovi "Sadržaj" koje je zamijenilo polje sadržaja. */
   replacedSections: number
+  /**
+   * Shema brojeva stranica koja je stvarno u dokumentu. Kad profil traži brojeve od Uvoda, a rad
+   * nema dio Uvod, izvoz ostaje neprekinut i to prijavljuje (`pageNumberingFallback`).
+   */
+  pageNumbering: PageNumberScheme
+  pageNumberingFallback: boolean
 }
 
 export const CAPTION_STYLES = { tablica: 'NatpisTablice', slika: 'NatpisSlike' } as const
@@ -237,14 +244,17 @@ export function buildManuscriptDocument(
 
   const body: Array<Paragraph | TableOfContents> = []
   let first = true
-  const sectionHeading = (title: string, numbered: boolean): Paragraph => {
+  const scheme = format.pageNumbers.value.scheme
+  // Indeks u `body` gdje počinje Uvod: tu počinje novi odjeljak Worda s brojem 1.
+  let introAt: number | null = null
+  const sectionHeading = (title: string, numbered: boolean, breakBefore = !first): Paragraph => {
     const useNumber = numbered && format.headingNumbering.value
     const paragraph = new Paragraph({
       heading: HeadingLevel.HEADING_1,
       children: [new TextRun({ text: useNumber ? stripHeadingNumber(title) : title, bold: true })],
       numbering: useNumber ? { reference: HEADING_NUMBERING, level: 0 } : undefined,
       outlineLevel: 0,
-      pageBreakBefore: !first,
+      pageBreakBefore: breakBefore,
     })
     first = false
     return paragraph
@@ -276,7 +286,13 @@ export function buildManuscriptDocument(
       return false
     }
     const bibliography = section.kind === 'references' || sectionRole(section.title, section.kind) === 'literatura'
-    body.push(sectionHeading(section.title, section.numbered))
+    if (scheme !== 'neprekinuto' && introAt === null && section.keys.includes('uvod')) {
+      // Prijelom odjeljka već počinje novu stranicu; prijelom ispred naslova dao bi praznu.
+      introAt = body.length
+      body.push(sectionHeading(section.title, section.numbered, false))
+    } else {
+      body.push(sectionHeading(section.title, section.numbered))
+    }
     const ctx: BodyContext = { format, numbered: section.numbered, bibliography, line }
     body.push(...section.blocks.map((block) => blockToParagraph(block, ctx)))
     return bibliography
@@ -341,22 +357,47 @@ export function buildManuscriptDocument(
     sections: [
       // Naslovnica: vlastiti odjeljak bez podnožja, pa nema broja stranice.
       { properties: { page }, children: titlePageChildren(model, titlePage, manuscript.workType, format) },
-      {
-        properties: { page },
-        footers: {
-          default: new Footer({
-            children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT] })] })],
-          }),
-        },
-        children: body,
-      },
+      ...bodySections(body, introAt, scheme, page),
     ],
   })
 
+  const applied: PageNumberScheme = introAt === null ? 'neprekinuto' : scheme
   return {
     document,
-    summary: { hasTableCaptions, hasFigureCaptions, numberedSections: sections.filter((section) => section.numbered).length, replacedSections: removedSections },
+    summary: {
+      hasTableCaptions,
+      hasFigureCaptions,
+      numberedSections: sections.filter((section) => section.numbered).length,
+      replacedSections: removedSections,
+      pageNumbering: applied,
+      pageNumberingFallback: applied !== scheme,
+    },
   }
+}
+
+const pageFooter = () => ({
+  default: new Footer({
+    children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT] })] })],
+  }),
+})
+
+type PageProps = { size: typeof A4; margin: { top: number; right: number; bottom: number; left: number } }
+
+/**
+ * Odjeljci iza naslovnice. Neprekinuto: jedan odjeljak s brojem. Od Uvoda: prednje stranice
+ * (sadržaj, sažetak, izjava) u svom odjeljku bez broja ili s rimskim brojem od i, a Uvod
+ * počinje novi odjeljak s arapskim brojem 1. Odjeljak bez podnožja nasljeđuje prethodni, a
+ * naslovnica podnožje nema, pa prednje stranice bez broja ostaju bez broja.
+ */
+function bodySections(body: Array<Paragraph | TableOfContents>, introAt: number | null, scheme: PageNumberScheme, page: PageProps) {
+  if (introAt === null || scheme === 'neprekinuto') return [{ properties: { page }, footers: pageFooter(), children: body }]
+  const front = body.slice(0, introAt)
+  const main = { properties: { page: { ...page, pageNumbers: { start: 1, formatType: NumberFormat.DECIMAL } } }, footers: pageFooter(), children: body.slice(introAt) }
+  if (!front.length) return [main]
+  const frontSection = scheme === 'rimski-pa-arapski'
+    ? { properties: { page: { ...page, pageNumbers: { start: 1, formatType: NumberFormat.LOWER_ROMAN } } }, footers: pageFooter(), children: front }
+    : { properties: { page }, children: front }
+  return [frontSection, main]
 }
 
 export function docxFilename(title: string, date = new Date()): string {

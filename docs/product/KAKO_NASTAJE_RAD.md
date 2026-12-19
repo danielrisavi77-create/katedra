@@ -321,11 +321,18 @@ Izvoz ide kroz dijalog `app/pisi/components/docx-export-dialog.tsx`; dokument sl
 - Iz Lekta profila (`public/katedra-pack.json`): font, veličina slova, prored, citatni ključ (raspored
   popisa literature: autor-godina i bilješke s visećom uvlakom, brojčani bez nje) i položaj sadržaja
   (kad popis dijelova profila navodi sadržaj). Naziv sastavnice i sveučilišta iz `units`.
-- Zadano i tako prijavljeno studentu ("zadano, provjeri s mentorom"): margine 2,5 cm, obostrano
-  poravnanje, broj stranice dolje desno, numeracija naslova 1., 1.1., 1.1.1., opći predložak naslovnice,
-  popis tablica i slika iza literature. Paket profila te vrijednosti ne nosi strukturirano (margine
-  postoje samo u slobodnom tekstu provjera, koji Katedra ne parsira). Kad Lekta doda strukturirana
-  polja u paket, `resolveDocumentFormat` ih preuzima bez promjene izvoza.
+- Iz Lektinih pravila profila, kad ih paket nosi: margine (`margins`, sve četiri strane u cm),
+  obostrano poravnanje (`justify: true`) i shema brojeva stranica (`pageNumbering`: `od-uvoda` ili
+  `rimski-pa-arapski`). Paket koji ih ne nosi daje zadane vrijednosti kao i prije, pa izvoz radi s
+  oba oblika paketa. Lekta ta polja ima u `rules` (`margins`, `justify`,
+  `checkPageNumberStartAtIntro`, `checkPageNumberScheme`); projekcija `src/integrations/katedra-pack.ts`
+  ih mora prenijeti, a `node scripts/sync-katedra-pack.mjs` zatim osvježi `public/katedra-pack.json`.
+- Shema brojeva: `od-uvoda` daje prednje stranice (sadržaj, sažetak, izjava) u odjeljku bez broja, a
+  Uvod počinje novi odjeljak s brojem 1; `rimski-pa-arapski` prednjim stranicama daje i, ii, iii. Rad
+  bez dijela Uvod ostaje neprekinuto numeriran i dijalog to kaže studentu.
+- Zadano i tako prijavljeno studentu ("zadano, provjeri s mentorom") kad profil šuti: margine 2,5 cm,
+  obostrano poravnanje, neprekinuti brojevi, broj stranice dolje desno, numeracija naslova 1., 1.1.,
+  1.1.1., opći predložak naslovnice, popis tablica i slika iza literature.
 - Word polja: sadržaj (`TOC \o "1-3"`), popis tablica i slika (`TOC \t` nad stilovima
   `NatpisTablice` i `NatpisSlike`, samo kad rad ima natpise), `PAGE` u podnožju; `updateFields` u
   postavkama pa Word polja ažurira pri otvaranju. Naslovnica je zaseban odjeljak bez podnožja.
