@@ -360,10 +360,44 @@ describe('Word po fakultetu: fusnote', () => {
     expect(textOf(paragraph)).toBe('Uvodni odlomak. Druga rečenica.')
   })
 
+  it('veličina fusnote iz profila ide u stil teksta fusnote', async () => {
+    const { document } = buildManuscriptDocument(noted(), resolveDocumentFormat({ ...FPZG, footnoteSize: 9 }), TITLE)
+    const styles = xml(unzip(await Packer.toBuffer(document)), 'word/styles.xml')
+    const footnoteStyle = all(styles, 'style').find((style) => attr(style, 'styleId') === 'FootnoteText') as Element
+    expect(attr(all(footnoteStyle, 'sz')[0], 'val')).toBe('18')
+  })
+
   it('rad bez fusnota nema nijednu oznaku fusnote', async () => {
     const { document, summary } = buildManuscriptDocument(sampleManuscript(), resolveDocumentFormat(FPZG), TITLE)
     expect(summary.footnotes).toBe(0)
     expect(all(xml(unzip(await Packer.toBuffer(document)), 'word/document.xml'), 'footnoteReference')).toHaveLength(0)
+  })
+})
+
+describe('Word po fakultetu: naslovnica iz profila', () => {
+  const SCSR: DocumentFacts = {
+    ...FPZG, institution: 'Sveučilište u Zagrebu', unitName: 'Pravni fakultet',
+    titlePage: { lines: ['Sveučilište u Zagrebu', 'Pravni fakultet', 'Studijski centar socijalnog rada'], typography: 'social-work', mentorRequired: true },
+  }
+  const SCSR_TITLE: TitlePageInfo = { ...TITLE, unitName: 'Pravni fakultet' }
+
+  it('dodaje redak koji profil traži, a predložak socijalnog rada daje Times New Roman 14 bold i naslov 16 bold', async () => {
+    const { document } = buildManuscriptDocument(sampleManuscript(), resolveDocumentFormat(SCSR), SCSR_TITLE)
+    const facts = inspect(await Packer.toBuffer(document))
+    expect(facts.titlePageText.slice(0, 3)).toEqual(['Sveučilište u Zagrebu', 'Pravni fakultet', 'Studijski centar socijalnog rada'])
+    const firstSection = facts.bodyParagraphs.slice(0, facts.bodyParagraphs.findIndex((p) => all(p, 'sectPr').length > 0) + 1)
+    const run = (text: string) => all(firstSection.find((p) => textOf(p) === text) as Element, 'r')[0]
+    for (const text of ['Studijski centar socijalnog rada', 'Ivo Ivić', 'Završni rad']) {
+      expect(attr(all(run(text), 'rFonts')[0], 'ascii'), text).toBe('Times New Roman')
+      expect(attr(all(run(text), 'sz')[0], 'val'), text).toBe('28')
+      expect(all(run(text), 'b'), text).toHaveLength(1)
+    }
+    expect(attr(all(run('Stavovi građana o socijalnoj Europi'), 'sz')[0], 'val')).toBe('32')
+  })
+
+  it('negativna kontrola: bez podataka o naslovnici ostaje opći predložak bez dodatnih redaka', async () => {
+    const { facts } = await render(sampleManuscript(), FPZG)
+    expect(facts.titlePageText).toEqual(['Sveučilište u Zagrebu', 'Fakultet političkih znanosti', 'Ivo Ivić', 'Stavovi građana o socijalnoj Europi', 'Završni rad', 'Mentor: Ana Horvat', 'Zagreb, 2026.'])
   })
 })
 

@@ -29,6 +29,22 @@ describe('resolveDocumentFormat', () => {
     expect(resolveDocumentFormat({ profileFound: true }).pageNumbers).toEqual({ value: { position: 'dolje-desno', titlePageNumbered: false, scheme: 'neprekinuto' }, source: 'zadano' })
   })
 
+  it('naslovnica i fusnote iz profila: dodatni retci bez sveučilišta i sastavnice, predložak, mentor i veličina', () => {
+    const format = resolveDocumentFormat({
+      profileFound: true, institution: 'Sveučilište u Zagrebu', unitName: 'Pravni fakultet', footnoteSize: 10,
+      titlePage: { lines: ['Sveučilište u Zagrebu', 'Pravni fakultet', 'Studijski centar socijalnog rada'], typography: 'social-work', mentorRequired: true },
+    })
+    expect(format.titlePage).toEqual({ value: { template: 'socijalni-rad', extraLines: ['Studijski centar socijalnog rada'], mentorRequired: true }, source: 'profil' })
+    expect(format.footnoteSize).toEqual({ value: 10, source: 'profil' })
+    const line = formatReport(format).find((item) => item.key === 'titlePage')?.value
+    expect(line).toContain('uz redak: Studijski centar socijalnog rada')
+    expect(line).toContain('mentor obvezan')
+    // Bez podataka: opći predložak i 10 pt, oboje zadano.
+    const empty = resolveDocumentFormat({ profileFound: true })
+    expect(empty.titlePage).toEqual({ value: { template: 'opci-predlozak', extraLines: [], mentorRequired: false }, source: 'zadano' })
+    expect(empty.footnoteSize).toEqual({ value: 10, source: 'zadano' })
+  })
+
   it('bez profila je sve zadano i tako se prijavljuje studentu', () => {
     const format = resolveDocumentFormat({ profileFound: false })
     const report = formatReport(format)

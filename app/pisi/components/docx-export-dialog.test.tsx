@@ -60,6 +60,13 @@ describe('DocxExportDialog', () => {
     await waitFor(() => expect(document.querySelector('[data-page-numbering-fallback]')?.textContent).toContain('nema dio naslovljen Uvod'))
   })
 
+  it('asks for the mentor when the faculty profile requires one on the title page', async () => {
+    render(<DocxExportDialog manuscript={{ ...manuscript(), meta: { ...manuscript().meta, mentor: undefined } }} onClose={vi.fn()} loadFacts={async () => ({ ...FACTS, titlePage: { mentorRequired: true } })} exportDocx={vi.fn()} />)
+    expect((await screen.findByText(/traži ime mentora/)).hasAttribute('data-mentor-required')).toBe(true)
+    await userEvent.type(screen.getByLabelText('Mentor'), 'Ana Horvat')
+    expect(document.querySelector('[data-mentor-required]')).toBeNull()
+  })
+
   it('falls back to defaults when the profile pack cannot be loaded', async () => {
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => { throw new Error('mreža') }} exportDocx={vi.fn()} />)
     expect(await screen.findByText(/nije dostupan, pa su sve vrijednosti zadane/)).toBeTruthy()

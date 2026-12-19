@@ -10,6 +10,8 @@ const pack = {
     { id: 'los-unos', unitId: 'fpzg', font: '', size: 72, spacing: '1,5', margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 30 }, justify: 'da', pageNumbering: 'roman' },
     { id: 'kbf-diplomski', unitId: 'fpzg', status: 'partial', margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, justify: true, pageNumbering: 'od-uvoda' },
     { id: 'pola-margina', unitId: 'fpzg', margins: { top: 2.5, left: 3 } },
+    { id: 'scsr', unitId: 'fpzg', footnoteSize: 10, titlePage: { lines: ['Studijski centar socijalnog rada', 7, ''], typography: 'social-work', mentorRequired: true, extra: 'x' } },
+    { id: 'losa-naslovnica', unitId: 'fpzg', footnoteSize: 40, titlePage: { mentorRequired: 'da' } },
   ],
   units: [{ id: 'fpzg', name: 'Fakultet političkih znanosti', inst: 'Sveučilište u Zagrebu' }],
 }
@@ -73,6 +75,16 @@ describe('loadDocumentFacts', () => {
     })
     // Djelomične margine nisu margine: bez nagađanja strana koje nedostaju.
     expect(await loadDocumentFacts('pola-margina', null)).not.toHaveProperty('margins')
+  })
+
+  it('maps the footnote size and the title page, dropping malformed parts', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(pack))))
+    expect(await loadDocumentFacts('scsr', null)).toMatchObject({
+      footnoteSize: 10, titlePage: { lines: ['Studijski centar socijalnog rada'], typography: 'social-work', mentorRequired: true },
+    })
+    const bad = await loadDocumentFacts('losa-naslovnica', null)
+    expect(bad).not.toHaveProperty('footnoteSize')
+    expect(bad).not.toHaveProperty('titlePage')
   })
 
   it('reports an unavailable pack and an empty selection openly', async () => {

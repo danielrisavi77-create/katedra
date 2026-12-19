@@ -31,6 +31,22 @@ export interface DocumentFacts {
   justify?: boolean
   /** Shema brojeva stranica iz Lektinih pravila: od Uvoda, ili rimski prije Uvoda i arapski od Uvoda. */
   pageNumbering?: PageNumberScheme
+  /** Veličina slova fusnote (pt) iz Lektinih pravila. */
+  footnoteSize?: number
+  /** Naslovnica iz Lektinih pravila: obvezni retci, raspored i obvezan mentor. */
+  titlePage?: { lines?: string[]; typography?: string; mentorRequired?: boolean }
+}
+
+/**
+ * Predložak naslovnice. `socijalni-rad`: Studijski centar socijalnog rada (Times New Roman 14 bold,
+ * naslov 16 bold); `centrirano`: svi elementi po sredini (Pravni fakultet); ostalo opći predložak.
+ */
+export type TitleTemplate = 'opci-predlozak' | 'socijalni-rad' | 'centrirano'
+export interface TitlePageFormat {
+  template: TitleTemplate
+  /** Retci koje profil traži na naslovnici, a nisu ni sveučilište ni sastavnica (npr. studijski centar). */
+  extraLines: string[]
+  mentorRequired: boolean
 }
 
 /**
@@ -72,7 +88,9 @@ export interface DocumentFormat {
   tocPosition: Sourced<TocPlacement>
   citation: Sourced<{ key: string | null; layout: CitationLayout }>
   bibliographyHangingCm: Sourced<number>
-  titlePage: Sourced<'opci-predlozak'>
+  titlePage: Sourced<TitlePageFormat>
+  /** Veličina slova fusnote (pt). */
+  footnoteSize: Sourced<number>
   listsPosition: Sourced<'nakon-literature'>
 }
 
@@ -86,6 +104,7 @@ export const FORMAT_DEFAULTS = {
   lineSpacing: 1.5,
   marginsCm: { top: 2.5, right: 2.5, bottom: 2.5, left: 2.5 } as Margins,
   bibliographyHangingCm: 1.25,
+  footnoteSize: 10,
 } as const
 
 const CITATION_LAYOUTS: Record<string, CitationLayout> = {
@@ -155,6 +174,17 @@ function tocPlacementFromProfile(sections: readonly string[] | undefined): TocPl
   }
 }
 
+const fold = (value: string): string => normalizeSectionTitle(value).replace(/[^a-z0-9]+/g, ' ').trim()
+
+function titlePageFormat(facts: DocumentFacts): Sourced<TitlePageFormat> {
+  const page = facts.titlePage
+  if (!page) return { value: { template: 'opci-predlozak', extraLines: [], mentorRequired: false }, source: 'zadano' }
+  const known = new Set([facts.institution, facts.unitName].filter((value): value is string => Boolean(value)).map(fold))
+  const extraLines = (page.lines ?? []).filter((line) => line.trim() && !known.has(fold(line)) && !/^sveuciliste\b/.test(fold(line)))
+  const template: TitleTemplate = page.typography === 'social-work' ? 'socijalni-rad' : page.typography === 'legal-centered' ? 'centrirano' : 'opci-predlozak'
+  return { value: { template, extraLines, mentorRequired: page.mentorRequired === true }, source: 'profil' }
+}
+
 export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyle?: string } = {}): DocumentFormat {
   const zadano = <T,>(value: T): Sourced<T> => ({ value, source: 'zadano' })
   const fromProfile = <T,>(value: T | undefined, fallback: T): Sourced<T> =>
@@ -183,7 +213,8 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     tocPosition: toc ? { value: toc, source: 'profil' } : zadano({ before: [], after: [], beforeLabels: [] }),
     citation,
     bibliographyHangingCm: zadano(citation.value.layout === 'brojcani' ? 0 : FORMAT_DEFAULTS.bibliographyHangingCm),
-    titlePage: zadano('opci-predlozak'),
+    titlePage: titlePageFormat(facts),
+    footnoteSize: fromProfile(facts.footnoteSize, FORMAT_DEFAULTS.footnoteSize),
     listsPosition: zadano('nakon-literature'),
   }
 }
@@ -202,6 +233,19 @@ const LAYOUT_TEXT: Record<CitationLayout, string> = {
   biljeske: 'bilješke',
   brojcani: 'brojčani',
   nepoznato: 'nije poznat',
+}
+
+const TEMPLATE_TEXT: Record<TitleTemplate, string> = {
+  'opci-predlozak': 'opći predložak',
+  'socijalni-rad': 'predložak Studijskog centra socijalnog rada (Times New Roman 14 bold, naslov 16 bold)',
+  centrirano: 'svi elementi po sredini',
+}
+
+function titlePageText(page: TitlePageFormat): string {
+  const parts = [`${TEMPLATE_TEXT[page.template]} (ustanova, autor, naslov, vrsta rada, mentor, mjesto i godina)`]
+  if (page.extraLines.length) parts.push(`uz redak: ${page.extraLines.join(', ')}`)
+  if (page.mentorRequired) parts.push('mentor obvezan')
+  return parts.join('; ')
 }
 
 const SCHEME_TEXT: Record<PageNumberScheme, string> = {
@@ -231,7 +275,8 @@ export function formatReport(format: DocumentFormat): FormatReportLine[] {
     { key: 'tocPosition', label: 'Položaj sadržaja', value: format.tocPosition.value.beforeLabels.length ? `iza dijelova: ${format.tocPosition.value.beforeLabels.join(', ')}` : 'odmah iza naslovnice', source: format.tocPosition.source },
     { key: 'citation', label: 'Citatni stil', value: citation.key ? `${citation.key} (${LAYOUT_TEXT[citation.layout]})` : 'nije zadan', source: format.citation.source },
     { key: 'bibliographyHangingCm', label: 'Popis literature', value: format.bibliographyHangingCm.value ? `viseća uvlaka ${decimal(format.bibliographyHangingCm.value)} cm` : 'bez viseće uvlake', source: format.bibliographyHangingCm.source },
-    { key: 'titlePage', label: 'Naslovnica', value: 'opći predložak (ustanova, autor, naslov, vrsta rada, mentor, mjesto i godina)', source: format.titlePage.source },
+    { key: 'titlePage', label: 'Naslovnica', value: titlePageText(format.titlePage.value), source: format.titlePage.source },
+    { key: 'footnoteSize', label: 'Fusnote', value: `${decimal(format.footnoteSize.value)} pt, jednostruki prored`, source: format.footnoteSize.source },
     { key: 'listsPosition', label: 'Popis tablica i slika', value: 'iza literature, kad rad ima natpise tablica ili slika', source: format.listsPosition.source },
   ]
 }
