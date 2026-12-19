@@ -181,6 +181,53 @@ function humanitiesFindings(input: FieldCheckInput): FieldFinding[] {
   return out
 }
 
+// ---------------------------------------------------------------- umjetnost
+
+/**
+ * Nastanak umjetničkog rada dokumentira se po koracima i ilustrira slikama s izvorom. Dio koji opisuje
+ * vlastiti rad (skice, materijali, postav, izvedba) bez ijednog poziva na sliku je SIGNAL.
+ */
+function artFindings(input: FieldCheckInput): FieldFinding[] {
+  const text = withoutMarkers(input.text)
+  const process = /(?<![\p{L}])(?:skic\p{L}*|materijal\p{L}*|postav\p{L}*|izvedb\p{L}*|instalacij\p{L}*|faz\p{L}*\s+rada|proces\p{L}*\s+(?:nastanka|rada|stvaranja))/giu
+  const hits = text.match(process) ?? []
+  const pictured = /(?<![\p{L}])(?:slik\p{L}*|fotografij\p{L}*|prikaz\p{L}*)\s+\d/iu.test(text)
+  if (hits.length >= 2 && !pictured) {
+    return [{ id: 'struka-umjetnost-rad-bez-slike', level: 'SIGNAL',
+      message: 'Dio opisuje nastanak rada (skice, materijale, postav ili izvedbu), a ne poziva se ni na jednu sliku.',
+      advice: 'Dokumentiraj korake slikama s natpisom i izvorom i pozovi ih u tekstu ("na slici 2").' }]
+  }
+  return []
+}
+
+// ---------------------------------------------------------------- tehnika: jednadžbe i kod
+
+/**
+ * Poziv na jednadžbu ili ispis koda brojem ("jednadžba (3)", "ispis 2") koji se u tekstu nigdje ne pojavljuje
+ * kao oznaka. Katedra jednadžbe i kod ne crta; ovo samo hvata poziv koji nema na što upućivati.
+ */
+function technicalReferenceFindings(input: FieldCheckInput): FieldFinding[] {
+  const text = withoutMarkers(input.text)
+  const out: FieldFinding[] = []
+  const equationRefs = [...text.matchAll(/(?<![\p{L}])(?:jednadžb\p{L}*|formul\p{L}*|izraz\p{L}*)\s+\((\d{1,3})\)/giu)].map((match) => match[1])
+  const equationLabels = new Set([...text.matchAll(/^.*\((\d{1,3})\)\s*$/gmu)].map((match) => match[1]))
+  const missing = [...new Set(equationRefs)].filter((number) => !equationLabels.has(number))
+  if (missing.length) {
+    out.push({ id: 'struka-tehnika-jednadzba-bez-oznake', level: 'SIGNAL',
+      message: `Tekst se poziva na jednadžbu ${missing.map((number) => `(${number})`).join(', ')}, a u poglavlju nema retka s tom oznakom.`,
+      advice: 'Jednadžbu napiši u zasebnom retku s brojem u zagradi na kraju, ili ispravi poziv.' })
+  }
+  const listingRefs = [...text.matchAll(/(?<![\p{L}])ispis\p{L}*\s+(\d{1,3})(?![\d])/giu)].map((match) => match[1])
+  const listingLabels = new Set([...text.matchAll(/(?<![\p{L}])Ispis\s+(\d{1,3})\./gu)].map((match) => match[1]))
+  const missingListings = [...new Set(listingRefs)].filter((number) => !listingLabels.has(number))
+  if (missingListings.length) {
+    out.push({ id: 'struka-tehnika-ispis-bez-natpisa', level: 'SIGNAL',
+      message: `Tekst se poziva na ispis koda ${missingListings.join(', ')}, a natpisa "Ispis ${missingListings[0]}." nema.`,
+      advice: 'Ispis koda dobiva natpis "Ispis N. ..." i izvor, kao i drugi prikazi.' })
+  }
+  return out
+}
+
 // ---------------------------------------------------------------- dosljednost pojmova (sve struke)
 
 const fold = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/đ/g, 'd')
@@ -232,8 +279,9 @@ export function checkField(input: FieldCheckInput): FieldFinding[] {
   if (!input.text.trim()) return []
   const byField = input.discipline === 'pravo' ? legalFindings(input)
     : input.discipline === 'medicina' || input.discipline === 'prirodne' ? medicalFindings(input)
-      : input.discipline === 'tehnika' ? technicalFindings(input)
+      : input.discipline === 'tehnika' ? [...technicalFindings(input), ...technicalReferenceFindings(input)]
         : input.discipline === 'humanistika' ? humanitiesFindings(input)
+          : input.discipline === 'umjetnost' ? artFindings(input)
           : []
   return [...byField, ...consistencyFindings(input)]
 }

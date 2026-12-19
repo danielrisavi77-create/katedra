@@ -73,3 +73,17 @@ describe('dosljednost pojmova (sve struke)', () => {
     expect(termVariants('Članice EU-a i EU a, COVID-19 i COVID 19.')).toEqual([])
   })
 })
+
+describe('provjere po struci: umjetnost i tehnika (jednadžbe, kod)', () => {
+  it('opis nastanka rada bez slike; s pozivom na sliku je uredan', () => {
+    const art = (text: string) => checkField({ text, discipline: 'umjetnost', role: 'analiza', sectionTitle: 'Proces' }).map((item) => item.id)
+    expect(art('Prve skice nastale su u ožujku, a materijali su odabrani prema postavu u galeriji.')).toContain('struka-umjetnost-rad-bez-slike')
+    expect(art('Prve skice (slika 2) nastale su u ožujku, a materijali su odabrani prema postavu.')).toEqual([])
+  })
+
+  it('poziv na jednadžbu ili ispis bez oznake; negativna kontrola s oznakom', () => {
+    const tech = (text: string) => checkField({ text, discipline: 'tehnika', role: 'teorija', sectionTitle: 'Model' }).map((item) => item.id)
+    expect(tech('Iz jednadžbe (2) slijedi rješenje, kao u ispisu 1.')).toEqual(['struka-tehnika-jednadzba-bez-oznake', 'struka-tehnika-ispis-bez-natpisa'])
+    expect(tech('Brzina je zadana izrazom\nv = s / t (2)\nIz jednadžbe (2) slijedi rješenje.\nIspis 1. Funkcija za izračun\nKao u ispisu 1, petlja je kratka.')).toEqual([])
+  })
+})
