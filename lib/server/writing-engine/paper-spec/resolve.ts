@@ -340,12 +340,17 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
   const countedParts = parts.filter((_, index) => counted[index])
   const allocation = allocate(total.target, roleWeights(countedParts, input, level))
   let cursor = 0
-  const [abstractTarget, abstractMin, abstractMax] = ABSTRACT_WORDS[input.workType]
+  const [defaultAbstractTarget, defaultAbstractMin, defaultAbstractMax] = ABSTRACT_WORDS[input.workType]
+  // Najveća duljina sažetka iz profila (writing.abstractMaxWords) zamjenjuje zadanu; cilj i donja granica je slijede.
+  const abstractWords = (limit: number | undefined): [number, number, number] => limit
+    ? [Math.min(defaultAbstractTarget, limit), Math.min(defaultAbstractMin, limit), limit]
+    : [defaultAbstractTarget, defaultAbstractMin, defaultAbstractMax]
   const scale = total.target > 0 ? total.min / total.target : 1
   const scaleMax = total.target > 0 ? total.max / total.target : 1
 
   const sections: PaperSpecSection[] = parts.map((part, index) => {
     const isAbstract = part.role === 'sazetak' || part.role === 'summary'
+    const [abstractTarget, abstractMin, abstractMax] = abstractWords(part.role === 'summary' ? prof?.writing?.abstractMaxWords?.en ?? prof?.writing?.abstractMaxWords?.hr : prof?.writing?.abstractMaxWords?.hr)
     const wordTarget = counted[index] ? allocation[cursor++] : isAbstract ? abstractTarget : 0
     const wordMin = counted[index] ? Math.min(wordTarget, Math.max(wordTarget ? STEP : 0, round50(wordTarget * scale))) : isAbstract ? abstractMin : 0
     const wordMax = counted[index] ? Math.max(wordTarget, round50(wordTarget * scaleMax)) : isAbstract ? abstractMax : 0
@@ -380,6 +385,7 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
     sourceMix: { ...mix },
+    writing: prof?.writing ?? null,
     researchPlan: { databases, keywords, queries, inclusion, exclusion },
     provenance: {
       structure: bodyFromProfile ? profProv : ranks ? 'fakultet:sloj' : 'struka',

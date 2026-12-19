@@ -132,6 +132,12 @@ Svaki fakultet dobiva isti tijek kroz dva sloja parametara:
 1. **Lekta profil** (struktura, citatni stil, opseg, minimum izvora, obvezni dijelovi, predaja). Stanje
    11. 12. 2026. (Lekta dist-pack 9. 12.): 498 profila u 136 jedinica, 36 verificiranih, 462 djelomična,
    256 bez citatnog stila (tu vrijedi zadani dijalekt struke). Sinkronizacija: `node scripts/sync-katedra-pack.mjs`.
+   Od 19. 12. 2026. paket nosi i `writing`: pravila za pisanje sadržaja koja profil navodi (ključne riječi,
+   duljina sažetka, dvojezični sažetak, dubina numeracije naslova, stranica uz citat, datum pristupa, izvor uz
+   prikaz, jezik rada, pravne fusnote, fusnote u opsegu, položaj natpisa). Specifikacija ih nosi kao
+   `spec.writing`, plan ih dobiva sva, a dio rada ona koja za njega vrijede; duljina sažetka iz profila
+   zamjenjuje zadanu. Pokrivenost je mala (54 od 498 profila); kartu rupa daje Lektin
+   `scripts/katedra-gap-report.mjs`. Pravila koja profil ne navodi Katedra ne izmišlja.
 2. **Struka paket** (`lib/academic/disciplines.ts`): kanonska struktura, baze za istraživanje i zadani
    dijalekt kad profil šuti; protokoli dijelova (`lib/academic/writing-brief.ts`) i posebna pravila struke
    (`lib/server/writing-engine/discipline-rules.ts`) su doktrina i žive samo na serveru.

@@ -1,4 +1,5 @@
 // Specifikacija kao blok teksta za upute modelu. Kratko: plan i poglavlja ostaju pod proračunom (budget.ts).
+import { profileWritingRules } from '../../../academic/profile-hint'
 import { citationDialectText } from '../../../agents/doctrine'
 import { specSectionFor } from './resolve'
 import type { PaperSpec, PaperSpecSection, Provenance, SourceRole } from './types'
@@ -45,6 +46,8 @@ export function formatSpecForPlan(spec: PaperSpec): string {
     `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: primarni i službeni ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).`,
     `REDOSLIJED TRAŽENJA IZVORA: ${spec.researchPlan.databases.map((source) => `${source.order}. ${source.name} (${source.preprint ? 'preprint ili radni materijal, nije recenzirano i ne ulazi u kvotu recenziranih' : ROLE_LABEL[source.role]}${source.access === 'institucijski' ? ', institucijski pristup' : ''})`).join('; ')}.`,
   ]
+  const writing = profileWritingRules(spec.writing)
+  if (writing.length) lines.push(`PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ${writing.join('; ')}.`)
   const method = methodPlanLine(spec)
   if (method) lines.push(method)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
@@ -88,6 +91,13 @@ export function formatSpecForSection(spec: PaperSpec, section: { title: string; 
     `SPECIFIKACIJA ZA OVAJ DIO (vrijedi ispred opsega iz plana): cilj oko ${match.wordTarget} riječi, raspon ${match.wordMin} do ${match.wordMax}; ukupni rad oko ${spec.totalWords.target} riječi.`,
     `Citiranje: ${spec.citation.key}${dialect ? ` (${dialect})` : ''}. Rad kao cjelina traži najmanje ${spec.minSources.total} izvora${spec.minSources.books ? `, od toga ${spec.minSources.books} knjige` : ''}; ne izmišljaj izvore da bi se ispunio broj.`,
     ...methodLine,
+    ...writingLine(spec, match.role),
   ]
+}
+
+/** Pravila pisanja iz profila koja vrijede za ovaj dio: sažetak i Summary svoja, ostali dijelovi pravila teksta. */
+function writingLine(spec: PaperSpec, role: string): string[] {
+  const rules = profileWritingRules(spec.writing, role === 'sazetak' || role === 'summary' ? 'sazetak' : 'tijelo')
+  return rules.length ? [`PRAVILA PISANJA IZ PROFILA FAKULTETA (Lekta profil): ${rules.join('; ')}.`] : []
 }
 

@@ -21,7 +21,8 @@ describe('resolvePaperSpec: verificirani FPZG profil', () => {
   const spec = resolvePaperSpec({ profile: packProfile('fpzg-politologija-diplomski'), discipline: 'drustvene', workType: 'd', topic: 'Euroskepticizam u Hrvatskoj nakon pristupanja Europskoj uniji' })
 
   it('opseg, citiranje i minimum izvora dolaze iz profila s potvrdom', () => {
-    expect(spec.totalWords).toMatchObject({ min: 10000, max: 12000, target: 11000 })
+    // Pravilnik 2022. ima prednost pred Uputama (Lekta, odluka vlasnika 2026-12-19).
+    expect(spec.totalWords).toMatchObject({ min: 10000, max: 15000, target: 12500 })
     expect(spec.provenance.totalWords).toBe('profil:verified')
     expect(spec.citation).toEqual({ key: 'fpzg', known: true, confirmed: true })
     expect(spec.provenance.citation).toBe('profil:verified')
@@ -39,7 +40,7 @@ describe('resolvePaperSpec: verificirani FPZG profil', () => {
   })
 
   it('zbroj riječi po dijelovima je točno ukupni cilj, sažetak je izvan njega', () => {
-    expect(countedSum(spec)).toBe(11000)
+    expect(countedSum(spec)).toBe(12500)
     const abstract = spec.sections.find((s) => s.role === 'sazetak')
     expect(abstract).toMatchObject({ outsideTotal: true, wordTarget: 250 })
     expect(spec.sections.every((s) => s.wordMin <= s.wordTarget && s.wordTarget <= s.wordMax)).toBe(true)
@@ -384,9 +385,9 @@ describe('sloj fakulteta navodi opseg i najmanji broj izvora (test s modelom, 19
   })
 
   it('profil s opsegom ima prednost pred slojem', () => {
-    const spec = resolvePaperSpec({ profile: packProfile('fpzg-politologija-diplomski'), discipline: 'drustvene', workType: 'd', overlayWords: { min: 10000, max: 15000 }, overlayMinSources: 20 })
-    expect(spec.totalWords).toMatchObject({ min: 10000, max: 12000 })
-    expect(spec.minSources.total).toBe(15)
+    const spec = resolvePaperSpec({ profile: { status: 'verified', wordMin: 8000, wordMax: 9000, minReferences: 12 }, discipline: 'drustvene', workType: 'd', overlayWords: { min: 10000, max: 15000 }, overlayMinSources: 20 })
+    expect(spec.totalWords).toMatchObject({ min: 8000, max: 9000 })
+    expect(spec.minSources.total).toBe(12)
   })
 
   it('negativna kontrola: bez sloja i profila vrijedi zadana vrijednost struke', () => {
@@ -395,3 +396,31 @@ describe('sloj fakulteta navodi opseg i najmanji broj izvora (test s modelom, 19
     expect(spec.totalWords.min).toBe(DEFAULT_WORDS.d.drustvene[0])
   })
 })
+
+describe('pravila za pisanje iz profila ulaze u specifikaciju i upute', () => {
+  const profile = { status: 'verified', wordMin: 10000, wordMax: 15000, sections: ['Sažetak', 'Summary'], writing: { keywords: { min: 3, max: 5 }, abstractMaxWords: { hr: 200, en: 300 }, quoteLocator: true as const, headingMaxLevel: 4 } }
+  const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'd' })
+
+  it('duljina sažetka iz profila zamjenjuje zadanu; Summary ima svoju', () => {
+    expect(spec.sections.find((s) => s.role === 'sazetak')).toMatchObject({ wordMax: 200 })
+    expect(spec.sections.find((s) => s.role === 'sazetak')!.wordTarget).toBeLessThanOrEqual(200)
+    expect(spec.sections.find((s) => s.role === 'summary')).toMatchObject({ wordMax: 300 })
+    expect(spec.writing).toEqual(profile.writing)
+  })
+
+  it('plan dobiva sva pravila, dio tijela samo pravila teksta, sažetak svoja', () => {
+    expect(formatSpecForPlan(spec)).toContain('PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ključnih riječi 3 do 5; sažetak najviše 200 riječi; Summary najviše 300 riječi; numeracija naslova najviše 4 razine; citat i preuzeta tvrdnja nose stranicu izvora.')
+    const body = formatSpecForSection(spec, { title: 'Analiza', kind: 'chapter' }).join('\n')
+    expect(body).toContain('PRAVILA PISANJA IZ PROFILA FAKULTETA (Lekta profil): numeracija naslova najviše 4 razine; citat i preuzeta tvrdnja nose stranicu izvora.')
+    expect(body).not.toContain('ključnih riječi')
+    expect(formatSpecForSection(spec, { title: 'Sažetak', kind: 'frontmatter' }).join('\n')).toContain('(Lekta profil): ključnih riječi 3 do 5; sažetak najviše 200 riječi; Summary najviše 300 riječi.')
+  })
+
+  it('negativna kontrola: profil bez pravila za pisanje ne dodaje redak ni ne mijenja sažetak', () => {
+    const plain = resolvePaperSpec({ profile: { status: 'verified', wordMin: 10000, wordMax: 15000, sections: ['Sažetak', 'Summary'] }, discipline: 'drustvene', workType: 'd' })
+    expect(formatSpecForPlan(plain)).not.toContain('PRAVILA PISANJA IZ PROFILA')
+    expect(plain.writing).toBeNull()
+    expect(plain.sections.find((s) => s.role === 'sazetak')!.wordMax).toBeGreaterThan(200)
+  })
+})
+
