@@ -306,7 +306,7 @@ nema, tekst nosi oznaku, a student odlučuje.
 | 4 | Prilagodba području | nazivlje (Struna) i dosljednost pojmova; pravo (NN, članak, stavak, sudska praksa); medicina (etika, statistika, CONSORT/STROBE); tehnika (jednadžbe, kod, sheme); humanistika (primarna građa); umjetnost (dokumentacija rada) | gotovo bez Strune: provjere po struci za svih osam struka gdje ima pravila i dosljednost pojmova; Struna čeka dozvolu IHJJ-a |
 | 5 | Hrvatski jezik i tipografija | deterministički linter (pravopis, ravni navodnici " (kao na hrvatskoj tipkovnici), 1.234,56, raspon 12–15, razmaci); model prepravlja samo označeno | gotovo: `lib/language` u provjerama poglavlja i gumb Lektura u uređivaču |
 | 6 | Empirijski radovi | analiza studentovih podataka kodom; bez podataka nema rezultata: nacrt istraživanja, upitnik, plan analize ili pregledni rad. Odluka vlasnika 12. 12. 2026.: i javni podaci koje Katedra zakonito prikupi, kodira i analizira u kodu, za sve struke; dizajn i radni paketi u `docs/product/EMPIRIJSKI_MODUL.md` | planirano (dizajn) |
-| 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica i unakrsne reference gotovi; memorija rada i proturječja planirani |
+| 7 | Dosljednost cijelog rada | memorija rada (sažetak svakog poglavlja, list stilskih odluka), unakrsne reference, popis kratica, provjera proturječja | u izradi: popis kratica, unakrsne reference i memorija rada (odluke) gotovi; proturječja planirana |
 | 8 | Autopilot na serveru | pisanje teče u serverskoj obradi i kad je ekran ugašen; studio prikazuje napredak | u izradi, iza zastavice `KATEDRA_SERVER_AUTOPILOT` (zadano isključeno); ugovor u `docs/architecture/AGENTIC_RUN_CONTRACT.md` |
 | 9 | Mentor i verzije | komentari iz Worda ili e-maila, popis zamjerki, provedba po zamjerci, usporedba verzija | planirano |
 | 10 | Obrana | prezentacija iz rada, pitanja komisije, ključne brojke s izvorom | planirano |
@@ -324,8 +324,12 @@ nema, tekst nosi oznaku, a student odlučuje.
   "Popis kratica" ima prednost.
 - Unakrsne reference: poziv "u poglavlju 5" ili "potpoglavlje 2.3" na broj kojega u radu nema, prema
   brojevima koje daje Word izvoz (`headingNumbers`).
-- Još nije: memorija rada (sažetak svakog poglavlja i list stilskih odluka u uputi modelu) i provjera
-  proturječja (traži model).
+- Memorija rada (`workDecisions`): uputa za nacrt poglavlja (`buildChapterInstruction`) dobiva blok
+  "MEMORIJA RADA" s kraticama koje su ranija poglavlja već uvela (dalje samo kratica) i oblikom pojma koji
+  rad najčešće koristi. Računa se na serveru iz rukopisa i novih nacrta (`proposed`); bez odluka bloka nema.
+  Server autopilot zasad čita samo spremljeni rukopis (nacrti iz istog runa nisu u kontekstu, jer bi to
+  promijenilo identitet naplaćenog koraka).
+- Još nije: sažetak svakog poglavlja u memoriji i provjera proturječja (traže model).
 
 ### Val 4: Prilagodba području (stanje)
 

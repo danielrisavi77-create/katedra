@@ -176,10 +176,12 @@ export interface ChapterInstructionInput {
   part?: number
   /** Ciljana revizija potpoglavlja (nalazi i tekst prethodnog pokušaja); samo uz `part`. */
   revision?: { findings: readonly string[]; previous: string } | null
+  /** Memorija rada (Val 7): kratice i oblici pojmova iz ranijih poglavlja (lib/manuscript/consistency.ts). */
+  decisions?: readonly string[]
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [] }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
@@ -201,6 +203,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
     }
   }
   parts.push(...specLines)
+  if (decisions.length) parts.push(`MEMORIJA RADA (odluke iz ranijih poglavlja):\n${decisions.map((line) => `- ${line}`).join('\n')}`)
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
   if (part && sub) parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, sub))
   if (part && sub && revision?.findings.length) parts.push(revisionInstruction(revision))

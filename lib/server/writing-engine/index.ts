@@ -21,6 +21,7 @@ import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
+import { workDecisions } from '../../manuscript/consistency'
 import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
@@ -319,10 +320,11 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
+      const decisions = workDecisions(manuscript, section.id, ctx.proposed)
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {

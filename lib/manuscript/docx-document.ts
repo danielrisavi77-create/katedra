@@ -86,12 +86,8 @@ const cm = (value: number): number => Math.round(value * TWIPS_PER_CM)
 const halfPoints = (pt: number): number => Math.round(pt * 2)
 
 /** Dijelovi bez broja u naslovu: sažetak, summary, literatura, prilozi i slični pomoćni dijelovi. */
-export function isNumberedSection(section: { title: string; kind: ManuscriptV1['sections'][number]['kind'] }): boolean {
-  if (section.kind === 'references') return false
-  const role = sectionRole(section.title, section.kind)
-  if (role === 'sazetak' || role === 'summary' || role === 'literatura' || role === 'prilozi') return false
-  return !/^(kljucne rijeci|keywords|izjava|popis |zahval|posveta|zivotopis|predgovor|biografija)/.test(normalizeSectionTitle(section.title))
-}
+import { isNumberedSection } from './section-numbering'
+export { isNumberedSection }
 
 /** Ručni broj ispred naslova ("2.1. ") ide van jer broj daje numeracija Worda; godina ("2020.") ostaje. */
 export function stripHeadingNumber(title: string): string {

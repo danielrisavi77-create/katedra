@@ -1,7 +1,9 @@
 // Dosljednost cijelog rada (Val 7), deterministički dio: kratice i unakrsne reference na poglavlja.
 // Čiste funkcije nad rukopisom, bez modela; ništa ne mijenjaju. Popis kratica koji iz njih nastaje
 // Word izvoz dodaje kao zaseban dio (docx-document.ts), a dijalog izvoza imenuje nedosljednosti.
-import { isNumberedSection } from './docx-document'
+import { isNumberedSection } from './section-numbering'
+import { plainTextDocument } from './model'
+import { termVariants } from '../quality/field/check'
 import type { ManuscriptV1, TiptapNode } from './types'
 
 export interface AbbreviationDefinition {
@@ -155,4 +157,29 @@ export function consistencyNotes(manuscript: Pick<ManuscriptV1, 'sections'>): st
   const broken = brokenCrossReferences(manuscript)
   if (broken.length) notes.push(`Poziv na poglavlje kojega u radu nema: ${broken.join(', ')}. Brojeve daje Word iz redoslijeda poglavlja; provjeri poziv.`)
   return notes
+}
+
+// ---------------------------------------------------------------- memorija rada (odluke za model)
+
+/**
+ * Odluke koje je rad već donio, iz poglavlja ispred zadanog (spremljeni sadržaj ili novi nacrt iz `proposed`):
+ * kratice uvedene punim nazivom (dalje samo kratica) i oblik pojma koji rad najčešće koristi. Ide u uputu
+ * modelu za sljedeće poglavlje, da ne uvodi kraticu ponovno i ne mijenja oblik pojma. Prazno kad nema odluka.
+ */
+export function workDecisions(manuscript: Pick<ManuscriptV1, 'sections'>, sectionId: string, proposed: Readonly<Record<string, string>> = {}): string[] {
+  const ordered = [...manuscript.sections].sort((a, b) => a.order - b.order)
+  const index = ordered.findIndex((section) => section.id === sectionId)
+  if (index <= 0) return []
+  const earlier = ordered.slice(0, index).map((section) => (proposed[section.id] !== undefined ? { ...section, content: plainTextDocument(proposed[section.id]) } : section))
+  const lines: string[] = []
+  const defined = abbreviationReport({ sections: earlier }).defined.slice(0, 30)
+  if (defined.length) lines.push(`Kratice već uvedene u ranijim poglavljima (dalje piši samo kraticu, bez ponovnog punog naziva): ${defined.map((item) => `${item.abbreviation} (${item.expansion})`).join('; ')}.`)
+  const text = workText({ sections: earlier })
+  const forms = termVariants(text).slice(0, 10).map((variant) => {
+    const counts = variant.forms.map((form) => ({ form, count: (text.toLocaleLowerCase('hr').match(new RegExp(form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length }))
+    const chosen = counts.sort((a, b) => b.count - a.count)[0].form
+    return `"${chosen}" (ne ${variant.forms.filter((form) => form !== chosen).map((form) => `"${form}"`).join(', ')})`
+  })
+  if (forms.length) lines.push(`Oblik pojma koji rad već koristi, drži ga se: ${forms.join('; ')}.`)
+  return lines
 }

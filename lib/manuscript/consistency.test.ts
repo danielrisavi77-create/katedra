@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { abbreviationReport, brokenCrossReferences, consistencyNotes, headingNumbers } from './consistency'
+import { abbreviationReport, brokenCrossReferences, consistencyNotes, headingNumbers, workDecisions } from './consistency'
 import type { ManuscriptV1, TiptapNode } from './types'
 
 const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -53,5 +53,24 @@ describe('unakrsne reference', () => {
   it('poziv na nepostojeće poglavlje; postojeći pozivi prolaze', () => {
     expect(brokenCrossReferences(manuscript)).toEqual(['5'])
     expect(consistencyNotes(manuscript).join(' ')).toContain('Poziv na poglavlje kojega u radu nema: 5')
+  })
+})
+
+describe('memorija rada za model', () => {
+  const manuscript = work(
+    section('Uvod', 0, [para('Hrvatska narodna banka (HNB) i e-učenje. Opet e-učenje, a jednom e učenje.')], 'frontmatter'),
+    section('Teorija', 1, [para('')]),
+    section('Analiza', 2, [para('Bruto domaći proizvod (BDP) kasnije.')]),
+  )
+
+  it('kratice i oblik pojma iz ranijih poglavlja; kasnija poglavlja ne ulaze', () => {
+    const lines = workDecisions(manuscript, 'Teorija')
+    expect(lines[0]).toBe('Kratice već uvedene u ranijim poglavljima (dalje piši samo kraticu, bez ponovnog punog naziva): HNB (Hrvatska narodna banka).')
+    expect(lines[1]).toBe('Oblik pojma koji rad već koristi, drži ga se: "e-učenje" (ne "e učenje").')
+    expect(workDecisions(manuscript, 'Uvod')).toEqual([])
+  })
+
+  it('novi nacrt ranijeg poglavlja (proposed) ima prednost pred spremljenim sadržajem', () => {
+    expect(workDecisions(manuscript, 'Analiza', { Teorija: 'Državni zavod za statistiku (DZS) objavljuje podatke.' })[0]).toContain('DZS (Državni zavod za statistiku)')
   })
 })
