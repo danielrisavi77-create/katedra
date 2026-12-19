@@ -1556,6 +1556,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 4
+      },
       "facts": [
         "Naslovi poglavlja: veličina 14 pt.",
         "Opseg: 35 do 50 stranica, najmanje 40.000 slovnih znakova (bez sadržaja, popisa literature i priloga).",
@@ -1624,6 +1630,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o studiranju (Akademija dramske umjetnosti)",
@@ -1648,6 +1661,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Numeracija stranica ide od sažetka do kraja teksta, u donjem desnom kutu (imperativ).",
         "Sadržaj je obvezna cjelina rada (imperativ).",
@@ -1673,6 +1693,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Postavke stranice su imperativne: font 12, prored 1,5, margine 2,5 cm, A4.",
         "Stranice numerirane od Uvoda do kraja rada.",
@@ -1699,6 +1725,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Numeracija stranica od sažetka, u donjem desnom kutu (imperativ).",
         "Sadržaj je obvezna cjelina rada (imperativ).",
@@ -1741,6 +1774,13 @@
       "pageMax": 20,
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskoga rada, Vodic za studente (Edward Bernays Visoka skola za komunikacijski menadzment, rujan 2015., verzija 1.0)",
@@ -1982,6 +2022,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Diplomski rad ima praktični dio (uključuje pisanu dokumentaciju konzervatorsko-restauratorskog rada) i teorijski dio (čl. 92).",
         "Integralni konzervatorsko-restauratorski rad prema pravilima struke i Zakonu o zaštiti spomenika kulture."
@@ -2012,6 +2059,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada (ALU, Odsjek za konzerviranje i restauriranje umjetnina, 2012., izmjene 2025.)",
@@ -2099,6 +2153,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sections": [
         "Sažetak",
         "Sadržaj",
@@ -2125,6 +2180,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na sveucilisnim prijediplomskim studijima (APURI, 27.03.2025.)",
@@ -2145,6 +2207,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskih radova, prijediplomski strucni studij Inspekcijskog i kadrovskog menadzmenta u pomorstvu (Veleuciliste Arca, Split, 2024., s kriterijima ocjenjivanja)",
@@ -2193,10 +2262,8 @@
         "Nacrti i graficki prilozi"
       ],
       "facts": [
-        "Diplomski rad obvezno sadrži uvodni istraživački dio (knjizica A4 ili A3), diplomski projekt (izlozbeni poster A0 i četiri primjerka knjizice A3) i digitalni medij (imperativ).",
-        "Knjizica A3 obvezno sadrži naslovnu stranicu, sadržaj, pisani dio s obrazlozenjem projekta, tehničkim pokazateljima i literaturom/izvorima te nacrte i graficke priloge (imperativ, scored: sadržaj i obvezne cjeline).",
-        "Rad je projektantski/planerski (poster A0, knjizice A3), a ne klasicni tekstualni dokument, pa Pravilnik ne propisuje font, veličinu slova, prored, margine, numeraciju stranica ni stil citiranja.",
-        "Format je A3/A0 (ne A4) pa se ne boduje standardnom A4 provjerom (advisory)."
+        "Za knjižicu uvodnog istraživanja dopušten je A4 ili A3. Knjižica projekta ima format A3. Provjerite posebne zahtjeve za plakate prije predaje.",
+        "Knjizica A3 obvezno sadrži naslovnu stranicu, sadržaj, pisani dio s obrazlozenjem projekta, tehničkim pokazateljima i literaturom/izvorima te nacrte i graficke priloge (imperativ, scored: sadržaj i obvezne cjeline)."
       ],
       "manualChecks": [
         "Uvodni istrazivacki dio: knjizica velicine A4 ili A3, jedan primjerak (cl. 16, t. 1).",
@@ -2224,6 +2291,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -2243,6 +2316,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2262,6 +2336,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2281,6 +2356,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2300,6 +2376,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izgledu zavrsnog i diplomskog rada, ASP-P/033 v.6 (Veleuciliste Aspira, 2023)",
@@ -2320,6 +2397,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za izradu zavrsnih i diplomskih radova (Veleuciliste Baltazar Zapresic, 2025)",
@@ -2340,6 +2424,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za izradu zavrsnih i diplomskih radova (Veleuciliste Baltazar Zapresic, 2025)",
@@ -2360,6 +2451,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o diplomskom radu i diplomskim ispitima (Odjel za biologiju, Sveuciliste u Osijeku, 6.10.2023)",
@@ -2380,6 +2478,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu (Odjel za biologiju, Sveuciliste u Osijeku, 8.9.2023)",
@@ -2417,6 +2522,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -2507,6 +2619,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sažetak",
         "abstract",
@@ -2538,6 +2657,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sadržaj",
         "uvodni dio",
@@ -2566,6 +2692,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sažetak",
         "abstract",
@@ -2596,6 +2729,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova (EFOS, 2023)",
@@ -2615,6 +2754,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Obujam rada nije strogo definiran; preporučuje se 150-300 stranica (savjet, ne bodovano)."
       ],
@@ -2640,6 +2785,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova (EFOS, 2023)",
@@ -2662,6 +2813,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova (EFOS, 2023)",
@@ -2681,6 +2838,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Obujam rada nije unaprijed definiran; preporučuje se 60-100 stranica (savjet, ne bodovano)."
       ],
@@ -2704,6 +2867,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova (EFOS, 2023)",
@@ -2725,6 +2894,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o diplomskom radu na sveucilisnom diplomskom i integriranom studiju (EFRI)",
@@ -2742,6 +2918,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -2778,6 +2961,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na sveucilisnom prijediplomskom studiju (EFRI)",
@@ -2799,6 +2989,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za izradu studentskih radova (EFST, 2013)",
@@ -2820,6 +3017,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za izradu studentskih radova (EFST, 2013)",
@@ -2841,6 +3045,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za izradu studentskih radova (EFST, 2013)",
@@ -2863,6 +3074,13 @@
       "font": "Calibri",
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu specijalističkog rada (Ekonomski fakultet u Splitu, Centar za poslijediplomske studije, travanj 2024.)",
@@ -2884,6 +3102,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za izradu studentskih radova (EFST, 2013)",
@@ -2906,6 +3131,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sazetak s kljucnim rijecima",
@@ -2939,6 +3171,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -2958,6 +3196,12 @@
       "minReferences": 7,
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Cijela tehnicka uputa je preporucna (\"preporucuje se sljedece\"), ne imperativna - font nije ni imenovan.",
         "Preporucljiv opseg seminarskoga rada je 10-15 stranica (savjet, ne bodovano).",
@@ -2985,6 +3229,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovna stranica",
         "Sazetak s kljucnim rijecima",
@@ -3020,6 +3271,13 @@
       "font": "Calibri",
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Opseg 40 do 60 stranica A4, font Calibri veličine 11, margine 2,5 cm, obostrano poravnanje, prored 1,5 (imperativ naputka strucnog diplomskog studija Računovodstvo).",
         "Izvori se navode abecedno prema prezimenu prvog autora, APA ili harvardskim stilom (autor-godina)."
@@ -3046,6 +3304,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sadrzaj",
@@ -3113,6 +3378,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -3134,6 +3405,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sections": [
         "Sažetak",
         "Ključne riječi",
@@ -3163,6 +3440,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sections": [
         "Sažetak",
         "Ključne riječi",
@@ -3192,6 +3475,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (FAZOS, 2024)",
@@ -3235,6 +3525,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (FAZOS, 2024)",
@@ -3254,6 +3551,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -3273,6 +3576,12 @@
       "citation": "vancouver",
       "size": 10,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Uvod i pregled podrucja istrazivanja",
         "Cilj istrazivanja",
@@ -3311,6 +3620,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak o izradi i oblikovanju zavrsnog rada (Fakultet dentalne medicine Rijeka)",
@@ -3336,6 +3651,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Uvod",
         "Svrha rada",
@@ -3375,6 +3696,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje diplomskoga rada (FDMZ, rujan 2025)",
@@ -3395,9 +3723,15 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "facts": [
-        "Stranica mora biti A4 formata (imperativ, scored).",
-        "Sve stranice osim iznimki moraju biti numerirane, a stranica s uvodom počinje brojem 1 (imperativ, scored).",
+        "Stranica mora biti A4 formata (uputa ZEMRIS-a bez bodovanja).",
+        "Sve stranice osim iznimki moraju biti numerirane, a stranica s uvodom počinje brojem 1 (uputa ZEMRIS-a bez bodovanja).",
         "Font Times New Roman veličine 12, prored 1 do 1,4 i margine 2,5 do 3 cm formulirani su kao preporuke (advisory).",
         "Tekst se poravnava obostrano (justify).",
         "Citiranje je numericko, u uglatim zagradama [x] (advisory, IEEE-slicno)."
@@ -3422,6 +3756,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Veličina pisma 12 točaka, prored 1,5 i margine 2,5 cm (sve strane, tijelo rada) propisani su u odjeljku Postavke stranice (imperativ, scored).",
         "Rad mora biti na A4 formatu (210 x 297 mm), a sve stranice od Uvoda do kraja rada numerirane (imperativ, scored).",
@@ -3478,9 +3818,15 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "facts": [
-        "Stranica mora biti A4 formata (imperativ, scored).",
-        "Sve stranice osim iznimki moraju biti numerirane, a stranica s uvodom počinje brojem 1 (imperativ, scored).",
+        "Stranica mora biti A4 formata (uputa ZEMRIS-a bez bodovanja).",
+        "Sve stranice osim iznimki moraju biti numerirane, a stranica s uvodom počinje brojem 1 (uputa ZEMRIS-a bez bodovanja).",
         "Font Times New Roman veličine 12, prored 1 do 1,4 i margine 2,5 do 3 cm formulirani su kao preporuke (advisory).",
         "Dokument izrijekom vrijedi i za završne radove uz manje razlike."
       ],
@@ -3504,6 +3850,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (FERIT)",
@@ -3521,6 +3873,12 @@
       ],
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu doktorskog rada (FERIT Osijek)",
@@ -3541,6 +3899,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (FERIT)",
@@ -3561,6 +3925,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani diplomskog rada (FESB, 2013)",
@@ -3585,6 +3956,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada na prediplomskim studijima (FESB, 2019)",
@@ -3609,6 +3987,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak o zavrsnom i diplomskom radu (FET, Pula)",
@@ -3630,6 +4014,14 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sections": [
         "Uvod",
         "Literatura"
@@ -3654,6 +4046,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak o zavrsnom i diplomskom radu (FET, Pula)",
@@ -3673,6 +4071,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3697,6 +4101,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Anleitung zum Verfassen von Diplomarbeiten (Odsjek za njemacki jezik i knjizevnost FFOS, srpanj 2025)",
@@ -3725,6 +4135,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Anleitung zum Verfassen von Abschlussarbeiten (Odsjek za njemacki jezik i knjizevnost FFOS, srpanj 2025)",
@@ -3753,6 +4169,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3781,6 +4203,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje seminarskih radova (Odsjek za informacijske znanosti, FFOS)",
@@ -3801,6 +4224,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3827,6 +4256,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje doktorskoga rada, Poslijediplomski sveucilisni studij Jezikoslovlje (FFOS, lipanj 2021.)",
@@ -3845,6 +4281,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje doktorskoga rada, Poslijediplomski sveucilisni studij Knjizevnost i kulturni identitet (FFOS, travanj 2022.)",
@@ -3863,6 +4306,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje doktorskoga rada, Poslijediplomski sveucilisni studij Pedagogija i kultura suvremene skole (FFOS, veljaca 2022.)",
@@ -3883,6 +4333,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3911,6 +4367,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3939,6 +4401,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3967,6 +4436,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -3994,6 +4469,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -4017,6 +4498,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -4045,6 +4532,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -4073,6 +4566,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o diplomskom radu (FFRI, 2023)",
@@ -4090,6 +4590,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -4110,6 +4617,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 3,
+        "bottom": 2,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Leitfaden - Standards des wissenschaftlichen Arbeitens (Odsjek za germanistiku FFRI, 2018)",
@@ -4133,6 +4647,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 3,
+        "bottom": 2,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Leitfaden: Standards des wissenschaftlichen Arbeitens, 5. Version (Odsjek za germanistiku, FFRI)",
@@ -4153,6 +4674,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 3,
+        "bottom": 2,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Leitfaden - Standards des wissenschaftlichen Arbeitens (Odsjek za germanistiku FFRI, 2018)",
@@ -4176,6 +4704,13 @@
       "font": "Times New Roman",
       "size": 14,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnoga rada (Odsjek za kroatistiku, FFRI)",
@@ -4200,6 +4735,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskoga rada (Odsjek za kulturalne studije FFRI, 2021)",
@@ -4224,6 +4766,12 @@
       "font": "Calibri",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu pisanih studentskih radova (Odsjek za pedagogiju, FFRI, 2017.)",
@@ -4244,6 +4792,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (Odsjek za povijest umjetnosti FFRI)",
@@ -4272,6 +4827,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (Odsjek za povijest umjetnosti FFRI)",
@@ -4304,6 +4866,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Brosura za diplomski rad (Odsjek za psihologiju FFRI, 2022)",
@@ -4327,6 +4896,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu (FFRI, 2023)",
@@ -4352,6 +4928,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Naslovnica",
         "Sazetak i kljucne rijeci",
@@ -4363,7 +4945,7 @@
       ],
       "facts": [
         "Rad treba biti ispisan na papiru A4 i sadržavati najmanje 30 stranica teksta (imperativ).",
-        "Postavke stranice: Times New Roman 12, prored 1,5, margine 2,5 cm (imperativ).",
+        "Tijelo rada ima margine 2,5 cm, Times New Roman 12 pt i prored 1,5. Zasebna naslovnica ima margine 3 cm.",
         "Numeriraju se sve stranice od uvoda do kraja rada, broj u donjem desnom uglu (imperativ).",
         "Rad mora sadržavati naslovnicu, sažetak s ključnim riječima, sadržaj, tekst (uvod), zaključak, popis literature i životopis (imperativ).",
         "Citira se prema pravilima casopisa Obnovljeni zivot, harvardski način po standardu APA (imperativ)."
@@ -4389,6 +4971,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Naslovnica",
         "Sazetak i kljucne rijeci",
@@ -4400,7 +4988,7 @@
       ],
       "facts": [
         "Rad treba biti ispisan na papiru A4 i sadržavati najmanje 50 stranica teksta (imperativ).",
-        "Postavke stranice: Times New Roman 12, prored 1,5, margine 2,5 cm (imperativ).",
+        "Tijelo rada ima margine 2,5 cm, Times New Roman 12 pt i prored 1,5. Zasebna naslovnica ima margine 3 cm.",
         "Numeriraju se sve stranice od uvoda do kraja rada, broj u donjem desnom uglu (imperativ).",
         "Rad mora sadržavati naslovnicu, sažetak s ključnim riječima, sadržaj, tekst (uvod), zaključak, popis literature i životopis (imperativ).",
         "Citira se prema pravilima casopisa Obnovljeni zivot, harvardski način po standardu APA (imperativ)."
@@ -4424,6 +5012,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -4443,6 +5037,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Filozofski fakultet u Splitu, 2024)",
@@ -4470,6 +5071,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Filozofski fakultet u Splitu, 2024)",
@@ -4498,6 +5106,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
       "sections": [
         "Naslovna stranica",
         "Sadrzaj",
@@ -4535,6 +5149,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
       "sections": [
         "sadržaj",
         "uvod",
@@ -4560,6 +5180,13 @@
       "verifiedAt": "2026-12-09",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskoga rada (obrazac DR.08, verzija 2025-02-06, Sveuciliste u Zagrebu)",
@@ -4592,6 +5219,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Graficko oblikovanje je imperativno: font Times New Roman veličine 12, prored 1,5, margine 2,5 cm, obostrano poravnanje, paginirane stranice (naslovna stranica se ne paginira).",
         "Predvieno je da diplomski rad obuhvaca od 25 do 40 kartica teksta (integrirani ili interdisciplinarni od 50 do 70 kartica); jedna kartica je 1800 znakova s razmacima ili oko 300 riječi (preporuka, advisory).",
@@ -4617,6 +5251,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje seminarskog rada (Filozofski fakultet, Odsjek za etnologiju i kulturnu antropologiju)",
@@ -4637,6 +5272,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovna stranica",
         "Sadrzaj",
@@ -4705,6 +5347,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sadrzaj",
@@ -4736,6 +5385,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Tekst treba oblikovati: Times New Roman veličine 12, prored 1,5, obostrano poravnanje, margine 25 mm (2,5 cm) sa sve četiri strane, sve stranice numerirane pri dnu desno (imperativ, prema smjernicama casopisa Suvremena lingvistika).",
         "Preporučeni minimalni opseg rada je 40 kartica teksta (1 kartica = 1800 znakova s prazninama), može varirati u dogovoru s mentorom (preporuka, advisory).",
@@ -4763,6 +5419,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sadrzaj",
@@ -4795,6 +5458,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovna stranica",
         "Temeljna dokumentacijska kartica",
@@ -4836,6 +5506,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
       "facts": [
         "Tehničko oblikovanje je propisano: Times New Roman veličine 12, margine 2,54 cm (sve), prored 1,5, numeracija stranica na dnu po sredini počevši od Uvoda (imperativ).",
         "Sadržaj je obvezan i nalazi se na trecoj stranici, opsega najviše jedne stranice (imperativ).",
@@ -4861,6 +5537,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje seminarskih radova, općenita pravila za akademske radove (Odsjek za skandinavistiku, 2023)",
@@ -4881,6 +5563,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 3.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovna stranica",
         "Sadrzaj",
@@ -4916,6 +5605,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "sažetak na hrvatskom",
         "sažetak na engleskom"
@@ -4944,6 +5639,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Predlozak diplomskog rada (FGAG, 2026)",
@@ -4980,6 +5676,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Predlozak zavrsnog rada (FGAG, 2026)",
@@ -5000,6 +5697,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sazetak",
@@ -5034,6 +5738,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -5056,6 +5766,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada iz podrucja stare i moderne povijesti (Hrvatski studiji, Odjel za povijest, 2013.)",
@@ -5075,6 +5792,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sazetak",
@@ -5109,6 +5833,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -5137,6 +5867,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -5165,6 +5901,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za fiziku, Sveuciliste u Osijeku, 2023)",
@@ -5201,6 +5943,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -5267,6 +6016,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -5314,6 +6069,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (FMTU, 2025)",
@@ -5331,6 +6093,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -5351,6 +6120,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (FMTU, 2025)",
@@ -5441,6 +6217,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje diplomskoga rada koji ima empirijsko istrazivanje (FOOZOS, 2023)",
@@ -5460,6 +6237,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje doktorskog rada - monografija (FOOZOS Osijek)",
@@ -5481,6 +6264,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje specijalističkoga rada na sveučilišnom specijalističkom studiju Vođenje i upravljanje odgojno-obrazovnim ustanovama (Fakultet za odgojne i obrazovne znanosti Osijek, 2026.)",
@@ -5501,6 +6285,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnih i diplomskih radova (FOOZ, Pula)",
@@ -5523,6 +6313,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Uvod",
         "Zaključak",
@@ -5548,6 +6345,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnih i diplomskih radova (FOOZ, Pula)",
@@ -5567,6 +6370,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Uvod",
         "Cilj rada",
@@ -5637,6 +6446,13 @@
       "verifiedAt": "2026-12-09",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskoga rada (obrazac DR.08, verzija 2025-02-06, Sveuciliste u Zagrebu)",
@@ -5705,6 +6521,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sažetak / abstract",
         "ključne riječi / keywords",
@@ -5765,6 +6588,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "sadržaj",
         "uvod",
@@ -5830,6 +6661,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -5899,6 +6738,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -5966,6 +6813,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Audiovizualni završni rad",
         "oko 150 sati",
@@ -6026,6 +6880,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "sadržaj",
         "uvod",
@@ -6092,6 +6954,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "facts": [
         "FPZG autor–godina",
         "opseg prema silabusu",
@@ -6142,6 +7012,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -6210,6 +7088,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "sadržaj",
         "uvod",
@@ -6277,6 +7163,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -6341,6 +7235,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -6405,6 +7307,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -6469,6 +7379,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "rimski-pa-arapski",
       "sections": [
         "izjava o autorstvu",
         "sadržaj",
@@ -6530,6 +7448,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnih i diplomskih radova (Znanost o moru, Fakultet prirodnih znanosti u Puli)",
@@ -6554,6 +7478,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnih i diplomskih radova (Znanost o moru, Fakultet prirodnih znanosti u Puli)",
@@ -6579,6 +7509,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sections": [
         "tekst zadatka",
         "sadrzaj",
@@ -6593,7 +7529,7 @@
       ],
       "facts": [
         "Font Times New Roman ili Arial veličine 12, prored 1,5 i poravnanje justified navedeni su kao specifikacija oblikovanja (advisory).",
-        "Margine: lijeva 2,5 cm, ostale 2 cm (advisory).",
+        "Katedra za preradu polimera navodi lijevu marginu od 2,5 cm, a ostale od 2 cm. Za svoj studij provjerite margine svake sekcije u predlošku FSB-a.",
         "Numeracija stranica je izrijekom neobavezna ('Stranice se mogu obrojčavati prema želji').",
         "Obavezne cjeline: sažetak, ključne riječi, uvod, zaključak, popis literature (imperativno u izvoru, ali izvor je autorski od jedne Katedre pa ostaje advisory).",
         "Citiranje je numericko u uglatim zagradama [1] (IEEE-slicno, advisory)."
@@ -6617,6 +7553,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -6639,6 +7581,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje seminarskog, zavrsnog i diplomskog rada (FSB, 2020)",
@@ -6659,6 +7608,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje seminarskog, zavrsnog i diplomskog rada (FSB, Katedra za preradu polimera, 2021.)",
@@ -6697,6 +7653,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sections": [
         "tekst zadatka",
         "sadrzaj",
@@ -6711,7 +7673,7 @@
       ],
       "facts": [
         "Font Times New Roman ili Arial veličine 12, prored 1,5 i poravnanje justified navedeni su kao specifikacija oblikovanja (advisory).",
-        "Margine: lijeva 2,5 cm, ostale 2 cm (advisory).",
+        "Katedra za preradu polimera navodi lijevu marginu od 2,5 cm, a ostale od 2 cm. Za svoj studij provjerite margine svake sekcije u predlošku FSB-a.",
         "Numeracija stranica je izrijekom neobavezna ('Stranice se mogu obrojčavati prema želji').",
         "Iste Upute izrijekom vrijede i za završni (i seminarski) rad.",
         "Citiranje je numericko u uglatim zagradama [1] (IEEE-slicno, advisory)."
@@ -6736,6 +7698,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom/diplomskom radu, prociscen tekst (FTRR Pozega, srpanj 2024)",
@@ -6762,6 +7730,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o seminarskom radu (Fakultet turizma i ruralnog razvoja u Pozegi, Sveuciliste J. J. Strossmayera u Osijeku, listopad 2022.)",
@@ -6782,6 +7756,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom/diplomskom radu, prociscen tekst (FTRR Pozega, srpanj 2024)",
@@ -6806,6 +7786,13 @@
       "font": "Calibri",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu završnog ili diplomskog rada (FZSRI, 2022)",
@@ -6830,6 +7817,13 @@
       "font": "Calibri",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu završnog ili diplomskog rada (FZSRI, 2022)",
@@ -6852,15 +7846,13 @@
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
       "facts": [
-        "Sadržaj je izrijekom oznacen zvjezdicom kao obvezatan dio ocjenskog rada (imperativ).",
-        "Literatura se u tekstu citira autor-godina u zagradi, npr. (Lovri 1988) (imperativ) -> harvard.",
-        "Kompozicija rada je preporucena i rad ne mora nuzno sadržavati sve nabrojene dijelove pa je popis obveznih cjelina advisory.",
-        "Naputak ne propisuje font, veličinu slova, prored, margine, format papira, numeraciju stranica ni obostrano poravnanje."
+        "Naputak označuje obvezne dijelove rada zvjezdicom. Među njima je sadržaj.",
+        "U tekstu se u zagradi navode prezime autora i godina izdanja."
       ],
       "sources": [
         {
-          "t": "Opci naputak za pisanje ocjenskih radova na Geodetskom fakultetu",
-          "u": "https://www.geof.unizg.hr/wp-content/uploads/2020/02/Naputak_za_pisanje_ocjenskih_radova.pdf"
+          "t": "Opci naputak za pisanje ocjenskih radova na Geodetskom fakultetu (13.7.2026.)",
+          "u": "https://www.geof.unizg.hr/wp-content/uploads/2026/07/Naputak_za_pisanje_ocjenskih_radova-2.pdf"
         }
       ]
     },
@@ -6875,15 +7867,13 @@
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
       "facts": [
-        "Sadržaj je izrijekom oznacen zvjezdicom kao obvezatan dio ocjenskog rada (imperativ).",
-        "Literatura se u tekstu citira autor-godina u zagradi, npr. (Lovri 1988) (imperativ) -> harvard.",
-        "Kompozicija rada je preporucena i rad ne mora nuzno sadržavati sve nabrojene dijelove pa je popis obveznih cjelina advisory.",
-        "Prosireni sažetak na hrvatskom piše se kada je disertacija napisana na engleskom jeziku."
+        "Naputak označuje obvezne dijelove rada zvjezdicom. Među njima je sadržaj.",
+        "U tekstu se u zagradi navode prezime autora i godina izdanja."
       ],
       "sources": [
         {
-          "t": "Opci naputak za pisanje ocjenskih radova na Geodetskom fakultetu",
-          "u": "https://www.geof.unizg.hr/wp-content/uploads/2020/02/Naputak_za_pisanje_ocjenskih_radova.pdf"
+          "t": "Opci naputak za pisanje ocjenskih radova na Geodetskom fakultetu (13.7.2026.)",
+          "u": "https://www.geof.unizg.hr/wp-content/uploads/2026/07/Naputak_za_pisanje_ocjenskih_radova-2.pdf"
         }
       ]
     },
@@ -6918,6 +7908,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "pageNumbering": "od-uvoda",
       "sections": [
         "sazetak",
         "kljucne rijeci"
@@ -6943,6 +7940,13 @@
       ],
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Doktorski studij Inženjerstvo okoliša",
@@ -6966,6 +7970,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "pageNumbering": "od-uvoda",
       "sections": [
         "sazetak",
         "kljucne rijeci"
@@ -6990,6 +8001,12 @@
       "font": "Titillium",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "naslovnica",
         "sazetak",
@@ -7026,6 +8043,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -7045,6 +8068,12 @@
       "font": "Titillium",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Predložak za formalno oblikovanje specijalističkog rada (Građevinski fakultet Sveučilišta u Zagrebu)",
@@ -7065,6 +8094,12 @@
       "font": "Titillium",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "naslovnica",
         "sazetak",
@@ -7100,6 +8135,13 @@
       "verifiedAt": "2026-07-03",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje, prezentaciju i obranu zavrsnog i diplomskog rada (Gradjevinski fakultet u Rijeci, lipanj 2022.)",
@@ -7117,6 +8159,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -7135,6 +8184,13 @@
       "verifiedAt": "2026-07-03",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje, prezentaciju i obranu zavrsnog i diplomskog rada (Gradjevinski fakultet u Rijeci, lipanj 2022.)",
@@ -7155,6 +8211,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Smjernice za izradu i oblikovanje zavrsnih i diplomskih radova (GFOS, 2022)",
@@ -7175,6 +8238,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Smjernice za izradu i oblikovanje zavrsnih i diplomskih radova (GFOS, 2022)",
@@ -7195,6 +8265,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 3.5,
+        "left": 3.5
+      },
       "facts": [
         "Odjeljak Postavke stranice propisuje pismo (Times New Roman ili Arial uz obveznu potporu hrvatskih znakova), veličinu 12 tipografskih točaka i prored 1,5 (scored).",
         "Margine su navedene po stranama: lijeva 3,5 cm, desna 2,5 cm, gornja 2,5 cm, donja 3,5 cm (scored). Za jednostrani ispis mapirano izravno na top/right/bottom/left.",
@@ -7223,6 +8299,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -7243,6 +8325,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.5,
+        "bottom": 2,
+        "left": 3.5
+      },
+      "justify": true,
       "facts": [
         "Format A-4, pismo Times New Roman 12 pt, prored 1,5 i iskljucivanje na puni format navedeni su kao cvrsta specifikacija oblikovanja (scored).",
         "Numeriranje stranica ide od prve stranice uvoda arapskim brojkama; prva stranica uvoda je paginirana ali se ne prikazuje (scored).",
@@ -7284,6 +8373,13 @@
       "font": "Book Antiqua",
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Opce upute za izradu diplomskog rada (HKS, izmjene prosinac 2023)",
@@ -7303,6 +8399,13 @@
       "font": "Book Antiqua",
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za tehničko oblikovanje i opremu specijalističkog rada (Hrvatsko katoličko sveučilište, Medicinski fakultet, Sveučilišni specijalistički studiji, Zagreb 2025.)",
@@ -7337,6 +8440,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -7373,6 +8483,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "sadržaj",
         "uvod",
@@ -7405,6 +8521,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "sadržaj",
         "uvod",
@@ -7438,6 +8560,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sazetak i kljucne rijeci",
@@ -7473,6 +8602,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -7493,6 +8628,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sections": [
         "Naslovnica",
         "Sazetak i kljucne rijeci",
@@ -7528,6 +8670,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
       "sources": [
         {
           "t": "Pravilnik o diplomskom radu i diplomskom ispitu s Uputama za izradu diplomskog rada (KBF Djakovo, 7.4.2025)",
@@ -7585,6 +8733,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog/diplomskog rada (Odjel za kemiju Osijek, 2024)",
@@ -7605,6 +8759,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog/diplomskog rada (Odjel za kemiju Osijek, 2024)",
@@ -7627,6 +8787,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Font Times New Roman, veličina 12 pt, prored 1,5, margine 2,5 cm sa svake strane, tekst obostrano poravnat (imperativ).",
         "Uvod je prva stranica na kojoj se mora nalaziti napisana numeracija; stranice se broje od naslovne, ali se prve stranice ne označavaju (imperativ).",
@@ -7658,6 +8825,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Veličina pisma 12 točaka, prored 1,5 i margine 2,5 cm (sve strane, tijelo rada) propisani su u odjeljku Postavke stranice (imperativ, scored).",
         "Rad treba biti ispisan na A4 formatu (210 x 297 mm), a sve stranice od Uvoda do kraja rada numerirane (imperativ, scored).",
@@ -7697,6 +8870,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog/specijalistickog diplomskog rada (Kinezioloski fakultet Sveucilista u Zagrebu, 2023)",
@@ -7719,6 +8899,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
       "sections": [
         "Sažetak",
         "Sadržaj",
@@ -7748,6 +8934,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
       "sections": [
         "Sažetak",
         "Sadržaj",
@@ -7775,6 +8967,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada - strucna tema (KIFST, 2022)",
@@ -7793,6 +8992,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
       "sources": [
         {
           "t": "Upute za izradu doktorske disertacije (Kineziolosi fakultet Split)",
@@ -7812,6 +9017,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prilog 4 - Izgled obveznih stranica diplomskog rada (KTF Split)",
@@ -7830,6 +9042,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sections": [
         "uvod",
         "opći dio",
@@ -7857,6 +9076,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prilog 3 - Izgled obveznih stranica zavrsnog rada (KTF Split)",
@@ -7876,6 +9102,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu (Libertas, srpanj 2024)",
@@ -7899,6 +9131,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu (Libertas, srpanj 2024)",
@@ -7986,6 +9224,13 @@
       "verifiedAt": "2026-07-16",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Smjernice za pisanje i oblikovanje studentskih radova (Fakultet za logopediju Rijeka)",
@@ -8006,6 +9251,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Uvod",
         "Razrada teme",
@@ -8031,6 +9283,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -8059,6 +9317,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -8155,6 +9419,12 @@
       ],
       "verifiedAt": "2026-07-17",
       "size": 12,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -8185,6 +9455,12 @@
       ],
       "verifiedAt": "2026-07-17",
       "size": 12,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -8216,6 +9492,12 @@
       "font": "Arial",
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {}
       ]
@@ -8234,6 +9516,12 @@
       "pageMax": 50,
       "size": 12,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak za prijavu, oblikovanje i izradu diplomskog rada - Farmacija (MEDRI, 2025)",
@@ -8255,6 +9543,12 @@
       "pageMax": 50,
       "size": 12,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak za prijavu, oblikovanje i opremu diplomskog rada i polaganje diplomskog ispita 2025./2026. (integrirani studij Medicina, MEDRI)",
@@ -8273,6 +9567,12 @@
       "verifiedAt": "2026-12-09",
       "size": 10,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Oblikovanje završnog rada na poslijediplomskom specijalističkom studiju Menadžment u zdravstvu (Medicinski fakultet Sveučilišta u Rijeci, 2021.)",
@@ -8291,6 +9591,12 @@
       "verifiedAt": "2026-12-09",
       "size": 10,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Oblikovanje završnog rada na poslijediplomskom specijalističkom studiju Promocija zdravlja i prevencija ovisnosti (Medicinski fakultet Sveučilišta u Rijeci, 2021.)",
@@ -8309,6 +9615,12 @@
       "verifiedAt": "2026-12-09",
       "size": 10,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Oblikovanje završnog rada na poslijediplomskom specijalističkom studiju Psihijatrija (Medicinski fakultet Sveučilišta u Rijeci, 2021.)",
@@ -8329,6 +9641,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {},
         {}
@@ -8379,6 +9697,7 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "vancouver",
+      "pageNumbering": "od-uvoda",
       "facts": [
         "Format rada je A4 (imperativna tehnička uputa, scored).",
         "Sve stranice moraju biti oznacene brojevima, prva numerirana je Uvod (imperativ 'obavezno', scored kao page-numbers).",
@@ -8412,6 +9731,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje zavrsnog i diplomskog rada (MEFOS, 2025)",
@@ -8432,6 +9758,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje zavrsnog i diplomskog rada (MEFOS, 2025)",
@@ -8452,6 +9785,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Uputa za oblikovanje diplomskoga rada (MEFST, 2021)",
@@ -8504,6 +9844,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Medimursko veleuciliste u Cakovcu, 19.9.2024)",
@@ -8533,6 +9880,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Medimursko veleuciliste u Cakovcu, 19.9.2024)",
@@ -8560,6 +9914,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu (Medimursko veleuciliste u Cakovcu, 19.9.2024)",
@@ -8587,6 +9948,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -8616,6 +9983,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Uvod",
         "Materijali i metode",
@@ -8644,6 +10017,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Uvod",
         "Razrada teme",
@@ -8692,6 +10071,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -8710,10 +10095,21 @@
       "citation": "chicago-notes",
       "font": "Calibri",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Diplomski sveučilišni studij Protestantska teologija",
           "u": "https://mvi.unizg.hr/studiji/diplomski-sveucilisni-studij-protestantska-teologija/"
+        },
+        {
+          "t": "Upute za pismene radove, odjeljak Format",
+          "u": "https://mvi.unizg.hr/wp-content/uploads/2025/10/Prototip-rada.docx"
         }
       ]
     },
@@ -8728,10 +10124,21 @@
       "citation": "chicago-notes",
       "font": "Calibri",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prijediplomski sveučilišni studij Protestantska teologija",
           "u": "https://mvi.unizg.hr/studiji/prijediplomski-sveucilisni-studij-protestantska-teologija/"
+        },
+        {
+          "t": "Upute za pismene radove, odjeljak Format",
+          "u": "https://mvi.unizg.hr/wp-content/uploads/2025/10/Prototip-rada.docx"
         }
       ]
     },
@@ -8746,7 +10153,20 @@
       "verifiedAt": "2026-12-09",
       "citation": "chicago-notes",
       "font": "Calibri",
-      "size": 12
+      "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
+      "sources": [
+        {
+          "t": "Upute za pismene radove, odjeljak Format",
+          "u": "https://mvi.unizg.hr/wp-content/uploads/2025/10/Prototip-rada.docx"
+        }
+      ]
     },
     {
       "id": "oss-diplomski",
@@ -8787,6 +10207,7 @@
       "pageMax": 50,
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu završnog rada (Sveučilišni odjel za stručne studije Sveučilišta u Splitu, odsjeci za elektrotehniku, strojarstvo i informacijske tehnologije, studeni 2018.)",
@@ -8896,6 +10317,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "izjava o akademskoj cestitosti"
       ],
@@ -8918,6 +10346,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "izjava o akademskoj cestitosti"
       ],
@@ -8978,6 +10413,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -8999,6 +10440,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (PFRI, 26.3.2025)",
@@ -9016,6 +10464,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -9054,6 +10509,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (PFRI, 26.3.2025)",
@@ -9074,6 +10536,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskih i drugih ocjenskih radova (PFST, 2022)",
@@ -9094,6 +10557,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskih i drugih ocjenskih radova (PFST, 2022)",
@@ -9115,6 +10579,12 @@
       "pageMax": 80,
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "facts": [
         "Format tiska je A4, prored 1,5 i margine 2,5 cm sa svake strane (imperativ, scored).",
         "Veličina slova u tekstu treba biti 11 ili 12 pt (imperativ, scored).",
@@ -9143,6 +10613,13 @@
       "pageMax": 35,
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {}
       ]
@@ -9158,6 +10635,13 @@
       "verifiedAt": "2026-12-09",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskoga rada (obrazac DR.08, verzija 2025-02-06, Sveuciliste u Zagrebu)",
@@ -9186,6 +10670,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "facts": [
         "Rad se piše fontom Times New Roman, tijelo teksta veličine 12 pt, prored 1,5 (imperativ, scored).",
         "Margine: lijevo 3,0 cm, gore, dolje i desno 2,5 cm (imperativ, scored).",
@@ -9244,6 +10735,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "uvod",
         "pregled dosadasnjih istrazivanja i literature",
@@ -9317,6 +10814,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute i predlozak za pisanje i opremu Seminara III (Geoloski odsjek PMF-a, azurirano 2024)",
@@ -9332,6 +10830,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "pageNumbering": "od-uvoda",
       "sources": [
         {}
       ]
@@ -9380,6 +10879,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (PMFST, odjel bio/kem)",
@@ -9402,6 +10907,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog rada (PMFST, odjel bio/kem)",
@@ -9422,6 +10933,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "uvod",
         "sredisnji dio",
@@ -9462,6 +10980,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -9521,6 +11046,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -9579,6 +11111,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -9640,6 +11179,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "uvod",
         "sredisnji dio",
@@ -9684,6 +11230,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -9744,6 +11297,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3.5
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -9808,6 +11369,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sažetak na hrvatskom",
         "abstract na engleskom",
@@ -9855,6 +11423,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sadržaj",
         "uvod",
@@ -9896,6 +11471,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3.5
+      },
+      "justify": true,
       "sections": [
         "sazetak",
         "uvod",
@@ -9942,6 +11524,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3.5
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -10006,6 +11596,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3.5
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sections": [
         "izjava o izvornosti",
         "sadržaj",
@@ -10064,6 +11662,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "uvod",
         "sredisnji dio",
@@ -10108,6 +11713,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje i predaju zavrsnog/diplomskog rada (Pravni fakultet Osijek)",
@@ -10126,6 +11737,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorske disertacije, Poslijediplomski sveucilisni (doktorski) studij Pravo (Pravni fakultet Osijek)",
@@ -10147,6 +11764,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Smjernice i silabus za seminar iz kolegija Radno i socijalno pravo te Osnove radnog i socijalnog prava, 2025./2026. (Pravni fakultet Osijek)",
@@ -10167,6 +11790,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje i predaju zavrsnog/diplomskog rada (Pravni fakultet Osijek)",
@@ -10187,6 +11816,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu studentskih pisanih radova (PRAVRI, rev. 2023)",
@@ -10204,6 +11839,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -10226,6 +11868,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu studentskih pisanih radova (PRAVRI, rev. 2023)",
@@ -10245,6 +11893,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu studentskih pisanih radova (PRAVRI, rev. 2023)",
@@ -10265,6 +11919,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu studentskih pisanih radova (PRAVRI, rev. 2023)",
@@ -10325,6 +11985,13 @@
       "font": "Arial",
       "size": 11,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje, ocjenu i obranu diplomskog rada (PTFOS, 2020)",
@@ -10345,6 +12012,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 2,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na preddiplomskim strucnim i specijalistickim diplomskim strucnim studijima (PVZG, 2018)",
@@ -10365,6 +12039,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 2,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na preddiplomskim strucnim i specijalistickim diplomskim strucnim studijima (PVZG, 2018)",
@@ -10385,6 +12066,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "facts": [
         "Predlozak (RGNF) izrijekom vrijedi za završni i diplomski rad; sastavni dio Uputa 2025.",
         "Font Times New Roman 12 pt, prored 1,5 (imperativ \"koristi se\") -> scored.",
@@ -10415,6 +12102,13 @@
       "verifiedAt": "2026-12-09",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskoga rada (obrazac DR.08, verzija 2025-02-06, Sveuciliste u Zagrebu)",
@@ -10447,6 +12141,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "facts": [
         "Predlozak (RGNF) izrijekom vrijedi za završni i diplomski rad; sastavni dio Uputa 2025.",
         "Font Times New Roman 12 pt, prored 1,5 (imperativ \"koristi se\") -> scored.",
@@ -10481,6 +12181,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i samoarhiviranje završnog / diplomskog rada (RITEH, 2025)",
@@ -10498,6 +12205,13 @@
       ],
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu i opremanje doktorskih radova na Sveucilistu u Rijeci (2024)",
@@ -10520,6 +12234,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i samoarhiviranje završnog / diplomskog rada (RITEH, 2025)",
@@ -10539,6 +12260,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskih radova, preddiplomski strucni studij Racunovodstvo i financije (RRiF Visoka skola za financijski menadzment u Zagrebu, 2017.)",
@@ -10558,6 +12286,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskih radova, preddiplomski strucni studij Racunovodstvo i financije i specijalisticki diplomski strucni studij Korporativne financije (RRiF, 2017.)",
@@ -10579,6 +12314,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (RRiF Visoka skola)",
@@ -10598,6 +12340,12 @@
       "citation": "apa7",
       "font": "Times New Roman",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sources": [
         {
           "t": "Pravilnik o završnom radu Veleučilišta menadžmenta i sigurnosti Securus u Puli (travanj 2023.)",
@@ -10620,6 +12368,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Rad se piše fontom Times New Roman, veličina 12, prored 1,5 retka, obostrano poravnanje (imperativ, scored).",
         "Margine su 2,5 cm sa svih strana; zaglavlje unutar gornjih 2,5 cm (imperativ, scored).",
@@ -10648,6 +12403,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -10664,10 +12425,8 @@
         "final"
       ],
       "verifiedAt": "2026-07-16",
-      "pageMax": 30,
       "font": "Times New Roman",
       "size": 12,
-      "spacing": 1,
       "sections": [
         "sazetak na hrvatskom",
         "abstract na engleskom",
@@ -10676,7 +12435,15 @@
         "zivotopis",
         "popis literature"
       ],
+      "facts": [
+        "Pravilnik za 2026./27. u Prilogu II. za završni rad navodi prored 1,5 i najviše 40 stranica.",
+        "Za upis prije 1. listopada 2023. provjerite pravila pri upisu. Ako ste ponavljali godinu, mirovali ili promijenili program, provjerite primjenu članaka 61. i 62."
+      ],
       "sources": [
+        {
+          "t": "Pravilnik o studiranju iz 2026., članci 61. i 64. te Prilog II",
+          "u": "https://www.simet.unizg.hr/sites/default/files/Dokumenti/Pravilnik%20o%20studiranju%202026%20procisceni%20tekst.pdf"
+        },
         {
           "t": "Pravilnik o studiranju na preddiplomskim studijima i diplomskom studiju Metalurskog fakulteta (Prilog II: Naputak o zavrsnom radu)",
           "u": "https://arhiva.simet.hr/vidik.simet.hr/simet/hr/nastava/osnovna-pravila-studiranja/pravilnik-o-studiranju/Pravilnik%20o%20studiranju%20na%20preddiplomskim%20i%20diplomskom%20studiju%20Metalurskog%20fakulteta.pdf"
@@ -10696,6 +12463,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "najmanje 50 stranica (diplomski rad)"
       ],
@@ -10723,6 +12497,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "najmanje 30 stranica (zavrsni rad)"
       ],
@@ -10750,6 +12531,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "najmanje 50 stranica (diplomski rad)"
       ],
@@ -10777,6 +12565,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "najmanje 50 stranica (diplomski rad)"
       ],
@@ -10804,6 +12599,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "najmanje 30 stranica (zavrsni rad)"
       ],
@@ -10832,6 +12634,13 @@
       "font": "Arial",
       "size": 11,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Numeracija stranica ide od sažetka do kraja teksta, u donji desni kut (imperativ -> scored).",
         "Sadržaj je obvezna cjelina rada (imperativ -> scored).",
@@ -10857,6 +12666,13 @@
       "verifiedAt": "2026-12-09",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskoga rada (obrazac DR.08, verzija 2025-02-06, Sveuciliste u Zagrebu)",
@@ -10890,6 +12706,13 @@
       "font": "Arial",
       "size": 11,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "facts": [
         "Iste Upute (FSDT, 2024) izrijekom vrijede i za završni (prijediplomski) rad.",
         "Numeracija stranica ide od sažetka do kraja teksta, u donji desni kut (imperativ -> scored).",
@@ -10917,6 +12740,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak o zavrsnom/diplomskom radu (Tehnicki fakultet Pula, 2025)",
@@ -10937,6 +12766,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Naputak o zavrsnom/diplomskom radu (Tehnicki fakultet Pula, 2025)",
@@ -10957,6 +12792,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sadrzaj",
         "uvod",
@@ -10990,6 +12832,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sadrzaj",
         "uvod",
@@ -11022,6 +12871,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sadrzaj",
         "uvod",
@@ -11053,6 +12909,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -11073,6 +12935,13 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "sadrzaj",
         "uvod",
@@ -11105,6 +12974,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima (Akademija za umjetnost i kulturu u Osijeku, veljaca 2024)",
@@ -11129,6 +13004,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje studentskih radova na Odsjeku za kulturu, medije i menadžment (AUK Osijek)",
@@ -11166,6 +13047,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima (Akademija za umjetnost i kulturu u Osijeku, veljaca 2024)",
@@ -11190,6 +13077,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (Učiteljski fakultet u Rijeci, 2024)",
@@ -11208,6 +13096,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3.5,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sections": [
         "Uvod",
         "Razrada (diskusija)",
@@ -11237,6 +13132,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovna stranica",
         "Sazetak s kljucnim rijecima",
@@ -11273,6 +13175,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -11295,6 +13203,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sections": [
         "Naslovna stranica",
         "Sazetak s kljucnim rijecima",
@@ -11376,6 +13291,13 @@
       "citation": "harvard",
       "font": "Calibri",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prirucnik za izradu i obranu zavrsnog/diplomskog rada (Odjel za ekonomiju, Dubrovnik, 2024)",
@@ -11395,6 +13317,13 @@
       "citation": "harvard",
       "font": "Calibri",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prirucnik za izradu i obranu zavrsnog/diplomskog rada (Odjel za ekonomiju, Dubrovnik, 2024)",
@@ -11473,6 +13402,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (Odjel za komunikologiju / mediji, Dubrovnik, 2025)",
@@ -11493,6 +13429,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu projekta prijediplomskog studija (Fakultet za medije i odnose s javnoscu, Dubrovnik, 2025)",
@@ -11517,6 +13460,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada na diplomskom studiju Marikultura (Odjel za akvakulturu, Dubrovnik)",
@@ -11541,6 +13485,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada - Povijest Jadrana i Mediterana (Odjel za humanisticke studije, Dubrovnik)",
@@ -11560,6 +13511,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog rada na strucnom prijediplomskom studiju Sestrinstvo (Odjel za zdravstvene studije, Dubrovnik)",
@@ -11584,6 +13542,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Naputak za oblikovanje i opremu diplomskog rada (Odjel za umjetnost i restauraciju, Dubrovnik)",
@@ -11604,6 +13569,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na prijediplomskom studiju (Odjel za umjetnost i restauraciju, Dubrovnik, 25.9.2025)",
@@ -11632,6 +13604,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.25,
+        "bottom": 2,
+        "left": 2.25
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -11652,6 +13631,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.25,
+        "bottom": 2,
+        "left": 2.25
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -11670,6 +13656,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute o izradi i opremanju doktorskih radova Sveucilista Sjever (Obrazac 12)",
@@ -11690,6 +13682,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.25,
+        "bottom": 2,
+        "left": 2.25
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -11710,6 +13709,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.25,
+        "bottom": 2,
+        "left": 2.25
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -11730,6 +13736,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.25,
+        "bottom": 2,
+        "left": 2.25
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -11750,6 +13763,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2.25,
+        "bottom": 2,
+        "left": 2.25
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje završnog i diplomskog rada (Sveučilište Sjever, sijecanj 2026)",
@@ -11769,6 +13789,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11788,6 +13814,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11807,6 +13839,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11826,6 +13864,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11845,6 +13889,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11864,6 +13914,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11883,6 +13939,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11902,6 +13964,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za izradu Zavrsnog rada/Diplomskog rada na Sveucilistu u Slavonskom Brodu (Senat, 28.6.2024)",
@@ -11953,6 +14021,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na preddiplomskom studiju arheologije (2016)",
@@ -11976,6 +14051,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom radu na preddiplomskom studiju arheologije (2016)",
@@ -12000,6 +14082,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Prilog 2: Upute za pisanje diplomskog rada (Odjel za ekologiju, agronomiju i akvakulturu)",
@@ -12027,6 +14110,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prilog 2: Upute za pisanje diplomskog rada (Odjel za ekologiju, agronomiju i akvakulturu)",
@@ -12093,6 +14183,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje diplomskoga rada (Odjel za etnologiju i antropologiju, 2021)",
@@ -12181,6 +14278,14 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada (Odjel za francuske i frankofonske studije, Zadar)",
@@ -12220,6 +14325,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
       "sources": [
         {
           "t": "Pravilnik o izradi diplomskog rada (Odjel za germanistiku, 2017)",
@@ -12239,6 +14350,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izradi diplomskog rada (Odjel za germanistiku, 2017)",
@@ -12262,6 +14380,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada, Diplomski studij hispanistike (2022/23)",
@@ -12341,6 +14466,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje seminarskih, zavrsnih i diplomskih radova (Odjel za klasicnu filologiju, 2021)",
@@ -12360,6 +14492,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za oblikovanje seminarskih, zavrsnih i diplomskih radova (Odjel za klasicnu filologiju, 2021)",
@@ -12434,6 +14573,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za pedagogiju, Zadar, 2019)",
@@ -12453,6 +14599,13 @@
       "font": "Merriweather",
       "size": 10,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog/diplomskog rada (Pomorski odjel, Sveuciliste u Zadru)",
@@ -12472,6 +14625,13 @@
       "font": "Merriweather",
       "size": 10,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog rada (Pomorski odjel, Sveuciliste u Zadru)",
@@ -12490,6 +14650,12 @@
       "verifiedAt": "2026-07-04",
       "size": 12,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za povijest, 2012)",
@@ -12514,6 +14680,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za prijavu i izradu diplomskoga rada (Odjel za povijest umjetnosti, Zadar, 2019)",
@@ -12534,6 +14707,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za prijavu i izradu zavrsnoga rada (Odjel za povijest umjetnosti, Zadar, 2019)",
@@ -12553,6 +14733,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za povijest, 2012)",
@@ -12577,6 +14764,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sources": [
         {
           "t": "Upute za izradu diplomskog rada (Odjel za psihologiju, Zadar, 2021)",
@@ -12599,6 +14792,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (Odjel za psihologiju, Zadar)",
@@ -12628,6 +14827,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za prijavu zavrsnog rada (Odjel za sociologiju, administrativne)",
@@ -12694,6 +14900,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Uvod",
@@ -12724,6 +14936,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnoga i diplomskog rada (Odjel za turizam i komunikacijske znanosti, Zadar)",
@@ -12743,6 +14962,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnoga i diplomskog rada (Odjel za turizam i komunikacijske znanosti, Zadar)",
@@ -12762,6 +14988,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravila i upute o izradi diplomskog rada, 2018 (Odjel za izobrazbu ucitelja i odgojitelja, Zadar)",
@@ -12856,6 +15089,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Upute za oblikovanje doktorskog rada (Obrazac DR.SC.-08)",
@@ -12874,6 +15113,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 2,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Natječaj za upis na sveučilišni specijalistički studij u ak. god. 2026./2027.",
@@ -12898,6 +15143,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog/diplomskog rada (Veleuciliste Marko Marulic u Kninu, sijecanj 2024)",
@@ -12923,6 +15175,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog/diplomskog rada (Veleuciliste Marko Marulic u Kninu, sijecanj 2024)",
@@ -12948,6 +15207,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 2,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za formalni izgled zavrsnog i diplomskog rada (Veleuciliste u Rijeci, 2025)",
@@ -12977,6 +15243,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 2,
+        "bottom": 3,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za formalni izgled zavrsnog i diplomskog rada (Veleuciliste u Rijeci, 2025)",
@@ -13005,6 +15278,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prilog 4 - Upute za izradu zavrsnog/diplomskog rada (Veleuciliste Lavoslav Ruzicka u Vukovaru)",
@@ -13044,6 +15324,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Prilog 4 - Upute za izradu zavrsnog/diplomskog rada (Veleuciliste Lavoslav Ruzicka u Vukovaru)",
@@ -13068,6 +15355,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Smjernice za pisanje Zavrsnog/Diplomskog rada (Veleuciliste u Krizevcima, 2026)",
@@ -13088,6 +15382,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Smjernice za pisanje Zavrsnog/Diplomskog rada (Veleuciliste u Krizevcima, 2026)",
@@ -13108,6 +15409,13 @@
       "minReferences": 15,
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Privremeni pravilnik o završnom radu s Prilogom 7 (Veleučilište Hrvatsko zagorje Krapina, 2022)",
@@ -13128,6 +15436,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog/diplomskog rada (VKJS, 2024)",
@@ -13147,6 +15462,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnim radovima, Prilog 6 (VPS, 2019.)",
@@ -13167,6 +15489,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog/diplomskog rada (VKJS, 2024)",
@@ -13187,6 +15516,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sections": [
         "Sažetak",
         "Abstract (sažetak na engleskom)",
@@ -13216,6 +15551,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada (Veleuciliste Nikola Tesla u Gospicu, 2012.)",
@@ -13236,6 +15572,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sections": [
         "Sažetak",
         "Abstract (sažetak na engleskom)",
@@ -13264,6 +15606,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o završnom i diplomskom radu na Veleučilištu Ivanić-Grad (oznaka 022-PRA-07-04-2023, vrijedi od 06.04.2023.) s prilogom Upute za izradu Rada",
@@ -13284,6 +15632,12 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o završnom i diplomskom radu na Veleučilištu Ivanić-Grad (oznaka 022-PRA-07-04-2023, vrijedi od 06.04.2023.) s prilogom Upute za izradu Rada",
@@ -13340,10 +15694,17 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
-          "t": "Upute za izradu zavrsnog rada (Veleuciliste studija sigurnosti, lipanj 2023)",
-          "u": "https://www.ssbm.ch/dokument/Upute%20za%20izradu%20zavrsnog%20rada.pdf?_t=1699439120"
+          "t": "Upute za izradu diplomskog rada (Veleučilište studija sigurnosti)",
+          "u": "https://www.ssbm.ch/dokument/Upute%20za%20izradu%20diplomskog%20rada.pdf?_t=1699439120"
         }
       ]
     },
@@ -13360,6 +15721,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu zavrsnog rada (Veleuciliste studija sigurnosti, lipanj 2023)",
@@ -13380,6 +15748,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu i oblikovanje diplomskog rada (Veleučilište u Bjelovaru, 2025)",
@@ -13402,6 +15777,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada, strucni diplomski studij Sestrinstvo (Veleuciliste u Bjelovaru, 2024.)",
@@ -13424,6 +15800,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Upute za izradu seminarskog rada, strucni prijediplomski studij Sestrinstvo (Veleuciliste u Bjelovaru, 2022.)",
@@ -13445,6 +15822,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog rada, Sestrinstvo (Veleuciliste u Bjelovaru, srpanj 2025)",
@@ -13469,6 +15853,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pisanje zavrsnog rada, Mehatronika i Racunarstvo (Veleuciliste u Bjelovaru, srpanj 2025)",
@@ -13532,6 +15923,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -13554,6 +15951,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -13593,6 +15996,12 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.54,
+        "right": 2.54,
+        "bottom": 2.54,
+        "left": 2.54
+      },
       "sources": [
         {
           "t": "Upute za pisanje seminarskih i zavrsnih radova, Poslovni odjel (Veleuciliste u Karlovcu)",
@@ -13680,6 +16089,14 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za pisanje rada, Strojarski odjel (Veleuciliste u Karlovcu, 2025)",
@@ -13701,6 +16118,14 @@
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2,
+        "right": 2,
+        "bottom": 2,
+        "left": 2.5
+      },
+      "justify": true,
+      "pageNumbering": "od-uvoda",
       "sources": [
         {
           "t": "Upute za pisanje rada, Strojarski odjel (Veleuciliste u Karlovcu, 2025)",
@@ -13721,6 +16146,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu s Prilogom I: Upute za izradu (Veleuciliste u Sibeniku, 2023)",
@@ -13745,6 +16171,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom i diplomskom radu s Prilogom I: Upute za izradu (Veleuciliste u Sibeniku, 2023)",
@@ -13771,6 +16198,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pripremu i pisanje završnog i diplomskog rada (Veleučilište u Virovitici, 2025)",
@@ -13792,6 +16226,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pripremu i pisanje seminarskog rada, strucni prijediplomski i strucni diplomski studij (Veleuciliste u Virovitici, 2025.)",
@@ -13814,6 +16255,13 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Upute za pripremu i pisanje završnog i diplomskog rada (Veleučilište u Virovitici, 2025)",
@@ -13831,6 +16279,12 @@
       ],
       "verifiedAt": "2026-07-03",
       "citation": "custom",
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sources": [
         {
           "t": "Upute za izradu i obranu završnog i diplomskog rada (Veleučilište Velika Gorica, 2013)",
@@ -13848,6 +16302,12 @@
       ],
       "verifiedAt": "2026-07-03",
       "citation": "custom",
+      "margins": {
+        "top": 2.5,
+        "right": 2,
+        "bottom": 2.5,
+        "left": 3
+      },
       "sources": [
         {
           "t": "Upute za izradu i obranu završnog i diplomskog rada (Veleučilište Velika Gorica, 2013)",
@@ -13867,6 +16327,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada na prijediplomskim strucnim studijima (ZSEM, 2023)",
@@ -13891,6 +16352,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada na prijediplomskim strucnim studijima (ZSEM, 2023)",
@@ -13915,6 +16377,7 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada na prijediplomskim strucnim studijima (ZSEM, 2023)",
@@ -13939,6 +16402,12 @@
       "pageMax": 50,
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim radovima na strucnim i specijalistickim diplomskim studijima (ZVU, 2015)",
@@ -13959,6 +16428,12 @@
       "pageMax": 50,
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sources": [
         {
           "t": "Pravilnik o zavrsnim radovima na strucnim i specijalistickim diplomskim studijima (ZVU, 2015)",
