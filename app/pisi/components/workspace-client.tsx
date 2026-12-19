@@ -70,6 +70,7 @@ import { FreeProjectPlan } from './free-project-plan'
 import { ProjectHome, type ProjectHomeDestination } from './project-home'
 import { ProjectModeOnboarding } from './project-mode-onboarding'
 import { ProjectDrawer } from './project-drawer'
+import { feedbackToTasks, readMentorTasks, type MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import { WritingComposer } from './writing-composer'
 import type { ProjectNavItem } from './project-navigation'
 import { projectNavigationDestination, type ProjectDrawerTab } from './project-navigation-routing'
@@ -82,7 +83,7 @@ const WORKSPACE_VIEW_PREFIX = 'katedra_workspace_view_v2:'
 const MOBILE_VIEW_PREFIX = 'katedra_mobile_workspace_view_v1:'
 const AGENTIC_PHASE_PREFIX = 'katedra_agentic_workspace_phase_v1:'
 
-type MentorTask = { id: string; text: string; done: boolean; sectionId?: string }
+type MentorTask = MentorTaskV1
 type PassStatus = 'idle' | 'checking' | 'active' | 'admin' | 'needed' | 'error'
 export type LektaWorkspaceSummary = {
   score: number | null
@@ -276,7 +277,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setManuscript(restoredManuscript)
       setLegacyChecks(legacyState?.checks || {})
       setLektaSummary(readLektaSummary(manifest))
-      setMentorTasks(readJson<MentorTask[]>(`${MENTOR_PREFIX}${migrated.projectId}`) || legacyState?.mentorTasks || [])
+      setMentorTasks(readMentorTasks(readJson<unknown>(`${MENTOR_PREFIX}${migrated.projectId}`) ?? legacyState?.mentorTasks ?? []))
       setProjectMode(restoredProjectMode)
       setShowOnboarding(needsOnboarding)
       const modeView = restoredProjectMode ? projectModeWorkspaceView(restoredProjectMode) : null
@@ -1116,6 +1117,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onUpdateSources={(update) => void applySourceScreening(update, manuscript.projectId)}
         onReplaceSource={(next: ManuscriptSourceV1) => updateManuscript((current) => ({ ...current, sources: current.sources.map((source) => source.id === next.id ? next : source) }))}
         onAddMentorTask={(text) => { const next = [...mentorTasks, { id: `mentor-${Date.now().toString(36)}`, text, done: false, sectionId: activeSection.id }]; setMentorTasks(next); writeStorage(getBrowserStorage(), `${MENTOR_PREFIX}${manuscript.projectId}`, JSON.stringify(next)) }}
+        onImportMentorFeedback={(items) => { const added = feedbackToTasks(manuscript, items, mentorTasks); if (added.length) { const next = [...mentorTasks, ...added]; setMentorTasks(next); writeStorage(getBrowserStorage(), `${MENTOR_PREFIX}${manuscript.projectId}`, JSON.stringify(next)) } return added.length }}
         onToggleMentorTask={(id) => { const next = mentorTasks.map((task) => task.id === id ? { ...task, done: !task.done } : task); setMentorTasks(next); writeStorage(getBrowserStorage(), `${MENTOR_PREFIX}${manuscript.projectId}`, JSON.stringify(next)) }}
         onBackup={() => downloadJson(manuscript)}
         onRestore={(file) => void (async () => {

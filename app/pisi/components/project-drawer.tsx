@@ -10,6 +10,8 @@ import type { LektaWorkspaceSummary } from './workspace-client'
 import type { VersionHistory } from '../../../lib/manuscript/versions-history'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
+import { MentorFeedbackPanel } from './mentor-feedback-panel'
+import type { MentorFeedbackItem, MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FoundSourcesPanel } from './sources/found-sources-panel'
@@ -37,6 +39,7 @@ export function ProjectDrawer({
   onReplaceSource,
   onAddMentorTask,
   onToggleMentorTask,
+  onImportMentorFeedback,
   onBackup,
   onRestore,
   onImportText,
@@ -54,7 +57,7 @@ export function ProjectDrawer({
   open: boolean
   manuscript: ManuscriptV1
   legacyChecks: Record<string, boolean>
-  mentorTasks: Array<{ id: string; text: string; done: boolean; sectionId?: string }>
+  mentorTasks: MentorTaskV1[]
   lektaSummary: LektaWorkspaceSummary
   passActive: boolean
   onClose: () => void
@@ -67,6 +70,8 @@ export function ProjectDrawer({
   onReplaceSource?: (source: ManuscriptSourceV1) => void
   onAddMentorTask: (text: string) => void
   onToggleMentorTask: (id: string) => void
+  /** Komentari iz Worda ili e-maila; vraća broj dodanih zadataka. */
+  onImportMentorFeedback?: (items: MentorFeedbackItem[]) => number
   onBackup: () => void
   onRestore: (file: File) => void
   onImportText: (file: File) => void
@@ -140,14 +145,7 @@ export function ProjectDrawer({
           )}
 
           {tab === 'mentor' && (
-            <section>
-              <p className="pis-kicker">Povratne informacije</p><h3>Komentar postaje zadatak.</h3>
-              <form className="pis-inline-form" onSubmit={(event) => { event.preventDefault(); if (mentorText.trim()) { onAddMentorTask(mentorText.trim()); setMentorText('') } }}><input value={mentorText} onChange={(event) => setMentorText(event.target.value)} placeholder="npr. Uvod treba jasniju tezu" /><button type="submit">Dodaj</button></form>
-              <ul className="pis-tool-list">
-                {mentorTasks.map((task) => <li key={task.id} className={task.done ? 'is-done' : ''}><label><input type="checkbox" checked={task.done} onChange={() => onToggleMentorTask(task.id)} /><span>{task.text}</span></label></li>)}
-                {!mentorTasks.length && <li className="is-empty">Nema otvorenih mentorovih komentara.</li>}
-              </ul>
-            </section>
+            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} />
           )}
 
           {tab === 'rules' && (
@@ -188,7 +186,7 @@ export function ProjectDrawer({
               </>}
               <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
-              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} />}
+              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} />}
             </section>
           )}
 

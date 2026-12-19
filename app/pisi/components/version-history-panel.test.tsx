@@ -42,4 +42,23 @@ describe('VersionHistoryPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Spremi verziju sada' }))
     expect(onSaveNow).toHaveBeenCalled()
   })
+
+  it('uspoređuje odabranu verziju s trenutnim tekstom po poglavljima i odlomcima', async () => {
+    const user = userEvent.setup()
+    const current = { sections: manuscript.sections.map((s, i) => (i === 0 ? { ...s, content: plainTextDocument('Sadržaj nove verzije rada') } : s)) }
+    render(<VersionHistoryPanel status="available" versions={[version]} onSaveNow={vi.fn()} onRestore={vi.fn()} current={current} />)
+    await user.click(screen.getByRole('button', { name: /Pregledaj verziju/ }))
+    await user.click(screen.getByRole('button', { name: 'Usporedi s trenutnim tekstom' }))
+    expect(screen.getByText(/1 promijenjeno poglavlje, \+1 riječi/)).toBeTruthy()
+    expect(screen.getByText('+ Sadržaj nove verzije rada')).toBeTruthy()
+    expect(screen.getByText('− Sadržaj stare verzije')).toBeTruthy()
+  })
+
+  it('bez razlike javlja da je tekst jednak verziji', async () => {
+    const user = userEvent.setup()
+    render(<VersionHistoryPanel status="available" versions={[version]} onSaveNow={vi.fn()} onRestore={vi.fn()} current={manuscript} />)
+    await user.click(screen.getByRole('button', { name: /Pregledaj verziju/ }))
+    await user.click(screen.getByRole('button', { name: 'Usporedi s trenutnim tekstom' }))
+    expect(screen.getByRole('status').textContent).toBe('Trenutni tekst jednak je ovoj verziji.')
+  })
 })
