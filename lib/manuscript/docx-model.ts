@@ -2,18 +2,21 @@ import type { ManuscriptSectionKind, ManuscriptV1, TiptapNode } from './types'
 import { footnoteText, isFootnote } from './footnotes'
 import { tableData, type TableData } from './tables'
 import { chartData, type ChartData } from './charts'
+import { figureData, type FigureData } from './figures'
 import { isSafeManuscriptHref } from './links'
 
 /** Odsječak teksta; s `footnote` je to oznaka fusnote (tekst prazan), a `footnote` je tekst bilješke. */
 export type ExportRun = { text: string; bold: boolean; italic: boolean; link?: string; footnote?: string }
 export type ExportBlock = {
-  type: 'paragraph' | 'heading' | 'bullet' | 'numbered' | 'quote' | 'table' | 'chart'
+  type: 'paragraph' | 'heading' | 'bullet' | 'numbered' | 'quote' | 'table' | 'chart' | 'figure'
   level?: number
   runs: ExportRun[]
   /** Samo za `table`: natpis, izvor i ćelije (prvi redak je zaglavlje). */
   table?: TableData
   /** Samo za `chart`: natpis, izvor, vrsta i podaci grafikona. */
   chart?: ChartData
+  /** Samo za `figure`: referenca slike, natpis, izvor i licencija. */
+  figure?: FigureData
 }
 export type ManuscriptExportModel = {
   title: string
@@ -62,6 +65,8 @@ function nodesToBlocks(nodes: TiptapNode[], listType?: 'bullet' | 'numbered'): E
     if (table) result.push({ type: 'table', runs: [], table })
     const chart = chartData(node)
     if (chart) result.push({ type: 'chart', runs: [], chart })
+    const figure = figureData(node)
+    if (figure) result.push({ type: 'figure', runs: [], figure })
   }
   return result
 }

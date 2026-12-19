@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+
+import { displayReferenceNotes, manuscriptDisplays, unreferencedDisplays } from './displays'
+import type { ManuscriptV1, TiptapNode } from './types'
+
+const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const table = (caption: string): TiptapNode => ({ type: 'dataTable', attrs: { caption, source: 'DZS', rows: [['A', 'B'], ['1', '2']] } })
+const chart = (caption: string): TiptapNode => ({ type: 'dataChart', attrs: { caption, source: 'DZS', kind: 'stupci', rows: [['A', 'B'], ['x', '2']] } })
+const section = (id: string, order: number, content: TiptapNode[]) => ({ id, title: id, kind: 'chapter' as const, order, status: 'draft' as const, updatedAt: '', content: { type: 'doc', content } })
+const work = (...sections: ReturnType<typeof section>[]): Pick<ManuscriptV1, 'sections'> => ({ sections })
+
+describe('prikazi i njihovo spominjanje u tekstu', () => {
+  it('numerira tablice i grafikone zasebno, redom sekcija kao izvoz', () => {
+    const items = manuscriptDisplays(work(section('b', 1, [table('Druga'), chart('Prvi')]), section('a', 0, [table('Prva')])))
+    expect(items.map((item) => [item.kind, item.number, item.caption])).toEqual([['tablica', 1, 'Prva'], ['tablica', 2, 'Druga'], ['grafikon', 1, 'Prvi']])
+  })
+
+  it('poziv u bilo kojem padežu i u fusnoti vrijedi; nespomenuti prikaz se javlja', () => {
+    const manuscript = work(section('a', 0, [
+      para('Kao što pokazuje tablica 1, rast je stalan.'),
+      table('Rast'),
+      { type: 'paragraph', content: [{ type: 'text', text: 'Pad je vidljiv' }, { type: 'footnote', attrs: { text: 'Vidi grafikon 1.' } }] },
+      chart('Pad'),
+      table('Bez poziva'),
+    ]))
+    expect(unreferencedDisplays(manuscript).map((item) => `${item.kind} ${item.number}`)).toEqual(['tablica 2'])
+    expect(displayReferenceNotes(manuscript)[0]).toContain('Tablica 2 (Bez poziva)')
+  })
+
+  it('negativna kontrola: studentov natpis "Tablica 1." i broj 12 nisu poziv na tablicu 1', () => {
+    const manuscript = work(section('a', 0, [para('Tablica 1. Rast'), table('Rast'), para('U tablici 12 su ostali podaci.')]))
+    expect(unreferencedDisplays(manuscript)).toHaveLength(1)
+    expect(displayReferenceNotes(work(section('a', 0, [para('U tablici 1 je rast.'), table('Rast')])))).toEqual([])
+  })
+})

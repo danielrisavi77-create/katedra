@@ -1,6 +1,7 @@
 import { footnoteText, inlineFootnote, inlineNodesWithFootnotes, isFootnote } from './footnotes'
 import { isTable, parseTableText, tableData, tableText } from './tables'
 import { chartData, chartText, isChart, parseChartText } from './charts'
+import { FIGURE_NODE, figureData, figureText, parseFigureText, type FigureData } from './figures'
 import type {
   LegacyWorkType,
   ManuscriptSectionKind,
@@ -104,12 +105,17 @@ export function documentText(node: TiptapNode | null | undefined): string {
   return collectText(node, true).replace(/[ \t]+\n/g, '\n').trim()
 }
 
-export function plainTextDocument(text: string): TiptapNode {
+/**
+ * Tekst u rukopis: prazan redak dijeli blokove, ^[...] je fusnota, tekstualni oblik tablice, grafikona
+ * ili slike vraća se u blok. Slika se vraća samo kad je poznata (`figures`, npr. iz trenutnog sadržaja),
+ * jer tekst ne nosi njezine bajtove.
+ */
+export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
   const content = text
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
+    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseFigureText(paragraph, figures) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
@@ -128,6 +134,7 @@ function collectText(node: TiptapNode | null | undefined, notes: boolean): strin
   // Tablica: u tekstu rada kao tekstualni oblik (vraća se u blok), u opsegu se ne broji.
   if (isTable(node)) { const data = tableData(node); return notes && data ? tableText(data) : '' }
   if (isChart(node)) { const data = chartData(node); return notes && data ? chartText(data) : '' }
+  if (node.type === FIGURE_NODE) { const data = figureData(node); return notes && data ? figureText(data) : '' }
   const own = typeof node.text === 'string' ? node.text : ''
   // Odlomak i naslov: odsječci teksta nose vlastite razmake, pa se spajaju bez razdjelnika
   // (inače bi podebljana riječ ili fusnota razbila redak); prijelom retka ostaje prijelom.

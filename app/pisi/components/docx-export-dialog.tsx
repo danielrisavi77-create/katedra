@@ -9,13 +9,14 @@ import { cityFromInstitution, formatNotes, formatReport, resolveDocumentFormat, 
 import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
+import { displayReferenceNotes } from '../../../lib/manuscript/displays'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 type Phase =
   | { kind: 'loading' }
   | { kind: 'ready' }
   | { kind: 'busy' }
-  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean; chartsAsTables?: number }
+  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean; chartsAsTables?: number; figuresMissing?: number }
   | { kind: 'error' }
 
 export function DocxExportDialog({
@@ -55,6 +56,7 @@ export function DocxExportDialog({
   const report = useMemo(() => formatReport(format), [format])
   const notes = useMemo(() => formatNotes(facts), [facts])
   const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)), [manuscript])
+  const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
   const fallbackCount = report.filter((line) => line.source === 'zadano').length
 
   const download = async () => {
@@ -69,7 +71,7 @@ export function DocxExportDialog({
         city: city.trim() || undefined,
         year: year.trim(),
       })
-      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables })
+      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables, figuresMissing: result.figuresMissing })
     } catch {
       setPhase({ kind: 'error' })
     }
@@ -85,6 +87,7 @@ export function DocxExportDialog({
               <h2 id="pis-export-title">Word je preuzet.</h2>
               <p>Datoteka <b>{phase.filename}</b> spremljena je na tvoj uređaj.</p>
               {phase.chartsAsTables ? <p className="pis-import-note" role="note" data-charts-as-tables>{`Preglednik nije uspio iscrtati ${phase.chartsAsTables === 1 ? 'jedan grafikon' : `${phase.chartsAsTables} grafikona`}, pa je u Wordu tablica istih podataka. Pokušaj ponovno u drugom pregledniku.`}</p> : null}
+              {phase.figuresMissing ? <p className="pis-import-note" role="note" data-figures-missing>{`${phase.figuresMissing === 1 ? 'Jedna slika nije' : `${phase.figuresMissing} slika nije`} na ovom uređaju, pa u Wordu stoji natpis s napomenom. Slike ostaju na uređaju na kojem su dodane.`}</p> : null}
               {phase.pageNumberingFallback && <p className="pis-import-note" role="note" data-page-numbering-fallback>Profil traži brojeve stranica od Uvoda, ali rad nema dio naslovljen Uvod. Stranice su zato numerirane redom od prve stranice iza naslovnice.</p>}
               <p>Pri otvaranju Word pita smije li ažurirati polja. Odaberi Da: tako se popune sadržaj, popisi i brojevi stranica.</p>
               <div className="pis-export-next">
@@ -103,6 +106,7 @@ export function DocxExportDialog({
                 <>
                   {notes.map((note) => <p key={note} className="pis-import-note" role="note">{note}</p>)}
                   {referenceNote.map((note) => <p key={note} className="pis-import-note" role="note" data-reference-note>{note}</p>)}
+                  {displayNote.map((note) => <p key={note} className="pis-import-note" role="note" data-display-note>{note}</p>)}
                   <table className="pis-export-values">
                     <caption>Izgled dokumenta</caption>
                     <thead><tr><th scope="col">Postavka</th><th scope="col">Vrijednost</th><th scope="col">Podrijetlo</th></tr></thead>

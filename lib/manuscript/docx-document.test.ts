@@ -426,6 +426,33 @@ describe('Word po fakultetu: grafikoni', () => {
   })
 })
 
+describe('Word po fakultetu: slike', () => {
+  const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 255, 255, 63, 0, 5, 254, 2, 254, 167, 53, 129, 132, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130])
+  const withFigure = () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(para('Tekst.'), { type: 'figureImage', attrs: { imageId: 'img-abc123', caption: 'Shema', source: 'Wikimedia Commons', license: 'cc-by', alt: 'Shema procesa', mime: 'image/png', width: 1, height: 1 } })
+    return manuscript
+  }
+
+  it('slika iz spremišta postaje Wordova slika s natpisom slike i izvorom s licencijom', async () => {
+    const { document, summary } = buildManuscriptDocument(withFigure(), resolveDocumentFormat(FPZG), TITLE, { figureImages: new Map([['img-abc123', { bytes: PNG, mime: 'image/png' as const }]]) })
+    const files = unzip(await Packer.toBuffer(document))
+    expect(summary).toMatchObject({ figures: 1, figuresMissing: 0, hasFigureCaptions: true })
+    expect(Array.from(files.keys()).some((name) => name.startsWith('word/media/') && name.endsWith('.png'))).toBe(true)
+    const texts = all(xml(files, 'word/document.xml'), 'p').map(textOf)
+    expect(texts).toContain('Slika 1. Shema')
+    expect(texts).toContain('Izvor: Wikimedia Commons, CC BY')
+  })
+
+  it('slike koje nema na uređaju izvoz ne izmišlja: natpis, vidljiva napomena i brojač', async () => {
+    const { document, summary } = buildManuscriptDocument(withFigure(), resolveDocumentFormat(FPZG), TITLE)
+    const files = unzip(await Packer.toBuffer(document))
+    expect(summary).toMatchObject({ figures: 1, figuresMissing: 1 })
+    expect(Array.from(files.keys()).some((name) => name.startsWith('word/media/'))).toBe(false)
+    expect(all(xml(files, 'word/document.xml'), 'p').map(textOf).some((text) => text.startsWith('[Slika nije na ovom uređaju'))).toBe(true)
+  })
+})
+
 describe('Word po fakultetu: naslovnica iz profila', () => {
   const SCSR: DocumentFacts = {
     ...FPZG, institution: 'Sveučilište u Zagrebu', unitName: 'Pravni fakultet',

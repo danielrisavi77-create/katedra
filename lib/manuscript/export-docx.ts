@@ -2,6 +2,8 @@ import { Packer } from 'docx'
 
 import type { DocumentFormat } from '../academic/document-format'
 import { CHART_SIZE, chartData, chartSvg } from './charts'
+import { collectFigures } from './figures'
+import { figureStore, type StoredImage } from './figure-store'
 import { buildManuscriptDocument, docxFilename, type ManuscriptDocumentSummary, type TitlePageInfo } from './docx-document'
 import type { ManuscriptV1, TiptapNode } from './types'
 
@@ -46,7 +48,16 @@ export async function exportManuscriptDocx(
     const data = chartData(node)
     return data ? rasterizeSvg(chartSvg(data, { font: format.font.value }), CHART_SIZE.width, CHART_SIZE.height) : null
   }))
-  const { document, summary } = buildManuscriptDocument(manuscript, format, titlePage, { chartImages })
+  // Slike rukopisa iz spremišta na uređaju; slika koje ovdje nema izvozi se kao natpis s napomenom.
+  const figureImages = new Map<string, StoredImage>()
+  const store = figureStore()
+  for (const section of manuscript.sections) {
+    for (const imageId of collectFigures(section.content).keys()) {
+      const image = await store.get(imageId).catch(() => null)
+      if (image) figureImages.set(imageId, image)
+    }
+  }
+  const { document, summary } = buildManuscriptDocument(manuscript, format, titlePage, { chartImages, figureImages })
   const blob = await Packer.toBlob(document)
   const filename = docxFilename(manuscript.title || 'Rad bez naslova')
   const anchor = window.document.createElement('a')

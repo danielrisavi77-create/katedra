@@ -12,6 +12,9 @@ import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/m
 import { Footnote } from './footnote-extension'
 import { DataTable } from './table-extension'
 import { DataChart } from './chart-extension'
+import { FigureImage } from './figure-extension'
+import { FigureDialog } from './figure-dialog'
+import { figureData, figureNode, type FigureData } from '../../../lib/manuscript/figures'
 import { chartData, chartNode } from '../../../lib/manuscript/charts'
 import { TableDialog, type TableDialogResult } from './table-dialog'
 import { tableData, tableNode, type TableData } from '../../../lib/manuscript/tables'
@@ -44,6 +47,7 @@ export function ManuscriptEditor({
   // Tablica (Val 3): null zatvoreno, 'new' nova, inače podaci označene tablice za uređivanje.
   const [tableEdit, setTableEdit] = useState<'new' | TableData | null>(null)
   const [chartEdit, setChartEdit] = useState<'new' | TableDialogResult | null>(null)
+  const [figureEdit, setFigureEdit] = useState<'new' | FigureData | null>(null)
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -64,6 +68,7 @@ export function ManuscriptEditor({
       Footnote,
       DataTable,
       DataChart,
+      FigureImage,
     ],
     content: section.content,
     editorProps: {
@@ -158,6 +163,16 @@ export function ManuscriptEditor({
     else editor.chain().focus().insertContent(node).run()
     setChartEdit(null)
   }
+  const openFigure = () => {
+    const selected = editor.isActive('figureImage') ? figureData({ type: 'figureImage', attrs: editor.getAttributes('figureImage') }) : null
+    setFigureEdit(selected ?? 'new')
+  }
+  const saveFigure = (data: FigureData) => {
+    const node = figureNode(data)
+    if (figureEdit !== 'new' && editor.isActive('figureImage')) editor.chain().focus().updateAttributes('figureImage', node.attrs ?? {}).run()
+    else editor.chain().focus().insertContent(node).run()
+    setFigureEdit(null)
+  }
   const toggleLint = () => setLint((current) => (current ? null : lintDocument(editor.getJSON() as TiptapNode)))
   const applyLintFixes = () => {
     const { doc, applied } = applySafeFixesToDocument(editor.getJSON() as TiptapNode)
@@ -190,11 +205,13 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('footnote') ? 'is-active' : ''} title="Fusnota na mjestu pokazivača; označi postojeću za uređivanje" onClick={editFootnote}>¹ Fusnota</button>
         <button type="button" className={editor.isActive('dataTable') ? 'is-active' : ''} title="Tablica iz Excela s natpisom i izvorom; označi postojeću za uređivanje" onClick={openTable}>▦ Tablica</button>
         <button type="button" className={editor.isActive('dataChart') ? 'is-active' : ''} title="Grafikon iz tvojih brojki s natpisom i izvorom; označi postojeći za uređivanje" onClick={openChart}>▥ Grafikon</button>
+        <button type="button" className={editor.isActive('figureImage') ? 'is-active' : ''} title="Slika s natpisom, izvorom i licencijom; označi postojeću za uređivanje" onClick={openFigure}>▣ Slika</button>
         <i />
         <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
       </div>
       {tableEdit && <TableDialog initial={tableEdit === 'new' ? null : tableEdit} onSave={saveTable} onClose={() => setTableEdit(null)} />}
       {chartEdit && <TableDialog chart initial={chartEdit === 'new' ? null : chartEdit} onSave={saveChart} onClose={() => setChartEdit(null)} />}
+      {figureEdit && <FigureDialog initial={figureEdit === 'new' ? null : figureEdit} onSave={saveFigure} onClose={() => setFigureEdit(null)} />}
       {lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
       <EditorContent editor={editor} />
       <footer className="pis-paper-footer">

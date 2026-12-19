@@ -29,6 +29,8 @@ import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { TableData } from './tables'
 import { CHART_SIZE, chartSvg, type ChartData } from './charts'
+import type { FigureData } from './figures'
+import type { StoredImage } from './figure-store'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
 
 export interface TitlePageInfo {
@@ -54,6 +56,9 @@ export interface ManuscriptDocumentSummary {
   /** Grafikoni u dokumentu; `chartsAsTables` od njih nije dobio sliku pa je izvezen kao tablica podataka. */
   charts: number
   chartsAsTables: number
+  /** Slike u dokumentu; `figuresMissing` od njih nema bajtova na ovom uređaju pa stoji samo natpis i napomena. */
+  figures: number
+  figuresMissing: number
   /**
    * Shema brojeva stranica koja je stvarno u dokumentu. Kad profil traži brojeve od Uvoda, a rad
    * nema dio Uvod, izvoz ostaje neprekinut i to prijavljuje (`pageNumberingFallback`).
@@ -167,6 +172,34 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext): Array<Pa
 }
 
 export const SOURCE_STYLE = 'IzvorPrikaza'
+
+/**
+ * Slika: natpis "Slika N." (popis slika), slika u širini do 15 cm i izvor s licencijom ispod. Bez bajtova
+ * (slika je dodana na drugom uređaju) izvoz ne izmišlja sadržaj: ostaje natpis i vidljiva napomena.
+ */
+function figureBlock(data: FigureData, number: number, image: StoredImage | null, ctx: BodyContext): Paragraph[] {
+  const caption = data.caption ? `Slika ${number}. ${data.caption}` : `Slika ${number}.`
+  const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
+  const license = FIGURE_LICENSE_SHORT[data.license]
+  const sourceText = [data.source, license].filter(Boolean).join(', ')
+  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(`Izvor: ${sourceText}`)] })
+  if (!image) {
+    return [head, new Paragraph({ keepNext: true, children: [new TextRun({ text: '[Slika nije na ovom uređaju: dodaj je u Katedri na uređaju na kojem je spremljena ili je umetni u Wordu.]', italics: true })] }), source]
+  }
+  const width = Math.min(FIGURE_DOCX_WIDTH, data.width)
+  const height = Math.round(width * data.height / data.width)
+  const run = new ImageRun({
+    type: image.mime === 'image/jpeg' ? 'jpg' : 'png',
+    data: image.bytes,
+    transformation: { width, height },
+    altText: { name: caption, title: caption, description: data.alt || caption },
+  })
+  return [head, new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [run] }), source]
+}
+
+/** Licencija u retku izvora; vlastito djelo i javno dobro ne traže oznaku licencije. */
+const FIGURE_LICENSE_SHORT: Record<FigureData['license'], string> = { vlastito: '', 'javno-dobro': 'javno dobro', cc0: 'CC0', 'cc-by': 'CC BY', 'cc-by-sa': 'CC BY-SA', dopustenje: 'uz dopuštenje nositelja prava' }
+const FIGURE_DOCX_WIDTH = 576
 
 /** Veličina grafikona u Wordu (piksela pri 96 dpi): oko 15 cm širine, omjer kao CHART_SIZE. */
 const CHART_DOCX = { width: 576, height: Math.round(576 * CHART_SIZE.height / CHART_SIZE.width) }
@@ -292,7 +325,7 @@ export function buildManuscriptDocument(
   format: DocumentFormat,
   titlePage: TitlePageInfo,
   /** PNG svakog grafikona redom pojavljivanja (iscrtava ga preglednik iz chartSvg); null ili izostavljeno: tablica. */
-  options: { chartImages?: ReadonlyArray<Uint8Array | null> } = {},
+  options: { chartImages?: ReadonlyArray<Uint8Array | null>; figureImages?: ReadonlyMap<string, StoredImage> } = {},
 ): { document: Document; summary: ManuscriptDocumentSummary } {
   const model = manuscriptToExportModel(withCitedReferences(manuscript))
   const line = Math.round(240 * format.lineSpacing.value)
@@ -317,7 +350,7 @@ export function buildManuscriptDocument(
   const hasTableCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
     || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'table'))
   const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
-    || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'chart'))
+    || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'chart' || block.type === 'figure'))
   const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
 
   const footnoteTexts: string[] = []
@@ -327,6 +360,8 @@ export function buildManuscriptDocument(
   let tableNumber = 0
   let chartNumber = 0
   let chartsAsTables = 0
+  let figureNumber = 0
+  let figuresMissing = 0
   let first = true
   const scheme = format.pageNumbers.value.scheme
   // Indeks u `body` gdje počinje Uvod: tu počinje novi odjeljak Worda s brojem 1.
@@ -380,7 +415,11 @@ export function buildManuscriptDocument(
     const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line }
     for (const block of section.blocks) {
       if (block.type === 'table' && block.table) body.push(...tableBlock(block.table, ++tableNumber, ctx))
-      else if (block.type === 'chart' && block.chart) {
+      else if (block.type === 'figure' && block.figure) {
+        const image = options.figureImages?.get(block.figure.imageId) ?? null
+        if (!image) figuresMissing += 1
+        body.push(...figureBlock(block.figure, ++figureNumber, image, ctx))
+      } else if (block.type === 'chart' && block.chart) {
         const png = options.chartImages?.[chartNumber] ?? null
         if (!png) chartsAsTables += 1
         body.push(...chartBlock(block.chart, ++chartNumber, png, ctx))
@@ -470,6 +509,8 @@ export function buildManuscriptDocument(
       footnotes: footnoteTexts.length,
       charts: chartNumber,
       chartsAsTables,
+      figures: figureNumber,
+      figuresMissing,
       pageNumbering: applied,
       pageNumberingFallback: applied !== scheme,
     },
