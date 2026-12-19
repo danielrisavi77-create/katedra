@@ -10,6 +10,7 @@ import type { LektaWorkspaceSummary } from './workspace-client'
 import type { VersionHistory } from '../../../lib/manuscript/versions-history'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
+import { DefensePanel } from './defense-panel'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FoundSourcesPanel } from './sources/found-sources-panel'
@@ -193,15 +194,7 @@ export function ProjectDrawer({
           )}
 
           {tab === 'defense' && manuscript.workType !== 's' && (
-            <section>
-              <p className="pis-kicker">Priprema obrane</p><h3>Pripremi obranu iz svog rada.</h3>
-              <p className="pis-boundary-note">Katedra ovdje ne procjenjuje ishod obrane. Koristi lokalne podatke projekta da pripremiš temu, argumente i pitanja za mentora.</p>
-              <dl className="pis-project-facts">
-                <div><dt>Rok projekta</dt><dd>{manuscript.meta.deadline || 'Nije postavljen'}</dd></div>
-                <div><dt>Mentorovi zadaci</dt><dd>{mentorTasks.filter((task) => !task.done).length} otvoreno</dd></div>
-                <div><dt>Sekcije rukopisa</dt><dd>{manuscript.sections.length}</dd></div>
-              </dl>
-            </section>
+            <DefensePanel manuscript={manuscript} openMentorTasks={mentorTasks.filter((task) => !task.done).length} />
           )}
 
           {tab === 'help' && (
