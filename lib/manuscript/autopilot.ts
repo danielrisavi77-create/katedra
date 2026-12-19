@@ -108,6 +108,10 @@ export function targetPages(workType: LegacyWorkType, profile?: DoctrineProfileH
   if (profile?.pageMin) return Math.max(1, Math.round(profile.pageMin))
   if (profile?.wordMin && profile?.wordMax) return Math.max(1, Math.round((profile.wordMin + profile.wordMax) / 2 / WORDS_PER_PAGE))
   if (profile?.wordMax) return Math.max(1, Math.round(profile.wordMax / WORDS_PER_PAGE))
+  // Znakovi s razmacima: 1 kartica = 1800 znakova = 1 stranica.
+  if (profile?.charMin && profile?.charMax) return Math.max(1, Math.round((profile.charMin + profile.charMax) / 2 / 1800))
+  if (profile?.charMax) return Math.max(1, Math.round(profile.charMax / 1800))
+  if (profile?.charMin) return Math.max(1, Math.round(profile.charMin / 1800))
   return DEFAULT_PAGES[workType]
 }
 

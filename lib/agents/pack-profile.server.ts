@@ -9,7 +9,7 @@ import { normalizeProfileWriting } from '../academic/profile-hint'
 
 export interface PackProfile {
   id: string; unitId: string; label?: string; status?: string; citation?: unknown
-  wordMin?: number; wordMax?: number; pageMin?: number; pageMax?: number; minReferences?: number
+  wordMin?: number; wordMax?: number; pageMin?: number; pageMax?: number; charMin?: number; charMax?: number; minReferences?: number
   sections?: string[]; manualChecks?: string[]; submissionFacts?: string[]; facts?: string[]; writing?: unknown
 }
 
@@ -77,9 +77,9 @@ export async function packProfileRecord(profileId?: string): Promise<{ hint: Doc
  * načinu datoteka (scripts/evals/obranjeni.mjs), koji paket čita sam.
  */
 export function packProfileHintOf(profile: PackProfile): DoctrineProfileHint {
-  const { label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts } = profile
+  const { label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts } = profile
   return {
-    label, status, wordMin, wordMax, pageMin, pageMax, minReferences, sections, manualChecks, submissionFacts,
+    label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts,
     facts: Array.isArray(profile.facts) ? profile.facts.filter((item): item is string => typeof item === 'string') : undefined,
     citation: typeof profile.citation === 'string' ? profile.citation : undefined,
     writing: normalizeProfileWriting(profile.writing),

@@ -180,6 +180,10 @@ function resolveTotal(input: PaperSpecInput): { min: number; max: number; target
   if (profile?.wordMin || profile?.wordMax) {
     min = profile.wordMin; max = profile.wordMax
     basis = `${note}: riječi ${min ?? '?'} do ${max ?? '?'}`
+  } else if (profile?.charMin || profile?.charMax) {
+    min = profile.charMin ? Math.round(profile.charMin / CHARS_PER_WORD) : undefined
+    max = profile.charMax ? Math.round(profile.charMax / CHARS_PER_WORD) : undefined
+    basis = `${note}: znakovi ${profile.charMin ?? '?'} do ${profile.charMax ?? '?'}, ${CHARS_PER_WORD} znakova po riječi (kartica ${CHARS_PER_CARD} znakova)`
   } else if (profile?.pageMin || profile?.pageMax) {
     min = profile.pageMin ? profile.pageMin * WORDS_PER_PAGE : undefined
     max = profile.pageMax ? profile.pageMax * WORDS_PER_PAGE : undefined
@@ -257,7 +261,9 @@ function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel)
 }
 
 function resolveCitation(input: PaperSpecInput): { key: string; known: boolean; confirmed: boolean; provenance: Provenance } {
-  const fromProfile = input.profile?.citation?.toLowerCase().trim()
+  // Profil s više dopuštenih stilova (popis) ne bira jedan: tada vrijedi struka.
+  const raw = input.profile?.citation
+  const fromProfile = typeof raw === 'string' ? raw.toLowerCase().trim() : undefined
   if (fromProfile) {
     const known = Object.hasOwn(CITATION_DIALECTS, fromProfile)
     const verified = input.profile?.status === 'verified'

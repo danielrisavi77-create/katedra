@@ -1659,6 +1659,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "pageMin": 20,
+      "pageMax": 50,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.15,
@@ -1669,6 +1671,14 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "naslov",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "zakljucak",
+        "popis literature"
+      ],
       "writing": {
         "accessDate": true
       },
@@ -1703,6 +1713,18 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "sections": [
+        "ocjena rada",
+        "podaci o mentoru",
+        "sazetak (HR i EN)",
+        "sadrzaj",
+        "uvod",
+        "pregled literature",
+        "rasprava",
+        "popis literature",
+        "prilozi",
+        "zivotopis"
+      ],
       "writing": {
         "accessDate": true
       },
@@ -1729,6 +1751,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "pageMin": 20,
+      "pageMax": 30,
       "font": "Arial",
       "size": 12,
       "spacing": 1.15,
@@ -1739,6 +1763,14 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "naslov",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "zakljucak",
+        "popis literature"
+      ],
       "writing": {
         "accessDate": true
       },
@@ -1809,6 +1841,16 @@
       "verifiedAt": "2026-07-17",
       "wordMin": 20000,
       "wordMax": 25000,
+      "font": "Times New Roman",
+      "size": 12,
+      "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "writing": {
         "language": "en"
       },
@@ -1842,6 +1884,16 @@
       "verifiedAt": "2026-07-17",
       "wordMin": 20000,
       "wordMax": 25000,
+      "font": "Times New Roman",
+      "size": 12,
+      "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "writing": {
         "language": "hr"
       },
@@ -1875,6 +1927,16 @@
       "verifiedAt": "2026-07-17",
       "wordMin": 20000,
       "wordMax": 25000,
+      "font": "Times New Roman",
+      "size": 12,
+      "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom, diplomskom odnosno specijalistickom radu i zavrsnom ispitu (Sveuciliste Algebra Bernays, 20.02.2026.)",
@@ -1905,6 +1967,16 @@
       "verifiedAt": "2026-07-17",
       "wordMin": 12000,
       "wordMax": 15000,
+      "font": "Times New Roman",
+      "size": 12,
+      "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnom, diplomskom odnosno specijalistickom radu i zavrsnom ispitu (Sveuciliste Algebra Bernays, 20.02.2026.)",
@@ -1933,6 +2005,14 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-02",
+      "pageMin": 5,
+      "pageMax": 15,
+      "size": 12,
+      "spacing": "klasicni prored",
+      "sections": [
+        "likovni dio",
+        "pisano obrazlozenje"
+      ],
       "facts": [
         "Diplomski rad se faculty-wide sastoji od likovnog dijela i pisanog obrazlozenja (Čl. 3, imperativ).",
         "Tehničko oblikovanje pisanog obrazlozenja propisuju Posebne odredbe pojedinih odsjeka i vrijednosti se razlikuju: Slikarski 5-15 kartica, veličina slova 12 točaka, klasicni prored (Čl. 32); Kiparski 10-20 kartica, 12 točaka, polozeni format A4 (Čl. 39); Grafički 15-25 kartica, format A4 (Čl. 49); Novi mediji 18000-30000 znakova, do 7000 riječi, 10-17 kartica (Čl. 77).",
@@ -1954,8 +2034,11 @@
         "doctoral"
       ],
       "verifiedAt": "2026-07-02",
-      "citation": "custom",
       "pageMin": 30,
+      "sections": [
+        "prakticni rad (umjetnicko ostvarenje)",
+        "teorijski rad (disertacija)"
+      ],
       "facts": [
         "Doktorski rad je sinteza dva dijela: praktični rad (umjetnicko ostvarenje) i teorijski rad (disertacija) u pisanom obliku (Vodic, pogl. 5, imperativ; strukturno, machineCheckable:false pa advisory).",
         "Opseg disertacije ovisi o modelu: model A (praksa) minimalno 30 kartica, model B (praksa i teorija) minimalno 90 kartica; 1 kartica = 1800 slovnih mjesta. Univerzalni faculty-wide minimum je 30 kartica pa je page-count scored s minimumom 30; stroziji minimum od 90 kartica (samo model B) drzi se kao advisory jer se model ne može strojno utvrditi.",
@@ -2251,6 +2334,7 @@
         "final"
       ],
       "verifiedAt": "2026-07-17",
+      "font": "Times New Roman",
       "sections": [
         "Sadržaj",
         "Sažetak",
@@ -2276,11 +2360,10 @@
       ],
       "verifiedAt": "2026-07-02",
       "sections": [
-        "Naslovna stranica",
-        "Sadrzaj",
-        "Pisani dio (obrazlozenje projekta)",
-        "Literatura / izvori",
-        "Nacrti i graficki prilozi"
+        "naslovnica",
+        "sadrzaj",
+        "pisani dio",
+        "literatura"
       ],
       "facts": [
         "Za knjižicu uvodnog istraživanja dopušten je A4 ili A3. Knjižica projekta ima format A3. Provjerite posebne zahtjeve za plakate prije predaje.",
@@ -3049,6 +3132,7 @@
         "article"
       ],
       "verifiedAt": "2026-07-06",
+      "citation": "harvard",
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -3174,13 +3258,16 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sazetak s kljucnim rijecima",
-        "Sadrzaj",
-        "Uvod",
-        "Poglavlja sredisnjeg dijela",
-        "Zakljucak",
-        "Popis literature"
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "sredisnji dio rada",
+        "zakljucak",
+        "popis literature",
+        "popis slika",
+        "popis tablica",
+        "prilozi"
       ],
       "facts": [
         "Margine 2,5 cm sa svih strana, tipografija Times New Roman ili Arial veličine 12, prored 1,5, tekst obostrano poravnan (imperativ Pravilnika 2012).",
@@ -3237,6 +3324,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "footnoteSize": 10,
       "facts": [
         "Cijela tehnicka uputa je preporucna (\"preporucuje se sljedece\"), ne imperativna - font nije ni imenovan.",
         "Preporucljiv opseg seminarskoga rada je 10-15 stranica (savjet, ne bodovano).",
@@ -3272,12 +3360,16 @@
       },
       "justify": true,
       "sections": [
-        "Naslovna stranica",
-        "Sazetak s kljucnim rijecima",
-        "Sadrzaj",
-        "Uvod",
-        "Zakljucak",
-        "Popis literature"
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "zakljucak",
+        "popis literature",
+        "popis slika",
+        "popis tablica",
+        "zivotopis",
+        "prilozi"
       ],
       "facts": [
         "Rad ima 7 poglavlja (ukljucujuci Uvod i Zaključak), opsega 70 do 90 stranica teksta A4, font 12, Calibri ili Times New Roman, margine 2,5 cm, obostrano poravnanje, prored 1,5 (imperativ Uputa 2021).",
@@ -3347,12 +3439,15 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sadrzaj",
-        "Uvod",
-        "Sredisnji dio rada",
-        "Zakljucak",
-        "Popis literature"
+        "naslovnica",
+        "sadrzaj",
+        "uvod",
+        "sredisnji dio rada",
+        "zakljucak",
+        "popis literature",
+        "popis slika",
+        "popis tablica",
+        "prilozi"
       ],
       "facts": [
         "Sve margine 2,5 cm, font Times New Roman ili Arial veličine 12, prored 1,5 (imperativ).",
@@ -3377,6 +3472,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "apa7",
+      "pageMin": 40,
+      "pageMax": 50,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -3618,13 +3715,13 @@
         "left": 2.5
       },
       "sections": [
-        "Uvod i pregled podrucja istrazivanja",
-        "Cilj istrazivanja",
-        "Materijal i metode",
-        "Rasprava",
-        "Zakljucak",
-        "Referencije (Literatura)",
-        "Zivotopis"
+        "uvod",
+        "cilj istrazivanja",
+        "materijal i metode",
+        "rasprava",
+        "zakljucak",
+        "literatura",
+        "zivotopis"
       ],
       "facts": [
         "Rad se tiska na papiru A4 (210x297 mm), s rubnicima 2,5 cm i dvostrukim proredom (imperativ, scored).",
@@ -3764,6 +3861,14 @@
         "bottom": 2.5,
         "left": 3
       },
+      "sections": [
+        "uvod",
+        "poglavlja rada",
+        "zakljucak",
+        "literatura",
+        "sazetak",
+        "summary"
+      ],
       "facts": [
         "Stranica mora biti A4 formata (uputa ZEMRIS-a bez bodovanja).",
         "Sve stranice osim iznimki moraju biti numerirane, a stranica s uvodom počinje brojem 1 (uputa ZEMRIS-a bez bodovanja).",
@@ -3797,6 +3902,17 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "sections": [
+        "naslovnica",
+        "sadrzaj",
+        "stranica o mentoru",
+        "sazetak i kljucne rijeci (HR i EN)",
+        "uvod",
+        "tekst rada",
+        "zakljucak",
+        "popis literature",
+        "zivotopis autora"
+      ],
       "facts": [
         "Veličina pisma 12 točaka, prored 1,5 i margine 2,5 cm (sve strane, tijelo rada) propisani su u odjeljku Postavke stranice (imperativ, scored).",
         "Rad mora biti na A4 formatu (210 x 297 mm), a sve stranice od Uvoda do kraja rada numerirane (imperativ, scored).",
@@ -3859,6 +3975,14 @@
         "bottom": 2.5,
         "left": 3
       },
+      "sections": [
+        "uvod",
+        "poglavlja rada",
+        "zakljucak",
+        "literatura",
+        "sazetak",
+        "summary"
+      ],
       "facts": [
         "Stranica mora biti A4 formata (uputa ZEMRIS-a bez bodovanja).",
         "Sve stranice osim iznimki moraju biti numerirane, a stranica s uvodom počinje brojem 1 (uputa ZEMRIS-a bez bodovanja).",
@@ -4058,7 +4182,6 @@
       "justify": true,
       "pageNumbering": "od-uvoda",
       "sections": [
-        "Uvod",
         "Literatura"
       ],
       "writing": {
@@ -4213,6 +4336,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -4268,6 +4392,7 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "justify": true,
       "sources": [
         {
           "t": "Pravilnik o zavrsnim i diplomskim radovima i ispitima Filozofskog fakulteta u Osijeku (procisceni tekst, srpanj 2025.)",
@@ -4982,13 +5107,13 @@
         "left": 2.5
       },
       "sections": [
-        "Naslovnica",
-        "Sazetak i kljucne rijeci",
-        "Sadrzaj",
-        "Uvod (tekst rada)",
-        "Zakljucak",
-        "Popis literature",
-        "Zivotopis"
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "zakljucak",
+        "popis literature",
+        "zivotopis"
       ],
       "facts": [
         "Rad treba biti ispisan na papiru A4 i sadržavati najmanje 30 stranica teksta (imperativ).",
@@ -5025,13 +5150,13 @@
         "left": 2.5
       },
       "sections": [
-        "Naslovnica",
-        "Sazetak i kljucne rijeci",
-        "Sadrzaj",
-        "Uvod (tekst rada)",
-        "Zakljucak",
-        "Popis literature",
-        "Zivotopis"
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "zakljucak",
+        "popis literature",
+        "zivotopis"
       ],
       "facts": [
         "Rad treba biti ispisan na papiru A4 i sadržavati najmanje 50 stranica teksta (imperativ).",
@@ -5150,6 +5275,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "chicago-notes",
+      "pageMin": 70,
+      "pageMax": 100,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5160,14 +5287,17 @@
         "left": 3
       },
       "sections": [
-        "Naslovna stranica",
-        "Sadrzaj",
-        "Uvod",
-        "Zakljucak",
-        "Popis slika",
-        "Popis literature",
-        "Sazetak i kljucne rijeci",
-        "Abstract and key words"
+        "naslovna stranica",
+        "sadrzaj",
+        "uvod",
+        "poglavlja vezana uz temu rada",
+        "zakljucak",
+        "popis slika",
+        "popis kratica",
+        "popis izvora",
+        "popis literature",
+        "sazetak i kljucne rijeci",
+        "abstract i key words"
       ],
       "facts": [
         "Izgled sloga je imperativan: Times New Roman 12 za tekst (10 za bilješke), prored 1,5, rub na svim stranama 3 cm (scored).",
@@ -5264,6 +5394,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "chicago-author",
+      "wordMin": 7500,
+      "wordMax": 12000,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5274,6 +5406,17 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "naslovnica",
+        "izjava o autorstvu",
+        "sadrzaj",
+        "uvod",
+        "razrada teme",
+        "zakljucak",
+        "popis priloga",
+        "popis literature",
+        "sazetak i kljucne rijeci"
+      ],
       "facts": [
         "Graficko oblikovanje je imperativno: font Times New Roman veličine 12, prored 1,5, margine 2,5 cm, obostrano poravnanje, paginirane stranice (naslovna stranica se ne paginira).",
         "Predvieno je da diplomski rad obuhvaca od 25 do 40 kartica teksta (integrirani ili interdisciplinarni od 50 do 70 kartica); jedna kartica je 1800 znakova s razmacima ili oko 300 riječi (preporuka, advisory).",
@@ -5328,13 +5471,13 @@
       },
       "justify": true,
       "sections": [
-        "Naslovna stranica",
-        "Sadrzaj",
-        "Sazetak i kljucne rijeci",
-        "Uvod",
-        "Razrada teme",
-        "Zakljucak",
-        "Popis literature"
+        "naslovna stranica",
+        "sadrzaj",
+        "sazetak i kljucne rijeci",
+        "uvod",
+        "razrada teme",
+        "zakljucak",
+        "popis literature"
       ],
       "facts": [
         "Diplomski rad mora sadržavati naslovnu stranicu, sadržaj, sažetke i ključne riječi, uvod, razradu teme, zaključak i popis literature (imperativ).",
@@ -5358,17 +5501,18 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "wordMin": 7500,
       "font": "Arial",
       "sections": [
-        "Naslovnica",
-        "Izjava o akademskoj cestitosti",
-        "Sadrzaj",
-        "Uvod",
-        "Glavni dio",
-        "Zakljucak",
-        "Literatura",
-        "Sazetak",
-        "Summary"
+        "naslovnica",
+        "izjava o akademskoj cestitosti",
+        "sadrzaj",
+        "uvod",
+        "glavni dio",
+        "zakljucak",
+        "literatura",
+        "sazetak",
+        "summary"
       ],
       "facts": [
         "Cjeline rada moraju se pisati propisanim redoslijedom: Naslovnica, Izjava o akademskoj cestitosti, Sadržaj, Uvod, Glavni dio, Zaključak, Literatura, Sažetak i Summary (imperativ).",
@@ -5392,6 +5536,7 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "pageMin": 40,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5403,10 +5548,11 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sadrzaj",
-        "Literatura",
-        "Sazetak i kljucne rijeci"
+        "naslovnica",
+        "sadrzaj",
+        "literatura",
+        "sazetak",
+        "kljucne rijeci"
       ],
       "facts": [
         "Osnovni tekst je Times New Roman 12 p, sve margine 2,5 cm, prored 1,5, desni rub poravnat, stranice numerirane arapskim brojkama od Uvoda (imperativ, odjeljak 6. Oblikovanje teksta).",
@@ -5430,6 +5576,7 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "wordMin": 12000,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5475,11 +5622,11 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sadrzaj",
-        "Stranica sa sazecima i kljucnim rijecima",
-        "Izjava o akademskoj cestitosti",
-        "Popis literature"
+        "naslovnica",
+        "sadrzaj",
+        "stranica sa sazecima",
+        "izjava o akademskoj cestitosti",
+        "popis literature"
       ],
       "facts": [
         "Tekst diplomskoga rada valja oblikovati imperativno: margine 3 cm sa sve četiri strane, obostrano poravnanje, Times New Roman veličine 12 (10 t za fusnote), prored 1,5, stranice numerirane na dnu centrirano.",
@@ -5514,17 +5661,17 @@
       },
       "justify": true,
       "sections": [
-        "Naslovna stranica",
-        "Temeljna dokumentacijska kartica",
-        "Izjava o autenticnosti rada",
-        "Sadrzaj",
-        "Uvod",
-        "Teorijski dio rada",
-        "Zakljucak",
-        "Prilozi",
-        "Popis arhivskih izvora i literature",
-        "Popis slikovnih priloga",
-        "Summary"
+        "naslovna stranica",
+        "temeljna dokumentacijska kartica",
+        "izjava o autenticnosti rada",
+        "sadrzaj",
+        "uvod",
+        "teorijski dio rada",
+        "zakljucak",
+        "prilozi",
+        "popis arhivskih izvora i literature",
+        "popis slikovnih priloga",
+        "summary"
       ],
       "facts": [
         "Tekst se piše fontom Times New Roman veličine 12 s proredom 1,5, poravnava se po oba ruba (Justified), ima margine 2,5 cm (gore, dolje, lijevo) i 2 cm (desno), a stranice se numeriraju arapskim brojkama u donjem desnom kutu (imperativ).",
@@ -5560,6 +5707,16 @@
         "bottom": 2.54,
         "left": 2.54
       },
+      "sections": [
+        "uvod",
+        "cilj",
+        "problem",
+        "metoda",
+        "rezultati",
+        "rasprava",
+        "zakljucak",
+        "literatura"
+      ],
       "facts": [
         "Tehničko oblikovanje je propisano: Times New Roman veličine 12, margine 2,54 cm (sve), prored 1,5, numeracija stranica na dnu po sredini počevši od Uvoda (imperativ).",
         "Sadržaj je obvezan i nalazi se na trecoj stranici, opsega najviše jedne stranice (imperativ).",
@@ -5608,6 +5765,7 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "wordMin": 13500,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5619,15 +5777,15 @@
       },
       "justify": true,
       "sections": [
-        "Naslovna stranica",
-        "Sadrzaj",
-        "Uvod",
-        "Ciljevi i svrha",
-        "Polazista i hipoteze",
-        "Razrada teme i rasprava",
-        "Zakljucak",
-        "Literatura",
-        "Sazetak"
+        "naslovna stranica",
+        "sadrzaj",
+        "uvod",
+        "ciljevi i svrha",
+        "polazista i hipoteze",
+        "razrada teme i rasprava",
+        "zakljucak",
+        "literatura",
+        "sazetak"
       ],
       "facts": [
         "Graficko formatiranje je imperativno: tijelo teksta Times New Roman veličine 12, margine desno 3,5 cm te lijevo, gore i dolje 2,5 cm, prored 1,5, arapski brojevi stranica u donjem desnom kutu, tekst poravnat po obje margine (scored).",
@@ -5742,6 +5900,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "apa7",
+      "wordMin": 15000,
+      "wordMax": 18000,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5753,13 +5913,13 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sazetak",
-        "Kljucne rijeci",
-        "Sadrzaj",
-        "Tekst rada",
-        "Zakljucak",
-        "Popis literature"
+        "naslovnica",
+        "sazetak",
+        "kljucne rijeci",
+        "sadrzaj",
+        "tekst rada",
+        "zakljucak",
+        "popis literature"
       ],
       "facts": [
         "OPE TEHNICKE UPUTE su imperativne: treba postivati tehničke karakteristike, a font je obvezan (obavezna potpora svih hrvatskih znakova, Times New Roman).",
@@ -5838,6 +5998,9 @@
         "final"
       ],
       "verifiedAt": "2026-07-02",
+      "citation": "custom",
+      "wordMin": 4800,
+      "wordMax": 6000,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -5849,13 +6012,13 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sazetak",
-        "Kljucne rijeci",
-        "Sadrzaj",
-        "Tekst rada",
-        "Zakljucak",
-        "Popis literature"
+        "naslovnica",
+        "sazetak",
+        "kljucne rijeci",
+        "sadrzaj",
+        "tekst rada",
+        "zakljucak",
+        "popis literature"
       ],
       "facts": [
         "Završni rad se oblikuje prema istom odjeljku OPE TEHNICKE UPUTE kao i diplomski rad (font Times New Roman, obavezna potpora hrvatskih znakova).",
@@ -6194,8 +6357,15 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-16",
+      "citation": "apa7",
       "font": "Times New Roman",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "izjava o izvornosti",
         "sazetak",
@@ -6229,8 +6399,15 @@
         "final"
       ],
       "verifiedAt": "2026-07-16",
+      "citation": "apa7",
       "font": "Times New Roman",
       "size": 12,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "izjava o izvornosti",
         "sazetak",
@@ -6373,8 +6550,6 @@
       "justify": true,
       "footnoteSize": 10,
       "sections": [
-        "Uvod",
-        "Zaključak",
         "Popis literature"
       ],
       "sources": [
@@ -6419,6 +6594,7 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-16",
+      "pageMin": 30,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -6457,17 +6633,27 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "custom",
+      "size": 12,
+      "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "footnoteSize": 10,
       "sections": [
-        "Zadatak diplomskog rada",
-        "Sazetak i kljucne rijeci",
-        "Summary i Keywords",
-        "Sadrzaj",
-        "Uvod",
-        "Izlaganje tematike",
-        "Zakljucak",
-        "Popis literature",
-        "Popis ilustracija",
-        "Izjava o akademskoj cestitosti"
+        "zadatak",
+        "sazetak",
+        "summary",
+        "kljucne rijeci",
+        "sadrzaj",
+        "uvod",
+        "izlaganje tematike",
+        "zakljucak",
+        "popis literature",
+        "popis ilustracija",
+        "izjava o akademskoj cestitosti"
       ],
       "facts": [
         "Diplomski rad mora sadržavati propisane elemente slozene zadanim redoslijedom (imperativ).",
@@ -6530,17 +6716,27 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "custom",
+      "size": 12,
+      "spacing": 1.15,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
+      "footnoteSize": 10,
       "sections": [
-        "Zadatak zavrsnog rada",
-        "Sazetak i kljucne rijeci",
-        "Summary i Keywords",
-        "Sadrzaj",
-        "Uvod",
-        "Izlaganje tematike",
-        "Zakljucak",
-        "Popis literature",
-        "Popis ilustracija",
-        "Izjava o akademskoj cestitosti"
+        "zadatak",
+        "sazetak",
+        "summary",
+        "kljucne rijeci",
+        "sadrzaj",
+        "uvod",
+        "izlaganje tematike",
+        "zakljucak",
+        "popis literature",
+        "popis ilustracija",
+        "izjava o akademskoj cestitosti"
       ],
       "facts": [
         "Završni rad mora imati propisane elemente slozene zadanim redoslijedom (imperativ).",
@@ -8435,6 +8631,18 @@
         "bottom": 3.5,
         "left": 3.5
       },
+      "sections": [
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "teorijski dio",
+        "eksperimentalni dio",
+        "rezultati i rasprava",
+        "zakljucci",
+        "literatura",
+        "prilozi"
+      ],
       "facts": [
         "Odjeljak Postavke stranice propisuje pismo (Times New Roman ili Arial uz obveznu potporu hrvatskih znakova), veličinu 12 tipografskih točaka i prored 1,5 (scored).",
         "Margine su navedene po stranama: lijeva 3,5 cm, desna 2,5 cm, gornja 2,5 cm, donja 3,5 cm (scored). Za jednostrani ispis mapirano izravno na top/right/bottom/left.",
@@ -8496,6 +8704,15 @@
         "left": 3.5
       },
       "justify": true,
+      "sections": [
+        "uvod",
+        "teorijski dio",
+        "prakticni dio",
+        "rezultati i rasprava",
+        "zakljucci",
+        "literatura",
+        "prilozi"
+      ],
       "facts": [
         "Format A-4, pismo Times New Roman 12 pt, prored 1,5 i iskljucivanje na puni format navedeni su kao cvrsta specifikacija oblikovanja (scored).",
         "Numeriranje stranica ide od prve stranice uvoda arapskim brojkama; prva stranica uvoda je paginirana ali se ne prikazuje (scored).",
@@ -8645,6 +8862,9 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-17",
+      "citation": "apa7",
+      "pageMin": 40,
+      "pageMax": 60,
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
@@ -8683,6 +8903,9 @@
         "final"
       ],
       "verifiedAt": "2026-07-17",
+      "citation": "apa7",
+      "pageMin": 30,
+      "pageMax": 40,
       "font": "Arial",
       "size": 12,
       "spacing": 1.5,
@@ -8722,6 +8945,7 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "chicago-notes",
+      "charMin": 72000,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -8733,13 +8957,13 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sazetak i kljucne rijeci",
-        "Sadrzaj",
-        "Uvod",
-        "Razrada teme",
-        "Zakljucak",
-        "Literatura"
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "razrada",
+        "zakljucak",
+        "literatura"
       ],
       "facts": [
         "Tehničko oblikovanje je imperativno: Times New Roman, veličina 12, prored 1,5, margine 3,5 cm lijevo te 2,5 cm desno, gore i dolje (odjeljak 4.5).",
@@ -8790,6 +9014,7 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "chicago-notes",
+      "charMin": 45000,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -8801,13 +9026,13 @@
       },
       "justify": true,
       "sections": [
-        "Naslovnica",
-        "Sazetak i kljucne rijeci",
-        "Sadrzaj",
-        "Uvod",
-        "Razrada teme",
-        "Zakljucak",
-        "Literatura"
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "razrada",
+        "zakljucak",
+        "literatura"
       ],
       "facts": [
         "Tehničko oblikovanje je imperativno: Times New Roman, veličina 12, prored 1,5, margine 3,5 cm lijevo te 2,5 cm desno, gore i dolje (odjeljak 4.5).",
@@ -8960,6 +9185,13 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "zakljucak",
+        "literatura"
+      ],
       "facts": [
         "Font Times New Roman, veličina 12 pt, prored 1,5, margine 2,5 cm sa svake strane, tekst obostrano poravnat (imperativ).",
         "Uvod je prva stranica na kojoj se mora nalaziti napisana numeracija; stranice se broje od naslovne, ali se prve stranice ne označavaju (imperativ).",
@@ -8997,6 +9229,17 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "sections": [
+        "naslovnica",
+        "sadrzaj",
+        "stranica o mentoru",
+        "sazetak i kljucne rijeci (HR i EN)",
+        "uvod",
+        "tekst rada",
+        "zakljucak",
+        "popis literature",
+        "zivotopis autora"
+      ],
       "facts": [
         "Veličina pisma 12 točaka, prored 1,5 i margine 2,5 cm (sve strane, tijelo rada) propisani su u odjeljku Postavke stranice (imperativ, scored).",
         "Rad treba biti ispisan na A4 formatu (210 x 297 mm), a sve stranice od Uvoda do kraja rada numerirane (imperativ, scored).",
@@ -9043,6 +9286,13 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "uvod",
+        "razrada teme",
+        "zakljucak",
+        "literatura",
+        "prilozi"
+      ],
       "sources": [
         {
           "t": "Upute za izradu diplomskog/specijalistickog diplomskog rada (Kinezioloski fakultet Sveucilista u Zagrebu, 2023)",
@@ -9394,6 +9644,8 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-16",
+      "citation": "apa7",
+      "font": "Arial",
       "size": 12,
       "spacing": 1.5,
       "margins": {
@@ -9403,6 +9655,12 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "Uvod",
+        "Razrada teme",
+        "Zaključak",
+        "Literatura"
+      ],
       "sources": [
         {
           "t": "Smjernice za pisanje i oblikovanje studentskih radova (Fakultet za logopediju Rijeka)",
@@ -9839,8 +10097,17 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "wordMin": 200,
+      "wordMax": 400,
       "font": "Times New Roman",
       "size": 11,
+      "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sazetak",
         "Summary",
@@ -9874,7 +10141,21 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "vancouver",
+      "wordMax": 200,
       "pageNumbering": "od-uvoda",
+      "sections": [
+        "Uvod i svrha rada",
+        "Hipoteza",
+        "Ciljevi rada",
+        "Materijali i metode",
+        "Rezultati",
+        "Rasprava",
+        "Zakljucak",
+        "Kratki sadrzaj na hrvatskom",
+        "Summary",
+        "Popis literature",
+        "Kratka biografija"
+      ],
       "facts": [
         "Format rada je A4 (imperativna tehnička uputa, scored).",
         "Sve stranice moraju biti oznacene brojevima, prva numerirana je Uvod (imperativ 'obavezno', scored kao page-numbers).",
@@ -10160,6 +10441,7 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-16",
+      "citation": "harvard",
       "pageMin": 30,
       "font": "Times New Roman",
       "size": 12,
@@ -10194,6 +10476,7 @@
         "final"
       ],
       "verifiedAt": "2026-07-16",
+      "citation": "harvard",
       "pageMin": 15,
       "font": "Times New Roman",
       "size": 12,
@@ -10361,9 +10644,17 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-16",
+      "pageMin": 40,
+      "pageMax": 50,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Sažetak",
@@ -10408,9 +10699,17 @@
         "final"
       ],
       "verifiedAt": "2026-07-16",
+      "pageMin": 25,
+      "pageMax": 35,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 2.5
+      },
       "sections": [
         "Sadržaj",
         "Sažetak",
@@ -10435,7 +10734,14 @@
       ],
       "verifiedAt": "2026-07-16",
       "font": "Times New Roman",
+      "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
       "sections": [
         "Sažetak",
         "Sadržaj",
@@ -10473,7 +10779,24 @@
       ],
       "verifiedAt": "2026-07-16",
       "font": "Times New Roman",
+      "size": 12,
       "spacing": 1.5,
+      "margins": {
+        "top": 3,
+        "right": 3,
+        "bottom": 3,
+        "left": 3
+      },
+      "sections": [
+        "Sažetak",
+        "Sadržaj",
+        "Uvod",
+        "Cilj rada",
+        "Rasprava",
+        "Zaključak",
+        "Literatura",
+        "Životopis"
+      ],
       "sources": [
         {
           "t": "Template za završni rad_ISTRAŽIVAČKI.docx (službeni predložak za završni rad, istraživački tip)",
@@ -10563,15 +10886,15 @@
       "size": 12,
       "spacing": 1.5,
       "sections": [
-        "Naslovnica (korice)",
-        "Temeljna dokumentacijska kartica (sazetak)",
-        "Sadrzaj",
-        "Uvod",
-        "Teorijski dio",
-        "Eksperimentalni dio",
-        "Rezultati i rasprava",
-        "Zakljucci",
-        "Literatura"
+        "naslovnica",
+        "temeljna dokumentacijska kartica (sazetak)",
+        "sadrzaj",
+        "uvod",
+        "teorijski dio",
+        "eksperimentalni dio",
+        "rezultati i rasprava",
+        "zakljucci",
+        "literatura"
       ],
       "facts": [
         "Diplomski rad mora sadržavati propisane uvodne stranice (naslovnica, temeljna dokumentacijska kartica sa sažetkom, sadržaj) te glavna poglavlja Uvod, Teorijski dio, Eksperimentalni dio, Rezultati i Rasprava, Zakljucci i Literatura (imperativ).",
@@ -10769,6 +11092,15 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "sections": [
+        "uvod",
+        "materijal i metode",
+        "rezultati",
+        "rasprava",
+        "zakljucak",
+        "literatura",
+        "zivotopis"
+      ],
       "facts": [
         "Format tiska je A4, prored 1,5 i margine 2,5 cm sa svake strane (imperativ, scored).",
         "Veličina slova u tekstu treba biti 11 ili 12 pt (imperativ, scored).",
@@ -10861,6 +11193,12 @@
         "left": 3
       },
       "justify": true,
+      "sections": [
+        "sazetak",
+        "uvod",
+        "zakljucak",
+        "literatura"
+      ],
       "facts": [
         "Rad se piše fontom Times New Roman, tijelo teksta veličine 12 pt, prored 1,5 (imperativ, scored).",
         "Margine: lijevo 3,0 cm, gore, dolje i desno 2,5 cm (imperativ, scored).",
@@ -10886,6 +11224,16 @@
       ],
       "verifiedAt": "2026-07-05",
       "citation": "harvard",
+      "font": "Cambria",
+      "size": 12,
+      "spacing": 1.5,
+      "margins": {
+        "top": 2.5,
+        "right": 2.5,
+        "bottom": 2.5,
+        "left": 3
+      },
+      "justify": true,
       "facts": [
         "Citatni stil: harvardski (autor-godina), propisan od Geofizičke knjižnice PMF-a (Upute za citiranje diplomskih radova).",
         "Literatura se navodi abecednim redom po prezimenu prvog autora; u tekstu do tri autora, u popisu svi autori.",
@@ -10916,6 +11264,8 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "pageMin": 50,
+      "pageMax": 50,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -10967,6 +11317,15 @@
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "sections": [
+        "uvod",
+        "pregled dosadasnjih istrazivanja",
+        "materijali i metode istrazivanja",
+        "rezultati",
+        "rasprava",
+        "zakljucci",
+        "literatura"
+      ],
       "facts": [
         "Rad se piše fontom Times New Roman veličine 12, prored 1,5 (imperativ, scored).",
         "Pocetne stranice do Uvoda numeriraju se rimskim brojevima, a prva stranica Uvoda arapskim brojem 1 (imperativ, scored).",
@@ -11030,6 +11389,22 @@
       "verifiedAt": "2026-07-02",
       "citation": "custom",
       "size": 12,
+      "spacing": 15,
+      "margins": {
+        "top": 3.5,
+        "right": 2.3,
+        "bottom": 3.8,
+        "left": 3.5
+      },
+      "sections": [
+        "sadrzaj",
+        "uvod",
+        "glavni dio",
+        "literatura",
+        "sazetak",
+        "summary",
+        "zivotopis"
+      ],
       "facts": [
         "Diplomski rad mora biti otisnut na papiru formata A4 (imperativ, scored).",
         "Rad se piše fontom veličine 12pt (imperativ, scored).",
@@ -12444,6 +12819,14 @@
         "bottom": 2.5,
         "left": 3
       },
+      "sections": [
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "razrada",
+        "popis literature"
+      ],
       "facts": [
         "Predlozak (RGNF) izrijekom vrijedi za završni i diplomski rad; sastavni dio Uputa 2025.",
         "Font Times New Roman 12 pt, prored 1,5 (imperativ \"koristi se\") -> scored.",
@@ -12519,6 +12902,14 @@
         "bottom": 2.5,
         "left": 3
       },
+      "sections": [
+        "naslovnica",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "razrada",
+        "popis literature"
+      ],
       "facts": [
         "Predlozak (RGNF) izrijekom vrijedi za završni i diplomski rad; sastavni dio Uputa 2025.",
         "Font Times New Roman 12 pt, prored 1,5 (imperativ \"koristi se\") -> scored.",
@@ -12726,6 +13117,15 @@
         "bottom": 2.5,
         "left": 3
       },
+      "sections": [
+        "Sažetak (na hrvatskom jeziku)",
+        "Abstract (sažetak na engleskom jeziku)",
+        "Popis ključnih riječi (HR i EN)",
+        "Sadržaj",
+        "Uvod",
+        "Zaključak",
+        "Popis literature i drugih izvora podataka"
+      ],
       "sources": [
         {
           "t": "Pravilnik o završnom radu Veleučilišta menadžmenta i sigurnosti Securus u Puli (travanj 2023.)",
@@ -12755,6 +13155,13 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "uvod",
+        "rasprava",
+        "zakljucak",
+        "literatura",
+        "zivotopis autora"
+      ],
       "facts": [
         "Rad se piše fontom Times New Roman, veličina 12, prored 1,5 retka, obostrano poravnanje (imperativ, scored).",
         "Margine su 2,5 cm sa svih strana; zaglavlje unutar gornjih 2,5 cm (imperativ, scored).",
@@ -13021,6 +13428,17 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "naslov",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "materijal i metode",
+        "rezultati",
+        "rasprava",
+        "zakljucak",
+        "popis literature"
+      ],
       "facts": [
         "Numeracija stranica ide od sažetka do kraja teksta, u donji desni kut (imperativ -> scored).",
         "Sadržaj je obvezna cjelina rada (imperativ -> scored).",
@@ -13093,6 +13511,17 @@
         "left": 2.5
       },
       "justify": true,
+      "sections": [
+        "naslov",
+        "sazetak",
+        "sadrzaj",
+        "uvod",
+        "materijal i metode",
+        "rezultati",
+        "rasprava",
+        "zakljucak",
+        "popis literature"
+      ],
       "facts": [
         "Iste Upute (FSDT, 2024) izrijekom vrijede i za završni (prijediplomski) rad.",
         "Numeracija stranica ide od sažetka do kraja teksta, u donji desni kut (imperativ -> scored).",
@@ -13581,6 +14010,7 @@
       "citation": "apa7",
       "pageMin": 20,
       "pageMax": 40,
+      "minReferences": 20,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -14516,6 +14946,12 @@
         "left": 2.5
       },
       "justify": true,
+      "writing": {
+        "captions": {
+          "table": "above",
+          "figure": "below"
+        }
+      },
       "sources": [
         {
           "t": "Prilog 2: Upute za pisanje diplomskog rada (Odjel za ekologiju, agronomiju i akvakulturu)",
@@ -14984,6 +15420,12 @@
         "left": 3.5
       },
       "justify": true,
+      "writing": {
+        "captions": {
+          "table": "above",
+          "figure": "below"
+        }
+      },
       "sources": [
         {
           "t": "Upute za pisanje diplomskog rada (Odjel za pedagogiju, Zadar, 2019)",
@@ -15137,7 +15579,7 @@
       "verifiedAt": "2026-07-04",
       "font": "Times New Roman",
       "size": 12,
-      "spacing": 1.5,
+      "spacing": 2,
       "margins": {
         "top": 2.5,
         "right": 2.5,
@@ -15304,6 +15746,9 @@
         "graduate"
       ],
       "verifiedAt": "2026-07-17",
+      "citation": "chicago-author",
+      "pageMin": 30,
+      "pageMax": 50,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
@@ -15444,6 +15889,12 @@
       "citation": "vancouver",
       "font": "Times New Roman",
       "size": 12,
+      "writing": {
+        "captions": {
+          "table": "above",
+          "figure": "below"
+        }
+      },
       "sources": [
         {
           "t": "Pravilnik o izradi i obrani zavrsnog rada, preddiplomski studij Sestrinstvo (Odjel za zdravstvene studije, 2022)",
@@ -15465,9 +15916,22 @@
       ],
       "verifiedAt": "2026-07-02",
       "citation": "harvard",
+      "pageMin": 25,
       "font": "Times New Roman",
       "size": 12,
       "spacing": 1.5,
+      "sections": [
+        "uvod",
+        "pregled rezultata dosadasnjih istrazivanja",
+        "materijal i metode",
+        "rezultati",
+        "rasprava",
+        "zakljucci",
+        "literatura",
+        "sazetak",
+        "summary",
+        "zivotopis"
+      ],
       "facts": [
         "Font Times New Roman veličine 12, prored 1,5 i format A4 propisani su imperativno u odjeljku 4 (Tehnicke upute) -> boduje se.",
         "Sve stranice teksta (počevši od Uvoda) trebaju biti numerirane u donjem desnom kutu -> boduje se.",
@@ -16021,6 +16485,13 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "sections": [
+        "Sažetak",
+        "Sadržaj",
+        "Uvod",
+        "Zaključak",
+        "Literatura"
+      ],
       "sources": [
         {
           "t": "Pravilnik o završnom i diplomskom radu na Veleučilištu Ivanić-Grad (oznaka 022-PRA-07-04-2023, vrijedi od 06.04.2023.) s prilogom Upute za izradu Rada",
@@ -16047,6 +16518,13 @@
         "bottom": 2.5,
         "left": 2.5
       },
+      "sections": [
+        "Sažetak",
+        "Sadržaj",
+        "Uvod",
+        "Zaključak",
+        "Literatura"
+      ],
       "sources": [
         {
           "t": "Pravilnik o završnom i diplomskom radu na Veleučilištu Ivanić-Grad (oznaka 022-PRA-07-04-2023, vrijedi od 06.04.2023.) s prilogom Upute za izradu Rada",

@@ -9,6 +9,9 @@ export interface DoctrineProfileHint {
   wordMax?: number
   pageMin?: number
   pageMax?: number
+  /** Opseg u znakovima s razmacima (Lekta char-count); Katedra ga pretvara u riječi. */
+  charMin?: number
+  charMax?: number
   minReferences?: number
   sections?: string[]
   manualChecks?: string[]

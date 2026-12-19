@@ -18,9 +18,9 @@ describe('caseSpec: profil ulazi u specifikaciju usporedbe kao u produkciji', ()
   })
 
   it('opseg samo u tekstu profila također ulazi (fakultet:profil)', () => {
-    const spec = caseSpec({ ...CASE, workType: 'd', discipline: 'humanistika' }, profile('ffzg-sociologija-diplomski'))
+    const spec = caseSpec({ ...CASE, workType: 'd', discipline: 'humanistika' }, profile('ffzg-povijest-umjetnosti-diplomski'))
     expect(spec.provenance.totalWords).toBe('fakultet:profil')
-    expect(spec.totalWords).toMatchObject({ min: 13500, max: 18000 })
+    expect(spec.totalWords).toMatchObject({ min: 13500, max: 16500 })
   })
 
   it('negativna kontrola: bez profila u paketu ostaje zadano po struci', () => {
