@@ -106,6 +106,11 @@ function fnv(text: string): string {
  */
 const INSTITUTION_HOSTS = /(?:^|\.)(?:azop\.hr|europa\.eu|eur-lex\.europa\.eu|eurofound\.europa\.eu|edpb\.europa\.eu|coe\.int|echr\.coe\.int|hnb\.hr|dzs\.hr|gov\.hr|ilo\.org|oecd\.org|ico\.org\.uk|worldbank\.org)$/i
 
+/** Poveznica vodi na domenu sluzbenog tijela (AZOP, institucije EU, Vijece Europe...). */
+export function isInstitutionUrl(url: string | null | undefined): boolean {
+  try { return INSTITUTION_HOSTS.test(new URL(url ?? '').hostname) } catch { return false }
+}
+
 /** Autor tijela za pogodak bez osobe-autora: naziv tijela iz pogotka (izvor), samo za dokument sluzbene domene. Inace null. */
 export function institutionalAuthor(hit: Pick<WebHit, 'url' | 'authors' | 'venue' | 'type'>): string | null {
   if (hit.authors.length || hit.type === 'clanak' || hit.type === 'knjiga' || hit.type === 'poglavlje') return null

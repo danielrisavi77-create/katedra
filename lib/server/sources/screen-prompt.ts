@@ -29,6 +29,17 @@ export function screenMaxOutputTokens(items: number | ReadonlyArray<{ id: string
   return Math.min(SCREEN_OUTPUT_CAP, SCREEN_OUTPUT_BASE + total)
 }
 
+/**
+ * Dodatna uputa probira za pravnu struku. EU pravo, ESLJP i usporedna pravna literatura o istom institutu nisu "druga regija"
+ * (propisi i praksa EU vrijede u RH), primarna gradja i sluzbene smjernice nadleznog tijela pogadaju temu izravno, a citiranost
+ * ne cini nepravni empirijski rad temeljnim djelom: u pravu su temelj propisi i presude.
+ */
+export const LEGAL_SCREEN_LINES: readonly string[] = [
+  'Struka rada je PRAVO. EU pravo (uredbe, direktive, praksa Suda EU), praksa ESLJP i Konvencija te usporedna pravna literatura o istom pravnom institutu NISU "druga regija": takav izvor ocijeni po pravnom pitanju, a izraz "druga regija" koristi samo za nepravni rad ili pravni rad o drugom institutu.',
+  'U pravu su primarna građa (zakoni, Opća uredba o zaštiti podataka, Zakon o radu, presude) i smjernice, vodiči ili izvješća nadležnog tijela (npr. AZOP) koji pogađaju glavni pojam teme izravan dio rada: "da", s razlogom koji imenuje pravni okvir. "Mozda" nisu.',
+  'Oznaka "temeljno_djelo" u pravu ne podiže nepravni empirijski rad (percepcija zaposlenika, menadžment, informatika): temelj struke su propisi i presude, pa takav rad ocijeni samo po tome pogađa li pravno pitanje rada.',
+]
+
 export interface ScreenPrompt { system: string; messages: Array<{ role: 'user'; content: string }>; maxOutputTokens: number }
 
 export function buildScreenPrompt(request: ScreenRequest): ScreenPrompt {
@@ -44,6 +55,7 @@ export function buildScreenPrompt(request: ScreenRequest): ScreenPrompt {
     'Svaki kandidat nosi bibliografske podatke: "autori" (prva tri prezimena + "i sur."/"et al."), "izdanje" (časopis ili nakladnik), "vrsta" (članak, knjiga, poglavlje, pravni_akt, ocjenski_rad i sl.), "doi": true kad ga ima i "jezik". Kriteriji o autoru, godini, nakladniku ili časopisu primjenjuju se samo na ta polja. Vrijednost null znači da registar podatak nema: to je "mozda", nikad "ne" samo zbog toga. Kandidat bez autora je "ne" samo kad nije pravni akt ni službeni ili institucionalni dokument (zakoni, uredbe, direktive, presude i službeni dokumenti EU imaju institucionalno autorstvo, pa za njih nedostatak osobe-autora nije razlog za "ne"). Studentov ocjenski rad nije razlog za "ne" ako kriteriji to ne zabranjuju.',
     'Vremenski prozor iz kriterija uključivanja NIKAD sam nije razlog za "ne". Stariji rad koji je temeljno djelo (oznaka "temeljno_djelo", velika "citiranost" ili izvorni iskaz teorije koju tema imenuje, npr. Moravcsik 1993 za liberalni intergovernmentalizam) a relevantan je za temu je "da" s razlogom koji imenuje teoriju. Stariji relevantan rad koji nije očito temeljan je "mozda" uz razlog. "ne" je samo za nerelevantnost (druga tema) ili izvor bez autora koji nije pravni ni službeni dokument (v. gore); u razlogu "ne" nikad ne navodi starost ni vremenski prozor.',
     'Razlog (najviše 20 riječi, hrvatski) imenuje dio rada koji izvor nosi, jednim od zadanih pojmova teme ili dijelom pitanja, npr. "teorijski okvir: intergovernmentalizam" ili "pravni okvir: odlučivanje u ZVSP-u".',
+    ...(request.discipline === 'pravo' ? LEGAL_SCREEN_LINES : []),
     'Odgovori ISKLJUČIVO JSON-om oblika {"ocjene":[{"id":"...","ocjena":"da|mozda|ne","razlog":"..."}]}, bez ikakvog drugog teksta.',
   ].join('\n')
   const items = request.items.map((i) => JSON.stringify({ id: i.id, naslov: i.title, godina: i.year, autori: i.authors || null, izdanje: i.venue || null, ...(i.type && SCREEN_TYPE_LABEL[i.type as ScreenSourceType] ? { vrsta: SCREEN_TYPE_LABEL[i.type as ScreenSourceType] } : {}), ...(i.doi ? { doi: true } : {}), ...(i.language ? { jezik: i.language } : {}), ...(i.foundational ? { temeljno_djelo: true } : {}), ...(i.citedBy && i.citedBy > 0 ? { citiranost: i.citedBy } : {}), sazetak: (i.abstract ?? '').slice(0, SCREEN_ABSTRACT_CHARS) || null })).join('\n')

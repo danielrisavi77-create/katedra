@@ -164,7 +164,7 @@ const FORM_MAX = 80
  * korijenom). Engleski oblik mora biti u temi ili pitanju, ili prijevod iz rjecnika struke (rijec ili visecrijecni
  * pojam iz teme), ili srodnica rijeci teme (isti korijen od 5 slova). Ono sto ne prode ne ulazi; opca rijec nije jak pojam.
  */
-export function validateProposedConcepts(proposed: readonly ProposedConcept[], topic: string, researchQuestion = '', taken: readonly ConceptGroup[] = []): { groups: ConceptGroup[]; rejected: Array<{ hr: string; en: string; reason: string }> } {
+export function validateProposedConcepts(proposed: readonly ProposedConcept[], topic: string, researchQuestion = '', taken: readonly ConceptGroup[] = []): { groups: ConceptGroup[]; rejected: Array<{ hr: string; en: string; reason: string }>; covered: Array<{ hr: string; en: string }> } {
   const source = `${topic} ${researchQuestion}`
   // Kratica ili pojam struke u temi (GDPR, nadzor zaposlenika) potvrduje i svoje srodne oblike (puni naziv, osobni podaci, privatnost).
   const foldedSource = foldText(source)
@@ -178,6 +178,8 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
   const enOk = (w: string) => inTopic(w) || glossary.has(w) || (w.length >= 5 && topicWords.some((t) => cognate(t).startsWith(cognate(w).slice(0, 5))))
   const groups: ConceptGroup[] = []
   const rejected: Array<{ hr: string; en: string; reason: string }> = []
+  // Prijedlog koji je rjecnicki par vec postojeceg pojma (GDPR i "Opca uredba o zastiti podataka"): pojam je pokriven, a prijedlog nije odbijen.
+  const covered: Array<{ hr: string; en: string }> = []
   for (const p of proposed.slice(0, PROPOSAL_MAX * 2)) {
     const hr = (p.hr ?? '').replace(/\s+/g, ' ').trim().slice(0, FORM_MAX)
     const en = (p.en ?? '').replace(/\s+/g, ' ').trim().slice(0, FORM_MAX)
@@ -196,12 +198,12 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
     if (!enConfirmed) rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica; pojam ostaje samo na hrvatskom' })
     const re = groupRegex(hr, useEn)
     const probe = foldText(`${hr} ${useEn}`)
-    if ([...taken, ...groups].some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { if (enConfirmed) rejected.push({ hr, en, reason: 'već je pojam teme' }); continue }
+    if ([...taken, ...groups].some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { if (enConfirmed) covered.push({ hr, en }); continue }
     const generic = hw.length === 1 && isGeneric(hrStem(hw[0]))
     groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, enConfirmed && Boolean(p.strong) && !generic, useEn, hr, re))
     if (groups.length >= PROPOSAL_MAX) break
   }
-  return { groups, rejected }
+  return { groups, rejected, covered }
 }
 
 const EU_AREA_KEYS = ['cfsp', 'lisbon'] as const
@@ -226,7 +228,7 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   if (proposed?.length) {
     const checked = validateProposedConcepts(proposed, topic, researchQuestion, groups)
     accepted = checked.groups
-    proposal = { accepted: checked.groups.map((c) => c.hr), rejected: checked.rejected }
+    proposal = { accepted: [...checked.groups.map((c) => c.hr), ...checked.covered.map((c) => c.hr)], rejected: checked.rejected }
     if (checked.groups.length) {
       // Redom pojavljivanja u temi pa u pitanju (isti poredak kao rjecnik), da glavni pojam bude prvi pojam teme.
       const at = (c: ConceptGroup) => { const t = foldText(topic).search(c.re); if (t >= 0) return t; const q = foldText(researchQuestion).search(c.re); return q >= 0 ? 10_000 + q : 20_000 }
@@ -236,7 +238,9 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   // Srodni slabi pojam: ZVSP je dio vanjske politike EU, pa "EU foreign policy" potvrduje temu (sam ne daje relevantnost).
   if (groups.some((c) => c.key === 'cfsp') && !groups.some((c) => c.key === 'foreignPolicy')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'foreignPolicy')!)
   // Srodni pojam: videonadzor je oblik nadzora zaposlenika (rad "Videonadzor na radnom mjestu" nosi temu iako ne kaze "nadzor zaposlenika").
-  if (groups.some((c) => c.key === 'employeeMonitoring') && !groups.some((c) => c.key === 'videoSurveillance')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'videoSurveillance')!)
+  // Isti pojam koji je model vec predlozio (hr i en oblik) ne dodaje se drugi put ("videonadzor" dvaput).
+  const videoProbe = foldText('videonadzor video surveillance')
+  if (groups.some((c) => c.key === 'employeeMonitoring') && !groups.some((c) => c.key === 'videoSurveillance' || c.re.test(videoProbe))) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'videoSurveillance')!)
   if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups.filter((c) => !(c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)))), ...groups]
   else if (!vocabularyStrong && accepted.length) groups = [...groups, ...uncoveredFallback(topic, groups, accepted)]
   const inTopic = (c: ConceptGroup) => foldText(topic).search(c.re) >= 0
@@ -390,6 +394,8 @@ export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]
     const out: string[] = [head[lang]]
     for (const [a, b] of pairs) {
       if (lang === 'en' && (hrOnlyForm(a) || hrOnlyForm(b))) continue
+      // Isti oblik dvaput ("videonadzor videonadzor") nije upit.
+      if (foldText(a[lang]) === foldText(b[lang])) continue
       out.push(`${a[lang]} ${b[lang]}`)
     }
     return [...new Set(out)].slice(0, max)
@@ -410,7 +416,7 @@ export function bookQueries(concepts: TopicConcepts, max = 4): { hr: string[]; e
   const build = (lang: 'hr' | 'en') => {
     const usable = (lang === 'en' ? others.filter((c) => !hrOnlyForm(c)) : others)
     const preferred = [...usable.filter((c) => c.strong), ...usable.filter((c) => !c.strong)]
-    const out = preferred.map((o) => `${head[lang]} ${o[lang]}`)
+    const out = preferred.filter((o) => foldText(o[lang]) !== foldText(head[lang])).map((o) => `${head[lang]} ${o[lang]}`)
     // Dva jaka pojma teme bez glavnog ("youth political engagement") su i sama upit za knjigu o pitanju.
     if (lang === 'en' && strong.length >= 2) out.push(strong.filter((c) => !hrOnlyForm(c)).slice(0, 2).map((c) => c.en).join(' '))
     out.push(head[lang])

@@ -144,8 +144,34 @@ export type ScreenVerdict = 'yes' | 'maybe' | 'no'
  * takav izvor ne pogada pitanje rada, pa ga dopuna do minimuma nikad ne uvrstava (produktna politika: minimum ostaje, ali dopuna ne
  * unosi nevezane izvore). Svedeni tekst, jer model pise s dijakriticima i bez.
  */
-export function isOffTopicReason(reason: string | null | undefined): boolean {
-  return /\bdrug\w*\s+(?:regij|region|populacij|jezik|jezic|zemlj|kontekst|podrucj|geograf)\w*|\bizvan\s+(?:regije|hrvatske|konteksta)\b/.test(fold(reason ?? ''))
+export function isOffTopicReason(reason: string | null | undefined, ctx?: OffTopicContext): boolean {
+  const text = fold(reason ?? '')
+  if (!/\bdrug\w*\s+(?:regij|region|populacij|jezik|jezic|zemlj|kontekst|podrucj|geograf)\w*|\bizvan\s+(?:regije|hrvatske|konteksta)\b/.test(text)) return false
+  // Pravo: EU pravo, ESLJP i usporedna pravna literatura o istom institutu nisu druga regija (propisi i praksa EU vrijede u RH).
+  if (ctx?.discipline === 'pravo' && (LEGAL_COMPARATIVE_REASON.test(text) || (ctx.candidate && isLegalWork(ctx.candidate)))) return false
+  return true
+}
+
+/** Kontekst presude "druga regija": struka rada i kandidat (za pravo odlucuje je li izvor pravni). */
+export interface OffTopicContext {
+  discipline?: string | null
+  candidate?: Pick<SourceCandidate, 'title' | 'abstract' | 'type' | 'venue'> | null
+}
+
+/** Razlog modela koji sam imenuje EU pravo, ESLJP, Konvenciju ili usporedbu pravnih sustava (svedeni tekst). */
+const LEGAL_COMPARATIVE_REASON = /\b(?:eu|europsk\w*\s+unij\w*|eu\s+prav\w*|esljp|ecthr|echr|cjeu|sud\w*\s+eu|europsk\w*\s+sud\w*|konvencij\w*|uporedn\w*|usporedn\w*|komparativn\w*|comparative)\b/
+
+/** Pravni signal u naslovu, sazetku ili izdanju (svedeni tekst): propis, presuda, pravna doktrina, sud, pravni naziv instituta. */
+const LEGAL_WORK_SIGNAL = /\b(?:law|laws|legal|legislation|jurisprudence|case law|court|courts|ecthr|cjeu|directive|regulation|statute|convention|gdpr|pravo|prava|pravn\w*|zakon\w*|uredb\w*|direktiv\w*|presud\w*|sudsk\w*|sudov\w*|ustav\w*|konvencij\w*|esljp|recht|droit|diritto)\b/
+
+/**
+ * Pravni rad za struku pravo: vrsta `legal` ili pravni signal u naslovu, sazetku ili izdanju. Rad o istoj pojavi bez pravnog signala
+ * (npr. empirijsko istrazivanje percepcije zaposlenika) nije pravni izvor, pa za njega "druga regija" i dalje vrijedi, a ni citiranost
+ * ga ne cini temeljnim djelom struke.
+ */
+export function isLegalWork(c: Pick<SourceCandidate, 'title' | 'abstract' | 'type' | 'venue'>): boolean {
+  if (c.type === 'legal') return true
+  return LEGAL_WORK_SIGNAL.test(fold(`${c.title} ${c.abstract ?? ''} ${c.venue ?? ''}`))
 }
 
 export interface ScreenRequest {
@@ -156,6 +182,8 @@ export interface ScreenRequest {
   aspects?: string[]
   inclusion: string[]
   exclusion: string[]
+  /** Struka rada (pravo dobiva posebnu uputu probira: EU pravo i ESLJP nisu druga regija). */
+  discipline?: string
   items: ScreenItem[]
 }
 
@@ -196,7 +224,7 @@ const REASON_MAX = 300
 export async function screenCandidates(
   candidates: ReadonlyArray<SourceCandidate & { foundational?: boolean }>,
   fn: ScreenFn,
-  info: { topic: string; researchQuestion?: string; aspects?: string[]; inclusion: string[]; exclusion: string[] },
+  info: { topic: string; researchQuestion?: string; aspects?: string[]; inclusion: string[]; exclusion: string[]; discipline?: string },
 ): Promise<ScreenOutcome> {
   // Ono što pravila ISKLJUČI isključuju deterministički ne ide modelu i dobiva "no" bez obzira na odgovor.
   const ruled = applyRuleExclusion(candidates, info.exclusion)
