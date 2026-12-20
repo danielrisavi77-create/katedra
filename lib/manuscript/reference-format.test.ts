@@ -1,6 +1,7 @@
 // Zapis literature po citatnom stilu: redoslijed elemenata, inicijali, kurziv, DOI poveznica i datum pristupa.
 import { describe, expect, it } from 'vitest'
 
+import { lintCroatian } from '../language/croatian'
 import { createManuscript, documentText } from './model'
 import { citedReferenceList, referenceEntryText, withCitedReferences } from './reference-list'
 import { croatianAccessDate, referenceSegments, referenceStyleFamily, referenceText } from './reference-format'
@@ -42,8 +43,8 @@ describe('zapis po stilu', () => {
   })
 
   it('mrežni izvor ima datum pristupa (retrievedAt), DOI ga nema', () => {
-    expect(referenceText(web)).toContain('https://example.hr/kampanja (pristupljeno 11.12.2026.)')
-    expect(referenceText(web, { style: 'vancouver' })).toContain('[citirano 11.12.2026.]')
+    expect(referenceText(web)).toContain('https://example.hr/kampanja (pristupljeno 11. 12. 2026.)')
+    expect(referenceText(web, { style: 'vancouver' })).toContain('[citirano 11. 12. 2026.]')
     expect(referenceText(article)).not.toContain('pristupljeno')
   })
 
@@ -51,6 +52,23 @@ describe('zapis po stilu', () => {
     expect(referenceText({ ...web, retrievedAt: undefined })).not.toContain('pristupljeno')
     expect(referenceText(web, { accessDate: false })).not.toContain('pristupljeno')
     expect(croatianAccessDate('nije datum')).toBe('')
+  })
+
+  it('datum pristupa ima razmak iza svake točke (pravopis), bez vodeće nule, i ne pada na lintCroatian datum-razmaci', () => {
+    expect(croatianAccessDate('2026-12-20T13:42:30.481Z')).toBe('20. 12. 2026.')
+    expect(croatianAccessDate('2026-01-05T00:00:00.000Z')).toBe('5. 1. 2026.')
+    // negativna kontrola: sirovi zapis bez razmaka linter i dalje javlja
+    expect(lintCroatian('Zapis (pristupljeno 20.12.2026.)').some((hit) => hit.ruleId === 'datum-razmaci')).toBe(true)
+    expect(lintCroatian(`Zapis ${referenceText(web)}`).some((hit) => hit.ruleId === 'datum-razmaci')).toBe(false)
+  })
+
+  it('razmak ispred dvotočke u naslovu izvora (francuska tipografija) ne ulazi u popis literature', () => {
+    const french: ManuscriptSourceV1 = { id: 'f', title: "Les anglicismes dans la presse : analyse d'un corpus", authors: 'Dersi, Yasmina', year: '2020', venue: 'Archive : UNIGE', type: 'article', verified: true }
+    expect(referenceText(french)).toContain("presse: analyse d'un corpus")
+    expect(referenceText(french)).toContain('Archive: UNIGE')
+    expect(lintCroatian(referenceText(french)).some((hit) => hit.ruleId === 'razmak-ispred-interpunkcije')).toBe(false)
+    // negativna kontrola: linter razmak ispred dvotočke i dalje javlja
+    expect(lintCroatian("Naslov : podnaslov").some((hit) => hit.ruleId === 'razmak-ispred-interpunkcije')).toBe(true)
   })
 
   it('pravni izvor ostaje po pravilu pravnih izvora', () => {

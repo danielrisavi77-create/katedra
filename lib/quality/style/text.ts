@@ -15,6 +15,21 @@ export function py(source: string, flags = 'u'): RegExp {
   return new RegExp(translated, flags.includes('u') ? flags : `${flags}u`)
 }
 
+/**
+ * Fiksne oznake rukopisa ([TREBA IZVOR], [PROVJERI STR./ČL./NN BR.]) nisu rečenice ni riječi autorskog teksta. Stilske mjere
+ * (početak rečenice, duljina, veznici) ih izuzimaju. Lokator unutar zagrade citata ("(Saugera, 2018, [PROVJERI STR.])") ostaje
+ * jer ga čita parser citata.
+ */
+export function withoutFixedMarkers(text: string): string {
+  return text.replace(/[ \t]*\[(?:TREBA IZVOR|PROVJERI (?:STR\.|ČL\.|NN BR\.))\]/gu, (match, offset: number) => {
+    if (match.includes('STR.')) {
+      const before = text.slice(Math.max(0, offset - 240), offset)
+      if (before.lastIndexOf('(') > before.lastIndexOf(')')) return match
+    }
+    return ''
+  })
+}
+
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
