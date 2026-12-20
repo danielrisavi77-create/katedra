@@ -164,7 +164,8 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   // znakova; RP3 je vraća na oko 14.300: kad u uputi ne ostane nijedan izvor, pravila za izvore
   // zamjenjuje jedan redak. Uz granicu od 60.000 (odluka vlasnika 2026-12-12) i punu doktrinu kohezije
   // soba je bila oko 52.900; od pregleda #127 granica poruka je umanjena za najdulji system (MAX_SYSTEM_PROMPT_CHARS),
-  // pa je soba oko 51.400 (izmjereno: 51.420). Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
+  // pa je soba oko 51.400 (izmjereno: 51.420); uvjet za rad bez priloženih podataka (NO_DATA_BRIEF_LINE) sada vrijedi i za dijelove s brojkama
+  // (metodologija, rezultati, analiza), pa je soba oko 51.100. Duljina ne završava razmakom, jer se tekst sekcije u uputi obrezuje.
   it('an active section just under the room still goes through with the context trimmed away', async () => {
     const { task, ctx } = await engineContext(TASKS.improve, { activeText: prose('SKORO', ROOM_FIXTURE) })
     const messages = buildTaskMessages(task, ctx)
@@ -175,7 +176,7 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   })
 })
 
-const ROOM_FIXTURE = 51_350
+const ROOM_FIXTURE = 51_050
 
 // RP3 (katedra-pkg pisanje.md §1.1 i §1.2, rad-orchestrator: svaki korak čita stanje prethodnog): slučaj
 // fpzg-populizam-2024, poglavlje 2. Od 29 izvora 22 su "samo metapodaci"; prije RP3 proračun je izbacio

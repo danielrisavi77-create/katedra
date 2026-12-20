@@ -8,7 +8,7 @@ export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
     'Za završni i diplomski rad najmanje dvije različite perspektive na temu; teorija se vezuje uz analizu.',
   ],
   ekonomija: [
-    'Vlastita tablica ili izračun je obvezna, s izvorom "Izvor: autorov izračun prema ...".',
+    'Vlastita tablica ili izračun je obvezna kad su podaci priloženi, s izvorom "Izvor: autorov izračun prema ..."; bez priloženih podataka piše se postupak izračuna i označeno mjesto za rezultat, bez izmišljenih brojki.',
     'Brojka iz prikaza ne prepisuje se u prozu bez veze na prikaz; razdoblje i osnova moraju biti usporedivi.',
   ],
   pravo: [

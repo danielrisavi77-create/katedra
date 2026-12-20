@@ -14,6 +14,10 @@ const PROV_LABEL: Record<Provenance, string> = {
   zadano: 'zadano (nije potvrđeno)',
 }
 
+/** Najmanji opseg potpoglavlja koje se piše u jednom ciklusu; tablica (npr. operacionalizacija) traži više. */
+export const MIN_SUBCHAPTER_WORDS = 150
+export const MIN_SUBCHAPTER_WORDS_TABLE = 250
+
 const ROLE_LABEL: Record<SourceRole, string> = { primarni: 'primarni i službeni', recenzirani: 'recenzirani', knjige: 'knjige', podaci: 'podaci' }
 
 /** Bez riječi i bez poglavlja plana: izjava, sadržaj, ključne riječi. */
@@ -32,7 +36,7 @@ function sectionLine(section: PaperSpecSection, index: number): string {
 }
 
 /** Cijela specifikacija za plan rada: struktura s opsegom po dijelu, citiranje, izvori i redoslijed istraživanja. */
-export function formatSpecForPlan(spec: PaperSpec): string {
+export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean } = {}): string {
   const p = spec.provenance
   const planSections = spec.sections.filter(isPlanSection)
   const noPlan = spec.sections.filter((section) => !isPlanSection(section)).map((section) => section.title)
@@ -51,7 +55,7 @@ export function formatSpecForPlan(spec: PaperSpec): string {
   if (writing.length) lines.push(`PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ${writing.join('; ')}.`)
   const drafted = profileWritingRules(spec.writingDraft)
   if (drafted.length) lines.push(`PRAVILA PISANJA IZ UPUTA FAKULTETA [nacrt, nepotvrđen u Lekti; slijedi ih, a student ih potvrđuje u uputama]: ${drafted.join('; ')}.`)
-  const method = methodPlanLine(spec)
+  const method = methodPlanLine(spec, options)
   if (method) lines.push(method)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
   if (spec.researchPlan.queries.en.length) lines.push(`UPITI (engleski): ${spec.researchPlan.queries.en.slice(0, 3).join(' | ')}`)
@@ -69,11 +73,20 @@ const PLACEMENT: Record<NonNullable<PaperSpec['method']>['placement'], string> =
 const sectionList = (sections: ReadonlyArray<{ title: string; answers: string }>) => sections.map((item, index) => `${index + 1}. ${item.title} (${item.answers})`).join('; ')
 
 /** metodologija.md: metodologija se planira u planu, ne pri pisanju; teorijski rad planira pristup i građu. */
-export function methodPlanLine(spec: PaperSpec): string | null {
+export function methodPlanLine(spec: PaperSpec, options: { hasData?: boolean } = {}): string | null {
   const method = spec.method
   if (!method) return null
   if (method.kind === 'empirijski') {
-    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka je obvezno, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative; uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja; operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.`
+    const part = spec.sections.find((item) => item.role === 'metodologija')
+    const fit = part?.wordTarget ? Math.floor(part.wordTarget / MIN_SUBCHAPTER_WORDS) : null
+    const merge = fit !== null && fit < method.sections.length
+      ? ` Opseg dijela (${part?.wordTarget} riječi) ne dopušta ${method.sections.length} potpoglavlja od najmanje ${MIN_SUBCHAPTER_WORDS} riječi: planiraj najviše ${Math.max(1, fit)} potpoglavlja i spoji srodne odjeljke (npr. instrument s operacionalizacijom, postupak s etikom), a svaki odjeljak ostaje jasno imenovan unutar potpoglavlja; operacionalizacija s tablicom ima najmanje ${MIN_SUBCHAPTER_WORDS_TABLE} riječi.`
+      : ''
+    // Bez priloženih podataka ne postoje ni brojevi uzorka: plan ih ostavlja kao mjesta za dopunu (ništa se ne izmišlja).
+    const sample = options.hasData === false
+      ? 'Student nije priložio podatke: uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) kao označena mjesta za dopunu nakon prikupljanja, ne kao vrijednosti; plan opisuje istraživanje i postupak, bez rezultata i brojki.'
+      : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
+    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka je obvezno, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative. ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
   }
   // metodologija.md §7: teorijski rad nema uzorak; metoda koju student nije proveo ne ulazi u plan.
   return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. Nema poglavlja Metodologija ni uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`

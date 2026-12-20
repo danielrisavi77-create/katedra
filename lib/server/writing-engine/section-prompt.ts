@@ -17,6 +17,12 @@ import { DATA_RULE, fenceData } from './fence'
 import { buildSourceParts, firstPagesOf, formatSourceSection, sourceRules, type SourceBlockInput, type SourceFocus } from './source-context'
 import { sourceQualityClass } from '../sources/screen'
 
+/**
+ * Tipografska uputa za engleski Summary: hrvatska pravila (decimalni zarez, rednička točka uz godine, hrvatski
+ * razmaci i crtice) na engleskom tekstu su greška, pa Summary dobiva englesku varijantu.
+ */
+export const ENGLISH_TYPOGRAPHY_PROMPT_LINE = 'Write this part in English and follow English typographic conventions, not Croatian ones: decimal point and comma as thousands separator (1,234.56), years without an ordinal period (2019, not 2019.), straight double quotes (" ... ") with single quotes inside, percent sign without a space (12%), a plain hyphen in ranges (2019-2023), and at most two dashes used as parenthetical inserts in the whole text. Do not change quotations, URLs or DOIs of sources.'
+
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
   question: 'Odgovori na moje pitanje jasno i korisno za aktivnu sekciju. Ako nedostaju podaci, reci što treba provjeriti umjesto da nagađaš.',
   draft: 'Napiši nacrt ove sekcije prema outlineu i dostupnim provjerenim izvorima.',
@@ -53,6 +59,7 @@ export function buildSectionMessages({
   discipline,
   overlay,
   thesisInTask,
+  scopeInTask,
   limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
@@ -69,8 +76,10 @@ export function buildSectionMessages({
   profile?: DoctrineProfileHint | null
   discipline?: DisciplineId
   overlay?: FacultyOverlay | null
-  /** Uputa zadatka navodi tezu i pitanje iz odobrenog plana (nacrt poglavlja). */
+  /** Uputa zadatka navodi tezu i pitanje iz odobrenog plana (nacrt poglavlja, sažetak). */
   thesisInTask?: boolean
+  /** Uputa zadatka sama navodi opseg dijela; brief ga tada ne ponavlja (jedan izvor riječi). */
+  scopeInTask?: boolean
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
   limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
 }) {
@@ -96,7 +105,7 @@ export function buildSectionMessages({
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
-  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask }) : null
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask }) : null
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
@@ -116,7 +125,7 @@ export function buildSectionMessages({
     '',
     'ZADATAK:',
     instruction?.trim() || ACTION_INSTRUCTIONS[action],
-    ...(briefMode === 'write' ? ['', TYPOGRAPHY_PROMPT_LINE] : []),
+    ...(briefMode === 'write' ? ['', sectionRole(section.title, section.kind, discipline) === 'summary' ? ENGLISH_TYPOGRAPHY_PROMPT_LINE : TYPOGRAPHY_PROMPT_LINE] : []),
     '',
     'Vrati samo prijedlog za ovaj zadatak. Jasno označi što korisnik mora ručno provjeriti. Ne tvrdi da si tehnički provjerio DOCX.',
   ].join('\n')

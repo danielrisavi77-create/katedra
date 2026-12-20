@@ -36,8 +36,10 @@ describe('buildWritingBrief', () => {
     expect(text).toContain('Analiza s vlastitim izračunom')
     expect(text).toContain(NO_DATA_BRIEF_LINE)
     expect(brief(m, 'Uvod', { discipline: 'ekonomija' })).not.toContain(NO_DATA_BRIEF_LINE)
-    // Protokol koji samo opisuje oznaku prikaza ("vlastiti prikaz nosi ...") ne traži prikaz: bez uvjeta.
-    expect(brief(m, 'Analiza i rasprava', { discipline: 'drustvene' })).not.toContain(NO_DATA_BRIEF_LINE)
+    // Protokol analize traži "nalaze s brojkom": bez podataka dobiva isti uvjet (test engina 20. 12. 2026.).
+    expect(brief(m, 'Analiza i rasprava', { discipline: 'drustvene' })).toContain(NO_DATA_BRIEF_LINE)
+    // Protokol koji samo opisuje oznaku prikaza ("vlastiti prikaz nosi ...") ne traži ni prikaz ni brojku: bez uvjeta.
+    expect(brief(m, 'Literatura', { discipline: 'drustvene' })).not.toContain(NO_DATA_BRIEF_LINE)
     // Negativna kontrola: priloženi skup podataka uklanja uvjet.
     const withData = { ...m, sources: [{ id: 'd1', title: 'Anketa', type: 'dataset' }] } as unknown as ManuscriptV1
     expect(brief(withData, 'Analiza i rasprava', { discipline: 'ekonomija' })).not.toContain(NO_DATA_BRIEF_LINE)
