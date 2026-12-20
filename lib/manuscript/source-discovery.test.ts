@@ -28,6 +28,13 @@ describe('discover request from the autopilot', () => {
     expect(JSON.stringify(body)).not.toMatch(/system|messages|prompt/i)
   })
 
+  it('sends profileId, unitId and program from the manuscript meta, and nothing when there is no profile', () => {
+    const plain = createManuscript({ projectId: 'p1', title: 'Populizam u kampanji 2024.', workType: 'd' })
+    expect(Object.keys(discoverRequestBody(plain))).not.toContain('profileId')
+    const withMeta = { ...plain, meta: { ...plain.meta, profileId: 'efos-zavrsni', unitId: 'efos', program: 'Ekonomija' } }
+    expect(discoverRequestBody(withMeta)).toMatchObject({ profileId: 'efos-zavrsni', unitId: 'efos', program: 'Ekonomija' })
+  })
+
   it('falls back to the plan question when the work has no title', () => {
     const manuscript = createManuscript({ projectId: 'p1', title: '', workType: 'z' })
     expect(discoverRequestBody(manuscript, { question: 'Što je populizam?' }).topic).toBe('Što je populizam?')
