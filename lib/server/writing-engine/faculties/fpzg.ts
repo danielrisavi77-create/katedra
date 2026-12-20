@@ -12,7 +12,7 @@ export const FPZG_OVERLAY: FacultyOverlay = {
   houseStyle: [
     'Citat u tekstu (Prezime, godina: stranica): dvotočka pred stranicom, bez "str.", iza godine nema točke; bez stranice samo kad se upućuje na djelo u cjelini; više radova istog autora iste godine 2013a, 2013b; institucionalni autor AKRONIM (Puni naziv) (godina).',
     'Fusnote nose samo objašnjenja, nikad citate (zapis ^[tekst]).',
-    'Dvotočka samo kad uvodi nabrajanje ili definiciju. Kad iza nje dolazi samostalna rečenica koja razrađuje prethodnu tvrdnju, stavi točku i počni novu rečenicu (orijentacijski najviše 4 dvotočke na 100 rečenica).',
+    'Dvotočka samo kad uvodi nabrajanje ili definiciju; kad iza nje dolazi samostalna rečenica koja razrađuje prethodnu tvrdnju, stavi točku i počni novu rečenicu. Prag i izuzeci su u doktrini pisanja.',
     'Ista formulacija se ne ponavlja u različitim poglavljima; iznimka: pitanje i teza stoje istim riječima u uvodu, zaključku i sažetku.',
     'Crtica za umetak najviše dvaput u cijelom radu, inače zagrade ili zarezi; en crtica u rasponima (2019–2024) nije ograničena.',
     'Prikaz se u tekstu poziva malim slovom ("u tablici 5", "na grafikonu 3") i svaki prikaz mora biti spomenut u tekstu. Redak izvora ispod prikaza je puna rečenica ("Izvor: izradio autor prema podacima provedenog istraživanja."), ne jedna riječ.',

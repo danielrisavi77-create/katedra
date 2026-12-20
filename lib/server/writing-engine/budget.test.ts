@@ -176,7 +176,7 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
   })
 })
 
-const ROOM_FIXTURE = 50_200 // upute engina 3: doktrina fusnote (oznaka iza fusnote) i stila smanjila je sobu za oko 500 znakova; prolazi do 50.200
+const ROOM_FIXTURE = 49_600 // upute engina 4: doktrina s jednim pragom dvotočke, izuzećima i zamjenama za ponavljane tikove smanjila je sobu za oko 600 znakova; prolazi do 49.600
 
 // RP3 (katedra-pkg pisanje.md §1.1 i §1.2, rad-orchestrator: svaki korak čita stanje prethodnog): slučaj
 // fpzg-populizam-2024, poglavlje 2. Od 29 izvora 22 su "samo metapodaci"; prije RP3 proračun je izbacio
