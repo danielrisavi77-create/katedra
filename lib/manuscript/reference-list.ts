@@ -32,11 +32,18 @@ export function citedReferenceList(bodyText: string, sources: readonly Manuscrip
   if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, filtered: false }
   const cited = new Set(usage.cited)
   return {
-    entries: sources.filter((_, index) => cited.has(index)),
+    // Autor-godina: popis abecedno po prvom autoru (naslov kad autora nema), hrvatskom abecedom. Prije je isao redom
+    // knjiznice, pa je Lekta javljala "Redoslijed prepoznatih autora nije potpuno abecedan" (test engina 2026-12-20).
+    entries: sources.filter((_, index) => cited.has(index)).sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'hr', { sensitivity: 'base' })),
     omitted: sources.filter((_, index) => !cited.has(index)),
     missing: usage.unmatched,
     filtered: true,
   }
+}
+
+function sortKey(source: ManuscriptSourceV1): string {
+  const author = source.authors?.split(/[;,]/)[0]?.trim()
+  return `${author || source.title || ''} ${source.year ?? ''}`.trim()
 }
 
 /** Tekst rada bez sažetka, literature i priloga: ono što citira izvore. */
