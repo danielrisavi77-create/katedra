@@ -24,6 +24,7 @@ import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../manuscript/types'
 import { checkArgument } from '../quality/argument'
 import { checkNumbers } from '../quality/numbers'
+import { needsNoSources } from '../quality/source-roles'
 import { checkStyle, type CitationStyle } from '../quality/style'
 import { lengthWarning, type LengthTrace } from './length-budget'
 import { numberTokens, verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
@@ -293,7 +294,7 @@ export function coverageApplies(plan: AutopilotPlan | null | undefined, section:
   const role = chapter?.role ?? sectionRole(section.title, section.kind)
   if (COVERAGE_EXEMPT_ROLES.has(role)) return false
   const planned = [...(chapter?.sources ?? []), ...(chapter?.subchapters ?? []).flatMap((sub) => sub.sources)].filter((item) => item.trim())
-  return !(FRAME_ROLES.has(role) && planned.length === 0)
+  return !(FRAME_ROLES.has(role) && planned.length === 0) && !needsNoSources(section.title, role, planned.length)
 }
 
 /** Izvori koje pokrivenost čita za poglavlje: izvori poglavlja i svih njegovih potpoglavlja (bez ponavljanja). */

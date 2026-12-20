@@ -9,7 +9,7 @@ import {
   measureRepetition, measureStyleHabits, repetitionFindings, styleHabitFindings,
   type RepetitionMeasures, type StyleHabitMeasures,
 } from './repetition'
-import { chaptersForAiStyle, chaptersForTraps, loadMarkdown } from './text'
+import { chaptersForAiStyle, chaptersForTraps, loadMarkdown, withoutFixedMarkers } from './text'
 import { AUTHOR_YEAR_STYLES, type CitationStyle, type StyleFinding, type StyleLevel } from './types'
 
 export interface StyleCheckOptions {
@@ -37,14 +37,17 @@ export function checkStyle(text: string, options: StyleCheckOptions = {}): Style
   const skipped: string[] = []
   if (!authorYear) skipped.push(`zamke e i f (jednokratna brojka, doseg uz citat): dijalekt "${style}" nije podržan`)
 
-  const { paragraphs } = loadMarkdown(text)
+  // Fiksne oznake ([TREBA IZVOR], [PROVJERI STR.]) nisu rečenice ni riječi autora: mjere ritma, početaka i veznika ih izuzimaju
+  // (inače "[treba izvor]" ispadne početak rečenice 76 puta). Mjerne funkcije ostaju paritetne s katedra-lite; izuzima ih ovaj ulaz.
+  const measured = withoutFixedMarkers(text)
+  const { paragraphs } = loadMarkdown(measured)
   const aiWhole = paragraphs.length ? measureAiStyle(paragraphs) : null
-  const aiChapters = chaptersForAiStyle(text)
+  const aiChapters = chaptersForAiStyle(measured)
   const aiChapterMeasures = aiChapters.length > 1 ? aiChapters.map((c) => measureAiStyle(c.paragraphs, c.title)) : []
   const { chapters, cells } = chaptersForTraps(text)
   const traps = analyzeProseTraps(chapters, cells, { citations: authorYear })
-  const repetition = measureRepetition(text)
-  const habits = measureStyleHabits(text)
+  const repetition = measureRepetition(measured)
+  const habits = measureStyleHabits(measured)
 
   const findings: StyleFinding[] = [
     ...(aiWhole ? aiStyleFindings(aiWhole) : []),
