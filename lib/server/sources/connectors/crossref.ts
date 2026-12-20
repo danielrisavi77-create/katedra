@@ -56,6 +56,17 @@ export const crossref: SourceConnector = {
   },
 }
 
+/** Knjige i poglavlja (Crossref vrste book, monograph, edited-book, book-chapter): isti upit s filtrom vrste (OR unutar istog filtra). */
+export async function crossrefSearchBooks(query: string, ctx: SearchContext): Promise<{ candidates: SourceCandidate[] }> {
+  const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
+  const filters = ['type:book', 'type:monograph', 'type:edited-book', 'type:book-chapter', ...(ctx.yearFrom ? [`from-pub-date:${ctx.yearFrom}`] : [])]
+  params.set('filter', filters.join(','))
+  const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
+  if (email) params.set('mailto', email)
+  const json = await ctx.http.getJson<{ message?: { items?: CrossrefItem[] } }>(`https://api.crossref.org/works?${params}`, { limiter: 'crossref' })
+  return { candidates: (json.message?.items ?? []).map((i) => normalizeCrossrefItem(i, ctx.now)).filter((c): c is SourceCandidate => c !== null) }
+}
+
 /** Provjera DOI-ja u registru: vraca kandidata iz Crossrefa ili null kad DOI ne postoji (404). */
 export async function crossrefLookupDoi(http: SearchContext['http'], doi: string, env: SearchContext['env'], now = new Date()): Promise<SourceCandidate | null> {
   const email = env.KATEDRA_CONTACT_EMAIL?.trim()

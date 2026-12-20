@@ -13,13 +13,17 @@ import { crossrefLookupDoi } from './connectors/crossref'
 import { hrcakCandidate, loadHrcakIndex, type HrcakIndex, type HrcakIndexRecord } from './connectors/hrcak'
 import { openalexSearch } from './connectors/openalex'
 import type { HttpClient } from './http'
-import { baseCandidate, splitName } from './normalize'
-import type { SourceCandidate, SourceType } from './types'
+import { isLandingHost, landingMetadata } from './landing'
+import { baseCandidate, normalizeLanguage, splitName } from './normalize'
+import { robotsAllows } from './robots'
+import { SourceError, type SourceCandidate, type SourceType } from './types'
 import { titleAgreement } from './web-search'
 import { webUrlKey, type WebHit, type WebHitType } from '../../manuscript/source-web'
 import { looksLikeChallenge, parseListRecords } from '../../../scripts/sources/hrcak-oai.mjs'
 
 export const WEB_PROVIDER = 'web' as const
+/** Izvor kandidata potvrdenog meta oznakama stranice rada (uz 'web'); to nije registar, ali metapodatke navodi sama stranica. */
+export const WEB_LANDING_PROVIDER = 'web-landing' as const
 /** Napomena uz kandidata kojeg nijedan registar nije potvrdio (vidi je student; brise se kad ga registar potvrdi). */
 export const WEB_UNVERIFIED_NOTE = 'Pronađeno web pretragom modela: autore i godinu nije potvrdio nijedan registar, provjeri ih na poveznici.'
 export const HRCAK_OAI = 'https://hrcak.srce.hr/oai'
@@ -30,7 +34,7 @@ const TYPE: Readonly<Record<WebHitType, SourceType>> = {
   clanak: 'article', knjiga: 'book', poglavlje: 'chapter', pravni_akt: 'legal', ocjenski_rad: 'thesis', izvjestaj: 'report', ostalo: 'other',
 }
 
-export type ResolvedVia = 'hrcak' | 'doi' | 'openalex' | null
+export type ResolvedVia = 'hrcak' | 'doi' | 'openalex' | 'landing' | null
 export interface ResolvedWebHit { hit: WebHit; candidate: SourceCandidate; via: ResolvedVia }
 
 export interface WebResolveContext {
@@ -40,7 +44,23 @@ export interface WebResolveContext {
   /** Epoha (ms) nakon koje se ne zapocinju novi pozivi registrima; preostali pogoci ostaju nepotvrdeni. */
   deadlineAt?: number
   hrcakIndex?: (env: Record<string, string | undefined>) => HrcakIndex | null
+  /** Klijent za dohvat stranice rada (u produkciji SSRF-siguran, vidi safe-fetch.ts); zadano `http`. */
+  landingHttp?: HttpClient
 }
+
+/** Isti oblik provjere adrese kao dohvat punog teksta (fulltext.ts assertPublicUrl): http(s), javni host, standardna vrata. */
+function assertLandingUrl(url: URL): void {
+  const host = url.hostname.toLowerCase()
+  const bad = () => { throw new SourceError('forbidden_url', 'Adresa nije dopuštena.') }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') bad()
+  if (url.username || url.password || (url.port && url.port !== '80' && url.port !== '443')) bad()
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || (!host.includes('.') && !host.includes(':'))) bad()
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')) bad()
+}
+
+const LANDING_TITLE_MIN = 0.7
+const LANDING_MAX_BYTES = 1024 * 1024
+const LANDING_KIND: Readonly<Record<string, SourceType>> = { thesis: 'thesis', doctoralthesis: 'thesis', masterthesis: 'thesis', bachelorthesis: 'thesis', book: 'book', bookpart: 'chapter', chapter: 'chapter', report: 'report', article: 'article', conferenceobject: 'conference' }
 
 /** Id clanka iz Hrčak poveznice (stari i novi oblik); null za PDF (/file/...) i sve ostalo. */
 export function hrcakArticleId(url: string): string | null {
@@ -98,6 +118,53 @@ async function hrcakRecord(id: string, ctx: WebResolveContext): Promise<HrcakInd
   return (page.records[0] as HrcakIndexRecord | undefined) ?? null
 }
 
+
+/**
+ * Potvrda citiranjem same stranice (Highwire/Dublin Core meta oznake): za Hrčak i repozitorije ustanova koje registri
+ * (OpenAlex, Crossref) ne vode. Stranica se dohvaca samo uz provjeru adrese, robots.txt i ograniceno vrijeme; potvrdu daje
+ * naslov stranice koji se slaze s naslovom pogotka i barem autor ili godina. Ostalo (autori, godina, DOI, PDF, sazetak) je
+ * ono sto stranica sama navodi, nista se ne izvodi iz teksta.
+ */
+async function landingCandidate(hit: WebHit, ctx: WebResolveContext): Promise<SourceCandidate | null> {
+  const http = ctx.landingHttp ?? ctx.http
+  const url = new URL(hit.url)
+  assertLandingUrl(url)
+  const robots = new Map<string, string | false>()
+  const gate = async (hop: URL) => {
+    assertLandingUrl(hop)
+    let txt = robots.get(hop.origin)
+    if (txt === undefined) {
+      try { txt = await http.getText(`${hop.origin}/robots.txt`, { limiter: 'robots', maxBytes: 256 * 1024, guard: assertLandingUrl }) } catch (error) {
+        txt = (error as SourceError).code === 'http_error' && /404|410/.test((error as Error).message) ? '' : false
+      }
+      robots.set(hop.origin, txt)
+    }
+    if (txt === false || !robotsAllows(txt, hop.pathname + hop.search, 'katedra')) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
+  }
+  const html = await http.getText(hit.url, { limiter: 'download', maxBytes: LANDING_MAX_BYTES, guard: assertLandingUrl, beforeHop: gate, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' })
+  const meta = landingMetadata(html, hit.url)
+  if (!meta.title || agree(meta.title, hit.title) < LANDING_TITLE_MIN) return null
+  if (!meta.authors.length && meta.year === null) return null
+  const kind = LANDING_KIND[(meta.kind ?? '').toLowerCase().replace(/[^a-z]/g, '')]
+  const key = webUrlKey(hit.url) ?? hit.url
+  const host = key.split(/[/:?]/)[0].slice(0, 60)
+  const c = baseCandidate(WEB_PROVIDER, `${host}:${fnv(key)}`, ctx.now, {
+    title: meta.title,
+    authors: (meta.authors.length ? meta.authors : hit.authors).map(splitName),
+    year: meta.year ?? hit.year,
+    venue: meta.venue ?? hit.venue,
+    type: kind ?? TYPE[hit.type],
+    doi: meta.doi,
+    url: hit.url,
+    oaPdfUrl: meta.pdfUrl,
+    ...(meta.pdfUrl ? { openAccess: true } : {}),
+    abstract: meta.abstract,
+    language: normalizeLanguage(meta.language) ?? hit.language,
+    peerReviewed: false,
+  })
+  return { ...c, provider: [WEB_PROVIDER, WEB_LANDING_PROVIDER] }
+}
+
 const late = (ctx: WebResolveContext) => ctx.deadlineAt !== undefined && Date.now() > ctx.deadlineAt
 
 /** Jedan pogodak: registar ako ga potvrdi, inace nepotvrdeni kandidat. Kvar registra nikad ne baca. */
@@ -125,6 +192,13 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
     }
   } catch {
     // Kvar registra (mreza, 5xx, izazov): pogodak ostaje, ali nepotvrden i s napomenom.
+  }
+  // Registri ga ne vode (Hrčak bez zapisa, repozitorij ustanove) ili su pali: potvrda meta oznakama same stranice.
+  if (isLandingHost(hit.url) && !late(ctx)) {
+    try {
+      const landing = await landingCandidate(hit, ctx)
+      if (landing) return { hit, candidate: landing, via: 'landing' }
+    } catch { /* stranica nedostupna, zabranjena robots.txt-om ili neispravna: pogodak ostaje nepotvrden */ }
   }
   return fallback
 }

@@ -10,9 +10,11 @@ export type ProviderId =
   | 'hrcak' | 'eurlex' | 'narodne-novine' | 'data-link'
   /** Web pretraga modelom (alat web_search providera); nije registar i nema konektor (lib/server/sources/web-resolve.ts). */
   | 'web'
+  /** Pogodak web pretrage potvrden meta oznakama same stranice rada (citation_*, DC.*), ne registrom (web-resolve.ts). */
+  | 'web-landing'
 
 /** Registri s konektorom (sve osim web pretrage modelom). */
-export type RegistryProviderId = Exclude<ProviderId, 'web'>
+export type RegistryProviderId = Exclude<ProviderId, 'web' | 'web-landing'>
 
 export interface SourceAuthor { family: string; given: string }
 
