@@ -21,3 +21,17 @@ describe('POST /api/sources/discover: pojmovi koje predlaze model', () => {
     expect(parseDiscoverRequest({ ...base, concepts })).toMatchObject({ ok: false, error: 'Neispravni pojmovi teme.' })
   })
 })
+
+describe('POST /api/sources/discover: profil fakulteta', () => {
+  const base = { projectId: 'p1', topic: 'Populizam u Hrvatskoj', discipline: 'drustvene', workType: 'd' }
+  it('prima profileId, unitId i program (obrezani) i ne dodaje ih kad ih nema', () => {
+    const withProfile = parseDiscoverRequest({ ...base, profileId: ' fpzg-politologija-diplomski ', unitId: 'fpzg', program: 'Politologija' })
+    expect(withProfile).toMatchObject({ ok: true, value: { profileId: 'fpzg-politologija-diplomski', unitId: 'fpzg', program: 'Politologija' } })
+    const plain = parseDiscoverRequest({ ...base, profileId: '', unitId: null })
+    expect(plain.ok && Object.keys(plain.value)).not.toContain('profileId')
+    expect(plain.ok && Object.keys(plain.value)).not.toContain('unitId')
+  })
+  it('odbija predugo ili krivog tipa polje profila', () => {
+    for (const extra of [{ profileId: 'x'.repeat(301) }, { unitId: 7 }, { program: {} }]) expect(parseDiscoverRequest({ ...base, ...extra }).ok).toBe(false)
+  })
+})

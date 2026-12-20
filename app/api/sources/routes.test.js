@@ -13,6 +13,9 @@ vi.mock('@/lib/server/sources', () => ({ discoverSources: mocks.discoverSources 
 vi.mock('@/lib/server/sources/fulltext', () => ({ ingestOpenFullText: mocks.ingestOpenFullText }))
 
 import { resetSourceLimitsForTests, SOURCE_LIMITS } from '@/lib/server/sources/rate-limit'
+import { specFromProfile, resolveEngineProfile } from '@/lib/server/writing-engine'
+import { studyLanguages } from '@/lib/server/sources/study-language'
+import * as packProfile from '@/lib/agents/pack-profile.server'
 import { POST as discover } from './discover/route'
 import { POST as fetchRoute } from './fetch/route'
 
@@ -88,6 +91,52 @@ describe('POST /api/sources/discover', () => {
     expect(arg.researchQuestion).toBe('Koliko populizma?')
     expect(body.minSources).toBe(arg.spec.minSources.total)
     expect(body.minSources).toBeGreaterThan(0)
+  })
+
+  it('profil fakulteta daje minimum izvora iz profila (kao engine), a bez profila i s nepoznatim profilom ostaje zadano struke', async () => {
+    const base = await (await discover(post('discover', VALID))).json()
+    const withProfile = await (await discover(post('discover', { ...VALID, profileId: 'fpzg-politologija-diplomski', unitId: 'fpzg' }))).json()
+    expect(withProfile.minSources).toBe(15)
+    expect(mocks.discoverSources.mock.calls[1][0].spec.minSources.total).toBe(15)
+    expect(mocks.discoverSources.mock.calls[1][0].spec.minSources.total).not.toBe(base.minSources)
+    // Negativne kontrole: nepoznat profil i prazan profil daju isto kao bez profila.
+    const unknown = await (await discover(post('discover', { ...VALID, profileId: 'nema-takvog-profila' }))).json()
+    expect(unknown.minSources).toBe(base.minSources)
+    expect(mocks.discoverSources.mock.calls[2][0].studyText).toBeUndefined()
+    expect(mocks.discoverSources.mock.calls[0][0].studyText).toBeUndefined()
+    expect(mocks.discoverSources.mock.calls[2][0].spec).toEqual(mocks.discoverSources.mock.calls[0][0].spec)
+  })
+
+  it('profil bez minimuma u paketu (efos-zavrsni) prima sloj fakulteta kao engine', async () => {
+    const body = { ...VALID, workType: 'z', discipline: 'ekonomija' }
+    const plain = await (await discover(post('discover', body))).json()
+    const efos = await (await discover(post('discover', { ...body, profileId: 'efos-zavrsni', unitId: 'efos' }))).json()
+    const expected = specFromProfile({ ...(await resolveEngineProfile({ profileId: 'efos-zavrsni', unitId: 'efos' })), discipline: 'ekonomija', workType: 'z', topic: VALID.topic })
+    expect(efos.minSources).toBe(expected.minSources.total)
+    expect(plain.minSources).toBeGreaterThan(0)
+  })
+
+  it('studyText nosi profil, oznaku i program, pa studij francuskog daje francuski jezik', async () => {
+    await discover(post('discover', { ...VALID, profileId: 'unizd-francuski-diplomski', unitId: 'unizd', program: 'Francuski i frankofonski studiji' }))
+    const { studyText } = mocks.discoverSources.mock.calls[0][0]
+    expect(studyText).toContain('unizd-francuski-diplomski')
+    expect(studyText).toContain('Francuski i frankofonski studiji')
+    expect(studyLanguages(studyText).map((l) => l.code)).toEqual(['fr'])
+  })
+
+  it('predug ili neispravan profileId odbija s 400 prije pretrage', async () => {
+    for (const extra of [{ profileId: 'x'.repeat(301) }, { profileId: 42 }, { unitId: 'x'.repeat(301) }, { program: ['a'] }]) {
+      expect((await discover(post('discover', { ...VALID, ...extra }))).status).toBe(400)
+    }
+    expect(mocks.discoverSources).not.toHaveBeenCalled()
+  })
+
+  it('prolazni pad paketa profila je 503 prije rezervacije i pretrage', async () => {
+    const spy = vi.spyOn(packProfile, 'packProfileRecord').mockRejectedValueOnce(new Error('EIO'))
+    const res = await discover(post('discover', { ...VALID, profileId: 'efos-zavrsni' }))
+    spy.mockRestore()
+    expect(res.status).toBe(503)
+    expect(mocks.discoverSources).not.toHaveBeenCalled()
   })
 
   it('ogranicava ucestalost po korisniku (429)', async () => {

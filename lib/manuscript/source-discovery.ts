@@ -77,6 +77,10 @@ export function discoverRequestBody(manuscript: ManuscriptV1, plan?: { thesis?: 
     workType: manuscript.workType,
     limit,
     ...(question ? { researchQuestion: question } : {}),
+    // Profil fakulteta iz rukopisa: ruta iz njega gradi isti paper spec kao engine za pisanje (minimum izvora, kriteriji, jezik).
+    ...(manuscript.meta?.profileId ? { profileId: manuscript.meta.profileId.slice(0, 300) } : {}),
+    ...(manuscript.meta?.unitId ? { unitId: manuscript.meta.unitId.slice(0, 300) } : {}),
+    ...(manuscript.meta?.profileId && manuscript.meta?.program ? { program: manuscript.meta.program.slice(0, 300) } : {}),
     ...(concepts.length ? { concepts: concepts.map((c) => ({ hr: c.hr, en: c.en, strong: c.strong })) } : {}),
     // Pogoci web pretrage modelom (prvi put do izvora); ruta ih potvrduje u registrima i filtrira kao ostale.
     ...(web.length ? { web: web.map((hit) => ({ ...hit })) } : {}),

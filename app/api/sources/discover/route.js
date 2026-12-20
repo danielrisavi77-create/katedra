@@ -26,7 +26,7 @@ import { privateJson } from '@/lib/observability/private-response.js'
 import { discoverSources } from '@/lib/server/sources'
 import { parseDiscoverRequest } from '@/lib/server/sources/request'
 import { reserveSourceRequest } from '@/lib/server/sources/rate-limit'
-import { resolvePaperSpec } from '@/lib/server/writing-engine/paper-spec'
+import { resolveEngineProfile, specFromProfile } from '@/lib/server/writing-engine'
 
 export const maxDuration = 60
 
@@ -52,14 +52,25 @@ async function handle(req) {
   if (!lookup.ok) return privateJson({ error: 'Projekt trenutačno nije moguće provjeriti.' }, { status: 503 })
   if (!lookup.value) return privateJson({ error: 'Projekt nije pronađen za ovaj račun.' }, { status: 404 })
 
+  // Profil fakulteta kao u engineu (RP11): prolazni pad paketa je 503 prije rezervacije, nikad tiha pretraga bez profila.
+  let resolved
+  try {
+    resolved = await resolveEngineProfile({ profileId: input.profileId, unitId: input.unitId })
+  } catch {
+    return privateJson({ error: 'Profil fakulteta trenutno nije moguće učitati. Pokušaj ponovno za trenutak.' }, { status: 503 })
+  }
+  const { profile, overlay } = resolved
+
   const reservation = reserveSourceRequest('discover', user.id)
   if (!reservation.allowed) {
     return privateJson({ error: reservation.reason === 'rate' ? 'Previše pretraga — pričekaj minutu.' : reservation.reason === 'busy' ? 'Poslužitelj je trenutačno zauzet — pokušaj za minutu.' : 'Pretraga je već u tijeku.' }, { status: 429 })
   }
   try {
-    const spec = resolvePaperSpec({ discipline: input.discipline, workType: input.workType, topic: input.topic })
-    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, proposedConcepts: input.concepts, web: input.web, limit: input.limit, deadlineMs: 40_000 })
-    // minSources: prag struke za vrstu rada; autopilot ne pise s manje izvora (bez profila: zadano struke).
+    const spec = specFromProfile({ profile, overlay, discipline: input.discipline, workType: input.workType, topic: input.topic })
+    // Jezik studija (study-language.ts) iz oznake profila, njegova id-a i programa; bez poznatog profila ostaje kao prije.
+    const studyText = profile ? [input.profileId, profile.label, input.program].filter(Boolean).join(' ') : undefined
+    const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, proposedConcepts: input.concepts, studyText, web: input.web, limit: input.limit, deadlineMs: 40_000 })
+    // minSources: prag struke za vrstu rada; autopilot ne pise s manje izvora (profil fakulteta i sloj kao u engineu; bez profila: zadano struke).
     return privateJson({ ...result, minSources: spec.minSources.total, projectId: lookup.value.projectId })
   } catch {
     return privateJson({ error: 'Pretraga izvora trenutno nije dostupna.' }, { status: 502 })

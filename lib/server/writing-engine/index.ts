@@ -183,19 +183,37 @@ function specFor(ctx: EngineContext): PaperSpec {
  */
 export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline?: DisciplineId | null }): PaperSpec {
   const { manuscript, profile, overlay } = input
-  return resolvePaperSpec({
-    profile,
+  return specFromProfile({
+    profile, overlay,
     discipline: input.discipline ?? disciplineFor(manuscript, profile),
     workType: manuscript.workType,
     topic: manuscript.title,
     // Vrsta istraživanja: studentov izbor, inače priloženi podaci i naslov (istraživačko pitanje rukopis još ne nosi prije plana).
     research: manuscript.meta?.researchKind ?? null,
     hasData: hasStudentData(manuscript),
-    level: DEFAULT_LEVEL[manuscript.workType],
-    metaCitation: manuscript.meta?.citationStyle || overlay?.citation,
-    overlayStructure: overlay?.structure?.[manuscript.workType],
-    overlayWords: overlay?.wordRange?.[manuscript.workType] ?? null,
-    overlayMinSources: overlay?.minSources?.[manuscript.workType] ?? null,
+    citationStyle: manuscript.meta?.citationStyle,
+  })
+}
+
+/**
+ * Zajednički graditelj specifikacije s profilom i slojem fakulteta (profil, minSources/wordRange/structure sloja,
+ * metaCitation). Koriste ga engine (specForManuscript) i ruta /api/sources/discover, da minimum izvora, mješavina i
+ * kriteriji probira ne divergiraju među njima.
+ */
+export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string }): PaperSpec {
+  const { profile, overlay } = input
+  return resolvePaperSpec({
+    profile,
+    discipline: input.discipline,
+    workType: input.workType,
+    topic: input.topic,
+    research: input.research ?? null,
+    hasData: input.hasData ?? false,
+    level: DEFAULT_LEVEL[input.workType],
+    metaCitation: input.citationStyle || overlay?.citation,
+    overlayStructure: overlay?.structure?.[input.workType],
+    overlayWords: overlay?.wordRange?.[input.workType] ?? null,
+    overlayMinSources: overlay?.minSources?.[input.workType] ?? null,
   })
 }
 
