@@ -77,3 +77,13 @@ export function inclusionWithStudyLanguages(inclusion: readonly string[], langua
   const text = `hrvatski, engleski ili ${names.join(' ili ')} jezik (jezik studija)`
   return inclusion.map((line) => (/hrvatski ili engleski/i.test(line) ? text : line))
 }
+
+/** Pojam na jeziku studija za hrvatski oblik pojma teme (rjecnik struke), ili null: "anglicizmi" -> "anglicisme". */
+export function studyTermFor(language: StudyLanguage, hrForm: string): string | null {
+  const words = foldDiacritics(hrForm).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  for (const g of GLOSSARY) {
+    const term = g.terms[language.code]
+    if (term && words.some((w) => w.startsWith(g.stem))) return term
+  }
+  return null
+}

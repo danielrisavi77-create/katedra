@@ -10,6 +10,8 @@
 // engleskom inacicom; kriterij se pise prije pretrage. Rjecnik nosi samo pojmove struke, nikad naslove radova.
 import { foldDiacritics } from '../../evidence/text'
 import { glossaryEnglish, glossaryPhrases } from './queries'
+import type { StudyLanguage } from './study-language'
+import { studyTermFor } from './study-language'
 import type { SourceCandidate } from './types'
 
 export interface ConceptGroup {
@@ -19,6 +21,8 @@ export interface ConceptGroup {
   en: string
   hr: string
   re: RegExp
+  /** Srodni pojmovi struke (svedeni tekst): samo za provjeru prijedloga modela, kad tema nosi kraticu ili pojam (GDPR -> osobni podaci, privatnost). */
+  expand?: string
 }
 
 export interface TopicConcepts {
@@ -42,7 +46,7 @@ export function foldText(text: string): string {
   return ` ${foldDiacritics(text).replace(/[^a-z0-9]+/g, ' ').trim()} `
 }
 
-const g = (key: string, strong: boolean, en: string, hr: string, re: RegExp): ConceptGroup => ({ key, strong, en, hr, re })
+const g = (key: string, strong: boolean, en: string, hr: string, re: RegExp, expand?: string): ConceptGroup => ({ key, strong, en, hr, re, ...(expand ? { expand } : {}) })
 
 /** Rjecnik pojmova politologije i europskih studija (svedeni tekst, bez dijakritika). Samo pojmovi, nikad naslovi. */
 export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
@@ -65,6 +69,15 @@ export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
   g('elections', false, 'elections', 'izbori', / (?:election\w*|elector\w*|parliamentary elect\w*|izbor\w*)/),
   g('politicians', false, 'politicians', 'političari', / (?:politician\w*|politicar\w*|political leader\w*|party leader\w*|celni\w*)/),
   g('croatia', false, 'Croatia', 'Hrvatska', / (?:croatia\w*|hrvatsk\w*)/),
+  // Pravo i zastita podataka (kratice potvrduju puni oblik i engleski oblik; "expand" pusta srodne pojmove u provjeru prijedloga modela).
+  g('gdpr', true, 'General Data Protection Regulation', 'GDPR',
+    / (?:gdpr|ouzp|opc\w* uredb\w* o zastit\w* (?:osobnih )?podata\w*|general data protection regulation|data protection regulation)\b/,
+    'opca uredba o zastiti podataka OUZP zastita osobnih podataka personal data protection privatnost privacy'),
+  g('employeeMonitoring', true, 'employee monitoring', 'nadzor zaposlenika',
+    / (?:nadzor\w*(?: \w+){0,3} (?:zaposlenik\w*|zaposlen\w*|radnik\w*)|(?:zaposlenik\w*|radnik\w*) nadzor\w*|employee (?:monitoring|surveillance)|(?:workplace|employee) monitoring|monitoring of employees)/,
+    'video nadzor videonadzor video surveillance privatnost na radnom mjestu privacy at work zastita osobnih podataka zaposlenika employee data protection'),
+  g('videoSurveillance', true, 'video surveillance', 'videonadzor', / (?:video ?nadzor\w*|video surveillance|cctv)/),
+  g('privacy', false, 'privacy', 'privatnost', / (?:privatnost\w*|privacy)/),
 ]
 
 /** Opce rijeci koje same nikad nisu pojam teme (korijeni, svedeno). */
@@ -72,6 +85,8 @@ const GENERIC_ROOTS = [
   'securi', 'sigurn', 'state', 'drzav', 'politi', 'polici', 'europ', 'social', 'socija', 'drustv', 'public', 'javn', 'nation', 'nacion',
   'econom', 'gospod', 'analy', 'analiz', 'theor', 'teori', 'role', 'ulog', 'model', 'system', 'sustav', 'process', 'proces', 'develop', 'razvoj',
   'govern', 'vlad', 'power', 'moc', 'unij', 'union', 'study', 'studij', 'case', 'slucaj', 'impact', 'utjec', 'effect', 'ucin',
+  // Opce rijeci tema ("primjena alata", "granice nadzora"): povukle su GIS, CAM i telemedicinu u probir i upite.
+  'primjen', 'applic', 'alat', 'tool', 'granic', 'boundar', 'praks', 'practi', 'mogucn', 'izazov', 'challen',
 ]
 const isGeneric = (stem: string) => GENERIC_ROOTS.some((r) => stem.startsWith(r) || r.startsWith(stem))
 
@@ -145,7 +160,10 @@ const FORM_MAX = 80
  */
 export function validateProposedConcepts(proposed: readonly ProposedConcept[], topic: string, researchQuestion = '', taken: readonly ConceptGroup[] = []): { groups: ConceptGroup[]; rejected: Array<{ hr: string; en: string; reason: string }> } {
   const source = `${topic} ${researchQuestion}`
-  const topicWords = [...new Set(foldDiacritics(source).split(/[^a-z0-9]+/).filter((w) => w.length >= 3))]
+  // Kratica ili pojam struke u temi (GDPR, nadzor zaposlenika) potvrduje i svoje srodne oblike (puni naziv, osobni podaci, privatnost).
+  const foldedSource = foldText(source)
+  const expansion = CONCEPT_VOCABULARY.filter((c) => c.expand && c.re.test(foldedSource)).map((c) => `${c.hr} ${c.en} ${c.expand}`).join(' ')
+  const topicWords = [...new Set(foldDiacritics(`${source} ${expansion}`).split(/[^a-z0-9]+/).filter((w) => w.length >= 3))]
   const glossary = new Set<string>()
   for (const w of topicWords) for (const e of formWords(glossaryEnglish(w) ?? '')) glossary.add(e)
   for (const p of glossaryPhrases(source)) for (const e of formWords(p.en)) glossary.add(e)
@@ -234,6 +252,21 @@ function uncoveredFallback(topic: string, taken: readonly ConceptGroup[], accept
   const hrOnly = (c: ConceptGroup) => c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)
   const covered = new Set(accepted.filter((c) => !hrOnly(c)).flatMap((c) => wordRoots(c.hr)))
   return fallbackGroups(topic, taken.filter((c) => !hrOnly(c))).filter((c) => !wordRoots(c.hr).some((root) => covered.has(root)))
+}
+
+/**
+ * Pojmovi na jeziku studija: conceptVerdict inace poznaje samo hrvatske i engleske oblike pa strani kandidati (npr. francuski
+ * rad o anglicizmima) padaju na presudi. Oblik na jeziku dolazi iz rjecnika struke (study-language.ts); pojam bez oblika ostaje kakav je.
+ */
+export function withStudyForms(concepts: TopicConcepts, languages: readonly StudyLanguage[]): TopicConcepts {
+  if (!languages.length) return concepts
+  const widen = (c: ConceptGroup): ConceptGroup => {
+    const extra = languages.map((l) => studyTermFor(l, c.hr)).filter((t): t is string => Boolean(t)).map((t) => groupRegex(t, t).source)
+    return extra.length ? { ...c, re: new RegExp(`${c.re.source}|${extra.join('|')}`) } : c
+  }
+  const groups = concepts.groups.map(widen)
+  const head = concepts.head ? groups[concepts.groups.indexOf(concepts.head)] ?? concepts.head : null
+  return { ...concepts, groups, head }
 }
 
 export type RelevanceLevel = 'relevant' | 'maybe'
