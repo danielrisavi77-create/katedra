@@ -62,12 +62,28 @@ const LANDING_TITLE_MIN = 0.7
 const LANDING_MAX_BYTES = 1024 * 1024
 const LANDING_KIND: Readonly<Record<string, SourceType>> = { thesis: 'thesis', doctoralthesis: 'thesis', masterthesis: 'thesis', bachelorthesis: 'thesis', book: 'book', bookpart: 'chapter', chapter: 'chapter', report: 'report', article: 'article', conferenceobject: 'conference' }
 
-/** Id clanka iz Hrčak poveznice (stari i novi oblik); null za PDF (/file/...) i sve ostalo. */
-export function hrcakArticleId(url: string): string | null {
+function hrcakPath(url: string): string | null {
   let parsed: URL
   try { parsed = new URL(url) } catch { return null }
-  if (parsed.hostname.toLowerCase().replace(/^www\./, '') !== 'hrcak.srce.hr') return null
-  return /^\/(?:(?:en|hr)\/)?(?:clanak\/)?(\d{1,9})\/?$/.exec(parsed.pathname)?.[1] ?? null
+  return parsed.hostname.toLowerCase().replace(/^www\./, '') === 'hrcak.srce.hr' ? parsed.pathname : null
+}
+
+/**
+ * Id clanka (OAI identifikator) iz Hrčak poveznice oblika /<id>, /en/<id> i /hr/<id>. Poveznice /clanak/<id> i /file/<id> NISU
+ * u tom prostoru id-eva (provjera 2026-12-20: /clanak/324788 je rad Gumzej i Dragičevic, a OAI 324788 je drugi rad), pa za njih
+ * vrijedi hrcakPageUrl; null za njih i sve ostalo.
+ */
+export function hrcakArticleId(url: string): string | null {
+  return /^\/(?:(?:en|hr)\/)?(\d{1,9})\/?$/.exec(hrcakPath(url) ?? '')?.[1] ?? null
+}
+
+/**
+ * Stranica clanka na Hrčku za poveznicu oblika /clanak/<id> ili /file/<id> (PDF clanka ima isti id kao njegova stranica /clanak/<id>);
+ * stranica nosi meta oznake clanka (naslov, autori, godina, DOI, PDF). Null za sve ostalo.
+ */
+export function hrcakPageUrl(url: string): string | null {
+  const id = /^\/(?:(?:en|hr)\/)?(?:clanak|file)\/(\d{1,9})\/?$/.exec(hrcakPath(url) ?? '')?.[1]
+  return id ? `https://hrcak.srce.hr/clanak/${id}` : null
 }
 
 /** DOI iz poveznice doi.org ili poveznice izdavaca s DOI-jem u putu. */
@@ -125,9 +141,9 @@ async function hrcakRecord(id: string, ctx: WebResolveContext): Promise<HrcakInd
  * naslov stranice koji se slaze s naslovom pogotka i barem autor ili godina. Ostalo (autori, godina, DOI, PDF, sazetak) je
  * ono sto stranica sama navodi, nista se ne izvodi iz teksta.
  */
-async function landingCandidate(hit: WebHit, ctx: WebResolveContext): Promise<SourceCandidate | null> {
+async function landingCandidate(hit: WebHit, ctx: WebResolveContext, page: { url: string; trusted: boolean } = { url: hit.url, trusted: false }): Promise<SourceCandidate | null> {
   const http = ctx.landingHttp ?? ctx.http
-  const url = new URL(hit.url)
+  const url = new URL(page.url)
   assertLandingUrl(url)
   const robots = new Map<string, string | false>()
   const gate = async (hop: URL) => {
@@ -141,12 +157,13 @@ async function landingCandidate(hit: WebHit, ctx: WebResolveContext): Promise<So
     }
     if (txt === false || !robotsAllows(txt, hop.pathname + hop.search, 'katedra')) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
   }
-  const html = await http.getText(hit.url, { limiter: 'download', maxBytes: LANDING_MAX_BYTES, guard: assertLandingUrl, beforeHop: gate, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' })
-  const meta = landingMetadata(html, hit.url)
-  if (!meta.title || agree(meta.title, hit.title) < LANDING_TITLE_MIN) return null
+  const html = await http.getText(page.url, { limiter: 'download', maxBytes: LANDING_MAX_BYTES, guard: assertLandingUrl, beforeHop: gate, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1' })
+  const meta = landingMetadata(html, page.url)
+  // Stranica cije je identitet u samoj poveznici (Hrčak /clanak/<id>) ne trazi slaganje s naslovom pogotka: model ga je cesto samo pogodio.
+  if (!meta.title || (!page.trusted && agree(meta.title, hit.title) < LANDING_TITLE_MIN)) return null
   if (!meta.authors.length && meta.year === null) return null
   const kind = LANDING_KIND[(meta.kind ?? '').toLowerCase().replace(/[^a-z]/g, '')]
-  const key = webUrlKey(hit.url) ?? hit.url
+  const key = webUrlKey(page.url) ?? page.url
   const host = key.split(/[/:?]/)[0].slice(0, 60)
   const c = baseCandidate(WEB_PROVIDER, `${host}:${fnv(key)}`, ctx.now, {
     title: meta.title,
@@ -155,7 +172,7 @@ async function landingCandidate(hit: WebHit, ctx: WebResolveContext): Promise<So
     venue: meta.venue ?? hit.venue,
     type: kind ?? TYPE[hit.type],
     doi: meta.doi,
-    url: hit.url,
+    url: page.url,
     oaPdfUrl: meta.pdfUrl,
     ...(meta.pdfUrl ? { openAccess: true } : {}),
     abstract: meta.abstract,
@@ -172,6 +189,14 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
   const fallback: ResolvedWebHit = { hit, candidate: unverifiedWebCandidate(hit, ctx.now), via: null }
   // Simulirani pogoci (staging) su na rezerviranoj domeni .invalid: nikad poziv registru.
   if (/\.invalid$/i.test(new URL(hit.url).hostname)) return fallback
+  // Hrčak /clanak/<id> i /file/<id>: id nije OAI identifikator, pa potvrdu daje stranica clanka (autoritativna po poveznici).
+  const hrcakPage = hrcakPageUrl(hit.url)
+  if (hrcakPage && !late(ctx)) {
+    try {
+      const landing = await landingCandidate(hit, ctx, { url: hrcakPage, trusted: true })
+      if (landing) return { hit, candidate: landing, via: 'landing' }
+    } catch { /* stranica nedostupna: ostali putovi potvrde, pa nepotvrdeni pogodak */ }
+  }
   try {
     const hrcakId = hrcakArticleId(hit.url)
     if (hrcakId && !late(ctx)) {
@@ -194,7 +219,7 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
     // Kvar registra (mreza, 5xx, izazov): pogodak ostaje, ali nepotvrden i s napomenom.
   }
   // Registri ga ne vode (Hrčak bez zapisa, repozitorij ustanove) ili su pali: potvrda meta oznakama same stranice.
-  if (isLandingHost(hit.url) && !late(ctx)) {
+  if (!hrcakPage && isLandingHost(hit.url) && !late(ctx)) {
     try {
       const landing = await landingCandidate(hit, ctx)
       if (landing) return { hit, candidate: landing, via: 'landing' }
