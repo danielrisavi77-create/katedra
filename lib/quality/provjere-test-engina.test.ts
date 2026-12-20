@@ -12,6 +12,7 @@ import type { ObranjeniCase } from './obranjeni/case'
 import { runRubric, type QualityManuscript } from './rubric'
 import { checkFootnotes } from './footnotes/check'
 import { checkCalculationText } from './numbers/calculations'
+import { lintCroatian } from '../language/croatian'
 import { runChapterChecks } from '../agents/autopilot-checks'
 import { citedSourceOrder, scanChapterCitations } from '../manuscript/citation-check'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
@@ -268,5 +269,76 @@ describe('izračuni: bazni ili lančani samo za cjenovni i ekonomski indeks', ()
   it('negativna kontrola: indeks potrošačkih cijena bez oznake i dalje upozorava, s oznakom ne', () => {
     expect(checkCalculationText('Indeks potrošačkih cijena porastao je prošle godine.').map((n) => n.pravilo)).toContain('indeks')
     expect(checkCalculationText('Bazni indeks potrošačkih cijena porastao je prošle godine.').map((n) => n.pravilo)).not.toContain('indeks')
+  })
+})
+
+describe('sourceConsistency: sekundarni navod "(X, godina, prema Y, godina)": na popisu mora biti Y', () => {
+  const sources = [
+    { authors: 'Plantić Tadić, Diana; Ivanković, Jadranka; Džajić, Dragana', year: '2024', title: 'Digitalni marketing' },
+    { authors: 'Julia, Anne', year: '2023', title: 'Les anglicismes' },
+  ]
+  const found = (body: string) => runRubric({ sections: [{ title: '1. Uvod', text: `${FILLER} ${body}` }, { title: '2. Razrada', text: FILLER }], sources }).findings.filter((f) => f.dimension === 'sourceConsistency' && f.severity === 'fail')
+  it('izvorni autor X nije na popisu, a Y jest: nema nalaza (i s razmakom, zarezom i lokatorom)', () => {
+    expect(found('Navod (Montgomery 2018, prema Plantić Tadić, Ivanković i Džajić 2024). Drugi (Boyer, 2000, prema Julia, 2023). Treći (Pulcini i sur., 2012, str. 19–20, prema Julia, 2023).')).toEqual([])
+  })
+  it('negativna kontrola: Y nije na popisu pa je to i dalje citat bez izvora', () => {
+    const missing = found('Navod (Boyer, 2000, prema Solano, 2018). Drugi (Boyer, 2000, prema Julia, 2019).')
+    expect(missing).toHaveLength(1)
+    expect(missing[0].message).toContain('2 citata bez izvora')
+    expect(missing[0].evidence).toContain('prema Solano, 2018')
+  })
+  it('negativna kontrola: citat bez "prema" za autora koji nije na popisu i dalje pada', () => {
+    expect(found('Navod (Boyer, 2000).')).toHaveLength(1)
+  })
+})
+
+describe('sourceConsistency: dvostruko prezime drugog autora ("Sviličić i Mihanović Ijevljev, 2024: 27")', () => {
+  const run = (body: string, authors: string) => runRubric({ sections: [{ title: '1. Uvod', text: `${FILLER} ${body}` }, { title: '2. Razrada', text: FILLER }], sources: [{ authors, year: '2024', title: 'Social network politics' }] }).findings.filter((f) => f.dimension === 'sourceConsistency')
+  it.each(['Sviličić, Nikša; Mihanović Ijevljev, Šimun', 'Sviličić, Nikša; Mihanović-Ijevljev, Šimun'])('prvi autor popisa prepoznaje izvor (%s)', (authors) => {
+    expect(run('Tvrdnja (Sviličić i Mihanović Ijevljev, 2024: 27).', authors)).toEqual([])
+  })
+  it('prvi autor s dvostrukim prezimenom, zapisan s crticom ili bez nje', () => {
+    expect(run('Tvrdnja (Mihanović Ijevljev i Sviličić, 2024: 27).', 'Mihanović Ijevljev, Šimun; Sviličić, Nikša')).toEqual([])
+    expect(run('Tvrdnja (Mihanović-Ijevljev, 2024).', 'Mihanović Ijevljev, Šimun')).toEqual([])
+  })
+  it('negativna kontrola: drugi autor ne otvara tuđi izvor, a pogrešna godina i dalje pada', () => {
+    expect(run('Tvrdnja (Horvat i Mihanović Ijevljev, 2024: 27).', 'Sviličić, Nikša; Mihanović Ijevljev, Šimun').some((f) => f.severity === 'fail')).toBe(true)
+    expect(run('Tvrdnja (Sviličić Kovač, 2024).', 'Sviličić, Nikša').some((f) => f.severity === 'fail')).toBe(true)
+    expect(run('Tvrdnja (Sviličić i Mihanović Ijevljev, 2019: 27).', 'Sviličić, Nikša; Mihanović Ijevljev, Šimun').some((f) => f.severity === 'fail')).toBe(true)
+  })
+})
+
+describe('lektor: sažetak na stranom jeziku, Summary i Literatura ne idu kroz hrvatski lintCroatian', () => {
+  const FR = 'Cet article étudie les anglicismes dans la presse française : il montre que les emprunts sont intégrés par les journalistes. Mots-clés : anglicisme ; presse ; norme.'
+  const HR = 'Rad razmatra anglicizme u hrvatskom tisku i njihov odnos prema normi jezika.'
+  const manuscript = (extra: Array<{ title: string; text: string }>): ObranjeniManuscript => ({
+    sections: [{ title: '1. Uvod', text: HR }, ...extra], sources: [],
+  })
+  const lintDetail = (m: ObranjeniManuscript) => runHardChecks(m, { wordCount: { min: 0, max: 99999 } } as unknown as ObranjeniCase, { sections: [], minSources: { total: 0 } }, { titles: [], authors: [], identifiers: [] } as never).checks.find((c) => c.name === 'linter: bez grešaka')
+  it('francuski sažetak (razmak ispred ":" i "Mots-clés :") ne daje grešku lintera', () => {
+    expect(lintDetail(manuscript([{ title: 'Sažetak na jeziku studija (francuski)', text: FR }]))?.ok).toBe(true)
+  })
+  it('Literatura s doslovnim naslovom izvora ("sa odrednicom") ne daje grešku lintera', () => {
+    expect(lintDetail(manuscript([{ title: 'Literatura', text: 'Autor, A. (2020) Rječnik sa odrednicom i primjerima. Zagreb: Nakladnik.' }]))?.ok).toBe(true)
+  })
+  it('negativna kontrola: ista pogreška u hrvatskom poglavlju i dalje je greška lintera', () => {
+    const bad = lintDetail(manuscript([{ title: '2. Razrada', text: 'Rječnik sa odrednicom je koristan : to je jasno.' }]))
+    expect(bad?.ok).toBe(false)
+  })
+  it('autopilot: francuski sažetak i Literatura se ne lektoriraju, hrvatsko poglavlje da', () => {
+    const run = (title: string, text: string) => runChapterChecks({ text, section: { id: 's', title, kind: 'frontmatter' }, plan: null as never, parts: null, coverage: null })
+    expect(run('Sažetak na jeziku studija (francuski)', FR).findings.some((f) => f.source === 'jezik')).toBe(false)
+    expect(run('Literatura', 'Autor (2020) Rječnik sa odrednicom.').findings.some((f) => f.source === 'jezik')).toBe(false)
+    expect(run('2. Razrada', 'Rječnik sa odrednicom je koristan : to je jasno.').findings.some((f) => f.source === 'jezik')).toBe(true)
+  })
+})
+
+describe('lintCroatian: odlomak na stranom jeziku nije hrvatski tekst', () => {
+  const FR = 'Cet article étudie les anglicismes dans la presse française : il montre que les emprunts sont intégrés par les journalistes et par les lecteurs.'
+  it('francuski odlomak s razmakom ispred ":" nije nalaz', () => {
+    expect(lintCroatian(FR).filter((f) => f.ruleId === 'razmak-ispred-interpunkcije')).toEqual([])
+  })
+  it('negativna kontrola: isti razmak u hrvatskom odlomku je nalaz', () => {
+    expect(lintCroatian('Ovaj rad proučava anglicizme u tisku : pokazuje da su posuđenice prilagođene.').some((f) => f.ruleId === 'razmak-ispred-interpunkcije')).toBe(true)
   })
 })

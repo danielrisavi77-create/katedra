@@ -52,13 +52,21 @@ function lines(text: string): Array<{ start: number; end: number; text: string }
   return out
 }
 
-/** Odlomak je engleski ako ima dovoljno riječi, nema hrvatskih dijakritika i velik udio engleskih funkcijskih riječi. */
-function isEnglishParagraph(par: string): boolean {
+/** Funkcijske riječi stranih jezika studija (bez hrvatskih homografa): odlomak koji ih nosi nije hrvatski tekst. */
+const FOREIGN_WORDS: ReadonlyArray<ReadonlySet<string>> = [
+  ENGLISH_WORDS,
+  new Set(['le', 'la', 'les', 'des', 'du', 'de', 'et', 'est', 'sont', 'que', 'qui', 'pour', 'dans', 'par', 'sur', 'au', 'aux', 'une', 'un', 'ce', 'ces', 'avec', 'plus', 'cette', 'leur', 'ses']),
+  new Set(['der', 'die', 'das', 'und', 'ist', 'sind', 'nicht', 'mit', 'von', 'den', 'dem', 'ein', 'eine', 'für', 'auf', 'zu', 'im', 'es', 'sich', 'auch', 'wird']),
+  new Set(['il', 'lo', 'gli', 'che', 'di', 'del', 'della', 'dei', 'delle', 'per', 'con', 'una', 'sono', 'nel', 'nella', 'questo', 'questa', 'come', 'anche']),
+  new Set(['el', 'los', 'las', 'del', 'que', 'por', 'con', 'una', 'para', 'es', 'son', 'este', 'esta', 'como', 'más', 'pero', 'sus']),
+]
+
+/** Odlomak je na stranom jeziku (engleski, francuski, njemački, talijanski, španjolski) ako ima dovoljno riječi, nema hrvatskih dijakritika i velik udio funkcijskih riječi tog jezika. */
+function isForeignParagraph(par: string): boolean {
   if (/[čćžšđČĆŽŠĐ]/.test(par)) return false
   const words = par.toLowerCase().match(new RegExp(`[${LET}']+`, 'g')) ?? []
   if (words.length < 8) return false
-  const hits = words.filter((w) => ENGLISH_WORDS.has(w)).length
-  return hits / words.length >= 0.25
+  return FOREIGN_WORDS.some((set) => words.filter((w) => set.has(w)).length / words.length >= 0.25)
 }
 
 export function findHardSpans(text: string): Span[] {
@@ -104,7 +112,7 @@ export function findHardSpans(text: string): Span[] {
   const bounds: Array<[number, number]> = []
   while ((pm = parRe.exec(text))) { bounds.push([parStart, pm.index]); parStart = pm.index + pm[0].length }
   bounds.push([parStart, text.length])
-  for (const [s, e] of bounds) if (isEnglishParagraph(text.slice(s, e))) spans.push({ start: s, end: e })
+  for (const [s, e] of bounds) if (isForeignParagraph(text.slice(s, e))) spans.push({ start: s, end: e })
   return mergeSpans(spans)
 }
 

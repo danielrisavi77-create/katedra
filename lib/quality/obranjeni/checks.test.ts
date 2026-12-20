@@ -23,15 +23,15 @@ describe('runHardChecks: detalj pada navodi što je palo (benchmark runda 3)', (
   const sec = (title: string, body: string) => ({ title, text: body })
   it('lint: pravilo, poglavlje i odlomak greške; rubrika: dimenzija i dokaz', () => {
     const m: ObranjeniManuscript = {
-      sections: [sec('1. Uvod', 'Ovaj rad bavi se temom.'), sec('Literatura', 'Ugovor (SL C 202, 7.6.2016.) Službeni list C 202: 13-45.')],
+      sections: [sec('1. Uvod', 'Ovaj rad bavi se temom.'), sec('2. Razrada', 'Ugovor (SL C 202, 7.6.2016.) Službeni list C 202: 13-45.')],
       sources: [],
     }
     const r = run(m)
     const lint = r.checks.find((c) => c.name === 'linter: bez grešaka')
     expect(lint?.ok).toBe(false)
     expect(lint?.detail).toMatch(/2 grešaka/)
-    expect(lint?.detail).toMatch(/datum-razmaci \[Literatura\] „7\.6\.2016\.”/)
-    expect(lint?.detail).toMatch(/raspon-spojnica \[Literatura\] „13-45”/)
+    expect(lint?.detail).toMatch(/datum-razmaci \[2. Razrada\] „7\.6\.2016\.”/)
+    expect(lint?.detail).toMatch(/raspon-spojnica \[2. Razrada\] „13-45”/)
     const rubric = r.checks.find((c) => c.name === 'specifikacija: bez pada rubrike')
     expect(rubric?.ok).toBe(false)
     expect(rubric?.detail).toMatch(/nalaza razine fail \(\w+: /)

@@ -367,7 +367,11 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
   guard('lektor (lintCroatian)', () => {
     // Summary je engleski tekst: hrvatska pravopisna i tipografska pravila (decimalni zarez, rednička točka uz godine)
     // na njemu bi bila lažni nalazi.
-    if ((planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)) === 'summary') { notApplicable.push('lektor (lintCroatian): Summary je engleski tekst'); return }
+    const role = planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)
+    if (role === 'sazetak_strani') { notApplicable.push('lektor (lintCroatian): sažetak na stranom jeziku nije hrvatski tekst'); return }
+    if (role === 'summary') { notApplicable.push('lektor (lintCroatian): Summary je engleski tekst'); return }
+    // Literatura je popis doslovnih naslova izvora: pravila koja mijenjaju riječi ("sa odrednicom") na njima daju lažne nalaze.
+    if (role === 'literatura') { notApplicable.push('lektor (lintCroatian): Literatura je popis izvora s doslovnim naslovima'); return }
     // Pravopis i tipografija (val 5): jedan nalaz po pravilu, s prvom pojavom kao isječkom; stilske sitnice ostaju lektori.
     const byRule = new Map<string, { count: number; first: LanguageFinding }>()
     for (const item of lintCroatian(input.text)) {
