@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { legalActOf, legalCitationKey, legalReference, LEGAL_ACTS, NATIONAL_ACTS } from '../../academic/legal-source'
 import { resolvePaperSpec } from '../writing-engine/paper-spec'
-import { discoverSources, filtersFromSpec, passesFilters } from './discover'
+import { discoverSources, filtersFromSpec, LEGAL_CATALOG_NOTE, passesFilters } from './discover'
 import { catalogAct, LEGAL_CATALOG, legalActCandidates, legalCaseSuggestions } from './legal-catalog'
+import { testClient } from './testing'
 import type { ProviderId, SourceCandidate, SourceConnector } from './types'
 
 const NOW = new Date('2026-12-20T10:00:00Z')
@@ -102,3 +103,21 @@ describe('bazen: propisi ulaze kroz discoverSources', () => {
     expect(res.coverage.some((r) => r.database.startsWith('ESLJP') || r.database.startsWith('Propisi'))).toBe(false)
   })
 })
+
+describe('sluzbeni tekst akata se ne preuzima (provjera 2026-12-20: zakon.hr zabranjuje robote, NN bez uvjeta, EUR-Lex WAF)', () => {
+  const spec = resolvePaperSpec({ discipline: 'pravo', workType: 'd', topic: TOPIC })
+  it('red pokrivenosti navodi razloge, a pretraga ne salje nijedan zahtjev prema zakon.hr, Narodnim novinama ni EUR-Lexu', async () => {
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const http = testClient([{ match: '', body: { results: [], message: { items: [] } } }], {}, log)
+    const res = await discoverSources({ spec, topic: TOPIC, researchQuestion: QUESTION, now: NOW, env: {}, http, classics: false, limit: 25 })
+    const row = res.coverage.find((r) => r.database.startsWith('Propisi'))
+    expect(row?.note).toBe(LEGAL_CATALOG_NOTE)
+    expect(row?.note).toMatch(/zakon\.hr uvjetima zabranjuje/)
+    expect(row?.note).toMatch(/lokator/)
+    expect(res.candidates.some((c) => c.id.startsWith('legal:'))).toBe(true)
+    // negativna kontrola: zahtjevi registrima radova postoje (log radi), ali nijedan ne ide prema izvorima akata
+    expect(log.length).toBeGreaterThan(0)
+    expect(log.filter((l) => /zakon\.hr|nn\.hr|eur-lex|publications\.europa/.test(l.url))).toEqual([])
+  })
+})
+

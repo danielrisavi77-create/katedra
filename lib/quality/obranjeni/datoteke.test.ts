@@ -12,6 +12,7 @@ import { packProfileHintOf } from '../../agents/pack-profile.server'
 import { candidateToManuscriptSource } from '../../server/sources/types'
 import { createFileProvider, extractRouteConstants, pipelineSourceFromCandidate, routerPick } from './datoteke'
 import { runKatedraPaper } from './pipeline'
+import { FULLTEXT_MAX_DOIS } from '../../manuscript/source-discovery'
 import { fetchCaseFullText, type IngestFn } from './fulltext'
 import { fullTextCell } from './report'
 
@@ -249,6 +250,19 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
     expect(got.records.map((r) => r.sourceId)).toEqual(['doi:10.1000/a'])
     expect(got.report).toMatchObject({ attempted: 2, withPassages: 1, passages: 1, failures: { not_open_access: 1 } })
     expect(fullTextCell({ ...got.report, passagesPerChapter: { Uvod: 1, Analiza: 0 } })).toBe('1/2 izvora, 1 odlomaka, poslano uz poglavlja 1')
+  })
+
+  it('razlog neuspjeha ide uz izvor (ingest_failed nosi poruku: PDF predug), a benchmark pokusava isti broj DOI-ja kao produkcija', async () => {
+    const ingest: IngestFn = async (candidate) => (candidate.doi === '10.1000/a'
+      ? { ok: false, code: 'ingest_failed', attempts: [], message: 'PDF ima vise od 300 stranica.' }
+      : { ok: false, code: 'robots_disallowed', attempts: [{ via: 'openalex', host: 'ejournal.example', failure: 'robots_disallowed' }] })
+    const many = Array.from({ length: 20 }, (_, i) => cand(`doi:10.1000/${i}`, i === 0 ? '10.1000/a' : `10.1000/x${i}`))
+    const got = await fetchCaseFullText({ candidates: many, ingest })
+    expect(got.report.attempted).toBe(FULLTEXT_MAX_DOIS)
+    expect(got.report.failures).toEqual({ ingest_failed: 1, robots_disallowed: FULLTEXT_MAX_DOIS - 1 })
+    expect(got.report.sources.find((r) => r.code === 'ingest_failed')).toMatchObject({ id: 'doi:10.1000/0', message: 'PDF ima vise od 300 stranica.' })
+    // negativna kontrola: neuspjeh bez poruke nema polje message
+    expect(got.report.sources.find((r) => r.code === 'robots_disallowed')).not.toHaveProperty('message')
   })
 
   it('odlomci ulaze u uputu poglavlja s oznakom punog teksta; bez zapisa (negativna kontrola) ostaje samo sažetak', () => {

@@ -19,9 +19,17 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 export { candidateToManuscriptSource, countOpenCopies }
 export type { SourceCandidate }
 
-/** Najviše DOI-ja za dohvat punog teksta u jednom prolazu autopilota (ruta: 2 po pozivu, 4 poziva u minuti). */
-export const FULLTEXT_MAX_DOIS = 6
+/**
+ * Najviše DOI-ja za dohvat punog teksta u jednom prolazu autopilota. Ruta prima 2 DOI-ja po pozivu (rok 40 s, maxDuration 60 s)
+ * i dopušta 8 poziva u minuti (SOURCE_LIMITS.fetch), pa 15 DOI-ja je 8 poziva u jednom prozoru; odbijen poziv se ceka (FULLTEXT_RETRY_WAIT_MS).
+ * Test engina 2026-12-20: s 6 je puni tekst dobilo 1 do 6 izvora od 12 pokusanih, jer vecina otvorenih kopija pada na robots.txt,
+ * zatvorenom pristupu ili izdavacu koji ne dopusta dohvat; vise pokusaja je jedini zakoniti put do vise pročitanih izvora.
+ */
+export const FULLTEXT_MAX_DOIS = 15
 export const FULLTEXT_BATCH = 2
+/** Cekanje prije ponovnog pokusaja odbijenog poziva (429): prozor ogranicenja rute je 60 s, pa 4 x 15 s pokriva cijeli prozor. */
+export const FULLTEXT_RETRY_WAIT_MS = 15_000
+export const FULLTEXT_RETRIES = 4
 /** Koliko kandidata autopilot traži od registara. */
 export const DISCOVER_LIMIT = 25
 
@@ -231,17 +239,27 @@ export async function requestFullText(projectId: string, dois: string[], options
  * vraćaju pod id-om izvora iz rada. Odbijen poziv (ograničenje, poslužitelj) zaustavlja dohvat, a
  * ono što je već stiglo ostaje.
  */
-export async function fetchFullTexts(projectId: string, targets: readonly SourceCandidate[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal; onResult?: (candidateId: string, ok: boolean) => void } = {}): Promise<{ records: EvidenceSourceRecord[]; failed: number; stoppedEarly: boolean }> {
+export interface FullTextFailureItem { id: string; code: string }
+
+export async function fetchFullTexts(projectId: string, targets: readonly SourceCandidate[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal; onResult?: (candidateId: string, ok: boolean) => void; sleep?: (ms: number) => Promise<void> } = {}): Promise<{ records: EvidenceSourceRecord[]; failed: number; stoppedEarly: boolean; failures: FullTextFailureItem[] }> {
   const records: EvidenceSourceRecord[] = []
+  const failures: FullTextFailureItem[] = []
   let failed = 0
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const byDoi = new Map(targets.filter((target) => target.doi).map((target) => [(target.doi as string).toLowerCase(), target]))
   const dois = [...byDoi.keys()]
   for (let at = 0; at < dois.length; at += FULLTEXT_BATCH) {
-    if (options.signal?.aborted) return { records, failed, stoppedEarly: true }
+    if (options.signal?.aborted) return { records, failed, stoppedEarly: true, failures }
     const batch = dois.slice(at, at + FULLTEXT_BATCH)
-    let results: FullTextResponseItem[]
-    try { results = await requestFullText(projectId, batch, options) } catch {
-      return { records, failed: failed + (dois.length - at), stoppedEarly: true }
+    let results: FullTextResponseItem[] | null = null
+    // Ograniceni poziv (429) se ceka i ponavlja; svaka druga greska (poslužitelj, mreža) zaustavlja dohvat, a stiglo ostaje.
+    for (let attempt = 0; results === null; attempt += 1) {
+      try { results = await requestFullText(projectId, batch, options) } catch (error) {
+        const limited = error instanceof SourceRequestError && error.status === 429
+        if (!limited || attempt >= FULLTEXT_RETRIES) return { records, failed: failed + (dois.length - at), stoppedEarly: true, failures }
+        await sleep(FULLTEXT_RETRY_WAIT_MS)
+        if (options.signal?.aborted) return { records, failed: failed + (dois.length - at), stoppedEarly: true, failures }
+      }
     }
     for (const doi of batch) {
       const target = byDoi.get(doi) as SourceCandidate
@@ -251,11 +269,35 @@ export async function fetchFullTexts(projectId: string, targets: readonly Source
         options.onResult?.(target.id, true)
       } else {
         failed += 1
+        failures.push({ id: target.id, code: hit ? (hit.ok ? 'empty' : hit.code ?? 'unknown') : 'no_answer' })
         options.onResult?.(target.id, false)
       }
     }
   }
-  return { records, failed, stoppedEarly: false }
+  return { records, failed, stoppedEarly: false, failures }
+}
+
+/** Hrvatski nazivi razloga neuspjeha dohvata punog teksta (kodovi rute /api/sources/fetch). */
+export const FULLTEXT_FAILURE_LABEL: Record<string, string> = {
+  not_open_access: 'nema otvorene kopije',
+  robots_disallowed: 'stranica ne dopušta automatski dohvat (robots.txt)',
+  fetch_failed: 'izdavač ne daje datoteku',
+  wrong_content_type: 'adresa ne vodi na PDF',
+  ingest_failed: 'predug ili nečitljiv PDF',
+  too_large: 'predug ili nečitljiv PDF',
+  incomplete: 'datoteka je samo naslovnica ili sažetak',
+  unreadable: 'PDF se ne može pročitati',
+  deadline: 'istekao rok dohvata',
+  forbidden_url: 'adresa nije dopuštena',
+  empty: 'bez odlomaka',
+  no_answer: 'bez odgovora poslužitelja',
+}
+
+/** Razlozi neuspjeha po vrsti ("nema otvorene kopije: 4, stranica ne dopušta automatski dohvat (robots.txt): 2"), najčešći prvi; prazno bez neuspjeha. */
+export function fullTextFailureSummary(failures: readonly FullTextFailureItem[]): string {
+  const counts = new Map<string, number>()
+  for (const { code } of failures) { const label = FULLTEXT_FAILURE_LABEL[code] ?? code; counts.set(label, (counts.get(label) ?? 0) + 1) }
+  return [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([label, n]) => `${label}: ${n}`).join(', ')
 }
 
 // ---------------------------------------------------------------------------------------------
