@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { normalizeAuthorList } from '../../academic/author-names'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import type { SourceCandidate } from '../../server/sources/types'
 import { costUsd, getModelSpec, PROVIDER_KEY_ENV, type ModelProvider } from '../../server/ai/model-registry'
@@ -147,6 +148,8 @@ export interface PipelineSource extends ObranjeniSource {
   origin?: 'registry' | 'student'
   /** Prva stranica članka iz registra (FPZG stranica tvrdnje iz sažetka). */
   firstPage?: string
+  /** Kad je registar vratio zapis (ISO); ide u datum pristupa popisa literature. */
+  retrievedAt?: string
 }
 
 /**
@@ -155,11 +158,12 @@ export interface PipelineSource extends ObranjeniSource {
  * kaže samo "pronađeno u registru": student ih nije provjerio.
  */
 export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource {
-  const authors = c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')
+  // Isto kao candidateToManuscriptSource (lib/server/sources/types.ts): imena bez titula, "Prezime, Ime".
+  const authors = normalizeAuthorList(c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; '))
   return {
     id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
     verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
-    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), origin: 'registry',
+    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
   }
 }
 /** Upit za sudačke korake: oba rukopisa pod neutralnim oznakama A i B. */

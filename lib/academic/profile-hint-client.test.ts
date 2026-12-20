@@ -11,6 +11,9 @@ const pack = {
     { id: 'kbf-diplomski', unitId: 'fpzg', status: 'partial', margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, justify: true, pageNumbering: 'od-uvoda' },
     { id: 'pola-margina', unitId: 'fpzg', margins: { top: 2.5, left: 3 } },
     { id: 'scsr', unitId: 'fpzg', footnoteSize: 10, titlePage: { lines: ['Studijski centar socijalnog rada', 7, ''], typography: 'social-work', mentorRequired: true, extra: 'x' } },
+    { id: 'trazi-datum', unitId: 'fpzg', writing: { accessDate: true } },
+    { id: 'bez-datuma', unitId: 'fpzg', writing: { accessDate: false } },
+    { id: 'kriv-datum', unitId: 'fpzg', writing: { accessDate: 'da' } },
     { id: 'losa-naslovnica', unitId: 'fpzg', footnoteSize: 40, titlePage: { mentorRequired: 'da' } },
   ],
   units: [{ id: 'fpzg', name: 'Fakultet političkih znanosti', inst: 'Sveučilište u Zagrebu' }],
@@ -44,6 +47,19 @@ describe('loadProfileHint', () => {
     vi.stubGlobal('fetch', fetchMock)
     expect(await loadProfileHint('fpzg-diplomski')).toBeNull()
     expect((await loadProfileHint('fpzg-diplomski'))?.citation).toBe('fpzg')
+  })
+})
+
+describe('loadDocumentFacts: datum pristupa', () => {
+  beforeEach(() => resetProfileHintCache())
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('prenosi pravilo profila (true i izričito false), a bez podatka ili s krivim tipom ništa', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(pack))))
+    expect(await loadDocumentFacts('trazi-datum', null)).toMatchObject({ accessDate: true })
+    expect(await loadDocumentFacts('bez-datuma', null)).toMatchObject({ accessDate: false })
+    expect(await loadDocumentFacts('fpzg-zavrsni', null)).not.toHaveProperty('accessDate')
+    expect(await loadDocumentFacts('kriv-datum', null)).not.toHaveProperty('accessDate')
   })
 })
 

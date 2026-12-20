@@ -9,6 +9,7 @@ import { resolvePaperSpec } from '../../server/writing-engine/paper-spec'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { packProfileHintOf } from '../../agents/pack-profile.server'
+import { candidateToManuscriptSource } from '../../server/sources/types'
 import { createFileProvider, extractRouteConstants, pipelineSourceFromCandidate, routerPick } from './datoteke'
 import { runKatedraPaper } from './pipeline'
 import { fetchCaseFullText, type IngestFn } from './fulltext'
@@ -78,6 +79,24 @@ describe('pružatelj datoteke', () => {
     // drugo zastarijevanje ne briše prvi zastarjeli odgovor
     expect(readFileSync(path.join(out, 'odgovori', 'c', 'plan.txt.zastarjelo'), 'utf8')).toBe('odgovor')
     expect(readFileSync(path.join(out, 'odgovori', 'c', 'plan.txt.zastarjelo-2'), 'utf8')).toBe('odgovor pod novom granicom')
+  })
+})
+
+describe('izvor iz kandidata usklađen s produkcijskim putem', () => {
+  const base = {
+    id: 'doi:10.1/x', title: 'Naslov', authors: [{ family: 'Naz', given: 'Dr. Fouzia' }, { family: 'Horvat', given: 'Ivan' }], year: 2020, venue: null, type: 'article' as const,
+    doi: '10.1/x', url: null, oaPdfUrl: null, abstract: null, language: 'en', citedBy: 1, provider: ['openalex' as const], peerReviewed: true, retrievedAt: '2026-12-11T10:00:00.000Z',
+  }
+  it('autori idu kroz normalizaciju, retrievedAt se prenosi, i jedno i drugo kao u candidateToManuscriptSource', () => {
+    const source = pipelineSourceFromCandidate(base)
+    const production = candidateToManuscriptSource(base)
+    expect(source.authors).toBe(production.authors)
+    expect(source.authors).not.toMatch(/Dr\./)
+    expect(source.retrievedAt).toBe(production.retrievedAt)
+    expect(source.retrievedAt).toBe('2026-12-11T10:00:00.000Z')
+  })
+  it('negativna kontrola: prazan retrievedAt ne ulazi u izvor', () => {
+    expect(pipelineSourceFromCandidate({ ...base, retrievedAt: '' })).not.toHaveProperty('retrievedAt')
   })
 })
 

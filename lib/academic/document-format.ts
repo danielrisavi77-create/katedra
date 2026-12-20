@@ -22,6 +22,8 @@ export interface DocumentFacts {
   size?: number
   spacing?: number
   citation?: string
+  /** Pravilo profila o datumu pristupa (writing.accessDate): true traži ga, false izričito ne traži; bez podatka nedefinirano. */
+  accessDate?: boolean
   sections?: string[]
   unitName?: string
   institution?: string
@@ -87,6 +89,8 @@ export interface DocumentFormat {
   headingNumbering: Sourced<boolean>
   tocPosition: Sourced<TocPlacement>
   citation: Sourced<{ key: string | null; layout: CitationLayout }>
+  /** Datum pristupa u zapisu literature: profil ga traži ili izričito ne traži; bez podatka zadano da (kad izvor ima retrievedAt). */
+  accessDate: Sourced<boolean>
   bibliographyHangingCm: Sourced<number>
   titlePage: Sourced<TitlePageFormat>
   /** Veličina slova fusnote (pt). */
@@ -212,6 +216,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     headingNumbering: zadano(true),
     tocPosition: toc ? { value: toc, source: 'profil' } : zadano({ before: [], after: [], beforeLabels: [] }),
     citation,
+    accessDate: typeof facts.accessDate === 'boolean' ? { value: facts.accessDate, source: 'profil' } : zadano(true),
     bibliographyHangingCm: zadano(citation.value.layout === 'brojcani' ? 0 : FORMAT_DEFAULTS.bibliographyHangingCm),
     titlePage: titlePageFormat(facts),
     footnoteSize: fromProfile(facts.footnoteSize, FORMAT_DEFAULTS.footnoteSize),

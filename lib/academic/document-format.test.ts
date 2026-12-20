@@ -5,6 +5,14 @@ import { describe, expect, it } from 'vitest'
 
 import { cityFromInstitution, citationLayout, partKeys, FORMAT_DEFAULTS, formatNotes, formatReport, resolveDocumentFormat, SOURCE_LABEL } from './document-format'
 
+describe('resolveDocumentFormat: datum pristupa', () => {
+  it('profil koji ga traži ili izričito ne traži nosi to pravilo, bez podatka ostaje zadano da', () => {
+    expect(resolveDocumentFormat({ profileFound: true, accessDate: true }).accessDate).toEqual({ value: true, source: 'profil' })
+    expect(resolveDocumentFormat({ profileFound: true, accessDate: false }).accessDate).toEqual({ value: false, source: 'profil' })
+    expect(resolveDocumentFormat({ profileFound: true }).accessDate).toEqual({ value: true, source: 'zadano' })
+  })
+})
+
 describe('resolveDocumentFormat', () => {
   it('uzima font, veličinu, prored i citatni stil iz profila, ostalo ostaje zadano', () => {
     const format = resolveDocumentFormat({ profileFound: true, status: 'verified', font: 'Arial', size: 11, spacing: 1.15, citation: 'vancouver', sections: ['sažetak', 'sadržaj', 'uvod'] })
