@@ -1,3 +1,4 @@
+import { stripInternalRefs } from '../server/writing-engine/internal-refs'
 import { describe, expect, it } from 'vitest'
 
 import { readFileSync } from 'node:fs'
@@ -113,7 +114,8 @@ describe('doctrine: jedini izvor teksta (RP11)', () => {
       const prompt = buildAgentSystemPrompt(agent, { workType: 'd', reader: 'komisija' })
       for (const line of WRITING_DOCTRINE_LINES) expect(prompt).toContain(line)
       expect(prompt).toContain(TYPOGRAPHY_PROMPT_LINE)
-      for (const line of levelPromptLines('diplomski', { hasData: false, reader: 'komisija' })) expect(prompt).toContain(line)
+      // Putanja interne reference (references/rasprava.md) ne smije procuriti u prompt: razina se ubacuje bez nje.
+      for (const line of levelPromptLines('diplomski', { hasData: false, reader: 'komisija' })) expect(prompt).toContain(stripInternalRefs(line))
     }
   })
 

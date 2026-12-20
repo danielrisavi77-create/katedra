@@ -143,10 +143,19 @@ export function buildSectionMessages({
     instruction?.trim() || ACTION_INSTRUCTIONS[action],
     ...(briefMode === 'write' ? ['', typographyLine(section.title, sectionRole(section.title, section.kind, discipline))] : []),
     '',
-    'Vrati samo prijedlog za ovaj zadatak. Jasno označi što korisnik mora ručno provjeriti. Ne tvrdi da si tehnički provjerio DOCX.',
+    closingLine(sectionRole(section.title, section.kind, discipline), briefMode === 'write'),
   ].join('\n')
 
   return [{ role: 'user' as const, content: prompt }]
+}
+
+/**
+ * Završni redak zadatka. Sažetak i Summary se provjeravaju protiv rada, ne protiv izvora, i ne nose oznake izvora:
+ * njihova uputa već traži "samo tekst sažetka", pa ne smije istodobno tražiti popis za ručnu provjeru.
+ */
+function closingLine(role: string, write: boolean): string {
+  if (write && (role === 'sazetak' || role === 'summary')) return 'Vrati samo tekst sažetka (i redak ključnih riječi kad se traži), bez napomena i bez popisa za ručnu provjeru: sažetak se provjerava protiv rada. Ne tvrdi da si tehnički provjerio DOCX.'
+  return 'Vrati samo prijedlog za ovaj zadatak. Jasno označi što korisnik mora ručno provjeriti. Ne tvrdi da si tehnički provjerio DOCX.'
 }
 
 const OMITTED_NOTE = /^- \(još (\d+) izvora nije prikazano/

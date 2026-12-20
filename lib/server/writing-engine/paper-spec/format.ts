@@ -2,7 +2,7 @@
 import { profileWritingRules } from '../../../academic/profile-hint'
 import { citationDialectText } from '../../../agents/doctrine'
 import { specSectionFor } from './resolve'
-import { NO_DATA_SAMPLE_LINE } from '../no-data'
+import { noDataSampleLine } from '../no-data'
 import type { PaperSpec, PaperSpecSection, Provenance, SourceRole } from './types'
 
 const PROV_LABEL: Record<Provenance, string> = {
@@ -41,7 +41,8 @@ const planRole = (role: string): string => role === 'sazetak_strani' ? 'sazetak 
 
 function sectionLine(section: PaperSpecSection, label: string): string {
   const words = section.wordTarget ? `${section.wordTarget} riječi (${section.wordMin} do ${section.wordMax}), oko ${wordsToPages(section.wordTarget)} str.` : 'bez posebnog opsega'
-  const flags = [section.required ? 'obvezno' : 'neobvezno', section.outsideTotal ? 'izvan ukupnog opsega' : '']
+  // Literatura je obvezan dio rada, ali je ne piše model ni student: popis nastaje iz citiranih izvora (bez proturječja s pravilom plana).
+  const flags = [section.required ? 'obvezno' : 'neobvezno', section.role === 'literatura' ? 'popis se generira iz citiranih izvora, ne piše se' : '', section.outsideTotal ? 'izvan ukupnog opsega' : '']
   return `${label}${section.title} | uloga ${planRole(section.role)} | ${words} | ${flags.filter(Boolean).join(', ')}`
 }
 
@@ -95,12 +96,12 @@ export function methodPlanLine(spec: PaperSpec, options: { hasData?: boolean } =
       : ''
     // Bez priloženih podataka ne postoje ni brojevi uzorka: plan ih ostavlja kao mjesta za dopunu (ništa se ne izmišlja).
     const sample = options.hasData === false
-      ? NO_DATA_SAMPLE_LINE
-      : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
-    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka se pokriva (broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod), svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative. ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
+      ? noDataSampleLine(method.design)
+      : method.design === 'korpus' ? 'Korpus nosi tri broja (prikupljeno, kodirano, upotrebljivo) i granicu poopćavanja.' : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
+    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka se pokriva (broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod), svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže jednom rečenicom zašto ne drugi dizajn (to je jedna od dopuštenih ograda, ne niz odricanja). ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
   }
   // metodologija.md §7: teorijski rad nema uzorak; metoda koju student nije proveo ne ulazi u plan.
-  return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. Nema poglavlja Metodologija ni uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`
+  return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. ${spec.sections.some((item) => item.role === 'metodologija') ? `Poglavlje "${spec.sections.find((item) => item.role === 'metodologija')?.title}" ostaje jer ga traži struktura, ali nosi samo pristup i građu: bez` : 'Nema zasebnog poglavlja Metodologija (ni onog iz zadanog praznog outlinea), ni'} uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`
 }
 
 /** Odjeljci metodologije u dijelu: broj potpoglavlja prati opseg, a spajanje je izričito navedeno. */

@@ -1,3 +1,4 @@
+import type { ResearchDesign } from '../no-data'
 import type { ProfileWriting } from '../../../academic/profile-hint'
 // Specifikacija rada: deterministički izračun strukture, opsega, citiranja, minimuma izvora i
 // plana istraživanja iz profila (Lekta), struke i vrste rada. Model piše unutar specifikacije,
@@ -64,6 +65,8 @@ export interface PaperMethod {
   sections: ReadonlyArray<{ title: string; answers: string }>
   /** Zašto je rad te vrste (research-kind.ts); nedostaje u specifikacijama izrađenim prije te odluke. */
   basis?: string
+  /** Građa istraživanja: ispitanici (anketa, intervju) ili korpus (analiza sadržaja, tisak); odjeljci i protokol se razlikuju. */
+  design?: ResearchDesign
 }
 
 export interface PaperSpec {
