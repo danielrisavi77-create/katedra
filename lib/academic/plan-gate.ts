@@ -243,4 +243,6 @@ export const GRILL_NOTE: Readonly<Record<LegacyWorkType, string>> = {
   s: 'Za seminarski dovoljno je odgovoriti na teza + jedno pitanje iz dokazi/struktura.',
   z: 'Preporučeno: sve kategorije, barem jedno pitanje po kategoriji.',
   d: 'Preporučeno: sve kategorije, uključujući obranu, jer diplomski ide pred komisiju.',
+  p: 'Preporučeno: sve kategorije, uključujući obranu, jer specijalistički rad ide pred povjerenstvo.',
+  r: 'Preporučeno: sve kategorije, osobito doprinos (što je izvorno novo), metodologiju i obranu, jer doktorski rad ide pred povjerenstvo za ocjenu i obranu disertacije.',
 }

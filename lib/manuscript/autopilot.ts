@@ -17,7 +17,7 @@ export const PLAN_JSON_CLOSE = '<!-- /PLAN:JSON -->'
 export const AUDIT_JSON_OPEN = '<!-- PREGLED:JSON -->'
 export const AUDIT_JSON_CLOSE = '<!-- /PREGLED:JSON -->'
 
-const DEFAULT_PAGES: Record<LegacyWorkType, number> = { s: 10, z: 30, d: 60 }
+const DEFAULT_PAGES: Record<LegacyWorkType, number> = { s: 10, z: 30, d: 60, p: 80, r: 250 }
 const SUMMARY_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary'])
 const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
 const SECTION_ROLES: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'prilozi', 'razrada'])

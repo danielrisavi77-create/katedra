@@ -77,7 +77,7 @@ export function WorkspaceShell({
   onOpenWriting?: () => void
   activeNavItem?: ProjectNavItem
   onNavigate?: (item: ProjectNavItem) => void
-  workType?: 's' | 'z' | 'd'
+  workType?: 's' | 'z' | 'd' | 'p' | 'r'
   projectMode?: ProjectMode | null
   focusMode?: boolean
 }) {

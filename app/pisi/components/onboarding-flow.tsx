@@ -1,5 +1,6 @@
 'use client'
 
+import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
@@ -209,7 +210,7 @@ export function OnboardingFlow({
           <fieldset className="pis-type-fieldset">
             <legend>Vrsta rada</legend>
             <div className="pis-type-lines">
-              {([['s', 'Seminarski'], ['z', 'Završni'], ['d', 'Diplomski']] as const).map(([value, label]) => (
+              {selectableWorkTypes().map(([value, label]) => (
                 <button
                   type="button"
                   key={value}
@@ -359,7 +360,7 @@ export function OnboardingFlow({
           <p className="pis-kicker">Sažetak projekta</p>
           <h1 id="onboarding-title-5">Spremni smo za prvi sljedeći korak.</h1>
           <dl className="pis-onboarding-summary">
-            <div><dt>Vrsta rada</dt><dd>{workType === 's' ? 'Seminarski' : workType === 'z' ? 'Završni' : workType === 'd' ? 'Diplomski' : 'Nije odabrano'}</dd></div>
+            <div><dt>Vrsta rada</dt><dd>{workType === 's' ? 'Seminarski' : workType === 'z' ? 'Završni' : workType === 'd' ? 'Diplomski' : workType === 'p' ? 'Specijalistički' : workType === 'r' ? 'Doktorski' : 'Nije odabrano'}</dd></div>
             <div><dt>Fakultet</dt><dd>{(inferredUnit?.name || institution) || 'Nije odabrano'}</dd></div>
             <div><dt>Tema</dt><dd>{title || 'Još nije definirana'}</dd></div>
             <div><dt>Početno stanje</dt><dd>{ONBOARDING_STATE_LABELS[resolvedState]}</dd></div>

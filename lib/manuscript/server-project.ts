@@ -27,9 +27,11 @@ export function serverStateToManifest(projectId: string, state: unknown): Server
 }
 
 function normalizeWorkType(value: unknown, canonicalValue: unknown): LegacyWorkType | null {
-  if (value === 's' || value === 'z' || value === 'd') return value
+  if (value === 's' || value === 'z' || value === 'd' || value === 'p' || value === 'r') return value
   if (canonicalValue === 'seminar' || canonicalValue === 'seminarski') return 's'
   if (canonicalValue === 'final' || canonicalValue === 'zavrsni') return 'z'
   if (canonicalValue === 'graduate' || canonicalValue === 'diplomski') return 'd'
+  if (canonicalValue === 'specialist' || canonicalValue === 'specijalisticki') return 'p'
+  if (canonicalValue === 'doctoral' || canonicalValue === 'doktorski') return 'r'
   return null
 }

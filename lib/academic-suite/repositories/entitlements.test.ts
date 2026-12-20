@@ -143,6 +143,13 @@ describe('hasActiveProjectPass', () => {
     ).resolves.toBe(true)
   })
 
+  it('accepts the new specijalisticki and doktorski catalog Pass products in the account-level lookup', async () => {
+    await expect(resolvePass([{ ...ACTIVE_PASS, product_id: 'katedra_pass_specijalisticki' }])).resolves.toBe(true)
+    await expect(resolvePass([{ ...ACTIVE_PASS, product_id: 'katedra_pass_doktorski' }])).resolves.toBe(true)
+    await expect(resolvePass([{ ...ACTIVE_PASS, product_id: 'katedra_pass_doktorat' }])).resolves.toBe(false)
+    await expect(resolvePass([{ ...ACTIVE_PASS, product_id: null, work_type: 'specijalisticki' }])).resolves.toBe(false)
+  })
+
   it('returns false when there is no matching entitlement', async () => {
     await expect(resolvePass([])).resolves.toBe(false)
   })
@@ -168,6 +175,27 @@ describe('lookupActiveProjectPassForProduct', () => {
       productId: 'katedra_pass_seminarski',
       now: NOW,
     })).resolves.toEqual({ ok: true, active: true })
+  })
+
+  it('prepoznaje specijalisticki i doktorski Pass samo po tocnom product_id', async () => {
+    for (const [productId, workType] of [['katedra_pass_specijalisticki', 'specijalisticki'], ['katedra_pass_doktorski', 'doktorski']] as const) {
+      await expect(lookupActiveProjectPassForProduct(createEntitlementDb([{ ...ACTIVE_PASS, product_id: productId, work_type: workType }]) as never, {
+        userId: 'user-1', projectId: 'project-1', productId, now: NOW,
+      })).resolves.toEqual({ ok: true, active: true })
+      // Naslijedeni red bez product_id nikad ne vrijedi za nove Passove (negativna kontrola).
+      await expect(lookupActiveProjectPassForProduct(createEntitlementDb([{ ...ACTIVE_PASS, product_id: null, work_type: workType }]) as never, {
+        userId: 'user-1', projectId: 'project-1', productId, now: NOW,
+      })).resolves.toEqual({ ok: true, active: false })
+    }
+  })
+
+  it('doktorski Pass ne otkljucava specijalisticki projekt i obratno', async () => {
+    await expect(lookupActiveProjectPassForProduct(createEntitlementDb([{ ...ACTIVE_PASS, product_id: 'katedra_pass_doktorski', work_type: 'doktorski' }]) as never, {
+      userId: 'user-1', projectId: 'project-1', productId: 'katedra_pass_specijalisticki', now: NOW,
+    })).resolves.toEqual({ ok: true, active: false })
+    await expect(lookupActiveProjectPassForProduct(createEntitlementDb([{ ...ACTIVE_PASS, product_id: 'katedra_pass_diplomski', work_type: 'diplomski' }]) as never, {
+      userId: 'user-1', projectId: 'project-1', productId: 'katedra_pass_doktorski', now: NOW,
+    })).resolves.toEqual({ ok: true, active: false })
   })
 
   it('does not use a legacy Pass from another work type for the requested capability tier', async () => {

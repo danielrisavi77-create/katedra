@@ -16,7 +16,7 @@ const MAX_FIELD_LENGTH = 5_000
 const MAX_ATTRIBUTE_STRING_LENGTH = 2_000
 const SECTION_KINDS = new Set(['frontmatter', 'chapter', 'conclusion', 'references'])
 const SECTION_STATUSES = new Set(['empty', 'draft', 'review', 'approved'])
-const WORK_TYPES = new Set(['s', 'z', 'd'])
+const WORK_TYPES = new Set(['s', 'z', 'd', 'p', 'r'])
 const NODE_TYPES = new Set(['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'footnote', 'dataTable', 'dataChart', 'figureImage'])
 const MARK_TYPES = new Set(['bold', 'italic', 'link'])
 

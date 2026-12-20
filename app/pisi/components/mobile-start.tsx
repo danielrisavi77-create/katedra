@@ -1,5 +1,6 @@
 'use client'
 
+import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
@@ -7,7 +8,7 @@ import { findAcademicUnits, listProfilesForUnit, resolveUniqueAcademicUnit, unit
 import type { LegacyWorkType } from '../../../lib/manuscript/types'
 import type { OnboardingInitialValues, OnboardingResult } from './onboarding-flow'
 
-const WORK_TYPES: ReadonlyArray<readonly [LegacyWorkType, string]> = [['s', 'Seminarski'], ['z', 'Završni'], ['d', 'Diplomski']]
+const WORK_TYPES: ReadonlyArray<readonly [LegacyWorkType, string]> = selectableWorkTypes()
 const MAX_OPTIONS = 6
 
 function Arrow() {

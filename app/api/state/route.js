@@ -313,7 +313,7 @@ function cleanCanonicalProjectId(value) {
 
 function canonicalWorkType(body) {
   if (isAcademicWorkType(body?.workTypeCanonical)) return body.workTypeCanonical
-  if (body?.workType === 's' || body?.workType === 'z' || body?.workType === 'd') {
+  if (body?.workType === 's' || body?.workType === 'z' || body?.workType === 'd' || body?.workType === 'p' || body?.workType === 'r') {
     return fromLegacyKatedraWorkType(body.workType)
   }
   return null
@@ -464,13 +464,15 @@ async function handlePUT(req) {
 
   // Legacy UI column remains required by the current Katedra engine. If a legacy
   // value is supplied, persist it. New canonical-only clients can currently use
-  // seminar/final/graduate; unsupported v1 UI types are rejected rather than
+  // seminar/final/graduate/specialist/doctoral; unsupported v1 UI types are rejected rather than
   // silently mapped to the wrong legacy value.
-  if (body?.workType === 's' || body?.workType === 'z' || body?.workType === 'd') {
+  if (body?.workType === 's' || body?.workType === 'z' || body?.workType === 'd' || body?.workType === 'p' || body?.workType === 'r') {
     patch.work_type = body.workType
   } else if (canonicalType === 'seminar') patch.work_type = 's'
   else if (canonicalType === 'final') patch.work_type = 'z'
   else if (canonicalType === 'graduate') patch.work_type = 'd'
+  else if (canonicalType === 'specialist') patch.work_type = 'p'
+  else if (canonicalType === 'doctoral') patch.work_type = 'r'
   else return privateJson({ error: 'Ova vrsta rada još nije podržana u Katedra v1 sučelju.' }, { status: 400 })
 
   if (Object.prototype.hasOwnProperty.call(body, 'deadline')) {

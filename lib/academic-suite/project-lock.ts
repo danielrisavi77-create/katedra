@@ -1,4 +1,4 @@
-export type LockedWorkType = 'seminarski' | 'zavrsni' | 'diplomski'
+export type LockedWorkType = 'seminarski' | 'zavrsni' | 'diplomski' | 'specijalisticki' | 'doktorski'
 
 export interface ProjectLockInput {
   userId: string
@@ -60,9 +60,13 @@ function normalizeWorkType(value: string): string {
   if (value === 's') return 'seminarski'
   if (value === 'z') return 'zavrsni'
   if (value === 'd') return 'diplomski'
+  if (value === 'p') return 'specijalisticki'
+  if (value === 'r') return 'doktorski'
   if (value === 'seminar') return 'seminarski'
   if (value === 'final') return 'zavrsni'
   if (value === 'graduate') return 'diplomski'
+  if (value === 'specialist') return 'specijalisticki'
+  if (value === 'doctoral') return 'doktorski'
   return value
 }
 
@@ -177,7 +181,7 @@ function parseCanonicalProjectLockRow(row: unknown): { lock: ProjectLockSnapshot
 }
 
 function isLockedWorkType(value: string): value is LockedWorkType {
-  return value === 'seminarski' || value === 'zavrsni' || value === 'diplomski'
+  return value === 'seminarski' || value === 'zavrsni' || value === 'diplomski' || value === 'specijalisticki' || value === 'doktorski'
 }
 
 function readNonEmptyText(value: unknown): string | null {

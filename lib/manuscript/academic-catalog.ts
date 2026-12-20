@@ -47,6 +47,8 @@ const workTypeByLegacyType: Record<LegacyWorkType, string> = {
   s: 'seminar',
   z: 'final',
   d: 'graduate',
+  p: 'specialist',
+  r: 'doctoral',
 }
 
 export function createAcademicCatalog(pack: AcademicPack): AcademicCatalog {

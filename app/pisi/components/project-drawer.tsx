@@ -221,7 +221,10 @@ function ledgerDecisionLabel(decision: string): string {
 export function lektaUrl(manuscript: ManuscriptV1): string {
   const params = new URLSearchParams({ project: manuscript.projectId })
   if (manuscript.meta.unitId) params.set('unit', manuscript.meta.unitId)
-  params.set('work', manuscript.workType === 's' ? 'seminarski' : manuscript.workType === 'd' ? 'diplomski' : 'zavrsni')
+  params.set('work', manuscript.workType === 's' ? 'seminarski' : manuscript.workType === 'd' ? 'diplomski' : manuscript.workType === 'p' ? 'specijalisticki' : manuscript.workType === 'r' ? 'doktorski' : 'zavrsni')
+  // Lektin ulaz iz Katedre čita kanonsku vrstu; slug specijalistički i doktorski ne mapira, pa ju šaljemo izričito.
+  if (manuscript.workType === 'p') params.set('workType', 'specialist')
+  if (manuscript.workType === 'r') params.set('workType', 'doctoral')
   return `${lektaOrigin()}/?${params}`
 }
 

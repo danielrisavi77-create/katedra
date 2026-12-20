@@ -33,7 +33,7 @@ export function primaryNavItems(projectMode?: ProjectMode | null): Array<[Projec
 
 export function ProjectNavigation({ activeItem, projectMode, onNavigate }: {
   activeItem: ProjectNavItem
-  workType?: 's' | 'z' | 'd'
+  workType?: 's' | 'z' | 'd' | 'p' | 'r'
   projectMode?: ProjectMode | null
   onNavigate: (item: ProjectNavItem) => void
 }) {

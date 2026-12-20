@@ -35,7 +35,7 @@ export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; 
 
 const KINDS: ReadonlySet<string> = new Set(WRITING_TASK_KINDS)
 const SECTION_KINDS: ReadonlySet<string> = new Set(['frontmatter', 'chapter', 'conclusion', 'references'])
-const WORK_TYPES: ReadonlySet<string> = new Set(['s', 'z', 'd'])
+const WORK_TYPES: ReadonlySet<string> = new Set(['s', 'z', 'd', 'p', 'r'])
 const ROLES: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'prilozi', 'razrada'])
 const PAGE_KINDS: ReadonlySet<string> = new Set(['printed', 'physical', 'none'])
 const META_KEYS = ['institution', 'program', 'mentor', 'citationStyle', 'unitId', 'profileId'] as const

@@ -11,12 +11,16 @@ const PASS_PACKAGES: Record<LegacyWorkType, { key: string; name: string; price: 
   s: { key: 'seminarski', name: 'Seminarski Pass', price: '29,90 €' },
   z: { key: 'zavrsni', name: 'Završni Pass', price: '79,90 €' },
   d: { key: 'diplomski', name: 'Diplomski Pass', price: '129,90 €' },
+  p: { key: 'specijalisticki', name: 'Specijalistički Pass', price: '200,00 €' },
+  r: { key: 'doktorski', name: 'Doktorski Pass', price: '500,00 €' },
 }
 
 const PASS_INCLUDES: Record<LegacyWorkType, string[]> = {
   s: ['struktura i izvori', 'pisanje po sekcijama', 'revizija i Lekta handoff'],
   z: ['istraživačko pitanje i metodologija', 'pisanje i mentor review', 'priprema obrane i Lekta handoff'],
   d: ['plan istraživanja i literatura', 'sadržajne revizije', 'priprema obrane i Lekta handoff'],
+  p: ['plan istraživanja i literatura', 'sadržajne revizije', 'priprema obrane i Lekta handoff'],
+  r: ['plan istraživanja, izvorni doprinos i metodologija', 'sadržajne revizije i rasprava', 'priprema obrane i Lekta handoff'],
 }
 
 export function isPassSellable(workType: LegacyWorkType, sellablePasses: readonly string[] = []): boolean {

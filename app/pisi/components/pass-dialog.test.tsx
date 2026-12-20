@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PassDialog } from './pass-dialog'
+import { PassDialog, isPassSellable } from './pass-dialog'
 import { WITHDRAWAL_WAIVER_COPY_VERSION } from '../../../lib/stripe/withdrawal-waiver'
 
 afterEach(() => {
@@ -182,5 +182,26 @@ describe('PassDialog', () => {
     cleanup()
     render(<PassDialog open projectId="project-1" workType="s" sellablePasses={['seminarski']} onClose={vi.fn()} />)
     expect(screen.getByRole('button', { name: /nastavi na sigurno plaćanje/i })).toBeTruthy()
+  })
+})
+
+describe('PassDialog za specijalisticki i doktorski rad', () => {
+  it('prikazuje naziv i cijenu Passa po vrsti rada', () => {
+    const { unmount } = render(<PassDialog sellablePasses={['specijalisticki', 'doktorski']} open projectId="project-1" workType="p" onClose={vi.fn()} />)
+    expect(screen.getAllByText(/Specijalistički Pass/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/200,00 €/).length).toBeGreaterThan(0)
+    unmount()
+    render(<PassDialog sellablePasses={['specijalisticki', 'doktorski']} open projectId="project-1" workType="r" onClose={vi.fn()} />)
+    expect(screen.getAllByText(/Doktorski Pass/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/500,00 €/).length).toBeGreaterThan(0)
+  })
+
+  it('ostaje nekupljiv dok kljuc nije na popisu prodaje (negativna kontrola)', () => {
+    expect(isPassSellable('p')).toBe(false)
+    expect(isPassSellable('r')).toBe(false)
+    expect(isPassSellable('r', ['specijalisticki'])).toBe(false)
+    expect(isPassSellable('p', ['specijalisticki'])).toBe(true)
+    expect(isPassSellable('r', ['doktorski'])).toBe(true)
+    expect(isPassSellable('d', ['doktorski'])).toBe(false)
   })
 })

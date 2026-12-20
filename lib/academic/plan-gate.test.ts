@@ -152,7 +152,7 @@ describe('banka pitanja (grill_me.py)', () => {
   it('dvanaest fiksnih pitanja u šest kategorija i napomena po vrsti rada', () => {
     expect(GRILL_QUESTIONS).toHaveLength(12)
     expect([...new Set(GRILL_QUESTIONS.map((item) => item.category))]).toEqual(['teza', 'metodologija', 'dokazi', 'struktura', 'doprinos', 'obrana'])
-    expect(Object.keys(GRILL_NOTE).sort()).toEqual(['d', 's', 'z'])
+    expect(Object.keys(GRILL_NOTE).sort()).toEqual(['d', 'p', 'r', 's', 'z'])
   })
 })
 

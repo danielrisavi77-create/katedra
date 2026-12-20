@@ -1,6 +1,7 @@
 import type { ManuscriptSourceScreeningV1 } from './source-verdict'
 
-export type LegacyWorkType = 's' | 'z' | 'd'
+// s seminarski, z zavrsni, d diplomski, p specijalisticki, r doktorski
+export type LegacyWorkType = 's' | 'z' | 'd' | 'p' | 'r'
 
 export type TiptapNode = {
   type?: string

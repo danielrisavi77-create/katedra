@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { resolveCanonicalProjectPass, resolveProjectCapability } from './server-capabilities'
 
-function createDb({ userId = 'u1', userEmail = null, emailConfirmedAt = null, projectId = 'p1', lock = null, entitlement = true, entitlementError = null, projectLookupError = null }: { userId?: string; userEmail?: string | null; emailConfirmedAt?: string | null; projectId?: string; lock?: Record<string, unknown> | null; entitlement?: boolean; entitlementError?: { message: string } | null; projectLookupError?: { message: string } | null } = {}) {
+function createDb({ userId = 'u1', userEmail = null, emailConfirmedAt = null, projectId = 'p1', lock = null, entitlement = true, entitlementError = null, projectLookupError = null, entitlementProductId = 'katedra_pass_zavrsni' }: { userId?: string; userEmail?: string | null; emailConfirmedAt?: string | null; projectId?: string; lock?: Record<string, unknown> | null; entitlement?: boolean; entitlementError?: { message: string } | null; projectLookupError?: { message: string } | null; entitlementProductId?: string } = {}) {
   return {
     auth: { async getUser() { return { data: { user: { id: userId, email: userEmail, email_confirmed_at: emailConfirmedAt } }, error: null } } },
     from(table: string) {
@@ -16,7 +16,7 @@ function createDb({ userId = 'u1', userEmail = null, emailConfirmedAt = null, pr
         async maybeSingle() {
           if (table === 'katedra_projects') return { data: filters.some(([key, value]) => key === 'project_id' && value === projectId) ? { user_id: userId, project_id: projectId, guest_project_id: null } : null, error: projectLookupError }
           if (table === 'katedra_project_locks') return { data: lock, error: null }
-          if (table === 'entitlements') return { data: entitlement ? { id: 'e1', product_id: 'katedra_pass_zavrsni' } : null, error: entitlementError }
+          if (table === 'entitlements') return { data: entitlement ? { id: 'e1', product_id: entitlementProductId } : null, error: entitlementError }
           return { data: null, error: null }
         },
       }
@@ -127,5 +127,27 @@ describe('resolveCanonicalProjectPass', () => {
       projectId: 'p1',
       productKey: 'zavrsni',
     })
+  })
+
+  it.each([
+    ['specijalisticki', 'katedra_pass_specijalisticki'],
+    ['doktorski', 'katedra_pass_doktorski'],
+  ])('priznaje %s lock samo uz tocan product_id Passa', async (workType, productId) => {
+    const lock = lockFixture({ work_type: workType, product_key: workType })
+    await expect(resolveCanonicalProjectPass(createDb({ lock, entitlementProductId: productId }) as never, { userId: 'u1', projectId: 'p1' })).resolves.toEqual({
+      allowed: true,
+      projectId: 'p1',
+      productKey: workType,
+    })
+    // Negativna kontrola: Pass druge razine ne otkljucava ovaj projekt.
+    await expect(resolveCanonicalProjectPass(createDb({ lock, entitlementProductId: 'katedra_pass_diplomski' }) as never, { userId: 'u1', projectId: 'p1' })).resolves.toMatchObject({
+      allowed: false,
+      code: 'pass_required',
+    })
+  })
+
+  it('fails closed when a doktorski lock carries a diplomski product key', async () => {
+    const lock = lockFixture({ work_type: 'doktorski', product_key: 'diplomski' })
+    await expect(resolveCanonicalProjectPass(createDb({ lock }) as never, { userId: 'u1', projectId: 'p1' })).resolves.toMatchObject({ allowed: false })
   })
 })

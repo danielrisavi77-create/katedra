@@ -98,7 +98,8 @@ export function classifyResearch(input: ResearchKindInput, parts: readonly Resea
   if (theoretical.length > empirical.length) {
     return { kind: 'teorijski', basis: `tema i pitanje traže čitanje literature i dokumenata (${theoretical.join(', ')})` }
   }
-  if (input.workType !== 'd') {
+  // Diplomski, specijalistički i doktorski rad bez jasnog signala slijede strukturu struke; ostali su teorijski.
+  if (input.workType !== 'd' && input.workType !== 'p' && input.workType !== 'r') {
     return { kind: 'teorijski', basis: 'nema jasnog signala vlastitog prikupljanja podataka; završni i seminarski bez podataka su teorijski' }
   }
   return byStructure

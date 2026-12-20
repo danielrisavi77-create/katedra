@@ -112,6 +112,9 @@ export const LEVEL_FOR_WORK_TYPE: Readonly<Record<LegacyWorkType, DoctrineLevel>
   s: 'preddiplomski-1-2',
   z: 'preddiplomski-3',
   d: 'diplomski',
+  // Poslijediplomski specijalistički i doktorski rad: razina poslijediplomski (izvoran doprinos, čitatelj je stručnjak).
+  p: 'poslijediplomski',
+  r: 'poslijediplomski',
 }
 
 export function levelEntry(level: DoctrineLevel): LevelEntry {

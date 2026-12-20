@@ -27,7 +27,7 @@ export interface MobileFinishedProps {
 /** Zaslon "Gotovo": brojke iz sesije i rukopisa, popis "Prije predaje" iz otvorenih oznaka i nalaza, izvoz i Lekta. */
 export function MobileFinished({ session, manuscript, title, onBack, onShow, lektaHref, onExportDocx, onPrepareDefense, onAcceptAll, acceptBusy }: MobileFinishedProps) {
   const summary = summarizeFinished(session, manuscript)
-  const workLabel = manuscript.workType === 's' ? 'Seminarski rad' : manuscript.workType === 'd' ? 'Diplomski rad' : 'Završni rad'
+  const workLabel = manuscript.workType === 's' ? 'Seminarski rad' : manuscript.workType === 'd' ? 'Diplomski rad' : manuscript.workType === 'p' ? 'Specijalistički rad' : manuscript.workType === 'r' ? 'Doktorski rad' : 'Završni rad'
   const first = summary.chaptersWithMarkers[0]
   const heading = summary.complete ? <>Rad je <em>napisan.</em></> : summary.words > 0 ? <>Rad je <em>u nastajanju.</em></> : <>Rad još <em>nije napisan.</em></>
   return (
