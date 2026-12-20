@@ -1,5 +1,6 @@
 'use client'
 
+import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
@@ -209,7 +210,7 @@ export function OnboardingFlow({
           <fieldset className="pis-type-fieldset">
             <legend>Vrsta rada</legend>
             <div className="pis-type-lines">
-              {([['s', 'Seminarski'], ['z', 'Završni'], ['d', 'Diplomski'], ['p', 'Specijalistički'], ['r', 'Doktorski']] as const).map(([value, label]) => (
+              {selectableWorkTypes().map(([value, label]) => (
                 <button
                   type="button"
                   key={value}
