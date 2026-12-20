@@ -30,3 +30,31 @@ describe('caseSpec: profil ulazi u specifikaciju usporedbe kao u produkciji', ()
     expect(spec.provenance.totalWords).toBe('struka')
   })
 })
+
+describe('caseSpec: ulazi kao u produkciji (hasData, outline, studyText, pojmovi)', () => {
+  const FR = { ...CASE, topic: 'Anglicizmi u francuskom tisku', profileId: 'ffzg-francuski-zavrsni', programme: 'Francuski jezik i književnost' }
+
+  it('hasData se prosljeđuje: bez priloga rad je nacrt, s prilogom empirijski', () => {
+    const bez = caseSpec(CASE, null)
+    const sa = caseSpec(CASE, null, { hasData: true })
+    expect(bez.method.kind).toBe('teorijski')
+    expect(sa.method.kind).toBe('empirijski')
+  })
+
+  it('outline studenta i pojmovi stižu u specifikaciju', () => {
+    const outline = [{ title: 'Uvod', words: 300 }, { title: 'Metodologija', words: 900 }]
+    const spec = caseSpec(CASE, null, { outline, concepts: ['populizam', 'populizam', 'legitimitet'] })
+    expect(spec.researchPlan.queries.hr.join(' ')).toContain('legitimitet')
+    expect(caseSpec(CASE, null).researchPlan.queries.hr.join(' ')).not.toContain('legitimitet')
+    expect(caseSpec(CASE, null).method.kind).toBe('teorijski')
+    expect(caseSpec(CASE, null, { outline }).method.kind).toBe('empirijski')
+  })
+
+  it('tekst studija (profil i program) daje strani jezik u kriteriju uključivanja', () => {
+    const s = caseSpec(FR, null)
+    expect(JSON.stringify(s.researchPlan.inclusion)).toMatch(/francusk/i)
+    // negativna kontrola: ista tema bez profila i programa nema francuski
+    const { profileId: _p, programme: _g, ...bare } = FR
+    expect(JSON.stringify(caseSpec(bare, null).researchPlan.inclusion)).not.toMatch(/francusk/i)
+  })
+})

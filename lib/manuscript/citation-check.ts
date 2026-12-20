@@ -103,7 +103,11 @@ const SEVERITY_RANK: Record<CitationSeverity, number> = { kriticno: 0, vazno: 1,
 export const AI_PROBLEMS: ReadonlySet<string> = new Set<string>(['bez_izvora', 'izvor_ne_podupire', 'brojka_nije_u_izvoru', 'provjeri_stranicu', 'izvor_nije_na_popisu'])
 const QUOTE_MAX = 200
 
-export const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticle, MARKERS.checkGazette] as const
+/** Oznaka za vrijednost koju student tek prikuplja (uz četiri fiksne); opis uz dvotočku je slobodan, pa je na popisu predložak. */
+export const DATA_MARKER_TEMPLATE = '[PODATAK: opis]'
+export const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticle, MARKERS.checkGazette, DATA_MARKER_TEMPLATE] as const
+const DATA_MARKER_RE = /^\[PODATAK:/
+const DATA_MARKER_NOTE = 'Vrijednost je označena kao podatak koji tek treba prikupiti. Upiši stvarnu vrijednost iz svoje građe ili izbriši tvrdnju prije predaje.'
 const MARKER_SEVERITY: Record<string, CitationSeverity> = {
   [MARKERS.needsSource]: 'vazno',
   [MARKERS.checkPage]: 'sitno',
@@ -117,7 +121,7 @@ const MARKER_NOTE: Record<string, string> = {
   [MARKERS.checkGazette]: 'Broj Narodnih novina nije potvrđen. Provjeri ga prije predaje.',
 }
 
-const markerPattern = /\[(?:TREBA IZVOR|PROVJERI STR\.|PROVJERI ČL\.|PROVJERI NN BR\.)\]/g
+const markerPattern = /\[(?:TREBA IZVOR|PROVJERI STR\.|PROVJERI ČL\.|PROVJERI NN BR\.|PODATAK:[^\]\n]*)\]/g
 
 /** Razdvaja tekst na dijelove: obicni tekst i oznake, za isticanje u sucelju. */
 export function splitMarkers(text: string): Array<{ text: string; marker: boolean }> {
@@ -397,7 +401,7 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
     const { sentence, citations, stripped } = item
     for (const index of item.sources) cited.add(index)
     for (const marker of new Set(sentence.match(markerPattern) ?? [])) {
-      findings.push(makeFinding({ quote: sentence, problem: 'oznaka', note: MARKER_NOTE[marker], severity: MARKER_SEVERITY[marker], origin: 'local' }))
+      findings.push(makeFinding({ quote: sentence, problem: 'oznaka', note: DATA_MARKER_RE.test(marker) ? DATA_MARKER_NOTE : MARKER_NOTE[marker], severity: DATA_MARKER_RE.test(marker) ? 'vazno' : MARKER_SEVERITY[marker], origin: 'local' }))
     }
     for (const citation of citations) {
       citationsInText += 1

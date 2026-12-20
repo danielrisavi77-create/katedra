@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MARKERS } from '../academic/markers'
-import { citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
+import { DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
 import { createManuscript, createSection } from './model'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -214,5 +214,22 @@ describe('odnos izvora prema tvrdnji u odgovoru provjere (supports, contextualiz
     if (parsed.ok === false) throw new Error(parsed.reason)
     const merged = mergeFindings([], parsed.findings)
     expect(merged.find((finding) => finding.quote.startsWith('Stranka'))).toMatchObject({ relation: 'contradicts', severity: 'kriticno' })
+  })
+})
+
+describe('oznaka [PODATAK: opis]', () => {
+  it('zaostala oznaka za podatak hvata se prije predaje kao oznaka u tekstu, uz opis bilo koje duljine', () => {
+    const scan = scanChapterCitations('Odgovorilo je [PODATAK: broj vraćenih upitnika] ispitanika. Druga rečenica nema oznaku.', [])
+    const markers = scan.findings.filter((finding) => finding.problem === 'oznaka')
+    expect(markers).toHaveLength(1)
+    expect(markers[0].severity).toBe('vazno')
+    expect(markers[0].note).toContain('podatak')
+    expect(MARKER_LIST).toContain(DATA_MARKER_TEMPLATE)
+    expect(splitMarkers('a [PODATAK: x] b').filter((part) => part.marker).map((part) => part.text)).toEqual(['[PODATAK: x]'])
+  })
+
+  it('negativna kontrola: obične uglate zagrade i nepotpuna oznaka nisu oznaka', () => {
+    const scan = scanChapterCitations('Vidi [1] i [PODATAK bez dvotočke] te [podatak: mala slova].', [])
+    expect(scan.findings.filter((finding) => finding.problem === 'oznaka')).toHaveLength(0)
   })
 })

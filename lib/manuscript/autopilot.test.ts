@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   aiStatementNeed, allocatePages, sameOutlineAndEmpty, applyPlanToManuscript, assembleBody, buildAssumptions,
-  chapterSectionsToWrite, fallbackPlan, numberedTitles, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, planToSections, summarySectionsToWrite, targetPages, type AutopilotPlan,
+  chapterSectionsToWrite, DATA_DEPENDENT_ROLES, fallbackPlan, ROLE_CONTENT, numberedTitles, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, planToSections, summarySectionsToWrite, targetPages, type AutopilotPlan,
 } from './autopilot'
 import { createManuscript, createSection, plainTextDocument } from './model'
 import type { ManuscriptV1 } from './types'
@@ -234,5 +234,25 @@ describe('RP4: plan s potpoglavljima, izvorima i upozorenjima', () => {
     // Nedovršeno poglavlje s nedovršenim potpoglavljem: vidi se naslov i sadržaj poglavlja, ne potpoglavlja.
     const partial = parsePlanLoose('<!-- PLAN:JSON -->{"thesis":"T","chapters":[{"title":"Uvod","content":"a"},{"title":"Analiza","content":"Nalazi","subchapters":[{"title":"Prvo potpoglavlje","content":"po')
     expect(partial.chapters.map((chapter) => [chapter.title, chapter.content])).toEqual([['Uvod', 'a'], ['Analiza', 'Nalazi']])
+  })
+})
+
+describe('fallbackPlan: opis dijela ne traži nalaz kad rad nema podataka', () => {
+  it('uloge s nalazima nemaju bezuvjetni ROLE_CONTENT; opis ondje daje prekidač hasData iz no-data.ts', async () => {
+    const { NO_DATA_ROLES, roleContentForData } = await import('../server/writing-engine/no-data')
+    const plan = fallbackPlan(emptyManuscript(), { pageMin: 25, pageMax: 35 })
+    const analiza = plan.chapters.find((chapter) => chapter.role === 'analiza')
+    expect(analiza?.content).toBe('')
+    expect(plan.chapters.map((chapter) => chapter.content).join(' ')).not.toMatch(/Nalazi s brojkom|s nalazima/)
+    // Isti prekidač: bez podataka nacrt bez nalaza, s podacima izvorni opis uloge.
+    expect(roleContentForData('analiza', ROLE_CONTENT.analiza, false)).not.toContain('nalazima i vlastitim prikazom')
+    expect(roleContentForData('analiza', ROLE_CONTENT.analiza, true)).toBe(ROLE_CONTENT.analiza)
+    // Popis uloga ne smije odstupiti od onoga što no-data.ts smatra ulogama s nalazima.
+    expect([...DATA_DEPENDENT_ROLES].sort()).toEqual([...NO_DATA_ROLES].sort())
+  })
+
+  it('negativna kontrola: uloga bez nalaza zadržava opis', () => {
+    const plan = fallbackPlan(emptyManuscript(), { pageMin: 25, pageMax: 35 })
+    expect(plan.chapters.find((chapter) => chapter.role === 'uvod')?.content).toBe(ROLE_CONTENT.uvod)
   })
 })

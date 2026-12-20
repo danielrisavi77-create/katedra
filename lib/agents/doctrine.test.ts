@@ -199,3 +199,20 @@ describe('doctrine: kratki blok razine za brief pisanja', () => {
     }
   })
 })
+
+describe('doctrine: uvod i teorija prate uvjete writing-enginea', () => {
+  const structure = DOCTRINE_BY_AGENT.structure
+  const writing = DOCTRINE_BY_AGENT.writing
+
+  it('šest elemenata vrijedi za uvod u cjelini; razbijen uvod dijeli elemente, a zaseban teorijski dio je dopušten', () => {
+    expect(structure).toContain('Uvod u cjelini nosi šest elemenata')
+    expect(structure).toContain('razbijen u potpoglavlja')
+    expect(structure).toContain('zaseban teorijski dio')
+    expect(writing).toContain('Ako je uvod razbijen u potpoglavlja')
+  })
+
+  it('negativna kontrola: nema bezuvjetne tvrdnje "Uvod mora imati šest elemenata" ni zabrane odvojene teorije', () => {
+    expect(structure).not.toContain('Uvod mora imati šest elemenata')
+    expect(structure).not.toContain('Razrada: teorija povezana s analizom, ne dva bloka')
+  })
+})

@@ -143,6 +143,9 @@ export const ROLE_CONTENT: Record<SectionRole, string> = {
   razrada: 'Razrada teme korak po korak prema tezi, s izvorima iz konteksta.',
 }
 
+/** Uloge čiji ROLE_CONTENT traži nalaz ili brojku; mora biti jednako NO_DATA_ROLES iz writing-enginea (provjerava test). */
+export const DATA_DEPENDENT_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['rezultati', 'analiza', 'rasprava', 'zakljucak'])
+
 function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, ' ').trim()
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
@@ -378,7 +381,9 @@ export function fallbackPlan(manuscript: Pick<ManuscriptV1, 'workType' | 'meta'>
   const structure = pack.structure[manuscript.workType]
   const roles = structure.map((item) => item.role)
   const pages = allocatePages(roles, targetPages(manuscript.workType, profile))
-  const chapters: PlanChapter[] = structure.map((item, index) => ({ title: item.title, role: item.role, kind: kindForRole(item.role), pages: pages[index], content: ROLE_CONTENT[item.role], visuals: [] }))
+  // Uloge s nalazima ostaju bez opisa: hasData je poznat tek serveru, pa opis ondje daje roleContentForData (no-data.ts)
+  // po istom prekidaču. Klijent ne smije uvoziti taj modul (bundle-guard), a bezuvjetni ROLE_CONTENT bi bez podataka tražio brojku.
+  const chapters: PlanChapter[] = structure.map((item, index) => ({ title: item.title, role: item.role, kind: kindForRole(item.role), pages: pages[index], content: DATA_DEPENDENT_ROLES.has(item.role) ? '' : ROLE_CONTENT[item.role], visuals: [] }))
   return {
     thesis: '', question: '', perspectives: [], chapters, visuals: [], origin: 'fallback',
     note: `Plan nije stigao u čitljivom obliku, pa koristim kanonsku strukturu struke "${pack.label}". Teza i istraživačko pitanje nisu postavljeni: dopuni ih u uvodu.`,

@@ -8,7 +8,7 @@ import type { Chapter, StyleFinding } from './types'
 
 const META_NOTE = /^(?:Napomena|Bilješka|Opaska|Uputa)\s+(?:za|uz)\s+(?:studenta|studenticu|autora|autoricu|mentora|mentoricu)\s*:/iu
 
-export const FIXED_MARKERS = ['[TREBA IZVOR]', '[PROVJERI STR.]', '[PROVJERI ČL.]', '[PROVJERI NN BR.]'] as const
+export const FIXED_MARKERS = ['[TREBA IZVOR]', '[PROVJERI STR.]', '[PROVJERI ČL.]', '[PROVJERI NN BR.]', '[PODATAK: opis]'] as const
 
 export interface MetaNoteHit { chapter: string; sentence: string }
 
