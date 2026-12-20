@@ -323,7 +323,7 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
     'izvor koji se ne može otvoriti i provjeriti (ne citiraj po sjećanju ni po sekundarnom navodu bez oznake)',
   ]
   if (input.discipline === 'medicina') inclusion.push('razina dokaza: sustavni pregledi i RCT prije opservacijskih studija; smjernice u aktualnoj verziji')
-  if (input.discipline === 'pravo') inclusion.push('propisi i odluke u verziji važećoj na datum rada, s oznakom NN broj/godina ili brojem predmeta')
+  if (input.discipline === 'pravo') inclusion.push('propisi i odluke u verziji važećoj na datum rada, s oznakom NN broj/godina ili brojem predmeta; zakoni, uredbe i presude su primarna građa i broje se u minimum, a vremenski prozor za njih ne vrijedi')
   if (input.discipline === 'tehnika') exclusion.push('preprint bez oznake da nije recenziran')
   if (input.level === 'diplomski' || input.level === 'poslijediplomski') inclusion.push('najmanje polovica jedinica recenzirani izvori ili primarna građa')
   return { inclusion, exclusion }

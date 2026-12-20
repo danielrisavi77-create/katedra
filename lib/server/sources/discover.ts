@@ -14,6 +14,7 @@ import { expandQueries, screenCandidates, ScreenPending, type ExpandFn, type Scr
 import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
+import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 import { resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
@@ -242,7 +243,8 @@ export function passesFilters(c: SourceCandidate, f: DiscoverFilters, opts: { fo
   const manualKind = c.type === 'legal' || c.type === 'dataset' || c.type === 'report'
   if (c.year === null && !manualKind) return false
   // Temeljni rad i osnivacki ugovor su stari po naravi: granica godine ih ne izbacuje.
-  if (f.yearFrom !== null && c.year !== null && c.year < f.yearFrom && !opts.foundational) return false
+  // Propis i presuda (vrsta legal) nisu literatura: vremenski prozor za njih ne vrijedi.
+  if (f.yearFrom !== null && c.year !== null && c.year < f.yearFrom && !opts.foundational && c.type !== 'legal') return false
   if (f.languages && c.language && !f.languages.includes(c.language)) return false
   if (f.requireAuthor && !c.authors.length && !manualKind) return false
   return true
@@ -614,6 +616,15 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       note: 'Katalog ugovora po CELEX broju, bez mrežnog dohvata (EUR-Lex automatskom klijentu vraća WAF izazov koji Katedra ne rješava).' }) - 1
     for (const t of treaties) { entries.push({ candidate: t.candidate, row }); primaryReason.set(t.candidate.id, t.reason) }
   }
+  // Pravo: propisi iz kataloga (bez mreze) kao primarni izvori, i rucni prijedlozi sudske prakse (legal-catalog.ts).
+  const legalText = `${topic} ${opts.researchQuestion ?? ''}`
+  const legalActs = legalActCandidates(legalText, spec.discipline, now)
+  if (legalActs.length) {
+    const row = coverage.push({ database: 'Propisi RH i EU (katalog akata)', connector: null, query: null, status: 'ok', hits: legalActs.length, passedFilters: 0, kept: 0,
+      note: 'Katalog najčešćih akata po pojmovima teme, bez mrežnog dohvata (Narodne novine i EUR-Lex nemaju provjerene uvjete automatskog preuzimanja). Citiraj akt u verziji važećoj na datum rada.' }) - 1
+    for (const t of legalActs) { entries.push({ candidate: t.candidate, row }); primaryReason.set(t.candidate.id, t.reason) }
+  }
+  for (const m of legalCaseSuggestions(legalText, spec.discipline)) coverage.push({ database: m.database, connector: null, query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: m.manualLink, note: m.note })
   for (const m of officialSuggestions(concepts)) coverage.push({ database: m.database, connector: null, query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: m.manualLink, note: m.note })
 
   // Web pogoci idu na kraj popisa unosa: kod spajanja istog rada metapodaci registra imaju prednost pred modelovim
