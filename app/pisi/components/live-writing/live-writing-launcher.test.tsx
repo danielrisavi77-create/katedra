@@ -181,4 +181,14 @@ describe('LiveWritingLauncher', () => {
     await waitFor(() => expect(callsOf(fetchMock, 'draft').length).toBeGreaterThan(0), { timeout: 5000 })
     expect(screen.getByText('Odobren')).toBeTruthy()
   }, 15000)
+
+  it('shows the evidence estimate in the plan step when the named sources do not carry the scope', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(APPROVABLE_PLAN) })
+    render(<LiveWritingLauncher manuscript={manuscript()} passActive signedIn onOpenPass={() => {}} onAccept={async () => true} />)
+    fireEvent.click(screen.getByRole('button', { name: /Napiši rad uživo/ }))
+    await screen.findByRole('button', { name: 'Odobri plan i počni pisati' }, { timeout: 5000 })
+    const note = screen.getByTestId('procjena-gradje').textContent ?? ''
+    expect(note).toMatch(/Izvori u planu nose oko \d+ od \d+ riječi opsega/)
+    expect(note).toContain('[TREBA IZVOR]')
+  }, 10000)
 })

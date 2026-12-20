@@ -41,8 +41,8 @@ describe('doktrina pisanja u stvarnom promptu', () => {
   it('blok nosi cijelu metodu, a fiksni dio ostaje mali dio granice ulaza', () => {
     const block = buildWritingDoctrine(null)
     expect(block.startsWith(WRITING_DOCTRINE_HEADER)).toBe(true)
-    expect(block.length).toBeLessThan(3_000)
-    expect(block.length).toBeLessThan(TASK_INPUT_CAP * 0.05)
+    expect(block.length).toBeLessThan(3_600)
+    expect(block.length).toBeLessThan(TASK_INPUT_CAP * 0.06)
   })
 
   it('retci skraćeni zbog proračuna od 20.000 znakova vraćeni su u punom obliku (RP2, PR #107)', () => {

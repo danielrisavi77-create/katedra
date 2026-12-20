@@ -9,6 +9,7 @@ import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
 import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
 import { checkStyle } from '../style'
+import { lintableText, lintExemptSection } from '../lint-scope'
 import { needsNoSources } from '../source-roles'
 import { checkSummary } from '../summary'
 import type { ObranjeniCase } from './case'
@@ -67,15 +68,17 @@ export function rubricFailDetail(findings: ReadonlyArray<{ dimension: string; se
 
 /** Greške lintera po pravilu, poglavlju i odlomku teksta (poglavlja su spojena s dva prijeloma retka, kao u `text`). */
 export function lintErrorDetail(sections: ReadonlyArray<{ title: string; text: string }>): string {
-  const joined = sections.map((s) => s.text).join('\n\n')
+  // Sažetak na stranom jeziku, Summary i Literatura ne idu kroz hrvatski lektor (vidi lint-scope.ts).
+  const lintable = sections.filter((s) => !lintExemptSection(s.title))
+  const joined = lintable.map((s) => s.text).join('\n\n')
   const errors = lintCroatian(joined).filter((f) => f.severity === 'greska')
   const starts: number[] = []
   let at = 0
-  for (const section of sections) { starts.push(at); at += section.text.length + 2 }
+  for (const section of lintable) { starts.push(at); at += section.text.length + 2 }
   const where = (offset: number) => {
     let index = 0
     for (let i = 0; i < starts.length; i += 1) if (starts[i] <= offset) index = i
-    return sections[index]?.title.trim() ?? '?'
+    return lintable[index]?.title.trim() ?? '?'
   }
   const listed = errors.slice(0, MAX_LISTED).map((f) => `${f.ruleId} [${where(f.start)}] „${clip(joined.slice(f.start, f.end), 60)}”`)
   return `${errors.length} grešaka${listed.length ? ` (${listed.join('; ')}${errors.length > listed.length ? `; još ${errors.length - listed.length}` : ''})` : ''}`
@@ -104,7 +107,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   const located = sources.filter((s) => s.doi || s.url).length
   const rubric = runRubric(manuscript as QualityManuscript, { spec })
   const rubricFails = rubric.findings.filter((f) => f.severity === 'fail').length
-  const lint = lintReport(text)
+  const lint = lintReport(lintableText(manuscript.sections))
   const leaks = leakedSources(sources, exclusion)
   const checks: HardCheck[] = []
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail: ok ? '' : detail })

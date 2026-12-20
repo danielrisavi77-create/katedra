@@ -12,9 +12,10 @@ import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import { statedLength } from './profile-length'
 import {
   ABSTRACT_WORDS, ANALYSIS_ROLES, APPROACH_SECTIONS, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
-  methodSectionsFor, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES,
+  methodSectionsFor, NO_DATA_ANALYSIS_KEEP, NO_DATA_ANALYSIS_ROLES, NO_DATA_METHOD_SHARE, LANGUAGE_PRIMARY_SOURCE, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, SOURCE_MIX_LANGUAGE, THEORY_ROLES,
   THEORY_SHARE, WORDS_PER_PAGE, CHARS_PER_CARD, CHARS_PER_WORD,
 } from './tables'
+import { isLanguageStudy } from '../discipline-rules'
 import { foreignAbstractLanguage } from '../foreign-abstract'
 import { classifyResearch, researchDesignOf } from './research-kind'
 import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
@@ -255,7 +256,35 @@ function allocate(total: number, weights: number[]): number[] {
   return floors.map((value) => value * STEP)
 }
 
-function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel): number[] {
+/**
+ * Rad bez podataka: težina dijelova s nalazima pomiče se prema teoriji i pregledu istraživanja te metodologiji
+ * (nacrt istraživanja). Zbroj težina ostaje isti, pa ukupni cilj rada (i njegov minimum po profilu) ne pada.
+ */
+export function shiftWeightsNoData(roles: readonly SectionRole[], weights: readonly number[]): number[] {
+  const out = [...weights]
+  const analysis = roles.map((role, index) => NO_DATA_ANALYSIS_ROLES.has(role) && weights[index] > 0 ? index : -1).filter((index) => index >= 0)
+  const theory = roles.map((role, index) => THEORY_ROLES.has(role) && weights[index] > 0 ? index : -1).filter((index) => index >= 0)
+  const method = roles.map((role, index) => role === 'metodologija' && weights[index] > 0 ? index : -1).filter((index) => index >= 0)
+  if (!analysis.length || (!theory.length && !method.length)) return out
+  const sum = (idx: number[]) => idx.reduce((a, index) => a + weights[index], 0)
+  const freed = sum(analysis) * (1 - NO_DATA_ANALYSIS_KEEP)
+  for (const index of analysis) out[index] = weights[index] * NO_DATA_ANALYSIS_KEEP
+  const toMethod = method.length ? (theory.length ? freed * NO_DATA_METHOD_SHARE : freed) : 0
+  const toTheory = freed - toMethod
+  for (const [idx, amount] of [[method, toMethod], [theory, toTheory]] as const) {
+    const base = sum([...idx])
+    for (const index of idx) out[index] += base > 0 ? (weights[index] / base) * amount : 0
+  }
+  return out
+}
+
+function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel, noData = false): number[] {
+  const roles = parts.map((part) => part.role as SectionRole)
+  const result = baseRoleWeights(parts, input, level)
+  return noData ? shiftWeightsNoData(roles, result) : result
+}
+
+function baseRoleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel): number[] {
   const roles = parts.map((part) => part.role as SectionRole)
   if (IMRAD_DISCIPLINES.has(input.discipline)) return roles.map((role) => IMRAD_SHARE[role] ?? 0)
   const frame = FRAME_SHARE[input.workType]
@@ -371,7 +400,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   // Sažetak i Summary su izvan ukupnog opsega; ostali dijelovi s riječima dijele ukupni opseg.
   const counted = parts.map((part) => !BODY_NONE.has(part.role) && part.role !== 'sazetak' && part.role !== 'summary' && part.role !== 'sazetak_strani')
   const countedParts = parts.filter((_, index) => counted[index])
-  const allocation = allocate(total.target, roleWeights(countedParts, input, level))
+  const allocation = allocate(total.target, roleWeights(countedParts, input, level, input.hasData === false && method.kind === 'empirijski'))
   let cursor = 0
   const [defaultAbstractTarget, defaultAbstractMin, defaultAbstractMax] = ABSTRACT_WORDS[input.workType]
   // Najveća duljina sažetka iz profila (writing.abstractMaxWords) zamjenjuje zadanu; cilj i donja granica je slijede.
@@ -400,7 +429,8 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const overlayMin = input.overlayMinSources && input.overlayMinSources > 0 ? input.overlayMinSources : undefined
   const minTotal = profileMin ?? overlayMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
   const books = minBooksFromProfile(prof)
-  const mix = SOURCE_MIX[input.discipline]
+  const languageStudy = input.discipline === 'humanistika' && isLanguageStudy([input.profile?.label, input.studyText].filter(Boolean).join(' '))
+  const mix = languageStudy ? SOURCE_MIX_LANGUAGE : SOURCE_MIX[input.discipline]
   const keywords = topicKeywords(input.topic ?? '')
   // Kratki kljucni upiti (sources/queries.ts); stari AND-oblik samo kad graditelj nema nista.
   const built = buildQueries({ topic: input.topic ?? '', researchQuestion: input.researchQuestion ?? undefined })
@@ -413,7 +443,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     en: built.en.length ? built.en : englishQueries(keywords),
     ...(studyQueries.length ? { study: studyQueries } : {}),
   }
-  const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source, index) => ({ ...source, order: index + 1 }))
+  const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source) => languageStudy && source.role === 'primarni' ? LANGUAGE_PRIMARY_SOURCE : source).map((source, index) => ({ ...source, order: index + 1 }))
   const { inclusion, exclusion } = inclusionCriteria({ ...input, level })
 
   return {
@@ -427,6 +457,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
     sourceMix: { ...mix },
+    ...(languageStudy ? { sourceMixNote: 'lingvistika: korpus je primarna građa i ne ulazi u popis literature; primarni izvori u popisu su rječnici, normativni priručnici i objavljeni korpusi, ne službeni dokumenti' } : {}),
     writing: rawInput.profile?.writing ?? null,
     writingDraft: withDraft.draftWriting,
     researchPlan: { databases, keywords, queries, inclusion, exclusion },

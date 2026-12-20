@@ -41,6 +41,13 @@ export const COHESION_THRESHOLDS = { perThousand: [15, 22], distinctMin: 20, sin
  */
 export const COLON_THRESHOLDS = { per100Sentences: 4, per1000Words: 2, perPartMax: 1 } as const
 
+/**
+ * Ponavljanja koja provjera stila (ai-style.ts) mjeri po poglavlju od oko 3.000 riječi: isti početak rečenice najviše 3,
+ * isti glagol uvođenja izvora najviše 4, tik-fraza ("Iz toga proizlazi") najviše 1. Uputa to svodi na 1 na 1.000 riječi
+ * (u dijelu do 1.000 riječi jednom), što je strože i ostvarivo bez brojanja kroz dijelove.
+ */
+export const REPEAT_THRESHOLDS = { startPerChapter: 3, verbPerChapter: 4, phrasePerChapter: 1, per1000: 1 } as const
+
 /** Ograde (", a ne", "ne dokazuje") iz provjere stila: hedgesPer1000Max 4,0; u kratkom dijelu to je jedna ograda (dvije u 300 riječi su 6,7 na 1.000). */
 export const HEDGE_THRESHOLDS = { per1000: 4, perPartMax: 1 } as const
 
@@ -96,7 +103,9 @@ export const WRITING_DOCTRINE_LINES: readonly string[] = [
   'Bez tikova "Riječ je o", "Time se", "Iz toga proizlazi" ili "slijedi", "što upućuje na to da", "čime se objašnjava", "se očituje u", pokazne zamjenice s "je" i imenicom na početku rečenice ("Taj je nalaz"), "ne samo da ... nego i" više od dvaput i mehaničkog "Prvo ... Drugo ... Treće" kroz više poglavlja.',
   `Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") jednom gdje nosi (metodologija, prikaz, zaključak), najviše oko ${HEDGE_THRESHOLDS.per1000} na 1.000 riječi, a u dijelu do 1.000 riječi najviše ${HEDGE_THRESHOLDS.perPartMax}; nikad na kraju svakog odlomka; obrazloženje dizajna je ta jedna ograda; ograde koje traži mentor ostaju.`,
   ...COHESION_LINES,
-  `Dvotočka samo kad uvodi nabrajanje ili definiciju, najviše ${COLON_THRESHOLDS.per100Sentences} na 100 rečenica (oko ${COLON_THRESHOLDS.per1000Words} na 1.000 riječi), a u dijelu do 1.000 riječi najviše ${COLON_THRESHOLDS.perPartMax}; kad iza nje stoji samostalna rečenica, stavi točku i počni novu.`,
+  `Dvotočka samo uz nabrajanje ili definiciju, najviše ${COLON_THRESHOLDS.per100Sentences} na 100 rečenica (oko ${COLON_THRESHOLDS.per1000Words} na 1.000 riječi), u dijelu do 1.000 riječi ${COLON_THRESHOLDS.perPartMax}; ne broje se lokator "(Autor, godina: stranica)", ${DATA_MARKER} i "(u nastavku: ZR)", a "Istraživačko pitanje glasi:" je ta jedna dvotočka dijela. Iza nje samostalna rečenica: točka i nova rečenica.`,
+  'Teza i istraživačko pitanje ostaju istim riječima i ne broje se u kvote veznika ("pa"), dvotočki i ograda.',
+  `Isti početak rečenice (osobito "Ako se ..."), glagol uvođenja izvora ("navodi", "pokazuje") i "Iz toga proizlazi" najviše ${REPEAT_THRESHOLDS.per1000} na 1.000 riječi. Zamjene: "Kad", "Bude li", "U slučaju da" ili uvjet na kraju ("ako" nije zabranjen); "prema X (godina: str.)", "uočava", "izdvaja", "bilježi", "ocjenjuje" ili citat u zagradi; "stoga" ili vlastiti subjekt ("Taj ishod znači ...").`,
   'Bez apozicije između dviju crtica: zatvori nabrajanje i počni novu rečenicu.',
   `U prozi nema napomena studentu ("Napomena za studenta"); samo četiri oznake izvora (${MARKER_LIST}) i jedna za podatke koje student tek prikuplja (${DATA_MARKER}), doslovno.`,
   'Ne definiraj suprotno razini: poznat pojam ne objašnjavaj, uži ne pretpostavljaj.',

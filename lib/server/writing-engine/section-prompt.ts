@@ -154,7 +154,7 @@ export function buildSectionMessages({
  * njihova uputa već traži "samo tekst sažetka", pa ne smije istodobno tražiti popis za ručnu provjeru.
  */
 function closingLine(role: string, write: boolean): string {
-  if (write && (role === 'sazetak' || role === 'summary')) return 'Vrati samo tekst sažetka (i redak ključnih riječi kad se traži), bez napomena i bez popisa za ručnu provjeru: sažetak se provjerava protiv rada. Ne tvrdi da si tehnički provjerio DOCX.'
+  if (write && (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani')) return 'Vrati samo tekst sažetka (i redak ključnih riječi kad se traži), bez napomena i bez popisa za ručnu provjeru: sažetak se provjerava protiv rada. Ne tvrdi da si tehnički provjerio DOCX.'
   return 'Vrati samo prijedlog za ovaj zadatak. Jasno označi što korisnik mora ručno provjeriti. Ne tvrdi da si tehnički provjerio DOCX.'
 }
 

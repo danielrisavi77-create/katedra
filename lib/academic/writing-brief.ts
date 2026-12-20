@@ -35,6 +35,7 @@ const ROLE_LABEL: Record<SectionRole, string> = {
   zakljucak: 'zaključak',
   sazetak: 'sažetak',
   summary: 'summary',
+  sazetak_strani: 'sažetak na jeziku studija',
   literatura: 'literatura',
   prilozi: 'prilozi',
   razrada: 'razrada',
@@ -52,6 +53,7 @@ const PROTOCOL: Record<SectionRole, string> = {
   zakljucak: 'Odgovor na istraživačko pitanje iz uvoda istim riječima; zatim doprinos, ograničenja, što dalje. Bez novih tvrdnji i novih izvora.',
   sazetak: 'Piše se zadnji, iz gotovog rada; broj poglavlja jednak broju naslova prve razine; nijedna tvrdnja ne smije biti opovrgnuta u tijelu.',
   summary: 'Prevodi se iz gotovog hrvatskog sažetka, ne paralelno; isti sadržaj i ključne riječi.',
+  sazetak_strani: 'Prevodi se iz gotovog hrvatskog sažetka na jezik studija, ne paralelno; isti sadržaj i ključne riječi; tekst nije na hrvatskom.',
   literatura: 'Popis se ne piše tekstom: svaka jedinica mora biti citirana u radu i obratno; ne dodaji izvor kojeg nema u kontekstu.',
   prilozi: 'Prilog je građa, ne argument; svaki je spomenut u tekstu i ima izvor.',
   razrada: 'Razrađuj korak po korak prema planu: svaka cjelina nosi dio teze, izvore iz konteksta i prijelaz na sljedeću.',
@@ -98,7 +100,7 @@ const INTRO_PART_PROTOCOL = 'Uvod u cjelini nosi šest elemenata (kontekst i rel
 /** Protokol sažetka na jeziku studija: prijevod hrvatskog sažetka, ne paralelno pisanje i ne hrvatski tekst. */
 const foreignAbstractProtocol = (language: StudyLanguage): string => `Prevodi se iz gotovog hrvatskog sažetka na ${language.adjective} jezik, ne paralelno; isti sadržaj, redoslijed i ključne riječi; jezik teksta je ${language.adjective} (cijeli tekst, ne hrvatski i ne engleski). Ako hrvatskog sažetka još nema, piše se iz gotovih poglavlja, na tom jeziku.`
 
-const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'prilozi'])
+const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'sazetak_strani', 'prilozi'])
 
 const THESIS_RE = /(?:^|\b)(teza|hipotez\w*|istraživačk\w+ pitanj\w*|cilj\w* (?:ovog |ovoga )?(?:rada|istraživanja))/i
 
@@ -187,7 +189,7 @@ export function buildWritingBrief({
   const role = sectionRole(section.title, section.kind, disc)
   const write = mode === 'write'
 
-  const foreign = role === 'sazetak' ? foreignAbstractLanguage(section.title) : null
+  const foreign = role === 'sazetak_strani' ? foreignAbstractLanguage(section.title) : null
   const lines: string[] = [write
     ? `BRIEF PISANJA (samo ovaj dio, ne cijeli rad; struka: ${pack.label}):`
     : `BRIEF RECENZIJE (struka: ${pack.label}):`]
@@ -217,9 +219,9 @@ export function buildWritingBrief({
     lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords }))
     lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
-    const abstractRole = role === 'sazetak' || role === 'summary'
+    const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
     lines.push(abstractRole
-      ? `OZNAKE: sažetak ne nosi citate ni oznake izvora; vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`
+      ? `OZNAKE: sažetak ne nosi citate ni oznake, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt. Nikad ne izmišljaj izvor, stranicu ni brojku.`
       : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push(abstractRole
       ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'

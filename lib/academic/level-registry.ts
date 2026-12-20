@@ -63,7 +63,7 @@ export const LEVEL_REGISTRY = {
         pretpostavi: 'sve standardno; definicija poznatog pojma je signal da autor ne zna kome piše',
       },
       omjer_teorija_analiza: [0.35, 0.65],
-      doprinos: 'obranjiva teza + vlastita analiza + rasprava koja nalaz sudara s literaturom (references/rasprava.md)',
+      doprinos: 'obranjiva teza + vlastita analiza + rasprava koja nalaz sudara s literaturom',
       izvori: { tipicno: ['recenzirani članak', 'primarni izvor', 'dataset', 'propis'], minimalna_kvaliteta: 'B' },
       'rečenica': 'argumentacijski bogata, ali ne nerazumljiva; ograda se piše, ne podrazumijeva',
       $comment: 'Ovdje se rad ocjenjuje po tome što tvrdi, ne po tome što zna.',

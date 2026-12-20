@@ -22,9 +22,9 @@ import { chapterEvidence, coverageExempt, COVERAGE_WORDS_PER_PAGE, type Coverage
 const BIG_WORKS: ReadonlySet<LegacyWorkType> = new Set<LegacyWorkType>(['z', 'd'])
 
 /** Dijelovi bez vlastitog argumenta: ne planiraju se po sadržaju ni izvorima. */
-const APPARATUS_ROLES: ReadonlySet<string> = new Set(['literatura', 'prilozi', 'sazetak', 'summary'])
+const APPARATUS_ROLES: ReadonlySet<string> = new Set(['literatura', 'prilozi', 'sazetak', 'summary', 'sazetak_strani'])
 const FRAME_ROLES: ReadonlySet<string> = new Set(['uvod', 'zakljucak'])
-const UNNUMBERED_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
+const UNNUMBERED_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
 
 /**
  * Uloge i potpoglavlja koji ne traže izvor: metodologija (postupak opisuje što je student radio), zaključak (nema
