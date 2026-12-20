@@ -125,3 +125,12 @@ describe('bibliografski podaci u probiru (nalaz benchmarka: kriterij o autoru se
     expect(system).not.toContain('ili izvor bez autora ili koji se ne može provjeriti')
   })
 })
+
+describe('znacenje "mozda" u uputi probira (nalaz testa engina 2026-12-20)', () => {
+  const system = buildScreenPrompt({ topic: 't', inclusion: [], exclusion: [], items: [] }).system
+  it('"mozda" je "moguce korisno", ne "odbaci"; stroga je samo "da"', () => {
+    expect(system).toMatch(/"mozda" znači "moguće korisno", ne "odbaci"/)
+    expect(system).toMatch(/Budi strog s "da"/)
+    expect(system).not.toMatch(/kad nisi siguran, odgovori "mozda"/) // staro, krivo: "mozda" nikad ne ulazi u rad
+  })
+})

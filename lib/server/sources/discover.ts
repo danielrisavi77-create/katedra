@@ -7,6 +7,7 @@ import { createHttpClient, DEFAULT_TIMEOUT_MS, type HttpClient } from './http'
 import { openalexSearch } from './connectors/openalex'
 import { plainQuery } from './normalize'
 import { buildQueries, coreConcept } from './queries'
+import { inclusionWithStudyLanguages, studyLanguageQueries, studyLanguages } from './study-language'
 import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
@@ -118,6 +119,8 @@ export interface DiscoverOptions {
   /** Pojmovi koje je predlozio model (korak pojmova, naplacen kroz /api/chat); vrijede samo nakon provjere u concepts.ts. */
   proposedConcepts?: readonly ProposedConcept[]
   extraQueries?: string[]
+  /** Profil i program studija (id, naziv, program): za studij stranog jezika ili filologije dodaje taj jezik u filtar i upite. */
+  studyText?: string
   limit?: number
   filters?: Partial<DiscoverFilters>
   http?: HttpClient
@@ -157,12 +160,12 @@ export const WEB_PRIORITY_BONUS = 1
 
 const BUCKETS: MixBucket[] = ['primary', 'peerReviewed', 'books', 'other']
 
-export function filtersFromSpec(spec: PaperSpec, now: Date): DiscoverFilters {
+export function filtersFromSpec(spec: PaperSpec, now: Date, studyText?: string | null): DiscoverFilters {
   const text = spec.researchPlan.inclusion.join(' | ').toLowerCase()
   const years = /zadnjih\s+(\d{1,2})\s+godin/.exec(text)?.[1]
   return {
     yearFrom: years ? now.getUTCFullYear() - Number(years) : null,
-    languages: /hrvatski ili engleski/.test(text) ? ['hr', 'en'] : null,
+    languages: /hrvatski ili engleski/.test(text) ? ['hr', 'en', ...studyLanguages(studyText).map((l) => l.code)] : null,
     requireAuthor: /tekstovi bez autora/.test(spec.researchPlan.exclusion.join(' | ').toLowerCase()),
     minRelevance: 0.1,
   }
@@ -420,7 +423,9 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const now = opts.now ?? new Date()
   const env = opts.env ?? process.env
   const http = opts.http ?? createHttpClient({ env })
-  const filters: DiscoverFilters = { ...filtersFromSpec(spec, now), ...opts.filters }
+  const filters: DiscoverFilters = { ...filtersFromSpec(spec, now, opts.studyText), ...opts.filters }
+  const study = studyLanguages(opts.studyText).filter((l) => !filters.languages || filters.languages.includes(l.code))
+  const studyQueryList = study.map((l) => ({ language: l, queries: studyLanguageQueries(l, `${topic} ${opts.researchQuestion ?? ''}`) }))
   const perQuery = opts.perQueryLimit ?? 25
   const maxQ = opts.maxQueriesPerDatabase ?? 8
   const registry = { ...CONNECTORS, ...opts.connectors } as Record<ProviderId, SourceConnector>
@@ -496,6 +501,11 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
         const local = rows.push(row) - 1
         try {
           const res = await connector.search(connector.booleanQuery ? q : plainQuery(q), ctxFor)
+          // Registar bez dostupnog indeksa (Hrčak) vraca poveznicu za rucnu pretragu: to nije "ok s 0 pogodaka".
+          if (res.manualLink && !res.candidates.length) {
+            row.status = 'manual'; row.manualLink = res.manualLink; row.note = res.note; row.query = null
+            break
+          }
           row.hits = res.candidates.length
           for (const candidate of res.candidates) found.push({ candidate, local })
         } catch (error) {
@@ -517,7 +527,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   if (!planHasHrcak) {
     for (const q of uniqueQueries([topic, ...croatianQueries(concepts), ...fromConcepts.en]).slice(0, 5)) {
       const res = await registry.hrcak.search(q, ctxFor)
-      if (res.manualLink) break
+      if (res.manualLink) { coverage.push({ database: 'Hrčak (hrvatski časopisi, lokalni indeks)', connector: 'hrcak', query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: res.manualLink, ...(res.note ? { note: res.note } : {}) }); break }
       const row = coverage.push({ database: 'Hrčak (hrvatski časopisi, lokalni indeks)', connector: 'hrcak', query: q, status: 'ok', hits: res.candidates.length, passedFilters: 0, kept: 0, ...(res.note ? { note: res.note } : {}) }) - 1
       for (const candidate of res.candidates) entries.push({ candidate, row })
     }
@@ -548,6 +558,29 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
           coverage[row].status = 'error'
           coverage[row].error = error instanceof SourceError ? error.code : 'unknown'
         }
+      }
+    }
+  }
+
+  // Jezik studija (strani jezik, filologija): upiti na tom jeziku iz rjecnika strucnih pojmova, OpenAlex s filtrom jezika.
+  for (const { language, queries: studyQs } of studyQueryList) {
+    if (!studyQs.length) { warnings.push(`Nema rječnika pojmova za pretragu na jeziku studija (${language.adjective}) iz teme; dodaj upite na tom jeziku ručno.`); continue }
+    const runs: Array<{ database: string; connector: ProviderId; run: (q: string) => Promise<{ candidates: SourceCandidate[] }> }> = []
+    if (planHasOpenAlex && !opts.connectors?.openalex) runs.push({ database: `OpenAlex (${language.adjective} radovi)`, connector: 'openalex', run: (q) => openalexSearch(q, ctxFor, { language: [language.code] }) })
+    if (databases.some((db) => connectorsForDatabase(db.name).includes('crossref'))) runs.push({ database: `Crossref (${language.adjective} radovi)`, connector: 'crossref', run: (q) => registry.crossref.search(plainQuery(q), ctxFor) })
+    for (const q of studyQs) for (const r of runs) {
+      if (opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs) break
+      const key = `${r.connector}:${language.code}\u0000${q}`
+      if (done.has(key)) continue
+      done.add(key)
+      const row = coverage.push({ database: r.database, connector: r.connector, query: q, status: 'ok', hits: 0, passedFilters: 0, kept: 0 }) - 1
+      try {
+        const res = await r.run(q)
+        coverage[row].hits = res.candidates.length
+        for (const candidate of res.candidates) entries.push({ candidate, row })
+      } catch (error) {
+        coverage[row].status = 'error'
+        coverage[row].error = error instanceof SourceError ? error.code : 'unknown'
       }
     }
   }
@@ -599,6 +632,13 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     for (const key of [r.candidate.id, r.candidate.doi ? `doi:${r.candidate.doi}` : '', `t:${titleKey(r.candidate.title)}`]) if (key && !webWhy.has(key)) webWhy.set(key, r.hit.why)
   }
 
+  // Registar ciji su SVI upiti vratili 0 pogodaka (uz status "ok") nije dokaz da izvora nema: student to mora vidjeti.
+  const perDatabase = new Map<string, CoverageRow[]>()
+  for (const r of coverage) if (r.connector && r.query !== null && r.status !== 'skipped') perDatabase.set(r.database, [...(perDatabase.get(r.database) ?? []), r])
+  for (const [database, list] of perDatabase) {
+    if (list.length >= 2 && list.every((r) => r.status === 'ok' && r.hits === 0)) warnings.push(`${database}: svih ${list.length} upita vratilo je 0 pogodaka; popis možda nije potpun, provjeri upite ili pretraži registar ručno.`)
+  }
+
   const leak = applyExclusion(entries.map((e) => e.candidate), opts.exclude)
   leak.excluded = leak.excluded.filter((e, i, all) => all.findIndex((o) => o.id === e.id) === i)
   if (leak.excluded.length) warnings.push(`Izuzeto ${leak.excluded.length} izvora po popisu izuzeća (zaštita od curenja).`)
@@ -606,7 +646,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const groups = dedupe(dropped.size ? entries.filter((e) => !dropped.has(e.candidate.id)) : entries)
   // Hrvatski pojmovi teme i engleski pojmovi iz plana: engleski upiti inace vracaju radove koji padnu na relevantnosti.
   // Svaki upit korisnika i modela (npr. "populism ideational approach") je zaseban skup pojmova: temeljni rad ima te pojmove u naslovu.
-  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens([...spec.researchPlan.queries.en, ...built.en]), ...extras.map((q) => queryTokens([q])).filter((t) => t.length >= 2)]
+  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens([...spec.researchPlan.queries.en, ...built.en]), ...extras.map((q) => queryTokens([q])).filter((t) => t.length >= 2), ...studyQueryList.flatMap((l) => l.queries).map((q) => queryTokens([q])).filter((t) => t.length >= 2)]
   const recencyYears = filters.yearFrom !== null ? Math.max(1, now.getUTCFullYear() - filters.yearFrom) : 20
   const ranked: RankedSource[] = []
   const rows: Record<string, number[]> = {}
@@ -649,6 +689,24 @@ export function screenItems(pool: DiscoverPool, limit: number): RankedSource[] {
   return [...relevant, ...maybe]
 }
 
+/** Oznaka izvora dopunjenog do najmanjeg broja (vidi student u panelu izvora). */
+export const TOP_UP_LABEL = 'dopuna do minimuma: potvrdi'
+
+/**
+ * Dopuna do spec.minSources.total kad odabir ne dosize minimum: prvo kandidati koje je model ocijenio "da" (a po pojmovima
+ * su samo "mozda"), zatim "mozda" modela; svi imaju barem jedan pojam teme (prosli su concepts.ts), rangirano po bodovima.
+ * Kandidat s ocjenom "ne" je vec izbacen iz `judged` i nikad ne ulazi.
+ */
+function topUpToMinimum(picked: RankedSource[], judged: RankedSource[], minimum: number): RankedSource[] {
+  const need = minimum - picked.length
+  if (need <= 0) return []
+  const taken = new Set(picked.map((p) => p.id))
+  const pool = judged.filter((r) => !taken.has(r.id) && r.screening !== 'no' && (r.screening === 'yes' || r.screening === 'maybe'))
+  const tier = (r: RankedSource) => (r.screening === 'yes' ? 0 : 1)
+  pool.sort((a, b) => tier(a) - tier(b) || b.score - a.score)
+  return pool.slice(0, need).map((r) => ({ ...r, relevanceLevel: 'relevant' as const, relevanceReason: `${TOP_UP_LABEL}. ${r.relevanceReason ?? ''}`.trim() }))
+}
+
 export interface ModelScreening { verdicts: Map<string, ScreenVerdict>; reasons: Map<string, string> }
 
 /**
@@ -681,7 +739,10 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const balanced = balance(relevant, spec.sourceMix, limit)
   const concept = coreConcept(pool.concepts[0] ?? '')
   const conceptTokens = [...new Set(tokenize([concept.hr, concept.en].filter(Boolean).join(' ')))]
-  const picked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
+  const basePicked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
+  const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total) : []
+  const picked = [...basePicked, ...topUp]
+  if (topUp.length) warnings.push(`${topUp.length} izvora dopunjeno do najmanjeg broja (${spec.minSources.total}): model ih je ocijenio "da" ili "možda", ali ne pogađaju jezgru teme dovoljno čvrsto. Svaki nosi oznaku "${TOP_UP_LABEL}"; potvrdi ih ili ukloni.`)
   const target = balanced.report.target
   const actual = Object.fromEntries(BUCKETS.map((b) => [b, picked.filter((p) => p.bucket === b).length])) as Record<MixBucket, number>
   const report: MixReport = { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }
@@ -706,7 +767,7 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   if (opts.screen) {
     const items = screenItems(pool, Math.max(opts.limit ?? 30, opts.spec.minSources.total))
     try {
-      screening = await screenCandidates(items, opts.screen, { topic: opts.topic, researchQuestion: opts.researchQuestion, aspects: pool.concepts, inclusion: opts.spec.researchPlan.inclusion, exclusion: opts.spec.researchPlan.exclusion })
+      screening = await screenCandidates(items, opts.screen, { topic: opts.topic, researchQuestion: opts.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(opts.spec.researchPlan.inclusion, studyLanguages(opts.studyText)), exclusion: opts.spec.researchPlan.exclusion })
     } catch (error) {
       if (error instanceof ScreenPending) throw error
       pool.warnings.push('Ocjena relevantnosti modelom nije uspjela; vrijedi stroga presuda po pojmovima teme.')

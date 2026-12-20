@@ -8,6 +8,7 @@
 // (kratkotrajni kljuc samo u testu).
 import { applyExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import { gatherPool, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
+import { inclusionWithStudyLanguages, studyLanguages } from '../../server/sources/study-language'
 import { screenCandidates, screenItemOf } from '../../server/sources/screen'
 import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
 import { SCREEN_REASON_MIN, type ScreenAnswerRow } from '../../manuscript/source-screening'
@@ -59,7 +60,7 @@ export function unsignedScreenRows(candidates: ReadonlyArray<{ id: string }>, an
   return out
 }
 
-export interface DiscoveryCase { id: string; topic: string; researchQuestion?: string }
+export interface DiscoveryCase { id: string; topic: string; researchQuestion?: string; profileId?: string; programme?: string }
 
 export type DiscoveryStep =
   | { status: 'ceka'; reason: string; pending: string[]; pool?: DiscoverPool }
@@ -90,6 +91,9 @@ const tooFew = (n: number, spec: PaperSpec, how: string): DiscoveryStep => ({
   reason: `premalo izvora: ${n} od najmanje ${spec.minSources.total} (${how}); proširi upite ili dostavi izvori/<id>.json`,
 })
 
+/** Profil i program studija iz slucaja: iz njih se izvodi jezik studija (study-language.ts). */
+const studyTextOf = (c: DiscoveryCase): string => `${c.profileId ?? ''} ${c.programme ?? ''}`.trim()
+
 export async function runDiscoveryStep(input: DiscoveryInput): Promise<DiscoveryStep> {
   const { provider, testCase, spec, exclusion } = input
   const enough = (list: SourceCandidate[]) => applyExclusion(list, exclusion).kept.length >= spec.minSources.total
@@ -114,7 +118,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
   const webAnswer: WebFileAnswer = webAnswerFromFile(webAsk.answer.text)
   const webStep = cost(WEB_STEP, webAsk)
 
-  const options: DiscoverOptions = { spec, topic: testCase.topic, researchQuestion: testCase.researchQuestion, proposedConcepts, web: webAnswer.hits, exclude: exclusion, http: input.http, connectors: input.connectors, env: input.env }
+  const options: DiscoverOptions = { spec, topic: testCase.topic, researchQuestion: testCase.researchQuestion, proposedConcepts, studyText: studyTextOf(testCase), web: webAnswer.hits, exclude: exclusion, http: input.http, connectors: input.connectors, env: input.env }
   let result: DiscoverResult
   let pool: DiscoverPool | undefined
   let screenStep: ModelStepCost | undefined
@@ -125,7 +129,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
       // uloga checks), pa odabir. U rad ide samo izvor koji je relevantan po pojmovima teme I koji model prihvati s razlogom.
       pool = input.cachedPool ?? await gatherPool(options)
       const items = screenItems(pool, Math.max(30, spec.minSources.total))
-      const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: spec.researchPlan.inclusion, exclusion: spec.researchPlan.exclusion }
+      const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(spec.researchPlan.inclusion, studyLanguages(studyTextOf(testCase))), exclusion: spec.researchPlan.exclusion }
       const prompt = buildScreenPrompt({ ...info, items: items.map(screenItemOf) })
       const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
       if (screenAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${SCREEN_STEP}`, pending: [SCREEN_STEP], pool }
