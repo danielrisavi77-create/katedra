@@ -18,9 +18,9 @@ export const AUDIT_JSON_OPEN = '<!-- PREGLED:JSON -->'
 export const AUDIT_JSON_CLOSE = '<!-- /PREGLED:JSON -->'
 
 const DEFAULT_PAGES: Record<LegacyWorkType, number> = { s: 10, z: 30, d: 60, p: 80, r: 250 }
-const SUMMARY_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary'])
-const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
-const SECTION_ROLES: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'prilozi', 'razrada'])
+const SUMMARY_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'sazetak_strani'])
+const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
+const SECTION_ROLES: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi', 'razrada'])
 
 export interface PlanChapter {
   title: string
@@ -93,7 +93,7 @@ export function isSummaryRole(role: SectionRole): boolean { return SUMMARY_ROLES
 export function kindForRole(role: SectionRole): ManuscriptSectionKind {
   if (role === 'zakljucak') return 'conclusion'
   if (role === 'literatura' || role === 'prilozi') return 'references'
-  if (role === 'sazetak' || role === 'summary') return 'frontmatter'
+  if (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani') return 'frontmatter'
   return 'chapter'
 }
 
@@ -117,7 +117,7 @@ export function targetPages(workType: LegacyWorkType, profile?: DoctrineProfileH
 
 export function pagesToWords(pages: number): number { return Math.max(0, Math.round(pages * WORDS_PER_PAGE)) }
 
-const ROLE_WEIGHT: Partial<Record<SectionRole, number>> = { uvod: 1.2, zakljucak: 1.2, sazetak: 0.3, summary: 0.3, literatura: 0.5, prilozi: 0.5 }
+const ROLE_WEIGHT: Partial<Record<SectionRole, number>> = { uvod: 1.2, zakljucak: 1.2, sazetak: 0.3, summary: 0.3, sazetak_strani: 0.3, literatura: 0.5, prilozi: 0.5 }
 
 /** Raspodjela ukupnog budžeta po ulogama: uvod i zaključak lakši, ostalo ravnomjerno; zaokruženo na pola stranice. */
 export function allocatePages(roles: SectionRole[], total: number): number[] {
@@ -138,6 +138,7 @@ export const ROLE_CONTENT: Record<SectionRole, string> = {
   zakljucak: 'Odgovor na istraživačko pitanje istim riječima kao u uvodu, doprinos, ograničenja i smjerovi.',
   sazetak: 'Sažetak gotovog rada; piše se zadnji.',
   summary: 'Engleski prijevod gotovog hrvatskog sažetka.',
+  sazetak_strani: 'Prijevod gotovog hrvatskog sažetka na jezik studija.',
   literatura: 'Popis citiranih izvora.',
   prilozi: 'Građa koja nije dio argumenta.',
   razrada: 'Razrada teme korak po korak prema tezi, s izvorima iz konteksta.',
@@ -474,15 +475,31 @@ export function chapterSectionsToWrite(manuscript: Pick<ManuscriptV1, 'sections'
   })
 }
 
-/** Prazni sažetak i summary; hrvatski sažetak ide prije engleskog jer se engleski prevodi iz njega. */
-export function summarySectionsToWrite(manuscript: Pick<ManuscriptV1, 'sections'>): Array<{ section: ManuscriptSectionV1; role: 'sazetak' | 'summary' }> {
-  const found: Array<{ section: ManuscriptSectionV1; role: 'sazetak' | 'summary' }> = []
+/** Uloge sažetaka koje živi tok piše, redom pisanja: hrvatski, na jeziku studija, pa engleski Summary (oba se prevode iz hrvatskog). */
+export type SummaryWriteRole = 'sazetak' | 'sazetak_strani' | 'summary'
+const SUMMARY_WRITE_ORDER: Record<SummaryWriteRole, number> = { sazetak: 0, sazetak_strani: 1, summary: 2 }
+
+/** Prazni sažeci: hrvatski prije sažetka na jeziku studija, ta dva prije Summary; unutar iste uloge redoslijed rukopisa (sort je stabilan). */
+export function summarySectionsToWrite(manuscript: Pick<ManuscriptV1, 'sections'>): Array<{ section: ManuscriptSectionV1; role: SummaryWriteRole }> {
+  const found: Array<{ section: ManuscriptSectionV1; role: SummaryWriteRole }> = []
   for (const section of manuscript.sections) {
     if (countDocumentWords(section.content) > 0) continue
     const role = sectionRole(section.title, section.kind)
-    if (role === 'sazetak' || role === 'summary') found.push({ section, role })
+    if (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani') found.push({ section, role })
   }
-  return found.sort((a, b) => (a.role === b.role ? 0 : a.role === 'sazetak' ? -1 : 1))
+  return found.sort((a, b) => SUMMARY_WRITE_ORDER[a.role] - SUMMARY_WRITE_ORDER[b.role])
+}
+
+/**
+ * Kratka poruka studentu kad izvori koje plan imenuje ne nose opseg (savjetodavno, ne blokira). Prima izračunatu procjenu
+ * (planEvidenceEstimate); null kad je građa dovoljna. Ne obećava opseg: dio koji građa ne nosi piše se kraće.
+ */
+export function planEvidenceNote(estimate: { level: 'dovoljno' | 'manjak' | 'velik_manjak'; carriedWords: number; targetWords: number }): string | null {
+  if (estimate.level === 'dovoljno' || !(estimate.targetWords > 0)) return null
+  const base = `Izvori u planu nose oko ${estimate.carriedWords} od ${estimate.targetWords} riječi opsega.`
+  return estimate.level === 'velik_manjak'
+    ? `${base} Prije pisanja dodaj izvore ili priloži puni tekst, inače će veći dio rada ostati kraći uz oznaku [TREBA IZVOR].`
+    : `${base} Dodaj još izvora ako želiš puni opseg; dio koji građa ne nosi piše se kraće uz oznaku [TREBA IZVOR].`
 }
 
 export interface BodyText { title: string; text: string }

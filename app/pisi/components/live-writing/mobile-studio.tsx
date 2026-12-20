@@ -3,7 +3,8 @@
 import { ResearchKindControl } from './research-kind-control'
 import { useMemo, useState } from 'react'
 
-import { evaluatePlanGate } from '../../../../lib/academic/plan-gate'
+import { evaluatePlanGate, planEvidenceEstimate } from '../../../../lib/academic/plan-gate'
+import { planEvidenceNote } from '../../../../lib/manuscript/autopilot'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
@@ -83,6 +84,8 @@ export function MobileStudio(props: MobileStudioProps) {
   const planToApprove = Boolean(props.planAwaitingApproval && props.onApprovePlan && session.plan?.plan && !session.plan.streaming && !session.plan.plan.approval)
   // PLAN GATE kao na stolnom studiju: razlozi su vidljivi, a plan koji ne prolazi ne može se odobriti.
   const planGate = useMemo(() => planToApprove && session.plan?.plan ? evaluatePlanGate(session.plan.plan, manuscript.workType) : null, [planToApprove, session.plan, manuscript.workType])
+
+  const evidenceNote = useMemo(() => session.plan?.plan && !session.plan.streaming ? planEvidenceNote(planEvidenceEstimate(session.plan.plan, manuscript.sources)) : null, [session.plan, manuscript.sources])
 
   const [seenActive, setSeenActive] = useState(session.activeTaskId)
   if (seenActive !== session.activeTaskId) {
@@ -195,6 +198,7 @@ export function MobileStudio(props: MobileStudioProps) {
               ))}
             </ol>
             {session.plan.plan.research && <ResearchKindControl className="pis-mst-p" research={session.plan.plan.research} canChange={planToApprove} onChange={props.onChangeResearchKind} />}
+            {planToApprove && evidenceNote && <p className="pis-mst-note" data-testid="procjena-gradje">{evidenceNote}</p>}
             {planGate && !planGate.passed && (
               <div className="pis-mst-note" role="alert">
                 <p><strong>Plan još ne može biti odobren.</strong> Promijeni ga tako da riješiš ovo:</p>

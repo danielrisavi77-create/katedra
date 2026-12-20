@@ -42,7 +42,7 @@ export const PREVIOUS_PART_TAIL = 1_400
 export const MAX_FIX_FINDINGS = 20
 
 const FRAME_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'zakljucak'])
-const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazetak', 'summary', 'literatura', 'prilozi'])
+const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
 /** Dimenzije check_argument koje imaju smisla nad jednim poglavljem (teza, pitanje i krug traže cijeli rad). */
 const CHAPTER_ARGUMENT_IDS: ReadonlySet<string> = new Set(['argument-deskriptivnost', 'argument-citatna-gustoca'])
 

@@ -3,8 +3,8 @@
 import { ResearchKindControl } from './research-kind-control'
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import { planTotalPages, pagesToWords, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import { evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS } from '../../../../lib/academic/plan-gate'
+import { planTotalPages, pagesToWords, planEvidenceNote, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
+import { evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS, planEvidenceEstimate } from '../../../../lib/academic/plan-gate'
 import { PROBLEM_LABEL, SEVERITY_LABEL, citationSummaryLine, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
 import { splitInlineFootnotes } from '../../../../lib/manuscript/footnotes'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveChapter, type LiveSession, type LiveTask, type LiveTaskStatus } from '../../../../lib/manuscript/live-writing'
@@ -188,13 +188,15 @@ const sourcesLine = (sources: readonly string[] = [], extra: readonly string[] =
   extra.length ? `tek naći ili prikupiti: ${extra.join('; ')}` : '',
 ].filter(Boolean).join('; ')
 
-function PlanCard({ plan, streaming, canRevise, compact, onRevise, workType, awaiting, onApprove, onChangeResearchKind }: { plan: AutopilotPlan; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; workType?: LegacyWorkType; awaiting: boolean; onApprove?: () => boolean; onChangeResearchKind?: (kind: 'empirijski' | 'teorijski') => boolean }) {
+function PlanCard({ plan, sources, streaming, canRevise, compact, onRevise, workType, awaiting, onApprove, onChangeResearchKind }: { plan: AutopilotPlan; sources?: ManuscriptV1['sources']; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; workType?: LegacyWorkType; awaiting: boolean; onApprove?: () => boolean; onChangeResearchKind?: (kind: 'empirijski' | 'teorijski') => boolean }) {
   const [open, setOpen] = useState(false)
   const [request, setRequest] = useState('')
   const pages = planTotalPages(plan)
   const decide = awaiting && !streaming && !plan.approval && Boolean(workType)
   // PLAN GATE (plan_gate.py): razlozi su vidljivi studentu, a plan koji ne prolazi ne može se odobriti.
   const gate = useMemo(() => decide && workType ? evaluatePlanGate(plan, workType) : null, [decide, plan, workType])
+  // Procjena građe naspram opsega plana: savjetodavna poruka, ne blokira odobrenje.
+  const evidenceNote = useMemo(() => !streaming && sources ? planEvidenceNote(planEvidenceEstimate(plan, sources)) : null, [streaming, plan, sources])
   return (
     <section className="lws-plan" id="lws-card-plan" aria-label="Plan rada" aria-busy={streaming} data-origin={plan.origin} data-approved={plan.approval ? true : undefined}>
       <header className="lws-card-head">
@@ -245,6 +247,7 @@ function PlanCard({ plan, streaming, canRevise, compact, onRevise, workType, awa
         </details>
       )}
       {plan.taskComponents && plan.taskComponents.length > 0 && <p className="lws-plan-line"><strong>Što uputa traži.</strong> {plan.taskComponents.map((item) => item.name).join('; ')}</p>}
+      {evidenceNote && <p className="lws-note" data-testid="procjena-gradje">{evidenceNote}</p>}
       {gate && !gate.passed && (
         <div className="lws-note" role="alert">
           <p><strong>Plan još ne može biti odobren.</strong> Promijeni ga tako da riješiš ovo:</p>
@@ -529,7 +532,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                   <ul>{session.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
                 </aside>
               )}
-              {session.plan?.plan && <PlanCard plan={session.plan.plan} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} workType={props.manuscript?.workType} awaiting={Boolean(props.planAwaitingApproval)} onApprove={props.onApprovePlan} onChangeResearchKind={props.onChangeResearchKind} />}
+              {session.plan?.plan && <PlanCard plan={session.plan.plan} sources={props.manuscript?.sources} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} workType={props.manuscript?.workType} awaiting={Boolean(props.planAwaitingApproval)} onApprove={props.onApprovePlan} onChangeResearchKind={props.onChangeResearchKind} />}
               {props.manuscript && <FoundSourcesPanel manuscript={props.manuscript} variant="studio" />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {

@@ -5,6 +5,8 @@
 
 import type { DisciplineId } from './disciplines'
 import type { ManuscriptSectionKind } from '../manuscript/types'
+import { foldDiacritics } from '../evidence/text'
+import { studyLanguages, type StudyLanguage } from '../server/sources/study-language'
 
 export type SectionRole =
   | 'uvod'
@@ -18,6 +20,7 @@ export type SectionRole =
   | 'zakljucak'
   | 'sazetak'
   | 'summary'
+  | 'sazetak_strani'
   | 'literatura'
   | 'prilozi'
   | 'razrada'
@@ -34,6 +37,39 @@ export function normalizeSectionTitle(title: string): string {
     .trim()
 }
 
+// Sažetak na stranom jeziku studija (UNIZD: francuski, njemački ...): zasebna uloga i zaseban korak pisanja. Živi ovdje (a ne u
+// writing-engine) jer ulogu čita i preglednik; foreign-abstract.ts je ponovno izvozi za server. Prepoznaje se po naslovu.
+/** Riječ za sažetak na samom jeziku (naslov "Résumé"), svedena na ASCII; jezik se tada zna i bez pridjeva. */
+const NATIVE_WORD: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bresume\b/, 'fr'],
+  [/\bzusammenfassung\b/, 'de'],
+  [/\briassunto\b/, 'it'],
+  [/\bresumen\b/, 'es'],
+  [/\bresumo\b/, 'pt'],
+  [/резюме/, 'ru'],
+]
+
+const ENGLISH = /\b(summary|abstract)\b|engl/
+
+/**
+ * Jezik sažetka ako je naslov sažetak na stranom (ne hrvatskom ni engleskom) jeziku; inače null. Jezik se prepoznaje po
+ * pridjevu u naslovu ("na francuskom", "(francuski)") ili po riječi na samom jeziku ("Résumé").
+ */
+export function foreignAbstractLanguage(title: string): StudyLanguage | null {
+  const norm = normalizeSectionTitle(title || '')
+  const folded = foldDiacritics(title || '').toLowerCase()
+  if (!/^sazetak\b|^sazetci\b/.test(norm) && !NATIVE_WORD.some(([pattern]) => pattern.test(folded))) return null
+  if (ENGLISH.test(norm)) return null
+  // Pridjev mora stajati kao oznaka jezika sažetka ("na francuskom", "(francuski)"), ne kao tema ("Sažetak ruskog romana").
+  const byAdjective = /\bna\b|\(|jezik/.test(norm) ? studyLanguages(title)[0] : undefined
+  if (byAdjective) return byAdjective
+  const native = NATIVE_WORD.find(([pattern]) => pattern.test(folded))
+  return native ? studyLanguages(LANGUAGE_HINT[native[1]] ?? '')[0] ?? null : null
+}
+
+/** Tekst koji studyLanguages prepoznaje za kod jezika (pridjev stoji u jednom izvoru: study-language.ts). */
+const LANGUAGE_HINT: Record<string, string> = { fr: 'francuski', de: 'njemački', it: 'talijanski', es: 'španjolski', pt: 'portugalski', ru: 'ruski' }
+
 export function sectionRole(
   title: string,
   kind?: ManuscriptSectionKind,
@@ -41,6 +77,9 @@ export function sectionRole(
 ): SectionRole {
   const t = normalizeSectionTitle(title || '')
 
+  // Sažetak na jeziku studija ("Sažetak na francuskom jeziku", "Résumé", "Zusammenfassung"): zasebna uloga, ne hrvatski sažetak.
+  // Engleski (Summary, Abstract) ostaje 'summary'; prepoznavanje je jedan izvor s korakom pisanja (foreign-abstract.ts).
+  if (foreignAbstractLanguage(title || '')) return 'sazetak_strani'
   if (/\b(summary|abstract)\b|sazetak.*(engl|eng\.)|(engl|eng\.).*sazetak/.test(t)) return 'summary'
   if (/^sazetak\b|^kratki sazetak/.test(t)) return 'sazetak'
   if (/^(popis )?(koristene |citirane )?(literatur|bibliografij)|^izvori( i literatura)?$|^references?\b|^bibliography\b|^literatura\b/.test(t)) return 'literatura'
