@@ -9,6 +9,7 @@ import { DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '..
 import { disciplineRulesFor, isLanguageStudy } from '../server/writing-engine/discipline-rules'
 import { citationDirective, resolveCitationChoice } from '../server/writing-engine/citation-choice'
 import { DATA_MARKER, methodologyProtocol, protocolForData } from '../server/writing-engine/no-data'
+import { researchDesignOf } from '../server/writing-engine/paper-spec/research-kind'
 import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
 import { splitSentences } from '../language/segment'
 import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
@@ -193,7 +194,7 @@ export function buildWritingBrief({
 
   const hasData = hasStudentData(manuscript)
   const languageStudy = disc === 'humanistika' && isLanguageStudy([profile?.label, meta.program, meta.institution, manuscript.title].filter(Boolean).join(' '))
-  const base = role === 'metodologija' ? methodologyProtocol(hasData) : PROTOCOL[role]
+  const base = role === 'metodologija' ? methodologyProtocol(hasData, researchDesignOf({ title: manuscript.title })) : PROTOCOL[role]
   const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
   const protocol = role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData)
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
@@ -207,8 +208,14 @@ export function buildWritingBrief({
   if (write) {
     lines.push(buildWritingDoctrine(overlay, { words: writingWords }))
     lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
-    lines.push(`OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
-    lines.push('NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')
+    // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
+    const abstractRole = role === 'sazetak' || role === 'summary'
+    lines.push(abstractRole
+      ? `OZNAKE: sažetak ne nosi citate ni oznake izvora; vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`
+      : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
+    lines.push(abstractRole
+      ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'
+      : 'NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')
   } else {
     lines.push('RECENZIJA: ocijeni dio prema protokolu i tezi; za svaki nalaz navedi mjesto i je li popravak mehanički ili treba autora.')
   }

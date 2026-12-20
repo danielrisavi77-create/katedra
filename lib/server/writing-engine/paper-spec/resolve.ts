@@ -12,10 +12,10 @@ import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import { statedLength } from './profile-length'
 import {
   ABSTRACT_WORDS, ANALYSIS_ROLES, APPROACH_SECTIONS, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
-  METHOD_SECTIONS, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES,
+  methodSectionsFor, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES,
   THEORY_SHARE, WORDS_PER_PAGE, CHARS_PER_CARD, CHARS_PER_WORD,
 } from './tables'
-import { classifyResearch } from './research-kind'
+import { classifyResearch, researchDesignOf } from './research-kind'
 import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
 
 export interface PaperSpecInput {
@@ -134,20 +134,21 @@ function overlayAbstractParts(labels: readonly string[] | null | undefined, have
  */
 function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boolean): { parts: Part[]; method: PaperMethod } {
   const { kind, basis } = classifyResearch({ ...input, outline: input.outline }, parts)
+  const design = researchDesignOf(input)
   if (kind === 'teorijski') {
     // Metodologija iz kanonske strukture struke ne ostaje u teorijskom radu; ona iz profila ostaje (profil obvezuje).
     const kept = parts.filter((part) => part.role !== 'metodologija' || part.source !== 'struka')
     return { parts: kept, method: { kind, title: 'Pristup i građa', placement: bodyFromProfile ? 'profil' : 'uvod', sections: APPROACH_SECTIONS, basis } }
   }
   const existing = parts.find((part) => part.role === 'metodologija')
-  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: METHOD_SECTIONS, basis } }
-  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: METHOD_SECTIONS, basis } }
+  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: methodSectionsFor(design), basis, design } }
+  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: methodSectionsFor(design), basis, design } }
   const next = [...parts]
   const analysis = next.findIndex((part) => part.role === 'analiza' || part.role === 'rezultati' || part.role === 'rasprava' || part.role === 'razrada')
   const conclusion = next.findIndex((part) => part.role === 'zakljucak')
   const at = analysis >= 0 ? analysis : conclusion >= 0 ? conclusion : next.length
   next.splice(at, 0, { title: 'Metodologija', role: 'metodologija', source: 'struka' })
-  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: METHOD_SECTIONS, basis } }
+  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: methodSectionsFor(design), basis, design } }
 }
 
 /** Dijelovi redom čitanja: prednji dio, tijelo (redoslijed ulaza), literatura, prilozi. */

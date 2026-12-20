@@ -12,6 +12,16 @@ import type { LegacyWorkType } from '../../../manuscript/types'
 import { OWN_RESEARCH_ROLES, THEORETICAL_DISCIPLINES } from './tables'
 import type { PaperSectionRole } from './types'
 
+import type { ResearchDesign } from '../no-data'
+
+/** Građa istraživanja iz teme: ispitanici (anketa, intervju, eksperiment) imaju prednost; korpus (analiza sadržaja, tisak, objave) inače; zadano ispitanici. */
+export function researchDesignOf(input: { title?: string | null; topic?: string | null; researchQuestion?: string | null }): ResearchDesign {
+  const text = [input.title, input.topic, input.researchQuestion].filter(Boolean).join(' \n ').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
+  if (/\b(anket|upitni|intervju|fokus\s+grup|eksperiment|ispitani|uzor(ak|ka|ku|ci)\b|stavov|percepcij|survey|questionnaire|respondent|interview)/.test(text)) return 'ispitanici'
+  if (/\b(korpus|corpus|analiz\w*\s+sadrzaj|content\s+analysis|kodiranj|objav(a|e|ama)\b|novin|tisku\b|tisak|mediji|medijsk|tekstov)/.test(text)) return 'korpus'
+  return 'ispitanici'
+}
+
 export type ResearchKind = 'empirijski' | 'teorijski'
 
 export interface ResearchKindInput {

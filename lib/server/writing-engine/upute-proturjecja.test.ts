@@ -56,7 +56,9 @@ const DATASET = [{ id: 'd1', title: 'Izvoz objava', type: 'dataset', verified: f
 describe('rad bez priloženih podataka ne traži brojke (točka 1)', () => {
   it('metodologija: uzorak nosi tri mjesta za dopunu [PODATAK: ...], ne "poslano" ni tri broja', () => {
     const text = build({ kind: 'chapter_draft', sectionId: 'metodologija' }, { plan: PLAN })
-    expect(text).toContain('[PODATAK: broj prikupljenih], [PODATAK: broj vraćenih], [PODATAK: broj upotrebljivih]')
+    // Tema je analiza objava (korpus, ne ispitanici): mjesta za dopunu su jedinice korpusa, ne vraćeni upitnici.
+    expect(text).toContain('[PODATAK: broj jedinica u korpusu], [PODATAK: broj kodiranih jedinica], [PODATAK: broj jedinica nakon isključenja]')
+    expect(text).not.toContain('vraćenih')
     expect(text).not.toContain('tri broja (prikupljeno')
     expect(text).not.toContain('poslano')
   })
@@ -74,10 +76,10 @@ describe('rad bez priloženih podataka ne traži brojke (točka 1)', () => {
 
   it('plan: uzorak su mjesta za dopunu bez podataka, a vrijednosti uz podatke', () => {
     const without = build({ kind: 'plan' })
-    expect(without).toContain('Student nije priložio podatke: uzorak nosi tri mjesta za dopunu')
+    expect(without).toContain('Student nije priložio podatke: korpus nosi tri mjesta za dopunu')
     const withData = build({ kind: 'plan' }, { sources: DATASET })
     expect(withData).not.toContain('Student nije priložio podatke')
-    expect(withData).toContain('Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.')
+    expect(withData).toContain('Korpus nosi tri broja (prikupljeno, kodirano, upotrebljivo) i granicu poopćavanja.')
   })
 
   it('pravilo struke za ekonomiju ne traži vlastitu tablicu bezuvjetno', () => {

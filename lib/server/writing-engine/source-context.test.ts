@@ -308,10 +308,13 @@ describe('metadata-only sources, first page from the abstract and quality class 
     expect(section).toContain('Za tvrdnju iz sažetka bez te oznake')
   })
 
-  it('FPZG: whole-work citations go without a page and the page marker is not repeated per citation (benchmark round 3)', () => {
+  it('FPZG: whole-work citations go without a page, and every place-bound claim without a confirmed page carries the marker (third round: no "once per source")', () => {
     const fpzg = sourceRules({ unitId: 'fpzg', block: 'bez oznake prve stranice' })
     expect(fpzg).toContain('Tvrdnja o izvoru u cjelini')
-    expect(fpzg).toContain('jednom po izvoru u poglavlju')
+    // Treći krug: "jednom po izvoru" proturječilo je pravilu fakulteta da svaki citat nosi stranicu.
+    expect(fpzg).not.toContain('jednom po izvoru')
+    expect(fpzg).toContain('uz svaki takav citat')
+    expect(fpzg).toContain('tvrdnja o izvoru u cjelini ne nosi ni stranicu ni tu oznaku')
     // negative control: other faculties and unknown unit keep the unchanged rules
     expect(sourceRules({ unitId: 'efzg', block: 'x' })).not.toContain('Tvrdnja o izvoru u cjelini')
     expect(sourceRules({ block: 'x' })).toBe(SOURCE_RULES)

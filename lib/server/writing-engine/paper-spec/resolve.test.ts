@@ -339,8 +339,8 @@ describe('RP4: metodologija i dijelovi iz sloja fakulteta', () => {
     expect(titles.indexOf('Metodologija')).toBe(titles.indexOf('Analiza') - 1)
     expect(spec.method).toMatchObject({ kind: 'empirijski', placement: 'poglavlje' })
     expect(spec.method?.sections.map((s) => s.title)).toEqual([
-      'Istraživačko pitanje i očekivanja', 'Istraživački dizajn', 'Uzorak ili građa', 'Instrument',
-      'Operacionalizacija', 'Postupak', 'Etika i zaštita podataka', 'Ograničenja metode',
+      'Istraživačko pitanje i očekivanja', 'Istraživački dizajn', 'Korpus i jedinica analize', 'Instrument (kodna knjiga)',
+      'Operacionalizacija', 'Postupak', 'Etika i autorsko pravo', 'Ograničenja metode',
     ])
     expect(formatSpecForPlan(spec)).toContain('METODOLOGIJA [rad s vlastitim istraživanjem')
     expect(formatSpecForSection(spec, { title: 'Metodologija' }).join('\n')).toContain('Operacionalizacija')

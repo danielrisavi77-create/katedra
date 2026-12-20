@@ -83,6 +83,20 @@ export const METHOD_SECTIONS: ReadonlyArray<{ title: string; answers: string }> 
   { title: 'Ograničenja metode', answers: 'što ovaj dizajn ne može pokazati' },
 ]
 
+/** Osam odjeljaka kad je građa korpus (analiza sadržaja, tisak, objave): nema ispitanika, vraćenih upitnika ni suglasnosti. */
+export const METHOD_SECTIONS_CORPUS: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Istraživačko pitanje i očekivanja', answers: 'što se pita, i što se očekuje da će se naći' },
+  { title: 'Istraživački dizajn', answers: 'kojom se vrstom istraživanja na to može odgovoriti, i zašto ne drugom' },
+  { title: 'Korpus i jedinica analize', answers: 'koji su izvori i razdoblje, što je jedinica analize, kriterij odabira i veličina' },
+  { title: 'Instrument (kodna knjiga)', answers: 'koje kategorije kodiranja, tko ih je odredio, gdje stoje u prilozima' },
+  { title: 'Operacionalizacija', answers: 'kako je pojam pretvoren u kategoriju koja se da prebrojiti' },
+  { title: 'Postupak', answers: 'kako je građa prikupljena i kodirana, pouzdanost kodiranja' },
+  { title: 'Etika i autorsko pravo', answers: 'autorsko pravo i osobni podaci u građi, gdje građa stoji' },
+  { title: 'Ograničenja metode', answers: 'što ovaj dizajn ne može pokazati' },
+]
+
+export const methodSectionsFor = (design: 'ispitanici' | 'korpus' | undefined) => design === 'korpus' ? METHOD_SECTIONS_CORPUS : METHOD_SECTIONS
+
 /** metodologija.md §7: teorijski, pravni i povijesni rad umjesto metodologije ima odjeljak o pristupu i građi. */
 export const APPROACH_SECTIONS: ReadonlyArray<{ title: string; answers: string }> = [
   { title: 'Korpus', answers: 'koji su izvori uzeti, u kojem razdoblju, po kojem kriteriju' },
