@@ -385,7 +385,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   // 4. Sažetak, pa summary (prijevod hrvatskog sažetka), pa sažetak na jeziku studija (isto prijevod). Svaki korak ima
   // vlastito ime: sažetak na stranom jeziku nije hrvatski sažetak, pa ne smije dijeliti korak (odgovori su se poništavali).
   const summaries = summarySectionsToWrite(manuscript)
-    .map(({ section, role }) => ({ section, role, foreign: role === 'sazetak' ? foreignAbstractLanguage(section.title) : null }))
+    .map(({ section, role }) => ({ section, role: role === 'sazetak_strani' ? 'sazetak' as const : role, foreign: role === 'sazetak_strani' ? foreignAbstractLanguage(section.title) : null }))
     .sort((a, b) => abstractRank(a) - abstractRank(b))
   for (const { section, role, foreign } of summaries) {
     const proposed = Object.fromEntries(texts)

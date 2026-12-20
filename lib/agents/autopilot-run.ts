@@ -42,13 +42,13 @@ import { manuscriptSnapshot } from '../manuscript/ai-task-client'
 import type { EvidenceSnapshot, WritingTask, WritingTaskContext, WritingTaskKind } from '../manuscript/ai-task-contract'
 import {
   assembleBody, AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, chapterSectionsToWrite, isSummaryRole, parseAuditResponse, PLAN_JSON_CLOSE, PLAN_JSON_OPEN,
-  pagesToWords, planChapterFor, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
+  pagesToWords, planChapterFor, planEvidenceNote, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
   disciplineFor,
 } from '../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
-import { isPlanApproved } from '../academic/plan-gate'
+import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
 import {
   acceptFix, acceptRevision, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
@@ -328,7 +328,9 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
     }
     case 'structure': {
       const count = spec.plan.chapters.length
-      return { mode: 'deterministic', output: `${count} ${count === 1 ? 'dio' : 'dijelova'}, oko ${planTotalPages(spec.plan)} str. Struktura je postavljena prema planu prije pokretanja.` }
+      // Procjena građe naspram opsega plana: student vidi razliku prije pisanja (savjetodavno, ne mijenja opseg).
+      const note = planEvidenceNote(planEvidenceEstimate(spec.plan, manuscript.sources, { passages: Object.values(spec.evidence ?? {}).flat() }))
+      return { mode: 'deterministic', output: `${count} ${count === 1 ? 'dio' : 'dijelova'}, oko ${planTotalPages(spec.plan)} str. Struktura je postavljena prema planu prije pokretanja.${note ? ` ${note}` : ''}` }
     }
     case 'planning':
       return { mode: 'deterministic', output: `${PLAN_JSON_OPEN}${JSON.stringify(spec.plan)}${PLAN_JSON_CLOSE}` }
@@ -345,7 +347,8 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
         if (!croatianSummaryAvailable(manuscript, proposed)) return { mode: 'deterministic', output: 'Nema hrvatskog sažetka za prijevod.' }
         return model({ kind: 'summary_en', sectionId }, { proposed }, true)
       }
-      if (role === 'sazetak') {
+      // Sažetak na jeziku studija ide istim zadatkom (summary); jezik i prijevod određuje naslov dijela (foreign-abstract.ts).
+      if (role === 'sazetak' || role === 'sazetak_strani') {
         if (!assembleBody(manuscript, proposed).length) return { mode: 'deterministic', output: 'Nema poglavlja iz kojih bi se pisao sažetak.' }
         return model({ kind: 'summary', sectionId }, { plan: spec.plan, proposed }, true)
       }
@@ -376,6 +379,7 @@ function model(task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'
   return { mode: 'model', task, context, maxOutputTokens: AUTOPILOT_OUTPUT_CAPS[task.kind] ?? 2_048, role: roleForTask(task.kind), generation }
 }
 
+/** Samo hrvatski sažetak (uloga sazetak): sažetak na jeziku studija je prijevod, pa nije izvor za prijevod na engleski. */
 function croatianSummaryAvailable(manuscript: ManuscriptV1, proposed: Record<string, string>): boolean {
   return manuscript.sections.some((section) => sectionRole(section.title, section.kind) === 'sazetak'
     && Boolean((proposed[section.id] ?? '').trim() || assembleBody({ sections: [section] }, {}, { includeSummary: true }).length))
