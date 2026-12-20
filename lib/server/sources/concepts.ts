@@ -77,7 +77,7 @@ export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
     / (?:gdpr|ouzp|opc\w* uredb\w* o zastit\w* (?:osobnih )?podata\w*|general data protection regulation|data protection regulation)\b/,
     'opca uredba o zastiti podataka OUZP zastita osobnih podataka personal data protection privatnost privacy'),
   g('employeeMonitoring', true, 'employee monitoring', 'nadzor zaposlenika',
-    / (?:nadzor\w*(?: \w+){0,3} (?:zaposlenik\w*|zaposlen\w*|radnik\w*)|(?:zaposlenik\w*|radnik\w*) nadzor\w*|employee (?:monitoring|surveillance)|(?:workplace|employee) monitoring|monitoring of employees)/,
+    / (?:nadzor\w*(?: \w+){0,3} (?:zaposlenik\w*|zaposlen\w*|radnik\w*)|(?:zaposlenik\w*|radnik\w*) nadzor\w*|nadzir\w* (?:zaposlenik\w*|radnik\w*)|nadzor\w* na radno\w* mjest\w*|(?:employee|workplace|employer) (?:monitoring|surveillance)|surveillance (?:in|at) the workplace|surveillance of (?:employees|workers)|monitoring (?:of )?(?:employees|workers)|privacy (?:at work|in the workplace))/,
     'video nadzor videonadzor video surveillance privatnost na radnom mjestu privacy at work zastita osobnih podataka zaposlenika employee data protection'),
   g('videoSurveillance', true, 'video surveillance', 'videonadzor', / (?:video ?nadzor\w*|video surveillance|cctv)/),
   g('privacy', false, 'privacy', 'privatnost', / (?:privatnost\w*|privacy)/),
@@ -235,6 +235,8 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   }
   // Srodni slabi pojam: ZVSP je dio vanjske politike EU, pa "EU foreign policy" potvrduje temu (sam ne daje relevantnost).
   if (groups.some((c) => c.key === 'cfsp') && !groups.some((c) => c.key === 'foreignPolicy')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'foreignPolicy')!)
+  // Srodni pojam: videonadzor je oblik nadzora zaposlenika (rad "Videonadzor na radnom mjestu" nosi temu iako ne kaze "nadzor zaposlenika").
+  if (groups.some((c) => c.key === 'employeeMonitoring') && !groups.some((c) => c.key === 'videoSurveillance')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'videoSurveillance')!)
   if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups.filter((c) => !(c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)))), ...groups]
   else if (!vocabularyStrong && accepted.length) groups = [...groups, ...uncoveredFallback(topic, groups, accepted)]
   const inTopic = (c: ConceptGroup) => foldText(topic).search(c.re) >= 0
@@ -432,3 +434,21 @@ export function conceptCoverage(candidate: Pick<SourceCandidate, 'title' | 'abst
   return { groups: found.filter((c) => c.key !== 'eu').length, head: concepts.head !== null && found.includes(concepts.head) }
 }
 
+
+/**
+ * Upiti za pravo: glavni pojam s pravnim kvalifikatorom (zakon, uredba, "labour law", "data protection law"). Bez njega "employee monitoring"
+ * vraca tehnicke naslove (Android, IoT sustavi za nadzor), a ne propise ni pravnu literaturu. Prazno bez glavnog pojma.
+ */
+export function legalQueries(concepts: TopicConcepts, text: string): { hr: string[]; en: string[] } {
+  const { head } = concepts
+  if (!head) return { hr: [], en: [] }
+  const f = foldText(text)
+  const labour = /\b(?:zaposlen|radnik|radni|poslodav|rad(?:u|a)\b|employ|worker|labou?r)/.test(f)
+  const data = concepts.groups.some((c) => c.key === 'gdpr' || c.key === 'privacy') || /\b(?:podat|privat|gdpr|data|privacy)/.test(f)
+  const en = [`${head.en} law`]
+  if (labour) en.push(`${head.en} labour law`)
+  if (data) en.push(`${head.en} data protection law`)
+  const hr = [`${head.hr} pravo`, `${head.hr} zakon`]
+  if (data) hr.push(`${head.hr} zaštita osobnih podataka`)
+  return { hr: [...new Set(hr)], en: [...new Set(en)] }
+}

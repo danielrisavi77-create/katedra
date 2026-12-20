@@ -13,7 +13,7 @@ import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { createFullTextHttpClient } from './fulltext'
 import { expandQueries, isOffTopicReason, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
-import { bookQueries as conceptBookQueries, conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
+import { bookQueries as conceptBookQueries, conceptCoverage, legalQueries, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
 import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
@@ -168,6 +168,8 @@ export const LEGAL_CATALOG_NOTE = 'Katalog najčešćih akata po pojmovima teme,
 
 /** Prednost web pogotka u poretku (bodovi registra su od 0 do oko 1,3): web pretraga je prvi put do izvora. */
 export const WEB_PRIORITY_BONUS = 1
+/** OpenAlex polje "Social Sciences" (primary_topic.field.id), koje sadrzi i pravo. */
+export const LAW_FIELD_ID = 33
 
 const BUCKETS: MixBucket[] = ['primary', 'peerReviewed', 'books', 'other']
 
@@ -457,7 +459,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   }
   // Redoslijed (najvise `maxQ` po bazi): pojmovni upiti (jezgra teme, hr i en) naizmjence s upitima korisnika i modela,
   // zatim prvi upiti plana, upiti iz teme i ostatak. Opce rijeci same nikad nisu upit (queries.ts).
-  const conceptual = interleave(fromConcepts.en, fromConcepts.hr)
+  // Pravo: glavni pojam s pravnim kvalifikatorom ide ispred golog pojma ("employee monitoring" sam vraca tehnicke naslove).
+  const legal = spec.discipline === 'pravo' ? legalQueries(concepts, `${topic} ${opts.researchQuestion ?? ''}`) : null
+  const bareHead = new Set([concepts.head?.en, concepts.head?.hr].filter((q): q is string => Boolean(q)).map((q) => q.toLowerCase()))
+  const conceptual = legal ? [...interleave(legal.en, legal.hr), ...interleave(fromConcepts.en, fromConcepts.hr).filter((q) => !bareHead.has(q.toLowerCase()))] : interleave(fromConcepts.en, fromConcepts.hr)
   const fromTopic = interleave(built.hr, built.en)
   const head: string[] = []
   for (let i = 0; i < Math.max(conceptual.length, extras.length); i += 1) { if (conceptual[i]) head.push(conceptual[i]); if (extras[i]) head.push(extras[i]) }
@@ -570,6 +575,26 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
           coverage[row].status = 'error'
           coverage[row].error = error instanceof SourceError ? error.code : 'unknown'
         }
+      }
+    }
+  }
+
+  // Pravo: isti pravni upiti u OpenAlexu s filtrom podrucja "drustvene znanosti" (uklj. pravo, polje 33): bez njega upiti o nadzoru
+  // zaposlenika vracaju radove iz racunarstva (Android, IoT). Zasebna baza u zapisu pretrage, vidljiva studentu.
+  if (legal && planHasOpenAlex && !opts.connectors?.openalex) {
+    for (const q of uniqueQueries([...legal.en, ...legal.hr]).slice(0, 5)) {
+      if (opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs) break
+      const key = `openalex:law\u0000${q}`
+      if (done.has(key)) continue
+      done.add(key)
+      const row = coverage.push({ database: 'OpenAlex (pravo i društvene znanosti)', connector: 'openalex', query: q, status: 'ok', hits: 0, passedFilters: 0, kept: 0 }) - 1
+      try {
+        const res = await openalexSearch(q, ctxFor, { fields: [LAW_FIELD_ID] })
+        coverage[row].hits = res.candidates.length
+        for (const candidate of res.candidates) entries.push({ candidate, row })
+      } catch (error) {
+        coverage[row].status = 'error'
+        coverage[row].error = error instanceof SourceError ? error.code : 'unknown'
       }
     }
   }
@@ -705,7 +730,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   for (const grp of groups) {
     // Rad koji je i registar vratio (ili potvrdio) nije vise "nepotvrden": napomena web pogotka otpada.
     const registryBacked = grp.candidate.provider.some((p) => p !== WEB_PROVIDER)
-    const c = registryBacked && grp.candidate.registryNote === WEB_UNVERIFIED_NOTE ? withoutNote(grp.candidate) : grp.candidate
+    const c = registryBacked && grp.candidate.registryNote?.startsWith(WEB_UNVERIFIED_NOTE) ? withoutNote(grp.candidate) : grp.candidate
     const fromWeb = c.provider.includes(WEB_PROVIDER)
     const classic = (c.doi ? classicByKey.get(`doi:${c.doi}`) : undefined) ?? classicByKey.get(`t:${titleKey(c.title)}`)
     const legal = primaryReason.get(c.id)
@@ -717,6 +742,12 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     if (legal) verdict = { level: 'relevant', basis: 'primarni', reason: legal }
     else if (classic) verdict = { level: 'relevant', basis: 'temeljni', reason: classicReason(classic.evidence) }
     else verdict = parts.relevance >= filters.minRelevance ? conceptVerdict(c, concepts) : null
+    // Web pogodak je stvarni rezultat pretrage s razlogom modela, a registri mu cesto ne daju sazetak (repozitorij, Hrcak, sluzbena stranica):
+    // kad razlog modela pogada pojam teme, a naslov ne, ide na "mozda" (probir odlucuje), umjesto da tiho otpadne.
+    if (!verdict && fromWeb) {
+      const whyText = webWhy.get(c.id) ?? (c.doi ? webWhy.get(`doi:${c.doi}`) : undefined) ?? webWhy.get(`t:${titleKey(c.title)}`)
+      if (whyText && conceptVerdict({ title: `${c.title} ${whyText}`, abstract: null, type: c.type }, concepts)) verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; naslov ne pogađa pojmove teme, samo razlog modela, pa ga procijeni sam.' }
+    }
     if (!verdict) continue
     for (const r of grp.rows) coverage[r].passedFilters += 1
     rows[c.id] = [...grp.rows]
