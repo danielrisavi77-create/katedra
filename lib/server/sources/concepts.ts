@@ -162,12 +162,19 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
     if (!hw.length || !ew.length) { rejected.push({ hr, en, reason: 'prazan oblik' }); continue }
     if (hw.length > 5 || ew.length > 6) { rejected.push({ hr, en, reason: 'predug pojam' }); continue }
     if (!hw.every(hrOk)) { rejected.push({ hr, en, reason: 'hrvatski oblik nije u temi ni pitanju' }); continue }
-    if (!ew.every(enOk)) { rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica' }); continue }
-    const re = groupRegex(hr, en)
-    const probe = foldText(`${hr} ${en}`)
-    if ([...taken, ...groups].some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { rejected.push({ hr, en, reason: 'već je pojam teme' }); continue }
+    // Hrvatski oblik je potvrden temom; nepotvrden engleski oblik ne ulazi, ali pojam ostaje na hrvatskom (kao pojmovi
+    // teme bez rjecnika). Prije se cijeli pojam odbacivao, pa je pretraga isla na opce rijeci teme ("primjena", "granice").
+    // Samo visecrijecni pojam (jednu rijec teme vec pokriva pojam teme s rjecnikom) i samo kao slab pojam: hrvatski oblik
+    // ne pogada engleske naslove, pa ne smije odlucivati o relevantnosti, samo daje hrvatske upite i potporu.
+    const enConfirmed = ew.every(enOk)
+    if (!enConfirmed && hw.length < 2) { rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica' }); continue }
+    const useEn = enConfirmed ? en : hr
+    if (!enConfirmed) rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica; pojam ostaje samo na hrvatskom' })
+    const re = groupRegex(hr, useEn)
+    const probe = foldText(`${hr} ${useEn}`)
+    if ([...taken, ...groups].some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { if (enConfirmed) rejected.push({ hr, en, reason: 'već je pojam teme' }); continue }
     const generic = hw.length === 1 && isGeneric(hrStem(hw[0]))
-    groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, Boolean(p.strong) && !generic, en, hr, re))
+    groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, enConfirmed && Boolean(p.strong) && !generic, useEn, hr, re))
     if (groups.length >= PROPOSAL_MAX) break
   }
   return { groups, rejected }
@@ -204,7 +211,7 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   }
   // Srodni slabi pojam: ZVSP je dio vanjske politike EU, pa "EU foreign policy" potvrduje temu (sam ne daje relevantnost).
   if (groups.some((c) => c.key === 'cfsp') && !groups.some((c) => c.key === 'foreignPolicy')) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'foreignPolicy')!)
-  if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups), ...groups]
+  if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups.filter((c) => !(c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)))), ...groups]
   else if (!vocabularyStrong && accepted.length) groups = [...groups, ...uncoveredFallback(topic, groups, accepted)]
   const inTopic = (c: ConceptGroup) => foldText(topic).search(c.re) >= 0
   const head = groups.find((c) => c.strong && inTopic(c)) ?? groups.find((c) => c.strong) ?? null
@@ -222,8 +229,11 @@ const wordRoots = (form: string) => formWords(form).filter((w) => w.length >= 3)
  * pojam ne bude dvije jake skupine (to bi olaksalo presudu "relevantno").
  */
 function uncoveredFallback(topic: string, taken: readonly ConceptGroup[], accepted: readonly ConceptGroup[]): ConceptGroup[] {
-  const covered = new Set(accepted.flatMap((c) => wordRoots(c.hr)))
-  return fallbackGroups(topic, [...taken]).filter((c) => !wordRoots(c.hr).some((root) => covered.has(root)))
+  // Pojam samo na hrvatskom (nepotvrden engleski oblik) ne pokriva rijeci teme: pojam teme iz rjecnika s engleskim
+  // oblikom ostaje, inace bi slab hrvatski pojam sakrio jaki engleski (izmjereno: "primary health care").
+  const hrOnly = (c: ConceptGroup) => c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)
+  const covered = new Set(accepted.filter((c) => !hrOnly(c)).flatMap((c) => wordRoots(c.hr)))
+  return fallbackGroups(topic, taken.filter((c) => !hrOnly(c))).filter((c) => !wordRoots(c.hr).some((root) => covered.has(root)))
 }
 
 export type RelevanceLevel = 'relevant' | 'maybe'
