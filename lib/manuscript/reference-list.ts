@@ -3,12 +3,12 @@
 // Veza citata s izvorom je isti parser kao u provjeri citata (citationUsage), uključujući pravne izvore (UEU, 2016: čl. 24).
 // Čisto: ne mijenja tekst, ne zove model i ne tvrdi ništa o obliku zapisa (to je posao Lekte).
 
-import { legalReference } from '../academic/legal-source'
 import { assembleBody } from './autopilot'
 import { citationUsage } from './citation-check'
-import { countDocumentWords, plainTextDocument } from './model'
+import { countDocumentWords } from './model'
+import { referenceSegments, referenceText, type ReferenceFormatOptions } from './reference-format'
 import { sectionRole } from '../academic/section-roles'
-import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
+import type { ManuscriptSourceV1, ManuscriptV1, TiptapNode } from './types'
 
 export interface CitedReferenceList {
   /** Izvori koje tekst citira, u redoslijedu knjižnice. */
@@ -21,10 +21,9 @@ export interface CitedReferenceList {
   filtered: boolean
 }
 
-/** Jedinica popisa literature: pravni izvor bez autora punim nazivom i glasilom, ostalo autor (godina) naslov poveznica. */
+/** Jedinica popisa literature po citatnom stilu (zadano autor-godina po FPZG-u): pravni izvor punim nazivom i glasilom. */
 export function referenceEntryText(source: ManuscriptSourceV1): string {
-  return legalReference({ title: source.title, authors: source.authors, year: source.year, type: source.type, venue: source.venue, urlOrDoi: source.urlOrDoi })
-    ?? [source.authors, source.year ? `(${source.year})` : '', source.title, source.urlOrDoi ?? ''].filter(Boolean).join(' ')
+  return referenceText(source)
 }
 
 export function citedReferenceList(bodyText: string, sources: readonly ManuscriptSourceV1[]): CitedReferenceList {
@@ -73,11 +72,19 @@ export function referenceNotes(list: CitedReferenceList): string[] {
  * Rukopis za izvoz: ako je dio Literatura prazan, puni se citiranim izvorima (abecedno). Studentov popis ostaje
  * kakav jest (njegov tekst se ne prepisuje); napomene o necitiranim izvorima i citatima bez izvora daje referenceNotes.
  */
-export function withCitedReferences(manuscript: ManuscriptV1): ManuscriptV1 {
+export function withCitedReferences(manuscript: ManuscriptV1, options: ReferenceFormatOptions = {}): ManuscriptV1 {
   const target = manuscript.sections.find((section) => sectionRole(section.title, section.kind) === 'literatura')
   if (!target || countDocumentWords(target.content) > 0) return manuscript
   const { entries } = citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)
   if (!entries.length) return manuscript
-  const lines = entries.map(referenceEntryText).sort((a, b) => a.localeCompare(b, 'hr'))
-  return { ...manuscript, sections: manuscript.sections.map((section) => (section === target ? { ...section, content: plainTextDocument(lines.join('\n\n')) } : section)) }
+  const style = { ...options, style: options.style ?? manuscript.meta.citationStyle }
+  const paragraphs: TiptapNode[] = entries
+    .map((source) => ({ text: referenceText(source, style), segments: referenceSegments(source, style) }))
+    .sort((a, b) => a.text.localeCompare(b.text, 'hr'))
+    .map(({ segments }) => ({
+      type: 'paragraph',
+      content: segments.map((segment) => ({ type: 'text', text: segment.text, ...(segment.italic ? { marks: [{ type: 'italic' }] } : {}) })),
+    }))
+  const content: TiptapNode = { type: 'doc', content: paragraphs }
+  return { ...manuscript, sections: manuscript.sections.map((section) => (section === target ? { ...section, content } : section)) }
 }

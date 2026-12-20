@@ -1,0 +1,155 @@
+// Zapis jednog izvora u popisu literature po citatnom stilu profila (fpzg autor-godina, harvard, apa, chicago, ieee,
+// vancouver): redoslijed elemenata, imena ili inicijali, kurziv naslova knjige ili časopisa, DOI kao poveznica i datum
+// pristupa za mrežne izvore. Čisto i deterministički, bez modela. Katedra samo sastavlja zapis; je li oblik formalno
+// ispravan provjerava isključivo Lekta.
+import { authorNames, initialsOf, type AuthorName } from '../academic/author-names'
+import { legalReference } from '../academic/legal-source'
+import type { ManuscriptSourceV1 } from './types'
+
+export interface ReferenceSegment { text: string; italic?: boolean }
+
+export type ReferenceStyleFamily = 'fpzg' | 'harvard' | 'apa' | 'chicago' | 'ieee' | 'vancouver'
+
+export interface ReferenceFormatOptions {
+  /** Ključ citatnog stila iz profila (format.citation.key) ili studentov unos; nepoznat daje autor-godina po FPZG-u. */
+  style?: string | null
+  /** Datum pristupa mrežnim izvorima (zadano da, kad izvor ima retrievedAt). */
+  accessDate?: boolean
+}
+
+export function referenceStyleFamily(style: string | null | undefined): ReferenceStyleFamily {
+  const key = (style ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  if (key.startsWith('harvard')) return 'harvard'
+  if (key.startsWith('apa')) return 'apa'
+  if (key.startsWith('chicago')) return 'chicago'
+  if (key.startsWith('ieee')) return 'ieee'
+  if (key.startsWith('vancouver')) return 'vancouver'
+  return 'fpzg'
+}
+
+const DOI_URL = /^https?:\/\/(?:dx\.)?doi\.org\//i
+
+/** DOI kao https://doi.org/..., ostalo kakvo jest. */
+export function canonicalLink(urlOrDoi: string | undefined): string | undefined {
+  const value = urlOrDoi?.trim()
+  if (!value) return undefined
+  const bare = /^(?:doi:\s*)?(10\.\d{4,9}\/\S+)$/i.exec(value)
+  if (bare) return `https://doi.org/${bare[1]}`
+  return value
+}
+
+/** DD.MM.GGGG. iz ISO datuma (UTC); prazno kad datum nije valjan. */
+export function croatianAccessDate(iso: string | undefined): string {
+  const date = iso ? new Date(iso) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()}.`
+}
+
+const endStop = (text: string): string => (/[.?!]$/.test(text) ? text : `${text}.`)
+
+function joinNames(names: string[], and: string, comma = ', '): string {
+  if (names.length <= 1) return names[0] ?? ''
+  return `${names.slice(0, -1).join(comma)}${and}${names[names.length - 1]}`
+}
+
+function fullName(author: AuthorName): string {
+  return author.given ? `${author.family}, ${author.given}` : author.family
+}
+
+function initialName(author: AuthorName): string {
+  return author.given ? `${author.family}, ${initialsOf(author.given)}` : author.family
+}
+
+function authorText(family: ReferenceStyleFamily, authors: AuthorName[]): string {
+  if (!authors.length) return ''
+  switch (family) {
+    case 'fpzg': return authors.map(fullName).join('; ')
+    case 'harvard': return joinNames(authors.map(initialName), ' i ', ', ')
+    case 'apa': return authors.length === 1 ? initialName(authors[0]) : `${authors.slice(0, -1).map(initialName).join(', ')}, & ${initialName(authors[authors.length - 1])}`
+    case 'chicago': {
+      const [first, ...rest] = authors
+      const others = rest.map((author) => (author.given ? `${author.given} ${author.family}` : author.family))
+      return joinNames([fullName(first), ...others], ' i ', ', ')
+    }
+    case 'ieee': return joinNames(authors.map((author) => (author.given ? `${initialsOf(author.given)} ${author.family}` : author.family)), ' i ', ', ')
+    case 'vancouver': return authors.map((author) => (author.given ? `${author.family} ${initialsOf(author.given).replace(/[.\s-]/g, '')}` : author.family)).join(', ')
+  }
+}
+
+/** Zapis kao odsječci teksta (kurziv gdje stil traži). */
+export function referenceSegments(source: ManuscriptSourceV1, options: ReferenceFormatOptions = {}): ReferenceSegment[] {
+  const link = canonicalLink(source.urlOrDoi)
+  const legal = legalReference({ title: source.title, authors: source.authors, year: source.year, type: source.type, venue: source.venue, urlOrDoi: link })
+  if (legal) return [{ text: legal }]
+
+  const family = referenceStyleFamily(options.style)
+  const authors = authorText(family, authorNames(source.authors))
+  const year = source.year || ''
+  const title = source.title.trim()
+  const venue = source.venue?.trim() || ''
+  const isBook = source.type === 'book'
+  const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
+  const web = Boolean(link) && !DOI_URL.test(link as string)
+  const accessed = options.accessDate !== false && web ? croatianAccessDate(source.retrievedAt) : ''
+  const accessText = accessed ? (family === 'vancouver' ? `[citirano ${accessed}]` : `(pristupljeno ${accessed})`) : ''
+
+  const out: ReferenceSegment[] = []
+  const push = (text: string, italic = false) => { if (text) out.push(italic ? { text, italic } : { text }) }
+  const titleParts = (quoted = false): void => {
+    if (quoted) { push(`„${title.replace(/[.,]$/, '')}“`); return }
+    if (isBook) push(endStop(title), true)
+    else push(endStop(title))
+  }
+  const venuePart = (sep = ' '): void => {
+    if (!venue) return
+    push(sep)
+    if (venueItalic) { push(venue.replace(/\.$/, ''), true); push('.') } else push(endStop(venue))
+  }
+  const tail = (prefix = ''): void => {
+    if (link) push(`${out.length ? ' ' : ''}${prefix}${link}`)
+    if (accessText) push(` ${accessText}`)
+  }
+
+  switch (family) {
+    case 'fpzg': {
+      push([authors, year ? `(${year})` : '(b.g.)'].filter(Boolean).join(' ') + ' ')
+      titleParts(); venuePart(); tail()
+      break
+    }
+    case 'harvard': {
+      push([authors, year ? `(${year})` : '(b.g.)'].filter(Boolean).join(' ') + ' ')
+      titleParts(); venuePart(); tail('Dostupno na: ')
+      break
+    }
+    case 'apa': {
+      push(`${authors ? `${authors} ` : ''}(${year || 's. a.'}). `)
+      titleParts(); venuePart(); tail()
+      break
+    }
+    case 'chicago': {
+      push(`${authors ? `${endStop(authors)} ` : ''}${year ? `${year}. ` : ''}`)
+      titleParts(); venuePart(); tail()
+      break
+    }
+    case 'ieee': {
+      push(authors ? `${authors}, ` : '')
+      titleParts(true); push(',')
+      if (venue) { push(' '); if (venueItalic) push(venue.replace(/\.$/, ''), true); else push(venue.replace(/\.$/, '')); push(',') }
+      push(year ? ` ${year}.` : '.'); tail('[Online]. Dostupno: ')
+      break
+    }
+    case 'vancouver': {
+      push(authors ? `${endStop(authors)} ` : '')
+      titleParts(); if (venue) push(` ${endStop(venue)}`)
+      push(year ? ` ${year}.` : ''); tail('Dostupno na: ')
+      break
+    }
+  }
+  return out.map((segment, index) => (index === 0 ? { ...segment, text: segment.text.replace(/^\s+/, '') } : segment)).filter((segment) => segment.text)
+}
+
+/** Isti zapis kao običan tekst. */
+export function referenceText(source: ManuscriptSourceV1, options: ReferenceFormatOptions = {}): string {
+  return referenceSegments(source, options).map((segment) => segment.text).join('').replace(/\s+/g, ' ').trim()
+}

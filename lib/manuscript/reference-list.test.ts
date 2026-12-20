@@ -57,7 +57,7 @@ describe('popis literature samo s citiranim izvorima', () => {
   })
 
   it('jedinica popisa: pravni izvor punim nazivom i glasilom, ostalo autor (godina) naslov', () => {
-    expect(referenceEntryText(SOURCES[0])).toBe('Kos-Stanišić, Lidija (2010) Latinska Amerika')
+    expect(referenceEntryText(SOURCES[0])).toBe('Kos-Stanišić, Lidija (2010) Latinska Amerika.')
     expect(referenceEntryText(SOURCES[3])).toContain('Ugovor o Europskoj uniji')
     expect(referenceEntryText(SOURCES[3])).toContain('(2016)')
   })
