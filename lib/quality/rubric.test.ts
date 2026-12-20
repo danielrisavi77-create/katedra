@@ -130,9 +130,11 @@ describe('rubric: citirano prema popisu', () => {
     const sources = [{ year: '2016', title: 'Ugovor o Europskoj uniji (pročišćena verzija)' }]
     const declared = manuscript({ sections: [{ title: 'Uvod', text: 'Korpus čini Ugovor o Europskoj uniji (SL C 202; u nastavku: UEU). Odredba (UEU, 2016: čl. 24) vrijedi.' }], sources })
     expect(score(declared, 'sourceConsistency')).toBe(1)
-    // negativna kontrola: kratica koju tekst nije uveo ostaje siroče
+    // Kratica poznatog akta s popisa prepoznaje se i bez uvođenja (legal-source, test engina 2026-12-20); drugi akt je siroče.
     const undeclared = manuscript({ sections: [{ title: 'Uvod', text: 'Odredba (UEU, 2016: čl. 24) vrijedi.' }], sources })
-    expect(score(undeclared, 'sourceConsistency')).toBeLessThan(1)
+    expect(score(undeclared, 'sourceConsistency')).toBe(1)
+    const otherAct = manuscript({ sections: [{ title: 'Uvod', text: 'Odredba (UFEU, 2016: čl. 24) vrijedi.' }], sources })
+    expect(score(otherAct, 'sourceConsistency')).toBeLessThan(1)
     // negativna kontrola: kratica uz pogrešnu godinu nije izvor
     const wrongYear = manuscript({ sections: [{ title: 'Uvod', text: 'Ugovor (u nastavku: UEU). Odredba (UEU, 2009: čl. 24).' }], sources })
     expect(score(wrongYear, 'sourceConsistency')).toBeLessThan(1)
