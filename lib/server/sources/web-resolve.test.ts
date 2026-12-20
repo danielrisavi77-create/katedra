@@ -11,7 +11,7 @@ import { createHrcakConnector, HRCAK_ATTRIBUTION, prepareIndex, type HrcakIndexF
 import { discoverSources, WEB_PRIORITY_BONUS } from './discover'
 import { testClient } from './testing'
 import type { ProviderId, SourceConnector } from './types'
-import { doiFromUrl, hrcakArticleId, hrcakPageUrl, resolveWebHit, WEB_UNVERIFIED_NOTE } from './web-resolve'
+import { doiFromUrl, hrcakArticleId, hrcakPageUrl, institutionalAuthor, resolveWebHit, unverifiedWebCandidate, WEB_UNVERIFIED_NOTE, yearFromUrl } from './web-resolve'
 
 const NOW = new Date('2026-12-12T10:00:00Z')
 const FX = path.join(__dirname, '__fixtures__')
@@ -150,5 +150,31 @@ describe('napomena u izvoru rada', () => {
     const hs = candidateToManuscriptSource(h.candidate)
     expect(hs.notes).toBe(`${HRCAK_ATTRIBUTION}: https://hrcak.srce.hr/990001`)
     expect(sourceProvenance(hs)).toBe('registry')
+  })
+})
+
+describe('pravo: sluzbena tijela kao autor i web pogoci s razlogom modela (nalaz 2026-12-20, krug 6)', () => {
+  const AZOP = hit({ url: 'https://azop.hr/wp-content/uploads/2023/11/Smjernice_radni-odnosi.pdf', title: 'Smjernice radni odnosi', authors: [], year: null, venue: 'Agencija za zaštitu osobnih podataka', type: 'izvjestaj', why: 'Pravni temelji obrade podataka radnika, legitimni interes, GPS i videonadzor u radnim prostorijama.' })
+
+  it('dokument sluzbene domene bez osobe-autora: autor je tijelo, godina iz putanje dokumenta uz napomenu', () => {
+    expect(institutionalAuthor(AZOP)).toBe('Agencija za zaštitu osobnih podataka')
+    expect(yearFromUrl(AZOP.url)).toBe(2023)
+    expect(yearFromUrl('https://www.eurofound.europa.eu/system/files/2021-03/ef20008en.pdf')).toBe(2021)
+    const c = unverifiedWebCandidate(AZOP, NOW)
+    expect(c.authors).toEqual([{ family: 'Agencija za zaštitu osobnih podataka', given: '' }])
+    expect(c.year).toBe(2023)
+    expect(c.registryNote).toContain(WEB_UNVERIFIED_NOTE)
+    expect(c.registryNote).toContain('putanje poveznice')
+  })
+
+  it('negativna kontrola: clanak, pogodak s autorom, neslužbena domena i pogodak bez naziva tijela ostaju kakvi jesu', () => {
+    expect(institutionalAuthor({ ...AZOP, type: 'clanak' })).toBeNull()
+    expect(institutionalAuthor({ ...AZOP, authors: ['Kovač, Vlatka'] })).toBeNull()
+    expect(institutionalAuthor({ ...AZOP, url: 'https://blog.example.com/uploads/2023/11/x.pdf' })).toBeNull()
+    expect(institutionalAuthor({ ...AZOP, venue: null })).toBeNull()
+    expect(yearFromUrl('https://example.com/clanak/2023-nesto')).toBeNull()
+    const own = unverifiedWebCandidate({ ...AZOP, year: 2020 }, NOW)
+    expect(own.year).toBe(2020)
+    expect(own.registryNote).toBe(WEB_UNVERIFIED_NOTE)
   })
 })

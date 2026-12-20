@@ -9,6 +9,7 @@ import { keywordTokens, relevanceOf, scoreCandidate } from './score'
 import type { ProviderId, SourceCandidate, SourceConnector } from './types'
 import { resolvePaperSpec } from '../writing-engine/paper-spec'
 import { testClient } from './testing'
+import type { WebHit } from '../../manuscript/source-web'
 
 const NOW = new Date('2026-12-11T10:00:00Z')
 const fx = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8'))
@@ -512,5 +513,42 @@ describe('profil koji trazi knjige (nalaz 2026-12-20: FPZG 0 knjiga od najmanje 
     const pool = { ranked, coverage: [], queries: [], filters: filtersFromSpec(spec, NOW), warnings: [], retrievedAt: NOW.toISOString(), excluded: [], concepts: ['euroskepticizam'], rows: {} }
     expect(screenItems(pool, 1, 2).filter((r) => r.bucket === 'books').length).toBeGreaterThanOrEqual(2)
     expect(screenItems(pool, 1, 0).filter((r) => r.bucket === 'books')).toHaveLength(0)
+  })
+})
+
+describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, krug 6)', () => {
+  const LAW_TOPIC = 'Granice nadzora poslodavca nad zaposlenicima u hrvatskom pravu nakon stupanja na snagu GDPR-a'
+  const lawSpec = resolvePaperSpec({ discipline: 'pravo', workType: 'd', topic: LAW_TOPIC })
+  const proposal = [{ hr: 'nadzor zaposlenika', en: 'employee monitoring', strong: true }]
+
+  it('upiti za pravo nose pravni kvalifikator i idu ispred golog pojma; za druge struke ostaju kakvi jesu', async () => {
+    const oa = fake('openalex', [])
+    await discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, connectors: { openalex: oa, crossref: fake('crossref', []) } })
+    expect(oa.calls[0]).toMatch(/law$/)
+    expect(oa.calls.slice(0, 3).join(' | ')).toMatch(/labour law/)
+    expect(oa.calls).not.toContain('employee monitoring') // gol pojam vraca tehnicke naslove
+    const other = fake('openalex', [])
+    await discoverSources({ spec, topic: TOPIC, now: NOW, env: {}, limit: 5, connectors: { openalex: other, crossref: fake('crossref', []) } })
+    expect(other.calls.some((q) => /\blaw\b/.test(q))).toBe(false)
+  })
+
+  it('OpenAlex pretraga dobiva filtar podrucja (drustvene znanosti) samo kad se trazi', async () => {
+    const { openalexSearch } = await import('./connectors/openalex')
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const http = testClient([{ match: 'api.openalex.org', body: { results: [] } }], {}, log)
+    const ctx = { http, env: {}, limit: 10, now: NOW }
+    await openalexSearch('employee monitoring law', ctx, { fields: [33] })
+    await openalexSearch('employee monitoring law', ctx)
+    expect(decodeURIComponent(log[0].url)).toContain('primary_topic.field.id:33')
+    expect(log[1].url).not.toContain('primary_topic')
+  })
+
+  it('web pogodak bez pojma teme u naslovu, ali s razlogom modela koji ga pogada, ide na "mozda" (ne otpada); bez razloga otpada', async () => {
+    const mkHit = (why: string | undefined): WebHit => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [], year: 2023, venue: 'Agencija', doi: null, language: 'hr', type: 'izvjestaj', why: why ?? '' })
+    const run = (why: string | undefined) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, web: [mkHit(why)], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
+    const withWhy = await run('Pravni temelji nadzora zaposlenika i videonadzor u radnim prostorijama.')
+    expect(withWhy.maybe.map((c) => c.title)).toContain('Smjernice radni odnosi')
+    const without = await run(undefined)
+    expect([...without.maybe, ...without.candidates].map((c) => c.title)).not.toContain('Smjernice radni odnosi')
   })
 })

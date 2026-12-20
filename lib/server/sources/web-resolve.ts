@@ -100,14 +100,43 @@ function fnv(text: string): string {
   return h.toString(16).padStart(8, '0')
 }
 
+/**
+ * Sluzbena tijela i institucije ciji dokumenti nemaju osobu-autora (smjernice, vodici, izvjesca): autor je tijelo. Samo domene
+ * koje su doista to tijelo; naziv tijela je izvor iz pogotka (npr. "Agencija za zaštitu osobnih podataka"), ne izmisljen.
+ */
+const INSTITUTION_HOSTS = /(?:^|\.)(?:azop\.hr|europa\.eu|eur-lex\.europa\.eu|eurofound\.europa\.eu|edpb\.europa\.eu|coe\.int|echr\.coe\.int|hnb\.hr|dzs\.hr|gov\.hr|ilo\.org|oecd\.org|ico\.org\.uk|worldbank\.org)$/i
+
+/** Autor tijela za pogodak bez osobe-autora: naziv tijela iz pogotka (izvor), samo za dokument sluzbene domene. Inace null. */
+export function institutionalAuthor(hit: Pick<WebHit, 'url' | 'authors' | 'venue' | 'type'>): string | null {
+  if (hit.authors.length || hit.type === 'clanak' || hit.type === 'knjiga' || hit.type === 'poglavlje') return null
+  let host: string
+  try { host = new URL(hit.url).hostname } catch { return null }
+  if (!INSTITUTION_HOSTS.test(host)) return null
+  const name = hit.venue?.replace(/\s+/g, ' ').trim()
+  return name && name.length >= 3 && name.length <= 120 ? name : null
+}
+
+/** Godina iz putanje dokumenta (WordPress `/wp-content/uploads/2023/11/...`, `/system/files/2021-03/...`): samo kad pogodak godinu nema; oznaka da je iz poveznice. */
+export function yearFromUrl(url: string): number | null {
+  try {
+    const path = new URL(url).pathname
+    const m = /\/(?:uploads|files)\/((?:19|20)\d{2})(?:[-/]\d{2})?\//.exec(path)
+    return m ? Number(m[1]) : null
+  } catch { return null }
+}
+
+export const WEB_URL_YEAR_NOTE = 'Godina je iz putanje poveznice dokumenta (godina objave na stranici tijela), autor je tijelo: provjeri na dokumentu.'
+
 /** Kandidat samo iz pogotka (nepotvrdeno): naslov i poveznica iz rezultata pretrage, ostalo modelov prijedlog. */
 export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate {
   const key = webUrlKey(hit.url) ?? hit.url
   const host = key.split(/[/:?]/)[0].slice(0, 60)
+  const body = institutionalAuthor(hit)
+  const urlYear = body && hit.year === null ? yearFromUrl(hit.url) : null
   const c = baseCandidate(WEB_PROVIDER, `${host}:${fnv(key)}`, now, {
     title: hit.title,
-    authors: hit.authors.map(splitName),
-    year: hit.year,
+    authors: body ? [{ family: body, given: '' }] : hit.authors.map(splitName),
+    year: hit.year ?? urlYear,
     venue: hit.venue,
     type: TYPE[hit.type],
     url: hit.url,
@@ -115,7 +144,7 @@ export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate 
     peerReviewed: false,
   })
   // DOI ostaje izvan id-a i polja dok ga registar ne potvrdi: neprovjeren DOI ne smije spojiti dva razlicita rada.
-  return { ...c, registryNote: WEB_UNVERIFIED_NOTE }
+  return { ...c, registryNote: urlYear ? `${WEB_UNVERIFIED_NOTE} ${WEB_URL_YEAR_NOTE}` : WEB_UNVERIFIED_NOTE }
 }
 
 function confirmed(hit: WebHit, registry: SourceCandidate): SourceCandidate {

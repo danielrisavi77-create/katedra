@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bookQueries, conceptQueries, conceptVerdict, croatianQueries, titleFocus, topicConcepts } from './concepts'
+import { bookQueries, legalQueries, conceptQueries, conceptVerdict, croatianQueries, titleFocus, topicConcepts } from './concepts'
 import { buildQueries } from './queries'
 
 const INTERGOV = 'Koliko teorije intergovernmentalizma objašnjavaju način na koji se oblikuje zajednička vanjska i sigurnosna politika EU i kakvu ulogu u njoj imaju države članice nakon Lisabonskog ugovora.'
@@ -167,5 +167,24 @@ describe('upiti iz pojmova s modelom: jedan jezik po upitu, knjige uz svaki jak 
   it('negativna kontrola: bez prijedloga modela pojmovi bez engleskog oblika ne ulaze u engleske upite', () => {
     const plain = topicConcepts(TOPIC, RQ)
     for (const q of [...bookQueries(plain, 4).en, ...conceptQueries(plain, 6).en]) expect(q).not.toMatch(/mladih|angažman|birača/)
+  })
+})
+
+describe('pravo: videonadzor i radno mjesto su nadzor zaposlenika (nalaz 2026-12-20, krug 6)', () => {
+  const concepts = topicConcepts('Granice nadzora poslodavca nad zaposlenicima u hrvatskom pravu nakon stupanja na snagu GDPR-a', 'Gdje su granice dopuštenog nadzora poslodavca nad zaposlenicima prema GDPR-u i hrvatskom Zakonu o radu?')
+
+  it('naslovi o videonadzoru i nadzoru na radnom mjestu dobivaju presudu (barem "mozda"), tehnicki naslov ne', () => {
+    for (const title of ['Videonadzor na radnom mjestu', "Surveillance in the workplace and the protection of the employee's right to privacy"]) expect(conceptVerdict({ title, abstract: null }, concepts), title).not.toBeNull()
+    expect(conceptVerdict({ title: 'Smjernice radni odnosi', abstract: null }, concepts)).toBeNull()
+    // negativna kontrola: tema bez nadzora zaposlenika ne dobiva videonadzor kao pojam
+    expect(topicConcepts('Pravo na zaborav i zaštita osobnih podataka').groups.map((g) => g.key)).not.toContain('videoSurveillance')
+  })
+
+  it('pravni upiti: glavni pojam s kvalifikatorima (law, labour law, data protection law), hrvatski s pravo i zakon', () => {
+    const q = legalQueries(concepts, 'nadzor poslodavca nad zaposlenicima GDPR Zakon o radu')
+    expect(q.en).toEqual(['employee monitoring law', 'employee monitoring labour law', 'employee monitoring data protection law'])
+    expect(q.hr).toContain('nadzor zaposlenika pravo')
+    expect(legalQueries(topicConcepts('Pravo na zaborav'), 'pravo na zaborav').en.join(' ')).not.toContain('labour')
+    expect(legalQueries({ ...concepts, head: null }, 'x')).toEqual({ hr: [], en: [] })
   })
 })
