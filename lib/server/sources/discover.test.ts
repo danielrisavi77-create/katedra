@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allocate, balance, selectFromPool, TOP_UP_LABEL, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, GENERAL_REGISTRIES, mergeCandidates, passesFilters, searchDatabases, type RankedSource } from './discover'
+import { allocate, balance, ensureBooks, screenItems, selectFromPool, TOP_UP_LABEL, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, GENERAL_REGISTRIES, mergeCandidates, passesFilters, searchDatabases, type RankedSource } from './discover'
 import { normalizeCrossrefItem } from './connectors/crossref'
 import { normalizeOpenAlexWork } from './connectors/openalex'
 import { normalizeS2Paper } from './connectors/semanticscholar'
@@ -480,5 +480,37 @@ describe('rok pretrage i korak temeljnih radova', () => {
     // Negativna kontrola: s dovoljno vremena i bez roka korak dobiva puni zadani timeout (bez gubitka temeljnih radova).
     expect(classicsTimeoutMs(5_000, 40_000)).toBe(DEFAULT_TIMEOUT_MS)
     expect(classicsTimeoutMs(5_000, undefined)).toBeUndefined()
+  })
+})
+
+describe('profil koji trazi knjige (nalaz 2026-12-20: FPZG 0 knjiga od najmanje 3)', () => {
+  const mk = (id: string, bucket: RankedSource['bucket'], screening: 'yes' | 'maybe' | 'no', score: number, type: SourceCandidate['type'] = 'article'): RankedSource => ({ ...cand({ id, doi: id.replace('doi:', ''), title: `Euroskepticizam ${id}`, type }), score, relevance: 0.5, bucket, relevanceLevel: 'maybe', relevanceBasis: 'pojmovi', relevanceReason: 'Djelomicno.', headHit: true, screening })
+  const articles = [mk('doi:10.1/a1', 'peerReviewed', 'yes', 0.9), mk('doi:10.1/a2', 'peerReviewed', 'maybe', 0.8), mk('doi:10.1/a3', 'peerReviewed', 'maybe', 0.7)]
+  const books = [mk('doi:10.1/b1', 'books', 'maybe', 0.3, 'book'), mk('doi:10.1/b2', 'books', 'maybe', 0.2, 'book'), mk('doi:10.1/b3', 'books', 'no', 0.9, 'book'), mk('doi:10.1/b4', 'books', 'maybe', 0.5, 'book')]
+  const judged = [...articles, ...books]
+  const reasons = new Map([['doi:10.1/b4', 'druga regija; teorijski okvir']])
+
+  it('manjak knjiga dopunjuje knjigama "mozda" po bodovima, nikad "ne" ni drugom regijom, umjesto najslabijeg clanka', () => {
+    const out = ensureBooks(articles, judged, 2, reasons)
+    expect(out.added).toBe(2)
+    expect(out.picked.filter((p) => p.bucket === 'books').map((p) => p.id).sort()).toEqual(['doi:10.1/b1', 'doi:10.1/b2'])
+    expect(out.picked.map((p) => p.id)).not.toContain('doi:10.1/b3')
+    expect(out.picked.map((p) => p.id)).not.toContain('doi:10.1/b4')
+    expect(out.picked.every((p) => p.bucket !== 'books' || p.relevanceReason?.startsWith(TOP_UP_LABEL))).toBe(true)
+    expect(out.picked).toHaveLength(3 + 0) // zamjena, ne rast: dva najslabija clanka su izasla
+    expect(out.picked.map((p) => p.id)).toContain('doi:10.1/a1')
+  })
+
+  it('negativna kontrola: dovoljno knjiga, profil bez knjiga ili bez prihvatljivih knjiga ne mijenja popis', () => {
+    expect(ensureBooks([...articles, books[0]], judged, 1, reasons)).toEqual({ picked: [...articles, books[0]], added: 0 })
+    expect(ensureBooks(articles, judged, 0, reasons).added).toBe(0)
+    expect(ensureBooks(articles, [...articles, books[2], books[3]], 2, reasons)).toEqual({ picked: articles, added: 0 })
+  })
+
+  it('probir dobiva i knjige slabijeg ranga kad profil trazi knjige; bez zahtjeva ne', () => {
+    const ranked = [...articles, ...books].map((r) => ({ ...r, relevanceLevel: 'relevant' as const }))
+    const pool = { ranked, coverage: [], queries: [], filters: filtersFromSpec(spec, NOW), warnings: [], retrievedAt: NOW.toISOString(), excluded: [], concepts: ['euroskepticizam'], rows: {} }
+    expect(screenItems(pool, 1, 2).filter((r) => r.bucket === 'books').length).toBeGreaterThanOrEqual(2)
+    expect(screenItems(pool, 1, 0).filter((r) => r.bucket === 'books')).toHaveLength(0)
   })
 })

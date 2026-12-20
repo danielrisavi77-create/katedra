@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { conceptQueries, conceptVerdict, croatianQueries, titleFocus, topicConcepts } from './concepts'
+import { bookQueries, conceptQueries, conceptVerdict, croatianQueries, titleFocus, topicConcepts } from './concepts'
 import { buildQueries } from './queries'
 
 const INTERGOV = 'Koliko teorije intergovernmentalizma objašnjavaju način na koji se oblikuje zajednička vanjska i sigurnosna politika EU i kakvu ulogu u njoj imaju države članice nakon Lisabonskog ugovora.'
@@ -140,5 +140,32 @@ describe('knjiga o glavnom pojmu teme (test engina 2026-12-20: FPZG i EFOS 0 knj
     expect(conceptVerdict({ ...book, type: 'article' }, t)?.level).toBe('maybe')
     expect(conceptVerdict({ title: 'Digital Marketing Excellence: Planning, Optimizing and Integrating Online Marketing', abstract: null, type: 'book' }, t)?.level).toBe('maybe')
     expect(conceptVerdict({ title: 'Medieval Pottery of the Adriatic', abstract: null, type: 'book' }, t)).toBeNull()
+  })
+})
+
+describe('upiti iz pojmova s modelom: jedan jezik po upitu, knjige uz svaki jak pojam (nalaz 2026-12-20, FPZG)', () => {
+  const TOPIC = 'Kako korištenje društvenih mreža povezano s izlaznošću i političkim angažmanom mladih birača u Hrvatskoj nakon 2015.'
+  const RQ = 'Je li intenzitet političkog sadržaja na društvenim mrežama povezan s vjerojatnošću izlaska mladih na izbore u Hrvatskoj?'
+  const proposal = [{ hr: 'politički angažman mladih', en: 'youth political engagement', strong: true }, { hr: 'izborna izlaznost', en: 'voter turnout', strong: true }, { hr: 'mladi birači', en: 'young voters', strong: false }]
+  const concepts = topicConcepts(TOPIC, RQ, proposal)
+
+  it('engleski upit nikad ne sadrzi hrvatski pojam; engleski oblici pojmova teme su potvrdeni rjecnikom', () => {
+    expect(concepts.groups.find((g) => g.hr === 'politički angažman mladih')?.en).toBe('youth political engagement')
+    const { en } = conceptQueries(concepts, 6)
+    expect(en.some((q) => /mladi|angažman|birači/.test(q))).toBe(false)
+    expect(en.join(' | ')).toContain('social media youth political engagement')
+  })
+
+  it('knjige: glavni pojam uz svaki jak pojam teme, bez opceg upita kao jedinog', () => {
+    const b = bookQueries(concepts, 4)
+    expect(b.en[0]).toBe('social media youth political engagement')
+    expect(b.en).toContain('social media elections')
+    expect(b.en.every((q) => !/mladi|angažman|birači/.test(q))).toBe(true)
+    expect(b.hr[0]).toContain('društvene mreže')
+  })
+
+  it('negativna kontrola: bez prijedloga modela pojmovi bez engleskog oblika ne ulaze u engleske upite', () => {
+    const plain = topicConcepts(TOPIC, RQ)
+    for (const q of [...bookQueries(plain, 4).en, ...conceptQueries(plain, 6).en]) expect(q).not.toMatch(/mladih|angažman|birača/)
   })
 })
