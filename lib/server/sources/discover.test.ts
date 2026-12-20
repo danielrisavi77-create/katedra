@@ -9,6 +9,7 @@ import { keywordTokens, relevanceOf, scoreCandidate } from './score'
 import type { ProviderId, SourceCandidate, SourceConnector } from './types'
 import { resolvePaperSpec } from '../writing-engine/paper-spec'
 import { testClient } from './testing'
+import type { WebHit } from '../../manuscript/source-web'
 
 const NOW = new Date('2026-12-11T10:00:00Z')
 const fx = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8'))
@@ -543,7 +544,7 @@ describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, k
   })
 
   it('web pogodak bez pojma teme u naslovu, ali s razlogom modela koji ga pogada, ide na "mozda" (ne otpada); bez razloga otpada', async () => {
-    const mkHit = (why: string | undefined) => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [] as string[], year: 2023, venue: 'Agencija', doi: null, language: 'hr', type: 'izvjestaj' as const, ...(why ? { why } : {}) })
+    const mkHit = (why: string | undefined): WebHit => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [], year: 2023, venue: 'Agencija', doi: null, language: 'hr', type: 'izvjestaj', why: why ?? '' })
     const run = (why: string | undefined) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, web: [mkHit(why)], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
     const withWhy = await run('Pravni temelji nadzora zaposlenika i videonadzor u radnim prostorijama.')
     expect(withWhy.maybe.map((c) => c.title)).toContain('Smjernice radni odnosi')
