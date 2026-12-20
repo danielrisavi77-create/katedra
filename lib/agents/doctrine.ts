@@ -118,6 +118,16 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
   if (profile.minReferences) scope.push(`najmanje ${profile.minReferences} bibliografskih jedinica`)
   if (scope.length) lines.push(`- opseg: ${scope.join(', ')}`)
   if (profile.sections?.length) lines.push(`- obvezni dijelovi po profilu: ${profile.sections.join(', ')}`)
+  const draft = profile.draft
+  if (draft) {
+    const parts: string[] = []
+    if (draft.citation && !profile.citation) parts.push(`citiranje ${draft.citation}`)
+    if ((draft.charMin || draft.charMax) && !(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax || profile.charMin || profile.charMax)) parts.push(`znakovi s razmacima ${draft.charMin ?? '?'} do ${draft.charMax ?? '?'}`)
+    if ((draft.pageMin || draft.pageMax) && !(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax || profile.charMin || profile.charMax)) parts.push(`stranice ${draft.pageMin ?? '?'} do ${draft.pageMax ?? '?'}`)
+    if (draft.minReferences && !profile.minReferences) parts.push(`najmanje ${draft.minReferences} izvora`)
+    if (draft.sections?.length && !profile.sections?.length) parts.push(`dijelovi: ${draft.sections.join(', ')}`)
+    if (parts.length) lines.push(`- iz uputa fakulteta, nacrt nepotvrđen u Lekti (student potvrđuje): ${parts.join('; ')}`)
+  }
   if (profile.manualChecks?.length) lines.push(`- ono što student mora ručno provjeriti u uputama: ${profile.manualChecks.slice(0, 6).join(' | ')}`)
   if (profile.submissionFacts?.length) lines.push(`- predaja: ${profile.submissionFacts.slice(0, 4).join(' | ')}`)
   lines.push('Ako profil ima status "partial", tehnički zahtjevi su djelomično potvrđeni: sadržajno radi po njima, ali svaki takav zahtjev u izlazu označi kao "za potvrdu u službenim uputama".')

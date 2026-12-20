@@ -151,21 +151,22 @@ describe('resolvePaperSpec: opseg', () => {
   })
 
   it('cijeli paket: svaki profil s opsegom (polje ili tekst) nadjačava struku, profil bez opsega ne', () => {
-    let fromFields = 0, fromText = 0, none = 0
+    let fromFields = 0, fromText = 0, fromDraft = 0, none = 0
     for (const profile of PACK) {
       const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z' })
       const fields = Boolean(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax || profile.charMin || profile.charMax)
       const prov = spec.provenance.totalWords
       if (fields) { fromFields += 1; expect(prov, profile.id).toMatch(/^profil:/) }
       else if (prov === 'fakultet:profil') fromText += 1
+      else if (prov === 'fakultet:nacrt') { fromDraft += 1; expect(profile.draft, profile.id).toBeDefined() }
       else { none += 1; expect(prov, profile.id).toBe('struka') }
       expect(spec.totalWords.min, profile.id).toBeLessThanOrEqual(spec.totalWords.target)
       expect(spec.totalWords.target, profile.id).toBeLessThanOrEqual(spec.totalWords.max)
     }
-    expect(fromFields + fromText + none).toBe(PACK.length)
-    // Snimak paketa 2026-12-20 (Lekta #497 i #499: paket iz složenih pravila): opseg samo u tekstu ima 8 profila,
+    expect(fromFields + fromText + fromDraft + none).toBe(PACK.length)
+    // Snimak paketa 2026-12-20 (Lekta #497 i #499: paket iz složenih pravila): opseg samo u tekstu ima 7 profila (od #502 nacrt opsega ima prednost pred tekstom napomena),
     // ostali su dobili potpisana polja; promjena broja znači novi paket ili novi parser.
-    expect(fromText).toBe(8)
+    expect(fromText).toBe(7)
   })
 
   it('profil s riječima ima prednost pred stranicama', () => {
@@ -433,6 +434,30 @@ describe('pravila za pisanje iz profila ulaze u specifikaciju i upute', () => {
     // Negativna kontrola: bez znakova vrijede stranice.
     const pages = resolvePaperSpec({ profile: { status: 'verified', pageMin: 5, pageMax: 6 }, discipline: 'drustvene', workType: 'z' })
     expect(pages.totalWords.max).toBeLessThan(15000)
+  })
+
+  it('nacrt iz Lekte popunjava samo ono što potpisani profil ne navodi, s vlastitim podrijetlom (2026-12-20)', () => {
+    const profile = { status: 'verified', wordMin: 5000, wordMax: 6000, draft: { charMin: 54000, citation: 'apa7', minReferences: 20, writing: { keywords: { min: 3, max: 5 } } } }
+    const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z' })
+    // Potpisani opseg ostaje; nacrt znakova se ne koristi jer je opseg jedna cjelina.
+    expect(spec.totalWords).toMatchObject({ min: 5000, max: 6000 })
+    expect(spec.provenance.totalWords).toBe('profil:verified')
+    expect(spec.citation).toMatchObject({ key: 'apa7', confirmed: false })
+    expect(spec.provenance.citation).toBe('fakultet:nacrt')
+    expect(spec.minSources.total).toBe(20)
+    expect(spec.provenance.minSources).toBe('fakultet:nacrt')
+    expect(spec.writing ?? null).toBeNull()
+    expect(spec.writingDraft).toEqual({ keywords: { min: 3, max: 5 } })
+    expect(formatSpecForPlan(spec)).toContain('nacrt, nepotvrđen u Lekti')
+    // Bez potpisanog opsega nacrt opsega vrijedi i nosi oznaku nacrta.
+    const scope = resolvePaperSpec({ profile: { status: 'partial', draft: { charMin: 54000, charMax: 90000 } }, discipline: 'drustvene', workType: 'z' })
+    expect(scope.totalWords).toMatchObject({ min: 9000, max: 15000 })
+    expect(scope.provenance.totalWords).toBe('fakultet:nacrt')
+    expect(scope.totalWords.basis).toContain('nacrt nepotvrđen u Lekti')
+    // Negativna kontrola: profil bez nacrta nema writingDraft ni podrijetlo nacrta.
+    const plain = resolvePaperSpec({ profile: { status: 'verified', citation: 'apa7' }, discipline: 'drustvene', workType: 'z' })
+    expect(plain.writingDraft ?? null).toBeNull()
+    expect(plain.provenance.citation).toBe('profil:verified')
   })
 })
 

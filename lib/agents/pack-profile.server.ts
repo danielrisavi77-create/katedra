@@ -5,12 +5,12 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import type { DoctrineProfileHint } from './doctrine'
-import { normalizeProfileWriting } from '../academic/profile-hint'
+import { normalizeProfileDraft, normalizeProfileWriting } from '../academic/profile-hint'
 
 export interface PackProfile {
   id: string; unitId: string; label?: string; status?: string; citation?: unknown
   wordMin?: number; wordMax?: number; pageMin?: number; pageMax?: number; charMin?: number; charMax?: number; minReferences?: number
-  sections?: string[]; manualChecks?: string[]; submissionFacts?: string[]; facts?: string[]; writing?: unknown
+  sections?: string[]; manualChecks?: string[]; submissionFacts?: string[]; facts?: string[]; writing?: unknown; draft?: unknown
 }
 
 let cache: Promise<PackProfile[]> | null = null
@@ -83,5 +83,6 @@ export function packProfileHintOf(profile: PackProfile): DoctrineProfileHint {
     facts: Array.isArray(profile.facts) ? profile.facts.filter((item): item is string => typeof item === 'string') : undefined,
     citation: typeof profile.citation === 'string' ? profile.citation : undefined,
     writing: normalizeProfileWriting(profile.writing),
+    draft: normalizeProfileDraft(profile.draft),
   }
 }
