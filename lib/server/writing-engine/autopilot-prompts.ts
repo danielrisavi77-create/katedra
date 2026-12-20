@@ -16,7 +16,7 @@ import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, fitBody, fitLines, FULL_LIMITS, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
-import { formatSpecForPlan, formatSpecForSection, specSectionFor, type PaperSpec } from './paper-spec'
+import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
 import { formatSourceSection } from './source-context'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
@@ -124,7 +124,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     ...level,
     citationLine(profile?.citation ? profile : { citation: manuscript.meta?.citationStyle || input.overlay?.citation }),
     ...(input.spec
-      ? [formatSpecForPlan(input.spec)]
+      ? [formatSpecForPlan(input.spec, { hasData: hasStudentData(manuscript) })]
       : [`CILJANI OPSEG: oko ${pages} stranica ukupno (oko ${WORDS_PER_PAGE} riječi po stranici); zbroj stranica poglavlja neka bude blizu toga.`]),
     '',
     'OUTLINE KOJI STUDENT VEĆ IMA (ako je samo zadani i prazan, slobodno ga zamijeni boljim):',
@@ -139,10 +139,10 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     big
       ? '1. Perspektive (prije strukture): najmanje dvije međusobno različite argumentacijske perspektive; za svaku oznaka, stav ("position"), zašto je relevantna za pitanje ("why") i ključevi izvora iz konteksta koji je mogu poduprijeti ("sources", prazno ako ih nema).'
       : '1. Perspektive: jedna je dovoljna; ako je navedeš, daj oznaku, stav ("position") i zašto je relevantna ("why").',
-    '2. Teza: jedna obranjiva tvrdnja koja se provlači kroz sva poglavlja i zatvara u zaključku. Test: može li se netko s njom ne složiti? Ako tema ne daje dovoljno, napiši radnu tezu i označi je "[RADNA TEZA]".',
-    '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima.',
-    '4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); teorija se vezuje uz analizu, ne stoji kao zaseban blok; zaključak odgovara na pitanje iz uvoda.',
-    '5. Program po potpoglavljima (jezgra plana): svako poglavlje razrade podijeli na potpoglavlja podjednake duljine; za svako potpoglavlje naslov, opseg u riječima ("words", zbroj blizu opsega poglavlja), što točno ide unutra i kojim izvorima. Potpoglavlje je jedinica jednog ciklusa pisanja.',
+    '2. Teza: jedna obranjiva tvrdnja koja se provlači kroz sva poglavlja i zatvara u zaključku. Kriterij provjere (za tebe, ne za tekst rada; ne piši ga ni u tezu ni u opis): teza je valjana samo ako se s njom razumno može ne složiti. Ako tema ne daje dovoljno, napiši radnu tezu i označi je "[RADNA TEZA]".',
+    '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima. Pitanje i teza su jedini tekst koji se doslovno ponavlja u uvodu, zaključku i sažetku; sve ostalo se ne ponavlja.',
+    '4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); teorija se vezuje uz analizu, ne stoji kao zaseban blok; zaključak odgovara na pitanje iz uvoda. Literatura nije poglavlje koje se piše: popis se sam generira iz citiranih izvora, pa za nju ne planiraj sadržaj ni potpoglavlja.',
+    `5. Program po potpoglavljima (jezgra plana): svako poglavlje razrade podijeli na potpoglavlja podjednake duljine; za svako potpoglavlje naslov, opseg u riječima ("words", zbroj blizu opsega poglavlja), što točno ide unutra i kojim izvorima. Potpoglavlje je jedinica jednog ciklusa pisanja. Potpoglavlje nikad nema manje od ${MIN_SUBCHAPTER_WORDS} riječi (a ono s tablicom, npr. operacionalizacija, manje od ${MIN_SUBCHAPTER_WORDS_TABLE}): ako opseg poglavlja ne dopušta toliko potpoglavlja, spoji srodna umjesto da ih skratiš.`,
     '6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3"), nikad izmišljen izvor; izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.',
     '7. Sažetak i Summary uvrsti ako ih specifikacija, struka ili profil traže; oni se pišu zadnji.',
     '8. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži, s poglavljem i izvorom; vlastiti izračun samo nad podacima koje je student priložio, inače prikaz građe ili plan analize.',
@@ -286,13 +286,29 @@ export function buildFixInstruction(findings: readonly string[]): string {
 
 
 
+/** Zadani opseg sažetka kad specifikacije nema; s njom vrijedi samo specifikacija (jedan izvor istine za riječi). */
+const FALLBACK_ABSTRACT_WORDS = 'oko 150 do 250 riječi'
+
+/** Traži li profil ili specifikacija ključne riječi uz sažetak (pravilo profila ili obvezni dio izvan plana). */
+function keywordsRequirement(spec: PaperSpec | null | undefined): string | null {
+  const range = spec?.writing?.keywords ?? spec?.writingDraft?.keywords
+  if (range && (range.min || range.max)) {
+    return range.min && range.max ? (range.min === range.max ? `${range.min}` : `${range.min} do ${range.max}`) : range.min ? `najmanje ${range.min}` : `najviše ${range.max}`
+  }
+  return spec?.sections.some((item) => item.role === 'kljucne_rijeci') ? '' : null
+}
+
 /** Uputa za sažetak: piše se zadnji, samo iz gotovih poglavlja. */
 export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIMITS.bodyChars }: { plan?: AutopilotPlan | null; body: BodyText[]; spec?: PaperSpec | null; bodyChars?: number }): string {
   const abstract = spec?.sections.find((item) => item.role === 'sazetak')
-  const size = abstract ? `oko ${abstract.wordTarget} riječi, raspon ${abstract.wordMin} do ${abstract.wordMax}` : 'oko 150 do 250 riječi'
+  const size = abstract ? `oko ${abstract.wordTarget} riječi, raspon ${abstract.wordMin} do ${abstract.wordMax}` : FALLBACK_ABSTRACT_WORDS
+  const keywords = keywordsRequirement(spec)
+  const keywordsLine = keywords === null
+    ? 'Piši samo tekst sažetka, bez naslova i bez ključnih riječi.'
+    : `Iza teksta sažetka, u zasebnom retku, navedi ključne riječi (${keywords ? `${keywords}, ` : ''}odvojene zarezom, u retku koji počinje "Ključne riječi:"); ključne riječi ne ulaze u opseg sažetka. Inače piši samo tekst sažetka, bez naslova.`
   return [
-    `Napiši sažetak rada (${size}, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. Navedi istraživačko pitanje, glavnu tezu, što je rad napravio i do kojeg zaključka dolazi, istim riječima kao u tekstu. Ako nešto nije u poglavljima, ne dodaj to. Piši samo tekst sažetka, bez naslova.`,
-    `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${clip(body.map((item) => item.title).join('; '), 2_000)}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi.`,
+    `Napiši sažetak rada (${size}, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. Navedi istraživačko pitanje, glavnu tezu, što je rad napravio i do kojeg zaključka dolazi, istim riječima kao u tekstu. Ako nešto nije u poglavljima, ne dodaj to. ${keywordsLine}`,
+    `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${clip(body.map((item) => item.title).join('; '), 2_000)}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi. Literatura nije poglavlje koje se piše: popis se generira iz citiranih izvora, pa je ne ubrajaj ni ne opisuj.`,
     ...(plan?.thesis ? [`TEZA IZ PLANA: ${plan.thesis}`] : []),
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
     '',
@@ -302,8 +318,24 @@ export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIM
 }
 
 
-export function buildEnglishSummaryInstruction(croatianSummary: string): string {
-  return `Prevedi ovaj hrvatski sažetak na engleski (Summary). Prevedi samo ono što piše: isti sadržaj, isti redoslijed, bez dodavanja i izostavljanja tvrdnji. Piši samo englesku verziju, bez naslova.\n\nHRVATSKI SAŽETAK:\n${fenceData('hrvatski sažetak', croatianSummary)}`
+/**
+ * Uputa za engleski Summary: prijevod gotovog sažetka. Engleska varijanta, ne hrvatska pravila: decimalna točka,
+ * obične crtice u rasponima ostaju kakve su u izvorniku, bez hrvatske rednične točke uz godine. Teza i pitanje iz
+ * plana služe samo za istu terminologiju.
+ */
+export function buildEnglishSummaryInstruction(croatianSummary: string, options: { plan?: AutopilotPlan | null; spec?: PaperSpec | null } = {}): string {
+  const target = options.spec?.sections.find((item) => item.role === 'summary')
+  const size = target?.wordTarget ? ` Opseg oko ${target.wordTarget} riječi (raspon ${target.wordMin} do ${target.wordMax}).` : ''
+  const keywords = keywordsRequirement(options.spec)
+  const keywordsLine = keywords === null ? 'bez naslova i bez ključnih riječi' : 'bez naslova; ključne riječi iz hrvatskog sažetka prevedi u zasebnom retku koji počinje "Keywords:"'
+  return [
+    `Prevedi ovaj hrvatski sažetak na engleski (Summary). Prevedi samo ono što piše: isti sadržaj, isti redoslijed, bez dodavanja i izostavljanja tvrdnji.${size} Piši samo englesku verziju, ${keywordsLine}.`,
+    'Engleski tekst slijedi engleska pravila, ne hrvatska: decimalna točka i zarez za tisućice (1,234.56), godine bez rednične točke (2019, ne "2019."), raspon godina s običnom crticom (2019-2023), ravni dvostruki navodnici, postotak bez razmaka (12%), bez hrvatskih tipografskih konvencija.',
+    ...(options.plan?.thesis ? [`TEZA IZ PLANA (samo za jednaku terminologiju, ne dodaj tvrdnje): ${options.plan.thesis}`] : []),
+    ...(options.plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA (samo za jednaku terminologiju): ${options.plan.question}`] : []),
+    '',
+    `HRVATSKI SAŽETAK:\n${fenceData('hrvatski sažetak', croatianSummary)}`,
+  ].join('\n')
 }
 
 

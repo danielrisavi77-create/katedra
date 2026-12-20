@@ -40,7 +40,7 @@ const PROTOCOL: Record<SectionRole, string> = {
   cilj: 'Cilj izvedi iz istraživačkog pitanja uvoda, istim riječima; hipoteze samo ako ih rad stvarno provjerava.',
   teorija: 'Samo pojmovi i mjerila koja se kasnije koriste u analizi; teorija vezana uz analizu, ne zaseban blok.',
   pregled_literature: 'Grupiraj po pitanju, ne po autoru; za svaku skupinu što se slaže, što ne i što ostaje otvoreno; kraj vodi na istraživačku prazninu rada.',
-  metodologija: 'Osam odjeljaka: pitanje i očekivanja, dizajn i zašto ne drugi, uzorak ili građa s tri broja (poslano, vraćeno, upotrebljivo), instrument, operacionalizacija, postupak, etika, ograničenja. Dizajn se obrazlaže, ne opisuje.',
+  metodologija: 'Osam odjeljaka: pitanje i očekivanja, dizajn i zašto ne drugi, uzorak ili građa s tri broja (prikupljeno, vraćeno, upotrebljivo), instrument, operacionalizacija, postupak, etika, ograničenja. Dizajn se obrazlaže, ne opisuje.',
   rezultati: 'Nalaz s brojkom i mjestom; vlastiti prikazi s oznakom izvora; brojka u prozu mora odgovarati prikazu.',
   analiza: 'Nalazi s brojkom i mjestom, vezani uz teorijske pojmove; vlastiti prikaz nosi "Izvor: autorov izračun prema ...".',
   rasprava: 'Četiri poteza po nalazu: nalaz jednom rečenicom s brojkom, smještanje u literaturu (slaže se, ne slaže se, nadopunjuje), mehanizam, implikacija s ogradom. Jedno najjače kontratumačenje s odgovorom iz podataka. Rasprava ne zaključuje.',
@@ -85,13 +85,13 @@ const DISCIPLINE_PROTOCOL: Partial<Record<DisciplineId, Partial<Record<SectionRo
 const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'prilozi'])
 
 /**
- * Protokol koji izrijekom traži vlastiti izračun ili tablicu (ekonomija: "Analiza s vlastitim izračunom") bez
- * priloženih podataka proturječio bi odluci vlasnika (vlastita tablica samo uz podatke), pa brief dodaje isti
- * uvjet kao redak PODACI registra razine. Kratko, jer je brief dio fiksnog proračuna uputa; protokoli koji
- * samo opisuju oznaku prikaza ("vlastiti prikaz nosi ...") ne traže prikaz i ne dobivaju uvjet.
+ * Protokol koji izrijekom traži brojke bez priloženih podataka (vlastiti izračun ili tablica, "nalaz s brojkom",
+ * uzorak "s tri broja") proturječio bi odluci vlasnika (vlastita tablica i brojke samo uz podatke) i retku PODACI
+ * registra razine, pa brief dodaje isti uvjet. Kratko, jer je brief dio fiksnog proračuna uputa; protokoli koji
+ * samo opisuju oznaku prikaza ("vlastiti prikaz nosi ...") ne traže prikaz ni brojku i ne dobivaju uvjet.
  */
-const DEMANDS_OWN_CALCULATION = /vlastit\p{L}* (izračun|tablic)/iu
-export const NO_DATA_BRIEF_LINE = 'Nema priloženih podataka: vlastiti prikaz ili izračun samo nad njima, inače postupak analize bez izmišljenih brojki.'
+const DEMANDS_OWN_CALCULATION = /vlastit\p{L}* (izračun|tablic)|tri broja|s brojkom/iu
+export const NO_DATA_BRIEF_LINE = 'Nema priloženih podataka: piši nacrt istraživanja ili postupka i jasno označena mjesta za rezultate, bez ijedne brojke, uzorka ili nalaza koje student nema; vlastiti prikaz ili izračun samo nad priloženim podacima.'
 
 const THESIS_RE = /(?:^|\b)(teza|hipotez\w*|istraživačk\w+ pitanj\w*|cilj\w* (?:ovog |ovoga )?(?:rada|istraživanja))/i
 
@@ -139,6 +139,7 @@ export function buildWritingBrief({
   mode = 'write',
   overlay,
   thesisInTask = false,
+  scopeInTask = false,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
@@ -149,6 +150,11 @@ export function buildWritingBrief({
   overlay?: FacultyOverlay | null
   /** Zadatak ispod briefa navodi tezu i pitanje iz odobrenog plana (nacrt poglavlja); vrijede kad ih tekst rada još ne nosi. */
   thesisInTask?: boolean
+  /**
+   * Zadatak ispod briefa sam navodi opseg dijela (specifikacija, plan ili sažetak). Opseg je tada u zadatku jedini put:
+   * redak ULOGA ga ne ponavlja iz `targetWords` (zaokruženo iz stranica), da dvije brojke ne proturječe.
+   */
+  scopeInTask?: boolean
 }): string {
   const index = manuscript.sections.findIndex((s) => s.id === sectionId)
   if (index < 0) throw new Error('Aktivna sekcija ne postoji.')
@@ -177,7 +183,7 @@ export function buildWritingBrief({
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]
-  lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
+  lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
   const protocol = overlay?.sectionProtocol?.[role] ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? PROTOCOL[role]
   const noData = DEMANDS_OWN_CALCULATION.test(protocol) && !hasStudentData(manuscript) ? ` ${NO_DATA_BRIEF_LINE}` : ''

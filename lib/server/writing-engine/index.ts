@@ -95,6 +95,11 @@ export function engineOverlay(input: { profileId?: string; unitId?: string | nul
   return resolveFacultyOverlay({ unitId: profileUnitId || input.unitId, profileId: input.profileId })
 }
 
+/** Plan nosi tezu ili pitanje, pa ih zadatak navodi i brief ih ne smije proglasiti nezapisanima. */
+function planStatesThesis(plan: EngineContext['plan']): boolean {
+  return Boolean(plan?.thesis || plan?.question)
+}
+
 /** Hrvatski sažetak iz kojeg se prevodi engleski: nacrt iz studija ili tekst iz rukopisa. */
 function croatianSummary(manuscript: ManuscriptV1, proposed: Record<string, string>): string {
   for (const section of manuscript.sections) {
@@ -326,19 +331,20 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
-        thesisInTask: Boolean(ctx.plan?.thesis || ctx.plan?.question),
+        thesisInTask: planStatesThesis(ctx.plan),
+        scopeInTask: true,
         instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
       if (!body.length) throw new WritingTaskInputError('Nema poglavlja iz kojih bi se pisao sažetak.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)
       if (!croatian) throw new WritingTaskInputError('Nema hrvatskog sažetka za prijevod.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', instruction: buildEnglishSummaryInstruction(croatian) }), SECTION_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildEnglishSummaryInstruction(croatian, { plan: ctx.plan, spec }) }), SECTION_ORDER, cap)
     }
     case 'citation_check': {
       // Službeni tekst članaka koje poglavlje citira ide prvi: provjera uspoređuje tvrdnju s tekstom članka.
