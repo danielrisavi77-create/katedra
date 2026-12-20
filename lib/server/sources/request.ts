@@ -28,7 +28,7 @@ export function parseDiscoverRequest(body: unknown): Parsed<DiscoverRequest> {
   const topic = typeof body.topic === 'string' ? body.topic.replace(/\s+/g, ' ').trim() : ''
   if (topic.length < SOURCE_REQUEST_LIMITS.topicMin || topic.length > SOURCE_REQUEST_LIMITS.topicMax) return fail('Tema mora imati između 3 i 300 znakova.')
   if (typeof body.discipline !== 'string' || !(DISCIPLINE_IDS as string[]).includes(body.discipline)) return fail('Nepoznata struka.')
-  if (body.workType !== 's' && body.workType !== 'z' && body.workType !== 'd') return fail('Nepoznata vrsta rada.')
+  if (body.workType !== 's' && body.workType !== 'z' && body.workType !== 'd' && body.workType !== 'p' && body.workType !== 'r') return fail('Nepoznata vrsta rada.')
   const extraRaw = body.extraQueries === undefined ? [] : body.extraQueries
   if (!Array.isArray(extraRaw) || extraRaw.length > SOURCE_REQUEST_LIMITS.extraQueries) return fail('Previše dodatnih upita.')
   const extraQueries: string[] = []

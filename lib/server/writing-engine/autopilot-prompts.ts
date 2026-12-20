@@ -89,6 +89,8 @@ const PLAN_SCOPE: Record<ManuscriptV1['workType'], string> = {
   s: 'OPSEG PLANA (plan.md §3, seminarski: skraćeno): teza, struktura s opsegom, program po potpoglavljima s izvorima i literatura po poglavljima. Metodološka upozorenja i komponente zadatka samo ako ih tema ili uputa stvarno traže.',
   z: 'OPSEG PLANA (plan.md §3, završni: sve sekcije): teza s dokazima, perspektive, struktura s opsegom, program po potpoglavljima s izvorima, plan prikaza, literatura po poglavljima, metodološka upozorenja i komponente zadatka.',
   d: 'OPSEG PLANA (plan.md §3, diplomski: sve sekcije, metodološka upozorenja prošireno): kao završni, a metodološka upozorenja za svaku spornu brojku, promjenu definicije pokazatelja, neusporedivu osnovu, medijski nepotvrđen podatak i preklapajući zbroj, svako s postupkom.',
+  p: 'OPSEG PLANA (plan.md §3, specijalistički: kao diplomski, sve sekcije, metodološka upozorenja prošireno): kao završni, a metodološka upozorenja za svaku spornu brojku, promjenu definicije pokazatelja, neusporedivu osnovu, medijski nepotvrđen podatak i preklapajući zbroj, svako s postupkom; teza mora imati primijenjenu ili stručnu razradu.',
+  r: 'OPSEG PLANA (plan.md §3, doktorski: sve sekcije, metodološka upozorenja prošireno): kao diplomski, uz izričito navedenu izvornu znanstvenu tvrdnju (što je novo u odnosu na literaturu), prošireno poglavlje metodologije (dizajn, uzorak ili korpus, instrumenti, valjanost i ograničenja) te raspravu koja nalaz sudara s literaturom i određuje doprinos.',
 }
 
 /** Poruke za korak "Plan rada": doktrina structure + planning u sažetom obliku, jedan poziv (capability contextual_ai). */

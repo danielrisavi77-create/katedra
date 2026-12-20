@@ -81,6 +81,9 @@ export async function lookupActiveProjectPassForProduct(
     }
     if (exact.data?.product_id === productId) return { ok: true, active: true }
 
+    // Specijalistički i doktorski Pass nemaju naslijeđene redove bez product_id: samo točan product_id vrijedi.
+    if (!LEGACY_NULL_PRODUCT_WORK_TYPES.has(workType)) return { ok: true, active: false }
+
     // Older Katedra Pass rows predate the shared SKU catalog and intentionally
     // have a NULL product_id. They remain valid only when their canonical
     // work_type matches this exact product tier.
@@ -117,9 +120,13 @@ export async function hasActiveProjectPassForProduct(
   return result.ok && result.active
 }
 
-function workTypeForProductId(productId: string): 'seminarski' | 'zavrsni' | 'diplomski' | null {
+const LEGACY_NULL_PRODUCT_WORK_TYPES: ReadonlySet<string> = new Set(['seminarski', 'zavrsni', 'diplomski'])
+
+function workTypeForProductId(productId: string): 'seminarski' | 'zavrsni' | 'diplomski' | 'specijalisticki' | 'doktorski' | null {
   if (productId === 'katedra_pass_seminarski') return 'seminarski'
   if (productId === 'katedra_pass_zavrsni') return 'zavrsni'
   if (productId === 'katedra_pass_diplomski') return 'diplomski'
+  if (productId === 'katedra_pass_specijalisticki') return 'specijalisticki'
+  if (productId === 'katedra_pass_doktorski') return 'doktorski'
   return null
 }

@@ -89,7 +89,7 @@ export function PaidProjectSetup(props: Parameters<typeof PaidProjectFlow>[0]) {
 }
 
 function workTypeLabel(workType: ManuscriptV1['workType']): string {
-  return ({ s: 'Seminarski rad', z: 'Završni rad', d: 'Diplomski rad' } as Record<ManuscriptV1['workType'], string>)[workType]
+  return ({ s: 'Seminarski rad', z: 'Završni rad', d: 'Diplomski rad', p: 'Specijalistički rad', r: 'Doktorski rad' } as Record<ManuscriptV1['workType'], string>)[workType]
 }
 
 function readStoredRunId(storageKey: string): string {

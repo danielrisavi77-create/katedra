@@ -27,6 +27,15 @@ export const DEFAULT_WORDS: Record<LegacyWorkType, Record<DisciplineId, readonly
     drustvene: [15000, 25000], ekonomija: [15000, 22000], pravo: [18000, 28000], medicina: [12000, 20000],
     tehnika: [12000, 20000], humanistika: [18000, 28000], prirodne: [12000, 20000], umjetnost: [8000, 15000],
   },
+  // p (specijalistički) oko 1,5x diplomskog, r (doktorski) oko 4x diplomskog, po struci; profil fakulteta ima prednost.
+  p: {
+    drustvene: [22500, 37500], ekonomija: [22500, 33000], pravo: [27000, 42000], medicina: [18000, 30000],
+    tehnika: [18000, 30000], humanistika: [27000, 42000], prirodne: [18000, 30000], umjetnost: [12000, 22500],
+  },
+  r: {
+    drustvene: [60000, 100000], ekonomija: [60000, 88000], pravo: [72000, 112000], medicina: [48000, 80000],
+    tehnika: [48000, 80000], humanistika: [72000, 112000], prirodne: [48000, 80000], umjetnost: [32000, 60000],
+  },
 }
 
 /** Najmanji broj bibliografskih jedinica kad profil šuti. */
@@ -34,6 +43,9 @@ export const DEFAULT_MIN_SOURCES: Record<LegacyWorkType, Record<DisciplineId, nu
   s: { drustvene: 5, ekonomija: 5, pravo: 6, medicina: 8, tehnika: 5, humanistika: 6, prirodne: 6, umjetnost: 4 },
   z: { drustvene: 10, ekonomija: 10, pravo: 12, medicina: 15, tehnika: 10, humanistika: 12, prirodne: 12, umjetnost: 8 },
   d: { drustvene: 20, ekonomija: 20, pravo: 25, medicina: 30, tehnika: 20, humanistika: 25, prirodne: 25, umjetnost: 15 },
+  // p oko 1,5x, r oko 4x diplomskog; zaokruženo na cijeli broj.
+  p: { drustvene: 30, ekonomija: 30, pravo: 38, medicina: 45, tehnika: 30, humanistika: 38, prirodne: 38, umjetnost: 23 },
+  r: { drustvene: 80, ekonomija: 80, pravo: 100, medicina: 120, tehnika: 80, humanistika: 100, prirodne: 100, umjetnost: 60 },
 }
 
 /** Udio vrsta izvora u popisu literature (postoci, zbroj 100). */
@@ -89,6 +101,8 @@ export const FRAME_SHARE: Record<LegacyWorkType, { uvod: number; cilj: number; z
   s: { uvod: 0.1, cilj: 0.03, zakljucak: 0.08 },
   z: { uvod: 0.08, cilj: 0.03, zakljucak: 0.07 },
   d: { uvod: 0.07, cilj: 0.03, zakljucak: 0.06 },
+  p: { uvod: 0.06, cilj: 0.03, zakljucak: 0.05 },
+  r: { uvod: 0.05, cilj: 0.02, zakljucak: 0.05 },
 }
 
 /** Težine uloga unutar skupine teorija ili analiza (isti naslovi u skupini dijele jednako). */
@@ -107,6 +121,8 @@ export const ABSTRACT_WORDS: Record<LegacyWorkType, readonly [number, number, nu
   s: [150, 100, 200],
   z: [200, 150, 300],
   d: [250, 150, 350],
+  p: [300, 200, 400],
+  r: [350, 250, 500],
 }
 
 const HRCAK: ResearchSource = { order: 0, name: 'Hrčak', role: 'recenzirani', access: 'otvoreno', note: 'hrvatski recenzirani časopisi, prvo za domaći kontekst' }

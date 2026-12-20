@@ -60,6 +60,8 @@ export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
   s: 'seminarski rad',
   z: 'završni rad',
   d: 'diplomski rad',
+  p: 'specijalistički rad',
+  r: 'doktorski rad',
 }
 
 /** Zadana razina po tipu rada: razina.py PRIJEDLOG_PO_TIPU iz registra razine, ne kopija. */

@@ -37,6 +37,9 @@ export interface DisciplinePack {
 const S = (title: string, role: SectionRole): DisciplineSection => ({ title, role })
 const LIT = S('Literatura', 'literatura')
 
+// Struktura po vrsti rada su zadane vrijednosti struke; profil fakulteta ima prednost.
+// p (specijalistički) prati diplomsku strukturu; r (doktorski) uz to traži raspravu s izvornim znanstvenim doprinosom.
+
 export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
   drustvene: {
     id: 'drustvene',
@@ -45,6 +48,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Razrada', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Uvod', 'uvod'), S('Teorijski okvir', 'teorija'), S('Analiza', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Uvod', 'uvod'), S('Teorijski okvir', 'teorija'), S('Metodologija', 'metodologija'), S('Analiza', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Uvod', 'uvod'), S('Teorijski okvir', 'teorija'), S('Metodologija', 'metodologija'), S('Analiza', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Uvod', 'uvod'), S('Teorijski okvir', 'teorija'), S('Pregled dosadašnjih istraživanja', 'pregled_literature'), S('Metodologija', 'metodologija'), S('Analiza', 'analiza'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'fpzg',
     research: ['Hrčak', 'Crossref', 'katalog NSK', 'službene stranice institucija', 'Eurostat', 'DZS'],
@@ -56,6 +61,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Teorijski dio', 'teorija'), S('Analiza s vlastitim izračunom', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Uvod', 'uvod'), S('Teorijski dio', 'teorija'), S('Analiza s vlastitim izračunom', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Uvod', 'uvod'), S('Teorijski okvir i pregled literature', 'pregled_literature'), S('Metodologija', 'metodologija'), S('Analiza s vlastitim izračunom', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Uvod', 'uvod'), S('Teorijski okvir i pregled literature', 'pregled_literature'), S('Metodologija', 'metodologija'), S('Analiza s vlastitim izračunom', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Uvod', 'uvod'), S('Teorijski okvir i pregled literature', 'pregled_literature'), S('Metodologija', 'metodologija'), S('Analiza s vlastitim izračunom', 'analiza'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'apa-hr',
     research: ['Hrčak', 'Crossref', 'DZS', 'HNB', 'Eurostat', 'službena financijska izvješća'],
@@ -67,6 +74,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Razrada', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Uvod', 'uvod'), S('Pojam i pravni okvir', 'teorija'), S('Razrada po institutima', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Uvod', 'uvod'), S('Pojam i pravni okvir', 'teorija'), S('Razrada po institutima', 'razrada'), S('Analiza sudske prakse', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Uvod', 'uvod'), S('Pojam i pravni okvir', 'teorija'), S('Razrada po institutima', 'razrada'), S('Analiza sudske prakse', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Uvod', 'uvod'), S('Pojam i pravni okvir', 'teorija'), S('Razrada po institutima', 'razrada'), S('Analiza sudske prakse', 'analiza'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'legal-footnote',
     research: ['Narodne novine (propisi)', 'HeinOnline', 'EUR-Lex', 'sudska praksa (Vrhovni sud, Ustavni sud, ESLJP, CJEU)', 'Hrčak'],
@@ -78,6 +87,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Pregled literature', 'pregled_literature'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Ispitanici i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Ispitanici i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Ispitanici i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Ispitanici i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'vancouver',
     research: ['PubMed', 'Cochrane Library', 'Hrčak', 'Scopus', 'smjernice stručnih društava'],
@@ -89,6 +100,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Pregled područja', 'pregled_literature'), S('Rješenje', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Uvod', 'uvod'), S('Pregled područja', 'pregled_literature'), S('Rješenje', 'razrada'), S('Implementacija', 'razrada'), S('Evaluacija', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Uvod', 'uvod'), S('Pregled područja', 'pregled_literature'), S('Rješenje', 'razrada'), S('Implementacija', 'razrada'), S('Evaluacija', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Uvod', 'uvod'), S('Pregled područja', 'pregled_literature'), S('Rješenje', 'razrada'), S('Implementacija', 'razrada'), S('Evaluacija', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Uvod', 'uvod'), S('Pregled područja', 'pregled_literature'), S('Rješenje', 'razrada'), S('Implementacija', 'razrada'), S('Evaluacija', 'analiza'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'ieee',
     research: ['IEEE Xplore', 'ACM Digital Library', 'Scopus', 'arXiv', 'Hrčak', 'tehnička dokumentacija i norme'],
@@ -100,6 +113,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Razrada', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Uvod', 'uvod'), S('Teorijski i povijesni okvir', 'teorija'), S('Razrada', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Uvod', 'uvod'), S('Teorijski i povijesni okvir', 'teorija'), S('Razrada', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Uvod', 'uvod'), S('Teorijski i povijesni okvir', 'teorija'), S('Razrada', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Uvod', 'uvod'), S('Teorijski i povijesni okvir', 'teorija'), S('Razrada', 'razrada'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'chicago-notes',
     research: ['Hrčak', 'JSTOR', 'katalog NSK', 'arhivska i izvorna građa', 'Google Books (samo kao pokazivač)'],
@@ -111,6 +126,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Materijali i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Materijali i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Materijali i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Materijali i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Sažetak', 'sazetak'), S('Uvod', 'uvod'), S('Cilj rada', 'cilj'), S('Materijali i metode', 'metodologija'), S('Rezultati', 'rezultati'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'autor-godina',
     research: ['Web of Science', 'Scopus', 'Hrčak', 'Google Scholar (samo discovery)', 'specijalizirane baze podataka struke'],
@@ -122,6 +139,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       s: [S('Uvod', 'uvod'), S('Kontekst', 'teorija'), S('Rad', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       z: [S('Uvod', 'uvod'), S('Kontekst', 'teorija'), S('Proces', 'razrada'), S('Rad', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
       d: [S('Uvod', 'uvod'), S('Kontekst', 'teorija'), S('Proces', 'razrada'), S('Rad', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
+      p: [S('Uvod', 'uvod'), S('Kontekst', 'teorija'), S('Proces', 'razrada'), S('Rad', 'razrada'), S('Zaključak', 'zakljucak'), LIT],
+      r: [S('Uvod', 'uvod'), S('Kontekst', 'teorija'), S('Proces', 'razrada'), S('Rad', 'razrada'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
     defaultCitation: 'chicago-author',
     research: ['katalog NSK', 'Hrčak', 'arhivi i muzejske zbirke', 'monografije i kataloži izložbi', 'JSTOR'],

@@ -36,12 +36,14 @@ export type AcademicWorkType =
   | 'project';
 
 /** Legacy Katedra UI/storage code. Never use this in new cross-product payloads. */
-export type LegacyKatedraWorkType = 's' | 'z' | 'd';
+export type LegacyKatedraWorkType = 's' | 'z' | 'd' | 'p' | 'r';
 
 export const KATEDRA_LEGACY_WORK_TYPE_TO_CANONICAL = {
   s: 'seminar',
   z: 'final',
   d: 'graduate',
+  p: 'specialist',
+  r: 'doctoral',
 } as const satisfies Record<LegacyKatedraWorkType, AcademicWorkType>;
 
 export function fromLegacyKatedraWorkType(value: LegacyKatedraWorkType): AcademicWorkType {
@@ -56,6 +58,8 @@ export function toLegacyKatedraWorkType(value: AcademicWorkType): LegacyKatedraW
   if (value === 'seminar') return 's';
   if (value === 'final') return 'z';
   if (value === 'graduate') return 'd';
+  if (value === 'specialist') return 'p';
+  if (value === 'doctoral') return 'r';
   return null;
 }
 

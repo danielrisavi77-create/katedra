@@ -31,6 +31,8 @@ describe('product capability matrix', () => {
     expect(productTierForWorkType('final')).toBe('zavrsni')
     expect(productTierForWorkType('diplomski')).toBe('diplomski')
     expect(productTierForWorkType('unknown')).toBeNull()
+    expect(productTierForWorkType('p')).toBe('specijalisticki')
+    expect(productTierForWorkType('doctoral')).toBe('doktorski')
   })
 
   it('requires ownership before granting a free capability', () => {

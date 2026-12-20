@@ -225,7 +225,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       normalizeLektaHandoffHashForLegacyEngine()
       const params = new URLSearchParams(window.location.search)
       const queryTip = params.get('tip')
-      if (queryTip === 's' || queryTip === 'z' || queryTip === 'd') setInitialTip(queryTip)
+      if (queryTip === 's' || queryTip === 'z' || queryTip === 'd' || queryTip === 'p' || queryTip === 'r') setInitialTip(queryTip)
       setScanMode(params.get('screen') === 'scan')
       if (params.get('start') === 'existing') setInitialStart('existing')
 
@@ -934,7 +934,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       authenticated={Boolean(user)}
       onContinue={() => setCompletionScan(null)}
       outline={manuscript.sections.map((section) => ({ id: section.id, title: section.title, targetWords: section.targetWords }))}
-      workTypeLabel={manuscript.workType === 's' ? 'seminarski rad' : manuscript.workType === 'd' ? 'diplomski rad' : 'završni rad'}
+      workTypeLabel={manuscript.workType === 's' ? 'seminarski rad' : manuscript.workType === 'd' ? 'diplomski rad' : manuscript.workType === 'p' ? 'specijalistički rad' : manuscript.workType === 'r' ? 'doktorski rad' : 'završni rad'}
       institution={manuscript.meta.institution}
       citationStyle={manuscript.meta.citationStyle}
       onWrite={() => {

@@ -24,7 +24,7 @@ export function migrateLegacyProject({
   now?: string
 }): ManuscriptV1 {
   const rawWorkType = stringValue(manifest?.workType)
-  const workType: LegacyWorkType = ['s', 'z', 'd'].includes(rawWorkType || '')
+  const workType: LegacyWorkType = ['s', 'z', 'd', 'p', 'r'].includes(rawWorkType || '')
     ? rawWorkType as LegacyWorkType
     : 'z'
   const manuscript = createManuscript({

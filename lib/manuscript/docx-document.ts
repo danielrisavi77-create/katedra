@@ -80,6 +80,8 @@ export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
   s: 'Seminarski rad',
   z: 'Završni rad',
   d: 'Diplomski rad',
+  p: 'Specijalistički rad',
+  r: 'Doktorski rad',
 }
 
 const cm = (value: number): number => Math.round(value * TWIPS_PER_CM)

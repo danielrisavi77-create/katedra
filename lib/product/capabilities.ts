@@ -17,6 +17,19 @@ export const PRODUCT_CAPABILITIES: Record<ProductTier, readonly ProjectCapabilit
     'methodology', 'research_design', 'data_analysis', 'multiple_reviews',
     'defense_simulator', 'autonomous_run',
   ],
+  // Specijalistički i doktorski Pass nose isti skup mogućnosti kao diplomski; razlika je u opsegu i cijeni, ne u pravima.
+  specijalisticki: [
+    'completion_scan', 'basic_plan', 'lekta_free_check', 'contextual_ai', 'section_writing',
+    'full_generation', 'source_suggestions', 'web_research', 'mentor_review',
+    'methodology', 'research_design', 'data_analysis', 'multiple_reviews',
+    'defense_simulator', 'autonomous_run',
+  ],
+  doktorski: [
+    'completion_scan', 'basic_plan', 'lekta_free_check', 'contextual_ai', 'section_writing',
+    'full_generation', 'source_suggestions', 'web_research', 'mentor_review',
+    'methodology', 'research_design', 'data_analysis', 'multiple_reviews',
+    'defense_simulator', 'autonomous_run',
+  ],
 }
 
 export function hasProductCapability(tier: ProductTier, capability: ProjectCapability): boolean {

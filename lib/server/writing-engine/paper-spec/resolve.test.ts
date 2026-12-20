@@ -175,7 +175,7 @@ describe('resolvePaperSpec: opseg', () => {
   })
 
   it('bez profila vrijedi tablica struke po vrsti rada za sve struke', () => {
-    for (const workType of ['s', 'z', 'd'] as const) {
+    for (const workType of ['s', 'z', 'd', 'p', 'r'] as const) {
       for (const discipline of Object.keys(SOURCE_MIX) as Array<keyof typeof SOURCE_MIX>) {
         const [a, b] = DEFAULT_WORDS[workType][discipline]
         const spec = resolvePaperSpec({ discipline, workType })

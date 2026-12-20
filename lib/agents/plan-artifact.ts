@@ -133,7 +133,7 @@ function stripUndefined<T extends object>(value: T): Partial<T> {
 }
 
 /** Plan je "odobren" za gate kad ima ono što PLAN GATE traži; app ne prosuđuje kvalitetu, samo prisutnost. */
-export function planLooksApprovable(plan: PlanArtifactV1 | null, workType: 's' | 'z' | 'd'): boolean {
+export function planLooksApprovable(plan: PlanArtifactV1 | null, workType: 's' | 'z' | 'd' | 'p' | 'r'): boolean {
   if (!plan || !plan.thesis || !plan.chapters.length) return false
   if (workType !== 's' && plan.perspectives.length < 2) return false
   return plan.chapters.every((c) => Boolean(c.content) && Boolean(c.sources?.length))

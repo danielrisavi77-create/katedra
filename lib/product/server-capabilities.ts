@@ -153,6 +153,6 @@ function productIdForTier(tier: Exclude<ProductTier, 'free'>): string {
 }
 
 function normalizeProductTier(value: unknown): Exclude<ProductTier, 'free'> | null {
-  if (value === 'seminarski' || value === 'zavrsni' || value === 'diplomski') return value
+  if (value === 'seminarski' || value === 'zavrsni' || value === 'diplomski' || value === 'specijalisticki' || value === 'doktorski') return value
   return null
 }

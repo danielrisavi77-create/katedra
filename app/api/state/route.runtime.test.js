@@ -595,3 +595,53 @@ describe('PUT /api/state ownership guard', () => {
     expect(body).not.toHaveProperty('logf')
   })
 })
+
+describe('PUT /api/state: specijalisticki i doktorski rad', () => {
+  function stubWrites() {
+    const written = []
+    mocks.createClient.mockResolvedValue({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }) },
+      from() {
+        const query = {
+          select() { return query },
+          eq() { return query },
+          upsert(value) { written.push(value); return query },
+          maybeSingle: vi.fn().mockResolvedValue({ data: { project_id: 'project-1' }, error: null }),
+        }
+        return query
+      },
+    })
+    mocks.resolveOwnedProject.mockResolvedValue({ projectId: 'project-1', guestProjectId: 'guest-1' })
+    return written
+  }
+
+  it.each([
+    ['p', 'specialist'],
+    ['r', 'doctoral'],
+  ])('sprema staru oznaku %s zajedno s kanonskom vrstom %s', async (legacy, canonical) => {
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+    const written = stubWrites()
+    const response = await PUT(request({ projectId: 'project-1', workType: legacy, topic: 'Tema' }))
+    expect(response.status).toBe(200)
+    expect(written.at(-1)).toMatchObject({ work_type: legacy, work_type_canonical: canonical })
+  })
+
+  it.each([
+    ['specialist', 'p'],
+    ['doctoral', 'r'],
+  ])('klijent samo s kanonskom vrstom %s dobiva staru oznaku %s', async (canonical, legacy) => {
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+    const written = stubWrites()
+    const response = await PUT(request({ projectId: 'project-1', workTypeCanonical: canonical, topic: 'Tema' }))
+    expect(response.status).toBe(200)
+    expect(written.at(-1)).toMatchObject({ work_type: legacy, work_type_canonical: canonical })
+  })
+
+  it('negativna kontrola: nepoznata stara oznaka i vrste bez sucelja se i dalje odbijaju', async () => {
+    vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'false')
+    const written = stubWrites()
+    expect((await PUT(request({ projectId: 'project-1', workType: 'x', topic: 'Tema' }))).status).toBe(400)
+    expect((await PUT(request({ projectId: 'project-1', workTypeCanonical: 'article', topic: 'Tema' }))).status).toBe(400)
+    expect(written).toEqual([])
+  })
+})

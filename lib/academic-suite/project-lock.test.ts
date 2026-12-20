@@ -49,6 +49,35 @@ describe('project lock', () => {
     expect(validateLockedProjectMutation(lock, { workType: 'z' })).toEqual({ ok: true })
   })
 
+  it('zakljucava specijalisticki i doktorski rad i prepoznaje stari kod i kanonsku vrstu', () => {
+    const specialist = createProjectLockSnapshot({ ...baseInput, workType: 'specijalisticki', productKey: 'specijalisticki' })
+    expect(validateLockedProjectMutation(specialist, { workType: 'p' })).toEqual({ ok: true })
+    expect(validateLockedProjectMutation(specialist, { workType: 'specialist' })).toEqual({ ok: true })
+    const doctoral = createProjectLockSnapshot({ ...baseInput, workType: 'doktorski', productKey: 'doktorski' })
+    expect(validateLockedProjectMutation(doctoral, { workType: 'r' })).toEqual({ ok: true })
+    expect(validateLockedProjectMutation(doctoral, { workType: 'doctoral' })).toEqual({ ok: true })
+  })
+
+  it('odbija promjenu vrste izmedu specijalistickog, doktorskog i diplomskog rada nakon naplate', () => {
+    const doctoral = createProjectLockSnapshot({ ...baseInput, workType: 'doktorski', productKey: 'doktorski' })
+    for (const workType of ['p', 'd', 'z', 's', 'specialist', 'graduate', 'diplomski']) {
+      expect(validateLockedProjectMutation(doctoral, { workType }), workType).toMatchObject({ ok: false, status: 409 })
+    }
+    const graduate = createProjectLockSnapshot({ ...baseInput, workType: 'diplomski', productKey: 'diplomski' })
+    expect(validateLockedProjectMutation(graduate, { workType: 'r' })).toMatchObject({ ok: false, status: 409 })
+  })
+
+  it('cita spremljeni lock novih vrsta, ali odbija lock kojem productKey ne odgovara vrsti', async () => {
+    const readWith = (row: Record<string, unknown>) => readProjectLock({
+      from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }) }) }),
+    }, { userId: baseInput.userId, projectId: baseInput.projectId })
+    const row = { lock_id: 'lock-1', user_id: baseInput.userId, project_id: baseInput.projectId, topic: baseInput.topic, payment_id: baseInput.paymentId, locked_at: baseInput.lockedAt }
+    await expect(readWith({ ...row, work_type: 'doktorski', product_key: 'doktorski' })).resolves.toMatchObject({ ok: true, lock: { workType: 'doktorski' } })
+    await expect(readWith({ ...row, work_type: 'specijalisticki', product_key: 'specijalisticki' })).resolves.toMatchObject({ ok: true, lock: { workType: 'specijalisticki' } })
+    await expect(readWith({ ...row, work_type: 'doktorski', product_key: 'diplomski' })).resolves.toMatchObject({ ok: false })
+    await expect(readWith({ ...row, work_type: 'doktorat', product_key: 'doktorat' })).resolves.toMatchObject({ ok: false })
+  })
+
   it('allows mutable project metadata to be updated', () => {
     const lock = createProjectLockSnapshot(baseInput)
 

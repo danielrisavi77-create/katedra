@@ -13,6 +13,8 @@ const workTypeLabels: Record<ManuscriptV1['workType'], string> = {
   s: 'Seminarski rad',
   z: 'Završni rad',
   d: 'Diplomski rad',
+  p: 'Specijalistički rad',
+  r: 'Doktorski rad',
 }
 
 export function AgenticPreparation({

@@ -130,7 +130,7 @@ async function agentRunFlow(supabase, scope) {
 }
 
 function normalizeProductKey(value) {
-  if (value === 'seminarski' || value === 'zavrsni' || value === 'diplomski') return value
-  if (value === 'katedra_pass_seminarski' || value === 'katedra_pass_zavrsni' || value === 'katedra_pass_diplomski') return value.replace('katedra_pass_', '')
+  if (value === 'seminarski' || value === 'zavrsni' || value === 'diplomski' || value === 'specijalisticki' || value === 'doktorski') return value
+  if (value === 'katedra_pass_seminarski' || value === 'katedra_pass_zavrsni' || value === 'katedra_pass_diplomski' || value === 'katedra_pass_specijalisticki' || value === 'katedra_pass_doktorski') return value.replace('katedra_pass_', '')
   return null
 }

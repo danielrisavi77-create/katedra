@@ -32,6 +32,25 @@ const OUTLINES: Record<LegacyWorkType, Array<[string, ManuscriptSectionKind]>> =
     ['Zaključak', 'conclusion'],
     ['Literatura', 'references'],
   ],
+  // Specijalistički rad prati diplomsku strukturu; doktorski dodaje pregled istraživanja i raspravu s izvornim doprinosom.
+  p: [
+    ['Uvod', 'frontmatter'],
+    ['Teorijski okvir', 'chapter'],
+    ['Metodologija', 'chapter'],
+    ['Analiza i rasprava', 'chapter'],
+    ['Zaključak', 'conclusion'],
+    ['Literatura', 'references'],
+  ],
+  r: [
+    ['Uvod', 'frontmatter'],
+    ['Teorijski okvir', 'chapter'],
+    ['Pregled dosadašnjih istraživanja', 'chapter'],
+    ['Metodologija', 'chapter'],
+    ['Analiza', 'chapter'],
+    ['Rasprava i znanstveni doprinos', 'chapter'],
+    ['Zaključak', 'conclusion'],
+    ['Literatura', 'references'],
+  ],
 }
 
 function makeId(prefix: string): string {
