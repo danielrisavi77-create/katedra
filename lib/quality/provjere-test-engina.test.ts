@@ -125,3 +125,12 @@ describe('pokrivenost: zaključak, metodologija i rezultati bez planiranih izvor
     expect(onlyConclusion.checks.find((c) => c.name === 'pokrivenost: bez HARD nalaza')?.ok).toBe(true)
   })
 })
+
+describe('oznaka [PODATAK: opis] izuzeta iz stilskih mjera (PR #186)', () => {
+  it('oznaka podatka se uklanja kao ostale fiksne oznake', () => {
+    expect(withoutFixedMarkers('Odaziv je bio [PODATAK: stopa odaziva] posto.')).toBe('Odaziv je bio posto.')
+  })
+  it('negativna kontrola: obična uglata zagrada ostaje', () => {
+    expect(withoutFixedMarkers('Vidi [1] i [napomena].')).toBe('Vidi [1] i [napomena].')
+  })
+})
