@@ -11,6 +11,7 @@ import { checkArgument } from './argument/check-argument'
 import { cmp } from './numbers/common'
 import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
+import { withoutFixedMarkers } from './style/text'
 import { checkSummary, rowsFromSections } from './summary/summary'
 
 export const RUBRIC_DIMENSIONS = [
@@ -72,7 +73,7 @@ export interface RubricResult {
   scores: Record<RubricDimension, number | null>
   overall: number
   findings: RubricFinding[]
-  stats: { words: number; sentences: number; paragraphs: number; citations: number; markers: number }
+  stats: { words: number; sentences: number; paragraphs: number; citations: number; markers: number; pageChecks: number }
   /** Pojas samo iz artefakata (SIGNAL); "nepoznato" kad kljucni kriterij nema artefakt. */
   band: BandResult
 }
@@ -119,7 +120,7 @@ function bodySections(manuscript: QualityManuscript): QualitySection[] {
 }
 
 function sentencesOf(text: string): string[] {
-  return text
+  return withoutFixedMarkers(text)
     .replace(/\b(npr|tj|itd|itp|usp|str|sl|tbl|god|br|dr|prof|mr|sc|vs|et al|i sur|Fig|No)\./gi, '$1')
     .replace(/\b\d+\./g, (match) => match.slice(0, -1))
     .split(/(?<=[.!?…])\s+(?=[\p{Lu}"„(\[])/u)
@@ -269,16 +270,31 @@ function checkConclusion(manuscript: QualityManuscript, findings: RubricFinding[
 // 4. Oznake
 
 const MARKER_RE = /\[(?:TREBA IZVOR|PROVJERI[^\]\n]*)\]/g
+/**
+ * [PROVJERI STR.] nastaje po pravilu engina kad odlomak nema tiskanu paginaciju: provjera stranice je studentov zadatak
+ * (popis zadataka), a ne nedostatak teksta. Broji se zasebno i ne obara rubriku. [TREBA IZVOR] i [PROVJERI ČL./NN BR.]
+ * ostaju tvrde oznake: tvrdnja bez izvora ili izmišljen broj članka ne smiju u predaju.
+ */
+const PAGE_MARKER_RE = /\[PROVJERI STR\.?\]/g
 
-function checkMarkers(manuscript: QualityManuscript, words: number, findings: RubricFinding[]): { score: number; count: number } {
+function checkMarkers(manuscript: QualityManuscript, words: number, findings: RubricFinding[]): { score: number; count: number; pageChecks: number } {
   let count = 0
-  for (const section of manuscript.sections) count += (section.text.match(MARKER_RE) ?? []).length
-  if (!count) return { score: 1, count }
-  const per1000 = words ? (count * 1000) / words : count
+  let pageChecks = 0
+  for (const section of manuscript.sections) {
+    count += (section.text.match(MARKER_RE) ?? []).length
+    pageChecks += (section.text.match(PAGE_MARKER_RE) ?? []).length
+  }
+  const hard = count - pageChecks
+  if (pageChecks) {
+    const pageRate = words ? (pageChecks * 1000) / words : pageChecks
+    findings.push({ dimension: 'markers', severity: 'info', message: `${pageChecks} stranica za provjeru u izvoru (zadatak studenta, ${pageRate.toFixed(1)} na 1000 riječi); ne obara rubriku.` })
+  }
+  if (!hard) return { score: 1, count, pageChecks }
+  const per1000 = words ? (hard * 1000) / words : hard
   // Oznake su pošteno označene praznine; do 2 na 1000 riječi je uredno, od 10 nadalje rad nije predaje spreman.
   const score = clamp01(1 - (per1000 - 2) / 8)
-  findings.push({ dimension: 'markers', severity: per1000 > 6 ? 'fail' : 'info', message: `${count} oznaka koje student mora razriješiti (${per1000.toFixed(1)} na 1000 riječi).` })
-  return { score, count }
+  findings.push({ dimension: 'markers', severity: per1000 > 6 ? 'fail' : 'info', message: `${hard} oznaka koje student mora razriješiti (${per1000.toFixed(1)} na 1000 riječi).` })
+  return { score, count, pageChecks }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -290,7 +306,7 @@ const FOOTNOTE = /\[\^(\d+)\]|\^(\d+)\b|[¹²³⁴⁵⁶⁷⁸⁹⁰]+/g
 
 interface CitationScan {
   total: number
-  pairs: Array<{ surname: string; year: string; raw: string }>
+  pairs: Array<{ surname: string; /** Cijeli popis autora ispred godine (složen), za dvostruka prezimena. */ lead: string; year: string; raw: string }>
   numbers: Set<number>
   footnotes: number
 }
@@ -303,7 +319,8 @@ function scanCitations(text: string): CitationScan {
       // Popis autora: "A i B", "A, B i C" (tri i više autora u hrvatskom zapisu), "A et al.", "A i sur."; prvi autor je ključ.
       const found = /(\p{Lu}[\p{L}'’-]+)(?:(?:,\s+\p{Lu}[\p{L}'’-]+)*\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4})[a-z]?/u.exec(part.trim())
       if (found) {
-        pairs.push({ surname: fold(found[1]), year: found[2], raw: part.trim() })
+        const lead = /^(\p{Lu}[^\d]*?)[,\s]+(?:1[89]|20)\d{2}/u.exec(part.trim())?.[1] ?? found[1]
+        pairs.push({ surname: fold(found[1]), lead: fold(lead), year: found[2], raw: part.trim() })
         total += 1
       }
     }
@@ -352,6 +369,12 @@ function declaredAbbreviations(text: string): Set<string> {
   return out
 }
 
+/** Narativni citat "Prezime, Drugi i Treći (2024, str. ...)": prvi autor izvora, do 120 znakova bez zagrade, pa "(godina". */
+function narrativeCites(foldedText: string, surname: string, year: string): boolean {
+  const escaped = surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<![a-z])${escaped}(?![a-z])[^()\\n]{0,120}\\(\\s*${year ? year : '(?:1[89]|20)\\d{2}'}[a-z]?\\s*[,)]`).test(foldedText)
+}
+
 function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationScan, bodyText: string, findings: RubricFinding[]): number {
   const sources = manuscript.sources
   if (!sources.length && !scan.total) {
@@ -363,6 +386,10 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   const orphanCitations: string[] = []
   // Pravni izvor bez autora citira se kraticom koju tekst sam uvodi ("... SL C 202; u nastavku: UEU"): (UEU, 2016: čl. 24).
   const abbreviations = declaredAbbreviations(bodyText)
+  // Dvostruko prezime prvog autora ("Plantić Tadić, Ivanković i Džajić 2024"): parser daje zadnju riječ prezimena, pa se
+  // izvor prepoznaje i po popisu autora ispred godine.
+  const matchesSurname = (surname: string, pair: { surname: string; lead: string }) =>
+    pair.surname === surname || (surname.includes(' ') && (pair.lead === surname || pair.lead.startsWith(`${surname},`) || pair.lead.startsWith(`${surname} `)))
   const matchesAbbreviation = (source: QualitySource, pair: { surname: string; year: string }) =>
     !firstAuthorSurname(source.authors) && abbreviations.has(pair.surname) && (!source.year || source.year.trim() === pair.year)
   sources.forEach((source, index) => {
@@ -370,11 +397,12 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
     const year = (source.year ?? '').trim()
     if (scan.pairs.some((pair) => matchesAbbreviation(source, pair))) cited.add(index)
     if (scan.numbers.has(index + 1)) cited.add(index)
-    if (surname && scan.pairs.some((pair) => pair.surname === surname && (!year || pair.year === year))) cited.add(index)
+    if (surname && scan.pairs.some((pair) => matchesSurname(surname, pair) && (!year || pair.year === year))) cited.add(index)
+    else if (surname && narrativeCites(folded, surname, year)) cited.add(index)
     else if (surname.length >= 4 && scan.pairs.length === 0 && scan.numbers.size === 0 && new RegExp(`\\b${surname}\\b`).test(folded)) cited.add(index)
   })
   for (const pair of scan.pairs) {
-    const known = sources.some((source) => (firstAuthorSurname(source.authors) === pair.surname && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair))
+    const known = sources.some((source) => (matchesSurname(firstAuthorSurname(source.authors), pair) && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair))
     if (!known) orphanCitations.push(pair.raw)
   }
   for (const number of scan.numbers) if (number < 1 || number > sources.length) orphanCitations.push(`[${number}]`)
@@ -449,7 +477,8 @@ const NGRAM = 5
 function checkRepetition(sections: QualitySection[], findings: RubricFinding[]): number {
   const seenIn = new Map<string, Set<number>>()
   sections.forEach((section, index) => {
-    const tokens = wordsOf(fold(section.text))
+    // Oznake ([TREBA IZVOR], [PROVJERI STR.]) nisu autorski tekst: njihovo ponavljanje nije ponavljanje sadržaja.
+    const tokens = wordsOf(fold(section.text.replace(/\[(?:TREBA IZVOR|PROVJERI[^\]\n]*)\]/g, ' ')))
     for (let i = 0; i + NGRAM <= tokens.length; i += 1) {
       const gram = tokens.slice(i, i + NGRAM)
       // N-gram od samih funkcijskih riječi nije ponavljanje sadržaja.
@@ -938,7 +967,7 @@ export function runRubric(manuscript: QualityManuscript, options: RubricOptions 
     scores,
     overall,
     findings,
-    stats: { words: totalBody, sentences: sentences.length, paragraphs: paragraphs.length, citations: scan.total, markers: markers.count },
+    stats: { words: totalBody, sentences: sentences.length, paragraphs: paragraphs.length, citations: scan.total, markers: markers.count, pageChecks: markers.pageChecks },
     band: bandFromArtifacts({ ...deriveArtifacts(manuscript), ...options.artifacts }),
   }
 }

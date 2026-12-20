@@ -9,6 +9,7 @@ import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
 import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
 import { checkStyle } from '../style'
+import { needsNoSources } from '../source-roles'
 import { checkSummary } from '../summary'
 import type { ObranjeniCase } from './case'
 
@@ -149,6 +150,8 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
     for (const chapter of extras.plan.chapters) {
       // Sažetak, summary, literatura i prilozi nemaju vlastite izvore: pokrivenost se na njih ne primjenjuje (kao u pisanju).
       if (coverageExempt(chapter)) continue
+      // Zaključak, metodologija i rezultati vlastitog istraživanja bez planiranih izvora ne traže izvor.
+      if (needsNoSources(chapter.title, chapter.role, (chapter.sources ?? []).filter((item) => item.trim()).length)) continue
       const evidence = chapterEvidence(chapter, msources, extras.passages ?? [])
       coverage.push({ title: evidence.title, verdict: evidence.verdict, counts: evidence.counts, plannedWords: evidence.plannedWords, recommendedWords: evidence.recommendedWords })
       const wrote = written.get(normTitle(chapter.title)) ?? 0

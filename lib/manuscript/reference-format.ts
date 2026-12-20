@@ -38,12 +38,19 @@ export function canonicalLink(urlOrDoi: string | undefined): string | undefined 
   return value
 }
 
-/** DD.MM.GGGG. iz ISO datuma (UTC); prazno kad datum nije valjan. */
+/**
+ * "20. 12. 2026." iz ISO datuma (UTC), kako traži hrvatski pravopis: razmak iza svake točke, bez vodeće nule. Prazno kad
+ * datum nije valjan. Lekta (src/citations/access-date.ts) prepoznaje datum pristupa i s razmacima iza točaka.
+ */
 export function croatianAccessDate(iso: string | undefined): string {
   const date = iso ? new Date(iso) : null
   if (!date || Number.isNaN(date.getTime())) return ''
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${pad(date.getUTCDate())}.${pad(date.getUTCMonth() + 1)}.${date.getUTCFullYear()}.`
+  return `${date.getUTCDate()}. ${date.getUTCMonth() + 1}. ${date.getUTCFullYear()}.`
+}
+
+/** Razmak ispred dvotočke ("naslov : podnaslov", francuska i bibliografska tipografija) nije hrvatski; naslov izvora gubi ga. */
+function cleanTitle(title: string): string {
+  return title.replace(/\s+([:;])(?=\s|$)/g, '$1')
 }
 
 const endStop = (text: string): string => (/[.?!]$/.test(text) ? text : `${text}.`)
@@ -86,8 +93,8 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const family = referenceStyleFamily(options.style)
   const authors = authorText(family, authorNames(source.authors))
   const year = source.year || ''
-  const title = source.title.trim()
-  const venue = source.venue?.trim() || ''
+  const title = cleanTitle(source.title.trim())
+  const venue = cleanTitle(source.venue?.trim() || '')
   const isBook = source.type === 'book'
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
   const web = Boolean(link) && !DOI_URL.test(link as string)

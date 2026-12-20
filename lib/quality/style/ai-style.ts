@@ -201,6 +201,13 @@ function signal(
   return { id, dimension, level: 'SIGNAL', severity, message, advice, ...extra }
 }
 
+/** Najmanji broj različitih veznih sredstava: 20 za 3000 riječi i više, razmjerno manje za kraći tekst (ne ispod 4). */
+export function distinctConnectivesMinFor(wordCount: number): number {
+  const full = AI_STYLE_THRESHOLDS.distinctConnectivesMin
+  if (wordCount >= 3000) return full
+  return Math.max(4, Math.round((full * wordCount) / 3000))
+}
+
 /** `nalazi(a)`: nalazi po dimenzijama s razinom SIGNAL. `chapter` se upisuje kad mjere nisu za cijeli rad. */
 export function aiStyleFindings(a: AiStyleMeasures, chapter?: string): StyleFinding[] {
   const T = AI_STYLE_THRESHOLDS
@@ -222,10 +229,12 @@ export function aiStyleFindings(a: AiStyleMeasures, chapter?: string): StyleFind
       'Gotovo svaki odlomak završava odricanjem (…, a ne …; ne dokazuje). Ogradu reci jednom gdje nosi (metodologija, prikaz, zaključak); ostale briši ili pretvori u tvrdnju o nacrtu. Ne briši ograde koje traži mentor.',
       { measured: a.hedgesPer1000, threshold: T.hedgesPer1000Max }))
   }
-  if (a.distinctConnectives < T.distinctConnectivesMin) {
-    add(signal('veznici-malo-razlicitih', 'kohezija', 'upozorenje', `samo ${a.distinctConnectives} različitih veznih sredstava`,
-      `Malo različitih znači mehaničke šavove. Cilj: najmanje ${T.distinctConnectivesMin}.`,
-      { measured: a.distinctConnectives, threshold: T.distinctConnectivesMin }))
+  // Prag od 20 vrijedi za poglavlje od oko 3000 riječi; kratko potpoglavlje ne može imati toliko različitih veznika.
+  const distinctMin = distinctConnectivesMinFor(a.words)
+  if (a.distinctConnectives < distinctMin) {
+    add(signal('veznici-malo-razlicitih', 'kohezija', 'upozorenje', `samo ${a.distinctConnectives} različitih veznih sredstava (na ${a.words} riječi)`,
+      `Malo različitih znači mehaničke šavove. Cilj za ovu duljinu: najmanje ${distinctMin}.`,
+      { measured: a.distinctConnectives, threshold: distinctMin }))
   }
   for (const [v, n] of Object.entries(a.connectives)) {
     const share = (n / a.words) * 1000

@@ -9,10 +9,11 @@
 import { py, pyRound, sentences, words } from '../style/text'
 import { asciiFold, cut, fixed, plen, sortedStrings, type QualityFinding } from '../numbers/common'
 
-export const NASLOV_SAZETAK = py(String.raw`^sa[žz]etak(\s+i\s+klju[čc]ne\s+rije[čc]i)?\s*:?\s*$`, 'i')
+// Uz "Sažetak" i "Sažetak i ključne riječi" i "Sažetci na francuskome, hrvatskome i engleskome jeziku" (UNIZD, profil unizd-francuski-diplomski).
+export const NASLOV_SAZETAK = py(String.raw`^sa[žz]et(?:ak|ci)(?:\s+na\s+[\p{L}, ]{3,90})?(\s+i\s+klju[čc]ne\s+rije[čc]i)?\s*:?\s*$`, 'i')
 export const KLJUCNE = py(String.raw`^klju[čc]ne\s+rije[čc]i\s*:?`, 'i')
 const ZAVRSNI_APARAT = py(
-  String.raw`^(literatura|popis\s+(literature|tablica|grafikona|slika|prikaza|ilustracija)|prilog|prilozi|summary|abstract|životopis|sadr[žz]aj|izjava|sa[žz]etak)`,
+  String.raw`^(literatura|popis\s+(literature|tablica|grafikona|slika|prikaza|ilustracija)|prilog|prilozi|summary|abstract|životopis|sadr[žz]aj|izjava|sa[žz]et(?:ak|ci))`,
   'i',
 )
 const ZAKLJUCAK = py(String.raw`^\d*\.?\s*zaklju[čc]`, 'i')
