@@ -247,7 +247,9 @@ describe('15. profil traži sažetke: plan ih sadrži, i na jeziku studija', () 
   const sections = (labels: string[]) => resolvePaperSpec({ profile: { label: 'Francuski jezik i književnost', sections: labels } as never, discipline: 'humanistika', workType: 'd' }).sections
   it('"Sažetci na francuskome, hrvatskome i engleskome jeziku" daje sažetak, summary i sažetak na francuskom', () => {
     const parts = sections(['Uvod', 'Poglavlja razrade', 'Zaključak', 'Literatura', 'Sažetci na francuskome, hrvatskome i engleskome jeziku'])
-    expect(parts.filter((s) => s.role === 'sazetak').map((s) => s.title)).toEqual(['Sažetak', 'Sažetak na jeziku studija (francuski)'])
+    // Treći krug: sažetak na jeziku studija je zasebna uloga (sazetak_strani), ne drugi "sazetak".
+    expect(parts.filter((s) => s.role === 'sazetak').map((s) => s.title)).toEqual(['Sažetak'])
+    expect(parts.filter((s) => s.role === 'sazetak_strani').map((s) => s.title)).toEqual(['Sažetak na jeziku studija (francuski)'])
     expect(parts.some((s) => s.role === 'summary')).toBe(true)
   })
   it('negativna kontrola: profil bez sažetka ga ne dobiva', () => {

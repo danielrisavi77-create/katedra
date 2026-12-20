@@ -9,7 +9,9 @@ import { DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '..
 import { disciplineRulesFor, isLanguageStudy } from '../server/writing-engine/discipline-rules'
 import { citationDirective, resolveCitationChoice } from '../server/writing-engine/citation-choice'
 import { DATA_MARKER, methodologyProtocol, protocolForData } from '../server/writing-engine/no-data'
+import { foreignAbstractLanguage } from '../server/writing-engine/foreign-abstract'
 import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
+import type { StudyLanguage } from '../server/sources/study-language'
 import { splitSentences } from '../language/segment'
 import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
 import { documentText } from '../manuscript/model'
@@ -92,6 +94,9 @@ const LANGUAGE_PROTOCOL: Partial<Record<SectionRole, string>> = {
 /** Uvod pisan po potpoglavljima: šest elemenata vrijedi za uvod u cjelini, ne za svaki poziv. */
 const INTRO_PART_PROTOCOL = 'Uvod u cjelini nosi šest elemenata (kontekst i relevantnost, istraživačko pitanje, cilj, teza, metoda, pregled strukture); ovaj poziv piše samo jedan njegov dio i nosi samo elemente navedene u zadatku ispod, a ostale ne ponavlja.'
 
+/** Protokol sažetka na jeziku studija: prijevod hrvatskog sažetka, ne paralelno pisanje i ne hrvatski tekst. */
+const foreignAbstractProtocol = (language: StudyLanguage): string => `Prevodi se iz gotovog hrvatskog sažetka na ${language.adjective} jezik, ne paralelno; isti sadržaj, redoslijed i ključne riječi; jezik teksta je ${language.adjective} (cijeli tekst, ne hrvatski i ne engleski). Ako hrvatskog sažetka još nema, piše se iz gotovih poglavlja, na tom jeziku.`
+
 const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'prilozi'])
 
 const THESIS_RE = /(?:^|\b)(teza|hipotez\w*|istraživačk\w+ pitanj\w*|cilj\w* (?:ovog |ovoga )?(?:rada|istraživanja))/i
@@ -127,9 +132,10 @@ function citationBlock(manuscript: ManuscriptV1, profile: DoctrineProfileHint | 
 }
 
 /** Redak o tezi: za sažetak i Summary teza stoji u poglavljima ili sažetku ispod, pa ih brief nikad ne proglašava nezapisanima. */
-function thesisLine(role: SectionRole, thesis: string | null, thesisInTask: boolean): string {
+function thesisLine(role: SectionRole, thesis: string | null, thesisInTask: boolean, foreign: StudyLanguage | null = null): string {
   if (thesis) return `TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${thesis}`
   if (thesisInTask) return 'TEZA I PITANJE: tekst rada ih još ne nosi; vrijede teza i istraživačko pitanje iz odobrenog plana navedeni u zadatku ispod, ne mijenjaj ih.'
+  if (foreign) return `TEZA I PITANJE: stoje u hrvatskom sažetku ili poglavljima ispod; prevedi ih na ${foreign.adjective} jezik istim značenjem, ne mijenjaj ih i ne izmišljaj.`
   if (role === 'sazetak') return 'TEZA I PITANJE: stoje u poglavljima ispod; preuzmi ih istim riječima, ne mijenjaj ih i ne izmišljaj.'
   if (role === 'summary') return 'TEZA I PITANJE: stoje u hrvatskom sažetku ispod; prevedi ih istim riječima, ne mijenjaj ih i ne izmišljaj.'
   return 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.'
@@ -180,22 +186,23 @@ export function buildWritingBrief({
   const role = sectionRole(section.title, section.kind, disc)
   const write = mode === 'write'
 
+  const foreign = role === 'sazetak' ? foreignAbstractLanguage(section.title) : null
   const lines: string[] = [write
     ? `BRIEF PISANJA (samo ovaj dio, ne cijeli rad; struka: ${pack.label}):`
     : `BRIEF RECENZIJE (struka: ${pack.label}):`]
 
   const thesis = findThesisStatement(manuscript)
-  lines.push(thesisLine(role, thesis, thesisInTask))
+  lines.push(thesisLine(role, thesis, thesisInTask, foreign))
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]
-  lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
+  lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${foreign ? `sažetak na jeziku studija (${foreign.adjective})` : ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
   const hasData = hasStudentData(manuscript)
   const languageStudy = disc === 'humanistika' && isLanguageStudy([profile?.label, meta.program, meta.institution, manuscript.title].filter(Boolean).join(' '))
   const base = role === 'metodologija' ? methodologyProtocol(hasData) : PROTOCOL[role]
   const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
-  const protocol = role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData)
+  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData)
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
@@ -205,7 +212,8 @@ export function buildWritingBrief({
   if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
   if (write) {
-    lines.push(buildWritingDoctrine(overlay, { words: writingWords }))
+    // Prijevod sažetka na strani jezik: hrvatska stilska doktrina (veznici, odricanja, dvotočke) ne vrijedi za tekst na tom jeziku.
+    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords }))
     lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     lines.push(`OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push('NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')

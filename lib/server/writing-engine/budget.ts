@@ -195,7 +195,7 @@ export function outlineAround(titles: readonly string[], activeIndex: number, bu
 }
 
 /** Dijelovi bez broja u outlineu (kao u plan-gate.ts): sažetak, summary, literatura i prilozi. */
-const UNNUMBERED_OUTLINE_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
+const UNNUMBERED_OUTLINE_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
 const OWN_NUMBER = /^\s*(\d+)(?:\.\d+)*\.?\s+/
 
 /**

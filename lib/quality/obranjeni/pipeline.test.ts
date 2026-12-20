@@ -318,3 +318,63 @@ describe('benchmark: napomene nakon teksta', () => {
     expect(result.chapters.every((c) => c.notes === undefined)).toBe(true)
   })
 })
+
+describe('sažetak na jeziku studija ima vlastiti korak (UNIZD, retest out5-t3)', () => {
+  const FOREIGN_PLAN = { ...PLAN, chapters: [PLAN.chapters[0], { title: 'Sažetak na francuskom (Résumé)', role: 'sazetak', pages: 0.5, content: 'Résumé rada.' }, ...PLAN.chapters.slice(1)] }
+  const FOREIGN_ANSWERS: Answers = { ...FULL, plan: JSON.stringify(FOREIGN_PLAN), 'sazetak-fr': 'Cet article montre que le soutien à l’Europe sociale est conditionnel.' }
+
+  it('hrvatski i francuski sažetak traže se kao dva koraka; odgovori se ne poništavaju i francuski stiže u rukopis', () => {
+    const h = harness(FOREIGN_ANSWERS)
+    const result = h.drive()
+    expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
+    expect(h.requested()).toEqual(expect.arrayContaining(['sazetak', 'sazetak-fr', 'summary']))
+    // Isti korak ne smije dvaput tražiti različite upute: francuski ima svoju uputu na francuskom jeziku.
+    expect(h.content('sazetak-fr')).toContain('Prevedi ovaj hrvatski sažetak na francuski jezik')
+    expect(h.content('sazetak-fr')).toContain('Rad pokazuje da je potpora socijalnoj Europi uvjetna.')
+    expect(h.content('sazetak')).toContain('Napiši sažetak rada')
+    expect(h.content('sazetak')).not.toContain('na francuski jezik')
+    const text = (title: string) => result.manuscript?.sections.find((s) => s.title === title)?.text ?? ''
+    expect(text('Sažetak na francuskom (Résumé)')).toContain('Cet article montre')
+    expect(text('Sažetak')).toContain('Rad pokazuje')
+    expect(text('Summary')).toContain('The paper shows')
+  })
+
+  it('negativna kontrola: bez francuskog sažetka u planu nema koraka sazetak-fr', () => {
+    const h = harness(FULL)
+    h.drive()
+    expect(h.requested()).not.toContain('sazetak-fr')
+  })
+
+  it('francuski se prevodi iz hrvatskog: prvo se čeka hrvatski sažetak, pa tek onda francuski', () => {
+    const { sazetak: _omitted, ...withoutCroatian } = FOREIGN_ANSWERS
+    void _omitted
+    const h = harness(withoutCroatian)
+    const result = h.drive()
+    expect(result.pending).toEqual(['sazetak'])
+    expect(h.requested()).not.toContain('sazetak-fr')
+  })
+})
+
+describe('benchmark: provjera fusnota dobiva izvore i ranije fusnote kao autopilot (RP7)', () => {
+  const FULL_NOTE = '^[Horvat, Ana: Socijalna Europa, Zagreb: Školska knjiga, 2020, str. 15.]'
+  const withNotes: Answers = {
+    ...FULL,
+    'poglavlje-01': `Uvod postavlja pitanje o socijalnoj Europi.${FULL_NOTE}`,
+    'poglavlje-03': `Zaključak odgovara na pitanje: potpora je uvjetna.${FULL_NOTE}`,
+  }
+  const noteFindings = (answers: Answers) => {
+    const h = harness(answers)
+    const result = h.drive()
+    return (result.chapters ?? []).flatMap((c) => c.checks?.manual ?? []).filter((f) => f.source === 'fusnote')
+  }
+
+  it('puna fusnota ponovljena u kasnijem poglavlju prijavljuje se jer ranije fusnote stižu u provjeru', () => {
+    const found = noteFindings(withNotes)
+    expect(found.length).toBeGreaterThan(0)
+  })
+
+  it('negativna kontrola: ista fusnota samo jednom ne daje nalaz o ponavljanju', () => {
+    const once = noteFindings({ ...withNotes, 'poglavlje-03': 'Zaključak odgovara na pitanje: potpora je uvjetna.' })
+    expect(once.length).toBeLessThan(noteFindings(withNotes).length)
+  })
+})

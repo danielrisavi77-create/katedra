@@ -14,6 +14,9 @@
 //   (`additionalSources`, legenda [D] i [E] iz plan.md §2 t. 5).
 import type { LegacyWorkType } from '../manuscript/types'
 import type { AutopilotPlan, PlanChapter, PlanSubchapter } from '../manuscript/autopilot'
+import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
+import type { ManuscriptSourceV1 } from '../manuscript/types'
+import { chapterEvidence, coverageExempt, COVERAGE_WORDS_PER_PAGE, type CoverageVerdict } from './evidence-coverage'
 
 /** perspective_map.py BIG_WORKS: završni i diplomski traže najmanje dvije perspektive. */
 const BIG_WORKS: ReadonlySet<LegacyWorkType> = new Set<LegacyWorkType>(['z', 'd'])
@@ -254,4 +257,82 @@ export const GRILL_NOTE: Readonly<Record<LegacyWorkType, string>> = {
   d: 'Preporučeno: sve kategorije, uključujući obranu, jer diplomski ide pred komisiju.',
   p: 'Preporučeno: sve kategorije, uključujući obranu, jer specijalistički rad ide pred povjerenstvo.',
   r: 'Preporučeno: sve kategorije, osobito doprinos (što je izvorno novo), metodologiju i obranu, jer doktorski rad ide pred povjerenstvo za ocjenu i obranu disertacije.',
+}
+
+/** Građa koja nosi manje od ovog udjela cilja je velika razlika: student dodaje izvore prije pisanja. */
+export const EVIDENCE_LARGE_GAP_SHARE = 0.8
+/** Zaokruživanje procjene na desetke riječi (procjena nije mjerenje). */
+const ROUND_WORDS = 10
+const roundWords = (value: number): number => Math.round(value / ROUND_WORDS) * ROUND_WORDS
+
+/** Dijelovi koji bez planiranih izvora ne traže izvor (isti skup kao lib/quality/source-roles OWN_WORK_ROLES). */
+const OWN_WORK_ROLES: ReadonlySet<string> = new Set(['zakljucak', 'metodologija', 'rezultati'])
+
+export interface PlanEvidenceChapter {
+  title: string
+  verdict: CoverageVerdict | 'bez_izvora_po_ulozi'
+  plannedWords: number
+  carriedWords: number
+  /** Planirani izvori bez punog teksta (autor i godina): student ih treba pročitati ili priložiti. */
+  toRead: string[]
+}
+
+export interface PlanEvidenceEstimate {
+  /** Riječi koje izvori što ih plan imenuje stvarno nose (puni tekst: cijeli udio; sažetak: koliko sažetak nosi; metapodaci: ništa). */
+  carriedWords: number
+  /** Cilj: opseg dijelova plana koji traže izvore (ili cilj profila kad je zadan). */
+  targetWords: number
+  /** Najmanji opseg po profilu kad je poznat: cilj se ne smanjuje ispod njega. */
+  profileMinWords: number | null
+  shortfallWords: number
+  level: 'dovoljno' | 'manjak' | 'velik_manjak'
+  chapters: PlanEvidenceChapter[]
+  /** Retci za izvješće koraka plana i za studenta; prazno kad je građa dovoljna. */
+  lines: string[]
+}
+
+/**
+ * Procjena građe protiv opsega plana (savjetodavno, ne gate): koliko riječi planirani izvori nose naspram cilja.
+ * Poglavlje bez planiranih izvora čiji dio po ulozi izvore ne traži (zaključak, metodologija, rezultati) ne ulazi u račun;
+ * sažetak, summary, literatura i prilozi također ne. Procjena NE smanjuje cilj (ni ispod minimuma profila) i ne traži
+ * punjenje opsega: kad je razlika velika, preporuka je dodati ili pročitati izvore prije pisanja.
+ */
+export function planEvidenceEstimate(
+  plan: Pick<AutopilotPlan, 'chapters'>,
+  sources: readonly ManuscriptSourceV1[],
+  options: { passages?: readonly EvidenceSnapshot[]; profileWords?: { min?: number | null; target?: number | null } | null } = {},
+): PlanEvidenceEstimate {
+  const chapters: PlanEvidenceChapter[] = []
+  for (const chapter of plan.chapters) {
+    if (coverageExempt(chapter)) continue
+    const merged = [...new Set([...(chapter.sources ?? []), ...(chapter.subchapters ?? []).flatMap((sub) => sub.sources)].map((item) => item.trim()).filter(Boolean))]
+    const subWords = (chapter.subchapters ?? []).reduce((sum, sub) => sum + (sub.words > 0 ? sub.words : 0), 0)
+    const plannedWords = Math.round(subWords > 0 ? subWords : chapter.pages > 0 ? chapter.pages * COVERAGE_WORDS_PER_PAGE : 0)
+    if (!(plannedWords > 0)) continue
+    if (!merged.length && OWN_WORK_ROLES.has(chapter.role)) {
+      chapters.push({ title: chapter.title, verdict: 'bez_izvora_po_ulozi', plannedWords, carriedWords: plannedWords, toRead: [] })
+      continue
+    }
+    const evidence = chapterEvidence({ title: chapter.title, content: chapter.content, words: plannedWords, sources: merged, role: chapter.role }, sources, options.passages ?? [])
+    const carried = evidence.verdict === 'dovoljno' ? plannedWords : evidence.verdict === 'smanjen_opseg' ? Math.min(plannedWords, evidence.recommendedWords ?? plannedWords) : 0
+    chapters.push({ title: chapter.title, verdict: evidence.verdict, plannedWords, carriedWords: carried, toRead: evidence.toRead.map((item) => item.label) })
+  }
+  const planned = chapters.reduce((sum, item) => sum + item.plannedWords, 0)
+  const carriedRaw = chapters.reduce((sum, item) => sum + item.carriedWords, 0)
+  const profileTarget = options.profileWords?.target && options.profileWords.target > 0 ? options.profileWords.target : null
+  const targetWords = roundWords(profileTarget ?? planned)
+  const carriedWords = roundWords(Math.min(carriedRaw, targetWords))
+  const shortfallWords = Math.max(0, targetWords - carriedWords)
+  const share = targetWords > 0 ? carriedWords / targetWords : 1
+  const level: PlanEvidenceEstimate['level'] = share >= 0.999 ? 'dovoljno' : share >= EVIDENCE_LARGE_GAP_SHARE ? 'manjak' : 'velik_manjak'
+  const profileMinWords = options.profileWords?.min && options.profileWords.min > 0 ? options.profileWords.min : null
+  const lines: string[] = []
+  if (level !== 'dovoljno' && targetWords > 0) {
+    lines.push(`GRAĐA NASUPROT OPSEGU: izvori koje plan imenuje nose oko ${carriedWords} od ${targetWords} riječi cilja${profileMinWords ? ` (profil traži najmanje ${profileMinWords})` : ''}; razlika je oko ${shortfallWords} riječi.`)
+    const weakest = chapters.filter((item) => item.carriedWords < item.plannedWords).sort((a, b) => (b.plannedWords - b.carriedWords) - (a.plannedWords - a.carriedWords)).slice(0, 3)
+    const toRead = [...new Set(weakest.flatMap((item) => item.toRead))].slice(0, 4)
+    if (level === 'velik_manjak') lines.push(`PREPORUKA: razlika je velika, pa prije pisanja dodaj izvore ili priloži puni tekst${toRead.length ? ` (najprije pročitaj: ${toRead.join('; ')})` : ''}${weakest.length ? `; najviše nedostaje u dijelovima: ${weakest.map((item) => item.title).join('; ')}` : ''}.`)
+    lines.push(`Cilj opsega ostaje${profileMinWords ? ` (ne ispod minimuma profila od ${profileMinWords} riječi)` : ''}: opseg se ne puni bez građe, a dio koji građa ne nosi piše se kraće uz oznaku [TREBA IZVOR].`)
+  }
+  return { carriedWords, targetWords, profileMinWords, shortfallWords, level, chapters, lines }
 }
