@@ -96,3 +96,16 @@ describe('izvoz: prazna Literatura se puni citiranim izvorima', () => {
     expect(manuscriptBodyText(manuscriptWith('Tijelo.', 'Laursen, Finn (2016) Comparative'))).toBe('Tijelo.')
   })
 })
+
+describe('abecedni popis literature (test engina 2026-12-20, Lekta reference.alphabetical)', () => {
+  const src = (id: string, authors: string, year: string) => ({ id, title: `Naslov ${id}`, authors, year, verified: true }) as never
+  const lib = [src('m', 'Matthes, Jörg', '2022'), src('c', 'Čolaković, Dora', '2016'), src('b', 'Biočina, Zdravka', '2024'), src('a', 'Allcott, Hunt', '2020')]
+  it('autor-godina: popis ide abecedno po prvom autoru, hrvatskom abecedom (C prije Č prije M)', () => {
+    const list = citedReferenceList('Vidi (Matthes, 2022), (Čolaković, 2016), (Biočina, 2024) i (Allcott, 2020).', lib)
+    expect(list.entries.map((s) => s.id)).toEqual(['a', 'b', 'c', 'm'])
+  })
+  it('negativna kontrola: numericko citiranje cuva redoslijed knjiznice', () => {
+    const list = citedReferenceList('Prema [1] i [2], te [3] [4].', lib)
+    expect(list.entries.map((s) => s.id)).toEqual(['m', 'c', 'b', 'a'])
+  })
+})
