@@ -44,7 +44,7 @@ export const LEGAL_CITED_MAX = 40
 
 export function legalTextFor(source: LegalSourceLike): LegalTextAct | null {
   const act = legalActOf(source)
-  return act ? LEGAL_TEXTS.find((item) => item.celex === act.celex) ?? null : null
+  return act?.celex ? LEGAL_TEXTS.find((item) => item.celex === act.celex) ?? null : null
 }
 
 /** Stavak u dijelove do `max` znakova, na granici rečenice (rečenica dulja od granice ostaje cijela). */
