@@ -3,7 +3,9 @@
 // Zasto katalog, a ne pretraga: registri radova (OpenAlex, CROSBI, Crossref) ne nose Narodne novine, EUR-Lex ni ESLJP,
 // pa pravna tema bez kataloga dobije bazen bez ijednog propisa (test engina 2026-12-20, slucaj pravo-diplomski: 1 od 25
 // izvora). Narodne novine nemaju provjerene uvjete automatskog preuzimanja (connectors/manual.ts), a EUR-Lex automatskom
-// klijentu vraca WAF izazov (primary.ts), pa se ovdje nista ne dohvaca: akt je zapis s provjerenim identitetom, poveznica
+// klijentu vraca WAF izazov (primary.ts), pa se ovdje nista ne dohvaca (razlozi i provjera 2026-12-20: LEGAL_CATALOG_NOTE u discover.ts;
+// jedini zakoniti put do teksta bio bi Cellar REST Ureda za publikacije EU, publications.europa.eu/resource/celex/<CELEX> uz Accept
+// application/xhtml+xml, koji odgovara bez prijave, ali traži unos domene u lib/empirical/source-policy.ts i izmjenu rute /api/sources/fetch): akt je zapis s provjerenim identitetom, poveznica
 // vodi na sluzbeni tekst, a clanci su lokatori u retku izvora (izvor je jedan akt).
 //
 // Identitet (naslov, brojevi glasila, CELEX) nije ovdje nego u lib/academic/legal-source.ts (LEGAL_ACTS i NATIONAL_ACTS):

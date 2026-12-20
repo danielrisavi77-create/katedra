@@ -158,6 +158,14 @@ function withoutNote(c: SourceCandidate): SourceCandidate {
   return rest
 }
 
+/**
+ * Zasto katalog akata nema sluzbeni tekst clanaka (provjereno 2026-12-20): zakon.hr uvjetima zabranjuje robote i skrejpere i sam
+ * kaze da nije sluzbeni izvor (robots.txt dopusta sve, ali uvjeti vrijede); narodne-novine.nn.hr nema provjerene uvjete ponovne
+ * uporabe (nije u lib/empirical/source-policy.ts) i objavljuje izvorni tekst glasila, ne vazece procisceni tekst izmijenjenog
+ * zakona; EUR-Lex automatskom klijentu vraca WAF izazov (HTTP 202). Zato je akt zapis s provjerenim identitetom i poveznicom.
+ */
+export const LEGAL_CATALOG_NOTE = 'Katalog najčešćih akata po pojmovima teme, bez službenog teksta članaka: zakon.hr uvjetima zabranjuje automatsko preuzimanje (i nije službeni izvor), Narodne novine nemaju provjerene uvjete ponovne uporabe, a EUR-Lex automatskom klijentu vraća WAF izazov. Otvori poveznicu, citiraj akt u verziji važećoj na datum rada, a članak navedi kao lokator.'
+
 /** Prednost web pogotka u poretku (bodovi registra su od 0 do oko 1,3): web pretraga je prvi put do izvora. */
 export const WEB_PRIORITY_BONUS = 1
 
@@ -649,7 +657,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const legalActs = legalActCandidates(legalText, spec.discipline, now)
   if (legalActs.length) {
     const row = coverage.push({ database: 'Propisi RH i EU (katalog akata)', connector: null, query: null, status: 'ok', hits: legalActs.length, passedFilters: 0, kept: 0,
-      note: 'Katalog najčešćih akata po pojmovima teme, bez mrežnog dohvata (Narodne novine i EUR-Lex nemaju provjerene uvjete automatskog preuzimanja). Citiraj akt u verziji važećoj na datum rada.' }) - 1
+      note: LEGAL_CATALOG_NOTE }) - 1
     for (const t of legalActs) { entries.push({ candidate: t.candidate, row }); primaryReason.set(t.candidate.id, t.reason) }
   }
   const caseHints = legalCaseSuggestions(legalText, spec.discipline)

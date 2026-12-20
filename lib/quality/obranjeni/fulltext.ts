@@ -3,12 +3,12 @@
 // Odlomci zatim idu kroz sectionEvidence (lib/evidence/snapshot.ts) kao u pregledniku.
 import { recordForSource } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
-import { fullTextTargets } from '../../manuscript/source-discovery'
+import { FULLTEXT_MAX_DOIS, fullTextTargets } from '../../manuscript/source-discovery'
 import { ingestOpenFullText, type FullTextCandidate, type IngestFullTextResult } from '../../server/sources/fulltext'
 import type { SourceCandidate } from '../../server/sources/types'
 
-/** Kao autopilot u pregledniku (FULLTEXT_MAX_DOIS), ali benchmark smije više jer nema ograničenja rute. */
-export const BENCHMARK_FULLTEXT_MAX = 12
+/** Isti broj DOI-ja kao autopilot u pregledniku: benchmark mjeri ono sto produkcija stvarno dohvaca. */
+export const BENCHMARK_FULLTEXT_MAX = FULLTEXT_MAX_DOIS
 
 export interface FullTextReport {
   /** Izvori s DOI-jem za koje je dohvat pokušan. */
@@ -18,7 +18,7 @@ export interface FullTextReport {
   passages: number
   failures: Record<string, number>
   /** version: verzija otvorene kopije (OpenAlex/Unpaywall); pagination dropped = druga verzija, odlomci bez stranica. */
-  sources: Array<{ id: string; ok: boolean; passages: number; code?: string; via?: string; version?: string | null; pagination?: 'listed' | 'dropped'; attempts?: Array<{ via: string; host: string; failure: string }> }>
+  sources: Array<{ id: string; ok: boolean; passages: number; code?: string; message?: string; via?: string; version?: string | null; pagination?: 'listed' | 'dropped'; attempts?: Array<{ via: string; host: string; failure: string }> }>
 }
 
 export interface CaseFullText { records: EvidenceSourceRecord[]; report: FullTextReport }
@@ -46,7 +46,7 @@ export async function fetchCaseFullText(input: { candidates: readonly SourceCand
     } else {
       const code = got.ok === false ? got.code : 'empty'
       report.failures[code] = (report.failures[code] ?? 0) + 1
-      report.sources.push({ id: target.id, ok: false, passages: 0, code, ...(got.ok === false && got.attempts.length ? { attempts: got.attempts } : {}) })
+      report.sources.push({ id: target.id, ok: false, passages: 0, code, ...(got.ok === false && got.message ? { message: got.message } : {}), ...(got.ok === false && got.attempts.length ? { attempts: got.attempts } : {}) })
     }
   }
   return { records, report }

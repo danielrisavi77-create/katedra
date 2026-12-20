@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { EvidenceSourceRecord } from '../evidence/types'
 import { createManuscript } from './model'
-import { discoverRequestBody, fetchFullTexts, foundSources, fullTextTargets, newCandidates, requestDiscover, sourceVerdict, withCandidates, type SourceCandidate } from './source-discovery'
+import { discoverRequestBody, fetchFullTexts, foundSources, FULLTEXT_BATCH, FULLTEXT_MAX_DOIS, FULLTEXT_RETRIES, FULLTEXT_RETRY_WAIT_MS, fullTextFailureSummary, fullTextTargets, newCandidates, requestDiscover, sourceVerdict, withCandidates, type SourceCandidate } from './source-discovery'
 
 export function candidate(id: string, extra: Partial<SourceCandidate> = {}): SourceCandidate {
   return {
@@ -92,17 +92,59 @@ describe('full text fetch', () => {
     expect(out.failed).toBe(2)
   })
 
-  it('a refused call (rate limit) stops the fetch and keeps what arrived', async () => {
+  it('a refused call (rate limit) is waited out and repeated; what arrived stays and nothing is lost', async () => {
     let n = 0
+    const waits: number[] = []
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      n += 1
+      if (n === 2 || n === 3) return new Response(JSON.stringify({ error: 'Previše dohvata' }), { status: 429 })
+      const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
+      return new Response(JSON.stringify({ results: dois.map((doi) => ({ doi, ok: true, record: record('src') })) }), { status: 200 })
+    })
+    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')], { fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
+    expect(out).toMatchObject({ stoppedEarly: false, failed: 0 })
+    expect(out.records).toHaveLength(3)
+    expect(waits).toEqual([FULLTEXT_RETRY_WAIT_MS, FULLTEXT_RETRY_WAIT_MS])
+  })
+
+  it('negative control: a limit that never lifts (or any other server error) stops the fetch and keeps what arrived', async () => {
+    let n = 0
+    const waits: number[] = []
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
       n += 1
       if (n > 1) return new Response(JSON.stringify({ error: 'Previše dohvata' }), { status: 429 })
       const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
       return new Response(JSON.stringify({ results: dois.map((doi) => ({ doi, ok: true, record: record('src') })) }), { status: 200 })
     })
-    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')], { fetchImpl: fetchImpl as unknown as typeof fetch })
+    const targets = [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')]
+    const out = await fetchFullTexts('p1', targets, { fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
     expect(out).toMatchObject({ stoppedEarly: true, failed: 1 })
     expect(out.records).toHaveLength(2)
+    expect(waits).toHaveLength(FULLTEXT_RETRIES)
+    const broken = vi.fn(async () => new Response('{}', { status: 502 }))
+    const outBroken = await fetchFullTexts('p1', targets, { fetchImpl: broken as unknown as typeof fetch, sleep: async () => { throw new Error('502 se ne ceka') } })
+    expect(outBroken).toMatchObject({ stoppedEarly: true, failed: 3 })
+  })
+
+  it('failures carry the reason per source and sum up in a readable line', async () => {
+    const codes: Record<string, string> = { '10.1000/a': 'not_open_access', '10.1000/b': 'robots_disallowed', '10.1000/c': 'not_open_access', '10.1000/d': 'ingest_failed' }
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
+      return new Response(JSON.stringify({ results: dois.filter((doi) => doi !== '10.1000/d').map((doi) => ({ doi, ok: false, code: codes[doi] })) }), { status: 200 })
+    })
+    const out = await fetchFullTexts('p1', ['a', 'b', 'c', 'd'].map((x) => candidate(`doi:10.1000/${x}`)), { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(out.failures).toEqual([
+      { id: 'doi:10.1000/a', code: 'not_open_access' }, { id: 'doi:10.1000/b', code: 'robots_disallowed' },
+      { id: 'doi:10.1000/c', code: 'not_open_access' }, { id: 'doi:10.1000/d', code: 'no_answer' },
+    ])
+    expect(fullTextFailureSummary(out.failures)).toBe('nema otvorene kopije: 2, bez odgovora poslužitelja: 1, stranica ne dopušta automatski dohvat (robots.txt): 1')
+    expect(fullTextFailureSummary([])).toBe('')
+  })
+
+  it('production limit covers the benchmark and what the route allows: 15 DOIs are 8 calls', async () => {
+    const { SOURCE_LIMITS } = await import('../server/sources/rate-limit')
+    expect(FULLTEXT_MAX_DOIS).toBe(15)
+    expect(Math.ceil(FULLTEXT_MAX_DOIS / FULLTEXT_BATCH)).toBeLessThanOrEqual(SOURCE_LIMITS.fetch.max)
   })
 })
 
