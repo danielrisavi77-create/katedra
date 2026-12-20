@@ -368,6 +368,31 @@ describe('AI kuke', () => {
     expect(selectFromPool(pool, { spec: small }).candidates).toEqual([])
   })
 
+  describe('dopuna do minimuma ne unosi izvore druge regije, populacije ili jezika (nalaz 2026-12-20: FPZG, UNIZD)', () => {
+    const mk = (n: number, screening: 'yes' | 'maybe', score: number): RankedSource => ({ ...cand({ id: `doi:10.1/r${n}`, doi: `10.1/r${n}`, title: `Euroskepticizam r${n}` }), score, relevance: 0.5, bucket: 'peerReviewed', relevanceLevel: 'maybe', relevanceBasis: 'pojmovi', relevanceReason: 'Djelomicno.', headHit: true, screening })
+    const small = { ...spec, minSources: { ...spec.minSources, total: 3 } }
+    const pool = { ranked: [mk(1, 'maybe', 0.9), mk(2, 'maybe', 0.8), mk(3, 'maybe', 0.7), mk(4, 'maybe', 0.6)], coverage: [], queries: [], filters: filtersFromSpec(spec, NOW), warnings: [], retrievedAt: NOW.toISOString(), excluded: [], concepts: ['euroskepticizam'], rows: {} }
+    const verdicts = new Map(pool.ranked.map((r) => [r.id, r.screening!]))
+
+    it('"mozda" s razlogom "druga regija/populacija/jezik" ostaje izvan dopune; popis staje ispod minimuma s porukom i prijedlogom', () => {
+      const reasons = new Map([['doi:10.1/r1', 'društvene mreže i politička participacija mladih, druga regija; teorijski okvir'], ['doi:10.1/r2', 'mladi u Nigeriji: druga populacija'], ['doi:10.1/r3', 'Drugi jezik (nizozemski), ali pojam teme'], ['doi:10.1/r4', 'društvene mreže i izbori u Hrvatskoj']])
+      const res = selectFromPool(pool, { spec: small, screening: { verdicts, reasons } })
+      expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/r4'])
+      expect(res.meetsMinSources).toBe(false)
+      const warn = res.warnings.find((w) => w.startsWith('Popis staje ispod najmanjeg broja namjerno'))
+      expect(warn).toContain('3 izvora')
+      expect(warn).toContain('Prijedlog')
+    })
+
+    it('negativna kontrola: isti izvori s razlogom koji ne govori o drugoj regiji i dalje dopunjuju do minimuma', () => {
+      const reasons = new Map(pool.ranked.map((r) => [r.id, 'društvene mreže i politička participacija mladih, teorijski okvir']))
+      const res = selectFromPool(pool, { spec: small, screening: { verdicts, reasons } })
+      expect(res.candidates).toHaveLength(3)
+      expect(res.meetsMinSources).toBe(true)
+      expect(res.warnings.join(' ')).not.toContain('namjerno')
+    })
+  })
+
   it('pad screenera ne rusi pretragu: vrijedi stroga presuda po pojmovima', async () => {
     const res = await discoverSources({ ...base, screen: async () => { throw new Error('model down') } })
     expect(res.candidates).toHaveLength(2)

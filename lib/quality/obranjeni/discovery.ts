@@ -86,10 +86,13 @@ export interface DiscoveryInput {
   env?: DiscoverOptions['env']
 }
 
-const tooFew = (n: number, spec: PaperSpec, how: string): DiscoveryStep => ({
+const tooFew = (n: number, spec: PaperSpec, how: string, note?: string): DiscoveryStep => ({
   status: 'ceka', pending: [],
-  reason: `premalo izvora: ${n} od najmanje ${spec.minSources.total} (${how}); proširi upite ili dostavi izvori/<id>.json`,
+  reason: `premalo izvora: ${n} od najmanje ${spec.minSources.total} (${how}); proširi upite ili dostavi izvori/<id>.json${note ? `. ${note}` : ''}`,
 })
+
+/** Poruka da dopuna do minimuma nije uvrstila izvore koje je model oznacio kao drugu regiju, populaciju ili jezik (discover.ts). */
+const offTopicNote = (result: DiscoverResult): string | undefined => result.warnings.find((w) => w.startsWith('Popis staje ispod najmanjeg broja namjerno'))
 
 /** Profil i program studija iz slucaja: iz njih se izvodi jezik studija (study-language.ts). */
 const studyTextOf = (c: DiscoveryCase): string => `${c.profileId ?? ''} ${c.programme ?? ''}`.trim()
@@ -149,6 +152,6 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
     results: webAnswer.resultCount, hits: webAnswer.hits.length, rejected: webAnswer.rejected, confirmed: Number.isFinite(confirmed) ? confirmed : null, titles: webAnswer.hits.map((h) => h.title),
   }
   const kept = applyExclusion(result.candidates, exclusion).kept
-  if (kept.length < spec.minSources.total) return { ...tooFew(kept.length, spec, `upiti: ${result.queries.join(' | ')}`), ...(pool ? { pool } : {}) }
+  if (kept.length < spec.minSources.total) return { ...tooFew(kept.length, spec, `upiti: ${result.queries.join(' | ')}`, offTopicNote(result)), ...(pool ? { pool } : {}) }
   return { status: 'gotovo', candidates: result.candidates, origin: 'registri', result, modelStep: pojmovi, webStep, webReport, ...(screenStep ? { screenStep } : {}), ...(pool ? { pool } : {}) }
 }

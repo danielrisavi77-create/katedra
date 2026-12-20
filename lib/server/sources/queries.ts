@@ -18,7 +18,10 @@ const HR_STOP = new Set((
   'imaju ulogu ulozi uloge djeluje djeluju podrucju području podrucje područje ponajprije okvir okviru akter akterom odlucuju odlučuju ' +
   'mjeri mjera kojoj kojem kojim kakvu kakvoj njoj njemu njima njih ' +
   // opce rijeci tema koje same nikad nisu upit ("granice nadzora", "primjena alata")
-  'granice granica granici granicu granicama granicom primjena primjene primjeni primjenu primjenom alat alata alati alatima alatom praksa prakse praksi praksu'
+  'granice granica granici granicu granicama granicom primjena primjene primjeni primjenu primjenom alat alata alate alati alatima alatom praksa prakse praksi praksu ' +
+  // mjere, prilozi i glagoli iz pitanja ("najcesce koriste", "s kojim ucinkom") koji sami nikad nisu pojam teme
+  'ucestalost ucestalosti zastupljenost najcesce najcesci najcesca koriste koristi koristiti koristenje ucinkom ucinak ucinka ucinci ' +
+  'povezano povezan povezana povezani povezanost stupanja stupanje snagu snazi'
 ).split(/\s+/).map((w) => foldDiacritics(w)))
 
 const EN_STOP = new Set('the of in on and or for to a an by with from at as is are was were between during after before'.split(' '))
@@ -39,6 +42,7 @@ const GLOSSARY: Array<[string, string]> = [
   ['latinsk', 'Latin American'], ['amerik', 'America'], ['integrac', 'integration'], ['legitim', 'legitimacy'], ['povjerenj', 'trust'],
   ['hrvatsk', 'Croatia'], ['skol', 'school'], ['euroskept', 'Euroscepticism'], ['intergovern', 'intergovernmentalism'], ['nadnacional', 'supranational'], ['supranacional', 'supranational'],
   // Ekonomija (rjecnik struke, ne naslovi): pojmovni oblik za englesku literaturu.
+  ['marketing', 'marketing'], ['anglicizm', 'anglicisms'], ['anglicizam', 'anglicisms'], ['prilagod', 'adaptation'], ['novin', 'newspapers'], ['francusk', 'French'], ['jezik', 'language'], ['jezicn', 'linguistic'],
   ['inflac', 'inflation'], ['potros', 'consumption'], ['kucanst', 'households'], ['cijen', 'prices'], ['nezaposlen', 'unemployment'],
   ['zaposlenic', 'employees'], ['zaposlenik', 'employees'], ['poslodav', 'employer'], ['nadzor', 'monitoring'], ['videonadzor', 'video surveillance'], ['gdpr', 'GDPR'], ['zaposlen', 'employment'], ['placeb', 'placebo'], ['placent', 'placenta'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],
   ['investic', 'investment'], ['porez', 'tax'], ['fiskal', 'fiscal'], ['monetar', 'monetary'], ['bankars', 'banking'], ['turiz', 'tourism'],
@@ -72,7 +76,7 @@ const BIGRAMS: Array<[RegExp, string]> = [
   // Visecrijecni pojmovi drugih struka (rjecnik struke): inace se raspadnu na opce rijeci.
   [/\bpravo\w*\s+na\s+zaborav\w*/, 'right to be forgotten'],
   [/\bopc\w*\s+uredb\w*\s+o\s+zastit\w*\s+(?:osobnih\s+)?podat\w*/, 'General Data Protection Regulation'],
-  [/\bnadzor\w*(?:\s+\w+){0,2}\s+zaposlenik\w*/, 'employee monitoring'],
+  [/\bnadzor\w*(?:\s+\w+){0,2}\s+(?:zaposleni[ck]|radni[ck])\w*/, 'employee monitoring'],
   [/\b(?:zastit\w*\s+)?osobn\w*\s+podat\w*/, 'personal data protection'],
   [/\bslobod\w*\s+izrazavanj\w*/, 'freedom of expression'],
   [/\bsud\w*\s+(?:europske\s+unije|eu)\b/, 'Court of Justice of the European Union'],
@@ -88,6 +92,16 @@ const BIGRAMS: Array<[RegExp, string]> = [
   [/\bminimaln\w*\s+plac\w*/, 'minimum wage'],
   [/\bkontroln\w*\s+(?:posjet|pregled)\w*/, 'follow-up visits'],
   [/\bstop\w*\s+odziv\w*/, 'response rate'],
+]
+
+/**
+ * Visecrijecni pojmovi samo za ENGLESKE UPITE (englishTerms). Nisu u BIGRAMS: ondje ih koristi i provjera pojmova modela
+ * (concepts.ts), a engleski oblik koji nije u temi ni rjecniku mora tamo i dalje ostati nepotvrden (nalaz 2026-12-20).
+ */
+const QUERY_BIGRAMS: Array<[RegExp, string]> = [
+  [/\bdigitaln\w*\s+marketing\w*/, 'digital marketing'],
+  [/\bmal\w*\s+(?:i\s+)?srednj\w*\s+poduzec\w*/, 'small and medium-sized enterprises'],
+  [/\bzakon\w*\s+o\s+rad\w*/, 'Labour Act'],
 ]
 
 /** Visecrijecni pojmovi rjecnika (svedeni tekst): za pojmovne skupine bez rjecnika struke (concepts.ts). */
@@ -112,7 +126,7 @@ export function lemmaGuess(word: string): string {
   return word.replace(/(izm)(a|u|om|e|ima|om)$/i, '$1').replace(/izm$/i, 'izam')
 }
 
-const HR_PHRASES: RegExp[] = [/(?:zajedni[cč]k\p{L}*\s+)?vanjsk\p{L}*\s+i\s+sigurnosn\p{L}*\s+politik\p{L}*/iu, /dr[zž]av\p{L}*\s+[cč]lanic\p{L}*/iu, /lisabonsk\p{L}*\s+ugovor\p{L}*/iu, /europsk\p{L}*\s+unij\p{L}*/iu, /(?:dru[sš]tven|socijaln)\p{L}*\s+mre[zž]\p{L}*/iu, /javn\p{L}*\s+mnijenj\p{L}*/iu, /javn\p{L}*\s+politik\p{L}*/iu, /me[dđ]unarodn\p{L}*\s+odnos\p{L}*/iu]
+const HR_PHRASES: RegExp[] = [/(?:zajedni[cč]k\p{L}*\s+)?vanjsk\p{L}*\s+i\s+sigurnosn\p{L}*\s+politik\p{L}*/iu, /dr[zž]av\p{L}*\s+[cč]lanic\p{L}*/iu, /lisabonsk\p{L}*\s+ugovor\p{L}*/iu, /europsk\p{L}*\s+unij\p{L}*/iu, /(?:dru[sš]tven|socijaln)\p{L}*\s+mre[zž]\p{L}*/iu, /javn\p{L}*\s+mnijenj\p{L}*/iu, /javn\p{L}*\s+politik\p{L}*/iu, /me[dđ]unarodn\p{L}*\s+odnos\p{L}*/iu, /zakon\p{L}*\s+o\s+rad\p{L}*/iu, /op[cć]\p{L}*\s+uredb\p{L}*\s+o\s+za[sš]tit\p{L}*\s+(?:osobnih\s+)?podata\p{L}*/iu]
 
 function words(text: string): string[] {
   return text.replace(/[^\p{L}\p{N}\s_-]+/gu, ' ').split(/\s+/).map((w) => w.replace(/^-+|-+$/g, '')).filter(Boolean)
@@ -139,12 +153,51 @@ export function contentTerms(text: string): string[] {
   return out
 }
 
+/** Veznici koji spajaju pojmove u istoj skupini ("malim i srednjim poduzecima"); sve ostale zaustavne rijeci prekidaju skupinu. */
+const JOINERS = new Set(['i', 'te', 'ili'])
+/**
+ * Pridjevski oblik zavisnih padeza (digitalnog, malim, srednjih, hrvatskoj): sam nikad nije pojam ni upit, a na kraju skupine
+ * je ostatak recenice ("granice dopustenog"). Samo nastavci koji nisu imenicki (-ima, -om i -em ostaju: zaposlenicima, zakonom).
+ */
+const isAdjectiveForm = (folded: string) => folded.length >= 5 && folded !== 'hrvatskoj' && /(?:og|eg|oga|ega|im|ih|oj|ej|ome|emu|omu)$/.test(folded)
+
+/**
+ * Imenicke skupine teme: uzastopni sadrzajni pojmovi izmedu zaustavnih rijeci ("digitalnog marketinga", "malim srednjim poduzecima",
+ * "istocnoj Hrvatskoj"). Skupina je jedinica upita, pa upit nikad ne spoji pridjev jedne skupine s imenicom druge
+ * ("digitalnog malim"). Pridjevski oblik na kraju skupine otpada, a skupina samo od pridjevskih oblika nije pojam.
+ */
+export function topicPhrases(text: string): string[][] {
+  const chunks: string[][] = []
+  let current: string[] = []
+  const close = () => {
+    while (current.length && isAdjectiveForm(foldDiacritics(current[current.length - 1]))) current.pop()
+    if (current.length && !current.every((t) => isAdjectiveForm(foldDiacritics(t)))) chunks.push(current)
+    current = []
+  }
+  for (const w of words(mergePhrases(text))) {
+    const f = foldDiacritics(w)
+    if (JOINERS.has(f)) continue
+    if (f.length < 4 || /^\d+$/.test(f) || HR_STOP.has(f) || EN_STOP.has(f)) { close(); continue }
+    // Kratica s hrvatskim nastavkom (GDPR-a, GDPR-u) je kratica: nastavak otpada.
+    current.push(w.replace(/^(\p{Lu}{2,6})-\p{L}{1,3}$/u, '$1').toLowerCase().replace(/_/g, ' '))
+  }
+  close()
+  // Isti pojam u dvije skupine ostaje samo u prvoj.
+  const seen = new Set<string>()
+  return chunks.map((chunk) => chunk.filter((t) => { const f = foldDiacritics(t); if (seen.has(f)) return false; seen.add(f); return true })).filter((chunk) => chunk.length)
+}
+
+/** Skupine kao nizovi (rijeci razmaknute), redom pojavljivanja: atomi upita. */
+function phraseAtoms(text: string): string[] {
+  return topicPhrases(text).map((chunk) => chunk.join(' '))
+}
+
 /** Engleski pojmovi iz rjecnika: samo ono sto se pouzdano prepoznaje, redom pojavljivanja. */
 export function englishTerms(text: string): string[] {
   const folded = foldDiacritics(text)
   const found: Array<{ at: number; en: string }> = []
   const covered: Array<[number, number]> = []
-  for (const [re, en] of BIGRAMS) {
+  for (const [re, en] of [...BIGRAMS, ...QUERY_BIGRAMS]) {
     const m = re.exec(folded)
     if (m) { found.push({ at: m.index, en }); covered.push([m.index, m.index + m[0].length]) }
   }
@@ -153,27 +206,32 @@ export function englishTerms(text: string): string[] {
     const f = m[0]
     if (f.length < 4 || HR_STOP.has(f) || covered.some(([a, b]) => m!.index >= a && m!.index < b)) continue
     const hit = GLOSSARY.find(([root]) => f.startsWith(root))
-    if (hit) found.push({ at: m.index, en: hit[1] })
+    // Rijec koju vec nosi pronadeni visecrijecni pojam ("marketing" uz "digital marketing") ne ide kao zaseban pojam.
+    if (hit && !found.some((x) => x.en.includes(' ') && x.en.toLowerCase().split(/\s+/).includes(hit[1].toLowerCase()))) found.push({ at: m.index, en: hit[1] })
   }
   const out: string[] = []
   for (const { en } of found.sort((a, b) => a.at - b.at)) if (!out.includes(en)) out.push(en)
   return out
 }
 
-function combine(terms: string[], max: number): string[] {
+function combine(terms: string[], max: number, maxWords = 8, phrases = false): string[] {
   const out: string[] = []
+  const wordsIn = (q: string) => q.split(/\s+/).length
   const push = (parts: string[]) => {
     const q = parts.join(' ').trim()
-    const n = parts.join(' ').split(/\s+/).length
+    const n = wordsIn(q)
     // Vise rijeci samo kad su to visecrijecni pojmovi ("common foreign and security policy"), najvise tri pojma.
-    if (n >= 2 && (n <= 5 || (parts.length <= 3 && n <= 8)) && !out.includes(q)) out.push(q)
+    if (n >= 2 && (n <= 5 || (parts.length <= 3 && n <= maxWords)) && !out.includes(q)) out.push(q)
   }
   if (terms.length < 2) return terms.length ? [terms[0]] : []
-  push(terms.slice(0, Math.min(4, terms.length)))
+  // Visecrijecni glavni pojam (imenicka skupina) je i sam upit: najprije on, pa spojevi s drugim skupinama.
   const head = terms[0]
+  if (phrases && wordsIn(head) >= 2) push([head])
+  push(terms.slice(0, Math.min(4, terms.length)))
   for (let i = 1; i < terms.length && out.length < max; i += 1) push([head, terms[i]])
   if (terms.length > 3) push([terms[0], terms[1], terms[terms.length - 1]])
   if (terms.length > 4) push(terms.slice(1, 5))
+  if (phrases) for (const t of terms.slice(1)) if (wordsIn(t) >= 2) push([t])
   return out.slice(0, max)
 }
 
@@ -183,13 +241,17 @@ export interface BuiltQueries { hr: string[]; en: string[] }
 export function buildQueries(input: { topic: string; researchQuestion?: string; maxHr?: number; maxEn?: number }): BuiltQueries {
   const maxHr = input.maxHr ?? 4
   const maxEn = input.maxEn ?? 3
-  const hrTerms = contentTerms(input.topic)
-  const rqTerms = contentTerms(input.researchQuestion ?? '').filter((t) => !hrTerms.some((h) => foldDiacritics(h) === foldDiacritics(t)))
-  const lemma = hrTerms.map(lemmaGuess)
-  const base = combine(lemma, maxHr)
-  const withQuestion = rqTerms.length ? combine([lemma[0] ?? '', ...rqTerms.slice(0, 3)].filter(Boolean), 2) : []
+  // Atomi upita su imenicke skupine (topicPhrases), ne pojedinacne rijeci: upit ne spaja pridjev jedne skupine s imenicom druge.
+  const hrTerms = phraseAtoms(input.topic)
+  const topicTokens = new Set(hrTerms.flatMap((a) => a.split(' ').map((t) => foldDiacritics(t))))
+  // Pitanje dodaje samo skupine kojih tema nema: skupina ciji su pojmovi (po korijenu, pridjevski oblici ne racunaju) vec u temi otpada.
+  const inTopic = (t: string) => { const f = foldDiacritics(t); return topicTokens.has(f) || [...topicTokens].some((x) => x.slice(0, 5) === f.slice(0, 5) && Math.min(x.length, f.length) >= 5) }
+  const rqTerms = phraseAtoms(input.researchQuestion ?? '').filter((a) => !a.split(' ').filter((t) => !isAdjectiveForm(foldDiacritics(t))).every(inTopic))
+  const lemma = hrTerms.map((a) => a.split(' ').map(lemmaGuess).join(' '))
+  const base = combine(lemma, maxHr, 6, true)
+  const withQuestion = rqTerms.length ? combine([lemma[0] ?? '', ...rqTerms.slice(0, 3)].filter(Boolean), 2, 6, true) : []
   const hr: string[] = []
-  for (const q of [...base.slice(0, 2), ...withQuestion, ...base.slice(2), ...combine(hrTerms, maxHr)]) {
+  for (const q of [...base.slice(0, 2), ...withQuestion, ...base.slice(2), ...combine(hrTerms, maxHr, 6, true)]) {
     if (!hr.some((x) => foldDiacritics(x) === foldDiacritics(q))) hr.push(q)
     if (hr.length >= maxHr) break
   }

@@ -403,7 +403,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const mix = SOURCE_MIX[input.discipline]
   const keywords = topicKeywords(input.topic ?? '')
   // Kratki kljucni upiti (sources/queries.ts); stari AND-oblik samo kad graditelj nema nista.
-  const built = buildQueries({ topic: input.topic ?? '' })
+  const built = buildQueries({ topic: input.topic ?? '', researchQuestion: input.researchQuestion ?? undefined })
   const conceptList = [...new Set((input.concepts ?? []).map((item) => item.trim()).filter(Boolean))].slice(0, 6)
   const fromConcepts = conceptList.length ? conceptQueries(conceptList) : []
   const study = studyLanguages([input.profile?.label, input.studyText].filter(Boolean).join(' '))

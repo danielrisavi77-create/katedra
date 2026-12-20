@@ -37,7 +37,7 @@ export function buildScreenPrompt(request: ScreenRequest): ScreenPrompt {
     DATA_RULE,
     SCREEN_TASK_LINE,
     '"da": izvor izravno nosi dio rada (teorijski okvir, pojam teme, slučaj ili pravni okvir koji tema imenuje). "mozda": dodiruje temu, ali nije jasno nosi li ijedan dio rada. "ne": druga tema ili samo opća riječ iz teme.',
-    'Izravan je i rad o istoj pojavi u istoj regiji ili populaciji kao pitanje, iako ne ponavlja pitanje ni sve pojmove teme ("da"); druga regija, populacija ili pojava nije.',
+    'Izravan je i rad o istoj pojavi u istoj regiji ili populaciji kao pitanje, iako ne ponavlja pitanje ni sve pojmove teme ("da"); druga regija, populacija ili pojava nije; ako je ipak "mozda", razlog sadrži izraz "druga regija", "druga populacija" ili "drugi jezik".',
     'Knjiga ili poglavlje koje cijelo obrađuje glavni pojam teme nosi teorijski okvir ("da").',
     '"mozda" znači "moguće korisno", ne "odbaci": koristi ga kad izvor dodiruje temu pa ga student može uvrstiti nakon provjere; "ne" je samo za drugu temu. Budi strog s "da": dodijeli ga samo kad izvor izravno nosi dio rada. Rad o drugoj politici, zemlji ili pojavi koji samo spominje pojam teme je "ne".',
     'Kandidat s poljem "temeljno_djelo": true je temeljno djelo (klasik koji citiraju najcitiraniji radovi o pojmu teme). Za njega NE vrijedi vremenski prozor iz kriterija uključivanja (npr. "zadnjih N godina"): klasici su dopušteni kad su opravdani. Ocijeni ga samo po tome nosi li teorijski okvir ili pojam teme; starost nikad nije razlog za "mozda" ili "ne".',
