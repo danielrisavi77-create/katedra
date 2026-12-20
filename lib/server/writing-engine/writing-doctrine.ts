@@ -14,6 +14,7 @@
 // ostaju ravni (odluka vlasnika, suprotno paketu). Pravila specifična za ustanovu dolaze iz
 // sloja fakulteta (FacultyOverlay.writingRules, npr. glas_fpzg.md §1, §3, §5 i §6 za FPZG).
 import { MARKERS } from '../../academic/markers'
+import { distinctConnectivesMinFor } from '../../quality/style/ai-style'
 import type { FacultyOverlay } from './faculties/types'
 import { DATA_MARKER } from './no-data'
 
@@ -31,10 +32,20 @@ const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticl
 export const COHESION_RULE = 'Rečenice i odlomke veže stvaran odnos (jer, stoga, međutim, iako); nijedan veznik, ni "pa", ne prevladava.'
 
 /** Pragovi kohezije iz check_ai_style.py PRAGOVI (kohezija_na_1000, razlicitih_veznika_min, udio_jednog_veznika_max). */
-export const COHESION_THRESHOLDS = { perThousand: [15, 22], distinctMin: 20, singleMaxPerThousand: 2.5, paMaxPerThousand: 1.5, paMaxPerPart: 2, singleMaxPerPart: 3 } as const
+export const COHESION_THRESHOLDS = { perThousand: [15, 22], distinctMin: 20, singleMaxPerThousand: 2.5, paMaxPerThousand: 1.5, paMaxPerPart: 1, singleMaxPerPart: 3 } as const
 
-/** Prag dvotočke u provjeri stila (lib/quality/style: dvotocka-na-recenice 4 na 100 rečenica, prose-traps 3 na 1.000 riječi). */
-export const COLON_THRESHOLDS = { per100Sentences: 4, per1000Words: 3 } as const
+/**
+ * Prag dvotočke u provjeri stila (lib/quality/style): dvotocka-na-recenice 4 na 100 rečenica (repetition.ts) i prose-traps 3 na
+ * 1.000 riječi uz najmanje 4 dvotočke (TRAP_THRESHOLDS). Uz medijan od 20 do 24 riječi to je oko 45 rečenica na 1.000 riječi,
+ * pa su 4 na 100 rečenica oko 2 na 1.000 riječi: strože pravilo je mjerodavno, i u uputi stoji samo ono (prije je pisalo "oko 3").
+ */
+export const COLON_THRESHOLDS = { per100Sentences: 4, per1000Words: 2, perPartMax: 1 } as const
+
+/** Ograde (", a ne", "ne dokazuje") iz provjere stila: hedgesPer1000Max 4,0; u kratkom dijelu to je jedna ograda (dvije u 300 riječi su 6,7 na 1.000). */
+export const HEDGE_THRESHOLDS = { per1000: 4, perPartMax: 1 } as const
+
+/** Ritam iz provjere stila: sd duljine rečenice najmanje 8, rečenice od 35 riječi i dulje najviše 18 %, do 10 riječi najviše 15 %, najdulja 45. */
+export const RHYTHM_THRESHOLDS = { sdMin: 8, longShareMax: 18, shortShareMax: 15, longestMax: 45, breakAbove: 40 } as const
 
 /**
  * Repertoar veznih sredstava iz stil_pipeline.md korak 2 (isti kao check_ai_style.py VEZNICI), bez "doduše": ta riječ
@@ -54,22 +65,26 @@ const [COHESION_LOW, COHESION_HIGH] = COHESION_THRESHOLDS.perThousand
  * se s duljinom, jer 20 različitih veznih sredstava u 300 riječi nije ostvarivo. `words` je duljina dijela koji se piše.
  */
 export function cohesionLines(words?: number): string[] {
-  const scaled = typeof words === 'number' && words > 0 && words < 1000
+  const known = typeof words === 'number' && words > 0
+  const scaled = known && words < 1000
   const low = scaled ? Math.max(2, Math.ceil((words * COHESION_LOW) / 1000)) : COHESION_LOW
   const high = scaled ? Math.max(low + 1, Math.round((words * COHESION_HIGH) / 1000)) : COHESION_HIGH
-  const distinct = scaled ? Math.min(COHESION_THRESHOLDS.distinctMin, Math.max(3, Math.ceil(words / 50))) : COHESION_THRESHOLDS.distinctMin
+  // Broj različitih veznih sredstava prati prag provjere stila za tu duljinu (20 tek od 3.000 riječi), ne strože od njega.
+  const distinct = known ? distinctConnectivesMinFor(words) : COHESION_THRESHOLDS.distinctMin
   const single = scaled
     ? `nijedno ne ponavljaj više od ${COHESION_THRESHOLDS.singleMaxPerPart} puta u dijelu, a "pa" najviše ${COHESION_THRESHOLDS.paMaxPerPart} puta`
-    : `nijedno ne prelazi oko ${String(COHESION_THRESHOLDS.singleMaxPerThousand).replace('.', ',')} na 1.000 riječi, a "pa" najviše oko ${String(COHESION_THRESHOLDS.paMaxPerThousand).replace('.', ',')} na 1.000 riječi (najviše ${COHESION_THRESHOLDS.paMaxPerPart} puta u potpoglavlju)`
+    : `nijedno ne prelazi oko ${String(COHESION_THRESHOLDS.singleMaxPerThousand).replace('.', ',')} na 1.000 riječi, a "pa" najviše oko ${String(COHESION_THRESHOLDS.paMaxPerThousand).replace('.', ',')} na 1.000 riječi (u kraćem dijelu ${COHESION_THRESHOLDS.paMaxPerPart} put)`
   const target = scaled
-    ? `U ovom dijelu od oko ${words} riječi cilj je ${low} do ${high} veznih sredstava (to je ${COHESION_LOW} do ${COHESION_HIGH} na 1.000 riječi), najmanje ${distinct} različitih; za poglavlje od 1.000 i više riječi cilj je najmanje ${COHESION_THRESHOLDS.distinctMin} različitih`
-    : `Cilj je kohezija od ${COHESION_LOW} do ${COHESION_HIGH} na 1.000 riječi, s najmanje ${COHESION_THRESHOLDS.distinctMin} različitih veznih sredstava`
+    ? `U ovom dijelu od oko ${words} riječi cilj je ${low} do ${high} veznih sredstava (to je ${COHESION_LOW} do ${COHESION_HIGH} na 1.000 riječi), najmanje ${distinct} različitih; 20 različitih traži tek poglavlje od 3.000 i više riječi`
+    : known
+      ? `Cilj je kohezija od ${COHESION_LOW} do ${COHESION_HIGH} na 1.000 riječi, s najmanje ${distinct} različitih veznih sredstava (${COHESION_THRESHOLDS.distinctMin} tek od 3.000 riječi)`
+      : `Cilj je kohezija od ${COHESION_LOW} do ${COHESION_HIGH} na 1.000 riječi, s najmanje ${COHESION_THRESHOLDS.distinctMin} različitih veznih sredstava (za poglavlje od 3.000 i više riječi, kraći dio razmjerno manje)`
   return [
     `${COHESION_RULE} ${target}; ${single}.`,
     `Repertoar: ${COHESION_REPERTOIRE.join(', ')}.`,
     'Vezno sredstvo stoji samo gdje odnos postoji: "Naime," ili "Dakle," bez sadržaja i "utoliko" ili "nasuprot tome" bez dopusnog ili suprotnog odnosa prazni su šavovi kao "Nadalje".',
     'Barem polovica odlomaka u prvoj rečenici preuzima nit prethodnoga: ponovljenim ključnim pojmom, kontrastom ili posljedicom.',
-    'Kohezija ne smije produljiti rečenice: medijan oko 20 do 24 riječi, nijedna iznad 45; rečenicu dulju od 40 riječi prelomi na prijelazu s tvrdnje na tvrdnju i vezno sredstvo premjesti na početak nove.',
+    `Kohezija ne smije produljiti rečenice: medijan oko 20 do 24 riječi, nijedna iznad ${RHYTHM_THRESHOLDS.longestMax}; rečenicu dulju od ${RHYTHM_THRESHOLDS.breakAbove} riječi prelomi na prijelazu s tvrdnje na tvrdnju i vezno sredstvo premjesti na početak nove. Duljine variraj: rečenica od 35 i više riječi manje od ${RHYTHM_THRESHOLDS.longShareMax} %, od 10 i manje manje od ${RHYTHM_THRESHOLDS.shortShareMax} %.`,
   ]
 }
 
@@ -79,9 +94,9 @@ export const WRITING_DOCTRINE_LINES: readonly string[] = [
   'Analitički ton, treće lice, precizni pojmovi; povezani odlomci, bez popisa s grafičkim oznakama.',
   'Bez praznih fraza ("kroz povijest", "u današnje vrijeme", "u suvremenom svijetu", "neupitno je da", "igra ključnu ulogu", "od iznimne je važnosti") i šavova "Nadalje", "Osim toga", "Također": zauzimaju mjesto veze, a ne nose je; vezu nosi pravi veznik.',
   'Bez tikova "Riječ je o", "Time se", "Iz toga proizlazi" ili "slijedi", "što upućuje na to da", "čime se objašnjava", "se očituje u", pokazne zamjenice s "je" i imenicom na početku rečenice ("Taj je nalaz"), "ne samo da ... nego i" više od dvaput i mehaničkog "Prvo ... Drugo ... Treće" kroz više poglavlja.',
-  'Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") jednom gdje nosi (metodologija, prikaz, zaključak), najviše oko 4 na 1.000 riječi, nikad na kraju svakog odlomka; ograde koje traži mentor ostaju.',
+  `Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") jednom gdje nosi (metodologija, prikaz, zaključak), najviše oko ${HEDGE_THRESHOLDS.per1000} na 1.000 riječi, a u dijelu do 1.000 riječi najviše ${HEDGE_THRESHOLDS.perPartMax}; nikad na kraju svakog odlomka; obrazloženje dizajna je ta jedna ograda; ograde koje traži mentor ostaju.`,
   ...COHESION_LINES,
-  `Dvotočka samo kad uvodi nabrajanje ili definiciju, najviše ${COLON_THRESHOLDS.per100Sentences} na 100 rečenica (oko ${COLON_THRESHOLDS.per1000Words} na 1.000 riječi); kad iza nje stoji samostalna rečenica, stavi točku i počni novu.`,
+  `Dvotočka samo kad uvodi nabrajanje ili definiciju, najviše ${COLON_THRESHOLDS.per100Sentences} na 100 rečenica (oko ${COLON_THRESHOLDS.per1000Words} na 1.000 riječi), a u dijelu do 1.000 riječi najviše ${COLON_THRESHOLDS.perPartMax}; kad iza nje stoji samostalna rečenica, stavi točku i počni novu.`,
   'Bez apozicije između dviju crtica: zatvori nabrajanje i počni novu rečenicu.',
   `U prozi nema napomena studentu ("Napomena za studenta"); samo četiri oznake izvora (${MARKER_LIST}) i jedna za podatke koje student tek prikuplja (${DATA_MARKER}), doslovno.`,
   'Ne definiraj suprotno razini: poznat pojam ne objašnjavaj, uži ne pretpostavljaj.',

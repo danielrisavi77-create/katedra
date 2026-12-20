@@ -20,8 +20,8 @@ describe('buildWritingBrief', () => {
     const m = createManuscript({ projectId: 'p', workType: 'd' })
     const text = brief(m, 'Metodologija')
     // Granica ulaza je od 2026-12-12 60.000 znakova, pa brief nosi punu doktrinu kohezije (writing-doctrine.ts);
-    // ostaje ispod oko 7 % granice (prije 3.500 uz granicu od 20.000, tj. oko 17 %).
-    expect(text.length).toBeLessThan(5_000)
+    // ostaje ispod oko 9 % granice (upute engina 3: ritam, ograde po dijelu i fusnote su dodali oko 200 znakova) (prije 3.500 uz granicu od 20.000, tj. oko 17 %).
+    expect(text.length).toBeLessThan(5_300)
     expect(text).toContain('Odjeljci metodologije')
     expect(text).toContain('RAZINA: Diplomski studij.')
     expect(text).toContain('tematska rečenica')
