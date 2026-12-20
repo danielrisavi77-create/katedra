@@ -221,7 +221,7 @@ export function buildWritingBrief({
     // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
     lines.push(abstractRole
-      ? `OZNAKE: sažetak ne nosi citate ni oznake izvora; vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`
+      ? `OZNAKE: sažetak ne nosi citate ni oznake, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt. Nikad ne izmišljaj izvor, stranicu ni brojku.`
       : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push(abstractRole
       ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'
