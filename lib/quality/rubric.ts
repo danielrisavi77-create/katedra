@@ -324,12 +324,15 @@ function scanCitations(text: string): CitationScan {
   for (const match of text.matchAll(AUTHOR_YEAR)) {
     // Citat uz koji stoji [TREBA IZVOR] (sekundarni navod bez izvornika) već je otvorena oznaka: njome se broji, ne kao citat bez izvora.
     const marked = TREBA_IZVOR_RE.test(match[1]) || TREBA_IZVOR_AFTER.test(text.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 40))
-    for (const part of match[1].split(';')) {
+    for (const whole of match[1].split(';')) {
+      // Sekundarni navod "(X 2018, prema Y 2024)": u popisu mora biti Y (izvor koji je student čitao), X je izvorni autor.
+      const secondary = /\bprema\s+([\s\S]+)$/.exec(whole)
+      const part = secondary && /\d{4}/.test(secondary[1]) ? secondary[1] : whole
       // Popis autora: "A i B", "A, B i C" (tri i više autora u hrvatskom zapisu), "A et al.", "A i sur."; prvi autor je ključ.
       const found = /(\p{Lu}[\p{L}'’-]+)(?:(?:,\s+\p{Lu}[\p{L}'’-]+)*\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4})[a-z]?/u.exec(part.trim())
       if (found) {
         const lead = /^(\p{Lu}[^\d]*?)[,\s]+(?:1[89]|20)\d{2}/u.exec(part.trim())?.[1] ?? found[1]
-        if (!marked) pairs.push({ surname: fold(found[1]), author: found[1], lead: fold(lead), year: found[2], raw: part.trim() })
+        if (!marked) pairs.push({ surname: fold(found[1]), author: found[1], lead: fold(lead), year: found[2], raw: whole.trim() })
         total += 1
       }
     }
@@ -397,8 +400,17 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   const abbreviations = declaredAbbreviations(bodyText)
   // Dvostruko prezime prvog autora ("Plantić Tadić, Ivanković i Džajić 2024"): parser daje zadnju riječ prezimena, pa se
   // izvor prepoznaje i po popisu autora ispred godine.
-  const matchesSurname = (surname: string, pair: { surname: string; lead: string }) =>
-    pair.surname === surname || (surname.includes(' ') && (pair.lead === surname || pair.lead.startsWith(`${surname},`) || pair.lead.startsWith(`${surname} `)))
+  // Parser daje zadnju riječ prvog dvostrukog prezimena, a u slučaju "Sviličić i Mihanović Ijevljev, 2024" prezime drugog autora:
+  // zato se prvi autor popisa traži i u cijelom popisu ispred godine. Crtica i razmak u dvostrukom prezimenu su isto.
+  const spaced = (value: string) => value.replace(/-/g, ' ')
+  const matchesSurname = (surname: string, pair: { surname: string; lead: string }) => {
+    const key = spaced(surname)
+    const lead = spaced(pair.lead)
+    if (!key) return false
+    if (spaced(pair.surname) === key || lead === key) return true
+    if (key.includes(' ')) return lead.startsWith(`${key},`) || lead.startsWith(`${key} `)
+    return /^(?:,|\s+i\s|\s+and\s|\s+&\s|\s+et al|\s+i sur)/.test(lead.slice(key.length)) && lead.startsWith(key)
+  }
   // Pravni akt bez autora (OUZP, ZR, UEU): citat ga imenuje kraticom ili naslovom (legal-source), ne prezimenom.
   const legalOf = (source: QualitySource) => ({ title: source.title ?? '', authors: source.authors, year: source.year, type: source.type, urlOrDoi: source.urlOrDoi, venue: source.venue })
   const matchesLegal = (source: QualitySource, pair: { author: string; year: string }) => {
