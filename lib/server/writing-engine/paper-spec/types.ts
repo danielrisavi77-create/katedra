@@ -11,7 +11,7 @@ import type { LegacyWorkType } from '../../../manuscript/types'
  * Podrijetlo vrijednosti: što je potvrđeno profilom, što je iz struke, što je zadano. `fakultet:profil` je opseg
  * koji profil fakulteta navodi samo tekstom (napomene), ne strukturiranim poljem.
  */
-export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:profil' | 'fakultet:sloj' | 'struka' | 'zadano'
+export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:profil' | 'fakultet:nacrt' | 'fakultet:sloj' | 'struka' | 'zadano'
 
 /** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti. */
 export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci' | 'pomocni'
@@ -80,6 +80,8 @@ export interface PaperSpec {
   sourceMix: SourceMix
   /** Pravila za pisanje iz Lektinog profila (katedra-pack `writing`); null kad ih profil ne navodi. */
   writing?: ProfileWriting | null
+  /** Pravila za pisanje iz nepotpisanih nacrta Lekte (sloj `draft`); null kad ih nema. */
+  writingDraft?: ProfileWriting | null
   researchPlan: {
     databases: ResearchSource[]
     keywords: string[]

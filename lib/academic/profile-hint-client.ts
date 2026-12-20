@@ -4,7 +4,7 @@
  */
 
 import type { DocumentFacts, Margins } from './document-format'
-import { normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
+import { normalizeProfileDraft, normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
 
 const PACK_URL = '/katedra-pack.json'
 
@@ -25,6 +25,7 @@ type PackProfile = {
   manualChecks?: string[]
   submissionFacts?: string[]
   writing?: unknown
+  draft?: unknown
   font?: unknown
   size?: unknown
   spacing?: unknown
@@ -85,6 +86,8 @@ function toHint(p: PackProfile): DoctrineProfileHint {
   if (Array.isArray(p.submissionFacts)) hint.submissionFacts = p.submissionFacts
   const writing = normalizeProfileWriting(p.writing)
   if (writing) hint.writing = writing
+  const draft = normalizeProfileDraft(p.draft)
+  if (draft) hint.draft = draft
   return hint
 }
 

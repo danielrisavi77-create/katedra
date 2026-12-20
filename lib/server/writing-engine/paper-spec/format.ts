@@ -8,6 +8,7 @@ const PROV_LABEL: Record<Provenance, string> = {
   'profil:verified': 'profil, potvrđeno',
   'profil:partial': 'profil, djelomično potvrđeno',
   'fakultet:profil': 'fakultet, navedeno u profilu (student potvrđuje u uputama)',
+  'fakultet:nacrt': 'upute fakulteta, nacrt nepotvrđen u Lekti (student potvrđuje u uputama)',
   'fakultet:sloj': 'sloj fakulteta (izvedeno iz prakse ustanove)',
   struka: 'zadano po struci',
   zadano: 'zadano (nije potvrđeno)',
@@ -48,6 +49,8 @@ export function formatSpecForPlan(spec: PaperSpec): string {
   ]
   const writing = profileWritingRules(spec.writing)
   if (writing.length) lines.push(`PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ${writing.join('; ')}.`)
+  const drafted = profileWritingRules(spec.writingDraft)
+  if (drafted.length) lines.push(`PRAVILA PISANJA IZ UPUTA FAKULTETA [nacrt, nepotvrđen u Lekti; slijedi ih, a student ih potvrđuje u uputama]: ${drafted.join('; ')}.`)
   const method = methodPlanLine(spec)
   if (method) lines.push(method)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)

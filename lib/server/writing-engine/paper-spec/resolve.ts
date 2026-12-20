@@ -1,7 +1,7 @@
 // resolvePaperSpec: čista funkcija bez I/O i bez modela. Isti ulaz daje istu specifikaciju.
 import { DISCIPLINES, type DisciplineId, type DisciplineSection } from '../../../academic/disciplines'
 import { sectionRole, normalizeSectionTitle, type SectionRole } from '../../../academic/section-roles'
-import type { DoctrineProfileHint } from '../../../academic/profile-hint'
+import { profileWithDraft, type DoctrineProfileHint, type DraftKey } from '../../../academic/profile-hint'
 import { CITATION_DIALECTS, DEFAULT_LEVEL, type DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
 import { buildQueries } from '../../sources/queries'
@@ -328,7 +328,11 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
   return { inclusion, exclusion }
 }
 
-export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
+export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
+  // Nacrti iz uputa (Lekta `draft`) popunjavaju samo ono što potpisani profil ne navodi, uz vlastito podrijetlo.
+  const withDraft = profileWithDraft(rawInput.profile)
+  const input: PaperSpecInput = { ...rawInput, profile: withDraft.profile }
+  const fromDraft = (...keys: DraftKey[]): boolean => keys.some((key) => withDraft.draftKeys.has(key))
   const level = input.level ?? DEFAULT_LEVEL[input.workType]
   const structured = structureParts(input)
   const bodyFromProfile = structured.bodyFromProfile
@@ -337,7 +341,10 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
   const rawParts = [...methodParts, ...fromOverlay]
   const ranks = bodyFromProfile ? null : overlayRanks(input.overlayStructure)
   const parts = ranks ? orderByOverlay(orderParts(rawParts), ranks) : orderParts(rawParts)
-  const total = resolveTotal(input)
+  const totalRaw = resolveTotal(input)
+  const total = fromDraft('wordMin', 'wordMax', 'charMin', 'charMax', 'pageMin', 'pageMax')
+    ? { ...totalRaw, provenance: 'fakultet:nacrt' as Provenance, basis: totalRaw.basis.replace(/^profil( \(djelomično potvrđen\))?/, 'upute fakulteta, nacrt nepotvrđen u Lekti') }
+    : totalRaw
   const prof = input.profile
   const profProv = profileProvenance(prof)
 
@@ -367,7 +374,8 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     }
   })
 
-  const citation = resolveCitation(input)
+  const citationRaw = resolveCitation(input)
+  const citation = fromDraft('citation') ? { ...citationRaw, confirmed: false, provenance: 'fakultet:nacrt' as Provenance } : citationRaw
   const profileMin = prof?.minReferences
   const overlayMin = input.overlayMinSources && input.overlayMinSources > 0 ? input.overlayMinSources : undefined
   const minTotal = profileMin ?? overlayMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
@@ -391,15 +399,16 @@ export function resolvePaperSpec(input: PaperSpecInput): PaperSpec {
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
     sourceMix: { ...mix },
-    writing: prof?.writing ?? null,
+    writing: rawInput.profile?.writing ?? null,
+    writingDraft: withDraft.draftWriting,
     researchPlan: { databases, keywords, queries, inclusion, exclusion },
     provenance: {
-      structure: bodyFromProfile ? profProv : ranks ? 'fakultet:sloj' : 'struka',
-      requiredParts: prof?.sections?.length ? profProv : fromOverlay.length ? 'fakultet:sloj' : 'struka',
+      structure: bodyFromProfile ? (fromDraft('sections') ? 'fakultet:nacrt' : profProv) : ranks ? 'fakultet:sloj' : 'struka',
+      requiredParts: prof?.sections?.length ? (fromDraft('sections') ? 'fakultet:nacrt' : profProv) : fromOverlay.length ? 'fakultet:sloj' : 'struka',
       totalWords: total.provenance,
       sectionWords: 'struka',
       citation: citation.provenance,
-      minSources: profileMin ? profProv : overlayMin ? 'fakultet:sloj' : 'struka',
+      minSources: profileMin ? (fromDraft('minReferences') ? 'fakultet:nacrt' : profProv) : overlayMin ? 'fakultet:sloj' : 'struka',
       sourceMix: 'struka',
       researchPlan: 'struka',
     },

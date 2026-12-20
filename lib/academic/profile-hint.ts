@@ -20,6 +20,22 @@ export interface DoctrineProfileHint {
   facts?: string[]
   /** Pravila za pisanje sadržaja iz Lektinog profila (katedra-pack `writing`); samo polja koja profil navodi. */
   writing?: ProfileWriting
+  /** Nepotpisani nacrti iz uputa fakulteta (katedra-pack `draft`): Lekta ih ne boduje; Katedra ih koristi uz oznaku. */
+  draft?: ProfileDraft
+}
+
+/** Lektin sloj `draft`: samo ključevi koje potpisani sloj nema. */
+export interface ProfileDraft {
+  citation?: string
+  wordMin?: number
+  wordMax?: number
+  pageMin?: number
+  pageMax?: number
+  charMin?: number
+  charMax?: number
+  minReferences?: number
+  sections?: string[]
+  writing?: ProfileWriting
 }
 
 /** Lektin `writing` (src/integrations/katedra-pack.ts): pravila za sadržaj, ne forma dokumenta. */
@@ -97,4 +113,56 @@ export function profileWritingRules(writing: ProfileWriting | undefined | null, 
     if (writing.footnotesInWordCount) out.push('fusnote se ubrajaju u opseg rada')
   }
   return out
+}
+
+const DRAFT_NUMBERS = ['wordMin', 'wordMax', 'pageMin', 'pageMax', 'charMin', 'charMax', 'minReferences'] as const
+
+/** Lektin `draft` u siguran oblik; nepoznato i krivo tipizirano otpada. */
+export function normalizeProfileDraft(value: unknown): ProfileDraft | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  const out: ProfileDraft = {}
+  for (const key of DRAFT_NUMBERS) {
+    const n = raw[key]
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[key] = n
+  }
+  if (typeof raw.citation === 'string' && raw.citation.trim()) out.citation = raw.citation.trim()
+  if (Array.isArray(raw.sections)) {
+    const sections = raw.sections.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
+    if (sections.length) out.sections = sections
+  }
+  const writing = normalizeProfileWriting(raw.writing)
+  if (writing) out.writing = writing
+  return Object.keys(out).length ? out : undefined
+}
+
+/** Ključevi profila koje je popunio nacrt (za podrijetlo u specifikaciji). */
+export type DraftKey = (typeof DRAFT_NUMBERS)[number] | 'citation' | 'sections'
+
+/**
+ * Profil s nacrtom spojenim tamo gdje potpisani sloj šuti. Opseg je jedna cjelina: ako potpisani
+ * sloj ima ijednu granicu, nacrt opsega se ne koristi. Vraća i popis ključeva iz nacrta.
+ */
+export function profileWithDraft(profile?: DoctrineProfileHint | null): { profile: DoctrineProfileHint | null | undefined; draftKeys: Set<DraftKey>; draftWriting: ProfileWriting | null } {
+  const draft = profile?.draft
+  const keys = new Set<DraftKey>()
+  if (!profile || !draft) return { profile, draftKeys: keys, draftWriting: null }
+  const merged: DoctrineProfileHint = { ...profile }
+  const scope = ['wordMin', 'wordMax', 'pageMin', 'pageMax', 'charMin', 'charMax'] as const
+  const signedScope = scope.some((key) => profile[key] != null)
+  for (const key of DRAFT_NUMBERS) {
+    if (draft[key] == null || merged[key] != null) continue
+    if (signedScope && (scope as readonly string[]).includes(key)) continue
+    merged[key] = draft[key]
+    keys.add(key)
+  }
+  if (draft.citation && !merged.citation) { merged.citation = draft.citation; keys.add('citation') }
+  if (draft.sections?.length && !merged.sections?.length) { merged.sections = draft.sections; keys.add('sections') }
+  let draftWriting: ProfileWriting | null = null
+  if (draft.writing) {
+    const signed = (profile.writing ?? {}) as Record<string, unknown>
+    const rest = Object.fromEntries(Object.entries(draft.writing).filter(([key]) => signed[key] == null)) as ProfileWriting
+    if (Object.keys(rest).length) { draftWriting = rest; merged.writing = { ...rest, ...(profile.writing ?? {}) } }
+  }
+  return { profile: merged, draftKeys: keys, draftWriting }
 }
