@@ -1,5 +1,6 @@
 // Otkrivanje izvora bez halucinacija: kandidati dolaze ISKLJUCIVO iz odgovora stvarnih API-ja,
 // metapodaci iz registara. Model (ako ga ima) smije samo proširiti upit ili ocijeniti dane id-ove.
+import { normalizeAuthorList } from '../../academic/author-names'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 
 export type SourceType = 'article' | 'preprint' | 'book' | 'chapter' | 'conference' | 'report' | 'thesis' | 'legal' | 'dataset' | 'other'
@@ -91,11 +92,12 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
   return {
     id: c.id,
     title: c.title,
-    authors: c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ') || undefined,
+    authors: normalizeAuthorList(c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')) || undefined,
     year: c.year === null ? undefined : String(c.year),
     urlOrDoi: c.doi ? `https://doi.org/${c.doi}` : c.url ?? undefined,
     ...(c.venue ? { venue: c.venue } : {}),
     type: c.type,
+    ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}),
     ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
     // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).

@@ -44,6 +44,8 @@ export interface ManuscriptSourceV1 {
   abstract?: string
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`); FPZG stranica tvrdnje iz sažetka. */
   firstPage?: string
+  /** Kad je izvor dohvaćen iz registra (ISO); datum pristupa mrežnom izvoru u popisu literature. */
+  retrievedAt?: string
   /** Porijeklo zapisa; bez njega se izvor smatra studentovim (nikad "provjerenim"). */
   origin?: ManuscriptSourceOrigin
   /** Identitet izvora potvrđen (prikaz u sučelju); ne govori tko ga je potvrdio. */

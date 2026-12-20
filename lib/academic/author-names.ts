@@ -1,0 +1,99 @@
+// Imena autora iz registara za popis literature: titule van, "Ime Prezime" u "Prezime, Ime". Čisto i deterministički:
+// ne pogađa ono što se ne može sigurno prepoznati (zapis sa zarezom, korporativni autor, jedno ime ostaju kakvi jesu).
+// Isto prezime koristi i citatnica u tekstu (familyNames u source-names.ts), pa se popis i tekst ne razilaze.
+import { isInitials, splitName } from '../server/sources/normalize'
+
+export interface AuthorName { family: string; given: string }
+
+/** Akademske i stručne titule ispred ili iza imena (Dr., Prof., mr. sc., dr. sc., PhD, mag. ...). */
+const TITLE = /(?:^|(?<=[\s,]))(?:(?:prof|doc|izv|red|dr|mr|mag|dipl|univ|ing|struc|bacc|spec|mult|dent|med|oec|iur|phil|ph)\.?(?:\s*(?:dr|sc|ing|prof|iur|oec|phil|d|h|c)\.?)*|phd|ph\.d\.?|msc|bsc|mba|prim|akademik)(?=$|[\s,])/giu
+
+const ORG_WORDS = /(ministarstvo|sveučilište|sveuciliste|fakultet|agencija|akademija|institut|zavod|udruga|udruženje|komisija|vijeće|vijece|banka|društvo|drustvo|savez|ured|vlada|sabor|hrvatska|republika|europska|university|institute|commission|council|union|bank|agency|association|organi[sz]ation|ministry|office|department|center|centre|press|journal|nations|group|company|inc\b|ltd\b|gmbh)/iu
+
+/** Titule van; razmaci i zarezi oko njih počišćeni. "Dr. Fouzia Naz" daje "Fouzia Naz", "Horvat, Ivan, dr. sc." daje "Horvat, Ivan". */
+export function stripTitles(name: string): string {
+  return name
+    .replace(TITLE, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/(?:\s*,\s*)+$/g, '')
+    .replace(/^\s*,\s*/g, '')
+    .replace(/\s+,/g, ',')
+    .trim()
+}
+
+/** Riječ imena osobe: velika početna (ili čestica), slova, crtica, apostrof, točka (inicijal). */
+const NAME_WORD = /^(?:\p{Lu}[\p{L}'’\-.]*|\p{Ll}{1,4})$/u
+const PARTICLE = /^(?:de|del|della|der|den|des|di|da|das|do|dos|du|la|le|van|von|ter|ten|zu|bin|ibn|al|el)$/iu
+
+/** "Ime Prezime" (2 do 5 riječi, bez zareza i znamenki, nije ustanova): vjerojatno osoba. */
+function looksLikePerson(name: string): boolean {
+  if (/[,;\d]/.test(name) || ORG_WORDS.test(name)) return false
+  const words = name.split(' ')
+  if (words.length < 2 || words.length > 5) return false
+  if (!words.every((word) => NAME_WORD.test(word) && (/^\p{Lu}/u.test(word) || PARTICLE.test(word)))) return false
+  return /^\p{Lu}/u.test(words[0]) && /\p{L}/u.test(words[words.length - 1]) && !isInitials(words[words.length - 1])
+}
+
+const unit = (family: string, given: string): string => (given ? `${family}, ${given}` : family)
+
+/** Jedan autor: zapis sa zarezom ostaje (samo titule van), "Ime Prezime" postaje "Prezime, Ime". */
+function normalizeOne(raw: string): string {
+  const name = stripTitles(raw)
+  if (!name) return ''
+  if (name.includes(',') || !looksLikePerson(name)) return name
+  const { family, given } = splitName(name)
+  return unit(family, given)
+}
+
+/** Dijelovi popisa bez točke-zareza: veznici "i", "and", "&" razdvajaju samo kad je svaki dio osoba (ne "Hrvatska akademija znanosti i umjetnosti"). */
+function splitConnected(raw: string): string[] {
+  const parts = raw.split(/\s+(?:i|and|&|te)\s+/iu).map((part) => stripTitles(part)).filter(Boolean)
+  return parts.length > 1 && parts.every(looksLikePerson) ? parts : [raw]
+}
+
+/**
+ * Autori iz registra ili studentova zapisa kao "Prezime, Ime; Prezime, Ime". Što već ima zarez ostaje (uz maknute titule),
+ * "Javed Iqbal; Dr. Fouzia Naz" daje "Iqbal, Javed; Naz, Fouzia", a "Vančura, Alma, Martinović, Nera" (parovi samo zarezom,
+ * bez inicijala) daje "Vančura, Alma; Martinović, Nera". Što se ne može sigurno prepoznati ostaje kakvo je.
+ */
+export function normalizeAuthorList(authors: string | undefined): string | undefined {
+  const raw = (authors ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw) return authors
+  if (raw.includes(';')) {
+    return raw.split(';').map(normalizeOne).filter(Boolean).join('; ')
+  }
+  if (raw.includes(',')) {
+    const pieces = raw.split(',').map((piece) => stripTitles(piece)).filter(Boolean)
+    const singleWords = pieces.length >= 4 && pieces.length % 2 === 0 && pieces.every((piece) => /^\p{Lu}[\p{L}'’\-]+$/u.test(piece) && !isInitials(piece))
+    if (singleWords) {
+      const pairs: string[] = []
+      for (let index = 0; index < pieces.length; index += 2) pairs.push(`${pieces[index]}, ${pieces[index + 1]}`)
+      return pairs.join('; ')
+    }
+    return stripTitles(raw)
+  }
+  const parts = splitConnected(stripTitles(raw))
+  return parts.map(normalizeOne).filter(Boolean).join('; ')
+}
+
+/** Autori kao popis imena; prazan popis kad zapis nije prepoznat. Prezime ostaje onako kako ga daje normalizeAuthorList. */
+export function authorNames(authors: string | undefined): AuthorName[] {
+  const list = normalizeAuthorList(authors)
+  if (!list) return []
+  return list.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
+    if (!part.includes(',')) return { family: part, given: '' }
+    const [family, ...rest] = part.split(',')
+    return { family: family.trim(), given: rest.join(',').trim() }
+  })
+}
+
+/** Inicijali imena: "Nicole B." daje "N. B.", "Jean-Paul" daje "J.-P.", "A.C." daje "A. C.". */
+export function initialsOf(given: string): string {
+  const out: string[] = []
+  for (const token of given.split(/\s+/).filter(Boolean)) {
+    if (/^(?:\p{Lu}\.)+$/u.test(token)) { out.push(...token.match(/\p{Lu}\./gu)!); continue }
+    if (/^\p{Ll}/u.test(token) && PARTICLE.test(token)) { out.push(token); continue }
+    out.push(token.split('-').filter(Boolean).map((part) => `${part[0].toUpperCase()}.`).join('-'))
+  }
+  return out.join(' ')
+}

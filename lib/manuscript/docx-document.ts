@@ -333,7 +333,7 @@ export function buildManuscriptDocument(
     abbreviations?: ReadonlyArray<{ abbreviation: string; expansion: string }>
   } = {},
 ): { document: Document; summary: ManuscriptDocumentSummary } {
-  const model = manuscriptToExportModel(withCitedReferences(manuscript))
+  const model = manuscriptToExportModel(withCitedReferences(manuscript, { style: format.citation.value.key }))
   const line = Math.round(240 * format.lineSpacing.value)
   const size = halfPoints(format.size.value)
   const font = format.font.value
