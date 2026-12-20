@@ -164,9 +164,9 @@ describe('resolvePaperSpec: opseg', () => {
       expect(spec.totalWords.target, profile.id).toBeLessThanOrEqual(spec.totalWords.max)
     }
     expect(fromFields + fromText + fromDraft + none).toBe(PACK.length)
-    // Snimak paketa 2026-12-20 (Lekta #497 i #499: paket iz složenih pravila): opseg samo u tekstu ima 7 profila (od #502 nacrt opsega ima prednost pred tekstom napomena),
+    // Snimak paketa 2026-12-20 (Lekta #497 i #499: paket iz složenih pravila): opseg samo u tekstu ima 5 profila (od #502 nacrt opsega ima prednost pred tekstom napomena; #511 potpisao dio nacrta),
     // ostali su dobili potpisana polja; promjena broja znači novi paket ili novi parser.
-    expect(fromText).toBe(7)
+    expect(fromText).toBe(5)
   })
 
   it('profil s riječima ima prednost pred stranicama', () => {
