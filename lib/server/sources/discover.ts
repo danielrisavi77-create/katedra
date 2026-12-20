@@ -739,15 +739,40 @@ export const TOP_UP_LABEL = 'dopuna do minimuma: potvrdi'
  * su samo "mozda"), zatim "mozda" modela; svi imaju barem jedan pojam teme (prosli su concepts.ts), rangirano po bodovima.
  * Kandidat s ocjenom "ne" je vec izbacen iz `judged` i nikad ne ulazi.
  */
-function topUpToMinimum(picked: RankedSource[], judged: RankedSource[], minimum: number): RankedSource[] {
-  const need = minimum - picked.length
-  if (need <= 0) return []
+function topUpToMinimum(picked: RankedSource[], judged: RankedSource[], minimum: number, limit: number = minimum): RankedSource[] {
+  if (picked.length >= Math.max(minimum, 1) && picked.length >= limit) return []
   const taken = new Set(picked.map((p) => p.id))
   const pool = judged.filter((r) => !taken.has(r.id) && r.screening !== 'no' && (r.screening === 'yes' || r.screening === 'maybe'))
   const tier = (r: RankedSource) => (r.screening === 'yes' ? 0 : 1)
   pool.sort((a, b) => tier(a) - tier(b) || b.score - a.score)
-  return pool.slice(0, need).map((r) => ({ ...r, relevanceLevel: 'relevant' as const, relevanceReason: `${TOP_UP_LABEL}. ${r.relevanceReason ?? ''}`.trim() }))
+  const out: RankedSource[] = []
+  for (const r of pool) {
+    const count = picked.length + out.length
+    if (count >= limit) break
+    // "Da" modela s razlogom uz pogodjen glavni pojam teme (dva neovisna dokaza) je prihvacen izvor, ne dopuna: ulazi do limita, bez oznake.
+    if (r.screening === 'yes' && modelReason(r) && r.headHit === true) { out.push({ ...r, relevanceLevel: 'relevant' as const, relevanceBasis: 'model' as const }); continue }
+    // Ostalo ulazi samo do minimuma, s oznakom dopune (cilj je mjesavina do limita, ali ne sumnjivima).
+    if (count < minimum) out.push({ ...r, relevanceLevel: 'relevant' as const, relevanceReason: `${TOP_UP_LABEL}. ${r.relevanceReason ?? ''}`.trim() })
+  }
+  return out
 }
+
+/** Razlog modela uz izvor (relevanceReason nosi "Ocjena: ..." samo kad je model dao razlog). */
+const modelReason = (r: RankedSource) => /\bOcjena: \S/.test(r.relevanceReason ?? '')
+
+/**
+ * Redoslijed za dohvat punog teksta i prikaz: prvo izvori koje je model prihvatio ("da" s razlogom) i oni koji pogadaju glavni pojam
+ * teme, tek zatim ostali; unutar iste razine po bodovima. Dopuna do minimuma ide na kraj. Dohvat punog teksta ide redom popisa
+ * (ogranicen brojem), pa nerelevantni izvori ne smiju dobiti tekst prije kljucnih.
+ */
+export function relevanceTier(r: RankedSource): number {
+  if (r.relevanceReason?.startsWith(TOP_UP_LABEL)) return 3
+  if (r.screening === 'yes' && modelReason(r)) return 0
+  if (r.relevanceBasis === 'primarni' || r.relevanceBasis === 'temeljni' || r.headHit) return 1
+  return 2
+}
+
+const byTier = (a: RankedSource, b: RankedSource) => relevanceTier(a) - relevanceTier(b) || rankOrder(a, b)
 
 export interface ModelScreening { verdicts: Map<string, ScreenVerdict>; reasons: Map<string, string> }
 
@@ -784,9 +809,12 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const concept = coreConcept(pool.concepts[0] ?? '')
   const conceptTokens = [...new Set(tokenize([concept.hr, concept.en].filter(Boolean).join(' ')))]
   const basePicked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
-  const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total) : []
-  const picked = [...basePicked, ...topUp]
-  if (topUp.length) warnings.push(`${topUp.length} izvora dopunjeno do najmanjeg broja (${spec.minSources.total}): model ih je ocijenio "da" ili "možda", ali ne pogađaju jezgru teme dovoljno čvrsto. Svaki nosi oznaku "${TOP_UP_LABEL}"; potvrdi ih ili ukloni.`)
+  const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total, limit) : []
+  const isLabelled = (r: RankedSource) => Boolean(r.relevanceReason?.startsWith(TOP_UP_LABEL))
+  const picked = [...[...basePicked, ...topUp.filter((r) => !isLabelled(r))].sort(byTier), ...topUp.filter(isLabelled)]
+  const labelled = topUp.filter(isLabelled).length
+  if (labelled) warnings.push(`${labelled} izvora dopunjeno do najmanjeg broja (${spec.minSources.total}): model ih je ocijenio "da" ili "možda", ali ne pogađaju jezgru teme dovoljno čvrsto. Svaki nosi oznaku "${TOP_UP_LABEL}"; potvrdi ih ili ukloni.`)
+  if (topUp.length > labelled) warnings.push(`${topUp.length - labelled} izvora uvršteno jer ih je model prihvatio ("da" s razlogom), a pogađaju glavni pojam teme, iako ostali pojmovi pogađaju samo djelomično.`)
   const target = balanced.report.target
   const actual = Object.fromEntries(BUCKETS.map((b) => [b, picked.filter((p) => p.bucket === b).length])) as Record<MixBucket, number>
   const report: MixReport = { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }

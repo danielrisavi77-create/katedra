@@ -6,7 +6,7 @@ import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
 import { rankPassages } from './rank'
-import { tokenize } from './text'
+import { clipAtWord, looksLikeHeading, tokenize } from './text'
 import type { EvidencePassage, EvidenceSourceRecord } from './types'
 
 /** Odlomak u uputi: server ga ionako skraćuje na 700 znakova, pa se dulji ne šalje. */
@@ -45,8 +45,7 @@ export function looksLikeReferences(text: string): boolean {
 }
 
 function clipPassage(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > SNAPSHOT_PASSAGE_CHARS ? `${flat.slice(0, SNAPSHOT_PASSAGE_CHARS - 1).trimEnd()}…` : flat
+  return clipAtWord(text, SNAPSHOT_PASSAGE_CHARS)
 }
 
 /**
@@ -61,7 +60,7 @@ export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnap
   const perSource = Math.max(1, input.perSource ?? SNAPSHOT_PER_SOURCE)
   const passages: EvidencePassage[] = input.records
     .filter((record) => allowed.has(record.sourceId))
-    .flatMap((record) => record.passages.filter((passage) => passage.sourceId === record.sourceId && !looksLikeReferences(passage.text)))
+    .flatMap((record) => record.passages.filter((passage) => passage.sourceId === record.sourceId && !looksLikeReferences(passage.text) && !looksLikeHeading(passage.text)))
   const title = tokenize(input.focus.title ?? '')
   const query = [...title, ...title, ...tokenize(input.focus.text ?? '')]
   const out: EvidenceSnapshot[] = []

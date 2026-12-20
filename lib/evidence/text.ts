@@ -66,3 +66,37 @@ export function stableHash(input: string): string {
   }
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
 }
+
+const SENTENCE_END = /[.!?…;:]["')\]»”’]*$/
+
+/**
+ * Odlomak koji je samo naslov ili zaglavlje ("UVOD", "5. Anglicismes adjectivaux", naslov clanka u zaglavlju stranice, broj
+ * stranice): kratak, bez zavrsnog znaka recenice, ili numerirani/velikim slovima pisani kratki redak. Nije dokaz za tvrdnju.
+ */
+export function looksLikeHeading(text: string): boolean {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  if (!flat) return true
+  const words = flat.split(' ').length
+  if (flat.length <= 140 && words <= 18 && !SENTENCE_END.test(flat)) return true
+  // Numerirani naslov i s tockom na kraju ("1. Introduction.", "IV. Zakljucak"): kratak, bez zareza.
+  if (flat.length <= 60 && words <= 7 && !flat.includes(',') && /^(?:\d+(?:\.\d+)*\.?|[IVXLC]+\.|[A-Z]\d+(?:\.\d+)*)\s+\S/.test(flat)) return true
+  // Cijeli redak velikim slovima ("POGLAVLJE 2. METODA").
+  const letters = flat.replace(/[^\p{L}]/gu, '')
+  return letters.length >= 3 && flat.length <= 140 && letters === letters.toUpperCase() && letters !== letters.toLowerCase()
+}
+
+/**
+ * Skracivanje odlomka za uputu modelu bez rezanja usred rijeci: do `max` znakova, po mogucnosti na kraju recenice
+ * (ako je u zadnjoj trecini), inace na zadnjem razmaku; dodaje se "…" samo kad je nesto odrezano.
+ */
+export function clipAtWord(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  if (flat.length <= max) return flat
+  const head = flat.slice(0, max - 1)
+  // Cijela rijec: granica na kojoj sljedeci znak izvornog teksta je razmak vec je cista; inace odbaci nedovrsenu rijec.
+  const atBoundary = /\s/.test(flat[max - 1] ?? '')
+  const base = atBoundary ? head : head.slice(0, Math.max(head.lastIndexOf(' '), 0)) || head
+  const sentence = Math.max(base.lastIndexOf('. '), base.lastIndexOf('! '), base.lastIndexOf('? '))
+  const cut = sentence >= base.length * 0.66 ? base.slice(0, sentence + 1) : base
+  return `${cut.trimEnd().replace(/[,;:\-–]+$/, '')}…`
+}
