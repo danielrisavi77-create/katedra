@@ -30,6 +30,16 @@ export function withoutFixedMarkers(text: string): string {
   })
 }
 
+/**
+ * Tijela fusnota ("^[Bilić (2025), str. 273; ZR (2014): NN 93/14.]" i definicije "[^1]: ...") nisu proza: sadrže dvotočke
+ * uz godinu, stranice i brojeve Narodnih novina. Mjere interpunkcije, jedinica i brojki ih izuzimaju (ulaz, ne prag).
+ */
+export function withoutFootnoteBodies(text: string): string {
+  return text
+    .replace(/\^\[(?:[^\[\]]|\[[^\]]*\])*\]/gu, '')
+    .replace(/^[ \t]*\[\^[^\]\n]+\]:.*$/gmu, '')
+}
+
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

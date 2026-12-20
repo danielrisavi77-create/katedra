@@ -8,6 +8,7 @@
 // nedostatak dokaza nije dokaz. Pojas nikad ne dolazi iz dojma modela, i po `prioriteti.md` je SIGNAL, ne ocjena.
 
 import { checkArgument } from './argument/check-argument'
+import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { cmp } from './numbers/common'
 import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
@@ -42,6 +43,10 @@ export interface QualitySource {
   title?: string
   authors?: string
   year?: string
+  /** Vrsta, poveznica i mjesto objave: samo za prepoznavanje pravnog akta bez autora (legal-source). */
+  type?: string
+  urlOrDoi?: string
+  venue?: string
 }
 
 export interface QualityManuscript {
@@ -300,13 +305,15 @@ function checkMarkers(manuscript: QualityManuscript, words: number, findings: Ru
 // ---------------------------------------------------------------------------------------------
 // 5 i 6. Citati: gustoća i usklađenost s popisom
 
+const TREBA_IZVOR_RE = /\[TREBA IZVOR\]/
+const TREBA_IZVOR_AFTER = /^\s*[.,;]?\s*\[TREBA IZVOR\]/
 const AUTHOR_YEAR = /\(([^()]*?\d{4}[a-z]?[^()]*?)\)/g
 const NUMERIC = /\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g
 const FOOTNOTE = /\[\^(\d+)\]|\^(\d+)\b|[¹²³⁴⁵⁶⁷⁸⁹⁰]+/g
 
 interface CitationScan {
   total: number
-  pairs: Array<{ surname: string; /** Cijeli popis autora ispred godine (složen), za dvostruka prezimena. */ lead: string; year: string; raw: string }>
+  pairs: Array<{ surname: string; /** Prvi autor ili ključ pravnog akta kako stoji u tekstu (izvorna slova). */ author: string; /** Cijeli popis autora ispred godine (složen), za dvostruka prezimena. */ lead: string; year: string; raw: string }>
   numbers: Set<number>
   footnotes: number
 }
@@ -315,12 +322,14 @@ function scanCitations(text: string): CitationScan {
   const pairs: CitationScan['pairs'] = []
   let total = 0
   for (const match of text.matchAll(AUTHOR_YEAR)) {
+    // Citat uz koji stoji [TREBA IZVOR] (sekundarni navod bez izvornika) već je otvorena oznaka: njome se broji, ne kao citat bez izvora.
+    const marked = TREBA_IZVOR_RE.test(match[1]) || TREBA_IZVOR_AFTER.test(text.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 40))
     for (const part of match[1].split(';')) {
       // Popis autora: "A i B", "A, B i C" (tri i više autora u hrvatskom zapisu), "A et al.", "A i sur."; prvi autor je ključ.
       const found = /(\p{Lu}[\p{L}'’-]+)(?:(?:,\s+\p{Lu}[\p{L}'’-]+)*\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4})[a-z]?/u.exec(part.trim())
       if (found) {
         const lead = /^(\p{Lu}[^\d]*?)[,\s]+(?:1[89]|20)\d{2}/u.exec(part.trim())?.[1] ?? found[1]
-        pairs.push({ surname: fold(found[1]), lead: fold(lead), year: found[2], raw: part.trim() })
+        if (!marked) pairs.push({ surname: fold(found[1]), author: found[1], lead: fold(lead), year: found[2], raw: part.trim() })
         total += 1
       }
     }
@@ -390,19 +399,25 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   // izvor prepoznaje i po popisu autora ispred godine.
   const matchesSurname = (surname: string, pair: { surname: string; lead: string }) =>
     pair.surname === surname || (surname.includes(' ') && (pair.lead === surname || pair.lead.startsWith(`${surname},`) || pair.lead.startsWith(`${surname} `)))
+  // Pravni akt bez autora (OUZP, ZR, UEU): citat ga imenuje kraticom ili naslovom (legal-source), ne prezimenom.
+  const legalOf = (source: QualitySource) => ({ title: source.title ?? '', authors: source.authors, year: source.year, type: source.type, urlOrDoi: source.urlOrDoi, venue: source.venue })
+  const matchesLegal = (source: QualitySource, pair: { author: string; year: string }) => {
+    const legal = legalOf(source)
+    return isAuthorlessLegal(legal) && matchesLegalKey(pair.author, legal) && (!source.year || source.year.trim().slice(0, 4) === pair.year)
+  }
   const matchesAbbreviation = (source: QualitySource, pair: { surname: string; year: string }) =>
     !firstAuthorSurname(source.authors) && abbreviations.has(pair.surname) && (!source.year || source.year.trim() === pair.year)
   sources.forEach((source, index) => {
     const surname = firstAuthorSurname(source.authors)
     const year = (source.year ?? '').trim()
-    if (scan.pairs.some((pair) => matchesAbbreviation(source, pair))) cited.add(index)
+    if (scan.pairs.some((pair) => matchesAbbreviation(source, pair) || matchesLegal(source, pair))) cited.add(index)
     if (scan.numbers.has(index + 1)) cited.add(index)
     if (surname && scan.pairs.some((pair) => matchesSurname(surname, pair) && (!year || pair.year === year))) cited.add(index)
     else if (surname && narrativeCites(folded, surname, year)) cited.add(index)
     else if (surname.length >= 4 && scan.pairs.length === 0 && scan.numbers.size === 0 && new RegExp(`\\b${surname}\\b`).test(folded)) cited.add(index)
   })
   for (const pair of scan.pairs) {
-    const known = sources.some((source) => (matchesSurname(firstAuthorSurname(source.authors), pair) && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair))
+    const known = sources.some((source) => (matchesSurname(firstAuthorSurname(source.authors), pair) && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair) || matchesLegal(source, pair))
     if (!known) orphanCitations.push(pair.raw)
   }
   for (const number of scan.numbers) if (number < 1 || number > sources.length) orphanCitations.push(`[${number}]`)
