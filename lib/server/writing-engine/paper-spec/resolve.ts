@@ -1,6 +1,7 @@
 // resolvePaperSpec: čista funkcija bez I/O i bez modela. Isti ulaz daje istu specifikaciju.
 import { DISCIPLINES, type DisciplineId, type DisciplineSection } from '../../../academic/disciplines'
 import { sectionRole, normalizeSectionTitle, type SectionRole } from '../../../academic/section-roles'
+import { sectionLabelDisplay } from '../../../academic/section-label-display'
 import { profileWithDraft, type DoctrineProfileHint, type DraftKey } from '../../../academic/profile-hint'
 import { CITATION_DIALECTS, DEFAULT_LEVEL, type DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
@@ -61,11 +62,11 @@ function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
   if (/^sadrzaj\b|^kazalo\b/.test(norm)) return [{ title: 'Sadržaj', role: 'sadrzaj', source: 'profil' }]
   if (/^kljucne rijeci\b|^keywords\b/.test(norm)) return [{ title: 'Ključne riječi', role: 'kljucne_rijeci', source: 'profil' }]
   // Naslovnica, životopis, popisi ilustracija i kratica, zahvala: dijelovi dokumenta bez vlastitih riječi.
-  if (/^(naslovn|zivotopis|popis (tablica|slika|grafikona|ilustracija|kratica|priloga)|zahval|posveta|kazalo|indeks|ovitak|korice)/.test(norm)) return [{ title: label.trim(), role: 'pomocni', source: 'profil' }]
+  if (/^(naslovn|zivotopis|popis (tablica|slika|grafikona|ilustracija|kratica|priloga)|zahval|posveta|kazalo|indeks|ovitak|korice)/.test(norm)) return [{ title: sectionLabelDisplay(label), role: 'pomocni', source: 'profil' }]
   if (/sazetak/.test(norm) && /(abstract|summary)/.test(norm)) {
     return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, { title: 'Summary', role: 'summary', source: 'profil' }]
   }
-  return [{ title: label.trim(), role: sectionRole(label, undefined, discipline), source: 'profil' }]
+  return [{ title: sectionLabelDisplay(label), role: sectionRole(label, undefined, discipline), source: 'profil' }]
 }
 
 function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile: boolean } {
