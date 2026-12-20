@@ -721,7 +721,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.
   const seenTitles = new Set<string>()
   const unique = ranked.filter((r) => { const k = titleKey(r.title); if (seenTitles.has(k)) return false; seenTitles.add(k); return true })
-  return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: concepts.groups.map((g) => g.hr), rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}) }
+  return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: concepts.groups.filter((g) => !g.geo).map((g) => g.hr), rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}) }
 }
 
 /** Ocjena modelom za skup: relevantni (do 3 x limit) i najboljih `limit` "mozda", redom bodova. */

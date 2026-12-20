@@ -332,7 +332,7 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
     // Izraz "hrvatski ili engleski" ostaje (filtri izvora ga prepoznaju); jezik studija se dodaje iza njega.
     study.length ? `hrvatski ili engleski jezik te jezik studija (${study.map((l) => l.adjective).join(', ')})` : 'hrvatski ili engleski jezik',
     'jasan autor, godina i nakladnik ili časopis; DOI ili stabilna poveznica gdje postoji',
-    'izravno odgovara na istraživačko pitanje, ne samo na temu',
+    'izravno obrađuje istu pojavu kao pitanje, ne samo opću temu (ista regija ili populacija je izravna)',
   ]
   const exclusion = [
     // Ocjenski radovi (završni, diplomski, doktorski) su dopušteni izvori (odluka vlasnika 2026-12-12); nose oznaku vrste.

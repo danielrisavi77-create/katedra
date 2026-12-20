@@ -23,6 +23,8 @@ export interface ConceptGroup {
   re: RegExp
   /** Srodni pojmovi struke (svedeni tekst): samo za provjeru prijedloga modela, kad tema nosi kraticu ili pojam (GDPR -> osobni podaci, privatnost). */
   expand?: string
+  /** Okvir mjesta (naziv zemlje): sam nije pojam teme. Ne ide na popis pojmova probira ni u samostalan upit; ostaje u upitima uz glavni pojam, u presudi i u poretku. */
+  geo?: boolean
 }
 
 export interface TopicConcepts {
@@ -47,6 +49,7 @@ export function foldText(text: string): string {
 }
 
 const g = (key: string, strong: boolean, en: string, hr: string, re: RegExp, expand?: string): ConceptGroup => ({ key, strong, en, hr, re, ...(expand ? { expand } : {}) })
+const geoGroup = (key: string, en: string, hr: string, re: RegExp): ConceptGroup => ({ ...g(key, false, en, hr, re), geo: true })
 
 /** Rjecnik pojmova politologije i europskih studija (svedeni tekst, bez dijakritika). Samo pojmovi, nikad naslovi. */
 export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
@@ -68,7 +71,7 @@ export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
   g('communication', false, 'political communication', 'komunikacija', / (?:communicat\w*|komunikac\w*|rhetoric\w*|retori\w*|discours\w*|diskurs\w*)/),
   g('elections', false, 'elections', 'izbori', / (?:election\w*|elector\w*|parliamentary elect\w*|izbor\w*)/),
   g('politicians', false, 'politicians', 'političari', / (?:politician\w*|politicar\w*|political leader\w*|party leader\w*|celni\w*)/),
-  g('croatia', false, 'Croatia', 'Hrvatska', / (?:croatia\w*|hrvatsk\w*)/),
+  geoGroup('croatia', 'Croatia', 'Hrvatska', / (?:croatia\w*|hrvatsk\w*)/),
   // Pravo i zastita podataka (kratice potvrduju puni oblik i engleski oblik; "expand" pusta srodne pojmove u provjeru prijedloga modela).
   g('gdpr', true, 'General Data Protection Regulation', 'GDPR',
     / (?:gdpr|ouzp|opc\w* uredb\w* o zastit\w* (?:osobnih )?podata\w*|general data protection regulation|data protection regulation)\b/,
@@ -87,6 +90,9 @@ const GENERIC_ROOTS = [
   'govern', 'vlad', 'power', 'moc', 'unij', 'union', 'study', 'studij', 'case', 'slucaj', 'impact', 'utjec', 'effect', 'ucin',
   // Opce rijeci tema ("primjena alata", "granice nadzora"): povukle su GIS, CAM i telemedicinu u probir i upite.
   'primjen', 'applic', 'alat', 'tool', 'granic', 'boundar', 'praks', 'practi', 'mogucn', 'izazov', 'challen',
+  // Mjere i vremenski pridjevi ("ucestalost", "dnevnim") i pridjevi zemlje ili jezika ("francuskim"): ostatak recenice, ne pojam teme.
+  // Jezik studija nosi study-language.ts, naziv zemlje je okvir (geo), pa ni jedno ni drugo samo nije pojam.
+  'ucesta', 'frequ', 'dnevn', 'daily', 'tjedn', 'mjesec', 'godisn', 'francu', 'frenc', 'njemac', 'german', 'talijan', 'italia', 'spanj', 'spani', 'engles', 'englis', 'americ', 'hrvats', 'croati',
 ]
 const isGeneric = (stem: string) => GENERIC_ROOTS.some((r) => stem.startsWith(r) || r.startsWith(stem))
 
@@ -238,20 +244,32 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   return { groups, head, eu, euAreas: EU_AREA_KEYS.filter((k) => keys.has(k)), ...(proposal ? { proposal } : {}) }
 }
 
-/** Prvih 5 slova sadrzajne rijeci: hrvatska sklonidba (primarna, primarnoj) ostaje isti korijen. */
-const wordRoots = (form: string) => formWords(form).filter((w) => w.length >= 3).map((w) => w.slice(0, 5))
+/** Rijec je pokrivena kad dijeli korijen s rijecju pojma: hrvatska sklonidba mijenja kraj (mala/malim, srednja/srednjim, poduzeca/poduzecima). */
+function sameWordRoot(a: string, b: string): boolean {
+  let n = 0
+  while (n < a.length && n < b.length && a[n] === b[n]) n += 1
+  return n >= 3 && n >= Math.min(5, Math.min(a.length, b.length) - 1)
+}
 
 /**
  * Pojmovi teme iz rjecnika (fallbackGroups) koje nijedan prihvaceni prijedlog ne pokriva ni jednom rijecju. Dodaju se
  * iza prijedloga (glavni pojam i jezgra ostaju pojmovi modela); pojam ciju rijec prijedlog vec nosi ne dodaje se, da isti
- * pojam ne bude dvije jake skupine (to bi olaksalo presudu "relevantno").
+ * pojam ne bude dvije jake skupine (to bi olaksalo presudu "relevantno"), niti kao ostatak recenice kraj pojma modela
+ * ("malim", "srednjim" kraj "mala i srednja poduzeca").
  */
 function uncoveredFallback(topic: string, taken: readonly ConceptGroup[], accepted: readonly ConceptGroup[]): ConceptGroup[] {
-  // Pojam samo na hrvatskom (nepotvrden engleski oblik) ne pokriva rijeci teme: pojam teme iz rjecnika s engleskim
-  // oblikom ostaje, inace bi slab hrvatski pojam sakrio jaki engleski (izmjereno: "primary health care").
+  // Pojam samo na hrvatskom (nepotvrden engleski oblik) ne pokriva rijeci teme koje imaju engleski oblik iz rjecnika:
+  // inace bi slab hrvatski pojam sakrio jaki engleski (izmjereno: "primary health care"). Rijec bez engleskog oblika
+  // (nema je u rjecniku) ne pogada nista sto pojam modela vec ne pogada, pa je pokriva svaki prihvaceni pojam.
   const hrOnly = (c: ConceptGroup) => c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)
-  const covered = new Set(accepted.filter((c) => !hrOnly(c)).flatMap((c) => wordRoots(c.hr)))
-  return fallbackGroups(topic, taken.filter((c) => !hrOnly(c))).filter((c) => !wordRoots(c.hr).some((root) => covered.has(root)))
+  const wordsOf = (cs: readonly ConceptGroup[]) => cs.flatMap((c) => formWords(c.hr).filter((w) => w.length >= 3))
+  const coveredByAny = wordsOf(accepted)
+  const coveredByEnglish = wordsOf(accepted.filter((c) => !hrOnly(c)))
+  return fallbackGroups(topic, taken.filter((c) => !hrOnly(c))).filter((c) => {
+    const hasEnglish = foldText(c.en) !== foldText(c.hr)
+    const by = hasEnglish ? coveredByEnglish : coveredByAny
+    return !formWords(c.hr).filter((w) => w.length >= 3).some((w) => by.some((a) => sameWordRoot(a, w)))
+  })
 }
 
 /**
@@ -313,10 +331,11 @@ function hits(text: string, groups: readonly ConceptGroup[]): ConceptGroup[] {
  * u naslovu), ili dva jaka pojma teme od kojih je bar jedan u naslovu. Mozda: jak pojam teme bez potvrde.
  * Inace null (izvor ne ide ni na jedan popis). Bez pojmova teme presude nema (null), pa pozivatelj ne bodu.
  */
-export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstract'>, concepts: TopicConcepts): RelevanceVerdict | null {
+export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstract'> & { type?: SourceCandidate['type'] }, concepts: TopicConcepts): RelevanceVerdict | null {
   if (!concepts.groups.length) return null
-  const inTitle = hits(candidate.title, concepts.groups)
-  const inAbstract = hits(candidate.abstract ?? '', concepts.groups).filter((c) => !inTitle.includes(c))
+  const topical = concepts.groups
+  const inTitle = hits(candidate.title, topical)
+  const inAbstract = hits(candidate.abstract ?? '', topical).filter((c) => !inTitle.includes(c))
   const all = [...inTitle, ...inAbstract]
   const strongAll = all.filter((c) => c.strong)
   const strongTitle = inTitle.some((c) => c.strong)
@@ -332,10 +351,17 @@ export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstr
   const core = concepts.groups.filter((c) => c.strong).slice(0, 2)
   const coreTitle = inTitle.some((c) => core.includes(c))
   if (strongTitle && ((headHit && all.length >= 2) || strongAll.length >= 2 || (coreTitle && all.length >= 2))) {
-    const focus = titleFocus(candidate.title, concepts.groups)
+    const focus = titleFocus(candidate.title, topical)
     const headTitle = head !== null && inTitle.includes(head)
     if (focus.share >= 0.3 || (headTitle && focus.words <= 6)) return { level: 'relevant', basis: 'pojmovi', reason: `Pogađa jezgru teme (${describe()}).` }
     return { level: 'maybe', basis: 'pojmovi', reason: `Pojmovi teme su u naslovu samo usput (${describe()}); rad je možda o drugoj temi.` }
+  }
+  // Knjiga ili poglavlje o glavnom pojmu teme (udzbenik, prirucnik, monografija): nosi pojam i teorijski okvir i bez sazetka u kojem bi bio
+  // drugi pojam (registri knjigama rijetko daju sazetak), pa jedan jak pojam u naslovu usmjerenom na njega dovoljan je za "relevantno".
+  // Naslov mora biti dovoljno usmjeren (bar pola sadrzajnih rijeci je pojam teme); probir modelom odlucuje je li izvor o temi rada.
+  if ((candidate.type === 'book' || candidate.type === 'chapter') && head !== null && inTitle.includes(head) && head.strong) {
+    const focus = titleFocus(candidate.title, topical)
+    if (focus.share >= 0.5) return { level: 'relevant', basis: 'pojmovi', reason: `Knjiga ili poglavlje o glavnom pojmu teme (${describe()}); nosi pojam i teorijski okvir.` }
   }
   // Bez jakog pojma: tri slaba pojma teme (npr. vanjska politika EU, Lisabonski ugovor, drzave clanice), jedan u naslovu, su "mozda".
   if (strongAll.length || (all.length >= 3 && inTitle.length > 0)) {
