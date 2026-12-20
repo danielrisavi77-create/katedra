@@ -62,9 +62,14 @@ describe.each(CASES)('pojmovi teme za struku: $id', (c) => {
 
   it('negativna kontrola: pojam kojeg nema u temi i kriv engleski oblik su odbijeni, a ishod je isti kao bez prijedloga', () => {
     const bad = topicConcepts(c.topic, c.researchQuestion, BAD[c.id])
-    expect(bad.proposal?.accepted).toEqual([])
     expect(bad.proposal?.rejected).toHaveLength(BAD[c.id].length)
-    expect(bad.groups.map((g) => g.key)).toEqual(topicConcepts(c.topic, c.researchQuestion).groups.map((g) => g.key))
+    // Kriv engleski oblik nikad ne ulazi; visecrijecni hrvatski oblik iz teme smije ostati samo kao slab hrvatski pojam.
+    const wrongEn = BAD[c.id].map((p) => foldText(p.en))
+    for (const g of bad.groups) expect(wrongEn).not.toContain(foldText(g.en))
+    const added = bad.groups.filter((g) => g.key.startsWith('m:'))
+    for (const g of added) { expect(g.strong).toBe(false); expect(foldText(g.en)).toBe(foldText(g.hr)) }
+    const plain = topicConcepts(c.topic, c.researchQuestion)
+    expect(bad.groups.filter((g) => g.strong).map((g) => g.key)).toEqual(plain.groups.filter((g) => g.strong).map((g) => g.key))
   })
 
   it('i bez modela rjecnik struke daje engleske oblike (nijedan pojam nije samo hrvatska rijec kao engleski upit)', () => {
@@ -102,8 +107,12 @@ describe('djelomicno odbijen prijedlog pojmova ne gasi pojmove teme iz rjecnika'
 
   it('odbijen pojam teme ostaje iz rjecnika: rad o temi je relevantan kao i bez prijedloga', () => {
     const t = topicConcepts(med.topic, med.researchQuestion, partial)
-    expect(t.proposal?.accepted).toEqual(['telemedicina'])
+    expect(t.proposal?.accepted).toEqual(['telemedicina', 'primarna zdravstvena zaštita'])
     expect(t.proposal?.rejected.map((r) => r.hr)).toEqual(['primarna zdravstvena zaštita'])
+    // Nepotvrden engleski oblik ("primary healthcare") ne ulazi: pojam je slab i samo na hrvatskom.
+    const kept = t.groups.find((g) => g.hr === 'primarna zdravstvena zaštita')!
+    expect(kept.strong).toBe(false)
+    expect(kept.en).toBe('primarna zdravstvena zaštita')
     expect(t.head?.hr).toBe('telemedicina')
     expect(conceptVerdict(paper, topicConcepts(med.topic, med.researchQuestion))?.level).toBe('relevant')
     expect(conceptVerdict(paper, t)?.level).toBe('relevant')

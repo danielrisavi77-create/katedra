@@ -68,3 +68,25 @@ describe('usmjerenost naslova', () => {
     expect(conceptVerdict({ title: 'Populizam u Hrvatskoj između ideologije i političkoga stila: temeljne odrednice predizborne retorike', abstract: null }, c)?.level).toBe('relevant')
   })
 })
+
+describe('visecrijecni pojam modela s nepotvrdenim engleskim oblikom (test engina 2026-12-20)', () => {
+  const topic = 'Primjena alata digitalnog marketinga u malim i srednjim poduzećima u istočnoj Hrvatskoj.'
+  const rq = 'Koje alate digitalnog marketinga mala i srednja poduzeća u Osječko-baranjskoj županiji najčešće koriste?'
+  const proposed = [{ hr: 'digitalni marketing', en: 'digital marketing', strong: true }, { hr: 'mala i srednja poduzeća', en: 'small and medium-sized enterprises', strong: true }]
+
+  it('ostaje kao slab pojam samo na hrvatskom, pa pretraga dobiva "mala i srednja poduzeća" umjesto opcih rijeci teme', () => {
+    const t = topicConcepts(topic, rq, proposed)
+    const msp = t.groups.find((g) => g.hr === 'mala i srednja poduzeća')
+    expect(msp).toBeDefined()
+    expect(msp!.strong).toBe(false)
+    expect(msp!.en).toBe('mala i srednja poduzeća')
+    expect(t.head?.hr).toBe('digitalni marketing')
+    expect(croatianQueries(t).join(' | ')).toContain('mala i srednja poduzeća')
+  })
+
+  it('negativna kontrola: jednorjecni pojam s krivim engleskim oblikom i dalje je odbijen', () => {
+    const t = topicConcepts(topic, rq, [{ hr: 'marketing', en: 'advertising budget', strong: true }])
+    expect(t.proposal?.accepted).toEqual([])
+    expect(t.groups.map((g) => g.en.toLowerCase())).not.toContain('advertising budget')
+  })
+})
