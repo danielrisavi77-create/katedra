@@ -129,12 +129,26 @@ export function documentText(node: TiptapNode | null | undefined): string {
  * ili slike vraća se u blok. Slika se vraća samo kad je poznata (`figures`, npr. iz trenutnog sadržaja),
  * jer tekst ne nosi njezine bajtove.
  */
+/**
+ * Numerirani podnaslov u tekstu modela ili uvoza ("4.1. Deskriptivni profil ispitanika"): kratak redak bez zavrsne
+ * tocke, broj s barem jednom razinom pa veliko slovo. Postaje naslov (razina 2 za X.Y, 3 za dublje), da ga izvoz da
+ * stilom naslova i uvrsti u sadrzaj; inace je bio obican odlomak (test engina 2026-12-20, Lekta: "bez Heading stila").
+ */
+const SUBHEADING = /^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+(\p{Lu}[^\n]{0,118})$/u
+
+function subheadingNode(paragraph: string): TiptapNode | null {
+  const match = SUBHEADING.exec(paragraph)
+  if (!match || /[.!?:;]$/.test(match[2].trim())) return null
+  const depth = match[1].split('.').length
+  return { type: 'heading', attrs: { level: depth >= 3 ? 3 : 2 }, content: [{ type: 'text', text: paragraph }] }
+}
+
 export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
   const content = text
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseFigureText(paragraph, figures) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
+    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseFigureText(paragraph, figures) ?? subheadingNode(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
