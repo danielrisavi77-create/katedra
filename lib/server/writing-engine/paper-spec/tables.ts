@@ -61,6 +61,14 @@ export const SOURCE_MIX: Record<DisciplineId, SourceMix> = {
 }
 
 /**
+ * Lingvistika i filologija: primarna građa je korpus (tekstovi koji se analiziraju), a on ne ulazi u popis literature
+ * kao bibliografska jedinica; primarni i službeni izvori su ovdje rječnici, normativni priručnici i objavljeni korpusi,
+ * a ne službeni dokumenti i arhivi.
+ */
+export const SOURCE_MIX_LANGUAGE: SourceMix = { primary: 10, peerReviewed: 50, books: 35, other: 5 }
+export const LANGUAGE_PRIMARY_SOURCE: ResearchSource = { order: 0, name: 'rječnici, normativni priručnici i objavljeni korpusi', role: 'primarni', access: 'otvoreno', note: 'korpus kao primarna građa (sam korpus se opisuje u metodologiji, ne vodi se u popisu literature); službeni dokumenti i arhivi nisu primarna građa lingvistike' }
+
+/**
  * Omjer teorija : analiza u tijelu rada (bez uvoda i zaključka) po razini: prvi broj omjer_teorija_analiza
  * iz registra razine (katedra-pkg razina.json), jedinog izvora tih brojeva.
  */
@@ -123,6 +131,16 @@ export const FRAME_SHARE: Record<LegacyWorkType, { uvod: number; cilj: number; z
 export const THEORY_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['teorija', 'pregled_literature'])
 export const ANALYSIS_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['metodologija', 'analiza', 'rezultati', 'rasprava', 'razrada'])
 export const ROLE_WEIGHT_IN_GROUP: Partial<Record<SectionRole, number>> = { teorija: 1, pregled_literature: 1, metodologija: 0.6, analiza: 1, rezultati: 1, rasprava: 0.8, razrada: 1 }
+
+/**
+ * Rad bez priloženih podataka (hasData=false, empirijski): analiza nema nad čime biti vlastita, pa dijelovi koji bi
+ * nosili nalaze (analiza, rezultati, rasprava, razrada) zadržavaju ovaj udio svoje težine, a oslobođeni dio ide
+ * teoriji i pregledu istraživanja te metodologiji kao nacrtu istraživanja. Ukupni cilj i raspon rada ostaju isti.
+ */
+export const NO_DATA_ANALYSIS_KEEP = 0.6
+export const NO_DATA_ANALYSIS_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['analiza', 'rezultati', 'rasprava', 'razrada'])
+/** Dio oslobođene težine koji ide metodologiji (nacrt istraživanja); ostatak ide teoriji i pregledu literature. */
+export const NO_DATA_METHOD_SHARE = 0.5
 
 /** IMRaD (medicina, prirodne): fiksni udjeli po ulozi, normaliziraju se na uloge koje rad ima. */
 export const IMRAD_SHARE: Partial<Record<SectionRole, number>> = {

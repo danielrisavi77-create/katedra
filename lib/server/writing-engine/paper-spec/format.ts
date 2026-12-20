@@ -2,6 +2,7 @@
 import { profileWritingRules } from '../../../academic/profile-hint'
 import { citationDialectText } from '../../../agents/doctrine'
 import { specSectionFor } from './resolve'
+import { ANALYSIS_ROLES, THEORY_ROLES, THEORY_SHARE } from './tables'
 import { noDataSampleLine } from '../no-data'
 import type { PaperSpec, PaperSpecSection, Provenance, SourceRole } from './types'
 
@@ -46,6 +47,28 @@ function sectionLine(section: PaperSpecSection, label: string): string {
   return `${label}${section.title} | uloga ${planRole(section.role)} | ${words} | ${flags.filter(Boolean).join(', ')}`
 }
 
+/**
+ * Omjer teorije i analize u riječima iz izračunate raspodjele (ne iz razine): teorijski dijelovi naspram metodologije i
+ * analize zajedno. Bez podataka se kaže da je omjer razine (npr. 35:65) pomaknut prema teoriji, pregledu istraživanja i
+ * nacrtu istraživanja, a ukupni cilj ostaje. Prazno kad rad nema jednu od dviju skupina.
+ */
+export function ratioLine(spec: PaperSpec, options: { hasData?: boolean } = {}): string | null {
+  const counted = spec.sections.filter((section) => section.wordTarget > 0 && !section.outsideTotal)
+  const sum = (pick: (section: PaperSpecSection) => boolean) => counted.filter(pick).reduce((total, section) => total + section.wordTarget, 0)
+  const theory = sum((section) => THEORY_ROLES.has(section.role as never))
+  const analysis = sum((section) => ANALYSIS_ROLES.has(section.role as never))
+  if (!theory || !analysis) return null
+  const method = sum((section) => section.role === 'metodologija')
+  const draft = analysis - method
+  const share = Math.round((theory / (theory + analysis)) * 100)
+  const level = Math.round(THEORY_SHARE[spec.level] * 100)
+  const measured = `teorija i pregled istraživanja ${theory} riječi (${share} %), metodologija i analiza zajedno ${analysis} riječi (${100 - share} %)${method ? `, od toga metodologija ${method} i dijelovi s nalazima ${draft}` : ''}`
+  if (options.hasData === false && spec.method?.kind === 'empirijski') {
+    return `OMJER RIJEČI BEZ PODATAKA: ${measured}. Omjer razine (${level}:${100 - level}) vrijedi uz priložene podatke; bez njih težište je na teoriji, pregledu istraživanja i nacrtu istraživanja, a dijelovi s nalazima su kraći nacrti analize. Zbroj riječi poglavlja ostaje ukupan cilj rada.`
+  }
+  return `OMJER RIJEČI: ${measured}; razina traži ${level}:${100 - level} (teorija naspram metodologije i analize zajedno). Plan slijedi ove riječi po dijelu.`
+}
+
 /** Cijela specifikacija za plan rada: struktura s opsegom po dijelu, citiranje, izvori i redoslijed istraživanja. */
 export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean } = {}): string {
   const p = spec.provenance
@@ -57,15 +80,17 @@ export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean 
     `OPSEG: ukupno ${spec.totalWords.target} riječi (raspon ${spec.totalWords.min} do ${spec.totalWords.max}) [${PROV_LABEL[p.totalWords]}; ${spec.totalWords.basis}]. Zbroj riječi poglavlja u planu (bez sažetka i summary) neka bude ovaj iznos; 1 stranica = 300 riječi.`,
     `POGLAVLJA I OPSEG PO DIJELU [${PROV_LABEL[p.structure]}]: koristi ove naslove i ovaj redoslijed, u planu postavi "pages" prema oko-stranicama:`,
     ...(() => { let n = 0; return planSections.map((section) => sectionLine(section, UNNUMBERED.has(section.role) ? '' : `${++n}. `)) })(),
+    ...(ratioLine(spec, options) ? [ratioLine(spec, options) as string] : []),
     ...(noPlan.length ? [`OBVEZNI DIJELOVI IZVAN PLANA (bez poglavlja i riječi, samo ih navedi u bilješci plana): ${noPlan.join(', ')} [${PROV_LABEL[p.requiredParts]}]`] : []),
     `CITIRANJE: ${spec.citation.key}${dialect ? ` (${dialect})` : ''} [${PROV_LABEL[p.citation]}${spec.citation.confirmed ? '' : '; student mora potvrditi u službenim uputama'}]`,
-    `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: primarni i službeni ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).`,
+    `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: ${spec.sourceMixNote ? 'primarni (rječnici, priručnici, korpusi)' : 'primarni i službeni'} ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).${spec.sourceMixNote ? ` ${spec.sourceMixNote[0].toUpperCase()}${spec.sourceMixNote.slice(1)}.` : ''}`,
     `REDOSLIJED TRAŽENJA IZVORA: ${spec.researchPlan.databases.map((source) => `${source.order}. ${source.name} (${source.preprint ? 'preprint ili radni materijal, nije recenzirano i ne ulazi u kvotu recenziranih' : ROLE_LABEL[source.role]}${source.access === 'institucijski' ? ', institucijski pristup' : ''})`).join('; ')}.`,
   ]
   const writing = profileWritingRules(spec.writing)
   if (writing.length) lines.push(`PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ${writing.join('; ')}.`)
   const drafted = profileWritingRules(spec.writingDraft)
   if (drafted.length) lines.push(`PRAVILA PISANJA IZ UPUTA FAKULTETA [nacrt, nepotvrđen u Lekti; slijedi ih, a student ih potvrđuje u uputama]: ${drafted.join('; ')}.`)
+  if (spec.sourceMixNote) lines.push('PISANA GRAĐA KORPUSA: pisani (tiskani, novinski) korpus ne bilježi izgovor, pa u planu nema potpoglavlja ni opisa o izgovoru ili fonološkoj prilagodbi; prilagodba se planira kroz grafiju, morfologiju, tvorbu i značenje, a izgovor je samo ograničenje metode.')
   const method = methodPlanLine(spec, options)
   if (method) lines.push(method)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
@@ -98,7 +123,7 @@ export function methodPlanLine(spec: PaperSpec, options: { hasData?: boolean } =
     const sample = options.hasData === false
       ? noDataSampleLine(method.design)
       : method.design === 'korpus' ? 'Korpus nosi tri broja (prikupljeno, kodirano, upotrebljivo) i granicu poopćavanja.' : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
-    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka se pokriva (broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod), svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže jednom rečenicom zašto ne drugi dizajn (to je jedna od dopuštenih ograda, ne niz odricanja). ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
+    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka se pokriva ${merge ? '(broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod)' : '(opseg dijela dopušta zasebno potpoglavlje za svaki odjeljak, pa se ništa ne spaja)'}, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže jednom rečenicom zašto ne drugi dizajn (to je jedna od dopuštenih ograda, ne niz odricanja). ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
   }
   // metodologija.md §7: teorijski rad nema uzorak; metoda koju student nije proveo ne ulazi u plan.
   return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. ${spec.sections.some((item) => item.role === 'metodologija') ? `Poglavlje "${spec.sections.find((item) => item.role === 'metodologija')?.title}" ostaje jer ga traži struktura, ali nosi samo pristup i građu: bez` : 'Nema zasebnog poglavlja Metodologija (ni onog iz zadanog praznog outlinea), ni'} uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`

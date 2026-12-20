@@ -48,6 +48,7 @@ export function isLanguageStudy(text: string | null | undefined): boolean {
 
 const LANGUAGE_RULES: readonly string[] = [
   'Jezična građa (korpus, primjeri) opisuje se izvorom, razdobljem i kriterijem odabira; primjer se navodi doslovno s oznakom izvora, a tvrdnja o njemu slijedi iz analize, ne iz popisa primjera.',
+  'Tiskani, novinski ili drugi pisani korpus ne bilježi izgovor: fonološka razina se ne kodira ni ne tumači, a "grafijska i fonološka prilagodba" smije se tvrditi samo kao grafijska (pisani oblik, naglasak, dijakritici); izgovor se spominje jedino kao ograničenje ili uz snimljenu građu.',
   'Citiranje i fusnote slijede citatni dijalekt rada, ne povijesno-pravni obrazac.',
 ]
 

@@ -81,6 +81,8 @@ export interface PaperSpec {
   citation: { key: string; known: boolean; confirmed: boolean }
   minSources: { total: number; books: number | null; mixCounts: { primary: number; peerReviewed: number; books: number; other: number } }
   sourceMix: SourceMix
+  /** Napomena uz omjer vrsta izvora kad struka (lingvistika) drukčije shvaća primarnu građu. */
+  sourceMixNote?: string
   /** Pravila za pisanje iz Lektinog profila (katedra-pack `writing`); null kad ih profil ne navodi. */
   writing?: ProfileWriting | null
   /** Pravila za pisanje iz nepotpisanih nacrta Lekte (sloj `draft`); null kad ih nema. */

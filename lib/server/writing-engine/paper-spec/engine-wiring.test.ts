@@ -30,7 +30,7 @@ function build(task: WritingTask, extra: Record<string, unknown> = {}, profile: 
 }
 
 const PROFILE = { label: 'FPZG diplomski', status: 'verified', citation: 'fpzg', wordMin: 10000, wordMax: 12000, minReferences: 15, sections: ['uvod', 'zaključak', 'literatura', 'sažetak / abstract'] }
-const SPEC = resolvePaperSpec({ profile: PROFILE, discipline: 'drustvene', workType: 'd', topic: 'Euroskepticizam u Hrvatskoj', metaCitation: undefined })
+const SPEC = resolvePaperSpec({ profile: PROFILE, discipline: 'drustvene', workType: 'd', topic: 'Euroskepticizam u Hrvatskoj', metaCitation: undefined, hasData: false })
 
 describe('plan prima specifikaciju rada', () => {
   const text = build({ kind: 'plan' }, {}, PROFILE)
