@@ -74,3 +74,10 @@ describe('popis u izvozu', () => {
     expect(citedReferenceList('Tvrdnja (Boyd i Ellison, 2007).', [article]).entries).toHaveLength(1)
   })
 })
+
+describe('datum pristupa iz pravila profila kroz izvoz (test engina 2026-12-20)', () => {
+  it('knjiga bez poveznice nema datum pristupa ni kad ima retrievedAt', () => {
+    const book = { id: 'k', title: 'Politička komunikacija', authors: 'Horvat, Ivan', year: '2019', type: 'book', verified: true, retrievedAt: '2026-12-11T10:00:00.000Z' } as never
+    expect(referenceText(book)).not.toContain('pristupljeno')
+  })
+})

@@ -114,6 +114,7 @@ export function manuscriptSourceOf(s: PipelineSource): ManuscriptSourceV1 {
     ...(s.authors ? { authors: s.authors } : {}), ...(s.year ? { year: s.year } : {}), ...(urlOrDoi ? { urlOrDoi } : {}),
     ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}),
     ...(s.firstPage ? { firstPage: s.firstPage } : {}), ...(s.origin ? { origin: s.origin } : {}),
+    ...(s.retrievedAt ? { retrievedAt: s.retrievedAt } : {}),
   }
 }
 

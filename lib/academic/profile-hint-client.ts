@@ -120,6 +120,13 @@ export function packMargins(value: unknown): Margins | undefined {
   return out as Margins
 }
 
+/** Pravilo o datumu pristupa iz writing bloka paketa: samo izričit boolean, inače nema podatka (ostaje sadašnje ponašanje). */
+export function packAccessDate(writing: unknown): boolean | undefined {
+  if (!writing || typeof writing !== 'object' || Array.isArray(writing)) return undefined
+  const value = (writing as Record<string, unknown>).accessDate
+  return typeof value === 'boolean' ? value : undefined
+}
+
 /** Naslovnica iz paketa: samo poznata polja, retci kao kratki tekst. */
 export function packTitlePage(value: unknown): DocumentFacts['titlePage'] {
   if (!value || typeof value !== 'object') return undefined
@@ -151,6 +158,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     if (size !== undefined) facts.size = size
     if (spacing !== undefined) facts.spacing = spacing
     if (citation) facts.citation = citation
+    const accessDate = packAccessDate(profile.writing)
+    if (accessDate !== undefined) facts.accessDate = accessDate
     const margins = packMargins(profile.margins)
     if (margins) facts.margins = margins
     if (profile.justify === true) facts.justify = true
