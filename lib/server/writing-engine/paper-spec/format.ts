@@ -31,12 +31,18 @@ export function wordsToPages(words: number): number {
 }
 
 /** Dijelovi bez broja u strukturi (kao u plan-gate.ts i outlineu): sažetak, summary, literatura i prilozi. */
-const UNNUMBERED: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
+const UNNUMBERED: ReadonlySet<string> = new Set(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
+
+/**
+ * Uloga u retku plana. Plan vraća uloge iz svoje sheme (sazetak, summary ...), pa sažetak na jeziku studija ide kao
+ * "sazetak" uz izričitu napomenu da se piše na tom jeziku (zasebna uloga vrijedi samo u specifikaciji i koraku pisanja).
+ */
+const planRole = (role: string): string => role === 'sazetak_strani' ? 'sazetak (na jeziku studija, ne hrvatski sažetak: piše se na tom jeziku)' : role
 
 function sectionLine(section: PaperSpecSection, label: string): string {
   const words = section.wordTarget ? `${section.wordTarget} riječi (${section.wordMin} do ${section.wordMax}), oko ${wordsToPages(section.wordTarget)} str.` : 'bez posebnog opsega'
   const flags = [section.required ? 'obvezno' : 'neobvezno', section.outsideTotal ? 'izvan ukupnog opsega' : '']
-  return `${label}${section.title} | uloga ${section.role} | ${words} | ${flags.filter(Boolean).join(', ')}`
+  return `${label}${section.title} | uloga ${planRole(section.role)} | ${words} | ${flags.filter(Boolean).join(', ')}`
 }
 
 /** Cijela specifikacija za plan rada: struktura s opsegom po dijelu, citiranje, izvori i redoslijed istraživanja. */
@@ -126,7 +132,7 @@ export function formatSpecForSection(spec: PaperSpec, section: { title: string; 
 
 /** Pravila pisanja iz profila koja vrijede za ovaj dio: sažetak i Summary svoja, ostali dijelovi pravila teksta. */
 function writingLine(spec: PaperSpec, role: string): string[] {
-  const rules = profileWritingRules(spec.writing, role === 'sazetak' || role === 'summary' ? 'sazetak' : 'tijelo')
+  const rules = profileWritingRules(spec.writing, role === 'sazetak' || role === 'summary' || role === 'sazetak_strani' ? 'sazetak' : 'tijelo')
   return rules.length ? [`PRAVILA PISANJA IZ PROFILA FAKULTETA (Lekta profil): ${rules.join('; ')}.`] : []
 }
 

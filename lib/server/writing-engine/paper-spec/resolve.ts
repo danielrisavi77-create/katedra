@@ -15,6 +15,7 @@ import {
   METHOD_SECTIONS, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, THEORY_ROLES,
   THEORY_SHARE, WORDS_PER_PAGE, CHARS_PER_CARD, CHARS_PER_WORD,
 } from './tables'
+import { foreignAbstractLanguage } from '../foreign-abstract'
 import { classifyResearch } from './research-kind'
 import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
 
@@ -58,7 +59,7 @@ function profileProvenance(profile?: DoctrineProfileHint | null): Provenance {
   return profile?.status === 'verified' ? 'profil:verified' : 'profil:partial'
 }
 
-const FRONT_ORDER: PaperSectionRole[] = ['pomocni', 'izjava', 'sazetak', 'summary', 'kljucne_rijeci', 'sadrzaj']
+const FRONT_ORDER: PaperSectionRole[] = ['pomocni', 'izjava', 'sazetak', 'summary', 'sazetak_strani', 'kljucne_rijeci', 'sadrzaj']
 const BODY_NONE: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni', 'literatura', 'prilozi'])
 
 interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'sloj' | 'struka' }
@@ -73,7 +74,7 @@ function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
   if (/^(naslovn|zivotopis|popis (tablica|slika|grafikona|ilustracija|kratica|priloga)|zahval|posveta|kazalo|indeks|ovitak|korice)/.test(norm)) return [{ title: sectionLabelDisplay(label), role: 'pomocni', source: 'profil' }]
   // "Sažetci na francuskome, hrvatskome i engleskome jeziku": svaki naveden jezik je dio; strani jezik studija je zaseban sažetak.
   if (/^sazet(ak|ci)\b/.test(norm) && /\bjezi/.test(norm)) {
-    const foreign = studyLanguages(label).map((language) => ({ title: `Sažetak na jeziku studija (${language.adjective})`, role: 'sazetak' as const, source: 'profil' as const }))
+    const foreign = studyLanguages(label).map((language) => ({ title: `Sažetak na jeziku studija (${language.adjective})`, role: 'sazetak_strani' as const, source: 'profil' as const }))
     if (foreign.length) return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, ...(/engles/.test(norm) ? [{ title: 'Summary', role: 'summary' as const, source: 'profil' as const }] : []), ...foreign]
   }
   if (/sazetak/.test(norm) && /(abstract|summary)/.test(norm)) {
@@ -89,7 +90,7 @@ function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile
   if (!labels.length) return { parts: canonical, bodyFromProfile: false }
 
   const fromProfile = labels.flatMap((label) => partsFromLabel(label, input.discipline))
-  const bodyFromProfile = fromProfile.some((part) => !BODY_NONE.has(part.role) && !['uvod', 'zakljucak', 'sazetak', 'summary', 'razrada'].includes(part.role))
+  const bodyFromProfile = fromProfile.some((part) => !BODY_NONE.has(part.role) && !['uvod', 'zakljucak', 'sazetak', 'summary', 'sazetak_strani', 'razrada'].includes(part.role))
   const base = bodyFromProfile ? fromProfile : canonical
   const merged = [...base]
   const have = new Set(merged.map((part) => part.role))
@@ -103,13 +104,13 @@ function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile
   }
   // Obvezni dijelovi profila ulaze i kad tijelo dolazi iz struke; isti naslov uloge ne duplicira.
   for (const part of fromProfile) {
-    const extraAbstract = part.role === 'sazetak' && !merged.some((item) => item.title === part.title)
+    const extraAbstract = (part.role === 'sazetak' || part.role === 'sazetak_strani') && !merged.some((item) => item.title === part.title)
     if (have.has(part.role) && part.role !== 'razrada' && !extraAbstract) {
       const existing = merged.find((item) => item.role === part.role)
       if (existing) existing.source = 'profil'
       continue
     }
-    if (BODY_NONE.has(part.role) || part.role === 'sazetak' || part.role === 'summary' || part.role === 'uvod' || part.role === 'zakljucak') { merged.push(part); have.add(part.role) }
+    if (BODY_NONE.has(part.role) || part.role === 'sazetak' || part.role === 'summary' || part.role === 'sazetak_strani' || part.role === 'uvod' || part.role === 'zakljucak') { merged.push(part); have.add(part.role) }
   }
   return { parts: merged, bodyFromProfile }
 }
@@ -173,7 +174,7 @@ function orderByOverlay(parts: Part[], ranks: Map<string, number>): Part[] {
   const frontRoles: PaperSectionRole[] = ['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni']
   const rank = (part: Part): number => {
     if (frontRoles.includes(part.role)) return -1
-    return ranks.get(part.role) ?? ranks.get('body') ?? 0
+    return ranks.get(part.role === 'sazetak_strani' ? 'sazetak' : part.role) ?? ranks.get('body') ?? 0
   }
   return parts.map((part, index) => ({ part, index })).sort((a, b) => rank(a.part) - rank(b.part) || a.index - b.index).map((item) => item.part)
 }
@@ -367,7 +368,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const profProv = profileProvenance(prof)
 
   // Sažetak i Summary su izvan ukupnog opsega; ostali dijelovi s riječima dijele ukupni opseg.
-  const counted = parts.map((part) => !BODY_NONE.has(part.role) && part.role !== 'sazetak' && part.role !== 'summary')
+  const counted = parts.map((part) => !BODY_NONE.has(part.role) && part.role !== 'sazetak' && part.role !== 'summary' && part.role !== 'sazetak_strani')
   const countedParts = parts.filter((_, index) => counted[index])
   const allocation = allocate(total.target, roleWeights(countedParts, input, level))
   let cursor = 0
@@ -380,7 +381,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const scaleMax = total.target > 0 ? total.max / total.target : 1
 
   const sections: PaperSpecSection[] = parts.map((part, index) => {
-    const isAbstract = part.role === 'sazetak' || part.role === 'summary'
+    const isAbstract = part.role === 'sazetak' || part.role === 'summary' || part.role === 'sazetak_strani'
     const [abstractTarget, abstractMin, abstractMax] = abstractWords(part.role === 'summary' ? prof?.writing?.abstractMaxWords?.en ?? prof?.writing?.abstractMaxWords?.hr : prof?.writing?.abstractMaxWords?.hr)
     const wordTarget = counted[index] ? allocation[cursor++] : isAbstract ? abstractTarget : 0
     const wordMin = counted[index] ? Math.min(wordTarget, Math.max(wordTarget ? STEP : 0, round50(wordTarget * scale))) : isAbstract ? abstractMin : 0
@@ -447,6 +448,12 @@ export function specSectionFor(spec: PaperSpec, section: { title: string; kind?:
   const wanted = normalizeSectionTitle(section.title)
   const byTitle = spec.sections.find((item) => normalizeSectionTitle(item.title) === wanted)
   if (byTitle) return byTitle
+  // Sažetak na stranom jeziku: dio specifikacije istog jezika (naslov iz plana se može razlikovati od naslova profila).
+  const foreign = foreignAbstractLanguage(section.title)
+  if (foreign) {
+    const sameLanguage = spec.sections.filter((item) => item.role === 'sazetak_strani' && foreignAbstractLanguage(item.title)?.code === foreign.code)
+    return sameLanguage.length === 1 ? sameLanguage[0] : null
+  }
   const role = sectionRole(section.title, section.kind, spec.discipline)
   if (all && all.filter((item) => sectionRole(item.title, item.kind, spec.discipline) === role).length > 1) return null
   const sameRole = spec.sections.filter((item) => item.role === role)

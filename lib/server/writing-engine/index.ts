@@ -15,7 +15,7 @@ import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapter
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
-  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildShortenInstruction, buildPlanMessages,
+  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
@@ -24,6 +24,7 @@ import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_F
 import { buildCitationCheckMessages } from './citation-prompt'
 import { workDecisions } from '../../manuscript/consistency'
 import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
+import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import type { ParsedWritingTask } from './request'
@@ -104,7 +105,7 @@ function planStatesThesis(plan: EngineContext['plan']): boolean {
 /** Hrvatski sažetak iz kojeg se prevodi engleski: nacrt iz studija ili tekst iz rukopisa. */
 function croatianSummary(manuscript: ManuscriptV1, proposed: Record<string, string>): string {
   for (const section of manuscript.sections) {
-    if (sectionRole(section.title, section.kind) !== 'sazetak') continue
+    if (sectionRole(section.title, section.kind) !== 'sazetak' || foreignAbstractLanguage(section.title)) continue
     const text = (proposed[section.id] ?? '').trim() || assembleBody({ sections: [section] }, {}, { includeSummary: true }).map((item) => item.text).join('\n\n')
     if (text) return text
   }
@@ -364,6 +365,12 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
       if (!body.length) throw new WritingTaskInputError('Nema poglavlja iz kojih bi se pisao sažetak.')
+      // Sažetak na jeziku studija je zaseban zadatak iste vrste (summary): isti put u studiju i autopilotu, uputa na tom jeziku.
+      const foreign = section ? foreignAbstractLanguage(section.title) : null
+      if (foreign) {
+        const croatian = croatianSummary(manuscript, ctx.proposed)
+        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
+      }
       return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
