@@ -91,11 +91,12 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
 }
 
 /** Pretraga OpenAlexa; `language` suzuje na jezik rada (npr. hrvatski radovi iz Hrčka koje OpenAlex indeksira). */
-export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string | string[] } = {}) {
+export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string | string[]; /** OpenAlex vrste radova (filter `type`), npr. knjige: ['book', 'book-chapter']. */ types?: readonly string[] } = {}) {
     const params = new URLSearchParams({ search: plainQuery(query), 'per-page': String(Math.min(ctx.limit, 50)) })
     // Vise jezika kao OpenAlex OR (`language:hr|sh`): hrvatske radove OpenAlex cesto vodi kao srpskohrvatske (sh).
     const langs = (Array.isArray(options.language) ? options.language : options.language ? [options.language] : []).filter((l) => /^[a-z]{2}$/.test(l))
-    const filters = [ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', langs.length ? `language:${langs.join('|')}` : ''].filter(Boolean)
+    const types = (options.types ?? []).filter((t) => /^[a-z-]+$/.test(t))
+    const filters = [ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', langs.length ? `language:${langs.join('|')}` : '', types.length ? `type:${types.join('|')}` : ''].filter(Boolean)
     if (filters.length) params.set('filter', filters.join(','))
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)
