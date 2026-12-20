@@ -164,10 +164,17 @@ export function withCandidates(sources: readonly ManuscriptSourceV1[], candidate
 
 /** DOI-ji za dohvat punog teksta: izvori s popisa koji imaju DOI, prvo oni za koje registar zna otvorenu kopiju. */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
+  const limit = Math.max(0, max)
   const withDoi = candidates.filter((candidate) => candidate.doi && sourceIds.has(candidate.id))
-  const open = withDoi.filter(hasOpenCopy)
-  const rest = withDoi.filter((candidate) => !hasOpenCopy(candidate))
-  return [...open, ...rest].slice(0, Math.max(0, max))
+  // Popis dolazi poredan po relevantnosti; otvorena kopija smije preteći zatvorenu samo unutar prozora od nekoliko
+  // mjesta (pola granice, najmanje 3), da nerelevantan izvor s otvorenom kopijom ne istisne ključni (test engina 2026-12-20: puni tekst dobili
+  // su nerelevantni izvori, a ključni francuski nisu).
+  const reach = Math.max(3, limit / 2) + 0.5
+  const key = (candidate: SourceCandidate, index: number) => index - (hasOpenCopy(candidate) ? reach : 0)
+  return withDoi.map((candidate, index) => ({ candidate, k: key(candidate, index), index }))
+    .sort((a, b) => a.k - b.k || a.index - b.index)
+    .slice(0, limit)
+    .map((item) => item.candidate)
 }
 
 export type SourceVerdict = { ok: true; total: number } | { ok: false; total: number; message: string }

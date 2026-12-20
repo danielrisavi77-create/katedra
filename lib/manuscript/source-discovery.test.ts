@@ -140,3 +140,17 @@ describe('probir: bibliografski podaci kandidata', () => {
     expect(b).not.toHaveProperty('language')
   })
 })
+
+describe('puni tekst po relevantnosti (test engina 2026-12-20)', () => {
+  const doi = (n: number, extra: Partial<SourceCandidate> = {}) => candidate(`doi:10.1000/r${n}`, extra)
+  it('nerelevantan izvor s otvorenom kopijom daleko niže na popisu ne istiskuje ključne zatvorene izvore', () => {
+    const list = [...Array.from({ length: 10 }, (_, i) => doi(i)), doi(20, { oaPdfUrl: 'https://x.org/far.pdf' })]
+    const picked = fullTextTargets(list, new Set(list.map((c) => c.id)), 6).map((c) => c.id)
+    expect(picked).not.toContain('doi:10.1000/r20')
+    expect(picked).toEqual(['doi:10.1000/r0', 'doi:10.1000/r1', 'doi:10.1000/r2', 'doi:10.1000/r3', 'doi:10.1000/r4', 'doi:10.1000/r5'])
+  })
+  it('negativna kontrola: otvorena kopija blizu vrha i dalje ide prva', () => {
+    const list = [doi(1), doi(2), doi(3, { oaPdfUrl: 'https://x.org/3.pdf' })]
+    expect(fullTextTargets(list, new Set(list.map((c) => c.id)), 6)[0].id).toBe('doi:10.1000/r3')
+  })
+})
