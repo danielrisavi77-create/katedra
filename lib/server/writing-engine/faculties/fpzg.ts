@@ -36,8 +36,11 @@ export const FPZG_OVERLAY: FacultyOverlay = {
     'Sažetak i Summary idu na kraj rada, iza priloga, ne na početak; engleski Summary s ključnim riječima je u praksi obavezan.',
     'Opseg tijela rada broji se od Uvoda do Literature; predtekst, literatura, prilozi i tablice se ne broje (broj riječi navodi specifikacija rada).',
     'Literatura: među izvorima barem 3 knjige (najmanji broj izvora navodi specifikacija rada); mrežni izvor s datumom pristupa; puno ime autora u popisu.',
-    'Prilog s anketnim upitnikom rekonstruira se iz izvoza odgovora doslovno, ne po sjećanju; praznina u numeraciji pitanja se prijavljuje u napomeni.',
   ],
+  dataNotes: {
+    withData: ['Prilog s anketnim upitnikom rekonstruira se iz izvoza odgovora doslovno, ne po sjećanju; praznina u numeraciji pitanja se prijavljuje u napomeni.'],
+    withoutData: ['Prilog s anketnim upitnikom je tekst upitnika koji student prilaže; izvoza odgovora nema, pa se ništa ne rekonstruira ni ne izmišlja.'],
+  },
   sectionProtocol: {
     sazetak: 'Piše se zadnji, iz gotovog rada; jedan do dva odlomka i ključne riječi; ide na kraj rada iza priloga; nijedna tvrdnja ne smije biti opovrgnuta u tijelu.',
     summary: 'Prijevod gotovog hrvatskog sažetka s ključnim riječima (Keywords); isti sadržaj, ide posljednji.',

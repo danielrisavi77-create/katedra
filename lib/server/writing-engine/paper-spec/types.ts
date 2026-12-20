@@ -85,7 +85,7 @@ export interface PaperSpec {
   researchPlan: {
     databases: ResearchSource[]
     keywords: string[]
-    queries: { hr: string[]; en: string[] }
+    queries: { hr: string[]; en: string[]; /** Upiti na jeziku studija (rječnik pojmova), kad studij traži strani jezik. */ study?: Array<{ language: string; queries: string[] }> }
     inclusion: string[]
     exclusion: string[]
   }

@@ -5,8 +5,10 @@
  * Server-only (doktrina pisanja): uvozi ga samo lib/server/writing-engine; vidi bundle-guard.test.ts.
  */
 
-import { citationDialectText, citationLine, DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
-import { DISCIPLINE_RULES } from '../server/writing-engine/discipline-rules'
+import { DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
+import { disciplineRulesFor, isLanguageStudy } from '../server/writing-engine/discipline-rules'
+import { citationDirective, resolveCitationChoice } from '../server/writing-engine/citation-choice'
+import { DATA_MARKER, methodologyProtocol, protocolForData } from '../server/writing-engine/no-data'
 import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
 import { splitSentences } from '../language/segment'
 import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
@@ -38,9 +40,9 @@ const ROLE_LABEL: Record<SectionRole, string> = {
 const PROTOCOL: Record<SectionRole, string> = {
   uvod: 'Šest elemenata, svi moraju biti tu: kontekst i relevantnost, istraživačko pitanje, cilj, teza, metoda, pregled strukture.',
   cilj: 'Cilj izvedi iz istraživačkog pitanja uvoda, istim riječima; hipoteze samo ako ih rad stvarno provjerava.',
-  teorija: 'Samo pojmovi i mjerila koja se kasnije koriste u analizi; teorija vezana uz analizu, ne zaseban blok.',
+  teorija: 'Samo pojmovi i mjerila koja se kasnije koriste u analizi; svaki pojam završava vezom na analizu (što njime mjeriš ili tumačiš), pa teorija ne stoji kao samostalan prikaz.',
   pregled_literature: 'Grupiraj po pitanju, ne po autoru; za svaku skupinu što se slaže, što ne i što ostaje otvoreno; kraj vodi na istraživačku prazninu rada.',
-  metodologija: 'Osam odjeljaka: pitanje i očekivanja, dizajn i zašto ne drugi, uzorak ili građa s tri broja (prikupljeno, vraćeno, upotrebljivo), instrument, operacionalizacija, postupak, etika, ograničenja. Dizajn se obrazlaže, ne opisuje.',
+  metodologija: methodologyProtocol(true),
   rezultati: 'Nalaz s brojkom i mjestom; vlastiti prikazi s oznakom izvora; brojka u prozu mora odgovarati prikazu.',
   analiza: 'Nalazi s brojkom i mjestom, vezani uz teorijske pojmove; vlastiti prikaz nosi "Izvor: autorov izračun prema ...".',
   rasprava: 'Četiri poteza po nalazu: nalaz jednom rečenicom s brojkom, smještanje u literaturu (slaže se, ne slaže se, nadopunjuje), mehanizam, implikacija s ogradom. Jedno najjače kontratumačenje s odgovorom iz podataka. Rasprava ne zaključuje.',
@@ -75,23 +77,22 @@ const DISCIPLINE_PROTOCOL: Partial<Record<DisciplineId, Partial<Record<SectionRo
     analiza: 'Analiza s vlastitim izračunom: izvor podataka i razdoblje, postupak izračuna, vlastita tablica ili grafikon s oznakom "Izvor: autorov izračun prema ...", tumačenje s ogradom.',
   },
   humanistika: {
-    razrada: 'Argument iz izvorne građe: primarni tekst citiran doslovno s lokatorom, pa tumačenje, pa sekundarna literatura; fusnote prvo puni pa skraćeni oblik.',
+    razrada: 'Argument iz izvorne građe: primarni tekst citiran doslovno s lokatorom, pa tumačenje, pa sekundarna literatura; uz fusnotni dijalekt fusnote prvo puni pa skraćeni oblik.',
   },
   umjetnost: {
     razrada: 'Dokumentiraj rad i proces: odluke, materijali i postupci, veza sa kontekstom; slike s autorom, godinom i izvorom.',
   },
 }
 
-const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'prilozi'])
+/** Lingvistika i filologija: korpus, primjeri, analiza (umjesto povijesno-pravnog protokola izvornih tekstova). */
+const LANGUAGE_PROTOCOL: Partial<Record<SectionRole, string>> = {
+  razrada: 'Analiza jezične građe: korpus (izvor, razdoblje, kriterij odabira), primjeri navedeni doslovno s oznakom izvora, razvrstavanje po kategorijama, tumačenje u odnosu na literaturu; potpoglavlje je argument iz primjera, ne popis primjera.',
+}
 
-/**
- * Protokol koji izrijekom traži brojke bez priloženih podataka (vlastiti izračun ili tablica, "nalaz s brojkom",
- * uzorak "s tri broja") proturječio bi odluci vlasnika (vlastita tablica i brojke samo uz podatke) i retku PODACI
- * registra razine, pa brief dodaje isti uvjet. Kratko, jer je brief dio fiksnog proračuna uputa; protokoli koji
- * samo opisuju oznaku prikaza ("vlastiti prikaz nosi ...") ne traže prikaz ni brojku i ne dobivaju uvjet.
- */
-const DEMANDS_OWN_CALCULATION = /vlastit\p{L}* (izračun|tablic)|tri broja|s brojkom/iu
-export const NO_DATA_BRIEF_LINE = 'Nema priloženih podataka: piši nacrt istraživanja ili postupka i jasno označena mjesta za rezultate, bez ijedne brojke, uzorka ili nalaza koje student nema; vlastiti prikaz ili izračun samo nad priloženim podacima.'
+/** Uvod pisan po potpoglavljima: šest elemenata vrijedi za uvod u cjelini, ne za svaki poziv. */
+const INTRO_PART_PROTOCOL = 'Uvod u cjelini nosi šest elemenata (kontekst i relevantnost, istraživačko pitanje, cilj, teza, metoda, pregled strukture); ovaj poziv piše samo jedan njegov dio i nosi samo elemente navedene u zadatku ispod, a ostale ne ponavlja.'
+
+const ROLES_NEEDING_CITATION: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'prilozi'])
 
 const THESIS_RE = /(?:^|\b)(teza|hipotez\w*|istraživačk\w+ pitanj\w*|cilj\w* (?:ovog |ovoga )?(?:rada|istraživanja))/i
 
@@ -122,13 +123,16 @@ export function findThesisStatement(manuscript: Pick<ManuscriptV1, 'sections'>):
 }
 
 function citationBlock(manuscript: ManuscriptV1, profile: DoctrineProfileHint | null | undefined, discipline: DisciplineId, overlay?: FacultyOverlay | null): string {
-  const candidates = [profile?.citation, manuscript.meta?.citationStyle, overlay?.citation]
-  const known = candidates.find((c) => citationDialectText(c))
-  if (known) return citationLine({ citation: known })
-  const given = candidates.find((c) => String(c || '').trim())
-  if (given) return citationLine({ citation: given })
-  const key = DISCIPLINES[discipline].defaultCitation
-  return `Citatni dijalekt nije zadan profilom ni rukopisom; zadano za struku: ${citationDialectText(key) ?? key} Student mora potvrditi stil u službenim uputama fakulteta.`
+  return citationDirective(resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: overlay?.citation, discipline }))
+}
+
+/** Redak o tezi: za sažetak i Summary teza stoji u poglavljima ili sažetku ispod, pa ih brief nikad ne proglašava nezapisanima. */
+function thesisLine(role: SectionRole, thesis: string | null, thesisInTask: boolean): string {
+  if (thesis) return `TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${thesis}`
+  if (thesisInTask) return 'TEZA I PITANJE: tekst rada ih još ne nosi; vrijede teza i istraživačko pitanje iz odobrenog plana navedeni u zadatku ispod, ne mijenjaj ih.'
+  if (role === 'sazetak') return 'TEZA I PITANJE: stoje u poglavljima ispod; preuzmi ih istim riječima, ne mijenjaj ih i ne izmišljaj.'
+  if (role === 'summary') return 'TEZA I PITANJE: stoje u hrvatskom sažetku ispod; prevedi ih istim riječima, ne mijenjaj ih i ne izmišljaj.'
+  return 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.'
 }
 
 export function buildWritingBrief({
@@ -140,6 +144,8 @@ export function buildWritingBrief({
   overlay,
   thesisInTask = false,
   scopeInTask = false,
+  partOfSection = false,
+  writingWords,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
@@ -155,6 +161,10 @@ export function buildWritingBrief({
    * redak ULOGA ga ne ponavlja iz `targetWords` (zaokruženo iz stranica), da dvije brojke ne proturječe.
    */
   scopeInTask?: boolean
+  /** Poziv piše samo jedno potpoglavlje dijela (uvod tada ne nosi sve elemente u jednom pozivu). */
+  partOfSection?: boolean
+  /** Duljina dijela koji se piše u ovom pozivu; doktrina kohezije skalira pragove s njom. */
+  writingWords?: number
 }): string {
   const index = manuscript.sections.findIndex((s) => s.id === sectionId)
   if (index < 0) throw new Error('Aktivna sekcija ne postoji.')
@@ -175,30 +185,29 @@ export function buildWritingBrief({
     : `BRIEF RECENZIJE (struka: ${pack.label}):`]
 
   const thesis = findThesisStatement(manuscript)
-  lines.push(thesis
-    ? `TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${thesis}`
-    : thesisInTask
-      ? 'TEZA I PITANJE: tekst rada ih još ne nosi; vrijede teza i istraživačko pitanje iz odobrenog plana navedeni u zadatku ispod, ne mijenjaj ih.'
-      : 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.')
+  lines.push(thesisLine(role, thesis, thesisInTask))
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]
   lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
-  const protocol = overlay?.sectionProtocol?.[role] ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? PROTOCOL[role]
-  const noData = DEMANDS_OWN_CALCULATION.test(protocol) && !hasStudentData(manuscript) ? ` ${NO_DATA_BRIEF_LINE}` : ''
-  lines.push(`PROTOKOL DIJELA: ${protocol}${noData}`)
+  const hasData = hasStudentData(manuscript)
+  const languageStudy = disc === 'humanistika' && isLanguageStudy([profile?.label, meta.program, meta.institution, manuscript.title].filter(Boolean).join(' '))
+  const base = role === 'metodologija' ? methodologyProtocol(hasData) : PROTOCOL[role]
+  const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
+  const protocol = role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData)
+  lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
   if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationBlock(manuscript, profile, disc, overlay))
-  lines.push(`STRUKA: ${DISCIPLINE_RULES[disc].join(' ')}`)
+  lines.push(`STRUKA: ${disciplineRulesFor(disc, { languageStudy, hasData }).join(' ')}`)
   if (overlay?.houseStyle?.length) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)
   if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
   if (write) {
-    lines.push(buildWritingDoctrine(overlay))
+    lines.push(buildWritingDoctrine(overlay, { words: writingWords }))
     lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
-    lines.push(`OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
+    lines.push(`OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push('NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')
   } else {
     lines.push('RECENZIJA: ocijeni dio prema protokolu i tezi; za svaki nalaz navedi mjesto i je li popravak mehanički ili treba autora.')

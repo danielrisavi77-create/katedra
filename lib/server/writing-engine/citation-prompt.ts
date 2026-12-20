@@ -9,7 +9,9 @@
 // Ostali izvori s popisa ostaju kratki popis bez sažetaka i režu se prvi. Brojke deterministički provjerava
 // lokalna provjera (lib/quality/claims/number-in-source.ts) nad istom građom.
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
-import { citationLine, DOCTRINE_BY_AGENT } from '../../agents/doctrine'
+import { DOCTRINE_BY_AGENT } from '../../agents/doctrine'
+import { disciplineFor } from '../../manuscript/autopilot'
+import { citationDirective, resolveCitationChoice } from './citation-choice'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, citedSourceOrder } from '../../manuscript/citation-check'
 import type { ManuscriptV1 } from '../../manuscript/types'
@@ -48,7 +50,7 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     '',
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
     `POGLAVLJE: ${section.title}`,
-    citationLine(profile?.citation ? profile : { citation: manuscript.meta.citationStyle || overlay?.citation }),
+    citationDirective(resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })),
     ...(usesAbstractFirstPage(unitId) && citedBlock.includes(FIRST_PAGE_TAG) ? ['Tvrdnja iz izvatka sažetka članka s oznakom "prva str. N" smije citirati stranicu N (sažetak je na prvoj stranici članka).'] : []),
     '',
     DATA_RULE,

@@ -7,7 +7,7 @@
 // iz onoga što rad mora prikupiti. Kad signali ne kažu ništa, završni i seminarski u društvenim znanostima
 // su teorijski: metoda koju student nije proveo ne smije ući u plan (replikacija-pspp načelo 3).
 import type { DisciplineId } from '../../../academic/disciplines'
-import type { SectionRole } from '../../../academic/section-roles'
+import { sectionRole, type SectionRole } from '../../../academic/section-roles'
 import type { LegacyWorkType } from '../../../manuscript/types'
 import { OWN_RESEARCH_ROLES, THEORETICAL_DISCIPLINES } from './tables'
 import type { PaperSectionRole } from './types'
@@ -23,6 +23,8 @@ export interface ResearchKindInput {
   researchQuestion?: string | null
   /** Student je priložio skup podataka (hasStudentData). */
   hasData?: boolean
+  /** Dijelovi koje student već ima; napisana metodologija (riječi > 0) znači vlastito istraživanje. Prazan zadani outline ne znači ništa. */
+  outline?: ReadonlyArray<{ title: string; words?: number }> | null
 }
 
 export interface ResearchKindPart { role: PaperSectionRole; source: 'profil' | 'sloj' | 'struka' }
@@ -44,6 +46,8 @@ const EMPIRICAL_SIGNALS: ReadonlyArray<readonly [string, RegExp]> = [
   ['društvene mreže ili objave', /\b(drustven\w*\s+mrez|objav(a|e|ama|i)\b|facebook|twitter|instagram|tiktok|youtube|social\s+media)/],
   ['izborna kampanja', /\b(kampanj|campaign|predizborn|(parlamentarn|predsjednick|lokaln|europsk)\w*\s+izbor)/],
   ['stavovi ili percepcije ispitanika', /\b(stavov|stavovi|percepcij|javn\w*\s+mnijenj|biraci|biraca|attitudes?\b|public\s+opinion)/],
+  ['korpus ili frekvencija', /\b(korpus|corpus|frekvencij|frequency)/],
+  ['građa iz tiska ili medija', /\b(dnevn\w*\s+novin|novinsk\w+|u\s+tisku|tisku\b|tisak|press[ea]?\b|newspapers?)/],
   ['mjerenje opsega pojave', /\b(u\s+kojoj\s+(su\s+|je\s+|se\s+)?mjeri|koliko\s+cesto|ucestalost|intenzitet|prisutnost|to\s+what\s+extent|how\s+often)/],
 ]
 
@@ -66,10 +70,17 @@ function hits(signals: ReadonlyArray<readonly [string, RegExp]>, text: string): 
 }
 
 /** Struke u kojima tema i pitanje odlučuju vrstu istraživanja (kanonska struktura ima "Analizu" i bez vlastitih podataka). */
-const TEXT_SIGNAL_DISCIPLINES: ReadonlySet<DisciplineId> = new Set<DisciplineId>(['drustvene'])
+const TEXT_SIGNAL_DISCIPLINES: ReadonlySet<DisciplineId> = new Set<DisciplineId>(['drustvene', 'humanistika'])
 
 /** Najmanje dva različita signala vlastitog prikupljanja, i više njih nego teorijskih, znače empirijski rad. */
 export const EMPIRICAL_MIN_SIGNALS = 2
+
+function corpusSignals(input: ResearchKindInput): string[] | null {
+  const text = fold([input.title, input.topic, input.researchQuestion].filter(Boolean).join(' \n '))
+  const empirical = hits(EMPIRICAL_SIGNALS, text)
+  const theoretical = hits(THEORETICAL_SIGNALS, text)
+  return empirical.length >= EMPIRICAL_MIN_SIGNALS && empirical.length > theoretical.length ? empirical : null
+}
 
 /**
  * Redoslijed: zadana vrsta, teorijska struka (pravo, humanistika), priloženi podaci, struktura profila s vlastitim
@@ -78,7 +89,15 @@ export const EMPIRICAL_MIN_SIGNALS = 2
  */
 export function classifyResearch(input: ResearchKindInput, parts: readonly ResearchKindPart[]): ResearchKindResult {
   if (input.research) return { kind: input.research, basis: 'vrsta istraživanja koju je student zadao' }
-  if (THEORETICAL_DISCIPLINES.has(input.discipline)) return { kind: 'teorijski', basis: 'struka bez uzorka (metodologija.md §7: teorijski, pravni i povijesni rad)' }
+  if ((input.outline ?? []).some((item) => (item.words ?? 0) > 0 && sectionRole(item.title) === 'metodologija')) {
+    return { kind: 'empirijski', basis: 'student u outlineu već ima napisanu metodologiju' }
+  }
+  if (THEORETICAL_DISCIPLINES.has(input.discipline)) {
+    // Korpusna ili mjerna tema u humanistici (npr. učestalost anglicizama u tisku) je vlastito istraživanje; pravo ostaje teorijsko.
+    const corpus = input.discipline === 'humanistika' ? corpusSignals(input) : null
+    if (corpus) return { kind: 'empirijski', basis: `tema i pitanje traže korpusno ili mjerno istraživanje (${corpus.join(', ')})` }
+    return { kind: 'teorijski', basis: 'struka bez uzorka (metodologija.md §7: teorijski, pravni i povijesni rad)' }
+  }
   if (input.hasData) return { kind: 'empirijski', basis: 'student je priložio skup podataka' }
   if (parts.some((part) => part.source === 'profil' && OWN_RESEARCH_ROLES.has(part.role as SectionRole))) {
     return { kind: 'empirijski', basis: 'struktura profila fakulteta ima dio s vlastitim istraživanjem' }

@@ -60,6 +60,8 @@ export function buildSectionMessages({
   overlay,
   thesisInTask,
   scopeInTask,
+  partOfSection,
+  writingWords,
   limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
@@ -80,13 +82,17 @@ export function buildSectionMessages({
   thesisInTask?: boolean
   /** Uputa zadatka sama navodi opseg dijela; brief ga tada ne ponavlja (jedan izvor riječi). */
   scopeInTask?: boolean
+  /** Poziv piše jedno potpoglavlje (brief: uvod ne nosi sve elemente u jednom pozivu). */
+  partOfSection?: boolean
+  /** Duljina dijela koji se piše (brief skalira doktrinu kohezije). */
+  writingWords?: number
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
   limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
 }) {
   const index = manuscript.sections.findIndex((item) => item.id === sectionId)
   const section = manuscript.sections[index]
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
-  const outline = outlineAround(manuscript.sections.map((item) => item.title), index, limits.outlineChars) || '(outline izostavljen zbog ograničenja konteksta)'
+  const outline = outlineAround(manuscript.sections.map((item) => item.title), index, limits.outlineChars, manuscript.sections.map((item) => sectionRole(item.title, item.kind, discipline))) || '(outline izostavljen zbog ograničenja konteksta)'
   const sourceList = sourceSection({
     sources: manuscript.sources,
     passages: evidence,
@@ -105,7 +111,7 @@ export function buildSectionMessages({
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
-  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask }) : null
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask, partOfSection, writingWords }) : null
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,

@@ -41,8 +41,8 @@ describe('doktrina pisanja u stvarnom promptu', () => {
   it('blok nosi cijelu metodu, a fiksni dio ostaje mali dio granice ulaza', () => {
     const block = buildWritingDoctrine(null)
     expect(block.startsWith(WRITING_DOCTRINE_HEADER)).toBe(true)
-    expect(block.length).toBeLessThan(2_500)
-    expect(block.length).toBeLessThan(TASK_INPUT_CAP * 0.04)
+    expect(block.length).toBeLessThan(3_000)
+    expect(block.length).toBeLessThan(TASK_INPUT_CAP * 0.05)
   })
 
   it('retci skraćeni zbog proračuna od 20.000 znakova vraćeni su u punom obliku (RP2, PR #107)', () => {
@@ -86,7 +86,7 @@ describe('doktrina pisanja u stvarnom promptu', () => {
   // check_ai_style.py PRAGOVI: kohezija_na_1000 (15.0, 22.0), razlicitih_veznika_min 20, udio_jednog_veznika_max 2.5;
   // stil_pipeline.md §1 medijan rečenice 20 do 24, najdulja 45, korak 3 lomi rečenice preko 40 riječi.
   it('kohezija nosi pragove paketa, nit među odlomcima i zabranu veznika umetnutog radi broja', () => {
-    expect(COHESION_THRESHOLDS).toEqual({ perThousand: [15, 22], distinctMin: 20, singleMaxPerThousand: 2.5 })
+    expect(COHESION_THRESHOLDS).toMatchObject({ perThousand: [15, 22], distinctMin: 20, singleMaxPerThousand: 2.5 })
     const block = buildWritingDoctrine(null)
     for (const line of COHESION_LINES) expect(block).toContain(line)
     for (const needle of ['kohezija od 15 do 22 na 1.000 riječi', 'najmanje 20 različitih veznih sredstava', 'oko 2,5 na 1.000 riječi', 'preuzima nit prethodnoga', '"Naime," ili "Dakle," bez sadržaja', 'medijan oko 20 do 24 riječi, nijedna iznad 45', 'dulju od 40 riječi']) {

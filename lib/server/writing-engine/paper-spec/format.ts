@@ -2,6 +2,7 @@
 import { profileWritingRules } from '../../../academic/profile-hint'
 import { citationDialectText } from '../../../agents/doctrine'
 import { specSectionFor } from './resolve'
+import { NO_DATA_SAMPLE_LINE } from '../no-data'
 import type { PaperSpec, PaperSpecSection, Provenance, SourceRole } from './types'
 
 const PROV_LABEL: Record<Provenance, string> = {
@@ -29,10 +30,13 @@ export function wordsToPages(words: number): number {
   return Math.max(0.5, Math.round((words / 300) * 2) / 2)
 }
 
-function sectionLine(section: PaperSpecSection, index: number): string {
+/** Dijelovi bez broja u strukturi (kao u plan-gate.ts i outlineu): sažetak, summary, literatura i prilozi. */
+const UNNUMBERED: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
+
+function sectionLine(section: PaperSpecSection, label: string): string {
   const words = section.wordTarget ? `${section.wordTarget} riječi (${section.wordMin} do ${section.wordMax}), oko ${wordsToPages(section.wordTarget)} str.` : 'bez posebnog opsega'
   const flags = [section.required ? 'obvezno' : 'neobvezno', section.outsideTotal ? 'izvan ukupnog opsega' : '']
-  return `${index + 1}. ${section.title} | uloga ${section.role} | ${words} | ${flags.filter(Boolean).join(', ')}`
+  return `${label}${section.title} | uloga ${section.role} | ${words} | ${flags.filter(Boolean).join(', ')}`
 }
 
 /** Cijela specifikacija za plan rada: struktura s opsegom po dijelu, citiranje, izvori i redoslijed istraživanja. */
@@ -45,7 +49,7 @@ export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean 
     'SPECIFIKACIJA RADA (izračunata algoritmom, ne nagađanjem; plan je mora slijediti, a ne izmišljati strukturu ni opseg):',
     `OPSEG: ukupno ${spec.totalWords.target} riječi (raspon ${spec.totalWords.min} do ${spec.totalWords.max}) [${PROV_LABEL[p.totalWords]}; ${spec.totalWords.basis}]. Zbroj riječi poglavlja u planu (bez sažetka i summary) neka bude ovaj iznos; 1 stranica = 300 riječi.`,
     `POGLAVLJA I OPSEG PO DIJELU [${PROV_LABEL[p.structure]}]: koristi ove naslove i ovaj redoslijed, u planu postavi "pages" prema oko-stranicama:`,
-    ...planSections.map(sectionLine),
+    ...(() => { let n = 0; return planSections.map((section) => sectionLine(section, UNNUMBERED.has(section.role) ? '' : `${++n}. `)) })(),
     ...(noPlan.length ? [`OBVEZNI DIJELOVI IZVAN PLANA (bez poglavlja i riječi, samo ih navedi u bilješci plana): ${noPlan.join(', ')} [${PROV_LABEL[p.requiredParts]}]`] : []),
     `CITIRANJE: ${spec.citation.key}${dialect ? ` (${dialect})` : ''} [${PROV_LABEL[p.citation]}${spec.citation.confirmed ? '' : '; student mora potvrditi u službenim uputama'}]`,
     `NAJMANJE IZVORA: ${spec.minSources.total}${spec.minSources.books ? `, od toga najmanje ${spec.minSources.books} knjige` : ''} [${PROV_LABEL[p.minSources]}]; omjer vrsta: primarni i službeni ${spec.sourceMix.primary} posto (${spec.minSources.mixCounts.primary}), recenzirani ${spec.sourceMix.peerReviewed} posto (${spec.minSources.mixCounts.peerReviewed}), knjige ${spec.sourceMix.books} posto (${spec.minSources.mixCounts.books}), ostalo ${spec.sourceMix.other} posto (${spec.minSources.mixCounts.other}).`,
@@ -59,6 +63,7 @@ export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean 
   if (method) lines.push(method)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
   if (spec.researchPlan.queries.en.length) lines.push(`UPITI (engleski): ${spec.researchPlan.queries.en.slice(0, 3).join(' | ')}`)
+  for (const item of spec.researchPlan.queries.study ?? []) lines.push(`UPITI (${item.language}): ${item.queries.slice(0, 3).join(' | ')}`)
   lines.push(`ISKLJUČI: ${spec.researchPlan.exclusion.join('; ')}.`)
   lines.push(`KRITERIJI UKLJUČIVANJA: ${spec.researchPlan.inclusion.slice(0, 3).join('; ')}.`)
   return lines.join('\n')
@@ -84,12 +89,20 @@ export function methodPlanLine(spec: PaperSpec, options: { hasData?: boolean } =
       : ''
     // Bez priloženih podataka ne postoje ni brojevi uzorka: plan ih ostavlja kao mjesta za dopunu (ništa se ne izmišlja).
     const sample = options.hasData === false
-      ? 'Student nije priložio podatke: uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) kao označena mjesta za dopunu nakon prikupljanja, ne kao vrijednosti; plan opisuje istraživanje i postupak, bez rezultata i brojki.'
+      ? NO_DATA_SAMPLE_LINE
       : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
-    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka je obvezno, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative. ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
+    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka se pokriva (broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod), svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže odbacivanjem alternative. ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
   }
   // metodologija.md §7: teorijski rad nema uzorak; metoda koju student nije proveo ne ulazi u plan.
   return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. Nema poglavlja Metodologija ni uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`
+}
+
+/** Odjeljci metodologije u dijelu: broj potpoglavlja prati opseg, a spajanje je izričito navedeno. */
+function metodologySectionLine(sections: ReadonlyArray<{ title: string; answers: string }>, words: number): string {
+  const fit = Math.floor(words / MIN_SUBCHAPTER_WORDS)
+  const list = sectionList(sections)
+  if (fit >= sections.length) return `Ovaj dio pokriva ${sections.length} odjeljaka metodologije: ${list}.`
+  return `Ovaj dio (oko ${words} riječi) pokriva odjeljke metodologije: ${list}. Opseg ne dopušta ${sections.length} potpoglavlja od najmanje ${MIN_SUBCHAPTER_WORDS} riječi, pa su odjeljci spojeni u najviše ${Math.max(1, fit)} potpoglavlja prema planu; svaki odjeljak ostaje imenovan unutar svog potpoglavlja.`
 }
 
 /** Kratki blok za jedno poglavlje: opseg dijela, citiranje i minimum izvora. Prazno kad dio nije u specifikaciji. */
@@ -99,7 +112,7 @@ export function formatSpecForSection(spec: PaperSpec, section: { title: string; 
   const dialect = citationDialectText(spec.citation.key)
   const method = spec.method
   const methodLine = method && match.role === 'metodologija' && method.kind === 'empirijski'
-    ? [`Ovaj dio pokriva osam odjeljaka metodologije: ${sectionList(method.sections)}.`]
+    ? [metodologySectionLine(method.sections, match.wordTarget)]
     : method && match.role === 'uvod' && method.placement === 'uvod'
       ? [`Uvod sadrži odjeljak "${method.title}": ${sectionList(method.sections)}.`]
       : []

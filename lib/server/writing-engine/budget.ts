@@ -171,9 +171,8 @@ export function fitLines(lines: readonly string[], budget: number, omitted: (cou
  * Outline oko aktivne sekcije: ako svi naslovi ne stanu, ostaje aktivna sekcija i njezini
  * najbliži susjedi, a praznine se označe s "…".
  */
-export function outlineAround(titles: readonly string[], activeIndex: number, budget: number): string {
-  // Naslov koji već nosi svoj broj ("1. Uvod") ne dobiva drugi.
-  const lines = titles.map((title, index) => (/^\s*\d+(?:\.\d+)*\.?\s/.test(title) ? title.trim() : `${index + 1}. ${title}`))
+export function outlineAround(titles: readonly string[], activeIndex: number, budget: number, roles?: readonly (string | undefined)[]): string {
+  const lines = outlineLabels(titles, roles)
   const all = lines.join('\n')
   if (all.length <= budget) return all
   const center = activeIndex >= 0 && activeIndex < lines.length ? activeIndex : 0
@@ -193,6 +192,25 @@ export function outlineAround(titles: readonly string[], activeIndex: number, bu
   })
   const text = out.join('\n')
   return text.length <= budget ? text : ''
+}
+
+/** Dijelovi bez broja u outlineu (kao u plan-gate.ts): sažetak, summary, literatura i prilozi. */
+const UNNUMBERED_OUTLINE_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
+const OWN_NUMBER = /^\s*(\d+)(?:\.\d+)*\.?\s+/
+
+/**
+ * Retci outlinea s jednom numeracijom: Uvod je 1, poglavlja redom bez rupa, a sažetak, summary, literatura i prilozi bez broja.
+ * Naslov koji već nosi broj poglavlja zadržava ga (brojač se poravna s njim); broj uz nenumerirani dio se skida.
+ */
+export function outlineLabels(titles: readonly string[], roles?: readonly (string | undefined)[]): string[] {
+  let counter = 0
+  return titles.map((title, index) => {
+    const own = OWN_NUMBER.exec(title)
+    if (roles?.[index] && UNNUMBERED_OUTLINE_ROLES.has(roles[index] as string)) return title.replace(OWN_NUMBER, '').trim()
+    if (own) { counter = Number(own[1]); return title.trim() }
+    counter += 1
+    return `${counter}. ${title}`
+  })
 }
 
 /**

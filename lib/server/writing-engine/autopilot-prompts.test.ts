@@ -58,8 +58,10 @@ describe('plan prompt (RP4, plan.md)', () => {
     expect(text).toContain('"methodWarnings"')
     expect(text).toContain('"taskComponents"')
     // Sloj FPZG: Sažetak i Summary su u specifikaciji plana.
-    expect(text).toMatch(/\d+\. Sažetak \| uloga sazetak/)
-    expect(text).toMatch(/\d+\. Summary \| uloga summary/)
+    // Sažetak i Summary nemaju broj poglavlja (Uvod je 1).
+    expect(text).toMatch(/\nSažetak \| uloga sazetak/)
+    expect(text).toMatch(/\nSummary \| uloga summary/)
+    expect(text).toMatch(/\n1\. Uvod \| uloga uvod/)
   })
 
   it('teorijski završni bez podataka: pristup i građa u Uvodu, PODACI ne traže metodologiju ni plan analize', () => {
@@ -92,11 +94,13 @@ describe('plan prompt (RP4, plan.md)', () => {
     // Završni: registar doslovno nosi „autorov izračun prema…” i "barem jedan vlastiti prikaz".
     const without = prompt({ kind: 'plan' }, { workType: 'z' })
     expect(without).not.toMatch(/[\u201E\u201C\u201D\u201A\u2018\u2019]/u)
-    expect(without).toContain('"autorov izračun prema…"')
-    expect(without).toContain('(vlastiti prikaz ili izračun samo nad priloženim podacima, vidi PODACI)')
+    // Bez podataka doprinos iz registra ne traži vlastiti izračun (središnji prekidač, no-data.ts).
+    expect(without).not.toContain('autorov izračun prema')
+    expect(without).toContain('vlastiti prikaz građe ili postupka bez vlastitih brojki')
     // Negativna kontrola: uz priložene podatke doprinos ostaje doslovan, bez uvjeta.
     const withData = prompt({ kind: 'plan' }, { workType: 'z', sources: [{ id: 'd1', title: 'Izvoz objava', type: 'dataset', verified: false }] })
     expect(withData).not.toContain('vidi PODACI)')
+    expect(withData).toContain('"autorov izračun prema…"')
     expect(withData).not.toMatch(/[\u201E\u201C\u201D]/u)
   })
 

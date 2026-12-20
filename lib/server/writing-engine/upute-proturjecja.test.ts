@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest'
 
 import type { WritingTask } from '../../manuscript/ai-task-contract'
-import { NO_DATA_BRIEF_LINE } from '../../academic/writing-brief'
 import { DISCIPLINE_RULES } from './discipline-rules'
 import { FPZG_OVERLAY } from './faculties/fpzg'
 import { buildTaskMessages, type EngineContext } from './index'
@@ -55,26 +54,27 @@ function build(task: WritingTask, options: { plan?: unknown; sources?: Array<Rec
 const DATASET = [{ id: 'd1', title: 'Izvoz objava', type: 'dataset', verified: false }]
 
 describe('rad bez priloženih podataka ne traži brojke (točka 1)', () => {
-  it('metodologija: brief nosi uvjet, a uzorak se zove "prikupljeno", ne "poslano"', () => {
+  it('metodologija: uzorak nosi tri mjesta za dopunu [PODATAK: ...], ne "poslano" ni tri broja', () => {
     const text = build({ kind: 'chapter_draft', sectionId: 'metodologija' }, { plan: PLAN })
-    expect(text).toContain(NO_DATA_BRIEF_LINE)
-    expect(text).toContain('tri broja (prikupljeno, vraćeno, upotrebljivo)')
+    expect(text).toContain('[PODATAK: broj prikupljenih], [PODATAK: broj vraćenih], [PODATAK: broj upotrebljivih]')
+    expect(text).not.toContain('tri broja (prikupljeno')
     expect(text).not.toContain('poslano')
   })
 
-  it('rezultati i analiza bez podataka: "nalaz s brojkom" dobiva uvjet, uvod ne', () => {
-    expect(build({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN })).toContain(NO_DATA_BRIEF_LINE)
-    expect(build({ kind: 'chapter_draft', sectionId: 'uvod' }, { plan: PLAN })).not.toContain(NO_DATA_BRIEF_LINE)
+  it('rezultati i analiza bez podataka dobivaju inačicu za nacrt, uvod ostaje', () => {
+    expect(build({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN })).toContain('Analiza bez vlastitih podataka')
+    expect(build({ kind: 'chapter_draft', sectionId: 'uvod' }, { plan: PLAN })).toContain('Šest elemenata')
   })
 
-  it('negativna kontrola: s priloženim skupom podataka uvjeta nema', () => {
+  it('negativna kontrola: s priloženim skupom podataka vrijedi izvorni protokol', () => {
     const text = build({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN, sources: DATASET })
-    expect(text).not.toContain(NO_DATA_BRIEF_LINE)
+    expect(text).not.toContain('Analiza bez vlastitih podataka')
+    expect(text).toContain('Nalazi s brojkom i mjestom')
   })
 
-  it('plan: uzorak su označena mjesta za dopunu bez podataka, a vrijednosti uz podatke', () => {
+  it('plan: uzorak su mjesta za dopunu bez podataka, a vrijednosti uz podatke', () => {
     const without = build({ kind: 'plan' })
-    expect(without).toContain('Student nije priložio podatke: uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) kao označena mjesta za dopunu')
+    expect(without).toContain('Student nije priložio podatke: uzorak nosi tri mjesta za dopunu')
     const withData = build({ kind: 'plan' }, { sources: DATASET })
     expect(withData).not.toContain('Student nije priložio podatke')
     expect(withData).toContain('Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.')
@@ -142,7 +142,9 @@ describe('sažetak i Summary (točka 4)', () => {
   })
 
   it('negativna kontrola: bez plana brief i dalje traži da se teza ne izmišlja', () => {
-    expect(build({ kind: 'summary', sectionId: 'sazetak' }, { extra: { proposed } })).toContain('u rukopisu nisu zapisani')
+    // Sažetak čita tezu iz poglavlja ispod (nikad "nisu zapisani"); ostali dijelovi bez plana i uvoda je i dalje ne izmišljaju.
+    expect(build({ kind: 'summary', sectionId: 'sazetak' }, { extra: { proposed } })).toContain('TEZA I PITANJE: stoje u poglavljima ispod')
+    expect(build({ kind: 'chapter_draft', sectionId: 'analiza' })).toContain('u rukopisu nisu zapisani')
   })
 
   it('ključne riječi se traže izričito kad ih profil traži, inače se zabranjuju', () => {
