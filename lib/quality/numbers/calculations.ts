@@ -17,6 +17,10 @@ const OSNOVICA = py(
 const CAGR = py(String.raw`\b(CAGR|prosječn\w+\s+godišnj\w+\s+stop\w+)`, 'i')
 const CAGR_OZNAKA = py(String.raw`\bCAGR\b`)
 const INDEKS = py(String.raw`\bindeks\w*\b`, 'i')
+// Bazni ili lančani indeks postoji samo za cjenovni i ekonomski indeks (potrošačke cijene, proizvodnja, BDP). Indeks u anketi ili
+// ljestvici (zbirni indeks tvrdnji, pouzdanost) nema baznog ni lančanog oblika pa se ne označava.
+const EKONOMSKI_INDEKS = py(String.raw`\b(?:cijen\w*|potrošačk\w*|inflacij\w*|deflator\w*|BDP|CPI|HICP|tečaj\w*|plać\w*|proizvodnj\w*|industrijsk\w*|trgovin\w*\s+na\s+malo|dionic\w*|burz\w*|CROBEX|troškov\w*|zaposlenost\w*|obujm\w*)\b`, 'i')
+const ANKETNI_INDEKS = py(String.raw`\b(?:anket\w*|upitnik\w*|ljestvic\w*|skal\w*|ispitanik\w*|pouzdanost\w*|Cronbach\w*|čestic\w*|tvrdnj\w*|samoprijav\w*|respondent\w*)\b`, 'i')
 const LANCANI = py(String.raw`\b(lančan\w+|bazn\w+)\b`, 'i')
 const REALNO = py(String.raw`\b(realn\w+|nominaln\w+|deflacionir\w+|stalnim\s+cijenama|tekućim\s+cijenama)\b`, 'i')
 const NOVAC_RAST = py(String.raw`(?:prihod\w*|vrijednost\w*|plać\w*|dohod\w*|BDP)\D{0,40}(?:porast\w*|rast\w*|poveća\w*)`, 'i')
@@ -64,7 +68,7 @@ export function checkCalculationText(tekst: string): CalculationFinding[] {
         r,
       )
     }
-    if (INDEKS.test(r) && !LANCANI.test(r)) dodaj('upozorenje', 'indeks', 'indeks bez oznake je li bazni ili lančani — dva različita broja pod istim imenom', r)
+    if (INDEKS.test(r) && !LANCANI.test(r) && EKONOMSKI_INDEKS.test(r) && !ANKETNI_INDEKS.test(r)) dodaj('upozorenje', 'indeks', 'indeks bez oznake je li bazni ili lančani — dva različita broja pod istim imenom', r)
     if (NOVAC_RAST.test(r) && !REALNO.test(r)) {
       dodaj('upozorenje', 'realno', 'rast novčane veličine bez oznake je li nominalan ili realan; bez deflacioniranja dio rasta je inflacija', r)
     }

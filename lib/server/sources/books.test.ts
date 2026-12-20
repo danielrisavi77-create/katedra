@@ -26,6 +26,17 @@ describe('pretraga knjiga', () => {
     expect(res.candidates.some((c) => c.type === 'book')).toBe(true)
   })
 
+  it('knjiga bez sazetka o glavnom pojmu teme ulazi u rad (ranije "mozda" jer nema drugog pojma), isti zapis kao clanak ne ulazi', async () => {
+    const noAbstract = { ...bookWork, title: 'Populism: a handbook', display_name: 'Populism: a handbook', abstract_inverted_index: null }
+    const run = (type: string) => discoverSources({ spec, topic: TOPIC, now: NOW, classics: false, env: {},
+      http: testClient([{ match: /api\.openalex\.org\/works.*type%3Abook/, body: { results: [{ ...noAbstract, type }] } }, { match: 'api.openalex.org', body: { results: [] } }, { match: 'api.crossref.org', body: { message: { items: [] } } }]) })
+    const asBook = await run('book')
+    expect(asBook.candidates.map((c) => c.title)).toContain('Populism: a handbook')
+    expect(asBook.candidates.find((c) => c.title === 'Populism: a handbook')).toMatchObject({ type: 'book', bucket: 'books' })
+    const asArticle = await run('article')
+    expect(asArticle.candidates.map((c) => c.title)).not.toContain('Populism: a handbook')
+  })
+
   it('bez knjiga u registrima: jasno upozorenje; profil koji trazi knjige upozorava na manjak', async () => {
     const http = testClient([{ match: 'api.openalex.org', body: { results: [] } }, { match: 'api.crossref.org', body: { message: { items: [] } } }])
     const res = await discoverSources({ spec, topic: TOPIC, http, env: {}, now: NOW, classics: false })

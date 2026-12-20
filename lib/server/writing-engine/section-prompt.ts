@@ -14,6 +14,7 @@ import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
 import { DATA_RULE, fenceData } from './fence'
+import { foreignAbstractLanguage } from './foreign-abstract'
 import { buildSourceParts, firstPagesOf, formatSourceSection, sourceRules, type SourceBlockInput, type SourceFocus } from './source-context'
 import { sourceQualityClass } from '../sources/screen'
 
@@ -21,6 +22,15 @@ import { sourceQualityClass } from '../sources/screen'
  * Tipografska uputa za engleski Summary: hrvatska pravila (decimalni zarez, rednička točka uz godine, hrvatski
  * razmaci i crtice) na engleskom tekstu su greška, pa Summary dobiva englesku varijantu.
  */
+/** Sažetak na stranom jeziku studija: pravila tog jezika, ne hrvatska (jezik dolazi iz naslova dijela). */
+export const foreignTypographyPromptLine = (adjective: string): string => `Write this part in the study language (${adjective}) and follow the typographic conventions of that language, not Croatian ones. Do not change quotations, URLs or DOIs of sources.`
+
+const typographyLine = (title: string, role: string): string => {
+  if (role === 'summary') return ENGLISH_TYPOGRAPHY_PROMPT_LINE
+  const foreign = foreignAbstractLanguage(title)
+  return foreign ? foreignTypographyPromptLine(foreign.adjective) : TYPOGRAPHY_PROMPT_LINE
+}
+
 export const ENGLISH_TYPOGRAPHY_PROMPT_LINE = 'Write this part in English and follow English typographic conventions, not Croatian ones: decimal point and comma as thousands separator (1,234.56), years without an ordinal period (2019, not 2019.), straight double quotes (" ... ") with single quotes inside, percent sign without a space (12%), a plain hyphen in ranges (2019-2023), and at most two dashes used as parenthetical inserts in the whole text. Do not change quotations, URLs or DOIs of sources.'
 
 export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
@@ -131,7 +141,7 @@ export function buildSectionMessages({
     '',
     'ZADATAK:',
     instruction?.trim() || ACTION_INSTRUCTIONS[action],
-    ...(briefMode === 'write' ? ['', sectionRole(section.title, section.kind, discipline) === 'summary' ? ENGLISH_TYPOGRAPHY_PROMPT_LINE : TYPOGRAPHY_PROMPT_LINE] : []),
+    ...(briefMode === 'write' ? ['', typographyLine(section.title, sectionRole(section.title, section.kind, discipline))] : []),
     '',
     closingLine(sectionRole(section.title, section.kind, discipline), briefMode === 'write'),
   ].join('\n')

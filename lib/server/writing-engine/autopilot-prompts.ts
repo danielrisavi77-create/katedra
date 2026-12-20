@@ -6,6 +6,7 @@ import { MARKERS } from '../../academic/markers'
 import { sectionRole } from '../../academic/section-roles'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { hasStudentData, levelPromptLines } from '../../academic/level-registry'
+import { planEvidenceEstimate } from '../../academic/plan-gate'
 import { DEFAULT_LEVEL, WORK_TYPE_LABEL } from '../../agents/doctrine'
 import {
   AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, ROLE_CONTENT, WORDS_PER_PAGE,
@@ -20,7 +21,9 @@ import { citationDirective, resolveCitationChoice } from './citation-choice'
 import { NO_DATA_CHAPTER_LINE, NO_DATA_CHAPTER_ROLES, noDataPlanLine, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
 import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
-import { formatSourceSection } from './source-context'
+import { formatSourceSection, METADATA_ONLY } from './source-context'
+import { foreignAbstractLanguage } from './foreign-abstract'
+import type { StudyLanguage } from '../sources/study-language'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
 export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType'], options: { skipStructure?: boolean; hasData?: boolean } = {}): string[] {
@@ -86,7 +89,7 @@ function previousPlanText(plan: AutopilotPlan, budget: number): string {
   return clip(compact, budget)
 }
 
-const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi","why":"zašto je relevantna za pitanje","sources":["I2"]}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","sources":["I1","I4"],"additionalSources":["[D] vrsta izvora koju tek treba naći","[E] empirijska građa koju treba prikupiti"],"subchapters":[{"title":"naslov potpoglavlja bez numeracije","words":600,"content":"1 do 2 rečenice što točno ide unutra","sources":["I4"],"additionalSources":[]}],"visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"methodWarnings":[{"claim":"brojka ili tvrdnja koja se ne smije koristiti bez ograde","procedure":"postupak"}],"taskComponents":[{"name":"komponenta koju uputa izrijekom traži","needles":["riječ po kojoj se prepozna u tekstu"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
+const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitanje","perspectives":[{"label":"kratko ime","position":"što tvrdi","why":"zašto je relevantna za pitanje","sources":["I<n>"]}],"chapters":[{"title":"naslov bez numeracije","role":"uvod|cilj|teorija|pregled_literature|metodologija|rezultati|analiza|rasprava|zakljucak|sazetak|summary|literatura|razrada","pages":2,"content":"1 do 3 rečenice što točno ide u poglavlje","sources":["I1","I4"],"additionalSources":["[D] vrsta izvora koju tek treba naći","[E] empirijska građa koju treba prikupiti"],"subchapters":[{"title":"naslov potpoglavlja bez numeracije","words":600,"content":"1 do 2 rečenice što točno ide unutra","sources":["I4"],"additionalSources":[]}],"visuals":["Tablica: što prikazuje i iz kojeg izvora"]}],"methodWarnings":[{"claim":"brojka ili tvrdnja koja se ne smije koristiti bez ograde","procedure":"postupak"}],"taskComponents":[{"name":"komponenta koju uputa izrijekom traži","needles":["riječ po kojoj se prepozna u tekstu"]}],"visuals":["popis svih planiranih tablica, grafikona i slika"]}`
 
 /** Jedini izvor je registar razine; izvoz ostaje radi postojecih uvoza. */
 export { hasStudentData }
@@ -98,6 +101,16 @@ const PLAN_SCOPE: Record<ManuscriptV1['workType'], string> = {
   d: 'OPSEG PLANA (plan.md §3, diplomski: sve sekcije, metodološka upozorenja prošireno): kao završni, a metodološka upozorenja za svaku spornu brojku, promjenu definicije pokazatelja, neusporedivu osnovu, medijski nepotvrđen podatak i preklapajući zbroj, svako s postupkom.',
   p: 'OPSEG PLANA (plan.md §3, specijalistički: kao diplomski, sve sekcije, metodološka upozorenja prošireno): kao završni, a metodološka upozorenja za svaku spornu brojku, promjenu definicije pokazatelja, neusporedivu osnovu, medijski nepotvrđen podatak i preklapajući zbroj, svako s postupkom; teza mora imati primijenjenu ili stručnu razradu.',
   r: 'OPSEG PLANA (plan.md §3, doktorski: sve sekcije, metodološka upozorenja prošireno): kao diplomski, uz izričito navedenu izvornu znanstvenu tvrdnju (što je novo u odnosu na literaturu), prošireno poglavlje metodologije (dizajn, uzorak ili korpus, instrumenti, valjanost i ograničenja) te raspravu koja nalaz sudara s literaturom i određuje doprinos.',
+}
+
+/** Ključevi izvora čiji redak u popisu nosi samo metapodatke (bez izvatka i odlomaka): plan ih ne smije planirati kao nosače tvrdnji. */
+export function metadataOnlyKeys(sourceList: string): string[] {
+  const keys: string[] = []
+  for (const line of sourceList.split('\n')) {
+    const match = /^\[(I\d+)\]/.exec(line)
+    if (match && line.includes(METADATA_ONLY) && !keys.includes(match[1])) keys.push(match[1])
+  }
+  return keys
 }
 
 /** Poruke za korak "Plan rada": doktrina structure + planning u sažetom obliku, jedan poziv (capability contextual_ai). */
@@ -113,6 +126,11 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const separateTheory = input.spec ? input.spec.sections.some((item) => item.role === 'teorija' || item.role === 'pregled_literature') : false
   const big = manuscript.workType !== 's'
   const sourceList = formatSourceSection({ sources: manuscript.sources, focus: { title: manuscript.title }, budget: limits.sourcesChars })
+  const metadataOnly = metadataOnlyKeys(sourceList)
+  // Procjena građe protiv opsega prethodnog plana (izračunato, ne nagađanje): plan se ne skraćuje ispod profila, a razlika se kaže.
+  const evidenceLines = input.previousPlan
+    ? planEvidenceEstimate(input.previousPlan, manuscript.sources, { profileWords: { min: input.spec?.totalWords.min ?? profile?.wordMin ?? null, target: input.spec?.totalWords.target ?? null } }).lines
+    : []
   const existing = fitLines(
     outlineLabels(manuscript.sections.map((section) => section.title), manuscript.sections.map((section) => sectionRole(section.title, section.kind, discipline))).map((label, index) => `${label} (${countDocumentWords(manuscript.sections[index].content)} riječi)`),
     limits.outlineChars,
@@ -149,6 +167,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     DATA_RULE,
     'DOSTUPNI IZVORI:',
     sourceList,
+    ...(metadataOnly.length ? [`IZVORI SAMO S METAPODACIMA (${metadataOnly.join(', ')}): ne planiraj ih kao nosače tvrdnji ni definicija u "sources" potpoglavlja ili poglavlja; smiju stajati samo kao [D] u "additionalSources" (izvadak ili puni tekst tek treba pribaviti) ili u opisu kao "vidi i", bez tvrdnje što u njima piše.`] : []),
     '',
     PLAN_SCOPE[manuscript.workType],
     'PRAVILA PLANA:',
@@ -159,7 +178,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima. Pitanje i teza su jedini tekst koji se doslovno ponavlja u uvodu, zaključku i sažetku; sve ostalo se ne ponavlja.',
     `4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); ${separateTheory ? 'teorijski dio je zaseban prema strukturi, ali svaki njegov pojam kasnije služi analizi' : 'teorija se vezuje uz analizu, ne stoji kao zaseban blok'}; zaključak ${hasData ? 'odgovara na pitanje iz uvoda' : 'navodi što će se utvrditi i koliko literatura već odgovara na pitanje iz uvoda, bez ishoda nad građom kojom rad ne raspolaže'}. Literatura nije poglavlje koje se piše: popis se sam generira iz citiranih izvora, pa za nju ne planiraj sadržaj ni potpoglavlja.`,
     `5. Program po potpoglavljima (jezgra plana): svako poglavlje razrade podijeli na potpoglavlja podjednake duljine; za svako potpoglavlje naslov, opseg u riječima ("words", zbroj blizu opsega poglavlja), što točno ide unutra i kojim izvorima. Potpoglavlje je jedinica jednog ciklusa pisanja. Potpoglavlje nikad nema manje od ${MIN_SUBCHAPTER_WORDS} riječi proze (a ono s tablicom, npr. operacionalizacija, manje od ${MIN_SUBCHAPTER_WORDS_TABLE} riječi proze uz tablicu; tablica se ne broji u riječi): ako opseg poglavlja ne dopušta toliko potpoglavlja, spoji srodna umjesto da ih skratiš.`,
-    '6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3"), nikad izmišljen izvor; izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.',
+    '6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3") koji imaju izvadak sažetka ili odlomke (nosač tvrdnje); izvor označen kao "samo metapodaci" nije nosač ni za definiciju, nego [D] ili "vidi i"; nikad izmišljen izvor. Izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.',
     '7. Sažetak i Summary uvrsti ako ih specifikacija, struka ili profil traže; oni se pišu zadnji.',
     '8. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži, s poglavljem i izvorom; vlastiti izračun samo nad podacima koje je student priložio, inače prikaz građe ili plan analize.',
     '9. Metodološka upozorenja ("methodWarnings"): brojke i tvrdnje koje se ne smiju koristiti bez ograde (promjena definicije pokazatelja, neusporediva osnova, medijski nepotvrđen podatak, preklapajući zbrojevi), svaka s postupkom.',
@@ -169,7 +188,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     '',
     ...(input.changeRequest?.trim() ? [
       `STUDENT TRAŽI PROMJENU PLANA: ${input.changeRequest.trim()}`,
-      ...(input.previousPlan ? ['PRETHODNI PLAN (primijeni promjenu i vrati cijeli novi plan):', previousPlanText(input.previousPlan, limits.previousPlanChars)] : []),
+      ...(input.previousPlan ? ['PRETHODNI PLAN (primijeni promjenu i vrati cijeli novi plan):', previousPlanText(input.previousPlan, limits.previousPlanChars), ...evidenceLines] : []),
       '',
     ] : []),
     `Vrati ISKLJUČIVO JSON blok između ${PLAN_JSON_OPEN} i ${PLAN_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
@@ -419,6 +438,49 @@ export function buildEnglishSummaryInstruction(croatianSummary: string, options:
     ...(options.plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA (samo za jednaku terminologiju): ${options.plan.question}`] : []),
     '',
     `HRVATSKI SAŽETAK:\n${fenceData('hrvatski sažetak', croatianSummary)}`,
+  ].join('\n')
+}
+
+
+/** Redak ključnih riječi na jeziku sažetka (oznaka retka na tom jeziku, ne hrvatska). */
+const KEYWORDS_LABEL: Record<string, string> = { fr: 'Mots-clés', de: 'Schlüsselwörter', it: 'Parole chiave', es: 'Palabras clave', pt: 'Palavras-chave', ru: 'Ключевые слова' }
+
+/**
+ * Uputa za sažetak na jeziku studija (UNIZD: francuski). Zasebna od hrvatskog sažetka: tekst se piše na tom jeziku. Kad
+ * hrvatski sažetak postoji, prevodi se (isti sadržaj, ne paralelno pisanje); kad ga još nema (red pisanja), piše se iz
+ * poglavlja, isto kao hrvatski, ali na tom jeziku. Teza i pitanje iz plana služe samo za istu terminologiju.
+ */
+export function buildForeignSummaryInstruction(
+  language: StudyLanguage,
+  { croatianSummary = '', plan, body = [], spec, bodyChars = FULL_LIMITS.bodyChars, hasData = false }: { croatianSummary?: string; plan?: AutopilotPlan | null; body?: BodyText[]; spec?: PaperSpec | null; bodyChars?: number; hasData?: boolean },
+): string {
+  const target = spec?.sections.find((item) => item.role === 'sazetak_strani' && foreignAbstractLanguage(item.title)?.code === language.code)
+  const size = target?.wordTarget ? ` Opseg oko ${target.wordTarget} riječi (raspon ${target.wordMin} do ${target.wordMax}).` : ''
+  const keywords = keywordsRequirement(spec)
+  const label = KEYWORDS_LABEL[language.code] ?? 'Keywords'
+  const keywordsLine = keywords === null ? 'bez naslova i bez ključnih riječi' : `bez naslova; ključne riječi iz hrvatskog sažetka prevedi u zasebnom retku koji počinje "${label}:"`
+  const onlyLanguage = `Jezik teksta je ${language.adjective} (cijeli tekst, ne hrvatski i ne engleski); ${keywordsLine}.`
+  const rules = `Tekst slijedi pravopis i tipografiju tog jezika, ne hrvatska pravila; navodnike, URL-ove i DOI-je izvora ne mijenjaj.`
+  const terms = [
+    ...(plan?.thesis ? [`TEZA IZ PLANA (samo za jednaku terminologiju, ne dodaj tvrdnje): ${planThesis(plan.thesis)}`] : []),
+    ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA (samo za jednaku terminologiju): ${plan.question}`] : []),
+  ]
+  if (croatianSummary.trim()) {
+    return [
+      `Prevedi ovaj hrvatski sažetak na ${language.adjective} jezik (sažetak na jeziku studija, jezik teksta: ${language.adjective}). Prevedi samo ono što piše: isti sadržaj, isti redoslijed, bez dodavanja i izostavljanja tvrdnji.${size} ${onlyLanguage}`,
+      rules,
+      ...terms,
+      '',
+      `HRVATSKI SAŽETAK:\n${fenceData('hrvatski sažetak', croatianSummary)}`,
+    ].join('\n')
+  }
+  return [
+    `Napiši sažetak rada na jeziku studija (${language.adjective}; hrvatski sažetak još ne postoji, pa ga ne prevodiš) isključivo iz poglavlja ispod: istraživačko pitanje, glavna teza, što je rad napravio ili planira napraviti i što poglavlja zaključuju. ${summaryContentLine(hasData)} Jedan do dva odlomka, bez citata i bez novih tvrdnji.${size} ${onlyLanguage}`,
+    rules,
+    ...terms,
+    '',
+    'POGLAVLJA (nacrti, neka su još bez odluke autora):',
+    fenceData('poglavlja rada', fitBody(body, bodyChars) || '[poglavlja izostavljena zbog ograničenja konteksta]'),
   ].join('\n')
 }
 

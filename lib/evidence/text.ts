@@ -85,18 +85,38 @@ export function looksLikeHeading(text: string): boolean {
   return letters.length >= 3 && flat.length <= 140 && letters === letters.toUpperCase() && letters !== letters.toLowerCase()
 }
 
+/** Kratice nakon kojih tocka ne zavrsava recenicu (hrvatske i engleske). */
+const ABBREVIATION = /(?:^|[\s(])(?:al|npr|tj|tzv|itd|usp|str|sl|vs|cf|etc|fig|no|dr|prof|sc|mr|sur|oko|vidi|ibid|ur|prir|god|izd|br)\.$/i
+const SENTENCE_BOUNDARY = /[.!?]["')\]»”’]*(?=\s+[A-ZČĆŽŠĐ„"“«(\[\d])/g
+
 /**
- * Skracivanje odlomka za uputu modelu bez rezanja usred rijeci: do `max` znakova, po mogucnosti na kraju recenice
- * (ako je u zadnjoj trecini), inace na zadnjem razmaku; dodaje se "…" samo kad je nesto odrezano.
+ * Kraj (iskljuciv indeks) zadnje cijele recenice koja stane u `limit` znakova, ili -1. Recenica zavrsava na . ! ? iza kojeg
+ * slijedi veliko slovo, znamenka ili navodnik; kratica ("et al.", "npr."), inicijal ("J. Smith") i redni broj ("2. poglavlje") ne zavrsavaju recenicu.
+ */
+function lastSentenceEnd(flat: string, limit: number): number {
+  let found = -1
+  const re = new RegExp(SENTENCE_BOUNDARY.source, 'g')
+  for (let m = re.exec(flat); m && m.index + m[0].length <= limit; m = re.exec(flat)) {
+    const before = flat.slice(0, m.index + 1)
+    if (flat[m.index] === '.' && (ABBREVIATION.test(before) || /(?:^|\s)\p{Lu}\.$/u.test(before) || /(?:^|\s)\d+\.$/.test(before))) continue
+    found = m.index + m[0].length
+  }
+  return found
+}
+
+/**
+ * Skracivanje odlomka za uputu modelu: do `max` znakova, REZE SE NA KRAJU RECENICE (zadnja cijela recenica koja stane, ako
+ * ostaje bar petina granice), da navod ne zavrsava usred misli ("... has not significantly"). Tek kad prva recenica sama
+ * nadmasuje granicu, rez pada na zadnji razmak. "…" se dodaje samo kad je nesto odrezano.
  */
 export function clipAtWord(text: string, max: number): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   if (flat.length <= max) return flat
+  const end = lastSentenceEnd(flat, max - 1)
+  if (end >= max * 0.2) return `${flat.slice(0, end).trimEnd()}…`
   const head = flat.slice(0, max - 1)
   // Cijela rijec: granica na kojoj sljedeci znak izvornog teksta je razmak vec je cista; inace odbaci nedovrsenu rijec.
   const atBoundary = /\s/.test(flat[max - 1] ?? '')
   const base = atBoundary ? head : head.slice(0, Math.max(head.lastIndexOf(' '), 0)) || head
-  const sentence = Math.max(base.lastIndexOf('. '), base.lastIndexOf('! '), base.lastIndexOf('? '))
-  const cut = sentence >= base.length * 0.66 ? base.slice(0, sentence + 1) : base
-  return `${cut.trimEnd().replace(/[,;:\-–]+$/, '')}…`
+  return `${base.trimEnd().replace(/[,;:\-–]+$/, '')}…`
 }

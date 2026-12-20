@@ -28,14 +28,16 @@ import type { EvidenceSourceRecord } from '../../evidence/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import {
-  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, fallbackPlan, pagesToWords, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
+  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, disciplineFor, fallbackPlan, pagesToWords, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
 } from '../../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
+import { priorFootnotes } from '../../manuscript/footnotes'
 import { createManuscript } from '../../manuscript/model'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
 import { resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
+import { foreignAbstractLanguage } from '../../server/writing-engine/foreign-abstract'
 import { specSectionFor, type PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
 import type { ObranjeniSource } from './checks'
@@ -125,6 +127,8 @@ export function planFixInstruction(reasons: readonly string[]): string {
 }
 
 const passageKey = (item: EvidenceSnapshot) => `${item.sourceId}\n${item.passage}`
+/** Redoslijed sažetaka: hrvatski, pa engleski, pa na jeziku studija (oba se prevode iz hrvatskog). */
+const abstractRank = (item: { role: 'sazetak' | 'summary'; foreign: unknown }): number => (item.foreign ? 2 : item.role === 'sazetak' ? 0 : 1)
 const wordCount = (text: string) => (text.match(/\S+/g) ?? []).length
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300)
 
@@ -217,6 +221,12 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   // 3. Poglavlja: po potpoglavlju, provjere, najviše jedan popravak, provjera citata.
   const texts = new Map<string, string>()
   let previous: { title: string; text: string } | null = null
+  // Isto kao autopilot-run: fusnote ranijih poglavlja, izvori rada i disciplina za provjeru bilježaka (pravni ključevi).
+  const footnoteContext = (sectionId: string) => ({
+    priorFootnotes: priorFootnotes(manuscript.sections, sectionId, Object.fromEntries(texts)),
+    sources: manuscript.sources,
+    discipline: disciplineFor(manuscript, testCase.profileHint ?? null),
+  })
   let n = 0
   const chapterSections = chapterSectionsToWrite(manuscript)
   /** Riječi do sada napisanih poglavlja (naslovi i proza): osnova granice poglavlja prema ukupnom rasponu rada. */
@@ -315,7 +325,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       text = short.text
     }
 
-    let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle })
+    let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle, ...footnoteContext(section.id) })
     let fix: AutopilotChecksV1['fix'] = null
     if (text && worstCategory(checked.findings) === 'mehanicko') {
       const unit = fixUnit(checked.findings, written)
@@ -339,7 +349,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
         if (verdict.safe) {
           if (target && written) { target.text = output; text = stitchParts(written) } else text = output
           fix = { attempted: true, applied: true, reasons: [] }
-          checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle })
+          checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle, ...footnoteContext(section.id) })
         } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
       }
     }
@@ -372,16 +382,20 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     }
   }
 
-  // 4. Sažetak pa summary (prijevod hrvatskog sažetka), iz napisanih poglavlja kao `proposed`.
-  for (const { section, role } of summarySectionsToWrite(manuscript)) {
+  // 4. Sažetak, pa summary (prijevod hrvatskog sažetka), pa sažetak na jeziku studija (isto prijevod). Svaki korak ima
+  // vlastito ime: sažetak na stranom jeziku nije hrvatski sažetak, pa ne smije dijeliti korak (odgovori su se poništavali).
+  const summaries = summarySectionsToWrite(manuscript)
+    .map(({ section, role }) => ({ section, role, foreign: role === 'sazetak' ? foreignAbstractLanguage(section.title) : null }))
+    .sort((a, b) => abstractRank(a) - abstractRank(b))
+  for (const { section, role, foreign } of summaries) {
     const proposed = Object.fromEntries(texts)
     if (role === 'sazetak') {
       if (!assembleBody(manuscript, proposed).length) continue
-      const answer = step('sazetak', { kind: 'summary', sectionId: section.id }, { plan, proposed })
+      const answer = step(foreign ? `sazetak-${foreign.code}` : 'sazetak', { kind: 'summary', sectionId: section.id }, { plan, proposed })
       if (!answer) return result
       texts.set(section.id, splitAnswerNotes(answer.text).body)
     } else {
-      const croatian = manuscript.sections.some((item) => sectionRole(item.title, item.kind) === 'sazetak' && Boolean(proposed[item.id]?.trim()))
+      const croatian = manuscript.sections.some((item) => sectionRole(item.title, item.kind) === 'sazetak' && !foreignAbstractLanguage(item.title) && Boolean(proposed[item.id]?.trim()))
       if (!croatian) continue
       const answer = step('summary', { kind: 'summary_en', sectionId: section.id }, { proposed })
       if (!answer) return result

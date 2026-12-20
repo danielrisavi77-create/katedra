@@ -237,6 +237,14 @@ describe('resolvePaperSpec: izvori i istraživanje', () => {
     expect(spec.researchPlan.databases.slice(0, 3).map((d) => d.name)).toEqual(['DZS', 'HNB', 'Eurostat'])
     expect(spec.researchPlan.inclusion.join(' ')).toContain('10 godina')
   })
+
+  it('kriterij izravnosti: rad o istoj regiji ili populaciji i istoj pojavi je izravan (test engina 2026-12-20, treci krug)', () => {
+    const inclusion = resolvePaperSpec({ discipline: 'ekonomija', workType: 'z', topic: 'Inflacija i plaće' }).researchPlan.inclusion.join(' | ')
+    expect(inclusion).toContain('izravno obrađuje istu pojavu kao pitanje')
+    expect(inclusion).toContain('ista regija ili populacija je izravna')
+    // negativna kontrola: stara formulacija, koja je odbacivala regionalne radove, vise ne vrijedi
+    expect(inclusion).not.toContain('ne samo na temu')
+  })
 })
 
 describe('resolvePaperSpec: determinizam', () => {

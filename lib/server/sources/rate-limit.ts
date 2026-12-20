@@ -5,7 +5,8 @@ export interface SourceLimit { windowMs: number; max: number; maxActive: number;
 export const SOURCE_LIMITS = {
   discover: { windowMs: 60_000, max: 6, maxActive: 1, globalMaxActive: 8 },
   // Dohvat drzi do 20 MB PDF-a u memoriji i nit s pdfjs-om (do ~430 MB): mali globalni strop po instanci.
-  fetch: { windowMs: 60_000, max: 4, maxActive: 1, globalMaxActive: 3 },
+  // 8 poziva u minuti: autopilot cita do 15 DOI-ja po 2 u pozivu (FULLTEXT_MAX_DOIS u lib/manuscript/source-discovery.ts); istodobnost i memorija ostaju ogranicene.
+  fetch: { windowMs: 60_000, max: 8, maxActive: 1, globalMaxActive: 3 },
 } as const satisfies Record<string, SourceLimit>
 
 interface Bucket { start: number; count: number; active: number }

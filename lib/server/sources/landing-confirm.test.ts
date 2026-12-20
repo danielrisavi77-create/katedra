@@ -70,3 +70,36 @@ describe('potvrda pogotka stranicom', () => {
     expect(log.some((l) => l.url.includes('localhost'))).toBe(false)
   })
 })
+
+describe('Hrčak /file/<id> i /clanak/<id> (test engina 2026-12-20: 4 od 12 pogodaka pravo-diplomski nisu potvrdena)', () => {
+  const HRCAK_TITLE = 'Video Surveillance in the Workplace Under the Croatian Act on Implementation of the General Data Protection Regulation'
+  const hrcakPage = `<html><head><meta name="citation_title" content="${HRCAK_TITLE}"/><meta name="citation_author" content="Gumzej, Nina"/><meta name="citation_author" content="Dragičević, Dražen"/><meta name="citation_publication_date" content="2019/07/10"/><meta name="citation_journal_title" content="Zbornik Pravnog fakulteta u Zagrebu"/><meta name="citation_doi" content="10.3935/zpfz.69.3.01"/><meta name="citation_pdf_url" content="https://hrcak.srce.hr/file/324788"/></head><body>x</body></html>`
+  const modelGuess = 'Video surveillance in the workplace and the GDPR Implementation Act'
+  const html = { 'content-type': 'text/html' }
+
+  it('PDF poveznica (/file/<id>) potvrduje se stranicom clanka /clanak/<id> i kad se naslov modela ne slaze; OAI se ne zove (id nije OAI id)', async () => {
+    const log: Array<{ url: string; headers: Record<string, string> }> = []
+    const http = testClient([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /pretraga*' }, { match: '/clanak/324788', body: hrcakPage, headers: html }], {}, log)
+    const r = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/file/324788', title: modelGuess, doi: null }), { http, ...open })
+    expect(r.via).toBe('landing')
+    expect(r.candidate).toMatchObject({ title: HRCAK_TITLE, year: 2019, doi: '10.3935/zpfz.69.3.01', url: 'https://hrcak.srce.hr/clanak/324788', oaPdfUrl: 'https://hrcak.srce.hr/file/324788', provider: ['web', 'web-landing'] })
+    expect(r.candidate.registryNote).toBeUndefined()
+    expect(log.map((l) => l.url).filter((u) => u.includes('/oai'))).toEqual([])
+    // isti rad preko /clanak/<id> daje isti kandidat
+    const viaPage = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/clanak/324788', title: modelGuess }), { http: testClient([{ match: '/robots.txt', body: '' }, { match: '/clanak/324788', body: hrcakPage, headers: html }]), ...open })
+    expect(viaPage.candidate.id).toBe(r.candidate.id)
+  })
+
+  it('negativne kontrole: stranica bez autora i godine, robots koji zabranjuje i nedostupna stranica ostavljaju pogodak nepotvrdenim; poveznica drugog hosta ne dobiva povjerenje u naslov', async () => {
+    const bare = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/file/324788', title: modelGuess }), { http: testClient([{ match: '/robots.txt', body: '' }, { match: '/clanak/324788', body: `<meta name="citation_title" content="${HRCAK_TITLE}">`, headers: html }]), ...open })
+    expect(bare.via).toBeNull()
+    const blocked = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/file/324788', title: modelGuess }), { http: testClient([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /' }, { match: '/clanak/', body: hrcakPage, headers: html }]), ...open })
+    expect(blocked.via).toBeNull()
+    expect(blocked.candidate.registryNote).toBeTruthy()
+    const down = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/file/324788', title: modelGuess }), { http: testClient([{ match: '/robots.txt', body: '' }, { match: '/clanak/', body: 'greska', status: 503 }]), ...open })
+    expect(down.via).toBeNull()
+    const elsewhere = await resolveWebHit(hit({ url: 'https://repozitorij.pravo.unizg.hr/islandora/object/pravo:1', title: modelGuess }), { http: testClient([{ match: '/robots.txt', body: '' }, { match: 'pravo:1', body: hrcakPage, headers: html }]), ...open })
+    expect(elsewhere.via).toBeNull()
+  })
+})
+

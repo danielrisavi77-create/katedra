@@ -14,8 +14,8 @@ import type { LegacyWorkType } from '../../../manuscript/types'
  */
 export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:profil' | 'fakultet:nacrt' | 'fakultet:sloj' | 'struka' | 'zadano'
 
-/** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti. */
-export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci' | 'pomocni'
+/** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti; `sazetak_strani` je sažetak na jeziku studija (ima riječi, izvan ukupnog opsega). */
+export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci' | 'pomocni' | 'sazetak_strani'
 export type PaperSectionRole = SectionRole | FrontRole
 
 export interface PaperSpecSection {

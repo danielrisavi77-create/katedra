@@ -31,6 +31,13 @@ export interface FootnoteCheckOptions {
   prior?: readonly string[]
   /** Prezimena prvih autora izvora rada; bez njih razrješavanje u popisu izvora nije izvedeno. */
   sourceSurnames?: readonly string[]
+  /**
+   * Ključevi pravnih akata bez autora s popisa izvora (legalCitationKey: "OUZP", "ZR", "UEU"). Fusnota koja počinje
+   * ključem akta ("OUZP (2016): čl. 88.", "ZR, čl. 5.") razrješava se u popisu, a ne kao prezime autora.
+   */
+  legalKeys?: readonly string[]
+  /** Izvori rada uopće su predani provjeri (i kad nijedan nema autora). Bez toga se nalaz ne izvodi, ali razlog je drukčiji. */
+  sourcesGiven?: boolean
 }
 
 const IBID = /^\s*(ibid\.?|ibidem|isto(?![\p{L}])|na\s+istom\s+mjestu)/iu
@@ -104,14 +111,22 @@ export function checkFootnotes(notes: readonly string[], options: FootnoteCheckO
     })
   }
 
-  if (!options.sourceSurnames?.length) {
-    notRun.push('fusnote: razrješavanje u popisu izvora nije provjereno jer rad nema izvora s autorom')
+  const legalKeys = (options.legalKeys ?? []).map(foldSurname).filter(Boolean)
+  const startsWithLegalKey = (text: string): boolean => {
+    const head = foldSurname(text.trim())
+    return legalKeys.some((key) => head.startsWith(key) && !/[\p{L}\p{N}]/u.test(head.charAt(key.length)))
+  }
+  if (!options.sourceSurnames?.length && !legalKeys.length) {
+    notRun.push(options.sourcesGiven === false
+      ? 'fusnote: razrješavanje u popisu izvora nije provjereno jer izvori rada nisu predani provjeri'
+      : 'fusnote: razrješavanje u popisu izvora nije provjereno jer rad nema izvora s autorom')
   } else {
-    const known = new Set(options.sourceSurnames.map(foldSurname))
+    const known = new Set((options.sourceSurnames ?? []).map(foldSurname))
     const orphans: string[] = []
     let read = 0
     for (const text of texts) {
       if (IBID.test(text) || LAW.test(text)) continue
+      if (startsWithLegalKey(text)) { read += 1; continue }
       const surname = footnoteSurname(text)
       if (!surname) continue
       read += 1
