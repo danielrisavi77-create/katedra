@@ -163,6 +163,16 @@ describe('rubric: opseg prema specifikaciji', () => {
     expect(result.scores.sectionWords).toBeLessThan(0.5)
     expect(result.findings.some((f) => f.message.includes('nedostaje'))).toBe(true)
   })
+  it('dio tijela se uspoređuje po ulozi: "Analiza i rasprava" uloge analiza pokriva obvezni dio "Analiza"', () => {
+    const manuscript: QualityManuscript = { sections: [{ title: '1. Uvod', text: words(100) }, { title: '2. Analiza i rasprava', role: 'analiza', text: words(30) }, { title: '3. Zaključak', text: words(30) }], sources: [] }
+    const result = runRubric(manuscript, { spec })
+    expect(result.findings.some((f) => f.message.includes('nedostaje'))).toBe(false)
+    expect(result.scores.sectionWords).toBe(1)
+  })
+  it('negativna kontrola: ista uloga bez para u specifikaciji i dalje javlja nedostajući obvezni dio', () => {
+    const manuscript: QualityManuscript = { sections: [{ title: '1. Uvod', text: words(100) }, { title: '2. Analiza i rasprava', role: 'rezultati', text: words(30) }, { title: '3. Zaključak', text: words(30) }], sources: [] }
+    expect(runRubric(manuscript, { spec }).findings.some((f) => f.message.includes('Obvezni dio "Analiza" nedostaje'))).toBe(true)
+  })
   it('bez specifikacije je null', () => expect(score(ms(100, 30), 'sectionWords')).toBeNull())
 })
 

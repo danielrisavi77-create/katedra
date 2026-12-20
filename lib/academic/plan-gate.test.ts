@@ -63,6 +63,28 @@ describe('evaluatePlanGate', () => {
     expect(result.reasons).toEqual(['poglavlja ili potpoglavlja bez planiranih izvora: 2.1 Pojam populizma'])
   })
 
+  it('metodologija, etika, postupak, struktura rada i zaključak ne traže izvor (test engina 20. 12. 2026.)', () => {
+    const plan = passing()
+    plan.chapters[0] = chapter('Uvod', 'uvod', { subchapters: [{ title: 'Metoda i struktura rada', words: 300, content: 'Kratak pregled.', sources: [] }] })
+    plan.chapters[2] = chapter('Metodologija', 'metodologija', {
+      subchapters: [
+        { title: 'Postupak', words: 330, content: 'Kad i kako je teklo prikupljanje.', sources: [] },
+        { title: 'Etika i zaštita podataka', words: 320, content: 'Suglasnost i anonimizacija.', sources: [] },
+      ],
+    })
+    plan.chapters[3] = chapter('Zaključak', 'zakljucak', { subchapters: [{ title: 'Odgovor na pitanje', words: 250, content: 'Odgovor.', sources: [] }, { title: 'Doprinos', words: 250, content: 'Doprinos.', sources: [] }] })
+    const result = evaluatePlanGate(plan, 'z')
+    expect(result.reasons).toEqual([])
+    expect(result.checks.sources_planned).toBe(true)
+  })
+
+  it('negativna kontrola: potpoglavlje teorije bez izvora i dalje ruši gate, i u poglavlju s izuzetim potpoglavljima', () => {
+    const plan = passing()
+    plan.chapters[1] = chapter('Teorijski okvir', 'teorija', { subchapters: [{ title: 'Pojam populizma', words: 800, content: 'Mudde.', sources: [] }, { title: 'Etika istraživanja populizma', words: 300, content: 'Rasprava o etici.', sources: [] }] })
+    const result = evaluatePlanGate(plan, 'z')
+    expect(result.reasons).toEqual(['poglavlja ili potpoglavlja bez planiranih izvora: 2.1 Pojam populizma'])
+  })
+
   it('negativna kontrola: poglavlje razrade bez potpoglavlja provjerava se kao cjelina', () => {
     const plan = passing()
     plan.chapters.splice(2, 0, chapter('Analiza', 'analiza', { content: 'Nalazi.' }))
