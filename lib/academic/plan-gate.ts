@@ -23,6 +23,15 @@ const APPARATUS_ROLES: ReadonlySet<string> = new Set(['literatura', 'prilozi', '
 const FRAME_ROLES: ReadonlySet<string> = new Set(['uvod', 'zakljucak'])
 const UNNUMBERED_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'literatura', 'prilozi'])
 
+/**
+ * Uloge i potpoglavlja koji ne traže izvor: metodologija (postupak opisuje što je student radio), zaključak (nema
+ * novih izvora) te etika, postupak, ograničenja i struktura rada gdje god stoje (npr. u Uvodu). Test engina
+ * 20. 12. 2026. pokazao je da je gate rušio plan baš zbog tih potpoglavlja.
+ */
+const NO_SOURCE_ROLES: ReadonlySet<string> = new Set(['metodologija', 'zakljucak'])
+const NO_SOURCE_TITLE = /(^|\s)(postupak|etik|struktur\w* rada|ogranicenj)/u
+const foldTitle = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+
 /** plan_gate.py PLACEHOLDER_KORIJENI: kratice koje nisu plan nego rezervirano mjesto. */
 export const PLACEHOLDER_ROOTS: ReadonlySet<string> = new Set(['x', 'xx', 'xxx', 'tbd', 'tba', 'tbc', 'todo', 'na', 'np', 'nema', 'nepoznato'])
 
@@ -98,7 +107,7 @@ export interface PlanGateResult {
   perspectives: PerspectiveReport
 }
 
-interface Unit { number: string; title: string; content: string; sources: readonly string[] }
+interface Unit { number: string; title: string; content: string; sources: readonly string[]; needsSource: boolean }
 
 function chapterSources(chapter: Pick<PlanChapter, 'sources' | 'additionalSources'>): string[] {
   return [...(chapter.sources ?? []), ...(chapter.additionalSources ?? [])]
@@ -119,10 +128,10 @@ function gateUnits(chapters: readonly PlanChapter[]): { units: Unit[]; subchapte
     if (APPARATUS_ROLES.has(chapter.role)) continue
     const subs = chapter.subchapters ?? []
     if (subs.length) {
-      subs.forEach((sub, index) => units.push({ number: `${number}.${index + 1}`, title: sub.title, content: sub.content, sources: subchapterSources(sub) }))
+      subs.forEach((sub, index) => units.push({ number: `${number}.${index + 1}`, title: sub.title, content: sub.content, sources: subchapterSources(sub), needsSource: !NO_SOURCE_ROLES.has(chapter.role) && !NO_SOURCE_TITLE.test(foldTitle(sub.title)) }))
       subchapters += subs.length
     } else if (!FRAME_ROLES.has(chapter.role)) {
-      units.push({ number: String(number), title: chapter.title, content: chapter.content, sources: chapterSources(chapter) })
+      units.push({ number: String(number), title: chapter.title, content: chapter.content, sources: chapterSources(chapter), needsSource: !NO_SOURCE_ROLES.has(chapter.role) })
     }
   }
   return { units, subchapters }
@@ -146,7 +155,7 @@ export function evaluatePlanGate(plan: AutopilotPlan | null | undefined, workTyp
   const outline = subchapters > 0
   if (!outline) reasons.push('plan nema potpoglavlja: za svako poglavlje razrade navedi potpoglavlja s opsegom, sadržajem i izvorima')
   const missingContent = units.filter((unit) => !isSubstantive(unit.content)).map(unitLabel)
-  const missingSources = units.filter((unit) => !sourcesPlanned(unit.sources)).map(unitLabel)
+  const missingSources = units.filter((unit) => unit.needsSource && !sourcesPlanned(unit.sources)).map(unitLabel)
   if (missingContent.length) reasons.push(`poglavlja ili potpoglavlja bez opisa sadržaja: ${missingContent.join(', ')}`)
   if (missingSources.length) reasons.push(`poglavlja ili potpoglavlja bez planiranih izvora: ${missingSources.join(', ')}`)
   const perspectives = evaluatePerspectives(plan, workType)

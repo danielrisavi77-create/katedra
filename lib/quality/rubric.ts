@@ -398,6 +398,13 @@ function matchSpecSection(spec: QualitySpec, section: QualitySection): QualitySp
   if (exact) return exact
   const role = roleOf(section)
   if (role !== 'tijelo') return spec.sections.find((item) => fold(item.role) === role)
+  // Dio tijela se uspoređuje po ulozi, ne samo po naslovu: "Analiza i rasprava" iste je uloge kao dio "Analiza".
+  // Samo kad je uloga u specifikaciji jedinstvena; opća "razrada" nosi više dijelova pa po njoj nema para.
+  const declared = fold(section.role ?? '')
+  if (declared && declared !== 'razrada') {
+    const sameRole = spec.sections.filter((item) => fold(item.role) === declared)
+    if (sameRole.length === 1) return sameRole[0]
+  }
   return undefined
 }
 

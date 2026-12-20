@@ -82,6 +82,16 @@ describe('provjere poglavlja', () => {
     expect(worstCategory(run.findings)).toBeNull()
   })
 
+  it('Summary je engleski: hrvatska pravopisna i tipografska pravila na njemu ne daju nalaze', () => {
+    const text = 'Turnout rose by 4,5 percent between 2019-2023 (Horvat, 2020).'
+    const summary = runChapterChecks({ text, section: { id: 'sec-summary', title: 'Summary', kind: 'frontmatter' }, plan: PLAN, parts: null, coverage: null })
+    expect(summary.findings.some((item) => item.source === 'jezik')).toBe(false)
+    expect(summary.notApplicable).toContain('lektor (lintCroatian): Summary je engleski tekst')
+    // Negativna kontrola: isti tekst u poglavlju na hrvatskom i dalje dobiva nalaz o rasponu godina.
+    const chapter = runChapterChecks({ text, section: SECTION, plan: PLAN, parts: null, coverage: null })
+    expect(chapter.findings.some((item) => item.id === 'jezik-raspon-godine')).toBe(true)
+  })
+
   it('provjere po struci rade samo uz struku rada i idu u RUČNO PROVJERI', () => {
     const text = 'Zakon o obveznim odnosima to uređuje (Horvat, 2020).'
     const legal = runChapterChecks({ text, section: SECTION, plan: PLAN, parts: null, coverage: null, discipline: 'pravo' })
