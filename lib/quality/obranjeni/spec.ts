@@ -8,7 +8,20 @@ import { resolveFacultyOverlay } from '../../server/writing-engine/faculties'
 import { resolvePaperSpec, type PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { ObranjeniCase } from './case'
 
-export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'topic' | 'citationStyle'> & Partial<Pick<ObranjeniCase, 'title' | 'researchQuestion'>>, profile?: PackProfile | null): PaperSpec {
+/** Ulazi koje produkcija (specForManuscript) ima iz rukopisa, a slučaj ih nema u metapodacima: prosljeđuje ih pozivatelj. */
+export interface CaseSpecExtras {
+  /** Student je priložio podatke; bez njih (zadano, kao rad bez priloga) vrijedi nacrt bez nalaza. */
+  hasData?: boolean
+  /** Outline koji student već ima (naslovi s brojem riječi); signal vrste istraživanja i zaseban teorijski dio. */
+  outline?: ReadonlyArray<{ title: string; words?: number }> | null
+  /** Pojmovi teme iz koraka pojmova. */
+  concepts?: readonly string[] | null
+}
+
+/** Tekst studija kao u otkrivanju izvora (profil i program): jezik studija ulazi u specifikaciju kao u produkciji. */
+export const caseStudyText = (c: Partial<Pick<ObranjeniCase, 'profileId' | 'programme'>>): string => `${c.profileId ?? ''} ${c.programme ?? ''}`.trim()
+
+export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'topic' | 'citationStyle'> & Partial<Pick<ObranjeniCase, 'title' | 'researchQuestion' | 'profileId' | 'programme'>>, profile?: PackProfile | null, extras: CaseSpecExtras = {}): PaperSpec {
   const overlay = resolveFacultyOverlay({ unitId: profile?.unitId ?? '' })
   return resolvePaperSpec({
     profile: profile ? packProfileHintOf(profile) : null,
@@ -18,6 +31,10 @@ export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'top
     // Naslov i pitanje slučaja su signali vrste istraživanja (teorijski ili empirijski), kao tema.
     title: c.title ?? null,
     researchQuestion: c.researchQuestion ?? null,
+    hasData: extras.hasData ?? false,
+    studyText: caseStudyText(c) || null,
+    outline: extras.outline ?? null,
+    concepts: extras.concepts ?? null,
     level: DEFAULT_LEVEL[c.workType],
     metaCitation: c.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[c.workType],
