@@ -12,7 +12,7 @@ export const dataMarkerRule = (design: ResearchDesign = 'ispitanici'): string =>
 export const DATA_MARKER_RULE = dataMarkerRule('ispitanici')
 
 /** Preporuke bez podataka su uvjetne po ishodu; ne tvrde se kao neovisne o nalazu (prije su plan i protokol traženi proturječne izjave). */
-export const CONDITIONAL_IMPLICATIONS = 'Preporuke i implikacije bez podataka pišu se kao uvjetne ("ako ishod bude X, preporuka je Y"), svaka vezana uz ishod koji je uvjetuje; ne tvrdi da vrijede neovisno o nalazu ni da ih nalaz već potvrđuje.'
+export const CONDITIONAL_IMPLICATIONS = 'Preporuke i implikacije bez podataka pišu se kao uvjetne ("ako ishod bude X, preporuka je Y", "bude li ishod X, preporuka je Y"; "ako" ne smije biti stalan početak rečenice), svaka vezana uz ishod koji je uvjetuje; ne tvrdi da vrijede neovisno o nalazu ni da ih nalaz već potvrđuje.'
 
 /**
  * Vrsta građe istraživanja: ispitanici (anketa, intervju, eksperiment) ili korpus (analiza sadržaja, tisak, objave, tekstovi).
