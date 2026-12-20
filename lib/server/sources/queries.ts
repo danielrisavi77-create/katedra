@@ -16,7 +16,9 @@ const HR_STOP = new Set((
   // glagoli i okviri iz istrazivackih pitanja (ne nose temu): "koliko teorije ... objasnjavaju nacin na koji se oblikuje"
   'teorija teorije teoriji teorijom teorijama objasnjava objašnjava objasnjavaju objašnjavaju nacin način nacina načina oblikuje oblikuju ' +
   'imaju ulogu ulozi uloge djeluje djeluju podrucju području podrucje područje ponajprije okvir okviru akter akterom odlucuju odlučuju ' +
-  'mjeri mjera kojoj kojem kojim kakvu kakvoj njoj njemu njima njih'
+  'mjeri mjera kojoj kojem kojim kakvu kakvoj njoj njemu njima njih ' +
+  // opce rijeci tema koje same nikad nisu upit ("granice nadzora", "primjena alata")
+  'granice granica granici granicu granicama granicom primjena primjene primjeni primjenu primjenom alat alata alati alatima alatom praksa prakse praksi praksu'
 ).split(/\s+/).map((w) => foldDiacritics(w)))
 
 const EN_STOP = new Set('the of in on and or for to a an by with from at as is are was were between during after before'.split(' '))
@@ -38,7 +40,7 @@ const GLOSSARY: Array<[string, string]> = [
   ['hrvatsk', 'Croatia'], ['skol', 'school'], ['euroskept', 'Euroscepticism'], ['intergovern', 'intergovernmentalism'], ['nadnacional', 'supranational'], ['supranacional', 'supranational'],
   // Ekonomija (rjecnik struke, ne naslovi): pojmovni oblik za englesku literaturu.
   ['inflac', 'inflation'], ['potros', 'consumption'], ['kucanst', 'households'], ['cijen', 'prices'], ['nezaposlen', 'unemployment'],
-  ['zaposlen', 'employment'], ['placeb', 'placebo'], ['placent', 'placenta'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],
+  ['zaposlenic', 'employees'], ['zaposlenik', 'employees'], ['poslodav', 'employer'], ['nadzor', 'monitoring'], ['videonadzor', 'video surveillance'], ['gdpr', 'GDPR'], ['zaposlen', 'employment'], ['placeb', 'placebo'], ['placent', 'placenta'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],
   ['investic', 'investment'], ['porez', 'tax'], ['fiskal', 'fiscal'], ['monetar', 'monetary'], ['bankars', 'banking'], ['turiz', 'tourism'],
   ['izvoz', 'exports'], ['uvoz', 'imports'], ['produktivn', 'productivity'], ['dohod', 'income'], ['siromas', 'poverty'], ['nejednak', 'inequality'],
   // Pravo.
@@ -69,6 +71,8 @@ const BIGRAMS: Array<[RegExp, string]> = [
   [/\bmedjunarodn\w*\s+odnos\w*/, 'international relations'],
   // Visecrijecni pojmovi drugih struka (rjecnik struke): inace se raspadnu na opce rijeci.
   [/\bpravo\w*\s+na\s+zaborav\w*/, 'right to be forgotten'],
+  [/\bopc\w*\s+uredb\w*\s+o\s+zastit\w*\s+(?:osobnih\s+)?podat\w*/, 'General Data Protection Regulation'],
+  [/\bnadzor\w*(?:\s+\w+){0,2}\s+zaposlenik\w*/, 'employee monitoring'],
   [/\b(?:zastit\w*\s+)?osobn\w*\s+podat\w*/, 'personal data protection'],
   [/\bslobod\w*\s+izrazavanj\w*/, 'freedom of expression'],
   [/\bsud\w*\s+(?:europske\s+unije|eu)\b/, 'Court of Justice of the European Union'],

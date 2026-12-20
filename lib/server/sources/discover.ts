@@ -11,7 +11,7 @@ import { inclusionWithStudyLanguages, studyLanguageQueries, studyLanguages } fro
 import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { expandQueries, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
-import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
+import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
 import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
@@ -433,7 +433,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const registry = { ...CONNECTORS, ...opts.connectors } as Record<ProviderId, SourceConnector>
   const started = Date.now()
   const warnings: string[] = []
-  const concepts = topicConcepts(topic, opts.researchQuestion, opts.proposedConcepts)
+  const concepts = withStudyForms(topicConcepts(topic, opts.researchQuestion, opts.proposedConcepts), study)
   const refused = concepts.proposal?.rejected.filter((r) => r.reason !== 'već je pojam teme').length ?? 0
   if (refused) warnings.push(`Odbijeno ${refused} predloženih pojmova teme (nisu u temi ni pitanju ili nisu prijevod iz rječnika).`)
 
@@ -624,7 +624,9 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       note: 'Katalog najčešćih akata po pojmovima teme, bez mrežnog dohvata (Narodne novine i EUR-Lex nemaju provjerene uvjete automatskog preuzimanja). Citiraj akt u verziji važećoj na datum rada.' }) - 1
     for (const t of legalActs) { entries.push({ candidate: t.candidate, row }); primaryReason.set(t.candidate.id, t.reason) }
   }
-  for (const m of legalCaseSuggestions(legalText, spec.discipline)) coverage.push({ database: m.database, connector: null, query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: m.manualLink, note: m.note })
+  const caseHints = legalCaseSuggestions(legalText, spec.discipline)
+  if (caseHints.length) warnings.push('Sudska praksa nije dio automatskog popisa izvora i ne ulazi u probir: pronađi presude po poveznicama u zapisu pretrage i dodaj ih ručno.')
+  for (const m of caseHints) coverage.push({ database: m.database, connector: null, query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: m.manualLink, note: m.note })
   for (const m of officialSuggestions(concepts)) coverage.push({ database: m.database, connector: null, query: null, status: 'manual', hits: 0, passedFilters: 0, kept: 0, manualLink: m.manualLink, note: m.note })
 
   // Web pogoci idu na kraj popisa unosa: kod spajanja istog rada metapodaci registra imaju prednost pred modelovim
@@ -742,7 +744,9 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
       const v = verdicts.get(r.id)
       if (v === 'no') continue
       const why = reasons.get(r.id)
-      if (v === 'yes' && why && r.relevanceLevel === 'relevant') judged.push({ ...r, screening: v, relevanceBasis: 'model', relevanceReason: `${r.relevanceReason ?? ''} Ocjena: ${why}`.trim() })
+      // Primarni izvor (katalog akata, ugovori EU) ima vlastiti dokaz: model ga ne spusta na "mozda"; samo presuda "ne" ga izbacuje.
+      if (r.relevanceBasis === 'primarni' && r.relevanceLevel === 'relevant') judged.push({ ...r, ...(v ? { screening: v } : {}), ...(why ? { relevanceReason: `${r.relevanceReason ?? ''} Ocjena: ${why}`.trim() } : {}) })
+      else if (v === 'yes' && why && r.relevanceLevel === 'relevant') judged.push({ ...r, screening: v, relevanceBasis: 'model', relevanceReason: `${r.relevanceReason ?? ''} Ocjena: ${why}`.trim() })
       else judged.push({ ...r, ...(v ? { screening: v } : {}), relevanceLevel: 'maybe', relevanceReason: `${r.relevanceReason ?? ''}${why ? ` Ocjena: ${why}` : v ? '' : ' Nije ocijenjeno.'}`.trim() })
     }
   }
