@@ -90,3 +90,55 @@ describe('visecrijecni pojam modela s nepotvrdenim engleskim oblikom (test engin
     expect(t.groups.map((g) => g.en.toLowerCase())).not.toContain('advertising budget')
   })
 })
+
+describe('ostaci recenice kraj pojmova modela i naziv zemlje (test engina 2026-12-20, treci krug)', () => {
+  const topic = 'Primjena alata digitalnog marketinga u malim i srednjim poduzećima u istočnoj Hrvatskoj.'
+  const rq = 'Koje alate digitalnog marketinga mala i srednja poduzeća u Osječko-baranjskoj županiji najčešće koriste?'
+  const msp = { hr: 'mala i srednja poduzeća', en: 'small and medium-sized enterprises', strong: true }
+  const dm = { hr: 'digitalni marketing', en: 'digital marketing', strong: true }
+  const words = (t: ReturnType<typeof topicConcepts>) => t.groups.map((g) => g.hr)
+
+  it('rijeci teme koje pojam modela pokriva u drugom obliku (malim, srednjim) nisu zasebni pojmovi', () => {
+    const t = topicConcepts(topic, rq, [dm, msp])
+    expect(words(t)).toEqual(['digitalni marketing', 'mala i srednja poduzeća', 'Hrvatska'])
+    expect(croatianQueries(t)).not.toContain('malim')
+    expect(croatianQueries(t)).not.toContain('srednjim')
+  })
+
+  it('negativna kontrola: bez pojma modela koji ih pokriva, rijeci teme ostaju pojmovi (pokrivanje je uzrok, ne opce gasenje)', () => {
+    const t = topicConcepts(topic, rq, [dm])
+    expect(words(t)).toEqual(expect.arrayContaining(['malim', 'srednjim']))
+  })
+
+  it('ucestalost, pridjev jezika (francuskim) i vremenski pridjev (dnevnim) nisu pojmovi, a rijec struke ostaje', () => {
+    const t = topicConcepts('Učestalost i prilagodba anglicizama u francuskim dnevnim novinama nakon 2010.', 'Kako se anglicizmi u francuskom dnevnom tisku prilagođavaju francuskom jezičnom sustavu i normi?',
+      [{ hr: 'anglicizmi', en: 'anglicisms', strong: true }, { hr: 'jezična norma', en: 'linguistic norm', strong: true }])
+    expect(words(t).join(' ')).not.toMatch(/ucestalost|francuskim|dnevnim/)
+    expect(words(t)).toContain('prilagodba')
+  })
+
+  it('naziv zemlje je okvir: ostaje u upitu uz glavni pojam, ali nije samostalan upit ni samostalan pojam u popisu za probir', () => {
+    const t = topicConcepts(topic, rq, [dm, msp])
+    const country = t.groups.find((g) => g.key === 'croatia')
+    expect(country?.geo).toBe(true)
+    expect(croatianQueries(t)).toContain('digitalni marketing Hrvatska')
+    expect(croatianQueries(t)).not.toContain('Hrvatska')
+    expect(t.groups.filter((g) => !g.geo).map((g) => g.hr)).not.toContain('Hrvatska')
+  })
+})
+
+describe('knjiga o glavnom pojmu teme (test engina 2026-12-20: FPZG i EFOS 0 knjiga)', () => {
+  const t = topicConcepts('Primjena alata digitalnog marketinga u malim i srednjim poduzećima u istočnoj Hrvatskoj.', '', [{ hr: 'digitalni marketing', en: 'digital marketing', strong: true }, { hr: 'mala i srednja poduzeća', en: 'small and medium-sized enterprises', strong: true }])
+  const book = { title: 'Digital Marketing: A Practical Approach', abstract: null, type: 'book' as const }
+
+  it('knjiga bez sazetka s glavnim pojmom u usmjerenom naslovu je relevantna (teorijski okvir)', () => {
+    expect(conceptVerdict(book, t)).toMatchObject({ level: 'relevant', basis: 'pojmovi' })
+    expect(conceptVerdict({ ...book, type: 'chapter' }, t)?.level).toBe('relevant')
+  })
+
+  it('negativne kontrole: isti naslov kao clanak je "mozda"; knjiga s pojmom usput u dugom naslovu i knjiga o drugoj temi nisu relevantne', () => {
+    expect(conceptVerdict({ ...book, type: 'article' }, t)?.level).toBe('maybe')
+    expect(conceptVerdict({ title: 'Digital Marketing Excellence: Planning, Optimizing and Integrating Online Marketing', abstract: null, type: 'book' }, t)?.level).toBe('maybe')
+    expect(conceptVerdict({ title: 'Medieval Pottery of the Adriatic', abstract: null, type: 'book' }, t)).toBeNull()
+  })
+})

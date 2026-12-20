@@ -134,3 +134,15 @@ describe('znacenje "mozda" u uputi probira (nalaz testa engina 2026-12-20)', () 
     expect(system).not.toMatch(/kad nisi siguran, odgovori "mozda"/) // staro, krivo: "mozda" nikad ne ulazi u rad
   })
 })
+
+describe('izravnost rada i knjige u probiru (test engina 2026-12-20, treci krug: Susac 2021 i Klaric 2024 odbaceni)', () => {
+  const system = buildScreenPrompt(request).system
+  it('rad o istoj pojavi u istoj regiji ili populaciji je izravan, a knjiga o glavnom pojmu nosi teorijski okvir', () => {
+    expect(system).toMatch(/Izravan je i rad o istoj pojavi u istoj regiji ili populaciji kao pitanje/)
+    expect(system).toMatch(/Knjiga ili poglavlje koje cijelo obrađuje glavni pojam teme nosi teorijski okvir/)
+  })
+  it('negativna kontrola: druga regija, populacija ili pojava nije izravna, a rad koji samo spominje pojam teme ostaje "ne"', () => {
+    expect(system).toMatch(/druga regija, populacija ili pojava nije/)
+    expect(system).toMatch(/Rad o drugoj politici, zemlji ili pojavi koji samo spominje pojam teme je "ne"/)
+  })
+})
