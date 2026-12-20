@@ -26,6 +26,7 @@ import { MARKERS } from '../academic/markers'
 import { LEVEL_FOR_WORK_TYPE, levelGuidance, levelPromptLines, straightQuotes, type LevelReader } from '../academic/level-registry'
 import { TYPOGRAPHY_PROMPT_LINE } from '../language/prompt-line'
 import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
+import { stripInternalRefs } from '../server/writing-engine/internal-refs'
 
 export type { DoctrineProfileHint }
 export { MARKERS }
@@ -68,7 +69,7 @@ export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
 export const DEFAULT_LEVEL: Readonly<Record<LegacyWorkType, DoctrineLevel>> = LEVEL_FOR_WORK_TYPE
 
 /** Zapis fusnote u tekstu koji model piše; lib/manuscript/footnotes.ts ga pretvara u pravu fusnotu. */
-export const FOOTNOTE_SYNTAX = 'Fusnotu piši u tekstu kao ^[tekst fusnote] odmah iza riječi ili interpunkcije na koju se odnosi, bez razmaka ispred i bez uglatih zagrada u tekstu fusnote; ne piši brojeve fusnota ni popis bilježaka na kraju.'
+export const FOOTNOTE_SYNTAX = 'Fusnotu piši u tekstu kao ^[tekst fusnote] odmah iza riječi ili interpunkcije na koju se odnosi, bez razmaka ispred i bez uglatih zagrada u tekstu fusnote; ne piši brojeve fusnota ni popis bilježaka na kraju. Oznake izvora ([PROVJERI STR.], [PROVJERI ČL.], [PROVJERI NN BR.]) ne stoje unutar fusnote, nego u rečenici odmah iza zatvorene fusnote, npr. ^[Zakon o radu, NN 93/14, čl. 5.] [PROVJERI NN BR.].'
 const LEGAL_FOOTNOTE = `pravni fusnotni stil: fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom. ${FOOTNOTE_SYNTAX}`
 
 export const CITATION_DIALECTS: Record<string, string> = {
@@ -150,7 +151,7 @@ export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, option
     if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
     return straightQuotes(lines.join('\n'))
   }
-  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null }).join('\n')
+  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null }).map(stripInternalRefs).join('\n')
 }
 
 /** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */

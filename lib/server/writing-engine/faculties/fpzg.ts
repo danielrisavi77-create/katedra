@@ -20,7 +20,7 @@ export const FPZG_OVERLAY: FacultyOverlay = {
   // glas_fpzg.md §1 (registar), §3 (propisi), §5 (izvori) i §6 (šablone); samo za brief pisanja.
   writingRules: [
     'Pojmovi struke ("politički akteri", "institucionalni okvir", "javna politika", "veto-igrač"), ne "vlast", "sustav"; svaki analitički odlomak imenuje pojam iz teorijskog okvira kroz koji čita građu.',
-    'Bez šablona "Predmet ovoga rada", "Cilj rada je sistematizirati", "Pri izradi rada primijenjeno je", "Rad je strukturiran u X poglavlja", "U odgovoru na istraživačko pitanje postavljeno"; cilj je tvrdnja, struktura slijed argumenta, odgovor prva rečenica zaključka.',
+    'Bez šablona "Predmet ovoga rada", "Cilj rada je sistematizirati", "Pri izradi rada primijenjeno je", "Rad je strukturiran u X poglavlja", "U odgovoru na istraživačko pitanje postavljeno"; cilj je tvrdnja, struktura slijed argumenta, a zaključak počinje odgovorom na pitanje (rad bez podataka: pitanjem i planom odgovora, što će se utvrditi i čime, bez nalaza kojih nema).',
     'Propis: prvi put puni naziv, NN i kratica ("u nastavku: ZPD"), dalje kratica; NN iz sjećanja nosi [PROVJERI NN BR.].',
     'Tvrdnju ne nose Wikipedia, blog bez autora ni novinski članak kao primarni izvor; ocjenski rad (završni, diplomski, doktorski) smije se citirati kao ocjenski rad.',
   ],
@@ -39,7 +39,7 @@ export const FPZG_OVERLAY: FacultyOverlay = {
   ],
   dataNotes: {
     withData: ['Prilog s anketnim upitnikom rekonstruira se iz izvoza odgovora doslovno, ne po sjećanju; praznina u numeraciji pitanja se prijavljuje u napomeni.'],
-    withoutData: ['Prilog s anketnim upitnikom je tekst upitnika koji student prilaže; izvoza odgovora nema, pa se ništa ne rekonstruira ni ne izmišlja.'],
+    withoutData: ['Prilog s anketnim upitnikom (ako rad provodi anketu) je nacrt upitnika koji student tek izrađuje ili prilaže; odgovora još nema, pa se ništa ne rekonstruira, ne izmišlja ni ne bilježi kao rezultat.'],
   },
   sectionProtocol: {
     sazetak: 'Piše se zadnji, iz gotovog rada; jedan do dva odlomka i ključne riječi; ide na kraj rada iza priloga; nijedna tvrdnja ne smije biti opovrgnuta u tijelu.',
