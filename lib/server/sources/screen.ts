@@ -139,6 +139,15 @@ export function applyRuleExclusion<T extends SourceCandidate>(candidates: readon
 
 export type ScreenVerdict = 'yes' | 'maybe' | 'no'
 
+/**
+ * Razlog modela kojim je izvor oznacen kao druga regija, populacija, jezik, zemlja ili kontekst ("druga regija; teorijski okvir"):
+ * takav izvor ne pogada pitanje rada, pa ga dopuna do minimuma nikad ne uvrstava (produktna politika: minimum ostaje, ali dopuna ne
+ * unosi nevezane izvore). Svedeni tekst, jer model pise s dijakriticima i bez.
+ */
+export function isOffTopicReason(reason: string | null | undefined): boolean {
+  return /\bdrug\w*\s+(?:regij|region|populacij|jezik|jezic|zemlj|kontekst|podrucj|geograf)\w*|\bizvan\s+(?:regije|hrvatske|konteksta)\b/.test(fold(reason ?? ''))
+}
+
 export interface ScreenRequest {
   topic: string
   /** Istrazivacko pitanje: model veze razlog uz dio pitanja ili temu. */

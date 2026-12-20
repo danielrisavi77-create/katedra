@@ -121,6 +121,17 @@ describe('korak otkrivanja izvora u datoteke-nacinu', () => {
     expect((step as { reason: string }).reason).toContain('q1 | q2')
   })
 
+  it('premalo izvora zbog izvora druge regije: razlog slucaja nosi poruku i prijedlog, bez te poruke razloga nema', async () => {
+    const { provider, answer } = setup()
+    answer()
+    const note = 'Popis staje ispod najmanjeg broja namjerno: 3 izvora koje je model označio kao drugu regiju, populaciju ili jezik ne pogađa pitanje rada. Prijedlog: proširi upite.'
+    const withNote = await runDiscoveryStep({ provider, testCase, spec, exclusion: undefined, supplied: null, cached: null, discover: async () => ({ ...result(many(MIN - 1)), warnings: [note] }) })
+    expect((withNote as { reason: string }).reason).toContain('drugu regiju, populaciju ili jezik')
+    expect((withNote as { reason: string }).reason).toContain('Prijedlog')
+    const without = await runDiscoveryStep({ provider, testCase, spec, exclusion: undefined, supplied: null, cached: null, discover: async () => result(many(MIN - 1)) })
+    expect((without as { reason: string }).reason).not.toContain('drugu regiju')
+  })
+
   it('0 kandidata (izvorni kvar) takoder staje; pad otkrivanja daje razlog', async () => {
     const { provider, answer } = setup()
     answer('smece bez formata')

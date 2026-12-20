@@ -12,7 +12,7 @@ import { inclusionWithStudyLanguages, studyLanguageQueries, studyLanguages } fro
 import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { createFullTextHttpClient } from './fulltext'
-import { expandQueries, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
+import { expandQueries, isOffTopicReason, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
 import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
@@ -747,10 +747,11 @@ export const TOP_UP_LABEL = 'dopuna do minimuma: potvrdi'
  * su samo "mozda"), zatim "mozda" modela; svi imaju barem jedan pojam teme (prosli su concepts.ts), rangirano po bodovima.
  * Kandidat s ocjenom "ne" je vec izbacen iz `judged` i nikad ne ulazi.
  */
-function topUpToMinimum(picked: RankedSource[], judged: RankedSource[], minimum: number, limit: number = minimum): RankedSource[] {
+function topUpToMinimum(picked: RankedSource[], judged: RankedSource[], minimum: number, limit: number = minimum, reasons: ReadonlyMap<string, string> = new Map()): RankedSource[] {
   if (picked.length >= Math.max(minimum, 1) && picked.length >= limit) return []
   const taken = new Set(picked.map((p) => p.id))
-  const pool = judged.filter((r) => !taken.has(r.id) && r.screening !== 'no' && (r.screening === 'yes' || r.screening === 'maybe'))
+  // Dopuna ne unosi izvore koje je model sam oznacio kao drugu regiju, populaciju ili jezik (isOffTopicReason): radije kraci popis s porukom.
+  const pool = judged.filter((r) => !taken.has(r.id) && r.screening !== 'no' && (r.screening === 'yes' || r.screening === 'maybe') && !isOffTopicReason(reasons.get(r.id)))
   const tier = (r: RankedSource) => (r.screening === 'yes' ? 0 : 1)
   pool.sort((a, b) => tier(a) - tier(b) || b.score - a.score)
   const out: RankedSource[] = []
@@ -817,7 +818,7 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const concept = coreConcept(pool.concepts[0] ?? '')
   const conceptTokens = [...new Set(tokenize([concept.hr, concept.en].filter(Boolean).join(' ')))]
   const basePicked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
-  const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total, limit) : []
+  const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total, limit, input.screening.reasons) : []
   const isLabelled = (r: RankedSource) => Boolean(r.relevanceReason?.startsWith(TOP_UP_LABEL))
   const picked = [...[...basePicked, ...topUp.filter((r) => !isLabelled(r))].sort(byTier), ...topUp.filter(isLabelled)]
   const labelled = topUp.filter(isLabelled).length
@@ -835,6 +836,9 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
 
   const meetsMinSources = picked.length >= spec.minSources.total
   if (!meetsMinSources) warnings.push(`Pronađeno ${picked.length} relevantnih od najmanje ${spec.minSources.total} izvora: proširi upite, prihvati izvore s popisa "možda relevantno" ili dodaj izvore ručno.`)
+  // Dopuna je preskocila izvore koje je model oznacio kao drugu regiju, populaciju ili jezik: student mora znati zasto popis staje ispod minimuma.
+  const offTopic = input.screening && !meetsMinSources ? judged.filter((r) => !pickedIds.has(r.id) && r.screening !== 'no' && (r.screening === 'yes' || r.screening === 'maybe') && isOffTopicReason(input.screening!.reasons.get(r.id))).length : 0
+  if (offTopic) warnings.push(`Popis staje ispod najmanjeg broja namjerno: ${offTopic} izvora koje je model označio kao drugu regiju, populaciju ili jezik ne pogađa pitanje rada, pa ih dopuna ne uvrštava. Prijedlog: proširi upite hrvatskim i regionalnim pojmovima, dodaj izvore ručno ili prihvati izvore s popisa "možda relevantno" koje sam procijeniš relevantnima.`)
   for (const b of BUCKETS) if (report.shortfall[b] > 0 && report.target[b] > 0) warnings.push(`Mješavina: nedostaje ${report.shortfall[b]} izvora vrste "${b}" (registri ih ne pokrivaju ili ih nema u rezultatima).`)
   const needBooks = spec.minSources.books ?? 0
   if (needBooks > 0 && actual.books < needBooks) warnings.push(`Profil traži najmanje ${needBooks} ${needBooks === 1 ? 'knjigu' : 'knjige'}, a u popisu ih je ${actual.books}: dodaj ${needBooks - actual.books === 1 ? 'knjigu' : 'knjige'} ručno ili prihvati knjige s popisa "možda relevantno".`)
