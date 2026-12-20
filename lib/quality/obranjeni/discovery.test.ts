@@ -75,6 +75,17 @@ describe('korak otkrivanja izvora u datoteke-nacinu', () => {
     expect(req.messages[0].content).toContain('populizam')
   })
 
+  it('profil i program slucaja idu u otkrivanje kao jezik studija; bez njih studyText je prazan', async () => {
+    const { provider, answer } = setup()
+    answer()
+    let seen: DiscoverOptions | null = null
+    const discover = async (o: DiscoverOptions) => { seen = o; return result(many(MIN)) }
+    await runDiscoveryStep({ provider, testCase: { ...testCase, profileId: 'unizd-francuski-diplomski', programme: 'Francuski jezik i književnost' }, spec, exclusion: undefined, supplied: null, cached: null, discover })
+    expect(seen!.studyText).toContain('unizd-francuski-diplomski')
+    await runDiscoveryStep({ provider, testCase, spec, exclusion: undefined, supplied: null, cached: null, discover })
+    expect(seen!.studyText).toBe('')
+  })
+
   it('s odgovorima ide u otkrivanje: pojmovi i web pogoci (samo poveznice iz rezultata) u opcijama, izvjesce nosi oznaku nacina', async () => {
     const { provider, answer } = setup()
     answer()

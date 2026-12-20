@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { allocate, balance, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, GENERAL_REGISTRIES, mergeCandidates, passesFilters, searchDatabases, type RankedSource } from './discover'
+import { allocate, balance, selectFromPool, TOP_UP_LABEL, ensureLanguageShare, ensureTheoryShare, bucketOf, dedupe, discoverSources, filtersFromSpec, GENERAL_REGISTRIES, mergeCandidates, passesFilters, searchDatabases, type RankedSource } from './discover'
 import { normalizeCrossrefItem } from './connectors/crossref'
 import { normalizeOpenAlexWork } from './connectors/openalex'
 import { normalizeS2Paper } from './connectors/semanticscholar'
@@ -159,7 +159,8 @@ describe('discoverSources', () => {
     const dbs = res.coverage.map((r) => r.database).filter((v, k, all) => all.indexOf(v) === k && !v.endsWith('(hrvatski radovi)'))
     expect(dbs).toEqual(spec.researchPlan.databases.map((d) => d.name))
     expect(res.coverage.find((r) => r.database === 'katalog NSK')).toMatchObject({ status: 'skipped', connector: null })
-    expect(res.coverage.find((r) => r.connector === 'hrcak')).toMatchObject({ status: 'ok', hits: 0 })
+    // Bez lokalnog indeksa Hrčak nije "ok s 0 pogodaka" nego rucna pretraga (nalaz testa engina 2026-12-20).
+    expect(res.coverage.find((r) => r.connector === 'hrcak')).toMatchObject({ status: 'manual', hits: 0 })
     expect(order).not.toContain('semanticscholar')
     expect(res.coverage.findIndex((r) => r.connector === 'hrcak')).toBeLessThan(res.coverage.findIndex((r) => r.database === 'katalog NSK'))
   })
@@ -340,14 +341,31 @@ describe('AI kuke', () => {
     expect([...res.candidates, ...res.maybe].map((c) => c.id)).not.toContain('doi:10.9/invented')
   })
 
-  it('"no" izbacuje, "maybe" i "yes" bez razloga idu samo na popis "mozda", nikad u rad', async () => {
+  it('"no" izbacuje, "maybe" i "yes" bez razloga u rad ulaze samo kao oznacena dopuna do minimuma, nikad "no"', async () => {
     const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'no', reason: 'druga tema' }, { id: 'doi:10.1/b', verdict: 'maybe', reason: 'rubno' }] })
-    expect(res.candidates).toEqual([])
-    expect(res.maybe.map((c) => c.id)).toEqual(['doi:10.1/b'])
+    expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/b']) // dopuna: "mozda" je "moguce korisno"
+    expect(res.candidates[0].relevanceReason).toContain(TOP_UP_LABEL)
+    expect(res.candidates.map((c) => c.id)).not.toContain('doi:10.1/a') // negativna kontrola: "ne" nikad ne ulazi
+    expect(res.maybe).toEqual([])
+    expect(res.meetsMinSources).toBe(false) // jos premalo do minimuma, upozorenje ostaje
+    expect(res.warnings.join(' ')).toContain('dopunjeno')
     const noReason = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'yes' }, { id: 'doi:10.1/b', verdict: 'yes', reason: 'pojam teme' }] })
-    expect(noReason.candidates.map((c) => c.id)).toEqual(['doi:10.1/b'])
-    expect(noReason.maybe.map((c) => c.id)).toEqual(['doi:10.1/a'])
-    expect(noReason.meetsMinSources).toBe(false) // premalo relevantnih: nema dopune sumnjivima
+    expect(noReason.candidates.map((c) => c.id)).toEqual(['doi:10.1/b', 'doi:10.1/a'])
+    expect(noReason.candidates[0].relevanceReason).not.toContain(TOP_UP_LABEL) // relevantan i prihvacen: bez oznake
+    expect(noReason.candidates[1].relevanceReason).toContain(TOP_UP_LABEL)
+  })
+
+  it('dopuna do minimuma: "da" modela prije "mozda", rangirano po bodovima, i staje na minimumu', () => {
+    const mk = (n: number, screening: 'yes' | 'maybe' | 'no', score: number): RankedSource => ({ ...cand({ id: `doi:10.1/t${n}`, doi: `10.1/t${n}`, title: `Euroskepticizam t${n}` }), score, relevance: 0.5, bucket: 'peerReviewed', relevanceLevel: 'maybe', relevanceBasis: 'pojmovi', relevanceReason: 'Djelomicno.', headHit: true, screening })
+    const small = { ...spec, minSources: { ...spec.minSources, total: 3 } }
+    const pool = { ranked: [mk(1, 'maybe', 0.9), mk(2, 'yes', 0.2), mk(3, 'yes', 0.4), mk(4, 'maybe', 0.8)], coverage: [], queries: [], filters: filtersFromSpec(spec, NOW), warnings: [], retrievedAt: NOW.toISOString(), excluded: [], concepts: ['euroskepticizam'], rows: {} }
+    const screening = { verdicts: new Map(pool.ranked.map((r) => [r.id, r.screening!])), reasons: new Map<string, string>() }
+    const res = selectFromPool(pool, { spec: small, screening })
+    expect(res.candidates.map((c) => c.id)).toEqual(['doi:10.1/t3', 'doi:10.1/t2', 'doi:10.1/t1'])
+    expect(res.candidates.every((c) => c.relevanceReason?.startsWith(TOP_UP_LABEL))).toBe(true)
+    expect(res.meetsMinSources).toBe(true)
+    // negativna kontrola: bez ocjene modela nema dopune (nema "da" na koji bi se dopuna oslonila)
+    expect(selectFromPool(pool, { spec: small }).candidates).toEqual([])
   })
 
   it('pad screenera ne rusi pretragu: vrijedi stroga presuda po pojmovima', async () => {
