@@ -10,6 +10,11 @@ import { needsNoSources } from './source-roles'
 import { runHardChecks, type ObranjeniManuscript } from './obranjeni/checks'
 import type { ObranjeniCase } from './obranjeni/case'
 import { runRubric, type QualityManuscript } from './rubric'
+import { checkFootnotes } from './footnotes/check'
+import { checkCalculationText } from './numbers/calculations'
+import { runChapterChecks } from '../agents/autopilot-checks'
+import { citedSourceOrder, scanChapterCitations } from '../manuscript/citation-check'
+import type { ManuscriptSourceV1 } from '../manuscript/types'
 
 const FILLER = 'Rad razmatra odnos posuđenica i norme u novinama te uspoređuje nalaze objavljenih studija o toj temi. '.repeat(30)
 const base = (text: string): QualityManuscript => ({
@@ -132,5 +137,136 @@ describe('oznaka [PODATAK: opis] izuzeta iz stilskih mjera (PR #186)', () => {
   })
   it('negativna kontrola: obična uglata zagrada ostaje', () => {
     expect(withoutFixedMarkers('Vidi [1] i [napomena].')).toBe('Vidi [1] i [napomena].')
+  })
+})
+
+// ---------------------------------------------------------------------------------------------
+// Drugi krug lažnih nalaza (test engina 2026-12-20, out5): sekundarni navodi s oznakom, pravni ključevi, narativni citati s
+// lokatorom, signali stila koji broje fusnote, pravni izraz i anketni indeks.
+
+const sourcesWithLegal = [
+  { authors: 'Bilić, Andrijana', year: '2025', title: 'Privatnost zaposlenika' },
+  { title: 'Uredba (EU) 2016/679 Europskog parlamenta i Vijeća (Opća uredba o zaštiti podataka)', year: '2016', type: 'legal', urlOrDoi: 'https://eur-lex.europa.eu/legal-content/HR/TXT/?uri=CELEX:32016R0679' },
+  { title: 'Zakon o radu', year: '2014', type: 'legal' },
+]
+const sourceFindings = (text: string, sources = sourcesWithLegal) =>
+  runRubric({ researchQuestion: 'Kako?', sections: [{ title: '1. Uvod', text: `${FILLER} ${text}` }, { title: '2. Razrada', text: FILLER }], sources }).findings.filter((f) => f.dimension === 'sourceConsistency')
+
+describe('sourceConsistency: sekundarni navod s [TREBA IZVOR] nije citat bez izvora', () => {
+  it('"(Montgomery 2018, [TREBA IZVOR])" i "(Ilišin, 2011) [TREBA IZVOR]" ne obaraju rubriku', () => {
+    const marked = sourceFindings('Navod (Montgomery 2018, [TREBA IZVOR]). Interes mladih je slabiji (Ilišin, 2011) [TREBA IZVOR]. Tvrdnja (Bilić, 2025). Zakon (ZR, 2014: čl. 5). OUZP (OUZP, 2016: čl. 88).')
+    expect(marked.filter((f) => f.severity === 'fail')).toEqual([])
+  })
+  it('oznaka ostaje u brojaču oznaka', () => {
+    const r = runRubric({ sections: [{ title: '1. Uvod', text: `${FILLER} Navod (Montgomery 2018, [TREBA IZVOR]).` }], sources: sourcesWithLegal })
+    expect(r.stats.markers).toBe(1)
+  })
+  it('negativna kontrola: isti citat bez oznake i dalje je citat bez izvora', () => {
+    const plain = sourceFindings('Navod (Montgomery 2018). Interes (Ilišin, 2011). Tvrdnja (Bilić, 2025).')
+    expect(plain.some((f) => f.severity === 'fail' && f.message.includes('2 citata bez izvora'))).toBe(true)
+  })
+})
+
+describe('pravni ključ u citatu i fusnoti', () => {
+  it('"(OUZP, 2016: čl. 88)" u tekstu i u fusnoti razrješava se u popisu', () => {
+    const text = 'Granice nadzora određuje uredba.^[Bilić (2025), str. 273; Uredba (EU) 2016/679 (OUZP, 2016), SL L 119; ZR (2014): NN 93/14.] Dalje (ZR, 2014: čl. 5).'
+    expect(sourceFindings(text).filter((f) => f.severity === 'fail')).toEqual([])
+  })
+  it('negativna kontrola: kratica nepoznatog akta ili krive godine je siroče', () => {
+    expect(sourceFindings('Odredba (UFEU, 2016: čl. 5).').some((f) => f.severity === 'fail')).toBe(true)
+    expect(sourceFindings('Odredba (OUZP, 2009: čl. 5).').some((f) => f.severity === 'fail')).toBe(true)
+  })
+  it('scanChapterCitations: pravni ključ je izvor, a sekundarni navod s oznakom nije "izvor nije na popisu"', () => {
+    const sources = sourcesWithLegal.map((s, i) => ({ id: `s${i}`, verified: true, ...s })) as ManuscriptSourceV1[]
+    const scan = scanChapterCitations('Uredba (OUZP, 2016: čl. 88). Navod (Montgomery 2018, [TREBA IZVOR]). Navod (Ilišin, 2011) [TREBA IZVOR].', sources)
+    expect(scan.findings.filter((f) => f.problem === 'izvor_nije_na_popisu')).toEqual([])
+    expect(scan.findings.filter((f) => f.problem === 'oznaka')).toHaveLength(2)
+    const orphan = scanChapterCitations('Navod (Montgomery 2018). Uredba (UFEU, 2016).', sources)
+    expect(orphan.findings.filter((f) => f.problem === 'izvor_nije_na_popisu')).toHaveLength(2)
+  })
+  it('fusnote: ključ akta se razrješava, nema "rad nema izvora s autorom"', () => {
+    const notes = ['OUZP, čl. 88.', 'ZR (2014): čl. 5.', 'Bilić (2025), str. 273.']
+    const report = checkFootnotes(notes, { prior: [], sourceSurnames: ['Bilić'], legalKeys: ['OUZP', 'ZR'] })
+    expect(report.findings).toEqual([])
+    const onlyLegal = checkFootnotes(['OUZP, čl. 88.'], { prior: [], sourceSurnames: [], legalKeys: ['OUZP'] })
+    expect(onlyLegal.notRun.some((n) => n.includes('nema izvora s autorom'))).toBe(false)
+    expect(onlyLegal.findings).toEqual([])
+  })
+  it('negativna kontrola: nepoznata kratica u fusnoti je siroče, a bez predanih izvora razlog je drukčiji', () => {
+    const report = checkFootnotes(['OUZP, čl. 88.', 'ZPDV, čl. 5.'], { prior: [], sourceSurnames: ['Bilić'], legalKeys: ['ZR'] })
+    expect(report.findings.map((f) => f.excerpt)).toEqual(['OUZP, čl. 88.', 'ZPDV, čl. 5.'])
+    const none = checkFootnotes(['Bilić (2025), str. 3.'], { prior: [], sourcesGiven: false })
+    expect(none.notRun.join(' ')).toContain('nisu predani provjeri')
+    expect(none.notRun.join(' ')).not.toContain('nema izvora s autorom')
+  })
+  it('runChapterChecks: pravni izvor s popisa i fusnota s njegovim ključem', () => {
+    const run = runChapterChecks({ text: `${FILLER}\nUredba.^[OUZP, čl. 88.] Zakon.^[ZR (2014): čl. 5.]`, section: { id: 's', title: '1. Uvod', kind: 'chapter' } as never, plan: null, parts: null, coverage: 'nije_izmjereno' as never,
+      sources: sourcesWithLegal })
+    expect(run.notRun.some((n) => n.includes('nema izvora s autorom'))).toBe(false)
+    expect(run.findings.some((f) => f.id === 'fusnota-siroce')).toBe(false)
+    // negativna kontrola: bez predanih izvora provjera se ne izvodi, a razlog nije "rad nema izvora s autorom"
+    const without = runChapterChecks({ text: `${FILLER}\nUredba.^[OUZP, čl. 88.]`, section: { id: 's', title: '1. Uvod', kind: 'chapter' } as never, plan: null, parts: null, coverage: 'nije_izmjereno' as never })
+    expect(without.notRun.some((n) => n.includes('nisu predani provjeri'))).toBe(true)
+  })
+})
+
+describe('narativni citat "Prezime (godina, [PROVJERI STR.])"', () => {
+  const sources = [
+    { id: 'a', title: 'Mladi', authors: 'Krolo, Krunoslav', year: '2016', verified: true },
+    { id: 'b', title: 'Mreže', authors: 'Zainurin, Ali', year: '2024', verified: true },
+  ] as ManuscriptSourceV1[]
+  it('izvor se prepoznaje kao citiran redom pojave', () => {
+    const text = 'Krolo (2016: [PROVJERI STR.]) zaključuje da je angažman fleksibilan. Zainurin (2024, str. [PROVJERI STR.]) dodaje da su mreže važne.'
+    expect(citedSourceOrder(text, sources)).toEqual([0, 1])
+  })
+  it('negativna kontrola: nepoznati autor s oznakom ne veže izvor', () => {
+    expect(citedSourceOrder('Nepoznat (2016: [PROVJERI STR.]) tvrdi nešto.', sources)).toEqual([])
+    expect(citedSourceOrder('Krolo tvrdi nešto bez godine.', sources)).toEqual([])
+  })
+})
+
+describe('stil: lažni signali iz testa engina', () => {
+  const ids = (text: string) => checkStyle(text).findings.map((f) => f.id)
+  const prose = (n: number) => 'Rad razmatra odnos posuđenica i norme u novinama te uspoređuje nalaze objavljenih studija o toj temi. '.repeat(n)
+  it('dvotočke u fusnotama i "(dalje: ...)" ne ulaze u gustoću dvotočke', () => {
+    const notes = Array.from({ length: 6 }, (_, i) => `Tvrdnja ${i}.^[Bilić (2025: ${i + 10}); ZR (2014): NN 93/14; ZPOUZP (2018): NN 42/18.]`).join(' ')
+    const abbreviations = 'Opća uredba (dalje: Opća uredba) i Zakon (NN 42/18; dalje: Zakon) te (u nastavku: ZR) i (dalje: UEU) i (dalje: ZKP).'
+    expect(ids(`# Razrada\n\n${prose(30)} ${notes} ${abbreviations}`)).not.toContain('dvotocka-gustoca')
+  })
+  it('negativna kontrola: dvotočke u prozi i dalje pale', () => {
+    const colons = Array.from({ length: 6 }, (_, i) => `Zaključak ${i} je jasan: razlika postoji.`).join(' ')
+    expect(ids(`# Razrada\n\n${prose(30)} ${colons}`)).toContain('dvotocka-gustoca')
+  })
+  it('brojka-jednokratna ne broji stranice i NN brojeve iz fusnota ni iz teksta', () => {
+    const text = '# Razrada\n\nNadzor je uređen zakonom.^[Gumzej i Dragičević (2019), str. 346; ZPOUZP (2018): NN 42/18, 119/22.] Kazna je propisana (Bilić, 2025, str. 273; NN 118/22).'
+    expect(ids(text)).not.toContain('brojka-jednokratna')
+  })
+  it('negativna kontrola: stvarna jednokratna brojka uz citat i dalje se javlja', () => {
+    expect(ids('# Razrada\n\nUdio mladih koji koriste mreže iznosi 64 posto (Bilić, 2025).')).toContain('brojka-jednokratna')
+  })
+  it('doseg-uz-citat ne okida na pravni izraz o najvišoj kazni ni na "najviše N dana"', () => {
+    expect(ids('# Razrada\n\nZakon propisuje najviše upravne novčane kazne za prekršitelje (Bilić, 2025). Rok iznosi najviše 30 dana (Bilić, 2025).')).not.toContain('doseg-uz-citat')
+  })
+  it('negativna kontrola: "najviše" kao tvrdnja o dosegu i dalje okida', () => {
+    expect(ids('# Razrada\n\nMladi najviše koriste mreže, a svi ispitanici to potvrđuju (Bilić, 2025).')).toContain('doseg-uz-citat')
+  })
+  it('jedinice: dob i sati nisu ista veličina u dvjema jedinicama', () => {
+    const age = '# Razrada\n\nKorisnici u dobi od 16 do 64 godine provode u prosjeku 23,5 sati na platformi.'
+    expect(checkStyle(age).findings.some((f) => f.id === 'jedinice' && f.message.includes('dvjema jedinicama'))).toBe(false)
+  })
+  it('negativna kontrola: trajanje u godinama i mjesecima i dalje javlja dvije jedinice', () => {
+    const dur = '# Razrada\n\nIstraživanje je trajalo 2 godine, odnosno 24 mjeseca.'
+    expect(checkStyle(dur).findings.some((f) => f.id === 'jedinice' && f.message.includes('dvjema jedinicama'))).toBe(true)
+  })
+})
+
+describe('izračuni: bazni ili lančani samo za cjenovni i ekonomski indeks', () => {
+  it('anketni indeks i indeks ljestvice ne traže oznaku', () => {
+    expect(checkCalculationText('Intenzitet sadržaja gradi se kao indeks od nekoliko tvrdnji na ljestvici od 1 do 5.')).toEqual([])
+    expect(checkCalculationText('Pouzdanost indeksa provjerava se Cronbachovom alfom nad odgovorima ispitanika.')).toEqual([])
+  })
+  it('negativna kontrola: indeks potrošačkih cijena bez oznake i dalje upozorava, s oznakom ne', () => {
+    expect(checkCalculationText('Indeks potrošačkih cijena porastao je prošle godine.').map((n) => n.pravilo)).toContain('indeks')
+    expect(checkCalculationText('Bazni indeks potrošačkih cijena porastao je prošle godine.').map((n) => n.pravilo)).not.toContain('indeks')
   })
 })

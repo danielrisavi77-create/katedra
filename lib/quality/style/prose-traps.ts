@@ -92,8 +92,12 @@ const ASIDE = /\s[—–]\s|—/gu
 const LABEL_DASH = /^\s*\S{1,12}(?:\s\d{1,3})?\s[–—]\s/u
 const RANGE_SPACED = /\d\s[–—]\s\d/gu
 
+// "(dalje: Opća uredba)", "(u nastavku: ZR)": uvođenje kratice je konvencija, ne dvotočka kao tik. [PODATAK: opis] je oznaka, ne proza.
+const ABBREVIATION_INTRO = /\b(?:dalje|u nastavku(?:\s+teksta)?)\s*:/giu
+const DATA_MARKER = /\[PODATAK:[^\]\n]*\]/gu
+
 function colonsIn(sentence: string): number {
-  const s = withoutPagePlaceholder(sentence)
+  const s = withoutPagePlaceholder(sentence).replace(DATA_MARKER, ' ').replace(ABBREVIATION_INTRO, ' ')
   let t = withoutLocator(s)
   for (const r of citationsIn(sentence)) if (r.raw) t = t.split(r.raw).join(' ')
   return (t.match(COLON_PROSE) ?? []).length
@@ -241,6 +245,11 @@ const TIME: Array<[string, RegExp]> = [
   ['dana', py(`${RANGE}\\s+dan[ai]?\\b`, 'i')],
   ['sati', py(`${RANGE}\\s+sat[ia]?\\b`, 'i')],
 ]
+// Dob nije trajanje: "korisnici u dobi od 16 do 64 godine ... 23,5 sati" ima dvije različite veličine, ne jednu u dvjema jedinicama.
+const AGE = py(
+  '(?:\\b(?:u\\s+dobi|dobi|starosti|starij\\w*\\s+od|mlađ\\w*\\s+od|star\\w*\\s+od)\\s*(?:od\\s+|između\\s+)?\\d+(?:[.,]\\d+)?(?:\\s*(?:do|i|[–—-])\\s*\\d+(?:[.,]\\d+)?)?\\s+godin\\w*|\\d+(?:[.,]\\d+)?\\s+godin\\w*\\s+(?:starosti|života|starij\\w*|mlađ\\w*|dobi))',
+  'gi',
+)
 const CURRENCY: Array<[string, RegExp]> = [
   ['kn', py('\\d\\s*(?:kn|kuna|HRK)\\b')],
   ['eur', py('\\d\\s*(?:€|eur[ao]?|EUR)\\b', 'i')],
@@ -272,7 +281,8 @@ export function checkUnits(chapters: Chapter[]): UnitHit[] {
       for (const r of sentences(o)) {
         const m = RANGE_ONE_UNIT.exec(r)
         if (m) out.push({ level: 'i', chapter: ch.title, kind: 'jedinica samo uz drugi član raspona', description: `„${m[0]}" — ${shorten(r, 80)}` })
-        const time = TIME.filter(([, rx]) => rx.test(r)).map(([k]) => k)
+        const dated = r.replace(AGE, ' ')
+        const time = TIME.filter(([, rx]) => rx.test(dated)).map(([k]) => k)
         if (time.length >= 2) out.push({ level: '!', chapter: ch.title, kind: 'ista veličina u dvjema jedinicama', description: `${time.join(' i ')} — ${shorten(r, 90)}` })
         const cur = CURRENCY.filter(([, rx]) => rx.test(r)).map(([k]) => k)
         if (cur.length >= 2) out.push({ level: '!', chapter: ch.title, kind: 'iznos u dvjema valutama', description: shorten(r, 90) })
@@ -303,6 +313,9 @@ function numbersIn(t: string): string[] {
   return out
 }
 
+// Brojevi Narodnih novina, službenog lista i lokatori nisu podaci: "NN 42/18", "SL L 119", "čl. 88.", "str. 346", "odl. 24".
+const REFERENCE_NUMBERS = /\b(?:NN|SL\s+[LC])\s*\d+(?:\/\d+)?(?:\s*,\s*\d+\/\d+)*|\b(?:str|čl|st|toč|odl|br|bilj|t)\.\s*\d+(?:\s*[–-]\s*\d+)?/gu
+
 export interface OneOffNumberHit { chapter: string; numbers: string[]; sentence: string }
 
 export function checkOneOffNumbers(chapters: Chapter[], cells: string[]): OneOffNumberHit[] {
@@ -313,7 +326,7 @@ export function checkOneOffNumbers(chapters: Chapter[], cells: string[]): OneOff
     for (const o of ch.paragraphs) {
       for (const r of sentences(o)) {
         const refs = citationsIn(r)
-        const b = numbersIn(refs.length ? withoutCitations(r, refs) : r)
+        const b = numbersIn((refs.length ? withoutCitations(r, refs) : r).replace(REFERENCE_NUMBERS, ' '))
         bump(new Set(b))
         if (refs.length && b.length) withCitation.push({ chapter: ch.title, sentence: r, numbers: [...new Set(b)].sort() })
       }
@@ -339,6 +352,9 @@ const FIRST_NOT_SCOPE = py(
   'gi',
 )
 
+// Pravni izraz za gornju granicu nije tvrdnja o dosegu izvora: "najviše upravne novčane kazne", "najviše 30 dana", "najviši sud".
+const LEGAL_LIMIT = /\bnajviš\p{L}*\s+(?:(?:\p{L}+\s+){0,2}(?:kazn|iznos|sankcij|globa|naknad|rok|trajanj)\p{L}*|\d|sud\p{L}*|sudben\p{L}*)/giu
+
 export interface ScopeHit { chapter: string; quantifiers: string[]; sentence: string }
 
 export function checkScopeWithCitation(chapters: Chapter[]): ScopeHit[] {
@@ -348,7 +364,7 @@ export function checkScopeWithCitation(chapters: Chapter[]): ScopeHit[] {
       for (const r of sentences(o)) {
         const refs = citationsIn(r)
         if (!refs.length) continue
-        const t = withoutCitations(r, refs).replace(FIRST_NOT_SCOPE, ' ')
+        const t = withoutCitations(r, refs).replace(FIRST_NOT_SCOPE, ' ').replace(LEGAL_LIMIT, ' ')
         const kv = [...new Set([...t.matchAll(QUANTIFIERS)].map((m) => m[0].toLowerCase()))].sort()
         if (kv.length) out.push({ chapter: ch.title, quantifiers: kv, sentence: shorten(r) })
       }

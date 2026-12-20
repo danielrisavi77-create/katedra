@@ -9,7 +9,7 @@ import {
   measureRepetition, measureStyleHabits, repetitionFindings, styleHabitFindings,
   type RepetitionMeasures, type StyleHabitMeasures,
 } from './repetition'
-import { chaptersForAiStyle, chaptersForTraps, loadMarkdown, withoutFixedMarkers } from './text'
+import { chaptersForAiStyle, chaptersForTraps, loadMarkdown, withoutFixedMarkers, withoutFootnoteBodies } from './text'
 import { AUTHOR_YEAR_STYLES, type CitationStyle, type StyleFinding, type StyleLevel } from './types'
 
 export interface StyleCheckOptions {
@@ -44,7 +44,7 @@ export function checkStyle(text: string, options: StyleCheckOptions = {}): Style
   const aiWhole = paragraphs.length ? measureAiStyle(paragraphs) : null
   const aiChapters = chaptersForAiStyle(measured)
   const aiChapterMeasures = aiChapters.length > 1 ? aiChapters.map((c) => measureAiStyle(c.paragraphs, c.title)) : []
-  const { chapters, cells } = chaptersForTraps(text)
+  const { chapters, cells } = chaptersForTraps(withoutFootnoteBodies(text))
   const traps = analyzeProseTraps(chapters, cells, { citations: authorYear })
   const repetition = measureRepetition(measured)
   const habits = measureStyleHabits(measured)

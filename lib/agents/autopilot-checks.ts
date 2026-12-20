@@ -13,6 +13,7 @@
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
 import { splitInlineFootnotes } from '../manuscript/footnotes'
+import { legalCitationKey } from '../academic/legal-source'
 import { checkFootnotes, sourceSurname } from '../quality/footnotes/check'
 import { checkField } from '../quality/field/check'
 import type { DisciplineId } from '../academic/disciplines'
@@ -183,7 +184,7 @@ export interface ChapterCheckInput {
   /** Fusnote ranijih poglavlja, redom; bez njih "prvo puni pa skraćeni oblik" nije izveden. */
   priorFootnotes?: readonly string[]
   /** Izvori rada: prezimena autora za razrješavanje fusnota. */
-  sources?: readonly Pick<ManuscriptSourceV1, 'authors'>[]
+  sources?: readonly (Pick<ManuscriptSourceV1, 'authors'> & Partial<Pick<ManuscriptSourceV1, 'title' | 'year' | 'type' | 'urlOrDoi' | 'venue'>>)[]
   /** Struka rada (disciplineFor); bez nje provjere po struci ne rade. */
   discipline?: DisciplineId
 }
@@ -386,7 +387,9 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     const notes = splitInlineFootnotes(input.text).flatMap((chunk) => (chunk.note !== undefined ? [chunk.note] : []))
     if (!notes.length) return
     const surnames = (input.sources ?? []).map((item) => sourceSurname(item.authors)).filter((name): name is string => Boolean(name))
-    const report = checkFootnotes(notes, { prior: input.priorFootnotes, sourceSurnames: surnames })
+    // Pravni akti bez autora (OUZP, ZR, UEU) razrješavaju se po ključu akta, ne po prezimenu.
+    const legalKeys = (input.sources ?? []).flatMap((item) => (item.title ? [legalCitationKey({ title: item.title, authors: item.authors, year: item.year, type: item.type, urlOrDoi: item.urlOrDoi, venue: item.venue })] : [])).filter((key): key is string => Boolean(key))
+    const report = checkFootnotes(notes, { prior: input.priorFootnotes, sourceSurnames: surnames, legalKeys, sourcesGiven: input.sources !== undefined })
     notRun.push(...report.notRun)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'fusnote', level: 'SIGNAL', message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })

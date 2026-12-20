@@ -172,6 +172,19 @@ function parseAuthorYear(part: string): ParsedCitation | null {
   return { raw: part.trim(), kind: 'author-year', author, year: match[2].slice(0, 4) }
 }
 
+/**
+ * Citat uz koji stoji [TREBA IZVOR] ("(Montgomery 2018, [TREBA IZVOR])", "(Ilišin, 2011) [TREBA IZVOR]"): sekundarni navod
+ * čiji izvornik nije na popisu. Uputa engina to izričito dopušta, a oznaka je već otvoreni nalaz, pa se citat ne prijavljuje
+ * još jednom kao "izvor nije na popisu".
+ */
+export function isMarkedCitation(sentence: string, raw: string): boolean {
+  if (/\[TREBA IZVOR\]/.test(raw)) return true
+  const at = sentence.indexOf(raw)
+  if (at < 0) return false
+  const rest = sentence.slice(at + raw.length)
+  return /^[^()]*?\)\s*[.,;]?\s*\[TREBA IZVOR\]/.test(rest)
+}
+
 function parseNumbers(inner: string): number[] | null {
   if (!/^\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*$/.test(inner.trim())) return null
   const numbers: number[] = []
@@ -265,7 +278,7 @@ function sourceLabel(source: ManuscriptSourceV1): string {
 // Narativni citat "Horvat (2020)", "Horvat i Kovač (2020: 45)", "Prema Horvat i sur. (2020)" (port
 // CITE_AY_NARRATIVE_RE iz rad-audit common.py). Služi samo vezi rečenice s izvorom (brojke, redoslijed
 // citiranja i necitirani izvori); citat koji se ne poveže s popisom ovdje se ne prijavljuje.
-const NARRATIVE = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*)\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?(?:\s*[:,]\s*(?:str\.|s\.|p\.|pp\.|čl\.)?\s*[\dxivlcdmXIVLCDM]+(?:\s*[-–]\s*[\dxivlcdmXIVLCDM]+)?)?\)/gu
+const NARRATIVE = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*)\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?(?:\s*[:,]\s*(?:str\.|s\.|p\.|pp\.|čl\.)?\s*(?:[\dxivlcdmXIVLCDM]+(?:\s*[-–]\s*[\dxivlcdmXIVLCDM]+)?|\[PROVJERI (?:STR\.|ČL\.|NN BR\.)\]))?\)/gu
 const INTRO_WORDS = new Set(['prema', 'sukladno', 'kako', 'kao', 'poput', 'usporedi', 'vidi', 'npr', 'primjerice', 'slicno', 'za', 'uz', 'kod', 'po', 'u', 'na', 'o', 'iz', 'sa', 's', 'i', 'te', 'no', 'dok', 'ako', 'jer', 'iako', 'buduci', 'istrazivanje', 'studija', 'analiza', 'autor', 'autori', 'autorica', 'rad', 'radovi', 'podaci', 'rezultati', 'tablica', 'grafikon', 'slika', 'prilog', 'poglavlje', 'dio', 'uvod', 'zakljucak', 'metodologija', 'rasprava', 'sazetak'])
 
 function findNarrative(sentence: string): Array<ParsedCitation & { at: number; length: number }> {
@@ -358,7 +371,7 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
       }
       const match = matchSource(citation, sources)
       if (match) cited.add(match.index)
-      else unmatched.add(`(${citation.raw})`)
+      else if (!isMarkedCitation(item.sentence, citation.raw)) unmatched.add(`(${citation.raw})`)
     }
     for (const citation of findNarrative(item.sentence)) {
       const match = matchSource(citation, sources)
@@ -413,7 +426,7 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
         continue
       }
       const match = matchSource(citation, sources)
-      if (!match) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} nema pripadajući izvor na popisu izvora ovog rada.`, severity: 'kriticno', origin: 'local' }))
+      if (!match) { if (!isMarkedCitation(sentence, citation.raw)) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} nema pripadajući izvor na popisu izvora ovog rada.`, severity: 'kriticno', origin: 'local' })) }
       else {
         cited.add(match.index)
         if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} navodi godinu ${citation.year}, a izvor na popisu je iz ${match.yearMismatch}. Provjeri na koji se izvor misli.`, severity: 'vazno', origin: 'local' }))
