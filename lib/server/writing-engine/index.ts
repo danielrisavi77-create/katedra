@@ -10,6 +10,7 @@ import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { parseShortenFinding } from '../../agents/length-budget'
 import { packProfileRecord } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
+import { countDocumentWords } from '../../manuscript/model'
 import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
@@ -192,6 +193,8 @@ export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: D
     research: manuscript.meta?.researchKind ?? null,
     hasData: hasStudentData(manuscript),
     citationStyle: manuscript.meta?.citationStyle,
+    studyText: [manuscript.meta?.program, manuscript.meta?.institution].filter(Boolean).join(' '),
+    outline: manuscript.sections.map((item) => ({ title: item.title, words: countDocumentWords(item.content) })),
   })
 }
 
@@ -200,7 +203,7 @@ export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: D
  * metaCitation). Koriste ga engine (specForManuscript) i ruta /api/sources/discover, da minimum izvora, mješavina i
  * kriteriji probira ne divergiraju među njima.
  */
-export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string }): PaperSpec {
+export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string; studyText?: string | null; outline?: ReadonlyArray<{ title: string; words?: number }> | null }): PaperSpec {
   const { profile, overlay } = input
   return resolvePaperSpec({
     profile,
@@ -209,6 +212,8 @@ export function specFromProfile(input: { profile?: DoctrineProfileHint | null; o
     topic: input.topic,
     research: input.research ?? null,
     hasData: input.hasData ?? false,
+    studyText: input.studyText ?? null,
+    outline: input.outline ?? null,
     level: DEFAULT_LEVEL[input.workType],
     metaCitation: input.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[input.workType],
@@ -351,13 +356,15 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         action: 'draft',
         thesisInTask: planStatesThesis(ctx.plan),
         scopeInTask: true,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions }),
+        partOfSection: Boolean(task.part && chapter?.subchapters?.length),
+        writingWords: partFocus?.words || undefined,
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript) }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
       if (!body.length) throw new WritingTaskInputError('Nema poglavlja iz kojih bi se pisao sažetak.')
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)

@@ -31,6 +31,8 @@ export interface FacultyOverlay {
   minSources?: Partial<Record<LegacyWorkType, number>>
   /** Napomene uz strukturu i opseg (za plan i završni pregled). */
   structureNotes?: readonly string[]
+  /** Napomene koje ovise o tome ima li rad priloženih podataka (središnji prekidač: no-data.ts). */
+  dataNotes?: { withData: readonly string[]; withoutData: readonly string[] }
   /** Zamjena protokola dijela rada; ima prednost pred protokolom struke. */
   sectionProtocol?: Partial<Record<SectionRole, string>>
   /** Što mentori na ovoj jedinici redovito traže (za recenziju i završni pregled). */

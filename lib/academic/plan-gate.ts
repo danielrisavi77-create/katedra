@@ -29,7 +29,7 @@ const UNNUMBERED_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'li
  * 20. 12. 2026. pokazao je da je gate rušio plan baš zbog tih potpoglavlja.
  */
 const NO_SOURCE_ROLES: ReadonlySet<string> = new Set(['metodologija', 'zakljucak'])
-const NO_SOURCE_TITLE = /(^|\s)(postupak|etik|struktur\w* rada|ogranicenj)/u
+const NO_SOURCE_TITLE = /(^|\s)(postupak|etik|struktur\w* rada|pregled struktur\w*|ogranicenj|pitanj\w*,? (cilj|i cilj)|cilj\w*,? (i|te) tez\w*|istrazivacko pitanje|pristup i grad\w*)/u
 const foldTitle = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
 
 /** plan_gate.py PLACEHOLDER_KORIJENI: kratice koje nisu plan nego rezervirano mjesto. */

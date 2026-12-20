@@ -3,9 +3,10 @@
 // Parseri odgovora (PLAN:JSON, PREGLED:JSON) ostaju u lib/manuscript/autopilot.ts.
 import { DISCIPLINES, type DisciplineId } from '../../academic/disciplines'
 import { MARKERS } from '../../academic/markers'
+import { sectionRole } from '../../academic/section-roles'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { hasStudentData, levelPromptLines } from '../../academic/level-registry'
-import { citationDialectText, citationLine, DEFAULT_LEVEL, WORK_TYPE_LABEL } from '../../agents/doctrine'
+import { DEFAULT_LEVEL, WORK_TYPE_LABEL } from '../../agents/doctrine'
 import {
   AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, ROLE_CONTENT, WORDS_PER_PAGE,
   disciplineFor, pagesToWords, planChapterFor, targetPages,
@@ -14,18 +15,21 @@ import {
 import { countDocumentWords } from '../../manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
-import { clip, fitBody, fitLines, FULL_LIMITS, type ContextLimits } from './budget'
+import { clip, fitBody, fitLines, FULL_LIMITS, outlineLabels, type ContextLimits } from './budget'
+import { citationDirective, resolveCitationChoice } from './citation-choice'
+import { NO_DATA_PLAN_LINE, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
 import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
 import { formatSourceSection } from './source-context'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
-export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType'], options: { skipStructure?: boolean } = {}): string[] {
+export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType'], options: { skipStructure?: boolean; hasData?: boolean } = {}): string[] {
   if (!overlay) return []
   const lines = [`SLOJ FAKULTETA: ${overlay.label} (${overlay.source}).`]
   const order = overlay.structure?.[workType]
   if (order?.length && !options.skipStructure) lines.push(`REDOSLIJED DIJELOVA NA OVOJ USTANOVI: ${order.join(', ')}.`)
-  if (overlay.structureNotes?.length) lines.push(`NAPOMENE USTANOVE: ${overlay.structureNotes.join(' ')}`)
+  const notes = [...(overlay.structureNotes ?? []), ...(options.hasData === false ? overlay.dataNotes?.withoutData ?? [] : overlay.dataNotes?.withData ?? [])]
+  if (notes.length) lines.push(`NAPOMENE USTANOVE: ${notes.join(' ')}`)
   if (overlay.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA: ${overlay.mentorExpectations.join(' ')}`)
   return lines
 }
@@ -101,11 +105,13 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const pack = DISCIPLINES[discipline]
   const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
   const pages = targetPages(manuscript.workType, profile)
-  const level = levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData: hasStudentData(manuscript), research: input.spec?.method?.kind ?? null })
+  const hasData = hasStudentData(manuscript)
+  const level = levelLinesForData(levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData, research: input.spec?.method?.kind ?? null }), hasData)
+  const separateTheory = input.spec ? input.spec.sections.some((item) => item.role === 'teorija' || item.role === 'pregled_literature') : false
   const big = manuscript.workType !== 's'
   const sourceList = formatSourceSection({ sources: manuscript.sources, focus: { title: manuscript.title }, budget: limits.sourcesChars })
   const existing = fitLines(
-    manuscript.sections.map((section, index) => `${index + 1}. ${section.title} (${countDocumentWords(section.content)} riječi)`),
+    outlineLabels(manuscript.sections.map((section) => section.title), manuscript.sections.map((section) => sectionRole(section.title, section.kind, discipline))).map((label, index) => `${label} (${countDocumentWords(manuscript.sections[index].content)} riječi)`),
     limits.outlineChars,
     (count) => `(još ${count} sekcija nije prikazano zbog ograničenja konteksta)`,
   )
@@ -118,13 +124,14 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     `STRUKA: ${pack.label}`,
     ...(input.spec ? [] : [`KANONSKA STRUKTURA STRUKE: ${canonical}`]),
     ...planProfileLines(profile),
-    ...overlayPlanLines(input.overlay, manuscript.workType, { skipStructure: !!input.spec }),
+    ...overlayPlanLines(input.overlay, manuscript.workType, { skipStructure: !!input.spec, hasData }),
     ...(manuscript.meta?.institution || manuscript.meta?.program ? [`USTANOVA I STUDIJ: ${[manuscript.meta.institution, manuscript.meta.program].filter(Boolean).join(', ')}`] : []),
     ...(mentor ? [`MENTOR: ${mentor}`] : []),
     ...level,
-    citationLine(profile?.citation ? profile : { citation: manuscript.meta?.citationStyle || input.overlay?.citation }),
+    ...(hasData ? [] : [NO_DATA_PLAN_LINE]),
+    citationDirective(resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: input.overlay?.citation, discipline })),
     ...(input.spec
-      ? [formatSpecForPlan(input.spec, { hasData: hasStudentData(manuscript) })]
+      ? [formatSpecForPlan(input.spec, { hasData })]
       : [`CILJANI OPSEG: oko ${pages} stranica ukupno (oko ${WORDS_PER_PAGE} riječi po stranici); zbroj stranica poglavlja neka bude blizu toga.`]),
     '',
     'OUTLINE KOJI STUDENT VEĆ IMA (ako je samo zadani i prazan, slobodno ga zamijeni boljim):',
@@ -141,7 +148,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
       : '1. Perspektive: jedna je dovoljna; ako je navedeš, daj oznaku, stav ("position") i zašto je relevantna ("why").',
     '2. Teza: jedna obranjiva tvrdnja koja se provlači kroz sva poglavlja i zatvara u zaključku. Kriterij provjere (za tebe, ne za tekst rada; ne piši ga ni u tezu ni u opis): teza je valjana samo ako se s njom razumno može ne složiti. Ako tema ne daje dovoljno, napiši radnu tezu i označi je "[RADNA TEZA]".',
     '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima. Pitanje i teza su jedini tekst koji se doslovno ponavlja u uvodu, zaključku i sažetku; sve ostalo se ne ponavlja.',
-    '4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); teorija se vezuje uz analizu, ne stoji kao zaseban blok; zaključak odgovara na pitanje iz uvoda. Literatura nije poglavlje koje se piše: popis se sam generira iz citiranih izvora, pa za nju ne planiraj sadržaj ni potpoglavlja.',
+    `4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); ${separateTheory ? 'teorijski dio je zaseban prema strukturi, ali svaki njegov pojam kasnije služi analizi' : 'teorija se vezuje uz analizu, ne stoji kao zaseban blok'}; zaključak ${hasData ? 'odgovara na pitanje iz uvoda' : 'navodi što će se utvrditi i koliko literatura već odgovara na pitanje iz uvoda, bez ishoda nad građom kojom rad ne raspolaže'}. Literatura nije poglavlje koje se piše: popis se sam generira iz citiranih izvora, pa za nju ne planiraj sadržaj ni potpoglavlja.`,
     `5. Program po potpoglavljima (jezgra plana): svako poglavlje razrade podijeli na potpoglavlja podjednake duljine; za svako potpoglavlje naslov, opseg u riječima ("words", zbroj blizu opsega poglavlja), što točno ide unutra i kojim izvorima. Potpoglavlje je jedinica jednog ciklusa pisanja. Potpoglavlje nikad nema manje od ${MIN_SUBCHAPTER_WORDS} riječi (a ono s tablicom, npr. operacionalizacija, manje od ${MIN_SUBCHAPTER_WORDS_TABLE}): ako opseg poglavlja ne dopušta toliko potpoglavlja, spoji srodna umjesto da ih skratiš.`,
     '6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3"), nikad izmišljen izvor; izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.',
     '7. Sažetak i Summary uvrsti ako ih specifikacija, struka ili profil traže; oni se pišu zadnji.',
@@ -181,20 +188,22 @@ export interface ChapterInstructionInput {
   revision?: { findings: readonly string[]; previous: string } | null
   /** Memorija rada (Val 7): kratice i oblici pojmova iz ranijih poglavlja (lib/manuscript/consistency.ts). */
   decisions?: readonly string[]
+  /** Student je priložio podatke (hasStudentData); bez njih opisi dijelova ne traže nalaze. Zadano: bez podataka. */
+  hasData?: boolean
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [] }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
     if (plan.thesis) parts.push(`TEZA RADA (iz plana, provlači se kroz poglavlja): ${plan.thesis}`)
     if (plan.question) parts.push(`ISTRAŽIVAČKO PITANJE: ${plan.question}`)
-    const outline = plan.chapters.map((chapter, index) => `${index + 1}. ${chapter.title}`).join('; ')
+    const outline = outlineLabels(plan.chapters.map((item) => item.title), plan.chapters.map((item) => item.role)).join('; ')
     if (outline && limits.planChars > 0) parts.push(`PLAN POGLAVLJA: ${clip(outline, limits.planChars)}`)
     const chapter = planChapterFor(plan, section)
     if (chapter) {
-      parts.push(`Plan za ovo poglavlje: ${chapter.content || ROLE_CONTENT[chapter.role]}`)
+      parts.push(`Plan za ovo poglavlje: ${chapter.content || roleContentForData(chapter.role, ROLE_CONTENT[chapter.role], hasData)}`)
       if (chapter.subchapters?.length && limits.planChars > 0) {
         const subs = chapter.subchapters.map((sub, index) => `${index + 1}. ${sub.title}${sub.words > 0 ? ` (najviše ${sub.words} riječi)` : ''}: ${sub.content}${sub.sources.length ? ` [izvori: ${sub.sources.join(', ')}]` : ''}`)
         parts.push(`Potpoglavlja prema planu (redom): ${clip(subs.join(' | '), limits.planChars)}`)
@@ -208,7 +217,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   parts.push(...specLines)
   if (decisions.length) parts.push(`MEMORIJA RADA (odluke iz ranijih poglavlja):\n${decisions.map((line) => `- ${line}`).join('\n')}`)
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
-  if (part && sub) parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, sub))
+  if (part && sub) parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, sub, planChapterFor(plan, section)?.role === 'uvod'))
   if (part && sub && revision?.findings.length) parts.push(revisionInstruction(revision))
   // slice(-0) bi vratio cijeli tekst: proračun 0 znači bez prethodnog poglavlja.
   const previousTail = previous?.text && limits.previousChars > 0 ? previous.text.slice(-limits.previousChars) : ''
@@ -227,12 +236,31 @@ function chapterHardCap(pages: number, spec: PaperSpec | null | undefined, secti
 }
 
 /** pisanje.md §1.2: jedno potpoglavlje po ciklusu. Naslov upisuje determinističko slaganje, ne model. */
-function subchapterInstruction(part: number, total: number, sub: PlanSubchapter): string {
+const INTRO_ELEMENTS: ReadonlyArray<readonly [string, RegExp]> = [
+  ['kontekst i relevantnost', /kontekst|relevantn|pozadin/],
+  ['istraživačko pitanje', /pitanj/],
+  ['cilj', /\bcilj/],
+  ['teza', /\bteza|\btezu|\btezi|\btezom/],
+  ['metoda (pristup i građa)', /metod|pristup|gradj|grada|korpus/],
+  ['pregled strukture', /struktur|pregled rada/],
+]
+
+/** Elementi uvoda koje potpoglavlje nosi, iz njegova naslova i opisa; prazno kad se nijedan ne prepoznaje. */
+export function introElementsOf(sub: Pick<PlanSubchapter, 'title' | 'content'>): string[] {
+  const folded = `${sub.title} ${sub.content}`.toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const byTitle = INTRO_ELEMENTS.filter(([, pattern]) => pattern.test(sub.title.toLowerCase().replace(/đ/g, 'dj').normalize('NFD').replace(/[\u0300-\u036f]/g, ''))).map(([name]) => name)
+  if (byTitle.length) return byTitle
+  return INTRO_ELEMENTS.filter(([, pattern]) => pattern.test(folded)).map(([name]) => name)
+}
+
+function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, intro = false): string {
+  const elements = intro ? introElementsOf(sub) : []
   return [
     `PISANJE PO POTPOGLAVLJU (${part}. od ${total}): napiši SAMO potpoglavlje "${sub.title}"${sub.words > 0 ? ` (najviše ${sub.words} riječi)` : ''}.`,
     sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze (ciljaj oko ${Math.max(1, Math.round(sub.words * 0.9))}); ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
     `Što ide unutra: ${(sub.content || 'prema planu poglavlja').replace(/[.!?…\s]+$/u, '')}.`,
     sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
+    ...(intro ? [`ELEMENTI UVODA U OVOM DIJELU: ${elements.length ? elements.join(', ') : 'oni koje opisuje potpoglavlje'}; ostale elemente uvoda nose drugi dijelovi i ovdje ih ne piši.`] : []),
     'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',
     'Ne piši naslov potpoglavlja ni poglavlja, ne najavljuj ni ne sažimaj druga potpoglavlja i ne ponavljaj ono što je već napisano u prethodnom dijelu.',
   ].filter(Boolean).join('\n')
@@ -299,7 +327,7 @@ function keywordsRequirement(spec: PaperSpec | null | undefined): string | null 
 }
 
 /** Uputa za sažetak: piše se zadnji, samo iz gotovih poglavlja. */
-export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIMITS.bodyChars }: { plan?: AutopilotPlan | null; body: BodyText[]; spec?: PaperSpec | null; bodyChars?: number }): string {
+export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIMITS.bodyChars, hasData = false }: { plan?: AutopilotPlan | null; body: BodyText[]; spec?: PaperSpec | null; bodyChars?: number; hasData?: boolean }): string {
   const abstract = spec?.sections.find((item) => item.role === 'sazetak')
   const size = abstract ? `oko ${abstract.wordTarget} riječi, raspon ${abstract.wordMin} do ${abstract.wordMax}` : FALLBACK_ABSTRACT_WORDS
   const keywords = keywordsRequirement(spec)
@@ -307,7 +335,7 @@ export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIM
     ? 'Piši samo tekst sažetka, bez naslova i bez ključnih riječi.'
     : `Iza teksta sažetka, u zasebnom retku, navedi ključne riječi (${keywords ? `${keywords}, ` : ''}odvojene zarezom, u retku koji počinje "Ključne riječi:"); ključne riječi ne ulaze u opseg sažetka. Inače piši samo tekst sažetka, bez naslova.`
   return [
-    `Napiši sažetak rada (${size}, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. Navedi istraživačko pitanje, glavnu tezu, što je rad napravio i do kojeg zaključka dolazi, istim riječima kao u tekstu. Ako nešto nije u poglavljima, ne dodaj to. ${keywordsLine}`,
+    `Napiši sažetak rada (${size}, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. ${summaryContentLine(hasData)} Ako nešto nije u poglavljima, ne dodaj to. ${keywordsLine}`,
     `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${clip(body.map((item) => item.title).join('; '), 2_000)}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi. Literatura nije poglavlje koje se piše: popis se generira iz citiranih izvora, pa je ne ubrajaj ni ne opisuj.`,
     ...(plan?.thesis ? [`TEZA IZ PLANA: ${plan.thesis}`] : []),
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
@@ -361,8 +389,8 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay, b
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
     `VRSTA: ${WORK_TYPE_LABEL[manuscript.workType]}`,
     ...planProfileLines(profile),
-    ...(citationDialectText(profile?.citation) ? [citationLine(profile)] : []),
-    ...overlayPlanLines(overlay, manuscript.workType),
+    citationDirective(resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })),
+    ...overlayPlanLines(overlay, manuscript.workType, { hasData: hasStudentData(manuscript) }),
     ...(overlay?.houseStyle?.length ? [`KUĆNI STIL USTANOVE (provjeri sadržajno, ne formu dokumenta): ${overlay.houseStyle.join(' ')}`] : []),
     ...(plan?.thesis ? [`TEZA IZ PLANA: ${plan.thesis}`] : []),
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),

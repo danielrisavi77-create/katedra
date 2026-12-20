@@ -82,7 +82,13 @@ export function specFloor(match: SpecWordsLike | null | undefined, cap: number |
 export function raiseToFloor(ceilings: readonly number[], floor: number): number[] {
   const sum = ceilings.reduce((a, b) => a + b, 0)
   if (floor <= 0 || sum <= 0 || sum >= floor) return [...ceilings]
-  return ceilings.map((words) => (words > 0 ? Math.ceil(words * floor / sum) : 0))
+  // Najveći ostatak: zbroj je točno `floor` (zaokruživanje svakog dijela prema gore davalo je zbroj veći za 1 i više).
+  const raw = ceilings.map((words) => (words > 0 ? (words * floor) / sum : 0))
+  const out = raw.map((value) => Math.floor(value))
+  let left = floor - out.reduce((a, b) => a + b, 0)
+  const order = raw.map((value, index) => ({ index, frac: value - Math.floor(value) })).filter((item) => ceilings[item.index] > 0).sort((x, y) => y.frac - x.frac || x.index - y.index)
+  for (let i = 0; left > 0 && order.length; i = (i + 1) % order.length) { out[order[i].index] += 1; left -= 1 }
+  return out
 }
 
 /** Granica poglavlja pisanog u cjelini: planirano x udio građe, do gornje granice rada, ali ne ispod donje iz specifikacije. */

@@ -6,6 +6,8 @@ import { profileWithDraft, type DoctrineProfileHint, type DraftKey } from '../..
 import { CITATION_DIALECTS, DEFAULT_LEVEL, type DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
 import { buildQueries } from '../../sources/queries'
+import { studyLanguageQueries, studyLanguages } from '../../sources/study-language'
+import { resolveCitationChoice } from '../citation-choice'
 import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import { statedLength } from './profile-length'
 import {
@@ -41,6 +43,12 @@ export interface PaperSpecInput {
   researchQuestion?: string | null
   /** Student je priložio skup podataka (hasStudentData): rad s vlastitim podacima je empirijski. */
   hasData?: boolean
+  /** Tekst studija (profil, program, ustanova): jezik studija ulazi u kriterij jezika i u upite na tom jeziku. */
+  studyText?: string | null
+  /** Pojmovi teme (korak pojmova): upiti dolaze iz pojmova, ne iz sirovih riječi teme. */
+  concepts?: readonly string[] | null
+  /** Dijelovi koje student već ima s riječima (outline s Metodologijom koju je napisao): signal vrste istraživanja. */
+  outline?: ReadonlyArray<{ title: string; words?: number }> | null
 }
 
 const STEP = 50
@@ -63,6 +71,11 @@ function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
   if (/^kljucne rijeci\b|^keywords\b/.test(norm)) return [{ title: 'Ključne riječi', role: 'kljucne_rijeci', source: 'profil' }]
   // Naslovnica, životopis, popisi ilustracija i kratica, zahvala: dijelovi dokumenta bez vlastitih riječi.
   if (/^(naslovn|zivotopis|popis (tablica|slika|grafikona|ilustracija|kratica|priloga)|zahval|posveta|kazalo|indeks|ovitak|korice)/.test(norm)) return [{ title: sectionLabelDisplay(label), role: 'pomocni', source: 'profil' }]
+  // "Sažetci na francuskome, hrvatskome i engleskome jeziku": svaki naveden jezik je dio; strani jezik studija je zaseban sažetak.
+  if (/^sazet(ak|ci)\b/.test(norm) && /\bjezi/.test(norm)) {
+    const foreign = studyLanguages(label).map((language) => ({ title: `Sažetak na jeziku studija (${language.adjective})`, role: 'sazetak' as const, source: 'profil' as const }))
+    if (foreign.length) return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, ...(/engles/.test(norm) ? [{ title: 'Summary', role: 'summary' as const, source: 'profil' as const }] : []), ...foreign]
+  }
   if (/sazetak/.test(norm) && /(abstract|summary)/.test(norm)) {
     return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, { title: 'Summary', role: 'summary', source: 'profil' }]
   }
@@ -90,7 +103,8 @@ function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile
   }
   // Obvezni dijelovi profila ulaze i kad tijelo dolazi iz struke; isti naslov uloge ne duplicira.
   for (const part of fromProfile) {
-    if (have.has(part.role) && part.role !== 'razrada') {
+    const extraAbstract = part.role === 'sazetak' && !merged.some((item) => item.title === part.title)
+    if (have.has(part.role) && part.role !== 'razrada' && !extraAbstract) {
       const existing = merged.find((item) => item.role === part.role)
       if (existing) existing.source = 'profil'
       continue
@@ -119,7 +133,7 @@ function overlayAbstractParts(labels: readonly string[] | null | undefined, have
  * teorijski rad odjeljak o pristupu i građi u Uvodu. Struktura profila se ne mijenja: tada plan smješta dio.
  */
 function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boolean): { parts: Part[]; method: PaperMethod } {
-  const { kind, basis } = classifyResearch(input, parts)
+  const { kind, basis } = classifyResearch({ ...input, outline: input.outline }, parts)
   if (kind === 'teorijski') {
     // Metodologija iz kanonske strukture struke ne ostaje u teorijskom radu; ona iz profila ostaje (profil obvezuje).
     const kept = parts.filter((part) => part.role !== 'metodologija' || part.source !== 'struka')
@@ -129,7 +143,7 @@ function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boole
   if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: METHOD_SECTIONS, basis } }
   if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: METHOD_SECTIONS, basis } }
   const next = [...parts]
-  const analysis = next.findIndex((part) => part.role === 'analiza' || part.role === 'rezultati' || part.role === 'rasprava')
+  const analysis = next.findIndex((part) => part.role === 'analiza' || part.role === 'rezultati' || part.role === 'rasprava' || part.role === 'razrada')
   const conclusion = next.findIndex((part) => part.role === 'zakljucak')
   const at = analysis >= 0 ? analysis : conclusion >= 0 ? conclusion : next.length
   next.splice(at, 0, { title: 'Metodologija', role: 'metodologija', source: 'struka' })
@@ -262,17 +276,11 @@ function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel)
 }
 
 function resolveCitation(input: PaperSpecInput): { key: string; known: boolean; confirmed: boolean; provenance: Provenance } {
-  // Profil s više dopuštenih stilova (popis) ne bira jedan: tada vrijedi struka.
-  const raw = input.profile?.citation
-  const fromProfile = typeof raw === 'string' ? raw.toLowerCase().trim() : undefined
-  if (fromProfile) {
-    const known = Object.hasOwn(CITATION_DIALECTS, fromProfile)
-    const verified = input.profile?.status === 'verified'
-    return { key: fromProfile, known, confirmed: verified && known, provenance: profileProvenance(input.profile) }
-  }
-  const fromMeta = input.metaCitation?.toLowerCase().trim()
-  if (fromMeta) return { key: fromMeta, known: Object.hasOwn(CITATION_DIALECTS, fromMeta), confirmed: false, provenance: 'zadano' }
-  return { key: DISCIPLINES[input.discipline].defaultCitation, known: true, confirmed: false, provenance: 'struka' }
+  // Jedan izvor istine (citation-choice.ts) za specifikaciju i sve upute: profil, student, sloj, struka.
+  // Profil s više dopuštenih stilova (popis) ne bira jedan: tada vrijedi sljedeći izvor.
+  const choice = resolveCitationChoice({ profile: input.profile, student: input.metaCitation, discipline: input.discipline })
+  const provenance: Provenance = choice.origin === 'profil' ? profileProvenance(input.profile) : choice.origin === 'struka' ? 'struka' : choice.origin === 'nacrt' ? 'fakultet:nacrt' : 'zadano'
+  return { key: choice.key, known: choice.known, confirmed: choice.confirmed, provenance }
 }
 
 const NUMBER_WORDS: Record<string, number> = { jednu: 1, jedna: 1, dvije: 2, dva: 2, tri: 3, cetiri: 4, pet: 5 }
@@ -309,11 +317,20 @@ function mixCounts(total: number, mix: SourceMix, minBooks: number | null): { pr
   return { primary: counts[0], peerReviewed: counts[1], books: counts[2], other: counts[3] }
 }
 
+/** Upiti iz pojmova teme: najvažniji pojam sam, pa u paru s idućima (kratki upiti, nikad cijela recenica teme). */
+function conceptQueries(concepts: readonly string[]): string[] {
+  const out: string[] = [concepts.slice(0, 2).join(' ')]
+  for (const concept of concepts) if (!out.includes(concept)) out.push(concept)
+  return out.filter(Boolean).slice(0, 4)
+}
+
 function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclusion: string[] } {
   const years = RECENCY_YEARS[input.discipline]
+  const study = studyLanguages([input.profile?.label, input.studyText].filter(Boolean).join(' '))
   const inclusion = [
     `objavljeno u zadnjih ${years} godina, osim temeljnih (klasičnih) djela koja se izričito obrazlažu`,
-    'hrvatski ili engleski jezik',
+    // Izraz "hrvatski ili engleski" ostaje (filtri izvora ga prepoznaju); jezik studija se dodaje iza njega.
+    study.length ? `hrvatski ili engleski jezik te jezik studija (${study.map((l) => l.adjective).join(', ')})` : 'hrvatski ili engleski jezik',
     'jasan autor, godina i nakladnik ili časopis; DOI ili stabilna poveznica gdje postoji',
     'izravno odgovara na istraživačko pitanje, ne samo na temu',
   ]
@@ -385,7 +402,15 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const keywords = topicKeywords(input.topic ?? '')
   // Kratki kljucni upiti (sources/queries.ts); stari AND-oblik samo kad graditelj nema nista.
   const built = buildQueries({ topic: input.topic ?? '' })
-  const queries = { hr: built.hr.length ? built.hr : croatianQueries(keywords), en: built.en.length ? built.en : englishQueries(keywords) }
+  const conceptList = [...new Set((input.concepts ?? []).map((item) => item.trim()).filter(Boolean))].slice(0, 6)
+  const fromConcepts = conceptList.length ? conceptQueries(conceptList) : []
+  const study = studyLanguages([input.profile?.label, input.studyText].filter(Boolean).join(' '))
+  const studyQueries = study.map((language) => ({ language: language.adjective, queries: studyLanguageQueries(language, [input.topic, input.title, input.researchQuestion, ...conceptList].filter(Boolean).join(' ')) })).filter((item) => item.queries.length)
+  const queries = {
+    hr: fromConcepts.length ? fromConcepts : built.hr.length ? built.hr : croatianQueries(keywords),
+    en: built.en.length ? built.en : englishQueries(keywords),
+    ...(studyQueries.length ? { study: studyQueries } : {}),
+  }
   const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source, index) => ({ ...source, order: index + 1 }))
   const { inclusion, exclusion } = inclusionCriteria({ ...input, level })
 

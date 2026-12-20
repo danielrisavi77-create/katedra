@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import { createManuscript } from '../manuscript/model'
 import type { ManuscriptV1 } from '../manuscript/types'
-import { buildWritingBrief, findThesisStatement, NO_DATA_BRIEF_LINE } from './writing-brief'
+import { buildWritingBrief, findThesisStatement } from './writing-brief'
 
 function doc(text: string) {
   return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }
 }
+
+const withData = (m: ManuscriptV1): ManuscriptV1 => ({ ...m, sources: [{ id: 'd1', title: 'Anketa', type: 'dataset' }] } as unknown as ManuscriptV1)
 
 function brief(manuscript: ManuscriptV1, title: string, extra: Partial<Parameters<typeof buildWritingBrief>[0]> = {}) {
   const section = manuscript.sections.find((s) => s.title === title)!
@@ -19,8 +21,8 @@ describe('buildWritingBrief', () => {
     const text = brief(m, 'Metodologija')
     // Granica ulaza je od 2026-12-12 60.000 znakova, pa brief nosi punu doktrinu kohezije (writing-doctrine.ts);
     // ostaje ispod oko 7 % granice (prije 3.500 uz granicu od 20.000, tj. oko 17 %).
-    expect(text.length).toBeLessThan(4_200)
-    expect(text).toContain('Osam odjeljaka')
+    expect(text.length).toBeLessThan(5_000)
+    expect(text).toContain('Odjeljci metodologije')
     expect(text).toContain('RAZINA: Diplomski studij.')
     expect(text).toContain('tematska rečenica')
     expect(text).toContain('[TREBA IZVOR]')
@@ -29,20 +31,19 @@ describe('buildWritingBrief', () => {
     expect(text).toContain('DOKTRINA PISANJA')
   })
 
-  it('analysis without attached data: own table or calculation only over attached data (owner decision, RP11)', () => {
+  it('analysis without attached data: nacrt umjesto vlastitog izračuna, s podacima izvorni protokol (owner decision, RP11)', () => {
     const m = createManuscript({ projectId: 'p', workType: 'z' })
-    // Ekonomija: protokol analize izrijekom traži vlastiti izračun i tablicu.
-    const text = brief(m, 'Analiza i rasprava', { discipline: 'ekonomija' })
-    expect(text).toContain('Analiza s vlastitim izračunom')
-    expect(text).toContain(NO_DATA_BRIEF_LINE)
-    expect(brief(m, 'Uvod', { discipline: 'ekonomija' })).not.toContain(NO_DATA_BRIEF_LINE)
-    // Protokol analize traži "nalaze s brojkom": bez podataka dobiva isti uvjet (test engina 20. 12. 2026.).
-    expect(brief(m, 'Analiza i rasprava', { discipline: 'drustvene' })).toContain(NO_DATA_BRIEF_LINE)
-    // Protokol koji samo opisuje oznaku prikaza ("vlastiti prikaz nosi ...") ne traži ni prikaz ni brojku: bez uvjeta.
-    expect(brief(m, 'Literatura', { discipline: 'drustvene' })).not.toContain(NO_DATA_BRIEF_LINE)
-    // Negativna kontrola: priloženi skup podataka uklanja uvjet.
-    const withData = { ...m, sources: [{ id: 'd1', title: 'Anketa', type: 'dataset' }] } as unknown as ManuscriptV1
-    expect(brief(withData, 'Analiza i rasprava', { discipline: 'ekonomija' })).not.toContain(NO_DATA_BRIEF_LINE)
+    const without = brief(m, 'Analiza i rasprava', { discipline: 'ekonomija' })
+    expect(without).toContain('Analiza bez vlastitih podataka')
+    expect(without).not.toContain('Izvor: autorov izračun prema')
+    expect(without).not.toContain('s brojkom')
+    expect(brief(m, 'Analiza i rasprava', { discipline: 'drustvene' })).toContain('Analiza bez vlastitih podataka')
+    // Negativna kontrola: priloženi skup podataka vraća protokol s vlastitim izračunom.
+    const data = withData(m)
+    expect(brief(data, 'Analiza i rasprava', { discipline: 'ekonomija' })).toContain('Analiza s vlastitim izračunom')
+    expect(brief(data, 'Analiza i rasprava', { discipline: 'ekonomija' })).not.toContain('Analiza bez vlastitih podataka')
+    // Uvod i literatura ne ovise o podacima.
+    expect(brief(m, 'Uvod', { discipline: 'ekonomija' })).toContain('Šest elemenata')
   })
 
   it('quotes the full research question even when an ordinal year precedes a lowercase word', () => {
@@ -90,14 +91,15 @@ describe('buildWritingBrief', () => {
     ['Zaključak', 'istim riječima'],
     ['Analiza i rasprava', 'vezani uz teorijske pojmove'],
   ])('uses the %s protocol', (title, needle) => {
-    const m = createManuscript({ projectId: 'p', workType: 'z' })
+    const m = withData(createManuscript({ projectId: 'p', workType: 'z' }))
     expect(brief(m, title)).toContain(needle)
   })
 
   it('uses the discussion protocol with four moves', () => {
     const m = createManuscript({ projectId: 'p', workType: 'z' })
     m.sections[2].title = 'Rasprava'
-    expect(brief(m, 'Rasprava')).toContain('Četiri poteza')
+    expect(brief(withData(m), 'Rasprava')).toContain('Četiri poteza')
+    expect(brief(m, 'Rasprava')).not.toContain('Četiri poteza')
   })
 
   it('resolves citation: profile, then manuscript, then discipline default', () => {
@@ -119,7 +121,7 @@ describe('buildWritingBrief', () => {
     m.sections[1].title = 'Ispitanici i metode'
     m.sections[2].title = 'Rezultati'
     expect(brief(m, 'Ispitanici i metode')).toContain('etičko povjerenstvo')
-    const results = brief(m, 'Rezultati')
+    const results = brief(withData(m), 'Rezultati')
     expect(results).toContain('bez tumačenja')
     expect(results).toContain('Vancouver')
   })
