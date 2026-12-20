@@ -297,7 +297,7 @@ describe('regresije pregleda PR-a', () => {
 
   it('uvod koji profil ne navodi stoji ispred poglavlja profila', () => {
     const spec = resolvePaperSpec({ profile: packProfile('dizajn-diplomski'), discipline: 'umjetnost', workType: 'd' })
-    expect(spec.sections.map((s) => s.title)).toEqual(['Uvod', 'Istrazivacko-teorijski dio', 'Projektni dio', 'Zaključak', 'Literatura'])
+    expect(spec.sections.map((s) => s.title)).toEqual(['Uvod', 'Istraživačko-teorijski dio', 'Projektni dio', 'Zaključak', 'Literatura'])
   })
 
   it('preprinti i radni materijali ne ulaze u kvotu recenziranih izvora i imaju upozorenje u promptu', () => {
