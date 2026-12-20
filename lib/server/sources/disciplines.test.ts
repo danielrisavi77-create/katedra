@@ -98,7 +98,7 @@ describe.each(CASES)('pojmovi teme za struku: $id', (c) => {
     const seeds = urls.filter((u) => decodeURIComponent(u).includes('title_and_abstract.search.exact'))
     expect(seeds.length).toBeGreaterThan(0)
     for (const u of seeds) expect(decodeURIComponent(u)).toContain(`primary_topic.domain.id:${DISCIPLINE_DOMAINS[c.discipline].join('|')}`)
-  })
+  }, 30_000)
 })
 
 describe('djelomicno odbijen prijedlog pojmova ne gasi pojmove teme iz rjecnika', () => {

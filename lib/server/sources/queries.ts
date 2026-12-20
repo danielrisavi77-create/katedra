@@ -42,6 +42,7 @@ const GLOSSARY: Array<[string, string]> = [
   ['latinsk', 'Latin American'], ['amerik', 'America'], ['integrac', 'integration'], ['legitim', 'legitimacy'], ['povjerenj', 'trust'],
   ['hrvatsk', 'Croatia'], ['skol', 'school'], ['euroskept', 'Euroscepticism'], ['intergovern', 'intergovernmentalism'], ['nadnacional', 'supranational'], ['supranacional', 'supranational'],
   // Ekonomija (rjecnik struke, ne naslovi): pojmovni oblik za englesku literaturu.
+  ['angaz', 'engagement'], ['participac', 'participation'], ['izlaznos', 'voter turnout'], ['birac', 'voters'],
   ['marketing', 'marketing'], ['anglicizm', 'anglicisms'], ['anglicizam', 'anglicisms'], ['prilagod', 'adaptation'], ['novin', 'newspapers'], ['francusk', 'French'], ['jezik', 'language'], ['jezicn', 'linguistic'],
   ['inflac', 'inflation'], ['potros', 'consumption'], ['kucanst', 'households'], ['cijen', 'prices'], ['nezaposlen', 'unemployment'],
   ['zaposlenic', 'employees'], ['zaposlenik', 'employees'], ['poslodav', 'employer'], ['nadzor', 'monitoring'], ['videonadzor', 'video surveillance'], ['gdpr', 'GDPR'], ['zaposlen', 'employment'], ['placeb', 'placebo'], ['placent', 'placenta'], ['place', 'wages'], ['trzist', 'market'], ['poduzec', 'firms'], ['poduzetni', 'entrepreneurship'],

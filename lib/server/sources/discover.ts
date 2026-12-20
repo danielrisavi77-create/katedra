@@ -13,7 +13,7 @@ import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { createFullTextHttpClient } from './fulltext'
 import { expandQueries, isOffTopicReason, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
-import { conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
+import { bookQueries as conceptBookQueries, conceptCoverage, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
 import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
@@ -577,7 +577,9 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   // Knjige i poglavlja: opci upiti vracaju uglavnom clanke, pa profil koji trazi knjige (spec.minSources.books) i kosara "knjige" ostaju
   // prazni. Isti pojmovni upiti (hr i en) idu u OpenAlex (type book, book-chapter) i Crossref (type book, monograph, edited-book, book-chapter).
   if (spec.sourceMix.books > 0 || (spec.minSources.books ?? 0) > 0) {
-    const bookQueries = uniqueQueries([...fromConcepts.en.slice(0, 2), ...croatianQueries(concepts).slice(0, 2), ...built.en.slice(0, 1), ...built.hr.slice(0, 1)]).slice(0, 4)
+    // Upiti za knjige: glavni pojam uz svaki jak pojam teme (concepts.ts bookQueries), tek zatim opci upiti iz teme.
+    const forBooks = conceptBookQueries(concepts, 3)
+    const bookQueries = uniqueQueries([...interleave(forBooks.en, forBooks.hr).slice(0, 4), ...fromConcepts.en.slice(0, 1), ...croatianQueries(concepts).slice(0, 1), ...built.en.slice(0, 1), ...built.hr.slice(0, 1)]).slice(0, 5)
     const runs: Array<{ database: string; connector: ProviderId; run: (q: string) => Promise<{ candidates: SourceCandidate[] }> }> = []
     if ((planHasOpenAlex || !databases.some((db) => connectorsForDatabase(db.name).includes('crossref'))) && !opts.connectors?.openalex) runs.push({ database: 'OpenAlex (knjige i poglavlja)', connector: 'openalex', run: (q) => openalexSearch(q, ctxFor, { types: ['book', 'book-chapter'] }) })
     if (!opts.connectors?.crossref) runs.push({ database: 'Crossref (knjige i poglavlja)', connector: 'crossref', run: (q) => crossrefSearchBooks(plainQuery(q), ctxFor) })
@@ -733,10 +735,18 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
 }
 
 /** Ocjena modelom za skup: relevantni (do 3 x limit) i najboljih `limit` "mozda", redom bodova. */
-export function screenItems(pool: DiscoverPool, limit: number): RankedSource[] {
+export function screenItems(pool: DiscoverPool, limit: number, minBooks = 0): RankedSource[] {
   const relevant = pool.ranked.filter((r) => r.relevanceLevel === 'relevant').slice(0, limit * 3)
   const maybe = pool.ranked.filter((r) => r.relevanceLevel === 'maybe').slice(0, limit)
-  return [...relevant, ...maybe]
+  const items = [...relevant, ...maybe]
+  // Profil koji trazi knjige: knjige slabijeg ranga (clanci ih bodovima nadmasuju) ipak idu u probir, najmanje dvostruko vise od minimuma.
+  if (minBooks > 0) {
+    const have = new Set(items.map((r) => r.id))
+    const books = pool.ranked.filter((r) => r.bucket === 'books' && !have.has(r.id))
+    const inItems = items.filter((r) => r.bucket === 'books').length
+    items.push(...books.slice(0, Math.max(0, minBooks * 2 - inItems)))
+  }
+  return items
 }
 
 /** Oznaka izvora dopunjenog do najmanjeg broja (vidi student u panelu izvora). */
@@ -783,6 +793,37 @@ export function relevanceTier(r: RankedSource): number {
 
 const byTier = (a: RankedSource, b: RankedSource) => relevanceTier(a) - relevanceTier(b) || rankOrder(a, b)
 
+/**
+ * Profil koji trazi knjige (spec.minSources.books): popis bez dovoljno knjiga dopunjuje se knjigama koje je model ocijenio "da" ili "mozda"
+ * (nikad "ne" ni drugu regiju, populaciju ili jezik), po bodovima. Knjiga ulazi umjesto najslabijeg clanka dopune, a ako dopune nema, umjesto
+ * najslabijeg nezasticenog izvora; zasticeni su temeljni radovi, primarni izvori i izvori koje je model prihvatio ("da" s razlogom).
+ * Bez ocjene modela knjige ulaze samo ako su po pojmovima relevantne. Vraca novi popis i broj dodanih knjiga.
+ */
+export function ensureBooks(picked: RankedSource[], judged: RankedSource[], minBooks: number, reasons: ReadonlyMap<string, string> | null): { picked: RankedSource[]; added: number } {
+  const isBook = (r: RankedSource) => r.bucket === 'books'
+  const have = picked.filter(isBook).length
+  if (minBooks <= 0 || have >= minBooks) return { picked, added: 0 }
+  const taken = new Set(picked.map((p) => p.id))
+  const tier = (r: RankedSource) => (r.screening === 'yes' ? 0 : 1)
+  const eligible = judged
+    .filter((r) => isBook(r) && !taken.has(r.id) && (reasons ? (r.screening === 'yes' || r.screening === 'maybe') && !isOffTopicReason(reasons.get(r.id)) : r.relevanceLevel === 'relevant'))
+    .sort((a, b) => tier(a) - tier(b) || b.score - a.score || (a.id < b.id ? -1 : 1))
+  let out = [...picked]
+  let added = 0
+  const protectedPick = (p: RankedSource) => isBook(p) || p.classicRank !== undefined || p.foundational === true || p.bucket === 'primary' || p.relevanceBasis === 'primarni' || p.relevanceBasis === 'temeljni' || (p.screening === 'yes' && modelReason(p))
+  for (const book of eligible) {
+    if (have + added >= minBooks) break
+    const entry: RankedSource = book.screening === 'yes' && modelReason(book) ? { ...book, relevanceLevel: 'relevant', relevanceBasis: 'model' } : { ...book, relevanceLevel: 'relevant', relevanceReason: `${TOP_UP_LABEL}. ${book.relevanceReason ?? ''}`.trim() }
+    const victims = out.filter((p) => !protectedPick(p)).sort((a, b) => Number(Boolean(b.relevanceReason?.startsWith(TOP_UP_LABEL))) - Number(Boolean(a.relevanceReason?.startsWith(TOP_UP_LABEL))) || a.score - b.score || (a.id < b.id ? 1 : -1))
+    const victim = victims[0]
+    if (!victim) { out.push(entry); added += 1; continue }
+    out = out.filter((p) => p.id !== victim.id)
+    out.push(entry)
+    added += 1
+  }
+  return { picked: out, added }
+}
+
 export interface ModelScreening { verdicts: Map<string, ScreenVerdict>; reasons: Map<string, string> }
 
 /**
@@ -820,10 +861,16 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const basePicked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
   const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total, limit, input.screening.reasons) : []
   const isLabelled = (r: RankedSource) => Boolean(r.relevanceReason?.startsWith(TOP_UP_LABEL))
-  const picked = [...[...basePicked, ...topUp.filter((r) => !isLabelled(r))].sort(byTier), ...topUp.filter(isLabelled)]
-  const labelled = topUp.filter(isLabelled).length
-  if (labelled) warnings.push(`${labelled} izvora dopunjeno do najmanjeg broja (${spec.minSources.total}): model ih je ocijenio "da" ili "možda", ali ne pogađaju jezgru teme dovoljno čvrsto. Svaki nosi oznaku "${TOP_UP_LABEL}"; potvrdi ih ili ukloni.`)
-  if (topUp.length > labelled) warnings.push(`${topUp.length - labelled} izvora uvršteno jer ih je model prihvatio ("da" s razlogom), a pogađaju glavni pojam teme, iako ostali pojmovi pogađaju samo djelomično.`)
+  // Profil koji trazi knjige: manjak se dopunjuje knjigama koje je model ocijenio "da" ili "mozda" (ne drugu regiju), umjesto najslabije dopune.
+  const withBooks = ensureBooks([...basePicked, ...topUp], judged, spec.minSources.books ?? 0, input.screening?.reasons ?? null)
+  const merged = withBooks.picked
+  const picked = [...merged.filter((r) => !isLabelled(r)).sort(byTier), ...merged.filter(isLabelled)]
+  const mergedIds = new Set(merged.map((r) => r.id))
+  const labelled = topUp.filter((r) => isLabelled(r) && mergedIds.has(r.id)).length
+  const accepted = topUp.filter((r) => !isLabelled(r) && mergedIds.has(r.id)).length
+  if (labelled > 0) warnings.push(`${labelled} izvora dopunjeno do najmanjeg broja (${spec.minSources.total}): model ih je ocijenio "da" ili "možda", ali ne pogađaju jezgru teme dovoljno čvrsto. Svaki nosi oznaku "${TOP_UP_LABEL}"; potvrdi ih ili ukloni.`)
+  if (accepted > 0) warnings.push(`${accepted} izvora uvršteno jer ih je model prihvatio ("da" s razlogom), a pogađaju glavni pojam teme, iako ostali pojmovi pogađaju samo djelomično.`)
+  if (withBooks.added > 0) warnings.push(`${withBooks.added} ${withBooks.added === 1 ? 'knjiga uvrštena' : 'knjige uvrštene'} da se dosegne najmanji broj knjiga profila (${spec.minSources.books}): model ih je ocijenio "da" ili "možda" (ne druga regija, populacija ili jezik). Provjeri ih prije korištenja; knjige često imaju otvoren samo sažetak.`)
   const target = balanced.report.target
   const actual = Object.fromEntries(BUCKETS.map((b) => [b, picked.filter((p) => p.bucket === b).length])) as Record<MixBucket, number>
   const report: MixReport = { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }
@@ -851,7 +898,7 @@ export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverRe
   const pool = await gatherPool(opts)
   let screening: ModelScreening | null = null
   if (opts.screen) {
-    const items = screenItems(pool, Math.max(opts.limit ?? 30, opts.spec.minSources.total))
+    const items = screenItems(pool, Math.max(opts.limit ?? 30, opts.spec.minSources.total), opts.spec.minSources.books ?? 0)
     try {
       screening = await screenCandidates(items, opts.screen, { topic: opts.topic, researchQuestion: opts.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(opts.spec.researchPlan.inclusion, studyLanguages(opts.studyText)), exclusion: opts.spec.researchPlan.exclusion })
     } catch (error) {

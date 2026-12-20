@@ -370,7 +370,10 @@ export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstr
   return null
 }
 
-/** Kratki upiti iz pojmova (glavni pojam uz ostale, hrvatski i engleski). Prazno bez pojmova. */
+/** Pojam bez engleskog oblika (nepotvrdeni engleski oblik ostaje hrvatski): u engleskom upitu bio bi hrvatska rijec usred engleskog upita. */
+const hrOnlyForm = (c: ConceptGroup) => foldText(c.en) === foldText(c.hr)
+
+/** Kratki upiti iz pojmova (glavni pojam uz ostale, hrvatski i engleski). Prazno bez pojmova. Engleski upit nikad ne miješa hrvatski pojam. */
 export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]; en: string[] } {
   const { head, groups } = concepts
   if (!head) return { hr: [], en: [] }
@@ -383,8 +386,33 @@ export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]
   }
   const build = (lang: 'hr' | 'en') => {
     const out: string[] = [head[lang]]
-    for (const [a, b] of pairs) out.push(`${a[lang]} ${b[lang]}`)
+    for (const [a, b] of pairs) {
+      if (lang === 'en' && (hrOnlyForm(a) || hrOnlyForm(b))) continue
+      out.push(`${a[lang]} ${b[lang]}`)
+    }
     return [...new Set(out)].slice(0, max)
+  }
+  return { hr: build('hr'), en: build('en') }
+}
+
+/**
+ * Upiti za knjige i poglavlja: glavni pojam uz SVAKI jak pojam teme (ne samo uz prvi), jedan jezik po upitu. Opci upit "social media"
+ * vraca prirucnike o drustvenim mrezama bez veze s pitanjem (druga tema), pa knjiga o temi nema; pojam uz drugi pojam teme
+ * ("social media youth political engagement") trazi knjigu o samom pitanju. Prazno kad nema pojmova.
+ */
+export function bookQueries(concepts: TopicConcepts, max = 4): { hr: string[]; en: string[] } {
+  const { head, groups } = concepts
+  if (!head) return { hr: [], en: [] }
+  const others = groups.filter((c) => c !== head && c.key !== 'eu' && !c.geo)
+  const strong = others.filter((c) => c.strong)
+  const build = (lang: 'hr' | 'en') => {
+    const usable = (lang === 'en' ? others.filter((c) => !hrOnlyForm(c)) : others)
+    const preferred = [...usable.filter((c) => c.strong), ...usable.filter((c) => !c.strong)]
+    const out = preferred.map((o) => `${head[lang]} ${o[lang]}`)
+    // Dva jaka pojma teme bez glavnog ("youth political engagement") su i sama upit za knjigu o pitanju.
+    if (lang === 'en' && strong.length >= 2) out.push(strong.filter((c) => !hrOnlyForm(c)).slice(0, 2).map((c) => c.en).join(' '))
+    out.push(head[lang])
+    return [...new Set(out.filter((q) => q.trim().split(/\s+/).length >= 1))].slice(0, max)
   }
   return { hr: build('hr'), en: build('en') }
 }
