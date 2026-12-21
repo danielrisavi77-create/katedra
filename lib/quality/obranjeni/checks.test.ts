@@ -157,10 +157,17 @@ describe('runHardChecks: pojas rubrike iz artefakata', () => {
 
 describe('runHardChecks: najmanji broj knjiga iz profila (nalaz testa 5: FPZG 0 od 3)', () => {
   const NAME = 'izvori: najmanji broj knjiga (profil)'
-  const check = (types: Array<string | undefined>, books: number | null) => runHardChecks({ sections: [{ title: '1. Uvod', text: 'Tekst.' }], sources: types.map((type, i) => ({ id: `s${i}`, title: `Rad ${i}`, ...(type ? { type } : {}) })) }, CASE, { sections: [], minSources: { total: 0, books } }, EXCL).checks.find((c) => c.name === NAME)
+  const AUTHORS = ['Horvat', 'Kovač', 'Babić', 'Jurić']
+  const check = (types: Array<string | undefined>, books: number | null, cited = types.length) => runHardChecks({
+    sections: [{ title: '1. Uvod', text: AUTHORS.slice(0, cited).map((a) => `Tvrdnja (${a}, 2020).`).join(' ') || 'Tekst.' }],
+    sources: types.map((type, i) => ({ id: `s${i}`, title: `Rad ${i}`, authors: `${AUTHORS[i]}, A.`, year: '2020', ...(type ? { type } : {}) })),
+  }, CASE, { sections: [], minSources: { total: 0, books } }, EXCL).checks.find((c) => c.name === NAME)
   it('rad bez knjiga pada s brojkama; knjige i poglavlja se broje', () => {
-    expect(check(['article', 'article'], 3)).toMatchObject({ ok: false, detail: 'knjige 0 od 3' })
+    expect(check(['article', 'article'], 3)?.detail).toContain('knjige 0 od 3 citiranih')
     expect(check(['book', 'chapter', 'book', 'article'], 3)).toMatchObject({ ok: true })
+  })
+  it('knjiga koja stoji samo na popisu, a tekst je ne citira, ne broji se', () => {
+    expect(check(['book', 'chapter', 'book'], 3, 2)?.detail).toContain('knjige 2 od 3 citiranih (knjiga na popisu 3; izvora citirano 2 od 3 na popisu; necitirani: Rad 2)')
   })
   it('negativna kontrola: profil bez zahtjeva i rukopis bez vrsta izvora nemaju provjeru', () => {
     expect(check(['article'], null)).toBeUndefined()

@@ -30,14 +30,18 @@ const MARKER_ITEM = /^\[(?:TREBA IZVOR|PROVJERI[^\]]*|TREBA AUTORA[^\]]*)\]/i
 const NOTE_LABEL = /^\s*(?:\*\*|__)?\s*(?:RUČNO PROVJERI|RUCNO PROVJERI|NAKON TEKSTA|MANUAL CHECK|MANUAL VERIFICATION)\s*:?\s*(?:\*\*|__)?\s*:?\s*(\S.*)$/
 
 const NOTE_PROSE_MAX = 1200
+const UNMARKED_NOTE_MAX = 200
 const HEADING_MAX = 80
 const clip = (value: string) => (value.length <= ANSWER_NOTE_CHARS ? value : `${value.slice(0, ANSWER_NOTE_CHARS - 1).trimEnd()}…`)
 
 /** Stavke popisa iz redaka nakon naslova; null kad među njima ima proze (tada to nije popis napomena). */
 function listItems(lines: readonly string[]): string[] | null {
   const items: string[] = []
+  // Popis bez grafičkih oznaka: redak počinje fiksnom oznakom, a kratak redak odmah uz njega pripada popisu.
+  let marked = false
   for (const line of lines) {
-    if (!line.trim() || SEPARATOR.test(line) || TABLE_RULE.test(line)) continue
+    if (!line.trim() || SEPARATOR.test(line) || TABLE_RULE.test(line)) { marked = false; continue }
+    if (MARKER_ITEM.test(line.trim())) { items.push(line.trim()); marked = true; continue }
     if (BULLET.test(line)) { items.push(line.replace(BULLET, '').trim()); continue }
     if (TABLE_ROW.test(line)) {
       const cells = line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim()).filter(Boolean)
@@ -46,6 +50,7 @@ function listItems(lines: readonly string[]): string[] | null {
     }
     // Nastavak prethodne stavke (uvučen redak) pripada stavci; nova proza bez stavke nije popis.
     if (/^\s{2,}\S/.test(line) && items.length) { items[items.length - 1] = `${items[items.length - 1]} ${line.trim()}`; continue }
+    if (marked && line.trim().length <= UNMARKED_NOTE_MAX) { items.push(line.trim()); continue }
     return null
   }
   return items

@@ -31,19 +31,27 @@ const PREZIME = String.raw`(?:\b${PARTIKULA}\b\s+)*[A-ZČĆŽŠĐ][\p{L}\p{N}_À
 const KOAUTORI = String.raw`(?:${KOAUTOR_SEP}(?:sur\.|dr\.|${PREZIME})|${ET_AL})*`
 
 const PAREN_DETAIL = py(
-  String.raw`\(([^()]{2,200}?,\s*\d{4}\.?[a-z]?(?:\s*;\s*[^()]{2,200}?,\s*\d{4}\.?[a-z]?)*)(?:\s*[,:]\s*(?:str|s|p|pp|ss)\.?\s*[\dIVXivx][^()]{0,24})?\s*\)`,
+  // Godina iza zareza ili samo razmaka: "(Horvat, 2020)" i "(Plantić Tadić, Ivanković i Džajić 2024)".
+  String.raw`\(([^()]{2,200}?(?:,\s*|\s+)\d{4}\.?[a-z]?(?:\s*;\s*[^()]{2,200}?(?:,\s*|\s+)\d{4}\.?[a-z]?)*)(?:\s*[,:]\s*(?:str|s|p|pp|ss)\.?\s*[\dIVXivx][^()]{0,24})?\s*\)`,
   'g',
 )
 const NARRATIVE_DETAIL = py(String.raw`(${PREZIME}${KOAUTORI})\s*\((\d{4})(\.?)([a-z]?)\)`, 'g')
 
 const LOK_BROJ = String.raw`(?:\d+(?:\s*[–—-]\s*\d+)?|\[PROVJERI STR\.?\])`
 const LOK_REP = String.raw`(?:\s*\.?\s*(?:i|te)\s*${LOK_BROJ})?\s*\.?`
-const LOKATOR = py(String.raw`((?:1[89]|20)\d{2}\.?[a-z]?)\s*(?:,\s*(?:str|ss|pp|s|p)\.?\s*${LOK_BROJ}${LOK_REP}|:\s*${LOK_BROJ}${LOK_REP})`, 'g')
+const LOKATOR = py(String.raw`((?:1[89]|20)\d{2}\.?[a-z]?)\s*(?:,\s*(?:str|ss|pp|s|p)\.?\s*${LOK_BROJ}${LOK_REP}|:\s*${LOK_BROJ}${LOK_REP}|,\s*\[PROVJERI STR\.?\])`, 'g')
 const DVOSTRUKA_TOCKA = /((?:1[89]|20)\d{2}\.[a-z]?)\.+/gu
 
 const KOAUTOR_SEP_RE = py(KOAUTOR_SEP.replace(String.raw`\s*,\s*`, String.raw`\s*[,;]\s*`), 'i')
 const ITD_RE = py(String.raw`\s*(?:et\s+al\.?|i\s+sur\.?|i\s+dr\.?)\s*$`, 'i')
 const VODECE_CESTICE_RE = py(String.raw`^(?:\b${PARTIKULA}\b\s+)+`, 'i')
+
+/** Zapis bez zareza vrijedi samo kad su prije godine imena i veznici ("U listopadu 2020" nije citat). */
+const NAME_TOKEN = /^(?:\p{Lu}[\p{L}'’.-]*,?|i|te|and|&|et|al\.,?|sur\.,?|dr\.,?|van|von|de|del|di|da|le|la|ten|ter|bin|ibn)$/u
+function withoutComma(part: string): RegExpExecArray | null {
+  const found = /^\s*(\p{Lu}.*?)\s+((?:1[89]|20)\d{2})(\.?)([a-z]?)\s*$/u.exec(part)
+  return found && found[1].split(/\s+/).every((token) => NAME_TOKEN.test(token)) ? found : null
+}
 
 export function withoutLocators(text: string): string {
   return (text ?? '').replace(LOKATOR, '$1')
@@ -73,7 +81,7 @@ export function parseAuthorYear(text: string): CitationRef[] {
   for (const m of cleaned.matchAll(PAREN_DETAIL)) {
     for (const seg of m[1].split(';')) {
       const part = seg.trim()
-      const mm = /^\s*(.+?),\s*(\d{4})(\.?)([a-z]?)\s*$/u.exec(part)
+      const mm = /^\s*(.+?),\s*(\d{4})(\.?)([a-z]?)\s*$/u.exec(part) ?? withoutComma(part)
       if (!mm) continue
       const [, author, year, dot, suffix] = mm
       const first = firstAuthorKey(author)
