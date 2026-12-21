@@ -19,6 +19,12 @@ export const AI_STYLE_THRESHOLDS = {
   sameStartMaxPerChapter: 3,
   sameAttributionVerbMaxPerChapter: 4,
   hedgesPer1000Max: 4.0,
+  // Sljedeća tri praga vrijede samo za dio rada (`part`); mjere cijelog rada ostaju paritetne s katedra-lite.
+  /** Ispod ove duljine dijela stopa veznika na 1.000 riječi ne znači ništa (jedan veznik više je skok od 4/1000): kohezija se ne mjeri. */
+  cohesionMinWords: 300,
+  /** Do ove duljine prag kohezije je po broju veznika uz dopuštenu slučajnu razliku, ne po stopi. */
+  cohesionScaledBelowWords: 1000,
+  cohesionCountTolerance: 2,
 } as const
 
 const HEDGES = [
@@ -124,7 +130,7 @@ export interface AiStyleMeasures {
 }
 
 /** `analiza(odlomci, naziv)`. */
-export function measureAiStyle(paragraphs: string[], name = 'cijeli rad'): AiStyleMeasures {
+export function measureAiStyle(paragraphs: string[], name = 'cijeli rad', options: { hedgeParagraphs?: string[] } = {}): AiStyleMeasures {
   const text = paragraphs.join(' ')
   const totalWords = words(text).length
   const sents = paragraphs.flatMap((p) => sentences(p))
@@ -154,7 +160,10 @@ export function measureAiStyle(paragraphs: string[], name = 'cijeli rad'): AiSty
     if (n) verbs.set(g, n)
   }
   const verbsSorted = [...verbs.entries()].map((e, i) => ({ e, i })).sort((a, b) => b.e[1] - a.e[1] || a.i - b.i).map((x) => x.e)
-  const hedges = HEDGES.reduce((acc, re) => acc + count(re, text), 0)
+  // Ograde se broje u tekstu bez dijela "Ograničenja": ondje odricanje ("ne dokazuje", ", a ne") nosi sadržaj, ne tik.
+  const hedgeText = options.hedgeParagraphs ? options.hedgeParagraphs.join(' ') : text
+  const hedgeWords = options.hedgeParagraphs ? words(hedgeText).length : totalWords
+  const hedges = HEDGES.reduce((acc, re) => acc + count(re, hedgeText), 0)
   const phrases: Record<string, number> = {}
   for (const [label, re] of PHRASE_RES) {
     const n = count(re, text)
@@ -186,7 +195,7 @@ export function measureAiStyle(paragraphs: string[], name = 'cijeli rad'): AiSty
     verbs: Object.fromEntries(verbsSorted),
     phrases,
     hedges,
-    hedgesPer1000: totalWords ? pyRound((hedges / totalWords) * 1000, 1) : 0,
+    hedgesPer1000: hedgeWords ? pyRound((hedges / hedgeWords) * 1000, 1) : 0,
   }
 }
 
@@ -209,19 +218,29 @@ export function distinctConnectivesMinFor(wordCount: number): number {
 }
 
 /** `nalazi(a)`: nalazi po dimenzijama s razinom SIGNAL. `chapter` se upisuje kad mjere nisu za cijeli rad. */
-export function aiStyleFindings(a: AiStyleMeasures, chapter?: string): StyleFinding[] {
+export function aiStyleFindings(a: AiStyleMeasures, chapter?: string, options: { part?: boolean } = {}): StyleFinding[] {
   const T = AI_STYLE_THRESHOLDS
   const out: StyleFinding[] = []
   const add = (f: StyleFinding) => out.push(chapter ? { ...f, chapter } : f)
   const [lo, hi] = T.cohesionPer1000
-  if (a.cohesionPer1000 < lo) {
-    add(signal('kohezija-niska', 'kohezija', 'greska', `kohezija ${a.cohesionPer1000}/1000 (prag ${lo})`,
-      'Rečenice stoje kao nepovezane tvrdnje. Korak 2 pipelinea: poveži uzročno i suprotno, ne dodavanjem "Nadalje" nego stvarnim vezama. ' +
-        'Ne gurati prag ubacivanjem "doduše", "utoliko", "nasuprot tome" ondje gdje odnos nije dopusni ni suprotni: recenzent to čita kao strojni šav.',
-      { measured: a.cohesionPer1000, threshold: lo }))
-  } else if (a.cohesionPer1000 > hi) {
-    add(signal('kohezija-visoka', 'kohezija', 'upozorenje', `kohezija ${a.cohesionPer1000}/1000 (gornji prag ${hi})`,
-      'Previše veznika zna značiti i predugačke rečenice: provjeri medijan.', { measured: a.cohesionPer1000, threshold: hi }))
+  const tooShortPart = options.part === true && a.words < T.cohesionMinWords
+  if (!tooShortPart) {
+    // Dio do 1.000 riječi: prag po broju veznika razmjerno duljini (kao u doktrini pisanja) uz slučajnu razliku, jer na 300 do 600
+    // riječi jedan veznik više ili manje pomiče stopu za 2 do 3 na 1.000 i daje "nisku" i "visoku" kohezija za isti tekst.
+    const scaled = options.part === true && a.words < T.cohesionScaledBelowWords
+    const loCount = Math.max(2, Math.ceil((a.words * lo) / 1000)) - T.cohesionCountTolerance
+    const hiCount = Math.max(Math.max(2, Math.ceil((a.words * lo) / 1000)) + 1, Math.round((a.words * hi) / 1000)) + T.cohesionCountTolerance
+    const tooLow = scaled ? a.connectivesTotal < Math.max(1, loCount) : a.cohesionPer1000 < lo
+    const tooHigh = scaled ? a.connectivesTotal > hiCount : a.cohesionPer1000 > hi
+    if (tooLow) {
+      add(signal('kohezija-niska', 'kohezija', 'greska', scaled ? `kohezija ${a.cohesionPer1000}/1000 (${a.connectivesTotal} veznih sredstava u ${a.words} riječi; za ovu duljinu najmanje ${Math.max(1, loCount)})` : `kohezija ${a.cohesionPer1000}/1000 (prag ${lo})`,
+        'Rečenice stoje kao nepovezane tvrdnje. Korak 2 pipelinea: poveži uzročno i suprotno, ne dodavanjem "Nadalje" nego stvarnim vezama. ' +
+          'Ne gurati prag ubacivanjem "doduše", "utoliko", "nasuprot tome" ondje gdje odnos nije dopusni ni suprotni: recenzent to čita kao strojni šav.',
+        { measured: a.cohesionPer1000, threshold: lo }))
+    } else if (tooHigh) {
+      add(signal('kohezija-visoka', 'kohezija', 'upozorenje', scaled ? `kohezija ${a.cohesionPer1000}/1000 (${a.connectivesTotal} veznih sredstava u ${a.words} riječi; za ovu duljinu najviše ${hiCount})` : `kohezija ${a.cohesionPer1000}/1000 (gornji prag ${hi})`,
+        'Previše veznika zna značiti i predugačke rečenice: provjeri medijan.', { measured: a.cohesionPer1000, threshold: hi }))
+    }
   }
   if (a.hedgesPer1000 > T.hedgesPer1000Max) {
     add(signal('ograde-gustoca', 'ograde', 'upozorenje',
@@ -231,7 +250,7 @@ export function aiStyleFindings(a: AiStyleMeasures, chapter?: string): StyleFind
   }
   // Prag od 20 vrijedi za poglavlje od oko 3000 riječi; kratko potpoglavlje ne može imati toliko različitih veznika.
   const distinctMin = distinctConnectivesMinFor(a.words)
-  if (a.distinctConnectives < distinctMin) {
+  if (!tooShortPart && a.distinctConnectives < distinctMin) {
     add(signal('veznici-malo-razlicitih', 'kohezija', 'upozorenje', `samo ${a.distinctConnectives} različitih veznih sredstava (na ${a.words} riječi)`,
       `Malo različitih znači mehaničke šavove. Cilj za ovu duljinu: najmanje ${distinctMin}.`,
       { measured: a.distinctConnectives, threshold: distinctMin }))

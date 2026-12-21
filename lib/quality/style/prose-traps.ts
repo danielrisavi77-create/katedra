@@ -195,6 +195,14 @@ function firstWords(paragraph: string, n: number): string {
 }
 const scheme = (paragraph: string): string => (ENUMERATORS.test(paragraph) ? 'nabrajanje' : `2:${firstWords(paragraph, 2)}`)
 
+/**
+ * Procedura i popisi iste vrste (postupak, korpus, ograničenja, kriteriji) po naravi se nabrajaju ("Prvo ... Drugo ... Treće"):
+ * redoslijed koraka ili ograničenja je sadržaj, ne kalup. Doktrina zabranjuje mehaničko nabrajanje kroz više poglavlja, ne unutar jednog
+ * proceduralnog dijela. Tražena je tek ista oznaka u naslovu poglavlja ili potpoglavlja.
+ */
+const PROCEDURAL_TITLE = /\b(?:metod\w*|postup\w*|procedur\w*|ogranicenj\w*|limitation\w*|korpus\w*|uzork\w*|kriterij\w*|koraci|faz[ae]|dizajn\w*|protokol\w*)\b/
+const isProceduralTitle = (title: string): boolean => PROCEDURAL_TITLE.test(title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase())
+
 export interface SkeletonHit { chapter: string; kind: string; description: string }
 
 export function checkParagraphSkeleton(chapters: Chapter[]): SkeletonHit[] {
@@ -216,6 +224,11 @@ export function checkParagraphSkeleton(chapters: Chapter[]): SkeletonHit[] {
       if (s === prev) run++
       else { run = 1; prev = s; firstIdx = i }
       if (run === T.schemeInRow) {
+        if (s === 'nabrajanje') {
+          const run3 = ps.slice(firstIdx, firstIdx + run)
+          const heads = ch.headings ? ch.headings.slice(firstIdx, firstIdx + run) : []
+          if (isProceduralTitle(ch.title) || (heads.length === run3.length && heads.every((h) => h && isProceduralTitle(h)))) return
+        }
         const label = s === 'nabrajanje' ? '„Prvo, … Drugo, … Treće, …"' : `početak „${s.slice(2)}…"`
         out.push({
           chapter: ch.title, kind: 'ista shema zaredom',

@@ -127,18 +127,21 @@ export function chaptersForAiStyle(text: string): Chapter[] {
 
 /** `provjeri_zamke_proze._markdown_poglavlja`: uz to preskace natpise, izvore i popis literature, a celije tablica skuplja. */
 export function chaptersForTraps(text: string, defaultTitle = '(prije prvog poglavlja)'): { chapters: Chapter[]; cells: string[] } {
-  const chapters: Chapter[] = [{ title: defaultTitle, paragraphs: [] }]
+  const chapters: Chapter[] = [{ title: defaultTitle, paragraphs: [], headings: [] }]
   const cells: string[] = []
   let inBibliography = false
+  let subheading = ''
   for (const line of normalizeNewlines(text).split('\n')) {
     const t = line.trim()
     if (!t) continue
     if (/^#\s+\S/.test(t)) {
       const title = t.replace(/^#+/, '').trim()
       inBibliography = NASLOV_LIT.test(title)
-      chapters.push({ title, paragraphs: [] })
+      subheading = ''
+      chapters.push({ title, paragraphs: [], headings: [] })
       continue
     }
+    if (/^#{2,6}\s+\S/.test(t)) { subheading = t.replace(/^#+/, '').trim(); continue }
     if (inBibliography) continue
     if (t.startsWith('|')) {
       if (!/^\|[\s:|-]+\|$/.test(t)) {
@@ -149,6 +152,7 @@ export function chaptersForTraps(text: string, defaultTitle = '(prije prvog pogl
     if (isStructuralLine(t)) continue
     if (NATPIS.test(t) || IZVOR.test(t)) continue
     chapters[chapters.length - 1].paragraphs.push(t)
+    chapters[chapters.length - 1].headings!.push(subheading)
   }
   return { chapters: chapters.filter((c) => c.paragraphs.length > 0), cells }
 }
@@ -193,4 +197,40 @@ const GRANICA = /(?:(?<=[.!?])|(?<=[.!?][”“"»«›’')\]]))\s+(?=[A-ZČĆ�
 export function sentences(text: string): string[] {
   const parts = protectPeriods(text).split(GRANICA)
   return parts.map((d) => d.split(ZASTITA).join('.').trim()).filter((d) => d.length > 0)
+}
+
+// ---------- dijelovi izuzeti od hrvatskog stila ----------
+
+const headingTitle = (line: string): string | null => {
+  const m = /^(#{1,6})\s+(\S.*)$/.exec(line.trim())
+  return m ? m[2].trim() : null
+}
+
+/**
+ * Tekst bez dijelova koji nisu hrvatska proza: Summary (engleski) i sažetak na jeziku studija (francuski ...). Hrvatski veznici,
+ * ritam i ograde na njima daju lažne nalaze ("0 različitih veznih sredstava"). Dio traje od naslova "# ..." do sljedećeg naslova "# ...".
+ * `isForeign` dolazi izvana (uloga dijela), da stil ne ovisi o tablici uloga.
+ */
+export function withoutSectionsWhere(text: string, isForeign: (title: string) => boolean): string {
+  const out: string[] = []
+  let skipping = false
+  for (const line of normalizeNewlines(text).split('\n')) {
+    if (/^#\s+\S/.test(line.trim())) skipping = isForeign(line.trim().replace(/^#+/, '').trim())
+    if (!skipping) out.push(line)
+  }
+  return out.join('\n')
+}
+
+/** Odlomci pod naslovom koji sadrži "Ograničenja" (bilo koje razine): ondje odricanje nosi sadržaj, pa ne ulazi u gustoću ograda. */
+export function limitationParagraphs(text: string, isLimitation: (title: string) => boolean): Set<string> {
+  const out = new Set<string>()
+  let inside = false
+  for (const raw of normalizeNewlines(text).split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    const title = headingTitle(line)
+    if (title !== null) { inside = isLimitation(title); continue }
+    if (inside && !isStructuralLine(line)) out.add(line)
+  }
+  return out
 }
