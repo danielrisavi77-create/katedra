@@ -25,6 +25,47 @@ export function isInitials(text: string): boolean {
   return /^(?:\p{Lu}\.[\s-]?)+$/u.test(text.trim())
 }
 
+/** Naziv tijela pocinje ustanovom ("Agencija za ...", "Državni zavod ...", "Ministère de ..."). Vlastita imena (Vlada, Ured) samo uz odrednicu. */
+const CORPORATE_START = /^(?:agencija|ministarstvo|minist[eè]re|ministry|ministerio|državni|zavod|institut[eo]?|sveučilište|universit(?:y|é|à|ät)|fakultet|vijeće|europsk[aie]|european|hrvatsk[aieo]|vlada republike|središnji|nacionaln[aio]|national|ured za|ured (?:vlade|predsjednika|pravobranitelj)|office (?:of|for)|council of|bureau (?:of|for)|central bureau|croatian (?:bureau|parliament|government|national)|department (?:of|for)|world (?:bank|health|trade)|united nations|ujedinjeni narodi|organi[sz]a(?:cija|tion)|udruga|zaklada|commission|komisija)(?=\s)/iu
+/** Naziv tijela zavrsava ustanovom ("Friedrich Ebert Stiftung", "European Commission"). */
+const CORPORATE_END = /\s(?:stiftung|foundation|zaklada|commission|parliament|agency|institute|university|ministry|association|committee|organi[sz]ation)$/iu
+
+/** Naziv ustanove ili tijela, ne osobe: ne smije se razdvojiti na ime i prezime ("podataka, Agencija za zaštitu osobnih"). */
+export function isCorporateName(name: string): boolean {
+  const text = name.replace(/\s+/g, ' ').trim()
+  return !text.includes(',') && text.includes(' ') && (CORPORATE_START.test(text) || CORPORATE_END.test(text))
+}
+
+/** Rijec od barem tri slova pisana samo velikim slovima, bez tocke (inicijali "J.K." nisu). */
+const isCapsWord = (word: string): boolean => /^[\p{Lu}'’-]{3,}$/u.test(word) && (word.match(/\p{Lu}/gu)?.length ?? 0) >= 3
+const calmWord = (word: string): string => (isParticle(word) ? word.toLowerCase() : word.toLowerCase().replace(/(^|['’-])(\p{Ll})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase()))
+
+/**
+ * Registar ponekad prezime vodi velikim slovima ("CHESLEY, PAULA", "MILANOVIĆ GLAVAN" uz ime "Ljubica"). Ustanova bez imena
+ * ("OECD") i inicijali ostaju kakvi jesu.
+ */
+function calmCaps(author: SourceAuthor): SourceAuthor {
+  if (!author.given) return author
+  const family = author.family.split(' ')
+  if (!family.some(isCapsWord) || !family.every((w) => isCapsWord(w) || w === w.toUpperCase())) return author
+  const given = author.given.split(' ')
+  // Velika slova oznacuju prezime: velika rijec na kraju inace obicno pisanog imena je dio prezimena.
+  if (given.some((w) => /\p{Ll}/u.test(w))) while (given.length > 1 && isCapsWord(given[given.length - 1])) family.unshift(given.pop() as string)
+  const calm = (w: string) => (isCapsWord(w) || isParticle(w) ? calmWord(w) : w)
+  return { family: family.map(calm).join(' '), given: given.map((w) => (isCapsWord(w) ? calmWord(w) : w)).join(' ') }
+}
+
+const nameTokens = (a: SourceAuthor): string => `${a.family} ${a.given}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^\p{L}]+/u).filter(Boolean).sort().join(' ')
+
+/**
+ * Isti autor razdvojen na dva nacina: registar koji daje samo prikazano ime ("Ivana Erceg Ćurić") pogadja da je prezime zadnja rijec,
+ * a drugi izvor izrijekom navodi "Erceg Ćurić, Ivana". Kad su rijeci imena iste, vrijedi dulje prezime uz navedeno ime.
+ */
+export function reconcileAuthors(authors: SourceAuthor[], other: readonly SourceAuthor[]): SourceAuthor[] {
+  if (!other.length) return authors
+  return authors.map((a) => other.find((o) => o.given && o.family.split(' ').length > a.family.split(' ').length && nameTokens(o) === nameTokens(a)) ?? a)
+}
+
 /**
  * Prezime i ime iz registra s česticama u prezimenu: čestice na kraju imena ("Claes H. de") idu
  * ispred prezimena, a zamijenjeni podaci (prezime su samo inicijali) se vraćaju na mjesto.
@@ -41,7 +82,7 @@ export function normalizeAuthor(author: SourceAuthor): SourceAuthor {
   // Samo mala slova: "de" na kraju imena je čestica, "De" bi moglo biti dio imena.
   while (tokens.length > 1 && /^\p{Ll}/u.test(tokens[tokens.length - 1]) && isParticle(tokens[tokens.length - 1])) moved.unshift(tokens.pop() as string)
   if (moved.length) { family = `${moved.join(' ')} ${family}`; given = tokens.join(' ') }
-  return { family, given }
+  return calmCaps({ family, given })
 }
 
 /** "Ivan Horvat" -> {family: Horvat, given: Ivan}; "Horvat, Ivan" -> isto; "Claes H. de Vreese" -> {family: "de Vreese"}. */
@@ -51,6 +92,7 @@ export function splitName(full: string): SourceAuthor {
     const [family, ...rest] = name.split(',')
     return normalizeAuthor({ family: family.trim(), given: rest.join(',').trim() })
   }
+  if (isCorporateName(name)) return { family: name, given: '' }
   const parts = name.split(' ')
   if (parts.length === 1) return { family: parts[0], given: '' }
   let start = parts.length - 1
@@ -113,5 +155,19 @@ export const PEER_TYPES: ReadonlySet<SourceType> = new Set(['article', 'conferen
  */
 export function firstPageOf(pages: string | null | undefined): string | null {
   const first = String(pages ?? '').trim().split(/\s*[-–]\s*/)[0]
-  return /^[A-Za-z]?\d{1,6}$/.test(first) ? first : null
+  // Sest i vise znamenki je broj clanka ("230704", "101493"), nikad stranica.
+  return /^[A-Za-z]?\d{1,5}$/.test(first) ? first : null
+}
+
+/**
+ * Prva stranica iz zapisa registra (prva i zadnja): broj clanka izdanja bez paginacije nije stranica, pa se ne smije citirati kao
+ * "prva str.". Broj clanka je e-oznaka ("e1234"), isti broj kao prva i zadnja stranica ("230704", "230704") ili cetveroznamenkast
+ * broj bez zadnje stranice.
+ */
+export function registryFirstPage(first: string | null | undefined, last: string | null | undefined): string | null {
+  const page = firstPageOf(first)
+  if (!page || /^e/i.test(page)) return null
+  const end = String(last ?? '').trim()
+  if (end ? end === page : /\d{4,}$/.test(page)) return null
+  return page
 }

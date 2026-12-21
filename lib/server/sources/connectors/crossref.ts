@@ -1,10 +1,11 @@
-import { baseCandidate, cleanDoi, firstPageOf, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
+import { baseCandidate, cleanDoi, registryFirstPage, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface CrossrefItem {
   DOI?: string
   title?: string[]
   author?: Array<{ family?: string; given?: string; name?: string }>
+  editor?: Array<{ family?: string; given?: string; name?: string }>
   issued?: { 'date-parts'?: number[][] }
   'container-title'?: string[]
   type?: string
@@ -22,6 +23,11 @@ const TYPE_MAP: Record<string, SourceType> = {
   'book-chapter': 'chapter', 'proceedings-article': 'conference', report: 'report', dissertation: 'thesis', dataset: 'dataset',
 }
 
+/** Zbornik u Crossrefu ima urednike umjesto autora; student to mora vidjeti jer se urednici u popisu oznacavaju. */
+export const EDITORS_NOTE = 'Zbornik: navedene osobe su urednici (Crossref), a ne autori poglavlja.'
+
+const people = (list: CrossrefItem['author']) => (list ?? []).filter((a) => a.family || a.name).map((a) => ({ family: a.family ?? a.name ?? '', given: a.given ?? '' }))
+
 export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCandidate | null {
   const doi = cleanDoi(item.DOI)
   const title = item.title?.[0]?.trim()
@@ -29,9 +35,12 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
   const type = TYPE_MAP[item.type ?? ''] ?? 'other'
   const pdfLink = item.link?.find((l) => l['content-type'] === 'application/pdf' && isHttpUrl(l.URL))?.URL
   void pdfLink // Crossref linkovi nisu dokaz otvorenog pristupa; OA url dolazi samo iz Unpaywalla/OpenAlexa.
-  return baseCandidate('crossref', doi, now, {
+  const authors = people(item.author)
+  const editors = type === 'book' && !authors.length ? people(item.editor) : []
+  const [first, last] = (item.page ?? '').trim().split(/\s*[-–]\s*/)
+  const candidate = baseCandidate('crossref', doi, now, {
     title, doi, type,
-    authors: (item.author ?? []).filter((a) => a.family || a.name).map((a) => ({ family: a.family ?? a.name ?? '', given: a.given ?? '' })),
+    authors: editors.length ? editors : authors,
     year: item.issued?.['date-parts']?.[0]?.[0] ?? null,
     venue: item['container-title']?.[0] ?? null,
     url: isHttpUrl(item.URL) ? item.URL : `https://doi.org/${doi}`,
@@ -39,15 +48,16 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     language: normalizeLanguage(item.language),
     citedBy: item['is-referenced-by-count'] ?? null,
     peerReviewed: type === 'article' || type === 'conference',
-    firstPage: firstPageOf(item.page),
+    firstPage: type === 'book' ? null : registryFirstPage(first, last),
   })
+  return editors.length ? { ...candidate, registryNote: EDITORS_NOTE } : candidate
 }
 
 export const crossref: SourceConnector = {
   id: 'crossref',
   label: 'Crossref',
   async search(query: string, ctx: SearchContext) {
-    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
+    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,editor,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
     if (ctx.yearFrom) params.set('filter', `from-pub-date:${ctx.yearFrom}`)
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)
@@ -58,7 +68,7 @@ export const crossref: SourceConnector = {
 
 /** Knjige i poglavlja (Crossref vrste book, monograph, edited-book, book-chapter): isti upit s filtrom vrste (OR unutar istog filtra). */
 export async function crossrefSearchBooks(query: string, ctx: SearchContext): Promise<{ candidates: SourceCandidate[] }> {
-  const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
+  const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,editor,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
   const filters = ['type:book', 'type:monograph', 'type:edited-book', 'type:book-chapter', ...(ctx.yearFrom ? [`from-pub-date:${ctx.yearFrom}`] : [])]
   params.set('filter', filters.join(','))
   const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()

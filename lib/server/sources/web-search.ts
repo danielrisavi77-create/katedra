@@ -242,7 +242,18 @@ export function titleAgreement(modelTitle: string, searchTitle: string): number 
 export const TITLE_AGREEMENT_MIN = 0.6
 
 /** Naslov rezultata koji nije naslov rada: gola domena ("repozitorij.aukos.unios.hr", PDF bez metapodataka) ili poveznica za preskakanje izbornika. */
-const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content)$/i
+const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content|first release|priop[ćc]enje|prethodno priop[ćc]enje|(?:izvorni|pregledni|stru[čc]ni) (?:znanstveni )?(?:rad|[čc]lanak)|\d+(?:st|nd|rd|th) edition|(?:izvor podataka: )?crosbi|untitled|article contents|\[bookmark:.*|microsoft word\b.*)$/i
+
+/** Naslov izveden iz naziva datoteke u poveznici ("Smjernice radni odnosi" za Smjernice_radni-odnosi.pdf, i skracen) nije naslov djela. */
+function isFileNameTitle(title: string, url: string): boolean {
+  let file = ''
+  try { file = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '') } catch { return false }
+  if (!/\.[a-z]{3,4}$/i.test(file)) return false
+  const parts = (text: string) => foldText(text).split(/[^a-z0-9]+/).filter(Boolean)
+  const inFile = new Set(parts(file.replace(/\.[a-z]{3,4}$/i, '')))
+  const inTitle = parts(title)
+  return inTitle.length > 0 && inTitle.every((word) => inFile.has(word))
+}
 
 /**
  * Kandidati modela koji prolaze: poveznica je medu rezultatima alata (kljuc webUrlKey), domena nije blokirana, oblik je
@@ -264,7 +275,7 @@ export function validateWebSearchAnswer(text: string, results: ReadonlyMap<strin
     try { host = new URL(found.url).hostname } catch { /* webUrl je vec provjerio */ }
     if (!host || isBlockedHost(host)) { rejected += 1; continue }
     const modelTitle = clip(e.naslov, WEB_HIT_LIMITS.titleChars)
-    const searchTitle = PLACEHOLDER_TITLE.test(found.title) ? '' : found.title
+    const searchTitle = PLACEHOLDER_TITLE.test(found.title.trim()) || (modelTitle && isFileNameTitle(found.title, found.url)) ? '' : found.title
     const title = modelTitle && (!searchTitle || titleAgreement(modelTitle, searchTitle) >= TITLE_AGREEMENT_MIN) ? modelTitle : searchTitle
     if (title.length < 3) { rejected += 1; continue }
     seen.add(key)

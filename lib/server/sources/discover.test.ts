@@ -543,12 +543,18 @@ describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, k
     expect(log[1].url).not.toContain('primary_topic')
   })
 
-  it('web pogodak bez pojma teme u naslovu, ali s razlogom modela koji ga pogada, ide na "mozda" (ne otpada); bez razloga otpada', async () => {
-    const mkHit = (why: string | undefined): WebHit => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [], year: 2023, venue: 'Agencija', doi: null, language: 'hr', type: 'izvjestaj', why: why ?? '' })
-    const run = (why: string | undefined) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, web: [mkHit(why)], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
-    const withWhy = await run('Pravni temelji nadzora zaposlenika i videonadzor u radnim prostorijama.')
-    expect(withWhy.maybe.map((c) => c.title)).toContain('Smjernice radni odnosi')
-    const without = await run(undefined)
-    expect([...without.maybe, ...without.candidates].map((c) => c.title)).not.toContain('Smjernice radni odnosi')
+  // Prije je pogodak bez razloga koji pogada pojam tiho otpadao; test 9 je pokazao da tako nestaju bas sluzbeni izvori (DZS, Europski parlament).
+  it('web pogodak bez pojma teme u naslovu ide na "mozda" i bez razloga koji ga pogada; zabranjen jezik otpada, s razlogom u rezultatu', async () => {
+    const mkHit = (why: string, language = 'hr'): WebHit => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [], year: 2023, venue: 'Agencija', doi: null, language, type: 'izvjestaj', why })
+    const run = (h: WebHit) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, web: [h], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
+    for (const why of ['Pravni temelji nadzora zaposlenika i videonadzor u radnim prostorijama.', '']) {
+      const res = await run(mkHit(why))
+      expect(res.maybe.map((c) => c.title)).toContain('Smjernice radni odnosi')
+      expect(res.webDropped).toBeUndefined()
+    }
+    const foreign = await run(mkHit('', 'de'))
+    expect([...foreign.maybe, ...foreign.candidates, ...foreign.reserve].map((c) => c.title)).not.toContain('Smjernice radni odnosi')
+    expect(foreign.webDropped).toEqual([{ title: 'Smjernice radni odnosi', url: 'https://repozitorij.example.hr/object/1', reason: 'jezik izvora (de) nije među dopuštenima' }])
+    expect(foreign.warnings.join(' ')).toContain('Pogoci web pretrage koji nisu ušli na popis (1)')
   })
 })
