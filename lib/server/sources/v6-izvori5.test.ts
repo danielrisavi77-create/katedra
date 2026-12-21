@@ -9,7 +9,7 @@ import { ingestOpenFullText } from './fulltext'
 import { belongsToWork, isNoisyOcr } from './fulltext-quality'
 import { buildQueries, englishTerms, nominativeGroup } from './queries'
 import { testClient, type FakeRoute } from './testing'
-import { validateWebSearchAnswer } from './web-search'
+import { buildWebSearchPrompt, validateWebSearchAnswer } from './web-search'
 
 const FPZG = { topic: 'Kako korištenje društvenih mreža povezano s izlaznošću i političkim angažmanom mladih birača u Hrvatskoj nakon 2015.', researchQuestion: 'Je li intenzitet političkog sadržaja na društvenim mrežama povezan s vjerojatnošću izlaska mladih na izbore u Hrvatskoj?' }
 const PRAVO = { topic: 'Granice nadzora poslodavca nad zaposlenicima u hrvatskom pravu i praksi nakon stupanja na snagu GDPR-a.', researchQuestion: 'Gdje su granice dopuštenog nadzora poslodavca nad zaposlenicima prema GDPR-u i hrvatskom Zakonu o radu?' }
@@ -110,5 +110,13 @@ describe('naslov web pogotka koji je samo domena', () => {
 
   it('negativna kontrola: stvarni naslov rezultata i dalje ima prednost pred prepravljenim', () => {
     expect(run('Sasvim drugi rad o turizmu')).toBe('Sasvim drugi rad o turizmu')
+  })
+})
+
+describe('primarni i sluzbeni izvori', () => {
+  it('uputa web pretrage trazi barem jednu pretragu sluzbenih izvora i ne nudi ih kao clanke', () => {
+    const { system } = buildWebSearchPrompt({ topic: EFOS.topic })
+    expect(system).toContain('Barem jedna pretraga traži primarne i službene izvore')
+    expect(system).toContain('"vrsta" izvjestaj')
   })
 })
