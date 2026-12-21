@@ -198,9 +198,16 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
     if (!enConfirmed) rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica; pojam ostaje samo na hrvatskom' })
     const re = groupRegex(hr, useEn)
     const probe = foldText(`${hr} ${useEn}`)
-    if ([...taken, ...groups].some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { if (enConfirmed) covered.push({ hr, en }); continue }
+    const known = [...taken, ...groups]
+    // Sužen pojam ("alati digitalnog marketinga" uz "digitalni marketing"): imenica ispred CIJELOG visecrijecnog pojma nije taj
+    // isti pojam, pa ne otpada kao duplikat; ulazi kao slab (ne sužava presudu relevantnosti). Ostala preklapanja
+    // ("video nadzor" uz videonadzor, "Opca uredba o zastiti podataka" uz GDPR) i dalje su pokrivena.
+    const tail = foldText(formWords(hr).slice(1).join(' '))
+    const narrowing = known.some((t) => formWords(t.hr).length >= 2 && new RegExp(`^ ${formPattern(formWords(t.hr), hrStem)} $`).test(tail))
+    if (!narrowing && known.some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { if (enConfirmed) covered.push({ hr, en }); continue }
+    if (narrowing && known.some((t) => foldText(t.hr) === foldText(hr))) continue
     const generic = hw.length === 1 && isGeneric(hrStem(hw[0]))
-    groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, enConfirmed && Boolean(p.strong) && !generic, useEn, hr, re))
+    groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, enConfirmed && Boolean(p.strong) && !generic && !narrowing, useEn, hr, re))
     if (groups.length >= PROPOSAL_MAX) break
   }
   return { groups, rejected, covered }
@@ -396,7 +403,8 @@ export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]
       if (lang === 'en' && (hrOnlyForm(a) || hrOnlyForm(b))) continue
       // Isti oblik dvaput ("videonadzor videonadzor") nije upit.
       if (foldText(a[lang]) === foldText(b[lang])) continue
-      out.push(`${a[lang]} ${b[lang]}`)
+      // Suzeni pojam vec nosi siri ("alati digitalnog marketinga"): spoj bi ponovio iste rijeci.
+      out.push(groupRegex(a[lang], a[lang]).test(foldText(b[lang])) ? b[lang] : `${a[lang]} ${b[lang]}`)
     }
     return [...new Set(out)].slice(0, max)
   }

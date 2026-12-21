@@ -287,6 +287,7 @@ export const FULLTEXT_FAILURE_LABEL: Record<string, string> = {
   too_large: 'predug ili nečitljiv PDF',
   incomplete: 'datoteka je samo naslovnica ili sažetak',
   unreadable: 'PDF se ne može pročitati',
+  wrong_work: 'preuzeta datoteka pripada drugom radu',
   deadline: 'istekao rok dohvata',
   forbidden_url: 'adresa nije dopuštena',
   empty: 'bez odlomaka',

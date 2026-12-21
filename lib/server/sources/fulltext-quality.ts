@@ -1,4 +1,5 @@
 // Prosudba pronadenog punog teksta: je li stvarno tekst rada i vrijede li njegove oznake stranica za navedeno izdanje.
+import { foldDiacritics } from '../../evidence/text'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 
 /** Ispod ovoga PDF je naslovnica, stranica s uvjetima ili izvadak (npr. 1 stranica, <1000 znakova), ne tekst rada. */
@@ -44,4 +45,62 @@ export function paginationOf(version: string | null, record: Pick<EvidenceSource
  */
 export function withoutPagination<T extends Pick<EvidenceSourceRecord, 'passages' | 'pageKind'>>(record: T): T {
   return { ...record, pageKind: 'none', passages: record.passages.map((passage, index) => ({ ...passage, pageLabel: null, pageKind: 'none' as const, passage: index + 1 })) }
+}
+
+/**
+ * Sken s losim OCR slojem: izdvojeni suglasnici usred teksta ("conects", "t he") po tisuci rijeci. Bez s, k, v (prijedlozi),
+ * p i n (statistika) i velikih slova (inicijali). Izmjereno na snimljenim punim tekstovima: sken 17 i vise, uredni radovi do 3.
+ */
+const STRAY_LETTER = /(?<![\p{L}\p{N}’'.\-(])[bdfghjlmqrt](?![\p{L}\p{N}’'.)\-=<>,])/gu
+const OCR_STRAY_PER_1000 = 8
+const OCR_MIN_WORDS = 300
+
+export function isNoisyOcr(record: Pick<EvidenceSourceRecord, 'passages'>): boolean {
+  const text = record.passages.map((passage) => passage.text).join(' ')
+  const words = text.split(/\s+/).length
+  return words >= OCR_MIN_WORDS && ((text.match(STRAY_LETTER)?.length ?? 0) / words) * 1000 > OCR_STRAY_PER_1000
+}
+
+/** Koliko pocetka teksta nosi naslovnu stranicu i potpis autora (naslov, autori, DOI su ondje). */
+const IDENTITY_HEAD_CHARS = 15_000
+const BYLINE_CHARS = 4_000
+
+const collapse = (s: string) => foldDiacritics(s).replace(/[^a-z0-9]+/g, '')
+const titleTokens = (title: string) => [...new Set(foldDiacritics(title).split(/[^a-z0-9]+/).filter((w) => w.length >= 4))]
+
+function headText(record: Pick<EvidenceSourceRecord, 'passages'>, limit: number): string {
+  let out = ''
+  for (const passage of record.passages) {
+    if (out.length >= limit) break
+    out += `${passage.text}\n`
+  }
+  return out.slice(0, limit)
+}
+
+/**
+ * Pripada li preuzeti PDF upravo trazenom djelu. Registar (OpenAlex) zna dodijeliti DOI-ju lokaciju drugog rada
+ * (izmjereno: odlomci Abrahe stigli iz rada Stein i Calacci), pa se tekst provjerava: DOI ili naslov (bez razmaka i interpunkcije,
+ * zbog prijeloma redaka) na pocetku teksta, ili prezime autora u potpisu uz barem trecinu rijeci naslova.
+ * Bez upotrebljivog naslova (prekratak ili prazan) provjera se ne provodi: nema na cemu temeljiti odbijanje.
+ */
+export function belongsToWork(record: Pick<EvidenceSourceRecord, 'passages'>, expected: { title?: string | null; families?: readonly string[]; doi?: string | null }): boolean {
+  const title = (expected.title ?? '').trim()
+  const tokens = titleTokens(title)
+  if (tokens.length < 2) return true
+  const head = headText(record, IDENTITY_HEAD_CHARS)
+  const flat = collapse(head)
+  const doi = collapse(expected.doi ?? '')
+  if (doi.length >= 8 && flat.includes(doi)) return true
+  const full = collapse(title)
+  if (full.length >= 12 && flat.includes(full.slice(0, Math.min(full.length, 40)))) return true
+  // Podnaslov ("Naslov: podnaslov") moze biti jedini dio naslova koji PDF ponavlja.
+  const sub = title.split(/[:?]/).slice(1).join(' ')
+  if (collapse(sub).length >= 16 && flat.includes(collapse(sub).slice(0, 40))) return true
+  const foldedHead = foldDiacritics(head)
+  const words = new Set(foldedHead.split(/[^a-z0-9]+/))
+  const stems = new Set([...words].map((w) => w.slice(0, 6)))
+  const coverage = tokens.filter((t) => stems.has(t.slice(0, 6))).length / tokens.length
+  const byline = foldDiacritics(headText(record, BYLINE_CHARS))
+  const author = (expected.families ?? []).some((f) => f.length >= 3 && new RegExp(`(?:^|[^a-z0-9])${foldDiacritics(f).replace(/[^a-z0-9]/g, '')}(?:[^a-z0-9]|$)`).test(byline))
+  return author && coverage >= 0.34
 }

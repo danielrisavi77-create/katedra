@@ -7,9 +7,9 @@ import { EVIDENCE_LIMITS, EvidenceIngestError } from '../../evidence/types'
 import { runInTerminableWorker } from '../../materials/isolated-worker'
 import { coreOaByDoi } from './connectors/core'
 import { epmcOaByDoi } from './connectors/europepmc'
-import { openalexOaCopiesByDoi, type OaCopy } from './connectors/openalex'
+import { openalexOaCopiesByDoi, openalexWorkIdentityByDoi, type OaCopy } from './connectors/openalex'
 import { unpaywallCopiesByDoi } from './connectors/unpaywall'
-import { isUsableFullText, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
+import { belongsToWork, isNoisyOcr, isUsableFullText, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
 import { createHttpClient, type HttpClient } from './http'
 import { pdfUrlFromHtml } from './landing'
 import { robotsAllows } from './robots'
@@ -25,7 +25,7 @@ export const SERVER_MAX_TEXT_CHARS = 1_000_000
 /** Domene s javnim API-jem/ugovorom o koristenju: robots.txt se ne provjerava. */
 const API_HOSTS = new Set(['api.unpaywall.org', 'api.openalex.org', 'content.openalex.org', 'europepmc.org', 'www.ebi.ac.uk', 'api.core.ac.uk'])
 
-export type FullTextFailure = 'not_open_access' | 'too_large' | 'wrong_content_type' | 'robots_disallowed' | 'forbidden_url' | 'fetch_failed' | 'deadline' | 'incomplete' | 'unreadable'
+export type FullTextFailure = 'not_open_access' | 'too_large' | 'wrong_content_type' | 'robots_disallowed' | 'forbidden_url' | 'fetch_failed' | 'deadline' | 'incomplete' | 'unreadable' | 'wrong_work'
 
 export interface OpenLocation {
   url: string
@@ -222,7 +222,7 @@ export interface IngestedFullText {
 export type IngestFullTextResult = ({ ok: true } & IngestedFullText) | { ok: false; code: FullTextFailure | 'ingest_failed'; attempts: FullTextAttempt[]; message?: string }
 
 /** Podaci o radu koji pomazu prosuditi vrijede li oznake stranica punog teksta (firstPage iz metapodataka). */
-export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'> & { firstPage?: string | null }
+export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'> & { firstPage?: string | null; /** Prezimena autora (provjera da PDF pripada djelu). */ authors?: readonly string[] }
 
 /**
  * Dohvat + ekstrakcija odlomaka s tiskanim oznakama stranica (isti kod kao u pregledniku, lib/evidence).
@@ -234,6 +234,9 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
   const sourceId = `src_${stableHash(candidate.doi ?? candidate.oaPdfUrl ?? candidate.title).slice(0, 10)}`
   let accepted: { record: EvidenceSourceRecord; pagination: Pagination } | null = null
   let hard: { message: string } | null = null
+  // Identitet djela za provjeru PDF-a: naslov i autori kandidata, a bez naslova (ruta prima samo DOI) iz registra.
+  let identity: { title: string | null; families: readonly string[] } = { title: candidate.title, families: candidate.authors ?? [] }
+  let identityLoaded = Boolean(candidate.title.trim())
   const accept: NonNullable<FullTextOptions['accept']> = async ({ bytes, location }) => {
     let extracted: PdfExtraction
     try {
@@ -247,6 +250,16 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
     try {
       const record = recordFromPdfPages(sourceId, 'x.pdf', extracted, { now: options.now, maxTextChars: SERVER_MAX_TEXT_CHARS })
       if (!isUsableFullText(record)) return 'incomplete'
+      // Odlomci iz losog skena bili bi citirani s pokvarenim rijecima: kopija se odbija, pokusava se sljedeca.
+      if (isNoisyOcr(record)) return 'unreadable'
+      if (!identityLoaded) {
+        identityLoaded = true
+        if (candidate.doi) {
+          try { identity = await openalexWorkIdentityByDoi(options.http ?? createFullTextHttpClient(options.env ?? process.env), candidate.doi, options.env ?? process.env) } catch { /* registar nedostupan: provjera se preskace */ }
+        }
+      }
+      // Odlomci iz PDF-a drugog rada bili bi citirani kao ovaj rad: kopija se odbija, pokusava se sljedeca.
+      if (!belongsToWork(record, { title: identity.title, families: identity.families, doi: candidate.doi })) return 'wrong_work'
       const pagination = paginationOf(location.version, record, candidate.firstPage)
       accepted = { record: pagination === 'listed' ? record : withoutPagination(record), pagination }
       return null
