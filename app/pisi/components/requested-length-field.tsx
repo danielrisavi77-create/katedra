@@ -48,7 +48,7 @@ export function RequestedLengthField({ value, profileId, onChange }: { value?: R
           <option value="rijeci">riječi</option>
         </select></label>
       </div>
-      {!loading && <p className="pis-length-note">{profileId ? explanation.source : 'Studij nije odabran, pa opseg iz profila nije poznat. Ako polje ostane prazno, Katedra cilja uobičajen opseg za vrstu rada i struku.'}</p>}
+      {!loading && <p className="pis-length-note">{profileId ? explanation.source : 'Fakultet ili studij nije odabran s popisa, pa opseg iz profila nije poznat. Ako polje ostane prazno, Katedra cilja uobičajen opseg za vrstu rada i struku.'}</p>}
       {!empty && !draft && <p className="pis-length-warning" role="alert">Unos nije valjan i ne primjenjuje se: upiši cijele pozitivne brojeve, s &quot;od&quot; koji nije veći od &quot;do&quot;.</p>}
       {explanation.conflict && <p className="pis-length-warning" role="status">{explanation.conflict}</p>}
       {explanation.applied && <p className="pis-length-note">Katedra će ciljati {formatCount(explanation.applied.min)} do {formatCount(explanation.applied.max)} riječi (1 stranica = 300 riječi). Vrijedi za plan koji nastane nakon unosa.</p>}
