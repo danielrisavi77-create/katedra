@@ -69,6 +69,8 @@ export interface CaseEntry {
     accepted: number
     /** Kvote profila nad popisom (discover.ts measureQuotas): manjci i koliko je izvora potvrđeno, a koliko samo dopuna. */
     quotas?: Pick<SourceQuotas, 'shortfalls' | 'confirmed'> | null
+    /** Pogoci web pretrage koji nisu usli ni na jedan popis, s razlogom (discover.ts webDropped). */
+    webDropped?: ReadonlyArray<{ title: string; url: string; reason: string }>
   }
 }
 
@@ -82,6 +84,10 @@ export function renderSources(c: Pick<CaseEntry, 'id' | 'sources'>): string[] {
     L.push(`- NAČIN WEB PRETRAGE: ${s.web.mode}`)
     if (s.web.overLimit) L.push(`- UPOZORENJE: agent je izveo ${s.web.overLimit} pretraga više od granice (max_uses u produkciji je ${s.web.searches})`)
     if (s.web.queries.length) L.push(`- upiti: ${s.web.queries.join(' | ')}`)
+  }
+  if (s.webDropped?.length) {
+    L.push(`- WEB POGOCI IZVAN POPISA (${s.webDropped.length}):`)
+    for (const d of s.webDropped) L.push(`  - ${d.title.replace(/\s+/g, ' ')}: ${d.reason.replace(/\s+/g, ' ')}${d.url ? ` (${d.url})` : ''}`)
   }
   L.push(`- probir (source_screen): ${s.screening}`, `- izvora u radu nakon probira: ${s.accepted}`)
   if (s.quotas) {

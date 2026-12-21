@@ -20,6 +20,7 @@ import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 import { isInstitutionUrl, isPdfUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
+import { registerRefusal } from './web-pdf-policy'
 import type { WebHit } from '../../manuscript/source-web'
 
 export type MixBucket = keyof SourceMix
@@ -940,7 +941,7 @@ export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdi
 
 /** PDF web pogotka za puni tekst: sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
 function withWebPdf(r: RankedSource): RankedSource {
-  if (!r.provider.includes(WEB_PROVIDER) || !r.url || !isPdfUrl(r.url)) return r
+  if (!r.provider.includes(WEB_PROVIDER) || !r.url || !isPdfUrl(r.url) || registerRefusal(new URL(r.url)) !== null) return r
   return isInstitutionUrl(r.url) || (r.screening === 'yes' && modelReason(r)) ? { ...r, webPdfUrl: r.url } : r
 }
 
@@ -1195,7 +1196,7 @@ export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; l
   const report: MixReport = { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }
   for (const c of picked) for (const r of pool.rows[c.id] ?? []) if (coverage[r]) coverage[r].kept += 1
   const pickedIds = new Set(picked.map((p) => p.id))
-  const maybe = judged.filter((r) => r.relevanceLevel === 'maybe' && !pickedIds.has(r.id)).slice(0, limit)
+  const maybe = judged.filter((r) => r.relevanceLevel === 'maybe' && !pickedIds.has(r.id)).slice(0, limit).map(withWebPdf)
   // Pricuva za probir modelom: po pojmovima (ili dokazu) relevantni iz skupa koji nisu odabrani, i oni koje je stroza
   // presuda bez modela spustila na "mozda" (bez glavnog pojma). Model je jedini koji ih moze pustiti u rad.
   // Web pogoci na "mozda" idu u pricuvu, inace ih probir u aplikaciji nikad ne bi vidio.

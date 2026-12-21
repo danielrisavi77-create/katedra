@@ -1,8 +1,10 @@
 // ============================================================
 // KATEDRA — dohvat otvorenog punog teksta (OA) i ekstrakcija odlomaka
 //
-// Samo zakonito otvoren pristup (Unpaywall, OpenAlex, Europe PMC, CORE). Adresu ne bira klijent:
-// prima se samo DOI, a OA adresa se ponovno dobiva iz registara. Odlomci se vracaju klijentu,
+// Samo zakonito otvoren pristup (Unpaywall, OpenAlex, Europe PMC, CORE). Adresu za DOI ne bira klijent:
+// za DOI se OA adresa ponovno dobiva iz registara. PDF web pogotka bez DOI-ja (sluzbeni dokument) prima
+// se s adresom, ali se dohvaca samo s https domene sluzbenog tijela, na svakom skoku, uz javnu adresu,
+// robots.txt, granicu velicine i provjeru pripadnosti djelu (web-pdf-policy.ts, fulltext.ts). Odlomci se vracaju klijentu,
 // koji ih sprema kroz postojeci evidence store (nema server-side pohrane i nema nove tablice).
 // ============================================================
 import { createClient } from '@/lib/supabase/server'
@@ -13,6 +15,7 @@ import { getRequestId, withRequestId } from '@/lib/observability/request-id.js'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { ingestOpenFullText } from '@/lib/server/sources/fulltext'
 import { parseFetchRequest } from '@/lib/server/sources/request'
+import { CLIENT_PDF_MESSAGE, isClientPdfAllowed } from '@/lib/server/sources/web-pdf-policy'
 import { reserveSourceRequest } from '@/lib/server/sources/rate-limit'
 
 export const maxDuration = 60
@@ -47,16 +50,20 @@ async function handle(req) {
     // Zajednicki rok za sve DOI-je: maxDuration je 60 s, a ekstrakcija u niti traje do 12 s nakon roka.
     const deadline = Date.now() + FETCH_DEADLINE_MS
     const results = []
-    for (const doi of parsed.value.dois) {
-      const got = await ingestOpenFullText({ doi, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline })
+    const push = (key, got) => {
       if (got.ok) {
         results.push({
-          doi, ok: true, record: got.record, retrievedAt: got.retrievedAt,
+          ...key, ok: true, record: got.record, retrievedAt: got.retrievedAt,
           openAccess: { via: got.location.via, license: got.location.license, oaStatus: got.location.oaStatus, version: got.location.version, pagination: got.pagination },
         })
       } else {
-        results.push({ doi, ok: false, code: got.code })
+        results.push({ ...key, ok: false, code: got.code })
       }
+    }
+    for (const doi of parsed.value.dois) push({ doi }, await ingestOpenFullText({ doi, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline }))
+    for (const { url, title, type } of parsed.value.pdfs) {
+      if (!isClientPdfAllowed(url)) { results.push({ url, ok: false, code: 'forbidden_url', error: CLIENT_PDF_MESSAGE }); continue }
+      push({ url }, await ingestOpenFullText({ doi: null, oaPdfUrl: null, title, type, webPdfUrl: url }, { trustCandidateUrl: false, clientWebPdf: true, deadline }))
     }
     return privateJson({ projectId: lookup.value.projectId, results })
   } catch {
