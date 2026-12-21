@@ -20,6 +20,8 @@ export const SHORTEN_TOLERANCE = 0.05
 export const MIN_EVIDENCE_SHARE = 0.6
 /** Preraspodjela nikad ne spušta granicu dijela ispod ovog broja riječi (ili planiranog opsega ako je manji). */
 export const MIN_PART_CEILING_WORDS = 150
+/** Najmanji opseg proze potpoglavlja s tablicom (isti broj kao MIN_SUBCHAPTER_WORDS_TABLE u uputi plana). */
+export const MIN_TABLE_PART_WORDS = 250
 /** Prefiks nalaza koji server prepoznaje kao zahtjev za skraćivanje (zahtjev `improve` s fixFindings). */
 export const SHORTEN_FINDING_PREFIX = 'SKRATI NA NAJVIŠE '
 
@@ -53,12 +55,43 @@ export function evidenceShare(coverage: CoverageLike | null | 'nije_izmjereno'):
   return Math.min(1, Math.max(MIN_EVIDENCE_SHARE, recommendedWords / plannedWords))
 }
 
-/** Početne granice dijelova: planirani opseg x udio građe, zatim sveden da zbroj stane u gornju granicu poglavlja. */
-export function initialCeilings(planned: readonly number[], share: number, chapterMax: number | null): number[] {
-  const base = planned.map((words) => (words > 0 ? Math.max(1, Math.round(words * share)) : 0))
+/** Zaokruživanje i neznatno odstupanje: zbroj do ovog udjela iznad ili ispod granice ne mijenja planirane brojke (plan 400 ostaje 400, ne 401). */
+export const ROUNDING_SLACK = 0.02
+/** Korak kojim se raspodjeljuje skalirana granica (plan piše 400 i 450, ne 401 i 449). */
+const CEILING_STEP = 10
+
+/** Najmanja granica dijela: MIN_PART_CEILING_WORDS, ili planirani opseg ako je manji (plan sam navodi kraće potpoglavlje). */
+const partFloor = (planned: number, minimum = MIN_PART_CEILING_WORDS): number => Math.min(planned, minimum)
+
+/** Najveći ostatak nad cijelim koracima: zbroj je točno `total` (ili najbliži višekratnik koraka ispod njega). */
+function distribute(weights: readonly number[], total: number): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0)
+  if (sum <= 0 || total <= 0) return weights.map(() => 0)
+  const units = Math.floor(total / CEILING_STEP)
+  const raw = weights.map((weight) => (weight * units) / sum)
+  const out = raw.map((value) => Math.floor(value))
+  let left = units - out.reduce((a, b) => a + b, 0)
+  const order = raw.map((value, index) => ({ index, frac: value - Math.floor(value) })).filter((item) => weights[item.index] > 0).sort((x, y) => y.frac - x.frac || x.index - y.index)
+  for (let i = 0; left > 0 && order.length; i = (i + 1) % order.length) { out[order[i].index] += 1; left -= 1 }
+  return out.map((value) => value * CEILING_STEP)
+}
+
+/**
+ * Početne granice dijelova: planirani opseg x udio građe, zatim sveden da zbroj stane u gornju granicu poglavlja.
+ * Svođenje nikad ne spušta dio ispod MIN_PART_CEILING_WORDS (ili planiranog opsega ako je manji): skalira se samo
+ * višak iznad tog poda, u koracima od 10 riječi s točnim zbrojem. Zbroj unutar ROUNDING_SLACK iznad granice ostaje
+ * kakav je plan (inače plan 400 i 450 postaje 401 i 449). Ako ni podovi ne stanu, ostaju podovi: tada je plan
+ * pretrpan potpoglavljima i spaja ih plan, ne skraćivanje ispod najmanjeg opsega.
+ */
+export function initialCeilings(planned: readonly number[], share: number, chapterMax: number | null, minimums: readonly number[] = []): number[] {
+  const base = planned.map((words, index) => (words > 0 ? Math.max(partFloor(words, minimums[index]), Math.round(words * share)) : 0))
   const sum = base.reduce((a, b) => a + b, 0)
-  if (chapterMax === null || chapterMax <= 0 || sum <= chapterMax) return base
-  return base.map((words) => (words > 0 ? Math.max(1, Math.floor(words * chapterMax / sum)) : 0))
+  if (chapterMax === null || chapterMax <= 0 || sum <= chapterMax * (1 + ROUNDING_SLACK)) return base
+  const floors = planned.map((words, index) => (words > 0 ? partFloor(words, minimums[index]) : 0))
+  const fixed = floors.reduce((a, b) => a + b, 0)
+  if (chapterMax <= fixed) return floors
+  const extra = distribute(base.map((words, index) => words - floors[index]), chapterMax - fixed)
+  return floors.map((floor, index) => floor + extra[index])
 }
 
 /** Dio specifikacije koji određuje donju granicu tvrde granice opsega (podskup PaperSpecSection). */
@@ -78,17 +111,28 @@ export function specFloor(match: SpecWordsLike | null | undefined, cap: number |
   return Math.max(0, floor)
 }
 
-/** Podiže granice dijelova razmjerno tako da njihov zbroj nije ispod `floor` (zaokruženo prema gore). */
+/** Podiže granice dijelova razmjerno tako da njihov zbroj nije ispod `floor`, u koracima od 10 riječi; zbroj je točno `floor`. */
 export function raiseToFloor(ceilings: readonly number[], floor: number): number[] {
   const sum = ceilings.reduce((a, b) => a + b, 0)
-  if (floor <= 0 || sum <= 0 || sum >= floor) return [...ceilings]
-  // Najveći ostatak: zbroj je točno `floor` (zaokruživanje svakog dijela prema gore davalo je zbroj veći za 1 i više).
-  const raw = ceilings.map((words) => (words > 0 ? (words * floor) / sum : 0))
-  const out = raw.map((value) => Math.floor(value))
-  let left = floor - out.reduce((a, b) => a + b, 0)
-  const order = raw.map((value, index) => ({ index, frac: value - Math.floor(value) })).filter((item) => ceilings[item.index] > 0).sort((x, y) => y.frac - x.frac || x.index - y.index)
-  for (let i = 0; left > 0 && order.length; i = (i + 1) % order.length) { out[order[i].index] += 1; left -= 1 }
+  if (floor <= 0 || sum <= 0 || sum >= floor * (1 - ROUNDING_SLACK)) return [...ceilings]
+  const out = distribute(ceilings, floor)
+  // Donja granica koja nije višekratnik koraka: ostatak ide najvećem dijelu, pa je zbroj točno `floor`.
+  out[out.indexOf(Math.max(...out))] += floor - out.reduce((a, b) => a + b, 0)
   return out
+}
+
+/**
+ * Granice potpoglavlja jednog poglavlja iz jednog cilja: planirani opseg x udio građe, ne ispod donje granice
+ * specifikacije (`floor`), do gornje granice poglavlja (`cap`). Prije se plan najprije smanjio na udio građe, a zatim
+ * razmjerno podigao do specifikacije, pa je plan 400 i 450 izlazio kao 401 i 449 (FPZG), a 150 kao 144 (EFOS). Kad je
+ * cilj jednak planu, plan ostaje netaknut; inače se dijeli samo višak iznad najmanjeg opsega potpoglavlja
+ * (`minimums`, npr. 250 za potpoglavlje s tablicom).
+ */
+export function partCeilings(planned: readonly number[], share: number, cap: number | null, floor: number, minimums: readonly number[] = []): number[] {
+  const sum = planned.reduce((a, b) => a + b, 0)
+  const wanted = Math.max(Math.round(sum * share), floor)
+  const target = cap !== null && cap > 0 ? Math.min(wanted, cap) : wanted
+  return target < sum ? initialCeilings(planned, 1, target, minimums) : raiseToFloor(planned, target)
 }
 
 /** Granica poglavlja pisanog u cjelini: planirano x udio građe, do gornje granice rada, ali ne ispod donje iz specifikacije. */
@@ -100,19 +144,21 @@ export function wholeChapterCeiling(planned: number, share: number, cap: number 
 /**
  * Granica sljedećeg dijela uz preraspodjelu: `used` su stvarne riječi dosad napisanih dijelova (naslov i proza), a
  * poglavlje smije imati najviše `chapterMax` (null: zbroj početnih granica). Kad raniji dijelovi prekorače, ostatak
- * proračuna dijeli se na preostale dijelove razmjerno njihovim početnim granicama. Granica nikad ne raste iznad
- * početne ni ne pada ispod MIN_PART_CEILING_WORDS (ili početne, ako je manja).
+ * proračuna dijeli se na preostale dijelove razmjerno njihovim početnim granicama, u koracima od 10 riječi. Granica
+ * nikad ne raste iznad početne ni ne pada ispod najmanjeg opsega dijela (`minimum`, ili početne ako je manja).
+ * Prekoračenje koje stane u raspon poglavlja ne skraćuje sljedeći dio (pravo: Uvod 300 postajao je 225).
  */
-export function nextCeiling(initial: readonly number[], used: readonly number[], index: number, chapterMax: number | null): number {
+export function nextCeiling(initial: readonly number[], used: readonly number[], index: number, chapterMax: number | null, minimum = MIN_PART_CEILING_WORDS): number {
   const own = initial[index] ?? 0
   if (own <= 0) return 0
-  const cap = chapterMax !== null && chapterMax > 0 ? Math.min(chapterMax, initial.reduce((a, b) => a + b, 0)) : initial.reduce((a, b) => a + b, 0)
+  const cap = chapterMax !== null && chapterMax > 0 ? chapterMax : initial.reduce((a, b) => a + b, 0)
   const spent = used.slice(0, index).reduce((a, b) => a + b, 0)
   const rest = initial.slice(index).reduce((a, b) => a + b, 0)
   if (rest <= 0) return own
   const left = cap - spent
-  if (left >= rest) return own
-  return Math.max(Math.min(own, MIN_PART_CEILING_WORDS), Math.floor(own * Math.max(0, left) / rest))
+  // Neznatan manjak (zaokruživanje, riječi naslova) ne mijenja planiranu brojku (plan 850 ostaje 850, ne 848).
+  if (left >= rest * (1 - ROUNDING_SLACK)) return own
+  return Math.max(partFloor(own, minimum), Math.floor((own * Math.max(0, left)) / rest / CEILING_STEP) * CEILING_STEP)
 }
 
 /**

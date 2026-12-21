@@ -12,7 +12,7 @@
  * nijedan novi izvor ne ulazi u rad (autopilot staje), nikad dopuna sumnjivima ni prolaz bez ocjene.
  */
 
-import { sectionEvidence } from '../../../../lib/evidence/snapshot'
+import { planEvidence, sectionEvidence } from '../../../../lib/evidence/snapshot'
 import type { EvidenceStore } from '../../../../lib/evidence/store'
 import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import { compactAuthors } from '../../../../lib/manuscript/screen-meta'
@@ -350,6 +350,16 @@ export async function screenExistingSources(input: SourceStageInput & { topic: s
   const note = workScreeningNote(outcome.result)
   if (outcome.kind === 'error') return { kind: 'pause', message: `Provjera relevantnosti izvora u radu nije dovršena, pa se neprovjereni izvori ne koriste. ${SCREEN_FAILED}`, cause: outcome.cause }
   return { kind: 'ok', manuscript: { ...manuscript, sources: applyScreeningUpdate(manuscript.sources, update) }, note }
+}
+
+/** Po jedan odlomak svakog izvora s punim tekstom, za korak plana (ista oznaka građe kao pri pisanju). */
+export async function planStepEvidence(store: EvidenceStore, manuscript: ManuscriptV1): Promise<EvidenceSnapshot[]> {
+  const usable = sourcesForAi(manuscript)
+  if (!usable.length) return []
+  try {
+    const records = await store.list(manuscript.projectId)
+    return planEvidence({ records, sourceIds: usable.map((source) => source.id), workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries })
+  } catch { return [] }
 }
 
 /**

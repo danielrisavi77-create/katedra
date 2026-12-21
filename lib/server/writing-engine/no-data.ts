@@ -25,10 +25,17 @@ const SAMPLE_PLACEHOLDERS: Record<ResearchDesign, string> = {
   korpus: '[PODATAK: broj jedinica u korpusu], [PODATAK: broj kodiranih jedinica], [PODATAK: broj jedinica nakon isključenja]',
 }
 
+/**
+ * Opseg nacrta analize prati građu, ne planirani broj riječi (test engina 2026-12-20: analiza i rezultati 2650 i 800
+ * riječi uz građu za oko 472 i 33): riječi nosi opis postupka, a donja granica opsega za te dijelove ne vrijedi
+ * (subchapterInstruction), pa uputa ne traži punjenje.
+ */
+export const NO_DATA_SCOPE_RULE = 'Opseg nacrta analize nosi opis postupka korak po korak (odabir građe, kriteriji i kategorije, prikaz, provjera valjanosti), ne tvrdnje koje građa ne nosi; kad je postupak opisan, dio smije biti kraći od planiranog.'
+
 /** Protokoli dijelova bez podataka: nacrt istraživanja, bez brojke, nalaza i vlastitog izračuna. */
 export const NO_DATA_PROTOCOL: Partial<Record<SectionRole, string>> = {
   rezultati: `Rezultata još nema: dio je kratak nacrt analize, ne izvještaj. Navedi redom istraživačkih pitanja što će se iznijeti, kojim prikazom (tablica ili grafikon je prazan predložak) i kojim postupkom. Svaka vrijednost koju student tek dobiva je ${DATA_MARKER}. Bez ijednog nalaza, brojke i tumačenja, a značenje mogućih ishoda za tezu ne pišeš ovdje: ono pripada raspravi.`,
-  analiza: `Analiza bez vlastitih podataka: što se analizira, iz koje građe (literatura, propisi, dokumenti ili planirana građa) i kojim postupkom, kroz pojmove teorijskog okvira, i što bi koji ishod značio za tezu. Vrijednost koju student tek dobiva je ${DATA_MARKER}; bez vlastite brojke, nalaza ili izračuna.`,
+  analiza: `Analiza bez vlastitih podataka: što se analizira, iz koje građe (literatura, propisi, dokumenti ili planirana građa) i kojim postupkom, kroz pojmove teorijskog okvira. Što bi koji ishod značio za tezu pišeš samo ako naslov poglavlja obuhvaća raspravu; inače to nosi Rasprava ili Zaključak. Vrijednost koju student tek dobiva je ${DATA_MARKER}; bez vlastite brojke, nalaza ili izračuna.`,
   rasprava: `Rasprava bez vlastitih nalaza: samo očekivane implikacije, bez ponavljanja nacrta analize iz rezultata (što se mjeri, kojim prikazom i postupkom). Za svako očekivanje rada smještanje u literaturu (slaže se, ne slaže se, nadopunjuje), mehanizam i implikacija s ogradom; jedno najjače kontratumačenje i što bi ga odlučilo. Što bi trebalo doći iz podataka je ${DATA_MARKER}, bez brojke. Rasprava ne zaključuje. ${CONDITIONAL_IMPLICATIONS}`,
   zakljucak: `Pitanje iz uvoda istim riječima i odgovor samo u onoj mjeri u kojoj ga nose literatura i građa koje rad stvarno ima; što ovisi o podacima kojih još nema je ${DATA_MARKER} uz navod što bi o tome odlučilo. Zatim doprinos, ograničenja i što dalje; bez novih tvrdnji i izvora, bez brojke ili nalaza kojih nema. ${CONDITIONAL_IMPLICATIONS}`,
 }
@@ -36,7 +43,19 @@ export const NO_DATA_PROTOCOL: Partial<Record<SectionRole, string>> = {
 /** Uloge čiji protokol bez podataka zamjenjuje NO_DATA_PROTOCOL bez obzira na struku i sloj fakulteta. */
 export const NO_DATA_ROLES: ReadonlySet<SectionRole> = new Set(Object.keys(NO_DATA_PROTOCOL) as SectionRole[])
 
-export function protocolForData(role: SectionRole, protocol: string, hasData: boolean): string {
+/**
+ * Teorijski (pravni, dogmatski, pregledni) rad bez podataka nije nacrt istraživanja: analiza propisa, odluka i literature
+ * je sam rad. Test engina 2026-12-20 (pravo): "Analiza sudske prakse" dobila je uputu za nacrt analize s [PODATAK: ...].
+ */
+const THEORETICAL_PROTOCOL: Partial<Record<SectionRole, string>> = {
+  analiza: `Analiza građe koju rad stvarno ima (propisi, odluke, dokumenti, literatura) postupkom iz odjeljka o pristupu: što građa kaže, kako se tumači i što iz toga slijedi za tezu. Odluka, propis ili djelo kojih u građi nema nosi [TREBA IZVOR], bez prepričavanja sadržaja. Bez vlastitih brojki.`,
+  rasprava: `Rasprava suprotstavlja stajališta iz građe: gdje se slažu, gdje razilaze i zašto; jedno najjače kontratumačenje i što ga odlučuje. Rasprava ne zaključuje i ne donosi nove izvore.`,
+  zakljucak: `Pitanje iz uvoda istim riječima i odgovor koji nose propisi, praksa i literatura koje rad ima; što građa ne pokriva je ograničenje, ne nalaz. Zatim doprinos i što dalje; bez novih tvrdnji i izvora.`,
+}
+const theoreticalProtocol = (role: SectionRole): string | undefined => THEORETICAL_PROTOCOL[role === 'rezultati' ? 'analiza' : role]
+
+export function protocolForData(role: SectionRole, protocol: string, hasData: boolean, theoretical = false): string {
+  if (!hasData && theoretical) return theoreticalProtocol(role) ?? protocol
   return !hasData && NO_DATA_PROTOCOL[role] ? NO_DATA_PROTOCOL[role] as string : protocol
 }
 
@@ -67,8 +86,11 @@ export const noDataSampleLine = (design: ResearchDesign = 'ispitanici'): string 
 export const NO_DATA_SAMPLE_LINE = noDataSampleLine('ispitanici')
 
 /** Redak plana: što bez podataka znače dijelovi koji bi inače nosili nalaze. */
-export const noDataPlanLine = (design: ResearchDesign = 'ispitanici'): string => `NACRT BEZ PODATAKA: opisi dijelova Analiza, Rezultati, Rasprava i Zaključak ne traže brojku, nalaz ni izračun, a Zaključak ne daje ishod teze nad građom kojom rad ne raspolaže. Zadaci se ne preklapaju: Analiza i Rezultati su nacrt analize (što se analizira ili iznosi, kojom građom, prikazom i postupkom, bez tumačenja ishoda); Rasprava je očekivane implikacije (što bi koji ishod značio za tezu, uvjetno); isti sadržaj ne stoji u dva dijela, a potpoglavlja Rezultata i Rasprave imaju različite naslove i opise. ${CONDITIONAL_IMPLICATIONS} ${dataMarkerRule(design)}`
+export const noDataPlanLine = (design: ResearchDesign = 'ispitanici'): string => `NACRT BEZ PODATAKA: opisi dijelova Analiza, Rezultati, Rasprava i Zaključak ne traže brojku, nalaz ni izračun, a Zaključak ne daje ishod teze nad građom kojom rad ne raspolaže. ${NO_DATA_SCOPE_RULE} Uvjetne implikacije i preporuke planiraj na jednom mjestu: u Raspravi, a kad je nema, u Zaključku; Analiza i Rezultati tada nemaju potpoglavlje o implikacijama. Zadaci se ne preklapaju: Analiza i Rezultati su nacrt analize (što se analizira ili iznosi, kojom građom, prikazom i postupkom, bez tumačenja ishoda); Rasprava je očekivane implikacije (što bi koji ishod značio za tezu, uvjetno); isti sadržaj ne stoji u dva dijela, a potpoglavlja Rezultata i Rasprave imaju različite naslove i opise. ${CONDITIONAL_IMPLICATIONS} ${dataMarkerRule(design)}`
 export const NO_DATA_PLAN_LINE = noDataPlanLine('ispitanici')
+
+/** Redak plana za teorijski rad bez podataka: bez obrazaca empirijskog nacrta (upitnici, [PODATAK: ...], uvjetni ishodi). */
+export const THEORETICAL_PLAN_LINE = 'TEORIJSKI RAD: analiza je čitanje i tumačenje propisa, odluka, dokumenata i literature koje rad stvarno ima, a ne nacrt istraživanja; ne planiraj uzorak, upitnik, mjerenje ni uvjetne ishode. Građa koju tek treba pribaviti stoji u "additionalSources", a dio koji ovisi samo o njoj nosi [TREBA IZVOR] i manji opseg. Isti sadržaj ne stoji u dva dijela.'
 
 /** Sadržaj dijela plana kad plan ne navodi opis (zamjena za ROLE_CONTENT uloga s nalazima). */
 const NO_DATA_ROLE_CONTENT: Partial<Record<SectionRole, string>> = {
@@ -82,10 +104,21 @@ export function roleContentForData(role: SectionRole, content: string, hasData: 
   return !hasData && NO_DATA_ROLE_CONTENT[role] ? NO_DATA_ROLE_CONTENT[role] as string : content
 }
 
+/**
+ * Omjer razine (npr. 35:65 teorija naspram analize) opisuje empirijski rad s vlastitom analizom podataka. Teorijski
+ * (dogmatski, pravni, pregledni) rad nema ni metodologiju ni vlastitu analizu: analiza propisa, prakse i literature je
+ * sam rad, pa se omjer ne propisuje, a raspodjelu riječi određuje specifikacija (test engina: pravni rad s "35:65").
+ */
+export const THEORETICAL_RATIO_LINE = 'OMJER TEORIJA NASPRAM ANALIZE: ne propisuje se za teorijski (dogmatski) rad; analiza propisa, prakse i literature je sam rad, a raspodjelu riječi određuje specifikacija rada.'
+
 /** Retci razine: doprinos s vlastitim izračunom iz registra bez podataka postaje prikaz građe i postupka. */
-export function levelLinesForData(lines: readonly string[], hasData: boolean): string[] {
-  if (hasData) return lines.map(stripInternalRefs)
-  return lines.map(stripInternalRefs).map((line) => line
+export function levelLinesForData(lines: readonly string[], hasData: boolean, research: 'empirijski' | 'teorijski' | null = null): string[] {
+  const cleaned = lines.map(stripInternalRefs)
+  const ratioFixed = research === 'teorijski'
+    ? cleaned.map((line) => line.replace(/^OMJER TEORIJA NASPRAM ANALIZE: \d+:\d+\./, THEORETICAL_RATIO_LINE))
+    : cleaned
+  if (hasData) return ratioFixed
+  return ratioFixed.map((line) => line
     .replace(/^(OMJER TEORIJA NASPRAM ANALIZE: \d+:\d+)\./, '$1 vrijedi uz priložene podatke; bez njih težište je na teoriji, pregledu istraživanja i nacrtu istraživanja, a raspodjela riječi slijedi specifikaciju rada.')
     .replace(/;\s*barem jedan vlastiti prikaz s izvorom "autorov izračun prema…"/, '; vlastiti prikaz građe ili postupka bez vlastitih brojki')
     .replace(/vlastita analiza slučaja ili podataka/, 'vlastita analiza slučaja ili građe'))
@@ -101,4 +134,16 @@ export function summaryContentLine(hasData: boolean): string {
 /** Uloge poglavlja koje bez podataka postaju nacrt; isti uvjet kao u planu, ali u uputi poglavlja. */
 export const NO_DATA_CHAPTER_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['analiza', 'rezultati', 'rasprava', 'zakljucak'])
 
-export const NO_DATA_CHAPTER_LINE = `NACRT BEZ PODATAKA: rad nema priloženih podataka, pa ovo poglavlje opisuje što se analizira, kojom građom i postupkom te što bi koji ishod značio za tezu; bez brojke, nalaza i izračuna kojih nema. ${CONDITIONAL_IMPLICATIONS} ${DATA_MARKER_RULE}`
+export const NO_DATA_CHAPTER_LINE = `NACRT BEZ PODATAKA: rad nema priloženih podataka, pa ovo poglavlje opisuje što se analizira, kojom građom i postupkom; bez brojke, nalaza i izračuna kojih nema. ${NO_DATA_SCOPE_RULE} ${DATA_MARKER_RULE}`
+/** Dio koji nosi značenje ishoda (Rasprava, Zaključak, "Analiza i rasprava"): implikacije su uvjetne. */
+export const NO_DATA_IMPLICATION_LINE = `NACRT BEZ PODATAKA: rad nema priloženih podataka, pa ovo poglavlje govori što bi koji ishod značio za tezu, bez brojke, nalaza i izračuna kojih nema. ${CONDITIONAL_IMPLICATIONS} ${DATA_MARKER_RULE}`
+
+/** Dijelovi čiji opseg nosi opis postupka: donja granica potpoglavlja za njih ne vrijedi. */
+export const NO_DATA_DRAFT_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['analiza', 'rezultati'])
+
+/** Uvjet poglavlja bez podataka po ulozi; null kad ga dio ne treba (teorija, uvod) ili je rad teorijski. */
+export function noDataChapterLines(role: SectionRole, title: string, theoretical = false): string[] {
+  if (theoretical || !NO_DATA_CHAPTER_ROLES.has(role)) return []
+  if (!NO_DATA_DRAFT_ROLES.has(role)) return [NO_DATA_IMPLICATION_LINE]
+  return /rasprav/i.test(title) ? [NO_DATA_CHAPTER_LINE, CONDITIONAL_IMPLICATIONS] : [NO_DATA_CHAPTER_LINE]
+}

@@ -11,6 +11,8 @@ import type { EvidencePassage, EvidenceSourceRecord } from './types'
 
 /** Odlomak u uputi: server ga ionako skraćuje na 700 znakova, pa se dulji ne šalje. */
 export const SNAPSHOT_PASSAGE_CHARS = 700
+/** Odlomak u koraku plana: dovoljno da se vidi o čemu izvor govori (jedan po izvoru). */
+export const PLAN_SNAPSHOT_CHARS = 300
 /**
  * Najviše odlomaka iz jednog izvora, da jedan izvor ne istisne ostale. Pet od granice ulaza od 60.000 znakova (prije 3):
  * više građe po izvoru, a zbroj i dalje drži WRITING_TASK_LIMITS.evidenceChars.
@@ -81,6 +83,25 @@ export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnap
   const seen = new Set<string>()
   const leads = out.filter((item) => !seen.has(item.sourceId) && seen.add(item.sourceId))
   return [...leads, ...out.filter((item) => !leads.includes(item))]
+}
+
+/**
+ * Jedan odlomak po izvoru za korak plana: plan tako zna koji izvori imaju pročitan puni tekst. Bira se unutar svakog
+ * izvora; izvor čiji odlomci ne dijele riječ s naslovom rada (npr. engleski tekst uz hrvatski naslov) daje prvi odlomak,
+ * jer bi ga inače plan vodio kao "samo metapodaci".
+ */
+export function planEvidence(input: { records: readonly EvidenceSourceRecord[]; sourceIds: Iterable<string>; workTitle?: string; queries?: readonly string[] }): EvidenceSnapshot[] {
+  const allowed = new Set(input.sourceIds)
+  const focus = { title: input.workTitle, text: (input.queries ?? []).join(' ') }
+  const out: EvidenceSnapshot[] = []
+  for (const record of input.records) {
+    if (!allowed.has(record.sourceId) || out.some((item) => item.sourceId === record.sourceId) || out.length >= WRITING_TASK_LIMITS.evidencePassages) continue
+    const [best] = evidenceForSection({ records: [record], sourceIds: [record.sourceId], focus, perSource: 1, maxPassages: 1 })
+    const first = record.passages.find((passage) => passage.sourceId === record.sourceId && passage.text.trim() && !looksLikeReferences(passage.text) && !looksLikeHeading(passage.text))
+    const chosen = best ?? (first ? { sourceId: first.sourceId, pageLabel: first.pageLabel, pageKind: first.pageKind, passage: first.passage, text: first.text } : null)
+    if (chosen) out.push({ ...chosen, text: clipAtWord(chosen.text, PLAN_SNAPSHOT_CHARS) })
+  }
+  return out
 }
 
 /** Zapis punog teksta pod id-om izvora iz rada (server ga vraća pod vlastitim id-om datoteke). */

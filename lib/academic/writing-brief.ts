@@ -155,6 +155,7 @@ export function buildWritingBrief({
   scopeInTask = false,
   partOfSection = false,
   writingWords,
+  theoretical = false,
 }: {
   manuscript: ManuscriptV1
   sectionId: string
@@ -174,6 +175,8 @@ export function buildWritingBrief({
   partOfSection?: boolean
   /** Duljina dijela koji se piše u ovom pozivu; doktrina kohezije skalira pragove s njom. */
   writingWords?: number
+  /** Teorijski rad (specifikacija): bez podataka nije nacrt istraživanja, pa vrijedi protokol čitanja građe. */
+  theoretical?: boolean
 }): string {
   const index = manuscript.sections.findIndex((s) => s.id === sectionId)
   if (index < 0) throw new Error('Aktivna sekcija ne postoji.')
@@ -205,7 +208,7 @@ export function buildWritingBrief({
   const languageStudy = disc === 'humanistika' && isLanguageStudy([profile?.label, meta.program, meta.institution, manuscript.title].filter(Boolean).join(' '))
   const base = role === 'metodologija' ? methodologyProtocol(hasData, researchDesignOf({ title: manuscript.title })) : PROTOCOL[role]
   const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
-  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData)
+  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData, theoretical)
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))

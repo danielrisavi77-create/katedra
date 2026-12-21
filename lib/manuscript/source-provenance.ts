@@ -11,6 +11,13 @@ export const PROVENANCE_LABEL: Readonly<Record<SourceProvenance, string>> = {
 }
 export const FULL_TEXT_LABEL = 'puni tekst pročitan'
 export const METADATA_ONLY = 'samo metapodaci: ne pripisuj tvrdnje'
+/**
+ * Jedan rječnik stanja građe u planu, pisanju i provjeri citata (test engina 2026-12-20: isti izvor je u planu bio
+ * "samo metapodaci", u poglavlju "puni tekst pročitan", a u provjeri citata "bez građe"): tri stanja prema podacima
+ * izvora (sourceEvidenceLevel), ne prema tome što je stalo u proračun upute. Izvor koji ima sažetak, a izvadak nije
+ * prikazan, nosi ovu oznaku umjesto "samo metapodaci".
+ */
+export const ABSTRACT_NOT_SHOWN = 'sažetak postoji, ovdje nije prikazan: ne pripisuj tvrdnje'
 export const NOT_IN_LIST = 'nije na popisu izvora rada'
 
 /**

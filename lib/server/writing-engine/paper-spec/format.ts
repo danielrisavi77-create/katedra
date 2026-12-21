@@ -12,6 +12,7 @@ const PROV_LABEL: Record<Provenance, string> = {
   'fakultet:profil': 'fakultet, navedeno u profilu (student potvrđuje u uputama)',
   'fakultet:nacrt': 'upute fakulteta, nacrt nepotvrđen u Lekti (student potvrđuje u uputama)',
   'fakultet:sloj': 'sloj fakulteta (izvedeno iz prakse ustanove)',
+  student: 'zahtjev studenta',
   struka: 'zadano po struci',
   zadano: 'zadano (nije potvrđeno)',
 }
@@ -66,6 +67,8 @@ export function ratioLine(spec: PaperSpec, options: { hasData?: boolean } = {}):
   if (options.hasData === false && spec.method?.kind === 'empirijski') {
     return `OMJER RIJEČI BEZ PODATAKA: ${measured}. Omjer razine (${level}:${100 - level}) vrijedi uz priložene podatke; bez njih težište je na teoriji, pregledu istraživanja i nacrtu istraživanja, a dijelovi s nalazima su kraći nacrti analize. Zbroj riječi poglavlja ostaje ukupan cilj rada.`
   }
+  // Teorijski rad nema metodologiju ni vlastitu analizu podataka: omjer razine se ne propisuje, vrijede riječi po dijelu.
+  if (spec.method?.kind === 'teorijski') return `RASPODJELA RIJEČI: okvir i pregled literature ${theory} riječi, analiza građe ${analysis} riječi. Plan slijedi ove riječi po dijelu; omjer teorije i analize se za teorijski rad ne propisuje.`
   return `OMJER RIJEČI: ${measured}; razina traži ${level}:${100 - level} (teorija naspram metodologije i analize zajedno). Plan slijedi ove riječi po dijelu.`
 }
 
@@ -77,6 +80,7 @@ export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean 
   const dialect = citationDialectText(spec.citation.key)
   const lines = [
     'SPECIFIKACIJA RADA (izračunata algoritmom, ne nagađanjem; plan je mora slijediti, a ne izmišljati strukturu ni opseg):',
+    ...(spec.topicScope ? [`TEMA (šira od naslova; teza, pitanje i opisi dijelova zadržavaju njezino razdoblje, građu i područje): ${spec.topicScope}`] : []),
     `OPSEG: ukupno ${spec.totalWords.target} riječi (raspon ${spec.totalWords.min} do ${spec.totalWords.max}) [${PROV_LABEL[p.totalWords]}; ${spec.totalWords.basis}]. Zbroj riječi poglavlja u planu (bez sažetka i summary) neka bude ovaj iznos; 1 stranica = 300 riječi.`,
     `POGLAVLJA I OPSEG PO DIJELU [${PROV_LABEL[p.structure]}]: koristi ove naslove i ovaj redoslijed, u planu postavi "pages" prema oko-stranicama:`,
     ...(() => { let n = 0; return planSections.map((section) => sectionLine(section, UNNUMBERED.has(section.role) ? '' : `${++n}. `)) })(),

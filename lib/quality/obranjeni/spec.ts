@@ -21,7 +21,7 @@ export interface CaseSpecExtras {
 /** Tekst studija kao u otkrivanju izvora (profil i program): jezik studija ulazi u specifikaciju kao u produkciji. */
 export const caseStudyText = (c: Partial<Pick<ObranjeniCase, 'profileId' | 'programme'>>): string => `${c.profileId ?? ''} ${c.programme ?? ''}`.trim()
 
-export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'topic' | 'citationStyle'> & Partial<Pick<ObranjeniCase, 'title' | 'researchQuestion' | 'profileId' | 'programme'>>, profile?: PackProfile | null, extras: CaseSpecExtras = {}): PaperSpec {
+export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'topic' | 'citationStyle'> & Partial<Pick<ObranjeniCase, 'title' | 'researchQuestion' | 'profileId' | 'programme' | 'wordCount'>>, profile?: PackProfile | null, extras: CaseSpecExtras = {}): PaperSpec {
   const overlay = resolveFacultyOverlay({ unitId: profile?.unitId ?? '' })
   return resolvePaperSpec({
     profile: profile ? packProfileHintOf(profile) : null,
@@ -38,6 +38,7 @@ export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'top
     level: DEFAULT_LEVEL[c.workType],
     metaCitation: c.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[c.workType],
+    requestedWords: c.wordCount ?? null,
     overlayWords: overlay?.wordRange?.[c.workType] ?? null,
     overlayMinSources: overlay?.minSources?.[c.workType] ?? null,
   })

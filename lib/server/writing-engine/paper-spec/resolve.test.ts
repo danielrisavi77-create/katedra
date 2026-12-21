@@ -141,6 +141,22 @@ describe('resolvePaperSpec: opseg', () => {
     expect(approx.totalWords).toMatchObject({ min: 8100, max: 9900, target: 9000 })
   })
 
+  it('v6 plan: izričit opseg studenta nadjačava približni iskaz profila ("oko 30 stranica"), ne i strukturirana polja', () => {
+    const profile = packProfile('pravo-integrirani-diplomski')
+    const spec = resolvePaperSpec({ profile, discipline: 'pravo', workType: 'd', requestedWords: { min: 12000, max: 20000 } })
+    expect(spec.totalWords).toMatchObject({ min: 12000, max: 20000, target: 16000 })
+    expect(spec.totalWords.basis).toContain('12000 do 20000')
+    expect(spec.totalWords.basis).toContain('profil preporučuje')
+    expect(spec.provenance.totalWords).toBe('student')
+    // negativna kontrola: bez zahtjeva ostaje 9000 iz profila
+    expect(resolvePaperSpec({ profile, discipline: 'pravo', workType: 'd' }).totalWords.target).toBe(9000)
+    // strukturirana polja profila vrijede ispred zahtjeva
+    const fields = resolvePaperSpec({ profile: packProfile('agr-zavrsni'), discipline: 'prirodne', workType: 'z', requestedWords: { min: 12000, max: 20000 } })
+    expect(fields.totalWords).toMatchObject({ min: 6000, max: 9000 })
+    // bez profila zahtjev vrijedi ispred zadane vrijednosti struke
+    expect(resolvePaperSpec({ profile: null, discipline: 'pravo', workType: 'd', requestedWords: { min: 12000, max: 20000 } }).totalWords.min).toBe(12000)
+  })
+
   it('negativna kontrola: profil bez opsega zadržava zadano po struci', () => {
     const profile = packProfile('fer-zavrsni')
     expect(profile.wordMin ?? profile.wordMax ?? profile.pageMin ?? profile.pageMax).toBeUndefined()

@@ -12,7 +12,7 @@ import type { LegacyWorkType } from '../../../manuscript/types'
  * Podrijetlo vrijednosti: što je potvrđeno profilom, što je iz struke, što je zadano. `fakultet:profil` je opseg
  * koji profil fakulteta navodi samo tekstom (napomene), ne strukturiranim poljem.
  */
-export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:profil' | 'fakultet:nacrt' | 'fakultet:sloj' | 'struka' | 'zadano'
+export type Provenance = 'profil:verified' | 'profil:partial' | 'fakultet:profil' | 'fakultet:nacrt' | 'fakultet:sloj' | 'student' | 'struka' | 'zadano'
 
 /** Dijelovi koji nisu poglavlja teksta (nemaju riječi), ali ih profil može tražiti; `sazetak_strani` je sažetak na jeziku studija (ima riječi, izvan ukupnog opsega). */
 export type FrontRole = 'izjava' | 'sadrzaj' | 'kljucne_rijeci' | 'pomocni' | 'sazetak_strani'
@@ -78,6 +78,8 @@ export interface PaperSpec {
   /** Metodologija ili pristup i građa; nedostaje samo u specifikacijama izrađenim prije RP4. */
   method?: PaperMethod
   totalWords: { min: number; max: number; target: number; basis: string }
+  /** Tema kad kaže više od naslova (razdoblje, građa, područje); plan je ne smije suziti ni ispustiti. */
+  topicScope?: string
   citation: { key: string; known: boolean; confirmed: boolean }
   minSources: { total: number; books: number | null; mixCounts: { primary: number; peerReviewed: number; books: number; other: number } }
   sourceMix: SourceMix

@@ -72,6 +72,7 @@ export function buildSectionMessages({
   scopeInTask,
   partOfSection,
   writingWords,
+  theoretical,
   limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
@@ -96,6 +97,8 @@ export function buildSectionMessages({
   partOfSection?: boolean
   /** Duljina dijela koji se piše (brief skalira doktrinu kohezije). */
   writingWords?: number
+  /** Teorijski rad prema specifikaciji (brief: protokol čitanja građe umjesto nacrta istraživanja). */
+  theoretical?: boolean
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
   limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
 }) {
@@ -121,7 +124,7 @@ export function buildSectionMessages({
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
-  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask, partOfSection, writingWords }) : null
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask, partOfSection, writingWords, theoretical }) : null
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
