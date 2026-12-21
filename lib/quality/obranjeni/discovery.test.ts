@@ -241,3 +241,26 @@ describe('pravni izvori u benchmark putu: katalog ugovora EU i sluzbeni tekst cl
     expect(treatyCandidates(topicConcepts('Stavovi građana o socijalnoj Europi', ''), new Date())).toEqual([])
   })
 })
+
+describe('kvote profila u otkrivanju izvora (nalaz testa 5)', () => {
+  const withBooks = { ...spec, minSources: { ...spec.minSources, books: 3 } }
+  const list = (books: number, n = MIN) => many(n).map((c, i) => (i < books ? { ...c, type: 'book' as const, peerReviewed: false } : c))
+  const step = (s: typeof spec, over: Partial<Parameters<typeof runDiscoveryStep>[0]>) => {
+    const { provider, answer } = setup()
+    answer()
+    return runDiscoveryStep({ provider, testCase, spec: s, exclusion: undefined, supplied: null, cached: null, ...over })
+  }
+  it('profil trazi 3 knjige: 0 u rezultatu, u dostavljenom popisu ili u predmemoriji zaustavlja slucaj s brojkama i prijedlogom', async () => {
+    const found = await step(withBooks, { discover: async () => result(list(0)) })
+    expect(found).toMatchObject({ status: 'ceka', pending: [] })
+    expect((found as { reason: string }).reason).toMatch(/knjige 0 od 3 \(zahtjev profila\).*Prijedlog: dodaj ih ručno/)
+    expect((await step(withBooks, { supplied: list(2) }) as { reason: string }).reason).toContain('knjige 2 od 3')
+    // Predmemorija bez knjiga ne vrijedi: otkriva se ponovno.
+    expect(await step(withBooks, { cached: list(0), discover: async () => result(list(3)) })).toMatchObject({ status: 'gotovo', origin: 'registri' })
+  })
+  it('negativna kontrola: dovoljno knjiga prolazi, a bez izricitog zahtjeva manjak prema omjeru struke ne zaustavlja', async () => {
+    expect(await step(withBooks, { supplied: list(3) })).toMatchObject({ status: 'gotovo' })
+    expect(spec.minSources.books).toBeNull()
+    expect(await step(spec, { discover: async () => result(list(0)) })).toMatchObject({ status: 'gotovo' })
+  })
+})

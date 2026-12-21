@@ -154,3 +154,16 @@ describe('runHardChecks: pojas rubrike iz artefakata', () => {
     expect(withArtifacts.band.drzi.length).toBeLessThanOrEqual(base.band.drzi.length)
   })
 })
+
+describe('runHardChecks: najmanji broj knjiga iz profila (nalaz testa 5: FPZG 0 od 3)', () => {
+  const NAME = 'izvori: najmanji broj knjiga (profil)'
+  const check = (types: Array<string | undefined>, books: number | null) => runHardChecks({ sections: [{ title: '1. Uvod', text: 'Tekst.' }], sources: types.map((type, i) => ({ id: `s${i}`, title: `Rad ${i}`, ...(type ? { type } : {}) })) }, CASE, { sections: [], minSources: { total: 0, books } }, EXCL).checks.find((c) => c.name === NAME)
+  it('rad bez knjiga pada s brojkama; knjige i poglavlja se broje', () => {
+    expect(check(['article', 'article'], 3)).toMatchObject({ ok: false, detail: 'knjige 0 od 3' })
+    expect(check(['book', 'chapter', 'book', 'article'], 3)).toMatchObject({ ok: true })
+  })
+  it('negativna kontrola: profil bez zahtjeva i rukopis bez vrsta izvora nemaju provjeru', () => {
+    expect(check(['article'], null)).toBeUndefined()
+    expect(check([undefined, undefined], 3)).toBeUndefined()
+  })
+})

@@ -7,7 +7,7 @@
 // nikakav kljuc: koristi istu logiku odluke (unsignedScreenRows) bez potpisa; paritet s potpisivanjem dokazuje test
 // (kratkotrajni kljuc samo u testu).
 import { applyExclusion, type SourceExclusion } from '../../server/sources/exclusion'
-import { gatherPool, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
+import { gatherPool, measureQuotas, QUOTA_ADVICE, quotaNeeds, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
 import { inclusionWithStudyLanguages, studyLanguages } from '../../server/sources/study-language'
 import { screenCandidates, screenItemOf } from '../../server/sources/screen'
 import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
@@ -91,6 +91,16 @@ const tooFew = (n: number, spec: PaperSpec, how: string, note?: string): Discove
   reason: `premalo izvora: ${n} od najmanje ${spec.minSources.total} (${how}); proširi upite ili dostavi izvori/<id>.json${note ? `. ${note}` : ''}`,
 })
 
+/**
+ * Izricita kvota profila (najmanje N knjiga) zaustavlja slucaj kao i premalen ukupan broj: pravilo je fakulteta, a rad bez knjiga
+ * ne moze ga naknadno ispuniti. Manjak prema omjeru struke ne zaustavlja, nego ide u upozorenja i izvjesce.
+ */
+const quotaStop = (list: SourceCandidate[], spec: PaperSpec): DiscoveryStep | null => {
+  const quotas = measureQuotas(list, spec)
+  if (!quotas.blocking) return null
+  return { status: 'ceka', pending: [], reason: `kvota profila nije ispunjena: ${quotas.shortfalls.join('; ')}. Prijedlog: ${QUOTA_ADVICE}, pa dostavi izvori/<id>.json` }
+}
+
 /** Poruka da dopuna do minimuma nije uvrstila izvore koje je model oznacio kao drugu regiju, populaciju ili jezik (discover.ts). */
 const offTopicNote = (result: DiscoverResult): string | undefined => result.warnings.find((w) => w.startsWith('Popis staje ispod najmanjeg broja namjerno'))
 
@@ -99,10 +109,11 @@ const studyTextOf = (c: DiscoveryCase): string => `${c.profileId ?? ''} ${c.prog
 
 export async function runDiscoveryStep(input: DiscoveryInput): Promise<DiscoveryStep> {
   const { provider, testCase, spec, exclusion } = input
-  const enough = (list: SourceCandidate[]) => applyExclusion(list, exclusion).kept.length >= spec.minSources.total
+  const enough = (list: SourceCandidate[]) => { const kept = applyExclusion(list, exclusion).kept; return kept.length >= spec.minSources.total && !quotaStop(kept, spec) }
   if (input.supplied) {
     const kept = applyExclusion(input.supplied, exclusion).kept
-    return kept.length >= spec.minSources.total ? { status: 'gotovo', candidates: input.supplied, origin: 'dostavljeno' } : tooFew(kept.length, spec, 'dostavljeni izvori')
+    if (kept.length < spec.minSources.total) return tooFew(kept.length, spec, 'dostavljeni izvori')
+    return quotaStop(kept, spec) ?? { status: 'gotovo', candidates: input.supplied, origin: 'dostavljeno' }
   }
   if (input.cached && enough(input.cached)) return { status: 'gotovo', candidates: input.cached, origin: 'predmemorija' }
 
@@ -131,7 +142,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
       // Kao u produkciji: mreza (web pogoci potvrdeni u registrima + registri), pa ocjena relevantnosti modelom ("probir",
       // uloga checks), pa odabir. U rad ide samo izvor koji je relevantan po pojmovima teme I koji model prihvati s razlogom.
       pool = input.cachedPool ?? await gatherPool(options)
-      const items = screenItems(pool, Math.max(30, spec.minSources.total))
+      const items = screenItems(pool, Math.max(30, spec.minSources.total), quotaNeeds(spec).books, quotaNeeds(spec).primary)
       const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(spec.researchPlan.inclusion, studyLanguages(studyTextOf(testCase))), exclusion: spec.researchPlan.exclusion }
       const prompt = buildScreenPrompt({ ...info, items: items.map(screenItemOf) })
       const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
@@ -153,5 +164,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
   }
   const kept = applyExclusion(result.candidates, exclusion).kept
   if (kept.length < spec.minSources.total) return { ...tooFew(kept.length, spec, `upiti: ${result.queries.join(' | ')}`, offTopicNote(result)), ...(pool ? { pool } : {}) }
+  const stopped = quotaStop(kept, spec)
+  if (stopped) return { ...stopped, ...(pool ? { pool } : {}) }
   return { status: 'gotovo', candidates: result.candidates, origin: 'registri', result, modelStep: pojmovi, webStep, webReport, ...(screenStep ? { screenStep } : {}), ...(pool ? { pool } : {}) }
 }

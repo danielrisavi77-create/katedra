@@ -97,6 +97,29 @@ export interface DiscoverResult {
   openCopies?: number
   /** Prijedlog pojmova modela nakon provjere: prihvaceni (hrvatski oblici) i odbijeni s razlogom. Bez prijedloga nema polja. */
   conceptProposal?: TopicConcepts['proposal']
+  /** Kvote profila izmjerene nad popisom (knjige, primarna gradja, recenzirano barem pola); bez polja za rucno slozene rezultate. */
+  quotas?: SourceQuotas
+}
+
+/** Jedna kvota: potrebno i stvarno u popisu. */
+export interface QuotaLine { need: number; have: number }
+
+/**
+ * Kvote profila kao mjerljiv uvjet (nalaz testa 5). `profileBooks` je izricit zahtjev profila ("najmanje tri knjige"); `books` i
+ * `primary` su udjeli iz omjera vrsta izvora za struku; `reviewed` je kriterij ukljucivanja "najmanje polovica jedinica recenzirani
+ * izvori ili primarna gradja". `shortfalls` su recenice s brojkama za studenta. `blocking`: manjak izricitog zahtjeva profila
+ * zaustavlja tijek kao i premalen ukupan broj izvora; ostali manjci samo upozoravaju jer omjer struke nije pravilo fakulteta.
+ */
+export interface SourceQuotas {
+  profileBooks: QuotaLine | null
+  books: QuotaLine
+  primary: QuotaLine
+  reviewed: QuotaLine | null
+  /** Izvori koji nisu dopuna do minimuma (need je najmanji broj izvora): minimum dosegnut dopunom nije potvrda. */
+  confirmed: QuotaLine
+  met: boolean
+  blocking: boolean
+  shortfalls: string[]
 }
 
 /** Skup kandidata prije odabira (mreza je gotova): benchmark ga sprema da ocjena modelom bude ponovljiva. */
@@ -777,22 +800,86 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   ranked.sort(rankOrder)
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.
   const seenTitles = new Set<string>()
-  const unique = ranked.filter((r) => { const k = titleKey(r.title); if (seenTitles.has(k)) return false; seenTitles.add(k); return true })
+  const unique = dedupeWorks(ranked.filter((r) => { const k = titleKey(r.title); if (seenTitles.has(k)) return false; seenTitles.add(k); return true }))
   return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: [...new Set(concepts.groups.filter((g) => !g.geo).map((g) => g.hr).filter((hr, i, all) => all.findIndex((o) => fold(o) === fold(hr)) === i))], rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}) }
 }
 
+const hostLikeTitle = (title: string): boolean => { const t = title.trim(); return t.length > 0 && !/\s/.test(t) && /\.[a-z]{2,}$/i.test(t) }
+const firstFamily = (c: Pick<SourceCandidate, 'authors'>): string => foldDiacritics(c.authors[0]?.family ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+
+/** Oznaka knjige iz DOI-ja poglavlja ili knjige: ISBN-13 u DOI-ju, inace DOI bez oznake poglavlja; null kad se knjiga ne prepoznaje. */
+export function bookDoiRoot(doi: string | null | undefined): string | null {
+  if (!doi) return null
+  const isbn = /97[89](?:-?\d){10}/.exec(doi)
+  if (isbn) return isbn[0].replace(/-/g, '')
+  const m = /^(.+?)(?:\.\d{3}\.\d{4}|\.ch-?\d+)$/.exec(doi.toLowerCase())
+  return m ? m[1] : null
+}
+
+const authorKey = (c: Pick<SourceCandidate, 'authors'>): string => c.authors.map((a) => foldDiacritics(a.family).toLowerCase().replace(/[^a-z0-9]+/g, '')).sort().join('|')
+
+/**
+ * Isto djelo pod dva zapisa (nalaz testa 5): (a) dva poglavlja iste knjige istih autora (isti ISBN u DOI-ju) ili (b) isti prvi
+ * autor, godina i izdanje kad jedan zapis umjesto naslova ima adresu stranice (web pogodak bez naslova). Dva clanka istog autora
+ * u istom izdanju i godini s pravim naslovima i prilozi razlicitih autora u istom zborniku ostaju zasebni radovi.
+ */
+export function isSameWork(a: SourceCandidate, b: SourceCandidate): boolean {
+  const first = firstFamily(a)
+  if (!first || first !== firstFamily(b)) return false
+  const root = bookDoiRoot(a.doi)
+  if (isBook(a) && isBook(b) && root && root === bookDoiRoot(b.doi) && authorKey(a) === authorKey(b)) return true
+  const venue = (c: SourceCandidate) => foldDiacritics(c.venue ?? '').toLowerCase().trim()
+  return a.year !== null && a.year === b.year && Boolean(venue(a)) && venue(a) === venue(b) && (hostLikeTitle(a.title) || hostLikeTitle(b.title))
+}
+
+const VERDICT_RANK: Record<ScreenVerdict, number> = { yes: 3, maybe: 2, no: 0 }
+
+/**
+ * Popis bez duplikata istog djela: ostaje zapis s pravim naslovom, zatim povoljnije ocijenjen (kad ocjena postoji, da prihvaceno
+ * poglavlje ne ispadne zbog neocijenjenog ili odbijenog poglavlja iste knjige), zatim s DOI-jem, pa raniji u popisu.
+ */
+export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdicts?: ReadonlyMap<string, ScreenVerdict>): T[] {
+  const verdictRank = (x: T) => { const v = verdicts?.get(x.id); return v ? VERDICT_RANK[v] : 1 }
+  const quality = (x: T) => Number(!hostLikeTitle(x.title)) * 100 + verdictRank(x) * 10 + Number(Boolean(x.doi))
+  const out: T[] = []
+  for (const c of list) {
+    const at = out.findIndex((o) => isSameWork(o, c))
+    if (at < 0) out.push(c)
+    else if (quality(c) > quality(out[at])) out[at] = c
+  }
+  return out
+}
+
+/** Knjiga po vrsti zapisa: i recenzirana knjiga je knjiga, iako je u mjesavini u skupini "recenzirano". */
+const isBook = (c: SourceCandidate): boolean => c.type === 'book' || c.type === 'chapter'
+const isPrimary = (c: SourceCandidate): boolean => c.type === 'legal' || c.type === 'report'
+const isReviewedOrPrimary = (c: SourceCandidate): boolean => c.peerReviewed || isPrimary(c)
+
+/** Kriterij ukljucivanja iz paper-spec/resolve.ts (diplomski i poslijediplomski). */
+const REVIEWED_RULE = /najmanje polovica jedinica recenzirani/
+const halfReviewed = (spec: PaperSpec): boolean => spec.researchPlan.inclusion.some((i) => REVIEWED_RULE.test(i))
+
+/** Potrebni brojevi po vrsti izvora: `profileBooks` izricit zahtjev profila, ostalo iz omjera struke (samo kad ga struka uopce trazi). */
+export function quotaNeeds(spec: PaperSpec): { profileBooks: number; books: number; primary: number } {
+  const profileBooks = spec.minSources.books ?? 0
+  // Udio struke nikad ne trazi vise izvora jedne vrste nego sto je najmanji ukupan broj.
+  const share = (kind: 'books' | 'primary') => (spec.sourceMix[kind] > 0 ? Math.min(spec.minSources.mixCounts[kind], spec.minSources.total) : 0)
+  return { profileBooks, books: Math.max(profileBooks, share('books')), primary: share('primary') }
+}
+
 /** Ocjena modelom za skup: relevantni (do 3 x limit) i najboljih `limit` "mozda", redom bodova. */
-export function screenItems(pool: DiscoverPool, limit: number, minBooks = 0): RankedSource[] {
+export function screenItems(pool: DiscoverPool, limit: number, minBooks = 0, minPrimary = 0): RankedSource[] {
   const relevant = pool.ranked.filter((r) => r.relevanceLevel === 'relevant').slice(0, limit * 3)
   const maybe = pool.ranked.filter((r) => r.relevanceLevel === 'maybe').slice(0, limit)
   const items = [...relevant, ...maybe]
-  // Profil koji trazi knjige: knjige slabijeg ranga (clanci ih bodovima nadmasuju) ipak idu u probir, najmanje dvostruko vise od minimuma.
-  if (minBooks > 0) {
+  // Kvote: knjige i primarna gradja slabijeg ranga (clanci ih bodovima nadmasuju) ipak idu u probir, najmanje dvostruko vise od potrebnog.
+  const addKind = (need: number, member: (r: RankedSource) => boolean) => {
+    if (need <= 0) return
     const have = new Set(items.map((r) => r.id))
-    const books = pool.ranked.filter((r) => r.bucket === 'books' && !have.has(r.id))
-    const inItems = items.filter((r) => r.bucket === 'books').length
-    items.push(...books.slice(0, Math.max(0, minBooks * 2 - inItems)))
+    items.push(...pool.ranked.filter((r) => member(r) && !have.has(r.id)).slice(0, Math.max(0, need * 2 - items.filter(member).length)))
   }
+  addKind(minBooks, isBook)
+  addKind(minPrimary, isPrimary)
   return items
 }
 
@@ -840,36 +927,84 @@ export function relevanceTier(r: RankedSource): number {
 
 const byTier = (a: RankedSource, b: RankedSource) => relevanceTier(a) - relevanceTier(b) || rankOrder(a, b)
 
+interface QuotaFill { picked: RankedSource[]; added: number; offTopic?: number }
+
 /**
- * Profil koji trazi knjige (spec.minSources.books): popis bez dovoljno knjiga dopunjuje se knjigama koje je model ocijenio "da" ili "mozda"
- * (nikad "ne" ni drugu regiju, populaciju ili jezik), po bodovima. Knjiga ulazi umjesto najslabijeg clanka dopune, a ako dopune nema, umjesto
- * najslabijeg nezasticenog izvora; zasticeni su temeljni radovi, primarni izvori i izvori koje je model prihvatio ("da" s razlogom).
- * Bez ocjene modela knjige ulaze samo ako su po pojmovima relevantne. Vraca novi popis i broj dodanih knjiga.
+ * Knjige do potrebnog broja (spec.minSources.books ili udio struke): vidi ensureQuota. Izricit zahtjev profila (`allowOffTopic`) smije,
+ * kad knjiga po temi nema dovoljno, uzeti i "mozda" knjigu druge regije, populacije ili jezika kao teorijsku podlogu, s oznakom.
  */
-export function ensureBooks(picked: RankedSource[], judged: RankedSource[], minBooks: number, reasons: ReadonlyMap<string, string> | null, discipline?: string): { picked: RankedSource[]; added: number } {
-  const isBook = (r: RankedSource) => r.bucket === 'books'
-  const have = picked.filter(isBook).length
-  if (minBooks <= 0 || have >= minBooks) return { picked, added: 0 }
+export function ensureBooks(picked: RankedSource[], judged: RankedSource[], minBooks: number, reasons: ReadonlyMap<string, string> | null, discipline?: string, opts: { allowOffTopic?: boolean; limit?: number } = {}): QuotaFill {
+  return ensureQuota(picked, judged, { need: () => minBooks, member: isBook, reasons, discipline, ...opts })
+}
+
+/** Izvor koji dopuna kvote nikad ne istiskuje: temeljni radovi, primarni izvori, knjige i izvori koje je model prihvatio ("da" s razlogom). */
+const quotaProtected = (p: RankedSource): boolean => isBook(p) || isPrimary(p) || p.classicRank !== undefined || p.foundational === true || p.relevanceBasis === 'primarni' || p.relevanceBasis === 'temeljni' || (p.screening === 'yes' && modelReason(p))
+
+interface QuotaRequest {
+  /** Potrebno za popis duljine n (kriterij "barem polovica" ovisi o duljini). */
+  need: (n: number) => number
+  member: (r: RankedSource) => boolean
+  reasons: ReadonlyMap<string, string> | null
+  discipline?: string
+  allowOffTopic?: boolean
+  /** Najveca duljina popisa kad nema sto istisnuti; bez nje popis smije rasti (izricit zahtjev profila). */
+  limit?: number
+}
+
+/**
+ * Dopuna kvote iz bazena: kandidati koje je model ocijenio "da" ili "mozda" (nikad "ne"; bez ocjene modela samo po pojmovima
+ * relevantni), prvo oni po temi, tek zatim (uz `allowOffTopic`) druga regija, populacija ili jezik. Novi izvor istiskuje najslabiju
+ * dopunu, a ako je nema, najslabiji nezasticeni izvor koji sam ne pripada kvoti.
+ */
+function ensureQuota(picked: RankedSource[], judged: RankedSource[], o: QuotaRequest): QuotaFill {
+  let have = picked.filter(o.member).length
+  if (have >= o.need(picked.length)) return { picked, added: 0 }
   const taken = new Set(picked.map((p) => p.id))
-  const tier = (r: RankedSource) => (r.screening === 'yes' ? 0 : 1)
+  const labelled = (r: RankedSource) => Number(Boolean(r.relevanceReason?.startsWith(TOP_UP_LABEL)))
+  const isOff = (r: RankedSource) => Boolean(o.reasons) && isOffTopicReason(o.reasons?.get(r.id), { discipline: o.discipline, candidate: r })
   const eligible = judged
-    .filter((r) => isBook(r) && !taken.has(r.id) && (reasons ? (r.screening === 'yes' || r.screening === 'maybe') && !isOffTopicReason(reasons.get(r.id), { discipline, candidate: r }) : r.relevanceLevel === 'relevant'))
-    .sort((a, b) => tier(a) - tier(b) || b.score - a.score || (a.id < b.id ? -1 : 1))
+    .filter((r) => o.member(r) && !taken.has(r.id) && (o.reasons ? r.screening === 'yes' || r.screening === 'maybe' : r.relevanceLevel === 'relevant'))
+    .map((r) => ({ r, off: isOff(r) }))
+    .filter((c) => o.allowOffTopic || !c.off)
+    .sort((a, b) => Number(a.off) - Number(b.off) || Number(b.r.screening === 'yes') - Number(a.r.screening === 'yes') || b.r.score - a.r.score || (a.r.id < b.r.id ? -1 : 1))
   let out = [...picked]
   let added = 0
-  const protectedPick = (p: RankedSource) => isBook(p) || p.classicRank !== undefined || p.foundational === true || p.bucket === 'primary' || p.relevanceBasis === 'primarni' || p.relevanceBasis === 'temeljni' || (p.screening === 'yes' && modelReason(p))
-  for (const book of eligible) {
-    if (have + added >= minBooks) break
-    const entry: RankedSource = book.screening === 'yes' && modelReason(book) ? { ...book, relevanceLevel: 'relevant', relevanceBasis: 'model' } : { ...book, relevanceLevel: 'relevant', relevanceReason: `${TOP_UP_LABEL}. ${book.relevanceReason ?? ''}`.trim() }
-    const victims = out.filter((p) => !protectedPick(p)).sort((a, b) => Number(Boolean(b.relevanceReason?.startsWith(TOP_UP_LABEL))) - Number(Boolean(a.relevanceReason?.startsWith(TOP_UP_LABEL))) || a.score - b.score || (a.id < b.id ? 1 : -1))
-    const victim = victims[0]
-    if (!victim) { out.push(entry); added += 1; continue }
-    out = out.filter((p) => p.id !== victim.id)
-    out.push(entry)
+  let offTopic = 0
+  for (const { r, off } of eligible) {
+    if (have >= o.need(out.length)) break
+    const victim = out.filter((p) => !quotaProtected(p) && !o.member(p)).sort((a, b) => labelled(b) - labelled(a) || a.score - b.score || (a.id < b.id ? 1 : -1))[0]
+    if (!victim && o.limit !== undefined && out.length >= o.limit) break
+    if (victim) out = out.filter((p) => p.id !== victim.id)
+    out.push(!off && r.screening === 'yes' && modelReason(r)
+      ? { ...r, relevanceLevel: 'relevant', relevanceBasis: 'model' }
+      : { ...r, relevanceLevel: 'relevant', relevanceReason: `${TOP_UP_LABEL}. ${off ? 'Druga regija, populacija ili jezik, samo kao teorijska podloga. ' : ''}${r.relevanceReason ?? ''}`.trim() })
+    have += 1
     added += 1
+    if (off) offTopic += 1
   }
-  return { picked: out, added }
+  return { picked: out, added, ...(offTopic ? { offTopic } : {}) }
 }
+
+/** Kvote profila nad popisom (vidi SourceQuotas); radi i nad dostavljenim izvorima bez bodova. */
+export function measureQuotas(list: ReadonlyArray<SourceCandidate & { relevanceReason?: string }>, spec: PaperSpec): SourceQuotas {
+  const needs = quotaNeeds(spec)
+  const have = list.filter(isBook).length
+  const profileBooks: QuotaLine | null = needs.profileBooks > 0 ? { need: needs.profileBooks, have } : null
+  const books: QuotaLine = { need: needs.books, have }
+  const primary: QuotaLine = { need: needs.primary, have: list.filter(isPrimary).length }
+  const reviewed: QuotaLine | null = halfReviewed(spec) ? { need: Math.ceil(list.length / 2), have: list.filter(isReviewedOrPrimary).length } : null
+  const confirmed: QuotaLine = { need: spec.minSources.total, have: list.filter((c) => !c.relevanceReason?.startsWith(TOP_UP_LABEL)).length }
+  const short = (line: QuotaLine | null): line is QuotaLine => line !== null && line.have < line.need
+  const shortfalls: string[] = []
+  if (short(profileBooks)) shortfalls.push(`knjige ${have} od ${profileBooks.need} (zahtjev profila)`)
+  else if (short(books)) shortfalls.push(`knjige ${have} od ${books.need} (omjer vrsta izvora za struku)`)
+  if (short(primary)) shortfalls.push(`primarni i službeni izvori ${primary.have} od ${primary.need} (omjer vrsta izvora za struku)`)
+  if (short(reviewed)) shortfalls.push(`recenzirani ili primarni izvori ${reviewed.have} od ${reviewed.need} (barem polovica popisa)`)
+  return { profileBooks, books, primary, reviewed, confirmed, met: shortfalls.length === 0, blocking: short(profileBooks), shortfalls }
+}
+
+/** Sto student moze napraviti kad bazen ne moze ispuniti kvotu. */
+export const QUOTA_ADVICE = 'dodaj ih ručno (knjižnica fakulteta, službene stranice nadležnih tijela), prihvati izvore tih vrsta s popisa "možda relevantno" ili proširi upite'
 
 export interface ModelScreening { verdicts: Map<string, ScreenVerdict>; reasons: Map<string, string> }
 
@@ -878,8 +1013,10 @@ export interface ModelScreening { verdicts: Map<string, ScreenVerdict>; reasons:
  * relevantan i po pojmovima (ili dokazu) I koji model prihvati s razlogom. Bez dovoljno relevantnih popis je kraci
  * (nikad se ne dopunjuje sumnjivima) i meetsMinSources je false.
  */
-export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; limit?: number; screening?: ModelScreening | null }): DiscoverResult {
+export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; limit?: number; screening?: ModelScreening | null }): DiscoverResult {
   const { spec } = input
+  // Isti rad pod dva zapisa (poglavlja iste knjige, clanak s DOI-jem i web pogodak): jedan zapis po djelu, i za spremljene skupove.
+  const pool: DiscoverPool = { ...poolIn, ranked: dedupeWorks(poolIn.ranked, input.screening?.verdicts) }
   const limit = Math.max(1, Math.min(100, Math.max(input.limit ?? 30, spec.minSources.total)))
   const warnings = [...pool.warnings]
   const coverage = pool.coverage.map((r) => ({ ...r, kept: 0 }))
@@ -908,16 +1045,26 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const basePicked = preferOpenCopies(ensureClassics(ensureTheoryShare(ensureLanguageShare(balanced.picked, relevant, pool.filters, limit), relevant, conceptTokens, limit, []), relevant, limit), relevant, conceptTokens)
   const topUp = input.screening ? topUpToMinimum(basePicked, judged, spec.minSources.total, limit, input.screening.reasons, spec.discipline) : []
   const isLabelled = (r: RankedSource) => Boolean(r.relevanceReason?.startsWith(TOP_UP_LABEL))
-  // Profil koji trazi knjige: manjak se dopunjuje knjigama koje je model ocijenio "da" ili "mozda" (ne drugu regiju), umjesto najslabije dopune.
-  const withBooks = ensureBooks([...basePicked, ...topUp], judged, spec.minSources.books ?? 0, input.screening?.reasons ?? null, spec.discipline)
-  const merged = withBooks.picked
+  // Kvote profila: manjak se dopunjuje ocijenjenim izvorima trazene vrste iz bazena, umjesto najslabije dopune (ensureQuota).
+  const reasonsOf = input.screening?.reasons ?? null
+  const needs = quotaNeeds(spec)
+  const shared = { reasons: reasonsOf, discipline: spec.discipline, limit }
+  const withBooks = ensureBooks([...basePicked, ...topUp], judged, needs.profileBooks, reasonsOf, spec.discipline, { allowOffTopic: true })
+  const withMixBooks = ensureBooks(withBooks.picked, judged, needs.books, reasonsOf, spec.discipline, { limit })
+  const withPrimary = ensureQuota(withMixBooks.picked, judged, { ...shared, need: () => needs.primary, member: isPrimary })
+  const withReviewed = ensureQuota(withPrimary.picked, judged, { ...shared, need: (n) => (halfReviewed(spec) ? Math.ceil(n / 2) : 0), member: isReviewedOrPrimary })
+  const merged = withReviewed.picked
   const picked = [...merged.filter((r) => !isLabelled(r)).sort(byTier), ...merged.filter(isLabelled)]
   const mergedIds = new Set(merged.map((r) => r.id))
   const labelled = topUp.filter((r) => isLabelled(r) && mergedIds.has(r.id)).length
   const accepted = topUp.filter((r) => !isLabelled(r) && mergedIds.has(r.id)).length
   if (labelled > 0) warnings.push(`${labelled} izvora dopunjeno do najmanjeg broja (${spec.minSources.total}): model ih je ocijenio "da" ili "možda", ali ne pogađaju jezgru teme dovoljno čvrsto. Svaki nosi oznaku "${TOP_UP_LABEL}"; potvrdi ih ili ukloni.`)
   if (accepted > 0) warnings.push(`${accepted} izvora uvršteno jer ih je model prihvatio ("da" s razlogom), a pogađaju glavni pojam teme, iako ostali pojmovi pogađaju samo djelomično.`)
-  if (withBooks.added > 0) warnings.push(`${withBooks.added} ${withBooks.added === 1 ? 'knjiga uvrštena' : 'knjige uvrštene'} da se dosegne najmanji broj knjiga profila (${spec.minSources.books}): model ih je ocijenio "da" ili "možda" (ne druga regija, populacija ili jezik). Provjeri ih prije korištenja; knjige često imaju otvoren samo sažetak.`)
+  const addedBooks = withBooks.added + withMixBooks.added
+  if (addedBooks > 0) warnings.push(`Uvrštene knjige radi kvote (${needs.profileBooks > 0 ? `profil traži najmanje ${needs.profileBooks}` : `omjer struke traži ${needs.books}`}): ${addedBooks}. Model ih je ocijenio "da" ili "možda", nikad "ne". Provjeri ih prije korištenja; knjige često imaju otvoren samo sažetak.`)
+  if (withBooks.offTopic) warnings.push(`Od tih knjiga model je kao drugu regiju, populaciju ili jezik označio: ${withBooks.offTopic}. Uvrštene su samo zato što profil traži knjige, a knjiga po temi u bazenu nema dovoljno. Svaka nosi oznaku "${TOP_UP_LABEL}": zadrži je kao teorijsku podlogu ili zamijeni.`)
+  if (withPrimary.added > 0) warnings.push(`Uvršteni primarni ili službeni izvori radi omjera struke (${needs.primary}): ${withPrimary.added}. Provjeri ih.`)
+  if (withReviewed.added > 0) warnings.push(`Uvršteni recenzirani izvori umjesto slabijih nerecenziranih: ${withReviewed.added}. Najmanje polovica popisa mora biti recenzirana ili primarna građa.`)
   const target = balanced.report.target
   const actual = Object.fromEntries(BUCKETS.map((b) => [b, picked.filter((p) => p.bucket === b).length])) as Record<MixBucket, number>
   const report: MixReport = { target, actual, shortfall: Object.fromEntries(BUCKETS.map((b) => [b, Math.max(0, target[b] - actual[b])])) as Record<MixBucket, number> }
@@ -934,18 +1081,22 @@ export function selectFromPool(pool: DiscoverPool, input: { spec: PaperSpec; lim
   const offTopic = input.screening && !meetsMinSources ? judged.filter((r) => !pickedIds.has(r.id) && r.screening !== 'no' && (r.screening === 'yes' || r.screening === 'maybe') && isOffTopicReason(input.screening!.reasons.get(r.id), { discipline: spec.discipline, candidate: r })).length : 0
   if (offTopic) warnings.push(`Popis staje ispod najmanjeg broja namjerno: ${offTopic} izvora koje je model označio kao drugu regiju, populaciju ili jezik ne pogađa pitanje rada, pa ih dopuna ne uvrštava. Prijedlog: proširi upite hrvatskim i regionalnim pojmovima, dodaj izvore ručno ili prihvati izvore s popisa "možda relevantno" koje sam procijeniš relevantnima.`)
   for (const b of BUCKETS) if (report.shortfall[b] > 0 && report.target[b] > 0) warnings.push(`Mješavina: nedostaje ${report.shortfall[b]} izvora vrste "${b}" (registri ih ne pokrivaju ili ih nema u rezultatima).`)
-  const needBooks = spec.minSources.books ?? 0
-  if (needBooks > 0 && actual.books < needBooks) warnings.push(`Profil traži najmanje ${needBooks} ${needBooks === 1 ? 'knjigu' : 'knjige'}, a u popisu ih je ${actual.books}: dodaj ${needBooks - actual.books === 1 ? 'knjigu' : 'knjige'} ručno ili prihvati knjige s popisa "možda relevantno".`)
+  const quotas = measureQuotas(picked, spec)
+  const needBooks = needs.profileBooks
+  if (quotas.blocking) warnings.push(`Profil traži najmanje ${needBooks} ${needBooks === 1 ? 'knjigu' : 'knjige'}, a u popisu ih je ${quotas.books.have}: dodaj ${needBooks - quotas.books.have === 1 ? 'knjigu' : 'knjige'} ručno ili prihvati knjige s popisa "možda relevantno".`)
+  if (!quotas.met) warnings.push(`Kvote izvora nisu ispunjene: ${quotas.shortfalls.join('; ')}. U bazenu nema dovoljno prihvatljivih izvora tih vrsta. Prijedlog: ${QUOTA_ADVICE}.`)
+  // Minimum dosegnut dopunom nije potvrda: student mora znati koliki je dio popisa samo "mozda".
+  if (input.screening && meetsMinSources && quotas.confirmed.have < quotas.confirmed.need) warnings.push(`Najmanji broj izvora (${quotas.confirmed.need}) dosegnut je tek dopunom: potvrđeno je ${quotas.confirmed.have} od ${picked.length}, a ${picked.length - quotas.confirmed.have} je samo "možda". Prije pisanja potvrdi ili zamijeni dopunjene izvore.`)
   const failed = coverage.filter((r) => r.status === 'error').length
   if (failed) warnings.push(`${failed} poziva registrima nije uspjelo; popis je možda nepotpun.`)
-  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, openCopies: countOpenCopies(picked), ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
+  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, openCopies: countOpenCopies(picked), quotas, ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
 }
 
 export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverResult> {
   const pool = await gatherPool(opts)
   let screening: ModelScreening | null = null
   if (opts.screen) {
-    const items = screenItems(pool, Math.max(opts.limit ?? 30, opts.spec.minSources.total), opts.spec.minSources.books ?? 0)
+    const items = screenItems(pool, Math.max(opts.limit ?? 30, opts.spec.minSources.total), quotaNeeds(opts.spec).books, quotaNeeds(opts.spec).primary)
     try {
       screening = await screenCandidates(items, opts.screen, { topic: opts.topic, researchQuestion: opts.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(opts.spec.researchPlan.inclusion, studyLanguages(opts.studyText)), exclusion: opts.spec.researchPlan.exclusion, discipline: opts.spec.discipline })
     } catch (error) {
