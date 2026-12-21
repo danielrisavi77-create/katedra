@@ -155,3 +155,13 @@ export async function openalexOaCopiesByDoi(http: SearchContext['http'], doi: st
   }
   return out
 }
+
+/** Naslov i prezimena autora rada po DOI-ju (za provjeru da dohvaceni PDF pripada upravo tom radu). */
+export async function openalexWorkIdentityByDoi(http: SearchContext['http'], doi: string, env: SearchContext['env']): Promise<{ title: string | null; families: string[] }> {
+  const email = env.KATEDRA_CONTACT_EMAIL?.trim()
+  const params = new URLSearchParams({ select: 'title,authorships' })
+  if (email) params.set('mailto', email)
+  const json = await http.getJson<{ title?: string | null; authorships?: Array<{ author?: { display_name?: string | null } | null }> | null }>(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?${params}`, { limiter: 'openalex', headers: openalexHeaders(env) })
+  const families = (json.authorships ?? []).map((a) => (a.author?.display_name ?? '').trim().split(/\s+/).pop() ?? '').filter((f) => f.length >= 3)
+  return { title: json.title?.trim() || null, families }
+}

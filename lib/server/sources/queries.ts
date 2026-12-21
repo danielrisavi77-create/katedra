@@ -188,6 +188,77 @@ export function topicPhrases(text: string): string[][] {
   return chunks.map((chunk) => chunk.filter((t) => { const f = foldDiacritics(t); if (seen.has(f)) return false; seen.add(f); return true })).filter((chunk) => chunk.length)
 }
 
+/**
+ * Imenice za nominativ upita: [nominativ, rod (m/f/n), broj (s/p), oblici bez dijakritika]. Upit je pojam u nominativu
+ * ("nadzor poslodavca", ne "nadzora poslodavca"): trazilice registara ne svode genitiv na osnovni oblik. Samo rjecnik struke;
+ * nepoznata imenica ostavlja skupinu netaknutom (bolje odrezan genitiv nego izmisljen oblik).
+ */
+const NOUN_FORMS: Array<[string, 'm' | 'f' | 'n', 's' | 'p', string[]]> = [
+  ['mreže', 'f', 'p', ['mreze', 'mreza', 'mrezama', 'mrezi']], ['nadzor', 'm', 's', ['nadzor', 'nadzora', 'nadzoru', 'nadzorom']],
+  ['poslodavac', 'm', 's', ['poslodavac', 'poslodavca', 'poslodavcu', 'poslodavcem']], ['zaposlenici', 'm', 'p', ['zaposlenici', 'zaposlenika', 'zaposlenicima']],
+  ['marketing', 'm', 's', ['marketing', 'marketinga', 'marketingu', 'marketingom']], ['poduzeća', 'n', 'p', ['poduzeca', 'poduzecima', 'poduzece']],
+  ['sadržaj', 'm', 's', ['sadrzaj', 'sadrzaja', 'sadrzaju', 'sadrzajem']], ['birači', 'm', 'p', ['biraca', 'biracima']],
+  ['pravo', 'n', 's', ['pravo', 'prava', 'pravu', 'pravom']], ['županija', 'f', 's', ['zupanija', 'zupanije', 'zupaniji', 'zupaniju', 'zupanijom']],
+  ['angažman', 'm', 's', ['angazman', 'angazmana', 'angazmanu', 'angazmanom']], ['izbori', 'm', 'p', ['izbori', 'izbora', 'izborima']],
+  ['participacija', 'f', 's', ['participacija', 'participacije', 'participaciji', 'participacijom', 'participaciju']], ['mnijenje', 'n', 's', ['mnijenje', 'mnijenja', 'mnijenju']],
+  ['politika', 'f', 's', ['politika', 'politike', 'politici', 'politikom', 'politiku']], ['komunikacija', 'f', 's', ['komunikacija', 'komunikacije', 'komunikaciji', 'komunikacijom', 'komunikaciju']],
+  ['kampanja', 'f', 's', ['kampanja', 'kampanje', 'kampanji', 'kampanjom', 'kampanju']], ['zaštita', 'f', 's', ['zastita', 'zastite', 'zastiti', 'zastitom', 'zastitu']],
+  ['podaci', 'm', 'p', ['podaci', 'podataka', 'podacima']], ['obrada', 'f', 's', ['obrada', 'obrade', 'obradi', 'obradom', 'obradu']],
+  ['privatnost', 'f', 's', ['privatnost', 'privatnosti', 'privatnoscu']], ['odgovornost', 'f', 's', ['odgovornost', 'odgovornosti', 'odgovornoscu']],
+  ['inflacija', 'f', 's', ['inflacija', 'inflacije', 'inflaciji', 'inflacijom', 'inflaciju']], ['potrošnja', 'f', 's', ['potrosnja', 'potrosnje', 'potrosnji', 'potrosnjom', 'potrosnju']],
+  ['kućanstva', 'n', 'p', ['kucanstva', 'kucanstvima', 'kucanstvo']], ['tržište', 'n', 's', ['trziste', 'trzista', 'trzistu', 'trzistem']],
+  ['mladi', 'm', 'p', ['mladi', 'mladih', 'mladima']], ['građani', 'm', 'p', ['gradjani', 'gradjana', 'gradjanima']],
+  ['stranke', 'f', 'p', ['stranke', 'stranaka', 'strankama']], ['mediji', 'm', 'p', ['mediji', 'medija', 'medijima']],
+  ['sustav', 'm', 's', ['sustav', 'sustava', 'sustavu', 'sustavom']], ['zakon', 'm', 's', ['zakon', 'zakona', 'zakonu', 'zakonom']],
+  ['izlaznost', 'f', 's', ['izlaznost', 'izlaznosti', 'izlaznoscu']], ['hrvatska', 'f', 's', ['hrvatskoj']], ['uredba', 'f', 's', ['uredba', 'uredbe', 'uredbi', 'uredbom', 'uredbu']], ['alati', 'm', 'p', ['alati', 'alata', 'alatima']], ['novine', 'f', 'p', ['novine', 'novina', 'novinama']],
+]
+/** Nastavci pridjevskih oblika zavisnih padeza (svedeno): odrezuju se do osnove pridjeva. */
+const ADJ_ENDING = /(?:oga|ega|ome|emu|omu|og|eg|om|em|oj|ej|ih|ima|im)$/
+const ADJ_NOM: Record<string, string> = { 'm-s': 'i', 'f-s': 'a', 'n-s': 'o', 'm-p': 'i', 'f-p': 'e', 'n-p': 'a' }
+const nounIndex = (() => {
+  const m = new Map<string, [string, 'm' | 'f' | 'n', 's' | 'p']>()
+  for (const [nom, g, n, forms] of NOUN_FORMS) { m.set(foldDiacritics(nom), [nom, g, n]); for (const f of forms) m.set(f, [nom, g, n]) }
+  return m
+})()
+
+/**
+ * Prva imenicka skupina (pridjevi + imenica) u nominativu: "digitalnog marketinga" -> "digitalni marketing",
+ * "društvenih mreža" -> "društvene mreže", "hrvatskom pravu" -> "hrvatsko pravo". Zavisni genitiv iza glavne imenice ostaje
+ * ("nadzor poslodavca"), kratica (GDPR) i "zakon o radu" ostaju. Skupina bez poznate imenice ostaje netaknuta.
+ */
+export function nominativeGroup(tokens: string[]): string[] {
+  const out: string[] = []
+  let i = 0
+  while (i < tokens.length) {
+    let j = i
+    while (j < tokens.length && !nounIndex.has(foldDiacritics(tokens[j]))) j += 1
+    if (j >= tokens.length) { out.push(...tokens.slice(i)); break }
+    const [nom, gender, number] = nounIndex.get(foldDiacritics(tokens[j]))!
+    // Pridjevi su rijeci izmedu pocetka skupine i imenice (ne kratice).
+    for (let k = i; k < j; k += 1) {
+      const t = tokens[k]
+      const f = foldDiacritics(t)
+      // Akuzativ zenskog roda ("drustvenu participaciju") slijedi imenicu.
+      if (gender === 'f' && number === 's' && f.length >= 5 && f.endsWith('u') && /^[\p{L}-]+$/u.test(t)) { out.push(`${t.slice(0, -1)}a`); continue }
+      if (!/^[\p{L}-]+$/u.test(t) || !ADJ_ENDING.test(f) || f.length < 5) { out.push(t); continue }
+      const stem = t.replace(new RegExp(ADJ_ENDING.source, 'u'), '')
+      out.push(`${stem}${ADJ_NOM[`${gender}-${number}`]}`)
+    }
+    out.push(nom)
+    // Ostatak (zavisni genitiv) ostaje. Sljedeca skupina u instrumentalu ili lokativu ("... politickim angazmanom mladih")
+    // je usporedni pojam, ne dopuna imenice, pa i ona ide u nominativ.
+    const rest = tokens.slice(j + 1)
+    out.push(...(rest.length && /(?:im|om|oj)$/.test(foldDiacritics(rest[0])) ? nominativeGroup(rest) : rest))
+    break
+  }
+  return out
+}
+
+/** Atom upita u nominativu (osnovni oblik imenice i pridjeva), uz svodenje na -izam. */
+function lemmatizeAtom(atom: string): string {
+  return nominativeGroup(atom.split(' ')).map(lemmaGuess).join(' ')
+}
+
 /** Skupine kao nizovi (rijeci razmaknute), redom pojavljivanja: atomi upita. */
 function phraseAtoms(text: string): string[] {
   return topicPhrases(text).map((chunk) => chunk.join(' '))
@@ -199,8 +270,9 @@ export function englishTerms(text: string): string[] {
   const found: Array<{ at: number; en: string }> = []
   const covered: Array<[number, number]> = []
   for (const [re, en] of [...BIGRAMS, ...QUERY_BIGRAMS]) {
-    const m = re.exec(folded)
-    if (m) { found.push({ at: m.index, en }); covered.push([m.index, m.index + m[0].length]) }
+    // Svako pojavljivanje (tema i pitanje): drugo pojavljivanje istog pojma inace padne na opcu rijecnicku rijec ("firms").
+    const all = new RegExp(re.source, 'g')
+    for (let m = all.exec(folded); m; m = all.exec(folded)) { found.push({ at: m.index, en }); covered.push([m.index, m.index + m[0].length]) }
   }
   const re = /[a-z0-9]+/g
   for (let m = re.exec(folded); m; m = re.exec(folded)) {
@@ -247,12 +319,12 @@ export function buildQueries(input: { topic: string; researchQuestion?: string; 
   const topicTokens = new Set(hrTerms.flatMap((a) => a.split(' ').map((t) => foldDiacritics(t))))
   // Pitanje dodaje samo skupine kojih tema nema: skupina ciji su pojmovi (po korijenu, pridjevski oblici ne racunaju) vec u temi otpada.
   const inTopic = (t: string) => { const f = foldDiacritics(t); return topicTokens.has(f) || [...topicTokens].some((x) => x.slice(0, 5) === f.slice(0, 5) && Math.min(x.length, f.length) >= 5) }
-  const rqTerms = phraseAtoms(input.researchQuestion ?? '').filter((a) => !a.split(' ').filter((t) => !isAdjectiveForm(foldDiacritics(t))).every(inTopic))
-  const lemma = hrTerms.map((a) => a.split(' ').map(lemmaGuess).join(' '))
+  const rqTerms = phraseAtoms(input.researchQuestion ?? '').filter((a) => !a.split(' ').filter((t) => !isAdjectiveForm(foldDiacritics(t))).every(inTopic)).map(lemmatizeAtom)
+  const lemma = hrTerms.map(lemmatizeAtom)
   const base = combine(lemma, maxHr, 6, true)
   const withQuestion = rqTerms.length ? combine([lemma[0] ?? '', ...rqTerms.slice(0, 3)].filter(Boolean), 2, 6, true) : []
   const hr: string[] = []
-  for (const q of [...base.slice(0, 2), ...withQuestion, ...base.slice(2), ...combine(hrTerms, maxHr, 6, true)]) {
+  for (const q of [...base.slice(0, 2), ...withQuestion, ...base.slice(2)]) {
     if (!hr.some((x) => foldDiacritics(x) === foldDiacritics(q))) hr.push(q)
     if (hr.length >= maxHr) break
   }

@@ -231,6 +231,9 @@ export function titleAgreement(modelTitle: string, searchTitle: string): number 
 /** Prag slaganja naslova: ispod njega vrijedi naslov rezultata pretrage (model je mogao prepraviti naslov). */
 export const TITLE_AGREEMENT_MIN = 0.6
 
+/** Naslov rezultata koji nije naslov rada: gola domena ("repozitorij.aukos.unios.hr", PDF bez metapodataka) ili poveznica za preskakanje izbornika. */
+const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content)$/i
+
 /**
  * Kandidati modela koji prolaze: poveznica je medu rezultatima alata (kljuc webUrlKey), domena nije blokirana, oblik je
  * ispravan. Poveznica u izlazu je ona iz rezultata, nikad modelova. Polja izvan oblika se ignoriraju; visak preko
@@ -251,7 +254,8 @@ export function validateWebSearchAnswer(text: string, results: ReadonlyMap<strin
     try { host = new URL(found.url).hostname } catch { /* webUrl je vec provjerio */ }
     if (!host || isBlockedHost(host)) { rejected += 1; continue }
     const modelTitle = clip(e.naslov, WEB_HIT_LIMITS.titleChars)
-    const title = modelTitle && (!found.title || titleAgreement(modelTitle, found.title) >= TITLE_AGREEMENT_MIN) ? modelTitle : found.title
+    const searchTitle = PLACEHOLDER_TITLE.test(found.title) ? '' : found.title
+    const title = modelTitle && (!searchTitle || titleAgreement(modelTitle, searchTitle) >= TITLE_AGREEMENT_MIN) ? modelTitle : searchTitle
     if (title.length < 3) { rejected += 1; continue }
     seen.add(key)
     const yearRaw = typeof e.godina === 'number' ? e.godina : typeof e.godina === 'string' ? Number(e.godina) : NaN

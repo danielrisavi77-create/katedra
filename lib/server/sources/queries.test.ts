@@ -22,7 +22,7 @@ describe('graditelj upita', () => {
 
   it('jezgra teme je u upitima: hrvatski osnovni oblik i engleski pojmovi iz rjecnika', () => {
     expect(built.hr.join(' ')).toContain('populizam')
-    expect(built.hr.join(' ')).toContain('društvenim mrežama')
+    expect(built.hr.join(' ')).toContain('društvene mreže')
     expect(built.en.join(' ')).toContain('populism')
     expect(built.en.join(' ')).toContain('social media')
   })
@@ -73,8 +73,8 @@ describe('upiti iz imenickih skupina, ne iz sirovih rijeci', () => {
 
   it('EFOS i UNIZD: hrvatski upiti su skupine ili njihovi spojevi, engleski dolaze iz pojmova struke', () => {
     const efos = buildQueries({ topic: EFOS })
-    expect(efos.hr[0]).toBe('digitalnog marketinga')
-    expect(efos.hr).toContain('digitalnog marketinga malim srednjim poduzećima')
+    expect(efos.hr[0]).toBe('digitalni marketing')
+    expect(efos.hr).toContain('digitalni marketing mala srednja poduzeća')
     expect(efos.en[0]).toContain('digital marketing')
     expect(efos.en[0]).toContain('small and medium-sized enterprises')
     const unizd = buildQueries({ topic: UNIZD })
@@ -89,7 +89,7 @@ describe('upiti iz imenickih skupina, ne iz sirovih rijeci', () => {
     expect(rq.hr.join(' | ')).not.toContain('anglicizmi')
     const law = buildQueries({ topic: PRAVO, researchQuestion: 'Gdje su granice dopuštenog nadzora poslodavca nad zaposlenicima prema GDPR-u i hrvatskom Zakonu o radu?' })
     expect(law.en[0]).toContain('employee monitoring')
-    expect(law.hr.join(' | ')).toContain('zakonu o radu')
+    expect(law.hr.join(' | ')).toContain('zakon o radu')
   })
 
   it('negativna kontrola: skupina samo od pridjevskih oblika nije upit, a imenica uz pridjev jest', () => {
