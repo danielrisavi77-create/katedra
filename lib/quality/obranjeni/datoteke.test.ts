@@ -131,7 +131,7 @@ describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/
     const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId, profileHint }
-    const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const }
+    const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const, abstract: 'Populism on Facebook pays off.' }
     expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())

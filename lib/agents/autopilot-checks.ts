@@ -10,6 +10,7 @@
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { MIN_PART_CEILING_WORDS, MIN_TABLE_PART_WORDS } from './length-budget'
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
 import { splitInlineFootnotes } from '../manuscript/footnotes'
@@ -119,6 +120,8 @@ export interface DraftPart {
   /** Redak naslova u složenom poglavlju ("2.1. Naslov"). */
   heading: string
   plannedWords: number
+  /** Najmanji opseg proze potpoglavlja (s tablicom više). */
+  minWords?: number
 }
 
 /** Broj poglavlja u radu: iz naslova sekcije ("2. Analiza"), inače redom plana bez nenumeriranih dijelova. */
@@ -134,6 +137,9 @@ export function chapterNumber(plan: AutopilotPlan, chapter: PlanChapter, section
   return String(number || 1)
 }
 
+/** Potpoglavlje s tablicom traži više proze uz nju (isto prepoznavanje kao uputa potpoglavlja). */
+const TABLE_PART = /tablic|operacionalizacij/i
+
 /** Potpoglavlja iz plana za ovu sekciju, redom; null kad plan poglavlja nema potpoglavlja (piše se cijelo poglavlje). */
 export function draftParts(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): DraftPart[] | null {
   const chapter = planChapterFor(plan, section)
@@ -144,6 +150,7 @@ export function draftParts(plan: AutopilotPlan | null | undefined, section: Pick
     title: sub.title,
     heading: `${number}.${position + 1}. ${sub.title}`.replace(/\s+/g, ' ').trim(),
     plannedWords: sub.words > 0 ? sub.words : 0,
+    minWords: TABLE_PART.test(`${sub.title} ${sub.content}`) ? MIN_TABLE_PART_WORDS : MIN_PART_CEILING_WORDS,
   }))
 }
 

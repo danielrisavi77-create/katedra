@@ -32,6 +32,13 @@ export interface PaperSpecInput {
   overlayStructure?: readonly string[] | null
   /** Opseg tijela rada iz sloja fakulteta za ovu vrstu rada; vrijedi tek kad profil opseg ne navodi. */
   overlayWords?: { min: number; max: number } | null
+  /**
+   * Opseg koji je student izričito zadao (riječi). Vrijedi ispred približnog iskaza profila ("oko 30 stranica") i zadane
+   * vrijednosti struke, ali ne ispred sloja fakulteta, strukturiranog opsega profila (wordMin/charMin/pageMin) ni
+   * profilskog iskaza s rasponom ili granicom. Test engina 2026-12-20 (pravo): plan je radio s 9000 riječi iz
+   * "oko 30 stranica", a zahtjev je tražio 12.000 do 20.000.
+   */
+  requestedWords?: { min: number; max: number } | null
   /** Najmanji broj izvora iz sloja fakulteta; vrijedi tek kad ga profil ne navodi. */
   overlayMinSources?: number | null
   /**
@@ -188,6 +195,12 @@ function orderParts(parts: Part[]): Part[] {
   return [...front, ...body, ...back]
 }
 
+function requestedRange(input: PaperSpecInput): { min: number; max: number; target: number; basis: string; provenance: Provenance } | null {
+  const range = input.requestedWords
+  if (!range || !(range.min > 0) || !(range.max >= range.min)) return null
+  return { min: range.min, max: range.max, target: Math.max(STEP, round50((range.min + range.max) / 2)), basis: `riječi ${range.min} do ${range.max}`, provenance: 'student' }
+}
+
 function resolveTotal(input: PaperSpecInput): { min: number; max: number; target: number; basis: string; provenance: Provenance } {
   const { profile, workType, discipline } = input
   let prov = profileProvenance(profile)
@@ -214,6 +227,8 @@ function resolveTotal(input: PaperSpecInput): { min: number; max: number; target
       const conversion = stated.unit === 'stranice' ? `, ${WORDS_PER_PAGE} riječi po stranici` : stated.unit === 'znakovi' ? `, ${CHARS_PER_WORD} znakova po riječi (kartica ${CHARS_PER_CARD} znakova)` : ''
       basis = `fakultet, navedeno u profilu${profile.status === 'verified' ? '' : ' (djelomično potvrđen)'}: "${stated.quote}"${conversion}`
       if (stated.approx !== undefined) {
+        const requested = requestedRange(input)
+        if (requested) return { ...requested, basis: `${requested.basis}; profil preporučuje približno "${stated.quote}", student odstupanje potvrđuje s mentorom` }
         const target = Math.max(STEP, round50(stated.approx))
         return { min: Math.round(stated.approx * 0.9), max: Math.round(stated.approx * 1.1), target, basis: `${basis} (približno: raspon 90 do 110 posto)`, provenance: prov }
       }
@@ -234,6 +249,8 @@ function resolveTotal(input: PaperSpecInput): { min: number; max: number; target
     const { min: lo, max: hi } = input.overlayWords
     return { min: lo, max: hi, target: Math.max(STEP, round50((lo + hi) / 2)), basis: `sloj fakulteta: riječi ${lo} do ${hi}`, provenance: 'fakultet:sloj' }
   }
+  const requestedDefault = requestedRange(input)
+  if (requestedDefault) return requestedDefault
   const [a, b] = DEFAULT_WORDS[workType][discipline]
   return { min: a, max: b, target: round50((a + b) / 2), basis: `zadana vrijednost struke (${DISCIPLINES[discipline].label}, vrsta ${workType}): riječi ${a} do ${b}`, provenance: 'struka' }
 }
@@ -377,6 +394,13 @@ function inclusionCriteria(input: PaperSpecInput): { inclusion: string[]; exclus
   return { inclusion, exclusion }
 }
 
+/** Tema koja se razlikuje od naslova rada; null kad naslova nema ili su isti. */
+function topicBeyondTitle(topic: string | null | undefined, title: string | null | undefined): string | null {
+  const clean = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim()
+  const fold = (value: string) => value.toLocaleLowerCase('hr').replace(/[.\s]+$/, '')
+  return clean(topic) && clean(title) && fold(clean(topic)) !== fold(clean(title)) ? clean(topic) : null
+}
+
 export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   // Nacrti iz uputa (Lekta `draft`) popunjavaju samo ono što potpisani profil ne navodi, uz vlastito podrijetlo.
   const withDraft = profileWithDraft(rawInput.profile)
@@ -446,8 +470,10 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source) => languageStudy && source.role === 'primarni' ? LANGUAGE_PRIMARY_SOURCE : source).map((source, index) => ({ ...source, order: index + 1 }))
   const { inclusion, exclusion } = inclusionCriteria({ ...input, level })
 
+  const topicScope = topicBeyondTitle(input.topic, input.title)
   return {
     version: 1,
+    ...(topicScope ? { topicScope } : {}),
     discipline: input.discipline,
     workType: input.workType,
     level,

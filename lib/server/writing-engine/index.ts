@@ -341,13 +341,14 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     evidence: evidenceFor(plannedFirst(evidenceIn, planned, manuscript.sources), limits),
     sourceFocus,
     selectionText: task.selection,
+    theoretical: spec.method?.kind === 'teorijski',
   })
 
   switch (task.kind) {
     case 'plan':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits }), PLAN_ORDER, cap)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits, passages: ctx.evidence }), PLAN_ORDER, cap)
     case 'plan_revision':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER, cap)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits, passages: ctx.evidence }), PLAN_ORDER, cap)
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null

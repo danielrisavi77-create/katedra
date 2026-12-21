@@ -118,6 +118,8 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
     expect(h.requested()).toEqual(expect.arrayContaining(['poglavlje-02-dio-1', 'poglavlje-02-dio-2', 'poglavlje-02-popravak', 'provjera-citata-02', 'sazetak', 'summary']))
     expect(h.requested()).not.toContain('poglavlje-02')
+    // Negativna kontrola dosljednosti plana: plan s nosačima ne traži promjenu.
+    expect(h.requested()).not.toContain('plan-popravak')
     expect(h.content('poglavlje-02-dio-2')).toContain('Građani podržavaju socijalnu Europu')
     // Popravak: samo potpoglavlje s nalazom, nalaz kao podatkovni redak.
     const fix = h.content('poglavlje-02-popravak')
@@ -234,8 +236,12 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
 
   it('treba_autora: poglavlje bez ikakve građe ne piše se (bez poziva modela) i to stoji u izvješću', () => {
     const bare = { ...SOURCE, abstract: undefined }
-    const h = harness(FULL, { sources: [bare] })
+    // Plan najprije dobiva jednu promjenu jer potpoglavlja nemaju nosača s tekstom; kad to ostane, plan se ipak može odobriti.
+    const h = harness({ ...FULL, 'plan-popravak': JSON.stringify(PLAN) }, { sources: [bare] })
     const result = h.drive()
+    expect(h.content('plan-popravak')).toContain('bez ijednog nosača s tekstom')
+    expect(h.requested()).not.toContain('plan-popravak-2')
+    expect(result.plan.rounds.map((round) => [round.passed, (round.signals ?? []).length > 0])).toEqual([[true, true], [true, true]])
     expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
     expect(h.requested().some((s) => s.startsWith('poglavlje-02'))).toBe(false)
     const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))!
