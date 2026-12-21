@@ -3,6 +3,7 @@
  * Ne sastavlja upute modelu; to radi server (lib/server/writing-engine). Ovdje nema doktrine.
  */
 
+import { normalizeRequestedLength } from '../academic/requested-length'
 import {
   WRITING_TASK_LIMITS,
   type ManuscriptSnapshot,
@@ -73,6 +74,7 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
       ...(meta.unitId ? { unitId: meta.unitId } : {}),
       ...(meta.profileId ? { profileId: meta.profileId } : {}),
       ...(meta.researchKind ? { researchKind: meta.researchKind } : {}),
+      ...(normalizeRequestedLength(meta.requestedLength) ? { requestedLength: normalizeRequestedLength(meta.requestedLength) } : {}),
     },
   }
 }

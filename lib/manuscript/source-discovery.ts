@@ -48,6 +48,58 @@ export interface DiscoverResponse {
   warnings: string[]
   /** Najmanji broj izvora za ovu vrstu rada (paper spec na serveru). */
   minSources: number | null
+  /** Potrebni brojevi po vrsti izvora (discover.ts); null kad ih odgovor ne nosi. */
+  quotaNeeds?: QuotaNeeds | null
+}
+
+/** Potrebno po vrsti: `profileBooks` je izričito pravilo profila (0 kad ga nema), ostalo omjer vrsta izvora za struku. */
+export interface QuotaNeeds { profileBooks: number; books: number; primary: number; /** Barem polovica popisa recenzirana ili primarna. */ halfReviewed: boolean }
+
+export interface QuotaShortfall { id: 'books' | 'primary' | 'reviewed'; label: string; have: number; need: number; /** Izričito pravilo profila. */ rule: boolean }
+
+const need = (line: unknown): number => {
+  const value = line && typeof line === 'object' ? (line as Record<string, unknown>).need : null
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0
+}
+
+function parseQuotaNeeds(raw: unknown): QuotaNeeds | null {
+  if (!raw || typeof raw !== 'object') return null
+  const row = raw as Record<string, unknown>
+  return { profileBooks: need(row.profileBooks), books: need(row.books), primary: need(row.primary), halfReviewed: Boolean(row.reviewed) }
+}
+
+/**
+ * Manjak po kvotama nad izvorima koje rad stvarno ima (nakon probira i studentova uklanjanja), ne nad popisom kandidata.
+ * Vrsta se čita s izvora; izvor bez vrste (ručni unos) ne broji se ni u jednu. Recenziranost rukopis ne pamti, pa se ta
+ * kvota mjeri samo kad je poznata za svaki izvor (`reviewedIds`: recenzirani ili primarni).
+ */
+export function quotaShortfalls(needs: QuotaNeeds, sources: ReadonlyArray<Pick<ManuscriptSourceV1, 'id' | 'type'>>, reviewed?: ReadonlyMap<string, boolean>): QuotaShortfall[] {
+  const books = sources.filter((source) => source.type === 'book' || source.type === 'chapter').length
+  const primary = sources.filter((source) => source.type === 'legal' || source.type === 'report').length
+  const out: QuotaShortfall[] = []
+  if (books < needs.profileBooks) out.push({ id: 'books', label: 'knjige', have: books, need: needs.profileBooks, rule: true })
+  if (books < needs.books && needs.books > needs.profileBooks && !out.length) out.push({ id: 'books', label: 'knjige', have: books, need: needs.books, rule: false })
+  if (primary < needs.primary) out.push({ id: 'primary', label: 'službeni i primarni izvori', have: primary, need: needs.primary, rule: false })
+  if (needs.halfReviewed && reviewed && sources.length && sources.every((source) => reviewed.has(source.id))) {
+    const have = sources.filter((source) => reviewed.get(source.id)).length
+    const wanted = Math.ceil(sources.length / 2)
+    if (have < wanted) out.push({ id: 'reviewed', label: 'recenzirani ili primarni izvori', have, need: wanted, rule: false })
+  }
+  return out
+}
+
+export const quotaLine = (item: QuotaShortfall) => `${item.label} ${item.have} od ${item.need}${item.rule ? ' (pravilo profila)' : ''}`
+
+export const QUOTA_STUDENT_ADVICE = 'Što možeš učiniti: u Literaturi pod "Pronađi izvore" dodaj izvore tih vrsta s popisa "Možda relevantno", potraži ih u knjižnici fakulteta ili na službenim stranicama, ili nastavi i manjak dogovori s mentorom. Ručno upisani izvori nemaju zapisanu vrstu pa ih ovaj brojač ne vidi.'
+
+/** Upozorenja pretrage za studenta; kvote se računaju zasebno nad radom, pa se poslužiteljeve brojke nad kandidatima ne ponavljaju. */
+export function searchWarnings(warnings: readonly string[]): string[] {
+  return warnings.filter((text) => !/^(Kvote izvora nisu ispunjene|Profil traži najmanje)/.test(text))
+}
+
+/** Recenziranost po id-u izvora iz odgovora pretrage. */
+export function reviewedMap(candidates: readonly SourceCandidate[]): Map<string, boolean> {
+  return new Map(candidates.map((c) => [c.id, c.peerReviewed === true || c.type === 'legal' || c.type === 'report']))
 }
 
 export interface FullTextResponseItem {
@@ -215,7 +267,7 @@ export async function requestDiscover(body: ReturnType<typeof discoverRequestBod
   const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/discover', body, options.signal)
   const min = typeof data.minSources === 'number' && Number.isInteger(data.minSources) && data.minSources > 0 ? data.minSources : null
   const list = (value: unknown) => (Array.isArray(value) ? value : []).filter(isCandidate) as RankedCandidate[]
-  return { candidates: list(data.candidates), reserve: list(data.reserve), concepts: strings(data.concepts), maybe: list(data.maybe), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min }
+  return { candidates: list(data.candidates), reserve: list(data.reserve), concepts: strings(data.concepts), maybe: list(data.maybe), queries: strings(data.queries), warnings: strings(data.warnings), minSources: min, quotaNeeds: parseQuotaNeeds(data.quotas) }
 }
 
 function isRecord(value: unknown): value is EvidenceSourceRecord {
@@ -318,12 +370,19 @@ export interface FoundSourcesState {
   /** `review`: autopilot čeka kratki prozor u kojem student može ukloniti izvore. */
   phase: 'idle' | 'searching' | 'review' | 'done'
   message?: string
+  /** Potrebni brojevi po vrsti iz zadnje pretrage; manjak se računa uživo nad izvorima rada. */
+  quotaNeeds?: QuotaNeeds | null
+  reviewed?: ReadonlyMap<string, boolean>
+  warnings?: string[]
+  /** Autopilot čeka studentovu odluku o manjku koji je pravilo profila. */
+  awaitingQuota?: boolean
 }
 
 const EMPTY: FoundSourcesState = { candidates: [], excluded: [], fullText: {}, queries: [], phase: 'idle' }
 const states = new Map<string, FoundSourcesState>()
 const listeners = new Set<() => void>()
 const skips = new Map<string, () => void>()
+const quotaAnswers = new Map<string, (proceed: boolean) => void>()
 
 export const foundSources = {
   get(projectId: string): FoundSourcesState { return states.get(projectId) ?? EMPTY },
@@ -346,7 +405,24 @@ export const foundSources = {
     })
   },
   skip(projectId: string) { skips.get(projectId)?.() },
-  resetForTests() { states.clear(); skips.clear(); listeners.forEach((listener) => listener()) },
+  /** Čeka izričitu studentovu odluku (bez roka): true nastavlja unatoč manjku, false zaustavlja; prekid je false. */
+  waitQuota(projectId: string, signal?: AbortSignal): Promise<boolean> {
+    return new Promise((resolve) => {
+      const done = (proceed: boolean) => {
+        quotaAnswers.delete(projectId)
+        signal?.removeEventListener('abort', onAbort)
+        foundSources.set(projectId, { awaitingQuota: false })
+        resolve(proceed)
+      }
+      const onAbort = () => done(false)
+      if (signal?.aborted) { resolve(false); return }
+      quotaAnswers.set(projectId, done)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      foundSources.set(projectId, { awaitingQuota: true })
+    })
+  },
+  answerQuota(projectId: string, proceed: boolean) { quotaAnswers.get(projectId)?.(proceed) },
+  resetForTests() { states.clear(); skips.clear(); quotaAnswers.clear(); listeners.forEach((listener) => listener()) },
 }
 
 /** Dodani izvori na kraj popisa, bez dvostrukih id-ova ni DOI-ja (domaćin sprema u rukopis). */

@@ -21,6 +21,7 @@ import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/serv
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
   candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
+  QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
 import { applyModelScreening, parseConceptAnswer, type ProposedConceptRow, type ScreenAnswerRow } from '../../../../lib/manuscript/source-screening'
@@ -83,7 +84,7 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   const { manuscript, signal } = input
   const projectId = manuscript.projectId
   const fetchImpl = input.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
-  foundSources.set(projectId, { candidates: [], excluded: [], fullText: {}, queries: [], phase: 'searching', message: undefined })
+  foundSources.set(projectId, { candidates: [], excluded: [], fullText: {}, queries: [], phase: 'searching', message: undefined, quotaNeeds: null, warnings: [], reviewed: undefined, awaitingQuota: false })
   input.setActivity('Tražim izvore u bibliografskim registrima (OpenAlex, Crossref, Hrčak)…')
 
   const topic = discoverTopic(manuscript, input.plan)
@@ -179,6 +180,8 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     rejectedIds = new Set(decided.rejected.map((c) => c.id))
   }
   const maybeList = [...screenedMaybe, ...(found?.maybe ?? []).filter((m) => !rejectedIds.has(m.id) && !screenedMaybe.some((x) => x.id === m.id) && !fresh.some((x) => x.id === m.id))]
+  // Kvote i upozorenja pretrage student vidi uz izvore, prije nego što se išta piše.
+  if (found) foundSources.set(projectId, { quotaNeeds: found.quotaNeeds ?? null, warnings: searchWarnings(found.warnings), reviewed: reviewedMap([...found.candidates, ...found.reserve, ...found.maybe]) })
   if (fresh.length) {
     foundSources.set(projectId, { candidates: fresh, maybe: maybeList, queries: found?.queries ?? [], phase: 'review' })
     input.setActivity(`Pronađeno ${fresh.length} ${plural(fresh.length, 'izvor', 'izvora', 'izvora')} u registrima (probrano za temu). Ukloni one koje ne želiš; nastavljam za nekoliko sekundi.`)
@@ -197,12 +200,29 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     next = { ...base, sources: [...base.sources, ...added] }
   }
 
+  // Manjak po kvotama mjeri se nad izvorima koje rad stvarno dobiva. Upozorenje ne zaustavlja; izričito pravilo profila
+  // traži studentovu odluku (nastaviti svjesno ili stati i dodati izvore).
+  const short = found?.quotaNeeds ? quotaShortfalls(found.quotaNeeds, sourcesForAi(next), foundSources.get(projectId).reviewed) : []
+  const quotaNote = short.length ? `Manjak po vrstama izvora: ${short.map(quotaLine).join('; ')}.` : ''
+
   // Prag broji samo izvore koje Katedra smije koristiti (relevantni za temu ili studentovi uz obrazloženje).
   const verdict = sourceVerdict(sourcesForAi(next).length, found?.minSources ?? null)
   if (verdict.ok === false) {
-    const message = [existingNote, searchError ? `${verdict.message} (Pretraga: ${searchError})` : verdict.message].filter(Boolean).join(' ')
+    const message = [existingNote, searchError ? `${verdict.message} (Pretraga: ${searchError})` : verdict.message, quotaNote].filter(Boolean).join(' ')
     foundSources.set(projectId, { phase: 'done', message })
     return { kind: 'pause', message }
+  }
+  let acknowledged = false
+  if (short.some((item) => item.rule)) {
+    input.setActivity(`${quotaNote} Profil fakulteta to izričito traži: odluči hoćeš li nastaviti bez toga ili stati i dodati izvore.`)
+    const proceed = await foundSources.waitQuota(projectId, signal)
+    if (signal.aborted) return { kind: 'aborted' }
+    if (!proceed) {
+      const message = `${quotaNote} Stao sam prije plana. ${QUOTA_STUDENT_ADVICE}`
+      foundSources.set(projectId, { phase: 'done', message })
+      return { kind: 'pause', message }
+    }
+    acknowledged = true
   }
 
   // Otvoreni puni tekst: samo zakoniti OA (ruta ponovno pita registre za DOI), odlomci ostaju na uređaju.
@@ -232,6 +252,8 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
   foundSources.set(projectId, { phase: 'done' })
   const note = [
     existingNote,
+    quotaNote,
+    acknowledged ? 'Nastavljaš svjesno unatoč pravilu profila.' : '',
     added.length ? `Dodano ${added.length} ${plural(added.length, 'izvor', 'izvora', 'izvora')} (web pretraga i registri; metapodaci iz registra ili web pretrage, provjeri ih).` : 'Registri nisu dali nove izvore.',
     targets.length ? `Puni tekst pročitan za ${read} od ${targets.length}.` : '',
     chosen.length ? `Otvoren puni tekst vjerojatan za ${countOpenCopies(chosen)} od ${chosen.length} odabranih izvora (ostali se pišu prema sažetku, bez navoda stranica).` : '',
