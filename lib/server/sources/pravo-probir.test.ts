@@ -97,6 +97,8 @@ describe('primarna gradja: dokument nadleznog tijela sa sluzbene domene (AZOP)',
   const azop = (title: string, abstract: string | null): WebHit => ({ url: 'https://azop.hr/wp-content/uploads/2023/11/smjernice.pdf', title, authors: [], year: 2023, venue: 'Agencija za zaštitu osobnih podataka', doi: null, language: 'hr', type: 'izvjestaj', why: abstract ?? '' })
   const run = (discipline: 'pravo' | 'drustvene', hit: WebHit) => discoverSources({
     spec: resolvePaperSpec({ discipline, workType: 'd', topic: TOPIC }), topic: TOPIC, researchQuestion: QUESTION, now: NOW, env: {}, limit: 10,
+    // Potvrda web pogotka inače ide pravim HTTP klijentom na registre: test je ovisio o mreži i istjecao u CI-ju.
+    http: testClient([]),
     proposedConcepts: [{ hr: 'nadzor zaposlenika', en: 'employee monitoring', strong: true }], web: [hit],
     connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) },
   })
