@@ -14,6 +14,7 @@ import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
 import { withoutFixedMarkers } from './style/text'
 import { checkSummary, rowsFromSections } from './summary/summary'
+import { foreignAbstractLanguage, sectionRole } from '../academic/section-roles'
 
 export const RUBRIC_DIMENSIONS = [
   'thesis',
@@ -109,6 +110,7 @@ type Role = 'uvod' | 'zakljucak' | 'sazetak' | 'literatura' | 'tijelo'
 function roleOf(section: QualitySection): Role {
   const role = fold(section.role ?? '')
   if (role === 'uvod' || role === 'zakljucak' || role === 'sazetak' || role === 'literatura') return role
+  if (foreignAbstractLanguage(section.title)) return 'sazetak'
   const title = fold(section.title).replace(/^[\d.\s]+/, '')
   if (/^(uvod|introduction)\b/.test(title)) return 'uvod'
   if (/^(zakljucak|zakljucna|zakljucci|conclusion|conclusions)\b/.test(title)) return 'zakljucak'
@@ -451,7 +453,19 @@ function matchSpecSection(spec: QualitySpec, section: QualitySection): QualitySp
   const title = fold(section.title).replace(/^[\d.\s]+/, '')
   const exact = spec.sections.find((item) => fold(item.title).replace(/^[\d.\s]+/, '') === title)
   if (exact) return exact
+  // Sažetak na jeziku studija ("Résumé") ima isti identitet kao dio spec. "Sažetak na jeziku studija (francuski)": uloga i jezik, ne naslov.
+  // Ne smije pasti na hrvatski sažetak (isti rubrički `sazetak`), jer bi pravi sažetak ostao nepodudaren i dobio krivi opseg.
+  const foreign = foreignAbstractLanguage(section.title)
+  if (foreign) {
+    const sameLanguage = spec.sections.filter((item) => fold(item.role) === 'sazetak_strani' && foreignAbstractLanguage(item.title)?.code === foreign.code)
+    return sameLanguage.length === 1 ? sameLanguage[0] : undefined
+  }
   const role = roleOf(section)
+  // Hrvatski i engleski sažetak dijele rubričku ulogu `sazetak`, a u specifikaciji su dva dijela ('sazetak', 'summary').
+  if (role === 'sazetak') {
+    const wanted = sectionRole(section.title) === 'summary' ? 'summary' : 'sazetak'
+    return spec.sections.find((item) => fold(item.role) === wanted)
+  }
   if (role !== 'tijelo') return spec.sections.find((item) => fold(item.role) === role)
   // Dio tijela se uspoređuje po ulozi, ne samo po naslovu: "Analiza i rasprava" iste je uloge kao dio "Analiza".
   // Samo kad je uloga u specifikaciji jedinstvena; opća "razrada" nosi više dijelova pa po njoj nema para.
@@ -463,6 +477,13 @@ function matchSpecSection(spec: QualitySpec, section: QualitySection): QualitySp
   return undefined
 }
 
+const KEYWORD_LINE = /^[\s*_]*(?:klju[čc]ne\s+rije[čc]i|key\s*-?\s*words?|mots[\s-]cl[ée]s|schl[üu]ssel(?:w[öo]rter|begriffe)|parole\s+chiave|palabras\s+clave|palavras[\s-]chave|ключевые\s+слова)[\s*_]*:.*$/gimu
+
+/** Opseg sažetka je tekst sažetka: redak ključnih riječi ne ulazi (tako glasi i uputa za pisanje). */
+function sectionWordCount(section: QualitySection): number {
+  return countWords(roleOf(section) === 'sazetak' ? section.text.replace(KEYWORD_LINE, '') : section.text)
+}
+
 function checkSectionWords(manuscript: QualityManuscript, spec: QualitySpec | null | undefined, totalBody: number, findings: RubricFinding[]): number | null {
   if (!spec) return null
   const scores: number[] = []
@@ -471,7 +492,7 @@ function checkSectionWords(manuscript: QualityManuscript, spec: QualitySpec | nu
     const match = matchSpecSection(spec, section)
     if (!match || !match.wordTarget) continue
     used.add(match)
-    const words = countWords(section.text)
+    const words = sectionWordCount(section)
     if (words >= match.wordMin && words <= match.wordMax) { scores.push(1); continue }
     const bound = words < match.wordMin ? match.wordMin : match.wordMax
     const deviation = Math.abs(words - bound) / Math.max(1, bound)

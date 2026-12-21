@@ -49,6 +49,8 @@ export interface StyleFinding {
 export interface Chapter {
   title: string
   paragraphs: string[]
+  /** Neobavezno, usporedno s `paragraphs`: najbliži naslov potpoglavlja ("## ...") iznad odlomka (prazan niz znakova: nema). */
+  headings?: string[]
 }
 
 /** Dijalekti citiranja koje port zna prepoznati. Ostali (numericki, pravni) preskacu provjere e i f, otvoreno. */

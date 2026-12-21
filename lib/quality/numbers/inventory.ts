@@ -194,23 +194,51 @@ export interface SampleMismatch {
   recenice: string[]
 }
 
+// Izvor tvrdnje: citat autor-godina u rečenici ("Sviličić i Mihanović Ijevljev (2024: 33)", "(Bogić, 2019)"). Isti pojam s različitim
+// brojem u dva IZVORA nije sukob nego dva nalaza; sukob postoji samo unutar istog izvora (rečenice bez citata čine skupinu vlastitih
+// podataka). Između imena i godine mora stajati zagrada ili zarez (ili iza godine zagrada), inače bi "u Hrvatskoj 2024." bio "izvor".
+const CITAT_IZVORA = /((?:\p{Lu}[\p{L}'’-]+)(?:[^\S\n]+(?:i|et al\.?|i sur\.?|\p{Lu}[\p{L}'’-]+))*)(?:\s*\(\s*|,\s*|\s+(?=(?:19|20)\d{2}[a-z]?\s*[):;]))((?:19|20)\d{2}[a-z]?)(?![\p{L}\p{N}])/gu
+const PRIJEDLOZI_NA_POCETKU = new Set(['prema', 'kod', 'za', 'po', 'u', 'od', 'kao', 'autor', 'autori', 'vidi', 'usp', 'također', 'dok'])
+
+interface CitatIzvora { kljuc: string; prezimena: string[]; na: number }
+
+function citatiIzvora(recenica: string): CitatIzvora[] {
+  const out: CitatIzvora[] = []
+  for (const m of recenica.matchAll(CITAT_IZVORA)) {
+    const rijeci = m[1].split(/\s+/u).filter((r) => r.length > 0)
+    while (rijeci.length > 1 && PRIJEDLOZI_NA_POCETKU.has(rijeci[0].toLowerCase())) rijeci.shift()
+    const prezimena = rijeci.filter((r) => /^\p{Lu}/u.test(r)).map((r) => r.toLowerCase())
+    if (!prezimena.length) continue
+    out.push({ kljuc: `${prezimena.join(' ')} ${m[2]}`, prezimena, na: m.index })
+  }
+  return out
+}
+
+/** Izvor broja na mjestu `na`: zadnji citat ispred njega, inače prvi iza ("135 ispitanika (Marić, 2020)"); bez citata prazno. */
+function izvorBroja(citati: CitatIzvora[], na: number): string {
+  return (citati.filter((c) => c.na < na).pop() ?? citati[0])?.kljuc ?? ''
+}
+
 export function sampleMismatches(recenice: string[]): SampleMismatch[] {
   const poPojmu = new Map<string, Map<number, string>>()
   const uzorak = /(?<![\p{L}\p{N}_.,])(\d{1,6})\s+([A-Za-zČĆŽŠĐčćžšđ]{4,})/gu
   for (const r of recenice) {
     if (OZNAKA_PODSKUPINE.test(r)) continue
+    const citati = citatiIzvora(r)
     for (const m of r.matchAll(uzorak)) {
       if (!OKVIR_UKUPNO.test(r.slice(0, m.index))) continue
       const osn = osnova(m[2])
       if (!IMENICE_UZORKA.some((i) => osn.startsWith(osnova(i).slice(0, 5)))) continue
-      const inner = poPojmu.get(osn) ?? new Map<number, string>()
+      const kljuc = `${osn}\u0000${izvorBroja(citati, m.index)}`
+      const inner = poPojmu.get(kljuc) ?? new Map<number, string>()
       if (!inner.has(Number(m[1]))) inner.set(Number(m[1]), cut(r.trim(), 160))
-      poPojmu.set(osn, inner)
+      poPojmu.set(kljuc, inner)
     }
   }
   const out: SampleMismatch[] = []
-  for (const pojam of sortedStrings(poPojmu.keys())) {
-    const v = poPojmu.get(pojam)!
+  for (const kljuc of sortedStrings(poPojmu.keys())) {
+    const v = poPojmu.get(kljuc)!
+    const pojam = kljuc.split('\u0000')[0]
     if (v.size < 2) continue
     const keys = Array.from(v.keys()).sort((a, b) => a - b)
     out.push({ vrsta: 'UZORAK_NESUGLASAN', pojam, vrijednosti: keys, recenice: keys.map((k) => v.get(k)!) })
@@ -224,7 +252,7 @@ export interface InventoryResult {
   domena: string
   bodovi: Record<string, number>
   po_jedinici: Record<string, string[]>
-  sukobi: Array<{ pojam: string; jedinica: string; vrijednosti: string[] }>
+  sukobi: Array<{ pojam: string; jedinica: string; vrijednosti: string[]; izvor?: string }>
   raspodjele: number
   izrecene: number
   zbrojevi: CategorySum[]
@@ -243,7 +271,10 @@ export function inventoryNumbers(paper: PaperText, domainOverride?: string): Inv
   const cells = paper.cells ?? []
   const text = `${paper.body}\n${cells.join('\n')}`
   const { domain, scores } = domainOverride ? { domain: domainOverride, scores: {} } : detectDomain(text)
-  const keywords = domain === 'generic' || !DOMAINS[domain]?.keywords.length ? genericKeywords(text) : DOMAINS[domain].keywords
+  const generic = domain === 'generic' || !DOMAINS[domain]?.keywords.length
+  const prezimenaCitata = new Set(commonSentences(text).flatMap((r) => citatiIzvora(r).flatMap((c) => c.prezimena)))
+  // Prezime autora iz citata nije pojam rada ("bogić 30 %" nije mjera nego citirani autor).
+  const keywords = generic ? genericKeywords(text).filter((k) => !prezimenaCitata.has(k)) : DOMAINS[domain].keywords
   const unitRe = new RegExp(`(\\d+(?:,\\d+)?)\\s?(${UNIT_ALTERNATION})(?![\\p{L}\\p{N}_])`, 'gu')
   const byUnit = new Map<string, Set<string>>()
   for (const m of text.matchAll(unitRe)) byUnit.set(m[2], (byUnit.get(m[2]) ?? new Set()).add(m[1]))
@@ -252,14 +283,17 @@ export function inventoryNumbers(paper: PaperText, domainOverride?: string): Inv
 
   const kw = new Map<string, Map<string, Set<string>>>()
   const recenice = commonSentences(text)
+  const KLJUC_SEP = '\u0000'
   for (const s of recenice) {
     const sl = s.toLowerCase()
+    const citati = citatiIzvora(s)
     for (const k of keywords) {
       if (!sl.includes(k)) continue
       for (const m of s.matchAll(unitRe)) {
-        const units = kw.get(k) ?? new Map<string, Set<string>>()
+        const kljuc = `${k}${KLJUC_SEP}${izvorBroja(citati, m.index)}`
+        const units = kw.get(kljuc) ?? new Map<string, Set<string>>()
         units.set(m[2], (units.get(m[2]) ?? new Set()).add(m[1]))
-        kw.set(k, units)
+        kw.set(kljuc, units)
       }
     }
   }
@@ -267,9 +301,10 @@ export function inventoryNumbers(paper: PaperText, domainOverride?: string): Inv
   const sukobi: InventoryResult['sukobi'] = []
   let raspodjele = 0
   let izrecene = 0
-  for (const k of sortedStrings(kw.keys())) {
+  for (const kljuc of sortedStrings(kw.keys())) {
+    const [k, izvorSkupine] = kljuc.split(KLJUC_SEP)
     if (NIJE_POJAM.has(k.toLowerCase()) || Array.from(k).length < 4 || /^\d+$/u.test(k)) continue
-    const units = kw.get(k)!
+    const units = kw.get(kljuc)!
     for (const u of sortedStrings(units.keys())) {
       const vals = units.get(u)!
       if (vals.size < 2) continue
@@ -282,7 +317,7 @@ export function inventoryNumbers(paper: PaperText, domainOverride?: string): Inv
         izrecene += 1
         continue
       }
-      sukobi.push({ pojam: k, jedinica: u, vrijednosti: vv })
+      sukobi.push({ pojam: k, jedinica: u, vrijednosti: vv, ...(izvorSkupine ? { izvor: izvorSkupine } : {}) })
     }
   }
   const tekstRada = `${bodyBeforeLiterature(paper.body)}\n${cells.join('\n')}`
@@ -295,7 +330,7 @@ export function inventoryNumbers(paper: PaperText, domainOverride?: string): Inv
       check: 'numbers_inventory',
       level: 'SIGNAL' as const,
       severity: 'upozorenje' as const,
-      message: `"${s.pojam}" + ${s.jedinica}: ${s.vrijednosti.join(', ')}; provjeri je li razlika deklarirana u radu`,
+      message: `"${s.pojam}" + ${s.jedinica}${s.izvor ? ` (izvor ${s.izvor})` : ''}: ${s.vrijednosti.join(', ')}; provjeri je li razlika deklarirana u radu`,
     })),
     ...zbrojevi.map((z) => ({
       id: 'inventar-zbroj-kategorija',

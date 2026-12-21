@@ -9,7 +9,9 @@ import {
   measureRepetition, measureStyleHabits, repetitionFindings, styleHabitFindings,
   type RepetitionMeasures, type StyleHabitMeasures,
 } from './repetition'
-import { chaptersForAiStyle, chaptersForTraps, loadMarkdown, withoutFixedMarkers, withoutFootnoteBodies } from './text'
+import { chaptersForAiStyle, chaptersForTraps, limitationParagraphs, loadMarkdown, withoutFixedMarkers, withoutFootnoteBodies, withoutSectionsWhere } from './text'
+import { foldDiacritics } from '../../evidence/text'
+import { sectionRole } from '../../academic/section-roles'
 import { AUTHOR_YEAR_STYLES, type CitationStyle, type StyleFinding, type StyleLevel } from './types'
 
 export interface StyleCheckOptions {
@@ -31,7 +33,15 @@ export interface StyleReport {
   }
 }
 
-export function checkStyle(text: string, options: StyleCheckOptions = {}): StyleReport {
+/** Dio koji nije hrvatska proza: engleski Summary i sažetak na jeziku studija. Hrvatski stil se na njih ne primjenjuje. */
+export function isForeignLanguageSection(title: string): boolean {
+  const role = sectionRole(title)
+  return role === 'summary' || role === 'sazetak_strani'
+}
+const isLimitationTitle = (title: string): boolean => /\bogranicenj|\blimitations?\b/.test(foldDiacritics(title).toLowerCase())
+
+export function checkStyle(fullText: string, options: StyleCheckOptions = {}): StyleReport {
+  const text = withoutSectionsWhere(fullText, isForeignLanguageSection)
   const style: CitationStyle = options.citationStyle ?? 'autor-godina'
   const authorYear = (AUTHOR_YEAR_STYLES as readonly string[]).includes(style)
   const skipped: string[] = []
@@ -40,10 +50,15 @@ export function checkStyle(text: string, options: StyleCheckOptions = {}): Style
   // Fiksne oznake ([TREBA IZVOR], [PROVJERI STR.]) nisu rečenice ni riječi autora: mjere ritma, početaka i veznika ih izuzimaju
   // (inače "[treba izvor]" ispadne početak rečenice 76 puta). Mjerne funkcije ostaju paritetne s katedra-lite; izuzima ih ovaj ulaz.
   const measured = withoutFixedMarkers(text)
-  const { paragraphs } = loadMarkdown(measured)
-  const aiWhole = paragraphs.length ? measureAiStyle(paragraphs) : null
-  const aiChapters = chaptersForAiStyle(measured)
-  const aiChapterMeasures = aiChapters.length > 1 ? aiChapters.map((c) => measureAiStyle(c.paragraphs, c.title)) : []
+  // Popis literature nije proza: veznici, ograde i ritam na njemu ne znače ništa ("0 veznih sredstava" u Literaturi).
+  const prose = withoutSectionsWhere(measured, (title) => sectionRole(title) === 'literatura')
+  const { paragraphs } = loadMarkdown(prose)
+  const limitation = limitationParagraphs(prose, isLimitationTitle)
+  const aiWhole = paragraphs.length ? measureAiStyle(paragraphs, undefined, { hedgeParagraphs: paragraphs.filter((p) => !limitation.has(p)) }) : null
+  const aiChapters = chaptersForAiStyle(prose)
+  const aiChapterMeasures = aiChapters.length > 1
+    ? aiChapters.map((c) => measureAiStyle(c.paragraphs, c.title, { hedgeParagraphs: isLimitationTitle(c.title) ? [] : c.paragraphs.filter((p) => !limitation.has(p)) }))
+    : []
   const { chapters, cells } = chaptersForTraps(withoutFootnoteBodies(text))
   const traps = analyzeProseTraps(chapters, cells, { citations: authorYear })
   const repetition = measureRepetition(measured)
@@ -51,7 +66,7 @@ export function checkStyle(text: string, options: StyleCheckOptions = {}): Style
 
   const findings: StyleFinding[] = [
     ...(aiWhole ? aiStyleFindings(aiWhole) : []),
-    ...aiChapterMeasures.flatMap((m) => aiStyleFindings(m, m.name)),
+    ...aiChapterMeasures.flatMap((m) => aiStyleFindings(m, m.name, { part: true })),
     ...proseTrapFindings(traps),
     ...repetitionFindings(repetition),
     ...styleHabitFindings(habits),
