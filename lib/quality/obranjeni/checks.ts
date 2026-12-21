@@ -1,17 +1,18 @@
 // Tvrde provjere nad Katedrinim radom: izvori, specifikacija, linter, opseg i curenje izvornika kroz popis literature.
 import { lintCroatian, lintReport } from '../../language/croatian'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
-import type { ManuscriptSourceV1 } from '../../manuscript/types'
+import type { AutopilotPlan } from '../../manuscript/autopilot'
+import { citationUsage } from '../../manuscript/citation-check'
+import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../manuscript/types'
+import { measureCoverage } from '../../agents/autopilot-checks'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import type { SourceCandidate } from '../../server/sources/types'
-import { chapterEvidence, coverageExempt, type ChapterEvidence, type CoveragePlanChapter } from '../../academic/evidence-coverage'
+import type { ChapterEvidence, CoveragePlanChapter } from '../../academic/evidence-coverage'
 import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
-import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
+import { bandFromArtifacts, bodySections, countWords, deriveArtifacts, proseOnly, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
 import { checkStyle } from '../style'
-import { withoutFootnoteBodies } from '../style/text'
 import { lintableText, lintExemptSection } from '../lint-scope'
-import { needsNoSources } from '../source-roles'
 import { checkSummary } from '../summary'
 import type { ObranjeniCase } from './case'
 
@@ -25,6 +26,8 @@ export interface HardChecksExtras {
   /** Plan poglavlja (AutopilotPlan.chapters); bez njega pokrivenost nije izmjerena i to se navodi u `skipped`. */
   plan?: { chapters: readonly CoveragePlanChapter[] } | null
   passages?: readonly EvidenceSnapshot[]
+  /** Odlomci poslani uz pojedino poglavlje (ključ: naslov sekcije); s njima je pokrivenost ista kao pri pisanju. */
+  chapterPassages?: Readonly<Record<string, readonly EvidenceSnapshot[]>>
   /** Artefakti koje rukopis sam ne daje (zadatak, predaja, evidence_gate...); spajaju se na izvedene. */
   artifacts?: RubricArtifacts
 }
@@ -32,7 +35,8 @@ export interface HardChecksResult {
   ok: boolean
   checks: HardCheck[]
   counts: {
-    sources: number; verifiedSources: number; sourcesWithLocator: number; words: number; lintTotal: number; lintErrors: number; rubricFails: number; leakedSources: number
+    /** `sources` je popis, `citedSources` izvori s popisa koje tekst tijela citira (autor-godina, brojevi, fusnote). */
+    sources: number; citedSources: number; verifiedSources: number; sourcesWithLocator: number; words: number; lintTotal: number; lintErrors: number; rubricFails: number; leakedSources: number
     /** HARD i SIGNAL nalazi novih provjera (stil, brojke, argument, sazetak, pokrivenost). */
     hardFindings: number; signalFindings: number
   }
@@ -101,9 +105,17 @@ export function manuscriptMarkdown(manuscript: Pick<ObranjeniManuscript, 'sectio
 }
 
 export function runHardChecks(manuscript: ObranjeniManuscript, testCase: ObranjeniCase, spec: QualitySpec & { minSources?: { total: number; books?: number | null } }, exclusion: SourceExclusion, extras: HardChecksExtras = {}): HardChecksResult {
-  const text = manuscript.sections.map((s) => s.text).join('\n\n')
-  const words = countWords(withoutFootnoteBodies(text))
+  const bodyText = bodySections(manuscript as QualityManuscript).map((s) => s.text).join('\n\n')
+  const words = countWords(proseOnly(bodyText))
   const sources = manuscript.sources
+  // Sažetak i vrsta izvora ulaze kao u pisanju (pipeline.ts): bez njih bi izvor sa sažetkom ispao "bez građe".
+  const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url } : {}), ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}) }))
+  // Popis literature nije citiranje: čita se samo tijelo rada.
+  const citedIndexes = new Set(citationUsage(bodyText, msources).cited)
+  const cited = sources.filter((_, i) => citedIndexes.has(i))
+  const uncited = sources.filter((_, i) => !citedIndexes.has(i))
+  const uncitedList = uncited.slice(0, MAX_LISTED).map((s) => clip(s.title ?? s.authors ?? '?', 80)).join(' | ') + (uncited.length > MAX_LISTED ? ` | još ${uncited.length - MAX_LISTED}` : '')
+  const sourceTally = `izvora citirano ${cited.length} od ${sources.length} na popisu${uncited.length ? `; necitirani: ${uncitedList}` : ''}`
   const verified = sources.filter((s) => s.verified).length
   const located = sources.filter((s) => s.doi || s.url).length
   const rubric = runRubric(manuscript as QualityManuscript, { spec })
@@ -113,12 +125,13 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   const checks: HardCheck[] = []
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail: ok ? '' : detail })
   const min = spec.minSources?.total ?? 0
-  add('izvori: najmanji broj', sources.length >= min, `${sources.length} < ${min}`)
+  add('izvori: najmanji broj', cited.length >= min, `${cited.length} < ${min} (${sourceTally})`)
   // Izricit zahtjev profila ("najmanje tri knjige"). Rukopis bez ijedne vrste izvora ne moze se izmjeriti: nema provjere, ne pad.
   const minBooks = spec.minSources?.books ?? 0
   if (minBooks > 0 && sources.some((s) => s.type)) {
-    const books = sources.filter((s) => s.type === 'book' || s.type === 'chapter').length
-    add('izvori: najmanji broj knjiga (profil)', books >= minBooks, `knjige ${books} od ${minBooks}`)
+    const isBook = (s: ObranjeniSource) => s.type === 'book' || s.type === 'chapter'
+    const books = cited.filter(isBook).length
+    add('izvori: najmanji broj knjiga (profil)', books >= minBooks, `knjige ${books} od ${minBooks} citiranih (knjiga na popisu ${sources.filter(isBook).length}; ${sourceTally})`)
   }
   add('izvori: svi provjereni', sources.length > 0 && verified === sources.length, `${verified} od ${sources.length} provjereno`)
   add('izvori: svaki ima DOI ili poveznicu', sources.length > 0 && located === sources.length, `${located} od ${sources.length} ima lokator`)
@@ -132,6 +145,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   const signals: BenchmarkSignal[] = []
   const skipped: string[] = []
   let hardFindings = 0
+  if (uncited.length) signals.push({ source: 'izvori', id: 'izvori-necitirani', message: sourceTally })
   const take = (source: string, label: string, findings: readonly RawFinding[]) => {
     const hard = findings.filter((f) => f.level === 'HARD')
     hardFindings += hard.length
@@ -153,23 +167,27 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
 
   const coverage: HardChecksResult['coverage'] = []
   if (extras.plan?.chapters?.length) {
-    // Sažetak i vrsta izvora ulaze kao u pisanju (pipeline.ts): bez njih bi izvor sa sažetkom ispao "bez građe".
-    const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}) }))
-    const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(withoutFootnoteBodies(s.text))]))
+    const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(proseOnly(s.text))]))
     const stopped: RawFinding[] = []
-    for (const chapter of extras.plan.chapters) {
-      // Sažetak, summary, literatura i prilozi nemaju vlastite izvore: pokrivenost se na njih ne primjenjuje (kao u pisanju).
-      if (coverageExempt(chapter)) continue
-      // Zaključak, metodologija i rezultati vlastitog istraživanja bez planiranih izvora ne traže izvor.
-      if (needsNoSources(chapter.title, chapter.role, (chapter.sources ?? []).filter((item) => item.trim()).length)) continue
-      const evidence = chapterEvidence(chapter, msources, extras.passages ?? [])
+    const plan = extras.plan as unknown as AutopilotPlan
+    for (const chapter of plan.chapters) {
+      const own = manuscript.sections.find((s) => chapter.sectionId && s.id === chapter.sectionId)
+        ?? manuscript.sections.find((s) => normTitle(s.title) === normTitle(chapter.title))
+      const title = own?.title ?? chapter.title
+      const section = { id: own?.id ?? chapter.sectionId ?? chapter.title, title, kind: (own?.role === 'zakljucak' ? 'conclusion' : 'chapter') as ManuscriptSectionV1['kind'] }
+      // Ista funkcija i ista građa kao pri pisanju (autopilot i pipeline.ts): jedan broj za tablicu i signal.
+      // Bez odlomaka po poglavlju zbirni odlomci vrijede samo uz izvore koje plan imenuje, da se iz njih ne izvede popis.
+      const named = [...(chapter.sources ?? []), ...(chapter.subchapters ?? []).flatMap((sub) => sub.sources)].some((item) => item.trim())
+      const passages = extras.chapterPassages?.[title] ?? (named ? extras.passages ?? [] : [])
+      const evidence = measureCoverage(plan, section, msources, passages) as ChapterEvidence | 'nije_izmjereno' | null
+      if (!evidence || evidence === 'nije_izmjereno') continue
       coverage.push({ title: evidence.title, verdict: evidence.verdict, counts: evidence.counts, plannedWords: evidence.plannedWords, recommendedWords: evidence.recommendedWords })
       const wrote = written.get(normTitle(chapter.title)) ?? 0
       if (evidence.verdict === 'treba_autora' && wrote >= WRITTEN_CHAPTER_MIN_WORDS) {
         stopped.push({ id: 'pokrivenost-treba-autora', level: 'HARD', chapter: chapter.title, message: `poglavlje je napisano (${wrote} riječi) iako presuda glasi treba_autora: ${evidence.reasons[0] ?? 'nema građe'}` })
       } else if (evidence.verdict === 'smanjen_opseg') {
         const over = evidence.recommendedWords !== null && wrote > evidence.recommendedWords * 1.25
-        stopped.push({ id: over ? 'pokrivenost-opseg-iznad-gradje' : 'pokrivenost-smanjen-opseg', level: 'SIGNAL', chapter: chapter.title, message: `${chapter.title}: smanjen opseg${evidence.recommendedWords !== null ? `, preporuka oko ${evidence.recommendedWords} riječi` : ''}${over ? `, napisano ${wrote}` : ''}` })
+        stopped.push({ id: over ? 'pokrivenost-opseg-iznad-gradje' : 'pokrivenost-smanjen-opseg', level: 'SIGNAL', chapter: chapter.title, message: `${chapter.title}: smanjen opseg${evidence.recommendedWords !== null ? `, građa nosi oko ${evidence.recommendedWords} od ${evidence.plannedWords ?? '?'} riječi` : ''}${over ? `, napisano ${wrote}` : ''}` })
       }
     }
     take('pokrivenost', 'pokrivenost', stopped)
@@ -184,7 +202,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
 
   return {
     ok: checks.every((c) => c.ok), checks,
-    counts: { sources: sources.length, verifiedSources: verified, sourcesWithLocator: located, words, lintTotal: lint.total, lintErrors: lint.bySeverity.greska, rubricFails, leakedSources: leaks.length, hardFindings, signalFindings },
+    counts: { sources: sources.length, citedSources: cited.length, verifiedSources: verified, sourcesWithLocator: located, words, lintTotal: lint.total, lintErrors: lint.bySeverity.greska, rubricFails, leakedSources: leaks.length, hardFindings, signalFindings },
     signals,
     band: { pojas: band.pojas, drzi: band.drzi, razlog: band.razlog },
     coverage,
