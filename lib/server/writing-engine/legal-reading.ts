@@ -32,6 +32,14 @@ export function isLegalReading(input: LegalReadingInput): boolean {
   return !OWN_COLLECTION.test(fold(input.texts.filter(Boolean).join(' \n ')))
 }
 
+/**
+ * Teorijski rad prema specifikaciji, uz iznimku: specifikacija svaki rad iz prava vodi kao teorijski, a pravna tema s
+ * vlastitom anketom ili intervjuima nije ni čitanje građe (`legal` je false) ni teorijski rad, nego nacrt dok nema podataka.
+ */
+export function isTheoreticalWork(input: { kind: 'empirijski' | 'teorijski' | null | undefined; discipline: DisciplineId; legal: boolean }): boolean {
+  return input.kind === 'teorijski' && (input.discipline !== 'pravo' || input.legal)
+}
+
 /** Što je građa pravnog rada i što se piše kad presude nema u građi; isto u planu, poglavlju i protokolu dijela. */
 export const LEGAL_MATERIAL_RULE = `Propisi, presude i odluke su građa koja se čita i tumači, kao i literatura; nisu podaci koje student prikuplja, pa se za njih ne piše oznaka za podatke ni uvjetan ishod čitanja. Presuda se analizira iz građe: iz vlastita teksta ili onako kako je prikazuje izvor s popisa (tada je navod preko tog izvora, "prema"). Sud, broj i datum odluke navode se samo kad ih građa sadrži; odluka kojoj sadržaj nije u građi ne opisuje se po sjećanju, a tvrdnja koja je treba nosi ${MARKERS.needsSource}.`
 
@@ -47,6 +55,16 @@ export const LEGAL_PLAN_LINE = `GRAĐA PRAVNOG RADA: ${LEGAL_MATERIAL_RULE} Pogl
 
 /** Redak upute poglavlja umjesto NO_DATA_CHAPTER_LINE. */
 export const LEGAL_CHAPTER_LINE = `GRAĐA PRAVNOG RADA: ${LEGAL_MATERIAL_RULE} Ako plan za ovaj dio odluke opisuje kao građu koju tek treba pribaviti, analiziraj ih u onoj mjeri u kojoj ih prikazuju izvori s popisa i ne piši najavu budućeg čitanja.`
+
+const LEGAL_CHAPTER_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['analiza', 'rezultati', 'rasprava', 'zakljucak'])
+
+/**
+ * Retci poglavlja pravnog rada. Prednost u uputama: podaci studenta, pravni rad (ovdje), teorijski rad (THEORETICAL_* u
+ * no-data.ts), nacrt bez podataka. Pravni rad je u specifikaciji i teorijski, ali presude traže određenija pravila.
+ */
+export function legalChapterLines(role: SectionRole): string[] {
+  return LEGAL_CHAPTER_ROLES.has(role) ? [LEGAL_CHAPTER_LINE] : []
+}
 
 const ROLE_CONTENT: Partial<Record<SectionRole, string>> = {
   analiza: 'Analiza propisa i sudske prakse po mjerilima važnima za tezu, s uporištem u građi.',

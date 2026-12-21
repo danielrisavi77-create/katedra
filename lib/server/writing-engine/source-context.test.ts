@@ -12,7 +12,7 @@ import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
 import {
   ABSTRACT_EXCERPT_CHARS, abstractExcerpt, authorKey, buildSourceBlock, buildSourceParts, cleanAbstract, familyNames, firstPageOf, formatSourceSection, FULL_TEXT_LABEL,
-  METADATA_ONLY, PROVENANCE_LABEL, QUALITY_LABEL, SOURCE_RULES, sourceProvenance, sourceRules,
+  ABSTRACT_NOT_SHOWN, METADATA_ONLY, PROVENANCE_LABEL, QUALITY_LABEL, SOURCE_RULES, sourceProvenance, sourceRules,
 } from './source-context'
 
 const THEORY_ABSTRACT = 'Populism is defined as a thin ideology and a communication style. The article proposes a conceptual framework and a definition of populist communication built on references to the people, elites and others.'
@@ -213,7 +213,9 @@ describe('source budget', () => {
     const withAbstract = parts.evidence.split('\n').filter((line) => line.startsWith('  sažetak'))
     expect(withAbstract.length).toBeGreaterThan(0)
     expect(withAbstract.length).toBeLessThan(30)
-    const short = parts.metadataOnly.split('\n').filter((line) => line.endsWith(METADATA_ONLY))
+    const short = parts.metadataOnly.split('\n').filter((line) => line.endsWith(ABSTRACT_NOT_SHOWN))
+    // Svi izvori imaju sažetak: neprikazan zbog proračuna nije "samo metapodaci" (isti izvor, ista oznaka kao u planu).
+    expect(parts.metadataOnly).not.toContain(METADATA_ONLY)
     const note = parts.metadataOnly.match(/još (\d+) izvora nije prikazano/)
     expect(withAbstract.length + short.length + Number(note?.[1] ?? 0)).toBe(30)
   })
@@ -293,9 +295,14 @@ describe('metadata-only sources, first page from the abstract and quality class 
     expect(roomy.evidence).toContain('  sažetak (izvadak): ')
   })
 
-  it('the citation check list (compact) keeps full lines without the metadata label', () => {
-    const block = buildSourceBlock({ sources: [...bare, REGISTRY], budget: 20_000, compact: true })
-    expect(block).not.toContain(METADATA_ONLY)
+  it('the citation check list (compact) keeps full lines and says what evidence each source has', () => {
+    const block = buildSourceBlock({ sources: [...bare, REGISTRY], budget: 20_000, compact: true, fullTextIds: new Set([bare[0].id]) })
+    const lineOf = (key: string) => block.split('\n').find((line) => line.startsWith(`[${key}]`)) ?? ''
+    // Prije bez ikakve oznake pod naslovom "bez građe", pa je izvor sa sažetkom izgledao kao izvor bez građe (EFOS I6).
+    expect(lineOf('I1')).toContain(FULL_TEXT_LABEL)
+    expect(lineOf('I2')).toContain(METADATA_ONLY)
+    expect(lineOf(`I${bare.length + 1}`)).toContain(ABSTRACT_NOT_SHOWN)
+    expect(lineOf(`I${bare.length + 1}`)).not.toContain(METADATA_ONLY)
     expect(block).not.toContain('sažetak (izvadak)')
     expect(block).toContain('doi:10.2/0')
   })

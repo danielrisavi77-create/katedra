@@ -485,7 +485,7 @@ function checkSectionWords(manuscript: QualityManuscript, spec: QualitySpec | nu
     const match = matchSpecSection(spec, section)
     if (!match || !match.wordTarget) continue
     used.add(match)
-    const words = countWords(withoutFootnoteBodies(section.text))
+    const words = countWords(section.text)
     if (words >= match.wordMin && words <= match.wordMax) { scores.push(1); continue }
     const bound = words < match.wordMin ? match.wordMin : match.wordMax
     const deviation = Math.abs(words - bound) / Math.max(1, bound)
@@ -985,6 +985,8 @@ export function runRubric(manuscript: QualityManuscript, options: RubricOptions 
   const paragraphs = paragraphsOf(bodyText)
   const scan = scanCitations(bodyText)
 
+  const prose: QualityManuscript = { ...manuscript, sections: manuscript.sections.map((section) => ({ ...section, text: withoutFootnoteBodies(section.text) })) }
+
   const markers = checkMarkers(manuscript, totalBody, findings)
   const scores: Record<RubricDimension, number | null> = {
     thesis: checkThesis(manuscript, findings),
@@ -993,7 +995,7 @@ export function runRubric(manuscript: QualityManuscript, options: RubricOptions 
     markers: markers.score,
     citationDensity: checkCitationDensity(manuscript, totalBody, scan, findings),
     sourceConsistency: checkSourceConsistency(manuscript, scan, bodyText, findings),
-    sectionWords: checkSectionWords(manuscript, options.spec, totalBody, findings),
+    sectionWords: checkSectionWords(prose, options.spec, totalBody, findings),
     repetition: checkRepetition(body, findings),
     sentenceVariance: checkSentenceVariance(sentences, findings),
     paragraphLength: checkParagraphs(paragraphs, findings),

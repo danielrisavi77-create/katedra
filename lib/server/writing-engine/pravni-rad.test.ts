@@ -8,7 +8,9 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { buildWebSearchPrompt, CASE_LAW_SEARCH_LINE } from '../sources/web-search'
 import { buildPlanMessages } from './autopilot-prompts'
 import { buildTaskMessages } from './index'
-import { isLegalReading } from './legal-reading'
+import { isLegalReading, LEGAL_PLAN_LINE } from './legal-reading'
+import { THEORETICAL_PLAN_LINE } from './no-data'
+import { resolvePaperSpec } from './paper-spec'
 import { sourceRules } from './source-context'
 
 const SOURCES: ManuscriptSourceV1[] = [
@@ -24,7 +26,7 @@ function work(citationStyle: string, title = 'Zaštita osobnih podataka zaposlen
   return { ...base, title, workType: 'd', meta: { ...base.meta, program, citationStyle }, sources: SOURCES,
     sections: [{ ...createSection({ title: '4. Analiza sudske prakse', order: 0 }), id: 'a' }, { ...createSection({ title: '5. Zaključak', order: 1 }), id: 'z' }] }
 }
-const draft = (manuscript: ManuscriptV1, sectionId = 'a', discipline: 'pravo' | 'drustvene' = 'pravo') => buildTaskMessages(
+const draft = (manuscript: ManuscriptV1, sectionId = 'a', discipline: 'pravo' | 'drustvene' | 'humanistika' = 'pravo') => buildTaskMessages(
   { kind: 'chapter_draft', sectionId } as never,
   { manuscript, plan: PLAN, discipline, evidence: [], materials: [], previousChapter: null, chapterText: '', proposed: {}, overlay: null, profile: null } as never,
 ).map((message) => message.content).join('\n')
@@ -66,11 +68,32 @@ describe('presude i propisi su građa za čitanje', () => {
   })
 
   it('negativna kontrola: anketa u pravnoj temi i druga struka ostaju nacrt bez podataka', () => {
-    for (const text of [draft(work('legal-footnote', 'Stavovi sudaca o nadzoru radnika: anketa')), draft(work('apa', 'Zaštita podataka', 'Politologija'), 'a', 'drustvene')]) {
+    for (const text of [draft(work('legal-footnote', 'Stavovi sudaca o nadzoru radnika: anketa')), draft(work('apa', 'Stavovi birača o zaštiti podataka: anketa', 'Politologija'), 'a', 'drustvene')]) {
       expect(text).toContain('NACRT BEZ PODATAKA')
       expect(text).toContain('[PODATAK:')
       expect(text).not.toContain('GRAĐA PRAVNOG RADA')
     }
+  })
+
+  it('prednost: pravni rad ispred teorijskog, a nepravni teorijski rad ostaje na teorijskim retcima', () => {
+    const spec = (discipline: 'pravo' | 'humanistika') => resolvePaperSpec({ discipline, workType: 'd', topic: 'Zaštita osobnih podataka zaposlenika' })
+    const planWith = (discipline: 'pravo' | 'humanistika') => buildPlanMessages({ manuscript: work('apa', undefined, discipline === 'pravo' ? 'Pravo' : 'Povijest'), discipline, spec: spec(discipline) } as never)[0].content
+    expect([spec('pravo').method?.kind, spec('humanistika').method?.kind]).toEqual(['teorijski', 'teorijski'])
+    expect(planWith('pravo')).toContain(LEGAL_PLAN_LINE)
+    expect(planWith('pravo')).not.toContain(THEORETICAL_PLAN_LINE)
+    expect(planWith('humanistika')).toContain(THEORETICAL_PLAN_LINE)
+    expect(planWith('humanistika')).not.toContain('GRAĐA PRAVNOG RADA')
+    const history = draft(work('apa', 'Zaštita podataka', 'Povijest'), 'a', 'humanistika')
+    expect(history).toContain('PROTOKOL DIJELA: Analiza građe koju rad stvarno ima')
+    expect(history).not.toContain('GRAĐA PRAVNOG RADA')
+    expect(history).not.toContain('NACRT BEZ PODATAKA')
+  })
+
+  it('priloženi podaci imaju prednost pred pravnim radom', () => {
+    const base = work('apa')
+    const text = draft({ ...base, sources: [...SOURCES, { id: 'd', title: 'Skup odluka', type: 'dataset', verified: true }] })
+    expect(text).not.toContain('GRAĐA PRAVNOG RADA')
+    expect(text).not.toContain('NACRT BEZ PODATAKA')
   })
 
   it('"podaci" i "ispitanik" u zaštiti podataka nisu signal ankete; studentov izbor i priloženi podaci imaju prednost', () => {

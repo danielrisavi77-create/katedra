@@ -61,7 +61,7 @@ import { roleForTask, type ModelRole } from '../server/ai/model-router'
 import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, specForManuscript, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
 import { specSectionFor } from '../server/writing-engine/paper-spec'
 import {
-  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, raiseToFloor, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
+  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from './length-budget'
 import { withoutFootnoteBodies } from '../quality/style/text'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
@@ -866,7 +866,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           : chapterPlan.context.previousChapter ?? null
         const evidence = chapterPlan.context.evidence ?? []
         const target = revision?.rewrite.get(part.index)
-        const ceiling = nextCeiling(raiseToFloor(initialCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap), lengthFloor), partWords, part.index - 1, lengthCap)
+        const ceiling = nextCeiling(partCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap, lengthFloor, parts.map((item) => item.minWords ?? MIN_PART_CEILING_WORDS)), partWords, part.index - 1, lengthCap, part.minWords)
         const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
           plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
           ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),

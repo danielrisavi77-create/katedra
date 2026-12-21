@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
-import { evidenceForSection, looksLikeReferences, recordForSource, SNAPSHOT_PASSAGE_CHARS, SNAPSHOT_PER_SOURCE } from './snapshot'
+import { evidenceForSection, looksLikeReferences, PLAN_SNAPSHOT_CHARS, planEvidence, recordForSource, SNAPSHOT_PASSAGE_CHARS, SNAPSHOT_PER_SOURCE } from './snapshot'
 import type { EvidenceSourceRecord } from './types'
 
 function record(sourceId: string, texts: string[]): EvidenceSourceRecord {
@@ -59,5 +59,16 @@ describe('evidence snapshot for a chapter (same path in the browser and the benc
     const remapped = recordForSource(record('src_abc', [POP]), 'doi:10.1/x')
     expect(remapped.sourceId).toBe('doi:10.1/x')
     expect(remapped.passages.every((p) => p.sourceId === 'doi:10.1/x')).toBe(true)
+  })
+})
+
+describe('planEvidence', () => {
+  it('daje točno jedan kratki odlomak po izvoru, i kad se jezik izvora i naslova razlikuju', () => {
+    const records = [record('a', [`${POP} ${POP} ${POP} ${POP}`, POP]), record('b', [POP]), record('uklonjen', [POP])]
+    const out = planEvidence({ records, sourceIds: ['a', 'b'], workTitle: 'Nadzor zaposlenika na radu' })
+    expect(out.map((item) => item.sourceId)).toEqual(['a', 'b'])
+    expect(out.every((item) => item.text.length <= PLAN_SNAPSHOT_CHARS + 1)).toBe(true)
+    // Negativna kontrola: izbor po poglavlju bez zajedničke riječi ne vraća ništa, pa bi plan izgubio oznaku punog teksta.
+    expect(evidenceForSection({ records, sourceIds: ['a', 'b'], focus: { title: 'Nadzor zaposlenika na radu' } })).toEqual([])
   })
 })

@@ -19,11 +19,12 @@ import {
 } from '../../agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
+import { planConsistency } from '../../academic/plan-consistency'
 import { sectionRole } from '../../academic/section-roles'
 import {
-  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, initialCeilings, nextCeiling, proseWords, raiseToFloor, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
+  acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from '../../agents/length-budget'
-import { sectionEvidence } from '../../evidence/snapshot'
+import { planEvidence, sectionEvidence } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
 import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../manuscript/ai-task-contract'
@@ -49,7 +50,7 @@ export const SIMULATED_APPROVAL_AT = '2000-01-01T00:00:00.000Z'
 /** Stalni trenutak za sekcije složene iz plana (isti razlog). */
 const FIXED_NOW = '2000-01-01T00:00:00.000Z'
 
-export interface PlanRound { step: string; origin: 'ai' | 'fallback'; passed: boolean; reasons: string[] }
+export interface PlanRound { step: string; origin: 'ai' | 'fallback'; passed: boolean; reasons: string[]; /** Nalazi dosljednosti plana (plan-consistency): savjetodavni, ne blokiraju odobrenje. */ signals?: string[] }
 
 export interface PlanReport {
   rounds: PlanRound[]
@@ -191,19 +192,28 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     const parsed = parsePlan(text, { workType: testCase.workType, profile: testCase.profileHint ?? null })
     return parsed.ok ? parsed.plan : fallbackPlan(base, testCase.profileHint ?? null)
   }
-  const planAnswer = step('plan', { kind: 'plan' }, {})
+  const planPassages = planEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), workTitle: testCase.title, queries: evidence.queries })
+  const planContext = planPassages.length ? { evidence: planPassages } : {}
+  const fullTextIds = new Set(planPassages.map((item) => item.sourceId))
+  const signalsOf = (plan: AutopilotPlan) => planConsistency(plan, { sources: msources, fullTextIds })
+  const planAnswer = step('plan', { kind: 'plan' }, planContext)
   if (!planAnswer) return result
   let drafted = parse(planAnswer.text)
   let gate = evaluatePlanGate(drafted, testCase.workType)
-  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons })
-  while (!gate.passed && result.plan.revisions < options.maxPlanRevisions) {
+  let signals = signalsOf(drafted)
+  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals })
+  // Nalazi dosljednosti traže najviše jednu promjenu; što ostane je zabilježeno uz krug, ali ne blokira odobrenje (gate odlučuje).
+  let consistencyAsked = false
+  while ((!gate.passed || (signals.length > 0 && !consistencyAsked)) && result.plan.revisions < options.maxPlanRevisions) {
     const name = result.plan.revisions === 0 ? 'plan-popravak' : `plan-popravak-${result.plan.revisions + 1}`
-    const answer = step(name, { kind: 'plan_revision', instruction: planFixInstruction(gate.reasons) }, { plan: drafted })
+    const answer = step(name, { kind: 'plan_revision', instruction: planFixInstruction([...gate.reasons, ...signals]) }, { plan: drafted, ...planContext })
     if (!answer) return result
+    if (signals.length) consistencyAsked = true
     result.plan.revisions += 1
     drafted = parse(answer.text)
     gate = evaluatePlanGate(drafted, testCase.workType)
-    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons })
+    signals = signalsOf(drafted)
+    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals })
   }
   result.planOrigin = drafted.origin
   const approved = gate.passed ? approvePlan(drafted, testCase.workType, SIMULATED_APPROVAL_AT) : null
@@ -299,12 +309,12 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     }
     if (parts) {
       written = []
-      const initial = raiseToFloor(initialCeilings(parts.map((item) => item.plannedWords), share, cap), floor)
+      const initial = partCeilings(parts.map((item) => item.plannedWords), share, cap, floor, parts.map((item) => item.minWords ?? MIN_PART_CEILING_WORDS))
       const used: number[] = []
       for (const part of parts) {
         const stitched = stitchParts(written)
         const prev = written.length ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) } : previous
-        const ceiling = nextCeiling(initial, used, part.index - 1, cap)
+        const ceiling = nextCeiling(initial, used, part.index - 1, cap, part.minWords)
         const partPlan = ceiling > 0 ? budgetedPlan(plan, section, new Map([[part.index, ceiling]])) : plan
         const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: partPlan, previousChapter: prev, ...evidenceContext })
         if (!answer) return result

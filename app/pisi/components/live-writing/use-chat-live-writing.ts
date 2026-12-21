@@ -7,13 +7,14 @@ import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
-import { chapterEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
+import { chapterEvidence, planStepEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
+import { planConsistency } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
@@ -363,13 +364,15 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             const previousPlan = sessionRef.current.plan?.plan ?? null
             apply({ type: 'start_task', taskId: task.id, activity: request ? 'Mijenjam plan prema tvojoj želji…' : 'Planiram rad: teza, pitanje i poglavlja…' })
             apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
+            const planEvidence = await planStepEvidence(evidenceStore(), manuscript)
+            if (signal.aborted) return
             let raw = ''
             let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
             try {
               raw = await streamAiTask({
                 manuscript,
                 task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
-                context: { plan: previousPlan },
+                context: { plan: previousPlan, ...(planEvidence.length ? { evidence: planEvidence } : {}) },
                 signal,
                 onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
                 onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
@@ -386,8 +389,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             const drafted: AutopilotPlan = research ? { ...built, research } : built
             apply({ type: 'set_plan', plan: drafted, streaming: false })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
+            // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
+            const signals = planConsistency(drafted, { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)) })
             apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
-              ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.'
+              ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
               : 'Plan još ne može biti odobren (razlozi su uz plan). Promijeni ga pa ga odobri.' })
             let decision: 'approve' | 'revise' | 'abort'
             for (;;) {

@@ -15,7 +15,7 @@ import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
 import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
 import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
 import { WEB_SEARCH_TASK_LINE } from '../sources/web-search'
-import { METADATA_ONLY } from '../writing-engine/source-context'
+import { ABSTRACT_NOT_SHOWN, METADATA_ONLY } from '../writing-engine/source-context'
 import { currentAiSimulation, SIMULATION_MARKER, type AiSimulationMode } from './simulation'
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
@@ -130,7 +130,7 @@ export function parseSimulationSources(prompt: string): SimulatedSource[] {
   for (const line of block.split('\n')) {
     const head = HEAD.exec(line)
     if (head) {
-      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), readable: !head[4].includes(METADATA_ONLY), passages: [] }
+      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), readable: !head[4].includes(METADATA_ONLY) && !head[4].includes(ABSTRACT_NOT_SHOWN), passages: [] }
       sources.push(current)
       continue
     }

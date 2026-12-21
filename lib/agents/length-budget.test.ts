@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import {
-  acceptShortened, budgetedPlan, raiseToFloor, specFloor, wholeChapterCeiling, chapterCap, evidenceShare, exceedsCeiling, initialCeilings, lengthWarning, nextCeiling, parseShortenFinding, proseWords,
+  acceptShortened, budgetedPlan, raiseToFloor, specFloor, wholeChapterCeiling, chapterCap, evidenceShare, exceedsCeiling, initialCeilings, lengthWarning, nextCeiling, partCeilings, parseShortenFinding, proseWords,
   SHORTEN_TOLERANCE, shortenFinding,
 } from './length-budget'
 
@@ -131,12 +131,80 @@ describe('donja granica iz specifikacije (benchmark runda 3: "najviše 300" uz "
     expect(wholeChapterCeiling(0, 1, null, 350)).toBe(0)
   })
   it('potpoglavlja: zbroj granica se podiže razmjerno do donje granice, nikad ne spušta', () => {
-    const initial = initialCeilings([200, 100], 0.6, null)
-    expect(initial.reduce((a, b) => a + b, 0)).toBe(180)
-    const raised = raiseToFloor(initial, 300)
-    expect(raised.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(300)
+    // Prije: [200,100] x 0,6 = [120, 60] (ispod najmanjeg opsega potpoglavlja); sada pod od 150 (ili planiranog ako je manji).
+    const initial = initialCeilings([400, 300], 0.6, null)
+    expect(initial.reduce((a, b) => a + b, 0)).toBe(420)
+    const raised = raiseToFloor(initial, 600)
+    expect(raised.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(600)
     expect(raised[0]).toBeGreaterThan(raised[1])
     expect(raiseToFloor(initial, 100)).toEqual(initial)
     expect(raiseToFloor(initial, 0)).toEqual(initial)
+  })
+
+  it('v6 plan: svođenje na granicu poglavlja nikad ne spušta potpoglavlje ispod 150 riječi (EFOS: 144)', () => {
+    const planned = [150, 150, 150, 150, 150, 250, 250, 250]
+    // zbroj 1500, granica 1400
+    const out = initialCeilings(planned, 1, 1400)
+    expect(out.every((value) => value >= 150)).toBe(true)
+    expect(out).not.toContain(144)
+    // negativna kontrola: staro razmjerno svođenje je davalo 144 (Math.floor(150 * 1400 / sum))
+    const sum = planned.reduce((a, b) => a + b, 0)
+    expect(Math.floor(150 * 1400 / sum)).toBeLessThan(150)
+  })
+
+  it('v6 plan: planirano potpoglavlje kraće od 150 ostaje kakvo je; ako ni podovi ne stanu ostaju podovi', () => {
+    expect(initialCeilings([100, 400], 1, 300)).toEqual([100, 200])
+    expect(initialCeilings([150, 150, 150], 1, 300)).toEqual([150, 150, 150])
+  })
+
+  it('v6 plan: zbroj iznad granice za najviše 2 % ne mijenja planirane brojke (FPZG: 401/449 umjesto 400/450)', () => {
+    const planned = [400, 450, 450, 450, 500, 400, 400, 500]
+    expect(initialCeilings(planned, 1, 3547)).toEqual(planned)
+    expect(raiseToFloor(planned, 3560)).toEqual(planned)
+    // veće svođenje ide u koracima od 10 s točnim zbrojem
+    const scaled = initialCeilings(planned, 1, 3000)
+    expect(scaled.reduce((a, b) => a + b, 0)).toBe(3000)
+    expect(scaled.every((value) => value % 10 === 0)).toBe(true)
+    // negativna kontrola: razlika veća od 2 % se i dalje svodi
+    expect(initialCeilings(planned, 1, 3300).reduce((a, b) => a + b, 0)).toBe(3300)
+  })
+
+  it('v6 plan: smanjenje na udio građe pa podizanje na specifikaciju ne mijenja plan (FPZG 401/449, EFOS 144/241)', () => {
+    const fpzg = [400, 450, 450, 450, 500, 400, 400, 500]
+    expect(partCeilings(fpzg, 0.614, 4250, 3550)).toEqual(fpzg)
+    const efos = [150, 150, 150, 150, 250, 150, 150, 150]
+    const minimums = [150, 150, 150, 150, 250, 150, 150, 150]
+    expect(partCeilings(efos, 0.6, 1500, 1250, minimums)).toEqual(efos)
+    // negativna kontrola: stari put (udio građe, pa razmjerno podizanje) daje upravo snimljene brojke
+    const old = (planned: number[], share: number, floor: number) => {
+      const base = planned.map((words) => Math.round(words * share))
+      const sum = base.reduce((a, b) => a + b, 0)
+      const raw = base.map((words) => (words * floor) / sum)
+      const out = raw.map(Math.floor)
+      const order = raw.map((value, index) => ({ index, frac: value - Math.floor(value) })).sort((x, y) => y.frac - x.frac || x.index - y.index)
+      for (let i = 0, left = floor - out.reduce((a, b) => a + b, 0); left > 0; i += 1, left -= 1) out[order[i].index] += 1
+      return out
+    }
+    expect(old(fpzg, 0.614, 3550)).toEqual(expect.arrayContaining([401, 449]))
+    expect(old(efos, 0.6, 1250)).toContain(144)
+  })
+
+  it('v6 plan: bez specifikacije građa i dalje smanjuje opseg, ali ne ispod najmanjeg opsega dijela', () => {
+    const out = partCeilings([600, 200, 250], 0.6, null, 0, [150, 150, 250])
+    expect(out[0]).toBeLessThan(600)
+    expect(out[1]).toBeGreaterThanOrEqual(150)
+    expect(out[2]).toBe(250)
+    expect(out.reduce((a, b) => a + b, 0)).toBe(630)
+  })
+
+  it('v6 plan: prekoračenje koje stane u raspon poglavlja ne reže sljedeći dio na 225 (pravo, Uvod)', () => {
+    // Uvod 300 + 300, raspon do 650, prvi dio 375 riječi.
+    expect(nextCeiling([300, 300], [375], 1, 650)).toBe(270)
+    expect(nextCeiling([300, 300], [345], 1, 650)).toBe(300)
+    expect(nextCeiling([850, 850, 850], [852], 1, 2550)).toBe(850)
+    // negativna kontrola: bez raspona poglavlja vrijedi zbroj početnih granica
+    expect(nextCeiling([300, 300], [375], 1, null)).toBe(220)
+    // dio s tablicom ne pada ispod svojeg minimuma
+    expect(nextCeiling([300, 300], [5000], 1, 650, 250)).toBe(250)
   })
 })

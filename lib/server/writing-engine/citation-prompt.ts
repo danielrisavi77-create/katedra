@@ -45,7 +45,7 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), footnotes })
   const others = manuscript.sources.length - cited.length
   const otherList = others > 0 && listChars > 0
-    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, exclude: new Set(cited), footnotes })
+    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set(passages.map((item) => item.sourceId)), exclude: new Set(cited), footnotes })
     : ''
   const prompt = [
     DOCTRINE_BY_AGENT.citation,
@@ -62,7 +62,7 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     ...(manuscript.sources.length === 0
       ? ['', 'POPIS IZVORA:', '- Nema dodanih izvora.']
       : others > 0
-        ? ['', 'OSTALI IZVORI S POPISA (bez građe; za citat čiji izvor zbog ograničenja konteksta nije prikazan ne prijavljuj izvor_nije_na_popisu):', otherList ? fenceData('popis izvora', otherList) : `- (${others} izvora nije prikazano zbog ograničenja konteksta)`]
+        ? ['', 'OSTALI IZVORI S POPISA (ovdje nisu citirani, pa im građa nije prikazana; oznaka kaže što postoji; za citat čiji izvor zbog ograničenja konteksta nije prikazan ne prijavljuj izvor_nije_na_popisu):', otherList ? fenceData('popis izvora', otherList) : `- (${others} izvora nije prikazano zbog ograničenja konteksta)`]
         : []),
     '',
     'TEKST POGLAVLJA:',

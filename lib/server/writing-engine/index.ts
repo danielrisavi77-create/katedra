@@ -19,7 +19,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
-import { isLegalReading } from './legal-reading'
+import { isLegalReading, isTheoreticalWork } from './legal-reading'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
@@ -332,6 +332,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   } : undefined
   // Pravni dogmatski rad: presude i propisi su građa za čitanje, ne podaci koji nedostaju (legal-reading.ts).
   const legal = isLegalReading({ discipline: discipline ?? disciplineFor(manuscript, profile), hasData: hasStudentData(manuscript), research: manuscript.meta?.researchKind, texts: [manuscript.title, ctx.plan?.question] })
+  const theoretical = isTheoreticalWork({ kind: spec.method?.kind, discipline: discipline ?? disciplineFor(manuscript, profile), legal })
   const evidenceIn = withLegalText(ctx.evidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
     // Fokus je dio koji se piše (naslov i sadržaj potpoglavlja, inače poglavlja); plan cijelog poglavlja je drugi prioritet.
@@ -345,13 +346,14 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     sourceFocus,
     legal,
     selectionText: task.selection,
+    theoretical,
   })
 
   switch (task.kind) {
     case 'plan':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits }), PLAN_ORDER, cap)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, limits, passages: ctx.evidence }), PLAN_ORDER, cap)
     case 'plan_revision':
-      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits }), PLAN_ORDER, cap)
+      return fitToCap((limits) => buildPlanMessages({ manuscript, profile, overlay, discipline, spec, changeRequest: task.instruction, previousPlan: ctx.plan, limits, passages: ctx.evidence }), PLAN_ORDER, cap)
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
@@ -363,7 +365,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
