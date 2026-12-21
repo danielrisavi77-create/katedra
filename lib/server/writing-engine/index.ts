@@ -27,7 +27,8 @@ import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { workDecisions } from '../../manuscript/consistency'
-import { resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
+import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
+import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
@@ -199,6 +200,7 @@ export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: D
     hasData: hasStudentData(manuscript),
     citationStyle: manuscript.meta?.citationStyle,
     studyText: [manuscript.meta?.program, manuscript.meta?.institution].filter(Boolean).join(' '),
+    requestedWords: requestedWords(manuscript.meta?.requestedLength),
     outline: manuscript.sections.map((item) => ({ title: item.title, words: countDocumentWords(item.content) })),
   })
 }
@@ -208,7 +210,7 @@ export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: D
  * metaCitation). Koriste ga engine (specForManuscript) i ruta /api/sources/discover, da minimum izvora, mješavina i
  * kriteriji probira ne divergiraju među njima.
  */
-export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string; studyText?: string | null; outline?: ReadonlyArray<{ title: string; words?: number }> | null }): PaperSpec {
+export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string; studyText?: string | null; outline?: ReadonlyArray<{ title: string; words?: number }> | null; requestedWords?: PaperSpecInput['requestedWords'] }): PaperSpec {
   const { profile, overlay } = input
   return resolvePaperSpec({
     profile,
@@ -219,6 +221,7 @@ export function specFromProfile(input: { profile?: DoctrineProfileHint | null; o
     hasData: input.hasData ?? false,
     studyText: input.studyText ?? null,
     outline: input.outline ?? null,
+    requestedWords: input.requestedWords ?? null,
     level: DEFAULT_LEVEL[input.workType],
     metaCitation: input.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[input.workType],

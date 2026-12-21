@@ -5,6 +5,7 @@
  * Bez I/O. Katedra radi sadržaj i proces; formu dokumenta provjerava samo Lekta.
  */
 
+import { explainLength, type RequestedLength } from '../academic/requested-length'
 import { DISCIPLINES, detectDiscipline, type DisciplineId } from '../academic/disciplines'
 import { normalizeSectionTitle, sectionRole, type SectionRole } from '../academic/section-roles'
 import type { DoctrineProfileHint } from '../academic/profile-hint'
@@ -101,8 +102,10 @@ export function disciplineFor(manuscript: Pick<ManuscriptV1, 'meta'>, profile?: 
   return detectDiscipline({ profileLabel: profile?.label, unitId: manuscript.meta?.unitId, institution: manuscript.meta?.institution, program: manuscript.meta?.program })
 }
 
-/** Ukupan broj stranica za plan: iz profila (sredina raspona) ili zadano po vrsti rada. */
-export function targetPages(workType: LegacyWorkType, profile?: DoctrineProfileHint | null): number {
+/** Ukupan broj stranica za plan: traženi opseg (unutar pravila profila), inače iz profila (sredina raspona) ili zadano po vrsti rada. */
+export function targetPages(workType: LegacyWorkType, profile?: DoctrineProfileHint | null, requested?: RequestedLength | null): number {
+  const asked = explainLength(requested, profile).applied
+  if (asked) return Math.max(1, Math.round((asked.min + asked.max) / 2 / WORDS_PER_PAGE))
   if (profile?.pageMin && profile?.pageMax) return Math.max(1, Math.round((profile.pageMin + profile.pageMax) / 2))
   if (profile?.pageMax) return Math.max(1, Math.round(profile.pageMax))
   if (profile?.pageMin) return Math.max(1, Math.round(profile.pageMin))
@@ -351,7 +354,7 @@ function extractPlanJson(raw: string): unknown {
 }
 
 /** Strogi parser konačnog odgovora. Nikad ne baca: neuspjeh je vidljiv rezultat i poziva kanonsku strukturu struke. */
-export function parsePlan(raw: string, context: { workType: LegacyWorkType; profile?: DoctrineProfileHint | null }): PlanParseResult {
+export function parsePlan(raw: string, context: { workType: LegacyWorkType; profile?: DoctrineProfileHint | null; requestedLength?: RequestedLength | null }): PlanParseResult {
   let data: unknown
   try { data = extractPlanJson(raw) } catch (error) { return { ok: false, reason: error instanceof Error ? error.message : 'JSON nije čitljiv.' } }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'JSON nije objekt.' }
@@ -362,7 +365,7 @@ export function parsePlan(raw: string, context: { workType: LegacyWorkType; prof
   if (chapters.filter((chapter) => chapter.role !== 'literatura').length < 2) return { ok: false, reason: 'Plan ima manje od dva poglavlja.' }
   const perspectives: PlanPerspective[] = (Array.isArray(row.perspectives) ? row.perspectives : []).map(normalizePerspective).filter((item): item is PlanPerspective => Boolean(item))
   const topVisuals = Array.isArray(row.visuals) ? row.visuals.map(str).filter(Boolean) : []
-  const withPages = ensureReferences(fillPages(chapters, targetPages(context.workType, context.profile)))
+  const withPages = ensureReferences(fillPages(chapters, targetPages(context.workType, context.profile, context.requestedLength)))
   const visuals = topVisuals.length ? topVisuals : withPages.flatMap((chapter) => chapter.visuals.map((visual) => `${chapter.title}: ${visual}`))
   const thesis = str(row.thesis)
   const question = str(row.question)
@@ -381,7 +384,7 @@ export function fallbackPlan(manuscript: Pick<ManuscriptV1, 'workType' | 'meta'>
   const pack = DISCIPLINES[disc]
   const structure = pack.structure[manuscript.workType]
   const roles = structure.map((item) => item.role)
-  const pages = allocatePages(roles, targetPages(manuscript.workType, profile))
+  const pages = allocatePages(roles, targetPages(manuscript.workType, profile, manuscript.meta?.requestedLength))
   // Uloge s nalazima ostaju bez opisa: hasData je poznat tek serveru, pa opis ondje daje roleContentForData (no-data.ts)
   // po istom prekidaču. Klijent ne smije uvoziti taj modul (bundle-guard), a bezuvjetni ROLE_CONTENT bi bez podataka tražio brojku.
   const chapters: PlanChapter[] = structure.map((item, index) => ({ title: item.title, role: item.role, kind: kindForRole(item.role), pages: pages[index], content: DATA_DEPENDENT_ROLES.has(item.role) ? '' : ROLE_CONTENT[item.role], visuals: [] }))

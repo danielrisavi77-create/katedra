@@ -5,10 +5,11 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import {
   candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, relevanceReasonOf, requestDiscover, screenSnapshot,
+  QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
 import { SCREEN_REASON_MIN } from '../../../../lib/manuscript/source-screening'
-import { SCREEN_CALL_COST_LABEL, screeningFromRow, screenTopic, topicKey, VERDICT_LABEL } from '../../../../lib/manuscript/source-verdict'
+import { SCREEN_CALL_COST_LABEL, screeningFromRow, screenTopic, sourcesForAi, topicKey, VERDICT_LABEL } from '../../../../lib/manuscript/source-verdict'
 import { defaultScreenCall, type ScreenCall } from './work-sources'
 import { sourceDoi } from '../../../../lib/manuscript/source-list'
 import { FULL_TEXT_LABEL, PROVENANCE_LABEL } from '../../../../lib/manuscript/source-provenance'
@@ -78,7 +79,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     foundSources.set(projectId, { phase: 'searching', message: undefined })
     try {
       const found = await requestDiscover(body, { fetchImpl })
-      foundSources.set(projectId, (current) => ({ candidates: found.candidates, maybe: found.maybe, queries: found.queries, phase: 'done', excluded: current.excluded }))
+      foundSources.set(projectId, (current) => ({ candidates: found.candidates, maybe: found.maybe, queries: found.queries, phase: 'done', excluded: current.excluded, quotaNeeds: found.quotaNeeds ?? null, warnings: searchWarnings(found.warnings), reviewed: reviewedMap([...found.candidates, ...found.reserve, ...found.maybe]) }))
     } catch (cause) {
       foundSources.set(projectId, { phase: 'done' })
       setError(cause instanceof Error ? cause.message : 'Pretraga izvora trenutno nije dostupna.')
@@ -120,8 +121,36 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [candidate.id]: read ? 'read' : 'none' } }))
   }
 
-  if (variant === 'studio' && !state.candidates.length) return null
+  // U prozoru za pregled broje se i izvori koji tek ulaze (neuklonjeni kandidati).
+  const counted: Array<{ id: string; type?: string }> = [...sourcesForAi(manuscript), ...(reviewing ? state.candidates.filter((candidate) => !excluded.has(candidate.id) && workSourceId(candidate) === null) : [])]
+  const short = state.quotaNeeds ? quotaShortfalls(state.quotaNeeds, counted, state.reviewed) : []
+  const warnings = state.warnings ?? []
+  const notice = short.length || warnings.length || state.awaitingQuota ? (
+    <section className="pis-quota" data-variant={variant} aria-label="Vrste izvora i upozorenja pretrage">
+      {short.length > 0 && <>
+        <h4>Manjak po vrstama izvora</h4>
+        <ul>{short.map((item) => <li key={item.id}>{quotaLine(item)}</li>)}</ul>
+        <p>{QUOTA_STUDENT_ADVICE}</p>
+      </>}
+      {warnings.length > 0 && (
+        <details>
+          <summary>Upozorenja pretrage ({warnings.length})</summary>
+          <ul>{warnings.map((text) => <li key={text}>{text}</li>)}</ul>
+        </details>
+      )}
+      {state.awaitingQuota && (
+        <div className="pis-quota-actions" role="group" aria-label="Odluka o manjku izvora">
+          <button type="button" onClick={() => foundSources.answerQuota(projectId, false)}>Stani i dodaj izvore</button>
+          <button type="button" onClick={() => foundSources.answerQuota(projectId, true)}>Svjesno nastavljam bez toga</button>
+        </div>
+      )}
+    </section>
+  ) : null
+
+  if (variant === 'studio' && !state.candidates.length) return notice
   return (
+    <>
+    {notice}
     <section className="pis-found" data-variant={variant} aria-labelledby={`pis-found-title-${variant}`} aria-busy={state.phase === 'searching'}>
       <header className="pis-found-head">
         <h3 id={`pis-found-title-${variant}`}>Pronađeni izvori</h3>
@@ -187,5 +216,6 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
       )}
       {variant === 'drawer' && !state.candidates.length && state.phase !== 'searching' && <p className="pis-found-note">Pretraga koristi naslov rada. Pronađeni izvori ne ulaze u rad dok ih ne dodaš.</p>}
     </section>
+    </>
   )
 }

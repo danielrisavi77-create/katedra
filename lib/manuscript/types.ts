@@ -1,3 +1,4 @@
+import type { RequestedLength } from '../academic/requested-length'
 import type { ManuscriptSourceScreeningV1 } from './source-verdict'
 
 // s seminarski, z zavrsni, d diplomski, p specijalisticki, r doktorski
@@ -67,6 +68,8 @@ export interface ManuscriptMetaV1 {
   profileId?: string
   /** Vrsta istraživanja koju je student potvrdio uz plan (empirijski ili teorijski); zadana vrijednost ima prednost pred procjenom. */
   researchKind?: 'empirijski' | 'teorijski'
+  /** Opseg koji traži mentor ili fakultet (neobavezno); tvrdo pravilo profila ima prednost (lib/academic/requested-length.ts). */
+  requestedLength?: RequestedLength
   currentState?: 'no_topic' | 'topic' | 'outline' | 'draft' | 'review' | 'almost_done'
   materials?: string[]
 }

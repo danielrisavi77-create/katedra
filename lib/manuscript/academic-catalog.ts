@@ -60,18 +60,46 @@ export function createAcademicCatalog(pack: AcademicPack): AcademicCatalog {
 
 export function findAcademicUnits(catalog: AcademicCatalog, query: string): AcademicUnit[] {
   const needle = normalizeCatalogText(query)
-  const units = catalog.units.filter((unit) => {
-    if (!needle) return true
-    return [unit.id, unit.name, unit.inst].some((value) => normalizeCatalogText(value).includes(needle))
-  })
-  return units.slice(0, 8)
+  if (!needle) return catalog.units.slice(0, 8)
+  const direct = catalog.units.filter((unit) => [unit.id, unit.name, unit.inst].some((value) => normalizeCatalogText(value).includes(needle)))
+  // Puni naziv ("Pravni fakultet Sveučilišta u Zagrebu") spaja naziv i sveučilište, pa svaka riječ upita smije doći iz bilo kojeg polja.
+  const words = catalogWords(query)
+  const byWords = words.length
+    ? catalog.units.filter((unit) => !direct.includes(unit) && words.every((word) => unitWords(unit).some((own) => own.startsWith(word))))
+    : []
+  return [...direct, ...byWords].slice(0, 8)
 }
 
 export function resolveUniqueAcademicUnit(catalog: AcademicCatalog, query: string): AcademicUnit | null {
   const needle = normalizeCatalogText(query)
   if (!needle) return null
   const matches = catalog.units.filter((unit) => [unit.id, unit.name].some((value) => normalizeCatalogText(value) === needle))
-  return matches.length === 1 ? matches[0] : null
+  if (matches.length) return matches.length === 1 ? matches[0] : null
+  // Puni službeni naziv: upit nosi sve riječi naziva jedinice i ništa što ne stoji u nazivu ili sveučilištu.
+  const words = catalogWords(query)
+  if (!words.length) return null
+  const full = catalog.units.filter((unit) => {
+    const name = catalogWords(unit.name)
+    const own = unitWords(unit)
+    return name.length > 0 && name.every((word) => words.includes(word)) && words.every((word) => own.includes(word))
+  })
+  return full.length === 1 ? full[0] : null
+}
+
+/** Padeži gradova iz naziva ustanova; ostale riječi upita uspoređuju se u obliku u kojem su upisane. */
+const CITY_FORMS: Record<string, string> = {
+  zagrebu: 'zagreb', zagreba: 'zagreb', splitu: 'split', splita: 'split', rijeci: 'rijeka', rijeke: 'rijeka', osijeku: 'osijek', osijeka: 'osijek',
+  puli: 'pula', pule: 'pula', zadru: 'zadar', zadra: 'zadar', dubrovniku: 'dubrovnik', dubrovnika: 'dubrovnik', slavonskom: 'slavonski', brodu: 'brod',
+}
+/** Riječi koje ne razlikuju ustanove. */
+const GENERIC_WORDS = new Set(['sveuciliste', 'sveucilista', 'sveucilistu', 'sveucilisni', 'sastavnica'])
+
+function catalogWords(value: string): string[] {
+  return [...new Set(normalizeCatalogText(value).split(' ').filter((word) => word.length > 1 && !GENERIC_WORDS.has(word)).map((word) => CITY_FORMS[word] ?? word))]
+}
+
+function unitWords(unit: AcademicUnit): string[] {
+  return [...catalogWords(unit.name), ...catalogWords(unit.inst), normalizeCatalogText(unit.id)]
 }
 
 /** Svi profili jedinice za vrstu rada, bez granice; za izbornike bez pretrage (npr. /demo). */
@@ -93,6 +121,8 @@ export function normalizeCatalogText(value: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('hr')
+    // đ se ne rastavlja u NFD-u: bez ovoga "građevinski" postaje "gra evinski".
+    .replace(/đ/g, 'd')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 }
