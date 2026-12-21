@@ -186,6 +186,19 @@ describe('POST /api/sources/fetch', () => {
     expect(deadlines[0] - Date.now()).toBeLessThanOrEqual(45_000)
   })
 
+  it('PDF sluzbene domene ide u dohvat s oznakom adrese od klijenta; ostale adrese odbijaju se porukom, bez dohvata', async () => {
+    mocks.ingestOpenFullText.mockResolvedValue({ ok: false, code: 'robots_disallowed', attempts: [] })
+    const title = 'Smjernice o nadzoru radnika'
+    const good = 'https://azop.hr/s.pdf'
+    const res = await fetchRoute(post('fetch', { projectId: 'p1', pdfs: [{ url: 'http://169.254.169.254/latest', title }, { url: good, title, type: 'report' }] }))
+    expect(res.status).toBe(200)
+    const { results } = await res.json()
+    expect(results[0]).toMatchObject({ url: 'http://169.254.169.254/latest', ok: false, code: 'forbidden_url', error: expect.stringContaining('Adresa nije dopuštena') })
+    expect(results[1]).toEqual({ url: good, ok: false, code: 'robots_disallowed' })
+    expect(mocks.ingestOpenFullText).toHaveBeenCalledTimes(1)
+    expect(mocks.ingestOpenFullText.mock.calls[0]).toMatchObject([{ doi: null, oaPdfUrl: null, title, type: 'report', webPdfUrl: good }, { trustCandidateUrl: false, clientWebPdf: true }])
+  })
+
   it('neocekivana greska dohvata daje privatni 502 JSON i oslobada mjesto', async () => {
     mocks.ingestOpenFullText.mockRejectedValueOnce(new Error('boom /secret/path'))
     const res = await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))

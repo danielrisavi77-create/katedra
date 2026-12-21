@@ -281,7 +281,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     if (found.origin === 'registri') {
       mkdirSync(join(outDir, 'izvori'), { recursive: true })
       writeFileSync(srcCache, JSON.stringify(candidates, null, 1))
-      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, webStep: found.webStep, webReport: found.webReport, screenStep: found.screenStep, concepts: found.result.concepts, maybe: found.result.maybe, quotas: found.result.quotas }, null, 1))
+      writeFileSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`), JSON.stringify({ queries: found.result.queries, coverage: found.result.coverage, warnings: found.result.warnings, modelStep: found.modelStep, webStep: found.webStep, webReport: found.webReport, screenStep: found.screenStep, concepts: found.result.concepts, maybe: found.result.maybe, quotas: found.result.quotas, webDropped: found.result.webDropped ?? [] }, null, 1))
     }
     // Drugi sloj zaštite: i dostavljeni izvori prolaze popis izuzeća.
     const kept = lib.applyExclusion(candidates, exclusion).kept
@@ -307,7 +307,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     if (pojmoviStep) steps.unshift(pojmoviStep)
     // Izvjesce: kako su izvori otkriveni (web pretraga pretplatnickim alatom je oznacena, probir bez potpisa).
     const webReport = found.webReport ?? stored?.webReport ?? null
-    if (webReport || pojmoviStep) entry.sources = { concepts: pojmoviStep?.model ?? null, web: webReport, screening: lib.SCREENING_MODE_LABEL, accepted: candidates.length, quotas: lib.measureQuotas(kept, spec) }
+    if (webReport || pojmoviStep) entry.sources = { concepts: pojmoviStep?.model ?? null, web: webReport, screening: lib.SCREENING_MODE_LABEL, accepted: candidates.length, quotas: lib.measureQuotas(kept, spec), webDropped: found.result?.webDropped ?? stored?.webDropped ?? [] }
     if (paper.status === 'ceka') return pending(`čeka odgovore: ${paper.pending.join(', ')}`, paper.pending)
     if (paper.status === 'plan-odbijen') {
       const last = paper.plan.rounds[paper.plan.rounds.length - 1]

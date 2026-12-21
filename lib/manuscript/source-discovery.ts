@@ -103,7 +103,8 @@ export function reviewedMap(candidates: readonly SourceCandidate[]): Map<string,
 }
 
 export interface FullTextResponseItem {
-  doi: string
+  /** DOI ili adresa PDF-a iz zahtjeva. */
+  key: string
   ok: boolean
   record?: EvidenceSourceRecord
   code?: string
@@ -222,16 +223,16 @@ export function withCandidates(sources: readonly ManuscriptSourceV1[], candidate
   return [...sources, ...newCandidates(candidates, sources).map(candidateToManuscriptSource)]
 }
 
-/** DOI-ji za dohvat punog teksta: izvori s popisa koji imaju DOI, prvo oni za koje registar zna otvorenu kopiju. */
+/** Izvori za dohvat punog teksta: s popisa, s DOI-jem ili PDF-om web pogotka (webPdfUrl), prvo oni za koje je kopija poznata. */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
   const limit = Math.max(0, max)
-  const withDoi = candidates.filter((candidate) => candidate.doi && sourceIds.has(candidate.id))
+  const reachable = candidates.filter((candidate) => (candidate.doi || candidate.webPdfUrl) && sourceIds.has(candidate.id))
   // Popis dolazi poredan po relevantnosti; otvorena kopija smije preteći zatvorenu samo unutar prozora od nekoliko
   // mjesta (pola granice, najmanje 3), da nerelevantan izvor s otvorenom kopijom ne istisne ključni (test engina 2026-12-20: puni tekst dobili
   // su nerelevantni izvori, a ključni francuski nisu).
   const reach = Math.max(3, limit / 2) + 0.5
-  const key = (candidate: SourceCandidate, index: number) => index - (hasOpenCopy(candidate) ? reach : 0)
-  return withDoi.map((candidate, index) => ({ candidate, k: key(candidate, index), index }))
+  const key = (candidate: SourceCandidate, index: number) => index - (hasOpenCopy(candidate) || candidate.webPdfUrl ? reach : 0)
+  return reachable.map((candidate, index) => ({ candidate, k: key(candidate, index), index }))
     .sort((a, b) => a.k - b.k || a.index - b.index)
     .slice(0, limit)
     .map((item) => item.candidate)
@@ -276,13 +277,16 @@ function isRecord(value: unknown): value is EvidenceSourceRecord {
   return typeof row.sourceId === 'string' && Array.isArray(row.passages)
 }
 
-export async function requestFullText(projectId: string, dois: string[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<FullTextResponseItem[]> {
-  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois }, options.signal)
+export async function requestFullText(projectId: string, targets: readonly SourceCandidate[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<FullTextResponseItem[]> {
+  const dois = targets.flatMap((target) => (target.doi ? [target.doi.toLowerCase()] : []))
+  const pdfs = targets.flatMap((target) => (!target.doi && target.webPdfUrl ? [{ url: target.webPdfUrl, title: target.title, type: target.type }] : []))
+  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois, ...(pdfs.length ? { pdfs } : {}) }, options.signal)
   return (Array.isArray(data.results) ? data.results : []).flatMap((item): FullTextResponseItem[] => {
     if (!item || typeof item !== 'object') return []
     const row = item as Record<string, unknown>
-    if (typeof row.doi !== 'string') return []
-    return [{ doi: row.doi, ok: row.ok === true && isRecord(row.record), ...(row.ok === true && isRecord(row.record) ? { record: row.record } : {}), ...(typeof row.code === 'string' ? { code: row.code } : {}) }]
+    const key = typeof row.doi === 'string' ? row.doi.toLowerCase() : typeof row.url === 'string' ? row.url : null
+    if (key === null) return []
+    return [{ key, ok: row.ok === true && isRecord(row.record), ...(row.ok === true && isRecord(row.record) ? { record: row.record } : {}), ...(typeof row.code === 'string' ? { code: row.code } : {}) }]
   })
 }
 
@@ -298,24 +302,24 @@ export async function fetchFullTexts(projectId: string, targets: readonly Source
   const failures: FullTextFailureItem[] = []
   let failed = 0
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  const byDoi = new Map(targets.filter((target) => target.doi).map((target) => [(target.doi as string).toLowerCase(), target]))
-  const dois = [...byDoi.keys()]
-  for (let at = 0; at < dois.length; at += FULLTEXT_BATCH) {
+  const byKey = new Map(targets.flatMap((target): Array<[string, SourceCandidate]> => { const key = target.doi?.toLowerCase() ?? target.webPdfUrl; return key ? [[key, target]] : [] }))
+  const keys = [...byKey.keys()]
+  for (let at = 0; at < keys.length; at += FULLTEXT_BATCH) {
     if (options.signal?.aborted) return { records, failed, stoppedEarly: true, failures }
-    const batch = dois.slice(at, at + FULLTEXT_BATCH)
+    const batch = keys.slice(at, at + FULLTEXT_BATCH)
     let results: FullTextResponseItem[] | null = null
     // Ograniceni poziv (429) se ceka i ponavlja; svaka druga greska (poslužitelj, mreža) zaustavlja dohvat, a stiglo ostaje.
     for (let attempt = 0; results === null; attempt += 1) {
-      try { results = await requestFullText(projectId, batch, options) } catch (error) {
+      try { results = await requestFullText(projectId, batch.map((key) => byKey.get(key) as SourceCandidate), options) } catch (error) {
         const limited = error instanceof SourceRequestError && error.status === 429
-        if (!limited || attempt >= FULLTEXT_RETRIES) return { records, failed: failed + (dois.length - at), stoppedEarly: true, failures }
+        if (!limited || attempt >= FULLTEXT_RETRIES) return { records, failed: failed + (keys.length - at), stoppedEarly: true, failures }
         await sleep(FULLTEXT_RETRY_WAIT_MS)
-        if (options.signal?.aborted) return { records, failed: failed + (dois.length - at), stoppedEarly: true, failures }
+        if (options.signal?.aborted) return { records, failed: failed + (keys.length - at), stoppedEarly: true, failures }
       }
     }
-    for (const doi of batch) {
-      const target = byDoi.get(doi) as SourceCandidate
-      const hit = results.find((item) => item.doi.toLowerCase() === doi)
+    for (const key of batch) {
+      const target = byKey.get(key) as SourceCandidate
+      const hit = results.find((item) => item.key === key)
       if (hit?.ok && hit.record && hit.record.passages.length > 0) {
         records.push(recordForSource(hit.record, target.id))
         options.onResult?.(target.id, true)

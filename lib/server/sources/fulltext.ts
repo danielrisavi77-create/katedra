@@ -9,12 +9,13 @@ import { coreOaByDoi } from './connectors/core'
 import { epmcOaByDoi } from './connectors/europepmc'
 import { openalexOaCopiesByDoi, openalexWorkIdentityByDoi, type OaCopy } from './connectors/openalex'
 import { unpaywallCopiesByDoi } from './connectors/unpaywall'
-import { belongsToWork, isNoisyOcr, isUsableFullText, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
+import { belongsToWork, hasCheckableTitle, isNoisyOcr, isUsableFullText, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
 import { createHttpClient, type HttpClient } from './http'
 import { pdfUrlFromHtml } from './landing'
 import { robotsAllows } from './robots'
 import { createGuardedFetch, isPublicAddress } from './safe-fetch'
 import { SourceError, type SourceCandidate } from './types'
+import { isClientPdfAllowed, registerRefusal } from './web-pdf-policy'
 
 export const MAX_PDF_BYTES = 20 * 1024 * 1024
 /** pdfjs u izoliranoj niti (memorija ogranicena u isolated-worker.ts); nakon ovoga se nit gasi. */
@@ -52,6 +53,8 @@ export interface FullTextOptions {
   now?: Date
   /** false: ignorira candidate.oaPdfUrl i trazi OA samo preko DOI-ja u registrima (za adrese koje stizu od klijenta). */
   trustCandidateUrl?: boolean
+  /** true: `webPdfUrl` je poslao klijent, pa svaki skok mora biti https na domeni sluzbenog tijela (web-pdf-policy.ts). */
+  clientWebPdf?: boolean
   maxBytes?: number
   /** Apsolutni rok (ms, kao Date.now()): nakon njega se ne zapocinju novi dohvati. */
   deadline?: number
@@ -133,13 +136,13 @@ export async function resolveOpenLocations(doi: string | null, candidateUrl: str
   return out
 }
 
-async function robotsOk(url: URL, http: HttpClient, cache: Map<string, boolean | string>): Promise<boolean> {
+async function robotsOk(url: URL, http: HttpClient, cache: Map<string, boolean | string>, guard: (url: URL) => void = assertPublicUrl): Promise<boolean> {
   if (API_HOSTS.has(url.hostname)) return true
   const origin = url.origin
   let txt = cache.get(origin)
   if (txt === undefined) {
     try {
-      txt = await http.getText(`${origin}/robots.txt`, { limiter: 'robots', maxBytes: 256 * 1024, guard: assertPublicUrl })
+      txt = await http.getText(`${origin}/robots.txt`, { limiter: 'robots', maxBytes: 256 * 1024, guard })
     } catch (error) {
       // 404 = nema pravila; svaka druga greska = ne znamo, pa ne dohvacamo.
       txt = (error as SourceError).code === 'http_error' && /404|410/.test((error as Error).message) ? '' : false
@@ -163,16 +166,21 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
   const maxBytes = Math.min(options.maxBytes ?? MAX_PDF_BYTES, MAX_PDF_BYTES)
   const candidateUrl = options.trustCandidateUrl === false ? null : candidate.oaPdfUrl
   const locations = await resolveOpenLocations(candidate.doi, candidateUrl, http, env)
-  // PDF pogotka web pretrage (sluzbeni dokument ili izvor ocijenjen "da", discover.ts), nakon kopija iz registara. Polje postavlja samo
-  // posluzitelj; ruta koja prima adresu od klijenta ne smije ga prenijeti.
+  // PDF pogotka web pretrage (sluzbeni dokument ili izvor ocijenjen "da", discover.ts), nakon kopija iz registara. Adresa koju
+  // je poslao klijent ide samo uz `clientWebPdf`.
   if (candidate.webPdfUrl && !locations.some((o) => o.url === candidate.webPdfUrl)) locations.push({ url: candidate.webPdfUrl, via: 'web', license: null, oaStatus: null, version: null })
   if (!locations.length) return { ok: false, code: 'not_open_access', attempts: [] }
   const attempts: FullTextAttempt[] = []
   const robotsCache = new Map<string, boolean | string>()
   const refusedHosts = new Set<string>()
   for (const location of locations) {
+    // Ista provjera vrijedi za pocetnu adresu, svako preusmjeravanje, adresu iz citation_pdf_url i robots.txt.
+    const guard = (hop: URL): void => {
+      assertPublicUrl(hop)
+      if (location.via === 'web' && (registerRefusal(hop) !== null || (options.clientWebPdf && !isClientPdfAllowed(hop)))) throw new SourceError('forbidden_url', 'Adresa nije dopuštena.')
+    }
     let url: URL
-    try { url = new URL(location.url); assertPublicUrl(url) } catch { attempts.push({ via: location.via, host: 'invalid', failure: 'forbidden_url' }); continue }
+    try { url = new URL(location.url); guard(url) } catch { attempts.push({ via: location.via, host: 'invalid', failure: 'forbidden_url' }); continue }
     const fail = (failure: FullTextFailure) => attempts.push({ via: location.via, host: url.hostname, failure })
     const left = () => (options.deadline === undefined ? Infinity : options.deadline - clock())
     if (left() <= 1000) { fail('deadline'); break }
@@ -184,9 +192,9 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
     const robotsGate = async (hop: URL) => {
       respondingHost = hop.hostname
       if (refusedHosts.has(hop.hostname)) throw new SourceError('http_error', 'HTTP 403 (host je već odbio)')
-      if (!(await robotsOk(hop, http, robotsCache))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
+      if (!(await robotsOk(hop, http, robotsCache, guard))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
     }
-    const get = (target: string, limit: number) => http.getBytes(target, { limiter: 'download', maxBytes: limit, timeoutMs: Math.min(30_000, left()), guard: assertPublicUrl, beforeHop: robotsGate, accept: ACCEPT_PDF })
+    const get = (target: string, limit: number) => http.getBytes(target, { limiter: 'download', maxBytes: limit, timeoutMs: Math.min(30_000, left()), guard, beforeHop: robotsGate, accept: ACCEPT_PDF })
     try {
       let res = await get(location.url, maxBytes)
       const isHtml = res.contentType.startsWith('text/html') || res.contentType.startsWith('application/xhtml')
@@ -194,7 +202,7 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
         // Stranica umjesto PDF-a: slijedi se samo meta oznaka citation_pdf_url (jedan skok), uz iste provjere i robots.txt.
         const next = res.bytes.byteLength <= MAX_HTML_BYTES ? pdfUrlFromHtml(new TextDecoder().decode(res.bytes), res.finalUrl) : null
         if (next && next !== location.url) {
-          assertPublicUrl(new URL(next))
+          guard(new URL(next))
           res = await get(next, maxBytes)
         }
       }
@@ -265,6 +273,8 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
         }
       }
       // Odlomci iz PDF-a drugog rada bili bi citirani kao ovaj rad: kopija se odbija, pokusava se sljedeca.
+      // Web poveznicu nije potvrdio registar: bez naslova po kojem se pripadnost moze provjeriti tekst se ne prihvaca.
+      if (location.via === 'web' && !hasCheckableTitle(identity.title ?? '')) return 'wrong_work'
       if (!belongsToWork(record, { title: identity.title, families: identity.families, doi: candidate.doi })) return 'wrong_work'
       // Web poveznica uz knjigu cesto vodi na silabus ili izvadak koji knjigu samo navodi: tekst krace duljine nije knjiga.
       if (location.via === 'web' && candidate.type === 'book' && record.textChars < MIN_WEB_BOOK_CHARS) return 'wrong_work'

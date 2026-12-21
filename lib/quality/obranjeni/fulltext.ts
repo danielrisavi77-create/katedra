@@ -1,5 +1,6 @@
-// Puni tekst za benchmark: isti put kao produkcija (/api/sources/fetch): samo DOI, OA lokacija iz
-// registara (trustCandidateUrl: false), ekstrakcija u izoliranoj niti, zapis pod id-om izvora iz rada.
+// Puni tekst za benchmark: isti put kao produkcija (/api/sources/fetch): DOI, OA lokacija iz
+// registara (trustCandidateUrl: false), i PDF web pogotka bez DOI-ja (webPdfUrl). Razlika: benchmark smije i PDF izvora koji je probir
+// ocijenio "da" na drugoj domeni, a produkcija samo sluzbene domene; ekstrakcija u izoliranoj niti, zapis pod id-om izvora iz rada.
 // Odlomci zatim idu kroz sectionEvidence (lib/evidence/snapshot.ts) kao u pregledniku.
 import { recordForSource } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
@@ -34,7 +35,7 @@ export async function fetchCaseFullText(input: { candidates: readonly SourceCand
   for (const target of targets) {
     let got: IngestFullTextResult
     try {
-      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, firstPage: target.firstPage ?? null }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
+      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, type: target.type, firstPage: target.firstPage ?? null, ...(target.webPdfUrl ? { webPdfUrl: target.webPdfUrl, authors: target.authors.map((author) => author.family) } : {}) }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
     } catch {
       got = { ok: false, code: 'fetch_failed', attempts: [] }
     }
