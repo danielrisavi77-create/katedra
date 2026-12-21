@@ -8,6 +8,7 @@ import type { LegacyWorkType } from '../../../manuscript/types'
 import { buildQueries } from '../../sources/queries'
 import { studyLanguageQueries, studyLanguages } from '../../sources/study-language'
 import { resolveCitationChoice } from '../citation-choice'
+import { fitToRule } from '../../../academic/requested-length'
 import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import { statedLength } from './profile-length'
 import {
@@ -33,12 +34,13 @@ export interface PaperSpecInput {
   /** Opseg tijela rada iz sloja fakulteta za ovu vrstu rada; vrijedi tek kad profil opseg ne navodi. */
   overlayWords?: { min: number; max: number } | null
   /**
-   * Opseg koji je student izričito zadao (riječi). Vrijedi ispred približnog iskaza profila ("oko 30 stranica") i zadane
-   * vrijednosti struke, ali ne ispred sloja fakulteta, strukturiranog opsega profila (wordMin/charMin/pageMin) ni
-   * profilskog iskaza s rasponom ili granicom. Test engina 2026-12-20 (pravo): plan je radio s 9000 riječi iz
+   * Opseg koji je student izričito zadao (riječi; `entered` je upisano prije izvođenja raspona). Vrijedi ispred približnog
+   * iskaza profila ("oko 30 stranica"), sloja fakulteta (opseg iz obranjenog rada, ne pravilo) i zadane vrijednosti struke.
+   * Tvrdo pravilo profila (strukturirani min ili max, iskaz s rasponom ili granicom) ima prednost: raspon se reže na
+   * pravilo, a sukob se navodi u `totalWords.conflict`. Test engina 2026-12-20 (pravo): plan je radio s 9000 riječi iz
    * "oko 30 stranica", a zahtjev je tražio 12.000 do 20.000.
    */
-  requestedWords?: { min: number; max: number } | null
+  requestedWords?: { min: number; max: number; entered?: { min?: number; max?: number } } | null
   /** Najmanji broj izvora iz sloja fakulteta; vrijedi tek kad ga profil ne navodi. */
   overlayMinSources?: number | null
   /**
@@ -195,13 +197,30 @@ function orderParts(parts: Part[]): Part[] {
   return [...front, ...body, ...back]
 }
 
-function requestedRange(input: PaperSpecInput): { min: number; max: number; target: number; basis: string; provenance: Provenance } | null {
+type TotalRange = { min: number; max: number; target: number; basis: string; provenance: Provenance; conflict?: string }
+
+function requestedRange(input: PaperSpecInput): TotalRange | null {
   const range = input.requestedWords
   if (!range || !(range.min > 0) || !(range.max >= range.min)) return null
   return { min: range.min, max: range.max, target: Math.max(STEP, round50((range.min + range.max) / 2)), basis: `riječi ${range.min} do ${range.max}`, provenance: 'student' }
 }
 
-function resolveTotal(input: PaperSpecInput): { min: number; max: number; target: number; basis: string; provenance: Provenance } {
+/** Zahtjev unutar tvrdog pravila profila: rez na pravilo, a kad ga ne dodiruje ostaje pravilo; sukob ide u osnovu i `conflict`. */
+function applyRequested(input: PaperSpecInput, rule: { min?: number; max?: number }, fromProfile: TotalRange): TotalRange {
+  const requested = input.requestedWords
+  if (!requestedRange(input) || !requested) return fromProfile
+  const fitted = fitToRule(requested, rule)
+  const asked = `${requested.entered?.min ?? requested.entered?.max ?? requested.min} do ${requested.entered?.max ?? requested.entered?.min ?? requested.max}`
+  const conflict = fitted.conflict ? `traženi opseg ${asked} riječi izlazi iz pravila profila (riječi ${rule.min ?? '?'} do ${rule.max ?? '?'}); vrijedi pravilo profila` : undefined
+  if (!fitted.fits) return { ...fromProfile, basis: `${fromProfile.basis}; ${conflict}`, conflict }
+  return {
+    min: fitted.min, max: fitted.max, target: Math.max(STEP, round50((fitted.min + fitted.max) / 2)), provenance: 'student',
+    basis: `riječi ${fitted.min} do ${fitted.max} (opseg koji je zadao student); ${conflict ?? `unutar pravila: ${fromProfile.basis}`}`,
+    ...(conflict ? { conflict } : {}),
+  }
+}
+
+function resolveTotal(input: PaperSpecInput): TotalRange {
   const { profile, workType, discipline } = input
   let prov = profileProvenance(profile)
   const note = profile?.status === 'verified' ? 'profil' : 'profil (djelomično potvrđen)'
@@ -243,14 +262,14 @@ function resolveTotal(input: PaperSpecInput): { min: number; max: number; target
     const a = Math.min(lo as number, hi as number)
     const b = Math.max(lo as number, hi as number)
     const mid = min !== undefined && max !== undefined ? (a + b) / 2 : min !== undefined ? a * 1.1 : b * 0.9
-    return { min: a, max: b, target: Math.max(STEP, round50(mid)), basis, provenance: prov }
+    return applyRequested(input, { min, max }, { min: a, max: b, target: Math.max(STEP, round50(mid)), basis, provenance: prov })
   }
+  const requested = requestedRange(input)
+  if (requested) return requested
   if (input.overlayWords && input.overlayWords.min > 0 && input.overlayWords.max >= input.overlayWords.min) {
     const { min: lo, max: hi } = input.overlayWords
     return { min: lo, max: hi, target: Math.max(STEP, round50((lo + hi) / 2)), basis: `sloj fakulteta: riječi ${lo} do ${hi}`, provenance: 'fakultet:sloj' }
   }
-  const requestedDefault = requestedRange(input)
-  if (requestedDefault) return requestedDefault
   const [a, b] = DEFAULT_WORDS[workType][discipline]
   return { min: a, max: b, target: round50((a + b) / 2), basis: `zadana vrijednost struke (${DISCIPLINES[discipline].label}, vrsta ${workType}): riječi ${a} do ${b}`, provenance: 'struka' }
 }
@@ -415,7 +434,8 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const ranks = bodyFromProfile ? null : overlayRanks(input.overlayStructure)
   const parts = ranks ? orderByOverlay(orderParts(rawParts), ranks) : orderParts(rawParts)
   const totalRaw = resolveTotal(input)
-  const total = fromDraft('wordMin', 'wordMax', 'charMin', 'charMax', 'pageMin', 'pageMax')
+  // Studentov opseg zadržava svoje podrijetlo i kad je granica iz nacrta.
+  const total = totalRaw.provenance !== 'student' && fromDraft('wordMin', 'wordMax', 'charMin', 'charMax', 'pageMin', 'pageMax')
     ? { ...totalRaw, provenance: 'fakultet:nacrt' as Provenance, basis: totalRaw.basis.replace(/^profil( \(djelomično potvrđen\))?/, 'upute fakulteta, nacrt nepotvrđen u Lekti') }
     : totalRaw
   const prof = input.profile
@@ -479,7 +499,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     level,
     sections,
     method,
-    totalWords: { min: total.min, max: total.max, target: total.target, basis: total.basis },
+    totalWords: { min: total.min, max: total.max, target: total.target, basis: total.basis, ...(total.conflict ? { conflict: total.conflict } : {}) },
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
     sourceMix: { ...mix },

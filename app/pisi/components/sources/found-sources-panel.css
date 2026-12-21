@@ -24,3 +24,14 @@ html[data-theme='dark'] .pis-found button.is-primary, html[data-theme='dark'] .p
 .pis-found-maybe { margin-top: 0.75rem; }
 .pis-found-maybe > summary { cursor: pointer; font-size: 0.875rem; }
 .pis-found-reason { display: block; opacity: 0.8; }
+
+.pis-quota { display: grid; gap: 8px; margin: 0 0 20px; padding: 12px 14px; border: 1px solid var(--pis-line-strong); border-radius: 6px; font: 13px/1.45 var(--pis-sans); color: var(--pis-ink); overflow-wrap: anywhere; }
+.pis-quota[data-variant='drawer'] { margin: 18px 0 0; }
+.pis-quota h4, .pis-quota p, .pis-quota ul { margin: 0; }
+.pis-quota h4 { font-size: 13px; }
+.pis-quota ul { padding-left: 18px; }
+.pis-quota summary { cursor: pointer; }
+.pis-quota-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pis-quota button { min-height: var(--pis-control-height); border: 1px solid var(--pis-line-strong); border-radius: 6px; background: transparent; color: var(--pis-ink); padding: 0 12px; font: 500 13px/1.2 var(--pis-sans); cursor: pointer; }
+.pis-quota button:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+@media (max-width: 640px) { .pis-quota button { width: 100%; } }

@@ -215,7 +215,7 @@ export function MobileStudio(props: MobileStudioProps) {
           <p className="pis-mst-p pis-mst-muted">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>
         )}
         {chapter && !editing && <CitationPanel chapter={chapter} />}
-        {session.tasks.some((task) => task.kind === 'sources' && task.status === 'running') && <FoundSourcesPanel manuscript={manuscript} variant="studio" />}
+        {(planToApprove || session.tasks.some((task) => task.kind === 'sources' && (task.status === 'running' || task.status === 'error'))) && <FoundSourcesPanel manuscript={manuscript} variant="studio" />}
       </div>
 
       <div className="pis-mst-foot">

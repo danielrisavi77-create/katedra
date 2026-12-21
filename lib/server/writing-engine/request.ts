@@ -1,5 +1,6 @@
 // Provjera tijela zadatka za /api/chat. Klijentu se ne vjeruje ni oblik ni veličina: sve što
 // stigne prolazi kroz ovu funkciju, a rukopis se iz snimka gradi iznova (samo čisti tekst).
+import { normalizeRequestedLength } from '../../academic/requested-length'
 import type { SectionRole } from '../../academic/section-roles'
 import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
@@ -145,6 +146,9 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
   // Vrsta istraživanja koju je student potvrdio: nepoznata vrijednost se ne odbija, samo ne vrijedi (odlučuje procjena).
   const researchKind = (metaRaw as Record<string, unknown>).researchKind
   if (researchKind === 'empirijski' || researchKind === 'teorijski') meta.researchKind = researchKind
+  // Traženi opseg: neispravan unos se ne odbija, samo ne vrijedi (kao bez polja).
+  const requestedLength = normalizeRequestedLength((metaRaw as Record<string, unknown>).requestedLength)
+  if (requestedLength) meta.requestedLength = requestedLength
   return {
     schemaVersion: 1,
     projectId,
