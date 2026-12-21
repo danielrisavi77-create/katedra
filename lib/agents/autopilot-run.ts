@@ -63,6 +63,7 @@ import { specSectionFor } from '../server/writing-engine/paper-spec'
 import {
   acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from './length-budget'
+import { withoutFootnoteBodies } from '../quality/style/text'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { parseEvidenceSnapshots } from '../server/writing-engine/request'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
@@ -801,7 +802,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const chapterOrder = chapterSectionsToWrite(input.manuscript)
     const deliveredBefore = deliveredSections(input.results, { runId: input.runId, projectId: input.projectId, beforeOrder: step.order })
       .filter((item) => isChapterSection(input.manuscript, item.sectionId))
-    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + (item.text.match(/\S+/g) ?? []).length, 0)
+    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + (withoutFootnoteBodies(item.text).match(/\S+/g) ?? []).length, 0)
     const laterMin = chapterOrder.slice(chapterOrder.findIndex((item) => item.id === section.id) + 1).reduce((sum, later) => {
       const match = specSectionFor(lengthSpec, later, input.manuscript.sections)
       return sum + (match && !match.outsideTotal ? match.wordMin : 0)

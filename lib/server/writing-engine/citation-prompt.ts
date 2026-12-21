@@ -39,18 +39,20 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   const section = manuscript.sections.find((item) => item.id === sectionId)
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const unitId = overlay?.unitId || manuscript.meta.unitId
+  const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })
+  const footnotes = choice.footnotes
   const cited = citedSourceOrder(chapterText, manuscript.sources)
-  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources) })
+  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), footnotes })
   const others = manuscript.sources.length - cited.length
   const otherList = others > 0 && listChars > 0
-    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set(passages.map((item) => item.sourceId)), exclude: new Set(cited) })
+    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set(passages.map((item) => item.sourceId)), exclude: new Set(cited), footnotes })
     : ''
   const prompt = [
     DOCTRINE_BY_AGENT.citation,
     '',
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
     `POGLAVLJE: ${section.title}`,
-    citationDirective(resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })),
+    citationDirective(choice),
     ...(usesAbstractFirstPage(unitId) && citedBlock.includes(FIRST_PAGE_TAG) ? ['Tvrdnja iz izvatka sažetka članka s oznakom "prva str. N" smije citirati stranicu N (sažetak je na prvoj stranici članka).'] : []),
     '',
     DATA_RULE,

@@ -137,6 +137,20 @@ export function legalInTextExample(source: LegalSourceLike): string | null {
   return `(${key}${year ? `, ${year}` : ''}: čl. N)`
 }
 
+/** Kratki oblik akta iz SL-a u fusnoti: "Uredba (EU) 2016/679" umjesto punog naslova od tri retka. */
+const ACT_DESIGNATION = /^((?:Provedbena |Delegirana )?(?:Uredba|Direktiva|Odluka)(?: Vijeća| Komisije)? \([A-Z]+(?:, Euratom)?\)(?: br\.)? \d+\/\d+)/u
+
+/** Primjer navoda pravnog izvora u fusnotnom dijalektu: "^[Zakon o radu, NN 93/14, čl. N]"; samo podaci s popisa. */
+export function legalFootnoteExample(source: LegalSourceLike): string | null {
+  if (!isAuthorlessLegal(source)) return null
+  const act = legalActOf(source)
+  const title = act?.title ?? source.title.trim()
+  const journal = (act?.journal ?? source.venue?.trim() ?? '').replace(/^Narodne novine(?=\s+\d)/, 'NN').replace(/^Službeni list Europske unije(?=\s)/, 'SL')
+  // Prvi (osnovni) broj glasila: popis svih izmjena stoji u retku izvora.
+  const name = ACT_DESIGNATION.exec(title)?.[1] ?? titleStem(title)
+  return `^[${[name, journal.split(',')[0].trim(), 'čl. N'].filter(Boolean).join(', ')}]`
+}
+
 /**
  * Jedinica popisa literature za pravni izvor bez autora u FPZG dijalektu: "Ugovor o Europskoj uniji (pročišćena
  * verzija) (2016) Službeni list Europske unije C 202: 13–45." Nepoznati akt: naslov (godina) glasilo iz metapodataka.

@@ -1,9 +1,11 @@
 import { WORDS_PER_PAGE } from '../../../../lib/manuscript/autopilot'
 import { isChapterTask, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
+import { withoutFootnoteBodies } from '../../../../lib/quality/style/text'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { countOpenMarkers } from './studio-changes'
 
-export function wordCount(text: string): number { return text.trim() ? text.trim().split(/\s+/).length : 0 }
+/** Riječi proze poglavlja: tekst fusnota ^[...] ne ulazi u opseg (kao u pisanju i u spremljenom rukopisu). */
+export function wordCount(text: string): number { return (withoutFootnoteBodies(text).match(/\S+/g) ?? []).length }
 
 /** Procjena stranica iz broja riječi (300 riječi po stranici, kao u planu). */
 export function estimatePages(words: number): number { return words > 0 ? Math.max(1, Math.round(words / WORDS_PER_PAGE)) : 0 }

@@ -41,6 +41,7 @@ import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskR
 import { foreignAbstractLanguage } from '../../server/writing-engine/foreign-abstract'
 import { specSectionFor, type PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
+import { withoutFootnoteBodies } from '../style/text'
 import type { ObranjeniSource } from './checks'
 import { listPriceUsd, type FileProvider, type PaperCase, type PipelineSource, type StepAnswer } from './datoteke'
 
@@ -240,7 +241,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   let n = 0
   const chapterSections = chapterSectionsToWrite(manuscript)
   /** Riječi do sada napisanih poglavlja (naslovi i proza): osnova granice poglavlja prema ukupnom rasponu rada. */
-  const wordsOfText = (value: string) => (value.match(/\S+/g) ?? []).length
+  const wordsOfText = (value: string) => (withoutFootnoteBodies(value).match(/\S+/g) ?? []).length
   for (const section of chapterSections) {
     n += 1
     const tag = String(n).padStart(2, '0')

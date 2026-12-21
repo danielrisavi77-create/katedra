@@ -8,11 +8,13 @@ import { MARKERS } from '../../academic/markers'
 import { WORK_TYPE_LABEL } from '../../agents/doctrine'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptAiAction, ManuscriptMaterialContext } from '../../manuscript/context'
+import { disciplineFor } from '../../manuscript/autopilot'
 import { documentText } from '../../manuscript/model'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import type { FacultyOverlay } from './faculties/types'
 import { clip, FULL_LIMITS, outlineAround, type ContextLimits } from './budget'
+import { resolveCitationChoice } from './citation-choice'
 import { DATA_RULE, fenceData } from './fence'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { buildSourceParts, firstPagesOf, formatSourceSection, sourceRules, type SourceBlockInput, type SourceFocus } from './source-context'
@@ -72,6 +74,7 @@ export function buildSectionMessages({
   scopeInTask,
   partOfSection,
   writingWords,
+  legal,
   theoretical,
   limits = FULL_LIMITS,
 }: {
@@ -97,6 +100,8 @@ export function buildSectionMessages({
   partOfSection?: boolean
   /** Duljina dijela koji se piše (brief skalira doktrinu kohezije). */
   writingWords?: number
+  /** Pravni dogmatski rad (isLegalReading s pitanjem iz plana); bez njega odlučuje brief iz naslova. */
+  legal?: boolean
   /** Teorijski rad prema specifikaciji (brief: protokol čitanja građe umjesto nacrta istraživanja). */
   theoretical?: boolean
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
@@ -120,11 +125,12 @@ export function buildSectionMessages({
     // i prve stranice članaka iz metapodataka.
     unitId: overlay?.unitId || manuscript.meta.unitId,
     firstPages: firstPagesOf(manuscript.sources),
+    footnotes: resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: discipline ?? disciplineFor(manuscript, profile) }).footnotes,
   }, limits.metadataOnlyChars)
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
-  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask, partOfSection, writingWords, theoretical }) : null
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask, partOfSection, writingWords, legal, theoretical }) : null
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
@@ -207,7 +213,7 @@ function sourceSection(input: SourceBlockInput, metadataChars: number): string {
   }
   const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
   const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
-  return `${sourceRules({ unitId: input.unitId, withQualityClass, block })}\n${fenceData('izvori rada', block)}`
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes })}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

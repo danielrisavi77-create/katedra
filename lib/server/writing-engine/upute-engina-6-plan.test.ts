@@ -48,7 +48,8 @@ describe('plan ne nosi obrasce druge discipline', () => {
   it('pravo: bez upitnika, uvjetnih ishoda, omjera 35:65 i pokazatelja; društvene ih zadržavaju', () => {
     const law = planPrompt(legal, 'pravo')
     for (const foreign of ['upitnika]', 'bude li ishod', '35:65', 'pokazatelja']) expect(law, foreign).not.toContain(foreign)
-    expect(law).toContain('TEORIJSKI RAD')
+    // Pravni rad ima vlastiti redak građe ispred općeg teorijskog (legal-reading.ts).
+    expect(law).toContain('GRAĐA PRAVNOG RADA')
     expect(law).toContain('Rečenica: argumentacijski bogata')
     const social = planPrompt(survey, 'drustvene')
     for (const own of ['upitnika]', 'bude li ishod', '35:65', 'pokazatelja']) expect(social, own).toContain(own)

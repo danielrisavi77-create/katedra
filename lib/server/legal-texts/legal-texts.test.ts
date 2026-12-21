@@ -7,7 +7,7 @@ import { EU_TREATIES, eurlexUrl } from '../sources/primary'
 import { buildTaskMessages } from '../writing-engine/index'
 import { sourceRules } from '../writing-engine/source-context'
 import { parseWritingTaskRequest } from '../writing-engine/request'
-import { chunkParagraph, citedArticles, LEGAL_PASSAGE_CHARS, LEGAL_PASSAGES_HEAVY_MAX, LEGAL_PASSAGES_MAX, LEGAL_TEXTS, legalEvidence, legalMissingArticles, legalMissingNote, legalTextFor, namedArticles } from './index'
+import { chunkParagraph, citedArticles, citedArticlesOf, LEGAL_PASSAGE_CHARS, LEGAL_PASSAGES_HEAVY_MAX, LEGAL_PASSAGES_MAX, LEGAL_TEXTS, legalEvidence, legalMissingArticles, legalMissingNote, legalTextFor, namedArticles, namedArticlesOf } from './index'
 
 const TEU: ManuscriptSourceV1 = {
   id: 'eurlex:12016M/TXT', title: 'Ugovor o Europskoj uniji (pročišćena verzija)', year: '2016', type: 'legal', venue: 'SL C 202, 7.6.2016.',
@@ -17,7 +17,7 @@ const TEU: ManuscriptSourceV1 = {
 
 describe('snimka službenog teksta ugovora (Cellar, SL C 202, 7.6.2016.)', () => {
   it('svaki akt nosi podrijetlo: poveznicu, verziju, datum preuzimanja i uvjete ponovne uporabe', () => {
-    for (const act of LEGAL_TEXTS) {
+    for (const act of LEGAL_TEXTS.filter((item) => ['UEU', 'UFEU'].includes(item.key))) {
       expect(act.sourceUrl).toMatch(/^https:\/\/publications\.europa\.eu\/resource\/celex\//)
       expect(act.eurlexUrl).toContain(`CELEX:${act.celex}`)
       expect(act.version).toContain('C 202, 7.6.2016.')
@@ -204,5 +204,52 @@ describe('provjera citata dobiva svaki citirani članak', () => {
     expect(out).toContain('nije u građi za: UEU čl. 50')
     expect(out).toMatch(/\[I1\.\d+, čl\. 27\]/)
     expect(out).not.toMatch(/\[I1\.\d+, čl\. 50\]/)
+  })
+})
+
+const GDPR: ManuscriptSourceV1 = {
+  id: 'legal:OUZP', title: 'Uredba (EU) 2016/679 Europskog parlamenta i Vijeća od 27. travnja 2016. o zaštiti pojedinaca (Opća uredba o zaštiti podataka)', year: '2016', type: 'legal',
+  venue: 'Službeni list Europske unije L 119', urlOrDoi: eurlexUrl('32016R0679'), verified: true, abstract: 'Pravni akt.',
+}
+const LABOUR: ManuscriptSourceV1 = { id: 'legal:ZR', title: 'Zakon o radu', year: '2014', type: 'legal', venue: 'Narodne novine 93/14', verified: true, abstract: 'Pravni akt.' }
+
+describe('službeni tekst Opće uredbe i Povelje (test engina 2026-12-20: akti samo sa sažetkom)', () => {
+  it('oba akta imaju sve članke, podrijetlo i čist tekst', () => {
+    const gdpr = LEGAL_TEXTS.find((act) => act.key === 'OUZP')
+    const charter = LEGAL_TEXTS.find((act) => act.key === 'Povelja')
+    expect([gdpr?.articles.length, charter?.articles.length]).toEqual([99, 54])
+    for (const act of [gdpr, charter]) {
+      expect(act?.sourceUrl).toMatch(/^https:\/\/publications\.europa\.eu\/resource\/celex\//)
+      expect(act?.licence).toContain('2011/833/EU')
+      expect(JSON.stringify(act)).not.toMatch(/[▼►◄▲]|<[a-z]+[\s>]/i)
+    }
+    expect(gdpr?.articles[87].paragraphs[0].text).toContain('obradom osobnih podataka zaposlenika u kontekstu zaposlenja')
+    expect(charter?.articles[7].paragraphs[0].text).toBe('1. Svatko ima pravo na zaštitu osobnih podataka koji se na njega ili nju odnose.')
+  })
+
+  it('pisanje o nadzoru zaposlenika dobiva članke 6 i 88; propis RH bez snimke ne dobiva ništa', () => {
+    const out = legalEvidence({ sources: [GDPR, LABOUR], focus: 'Pravna osnova nadzora zaposlenika', query: 'Zaštita osobnih podataka zaposlenika' })
+    expect(out.map((p) => p.pageLabel)).toEqual(expect.arrayContaining(['6', '88']))
+    expect(out.every((p) => p.sourceId === GDPR.id)).toBe(true)
+    expect(legalTextFor(LABOUR)).toBeNull()
+  })
+
+  it('provjera citata čita članke iz fusnota i naziva akta, i raspon', () => {
+    const text = 'Načela vrijede.^[Uredba (EU) 2016/679, SL L 119, čl. 5. st. 1.] Prava su navedena.^[Uredba (EU) 2016/679, čl. 13., 15. do 17., 35.] Vrijedi i članak 88. Opće uredbe.'
+    expect(citedArticlesOf(text, GDPR, 'OUZP').sort((a, b) => a - b)).toEqual([5, 13, 15, 16, 17, 35, 88])
+    expect(legalEvidence({ sources: [GDPR], query: '', cited: text }).slice(0, 2).every((p) => p.pageKind === 'article')).toBe(true)
+  })
+
+  it('negativna kontrola: članak drugog akta ne povlači isti broj Opće uredbe', () => {
+    expect(namedArticlesOf('članak 8. Konvencije i čl. 25. Zakona o provedbi Opće uredbe', 'OUZP')).toEqual([])
+    expect(namedArticlesOf('Zakon o radu, čl. 29.', 'OUZP')).toEqual([])
+    expect(citedArticlesOf('Tvrdnja.^[Zakon o radu, NN 93/14, čl. 29.] Druga (Horvat, 2016, čl. 7).', GDPR, 'OUZP')).toEqual([])
+    expect(namedArticlesOf('čl. 6 i 88', 'OUZP')).toEqual([6, 88])
+    expect(namedArticles('čl. 5, 2016')).toEqual([5])
+  })
+
+  it('redni broj stavka ostaje uz dugi stavak', () => {
+    const parts = chunkParagraph(`1. ${'Dug tekst stavka bez kraja '.repeat(30)}. Druga rečenica.`)
+    expect(parts[0].startsWith('1. Dug tekst')).toBe(true)
   })
 })

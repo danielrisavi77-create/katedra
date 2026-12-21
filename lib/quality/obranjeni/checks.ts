@@ -9,6 +9,7 @@ import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
 import { bandFromArtifacts, countWords, deriveArtifacts, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
 import { checkStyle } from '../style'
+import { withoutFootnoteBodies } from '../style/text'
 import { lintableText, lintExemptSection } from '../lint-scope'
 import { needsNoSources } from '../source-roles'
 import { checkSummary } from '../summary'
@@ -101,7 +102,7 @@ export function manuscriptMarkdown(manuscript: Pick<ObranjeniManuscript, 'sectio
 
 export function runHardChecks(manuscript: ObranjeniManuscript, testCase: ObranjeniCase, spec: QualitySpec & { minSources?: { total: number; books?: number | null } }, exclusion: SourceExclusion, extras: HardChecksExtras = {}): HardChecksResult {
   const text = manuscript.sections.map((s) => s.text).join('\n\n')
-  const words = countWords(text)
+  const words = countWords(withoutFootnoteBodies(text))
   const sources = manuscript.sources
   const verified = sources.filter((s) => s.verified).length
   const located = sources.filter((s) => s.doi || s.url).length
@@ -154,7 +155,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   if (extras.plan?.chapters?.length) {
     // Sažetak i vrsta izvora ulaze kao u pisanju (pipeline.ts): bez njih bi izvor sa sažetkom ispao "bez građe".
     const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}) }))
-    const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(s.text)]))
+    const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(withoutFootnoteBodies(s.text))]))
     const stopped: RawFinding[] = []
     for (const chapter of extras.plan.chapters) {
       // Sažetak, summary, literatura i prilozi nemaju vlastite izvore: pokrivenost se na njih ne primjenjuje (kao u pisanju).

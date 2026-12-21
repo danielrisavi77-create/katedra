@@ -8,6 +8,7 @@
 import { DEFAULT_LEVEL, levelBlock, MARKERS, type DoctrineProfileHint } from '../agents/doctrine'
 import { disciplineRulesFor, isLanguageStudy } from '../server/writing-engine/discipline-rules'
 import { citationDirective, resolveCitationChoice } from '../server/writing-engine/citation-choice'
+import { isLegalReading, LEGAL_PROTOCOL } from '../server/writing-engine/legal-reading'
 import { DATA_MARKER, methodologyProtocol, protocolForData } from '../server/writing-engine/no-data'
 import { researchDesignOf } from '../server/writing-engine/paper-spec/research-kind'
 import { foreignAbstractLanguage } from '../server/writing-engine/foreign-abstract'
@@ -130,10 +131,6 @@ export function findThesisStatement(manuscript: Pick<ManuscriptV1, 'sections'>):
   return both.length <= THESIS_TOTAL_MAX ? both : hits[0]
 }
 
-function citationBlock(manuscript: ManuscriptV1, profile: DoctrineProfileHint | null | undefined, discipline: DisciplineId, overlay?: FacultyOverlay | null): string {
-  return citationDirective(resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: overlay?.citation, discipline }))
-}
-
 /** Redak o tezi: za sažetak i Summary teza stoji u poglavljima ili sažetku ispod, pa ih brief nikad ne proglašava nezapisanima. */
 function thesisLine(role: SectionRole, thesis: string | null, thesisInTask: boolean, foreign: StudyLanguage | null = null): string {
   if (thesis) return `TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${thesis}`
@@ -155,6 +152,7 @@ export function buildWritingBrief({
   scopeInTask = false,
   partOfSection = false,
   writingWords,
+  legal,
   theoretical = false,
 }: {
   manuscript: ManuscriptV1
@@ -175,6 +173,8 @@ export function buildWritingBrief({
   partOfSection?: boolean
   /** Duljina dijela koji se piše u ovom pozivu; doktrina kohezije skalira pragove s njom. */
   writingWords?: number
+  /** Pravni dogmatski rad (isLegalReading); bez vrijednosti odlučuju struka i naslov rada. */
+  legal?: boolean
   /** Teorijski rad (specifikacija): bez podataka nije nacrt istraživanja, pa vrijedi protokol čitanja građe. */
   theoretical?: boolean
 }): string {
@@ -205,27 +205,30 @@ export function buildWritingBrief({
   lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${foreign ? `sažetak na jeziku studija (${foreign.adjective})` : ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
   const hasData = hasStudentData(manuscript)
+  const legalReading = legal ?? isLegalReading({ discipline: disc, hasData, research: meta.researchKind, texts: [manuscript.title] })
   const languageStudy = disc === 'humanistika' && isLanguageStudy([profile?.label, meta.program, meta.institution, manuscript.title].filter(Boolean).join(' '))
   const base = role === 'metodologija' ? methodologyProtocol(hasData, researchDesignOf({ title: manuscript.title })) : PROTOCOL[role]
   const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
-  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : protocolForData(role, chosen, hasData, theoretical)
+  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection ? INTRO_PART_PROTOCOL : legalReading ? overlay?.sectionProtocol?.[role] ?? LEGAL_PROTOCOL[role] ?? chosen : protocolForData(role, chosen, hasData, theoretical)
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
-  if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationBlock(manuscript, profile, disc, overlay))
+  const citation = resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: overlay?.citation, discipline: disc })
+  const footnotes = citation.footnotes
+  if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationDirective(citation))
   lines.push(`STRUKA: ${disciplineRulesFor(disc, { languageStudy, hasData }).join(' ')}`)
   if (overlay?.houseStyle?.length) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)
   if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
   if (write) {
     // Prijevod sažetka na strani jezik: hrvatska stilska doktrina (veznici, odricanja, dvotočke) ne vrijedi za tekst na tom jeziku.
-    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords }))
+    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: !legalReading }))
     lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
     lines.push(abstractRole
       ? `OZNAKE: sažetak ne nosi citate ni oznake, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt. Nikad ne izmišljaj izvor, stranicu ni brojku.`
-      : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}. Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}. Nikad ne izmišljaj izvor, stranicu ni brojku.`)
+      : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}.${legalReading ? '' : ` Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}.`} Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push(abstractRole
       ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'
       : 'NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')
