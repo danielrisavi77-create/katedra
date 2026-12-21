@@ -81,8 +81,11 @@ export interface ProfileLength {
   quote: string
 }
 
+/** Broj za sučelje, s točkom za tisućice. */
+export const formatCount = (value: number): string => value.toLocaleString('hr-HR')
+
 const span = (min: number | undefined, max: number | undefined, unit: string) =>
-  min !== undefined && max !== undefined ? `${min} do ${max} ${unit}` : min !== undefined ? `najmanje ${min} ${unit}` : `najviše ${max} ${unit}`
+  min !== undefined && max !== undefined ? `${formatCount(min)} do ${formatCount(max)} ${unit}` : min !== undefined ? `najmanje ${formatCount(min)} ${unit}` : `najviše ${formatCount(max as number)} ${unit}`
 
 /** Opseg koji profil navodi, istim redom kao specifikacija: riječi, znakovi, stranice, pa iskaz u napomenama. */
 export function profileLength(hint: DoctrineProfileHint | null | undefined): ProfileLength | null {
@@ -114,7 +117,7 @@ export function explainLength(value: unknown, profile: DoctrineProfileHint | nul
   const source = !rule
     ? 'Profil ne navodi opseg. Ako polje ostane prazno, Katedra uzima smjernice fakulteta kad ih ima, inače uobičajen opseg za vrstu rada i struku.'
     : rule.approx !== undefined
-      ? `Ako polje ostane prazno, cilja se približna preporuka profila: "${rule.quote}".`
+      ? `Ako polje ostane prazno, cilja se približna preporuka profila: oko ${rule.quote}.`
       : `Profil propisuje opseg: ${rule.quote}. Ta granica vrijedi i kad upišeš drukčiji broj.`
   const requested = requestedWords(value)
   if (!requested) return { source, conflict: null, applied: null }
@@ -123,9 +126,9 @@ export function explainLength(value: unknown, profile: DoctrineProfileHint | nul
     const lowest = requested.entered.min ?? requested.min
     const highest = requested.entered.max ?? requested.max
     const outside = rule.approx < lowest * 0.9 || rule.approx > highest * 1.1
-    return { source, applied: { min: requested.min, max: requested.max }, conflict: outside ? `Upisani opseg odstupa od preporuke profila ("${rule.quote}"). Vrijedi tvoj unos; odstupanje potvrdi s mentorom.` : null }
+    return { source, applied: { min: requested.min, max: requested.max }, conflict: outside ? `Upisani opseg odstupa od preporuke profila (oko ${rule.quote}). Vrijedi tvoj unos; odstupanje potvrdi s mentorom.` : null }
   }
   const fitted = fitToRule(requested, rule.rule)
   if (!fitted.fits) return { source, applied: null, conflict: `Upisani opseg je izvan pravila profila (${rule.quote}). Vrijedi pravilo profila; provjeri s mentorom.` }
-  return { source, applied: { min: fitted.min, max: fitted.max }, conflict: fitted.conflict ? `Upisani opseg dijelom izlazi iz pravila profila (${rule.quote}). Cilja se samo dio unutar pravila: ${fitted.min} do ${fitted.max} riječi.` : null }
+  return { source, applied: { min: fitted.min, max: fitted.max }, conflict: fitted.conflict ? `Upisani opseg dijelom izlazi iz pravila profila (${rule.quote}). Cilja se samo dio unutar pravila: ${formatCount(fitted.min)} do ${formatCount(fitted.max)} riječi.` : null }
 }

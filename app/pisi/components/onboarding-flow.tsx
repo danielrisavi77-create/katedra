@@ -4,6 +4,7 @@ import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
+import type { RequestedLength } from '../../../lib/academic/requested-length'
 import type { ProjectCurrentState } from '../../../lib/project/completion-scan'
 import type { LegacyWorkType, ManuscriptSectionV1 } from '../../../lib/manuscript/types'
 import { DOCX_IMPORT_ERRORS } from '../../../lib/manuscript/docx-import'
@@ -11,6 +12,7 @@ import { importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { ThemeToggle } from '../../theme-toggle'
 import { AgenticProcessPreview } from './agentic-process-preview'
 import { MobileStart } from './mobile-start'
+import { RequestedLengthField } from './requested-length-field'
 import { useMobileLayout } from '../../../lib/hooks/use-mobile-layout'
 
 export type OnboardingResult = {
@@ -28,9 +30,11 @@ export type OnboardingResult = {
   importedSections?: ManuscriptSectionV1[]
   currentState: ProjectCurrentState
   materials: string[]
+  /** Neobavezan opseg koji traži mentor ili fakultet (meta.requestedLength). */
+  requestedLength?: RequestedLength
 }
 
-export type OnboardingInitialValues = Partial<Pick<OnboardingResult, 'workType' | 'institution' | 'program' | 'unitId' | 'profileId' | 'title' | 'mentor' | 'deadline' | 'currentState' | 'materials'>>
+export type OnboardingInitialValues = Partial<Pick<OnboardingResult, 'workType' | 'institution' | 'program' | 'unitId' | 'profileId' | 'title' | 'mentor' | 'deadline' | 'currentState' | 'materials' | 'requestedLength'>>
 
 const ONBOARDING_STATE_LABELS: Record<ProjectCurrentState, string> = {
   no_topic: 'Još nemam temu',
@@ -80,6 +84,8 @@ export function OnboardingFlow({
   const [docxStatus, setDocxStatus] = useState<{ kind: 'loading' | 'error'; message: string } | null>(null)
   const [currentState, setCurrentState] = useState<ProjectCurrentState | null>(initialValues?.currentState || (initialStart === 'existing' && !scanMode ? 'draft' : null))
   const [materials, setMaterials] = useState<string[]>(initialValues?.materials || [])
+  const [requestedLength, setRequestedLength] = useState(initialValues?.requestedLength)
+  const [lengthOpen, setLengthOpen] = useState(Boolean(initialValues?.requestedLength))
 
   useEffect(() => {
     let active = true
@@ -165,6 +171,7 @@ export function OnboardingFlow({
       ...(docxImport ? { importedSections: docxImport.sections } : {}),
       currentState: resolvedState,
       materials,
+      ...(requestedLength ? { requestedLength } : {}),
     })
   }
 
@@ -311,6 +318,8 @@ export function OnboardingFlow({
             <span>Tema rada</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Može ostati radni naslov" />
           </label>
+          <button type="button" className="pis-length-toggle" aria-expanded={lengthOpen} onClick={() => setLengthOpen((value) => !value)}>Upiši traženi opseg</button>
+          {lengthOpen && <RequestedLengthField value={requestedLength} profileId={profileId || undefined} onChange={setRequestedLength} />}
           {startMode === 'existing' && (
             <>
               {docxImport ? (

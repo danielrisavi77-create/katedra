@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
-import { explainLength, normalizeRequestedLength, type RequestedLength, type RequestedLengthUnit } from '../../../lib/academic/requested-length'
+import { explainLength, formatCount, normalizeRequestedLength, type RequestedLength, type RequestedLengthUnit } from '../../../lib/academic/requested-length'
 import type { DoctrineProfileHint } from '../../../lib/academic/profile-hint'
 import { loadProfileHint } from '../../../lib/academic/profile-hint-client'
 import './requested-length-field.css'
@@ -16,11 +16,15 @@ export function RequestedLengthField({ value, profileId, onChange }: { value?: R
   const [min, setMin] = useState(toText(saved?.min))
   const [max, setMax] = useState(toText(saved?.max))
   const [unit, setUnit] = useState<RequestedLengthUnit>(saved?.unit ?? 'stranice')
-  const [profile, setProfile] = useState<DoctrineProfileHint | null>(null)
+  const [loaded, setLoaded] = useState<{ id: string; hint: DoctrineProfileHint | null } | null>(null)
+  const titleId = useId()
+  const profile = loaded && loaded.id === profileId ? loaded.hint : null
+  const loading = Boolean(profileId) && loaded?.id !== profileId
 
   useEffect(() => {
+    if (!profileId) return
     let live = true
-    loadProfileHint(profileId).then((hint) => { if (live) setProfile(hint) }).catch(() => { if (live) setProfile(null) })
+    loadProfileHint(profileId).then((hint) => { if (live) setLoaded({ id: profileId, hint }) }).catch(() => { if (live) setLoaded({ id: profileId, hint: null }) })
     return () => { live = false }
   }, [profileId])
 
@@ -34,8 +38,8 @@ export function RequestedLengthField({ value, profileId, onChange }: { value?: R
   const explanation = explainLength(draft, profile)
 
   return (
-    <fieldset className="pis-length">
-      <legend>Opseg koji traži mentor ili fakultet (neobavezno)</legend>
+    <div className="pis-length" role="group" aria-labelledby={titleId}>
+      <p className="pis-length-title" id={titleId}>Opseg koji traži mentor ili fakultet (neobavezno)</p>
       <div className="pis-length-row">
         <label>Od<input type="number" inputMode="numeric" min={1} value={min} onChange={(event) => { setMin(event.target.value); commit(event.target.value, max, unit) }} /></label>
         <label>Do<input type="number" inputMode="numeric" min={1} value={max} onChange={(event) => { setMax(event.target.value); commit(min, event.target.value, unit) }} /></label>
@@ -44,10 +48,10 @@ export function RequestedLengthField({ value, profileId, onChange }: { value?: R
           <option value="rijeci">riječi</option>
         </select></label>
       </div>
-      <p className="pis-length-note">{explanation.source}</p>
+      {!loading && <p className="pis-length-note">{profileId ? explanation.source : 'Studij nije odabran, pa opseg iz profila nije poznat. Ako polje ostane prazno, Katedra cilja uobičajen opseg za vrstu rada i struku.'}</p>}
       {!empty && !draft && <p className="pis-length-warning" role="alert">Unos nije valjan i ne primjenjuje se: upiši cijele pozitivne brojeve, s &quot;od&quot; koji nije veći od &quot;do&quot;.</p>}
       {explanation.conflict && <p className="pis-length-warning" role="status">{explanation.conflict}</p>}
-      {explanation.applied && <p className="pis-length-note">Katedra će ciljati {explanation.applied.min} do {explanation.applied.max} riječi (1 stranica = 300 riječi). Vrijedi od sljedeće izrade plana.</p>}
-    </fieldset>
+      {explanation.applied && <p className="pis-length-note">Katedra će ciljati {formatCount(explanation.applied.min)} do {formatCount(explanation.applied.max)} riječi (1 stranica = 300 riječi). Vrijedi za plan koji nastane nakon unosa.</p>}
+    </div>
   )
 }

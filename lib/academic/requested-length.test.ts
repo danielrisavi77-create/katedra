@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { manuscriptSnapshot } from '../manuscript/ai-task-client'
 import { parsePlan, targetPages } from '../manuscript/autopilot'
@@ -9,6 +9,7 @@ import { specForManuscript } from '../server/writing-engine'
 import { resolvePaperSpec } from '../server/writing-engine/paper-spec'
 import { parseWritingTaskRequest } from '../server/writing-engine/request'
 import type { DoctrineProfileHint } from './profile-hint'
+import { loadProfileHint, resetProfileHintCache } from './profile-hint-client'
 import { explainLength, normalizeRequestedLength, profileLength, requestedWords } from './requested-length'
 
 const PACK = (JSON.parse(readFileSync(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')) as { profiles: Array<DoctrineProfileHint & { id: string }> }).profiles
@@ -99,5 +100,18 @@ describe('traženi opseg: put do specifikacije', () => {
     }
     expect(total(asked.meta.requestedLength)).toBeLessThan(52)
     expect(total(undefined)).toBeGreaterThan(55)
+  })
+})
+
+describe('traženi opseg: preglednik vidi preporuku profila', () => {
+  it('loadProfileHint prenosi facts, pa objašnjenje navodi preporuku s točkom za tisućice u sukobu', async () => {
+    const text = readFileSync(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')
+    vi.stubGlobal('fetch', async () => new Response(text, { status: 200 }))
+    resetProfileHintCache()
+    const hint = await loadProfileHint('pravo-integrirani-diplomski')
+    vi.unstubAllGlobals()
+    resetProfileHintCache()
+    expect(explainLength(undefined, hint).source).toContain('oko 30 stranica')
+    expect(explainLength({ min: 1000, max: 2000, unit: 'rijeci' }, pack('pravo-socijalne-djelatnosti-specijalisticki')).conflict).toContain('20.000')
   })
 })
