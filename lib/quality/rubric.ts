@@ -106,6 +106,28 @@ export function countWords(text: string): number {
   return wordsOf(text).length
 }
 
+const TABLE_LINE = /^\s*\|.*\|\s*$/
+const TABLE_APPARATUS = /^\s*(?:\*\*|_)?(?:(?:Tablica|Table|Tableau)\s+\d+[.:]|(?:Izvor|Source)\s*:)/
+
+/**
+ * Proza za mjerenje opsega: bez teksta fusnota, naslova (#), redaka tablice te naslova i izvora tablice koji stoje uz
+ * nju. Rečenica proze koja samo spominje tablicu ("Tablica 1 sažima...") ostaje.
+ */
+export function proseOnly(text: string): string {
+  const lines = withoutFootnoteBodies(text.replace(/\r\n?/g, '\n')).split('\n')
+  const drop = lines.map((line) => TABLE_LINE.test(line) || /^\s*#{1,6}\s/.test(line))
+  // Naslov tablice stoji iznad, a izvor ispod nje, uz najviše prazne retke između.
+  lines.forEach((line, at) => {
+    if (!TABLE_APPARATUS.test(line)) return
+    for (const step of [-1, 1]) {
+      let next = at + step
+      while (next >= 0 && next < lines.length && !lines[next].trim()) next += step
+      if (next >= 0 && next < lines.length && TABLE_LINE.test(lines[next])) drop[at] = true
+    }
+  })
+  return lines.filter((_, at) => !drop[at]).join('\n')
+}
+
 type Role = 'uvod' | 'zakljucak' | 'sazetak' | 'literatura' | 'tijelo'
 
 function roleOf(section: QualitySection): Role {
@@ -120,7 +142,8 @@ function roleOf(section: QualitySection): Role {
   return 'tijelo'
 }
 
-function bodySections(manuscript: QualityManuscript): QualitySection[] {
+/** Poglavlja tijela rada: bez sažetaka, Summaryja i popisa literature. */
+export function bodySections(manuscript: Pick<QualityManuscript, 'sections'>): QualitySection[] {
   return manuscript.sections.filter((section) => {
     const role = roleOf(section)
     return role !== 'literatura' && role !== 'sazetak'
@@ -495,7 +518,7 @@ const KEYWORD_LINE = /^[\s*_]*(?:klju[čc]ne\s+rije[čc]i|key\s*-?\s*words?|mots
 
 /** Opseg sažetka je tekst sažetka: redak ključnih riječi ne ulazi (tako glasi i uputa za pisanje). */
 function sectionWordCount(section: QualitySection): number {
-  return countWords(roleOf(section) === 'sazetak' ? section.text.replace(KEYWORD_LINE, '') : section.text)
+  return countWords(proseOnly(roleOf(section) === 'sazetak' ? section.text.replace(KEYWORD_LINE, '') : section.text))
 }
 
 function checkSectionWords(manuscript: QualityManuscript, spec: QualitySpec | null | undefined, totalBody: number, findings: RubricFinding[]): number | null {
@@ -1000,8 +1023,8 @@ export function runRubric(manuscript: QualityManuscript, options: RubricOptions 
   const findings: RubricFinding[] = []
   const body = bodySections(manuscript)
   const bodyText = body.map((section) => section.text).join('\n\n')
-  // Opseg je proza: tekst fusnota ne ulazi (kao countDocumentWords u rukopisu i proseWords pri pisanju).
-  const totalBody = countWords(withoutFootnoteBodies(bodyText))
+  // Opseg je proza: fusnote, naslovi i tablice ne ulaze (isti brojač kao tvrde provjere benchmarka).
+  const totalBody = countWords(proseOnly(bodyText))
   const sentences = sentencesOf(bodyText)
   const paragraphs = paragraphsOf(bodyText)
   const scan = scanCitations(bodyText)
