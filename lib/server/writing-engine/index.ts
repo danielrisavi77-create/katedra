@@ -19,6 +19,7 @@ import {
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
+import { isLegalReading } from './legal-reading'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
@@ -329,6 +330,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     role: chapter?.role ?? sectionRole(section.title, section.kind, discipline),
     ...(planned.length ? { planned } : {}),
   } : undefined
+  // Pravni dogmatski rad: presude i propisi su građa za čitanje, ne podaci koji nedostaju (legal-reading.ts).
+  const legal = isLegalReading({ discipline: discipline ?? disciplineFor(manuscript, profile), hasData: hasStudentData(manuscript), research: manuscript.meta?.researchKind, texts: [manuscript.title, ctx.plan?.question] })
   const evidenceIn = withLegalText(ctx.evidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
     // Fokus je dio koji se piše (naslov i sadržaj potpoglavlja, inače poglavlja); plan cijelog poglavlja je drugi prioritet.
@@ -340,6 +343,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     materialContext: ctx.materials,
     evidence: evidenceFor(plannedFirst(evidenceIn, planned, manuscript.sources), limits),
     sourceFocus,
+    legal,
     selectionText: task.selection,
   })
 
@@ -359,7 +363,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript) }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
@@ -369,9 +373,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const foreign = section ? foreignAbstractLanguage(section.title) : null
       if (foreign) {
         const croatian = croatianSummary(manuscript, ctx.proposed)
-        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
+        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
       }
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)

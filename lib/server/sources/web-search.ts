@@ -81,6 +81,13 @@ export interface WebSearchPromptInput {
 
 const TYPE_LIST = WEB_HIT_TYPES.join('|')
 
+/**
+ * Sudska praksa za struku pravo: web pretraga je jedini postojeći put do presuda (registri radova ih ne nose, a za HUDOC,
+ * CURIA-u i domaće sudove nema konektora; legal-catalog.ts daje samo poveznice za ručnu pretragu). Pogodak je poveznica i
+ * naziv predmeta za probir; sadržaj presude Katedra ne dohvaća niti ga ovdje tvrdi.
+ */
+export const CASE_LAW_SEARCH_LINE = 'Struka je PRAVO: barem jednu pretragu posveti sudskoj praksi o pravnom pitanju teme (ESLJP hudoc.echr.coe.int, Sud EU curia.europa.eu ili eur-lex.europa.eu, Vrhovni sud i Ustavni sud RH). Presuda je primarna građa: "vrsta" je pravni_akt, "naslov" je naziv predmeta s brojem kako stoji u rezultatu (npr. "Bărbulescu protiv Rumunjske, br. 61496/08"), "izvor" je sud, a "autori" je []. Presudu bez vlastite poveznice u rezultatima ne navodi.'
+
 export function buildWebSearchPrompt(input: WebSearchPromptInput): { system: string; messages: Array<{ role: 'user'; content: string }> } {
   const system = [
     'Ti si pomoćnik za pretragu literature za akademski rad. Ne pišeš tekst rada.',
@@ -89,6 +96,7 @@ export function buildWebSearchPrompt(input: WebSearchPromptInput): { system: str
     WEB_SEARCH_TASK_LINE,
     `Napravi najviše ${WEB_SEARCH_MAX_USES} pretraga. Najprije hrvatska literatura: članci u Hrčku (hrcak.srce.hr), ocjenski radovi u repozitorijima (repozitorij.*.hr, dabar.srce.hr), hrvatski propisi (narodne-novine.nn.hr) i pravo EU (eur-lex.europa.eu) kad tema to traži; zatim međunarodni recenzirani članci i knjige (izdavači, časopisi, doi.org).`,
     'Pretražuj pojmove teme na hrvatskom i engleskom (npr. "<pojam> site:hrcak.srce.hr"). Ne uzimaj enciklopedije, blogove, seminarske stranice ni društvene mreže.',
+    ...(input.discipline === 'pravo' ? [CASE_LAW_SEARCH_LINE] : []),
     'Pravila za svaki kandidat: "url" prepiši TOČNO iz rezultata pretrage (nikad ne sastavljaj ni ne pogađaj poveznicu); "doi" samo ako ga vidiš u rezultatu, inače null; autore i godinu samo ako ih vidiš, inače [] i null. Ne dodaji izvor koji nisi našao u rezultatima.',
     `"vrsta" je jedno od: ${TYPE_LIST} (ocjenski_rad = završni, diplomski ili doktorski rad iz repozitorija). "zasto": najviše 20 riječi na hrvatskom, koji dio rada izvor nosi.`,
     `Najviše ${WEB_HIT_LIMITS.hits} kandidata, samo relevantni za temu i pitanje.`,

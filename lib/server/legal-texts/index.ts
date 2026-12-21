@@ -1,7 +1,8 @@
 // Službeni tekst članaka pravnih izvora kao građa u uputi modelu (samo server). Izvor teksta je snimka
 // eu-treaties-hr-2016.json koju generira scripts/legal-texts/eu-treaties.mjs iz službenog XHTML-a Ureda za
 // publikacije (Cellar), s podrijetlom (poveznica, verzija, datum preuzimanja, uvjeti ponovne uporabe). Tekst se
-// nikad ne piše rukom ni po sjećanju; akt bez snimke ne dobiva odlomke (model tada ne tvrdi što članak kaže).
+// nikad ne piše rukom ni po sjećanju; Opća uredba o zaštiti podataka i Povelja su u eu-acts-hr.json (isti postupak,
+// scripts/legal-texts/eu-acts.mjs); akt bez snimke ne dobiva odlomke (model tada ne tvrdi što članak kaže).
 //
 // Odlomak ima lokator "čl. N" (pageKind `article`), pa ga model citira člankom, a provjera citata uspoređuje
 // tvrdnju s tekstom članka. Dug stavak dijeli se na granici rečenice da stane u izvadak odlomka upute.
@@ -9,10 +10,12 @@ import { legalActOf, type LegalSourceLike } from '../../academic/legal-source'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import { rankPassages } from '../../evidence/rank'
 import { foldDiacritics, tokenize } from '../../evidence/text'
+import { footnotePieces, inlineFootnotes, matchFootnoteSource } from '../../manuscript/footnote-citations'
+import acts from './eu-acts-hr.json'
 import snapshot from './eu-treaties-hr-2016.json'
 
 export interface LegalTextParagraph { n: number | null; text: string }
-export interface LegalTextArticle { number: number; former?: string; paragraphs: LegalTextParagraph[] }
+export interface LegalTextArticle { number: number; former?: string; heading?: string; paragraphs: LegalTextParagraph[] }
 export interface LegalTextAct {
   celex: string
   key: string
@@ -28,7 +31,7 @@ export interface LegalTextAct {
   articles: LegalTextArticle[]
 }
 
-export const LEGAL_TEXTS: readonly LegalTextAct[] = (snapshot as { acts: LegalTextAct[] }).acts
+export const LEGAL_TEXTS: readonly LegalTextAct[] = [...(snapshot as { acts: LegalTextAct[] }).acts, ...(acts as { acts: LegalTextAct[] }).acts]
 
 /** Najviše znakova u jednom odlomku (izvadak odlomka u uputi je 700 znakova, source-context PASSAGE_QUOTE_CHARS). */
 export const LEGAL_PASSAGE_CHARS = 650
@@ -50,7 +53,8 @@ export function legalTextFor(source: LegalSourceLike): LegalTextAct | null {
 /** Stavak u dijelove do `max` znakova, na granici rečenice (rečenica dulja od granice ostaje cijela). */
 export function chunkParagraph(text: string, max: number = LEGAL_PASSAGE_CHARS): string[] {
   if (text.length <= max) return [text]
-  const sentences = text.split(/(?<=[.;:])\s+(?=[\p{Lu}(\d—–-])/u)
+  // Redni broj stavka ("1.") na početku nije kraj rečenice: ostaje uz tekst stavka.
+  const sentences = text.split(/(?<=[.;:])(?<!^\d{1,3}\.)\s+(?=[\p{Lu}(\d—–-])/u)
   const out: string[] = []
   let current = ''
   for (const sentence of sentences) {
@@ -67,21 +71,29 @@ function abstractArticles(abstract: string | undefined): number[] {
   return match ? match[1].split(',').map((item) => Number(item.trim())).filter((n) => Number.isInteger(n) && n > 0) : []
 }
 
-/** Popis brojeva iza "čl." počevši od `from`: "24", "24. st. 2", "24, 31 i 42", "24. st. 1. i 31". */
+/** Najveći raspon članaka koji se razlaže ("čl. 15. do 22."). */
+const ARTICLE_RANGE_MAX = 40
+
+/** Popis brojeva iza "čl." počevši od `from`: "24", "24. st. 2", "24, 31 i 42", "24. st. 1. i 31", "13., 15. do 22., 35.". */
 function articleList(text: string, from: number): { numbers: number[]; end: number } {
   const numbers: number[] = []
-  const item = /\s*(\d{1,3})(?:\.?\s*(?:st|t)\.\s*\d+\.?)*/y
-  const separator = /\s*(?:,|;|\bi\b|\bte\b)\s*(?=\d)/y
+  const item = /\s*(\d{1,3})(?!\d)(?:\.?\s*(?:st|t|toč)\.\s*(?:\d+\.?|\(?[a-z]\)?(?![\p{L}])))*/yu
+  const separator = /\.?\s*(?:,|;|(?<![\p{L}])(?:i|te|do)(?![\p{L}])|[-–])\s*(?=\d{1,3}(?!\d))/yu
   let at = from
+  let range = false
   for (;;) {
     item.lastIndex = at
     const found = item.exec(text)
     if (!found) break
-    numbers.push(Number(found[1]))
+    const number = Number(found[1])
+    const previous = numbers[numbers.length - 1]
+    if (range && previous !== undefined && number > previous && number - previous <= ARTICLE_RANGE_MAX) for (let n = previous + 1; n < number; n += 1) numbers.push(n)
+    numbers.push(number)
     at = item.lastIndex
     separator.lastIndex = at
     const sep = separator.exec(text)
     if (!sep) break
+    range = /(?:do|[-–])\s*$/.test(sep[0])
     at = separator.lastIndex
   }
   return { numbers, end: at }
@@ -112,6 +124,58 @@ export function namedArticles(text: string): number[] {
   return [...out]
 }
 
+/** Nazivi akata uz broj članka, redom od određenijeg (Zakon o provedbi Opće uredbe nije Opća uredba). `null`: akt bez snimke. */
+const ACT_NAMES: ReadonlyArray<readonly [string | null, string]> = [
+  [null, 'ZPOUZP|[Zz]akon\\p{L}* o provedbi [Oo]pće [Uu]redbe'],
+  ['OUZP', 'OUZP|GDPR|[Oo]pć\\p{L}+ [Uu]redb\\p{L}+|[Uu]redb\\p{L}+ \\(EU\\) 2016/679'],
+  ['Povelja', '[Pp]ovelj\\p{L}+'],
+  ['UFEU', 'UFEU'],
+  ['UEU', 'UEU'],
+  [null, 'EKLJP|[Kk]onvencij\\p{L}+|[Uu]stav\\p{L}*|[Zz]akon\\p{L}*|[Dd]irektiv\\p{L}+|[Uu]redb\\p{L}+|[Pp]ravilnik\\p{L}*|ZR|KZ|ZKP|ZPP|ZOO|ZUP|ZUS|ZTD'],
+]
+const ACT_NAME = new RegExp(ACT_NAMES.map(([, source]) => `(?<!\\p{L})(${source})(?!\\p{L})`).join('|'), 'gu')
+
+/** Akti koje isječak imenuje, redom; `undefined` kad ne imenuje nijedan. */
+function actsIn(text: string): Array<string | null> {
+  return [...text.matchAll(ACT_NAME)].map((match) => ACT_NAMES[match.slice(1, ACT_NAMES.length + 1).findIndex((group) => group !== undefined)][0])
+}
+
+/**
+ * Članci u tekstu s aktom kojem pripadaju: naziv odmah iza lokatora ("čl. 8. Konvencije", "članak 88. Opće uredbe"), inače
+ * zadnji naziv ispred njega u istoj rečenici ili fusnoti ("Uredba (EU) 2016/679, SL L 119, čl. 5."). `undefined`: akt nije
+ * imenovan. Bez ovoga bi članak 8. Konvencije povukao članak 8. Opće uredbe.
+ */
+function attributedArticles(text: string): Array<{ numbers: number[]; act: string | null | undefined }> {
+  const out: Array<{ numbers: number[]; act: string | null | undefined }> = []
+  for (const match of text.matchAll(/(?:čl\.|član(?:c[a-zčćšđž]*|ak|k[a-zčćšđž]*))\s*(?=\d)/giu)) {
+    const { numbers, end } = articleList(text, match.index + match[0].length)
+    if (!numbers.length) continue
+    const after = text.slice(end, end + 45).split(/[\];(]|(?:čl\.|član)/u, 1)[0]
+    const before = text.slice(Math.max(0, match.index - 90), match.index).split(/[\];]|\.\s+(?=\p{Lu})/u).pop() ?? ''
+    // Naziv iza lokatora vrijedi samo odmah iza njega (do tri riječi), da sljedeći akt u nabrajanju ne preuzme članak.
+    const next = actsIn(after.split(/\s+/).slice(0, 4).join(' '))
+    const named = next.length ? next[0] : actsIn(before).pop()
+    out.push({ numbers, act: named })
+  }
+  return out
+}
+
+/** Članci zadanog akta u planu i fokusu: imenovani uz taj akt ili bez akta, nikad uz drugi akt. */
+export function namedArticlesOf(text: string, key: string): number[] {
+  return [...new Set(attributedArticles(text).filter((item) => item.act === key || item.act === undefined).flatMap((item) => item.numbers))]
+}
+
+/**
+ * Članci akta koje poglavlje citira: uz kraticu u zagradi (citedArticles), uz naziv akta u rečenici i u fusnotama
+ * ("^[Uredba (EU) 2016/679, čl. 13., 15. do 22.]"), gdje akt prepoznaje isti par bilješke i izvora kao provjera citata.
+ */
+export function citedArticlesOf(text: string, source: LegalSourceLike, key: string): number[] {
+  const out = new Set(citedArticles(text, key))
+  for (const item of attributedArticles(text)) if (item.act === key) item.numbers.forEach((n) => out.add(n))
+  for (const piece of inlineFootnotes(text).flatMap(footnotePieces)) if (matchFootnoteSource(piece, source) === 'ok') namedArticles(piece.effective).forEach((n) => out.add(n))
+  return [...out]
+}
+
 /** Teme dijela koje određuju članke ugovora neovisno o broju u planu (ključ akta -> uzorak na tekstu bez dijakritika). */
 const TOPIC_ARTICLES: Readonly<Record<string, ReadonlyArray<readonly [RegExp, readonly number[]]>>> = {
   UEU: [
@@ -133,6 +197,33 @@ const TOPIC_ARTICLES: Readonly<Record<string, ReadonlyArray<readonly [RegExp, re
     [/solidarn|terorist|katastrof/, [222]],
     [/zajednicka trgovinsk/, [207]],
     [/razvojn|humanitarn/, [208, 214]],
+  ],
+  OUZP: [
+    [/zaposlen|radni(?:k|c)|poslodav|radn\w* (?:odnos|mjest)/, [88, 6]],
+    [/privol|suglasnost/, [7, 6, 4]],
+    [/nacel|zakonitost|razmjern|nuznost|svrh|ogranicenje pohrane|smanjenje kolicine/, [5, 6]],
+    [/legitimn\w* interes|pravn\w* osnov|pravn\w* temelj/, [6]],
+    [/transparentn|informira|obavjest|obavijest/, [12, 13, 14]],
+    [/prav\w* ispitanik|pristup podacima|ispravak|brisanj|zaborav|prigovor/, [15, 17, 21, 12]],
+    [/automatizir|profilir|algorit|umjetn\w* inteligenc/, [22, 35]],
+    [/posebn\w* kategorij|biometrij|zdravstven|osjetljiv/, [9]],
+    [/procjen\w* ucinka|visok\w* rizik|videonadzor|video nadzor/, [35, 6]],
+    [/voditelj\w* obrade|izvrsitelj|odgovornost/, [24, 28, 5]],
+    [/sigurnost obrade|povred\w* osobnih|curenj/, [32, 33, 34]],
+    [/sluzbenik\w* za zastitu/, [37, 38, 39]],
+    [/nadzorn\w* tijel|azop/, [51, 57, 58]],
+    [/naknad\w* stet|upravn\w* novcan|kazn|sankcij/, [82, 83, 84]],
+    [/trec\w* zemlj|prijenos/, [44, 45, 46]],
+    [/definicij|pojam|pojmov/, [4]],
+  ],
+  Povelja: [
+    [/privatn|dopisivanj|komunikacij/, [7]],
+    [/osobn\w* podat|osobn\w* podac|zastit\w* podataka/, [8]],
+    [/ogranicenj|razmjern|proporcionaln|granic/, [52]],
+    [/diskriminac|jednakost/, [21, 20]],
+    [/radni(?:k|c)|zaposlen|radn\w* uvjet/, [31, 30]],
+    [/sudsk\w* zastit|djelotvor|posten\w* suden/, [47]],
+    [/izrazavanj|informiranj/, [11]],
   ],
 }
 
@@ -185,7 +276,7 @@ export function legalMissingArticles(sources: LegalEvidenceInput['sources'], tex
     const act = legalTextFor(source)
     if (!act || out.some((item) => item.key === act.key)) continue
     const have = new Set(act.articles.map((article) => article.number))
-    const missing = citedArticles(text, act.key).filter((n) => !have.has(n))
+    const missing = citedArticlesOf(text, source, act.key).filter((n) => !have.has(n))
     if (missing.length) out.push({ key: act.key, missing: missing.sort((a, b) => a - b) })
   }
   return out
@@ -213,7 +304,7 @@ export function legalEvidence(input: LegalEvidenceInput): EvidenceSnapshot[] {
     if (!act) continue
     const all = candidatesOf(source.id, act)
     if (input.cited !== undefined) {
-      const byArticle = citedArticles(input.cited, act.key).map((n) => all.filter((item) => item.article === n).map((item) => item.snapshot)).filter((group) => group.length)
+      const byArticle = citedArticlesOf(input.cited, source, act.key).map((n) => all.filter((item) => item.article === n).map((item) => item.snapshot)).filter((group) => group.length)
       perSource.push(roundRobin(byArticle))
       continue
     }
@@ -222,9 +313,9 @@ export function legalEvidence(input: LegalEvidenceInput): EvidenceSnapshot[] {
     const tierOf = new Map<number, number>()
     const mark = (articles: readonly number[], tier: number) => { for (const n of articles) if (have.has(n) && !tierOf.has(n)) tierOf.set(n, tier) }
     const focusTopics = topicArticles(act.key, focus)
-    const named = new Set([...namedArticles(focus), ...namedArticles(input.query)].filter((n) => have.has(n)))
-    mark([...namedArticles(focus), ...focusTopics.articles], 1)
-    mark([...namedArticles(input.query), ...topicArticles(act.key, input.query).articles], 2)
+    const named = new Set([...namedArticlesOf(focus, act.key), ...namedArticlesOf(input.query, act.key)].filter((n) => have.has(n)))
+    mark([...namedArticlesOf(focus, act.key), ...focusTopics.articles], 1)
+    mark([...namedArticlesOf(input.query, act.key), ...topicArticles(act.key, input.query).articles], 2)
     mark(abstractArticles(source.abstract), 3)
     // Pravna analiza: plan ili fokus izričito imenuje barem dva članka ili fokus dotiče barem dvije teme ugovora.
     const heavy = named.size >= 2 || focusTopics.hits >= 2

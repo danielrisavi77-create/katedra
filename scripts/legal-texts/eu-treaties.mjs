@@ -26,13 +26,13 @@ export const ACTS = [
   { celex: '12016E/TXT', key: 'UFEU', title: 'Ugovor o funkcioniranju Europske unije (pročišćena verzija)', heading: 'UGOVOR O FUNKCIONIRANJU EUROPSKE UNIJE (PROČIŠĆENA VERZIJA)', articles: range(205, 222) },
 ]
 
-const LICENCE = 'Odluka Komisije 2011/833/EU o ponovnoj uporabi dokumenata Komisije: ponovna uporaba dopuštena uz navođenje izvora, bez iskrivljavanja izvornog smisla. Vjerodostojan je samo tekst objavljen u Službenom listu Europske unije.'
+export const LICENCE = 'Odluka Komisije 2011/833/EU o ponovnoj uporabi dokumenata Komisije: ponovna uporaba dopuštena uz navođenje izvora, bez iskrivljavanja izvornog smisla. Vjerodostojan je samo tekst objavljen u Službenom listu Europske unije.'
 
 export const cellarUrl = (celex) => `https://publications.europa.eu/resource/celex/${encodeURIComponent(celex)}`
 export const eurlexUrl = (celex) => `https://eur-lex.europa.eu/legal-content/HR/TXT/?uri=CELEX:${celex}`
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-function decode(text) {
+export function decode(text) {
   return text
     .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_m, dec) => String.fromCodePoint(Number(dec)))
@@ -92,7 +92,7 @@ export function parseTreaty(html, act) {
   return { manifestation, articles }
 }
 
-async function fetchXhtml(celex) {
+export async function fetchXhtml(celex) {
   const response = await fetch(cellarUrl(celex), { headers: { Accept: 'application/xhtml+xml', 'Accept-Language': 'hrv' } })
   if (!response.ok) throw new Error(`Cellar ${celex}: HTTP ${response.status}`)
   return response.text()

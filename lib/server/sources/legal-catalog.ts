@@ -3,16 +3,18 @@
 // Zasto katalog, a ne pretraga: registri radova (OpenAlex, CROSBI, Crossref) ne nose Narodne novine, EUR-Lex ni ESLJP,
 // pa pravna tema bez kataloga dobije bazen bez ijednog propisa (test engina 2026-12-20, slucaj pravo-diplomski: 1 od 25
 // izvora). Narodne novine nemaju provjerene uvjete automatskog preuzimanja (connectors/manual.ts), a EUR-Lex automatskom
-// klijentu vraca WAF izazov (primary.ts), pa se ovdje nista ne dohvaca (razlozi i provjera 2026-12-20: LEGAL_CATALOG_NOTE u discover.ts;
-// jedini zakoniti put do teksta bio bi Cellar REST Ureda za publikacije EU, publications.europa.eu/resource/celex/<CELEX> uz Accept
-// application/xhtml+xml, koji odgovara bez prijave, ali traži unos domene u lib/empirical/source-policy.ts i izmjenu rute /api/sources/fetch): akt je zapis s provjerenim identitetom, poveznica
+// klijentu vraca WAF izazov (primary.ts), pa se ovdje nista ne dohvaca (razlozi i provjera 2026-12-20: LEGAL_CATALOG_NOTE u discover.ts).
+// Tekst clanaka OUZP-a i Povelje dolazi iz snimke lib/server/legal-texts (skripta se pokrece rucno). Dohvat ostalih akata EU
+// pri radu isao bi kroz Cellar REST Ureda za publikacije, publications.europa.eu/resource/celex/<CELEX> uz Accept
+// application/xhtml+xml, koji odgovara bez prijave, ali traži unos domene u lib/empirical/source-policy.ts i izmjenu rute /api/sources/fetch. Akt je zapis s provjerenim identitetom, poveznica
 // vodi na sluzbeni tekst, a clanci su lokatori u retku izvora (izvor je jedan akt).
 //
 // Identitet (naslov, brojevi glasila, CELEX) nije ovdje nego u lib/academic/legal-source.ts (LEGAL_ACTS i NATIONAL_ACTS):
 // isti zapis daje popis literature i kljuc citata (legalReference, legalCitationKey), a provjereno je na zakon.hr,
 // narodne-novine.nn.hr i EUR-Lexu 2026-12-20. Ovdje su samo poveznica i pojmovi po kojima akt odgovara temi. Akt ulazi
 // u bazen samo kad je disciplina pravo i kad tema ili pitanje pogadaju njegov pojam; bez uvjeta autora i bez vremenskog
-// prozora (propis i presuda su primarna gradja, ne literatura). Sudska praksa se ne dohvaca: samo rucni prijedlozi.
+// prozora (propis i presuda su primarna gradja, ne literatura). Sudska praksa se ne dohvaca: rucni
+// prijedlozi ovdje, a presude kao pogoci web pretrage (web-search.ts, CASE_LAW_SEARCH_LINE).
 import { foldDiacritics } from '../../evidence/text'
 import { LEGAL_ACTS, NATIONAL_ACTS, type KnownAct } from '../../academic/legal-source'
 import { eurlexUrl, type ManualOfficial, type PrimaryHit } from './primary'

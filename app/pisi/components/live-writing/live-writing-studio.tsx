@@ -12,6 +12,7 @@ import './live-writing.css'
 import { useAutoFollow } from './use-auto-follow'
 import { usePrefersReducedMotion } from './use-reduced-motion'
 import { MobileStudio } from './mobile-studio'
+import { wordCount } from './studio-stats'
 import { useMobileLayout } from '../../../../lib/hooks/use-mobile-layout'
 import type { LegacyWorkType, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
@@ -97,7 +98,6 @@ function chapterBadge(task: LiveTask, chapter?: LiveChapter): string {
   return TASK_STATUS_LABEL[task.status]
 }
 
-function wordCount(text: string): number { return text.trim() ? text.trim().split(/\s+/).length : 0 }
 
 interface InlinePart { text: string; marker?: boolean; severity?: CitationFinding['severity']; footnote?: string }
 

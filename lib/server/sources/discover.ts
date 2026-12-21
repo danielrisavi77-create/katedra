@@ -164,7 +164,7 @@ function withoutNote(c: SourceCandidate): SourceCandidate {
  * uporabe (nije u lib/empirical/source-policy.ts) i objavljuje izvorni tekst glasila, ne vazece procisceni tekst izmijenjenog
  * zakona; EUR-Lex automatskom klijentu vraca WAF izazov (HTTP 202). Zato je akt zapis s provjerenim identitetom i poveznicom.
  */
-export const LEGAL_CATALOG_NOTE = 'Katalog najčešćih akata po pojmovima teme, bez službenog teksta članaka: zakon.hr uvjetima zabranjuje automatsko preuzimanje (i nije službeni izvor), Narodne novine nemaju provjerene uvjete ponovne uporabe, a EUR-Lex automatskom klijentu vraća WAF izazov. Otvori poveznicu, citiraj akt u verziji važećoj na datum rada, a članak navedi kao lokator.'
+export const LEGAL_CATALOG_NOTE = 'Katalog najčešćih akata po pojmovima teme. Službeni tekst članaka Katedra ima samo za akte EU iz vlastite snimke (Opća uredba o zaštiti podataka, Povelja, dijelovi UEU-a i UFEU-a); za propise RH ga nema: zakon.hr uvjetima zabranjuje automatsko preuzimanje (i nije službeni izvor), Narodne novine nemaju provjerene uvjete ponovne uporabe, a EUR-Lex automatskom klijentu vraća WAF izazov. Otvori poveznicu, citiraj akt u verziji važećoj na datum rada, a članak navedi kao lokator.'
 
 /** Prednost web pogotka u poretku (bodovi registra su od 0 do oko 1,3): web pretraga je prvi put do izvora. */
 export const WEB_PRIORITY_BONUS = 1

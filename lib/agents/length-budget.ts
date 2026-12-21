@@ -7,11 +7,14 @@
 //
 // Mjerenje opsega: proza. Ne broje se naslovi (#), redci tablice (| ... |) ni popis RUČNO PROVJERI (njega je odvojio
 // splitAnswerNotes prije mjerenja). Tablice se ne broje jer profil FPZG-a opseg mjeri u stranicama teksta i ne govori
-// o tablicama (pa je nejasno); isključene su da ne bi tjerale skraćivanje proze zbog građe koja nije proza.
+// o tablicama (pa je nejasno); isključene su da ne bi tjerale skraćivanje proze zbog građe koja nije proza. Tekst fusnota
+// ^[...] se također ne broji (profil prava traži fusnote, a opseg navodi u stranicama teksta; countDocumentWords rukopisa
+// ih već izuzima): inače bi pravni rad skraćivao prozu zbog punih navoda izvora (test engina: 127 od 369 riječi).
 //
 // Čisto: bez modela, mreže i I/O (smije ga uvoziti i server i preglednik).
 import { pagesToWords, planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
+import { withoutFootnoteBodies } from '../quality/style/text'
 import { verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
 /** Skraćivanje se traži tek kad dio prelazi granicu za više od ovog udjela (5 %). */
@@ -27,10 +30,10 @@ const WORD = /\S+/g
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const HEADING_LINE = /^\s*#{1,6}\s/
 
-/** Riječi proze: bez naslova (#) i redaka tablice. Naslov potpoglavlja koji slaže stitchParts nije proza. */
+/** Riječi proze: bez naslova (#), redaka tablice i teksta fusnota. Naslov potpoglavlja koji slaže stitchParts nije proza. */
 export function proseWords(text: string): number {
   let total = 0
-  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+  for (const line of withoutFootnoteBodies(text.replace(/\r\n?/g, '\n')).split('\n')) {
     if (HEADING_LINE.test(line) || TABLE_ROW.test(line)) continue
     total += (line.match(WORD) ?? []).length
   }

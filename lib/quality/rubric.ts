@@ -12,7 +12,8 @@ import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { cmp } from './numbers/common'
 import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
-import { withoutFixedMarkers } from './style/text'
+import { footnotePieces, inlineFootnotes, resolveFootnotePiece, type FootnotePiece } from '../manuscript/footnote-citations'
+import { withoutFixedMarkers, withoutFootnoteBodies } from './style/text'
 import { checkSummary, rowsFromSections } from './summary/summary'
 
 export const RUBRIC_DIMENSIONS = [
@@ -316,6 +317,8 @@ interface CitationScan {
   pairs: Array<{ surname: string; /** Prvi autor ili ključ pravnog akta kako stoji u tekstu (izvorna slova). */ author: string; /** Cijeli popis autora ispred godine (složen), za dvostruka prezimena. */ lead: string; year: string; raw: string }>
   numbers: Set<number>
   footnotes: number
+  /** Jedinice inline fusnota ^[...] koje nose izvor. */
+  notePieces: FootnotePiece[]
 }
 
 function scanCitations(text: string): CitationScan {
@@ -349,9 +352,11 @@ function scanCitations(text: string): CitationScan {
     }
     total += 1
   }
-  const footnotes = (text.match(FOOTNOTE) ?? []).length
+  // Fusnotni stil (pravo, Chicago): ^[Prezime, Naslov, godina] je citat; jedinice se povezuju s popisom u checkSourceConsistency.
+  const notePieces = inlineFootnotes(text).flatMap(footnotePieces).filter((piece) => piece.legalLike || piece.years.length > 0)
+  const footnotes = (text.match(FOOTNOTE) ?? []).length + notePieces.length
   total += footnotes
-  return { total, pairs, numbers, footnotes }
+  return { total, pairs, numbers, footnotes, notePieces }
 }
 
 function checkCitationDensity(manuscript: QualityManuscript, words: number, scan: CitationScan, findings: RubricFinding[]): number {
@@ -428,6 +433,15 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
     else if (surname && narrativeCites(folded, surname, year)) cited.add(index)
     else if (surname.length >= 4 && scan.pairs.length === 0 && scan.numbers.size === 0 && new RegExp(`\\b${surname}\\b`).test(folded)) cited.add(index)
   })
+  // Fusnotni citat: jedinica bilješke imenuje izvor autorom, naslovom ili kraticom akta. Bez izvora je samo jedinica s autorom i
+  // godinom u radu koji citira fusnotama (u autor-godina radu fusnota je objašnjenje); presuda i propis izvan popisa nisu nalaz.
+  const legalSources = sources.map(legalOf)
+  const byFootnote = scan.notePieces.filter((piece) => piece.checkable || piece.legalLike).length >= scan.pairs.length
+  for (const piece of scan.notePieces) {
+    const match = resolveFootnotePiece(piece, legalSources)
+    if (match) cited.add(match.index)
+    if (byFootnote && piece.checkable && (!match || match.yearMismatch)) orphanCitations.push(piece.raw)
+  }
   for (const pair of scan.pairs) {
     const known = sources.some((source) => (matchesSurname(firstAuthorSurname(source.authors), pair) && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair) || matchesLegal(source, pair))
     if (!known) orphanCitations.push(pair.raw)
@@ -440,7 +454,7 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   if (unusedSources.length) {
     findings.push({ dimension: 'sourceConsistency', severity: 'warn', message: `${unusedSources.length} izvora u popisu nije citirano u tekstu.`, evidence: unusedSources.slice(0, 3).map((s) => s.title ?? s.authors ?? '?').join(' | ') })
   }
-  const universe = Math.max(1, sources.length + scan.pairs.length + scan.numbers.size)
+  const universe = Math.max(1, sources.length + scan.pairs.length + scan.numbers.size + scan.notePieces.length)
   return clamp01(1 - (orphanCitations.length + unusedSources.length) / universe)
 }
 
@@ -471,7 +485,7 @@ function checkSectionWords(manuscript: QualityManuscript, spec: QualitySpec | nu
     const match = matchSpecSection(spec, section)
     if (!match || !match.wordTarget) continue
     used.add(match)
-    const words = countWords(section.text)
+    const words = countWords(withoutFootnoteBodies(section.text))
     if (words >= match.wordMin && words <= match.wordMax) { scores.push(1); continue }
     const bound = words < match.wordMin ? match.wordMin : match.wordMax
     const deviation = Math.abs(words - bound) / Math.max(1, bound)
@@ -965,7 +979,8 @@ export function runRubric(manuscript: QualityManuscript, options: RubricOptions 
   const findings: RubricFinding[] = []
   const body = bodySections(manuscript)
   const bodyText = body.map((section) => section.text).join('\n\n')
-  const totalBody = countWords(bodyText)
+  // Opseg je proza: tekst fusnota ne ulazi (kao countDocumentWords u rukopisu i proseWords pri pisanju).
+  const totalBody = countWords(withoutFootnoteBodies(bodyText))
   const sentences = sentencesOf(bodyText)
   const paragraphs = paragraphsOf(bodyText)
   const scan = scanCitations(bodyText)

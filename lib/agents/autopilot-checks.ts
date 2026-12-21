@@ -27,6 +27,7 @@ import { checkArgument } from '../quality/argument'
 import { checkNumbers } from '../quality/numbers'
 import { needsNoSources } from '../quality/source-roles'
 import { checkStyle, type CitationStyle } from '../quality/style'
+import { withoutFootnoteBodies } from '../quality/style/text'
 import { lengthWarning, type LengthTrace } from './length-budget'
 import { numberTokens, verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
@@ -197,7 +198,8 @@ function styleFor(value: string | undefined): CitationStyle {
   return 'autor-godina'
 }
 
-const wordCount = (text: string) => (text.match(/\S+/g) ?? []).length
+/** Riječi bez teksta fusnota: isti opseg kao pri pisanju (length-budget proseWords). */
+const wordCount = (text: string) => (withoutFootnoteBodies(text).match(/\S+/g) ?? []).length
 const clip = (text: string | undefined, max = 160) => {
   const value = (text ?? '').replace(/\s+/g, ' ').trim()
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`

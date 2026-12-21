@@ -7,6 +7,7 @@
 
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { MARKERS } from '../academic/markers'
+import { footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
@@ -160,7 +161,7 @@ export function splitSentences(text: string): string[] {
   return merged.filter((sentence) => sentence.trim().length > 0)
 }
 
-interface ParsedCitation { raw: string; kind: 'author-year' | 'numeric'; author?: string; year?: string; numbers?: number[] }
+interface ParsedCitation { raw: string; kind: 'author-year' | 'numeric' | 'footnote'; author?: string; year?: string; numbers?: number[]; piece?: FootnotePiece }
 
 const YEAR = /(?:1[5-9]|20)\d{2}[a-z]?/
 function parseAuthorYear(part: string): ParsedCitation | null {
@@ -228,6 +229,7 @@ function authorlessLegal(source: ManuscriptSourceV1): boolean {
 
 function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
   if (citation.kind === 'numeric') return null
+  if (citation.kind === 'footnote') return citation.piece ? resolveFootnotePiece(citation.piece, sources) : null
   const surnames = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
   if (!surnames.length) return null
   let mismatch: { index: number; yearMismatch: string } | null = null
@@ -251,9 +253,11 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
   return mismatch
 }
 
+/** Oznaka propisa ili predmeta (NN 93/14, (EU) 2016/679, C-34/21, br. 61496/08) je identifikator, ne podatak koji mora biti u građi. */
+const LEGAL_NUMBER = /(?<![\d.,])(?:\b[CT]-)?\d{1,5}\/\d{2,4}(?![\d/])/gu
 const STAT_NUMBER = /(?:\d+(?:[.,]\d+)?\s?(?:%|posto|postotn)|\d[\d.,\s]*\d?\s*(?:milijun|milijard|tisuć|eura|EUR|kuna|kn|€|\$)|\b\d{1,3}(?:\.\d{3})+\b|\b\d+,\d+\b|\b\d{2,}\b)/giu
 function hasStatNumber(sentence: string): boolean {
-  const cleaned = sentence.replace(markerPattern, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/gi, ' ')
+  const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/gi, ' ')
   const heading = /^\s*\d+(?:\.\d+)*\.?\s+\p{Lu}/u.test(cleaned) && cleaned.length < 80
   if (heading) return false
   for (const match of cleaned.matchAll(STAT_NUMBER)) {
@@ -296,7 +300,7 @@ function findNarrative(sentence: string): Array<ParsedCitation & { at: number; l
 function claimTextOf(stripped: string, narrative: ReadonlyArray<{ raw: string }>): string {
   let text = stripped
   for (const citation of narrative) text = text.replace(citation.raw.slice(citation.raw.lastIndexOf('(')), ' ')
-  return text.replace(markerPattern, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
+  return text.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
 }
 
 interface SentenceCitations {
@@ -308,12 +312,44 @@ interface SentenceCitations {
   claimText: string
 }
 
-/** Rečenice poglavlja s citatima i izvorima koje citiraju (isti parser kao lokalna provjera). */
-function parseSentences(chapterText: string): Array<{ sentence: string; citations: ParsedCitation[]; stripped: string }> {
-  const sentences = splitSentences(chapterText)
-  const scanned = sentences.map((sentence) => ({ sentence, ...findCitations(sentence, false) }))
+const FOOTNOTE_MASK = '\u0001'
+const FOOTNOTE_IN_TEXT = /\^\[([^[\]\n]+)\]/g
+// Kraj rečenice iza fusnote: "tvrdnja.^[bilješka] [PROVJERI STR.] Sljedeća rečenica" (točka stoji ispred bilješke).
+const AFTER_FOOTNOTE = /(?<=[.!?…]["”)]?\u0001(?:\s*\[(?:TREBA IZVOR|PROVJERI [^\]]*|PODATAK:[^\]]*)\])*)\s+(?=[\p{Lu}„"“(](?!REBA IZVOR))/u
+
+interface ParsedSentence { sentence: string; citations: ParsedCitation[]; stripped: string }
+
+/** Rečenice poglavlja s citatima i izvorima koje citiraju (isti parser kao lokalna provjera). Fusnote ^[...] su citati. */
+function parseSentences(chapterText: string): ParsedSentence[] {
+  const notes: string[] = []
+  const masked = chapterText.replace(FOOTNOTE_IN_TEXT, (_m, note: string) => { notes.push(note.trim()); return FOOTNOTE_MASK })
+  const sentences = splitSentences(masked).flatMap((sentence) => (sentence.includes(FOOTNOTE_MASK) ? sentence.split(AFTER_FOOTNOTE) : [sentence]))
+  let next = 0
+  const restored = sentences.map((masked) => {
+    const own: string[] = []
+    const sentence = masked.replace(/\u0001/g, () => { const note = notes[next] ?? ''; next += 1; own.push(note); return `^[${note}]` })
+    return { masked, sentence, own }
+  })
+  const scanned = restored.map((item) => {
+    const found = findCitations(item.masked, false)
+    return { ...item, ...found }
+  })
   const hasAuthorYear = scanned.some((item) => item.citations.some((citation) => citation.kind === 'author-year'))
-  return hasAuthorYear ? scanned : sentences.map((sentence) => ({ sentence, ...findCitations(sentence, true) }))
+  const result = hasAuthorYear ? scanned : restored.map((item) => ({ ...item, ...findCitations(item.masked, true) }))
+  // Rad koji pretežno citira autor-godina u zagradi rabi fusnote za objašnjenja: citat u njima je zagrada, a ostatak se
+  // samo povezuje s popisom, ne prijavljuje. Jedna zalutala zagrada u pravnom radu ne mijenja fusnotni stil.
+  const bracketed = result.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'author-year').length, 0)
+  const pieces = result.map((item) => item.own.map((note) => ({ note, pieces: footnotePieces(note) })))
+  const explanatory = bracketed > pieces.flat().flatMap((entry) => entry.pieces).filter((piece) => piece.checkable || piece.legalLike).length
+  return result.map((item, index) => {
+    const noteCitations = pieces[index].flatMap((entry): ParsedCitation[] => {
+      const all = entry.pieces.map((piece): ParsedCitation => ({ raw: piece.raw, kind: 'footnote', piece }))
+      if (!explanatory) return all
+      const inBrackets = findCitations(entry.note, false).citations.filter((citation) => citation.kind === 'author-year')
+      return inBrackets.length ? inBrackets : all.filter(({ piece }) => piece && (piece.years.length > 0 || piece.legalLike)).map((citation) => ({ ...citation, piece: { ...citation.piece as FootnotePiece, checkable: false } }))
+    })
+    return { sentence: item.sentence, citations: [...item.citations, ...noteCitations], stripped: item.stripped.replace(/\u0001/g, ' ') }
+  })
 }
 
 function sentenceCitations(chapterText: string, sources: readonly ManuscriptSourceV1[]): SentenceCitations[] {
@@ -371,7 +407,7 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
       }
       const match = matchSource(citation, sources)
       if (match) cited.add(match.index)
-      else if (!isMarkedCitation(item.sentence, citation.raw)) unmatched.add(`(${citation.raw})`)
+      else if (citation.kind === 'footnote' ? citation.piece?.checkable : !isMarkedCitation(item.sentence, citation.raw)) unmatched.add(citation.kind === 'footnote' ? citation.raw : `(${citation.raw})`)
     }
     for (const citation of findNarrative(item.sentence)) {
       const match = matchSource(citation, sources)
@@ -426,10 +462,10 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
         continue
       }
       const match = matchSource(citation, sources)
-      if (!match) { if (!isMarkedCitation(sentence, citation.raw)) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} nema pripadajući izvor na popisu izvora ovog rada.`, severity: 'kriticno', origin: 'local' })) }
+      if (!match) { if (citation.kind === 'footnote' ? citation.piece?.checkable : !isMarkedCitation(sentence, citation.raw)) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} nema pripadajući izvor na popisu izvora ovog rada.`, severity: 'kriticno', origin: 'local' })) }
       else {
         cited.add(match.index)
-        if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} navodi godinu ${citation.year}, a izvor na popisu je iz ${match.yearMismatch}. Provjeri na koji se izvor misli.`, severity: 'vazno', origin: 'local' }))
+        if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} navodi godinu ${citation.year ?? citation.piece?.years.join(', ')}, a izvor na popisu je iz ${match.yearMismatch}. Provjeri na koji se izvor misli.`, severity: 'vazno', origin: 'local' }))
       }
     }
     if (hasStatNumber(stripped) && !sentence.match(markerPattern)) {
