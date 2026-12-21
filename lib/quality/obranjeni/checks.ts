@@ -99,7 +99,7 @@ export function manuscriptMarkdown(manuscript: Pick<ObranjeniManuscript, 'sectio
   return manuscript.sections.map((s) => `# ${s.title.trim()}\n\n${s.text}`).join('\n\n')
 }
 
-export function runHardChecks(manuscript: ObranjeniManuscript, testCase: ObranjeniCase, spec: QualitySpec & { minSources?: { total: number } }, exclusion: SourceExclusion, extras: HardChecksExtras = {}): HardChecksResult {
+export function runHardChecks(manuscript: ObranjeniManuscript, testCase: ObranjeniCase, spec: QualitySpec & { minSources?: { total: number; books?: number | null } }, exclusion: SourceExclusion, extras: HardChecksExtras = {}): HardChecksResult {
   const text = manuscript.sections.map((s) => s.text).join('\n\n')
   const words = countWords(text)
   const sources = manuscript.sources
@@ -113,6 +113,12 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail: ok ? '' : detail })
   const min = spec.minSources?.total ?? 0
   add('izvori: najmanji broj', sources.length >= min, `${sources.length} < ${min}`)
+  // Izricit zahtjev profila ("najmanje tri knjige"). Rukopis bez ijedne vrste izvora ne moze se izmjeriti: nema provjere, ne pad.
+  const minBooks = spec.minSources?.books ?? 0
+  if (minBooks > 0 && sources.some((s) => s.type)) {
+    const books = sources.filter((s) => s.type === 'book' || s.type === 'chapter').length
+    add('izvori: najmanji broj knjiga (profil)', books >= minBooks, `knjige ${books} od ${minBooks}`)
+  }
   add('izvori: svi provjereni', sources.length > 0 && verified === sources.length, `${verified} od ${sources.length} provjereno`)
   add('izvori: svaki ima DOI ili poveznicu', sources.length > 0 && located === sources.length, `${located} od ${sources.length} ima lokator`)
   add('opseg unutar raspona slucaja', words >= testCase.wordCount.min && words <= testCase.wordCount.max, `${words} izvan ${testCase.wordCount.min} do ${testCase.wordCount.max}`)

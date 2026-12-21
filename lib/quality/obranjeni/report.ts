@@ -1,4 +1,5 @@
 // Hrvatski markdown sazetak izvjesca obranjenih parova.
+import type { SourceQuotas } from '../../server/sources/discover'
 import type { MatrixReport } from './matrix'
 import type { ChapterReport, PlanReport } from './pipeline'
 
@@ -66,6 +67,8 @@ export interface CaseEntry {
     web: { mode: string; model: string; queries: string[]; searches: number; overLimit: number; results: number; hits: number; rejected: number; confirmed: number | null; titles: string[] } | null
     screening: string
     accepted: number
+    /** Kvote profila nad popisom (discover.ts measureQuotas): manjci i koliko je izvora potvrđeno, a koliko samo dopuna. */
+    quotas?: Pick<SourceQuotas, 'shortfalls' | 'confirmed'> | null
   }
 }
 
@@ -80,7 +83,12 @@ export function renderSources(c: Pick<CaseEntry, 'id' | 'sources'>): string[] {
     if (s.web.overLimit) L.push(`- UPOZORENJE: agent je izveo ${s.web.overLimit} pretraga više od granice (max_uses u produkciji je ${s.web.searches})`)
     if (s.web.queries.length) L.push(`- upiti: ${s.web.queries.join(' | ')}`)
   }
-  L.push(`- probir (source_screen): ${s.screening}`, `- izvora u radu nakon probira: ${s.accepted}`, '')
+  L.push(`- probir (source_screen): ${s.screening}`, `- izvora u radu nakon probira: ${s.accepted}`)
+  if (s.quotas) {
+    L.push(`- KVOTE PROFILA: ${s.quotas.shortfalls.length ? `manjak: ${s.quotas.shortfalls.join('; ')}` : 'ispunjene'}`)
+    if (s.quotas.confirmed.have < s.quotas.confirmed.need) L.push(`- UPOZORENJE: potvrđeno ${s.quotas.confirmed.have} od najmanje ${s.quotas.confirmed.need} izvora; ostatak je dopuna ("možda")`)
+  }
+  L.push('')
   return L
 }
 

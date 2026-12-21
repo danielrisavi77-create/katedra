@@ -36,6 +36,15 @@ describe('renderMarkdown: otkrivanje izvora', () => {
     expect(md).toContain('potvrđeno u registru 4')
     expect(md).toContain('izvora u radu nakon probira: 12')
   })
+  it('kvote profila: manjak s brojkama i udio dopune vidljivi su u izvjescu; ispunjene kvote ne upozoravaju', () => {
+    const render = (quotas: NonNullable<NonNullable<CaseEntry['sources']>['quotas']>) => renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: null, web: null, screening: 'x', accepted: 25, quotas } }] })
+    const bad = render({ shortfalls: ['knjige 4 od 8 (omjer vrsta izvora za struku)'], confirmed: { need: 25, have: 8 } })
+    expect(bad).toContain('KVOTE PROFILA: manjak: knjige 4 od 8')
+    expect(bad).toContain('potvrđeno 8 od najmanje 25 izvora')
+    const good = render({ shortfalls: [], confirmed: { need: 25, have: 25 } })
+    expect(good).toContain('KVOTE PROFILA: ispunjene')
+    expect(good).not.toContain('UPOZORENJE')
+  })
   it('upozorava kad je agent premasio granicu pretraga; bez podataka nema odjeljka', () => {
     const md = renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: null, web: { ...web, overLimit: 3 }, screening: 'x', accepted: 1 } }] })
     expect(md).toContain('UPOZORENJE: agent je izveo 3 pretraga više')
