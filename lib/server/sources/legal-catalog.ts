@@ -2,9 +2,8 @@
 //
 // Zasto katalog, a ne pretraga: registri radova (OpenAlex, CROSBI, Crossref) ne nose Narodne novine, EUR-Lex ni ESLJP,
 // pa pravna tema bez kataloga dobije bazen bez ijednog propisa (test engina 2026-12-20, slucaj pravo-diplomski: 1 od 25
-// izvora). Narodne novine nemaju provjerene uvjete automatskog preuzimanja (connectors/manual.ts), a EUR-Lex automatskom
-// klijentu vraca WAF izazov (primary.ts), pa se ovdje nista ne dohvaca (razlozi i provjera 2026-12-20: LEGAL_CATALOG_NOTE u discover.ts).
-// Tekst clanaka OUZP-a i Povelje dolazi iz snimke lib/server/legal-texts (skripta se pokrece rucno). Dohvat ostalih akata EU
+// izvora). Ovdje se nista ne dohvaca (razlozi: LEGAL_CATALOG_NOTE u discover.ts).
+// Tekst clanaka propisa RH, OUZP-a i Povelje dolazi iz snimke lib/server/legal-texts (skripte scripts/legal-texts se pokrecu rucno). Dohvat ostalih akata EU
 // pri radu isao bi kroz Cellar REST Ureda za publikacije, publications.europa.eu/resource/celex/<CELEX> uz Accept
 // application/xhtml+xml, koji odgovara bez prijave, ali traži unos domene u lib/empirical/source-policy.ts i izmjenu rute /api/sources/fetch. Akt je zapis s provjerenim identitetom, poveznica
 // vodi na sluzbeni tekst, a clanci su lokatori u retku izvora (izvor je jedan akt).
@@ -126,7 +125,7 @@ const COURT_LINKS = {
   echr: { database: 'ESLJP (HUDOC)', manualLink: 'https://hudoc.echr.coe.int/', note: 'Presude Europskog suda za ljudska prava: pretraži ručno po nazivu predmeta ili broju zahtjeva i citiraj s datumom i brojem zahtjeva. Katedra ih ne dohvaća jer uvjeti automatskog dohvata nisu provjereni.' },
   cjeu: { database: 'Sud Europske unije (CURIA)', manualLink: 'https://curia.europa.eu/juris/recherche.jsf?language=hr', note: 'Presude i mišljenja Suda EU: pretraži ručno po broju predmeta (C-.../..) i citiraj s datumom i ECLI oznakom. Katedra ih ne dohvaća jer uvjeti automatskog dohvata nisu provjereni.' },
   usud: { database: 'Ustavni sud RH (baza odluka)', manualLink: 'https://sljeme.usud.hr/usud/praksaw.nsf', note: 'Odluke i rješenja Ustavnog suda: pretraži ručno po pojmu ili broju predmeta (U-III, U-I) i citiraj s datumom i NN oznakom. Katedra ih ne dohvaća jer uvjeti automatskog dohvata nisu provjereni.' },
-  vsrh: { database: 'Sudska praksa (Vrhovni sud RH)', manualLink: 'https://sudskapraksa.csp.vsrh.hr/', note: 'Odluke redovnih sudova: pretraži ručno po pojmu ili broju predmeta (Revr, Kzz, Gž) i citiraj s oznakom suda, brojem i datumom. Katedra ih ne dohvaća jer uvjeti automatskog dohvata nisu provjereni.' },
+  vsrh: { database: 'Sudska praksa (Vrhovni sud RH)', manualLink: 'https://sudskapraksa.csp.vsrh.hr/', note: 'Odluke redovnih sudova: pretraži ručno po pojmu ili broju predmeta (Revr, Kzz, Gž) i citiraj s oznakom suda, brojem i datumom. Katedra ih ne dohvaća automatski: uvjeti to dopuštaju samo s jedne IP adrese, a to još nije osigurano.' },
 } as const
 
 /** Broj predmeta Suda EU ("C-131/12") ili naziv predmeta ESLJP-a ("Barbulescu protiv Rumunjske", "Lopez Ribalda v. Spain") koje tema imenuje. */

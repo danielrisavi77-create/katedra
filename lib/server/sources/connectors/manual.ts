@@ -14,7 +14,7 @@ export const dataLink = manual('data-link', 'Statistika (Eurostat, DZS)', (q) =>
   'Statistički izvori su podaci, ne radovi: otvori skup podataka i citiraj ga s datumom preuzimanja. DZS: https://podaci.dzs.hr/')
 
 export const narodneNovine = manual('narodne-novine', 'Narodne novine', () => 'https://narodne-novine.nn.hr/',
-  'Narodne novine: bez automatskog preuzimanja (uvjeti korištenja nisu potvrđeni). Student unosi NN broj/godinu; Katedra gradi samo poveznicu.')
+  'Narodne novine se pri radu ne pretražuju: tekst najčešćih propisa Katedra ima iz vlastite snimke, a za ostale student unosi NN broj i godinu.')
 
 /** CELEX poveznica, npr. 32016R0679. Vraca null za neispravan broj. */
 export function eurlexCelexUrl(celex: string, lang: 'HR' | 'EN' = 'HR'): string | null {

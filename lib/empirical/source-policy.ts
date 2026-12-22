@@ -34,6 +34,8 @@ export type SourcePolicyId =
   | 'curia'
   | 'pubmed'
   | 'hrwac'
+  | 'narodne-novine'
+  | 'odluke-sudovi'
 
 export type SourceAccessMode = 'api' | 'file_download' | 'html'
 
@@ -94,6 +96,8 @@ export interface SourceDenyRow {
 }
 
 const DAY = '2026-12-12'
+/** Druga provjera uvjeta: Narodne novine (stranica i robots.txt pročitani izravno) i odluke.sudovi.hr. */
+const DAY_LAW = '2026-12-22'
 const ROBOTS_UNCHECKED = { state: 'unchecked', checkedAt: null } as const
 const NO_TDM = (basis: string) => ({ reserved: false, basis }) as const
 const SECOND = 1000
@@ -435,6 +439,61 @@ export const SOURCE_POLICY_ROWS: readonly SourcePolicyRow[] = [
     },
     retention: 'work',
     ownerDecisions: [],
+  },
+  {
+    id: 'narodne-novine',
+    name: 'Narodne novine (službeni dio, propisi RH)',
+    verifiedAt: DAY_LAW,
+    termsUrl: 'https://narodne-novine.nn.hr/data_access_hr.aspx',
+    licence: 'Službeni tekst propisa (čl. 18 ZAPSP-a); pristup skriptama dopušten uz najviše tri upita u sekundi',
+    conditions: [
+      'Najviše tri upita u sekundi po uvjetima izvora; Katedra šalje najviše jedan.',
+      'Navesti broj Narodnih novina uz svaki članak.',
+      'Objavljuju se izvorni tekst i svaka novela zasebno: tekst se ne predstavlja kao važeći pročišćeni tekst.',
+      'Oglasni dio se ne dohvaća (robots.txt).',
+    ],
+    attribution: 'Izvor: Narodne novine, {dataset}, preuzeto {date}.',
+    robots: { state: 'allowed', checkedAt: DAY_LAW, note: 'Zabranjeni su oglasi, pretraga oglasa i oko dvjesto pojedinačnih stranica službenog dijela; provjerava se pri svakom dohvatu.' },
+    tdm: NO_TDM('Službeni tekst (čl. 18 ZAPSP-a), bez pridržaja u uvjetima; stranica izričito dopušta indeksiranje i automatiziranu obradu.'),
+    access: {
+      automated: true,
+      modes: ['api', 'html', 'file_download'],
+      domains: ['narodne-novine.nn.hr'],
+      pathPrefixes: ['/api/', '/eli/', '/clanci/sluzbeni/', '/clanci/medunarodni/', '/search.aspx'],
+      minIntervalMs: SECOND,
+      contentTypes: ['text/html', 'application/json', 'application/ld+json', 'application/rdf+xml', 'application/pdf'],
+    },
+    retention: 'work',
+    ownerDecisions: [],
+    note: 'Dohvat odobrio vlasnik 2026-12-22. Tekst članaka ide iz snimke (scripts/legal-texts/narodne-novine.mjs).',
+  },
+  {
+    id: 'odluke-sudovi',
+    name: 'Odluke sudova RH (odluke.sudovi.hr)',
+    verifiedAt: DAY_LAW,
+    termsUrl: 'https://odluke.sudovi.hr/Home/Privacy',
+    licence: 'Prijenos bez posebne dozvole uz navođenje izvora; podaci otvorenog tipa, i za komercijalnu uporabu',
+    conditions: [
+      'Navesti izvor (naziv i poveznica).',
+      'Najviše tri poziva u sekundi, isključivo s jedne IP adrese.',
+      'Odluke su anonimizirane; svejedno se s njima postupa kao s osobnim podacima.',
+    ],
+    attribution: 'Izvor: Sudska praksa RH (odluke.sudovi.hr), {dataset}, preuzeto {date}.',
+    robots: ROBOTS_UNCHECKED,
+    tdm: NO_TDM('Uvjeti izričito dopuštaju automatizirano preuzimanje skriptama.'),
+    access: {
+      // Isključeno dok se ne potvrde robots.txt (alat ga nije mogao otvoriti) i jedna stalna izlazna IP adresa.
+      // Uključuje se novim retkom s novim verifiedAt, putanjama i `automated: true`, nikad izmjenom ovoga.
+      automated: false,
+      modes: [],
+      domains: ['odluke.sudovi.hr'],
+      pathPrefixes: [],
+      minIntervalMs: SECOND,
+      contentTypes: ['text/html'],
+    },
+    retention: 'work',
+    ownerDecisions: [],
+    note: 'Automatski dohvat isključen: robots.txt nije potvrđen, a poslužitelj bez stalne izlazne adrese ne ispunjava uvjet jedne IP adrese.',
   },
 ]
 

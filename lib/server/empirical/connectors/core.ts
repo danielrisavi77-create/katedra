@@ -26,6 +26,7 @@ import {
   sourceAccessGuard,
   SourceAccessRefusedError,
   type SourceAccessDecision,
+  type SourceAccessMode,
   type SourcePolicyId,
   type SourcePolicyRow,
   type SourceRegister,
@@ -72,6 +73,8 @@ export type ConnectorResult<T> =
   | { ok: false; provenance: ProvenanceRecord[]; log: CollectionLogEntry[]; archives: ArchivedResponse[] }
 
 export interface ConnectorContext {
+  /** Način dohvata po registru; zadano API (statistički izvori), stranica s tekstom je 'html'. */
+  mode?: SourceAccessMode
   env?: Record<string, string | undefined>
   /** Zadano createGuardedFetch() (veza samo na javne adrese). Testovi daju snimljene odgovore. */
   fetchImpl?: typeof fetch
@@ -168,7 +171,7 @@ function recordingFetch(inner: typeof fetch): { fetch: typeof fetch; byUrl: Map<
 }
 
 function evaluateOptions(ctx: ConnectorContext, env: Record<string, string | undefined>) {
-  return { mode: 'api' as const, env, register: ctx.register, asOf: ctx.asOf }
+  return { mode: ctx.mode ?? ('api' as const), env, register: ctx.register, asOf: ctx.asOf }
 }
 
 type Preflight =
