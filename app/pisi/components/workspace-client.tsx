@@ -198,11 +198,15 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }, [originLog, setManuscript])
   const clearAiContextRef = useRef<() => void>(() => {})
   /** Novija verzija iz druge kartice; ostaje otvorena ista sekcija. Ako je student u međuvremenu tipkao, ništa se ne mijenja. */
-  const replaceFromDevice = useCallback((next: ManuscriptV1, expected: ManuscriptV1) => {
+  const replaceFromDevice = useCallback((next: ManuscriptV1, expected: ManuscriptV1, adopted: () => void) => {
     if (manuscriptRef.current !== expected) return
     clearAiContextRef.current()
     originLog.expectExternal()
-    setManuscript((current) => current !== expected ? current : { ...next, activeSectionId: next.sections.some((section) => section.id === current.activeSectionId) ? current.activeSectionId : next.activeSectionId })
+    setManuscript((current) => {
+      if (current !== expected) return current
+      adopted()
+      return { ...next, activeSectionId: next.sections.some((section) => section.id === current.activeSectionId) ? current.activeSectionId : next.activeSectionId }
+    })
   }, [originLog, setManuscript])
   const localSafety = useLocalSafety({ storeRef, manuscriptRef, replace: replaceFromDevice, archive: archiveManuscriptVersion })
   const { save: saveLocally, standing: localStanding, reportIssue } = localSafety

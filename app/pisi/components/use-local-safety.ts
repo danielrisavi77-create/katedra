@@ -24,8 +24,12 @@ type Store = Pick<ManuscriptStore, 'save' | 'check' | 'acknowledge'>
 export function useLocalSafety({ storeRef, manuscriptRef, replace, archive }: {
   storeRef: MutableRefObject<Store | null>
   manuscriptRef: MutableRefObject<ManuscriptV1 | null>
-  /** Zamjena rukopisa u kartici; `expected` je verzija koju se smije zamijeniti (tipkanje u međuvremenu je zadržava). */
-  replace: (next: ManuscriptV1, expected: ManuscriptV1) => void
+  /**
+   * Zamjena rukopisa u kartici; `expected` je verzija koju se smije zamijeniti (tipkanje u međuvremenu je zadržava).
+   * `adopted` se zove samo kad je zamjena stvarno provedena: od tada izmjene nastavljaju tu verziju, pa tipkanje prije
+   * prvog spremanja nije sukob.
+   */
+  replace: (next: ManuscriptV1, expected: ManuscriptV1, adopted: () => void) => void
   archive: (value: ManuscriptV1, label: string) => Promise<boolean>
 }) {
   const [conflict, setConflict] = useState<ManuscriptV1 | null>(null)
@@ -38,9 +42,9 @@ export function useLocalSafety({ storeRef, manuscriptRef, replace, archive }: {
 
   const settle = useCallback((value: ManuscriptV1, outcome: { status: 'outdated' | 'conflict'; stored: ManuscriptV1 }) => {
     if (outcome.status === 'conflict') { setConflict(outcome.stored); return }
-    replaceRef.current(outcome.stored, value)
+    replaceRef.current(outcome.stored, value, () => storeRef.current?.acknowledge(outcome.stored))
     setNotice(NEWER_VERSION_LOADED)
-  }, [])
+  }, [storeRef])
 
   /** Za autosave. Greška pohrane i sukob bacaju, da oznaka spremanja ne tvrdi da je spremljeno. */
   const save = useCallback(async (value: ManuscriptV1, leaving = false): Promise<void> => {
@@ -81,7 +85,7 @@ export function useLocalSafety({ storeRef, manuscriptRef, replace, archive }: {
     if (!kept) { setNotice(LOCAL_ARCHIVE_FAILED); return }
     setNotice('')
     if (choice === 'other') {
-      replaceRef.current(conflict, mine)
+      replaceRef.current(conflict, mine, () => store.acknowledge(conflict))
       setConflict(null)
       return
     }

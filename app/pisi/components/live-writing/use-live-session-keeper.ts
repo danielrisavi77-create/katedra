@@ -10,7 +10,7 @@ import { createTabLock, type LockManagerLike } from '../../../../lib/manuscript/
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 
 const SAVE_EVERY_MS = 700
-/** Nakon osvježavanja brava stare stranice može živjeti još trenutak. */
+/** Nakon osvježavanja ili zatvaranja druge kartice njezina brava može živjeti još trenutak. */
 const LOCK_WAIT_MS = 1500
 
 export type RecoveredWriting = ReturnType<typeof recoveredSummary> & { savedAt: string }
@@ -87,7 +87,7 @@ export function useLiveSessionKeeper(options: KeeperOptions) {
     let cancelled = false
     const isCancelled = () => cancelled
     openingRef.current = Promise.resolve().then(() => recover(projectId, LOCK_WAIT_MS, isCancelled))
-    const again = () => { if (document.visibilityState !== 'hidden') openingRef.current = recover(projectId, 0, isCancelled) }
+    const again = () => { if (document.visibilityState !== 'hidden') openingRef.current = recover(projectId, LOCK_WAIT_MS, isCancelled) }
     const leave = () => { void flush() }
     const hidden = () => { if (document.visibilityState === 'hidden') leave(); else again() }
     window.addEventListener('focus', again)

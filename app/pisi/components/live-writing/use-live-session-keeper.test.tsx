@@ -210,6 +210,21 @@ describe('pisanje uživo nakon osvježavanja', () => {
     expect(fetchMock.mock.calls).toHaveLength(paid)
   }, 20000)
 
+  it('povratak u karticu dok se druga još zatvara: pisanje se vraća bez novog klika', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
+    const first = openTab()
+    await start(first)
+    await waitFor(() => expect(first.result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+    const second = openTab()
+    await waitFor(() => expect(second.result.current.writingElsewhere).toBe(true), { timeout: 5000 })
+    // Fokus stiže prije nego što preglednik otpusti bravu zatvorene kartice.
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    first.unmount()
+    await waitFor(() => expect(second.result.current.recovered?.undecided).toBe(3), { timeout: 3000 })
+  }, 20000)
+
   it('početak ispočetka preko neodlučenih poglavlja traži potvrdu; odbacivanje briše zapis', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
     const confirmDiscard = vi.fn(() => false)

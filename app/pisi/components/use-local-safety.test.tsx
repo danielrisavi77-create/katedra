@@ -14,14 +14,14 @@ const base = createManuscript({ projectId: 'p1', workType: 'z', title: 'Rad' })
 const written = (text: string): ManuscriptV1 => ({ ...base, sections: base.sections.map((section, index) => index === 0 ? { ...section, content: plainTextDocument(text) } : section) })
 let databases = 0
 
-async function twoTabs({ archive = true } = {}) {
+async function twoTabs({ archive = true, accepts = true } = {}) {
   databases += 1
   const other = createManuscriptStore({ databaseName: `safety-${databases}` })
   const own = createManuscriptStore({ databaseName: `safety-${databases}` })
   await other.save(base)
   await own.load('p1')
   const manuscriptRef = { current: base as ManuscriptV1 | null }
-  const replace = vi.fn((next: ManuscriptV1) => { manuscriptRef.current = next })
+  const replace = vi.fn((next: ManuscriptV1, expected: ManuscriptV1, adopted: () => void) => { if (manuscriptRef.current === expected && accepts) { manuscriptRef.current = next; adopted() } })
   const tab = renderHook(() => useLocalSafety({ storeRef: { current: own }, manuscriptRef, replace, archive: async (value, label) => { if (archive) await own.snapshot(value, label); return archive } }))
   return { other, own, manuscriptRef, replace, tab }
 }
@@ -35,9 +35,25 @@ describe('sigurno spremanje na uređaju', () => {
     const newer = written('Iz druge kartice.')
     await other.save(newer)
     await act(async () => { expect(await tab.result.current.standing()).toBe('behind') })
-    expect(replace).toHaveBeenCalledWith(newer, base)
+    expect(replace).toHaveBeenCalledWith(newer, base, expect.any(Function))
     expect(tab.result.current.notice).toBe(NEWER_VERSION_LOADED)
     expect(tab.result.current.conflict).toBeNull()
+  })
+
+  it('tipkanje odmah nakon preuzimanja novije verzije nije sukob; odbijena zamjena jest', async () => {
+    const { other, manuscriptRef, tab } = await twoTabs()
+    await other.save(written('Iz druge kartice.'))
+    await act(async () => { await tab.result.current.standing() })
+    manuscriptRef.current = written('Iz druge kartice. I nastavak.')
+    await act(async () => { expect(await attempt(tab.result.current.save(manuscriptRef.current as ManuscriptV1))).toBe('spremljeno') })
+    expect(tab.result.current.conflict).toBeNull()
+    expect(await other.load('p1')).toEqual(written('Iz druge kartice. I nastavak.'))
+    // Negativna kontrola: student je tipkao prije zamjene, pa kartica tu verziju nikad nije preuzela.
+    const typing = await twoTabs({ accepts: false })
+    await typing.other.save(written('Iz druge kartice.'))
+    await act(async () => { await typing.tab.result.current.standing() })
+    await act(async () => { expect(await attempt(typing.tab.result.current.save(written('Moje.')))).toBeInstanceOf(LocalConflictError) })
+    expect(await typing.other.load('p1')).toEqual(written('Iz druge kartice.'))
   })
 
   it.each([['mine', 'Moje.', 'Iz druge kartice.'], ['other', 'Iz druge kartice.', 'Moje.']] as const)('sukob, izbor %s: izabrana verzija ostaje, druga je u kopijama', async (choice, kept, archived) => {
