@@ -2,6 +2,8 @@
  *  Katedra iz toga ne izvodi nikakvu tvrdnju o usklađenosti (ustav §3, §4).
  *  Bez ovisnosti: preglednik ga smije uvesti bez da povuče doktrinu (lib/agents/doctrine.ts). */
 export interface DoctrineProfileHint {
+  /** Lektin id profila (npr. "vub-zavrsni-sestrinstvo"); za pravila vezana uz točan dokument, nikad u tekst upute. */
+  id?: string
   label?: string
   status?: string
   citation?: string
@@ -104,7 +106,7 @@ export function profileWritingRules(writing: ProfileWriting | undefined | null, 
   if (bodyPart) {
     if (writing.language && writing.language !== 'hr') out.push(`jezik rada: ${LANGUAGE[writing.language] ?? writing.language}`)
     if (writing.headingMaxLevel) out.push(`numeracija naslova najviše ${writing.headingMaxLevel} razine`)
-    if (writing.quoteLocator) out.push('citat i preuzeta tvrdnja nose stranicu izvora')
+    if (writing.quoteLocator) out.push('doslovni navod nosi stranicu izvora')
     if (writing.accessDate) out.push('mrežni izvor s datumom pristupa')
     if (writing.displaySources) out.push('svaka tablica i slika ima redak izvora')
     if (writing.captions?.table) out.push(`natpis tablice ${writing.captions.table === 'above' ? 'iznad' : 'ispod'} tablice`)

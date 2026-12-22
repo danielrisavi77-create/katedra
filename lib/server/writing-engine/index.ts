@@ -387,9 +387,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const foreign = section ? foreignAbstractLanguage(section.title) : null
       if (foreign) {
         const croatian = croatianSummary(manuscript, ctx.proposed)
-        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
+        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki' }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
       }
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki' }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)
@@ -444,7 +444,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const shorten = task.kind === 'improve' ? parseShortenFinding(ctx.fixFindings) : null
       const instruction = shorten ? buildShortenInstruction(shorten.ceiling, shorten.words)
         : task.kind === 'improve' && ctx.fixFindings?.length ? buildFixInstruction(ctx.fixFindings) : task.instruction
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction }), SECTION_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction, planThesis: planStatesThesis(ctx.plan) ? { thesis: ctx.plan?.thesis, question: ctx.plan?.question } : null }), SECTION_ORDER, cap)
     }
   }
 }

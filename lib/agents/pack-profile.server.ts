@@ -79,7 +79,7 @@ export async function packProfileRecord(profileId?: string): Promise<{ hint: Doc
 export function packProfileHintOf(profile: PackProfile): DoctrineProfileHint {
   const { label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts } = profile
   return {
-    label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts,
+    id: profile.id, label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts,
     facts: Array.isArray(profile.facts) ? profile.facts.filter((item): item is string => typeof item === 'string') : undefined,
     citation: typeof profile.citation === 'string' ? profile.citation : undefined,
     writing: normalizeProfileWriting(profile.writing),

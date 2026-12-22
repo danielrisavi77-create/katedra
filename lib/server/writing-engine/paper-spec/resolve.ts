@@ -13,10 +13,11 @@ import { croatianQueries, englishQueries, topicKeywords } from './keywords'
 import { statedLength } from './profile-length'
 import {
   ABSTRACT_WORDS, ANALYSIS_ROLES, APPROACH_SECTIONS, DEFAULT_MIN_SOURCES, DEFAULT_WORDS, FRAME_SHARE, IMRAD_DISCIPLINES, IMRAD_SHARE,
-  methodSectionsFor, NO_DATA_ANALYSIS_KEEP, NO_DATA_ANALYSIS_ROLES, NO_DATA_METHOD_SHARE, LANGUAGE_PRIMARY_SOURCE, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, SOURCE_MIX_LANGUAGE, THEORY_ROLES,
+  methodSectionsFor, METHOD_MAX_SHARE, IMRAD_THEORY_SHARE, INTRO_SHARE_WITH_THEORY, INTRO_THEORY_SHARE, NO_DATA_ANALYSIS_KEEP, NO_DATA_ANALYSIS_ROLES, RESEARCH_PLAN_PSYCHOLOGY, REVIEW_SECTIONS, REVIEW_SHARE, SOURCE_MIX_PSYCHOLOGY, LANGUAGE_PRIMARY_SOURCE, RECENCY_YEARS, RESEARCH_PLAN, ROLE_WEIGHT_IN_GROUP, SOURCE_MIX, SOURCE_MIX_LANGUAGE, THEORY_ROLES,
   THEORY_SHARE, WORDS_PER_PAGE, CHARS_PER_CARD, CHARS_PER_WORD,
 } from './tables'
-import { isLanguageStudy } from '../discipline-rules'
+import { isLanguageStudy, studyBranchOf } from '../discipline-rules'
+import { workKindRule } from '../faculties/work-kinds'
 import { foreignAbstractLanguage } from '../foreign-abstract'
 import { classifyResearch, researchDesignOf } from './research-kind'
 import type { PaperMethod, PaperSectionRole, PaperSpec, PaperSpecSection, Provenance, ResearchSource, SourceMix } from './types'
@@ -210,23 +211,45 @@ function overlayAbstractParts(labels: readonly string[] | null | undefined, have
  * metodologija.md: rad s vlastitim istraživanjem dobiva Metodologiju s osam odjeljaka (ispred analize),
  * teorijski rad odjeljak o pristupu i građi u Uvodu. Struktura profila se ne mijenja: tada plan smješta dio.
  */
+/** Podstruka iz oznake profila i teksta studija (ne iz teme rada). */
+const branchOf = (input: Pick<PaperSpecInput, 'discipline' | 'profile' | 'studyText'>) => studyBranchOf(input.discipline, [input.profile?.label, input.studyText].filter(Boolean).join(' '))
+
+const IMRAD_BODY: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['metodologija', 'rezultati'])
+
+/** Pregledni rad nema metode ni rezultate: u kanonskoj strukturi struke zamjenjuje ih pregled literature. Dijelovi iz profila ostaju. */
+function reviewParts(parts: Part[], discipline: DisciplineId): Part[] {
+  const kept = parts.filter((part) => part.source !== 'struka' || !(part.role === 'metodologija' || (IMRAD_DISCIPLINES.has(discipline) && IMRAD_BODY.has(part.role))))
+  const hasBody = kept.some((part) => THEORY_ROLES.has(part.role as SectionRole) || part.role === 'razrada' || part.role === 'analiza' || part.role === 'rezultati')
+  if (!hasBody) {
+    const after = kept.map((part) => part.role).reduce((at, role, index) => role === 'uvod' || role === 'cilj' ? index + 1 : at, 0)
+    kept.splice(after, 0, { title: 'Pregled literature', role: 'pregled_literature', source: 'struka' })
+  }
+  // "Analiza s vlastitim izračunom" u radu bez vlastitih podataka ne može biti naslov.
+  return kept.map((part) => part.source === 'struka' && /vlastitim izračunom/.test(part.title) ? { ...part, title: 'Analiza' } : part)
+}
+
 function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boolean): { parts: Part[]; method: PaperMethod } {
-  const { kind, basis } = classifyResearch({ ...input, outline: input.outline }, parts)
-  const design = researchDesignOf(input)
+  const branch = branchOf(input)
+  const workKind = workKindRule(input.profile?.id)
+  const { kind, basis } = classifyResearch({ ...input, outline: input.outline, branch, workKind }, parts)
+  const design = researchDesignOf({ ...input, studyText: [input.profile?.label, input.studyText].filter(Boolean).join(' ') })
+  const methodSections = methodSectionsFor(design, branch)
   if (kind === 'teorijski') {
     // Metodologija iz kanonske strukture struke ne ostaje u teorijskom radu; ona iz profila ostaje (profil obvezuje).
-    const kept = parts.filter((part) => part.role !== 'metodologija' || part.source !== 'struka')
-    return { parts: kept, method: { kind, title: 'Pristup i građa', placement: bodyFromProfile ? 'profil' : 'uvod', sections: APPROACH_SECTIONS, basis } }
+    const review = IMRAD_DISCIPLINES.has(input.discipline)
+    return { parts: reviewParts(parts, input.discipline), method: { kind, title: review ? 'Pretraga i odabir literature' : 'Pristup i građa', placement: bodyFromProfile ? 'profil' : 'uvod', sections: review ? REVIEW_SECTIONS : APPROACH_SECTIONS, basis, ...(workKind?.other ? { alternatives: workKind.other } : {}) } }
   }
   const existing = parts.find((part) => part.role === 'metodologija')
-  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: methodSectionsFor(design), basis, design } }
-  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: methodSectionsFor(design), basis, design } }
+  if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: methodSections, basis, design } }
+  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: methodSections, basis, design } }
+  // Tehnički rad postupak opisuje u rješenju ili praktičnom dijelu; zasebna "Metodologija" ispred njega bila bi anketni obrazac.
+  if (design === 'tehnicki' && parts.some((part) => part.role === 'razrada')) return { parts, method: { kind, title: 'Postav i postupak', placement: 'profil', sections: methodSections, basis, design } }
   const next = [...parts]
   const analysis = next.findIndex((part) => part.role === 'analiza' || part.role === 'rezultati' || part.role === 'rasprava' || part.role === 'razrada')
   const conclusion = next.findIndex((part) => part.role === 'zakljucak')
   const at = analysis >= 0 ? analysis : conclusion >= 0 ? conclusion : next.length
   next.splice(at, 0, { title: 'Metodologija', role: 'metodologija', source: 'struka' })
-  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: methodSectionsFor(design), basis, design } }
+  return { parts: next, method: { kind, title: 'Metodologija', placement: 'poglavlje', sections: methodSections, basis, design } }
 }
 
 /** Dijelovi redom čitanja: prednji dio, tijelo (redoslijed ulaza), literatura, prilozi. */
@@ -278,11 +301,11 @@ function applyRequested(input: PaperSpecInput, rule: { min?: number; max?: numbe
   if (!requestedRange(input) || !requested) return fromProfile
   const fitted = fitToRule(requested, rule)
   const asked = `${requested.entered?.min ?? requested.entered?.max ?? requested.min} do ${requested.entered?.max ?? requested.entered?.min ?? requested.max}`
-  const conflict = fitted.conflict ? `traženi opseg ${asked} riječi izlazi iz pravila profila (riječi ${rule.min ?? '?'} do ${rule.max ?? '?'}); vrijedi pravilo profila` : undefined
+  const conflict = fitted.conflict ? `traženi opseg ${asked} riječi izlazi iz pravila profila (${rule.min !== undefined && rule.max !== undefined ? `${rule.min} do ${rule.max}` : rule.min !== undefined ? `najmanje ${rule.min}` : `najviše ${rule.max}`} riječi); vrijedi pravilo profila, a odstupanje student dogovara s mentorom` : undefined
   if (!fitted.fits) return { ...fromProfile, basis: `${fromProfile.basis}; ${conflict}`, conflict }
   return {
     min: fitted.min, max: fitted.max, target: Math.max(STEP, round50((fitted.min + fitted.max) / 2)), provenance: 'student',
-    basis: `riječi ${fitted.min} do ${fitted.max} (opseg koji je zadao student); ${conflict ?? `unutar pravila: ${fromProfile.basis}`}`,
+    basis: `${conflict ? `riječi ${fitted.min} do ${fitted.max}, prema pravilu profila (${fromProfile.basis}); ${conflict}` : `riječi ${fitted.min} do ${fitted.max} (opseg koji je zadao student); unutar pravila: ${fromProfile.basis}`}`,
     ...(conflict ? { conflict } : {}),
   }
 }
@@ -360,25 +383,37 @@ function allocate(total: number, weights: number[]): number[] {
 }
 
 /**
- * Rad bez podataka: težina dijelova s nalazima pomiče se prema teoriji i pregledu istraživanja te metodologiji
- * (nacrt istraživanja). Zbroj težina ostaje isti, pa ukupni cilj rada (i njegov minimum po profilu) ne pada.
+ * Rad bez podataka: težina dijelova s nalazima pomiče se prema teoriji i pregledu istraživanja. Metodologija ne raste, a rad bez
+ * zasebnog teorijskog dijela zadržava razmjere gotovog rada (rezultati dolaze nakon prikupljanja). Zbroj težina ostaje isti, pa ukupni cilj rada (i njegov minimum po profilu) ne pada.
  */
 export function shiftWeightsNoData(roles: readonly SectionRole[], weights: readonly number[]): number[] {
   const out = [...weights]
   const analysis = roles.map((role, index) => NO_DATA_ANALYSIS_ROLES.has(role) && weights[index] > 0 ? index : -1).filter((index) => index >= 0)
   const theory = roles.map((role, index) => THEORY_ROLES.has(role) && weights[index] > 0 ? index : -1).filter((index) => index >= 0)
-  const method = roles.map((role, index) => role === 'metodologija' && weights[index] > 0 ? index : -1).filter((index) => index >= 0)
-  if (!analysis.length || (!theory.length && !method.length)) return out
+  if (!analysis.length || !theory.length) return out
   const sum = (idx: number[]) => idx.reduce((a, index) => a + weights[index], 0)
   const freed = sum(analysis) * (1 - NO_DATA_ANALYSIS_KEEP)
   for (const index of analysis) out[index] = weights[index] * NO_DATA_ANALYSIS_KEEP
-  const toMethod = method.length ? (theory.length ? freed * NO_DATA_METHOD_SHARE : freed) : 0
-  const toTheory = freed - toMethod
-  for (const [idx, amount] of [[method, toMethod], [theory, toTheory]] as const) {
-    const base = sum([...idx])
-    for (const index of idx) out[index] += base > 0 ? (weights[index] / base) * amount : 0
-  }
+  const base = sum(theory)
+  for (const index of theory) out[index] += (weights[index] / base) * freed
   return out
+}
+
+/** Višak metodologije iznad METHOD_MAX_SHARE ide dijelovima s nalazima. */
+function capMethod(roles: readonly SectionRole[], weights: number[]): number[] {
+  const total = weights.reduce((a, b) => a + b, 0)
+  const method = roles.reduce((sum, role, index) => role === 'metodologija' ? sum + weights[index] : sum, 0)
+  const limit = total * METHOD_MAX_SHARE
+  const targets = roles.map((role, index) => role !== 'metodologija' && ANALYSIS_ROLES.has(role) ? index : -1).filter((index) => index >= 0)
+  if (method <= limit || !targets.length) return weights
+  const base = targets.reduce((sum, index) => sum + weights[index], 0)
+  return weights.map((weight, index) => roles[index] === 'metodologija' ? weight * (limit / method) : targets.includes(index) ? weight + (method - limit) * (weight / base) : weight)
+}
+
+/** Udjeli po ulozi; više dijelova iste uloge (Cilj, Problem, Hipoteze) dijeli jedan udio, osim razrade i analize koje rastu s brojem. */
+function shareWeights(roles: readonly SectionRole[], share: Partial<Record<SectionRole, number>>): number[] {
+  const count = (role: SectionRole) => role === 'razrada' || role === 'analiza' ? 1 : roles.filter((item) => item === role).length
+  return roles.map((role) => (share[role] ?? 0) / count(role))
 }
 
 function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel, noData = false): number[] {
@@ -389,7 +424,15 @@ function roleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel,
 
 function baseRoleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLevel): number[] {
   const roles = parts.map((part) => part.role as SectionRole)
-  if (IMRAD_DISCIPLINES.has(input.discipline)) return roles.map((role) => IMRAD_SHARE[role] ?? 0)
+  const hasTheory = roles.some((role) => THEORY_ROLES.has(role))
+  const hasOwnResearch = roles.includes('metodologija') || roles.includes('rezultati')
+  if (input.discipline === 'medicina' || input.discipline === 'prirodne') {
+    if (!hasOwnResearch) return shareWeights(roles, REVIEW_SHARE)
+    const share = IMRAD_SHARE[input.discipline]
+    return shareWeights(roles, hasTheory ? { ...share, uvod: INTRO_SHARE_WITH_THEORY, teorija: IMRAD_THEORY_SHARE, pregled_literature: IMRAD_THEORY_SHARE } : share)
+  }
+  // Uvod koji nosi teoriju (Uvod, Cilj, Problem, Metoda, Rezultati, Rasprava): 7 posto uvoda ostavilo bi rad bez teorije.
+  if (!hasTheory && roles.includes('metodologija') && (roles.includes('rezultati') || roles.includes('analiza'))) return shareWeights(roles, INTRO_THEORY_SHARE)
   const frame = FRAME_SHARE[input.workType]
   const weights = roles.map(() => 0)
   let framed = 0
@@ -406,7 +449,7 @@ function baseRoleWeights(parts: Part[], input: PaperSpecInput, level: DoctrineLe
     const innerSum = inner.reduce((a, b) => a + b, 0)
     idx.forEach((index, n) => { weights[index] = innerSum ? (inner[n] / innerSum) * share : 0 })
   }
-  return weights
+  return capMethod(roles, weights)
 }
 
 function resolveCitation(input: PaperSpecInput): { key: string; known: boolean; confirmed: boolean; provenance: Provenance } {
@@ -511,7 +554,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   // Sažetak i Summary su izvan ukupnog opsega; ostali dijelovi s riječima dijele ukupni opseg.
   const counted = parts.map((part) => !BODY_NONE.has(part.role) && part.role !== 'sazetak' && part.role !== 'summary' && part.role !== 'sazetak_strani')
   const countedParts = parts.filter((_, index) => counted[index])
-  const allocation = allocate(total.target, roleWeights(countedParts, input, level, input.hasData === false && method.kind === 'empirijski'))
+  const allocation = allocate(total.target, roleWeights(countedParts, input, level, input.hasData === false && method.kind === 'empirijski' && method.design !== 'tehnicki'))
   let cursor = 0
   const [defaultAbstractTarget, defaultAbstractMin, defaultAbstractMax] = ABSTRACT_WORDS[input.workType]
   // Najveća duljina sažetka iz profila (writing.abstractMaxWords) zamjenjuje zadanu; cilj i donja granica je slijede.
@@ -541,7 +584,8 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const minTotal = profileMin ?? overlayMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
   const books = minBooksFromProfile(prof)
   const languageStudy = input.discipline === 'humanistika' && isLanguageStudy([input.profile?.label, input.studyText].filter(Boolean).join(' '))
-  const mix = languageStudy ? SOURCE_MIX_LANGUAGE : SOURCE_MIX[input.discipline]
+  const branch = branchOf(input)
+  const mix = branch === 'psihologija' ? SOURCE_MIX_PSYCHOLOGY : languageStudy ? SOURCE_MIX_LANGUAGE : SOURCE_MIX[input.discipline]
   const keywords = topicKeywords(input.topic ?? '')
   // Kratki kljucni upiti (sources/queries.ts); stari AND-oblik samo kad graditelj nema nista.
   const built = buildQueries({ topic: input.topic ?? '', researchQuestion: input.researchQuestion ?? undefined })
@@ -554,7 +598,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     en: built.en.length ? built.en : englishQueries(keywords),
     ...(studyQueries.length ? { study: studyQueries } : {}),
   }
-  const databases: ResearchSource[] = RESEARCH_PLAN[input.discipline].map((source) => languageStudy && source.role === 'primarni' ? LANGUAGE_PRIMARY_SOURCE : source).map((source, index) => ({ ...source, order: index + 1 }))
+  const databases: ResearchSource[] = (branch === 'psihologija' ? RESEARCH_PLAN_PSYCHOLOGY : RESEARCH_PLAN[input.discipline]).map((source) => languageStudy && source.role === 'primarni' ? LANGUAGE_PRIMARY_SOURCE : source).map((source, index) => ({ ...source, order: index + 1 }))
   const { inclusion, exclusion } = inclusionCriteria({ ...input, level })
 
   const topicScope = topicBeyondTitle(input.topic, input.title)
@@ -562,6 +606,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     version: 1,
     ...(topicScope ? { topicScope } : {}),
     discipline: input.discipline,
+    ...(branch ? { branch } : {}),
     workType: input.workType,
     level,
     sections,

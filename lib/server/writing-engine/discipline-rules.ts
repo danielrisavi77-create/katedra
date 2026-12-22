@@ -1,7 +1,7 @@
 // Posebna pravila pisanja po struci (doktrina). Server-only: preseljeno iz lib/academic/disciplines.ts
 // da ne završe u pregledničkom paketu; uvozi ih lib/academic/writing-brief.ts.
 import type { DisciplineId } from '../../academic/disciplines'
-import { DATA_MARKER } from './no-data'
+import { DATA_MARKER, type ResearchDesign } from './no-data'
 
 export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
   drustvene: [
@@ -46,6 +46,32 @@ export function isLanguageStudy(text: string | null | undefined): boolean {
   return LANGUAGE_BRANCH.test(folded)
 }
 
+/** Podstruka unutar struke: ista struka, ali druga građa, metoda i izvori. */
+export type StudyBranch = 'psihologija'
+
+/** Psihologija je u strukama "drustvene", ali rad nema tezu ni službene izvore, nego probleme, hipoteze i mjerenje. */
+export function studyBranchOf(discipline: DisciplineId, text: string | null | undefined): StudyBranch | null {
+  return discipline === 'drustvene' && /\bpsiholo[gš]/i.test(text ?? '') ? 'psihologija' : null
+}
+
+/** Upute FFZG (2024.), FFOS (2015.) i FFRI (2022.): empirijsko istraživanje s problemima i hipotezama, APA standardi. */
+const PSYCHOLOGY_RULES: readonly string[] = [
+  'Rad ne brani tezu: cilj vodi na probleme, svaki problem ima hipotezu s obrazloženjem iz ranijih nalaza, a rasprava o svakoj hipotezi izričito kaže je li potvrđena.',
+  'Konstrukt se definira prema autoru modela i mjeri imenovanim instrumentom; korelacijski nalaz ne opisuje se kao učinak ni uzrok.',
+  'Rezultati uz statistički pokazatelj navode stupnjeve slobode i razinu značajnosti, uz veličinu učinka.',
+]
+
+/** Pregledni rad u medicini i prirodnim znanostima: nema vlastitih ispitanika, pa ni etičkog povjerenstva ni statistike. */
+const REVIEW_RULES: readonly string[] = [
+  'Pregledni rad: nalazi istraživanja razvrstani su po pitanju, uz vrstu istraživanja, uzorak i snagu dokaza; gdje se nalazi razilaze, kaže se zašto.',
+  'Preporuka navodi izvor i razinu dokaza; vlastitih ispitanika, mjerenja i statistike nema.',
+]
+/** Tehnički rad bez mjerenja studenta: računski primjer ili javni skup podataka. */
+const TECHNICAL_NO_DATA_RULES: readonly string[] = [
+  'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
+  'Bez vlastitih mjerenja rad nosi proračun ili analiza javnog skupa podataka: ulazni podaci, formule, jedinice, rezultat i usporedba s vrijednostima iz izvora.',
+]
+
 const LANGUAGE_RULES: readonly string[] = [
   'Jezična građa (korpus, primjeri) opisuje se izvorom, razdobljem i kriterijem odabira; primjer se navodi doslovno s oznakom izvora, a tvrdnja o njemu slijedi iz analize, ne iz popisa primjera.',
   'Tiskani, novinski ili drugi pisani korpus ne bilježi izgovor: fonološka razina se ne kodira ni ne tumači, a "grafijska i fonološka prilagodba" smije se tvrditi samo kao grafijska (pisani oblik, naglasak, dijakritici); izgovor se spominje jedino kao ograničenje ili uz snimljenu građu.',
@@ -53,8 +79,12 @@ const LANGUAGE_RULES: readonly string[] = [
 ]
 
 /** Pravila struke za brief; lingvistika i filologija dobivaju pravila korpusa i primjera umjesto pravila izvornih tekstova. */
-export function disciplineRulesFor(discipline: DisciplineId, options: { languageStudy?: boolean; hasData?: boolean } = {}): readonly string[] {
+export function disciplineRulesFor(discipline: DisciplineId, options: { languageStudy?: boolean; hasData?: boolean; branch?: StudyBranch | null; theoretical?: boolean; design?: ResearchDesign } = {}): readonly string[] {
+  if (options.branch === 'psihologija') return options.theoretical ? PSYCHOLOGY_RULES.slice(1, 2) : PSYCHOLOGY_RULES
+  if ((discipline === 'medicina' || discipline === 'prirodne') && options.theoretical) return REVIEW_RULES
+  if (discipline === 'tehnika' && options.hasData === false && options.design === 'tehnicki') return TECHNICAL_NO_DATA_RULES
   if (discipline === 'humanistika' && options.languageStudy) return LANGUAGE_RULES
+  if (discipline === 'ekonomija' && options.hasData === false && options.theoretical) return DISCIPLINE_RULES.ekonomija.slice(1)
   if (discipline === 'ekonomija' && options.hasData === false) return [`Bez priloženih podataka nema vlastite tablice ni izračuna: piše se postupak izračuna i ${DATA_MARKER} za rezultat, bez izmišljenih brojki.`, ...DISCIPLINE_RULES.ekonomija.slice(1)]
   return DISCIPLINE_RULES[discipline]
 }

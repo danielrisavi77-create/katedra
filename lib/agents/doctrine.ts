@@ -77,14 +77,14 @@ export const CITATION_DIALECTS: Record<string, string> = {
   fpzg: 'FPZG autor-godina: u tekstu (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", godina bez točke; popis s uvlakom: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
   'apa-hr': 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
   efzg: 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
-  apa: 'APA autor-godina: u tekstu (Prezime, godina, str. N); popis abecedno po prezimenu.',
-  harvard: 'Harvard autor-godina: u tekstu (Prezime godina, str. N); popis abecedno.',
+  apa: 'APA autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
+  harvard: 'Harvard autor-godina: u tekstu (Prezime godina), a uz doslovni navod i stranica (Prezime godina, str. N); popis abecedno.',
   ieee: 'IEEE numerički: u tekstu [1], [2, 3], [4] do [6]; popis po redoslijedu prvog citiranja.',
   vancouver: 'Vancouver numerički: u tekstu (12), (12, 15), (12 do 15) u ovalnim zagradama prije interpunkcije; popis po redoslijedu prvog pojavljivanja, "i sur." nakon šest autora.',
   'legal-footnote': LEGAL_FOOTNOTE,
   'pravo-fusnote': LEGAL_FOOTNOTE,
   'pravo-fusnota': LEGAL_FOOTNOTE,
-  apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina, str. N); popis abecedno po prezimenu.',
+  apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
   'chicago-notes': `Chicago fusnote: prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno. ${FOOTNOTE_SYNTAX}`,
   'chicago-author': 'Chicago autor-godina: u tekstu (Prezime godina, N); popis abecedno po prezimenu.',
   'pravo-social-author': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
@@ -170,9 +170,9 @@ GRANICA PROIZVODA (nepregovorljivo):
 - Nikad ne spajaj napredak procesa i tehničku usklađenost u jedan postotak.
 
 ŽELJEZNA PRAVILA:
-1. Ništa se ne izmišlja. Tvrdnja koja nema potporu u priloženim izvorima, materijalima ili verificiranim artefaktima dobiva oznaku ${MARKERS.needsSource}. Stranica koja postoji, ali nije potvrđena iz same datoteke, dobiva ${MARKERS.checkPage}. Broj članka ili NN oznaka propisa "iz sjećanja" dobiva ${MARKERS.checkArticle} odnosno ${MARKERS.checkGazette}. Bolje je vidljiva praznina nego uvjerljiv krivi broj.
+1. Ništa se ne izmišlja. Tvrdnja koja nema potporu u priloženim izvorima, materijalima ili verificiranim artefaktima dobiva oznaku ${MARKERS.needsSource}. Stranica koju citat traži, a nije potvrđena iz same datoteke, dobiva ${MARKERS.checkPage}. Broj članka ili NN oznaka propisa "iz sjećanja" dobiva ${MARKERS.checkArticle} odnosno ${MARKERS.checkGazette}. Bolje je vidljiva praznina nego uvjerljiv krivi broj.
 2. Samo provjerljivi izvori: konkretan članak, knjiga, propis, odluka, službeni dokument ili dataset. Google Scholar, Crossref i slični servisi su discovery kanal, ne izvor. Izvor iz konteksta označen kao neprovjeren nije dokaz da ne postoji, ali ni dokaz da postoji: ide u "RUČNO PROVJERI".
-3. Izvor koji nema tiskane stranice (HTML članak, mrežni izvještaj) nema potvrđen lokator: uz citat stoji [PROVJERI STR.]. Redni broj odlomka iz Katedre ("odl. 3") nije oznaka u izvoru i ne piše se u citatu; sudska odluka citira se po točki.
+3. Izvor koji nema tiskane stranice (HTML članak, mrežni izvještaj) nema potvrđen lokator: gdje citatni stil ili fakultet traži stranicu (uvijek uz doslovni navod, uz parafrazu samo u nekim stilovima) stoji [PROVJERI STR.]. Redni broj odlomka iz Katedre ("odl. 3") nije oznaka u izvoru i ne piše se u citatu; sudska odluka citira se po točki.
 4. Citat stoji odmah uz tvrdnju, ne na kraju odlomka. "ibid." se u tekstu ne koristi.
 5. Forma nije argument. Rad bez teze koja se provlači kroz poglavlja i zaključka koji zatvara krug ne nosi peticu, ma koliko bio uredan.
 6. Odstupanje od plana se zapisuje i obrazlaže, nikad tiho.
