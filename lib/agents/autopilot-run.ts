@@ -34,7 +34,7 @@
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
 import { manuscriptCitationStyle } from '../academic/citation-style'
-import { citationEvidence } from '../evidence/citation-evidence'
+import { citationEvidence, citationParts } from '../evidence/citation-evidence'
 import { frozenOverrides, overrideStatement } from '../server/sources/verdict-token'
 import { createHash } from 'node:crypto'
 
@@ -47,7 +47,7 @@ import {
   pagesToWords, planChapterFor, planEvidenceNote, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
   disciplineFor,
 } from '../manuscript/autopilot'
-import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
+import { mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
@@ -660,7 +660,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   ): Promise<{ check: AgentCitationCheckV1; usage?: UsageRecord }> => {
     const provider = input.providerForRole('checks')
     if (!provider) return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
-    const parts = citationCheckParts(chapterText)
+    const parts = citationParts(chapterText, autopilotEvidence(input.spec, sectionId), input.manuscript.sources)
     const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
     for (let index = 0; index < parts.length; index += 1) {
       const evidence = citationEvidence(parts[index], autopilotEvidence(input.spec, sectionId), Object.values(input.spec.evidence ?? {}).flat(), input.manuscript.sources)

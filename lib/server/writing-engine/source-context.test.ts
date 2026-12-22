@@ -224,10 +224,9 @@ describe('source budget', () => {
     const abstract = 'The status of democracy in European foreign and security policy is increasingly questioned. In order to identify if there is something at the European Union level that requires legitimation, we need to establish whether there has been a move beyond intergovernmentalism. Four constituent pillars of intergovernmentalism are identified and discussed. These pertain to actors, decision-making procedures, the scope of delegated powers and the raison d\'être of the intergovernmental endeavour. These pillars constitute necessary requirements if intergovernmentalism is to be democratic. Developments within the Common Foreign and Security Policy are assessed with reference to this analytical scheme. Decision making is closer to supranational practice than the treaties imply, which has consequences for accountability.'
     expect(abstract.length).toBeGreaterThan(Math.round(ABSTRACT_EXCERPT_CHARS * 1.2))
     const cut = abstractExcerpt(abstract, ABSTRACT_EXCERPT_CHARS)
-    expect(cut.endsWith('…')).toBe(true)
-    expect(abstract.startsWith(cut.slice(0, -1))).toBe(true)
-    // rez pada na kraju rečenice ili riječi: sljedeći znak izvornika je razmak
-    expect(abstract[cut.length - 1]).toMatch(/\s/)
+    // Bez prepoznatog nalaza izvadak zadržava zaključnu rečenicu, a svaki je dio doslovan i završava rečenicom.
+    expect(cut).toContain('which has consequences for accountability.')
+    for (const part of cut.split('…').map((item) => item.trim()).filter(Boolean)) { expect(abstract).toContain(part); expect(part).toMatch(/\.$/) }
     expect(cut.length).toBeLessThanOrEqual(ABSTRACT_EXCERPT_CHARS)
     // negativna kontrola: stari tvrdi rez na 599 znakova staje usred riječi
     expect(abstract[ABSTRACT_EXCERPT_CHARS - 1]).not.toMatch(/\s/)

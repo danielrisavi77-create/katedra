@@ -6,7 +6,7 @@ import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
-import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
+import { citationEvidence, citationParts } from '../../../../lib/evidence/citation-evidence'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
@@ -244,13 +244,18 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
-      const checked = await checkCitationsInParts(chapter.text, (partText) => streamAiTask({
-        manuscript,
-        task: { kind: 'citation_check', sectionId },
-        context: { chapterText: partText, ...(evidence.length ? { evidence } : {}), ...(fullTextIds.length ? { fullTextIds } : {}) },
-        signal,
-        onText: () => {},
-      }))
+      const sources = sourcesForAi(manuscript)
+      const checked = await checkCitationsInParts(chapter.text, (partText) => {
+        // Dio dobiva građu izvora koje sam citira, cijelu onu koju je dobio pisac.
+        const passages = partText === chapter.text ? evidence : citationEvidence(partText, own, other, sources, records)
+        return streamAiTask({
+          manuscript,
+          task: { kind: 'citation_check', sectionId },
+          context: { chapterText: partText, ...(passages.length ? { evidence: passages } : {}), ...(fullTextIds.length ? { fullTextIds } : {}) },
+          signal,
+          onText: () => {},
+        })
+      }, citationParts(chapter.text, own, sources, records))
       if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       const parsed = parseCitationCheckResponse(checked.raw, chapter.text, sourcesForAi(manuscript))
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }

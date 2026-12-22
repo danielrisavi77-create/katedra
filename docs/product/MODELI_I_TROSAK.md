@@ -126,7 +126,7 @@ jedan krug revizije; bez cache popusta). Kad paper-spec stigne na master, brojev
 
 Granica ulaza jednog poziva (`AI_COST_LIMITS.maxInputChars`) podignuta je s 20.000 na 60.000 znakova,
 da model dobije cijelu metodu (puna doktrina kohezije s pragovima paketa) i više građe: do 60 odlomaka
-punog teksta (pet po izvoru, 36.000 znakova), šest najboljih odlomaka zaštićenih do kraja rezanja,
+punog teksta (pet po izvoru, 54.000 znakova), šest najboljih odlomaka zaštićenih do kraja rezanja,
 kraj prethodnog poglavlja od 4.200 znakova i veći rezervirani minimum za outline i plan. Kontekst po
 pozivu u procjeni je zato 15.000 tokena umjesto 5.000. Na istom diplomskom radu (budget.test.ts) nacrt
 praznog poglavlja nosi 27 odlomaka i 40 izvadaka sažetaka umjesto 3 i 13.

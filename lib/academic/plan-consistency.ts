@@ -124,9 +124,12 @@ export function questionMethodMismatch(plan: Pick<AutopilotPlan, 'chapters'> & P
   return 'istraživačko pitanje pita što djeluje, a metoda je anketa: anketa pokazuje što ispitanici znaju, misle ili kažu da rade, ne djeluje li mjera. Odaberi pregled istraživanja učinka ili usporedbu ishoda, ili pitanje preformuliraj prema onome što anketa može pokazati (npr. koje mjere ispitanici navode da primjenjuju).'
 }
 
-/** Ključevi izvora s građom (sažetak, puni tekst ili službeni tekst propisa), redom popisa. */
+/**
+ * Ključevi izvora s građom (sažetak ili puni tekst), redom popisa. Propis čiji službeni tekst engine nosi uvijek ima i sažetak; presuda
+ * ili propis s weba bez ijednog nema građu, pa se ne traži da ga plan rasporedi (uputa ga vodi kao "samo metapodaci").
+ */
 export function materialKeys(sources: readonly ManuscriptSourceV1[], fullTextIds: ReadonlySet<string> = new Set()): string[] {
-  return sources.flatMap((source, index) => (source.type === 'legal' || sourceEvidenceLevel(source, fullTextIds.has(source.id) ? 1 : 0) !== 'metapodaci' ? [`I${index + 1}`] : []))
+  return sources.flatMap((source, index) => (sourceEvidenceLevel(source, fullTextIds.has(source.id) ? 1 : 0) !== 'metapodaci' ? [`I${index + 1}`] : []))
 }
 
 /** Raspoređeni i neraspoređeni izvori s građom kad ih je u planu manje od najmanjeg broja citiranih; inače null. */

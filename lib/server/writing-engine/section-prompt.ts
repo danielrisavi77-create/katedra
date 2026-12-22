@@ -81,6 +81,7 @@ export function buildSectionMessages({
   writingWords,
   legal,
   theoretical,
+  fullAbstracts = false,
   limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
@@ -115,8 +116,10 @@ export function buildSectionMessages({
   legal?: boolean
   /** Teorijski rad prema specifikaciji (brief: protokol čitanja građe umjesto nacrta istraživanja). */
   theoretical?: boolean
+  /** Pisanje dijela: sažeci idu cijeli kad u uputi ima mjesta; zadaci nad gotovim tekstom ostaju na izvatku. */
+  fullAbstracts?: boolean
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
-  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
+  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'> & Partial<Pick<ContextLimits, 'plannedAbstractsChars' | 'otherAbstractsChars'>>>
 }) {
   const index = manuscript.sections.findIndex((item) => item.id === sectionId)
   const section = manuscript.sections[index]
@@ -137,6 +140,7 @@ export function buildSectionMessages({
       ...(sourceFocus?.planned?.length ? { planned: sourceFocus.planned } : {}),
     },
     budget: limits.sourcesChars,
+    ...(fullAbstracts ? { fullAbstracts: { planned: limits.plannedAbstractsChars ?? 0, other: limits.otherAbstractsChars ?? 0 } } : {}),
     // FPZG pravilo prve stranice (RP1) treba unitId rada (Lektin profil ima prednost, kao u sloju fakulteta)
     // i prve stranice članaka iz metapodataka.
     unitId: overlay?.unitId || manuscript.meta.unitId,

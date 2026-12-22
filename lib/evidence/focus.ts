@@ -3,7 +3,7 @@
 import { glossaryEnglish } from '../server/sources/queries'
 import { rankPassages, type ScoredPassage } from './rank'
 import { FOCUS_TERMS } from './focus-terms'
-import { carriesFormula, carriesTable, looksLikeStudyMethod } from './passages'
+import { carriesFormula, carriesTable, DECISION, looksLikeStudyMethod } from './passages'
 import { extractNumbers, foldDiacritics, stripCitations, tokenize } from './text'
 import { isJudgment, type LegalSourceLike } from '../academic/legal-source'
 import { familyNames } from '../academic/source-names'
@@ -151,18 +151,19 @@ const CONTINUATION_GAP = 10
 const PART_WEIGHT: Partial<Record<DocumentPart, number>> = { zakljucak: 1.25, sazetak: 0.5, rezultati: 1.1, rasprava: 1.1, metoda: 0.65, prilog: 0.5, obrazlozenje: 1.4, cinjenice: 0.7, stranke: 0.55, izdvojeno: 0.3 }
 const METHOD_PART_WEIGHT: Partial<Record<DocumentPart, number>> = { ...PART_WEIGHT, zakljucak: 1, sazetak: 1, rezultati: 1, rasprava: 1, uvod: 0.8, metoda: 1.5, prilog: 1 }
 /** Mjerila koja izvor sam nabraja ("the following factors", "sljedeća mjerila"): na njih se tvrdnja poglavlja poziva. */
-const KEY_STATEMENT = /\bfollowing (?:factors|criteria|principles|conditions|requirements)\b|(?<!\p{L})sljedeć\p{L}+ (?:kriterij|mjeril|čimbeni|uvjet|načel)/iu
+const KEY_STATEMENT = /\b(?:did not|failed to|must) (?:afford|strike|ensure) (?:an? )?(?:adequate|fair)|\bhaving regard to all the (?:above|foregoing)|(?<!\p{L})(?:slijedom|s obzirom na sve) navedeno/iu
+const NAMED_CRITERIA = /\bfollowing (?:factors|criteria|principles|conditions|requirements)\b|(?<!\p{L})sljedeć\p{L}+ (?:kriterij|mjeril|čimbeni|uvjet|načel)/iu
 const KEY_STATEMENT_WEIGHT = 1.4
 
 /** Što potpoglavlje traži od građe: jednadžbu, podatke iz tablice, određenje pojma, činjenice spora. */
-interface FocusNeeds { formula: boolean; table: boolean; definition: boolean; facts: boolean; future: boolean }
+interface FocusNeeds { formula: boolean; table: boolean; definition: boolean; facts: boolean; future: boolean; cases: boolean; relation: boolean; norm: boolean }
 const ASKS_FORMULA = /jednadžb|(?<!\p{L})formul[aeiou]|(?<!\p{L})izrazi?(?:m|ma)? za|izveden\p{L}* iz|(?<!\p{L})račun(?:a|aju|aj|anj\p{L}*)(?!\p{L})|proračun\p{L}* (?!pokazatelja stanja)|uvrštav|equation|formula/iu
 const ASKS_TABLE = /(?<!\p{L})tablic|ulazn\p{L}+ podat|dimenzij|geometrij|radn\p{L}+ uvjet|objavljen\p{L}+ podat|tehničk\p{L}+ podac/iu
 const ASKS_DEFINITION = /određenj|definici|(?<!\p{L})poj(?:am|mov|mom)|značenj|podjel|stupnj|klasifikac|razgranič|razlikovanj|što (?:je|su)(?!\p{L})|vrste(?!\p{L})/iu
 const ASKS_FACTS = /činjenic/iu
 const needsOf = (focus: PassageFocus): FocusNeeds => {
   const own = `${focus.title ?? ''}. ${focus.text ?? ''}`
-  return { formula: ASKS_FORMULA.test(own), table: Boolean(focus.table) || ASKS_TABLE.test(own), definition: Boolean(focus.table) || ASKS_DEFINITION.test(own), facts: ASKS_FACTS.test(own), future: ASKS_FUTURE.test(own) }
+  return { formula: ASKS_FORMULA.test(own), table: Boolean(focus.table) || ASKS_TABLE.test(own), definition: Boolean(focus.table) || ASKS_DEFINITION.test(own), facts: ASKS_FACTS.test(own), future: ASKS_FUTURE.test(own), cases: ASKS_CASES.test(own), relation: ASKS_RELATION.test(own), norm: ASKS_NORM.test(own) }
 }
 /** Rečenica koja određuje pojam ili ga dijeli na vrste. */
 const DEFINES = /\b(?:(?:is|are|be|been|was) (?:commonly |usually |often )?(?:defined|understood|classified|divided|described) (?:as|into|in)|refers? to|(?:defines?|defined) \p{L}+ as|definitions? of|consists? of (?:two|three|four|five|six))\b|(?<!\p{L})(?:definir\p{L}+|podrazumijeva|označava|naziva(?:mo)? se|određuje se kao|klasificira|dijeli se na|razlikuju se|radi se o|podjel\p{L}+ na|(?:I|II|III|IV)\. (?:stup|stad|razr))/iu
@@ -186,34 +187,108 @@ export function seriesOf(text: string): Map<string, Set<number>> {
 }
 /** Članovi istog niza stoje u izvoru blizu: toliko rednih brojeva odlomka i najviše toliko odlomaka uz jedan izabrani. */
 const SERIES_GAP = 6
-const SERIES_MAX = 3
+const SERIES_MAX = 4
+/** Koliko vodećih odlomaka dobiva kontekst i koliko odlomaka konteksta stane u jedan dio. */
+const CONTEXT_FOR = 10
+const CONTEXT_MAX = 8
+
+/** Točke nabrajanja u rečenici ("(i) ... (ii) ...") i prepričani stavci ("(st. 2.) ... (st. 3.)"): mjerila i odredbe čine jednu cjelinu. */
+const listMarks = (text: string): number[] => [
+  ...[...text.matchAll(/(?:^|\s)\((i|ii|iii|iv|v|vi)\)\s/g)].map((match) => ROMAN[match[1]]),
+  ...[...text.matchAll(/\(st(?:avak|\.)\s?(\d)\.?\)/g)].map((match) => Number(match[1])),
+]
+/** Početak koji upućuje na prethodni odlomak: nastavak rečenice, zamjenica ili veznik zaključivanja (hr, en). */
+const LEANS_BACK = /^(?:\p{Ll}|(?:Stoga|Naime|Time|Tako|Međutim|Ipak|Također|Zbog toga|Iz toga|Pri tome|Pritom|Slijedom|U (?:tom|toj|ovom|ovome|konkretnom|navedenom|predmetnom)|Od (?:njih|toga|\d+)|T(?:aj|a|o|i|e|im)|Ov(?:aj|a|o|i|e)|On|Ona|Oni|Navedeno|Sud je|Podnositelj\p{L}*|This|These|Those|It|They|He|She|However|Therefore|Thus|In (?:this|that|the present|such) (?:case|context|connection)|Of (?:these|them)|The (?:latter|former|applicant|Court))(?!\p{L}))/u
+/** Udio ili brojka koja bez rečenica oko sebe ne kaže na što se odnosi. */
+const CARRIES_SHARE = /\d\s?%|(?<!\p{L})(?:od|of) \d+ (?:slučaj|predmet|postup|ispitani|sudioni|bolesni|studen|cases|participants|patients|students|respondents)/iu
+const DRAWS_CONCLUSION = /^(?:Stoga|Zbog toga|Zato|Dakle|Therefore|Thus|Hence|Consequently)(?!\p{L})/u
+const closed = (text: string): boolean => !/[\p{L},(–-]$/u.test(text.trim())
+
+type Located = { sourceId: string; passage: number; pageLabel: string | null; text: string; part?: DocumentPart }
 
 /**
- * Odlomak s jednim stupnjem ili kategorijom povlači odlomke istog izvora koji nose ostale članove niza: rez odlomka na granici
- * duljine ostavljao je tablicu s prvim retkom, iako puni tekst opisuje i ostale (test engina 2026-12-22, stupnjevi dekubitusa).
+ * Uz izabrane odlomke dovodi one bez kojih se ne razumiju: ostale članove istog niza (stupnjevi, mjerila (i) do (vi)), nastavak
+ * rečenice prekinute prijelomom i rečenice prije i poslije udjela. Test engina 2026-12-22: tablica stupnjeva stala je na prvom,
+ * mjerila presude stigla su bez dva, a "50 % / 50 %" bez rečenice koja kaže da u dva od šest slučajeva odluke nije ni bilo.
  */
-export function withSeries<T extends { sourceId: string; passage: number; pageLabel: string | null; text: string }>(chosen: readonly T[], pool: readonly T[], focus: PassageFocus): T[] {
+export function withCompanions<T extends Located>(chosen: readonly T[], pool: readonly T[], focus: PassageFocus): T[] {
   const needs = needsOf(focus)
-  if (!needs.definition && !needs.table) return [...chosen]
-  const own = new Set(focusTokens(`${focus.title ?? ''} ${focus.text ?? ''} ${focus.table ?? ''}`))
-  const taken = new Set(chosen)
-  return chosen.flatMap((item) => {
+  const own = needs.definition || needs.table ? new Set(focusTokens(`${focus.title ?? ''} ${focus.text ?? ''} ${focus.table ?? ''}`)) : new Set<string>()
+  const bySource = new Map<string, T[]>()
+  for (const item of pool) { const list = bySource.get(item.sourceId); if (list) list.push(item); else bySource.set(item.sourceId, [item]) }
+  const page = (item: T) => (item.pageLabel === null ? 0 : Number(item.pageLabel) || 0)
+  // Redom izvora; dijelovi istog odlomka zadržavaju zatečeni redoslijed.
+  for (const list of bySource.values()) list.sort((a, b) => page(a) - page(b) || a.passage - b.passage)
+  const near = (a: T, b: T | undefined, gap: number): b is T => Boolean(b) && (page(a) === page((b as T)) ? Math.abs(a.passage - (b as T).passage) <= gap : a.pageLabel !== null && Math.abs(page(a) - page(b as T)) === 1)
+  let context = 0
+  // Pratilac koji je i sam izabran, ali kasnije, dolazi uz svoj odlomak: na začelju bi ga proračun odrezao.
+  const emitted = new Set<T>()
+  return chosen.flatMap((item, position) => {
+    if (emitted.has(item)) return []
+    emitted.add(item)
+    const list = bySource.get(item.sourceId) ?? []
+    const at = list.indexOf(item)
+    const before: T[] = []
+    const after: T[] = []
+    const add = (other: T, back: boolean) => { if (emitted.has(other)) return; emitted.add(other); if (back) before.unshift(other); else after.push(other) }
+
     const series = seriesOf(item.text)
     const wanted = [...series.keys()].filter((key) => [...own].some((token) => token.startsWith(key)))
-    if (!wanted.length) return [item]
-    const seen = new Map(wanted.map((key) => [key, new Set(series.get(key))]))
-    const added = pool.filter((other) => other.sourceId === item.sourceId && !taken.has(other) && other.passage >= item.passage && other.passage - item.passage <= SERIES_GAP)
-      .sort((a, b) => a.passage - b.passage)
-      .filter((other) => {
+    const marks = new Set(listMarks(item.text))
+    if (wanted.length || marks.size) {
+      const seen = new Map(wanted.map((key) => [key, new Set(series.get(key))]))
+      const members: T[] = []
+      for (const other of list) {
+        if (other === item || members.length >= SERIES_MAX || !near(item, other, SERIES_GAP) || emitted.has(other)) continue
         const next = seriesOf(other.text)
         const fresh = wanted.filter((key) => [...(next.get(key) ?? [])].some((n) => !seen.get(key)?.has(n)))
+        const listed = marks.size ? listMarks(other.text).filter((n) => !marks.has(n)) : []
+        if (!fresh.length && !listed.length) continue
         for (const key of fresh) for (const n of next.get(key) ?? []) seen.get(key)?.add(n)
-        return fresh.length > 0
-      }).slice(0, SERIES_MAX)
-    for (const other of added) taken.add(other)
-    return [item, ...added]
+        for (const n of listed) marks.add(n)
+        members.push(other)
+      }
+      for (const other of members) if (list.indexOf(other) > at) add(other, false)
+      for (const other of members.reverse()) if (list.indexOf(other) < at) add(other, true)
+    }
+    // Ocjena suda bez imena predmeta: odlomak koji odluku imenuje stoji neposredno ispred nje.
+    if (needs.cases && !inJudgment(item) && !DECISION.test(item.text)) {
+      const naming = [list[at - 1], list[at - 2]].find((other) => near(item, other, 1) && DECISION.test(other.text))
+      if (naming) add(naming, true)
+    }
+    const share = CARRIES_SHARE.test(item.text)
+    if (position < CONTEXT_FOR || share) {
+      const previous = list[at - 1]
+      const following = list[at + 1]
+      if (context < CONTEXT_MAX && near(item, previous, 2) && (share || LEANS_BACK.test(item.text)) && !emitted.has(previous)) { add(previous, true); context += 1 }
+      if (context < CONTEXT_MAX && near(item, following, 2) && (share || !closed(item.text)) && !emitted.has(following)) {
+        add(following, false)
+        context += 1
+        // Zaključak koji iz njega slijedi ("Stoga sud nije dopustio ...") pripada istoj misli.
+        const conclusion = list[at + 2]
+        if (share && near(following, conclusion, 2) && DRAWS_CONCLUSION.test(conclusion.text) && !emitted.has(conclusion)) add(conclusion, false)
+      }
+    }
+    return [...before, item, ...after]
   })
 }
+
+const COURT = /(?<!\p{L})(?:Vrhovn|Općinsk|Županijsk|Ustavn|Upravn|Visok|Trgovačk)\p{L}+ (?:\p{L}+ )?sud|\b(?:Supreme|Constitutional|District|Labou?r|Appeal|High) Court|(?<!\p{L})(?:ESLJP|VSRH|ECtHR|CJEU)(?!\p{L})/u
+const ASKS_CASES = /sudsk\p{L}+ (?:praks|odluk|postup)|praks\p{L}+ (?:\p{L}+ ){0,3}sud|odluk\p{L}+ (?:\p{L}+ ){0,2}sud|(?<!\p{L})presud|case[- ]law|jurisprud|u sporu/iu
+/** Presuda sama nosi obrazloženje; ovdje se traži odlomak drugog izvora koji odluku imenuje. */
+const OUTCOME = /(?<!\p{L})sud\p{L}{0,2} (?:\p{L}+ ){0,4}(?:dopusti|odbi|usvoji|utvrdi|presudi|ocijeni|smatra)\p{L}*|(?<!\p{L})tužben\p{L}+ zahtjev|(?<!\p{L})sudsk\p{L}+ odluk|\b[Tt]he (?:[Cc]ourt|[Tt]ribunal) (?:held|found|ruled|dismissed|upheld)/u
+const namesDecision = (text: string): boolean => DECISION.test(text) || COURT.test(text) || OUTCOME.test(text)
+const CASE_WEIGHT = 1.9
+/** Najviše odlomaka s poslovnim brojem ili sudom iz izvora koje plan nije dodijelio dijelu o praksi. */
+const CASES_MAX = 14
+
+/** Dio o odnosu pojava traži nalaz s veličinom, a dio o uvjetima i zabranama odredbu koja ih propisuje, a ne raspravu o njima. */
+const ASKS_RELATION = /(?<!\p{L})(?:odnos|poveza|korela|učin|utjec|predvi|predik|razlik)\p{L}*|\b(?:relationship|association|effect|predict)/iu
+const FINDS_RELATION = /poveza|korelac|predvi|predik|razlik|učin|associat|correlat|predict|relationship|differ|effect/iu
+const STATISTIC = /(?<![\d.,])[−–-]?0?[.,]\d{2,3}(?!\d)|\bp\s?[<=>]\s?[0.,]|\b(?:OR|RR|HR)\s?=?\s?\d/u
+const ASKS_NORM = /(?<!\p{L})(?:uvjet|dopušten|zabran|obvez|dužnost|ovlast)\p{L}*/iu
+const STATES_NORM = /(?<!\p{L})(?:(?:ne )?smije|zabranjen\p{L}*|obvezan|dužan|isključivo (?:na temelju|ako|uz)|samo (?:uz|ako|na temelju))(?!\p{L})|\b(?:may only|must not|shall not|is prohibited|prior consent|only (?:if|upon))\b/iu
+const STATED_WEIGHT = 1.35
 
 /** Najava vlastite strukture i ciljeva izvora: ne nosi tvrdnju. */
 const SIGNPOST = /\b(?:article|paper|study|chapter) (?:is|proceeds) (?:structured|organi[sz]ed|divided)|\bin section \d|\bsection \d+ (?:addresses|presents|describes|discusses)|\bthe (?:second|third|fourth|final) section\b|^H\d+[a-z]?\s*[:.)]|(?:cilj|problem|predmet|svrha) (?:ovog(?:a)? )?(?:rada|istraživanja)(?!\p{L})|(?<!\p{L})u (?:ovom(?:e)? )?radu (?:se|autor\p{L}*) (?:\p{L}+ )?(?:analizira|razmatra|ocjenjuju|prikazuj)|\b(?:the )?(?:aim|purpose|objective)s? of this (?:paper|study|article|review)\b|rad je (?:podijeljen|strukturiran)|u (?:prvom|drugom|trećem) dijelu rada|\b(?:for|see) more (?:details|information)\b|\bin this (?:paper|article|study),? (?:we|the authors)\b|\bthis (?:article|paper|study|research) (?:gives|aims|examines|explores|discusses|presents|has presented|provides an overview)\b|\b(?:overarching )?research question (?:that|is)\b|\bwith this motivation\b|\bwe will (?:next|first|then)\b|autori (?:također )?ukratko|istraživanje u radu usmjereno|ovim (?:se|smo) istraživanjem/iu
@@ -230,6 +305,9 @@ function shapeWeight(text: string, role: string | undefined, needs: FocusNeeds |
   let weight = role !== 'metodologija' && looksLikeStudyMethod(text) ? PROCEDURE_WEIGHT : 1
   if (SIGNPOST.test(text) || (FUTURE.test(text) && !needs?.future)) weight *= SIGNPOST_WEIGHT
   if (MID_SENTENCE.test(text)) weight *= MID_SENTENCE_WEIGHT
+  if (needs?.relation && STATISTIC.test(text) && FINDS_RELATION.test(text)) weight *= STATED_WEIGHT
+  if (needs?.norm && STATES_NORM.test(text)) weight *= STATED_WEIGHT
+  if (needs?.cases && namesDecision(text)) weight *= CASE_WEIGHT
   if (carriesFormula(text)) weight *= needs?.formula ? 1.7 : 0.75
   else if (carriesTable(text)) weight *= needs?.table ? 1.6 : 0.7
   else if (needs?.table && carriesScale(text)) weight *= 1.6
@@ -240,7 +318,7 @@ function shapeWeight(text: string, role: string | undefined, needs: FocusNeeds |
 function partWeight(passage: Pick<EvidencePassage, 'part' | 'text'>, role: string | undefined, needs: FocusNeeds | null = null): number {
   const table = role === 'metodologija' ? METHOD_PART_WEIGHT : PART_WEIGHT
   const weight = (passage.part === 'cinjenice' && needs?.facts ? 1.1 : (passage.part && table[passage.part]) ?? 1) * shapeWeight(passage.text, role, needs)
-  return passage.part !== 'izdvojeno' && passage.part !== 'stranke' && KEY_STATEMENT.test(passage.text) ? weight * KEY_STATEMENT_WEIGHT : weight
+  return passage.part !== 'izdvojeno' && passage.part !== 'stranke' && (NAMED_CRITERIA.test(passage.text) || (passage.part === 'obrazlozenje' && KEY_STATEMENT.test(passage.text))) ? weight * KEY_STATEMENT_WEIGHT : weight
 }
 
 /** Dijelovi iz kojih se bira vodeći odlomak izvora: ono što izvor nalazi ili zaključuje (sažetak uputa nosi zasebno). */
@@ -370,7 +448,7 @@ export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[
 }
 
 /** Najmanji udio najbolje ocjene: planirani izvor nosi dio pa smije slabije, ostali ga dopunjuju samo izravnom građom. */
-const PLANNED_FLOOR = 0.3
+export const PLANNED_FLOOR = 0.3
 const OTHER_FLOOR = 0.5
 /** Odlomak koji drugom potpoglavlju pripada ovoliko puta više ostaje njemu; ovdje pada za SIBLING_SHARE. */
 const SIBLING_MARGIN = 1.35
@@ -379,6 +457,36 @@ const SIBLING_SHARE = 0.45
 const SIBLING_HOMES = 2
 /** Najmanje odlomaka koje dio dobiva kad ih ima, i ispod praga. */
 const PART_MIN_PASSAGES = 5
+
+/**
+ * Dio o sudskoj praksi: odlomci koji imenuju odluku (poslovni broj, sud) ulaze i iz izvora koje plan nije dodijelio, redom
+ * ocjene. Test engina 2026-12-22: članak s najmanje sedam odluka Vrhovnog suda dao je dijelu o hrvatskoj praksi nula odluka.
+ */
+export function caseMaterial<T extends { text: string; part?: DocumentPart }>(focus: PassageFocus, ranked: readonly T[]): T[] {
+  if (!needsOf(focus).cases) return []
+  const named = ranked.filter((item) => !inJudgment(item) && namesDecision(item.text))
+  const [withNumber, withCourt] = [named.filter((item) => DECISION.test(item.text)), named.filter((item) => !DECISION.test(item.text))]
+  return withNumber.flatMap((item, at) => (withCourt[at] ? [item, withCourt[at]] : [item])).concat(withCourt.slice(withNumber.length)).slice(0, CASES_MAX)
+}
+
+/** Kratak izvor (sažetak kongresa, kratki članak): toliko odlomaka ili manje znači da mu je svaki nalaz glavni. */
+const SHORT_SOURCE_PASSAGES = 25
+/**
+ * Glavni nalaz svakog planiranog izvora: kod presude ocjena suda (povreda postoji ili ne), kod kratkog izvora odlomak rezultata s
+ * brojkom. Dolazi i bez zajedničkih riječi s planom, jer nalaz često ne ponavlja pojam iz naslova ("2010. kod 19,8 %, 2022. kod 3,4 %").
+ */
+export function mainFindings<T extends { sourceId: string; text: string; part?: DocumentPart }>(planned: Iterable<string>, pool: readonly T[]): T[] {
+  return [...planned].flatMap((id) => {
+    const own = pool.filter((item) => item.sourceId === id)
+    const holding = own.filter((item) => item.part === 'obrazlozenje' && KEY_STATEMENT.test(item.text)).pop()
+    if (holding) return [holding]
+    const result = own.length <= SHORT_SOURCE_PASSAGES ? own.find((item) => item.part === 'rezultati' && /\d/.test(item.text)) : undefined
+    return result ? [result] : []
+  })
+}
+
+/** Dva popisa naizmjence: proračun reže od kraja, pa drugi ne smije stajati iza cijelog prvog. */
+export const interleave = <T,>(a: readonly T[], b: readonly T[]): T[] => Array.from({ length: Math.max(a.length, b.length) }, (_, at) => [a[at], b[at]]).flat().filter((item): item is T => item !== undefined)
 
 /** Dopuna praznog mjesta u uputi: najmanji udio najbolje ocjene, najviše odlomaka po dijelu i dodatno po izvoru. */
 const FILL_FLOOR = 0.15
@@ -416,7 +524,9 @@ export function passagesForFocus(focus: PassageFocus, snapshots: readonly Eviden
   const ranked = (strongScored.length >= PART_MIN_PASSAGES ? strongScored : scored.slice(0, PART_MIN_PASSAGES)).map(({ item }) => item)
   // Vodeći odlomak planiranog izvora ostaje i kad mu je ocjena slaba: plan ga dodjeljuje ovom dijelu.
   const leads = [...planned].filter((id) => !ranked.some((item) => item.sourceId === id)).flatMap((id) => scored.find(({ item }) => item.sourceId === id)?.item ?? snapshots.find((item) => item.sourceId === id) ?? [])
-  const out = withSeries(capPerSource([...ranked, ...leads], planned, fallback), snapshots, focus)
+  const named = caseMaterial(focus, scored.filter(({ score }) => score >= top * PLANNED_FLOOR).map(({ item }) => item))
+  const picked = capPerSource([...ranked, ...leads], planned, fallback)
+  const out = withCompanions([...new Set(interleave(picked, [...mainFindings(planned, snapshots), ...named]))], snapshots, focus)
   if (!out.length) return { strong: [...snapshots], filler: [] }
   const chosen = new Set(out)
   const next = scored.filter(({ item, score }) => score >= top * FILL_FLOOR && (planned.has(item.sourceId) || equal)).map(({ item }) => item)

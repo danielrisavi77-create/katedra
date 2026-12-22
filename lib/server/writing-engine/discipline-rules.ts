@@ -62,7 +62,7 @@ export function studyBranchOf(discipline: DisciplineId, text: string | null | un
 const PSYCHOLOGY_RULES: readonly string[] = [
   'Rad ne brani tezu: cilj vodi na probleme, svaki problem ima hipotezu s obrazloženjem iz ranijih nalaza, a rasprava o svakoj hipotezi izričito kaže je li potvrđena.',
   'Konstrukt se definira prema autoru modela i mjeri imenovanim instrumentom; korelacijski nalaz ne opisuje se kao učinak ni uzrok.',
-  'Rezultati uz statistički pokazatelj navode stupnjeve slobode i razinu značajnosti, uz veličinu učinka.',
+  'Statistički pokazatelj navodi se s razinom značajnosti i veličinom učinka te sa stupnjevima slobode kad ih provjereni rezultati navode; kad ih ondje nema, uz pokazatelj stoji broj sudionika ili parova s popisa, a stupnjevi slobode se ne računaju ni ne označavaju kao da nedostaju.',
 ]
 
 /** Pregledni rad u medicini i prirodnim znanostima: nema vlastitih ispitanika, pa ni etičkog povjerenstva ni statistike. */

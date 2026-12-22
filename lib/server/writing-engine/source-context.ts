@@ -12,6 +12,7 @@
 import { citationKeyTag } from '../../manuscript/citation-keys'
 import { citationKeyOf, isAuthorlessLegal, isJudgment, legalFootnoteExample, legalInTextExample } from '../../academic/legal-source'
 import { MARKERS } from '../../academic/markers'
+import { ABSTRACT_GRACE, abstractExcerpt } from '../../academic/abstract-excerpt'
 import { cleanAbstract } from '../../academic/source-names'
 import type { SectionRole } from '../../academic/section-roles'
 import { carriesFormula } from '../../evidence/passages'
@@ -24,60 +25,23 @@ import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
 import { sourceQualityClass, type QualityClass } from '../sources/screen'
 import { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PASSAGES_NOT_SHOWN, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
-import { clip, clipAtWord } from './budget'
+import { clip } from './budget'
 import type { PageLocatorPolicy } from '../../academic/page-locator'
 import { fenceData } from './fence'
 
 export { firstPageOf } from '../sources/normalize'
 // Imena autora i čisti sažetak žive u neutralnom modulu (preglednik ih treba za pokrivenost dokazima).
 export { authorKey, cleanAbstract, familyNames } from '../../academic/source-names'
+export { ABSTRACT_GRACE, abstractExcerpt }
 export { citationKeyOf } from '../../academic/legal-source'
 export { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PASSAGES_NOT_SHOWN, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
 /** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. Rez je na granici riječi, nikad usred riječi. */
 export const ABSTRACT_EXCERPT_CHARS = 600
 const ABSTRACT_SHORT_CHARS = 280
-/** Provjera citata: cijeli sažetak kad u proračunu ostane mjesta. */
-const CITED_ABSTRACT_CHARS = 3000
-/** Sažetak do ovoliko iznad granice prikazuje se cijel: bolje 20% duži izvadak nego izgubljena zadnja rečenica. */
-export const ABSTRACT_GRACE = 1.2
+/** Cijeli sažetak kad u uputi ostane mjesta (pisanje i provjera citata); dulji strukturirani sažetak i dalje daje nalaze i zaključak. */
+const FULL_ABSTRACT_CHARS = 3000
 
-/** Rečenica koja nosi nalaz ili zaključak: oznaka strukturiranog sažetka ("Findings ...") ili glagol nalaza (hr, en, fr). */
-const FINDING_SENTENCE = /^(?:findings?|results?|conclusions?|rezultati|nalazi|zaključ(?:ak|ci)|résultats|conclusion)(?=[\s:.])|(?<!\p{L})(?:(?:findings?|results?|analysis|study|data|we|authors?)\s+(?:\p{L}+\s+){0,3}?(?:indicates?|shows?|showed|suggests?|reveals?|revealed|demonstrates?|confirms?|confirmed|finds?|found|conclude[sd]?)|(?:rezultati|nalazi|analiza|istraživanje|podaci|rad)\s+(?:\p{L}+\s+){0,3}?(?:pokazuj[eu]|pokazal[aoi]|pokazao|upućuj[eu]|potvrđuj[eu]|potvrdil[aoi]|otkrivaj[u]?|sugerira(?:ju)?)|(?:utvrđeno|pokazalo se|zaključeno|zaključuje se)|(?:résultats|étude|analyse)\s+(?:\p{L}+\s+){0,3}?(?:montre(?:nt)?|révèle(?:nt)?|indique(?:nt)?|suggère(?:nt)?)|statistički\s+značaj\p{L}*|značaj\p{L}*\s+(?:\p{L}+\s+)?(?:predikt|povezan|razlik|korelac|doprin)\p{L}*|significant(?:ly)?\s+(?:\p{L}+\s+)?(?:predict|associat|correlat|relat|differ|effect)\p{L}*)(?!\p{L})/iu
-/** Nalaz da veze ili učinka nema: mijenja smisao rada, pa u izvadak ide prije ostalih nalaza (test engina 2026-12-22, prokrastinacija kao prediktor). */
-const NULL_FINDING = /(?<!\p{L})(?:nije|nisu|nema|not|no)\s+(?:\p{L}+\s+){0,3}?(?:značaj|significant|predikt|predict|povezan|associat|correlat)\p{L}*/iu
-/** Cilj rada: bez njega nalaz nema na što se odnosi. */
-const PURPOSE_SENTENCE = /(?<!\p{L})(?:purpose|aims?|objective|cilj|svrha|objectif)(?!\p{L})/iu
-
-/**
- * Izvadak sažetka: cijel ako je tek malo iznad granice. Dulji sažetak s prepoznatim nalazom daje nalaze i zaključak, zatim cilj, a
- * uvodne rečenice tek ako ostane mjesta (test engina out10: rez od početka je završio prije nalaza). Izostavljeno stoji kao "…",
- * a rečenice su doslovne i u izvornom redoslijedu. Bez prepoznatog nalaza: rez na kraju rečenice ili riječi.
- */
-export function abstractExcerpt(text: string, max: number): string {
-  if (text.length <= Math.round(max * ABSTRACT_GRACE)) return text
-  const sentences = text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d("„«])/u)
-  const isFinding = (sentence: string) => FINDING_SENTENCE.test(sentence) || NULL_FINDING.test(sentence)
-  const first = sentences.findIndex(isFinding)
-  if (first < 0) return clipAtWord(text, max)
-  const join = (picked: ReadonlySet<number>): string => {
-    let out = ''
-    let last = -1
-    for (const index of [...picked].sort((a, b) => a - b)) {
-      out += `${index > last + 1 ? `${out ? ' ' : ''}… ` : out ? ' ' : ''}${sentences[index]}`
-      last = index
-    }
-    return last < sentences.length - 1 ? `${out} …` : out
-  }
-  const rank = (index: number) => (NULL_FINDING.test(sentences[index]) ? -1 : isFinding(sentences[index]) ? 0 : PURPOSE_SENTENCE.test(sentences[index]) ? 1 : index > first ? 2 : 3)
-  const picked = new Set<number>()
-  for (const index of sentences.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b)) {
-    picked.add(index)
-    if (join(picked).length > max) picked.delete(index)
-  }
-  // Nalaz dulji od cijelog izvatka: počinje njime i reže se na riječi.
-  return [...picked].some((index) => rank(index) <= 0) ? join(picked) : `… ${clipAtWord(sentences.slice(first).join(' '), max - 2)}`
-}
 const PASSAGE_QUOTE_CHARS = 700
 const TITLE_CHARS = 220
 const VENUE_CHARS = 120
@@ -130,6 +94,10 @@ function legalTag(source: ManuscriptSourceV1, footnotes = false): string[] {
   return [`${isJudgment(source) ? JUDGMENT_LOCATOR_TAG : LEGAL_LOCATOR_TAG}${example ? `, npr. ${example}` : ''}`]
 }
 
+/** Smjernica, izvještaj ili skup podataka bez stranica u građi: navodi se bez stranice i bez oznake, jer se nema što upisati. */
+export const NO_PAGES_TAG = 'dokument bez stranica'
+const UNPAGED_TYPES: ReadonlySet<string> = new Set(['report', 'dataset', 'other'])
+
 /** Odlomak obične web stranice: stranice (str.) nema i ne može se provjeriti; sourceRules po ovoj oznaci dodaje pravilo. */
 export const WEB_LOCATOR_TAG = 'web stranica'
 
@@ -158,7 +126,11 @@ function pageOf(passage: EvidenceSnapshot, source: ManuscriptSourceV1 | null, pa
     if (passage.pageLabel === null || passage.pageKind === 'none') return 'bez paginacije'
     if (passage.pageKind === 'physical') return `str. ${passage.pageLabel} fizička, nije tiskana oznaka`
   }
-  if (passage.pageLabel === null || passage.pageKind === 'none') return source?.type === 'legal' ? `bez oznake članka, ${MARKERS.checkArticle}` : `bez paginacije, ${MARKERS.checkPage}`
+  if (passage.pageLabel === null || passage.pageKind === 'none') {
+    if (source?.type === 'legal') return `bez oznake članka, ${MARKERS.checkArticle}`
+    // Oznaka traži da student upiše stranicu, pa stoji samo kad izdanje stranice ima (članak, knjiga, zbornik), a ne uz dokument bez njih.
+    return source && !source.pages && !source.firstPage && UNPAGED_TYPES.has(source.type ?? '') ? NO_PAGES_TAG : `bez paginacije, ${MARKERS.checkPage}`
+  }
   if (passage.pageKind === 'physical') return `str. ${passage.pageLabel} fizička, ${MARKERS.checkPage}`
   return `str. ${passage.pageLabel}`
 }
@@ -292,6 +264,11 @@ export interface SourceBlockInput {
   focus?: SourceFocus
   /** Znakovi za retke izvora bez odlomaka i izvatke sažetaka. */
   budget: number
+  /**
+   * Znakovi iznad izvadaka za cijele sažetke: najprije planiranih izvora dijela, zatim ostalih. Bez njih ostaje izvadak. Pisanje ih
+   * dobiva kad u uputi ima mjesta, jer izvadak od 600 znakova često završi prije nalaza.
+   */
+  fullAbstracts?: { planned: number; other: number }
   /** Bez sažetaka (provjera citata: samo popis s porijeklom). */
   compact?: boolean
   /** Lektin unitId rada; "fpzg" uključuje pravilo prve stranice za tvrdnju iz sažetka članka. */
@@ -315,6 +292,8 @@ export function usesAbstractFirstPage(unitId: string | null | undefined): boolea
   return String(unitId ?? '').trim().toLowerCase() === 'fpzg'
 }
 
+
+const NO_PAGES_RULE = `- Odlomak s oznakom "${NO_PAGES_TAG}": izvor nema stranica, pa se citira bez stranice i bez oznake ${MARKERS.checkPage}, i uz doslovni navod (ovo ima prednost pred pravilom o izvoru bez paginacije).`
 
 /** Pravila koja idu uz blok izvora (izvan ograde, jer su uputa, ne podaci). */
 const PAGE_RULE = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi samo iz oznake "str." uz odlomak; za brojku, navod ili određeno mjesto iz odlomka sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice. Tvrdnja iz izvatka sažetka govori o djelu u cjelini: citira se bez stranice i bez te oznake. Izvor bez paginacije nosi oznaku samo uz svoj prvi citat u ovom dijelu, a ostali citati istog izvora idu bez stranice.`
@@ -387,6 +366,7 @@ export function sourceRules(options: { unitId?: string | null; withQualityClass?
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${options.footnotes ? LEGAL_RULE_FOOTNOTES : LEGAL_RULE}`
   if (options.block?.includes(AMENDED_TAG)) rules = `${rules}\n${AMENDED_RULE}`
   if (options.block?.includes(JUDGMENT_LOCATOR_TAG)) rules = `${rules}\n${judgmentRule(Boolean(options.footnotes))}`
+  if (options.block?.includes(`, ${NO_PAGES_TAG}]`)) rules = `${rules}\n${NO_PAGES_RULE}`
   if (options.block && WEB_PASSAGE.test(options.block)) rules = `${rules}\n${webRule(Boolean(options.footnotes), Boolean(options.numeric))}`
   if (options.block && blockCarriesFormula(options.block)) rules = `${rules}\n${FORMULA_RULE}`
   if (options.footnotes) rules = rules.replace(KEY_RULE, KEY_RULE_FOOTNOTES).replace(SECONDARY_RULE, SECONDARY_RULE_FOOTNOTES)
@@ -494,6 +474,16 @@ export function buildSourceParts(input: SourceBlockInput): SourceParts {
         if (used + extra + reserve > budget) break
         used += extra
         abstractChars.set(entry, size)
+      }
+    }
+    for (const [group, room] of [[candidates.filter(isPlanned), input.fullAbstracts?.planned ?? 0], [candidates.filter((entry) => !isPlanned(entry)), input.fullAbstracts?.other ?? 0]] as const) {
+      let left = room
+      for (const entry of group) {
+        if (!abstractChars.has(entry)) continue
+        const extra = cost(entry, FULL_ABSTRACT_CHARS)
+        if (extra <= 0 || extra > left) continue
+        left -= extra
+        abstractChars.set(entry, FULL_ABSTRACT_CHARS)
       }
     }
   }
@@ -613,7 +603,7 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
   // Ostane li mjesta, sažetak ide cijel: brojka iz sredine sažetka inače izgleda kao da je u izvoru nema. Prvo izvori bez odlomaka.
   for (const entry of [...entries].sort((a, b) => Number(a.passages.length > 0) - Number(b.passages.length > 0))) {
     const before = abstractOf.get(entry)
-    if (before && entry.abstract.length > before) attempt(entry, () => abstractOf.set(entry, CITED_ABSTRACT_CHARS), () => abstractOf.set(entry, before))
+    if (before && entry.abstract.length > before) attempt(entry, () => abstractOf.set(entry, FULL_ABSTRACT_CHARS), () => abstractOf.set(entry, before))
   }
   return render()
 }
