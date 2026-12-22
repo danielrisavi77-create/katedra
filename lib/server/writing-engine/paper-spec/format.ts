@@ -64,7 +64,9 @@ export function ratioLine(spec: PaperSpec, options: { hasData?: boolean } = {}):
   const share = Math.round((theory / (theory + analysis)) * 100)
   const level = Math.round(THEORY_SHARE[spec.level] * 100)
   const measured = `teorija i pregled istraživanja ${theory} riječi (${share} %), metodologija i analiza zajedno ${analysis} riječi (${100 - share} %)${method ? `, od toga metodologija ${method} i dijelovi s nalazima ${draft}` : ''}`
-  if (options.hasData === false && spec.method?.kind === 'empirijski') {
+  // Pregledni rad bez vlastite analize (medicina, prirodne) nema omjer teorije i analize: vrijede riječi po dijelu.
+  // Udio teorije u tehničkom radu ne ovisi o mjerenjima: praktični dio nosi proračun ili javni skup podataka.
+  if (options.hasData === false && spec.method?.kind === 'empirijski' && spec.method.design !== 'tehnicki') {
     return `OMJER RIJEČI BEZ PODATAKA: ${measured}. Omjer razine (${level}:${100 - level}) vrijedi uz priložene podatke; bez njih težište je na teoriji, pregledu istraživanja i nacrtu istraživanja, a dijelovi s nalazima su kraći nacrti analize. Zbroj riječi poglavlja ostaje ukupan cilj rada.`
   }
   // Teorijski rad nema metodologiju ni vlastitu analizu podataka: omjer razine se ne propisuje, vrijede riječi po dijelu.
@@ -97,12 +99,28 @@ export function formatSpecForPlan(spec: PaperSpec, options: { hasData?: boolean 
   if (spec.sourceMixNote) lines.push('PISANA GRAĐA KORPUSA: pisani (tiskani, novinski) korpus ne bilježi izgovor, pa u planu nema potpoglavlja ni opisa o izgovoru ili fonološkoj prilagodbi; prilagodba se planira kroz grafiju, morfologiju, tvorbu i značenje, a izgovor je samo ograničenje metode.')
   const method = methodPlanLine(spec, options)
   if (method) lines.push(method)
+  const figures = figureLine(spec)
+  if (figures) lines.push(figures)
   if (spec.researchPlan.queries.hr.length) lines.push(`UPITI (hrvatski): ${spec.researchPlan.queries.hr.slice(0, 3).join(' | ')}`)
   if (spec.researchPlan.queries.en.length) lines.push(`UPITI (engleski): ${spec.researchPlan.queries.en.slice(0, 3).join(' | ')}`)
   for (const item of spec.researchPlan.queries.study ?? []) lines.push(`UPITI (${item.language}): ${item.queries.slice(0, 3).join(' | ')}`)
   lines.push(`ISKLJUČI: ${spec.researchPlan.exclusion.join('; ')}.`)
   lines.push(`KRITERIJI UKLJUČIVANJA: ${spec.researchPlan.inclusion.slice(0, 3).join('; ')}.`)
   return lines.join('\n')
+}
+
+/** Popis slika, tablica ili ilustracija koji profil traži kao dio rada. */
+const VISUAL_LIST = /^popis\w*\b.*\b(slik|ilustracij|tablic|grafikon|prikaz|priloga)/i
+
+/**
+ * Obvezni popis slika bez ijedne slike u radu (test engina 2026-12-22, strojarstvo): plan predlaže mjesta i opis, a sliku izrađuje
+ * ili prilaže student. Tehnički rad ih traži i kad profil popis ne navodi.
+ */
+export function figureLine(spec: PaperSpec): string | null {
+  const lists = spec.sections.filter((section) => section.role === 'pomocni' && VISUAL_LIST.test(section.title)).map((section) => section.title)
+  if (!lists.length && spec.discipline !== 'tehnika') return null
+  const wantsFigures = spec.discipline === 'tehnika' || lists.some((title) => !/tablic/i.test(title) || /slik|ilustracij|grafikon/i.test(title))
+  return `SLIKE I TABLICE${lists.length ? ` [fakultet traži: ${lists.join(', ')}]` : ''}: u "visuals" poglavlja razrade predloži prikaze koje student izrađuje ili prilaže${wantsFigures ? ', barem jednu sliku ili shemu po poglavlju razrade' : ''}. Svaki zapis počinje vrstom ("Slika:", "Shema:", "Tablica:"), kaže što točno prikazuje, u koje potpoglavlje ide i odakle dolazi (student crta, student snima, ili ključ izvora iz kojeg se preuzima uz navod). Slika koju student nije priložio ne opisuje se kao da postoji: u popisu RUČNO PROVJERI stoji što treba izraditi i gdje je umetnuti.`
 }
 
 const PLACEMENT: Record<NonNullable<PaperSpec['method']>['placement'], string> = {
@@ -121,16 +139,18 @@ export function methodPlanLine(spec: PaperSpec, options: { hasData?: boolean } =
     const part = spec.sections.find((item) => item.role === 'metodologija')
     const fit = part?.wordTarget ? Math.floor(part.wordTarget / MIN_SUBCHAPTER_WORDS) : null
     const merge = fit !== null && fit < method.sections.length
-      ? ` Opseg dijela (${part?.wordTarget} riječi) ne dopušta ${method.sections.length} potpoglavlja od najmanje ${MIN_SUBCHAPTER_WORDS} riječi: planiraj najviše ${Math.max(1, fit)} potpoglavlja i spoji srodne odjeljke (npr. instrument s operacionalizacijom, postupak s etikom), a svaki odjeljak ostaje jasno imenovan unutar potpoglavlja; operacionalizacija s tablicom ima najmanje ${MIN_SUBCHAPTER_WORDS_TABLE} riječi.`
+      ? ` Opseg dijela (${part?.wordTarget} riječi) ne dopušta ${method.sections.length} potpoglavlja od najmanje ${MIN_SUBCHAPTER_WORDS} riječi: planiraj najviše ${Math.max(1, fit)} potpoglavlja i spoji srodne odjeljke ${method.design === 'tehnicki' || method.design === 'pokus' ? '(npr. opremu s postavom, norme s tijekom rada)' : `(npr. instrument s operacionalizacijom, postupak s etikom)`}, a svaki odjeljak ostaje jasno imenovan unutar potpoglavlja; potpoglavlje s tablicom ima najmanje ${MIN_SUBCHAPTER_WORDS_TABLE} riječi.`
       : ''
     // Bez priloženih podataka ne postoje ni brojevi uzorka: plan ih ostavlja kao mjesta za dopunu (ništa se ne izmišlja).
     const sample = options.hasData === false
       ? noDataSampleLine(method.design)
-      : method.design === 'korpus' ? 'Korpus nosi tri broja (prikupljeno, kodirano, upotrebljivo) i granicu poopćavanja.' : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
-    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svih osam odjeljaka se pokriva ${merge ? '(broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod)' : '(opseg dijela dopušta zasebno potpoglavlje za svaki odjeljak, pa se ništa ne spaja)'}, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže jednom rečenicom zašto ne drugi dizajn (to je jedna od dopuštenih ograda, ne niz odricanja). ${sample} Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.${merge}`
+      : method.design === 'tehnicki' || method.design === 'pokus' ? 'Izmjerene vrijednosti nose jedinicu, nesigurnost i broj ponavljanja.' : method.design === 'korpus' ? 'Korpus nosi tri broja (prikupljeno, kodirano, upotrebljivo) i granicu poopćavanja.' : 'Uzorak nosi tri broja (prikupljeno, vraćeno, upotrebljivo) i granicu poopćavanja.'
+    // Operacionalizacija je odjeljak anketnog i korpusnog rada; psihologija je ima u instrumentima, a tehnika u proračunu.
+    const table = method.sections.some((item) => item.title === 'Operacionalizacija') ? ' Operacionalizacija je tablica pojam, definicija, mjera, vrijednosti.' : ''
+    return `METODOLOGIJA [rad s vlastitim istraživanjem${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: "${method.title}" planiraj sada, ne pri pisanju; svi odjeljci se pokrivaju ${merge ? '(broj potpoglavlja prati opseg dijela, spajanje je navedeno ispod)' : '(opseg dijela dopušta zasebno potpoglavlje za svaki odjeljak, pa se ništa ne spaja)'}, svaki kao potpoglavlje ili jasno imenovan dio: ${sectionList(method.sections)}. Dizajn se obrazlaže jednom rečenicom zašto ne drugi dizajn (to je jedna od dopuštenih ograda, ne niz odricanja). ${sample}${table}${merge}`
   }
   // metodologija.md §7: teorijski rad nema uzorak; metoda koju student nije proveo ne ulazi u plan.
-  return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}. Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. ${spec.sections.some((item) => item.role === 'metodologija') ? `Poglavlje "${spec.sections.find((item) => item.role === 'metodologija')?.title}" ostaje jer ga traži struktura, ali nosi samo pristup i građu: bez` : 'Nema zasebnog poglavlja Metodologija (ni onog iz zadanog praznog outlinea), ni'} uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`
+  return `PRISTUP I GRAĐA [teorijski rad${method.basis ? ` (${method.basis})` : ''}; ${PLACEMENT[method.placement]}]: ${sectionList(method.sections)}.${method.alternatives ? ` Upute fakulteta dopuštaju i: ${method.alternatives}. Tu vrstu bira student; ne planiraj je sam.` : ''} Ako je građa odabrana po dostupnosti, to se piše u ograničenjima. ${spec.sections.some((item) => item.role === 'metodologija') ? `Poglavlje "${spec.sections.find((item) => item.role === 'metodologija')?.title}" ostaje jer ga traži struktura, ali nosi samo pristup i građu: bez` : 'Nema zasebnog poglavlja Metodologija (ni onog iz zadanog praznog outlinea), ni'} uzorka, instrumenta, kodiranja ili analize sadržaja: ne izmišljaj metodu koju student nije proveo; analiza je čitanje literature i dokumenata postupkom iz odjeljka.`
 }
 
 /** Odjeljci metodologije u dijelu: broj potpoglavlja prati opseg, a spajanje je izričito navedeno. */

@@ -37,7 +37,7 @@ const HEDGES = [
   '\\bne\\s+može\\s+se\\s+zaključiti\\b',
 ].map((u) => py(u, 'gi'))
 
-const CONNECTIVES = [
+export const CONNECTIVES: readonly string[] = [
   'jer', 'budući da', 's obzirom na to da', 'zbog toga', 'zbog čega', 'stoga',
   'tako da', 'pa', 'naime', 'utoliko', 'upravo zato', 'prema tome',
   'međutim', 'no', 'ipak', 'doduše', 'nasuprot tome', 's druge strane',

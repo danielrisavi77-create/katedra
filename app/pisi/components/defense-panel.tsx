@@ -3,10 +3,13 @@
 import { useMemo, useState } from 'react'
 
 import { buildDefensePack, defensePackMarkdown } from '../../../lib/defense/defense-pack'
+import type { MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+import { DefensePractice } from './defense-practice'
+import { PaperReviewPanel } from './paper-review-panel'
 
 /** Priprema obrane iz teksta rada (Val 10): kostur prezentacije, ključne brojke i vjerojatna pitanja. */
-export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick<ManuscriptV1, 'sections' | 'title' | 'meta'>; openMentorTasks: number }) {
+export function DefensePanel({ manuscript, openMentorTasks, mentorTasks = [] }: { manuscript: ManuscriptV1; openMentorTasks: number; mentorTasks?: readonly MentorTaskV1[] }) {
   const pack = useMemo(() => buildDefensePack(manuscript), [manuscript])
   const [status, setStatus] = useState('')
 
@@ -44,6 +47,8 @@ export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick
       </div>
       {status && <p role="status">{status}</p>}
 
+      <DefensePractice manuscript={manuscript} questions={pack.questions} />
+
       <h4>Kostur prezentacije</h4>
       <ol className="pis-defense-slides">
         {pack.slides.map((slide) => (
@@ -64,6 +69,9 @@ export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick
       <ul className="pis-tool-list">
         {pack.questions.map((question) => <li key={question.question}><div><span>{question.question}</span><small>{question.answerIn ? `Odgovor u radu: ${question.answerIn}` : 'Rad nema izravan odgovor. Pripremi ga.'}</small></div></li>)}
       </ul>
+
+      <h4>Slabe točke</h4>
+      <PaperReviewPanel manuscript={manuscript} mentorTasks={mentorTasks} weakPoints />
     </section>
   )
 }

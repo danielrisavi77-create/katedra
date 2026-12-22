@@ -107,7 +107,9 @@ describe('plan prompt (RP4, plan.md)', () => {
   it('opseg plana po vrsti rada (plan.md §3) i razina iz registra', () => {
     expect(prompt({ kind: 'plan' }, { workType: 's' })).toContain('seminarski: skraćeno')
     expect(prompt({ kind: 'plan' }, { workType: 'z' })).toContain('završni: sve sekcije')
-    const d = prompt({ kind: 'plan' }, { workType: 'd' })
+    // Tema najavljuje vlastito istraživanje: bez toga je diplomski bez podataka pregledni i omjer razine se ne propisuje.
+    const d = prompt({ kind: 'plan' }, { workType: 'd', title: EMPIRICAL_TITLE })
+    expect(prompt({ kind: 'plan' }, { workType: 'd' })).not.toContain('OMJER TEORIJA NASPRAM ANALIZE: 35:65')
     expect(d).toContain('metodološka upozorenja prošireno')
     expect(d).toContain('OMJER TEORIJA NASPRAM ANALIZE: 35:65')
     expect(prompt({ kind: 'plan' }, { workType: 's' })).toContain('jedna je dovoljna')

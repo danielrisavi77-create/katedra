@@ -29,7 +29,7 @@ export function citationKeyFor(source: KeySource): string {
 export const citationKeyTag = (source: KeySource): string => `[@${citationKeyFor(source)}]`
 
 /** Jedna uglata zagrada s ključevima: "[@a2020-x1y2z]", "[@a2020-x1y2z, str. 12; @b2021-q1w2e]". */
-const KEY_GROUP = /\[\s*(@[a-z0-9-]+(?:\s*,[^[\];@]*)?(?:\s*[;,]\s*@[a-z0-9-]+(?:\s*,[^[\];@]*)?)*)\s*\]/gi
+const KEY_GROUP = /\[\s*(@[a-z0-9-]+(?:\s*,(?:[^[\];@]|\[PROVJERI STR\.\])*)?(?:\s*[;,]\s*@[a-z0-9-]+(?:\s*,(?:[^[\];@]|\[PROVJERI STR\.\])*)?)*)\s*\]/gi
 
 export interface KeyCitation { key: string; index: number | null; locator: string }
 export interface KeyGroup { raw: string; at: number; items: KeyCitation[] }

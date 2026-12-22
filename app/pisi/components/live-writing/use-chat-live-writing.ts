@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
@@ -8,7 +8,7 @@ import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-t
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
 import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
-import { chapterEvidence, planStepEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
+import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
@@ -156,7 +156,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [session, dispatch] = useReducer(liveReducer, undefined, () => createLiveSession('chat'))
   const sessionRef = useRef(session)
   const optionsRef = useRef(options)
-  useEffect(() => { optionsRef.current = options })
+  // Prije iscrtavanja, ne u pasivnom efektu: brz klik na tek prikazan gumb inače vidi stari rukopis i tiho ne pokrene pisanje.
+  useLayoutEffect(() => { optionsRef.current = options })
   const controllerRef = useRef<AbortController | null>(null)
   const pauseRef = useRef(false)
   const runningRef = useRef(false)
@@ -211,7 +212,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     onPolicyBlock: (info) => { policyRef.current = true; optionsRef.current.onPolicyBlock?.(info) },
   })
   const serverRef = useRef(server)
-  useEffect(() => { serverRef.current = server })
+  useLayoutEffect(() => { serverRef.current = server })
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
@@ -226,6 +227,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const other = own.length ? Object.values(await serverRunEvidence(evidenceStore(), manuscript, plan)).flat() : []
     if (signal.aborted) return true
     const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript))
+    const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
     // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
     const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence)
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
@@ -234,7 +236,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       const checked = await checkCitationsInParts(chapter.text, (partText) => streamAiTask({
         manuscript,
         task: { kind: 'citation_check', sectionId },
-        context: { chapterText: partText, ...(evidence.length ? { evidence } : {}) },
+        context: { chapterText: partText, ...(evidence.length ? { evidence } : {}), ...(fullTextIds.length ? { fullTextIds } : {}) },
         signal,
         onText: () => {},
       }))
@@ -571,6 +573,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           const previousChapter = previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null
           // Odlomci punog teksta izvora s popisa (dohvaćeni OA ili studentovi PDF-ovi), unutar granica zahtjeva.
           const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
+          const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
           if (signal.aborted) return
           const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
           const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
@@ -584,7 +587,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, sources: manuscript.sources, citationStyle: manuscriptCitationStyle(manuscript.meta, profile).key, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle: manuscriptCitationStyle(manuscript.meta, profile).key, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 discipline: disciplineFor(manuscript, profile),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
@@ -956,7 +959,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const projectId = options.manuscript?.projectId
   const projectRef = useRef(projectId)
-  useEffect(() => {
+  // Također prije iscrtavanja: kasniji efekt obrisao bi pisanje koje je student upravo pokrenuo.
+  useLayoutEffect(() => {
     if (projectRef.current === projectId) return
     projectRef.current = projectId
     // A session belongs to one project: switching projects drops it instead of offering its chapters to another manuscript.

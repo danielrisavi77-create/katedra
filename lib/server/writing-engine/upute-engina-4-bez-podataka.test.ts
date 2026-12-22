@@ -14,10 +14,12 @@ describe('1. rad bez podataka pomiče riječi prema teoriji i nacrtu istraživan
   const withData = resolvePaperSpec({ ...base, hasData: true })
   const noData = resolvePaperSpec({ ...base, hasData: false })
 
-  it('analiza se smanjuje, teorija i metodologija rastu, ukupni cilj i minimum profila ostaju', () => {
+  it('analiza se smanjuje, teorija raste, metodologija ostaje umjerena, ukupni cilj i minimum profila ostaju', () => {
     expect(words(noData, 'analiza')).toBeLessThan(words(withData, 'analiza'))
     expect(words(noData, 'teorija')).toBeGreaterThan(words(withData, 'teorija'))
-    expect(words(noData, 'metodologija')).toBeGreaterThan(words(withData, 'metodologija'))
+    // Prije je metodologija primala pola oslobođenih riječi (3.550 od 12.500); metoda ne raste zato što podataka nema.
+    expect(words(noData, 'metodologija')).toBe(words(withData, 'metodologija'))
+    expect(words(noData, 'metodologija')).toBeLessThanOrEqual(noData.totalWords.target * 0.15 + 50)
     expect(noData.totalWords).toEqual(withData.totalWords)
     const sum = (spec: typeof noData) => spec.sections.filter((s) => !s.outsideTotal).reduce((a, s) => a + s.wordTarget, 0)
     expect(sum(noData)).toBe(sum(withData))

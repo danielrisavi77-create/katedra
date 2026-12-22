@@ -30,11 +30,14 @@ describe('jedan izbor citatnog stila', () => {
         const hint = packProfileHintOf(profile)
         const overlay = engineOverlay({ profileId: meta.profileId, unitId }, unitId)
         // Pisac: isti ulaz kao writing-brief, section-prompt i paper-spec.
-        const writer = resolveCitationChoice({ profile: hint, student: meta.citationStyle, overlay: overlay?.citation, discipline: detectDiscipline({ profileLabel: hint.label, unitId, institution: meta.institution }) })
+        const writer = resolveCitationChoice({ profile: hint, student: meta.citationStyle, overlay: overlay?.citation, discipline: detectDiscipline({ profileLabel: hint.label, unitId, institution: meta.institution }), unitId: overlay?.unitId || unitId })
         const checks = manuscriptCitationStyle(meta, hint, overlay?.unitId)
         const format = resolveDocumentFormat(await loadDocumentFacts(meta.profileId, unitId), meta).citation.value
         const exported = format.key ?? 'nepoznat'
         if (writer.key !== checks.key || (writer.known ? writer.key : 'nepoznat') !== exported) bad.push(`${profile.id}: pisac ${writer.key}, provjera ${checks.key}, izvoz ${exported}`)
+        const facts = await loadDocumentFacts(meta.profileId, unitId)
+        const client = manuscriptCitationStyle(meta, facts.hint, facts.unitId)
+        if (new Set([writer.pages, checks.pages, client.pages]).size > 1) bad.push(`${profile.id}: stranica pisac ${writer.pages}, provjera ${checks.pages}, preglednik ${client.pages}`)
         if (writer.numeric !== Boolean(numericFamily(exported)) || writer.numeric !== ['ieee', 'vancouver'].includes(checkerCitationStyle(writer.key))) bad.push(`${profile.id}: brojčano ${writer.numeric}`)
         if (writer.footnotes !== (format.layout === 'biljeske') || writer.footnotes !== (checkerCitationStyle(writer.key) === 'legal-footnote')) bad.push(`${profile.id}: fusnote ${writer.footnotes}`)
         if (writer.numeric && !citationDirective(writer).includes('[@')) bad.push(`${profile.id}: uputa bez ključa izvora`)
@@ -43,6 +46,11 @@ describe('jedan izbor citatnog stila', () => {
       vi.unstubAllGlobals()
     })
   }
+  it('stranica uz citat: APA, Harvard, Vancouver i IEEE samo uz doslovni navod, FPZG i iznimke uvijek', () => {
+    const pages = (style: string, unitId?: string, id?: string) => manuscriptCitationStyle({ citationStyle: style, unitId }, id ? { id } : null).pages
+    expect(['APA 7', 'Harvard', 'Vancouver', 'IEEE'].map((style) => pages(style))).toEqual(['navod', 'navod', 'navod', 'navod'])
+    expect([pages('APA 7', 'fpzg'), pages('APA 7', 'bak', 'bak-zavrsni')]).toEqual(['svaki', 'svaki'])
+  })
   it('sloj fakulteta: preglednik i server isti ključ', () => {
     for (const unit of PACK.units) expect(FACULTY_CITATION[unit.id] ?? undefined, unit.id).toBe(engineOverlay({ unitId: unit.id }, unit.id)?.citation)
   })

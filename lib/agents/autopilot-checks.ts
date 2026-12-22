@@ -225,10 +225,13 @@ function partOf(excerpt: string | undefined, parts: ChapterCheckInput['parts']):
 /** plan_state.py odstupanje kao provjera: opseg napisanog prema planu i potpoglavlje iz plana koje nije napisano. */
 export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 'section' | 'text'>): AutopilotCheckFinding[] {
   const findings: AutopilotCheckFinding[] = []
+  const chapter = planChapterFor(input.plan, input.section)
+  // Nacrt analize bez podataka smije biti kraći od plana (uputa poglavlja nema donju granicu), pa kratkoća ondje nije odstupanje.
+  const draft = (chapter?.role === 'analiza' || chapter?.role === 'rezultati') && input.text.includes('[PODATAK:')
   const ratio = (written: number, planned: number, label: string, part?: number) => {
     if (planned <= 0 || written <= 0) return
     const share = written / planned
-    if (share < DEVIATION_LOW || share > DEVIATION_HIGH) {
+    if ((share < DEVIATION_LOW && !draft) || share > DEVIATION_HIGH) {
       findings.push({
         id: share < DEVIATION_LOW ? 'odstupanje-kratko' : 'odstupanje-dugo', source: 'plan', level: 'SIGNAL', part,
         message: `${label}: planirano oko ${planned} riječi, napisano ${written} (${Math.round(share * 100)} %)`,
@@ -248,7 +251,6 @@ export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 
     }
     return findings
   }
-  const chapter = planChapterFor(input.plan, input.section)
   if (chapter && chapter.pages > 0) ratio(wordCount(input.text), pagesToWords(chapter.pages), input.section.title)
   return findings
 }
@@ -352,7 +354,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     }
   }
   guard('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
-    const report = checkStyle(markdown, { citationStyle: style })
+    const report = checkStyle(markdown, { citationStyle: style, rhythm: { discipline: input.discipline } })
     notRun.push(...report.skipped)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'stil', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),

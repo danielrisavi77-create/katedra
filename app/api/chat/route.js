@@ -31,6 +31,7 @@ import { providerApiKey, resolveModelChain, reviewIndependence, roleForTask } fr
 import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
 import { SIMULATION_HEADER } from '@/lib/server/ai/simulation'
 import { countChatAttachmentChars, countChatInputChars, validateChatRequest } from '@/lib/chat/validation'
+import { MENTOR_PHOTO_TASK, mentorPhotoReservationChars, withMentorPhoto } from '@/lib/server/writing-engine/mentor-photo'
 import { getRequestId, withRequestId } from '../../../lib/observability/request-id.js'
 import { logAiEvent, safeErrorCode } from '@/lib/observability/ai-events'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
@@ -38,6 +39,7 @@ import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from '@/lib/server/writing-engine/system-boundary'
 import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, screeningKey, signScreenAnswer } from '@/lib/server/sources/verdict-token'
 import { topicNormal } from '@/lib/manuscript/source-verdict'
+import { signWebAnswer } from '@/lib/server/sources/source-link'
 import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
 import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
@@ -137,7 +139,7 @@ async function handlePOST(req, requestContext = {}) {
 
   // ---------- 1b. IZVORI: samo potpisano relevantni (odluka vlasnika 2026-12-12, lib/server/sources/verdict-token) ----------
   // Prije rezervacije i bez naplate. Probir (source_screen) traži ključ potpisa i temu jednaku naslovu rada; svaki drugi
-  // zadatak (osim prijedloga pojmova i web pretrage izvora, koji izvore rada ne koriste) odbija rukopis s izvorom bez valjane
+  // zadatak (osim prijedloga pojmova, web pretrage izvora i čitanja primjedbi sa slike, koji izvore rada ne koriste) odbija rukopis s izvorom bez valjane
   // presude: 0 % nerelevantnih izvora.
   let screeningSigningKey = null
   let sourceOverrides = []
@@ -150,7 +152,7 @@ async function handlePOST(req, requestContext = {}) {
       if (titleTopic.length < 3 || topicNormal(taskRequest.sourceScreen?.topic ?? '') !== titleTopic) {
         return json(400, { error: 'Relevantnost izvora provjerava se za naslov rada. Upiši naslov rada pa pokušaj ponovno.', reason: 'source_screening_topic' })
       }
-    } else if (kind !== 'source_concepts' && kind !== 'source_web_search') {
+    } else if (kind !== 'source_concepts' && kind !== 'source_web_search' && kind !== MENTOR_PHOTO_TASK) {
       const admission = admitSources(taskRequest.manuscript, { userId, projectId: project.projectId }, screeningSigningKey)
       if (!admission.ok && admission.reason === 'unavailable') {
         return json(503, { error: 'Provjera relevantnosti izvora trenutno nije konfigurirana, pa Katedra ne koristi izvore.', reason: 'source_screening_unavailable' })
@@ -201,6 +203,7 @@ async function handlePOST(req, requestContext = {}) {
     try {
       engineContext = { ...taskRequest, profile, overlay }
       messages = buildTaskMessages(taskRequest.task, engineContext)
+      if (taskRequest.photo) messages = withMentorPhoto(messages, taskRequest.photo)
     } catch (taskError) {
       // Vlastite hrvatske poruke stroja (npr. nema poglavlja za sažetak), nikad tekst iznimke treće strane.
       if (taskError instanceof WritingTaskInputError) return json(400, { error: taskError.message })
@@ -216,7 +219,8 @@ async function handlePOST(req, requestContext = {}) {
   }
 
   const inputChars = countChatInputChars(messages)
-  const attachmentChars = countChatAttachmentChars(messages)
+  // Slika se naplaćuje po dimenzijama, ne po duljini base64 zapisa.
+  const attachmentChars = taskRequest?.photo ? mentorPhotoReservationChars(taskRequest.photo) : countChatAttachmentChars(messages)
   // Sve što model dobije kao tekst: poruke i najdulji system (granica ulaza, rezervacija, granica izlaza po walletu).
   const billedInputChars = inputChars + RESERVATION_SYSTEM_CHARS
   const inputPolicy = validateCostCeiling({
@@ -748,7 +752,7 @@ async function handlePOST(req, requestContext = {}) {
           }
         }
         if (ping) clearInterval(ping)
-        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(webSearchAnswer(collected, webCollector)))))
+        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })))))
         if (screenTask) {
           // Potpisane presude tek nakon uspjesne naplate: pad naplate znaci da nema presude (fail closed, izvor ne ulazi).
           await consume()

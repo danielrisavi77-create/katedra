@@ -442,6 +442,49 @@ html[data-theme='dark'] .pis-paper.is-accepted { background: var(--pis-paper); }
 .pis-prosemirror figure.pis-table .pis-table-source { margin: 6px 0 0; color: var(--pis-muted); font-size: 13px; }
 .pis-prosemirror figure.pis-table.ProseMirror-selectednode { outline: 2px solid var(--pis-ink); }
 .pis-prosemirror figure.pis-chart .pis-chart-image { display: block; max-width: 100%; height: auto; background: #fff; }
+/* Tablica u bojama rada izgleda kao na papiru (bijela podloga), pa je čitljiva i u tamnoj temi; bez crta uz rub. */
+.pis-prosemirror figure.pis-table[data-look] table, .pis-colors-sample table[data-look] { background: #fff; color: #111; border-block: 1.5px solid var(--pis-t-head, #111); }
+.pis-prosemirror figure.pis-table[data-look] th, .pis-prosemirror figure.pis-table[data-look] td, .pis-colors-sample table[data-look] :is(th, td) { border: 0; padding: 5px 10px; }
+.pis-prosemirror figure.pis-table[data-look='obojeno'] th, .pis-colors-sample table[data-look='obojeno'] th { background: var(--pis-t-head); color: var(--pis-t-text); }
+.pis-prosemirror figure.pis-table[data-look='obojeno'] tbody tr:nth-child(even) td, .pis-colors-sample table[data-look='obojeno'] tbody tr:nth-child(even) td { background: var(--pis-t-band); }
+.pis-prosemirror figure.pis-table[data-look='crte'] th, .pis-colors-sample table[data-look='crte'] th { border-bottom: 1px solid #111; }
+.pis-colors-sample { display: grid; gap: 12px; margin: 14px 0; }
+.pis-colors-sample img { display: block; width: 100%; height: auto; background: #fff; }
+.pis-colors-sample table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+.pis-colors-sample table[data-look='mreza'] :is(th, td) { border: 1px solid var(--pis-line); padding: 4px 8px; }
+.pis-formatbar .pis-insert-toggle { display: none; }
+.pis-insert-menu { display: grid; }
+.pis-insert-menu > button { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0; border: 0; border-top: 1px solid var(--pis-line); background: transparent; color: var(--pis-ink); font: 400 17px/1.3 var(--pis-sans); text-align: left; cursor: pointer; }
+.pis-insert-menu > button > span { width: 22px; text-align: center; color: var(--pis-muted); }
+.pis-selected-display { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: -8px 0 14px; font-size: 14px; color: var(--pis-muted); }
+.pis-selected-display button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--pis-ink); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.pis-table-dialog .pis-footnote-text { font: 400 16px/1.5 var(--pis-sans); }
+.pis-dialog-preview { display: block; width: 100%; height: auto; margin: 12px 0; border: 1px solid var(--pis-line); background: #fff; }
+.pis-palette-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+.pis-palette-swatch { display: flex; height: 52px; padding: 5px; overflow: hidden; border: 1px solid var(--pis-line); border-radius: 14px; background: transparent; cursor: pointer; }
+.pis-palette-swatch[aria-pressed='true'], .pis-palette-plain button[aria-pressed='true'] { outline: 2.5px solid var(--pis-ink); outline-offset: 1px; }
+.pis-palette-swatch i { flex: 1; }
+.pis-palette-swatch i:first-child { border-radius: 9px 0 0 9px; }
+.pis-palette-swatch i:last-child { border-radius: 0 9px 9px 0; }
+.pis-palette-new { width: 100%; min-height: 48px; }
+.pis-palette-plain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.pis-palette-plain button { min-height: 44px; padding: 4px 10px; border: 1px solid var(--pis-line); border-radius: 14px; background: transparent; color: var(--pis-ink); font: 400 14px/1.3 var(--pis-sans); cursor: pointer; }
+.pis-palette-custom { border-top: 1px solid var(--pis-line); }
+.pis-palette-custom summary { min-height: 44px; font-size: 15px; line-height: 44px; cursor: pointer; }
+.pis-palette-custom div { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.pis-palette-custom span { display: flex; gap: 6px; }
+.pis-table-dialog .pis-palette-custom input { width: 100%; min-width: 0; min-height: 44px; margin: 0; }
+.pis-table-dialog .pis-palette-custom input[type='color'] { flex: none; width: 44px; padding: 2px; }
+.pis-palette-issues { margin: 12px 0; font-size: 14px; }
+.pis-palette-issues ul { margin: 6px 0; padding-left: 20px; }
+.pis-table-dialog .pis-own-colors > label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.pis-table-dialog .pis-own-colors > label input { display: inline; width: 18px; height: 18px; margin: 0; }
+.pis-diagram-rows { display: grid; gap: 8px; margin: 12px 0; }
+.pis-diagram-rows > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 6px; }
+.pis-diagram-rows > div[data-kind='hijerarhija'] { grid-template-columns: 110px minmax(0, 1fr) auto; }
+.pis-table-dialog .pis-diagram-rows :is(input, select) { margin: 0; min-height: 40px; }
+.pis-diagram-rows span button { width: 32px; min-height: 40px; padding: 0; border: 1px solid var(--pis-line); background: transparent; color: var(--pis-ink); cursor: pointer; }
+.pis-diagram-rows span button:disabled { opacity: .35; cursor: default; }
 .pis-table-dialog label { display: block; margin: 10px 0; }
 .pis-table-dialog input, .pis-table-dialog textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
 .pis-table-dialog textarea { font-family: ui-monospace, monospace; font-size: 13px; }
@@ -1068,7 +1111,15 @@ html[data-theme='dark'] .pis-pass-warning strong { color: var(--pis-yellow); }
   .pis-editor-column { padding: 0; }
   .pis-paper { min-height: 100%; padding: 24px 24px 90px; box-shadow: none; }
   .pis-section-heading h1 { font-size: clamp(27px, 9vw, 36px); }
-  .pis-formatbar { top: 0; margin: 0 0 16px; padding: 4px 0; overflow-x: auto; flex-wrap: nowrap; }
+  .pis-formatbar { top: 0; margin: 0 0 16px; padding: 4px 0; overflow-x: auto; flex-wrap: nowrap; background: var(--pis-paper); }
+  /* Na uskom zaslonu gumbi prikaza bili su iza ruba trake; sada su iza prvog, uvijek vidljivog gumba. */
+  .pis-formatbar button { flex: none; min-width: 44px; min-height: 44px; }
+  .pis-formatbar .pis-insert-button { display: none; }
+  .pis-formatbar .pis-insert-toggle { display: inline-block; padding: 4px 12px; color: var(--pis-ink); font-weight: 600; }
+  .pis-diagram-rows > div, .pis-diagram-rows > div[data-kind='hijerarhija'] { grid-template-columns: minmax(0, 1fr); padding-bottom: 10px; border-bottom: 1px solid var(--pis-line); }
+  .pis-table-dialog > label > :is(input, select) { min-height: 44px; }
+  .pis-diagram-rows span { display: flex; gap: 6px; }
+  .pis-diagram-rows span button { width: 44px; min-height: 44px; }
   .pis-prosemirror { min-height: calc(100vh - 330px); font-size: 16px; }
   .pis-mobile-nav { position: fixed; inset: auto 0 0; z-index: 20; height: calc(52px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--pis-line-strong); background: var(--pis-paper-deep); }
   .pis-mobile-nav button { display: grid; place-content: center; gap: 3px; border: 0; border-top: 2px solid transparent; background: none; color: var(--pis-muted); font-size: 12px; }

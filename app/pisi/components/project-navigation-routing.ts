@@ -1,6 +1,6 @@
 import type { ProjectNavItem } from './project-navigation'
 
-export type ProjectDrawerTab = 'plan' | 'agents' | 'sources' | 'mentor' | 'rules' | 'lekta' | 'history' | 'defense' | 'help'
+export type ProjectDrawerTab = 'plan' | 'agents' | 'sources' | 'mentor' | 'rules' | 'lekta' | 'history' | 'review' | 'defense' | 'help'
 
 export type ProjectNavigationDestination =
   | { kind: 'home' }

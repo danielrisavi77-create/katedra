@@ -64,6 +64,19 @@ export async function packProfileHint(profileId?: string): Promise<DoctrineProfi
   return (await packProfileRecord(profileId))?.hint ?? null
 }
 
+/** Najmanje profila iste ustanove koji se moraju slagati; jedan studij nije pravilo ustanove. */
+const MIN_AGREEING_PROFILES = 2
+
+/**
+ * Citatni stil na kojem se slažu svi profili ustanove koji stil navode (potpisani sloj, najmanje dva). Opće pravilo ustanove za vrstu rada
+ * ili studij o kojem Lekta nema podatak; nije potvrda za tu vrstu rada. Neslaganje, vlastiti stil ("custom") ili premalo profila: null.
+ */
+export async function unitCitation(unitId?: string | null): Promise<{ citation: string; profiles: number } | null> {
+  if (!unitId) return null
+  const stated = (await loadPack()).filter((item) => item.unitId === unitId && typeof item.citation === 'string' && item.citation.trim()).map((item) => String(item.citation).trim().toLowerCase())
+  return stated.length >= MIN_AGREEING_PROFILES && new Set(stated).size === 1 && stated[0] !== 'custom' ? { citation: stated[0], profiles: stated.length } : null
+}
+
 /** Profil kao hint i Lektin unitId kojem pripada (za sloj fakulteta u lib/server/writing-engine). */
 export async function packProfileRecord(profileId?: string): Promise<{ hint: DoctrineProfileHint; unitId: string } | null> {
   if (!profileId) return null
@@ -79,7 +92,7 @@ export async function packProfileRecord(profileId?: string): Promise<{ hint: Doc
 export function packProfileHintOf(profile: PackProfile): DoctrineProfileHint {
   const { label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts } = profile
   return {
-    label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts,
+    id: profile.id, label, status, wordMin, wordMax, pageMin, pageMax, charMin, charMax, minReferences, sections, manualChecks, submissionFacts,
     facts: Array.isArray(profile.facts) ? profile.facts.filter((item): item is string => typeof item === 'string') : undefined,
     citation: typeof profile.citation === 'string' ? profile.citation : undefined,
     writing: normalizeProfileWriting(profile.writing),

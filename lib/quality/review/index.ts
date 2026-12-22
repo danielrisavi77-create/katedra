@@ -1,0 +1,303 @@
+// Pregled cijelog rada očima recenzenta. Prijenos katedra-pkg katedra-lite/scripts/reviewer_simulation.py: leće nad postojećim provjerama,
+// svaka vraća pitanja koja bi recenzent otvorio. Ne glumi mentora ni recenziju, ne daje ocjenu i ne mijenja tekst. Leća koja nije
+// izvedena ostaje "nije_provjereno" (paket: not_run), nikad "bez nalaza". Sve radi u pregledniku, bez modela i bez slanja teksta.
+//
+// Iznad leća paketa (argument, dokazi, dosljednost, mentor) stoje dvije koje paket ima kao zasebne provjere: sažetak naspram rada
+// (provjeri_sazetak.py, provjeri_engleski.py) i razina po vrsti rada (razina.json, rasprava.md §1).
+// Granica Lekte: samo sadržaj; oblik dokumenta, popis literature i citatna mehanika nisu ovdje.
+import { MARKERS } from '../../academic/markers'
+import { sectionRole, type SectionRole } from '../../academic/section-roles'
+import { WORK_TYPE_EXPECTATIONS } from '../../academic/work-type-expectations'
+import type { LegacyWorkType } from '../../manuscript/types'
+import { checkArgument } from '../argument'
+import { claimConflicts, collectClaims } from '../numbers'
+import { sampleMismatches } from '../numbers/inventory'
+import { citationsIn } from '../style/citation-refs'
+import { py, words } from '../style/text'
+import { checkEnglish, checkSummary, rowsFromSections } from '../summary'
+import { checkConclusionStrength } from './conclusion-strength'
+import { checkNumberConflicts } from './number-conflicts'
+import { clip, reviewSentences, type ReviewSection } from './text'
+
+export type { ReviewSection } from './text'
+
+export type ReviewLensId = 'argument' | 'zakljucak' | 'brojke' | 'sazetak' | 'razina' | 'dokazi' | 'mentor'
+/** risk, watch, clear, not_run iz paketa. */
+export type ReviewLensStatus = 'rizik' | 'pogledaj' | 'bez_nalaza' | 'nije_provjereno'
+
+export interface ReviewIssue {
+  lens: ReviewLensId
+  priority: 'visok' | 'srednji'
+  code: string
+  question: string
+  advice?: string
+  places: Array<{ section: string; text: string }>
+}
+
+export interface ReviewLens {
+  id: ReviewLensId
+  label: string
+  status: ReviewLensStatus
+  /** Što leća nije mogla ili ne može provjeriti. */
+  note?: string
+  issues: ReviewIssue[]
+}
+
+export interface PaperReview {
+  lenses: ReviewLens[]
+  /** Pitanja svih leća, važnija prva. */
+  questions: ReviewIssue[]
+  high: number
+  medium: number
+}
+
+export interface ReviewMentorTask {
+  text: string
+  done: boolean
+  section?: string
+  /** Tekst uz komentar u Wordu je isti kao kad je komentar napisan. */
+  unchanged?: boolean
+}
+
+export interface ReviewInput {
+  workType: LegacyWorkType
+  /** Poglavlja redom; potpoglavlja su retci "## Naslov". */
+  sections: readonly ReviewSection[]
+  citationStyle?: string
+  /** `undefined`: mentorovi zadaci nisu dostupni. */
+  mentorTasks?: readonly ReviewMentorTask[]
+}
+
+const LABEL: Record<ReviewLensId, string> = {
+  argument: 'Teza i argument', zakljucak: 'Zaključak prema nalazima', brojke: 'Brojke među poglavljima', sazetak: 'Sažetak prema radu',
+  razina: 'Razina i doprinos', dokazi: 'Dokazi i izvori', mentor: 'Mentorove primjedbe',
+}
+const ORDER = Object.keys(LABEL) as ReviewLensId[]
+
+const NUMERIC_STYLES: ReadonlySet<string> = new Set(['ieee', 'vancouver'])
+const FOOTNOTE_STYLES: ReadonlySet<string> = new Set(['legal-footnote', 'pravo-fusnote', 'pravo-fusnota', 'chicago-notes'])
+const styleFor = (value: string | undefined): string => {
+  const style = (value ?? '').trim().toLowerCase()
+  return NUMERIC_STYLES.has(style) ? style : FOOTNOTE_STYLES.has(style) ? 'legal-footnote' : 'autor-godina'
+}
+
+type Draft = Omit<ReviewIssue, 'lens'>
+
+/**
+ * Bilo kakav trag citata: godina u zagradi (i "(Autor 2024, str. 5)" bez zareza, koji zajednički parser ne čita), fusnota ili broj u
+ * zagradi. Služi samo da se poglavlju s citatima u drukčijem obliku ne pripiše da ih nema.
+ */
+const ANY_CITATION = /\([^()]*\b(?:19|20)\d{2}[a-z]?\b[^()]*\)|\^\[|[[(]\d{1,3}(?:\s*[,–-]\s*\d{1,3})*[\])]/
+/** Najmanje pojmova sažetka kojih nema u radu: 1 do 3 su na 26 probnih radova uvijek bile opće riječi ("planira", "najprije"). */
+const MIN_MISSING_TERMS = 4
+
+/** Dimenzije argumenta kao pitanja recenzenta; tekst nalaza ostaje iz provjere. */
+const ARGUMENT_QUESTION: Record<string, string> = {
+  teza: 'Koja je teza rada i gdje u uvodu piše?',
+  'istraživačko pitanje': 'Na koje istraživačko pitanje rad odgovara?',
+  'zaključak zatvara krug': 'Odgovara li zaključak na pitanje postavljeno u uvodu?',
+  'proporcije poglavlja': 'Zašto su poglavlja ovako neujednačena?',
+  'vlastiti doprinos': 'Što je u radu vaš vlastiti doprinos?',
+  deskriptivnost: 'Gdje rad tumači, a ne samo opisuje?',
+  'citatna gustoća': 'Na čemu počivaju tvrdnje u poglavljima bez citata?',
+}
+
+/** Poruka provjere kao rečenica. */
+const sentence = (text: string) => `${text.slice(0, 1).toLocaleUpperCase('hr')}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`
+/** Okolina oznake, od početka cijele riječi. */
+const around = (text: string, marker: string) => {
+  const at = text.indexOf(marker)
+  const start = Math.max(0, at - 140)
+  return clip(`${start ? '…' : ''}${start ? text.slice(start, at).replace(/^\S*\s+/, '') : text.slice(0, at)}${marker}`)
+}
+const ARGUMENT_ADVICE: Record<string, string> = {
+  'zaključak zatvara krug': 'Zaključak se slabo vraća na pojmove iz uvoda. Odgovori na istraživačko pitanje istim riječima kojima je postavljeno.',
+  'istraživačko pitanje': 'U uvodu nema prepoznatljivog istraživačkog pitanja. Napiši ga u jednoj rečenici.',
+  'proporcije poglavlja': 'Neka su poglavlja znatno dulja ili kraća od ostalih. Ako je to namjerno, pripremi razlog; inače prerasporedi tekst.',
+  deskriptivnost: 'Puno odlomaka opisuje bez usporedbe, uzroka ili zaključka. Dodaj što iz opisa slijedi za tvoje pitanje.',
+}
+
+function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; note?: string } | null {
+  const report = checkArgument(markdown, { citationStyle: styleFor(input.citationStyle) })
+  const issues: Draft[] = []
+  const notes = [...report.preskoceno]
+  for (const dimension of report.dimenzije) {
+    if (dimension.stanje === 'ok') continue
+    // razina.md: seminarski rad više objašnjava i manje tvrdi, pa opisni odlomci nisu pitanje recenzenta.
+    if (dimension.dimenzija === 'deskriptivnost' && input.workType === 's') continue
+    if (dimension.dimenzija === 'citatna gustoća' && !report.citati.ukupno) {
+      notes.push('Citati nisu prepoznati u navedenom stilu, pa gustoća citata nije mjerena.')
+      continue
+    }
+    if (dimension.dimenzija === 'citatna gustoća') {
+      const bare = (report.citati.bez_citata ?? []).filter((title) => {
+        const section = input.sections.find((item) => item.title.trim() === title.trim())
+        return section && !ANY_CITATION.test(section.text) && !['summary', 'sazetak', 'sazetak_strani', 'prilozi'].includes(sectionRole(section.title))
+      })
+      if (!bare.length) continue
+      issues.push({ priority: 'visok', code: 'argument:citatna gustoća', question: ARGUMENT_QUESTION['citatna gustoća'], advice: `Bez ijednog citata: ${bare.join('; ')}. Ako poglavlje nosi samo vlastite nalaze, to je u redu; inače dodaj izvore.`, places: [] })
+      continue
+    }
+    const question = Object.entries(ARGUMENT_QUESTION).find(([name]) => dimension.dimenzija.toLowerCase() === name)?.[1] ?? `Kako ćete obraniti: ${dimension.dimenzija}?`
+    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: ARGUMENT_ADVICE[dimension.dimenzija] ?? sentence(dimension.nalaz || dimension.brojka), places: [] })
+  }
+  return { issues, ...(notes.length ? { note: notes.join(' ') } : {}) }
+}
+
+const THEORY: ReadonlySet<SectionRole> = new Set<SectionRole>(['teorija', 'pregled_literature'])
+const ANALYSIS: ReadonlySet<SectionRole> = new Set<SectionRole>(['metodologija', 'rezultati', 'analiza', 'rasprava', 'razrada'])
+/** Koliko udio teorije smije prijeći omjer razine prije nego postane pitanje (omjer je okviran, razina.md). */
+const THEORY_SLACK = 0.2
+const CONTRIBUTION = py(String.raw`\b(?:doprinos\w*|prvi put|dosad\w* nije|nije dosad|dosada\w* nije|istraživačk\w+ praznin\w*|novi (?:podat|nalaz|model|odnos)\w*)\b`, 'i')
+const APPLICATION = py(String.raw`\b(?:preporu[čk]\w*|u praksi|za praksu|primjen\w+|predlaže se|predlažem\w*|smjernic\w*)\b`, 'i')
+const EXAMPLE = py(String.raw`\b(?:primjer\w*|uspored\w+|za razliku od|slučaj\w*)\b`, 'i')
+
+/** Razina i doprinos po vrsti rada: što registar razina očekuje, a u radu se ne vidi. */
+function levelLens(input: ReviewInput): { issues: Draft[] } {
+  const expected = WORK_TYPE_EXPECTATIONS[input.workType]
+  const issues: Draft[] = []
+  const parts = input.sections.map((section) => ({ ...section, role: sectionRole(section.title), words: words(section.text).length })).filter((part) => part.words > 0)
+  const sum = (roles: ReadonlySet<SectionRole>) => parts.filter((part) => roles.has(part.role)).reduce((total, part) => total + part.words, 0)
+  const theory = sum(THEORY)
+  const analysis = sum(ANALYSIS)
+  if (theory && analysis) {
+    const share = theory / (theory + analysis)
+    if (share > expected.theoryShare + THEORY_SLACK) {
+      issues.push({ priority: 'srednji', code: 'razina:omjer', question: 'Zašto teorija zauzima više prostora od vaše analize?', advice: `Teorija je ${Math.round(share * 100)} % teksta bez uvoda i zaključka; za ${expected.label} okviran je udio ${Math.round(expected.theoryShare * 100)} %.`, places: [] })
+    }
+  }
+  const text = (roles: readonly SectionRole[]) => parts.filter((part) => roles.includes(part.role)).map((part) => part.text).join('\n')
+  if (input.workType === 's') {
+    const body = text(['razrada', 'analiza', 'teorija', 'rasprava'])
+    if (body && !EXAMPLE.test(body)) issues.push({ priority: 'srednji', code: 'razina:doprinos', question: 'Gdje je vaš primjer ili usporedba?', advice: `Za seminarski rad očekuje se ${expected.contribution}.`, places: [] })
+    return { issues }
+  }
+  // rasprava.md §1: odlomak rasprave koji se može pročitati bez ijednog citata je produžetak rezultata.
+  for (const part of parts.filter((item) => item.role === 'rasprava' && item.words >= 150)) {
+    if (!citationsIn(part.text).length && !ANY_CITATION.test(part.text)) issues.push({ priority: 'visok', code: 'razina:rasprava', question: 'Kako se vaši nalazi odnose prema ranijim istraživanjima?', advice: 'Rasprava ne navodi nijedan izvor. Za svaki nalaz napiši slaže li se s literaturom, ne slaže ili je nadopunjuje, i zašto.', places: [{ section: part.title, text: clip(part.text.replace(/^#+.*$/gm, '')) }] })
+  }
+  if (input.workType === 'r' && !CONTRIBUTION.test(text(['uvod', 'cilj', 'rasprava', 'zakljucak', 'pregled_literature']))) {
+    issues.push({ priority: 'visok', code: 'razina:doprinos', question: 'Koji je izvorni znanstveni doprinos rada?', advice: 'Ni uvod, ni rasprava, ni zaključak ne imenuju doprinos. Napiši što je novo prema dosadašnjim istraživanjima i kako bi se to moglo osporiti.', places: [] })
+  }
+  if (input.workType === 'p' && !APPLICATION.test(text(['analiza', 'rezultati', 'rasprava', 'zakljucak', 'razrada']))) {
+    issues.push({ priority: 'visok', code: 'razina:doprinos', question: 'Što iz rada slijedi za praksu struke?', advice: `Rad ne daje preporuku ni primjenu. Za specijalistički rad očekuje se ${expected.contribution}.`, places: [] })
+  }
+  return { issues }
+}
+
+function numbersLens(sections: readonly ReviewSection[]): { issues: Draft[] } {
+  const all = reviewSentences(sections)
+  const issues: Draft[] = checkNumberConflicts(all).map((finding) => ({ priority: 'visok', code: finding.id, question: `Koja je brojka točna: ${finding.places.map((place) => place.value).join(' ili ')}?`, advice: finding.advice, places: finding.places.map(({ section, text }) => ({ section, text })) }))
+  const sectionOf = (text: string) => all.find((sentence) => sentence.text.startsWith(text.slice(0, 60)))?.section ?? ''
+  for (const item of sampleMismatches(all.map((sentence) => sentence.text))) {
+    issues.push({ priority: 'visok', code: 'brojke:uzorak', question: `Koliki je uzorak: ${item.vrijednosti.join(' ili ')}?`, advice: 'Rad navodi različite ukupne veličine uzorka. Ako je razlika stvarna (poslano, vraćeno, valjano), napiši to uz brojku.', places: item.recenice.map((text) => ({ section: sectionOf(text), text })) })
+  }
+  const claims = sections.flatMap((section) => collectClaims(section.text.split(/\n+/)).map((claim) => ({ ...claim, poglavlje: section.title })))
+  for (const conflict of claimConflicts(claims)) {
+    if (new Set(conflict.vrijednosti.map((item) => item.poglavlje)).size < 2) continue
+    issues.push({ priority: 'srednji', code: 'brojke:tvrdnja', question: 'Slažu li se brojevi koje rad izvodi iz vlastitih prikaza?', advice: 'Isti pojam ima različite vrijednosti u više poglavlja; provjeri prema tablici.', places: conflict.vrijednosti.slice(0, 3).map((item) => ({ section: item.poglavlje, text: clip(item.recenica) })) })
+  }
+  return { issues }
+}
+
+const SUMMARY_QUESTION: Record<string, string> = {
+  struktura: 'Koliko poglavlja rad zaista ima?', pojam: 'Govori li sažetak o onome što je u radu?', brojka: 'Odakle brojka u sažetku?',
+  'ključne riječi': 'Obrađuje li rad svoje ključne riječi?', zaključak: 'Stoji li ono što sažetak tvrdi i u zaključku?', 'vrsta sažetka': 'Je li sažetak opis rada ili niz brojki?',
+}
+
+/** "postoji" je pravilo fakulteta (specifikacija), a brojevi riječima po samom paketu "nisu nužno pogreška". */
+const ENGLISH_SKIP: ReadonlySet<string> = new Set(['postoji', 'brojevi_rijecima'])
+const SUMMARY_ADVICE: Record<string, string> = {
+  pojam: 'Ovih pojmova iz sažetka nema u tijelu rada.', brojka: 'Ove brojke stoje u sažetku, a u tijelu rada ih nema.',
+  'ključne riječi': 'Ovih ključnih riječi nema u tijelu rada.', zaključak: 'Za ove tvrdnje sažetka zaključak nema odgovarajuće rečenice.',
+}
+
+function summaryLens(sections: readonly ReviewSection[]): { issues: Draft[]; note?: string } | null {
+  const rows = rowsFromSections(sections.map((section) => ({ title: section.title, text: section.text.replace(/^#+\s.*$/gm, '') })))
+  const report = checkSummary(rows)
+  if (report.greska) return null
+  const issues: Draft[] = report.nalazi.filter((finding) => finding.vrsta !== 'pojam' || (finding.detalj ?? '').split(', ').length >= MIN_MISSING_TERMS).map((finding) => ({
+    // Brojka i broj poglavlja su činjenice o radu; pojmovi i parnjaci su heuristika.
+    priority: finding.vrsta === 'brojka' || finding.vrsta === 'struktura' ? 'visok' : 'srednji',
+    code: `sazetak:${finding.vrsta}`, question: SUMMARY_QUESTION[finding.vrsta] ?? 'Slaže li se sažetak s radom?', advice: SUMMARY_ADVICE[finding.vrsta] ?? finding.poruka, places: finding.detalj ? [{ section: 'Sažetak', text: clip(finding.detalj.replaceAll(' || ', ' … ')) }] : [],
+  }))
+  const english = checkEnglish(rows)
+  if (english.en_rijeci) {
+    for (const finding of english.nalazi.filter((item) => item.stanje !== 'ok' && !ENGLISH_SKIP.has(item.provjera))) {
+      issues.push({ priority: finding.stanje === 'greska' ? 'visok' : 'srednji', code: `summary:${finding.provjera}`, question: 'Kaže li engleski sažetak isto što i hrvatski?', advice: finding.poruka, places: finding.detalji.length ? [{ section: 'Summary', text: clip(finding.detalji[0]) }] : [] })
+    }
+  }
+  return { issues, note: 'Proturječje između sažetka i rada program ne može utvrditi: pročitaj sažetak uz zaključak.' }
+}
+
+function evidenceLens(sections: readonly ReviewSection[]): { issues: Draft[] } | null {
+  const issues: Draft[] = []
+  const add = (marker: string, priority: Draft['priority'], question: string, advice: string) => {
+    const hits = sections.filter((section) => section.text.includes(marker))
+    if (!hits.length) return
+    const total = hits.reduce((sum, section) => sum + section.text.split(marker).length - 1, 0)
+    issues.push({ priority, code: `dokazi:${marker}`, question, advice: `${advice} Oznaka ${marker} stoji ${total === 1 ? 'na jednom mjestu' : `na ${total} mjesta`}.`, places: hits.slice(0, 3).map((section) => ({ section: section.title, text: around(section.text, marker) })) })
+  }
+  add(MARKERS.needsSource, 'visok', 'Koji izvor podupire ovu tvrdnju?', 'Tvrdnja bez izvora ne ide pred povjerenstvo.')
+  add(MARKERS.checkPage, 'srednji', 'Na kojoj stranici izvora to piše?', 'Otvori izvor i upiši stranicu.')
+  add(MARKERS.checkArticle, 'srednji', 'Koji članak propisa to uređuje?', 'Provjeri članak i stavak u važećem tekstu.')
+  add(MARKERS.checkGazette, 'srednji', 'U kojem je broju Narodnih novina propis?', 'Provjeri broj i godinu.')
+  // Bez oznaka leća ne može reći da su tvrdnje potkrijepljene: to traži provjeru citata po poglavlju.
+  return issues.length ? { issues } : null
+}
+
+function mentorLens(tasks: readonly ReviewMentorTask[] | undefined): { issues: Draft[] } | null {
+  if (!tasks?.length) return null
+  const issues: Draft[] = []
+  for (const task of tasks) {
+    const place = [{ section: task.section ?? 'Mentor', text: clip(task.text) }]
+    if (!task.done) issues.push({ priority: 'visok', code: 'mentor:otvoreno', question: 'Kako je riješena ova mentorova primjedba?', advice: 'Primjedba je još otvorena.', places: place })
+    // zamjerke.py traži zapis gdje je zamjerka riješena; ovdje je jedini trag promjena teksta uz komentar.
+    else if (task.unchanged) issues.push({ priority: 'srednji', code: 'mentor:bez-promjene', question: 'Što je promijenjeno nakon ove primjedbe?', advice: 'Označena je kao riješena, a tekst uz komentar je isti. Ako je riješena drugdje u radu, pripremi odgovor gdje.', places: place })
+  }
+  return { issues }
+}
+
+const NOT_RUN: Record<ReviewLensId, string> = {
+  argument: 'Rad još nema dovoljno teksta.',
+  zakljucak: 'Potrebni su i zaključak i poglavlja s nalazima.',
+  brojke: 'Potrebna su barem dva napisana poglavlja.',
+  sazetak: 'Rad nema sažetak.',
+  razina: 'Rad još nema dovoljno teksta.',
+  dokazi: 'Podupiru li izvori tvrdnje, provjerava se provjerom citata po poglavlju, ne ovdje.',
+  mentor: 'Nema unesenih mentorovih primjedbi.',
+}
+
+/** Najmanje teksta za pregled cijelog rada. */
+const MIN_WORDS = 300
+
+export function reviewPaper(input: ReviewInput): PaperReview {
+  const written = input.sections.filter((section) => section.text.trim())
+  const body = written.filter((section) => sectionRole(section.title) !== 'literatura')
+  const enough = body.reduce((sum, section) => sum + words(section.text).length, 0) >= MIN_WORDS
+  const markdown = body.map((section) => `# ${section.title}\n\n${section.text}`).join('\n\n')
+  const run: Record<ReviewLensId, () => { issues: Draft[]; note?: string } | null> = {
+    argument: () => enough ? argumentLens(input, markdown) : null,
+    zakljucak: () => {
+      const report = checkConclusionStrength(reviewSentences(body))
+      if (!report.applicable) return null
+      return { issues: report.findings.map((finding) => ({ priority: finding.severity === 'greska' ? 'visok' : 'srednji', code: finding.id, question: finding.message, advice: finding.advice, places: finding.places })) }
+    },
+    brojke: () => body.length >= 2 ? numbersLens(body) : null,
+    sazetak: () => summaryLens(body),
+    razina: () => enough ? levelLens({ ...input, sections: body }) : null,
+    dokazi: () => evidenceLens(body),
+    mentor: () => mentorLens(input.mentorTasks),
+  }
+  const lenses = ORDER.map((id): ReviewLens => {
+    let result: { issues: Draft[]; note?: string } | null
+    // rad-orchestrator pravilo 5: provjera koja je pukla nije provjera koja je prošla.
+    try { result = run[id]() } catch { return { id, label: LABEL[id], status: 'nije_provjereno', note: 'Provjera nije uspjela.', issues: [] } }
+    if (!result) return { id, label: LABEL[id], status: 'nije_provjereno', note: NOT_RUN[id], issues: [] }
+    const issues = result.issues.map((issue) => ({ lens: id, ...issue }))
+    return { id, label: LABEL[id], status: issues.some((issue) => issue.priority === 'visok') ? 'rizik' : issues.length ? 'pogledaj' : 'bez_nalaza', ...(result.note ? { note: result.note } : {}), issues }
+  })
+  const questions = lenses.flatMap((lens) => lens.issues).sort((a, b) => Number(b.priority === 'visok') - Number(a.priority === 'visok') || ORDER.indexOf(a.lens) - ORDER.indexOf(b.lens))
+  const high = questions.filter((issue) => issue.priority === 'visok').length
+  return { lenses, questions, high, medium: questions.length - high }
+}

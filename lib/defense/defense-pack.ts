@@ -85,7 +85,7 @@ const LIMIT = /\b(ograničen\w*|ogranicen\w*|nedostat\w*|buduć\w* istraživanj\
 const NUMBER = /(?<![\p{L}\d.])(?:\d+(?:[.,]\d+)?\s?%|N\s*=\s*\d+|\d{1,3}(?:\.\d{3})+|\d+,\d+|p\s*[<=>]\s*0?[.,]\d+|\d+\s+(?:ispitanik|sudionik|student|osob|građan|gradan|ispitanic))/iu
 
 /** Kostur prezentacije, ključne brojke i vjerojatna pitanja iz teksta rada. */
-export function buildDefensePack(manuscript: Pick<ManuscriptV1, 'sections' | 'title' | 'meta'>): DefensePack {
+export function buildDefensePack(manuscript: Pick<ManuscriptV1, 'sections' | 'title' | 'meta'> & Partial<Pick<ManuscriptV1, 'workType'>>): DefensePack {
   const all = paperSentences(manuscript)
   const used = new Set<string>()
   const titleOf = (roles: readonly SectionRole[]) => manuscript.sections.find((section) => roles.includes(sectionRole(section.title, section.kind)))?.title
@@ -146,7 +146,12 @@ export function buildDefensePack(manuscript: Pick<ManuscriptV1, 'sections' | 'ti
   add('Zašto ste odabrali baš ovu metodu i kako ste došli do podataka?', method[0]?.sectionTitle)
   if (method.some((point) => /\b(uzor|ispitanik|N\s*=)/i.test(point.text))) add('Koliko je uzorak reprezentativan i smijete li rezultate poopćiti?', method.find((point) => /\b(uzor|ispitanik|N\s*=)/i.test(point.text))?.sectionTitle)
   if (topAuthor && topAuthor[1] >= 2) add(`Najčešće se oslanjate na autora ${topAuthor[0]}. Zašto baš na njega i postoje li drugačija stajališta?`, titleOf(['teorija', 'pregled_literature']))
-  add('Koji je vaš doprinos u odnosu na dosadašnja istraživanja?', conclusion[0]?.sectionTitle ?? results.find((point) => /\b(doprinos|novo|prvi put)/i.test(point.text))?.sectionTitle)
+  // Povjerenstvo doprinos pita prema vrsti rada (lib/academic/work-type-expectations.ts); odgovor je mjesto koje ga stvarno imenuje.
+  const stated = (pattern: RegExp) => all.find((sentence) => ['uvod', 'rasprava', 'analiza', 'rezultati', 'zakljucak'].includes(sentence.role) && pattern.test(sentence.text))?.sectionTitle
+  if (manuscript.workType === 'r') add('Koji je izvorni znanstveni doprinos vašeg rada i kako bi se mogao osporiti?', stated(/doprinos|prvi put/i))
+  else if (manuscript.workType === 'p') add('Što iz vašeg rada slijedi za praksu struke?', stated(/preporu|u praksi|primjen/i))
+  else add('Koji je vaš doprinos u odnosu na dosadašnja istraživanja?', conclusion[0]?.sectionTitle ?? results.find((point) => /\b(doprinos|novo|prvi put)/i.test(point.text))?.sectionTitle)
+  add('Kako bi iste nalaze protumačio netko tko se ne slaže s vašom tezom?', stated(/(?<!\p{L})(?:kontratumačenj|suprotno tumačenj|drukčije tumačenj|drugačije tumačenj|moglo bi se prigovoriti|moglo bi se tvrditi)/iu))
   add('Koja su ograničenja vašeg rada?', limits[0]?.sectionTitle)
   add('Što biste istražili dalje ili napravili drugačije?', limits.find((point) => /\b(buduć|buduc|preporu|dalj)/i.test(point.text))?.sectionTitle)
   if (numbers.some((number) => !number.cited)) add('Odakle su brojke koje navodite bez izvora?', numbers.find((number) => !number.cited)?.sectionTitle)

@@ -2,6 +2,7 @@
 // (citation-choice), izvoz (document-format) i provjere poglavlja (autopilot-checks), pa je za 283 od 498 profila pisac citirao
 // brojevima ili fusnotama, a popis izlazio kao autor-godina. Bez doktrine i servera: uvozi ga i preglednik.
 import { detectDiscipline, DISCIPLINES, type DisciplineId } from './disciplines'
+import { pageLocatorPolicy, type PageLocatorPolicy } from './page-locator'
 import { profileWithDraft, type DoctrineProfileHint } from './profile-hint'
 
 export type CitationOrigin = 'profil' | 'nacrt' | 'student' | 'napomena' | 'sloj' | 'struka'
@@ -69,6 +70,8 @@ export interface CitationStyleChoice {
   footnotes: boolean
   /** Dijalekt je brojčani (IEEE, Vancouver): tekst nosi ključ izvora, a broj dodjeljuje kod (lib/manuscript/citation-keys). */
   numeric: boolean
+  /** Kad citat nosi stranicu: uz svaki citat ili samo uz doslovni navod (page-locator). */
+  pages: PageLocatorPolicy
   /** Profil kaže da fakultet ima vlastiti stil ("custom"), ali ne i koji: vrijedi sljedeći izvor, uz izričitu napomenu. */
   ownStyle?: true
 }
@@ -80,6 +83,8 @@ export interface CitationStyleInput {
   /** Ključ iz sloja fakulteta. */
   overlay?: string | null
   discipline: DisciplineId
+  /** Lektin unitId (sloj fakulteta ili rukopis): FPZG traži stranicu uz svaki citat bez obzira na stil. */
+  unitId?: string | null
 }
 
 /**
@@ -113,7 +118,7 @@ export function chooseCitationStyle(input: CitationStyleInput): CitationStyleCho
   const pick = (key: string, origin: CitationOrigin): CitationStyleChoice => {
     const known = Object.hasOwn(CITATION_LAYOUTS, key)
     const layout = known ? CITATION_LAYOUTS[key] : 'nepoznato'
-    return { key, known, origin, confirmed: origin === 'profil' && known && input.profile?.status === 'verified', footnotes: layout === 'biljeske', numeric: layout === 'brojcani', ...(ownStyle ? { ownStyle } : {}) }
+    return { key, known, origin, confirmed: origin === 'profil' && known && input.profile?.status === 'verified', footnotes: layout === 'biljeske', numeric: layout === 'brojcani', pages: pageLocatorPolicy({ style: key, profileId: input.profile?.id, unitId: input.unitId }), ...(ownStyle ? { ownStyle } : {}) }
   }
   if (fromProfile) return pick(fromProfile, merged.draftKeys.has('citation') ? 'nacrt' : 'profil')
   if (fromStudent) return pick(fromStudent, 'student')
@@ -129,7 +134,7 @@ export const FACULTY_CITATION: Readonly<Record<string, string>> = { fpzg: 'fpzg'
 export function manuscriptCitationStyle(meta: { citationStyle?: string; unitId?: string; institution?: string; program?: string } | null | undefined, profile?: DoctrineProfileHint | null, profileUnitId?: string | null): CitationStyleChoice {
   const unitId = profileUnitId || meta?.unitId
   return chooseCitationStyle({
-    profile, student: meta?.citationStyle, overlay: unitId ? FACULTY_CITATION[unitId] : null,
+    profile, unitId, student: meta?.citationStyle, overlay: unitId ? FACULTY_CITATION[unitId] : null,
     discipline: detectDiscipline({ profileLabel: profile?.label, unitId: meta?.unitId, institution: meta?.institution, program: meta?.program }),
   })
 }

@@ -15,7 +15,7 @@ describe('pravila za pisanje iz Lektinog profila', () => {
   it('sažetak dobiva ključne riječi i duljinu, tijelo pravila teksta, citata i prikaza', () => {
     const writing = normalizeProfileWriting(full)
     expect(profileWritingRules(writing, 'sazetak')).toEqual(['ključnih riječi 3 do 5', 'sažetak najviše 300 riječi', 'Summary najviše 250 riječi', 'sažetak i na engleskom (Summary)'])
-    expect(profileWritingRules(writing, 'tijelo')).toEqual(['jezik rada: engleski', 'numeracija naslova najviše 4 razine', 'citat i preuzeta tvrdnja nose stranicu izvora', 'mrežni izvor s datumom pristupa', 'svaka tablica i slika ima redak izvora', 'natpis tablice iznad tablice', 'natpis slike ispod slike', 'pravni izvori citiraju se u fusnotama', 'fusnote se ubrajaju u opseg rada'])
+    expect(profileWritingRules(writing, 'tijelo')).toEqual(['jezik rada: engleski', 'numeracija naslova najviše 4 razine', 'doslovni navod obvezno nosi stranicu izvora', 'mrežni izvor s datumom pristupa', 'svaka tablica i slika ima redak izvora', 'natpis tablice iznad tablice', 'natpis slike ispod slike', 'pravni izvori citiraju se u fusnotama', 'fusnote se ubrajaju u opseg rada'])
     expect(profileWritingRules(writing)).toHaveLength(13)
   })
 

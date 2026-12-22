@@ -56,7 +56,7 @@ function sameSubject(a: string, b: string): boolean {
 interface Unit { chapter: PlanChapter; chapterNumber: number; number: string; sub: PlanSubchapter }
 
 /** Nalazi dosljednosti plana, spremni za zahtjev promjene plana; prazno kad ih nema. */
-export function planConsistency(plan: Pick<AutopilotPlan, 'chapters'>, context: PlanConsistencyContext): string[] {
+export function planConsistency(plan: Pick<AutopilotPlan, 'chapters'> & Partial<Pick<AutopilotPlan, 'question'>>, context: PlanConsistencyContext): string[] {
   const levels = new Map<string, EvidenceLevel>()
   context.sources.forEach((source, index) => {
     // Službeni tekst propisa engine dodaje pri pisanju (legal-texts), pa akt nije "samo sažetak".
@@ -96,11 +96,29 @@ export function planConsistency(plan: Pick<AutopilotPlan, 'chapters'>, context: 
     }
   }
 
+  const mismatch = questionMethodMismatch(plan)
+  if (mismatch) reasons.push(mismatch)
+
   const fresh = newConclusionSources(plan)
   if (fresh.length) reasons.push(`Zaključak planira izvore kojih nema u ranijim poglavljima: ${fresh.join(', ')}. Zaključak ne uvodi nove izvore: ukloni ih ili ih dodijeli ranijem poglavlju.`)
   const spread = sourceSpread(plan, context)
   if (spread && spread.unused.length) reasons.push(`plan potpoglavljima raspoređuje ${spread.planned} izvora s građom, a rad traži najmanje ${context.minCited} citiranih: neraspoređeni s građom su ${spread.unused.join(', ')}. Dodijeli ih potpoglavljima čiju temu njihova građa nosi; izvor koji ne odgovara nijednom ostavi izvan plana.`)
   return reasons
+}
+
+/** Pitanje o učinku mjere ili postupka; "utječe" i "povezanost" nisu ovdje jer ih studije s anketom uobičajeno ispituju. */
+const EFFECT_QUESTION = /\b(sprjecav|sprecav|sprijec|smanjuj|ucinkovit|poboljsav|djelotvorn|preveniraj)/u
+const SURVEY = /\b(anket|upitnik)/u
+const EFFECT_DESIGN = /\b(pokus|eksperiment|kontroln\w* skupin|prije i poslije|prije i nakon|pregled\w* (istrazivanj|literatur|dokaz)|meta-?analiz|medicinsk\w* dokumentacij|kohort)/u
+
+/** Anketa ne može odgovoriti na pitanje o učinku (test engina 2026-12-22, sestrinstvo). Prazno kad se slažu ili plan nema metode. */
+export function questionMethodMismatch(plan: Pick<AutopilotPlan, 'chapters'> & Partial<Pick<AutopilotPlan, 'question'>>): string | null {
+  if (!plan.question || !EFFECT_QUESTION.test(foldTitle(plan.question))) return null
+  const method = plan.chapters.filter((chapter) => chapter.role === 'metodologija')
+    .flatMap((chapter) => [chapter.content, ...(chapter.subchapters ?? []).flatMap((sub) => [sub.title, sub.content])])
+    .map((text) => foldTitle(text).replace(/zasto n(?:e|ije)\b[^.;]*/gu, '')).join(' . ')
+  if (!SURVEY.test(method) || EFFECT_DESIGN.test(method)) return null
+  return 'istraživačko pitanje pita što djeluje, a metoda je anketa: anketa pokazuje što ispitanici znaju, misle ili kažu da rade, ne djeluje li mjera. Odaberi pregled istraživanja učinka ili usporedbu ishoda, ili pitanje preformuliraj prema onome što anketa može pokazati (npr. koje mjere ispitanici navode da primjenjuju).'
 }
 
 /** Ključevi izvora s građom (sažetak, puni tekst ili službeni tekst propisa), redom popisa. */

@@ -64,6 +64,7 @@ export function isNoisyOcr(record: Pick<EvidenceSourceRecord, 'passages'>): bool
 /** Koliko pocetka teksta nosi naslovnu stranicu i potpis autora (naslov, autori, DOI su ondje). */
 const IDENTITY_HEAD_CHARS = 15_000
 const BYLINE_CHARS = 4_000
+const FIRST_PAGE_CHARS = 1_500
 
 const collapse = (s: string) => foldDiacritics(s).replace(/[^a-z0-9]+/g, '')
 const titleTokens = (title: string) => [...new Set(foldDiacritics(title).split(/[^a-z0-9]+/).filter((w) => w.length >= 4))]
@@ -98,6 +99,24 @@ function titleInflected(title: string, byline: string): boolean {
   if (wanted.length < 4) return false
   const words = long(byline)
   return words.some((_, at) => wanted.every((w, i) => words[at + i] !== undefined && sameWordForm(w, words[at + i])))
+}
+
+/**
+ * Naslov na početku dokumenta s umetnutom riječi ili dvije: sve riječi naslova (barem tri od četiri slova ili znamenke) istim redom, u nizu
+ * najviše tri riječi duljem od naslova. Slabije od belongsToWork, pa vrijedi samo za poveznicu iz naše pretrage ("Izvješće o platformskom
+ * radu za 2024" naspram "Izvješće o platformskom radu u Hrvatskoj za 2024. godinu"). Riječi teme raspršene po sažetku nisu naslov.
+ */
+export function titleOnFirstPage(record: Pick<EvidenceSourceRecord, 'passages'>, title: string): boolean {
+  const long = (text: string) => foldDiacritics(text).split(/[^a-z0-9]+/).filter((w) => w.length >= 4)
+  const wanted = long(title)
+  if (wanted.length < 3) return false
+  const words = long(headText(record, FIRST_PAGE_CHARS))
+  const same = (a: string, b: string) => (/\d/.test(a) ? a === b : sameWordForm(a, b))
+  return words.some((_, at) => {
+    let next = 0
+    for (const word of words.slice(at, at + wanted.length + 3)) if (next < wanted.length && same(wanted[next], word)) next += 1
+    return next === wanted.length
+  })
 }
 
 /**

@@ -1,7 +1,8 @@
 // Odlomci punog teksta koji smiju biti građa: spojeni retci, bez popisa literature, kazala i bilježaka s navodima.
 // Test engina 2026-12-21 (pravo): PDF kojem je svaki redak postao vlastiti odlomak gubio je opis presuda, jer redak bez
 // točke izgleda kao naslov, a popis literature je prolazio kao građa. Čisto; koriste ga preglednik, server i benchmark.
-import { looksLikeHeading } from './text'
+import { documentParts, type DocumentPart } from './document-parts'
+import { foldDiacritics, looksLikeHeading } from './text'
 import type { EvidencePassage, EvidenceSourceRecord } from './types'
 
 const YEAR = /\b(?:19|20)\d{2}[a-z]?\b/g
@@ -25,49 +26,7 @@ export function looksLikeIndex(text: string): boolean {
   return (text.match(/\p{L}{3,},? \d{1,4}(?:[-–]\d{1,4})?(?:, \d{1,4}(?:[-–]\d{1,4})?)+/gu)?.length ?? 0) >= 4
 }
 
-const REFERENCES_HEADING = /^(?:\d+(?:\.\d+)*\.?\s+|[IVX]+\.\s+)?(?:popis (?:korištene )?(?:literature|izvora)|literatura(?: i izvori)?|izvori(?: i literatura)?|bibliografija|list of references|reference list|references|bibliography|works cited|sources|références(?: bibliographiques)?|bibliographie|literaturverzeichnis|bibliografía|kazalo(?: pojmova)?|index)\b\s*[:.]?\s*/iu
-/** Prvi unos popisa iza naslova u istom odlomku ("REFERENCES 1. Aloisi, A. ...", "Literatura Alexander, D. T. ..."). */
-const FIRST_ENTRY = /^(?:\[\d+\]|\d{1,3}\.?\s|\p{Lu}[\p{L}'’-]+,|\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)*,? (?:\d|\())/u
-const AFTER_REFERENCES = /^(?:\d+(?:\.\d+)*\.?\s+)?(?:summary|abstract|sažetak|résumé|zusammenfassung|prilo(?:g|zi)|dodatak|append(?:ix|ices)|annexe?)\b/iu
-/** Popis literature nikad ne počinje u prvom dijelu izvora: ondje riječ "References" stoji u sadržaju. */
-const REFERENCES_FROM_SHARE = 0.4
-/** Toliko teksta zaredom bez godine, broja navoda i poveznice znači da je popis završio (zbornik, knjiga s popisom po poglavlju). */
-const BODY_RUN_CHARS = 1500
-
-function startsReferences(text: string): boolean {
-  const match = REFERENCES_HEADING.exec(text)
-  if (!match) return false
-  const rest = text.slice(match[0].length)
-  return !rest || (FIRST_ENTRY.test(rest) && (rest.match(YEAR)?.length ?? 0) > 0)
-}
-
 const listLike = (text: string): boolean => new RegExp(YEAR.source).test(text) || new RegExp(CITATION_MARK.source, 'i').test(text)
-
-/** Indeksi odlomaka unutar popisa literature: od naslova popisa do sažetka, priloga ili duljeg običnog teksta. */
-function referenceIndexes(passages: readonly EvidencePassage[]): Set<number> {
-  const out = new Set<number>()
-  const total = passages.reduce((sum, passage) => sum + passage.text.length, 0)
-  let before = 0
-  let start = -1
-  let run: number[] = []
-  let runChars = 0
-  passages.forEach((passage, index) => {
-    const text = passage.text.trim()
-    if (start < 0) {
-      if (before >= total * REFERENCES_FROM_SHARE && startsReferences(text)) { start = index; run = []; runChars = 0; out.add(index) }
-    } else if (AFTER_REFERENCES.test(text)) start = -1
-    else {
-      out.add(index)
-      if (listLike(text)) { run = []; runChars = 0 } else {
-        run.push(index)
-        runChars += text.length
-        if (runChars > BODY_RUN_CHARS) { for (const item of run) out.delete(item); start = -1 }
-      }
-    }
-    before += passage.text.length
-  })
-  return out
-}
 
 /** Redak prijeloma: kraći od ovoga i bez kraja rečenice nastavlja se u sljedećem. */
 const LINE_CHARS = 130
@@ -80,7 +39,7 @@ const SENTENCE_END = /[.!?…]["')\]»”’]*(?:\s?\d{1,3})?$/
 const NOTE_OR_HEADING_START = /^(?:\d{1,3}\s+[\p{Lu}“„"]|\d+(?:\.\d+)+\.?\s|\d+\.\s+\p{Lu}|[•▪])/u
 
 function sameFlow(a: EvidencePassage, b: EvidencePassage): boolean {
-  return a.pageLabel === b.pageLabel && b.passage === a.passage + 1
+  return a.pageLabel === b.pageLabel && a.webSection === b.webSection && b.passage === a.passage + 1
 }
 
 /** Zaglavlje i podnožje: isti tekst (bez brojeva) na tri ili više mjesta. */
@@ -132,6 +91,8 @@ const REPOSITORY = /\bHAL (?:is a multi-disciplinary|Id\b)|HAL, est destinée|ar
 /** Okvir članka: "Citation:", "Academic Editors:", "JEL:", podaci za dopisivanje. */
 const ARTICLE_BOX = /^(?:Citation|Academic Editors?|Cite this|How to cite|Correspondence|JEL(?: classification)?|UDK|UDC)\s*:/
 /** Povijest rukopisa: dva datuma ("Received: 29 September 2022 Accepted: 18 October 2022"). */
+/** Zaglavlje časopisa i kataloški zapis: "ISSN: ... Journal homepage: ...", "Laila, Nisful; Ngah, Wan; Rosyidi, Luthfi". */
+const MASTHEAD = /^ISSN\b|\bjournal homepage\s*:|^(?:\p{Lu}[\p{L}'’-]+, \p{Lu}[\p{L} .'’-]+; ){2,}/iu
 const MANUSCRIPT_DATE = /\b(?:received|revised|accepted|published|primljen\p{L}*|zaprimljen\p{L}*|prihvaćen\p{L}*|reçu|accepté)\b[^.;]{0,45}?\b(?:19|20)\d{2}\b/giu
 /** Izjave na kraju članka; naslov izjave je prva riječ odlomka. */
 /** "Funding: ..." ili "Acknowledgements The authors", a ne rečenica koja počinje istom riječi ("Funding of small firms"). */
@@ -152,6 +113,8 @@ const LEADING_AUTHORS = /\b(?:leading|most (?:relevant|contribut\w+|productive|p
 const CAPTION = /^(?:figure|fig\.|slika|grafikon|table|tablica|tableau)\s*\d+\s*[.:]/i
 /** Bilješka s navodom: "Journal of Law, 10 (2), p. 474" ili upućivanje na drugu bilješku ("Yang (n 5)"). */
 const JOURNAL_REFERENCE = /\b\d{1,3} ?\(\d{1,3}\),? ?(?:pp?|str)\. ?\d/i
+/** Bilješka koja samo upućuje dalje: "12. For details on ..., see ibid", "14 Vidi više u". */
+const POINTER_NOTE = /^\d{1,3}\.?\s+(?:for (?:more |further )?(?:details?|information|discussion)|see\b|cf\.|ibid|vidi|usp\.|više (?:o|u)|voir\b)/iu
 const NOTE_REFERENCE = /^\d{1,3}\.? [\s\S]*(?:\(n \d+\)|\bsupra note\b)/i
 /** Dio izvora na početku ili kraju u kojem stoje potpis i životopisi. */
 const EDGE_HEAD = 0.08
@@ -159,6 +122,7 @@ const EDGE_TAIL = 0.85
 
 /** Odlomak govori o samom članku ili autorima, a ne o temi. `share`: položaj u izvoru (0 početak, 1 kraj). */
 export function looksLikeFrontMatter(text: string, share: number): boolean {
+  if (share <= EDGE_HEAD && MASTHEAD.test(text)) return true
   if (REPOSITORY.test(text) || ARTICLE_BOX.test(text) || STATEMENT_HEADING.test(text) || STATEMENT.test(text)) return true
   if (text.length < 260 && SPEAKER.test(text) && !/[.!?]\s+\p{Lu}/u.test(text)) return true
   if (TITLED_BYLINE.test(text) && text.length < 400) return true
@@ -174,8 +138,43 @@ export function looksLikeListing(text: string): boolean {
   const frequencies = text.match(FREQUENCY)?.length ?? 0
   if (frequencies >= 4 && frequencies / text.split(/\s+/).length > 0.12) return true
   if (CAPTION.test(text) && text.length < 160) return true
-  if (NOTE_REFERENCE.test(text) || (text.length < 450 && JOURNAL_REFERENCE.test(text))) return true
+  if (POINTER_NOTE.test(text) || NOTE_REFERENCE.test(text) || (text.length < 450 && JOURNAL_REFERENCE.test(text))) return true
   return text.length < 500 && (text.match(/https?:\/\//g)?.length ?? 0) >= 2
+}
+
+/** Funkcijske riječi hrvatskog i srodnih jezika, engleskog i francuskog, bez dijakritika: rečenica ih ima, popis i tablica gotovo ne. */
+const FUNCTION_WORDS = new Set((
+  'i u na je se za da su od s sa o iz do po kao koji koja koje koju kojih kojima kojem kojoj ili ali te a ne nije nisu biti bio bila bilo bili kako sto kada kad ako jer uz pri prema izmedu kroz nego vec samo takoder ovo ova ovaj ove to taj ta ti njih njihov njihova svoje svoj moze mogu treba ' +
+  'the of and in is that for with as was were are on by be this which from at an or not it its their they have has had can may but these those than also when where who we our been more between such if there how what into only ' +
+  'le la les de des du un une et est sont en dans que qui pour par sur au aux ce cette ces il elle pas plus avec ou l d qu sont ete'
+).split(' '))
+/** Mjesto formule koje je izvlačenje teksta ispustilo ("is defined as: where ...") i zapis funkcije ("x(t)", "s0(t)"). */
+const FORMULA_GAP = /\b(?:defined|given|expressed|written|calculated|computed|obtained|definira(?:na)?|izračunava|glasi)\s+(?:as|by|se kao|kao|izrazom)?\s*(?:\[\d+\])?\s*:\s*(?:where|and|gdje|$)/iu
+const FUNCTION_NOTATION = /(?<!\p{L})[\p{L}]{1,2}\d?\s?\([a-zα-ω](?:, ?[a-z])?\)/gu
+/** Ocjene rizika pristranosti: "Low risk Quote: ...", "Comment: researcher blinded". */
+const RISK_OF_BIAS = /^(?:(?:low|high|unclear) risk\b|quote:|comment:|evidence(?: for [\p{L} ]+)?:)|\b(?:low|high|unclear) risk (?:quote|comment|evidence)\b|\b(?:random sequence generation|allocation concealment|other bias)\b[^.]{0,30}\b(?:low|high|unclear) risk\b/iu
+/** Jedinica popisa literature izvan popisa: inicijali iza prezimena ("Dawson A, McLennan S,") i svezak ("2007; 64:642", "107(4):44"). */
+const AUTHOR_INITIALS = /\p{Lu}[\p{L}'’-]+ \p{Lu}{1,3}(?=[,.])/gu
+const VOLUME = /\b(?:19|20)\d{2};\s?\d|\b\d{1,3}\(\d{1,3}\):\s?\d|\{published data only\}/
+
+/**
+ * Odlomak bez rečenica: popis imena i ustanova, redci tablice, krhotina formule, ocjena rizika pristranosti ili jedinica
+ * popisa literature. Mjeri se oblik (udio funkcijskih riječi, velikih slova i brojki), pa ne ovisi o struci ni o izvoru.
+ */
+export function looksLikeFragment(text: string): boolean {
+  if (RISK_OF_BIAS.test(text) || FORMULA_GAP.test(text)) return true
+  if ((text.match(AUTHOR_INITIALS)?.length ?? 0) >= 3 && /^(?:\d{1,3}\.\s)?\p{Lu}[\p{L}'’-]+ \p{Lu}{1,3}[,.]/u.test(text)) return true
+  if (text.length < 500 && VOLUME.test(text) && (text.match(AUTHOR_INITIALS)?.length ?? 0) >= 1) return true
+  const words = text.match(/\p{L}+/gu) ?? []
+  if (words.length < 8) return false
+  if ((text.match(FUNCTION_NOTATION)?.length ?? 0) >= 4) return true
+  const share = (test: (word: string) => boolean, list: readonly string[]) => list.filter(test).length / list.length
+  const functional = share((word) => FUNCTION_WORDS.has(foldDiacritics(word)), words)
+  const capital = share((word) => /^\p{Lu}/u.test(word), words)
+  const digits = share((token) => /\d/.test(token), text.trim().split(/\s+/))
+  if (words.length >= 12 && capital >= 0.5 && functional < 0.35) return true
+  if ((functional < 0.13 && digits >= 0.15) || (functional < 0.24 && digits >= 0.3)) return true
+  return words.length >= 12 && functional < 0.08 && !/[•▪;.]/.test(text)
 }
 
 /**
@@ -187,20 +186,34 @@ export const looksLikeStudyMethod = (text: string): boolean => STUDY_METHOD.test
 
 const cache = new WeakMap<EvidenceSourceRecord, EvidencePassage[]>()
 
-/** Odlomci zapisa koji mogu biti dokaz: bez popisa literature, kazala, bilježaka s navodima, zaglavlja i naslova. */
+/** Dijelovi dokumenta koji ne govore o temi, nego o izvorima i nastanku rada. */
+const NOT_MATERIAL: ReadonlySet<DocumentPart | null> = new Set<DocumentPart | null>(['literatura', 'aparat'])
+
+/**
+ * Odlomci zapisa koji mogu biti dokaz: bez popisa literature, aparata, kazala, bilježaka s navodima, krhotina tablica i
+ * formula, zaglavlja i naslova. Svaki nosi dio dokumenta iz kojeg je (`part`), kad ga naslovi izvora pokazuju.
+ */
 export function materialPassages(record: EvidenceSourceRecord): EvidencePassage[] {
   const known = cache.get(record)
   if (known) return known
   const own = record.passages.filter((passage) => passage.sourceId === record.sourceId && passage.text.trim())
-  const references = referenceIndexes(own)
+  const parts = documentParts(own.map((passage) => passage.text), listLike)
   const running = runningLines(own)
-  const body = own.filter((passage, index) => !references.has(index) && !(passage.text.length <= LINE_CHARS && running.has(runningKey(passage.text))))
   // Položaj po udjelu teksta ispred odlomka: životopis i potpis traže se samo na početku i kraju izvora.
   const total = own.reduce((sum, passage) => sum + passage.text.length, 0) || 1
   const position = new Map<number, number>()
+  const partAt = new Map<number, DocumentPart>()
   let before = 0
-  own.forEach((passage) => { position.set(passage.charStart, before / total); before += passage.text.length })
-  const out = stitchLines(body).filter(({ text, charStart }) => !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeHeading(text))
+  own.forEach((passage, index) => {
+    position.set(passage.charStart, before / total)
+    const part = parts[index]
+    if (part) partAt.set(passage.charStart, part)
+    before += passage.text.length
+  })
+  const body = own.filter((passage, index) => !NOT_MATERIAL.has(parts[index]) && !(passage.text.length <= LINE_CHARS && running.has(runningKey(passage.text))))
+  const out = stitchLines(body)
+    .filter(({ text, charStart }) => !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeFragment(text) && !looksLikeHeading(text))
+    .map((passage) => { const part = partAt.get(passage.charStart); return part ? { ...passage, part } : passage })
   cache.set(record, out)
   return out
 }

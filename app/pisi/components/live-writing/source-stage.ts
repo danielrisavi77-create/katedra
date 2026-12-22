@@ -20,7 +20,7 @@ import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manu
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
-  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
+  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, noteFullText, proposedConceptCache, requestDiscover,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
@@ -239,9 +239,10 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     input.setActivity(`Dohvaćam otvoreni puni tekst za ${targets.length} ${plural(targets.length, 'izvor', 'izvora', 'izvora')}…`)
     const result = await fetchFullTexts(projectId, targets, {
       fetchImpl, signal,
-      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok ? 'read' : 'none' } })),
+      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok || current.ownPdf?.includes(id) ? 'read' : 'none' } })),
     })
     if (signal.aborted) return { kind: 'aborted' }
+    noteFullText(projectId, [], result.failures)
     for (const record of result.records) {
       try { await input.evidenceStore.put(projectId, record); read += 1 } catch {
         foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [record.sourceId]: 'none' } }))
@@ -384,6 +385,12 @@ export async function planStepEvidence(store: EvidenceStore, manuscript: Manuscr
   } catch { return [] }
 }
 
+/** Izvori rada s pročitanim punim tekstom (lokalni zapisi): oznaka građe ista je i kad im odlomci nisu uz korak. */
+export async function readSourceIds(store: EvidenceStore, manuscript: ManuscriptV1): Promise<string[]> {
+  const usable = new Set(sourcesForAi(manuscript).map((source) => source.id))
+  try { return (await store.list(manuscript.projectId)).filter((record) => usable.has(record.sourceId) && record.passages.length > 0).map((record) => record.sourceId) } catch { return [] }
+}
+
 /**
  * Odlomci za poglavlje: zapisi iz lokalnog evidence storea (dohvaćeni ili studentovi PDF-ovi) samo
  * za izvore na popisu rada, rangirani prema naslovu, planu dijela, temi i upitima pretrage.
@@ -396,7 +403,7 @@ export async function chapterEvidence(store: EvidenceStore, manuscript: Manuscri
   if (!section) return []
   let records
   try { records = await store.list(manuscript.projectId) } catch { return [] }
-  return sectionEvidence({ records, sourceIds: usable.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries })
+  return sectionEvidence({ records, sourceIds: usable.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries, titles: new Map(usable.map((source) => [source.id, source.title])) })
 }
 
 /**

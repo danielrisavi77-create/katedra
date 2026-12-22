@@ -9,7 +9,8 @@ import { cityFromInstitution, formatNotes, formatReport, resolveDocumentFormat, 
 import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
-import { displayReferenceNotes } from '../../../lib/manuscript/displays'
+import { LEGACY_COLORS, paletteName } from '../../../lib/manuscript/palette'
+import { displayReferenceNotes, manuscriptDisplays } from '../../../lib/manuscript/displays'
 import { abbreviationReport, consistencyNotes } from '../../../lib/manuscript/consistency'
 import { empiricalNotes } from '../../../lib/empirical/text-numbers'
 import { termVariants } from '../../../lib/quality/field/check'
@@ -19,7 +20,7 @@ type Phase =
   | { kind: 'loading' }
   | { kind: 'ready' }
   | { kind: 'busy' }
-  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean; chartsAsTables?: number; figuresMissing?: number }
+  | { kind: 'done'; filename: string; pageNumberingFallback?: boolean; chartsAsTables?: number; diagramsAsTables?: number; figuresMissing?: number }
   | { kind: 'error' }
 
 export function DocxExportDialog({
@@ -59,6 +60,7 @@ export function DocxExportDialog({
   const report = useMemo(() => formatReport(format), [format])
   const notes = useMemo(() => formatNotes(facts), [facts])
   const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources, format.citation.value.key)), [manuscript, format])
+  const hasColored = useMemo(() => manuscriptDisplays(manuscript).some((item) => item.kind !== 'slika'), [manuscript])
   const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
   const abbreviations = useMemo(() => abbreviationReport(manuscript).defined, [manuscript])
   const consistencyNote = useMemo(() => consistencyNotes(manuscript), [manuscript])
@@ -82,7 +84,7 @@ export function DocxExportDialog({
         city: city.trim() || undefined,
         year: year.trim(),
       }, { abbreviations: withAbbreviations ? abbreviations : [] })
-      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables, figuresMissing: result.figuresMissing })
+      setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables, diagramsAsTables: result.diagramsAsTables, figuresMissing: result.figuresMissing })
     } catch {
       setPhase({ kind: 'error' })
     }
@@ -98,6 +100,7 @@ export function DocxExportDialog({
               <h2 id="pis-export-title">Word je preuzet.</h2>
               <p>Datoteka <b>{phase.filename}</b> spremljena je na tvoj uređaj.</p>
               {phase.chartsAsTables ? <p className="pis-import-note" role="note" data-charts-as-tables>{`Preglednik nije uspio iscrtati ${phase.chartsAsTables === 1 ? 'jedan grafikon' : `${phase.chartsAsTables} grafikona`}, pa je u Wordu tablica istih podataka. Pokušaj ponovno u drugom pregledniku.`}</p> : null}
+              {phase.diagramsAsTables ? <p className="pis-import-note" role="note" data-diagrams-as-tables>{`Preglednik nije uspio iscrtati ${phase.diagramsAsTables === 1 ? 'jedan dijagram' : `dijagrame (${phase.diagramsAsTables})`}, pa je u Wordu tablica istih podataka. Pokušaj ponovno u drugom pregledniku.`}</p> : null}
               {phase.figuresMissing ? <p className="pis-import-note" role="note" data-figures-missing>{`${phase.figuresMissing === 1 ? 'Jedna slika nije' : `${phase.figuresMissing} slika nije`} na ovom uređaju, pa u Wordu stoji natpis s napomenom. Slike ostaju na uređaju na kojem su dodane.`}</p> : null}
               {phase.pageNumberingFallback && <p className="pis-import-note" role="note" data-page-numbering-fallback>Profil traži brojeve stranica od Uvoda, ali rad nema dio naslovljen Uvod. Stranice su zato numerirane redom od prve stranice iza naslovnice.</p>}
               <p>Pri otvaranju Word pita smije li ažurirati polja. Odaberi Da: tako se popune sadržaj, popisi i brojevi stranica.</p>
@@ -117,6 +120,7 @@ export function DocxExportDialog({
                 <>
                   {notes.map((note) => <p key={note} className="pis-import-note" role="note">{note}</p>)}
                   {referenceNote.map((note) => <p key={note} className="pis-import-note" role="note" data-reference-note>{note}</p>)}
+                  {hasColored && <p className="pis-import-note" role="note" data-display-colors>{format.displayRule ? format.displayRule.text : `Boje prikaza: ${paletteName(manuscript.meta.displayStyle?.colors ?? LEGACY_COLORS)}. Lekta profil tvog fakulteta o bojama ne kaže ništa; ako upute traže crno-bijelo, promijeni ih gumbom Boje u uređivaču.`}</p>}
                   {displayNote.map((note) => <p key={note} className="pis-import-note" role="note" data-display-note>{note}</p>)}
                   {termNote.map((note) => <p key={note} className="pis-import-note" role="note" data-term-note>{note}</p>)}
                   {consistencyNote.map((note) => <p key={note} className="pis-import-note" role="note" data-consistency-note>{note}</p>)}

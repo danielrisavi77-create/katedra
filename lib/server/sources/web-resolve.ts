@@ -290,8 +290,13 @@ async function withCommissioningBody(c: SourceCandidate, ctx: WebResolveContext)
 
 const late = (ctx: WebResolveContext) => ctx.deadlineAt !== undefined && Date.now() > ctx.deadlineAt
 
-/** Jedan pogodak: registar ako ga potvrdi, inace nepotvrdeni kandidat. Kvar registra nikad ne baca. */
+/** Jedan pogodak: registar ako ga potvrdi, inace nepotvrdeni kandidat. Kandidat pamti poveznicu pogotka (webPageUrl). Kvar registra nikad ne baca. */
 export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promise<ResolvedWebHit> {
+  const resolved = await resolveHit(hit, ctx)
+  return { ...resolved, candidate: { ...resolved.candidate, webPageUrl: hit.url } }
+}
+
+async function resolveHit(hit: WebHit, ctx: WebResolveContext): Promise<ResolvedWebHit> {
   const fallback: ResolvedWebHit = { hit, candidate: unverifiedWebCandidate(hit, ctx.now), via: null }
   // Simulirani pogoci (staging) su na rezerviranoj domeni .invalid: nikad poziv registru.
   if (/\.invalid$/i.test(new URL(hit.url).hostname)) return fallback

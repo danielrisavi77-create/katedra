@@ -6,6 +6,7 @@ import { foldDiacritics, tokenize } from './text'
 import { isJudgment, type LegalSourceLike } from '../academic/legal-source'
 import { familyNames } from '../academic/source-names'
 import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
+import type { DocumentPart } from './document-parts'
 import type { EvidencePassage } from './types'
 
 export interface PassageFocus {
@@ -13,6 +14,10 @@ export interface PassageFocus {
   title?: string
   /** Što plan stavlja u dio. */
   text?: string
+  /** Uloga poglavlja (metodologija traži opis postupka, ostali dijelovi nalaz i zaključak). */
+  role?: string
+  /** Naslovi planiranih izvora: vežu hrvatski plan i strani izvor kad rječnik nema pojam. */
+  sourceTitles?: string
   /** Širi okvir (poglavlje, tema rada, pitanje, upiti): samo razrješava izjednačene. */
   context?: string
 }
@@ -21,6 +26,7 @@ const NAME_WEIGHT = 5
 const TITLE_WEIGHT = 3
 const TEXT_WEIGHT = 2
 const CONTEXT_WEIGHT = 0.5
+const SOURCE_TITLE_WEIGHT = 0.5
 /** Srodna riječ drugog jezika ("komunikacija", "communication") vrijedi manje od iste riječi. */
 const COGNATE_WEIGHT = 0.6
 /** Prijevod pojma iz rječnika: hrvatski plan i strani izvor inače nemaju zajedničkih riječi. */
@@ -35,6 +41,14 @@ const METHOD_TERMS: ReadonlyArray<readonly [string, string]> = [
   ['pouzdan', 'reliability fiabilité'], ['valjan', 'validity validité'], ['ogranicen', 'limitations limites'], ['pristan', 'consent consentement'],
   ['ljestvic', 'scale échelle'], ['ucestal', 'frequency fréquence'], ['istrazivack', 'research recherche'], ['mjer', 'measure mesure'],
   ['ucin', 'effect effet'], ['privol', 'consent consentement'],
+  ['transverzal', 'cross-sectional'], ['presjecn', 'cross-sectional'], ['posredov', 'mediation mediating'], ['medijac', 'mediation mediating'], ['uzrocn', 'causal causality'],
+  // Opći stručni pojmovi kojih rječnik pretrage nema: bez njih se hrvatski plan i strani izvor ne susreću.
+  ['odrzavanj', 'maintenance'], ['strategij', 'strategy strategies'], ['lezaj', 'bearing bearings'], ['ostecen', 'damage fault defect'], ['kvar', 'fault failure'],
+  ['otkaz', 'failure dismissal'], ['stroj', 'machine machinery'], ['brzin', 'speed'], ['ovojnic', 'envelope'], ['trosk', 'cost costs'],
+  ['pritis', 'pressure'], ['dekubit', 'pressure ulcer injury'], ['okretanj', 'repositioning turning position'], ['polozaj', 'position repositioning'], ['podlog', 'surface surfaces mattress'],
+  ['njeg', 'care nursing'], ['skrb', 'care nursing'], ['prehran', 'nutrition nutritional'], ['bolesni', 'patient patients'], ['pacijent', 'patient patients'], ['sestrin', 'nurse nursing'], ['rizik', 'risk'], ['procjen', 'assessment'],
+  ['ishod', 'outcome outcomes'], ['ucenj', 'learning'], ['uspjeh', 'performance achievement'], ['odgadanj', 'procrastination delay'], ['nadzor', 'monitoring surveillance'], ['privatn', 'privacy private'], ['poslodav', 'employer'], ['radnik', 'employee worker'], ['zaposlen', 'employee'],
+  ['razmjern', 'proportionality'], ['mjeril', 'criteria factors'], ['kriterij', 'criteria factors'], ['nacel', 'principles'], ['presud', 'judgment'], ['praks', 'practice case-law'], ['odluk', 'decision'], ['obavijes', 'notified informed notice'], ['pravn', 'legal'], ['osnov', 'basis ground grounds'], ['obrad', 'processing'],
 ]
 
 function translations(text: string): string {
@@ -103,6 +117,7 @@ export function focusWeights(focus: PassageFocus): Map<string, number> {
     for (const token of cognates(text)) weights.set(token, Math.max(weights.get(token) ?? 0, weight * COGNATE_WEIGHT))
   }
   add(focus.context, CONTEXT_WEIGHT)
+  add(focus.sourceTitles, SOURCE_TITLE_WEIGHT)
   add(withoutPlanWords(focus.text ?? ''), TEXT_WEIGHT)
   add(withoutPlanWords(focus.title ?? ''), TITLE_WEIGHT)
   add([...properNames(focus.title ?? ''), ...properNames(focus.text ?? '')].join(' '), NAME_WEIGHT)
@@ -114,8 +129,49 @@ const CONTINUATION_SHARE = 0.35
 /** Najveći razmak rednih brojeva na istoj stranici da odlomak bude nastavak (spojeni retci preskaču brojeve). */
 const CONTINUATION_GAP = 10
 
-function rankWithContinuation(weights: ReadonlyMap<string, number>, passages: EvidencePassage[]): ScoredPassage[] {
-  const scores = new Map(rankPassages(weights, passages, passageTokens).map(({ passage, score }) => [passage, score]))
+/**
+ * Dio dokumenta mijenja ocjenu: nalaz i zaključak izvora nose tvrdnju, opis postupka i prilog je nose samo u metodologiji,
+ * a u sudskoj odluci obrazloženje većine ide ispred navoda stranaka i izdvojenog mišljenja.
+ */
+const PART_WEIGHT: Partial<Record<DocumentPart, number>> = { zakljucak: 1.25, sazetak: 0.8, rezultati: 1.1, rasprava: 1.1, metoda: 0.65, prilog: 0.5, obrazlozenje: 1.4, cinjenice: 0.7, stranke: 0.55, izdvojeno: 0.3 }
+const METHOD_PART_WEIGHT: Partial<Record<DocumentPart, number>> = { ...PART_WEIGHT, zakljucak: 1, sazetak: 1, rezultati: 1, rasprava: 1, uvod: 0.8, metoda: 1.5, prilog: 1 }
+/** Mjerila koja izvor sam nabraja ("the following factors", "sljedeća mjerila"): na njih se tvrdnja poglavlja poziva. */
+const KEY_STATEMENT = /\bfollowing (?:factors|criteria|principles|conditions|requirements)\b|(?<!\p{L})sljedeć\p{L}+ (?:kriterij|mjeril|čimbeni|uvjet|načel)/iu
+const KEY_STATEMENT_WEIGHT = 1.4
+
+function partWeight(passage: Pick<EvidencePassage, 'part' | 'text'>, role: string | undefined): number {
+  const weight = (passage.part && (role === 'metodologija' ? METHOD_PART_WEIGHT : PART_WEIGHT)[passage.part]) ?? 1
+  return passage.part !== 'izdvojeno' && passage.part !== 'stranke' && KEY_STATEMENT.test(passage.text) ? weight * KEY_STATEMENT_WEIGHT : weight
+}
+
+/** Dijelovi iz kojih se bira vodeći odlomak izvora: ono što izvor nalazi ili zaključuje (sažetak uputa nosi zasebno). */
+const CONCLUSIVE: ReadonlySet<DocumentPart> = new Set<DocumentPart>(['zakljucak', 'rezultati', 'rasprava', 'obrazlozenje'])
+/** Najmanji udio ocjene najboljeg odlomka izvora uz koji nalaz ili zaključak ide ispred njega; sinteza (uvod, zaključak) traži manje. */
+const CONCLUSIVE_SHARE = 0.6
+const SYNTHESIS_SHARE = 0.4
+
+/**
+ * Vodeći odlomci izvora iz rangiranog popisa: zaključak ili nalaz kad je dovoljno blizu teme, i uz njega uvijek najbolje
+ * rangirani odlomak (zaključak ne smije istisnuti odlomak koji izravno govori o potpoglavlju). Bez ijednog rangiranog
+ * odlomka (hrvatski plan, strani izvor) vodi zaključak ili sažetak izvora iz `all`: planirani izvor ne smije ostati bez
+ * građe samo zato što nema zajedničkih riječi.
+ */
+export function leadPassages(ranked: readonly ScoredPassage[], all: readonly EvidencePassage[], sourceId: string, role?: string): EvidencePassage[] {
+  const own = ranked.filter(({ passage }) => passage.sourceId === sourceId)
+  if (!own.length) {
+    const rest = all.filter((passage) => passage.sourceId === sourceId)
+    const lead = rest.find((passage) => passage.part === 'zakljucak') ?? rest.find((passage) => passage.part === 'sazetak') ?? rest[0]
+    return lead ? [lead] : []
+  }
+  const best = own[0].passage
+  if (role === 'metodologija') return [best]
+  const floor = own[0].score * (role === 'uvod' || role === 'zakljucak' ? SYNTHESIS_SHARE : CONCLUSIVE_SHARE)
+  const conclusive = own.find(({ passage, score }) => passage.part && CONCLUSIVE.has(passage.part) && score >= floor)?.passage
+  return conclusive && conclusive !== best ? [conclusive, best] : [best]
+}
+
+function rankWithContinuation(weights: ReadonlyMap<string, number>, passages: EvidencePassage[], role?: string): ScoredPassage[] {
+  const scores = new Map(rankPassages(weights, passages, passageTokens).map(({ passage, score }) => [passage, score * partWeight(passage, role)]))
   const pages = new Map<string, EvidencePassage[]>()
   for (const passage of passages) {
     const key = `${passage.sourceId}\n${passage.pageLabel ?? ''}`
@@ -136,13 +192,13 @@ function rankWithContinuation(weights: ReadonlyMap<string, number>, passages: Ev
 }
 
 export function rankForFocus(focus: PassageFocus, passages: EvidencePassage[]): ScoredPassage[] {
-  return rankWithContinuation(focusWeights(focus), passages)
+  return rankWithContinuation(focusWeights(focus), passages, focus.role)
 }
 
 /** Poredak već izabranih odlomaka (isti zapis kao u zahtjevu); odlomak bez zajedničkog pojma ostaje iza rangiranih, starim redom, a uz `strict` slabi i nevezani otpadaju. */
-function rankSnapshots(weights: ReadonlyMap<string, number>, snapshots: readonly EvidenceSnapshot[], strict = false): EvidenceSnapshot[] {
+function rankSnapshots(weights: ReadonlyMap<string, number>, snapshots: readonly EvidenceSnapshot[], strict = false, role?: string): EvidenceSnapshot[] {
   const documents = snapshots.map((item, index) => ({ ...item, pageKind: 'none' as const, id: String(index).padStart(6, '0'), charStart: 0, charEnd: 0 }))
-  const scored = rankWithContinuation(weights, documents)
+  const scored = rankWithContinuation(weights, documents, role)
   const ranked = (strict ? relevantOnly(scored) : scored).map(({ passage }) => snapshots[Number(passage.id)])
   if (strict && ranked.length) return ranked
   const seen = new Set(ranked)
@@ -177,7 +233,7 @@ export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[
 
 /** Odlomci poglavlja redom važnosti za jedno njegovo potpoglavlje, uz granicu po izvoru (capPerSource). */
 export function orderForFocus(focus: PassageFocus, snapshots: readonly EvidenceSnapshot[], planned: ReadonlySet<string>, fallback: number): EvidenceSnapshot[] {
-  const ranked = rankSnapshots(focusWeights(focus), snapshots, true)
+  const ranked = rankSnapshots(focusWeights(focus), snapshots, true, focus.role)
   // Vodeći odlomak planiranog izvora ostaje i kad mu je ocjena slaba: plan ga dodjeljuje ovom dijelu.
   const leads = [...planned].filter((id) => !ranked.some((item) => item.sourceId === id)).flatMap((id) => snapshots.find((item) => item.sourceId === id) ?? [])
   return capPerSource([...ranked, ...leads], planned, fallback)

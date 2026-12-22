@@ -209,7 +209,7 @@ function PlanCard({ plan, sources, streaming, canRevise, compact, onRevise, work
       {plan.note && <p className="lws-note">{plan.note}</p>}
       {plan.thesis && <p className="lws-plan-line"><strong>Teza.</strong> {plan.thesis}</p>}
       {plan.question && <p className="lws-plan-line"><strong>Istraživačko pitanje.</strong> {plan.question}</p>}
-      {plan.research && !streaming && <ResearchKindControl className="lws-plan-line" research={plan.research} canChange={decide} onChange={onChangeResearchKind} />}
+      {plan.research && !streaming && <ResearchKindControl className="lws-plan-line" research={plan.research} sources={sources} canChange={decide} onChange={onChangeResearchKind} />}
       {plan.perspectives.length > 0 && <p className="lws-plan-line"><strong>Perspektive.</strong> {plan.perspectives.map((item) => item.why ? `${item.label} (${item.why})` : item.label).join('; ')}</p>}
       {plan.chapters.length > 0 && (
         <details className="lws-plan-details" open={!compact}>

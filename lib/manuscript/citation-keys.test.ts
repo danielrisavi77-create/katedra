@@ -94,6 +94,8 @@ describe('ključ izvora u brojčanom stilu', () => {
     const groups = keyGroups(`a [@${citationKeyFor(A)}, str. 12; @${citationKeyFor(B)}] b`, [A, B])
     expect(groups[0].items.map((item) => [item.index, item.locator])).toEqual([[0, 'str. 12'], [1, '']])
     expect(renderCitationKeys(`a [@${citationKeyFor(A)}, str. 12].`, [A], new Map([[0, 4]]), 'ieee')).toBe('a [4, str. 12].')
+    // Doslovni navod bez potvrđene stranice: oznaka unutar zagrade ne smije sakriti ključ.
+    expect(renderCitationKeys(`„a“ [@${citationKeyFor(A)}, [PROVJERI STR.]].`, [A], new Map([[0, 4]]), 'vancouver')).toBe('„a“ (4, [PROVJERI STR.]).')
   })
   it('od teksta do Word dokumenta: broj u tekstu i stavka popisa', async () => {
     const manuscript = rad(poglavlja, [A, B, C, D], 'ieee')

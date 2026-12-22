@@ -4,6 +4,7 @@
  */
 
 import { normalizeRequestedLength } from '../academic/requested-length'
+import { normalizeAuthorStyle } from '../quality/style/author-style'
 import {
   WRITING_TASK_LIMITS,
   type ManuscriptSnapshot,
@@ -75,6 +76,7 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
       ...(meta.profileId ? { profileId: meta.profileId } : {}),
       ...(meta.researchKind ? { researchKind: meta.researchKind } : {}),
       ...(normalizeRequestedLength(meta.requestedLength) ? { requestedLength: normalizeRequestedLength(meta.requestedLength) } : {}),
+      ...(normalizeAuthorStyle(meta.authorStyle) ? { authorStyle: normalizeAuthorStyle(meta.authorStyle) } : {}),
     },
   }
 }

@@ -39,10 +39,10 @@ describe('POST /api/sources/discover: profil fakulteta', () => {
 describe('POST /api/sources/fetch: OpenAlex ID djela bez DOI-ja', () => {
   const parse = (extra: object) => parseFetchRequest({ projectId: 'p1', ...extra })
   it('prima W i znamenke, uz zajedničku granicu s DOI-jem i PDF-om', () => {
-    expect(parse({ works: ['W2605989063'] })).toEqual({ ok: true, value: { projectId: 'p1', dois: [], works: ['W2605989063'], pdfs: [] } })
+    expect(parse({ works: ['W2605989063'] })).toEqual({ ok: true, value: { projectId: 'p1', dois: [], works: ['W2605989063'], pdfs: [], links: [] } })
     expect(parse({ dois: ['10.1000/a'], works: ['W1'] }).ok).toBe(true)
-    expect(parse({ dois: ['10.1000/a', '10.1000/b'], works: ['W1'] }).ok).toBe(false)
-    expect(parse({ works: ['W1', 'W2', 'W3'] }).ok).toBe(false)
+    expect(parse({ dois: ['10.1000/a', '10.1000/b'], works: ['W1', 'W2'] }).ok).toBe(false)
+    expect(parse({ works: ['W1', 'W2', 'W3', 'W4'] }).ok).toBe(false)
   })
   it.each(['w1', 'W', 'W0', 'A123', 'W12x', ' W1', 'W1\n', 'W1/../../authors/A1', 'W1?select=id', 'https://openalex.org/W1', 'https://evil.example/W1', 'W1@evil.example', `W${'1'.repeat(16)}`, 7, { id: 'W1' }, null])('negativna kontrola: odbija %j', (id) => {
     expect(parse({ works: [id] }).ok).toBe(false)

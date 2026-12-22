@@ -20,6 +20,14 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
         .then((value) => value ? validateStoredManuscript(value, projectId) : null)
     },
 
+    /** Radovi spremljeni na ovom uređaju, najnoviji prvi (za odabir rada na /podijeli). */
+    async list(): Promise<Array<{ projectId: string; title: string }>> {
+      const all = await requestValue<ManuscriptV1[]>((await database()).transaction(MANUSCRIPTS).objectStore(MANUSCRIPTS).getAll())
+      return all
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+        .map((value) => ({ projectId: value.projectId, title: value.title?.trim() || 'Rad bez naslova' }))
+    },
+
     async save(manuscript: ManuscriptV1): Promise<void> {
       const db = await database()
       await transactionDone(db.transaction(MANUSCRIPTS, 'readwrite'), (store) => store.put(manuscript))

@@ -12,17 +12,29 @@ import type { LegacyWorkType } from '../../../manuscript/types'
 import { OWN_RESEARCH_ROLES, THEORETICAL_DISCIPLINES } from './tables'
 import type { PaperSectionRole } from './types'
 
+import type { StudyBranch } from '../discipline-rules'
+import type { WorkKindRule } from '../faculties/work-kinds'
 import type { ResearchDesign } from '../no-data'
 
+/** Ljudi kao izvor podataka u tehničkom ili prirodoslovnom radu; "uzorak" ondje znači uzorak materijala, pa nije signal. */
+const PEOPLE = /\b(anket|upitni|intervju|fokus\s+grup|ispitani|stavov|percepcij|zadovoljstv|sportas|ucenik|studenat|studenata|studenti|bolesni|pacijent|survey|questionnaire|respondent|interview)|\bdjec[aeiu]\b/
+const KINESIOLOGY = /kinezio/
+
 /** Građa istraživanja iz teme: ispitanici (anketa, intervju, eksperiment) imaju prednost; korpus (analiza sadržaja, tisak, objave) inače; zadano ispitanici. */
-export function researchDesignOf(input: { title?: string | null; topic?: string | null; researchQuestion?: string | null }): ResearchDesign {
+export function researchDesignOf(input: { discipline?: DisciplineId; studyText?: string | null; title?: string | null; topic?: string | null; researchQuestion?: string | null }): ResearchDesign {
   const text = [input.title, input.topic, input.researchQuestion].filter(Boolean).join(' \n ').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
+  // Tehnika i prirodne znanosti: mjerenje, proračun ili pokus, osim kad tema traži ljude (kineziologija ih mjeri uvijek).
+  if (input.discipline === 'tehnika') return PEOPLE.test(text) ? 'ispitanici' : 'tehnicki'
+  if (input.discipline === 'prirodne') return PEOPLE.test(text) || KINESIOLOGY.test(fold(input.studyText ?? '')) ? 'ispitanici' : 'pokus'
   if (/\b(anket|upitni|intervju|fokus\s+grup|eksperiment|ispitani|uzor(ak|ka|ku|ci)\b|stavov|percepcij|survey|questionnaire|respondent|interview)/.test(text)) return 'ispitanici'
   if (/\b(korpus|corpus|analiz\w*\s+sadrzaj|content\s+analysis|kodiranj|objav(a|e|ama)\b|novin|tisku\b|tisak|mediji|medijsk|tekstov)/.test(text)) return 'korpus'
   return 'ispitanici'
 }
 
 export type ResearchKind = 'empirijski' | 'teorijski'
+
+/** Student sam kaže da prikuplja ili mjeri: rad je tada empirijski i bez priloženih podataka. */
+const OWN_COLLECTION = /\b(anket|upitni|intervju|fokus\s+grup|eksperiment|pokus|mjerenj|uzorkovanj|uzork|uzorak|ispitani|terensk|laboratorij|survey|questionnaire|interview|experiment)|\b(vlastit\w*|proveden\w*)\s+(istraziv|mjeren)/
 
 export interface ResearchKindInput {
   discipline: DisciplineId
@@ -31,8 +43,12 @@ export interface ResearchKindInput {
   topic?: string | null
   title?: string | null
   researchQuestion?: string | null
-  /** Student je priložio skup podataka (hasStudentData). */
+  /** Student je priložio skup podataka (hasStudentData). `false` je izričito "nema ih"; bez vrijednosti odlučuje struktura. */
   hasData?: boolean
+  /** Podstruka: diplomski iz psihologije je empirijsko istraživanje i kad profil dijelove ne nabraja. */
+  branch?: StudyBranch | null
+  /** Što upute fakulteta kažu o preglednom radu (faculties/work-kinds.ts). */
+  workKind?: WorkKindRule | null
   /** Dijelovi koje student već ima; napisana metodologija (riječi > 0) znači vlastito istraživanje. Prazan zadani outline ne znači ništa. */
   outline?: ReadonlyArray<{ title: string; words?: number }> | null
 }
@@ -92,6 +108,13 @@ function corpusSignals(input: ResearchKindInput): string[] | null {
   return empirical.length >= EMPIRICAL_MIN_SIGNALS && empirical.length > theoretical.length ? empirical : null
 }
 
+/** Obrazloženje preglednog rada bez podataka: dopuštenje iz uputa s izvorom, inače izričito nepotvrđeno. */
+export function noDataReviewBasis(rule?: WorkKindRule | null): string {
+  const why = 'nema priloženih podataka ni najave vlastitog istraživanja, pa je zadan pregledni rad umjesto praznog istraživanja'
+  if (rule?.review === 'dopusten') return `${why}; upute ga dopuštaju (${rule.source})`
+  return `${why}; dopušta li fakultet pregledni rad nije potvrđeno, provjeri s mentorom`
+}
+
 /**
  * Redoslijed: zadana vrsta, teorijska struka (pravo, humanistika), priloženi podaci, struktura profila s vlastitim
  * istraživanjem, signali iz teme, naslova i pitanja (samo društvene znanosti). Bez jasnog signala: završni i
@@ -117,21 +140,29 @@ export function classifyResearch(input: ResearchKindInput, parts: readonly Resea
   if (parts.some((part) => part.source === 'profil' && OWN_RESEARCH_ROLES.has(part.role as SectionRole))) {
     return { kind: 'empirijski', basis: 'struktura profila fakulteta ima dio s vlastitim istraživanjem' }
   }
+  if (input.workKind?.review === 'trazi_istrazivanje') return { kind: 'empirijski', basis: `upute fakulteta traže vlastito istraživanje (${input.workKind.source})` }
+  if (input.branch === 'psihologija' && input.workType !== 's' && input.workType !== 'z') return { kind: 'empirijski', basis: 'diplomski rad iz psihologije je empirijsko istraživanje (upute odsjeka za psihologiju)' }
   const structural = parts.some((part) => OWN_RESEARCH_ROLES.has(part.role as SectionRole))
   const byStructure: ResearchKindResult = structural
     ? { kind: 'empirijski', basis: 'kanonska struktura struke ima vlastito istraživanje' }
     : { kind: 'teorijski', basis: 'kanonska struktura struke nema vlastito istraživanje' }
+  const topicText = fold([input.title, input.topic, input.researchQuestion].filter(Boolean).join(' \n '))
+  // Bez podataka i bez najave vlastitog prikupljanja rad nije prazna empirija nego pregled (test engina 2026-12-22, sestrinstvo:
+  // 67 mjesta za podatke). Tehnički rad i bez mjerenja ima proračun, a doktorski uvijek traži izvorno istraživanje.
+  if (input.hasData === false && input.workType !== 'r' && input.discipline !== 'tehnika' && !TEXT_SIGNAL_DISCIPLINES.has(input.discipline) && !OWN_COLLECTION.test(topicText)) {
+    return { kind: 'teorijski', basis: noDataReviewBasis(input.workKind) }
+  }
   // Signali teme vrijede za društvene znanosti; struke s IMRaD ili vlastitim izračunom u strukturi zadržavaju strukturu.
   if (!TEXT_SIGNAL_DISCIPLINES.has(input.discipline)) return byStructure
-  const text = fold([input.title, input.topic, input.researchQuestion].filter(Boolean).join(' \n '))
-  const empirical = hits(EMPIRICAL_SIGNALS, text)
-  const theoretical = hits(THEORETICAL_SIGNALS, text)
+  const empirical = hits(EMPIRICAL_SIGNALS, topicText)
+  const theoretical = hits(THEORETICAL_SIGNALS, topicText)
   if (empirical.length >= EMPIRICAL_MIN_SIGNALS && empirical.length > theoretical.length) {
     return { kind: 'empirijski', basis: `tema i pitanje traže vlastito prikupljanje podataka (${empirical.join(', ')})` }
   }
   if (theoretical.length > empirical.length) {
     return { kind: 'teorijski', basis: `tema i pitanje traže čitanje literature i dokumenata (${theoretical.join(', ')})` }
   }
+  if (input.hasData === false && input.workType !== 'r' && !OWN_COLLECTION.test(topicText)) return { kind: 'teorijski', basis: noDataReviewBasis(input.workKind) }
   // Diplomski, specijalistički i doktorski rad bez jasnog signala slijede strukturu struke; ostali su teorijski.
   if (input.workType !== 'd' && input.workType !== 'p' && input.workType !== 'r') {
     return { kind: 'teorijski', basis: 'nema jasnog signala vlastitog prikupljanja podataka; završni i seminarski bez podataka su teorijski' }

@@ -3,23 +3,29 @@
 import { mergeAttributes, Node } from '@tiptap/react'
 
 import { CHART_NODE, chartData, chartSvg } from '../../../lib/manuscript/charts'
-import { normalizeRows } from '../../../lib/manuscript/tables'
+import { parseRows } from './table-extension'
+import { colorsAttribute, themedColors, themedNodeView, type DisplayExtensionOptions, type DisplayTheme } from './display-theme'
 
-function parseRows(value: string | null): string[][] {
-  try {
-    const parsed: unknown = JSON.parse(value || '[]')
-    return Array.isArray(parsed) ? normalizeRows(parsed.filter(Array.isArray) as unknown[][]) : []
-  } catch {
-    return []
-  }
+const figure = (attrs: Record<string, unknown>, theme: DisplayTheme | null, html: Record<string, unknown> = {}) => {
+  const data = chartData({ type: CHART_NODE, attrs })
+  const caption = String(attrs.caption || '')
+  return ['figure', mergeAttributes(html, { 'data-chart': '', class: 'pis-table pis-chart' }),
+    ['figcaption', `Grafikon: ${caption}`],
+    data
+      ? ['img', { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(data, { colors: themedColors(attrs.colors, theme) }))}`, alt: `Grafikon: ${caption}`, class: 'pis-chart-image' }]
+      : ['p', { class: 'pis-chart-empty' }, 'Grafikon nema brojčanih podataka.'],
+    ['p', { class: 'pis-table-source' }, `Izvor: ${String(attrs.source || '')}`],
+  ] as const
 }
 
-export const DataChart = Node.create({
+export const DataChart = Node.create<DisplayExtensionOptions>({
   name: CHART_NODE,
   group: 'block',
   atom: true,
   selectable: true,
   draggable: false,
+
+  addOptions() { return { theme: null } },
 
   addAttributes() {
     return {
@@ -27,6 +33,7 @@ export const DataChart = Node.create({
       source: { default: '', parseHTML: (element) => element.getAttribute('data-source') || '', renderHTML: (attributes) => ({ 'data-source': attributes.source }) },
       kind: { default: 'stupci', parseHTML: (element) => (element.getAttribute('data-kind') === 'linija' ? 'linija' : 'stupci'), renderHTML: (attributes) => ({ 'data-kind': attributes.kind }) },
       rows: { default: [], parseHTML: (element) => parseRows(element.getAttribute('data-rows')), renderHTML: (attributes) => ({ 'data-rows': JSON.stringify(attributes.rows ?? []) }) },
+      colors: colorsAttribute,
     }
   },
 
@@ -35,15 +42,10 @@ export const DataChart = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const data = chartData({ type: CHART_NODE, attrs: node.attrs })
-    const caption = String(node.attrs.caption || '')
-    const picture = data
-      ? ['img', { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(data))}`, alt: `Grafikon: ${caption}`, class: 'pis-chart-image' }]
-      : ['p', { class: 'pis-chart-empty' }, 'Grafikon nema brojčanih podataka.']
-    return ['figure', mergeAttributes(HTMLAttributes, { 'data-chart': '', class: 'pis-table pis-chart' }),
-      ['figcaption', `Grafikon: ${caption}`],
-      picture,
-      ['p', { class: 'pis-table-source' }, `Izvor: ${String(node.attrs.source || '')}`],
-    ]
+    return figure(node.attrs, this.options.theme, HTMLAttributes)
+  },
+
+  addNodeView() {
+    return themedNodeView(this.options.theme, (attrs) => figure(attrs, this.options.theme))
   },
 })

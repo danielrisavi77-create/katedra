@@ -12,6 +12,7 @@
 import { citationLayout, manuscriptCitationStyle, type CitationLayout } from './citation-style'
 import type { DoctrineProfileHint } from './profile-hint'
 import { normalizeSectionTitle } from './section-roles'
+import type { DisplayRule } from '../manuscript/palette'
 
 export { citationLayout, type CitationLayout } from './citation-style'
 
@@ -47,6 +48,8 @@ export interface DocumentFacts {
   chapterTitlesUppercase?: boolean
   /** Položaj natpisa iz profila (writing.captions); bez podatka nedefinirano. */
   captions?: { table?: CaptionPosition; figure?: CaptionPosition }
+  /** Što profil traži od boja i izgleda prikaza; nedefinirano kad o tome šuti. */
+  displayRule?: DisplayRule
   /** Naslovnica iz Lektinih pravila: obvezni retci, raspored i obvezan mentor. */
   titlePage?: { lines?: string[]; typography?: string; mentorRequired?: boolean }
 }
@@ -114,6 +117,8 @@ export interface DocumentFormat {
   paragraphAfterPt: Sourced<number>
   tableCaption: Sourced<CaptionPosition>
   figureCaption: Sourced<CaptionPosition>
+  /** Pravilo profila o bojama i izgledu prikaza; ima prednost pred izborom studenta. */
+  displayRule?: DisplayRule
 }
 
 /**
@@ -215,6 +220,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     paragraphAfterPt: zadano(citation.value.key === 'pravo-fusnote' ? 0 : FORMAT_DEFAULTS.paragraphAfterPt),
     tableCaption: fromProfile(facts.captions?.table, 'above'),
     figureCaption: fromProfile(facts.captions?.figure, 'above'),
+    ...(facts.displayRule ? { displayRule: facts.displayRule } : {}),
   }
 }
 
