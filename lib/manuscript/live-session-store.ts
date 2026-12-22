@@ -1,4 +1,6 @@
+import { stableHash } from '../evidence/text'
 import type { AutopilotPlan } from './autopilot'
+import { canonicalJson } from './cloud-sync'
 import { isChapterTask, liveReducer, undecidedChapterIds, type LiveSession, type LiveTask } from './live-writing'
 import { countDocumentWords } from './model'
 import type { ManuscriptV1 } from './types'
@@ -24,6 +26,16 @@ export interface LiveSessionStore {
 }
 
 const STORE = 'sessions'
+
+/**
+ * Otisak onoga što student može promijeniti između prekida i nastavka, a mijenja napisano: njegovi podaci
+ * (meta.studentData) i citatni stil (ključevi izvora ili autor i godina). Plaćeni dio se preuzima samo uz isti otisak,
+ * da jedno poglavlje ne spoji stare brojke ili dva načina citiranja. Izvori se vežu po id-u, pa ne ulaze u otisak.
+ */
+export function writingBasis(manuscript: Pick<ManuscriptV1, 'meta'>, citationStyle = ''): string {
+  const { studentData } = (manuscript.meta ?? {}) as { studentData?: unknown }
+  return stableHash(canonicalJson({ studentData, citationStyle }))
+}
 const CHECK_INTERRUPTED = 'Provjera je prekinuta.'
 
 export function createLiveSessionStore(databaseName = 'katedra-live-sessions'): LiveSessionStore {

@@ -6,9 +6,11 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { readAiLedger } from '../../../../lib/manuscript/ai-ledger'
+import { citationKeyTag } from '../../../../lib/manuscript/citation-keys'
 import { createLiveSessionStore, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
 import { acceptLiveChaptersInto } from '../../../../lib/manuscript/live-acceptance'
 import { createManuscript } from '../../../../lib/manuscript/model'
+import { citedReferenceList, manuscriptBodyText } from '../../../../lib/manuscript/reference-list'
 import type { LockManagerLike } from '../../../../lib/manuscript/tab-lock'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { fakeLocks } from '../../../../test/fake-locks'
@@ -115,6 +117,58 @@ describe('pisanje uživo nakon osvježavanja', () => {
     // Izmjena plana i dalje traži novi plan.
     act(() => second.result.current.revisePlan('Dodaj metodologiju'))
     await waitFor(() => expect(callsOf(fetchMock, 'plan')).toHaveLength(2), { timeout: 5000 })
+  }, 20000)
+
+  it.each([
+    ['podaci', (value: ManuscriptV1): ManuscriptV1 => ({ ...value, meta: { ...value.meta, studentData: { v: 1, n: 120 } } as ManuscriptV1['meta'] })],
+    ['citatni stil', (value: ManuscriptV1): ManuscriptV1 => ({ ...value, meta: { ...value.meta, citationStyle: 'vancouver' } })],
+  ])('promijenjeno između prekida i nastavka (%s): potpoglavlje se ne spaja sa starim', async (_name, change) => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: (index, body) => body.task.part === 2 ? never() : streamOf(`Tekst ${index}.`) })
+    const first = openTab()
+    await start(first)
+    await waitFor(() => expect(callsOf(fetchMock, 'draft').at(-1)?.task.part).toBe(2), { timeout: 8000 })
+    first.unmount()
+    saved = change(saved)
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: (index) => streamOf(`Nastavak ${index}.`) })
+    const second = openTab()
+    await waitFor(() => expect(second.result.current.recovered).not.toBeNull(), { timeout: 5000 })
+    const analysis = Object.values(second.result.current.session.chapters).find((chapter) => chapter.title === '2. Analiza')
+    act(() => second.result.current.retry(analysis?.taskId as string))
+    await waitFor(() => expect(second.result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    expect(drafts().filter((title) => title === '2. Analiza/1')).toHaveLength(2)
+    expect(second.result.current.session.chapters[analysis?.taskId as string].text).not.toContain('Tekst 1.')
+  }, 25000)
+
+  it('plan nastao prije studentovih podataka ne nudi se kao gotov nakon osvježavanja', async () => {
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
+    const first = openTab({ approve: false })
+    await start(first)
+    await waitFor(() => expect(first.result.current.awaitingPlanApproval).toBe(true), { timeout: 5000 })
+    first.unmount()
+    saved = { ...saved, meta: { ...saved.meta, studentData: { v: 1, n: 120 } } as ManuscriptV1['meta'] }
+    const second = openTab({ approve: false })
+    await waitFor(() => expect(second.result.current.recovered?.hasPlan).toBe(true), { timeout: 5000 })
+    act(() => second.result.current.resume())
+    await waitFor(() => expect(second.result.current.awaitingPlanApproval).toBe(true), { timeout: 5000 })
+    expect(callsOf(fetchMock, 'plan')).toHaveLength(2)
+  }, 20000)
+
+  it('ključ izvora u vraćenom poglavlju i dalje vodi na isti izvor, i kad se popis izvora promijeni', async () => {
+    saved = { ...saved, meta: { ...saved.meta, citationStyle: 'vancouver' } }
+    const tag = citationKeyTag(TEST_SOURCE)
+    routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: (index) => streamOf(`Tvrdnja ${index} ${tag}.`) })
+    const first = openTab()
+    await start(first)
+    await waitFor(() => expect(first.result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    first.unmount()
+    saved = { ...saved, sources: [{ ...TEST_SOURCE, id: 'novi', title: 'Noviji izvor', authors: 'Anić, Ana' }, ...saved.sources] }
+    const second = openTab()
+    await waitFor(() => expect(second.result.current.recovered?.undecided).toBe(3), { timeout: 5000 })
+    const [intro] = Object.values(second.result.current.session.chapters)
+    expect(intro.text).toContain(tag)
+    await act(async () => { await second.result.current.accept(intro.taskId) })
+    const list = citedReferenceList(manuscriptBodyText(saved), saved.sources, 'vancouver')
+    expect(list.entries.map((entry) => entry.id)).toEqual([TEST_SOURCE.id])
   }, 20000)
 
   it('prihvaćeno poglavlje se ne nudi ponovno, a odluka nakon osvježavanja ulazi u istu AI evidenciju', async () => {

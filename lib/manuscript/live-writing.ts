@@ -43,7 +43,13 @@ export interface ChapterCitationCheck {
 }
 
 /** Napisano potpoglavlje: kad se poglavlje prekine, ponovni pokušaj ga preuzima umjesto da ga plati drugi put. */
-export interface LiveChapterPart { index: number; heading: string; text: string }
+export interface LiveChapterPart {
+  index: number
+  heading: string
+  text: string
+  /** Podaci i citatni stil uz koje je napisano (`writingBasis`); uz druge se piše iznova. */
+  basis?: string
+}
 
 export interface LiveChapter {
   taskId: string
@@ -79,7 +85,8 @@ export interface LiveChapter {
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
 
-export interface LivePlanState { plan: AutopilotPlan | null; streaming: boolean }
+/** `basis`: studentovi podaci uz koje je plan nastao (`writingBasis`); plan uz druge podatke se ne nudi kao gotov. */
+export interface LivePlanState { plan: AutopilotPlan | null; streaming: boolean; basis?: string }
 export interface LiveStatement { text: string; verify: boolean; streaming?: boolean; policyNotice?: string }
 
 export interface LiveSession {
@@ -124,7 +131,7 @@ export type LiveAction =
   | { type: 'finish' }
   | { type: 'sync_agent'; tasks: LiveTask[]; targets: Record<string, string>; initial?: boolean }
   | { type: 'reveal'; chars: number }
-  | { type: 'set_plan'; plan: AutopilotPlan | null; streaming?: boolean }
+  | { type: 'set_plan'; plan: AutopilotPlan | null; streaming?: boolean; basis?: string }
   | { type: 'set_assumptions'; items: string[] }
   | { type: 'replace_tasks'; tasks: LiveTask[] }
   /** Napomene nakon teksta uz poglavlje (zamjenjuju prethodne; prazno ih brise). */
@@ -319,7 +326,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       return { ...session, chapters: { ...session.chapters, [action.taskId]: action.notes.length ? { ...rest, notes: action.notes } : rest } }
     }
     case 'reveal': return revealText(session, action.chars)
-    case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming) } }
+    case 'set_plan': return { ...session, plan: { plan: action.plan, streaming: Boolean(action.streaming), ...(action.basis ? { basis: action.basis } : {}) } }
     case 'set_assumptions': return { ...session, assumptions: action.items }
     case 'set_statement': return { ...session, statement: { text: action.text, verify: action.verify, streaming: action.streaming } }
     case 'set_audit': return { ...session, audit: action.audit }

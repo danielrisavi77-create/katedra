@@ -32,7 +32,7 @@ import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-accepta
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedChapter } from './checked-chapter'
 import { useLiveSessionKeeper } from './use-live-session-keeper'
-import type { LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
+import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
 import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
@@ -381,7 +381,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           let revisions = 0
           // Cijeli plan koji je već stigao (i platio se) samo čeka odobrenje: nakon zaustavljanja, greške ili osvježavanja ne traži se drugi.
           const offered = sessionRef.current.plan
-          let ready = offered?.plan && !offered.streaming && !changeRef.current && offered.plan.origin !== 'fallback' && !researchKindMismatch(offered.plan, kindChoiceRef.current) ? offered.plan : null
+          let ready = offered?.plan && !offered.streaming && !changeRef.current && offered.plan.origin !== 'fallback' && (!offered.basis || offered.basis === writingBasis(manuscript)) && !researchKindMismatch(offered.plan, kindChoiceRef.current) ? offered.plan : null
           for (;;) {
             const manuscript = freshest()
             const request = changeRef.current
@@ -415,7 +415,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
               drafted = research ? { ...built, research } : built
             }
-            apply({ type: 'set_plan', plan: drafted, streaming: false })
+            apply({ type: 'set_plan', plan: drafted, streaming: false, basis: writingBasis(manuscript) })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
             const consistency = { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
@@ -595,7 +595,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           ledgerRef.current.set(task.id, attempt)
           optionsRef.current.onLedgerChange?.()
           // Potpoglavlja koja su stigla prije prekida ostaju; piše se i plaća samo ostatak.
-          const done = sessionRef.current.chapters[task.id]?.parts
+          const citationStyle = manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key
+          const basis = writingBasis(manuscript, citationStyle)
+          const done = sessionRef.current.chapters[task.id]?.parts?.filter((part) => part.basis === basis)
           const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
           let delivered = false
           // Dio B: krug nakon blokirajućeg nalaza prepisuje samo potpoglavlja s nalazom (ostala ostaju iz prošlog kruga).
@@ -604,11 +606,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, proposalId, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 discipline: disciplineFor(manuscript, profile),
                 done: round === 1 ? done : undefined,
-                onPart: (part) => apply({ type: 'set_part', taskId: task.id, part }),
+                onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
                 stream: (request, context, onText) => streamAiTask({
                   manuscript, task: request, context, signal,
