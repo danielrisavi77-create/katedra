@@ -64,7 +64,7 @@ function defects(cell: Pick<Cell, 'type' | 'profile' | 'coverage' | 'spec' | 'pl
   }
   const unsure = (Object.keys(RULE_TOPIC_LABEL) as RuleTopic[]).filter((topic) => coverage.rules[topic] !== 'potvrdeno')
   const text = coverage.messages.join(' ')
-  for (const topic of unsure) if (!text.includes(RULE_TOPIC_LABEL[topic])) out.push(`student ne vidi da pravilo nije potvrđeno: ${topic}`)
+  for (const topic of unsure) if (!text.includes(topic === 'dijelovi' && !profile ? 'dijelove rada' : RULE_TOPIC_LABEL[topic])) out.push(`student ne vidi da pravilo nije potvrđeno: ${topic}`)
   for (const role of ['uvod', 'zakljucak', 'literatura']) if (!spec.sections.some((section) => section.role === role)) out.push(`nedostaje: ${role}`)
   if (!(spec.minSources.total > 0) || !(spec.totalWords.target > 0)) out.push('nema opsega ili broja izvora')
   // Bez podataka uputa sama izostavlja vlastite brojke (no-data.ts), pa se očekivani redak gradi istim putem.

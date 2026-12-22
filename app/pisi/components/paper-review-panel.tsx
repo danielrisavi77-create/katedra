@@ -6,6 +6,7 @@ import type { MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 import { reviewPaper, type PaperReview, type ReviewIssue, type ReviewLensStatus } from '../../../lib/quality/review'
 import { reviewInputOf } from '../../../lib/quality/review/manuscript'
+import './paper-review-panel.css'
 
 const STATUS: Record<ReviewLensStatus, string> = { rizik: 'ima važnih pitanja', pogledaj: 'pogledaj', bez_nalaza: 'bez nalaza', nije_provjereno: 'nije provjereno' }
 
@@ -32,11 +33,9 @@ export function PaperReviewPanel({ manuscript, mentorTasks = [], weakPoints = fa
   const high = review?.questions.filter((issue) => issue.priority === 'visok') ?? []
   const other = review?.questions.filter((issue) => issue.priority !== 'visok') ?? []
   return (
-    <div data-paper-review>
+    <div className="pis-review" data-paper-review>
       <p>{weakPoints ? 'Mjesta koja bi povjerenstvo moglo otvoriti. Priznata granica je jača od slabosti koju nađu sami: za svako pripremi dvije rečenice odgovora.' : 'Katedra čita cijeli rad i izdvaja pitanja koja bi mentor ili povjerenstvo mogli postaviti. To nije ocjena rada ni zamjena za mentora.'}</p>
-      <div className="pis-inline-actions">
-        <button type="button" onClick={() => setResult({ review: reviewPaper(reviewInputOf(manuscript, mentorTasks)), of: manuscript })}>{review ? 'Pregledaj ponovno' : weakPoints ? 'Pronađi slabe točke' : 'Pregledaj rad'}</button>
-      </div>
+      <button type="button" className="pis-primary-button" onClick={() => setResult({ review: reviewPaper(reviewInputOf(manuscript, mentorTasks)), of: manuscript })}>{review ? 'Pregledaj ponovno' : weakPoints ? 'Pronađi slabe točke' : 'Pregledaj rad'}</button>
       {stale && <p role="status">Rad se od pregleda promijenio.</p>}
       {review && (
         <>

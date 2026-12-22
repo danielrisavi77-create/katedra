@@ -21,8 +21,12 @@ describe('RuleCoverageNotice', () => {
   it('bez profila za vrstu rada: kaže da pravila nema i koji se doprinos očekuje', async () => {
     const { container } = render(<RuleCoverageNotice workType="p" unitId="x" />)
     await waitFor(() => expect(situation(container)).toBe('bez_profila'))
-    expect(screen.getByText('Za specijalistički rad na ustanovi Fakultet X nemamo pravila s potvrđenim izvorom.')).toBeTruthy()
+    expect(screen.getByText('Za specijalistički rad na ustanovi Fakultet X nemamo pravila s potvrđenim izvorom, pa Katedra koristi opća.')).toBeTruthy()
     expect(container.textContent).toContain('izvoran znanstveni doprinos nije uvjet')
+    cleanup()
+    const start = render(<RuleCoverageNotice workType="p" unitId="x" short />)
+    await waitFor(() => expect(start.container.querySelectorAll('p')).toHaveLength(2))
+    expect(start.container.textContent).toContain('Provjeri opseg, dijelove rada, broj izvora i način citiranja')
   })
 
   it('više studija traži odabir; profil druge vrste rada ne vrijedi', async () => {

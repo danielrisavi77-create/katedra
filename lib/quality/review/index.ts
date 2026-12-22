@@ -102,6 +102,21 @@ const ARGUMENT_QUESTION: Record<string, string> = {
   'citatna gustoća': 'Na čemu počivaju tvrdnje u poglavljima bez citata?',
 }
 
+/** Poruka provjere kao rečenica. */
+const sentence = (text: string) => `${text.slice(0, 1).toLocaleUpperCase('hr')}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`
+/** Okolina oznake, od početka cijele riječi. */
+const around = (text: string, marker: string) => {
+  const at = text.indexOf(marker)
+  const start = Math.max(0, at - 140)
+  return clip(`${start ? '…' : ''}${start ? text.slice(start, at).replace(/^\S*\s+/, '') : text.slice(0, at)}${marker}`)
+}
+const ARGUMENT_ADVICE: Record<string, string> = {
+  'zaključak zatvara krug': 'Zaključak se slabo vraća na pojmove iz uvoda. Odgovori na istraživačko pitanje istim riječima kojima je postavljeno.',
+  'istraživačko pitanje': 'U uvodu nema prepoznatljivog istraživačkog pitanja. Napiši ga u jednoj rečenici.',
+  'proporcije poglavlja': 'Neka su poglavlja znatno dulja ili kraća od ostalih. Ako je to namjerno, pripremi razlog; inače prerasporedi tekst.',
+  deskriptivnost: 'Puno odlomaka opisuje bez usporedbe, uzroka ili zaključka. Dodaj što iz opisa slijedi za tvoje pitanje.',
+}
+
 function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; note?: string } | null {
   const report = checkArgument(markdown, { citationStyle: styleFor(input.citationStyle) })
   const issues: Draft[] = []
@@ -124,7 +139,7 @@ function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; 
       continue
     }
     const question = Object.entries(ARGUMENT_QUESTION).find(([name]) => dimension.dimenzija.toLowerCase() === name)?.[1] ?? `Kako ćete obraniti: ${dimension.dimenzija}?`
-    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: dimension.nalaz || dimension.brojka, places: [] })
+    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: ARGUMENT_ADVICE[dimension.dimenzija] ?? sentence(dimension.nalaz || dimension.brojka), places: [] })
   }
   return { issues, ...(notes.length ? { note: notes.join(' ') } : {}) }
 }
@@ -204,7 +219,7 @@ function summaryLens(sections: readonly ReviewSection[]): { issues: Draft[]; not
   const issues: Draft[] = report.nalazi.filter((finding) => finding.vrsta !== 'pojam' || (finding.detalj ?? '').split(', ').length >= MIN_MISSING_TERMS).map((finding) => ({
     // Brojka i broj poglavlja su činjenice o radu; pojmovi i parnjaci su heuristika.
     priority: finding.vrsta === 'brojka' || finding.vrsta === 'struktura' ? 'visok' : 'srednji',
-    code: `sazetak:${finding.vrsta}`, question: SUMMARY_QUESTION[finding.vrsta] ?? 'Slaže li se sažetak s radom?', advice: SUMMARY_ADVICE[finding.vrsta] ?? finding.poruka, places: finding.detalj ? [{ section: 'Sažetak', text: clip(finding.detalj) }] : [],
+    code: `sazetak:${finding.vrsta}`, question: SUMMARY_QUESTION[finding.vrsta] ?? 'Slaže li se sažetak s radom?', advice: SUMMARY_ADVICE[finding.vrsta] ?? finding.poruka, places: finding.detalj ? [{ section: 'Sažetak', text: clip(finding.detalj.replaceAll(' || ', ' … ')) }] : [],
   }))
   const english = checkEnglish(rows)
   if (english.en_rijeci) {
@@ -221,7 +236,7 @@ function evidenceLens(sections: readonly ReviewSection[]): { issues: Draft[] } |
     const hits = sections.filter((section) => section.text.includes(marker))
     if (!hits.length) return
     const total = hits.reduce((sum, section) => sum + section.text.split(marker).length - 1, 0)
-    issues.push({ priority, code: `dokazi:${marker}`, question, advice: `${advice} Oznaka ${marker} stoji ${total === 1 ? 'na jednom mjestu' : `na ${total} mjesta`}.`, places: hits.slice(0, 3).map((section) => ({ section: section.title, text: clip(section.text.slice(Math.max(0, section.text.indexOf(marker) - 140), section.text.indexOf(marker) + marker.length)) })) })
+    issues.push({ priority, code: `dokazi:${marker}`, question, advice: `${advice} Oznaka ${marker} stoji ${total === 1 ? 'na jednom mjestu' : `na ${total} mjesta`}.`, places: hits.slice(0, 3).map((section) => ({ section: section.title, text: around(section.text, marker) })) })
   }
   add(MARKERS.needsSource, 'visok', 'Koji izvor podupire ovu tvrdnju?', 'Tvrdnja bez izvora ne ide pred povjerenstvo.')
   add(MARKERS.checkPage, 'srednji', 'Na kojoj stranici izvora to piše?', 'Otvori izvor i upiši stranicu.')

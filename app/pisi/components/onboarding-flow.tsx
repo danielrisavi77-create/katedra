@@ -267,7 +267,7 @@ export function OnboardingFlow({
               <button type="button" className="pis-text-button" disabled={catalogLoading} onClick={() => { setCatalogLoading(true); setCatalogError(false); setCatalogReload((value) => value + 1) }}>Pokušaj ponovno</button>
             </div>
           )}
-          {workType && activeUnitId && <RuleCoverageNotice workType={workType} unitId={activeUnitId} profileId={effectiveProfileId || undefined} />}
+          {workType && activeUnitId && <RuleCoverageNotice workType={workType} unitId={activeUnitId} profileId={effectiveProfileId || undefined} short />}
           <p className="pis-catalog-note">Možeš upisati puni naziv, dio naziva ili kraticu. Ako fakultet nije na popisu, nastavi sa slobodnim unosom.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(1)}>← Natrag</button>

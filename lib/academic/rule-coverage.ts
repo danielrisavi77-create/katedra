@@ -17,7 +17,7 @@ const TOPICS = Object.keys(RULE_TOPIC_LABEL) as RuleTopic[]
 export interface RuleCoverage {
   situation: CoverageSituation
   rules: Record<RuleTopic, RuleStatus>
-  /** Rečenice za studenta; prazno samo kad su sva četiri pravila potvrđena. */
+  /** Rečenice za studenta, važnije prve (na početnom zaslonu prve dvije); prazno samo kad su sva četiri pravila potvrđena. */
   messages: string[]
 }
 
@@ -52,12 +52,12 @@ export function ruleCoverage(input: {
 }): RuleCoverage {
   const { label, contribution } = WORK_TYPE_EXPECTATIONS[input.workType]
   const rules = ruleStatuses(input.profile)
-  const general = `Katedra zato koristi opća pravila za ${label}. Očekivani doprinos: ${contribution}.`
-  const check = `Provjeri ${list(TOPICS)} u uputama fakulteta ili s mentorom.`
+  const expected = `Od takvog se rada očekuje: ${contribution}.`
+  const check = `Provjeri opseg, dijelove rada, broj izvora i način citiranja u uputama fakulteta ili s mentorom.`
   if (!input.profile) {
-    if (!input.unitName) return { situation: 'bez_ustanove', rules, messages: ['Ustanova nije na našem popisu, pa njezina pravila ne znamo.', general, check] }
+    if (!input.unitName) return { situation: 'bez_ustanove', rules, messages: [`Ustanova nije na našem popisu. Katedra koristi opća pravila za ${label}.`, check, expected] }
     if (input.profilesForType) return { situation: 'odaberi_studij', rules, messages: [`Pravila za ${label} na ovoj ustanovi ovise o studiju. Odaberi studij da ih Katedra primijeni; dotad koristi opća pravila.`] }
-    return { situation: 'bez_profila', rules, messages: [`Za ${label} na ustanovi ${input.unitName} nemamo pravila s potvrđenim izvorom.`, general, check] }
+    return { situation: 'bez_profila', rules, messages: [`Za ${label} na ustanovi ${input.unitName} nemamo pravila s potvrđenim izvorom, pa Katedra koristi opća.`, check, expected] }
   }
   const of = (...statuses: RuleStatus[]) => TOPICS.filter((topic) => statuses.includes(rules[topic]))
   const missing = of('opce')

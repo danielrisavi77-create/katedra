@@ -107,7 +107,7 @@ Redak može obuhvatiti više srodnih datoteka.
 | provjeri_vancouver.py | brojčani citati prema popisu | djelomično | `lib/manuscript/citation-check.ts:17` | provjera citata; numeraciju popisa provjerava Lekta |
 | provjeri_zamke_proze.py | tihe zamke proze | ima | `lib/quality/style/prose-traps.ts:1` | feature/ritam |
 | razina.py | upute razine | ima | `lib/academic/level-registry.ts:203` |  |
-| reviewer_simulation.py | leće i pitanja recenzenta | ima | `lib/quality/review/index.ts:259` | novo u ovom PR-u; bez modela |
+| reviewer_simulation.py | leće i pitanja recenzenta | ima | `lib/quality/review/index.ts:274` | novo u ovom PR-u; bez modela |
 | revizije.py | prihvaćanje izmjena, redline, sadržaj | ne pripada |  | rad nad .docx-om; prijedlozi u aplikaciji imaju vlastito prihvaćanje |
 | rubrika.py | kriteriji ocjenjivanja | djelomično | `lib/quality/rubric.ts:1031` | interno |
 | rukopis.py | markdown kao izvor istine | ima | `lib/manuscript/model.ts:87` | rukopis je u uređivaču |
@@ -128,7 +128,7 @@ Redak može obuhvatiti više srodnih datoteka.
 | references/pipeline.md | faze A do G | djelomično | `lib/quality/review/index.ts:75` | sadržajne faze postoje; oblik je Lektin |
 | references/typography_hr.md | hrvatska tipografija | ima | `lib/language/rules.ts:4` |  |
 | apply_safe_fixes.py | sigurni ispravci | ima | `lib/language/croatian.ts:57` |  |
-| audit_all.py, generate_report.py | sve provjere i izvještaj | djelomično | `lib/quality/review/index.ts:259` | pregled u sučelju, bez izvoza izvještaja |
+| audit_all.py, generate_report.py | sve provjere i izvještaj | djelomično | `lib/quality/review/index.ts:274` | pregled u sučelju, bez izvoza izvještaja |
 | brojke_iz_rasprave.py | brojka iz Rasprave postoji u Rezultatima | ima | `lib/quality/numbers/discussion-numbers.ts:72` | po poglavlju u autopilotu; u cijelom radu samo interno |
 | check_citations.py, check_citations_authoryear.py | citati prema popisu | djelomično | `lib/manuscript/reference-list.ts:60` | necitirani i nepovezani izvori; citatna mehanika je Lektina |
 | check_fields.py, provjeri_metapodatke.py | polja i metapodaci .docx-a | ne pripada |  | Lekta; izvoz upisuje samo naziv proizvoda (docx-document.ts, creator) |
