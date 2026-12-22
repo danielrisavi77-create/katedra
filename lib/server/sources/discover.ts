@@ -939,8 +939,12 @@ export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdi
   return out
 }
 
-/** PDF web pogotka za puni tekst: sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
+const isHrcakFile = (url: string | null): boolean => /^https:\/\/hrcak\.srce\.hr\/file\/\d{1,9}$/.test(url ?? '')
+
+/** PDF web pogotka za puni tekst: PDF članka u Hrčku, sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
 function withWebPdf(r: RankedSource): RankedSource {
+  // Hrčak: adresa pogotka je stranica članka, a PDF s nje (/file/<id>) je otvoren. Bez DOI-ja ga registri ne nalaze, pa se inače ni ne pokuša.
+  if (r.provider.includes(WEB_PROVIDER) && !r.doi && isHrcakFile(r.oaPdfUrl) && registerRefusal(new URL(r.oaPdfUrl as string)) === null) return { ...r, webPdfUrl: r.oaPdfUrl as string }
   if (!r.provider.includes(WEB_PROVIDER) || !r.url || !isPdfUrl(r.url) || registerRefusal(new URL(r.url)) !== null) return r
   return isInstitutionUrl(r.url) || (r.screening === 'yes' && modelReason(r)) ? { ...r, webPdfUrl: r.url } : r
 }

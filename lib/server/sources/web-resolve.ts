@@ -14,7 +14,7 @@ import { hrcakCandidate, loadHrcakIndex, type HrcakIndex, type HrcakIndexRecord 
 import { openalexSearch } from './connectors/openalex'
 import type { HttpClient } from './http'
 import { isLandingHost, landingMetadata } from './landing'
-import { baseCandidate, isCorporateName, normalizeLanguage, reconcileAuthors, splitName } from './normalize'
+import { baseCandidate, isCorporateName, normalizeLanguage, reconcileAuthors, splitName, stripTags } from './normalize'
 import { robotsAllows } from './robots'
 import { SourceError, type SourceAuthor, type SourceCandidate, type SourceType } from './types'
 import { titleAgreement } from './web-search'
@@ -160,6 +160,8 @@ export function yearFromUrl(url: string): number | null {
 
 export const WEB_URL_YEAR_NOTE = 'Godina je iz putanje poveznice dokumenta (godina objave na stranici tijela), autor je tijelo: provjeri na dokumentu.'
 
+export const WEB_MIRROR_NOTE = 'Dokument ustanove preuzet je s druge domene: pronađi izvornik na stranici ustanove i navedi njegovu poveznicu.'
+
 /** Kandidat samo iz pogotka (nepotvrdeno): naslov i poveznica iz rezultata pretrage, ostalo modelov prijedlog. */
 export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate {
   const key = webUrlKey(hit.url) ?? hit.url
@@ -179,7 +181,9 @@ export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate 
     peerReviewed: false,
   })
   // DOI ostaje izvan id-a i polja dok ga registar ne potvrdi: neprovjeren DOI ne smije spojiti dva razlicita rada.
-  return { ...c, registryNote: urlYear ? `${WEB_UNVERIFIED_NOTE} ${WEB_URL_YEAR_NOTE}` : WEB_UNVERIFIED_NOTE }
+  // Dokument ustanove na tudjoj domeni ("Flash Eurobarometer 545" na stranici portugalske televizije): moguce zrcalo, ne izvornik.
+  const mirrored = byBody && isPdfUrl(hit.url) && !isInstitutionUrl(hit.url) && !authors.some((a) => hostNamesBody(new URL(hit.url).hostname, a.family))
+  return { ...c, registryNote: [WEB_UNVERIFIED_NOTE, urlYear ? WEB_URL_YEAR_NOTE : '', mirrored ? WEB_MIRROR_NOTE : ''].filter(Boolean).join(' ') }
 }
 
 function confirmed(hit: WebHit, registry: SourceCandidate): SourceCandidate {
@@ -239,11 +243,49 @@ async function landingCandidate(hit: WebHit, ctx: WebResolveContext, page: { url
     url: page.url,
     oaPdfUrl: meta.pdfUrl,
     ...(meta.pdfUrl ? { openAccess: true } : {}),
-    abstract: meta.abstract,
+    abstract: page.trusted ? fullHrcakAbstract(html, meta.abstract) : meta.abstract,
     language: normalizeLanguage(meta.language) ?? hit.language,
     peerReviewed: false,
   })
   return { ...c, provider: [WEB_PROVIDER, WEB_LANDING_PROVIDER] }
+}
+
+/**
+ * Cijeli sazetak sa stranice clanka u Hrčku. Meta oznaka `description` je skracena na oko 250 znakova i zavrsava s "...", a stranica ga
+ * ispod naslova "Sažetak" daje cijelog. Uzima se samo odlomak koji pocinje istim tekstom kao meta oznaka.
+ */
+export function fullHrcakAbstract(html: string, short: string | null): string | null {
+  const start = short?.replace(/\s*(?:\.{3}|…)$/, '')
+  if (!short || !start || start === short) return short
+  for (const m of html.matchAll(/<h6[^>]*>\s*(?:Sažetak|Abstract)\s*<\/h6>\s*<p[^>]*>([\s\S]*?)<\/p>/gi)) {
+    const text = landingMetadata(`<meta name="DC.description" content="${stripTags(m[1]).replace(/"/g, '&quot;')}">`, 'https://hrcak.srce.hr/').abstract
+    if (text && text.length > start.length && text.startsWith(start)) return text
+  }
+  return short
+}
+
+/** DOI prefiks Ureda za publikacije EU (izdanja institucija EU). */
+const EU_PUBLICATION_DOI = /^10\.(?:2766|2806)\//
+
+/**
+ * Anketa ili studija koju je institucija EU narucila: OpenAlex kao jedinog autora vodi izvodjaca ("Demoscopy"), a zapis DOI-ja Ureda za
+ * publikacije navodi i instituciju. Kad su svi autori zapisa ustanove, autor je institucija, a izvodjac ide u napomenu. Studija s
+ * imenovanim osobama ostaje kakva je; bez odgovora ostaje autor iz registra uz oznaku za provjeru.
+ */
+async function withCommissioningBody(c: SourceCandidate, ctx: WebResolveContext): Promise<SourceCandidate> {
+  if (!c.doi || !EU_PUBLICATION_DOI.test(c.doi) || c.authors.some((a) => a.given || isCorporateName(a.family))) return c
+  const named = c.authors.map((a) => a.family).join('; ')
+  const unsure = { ...c, registryNote: [c.registryNote, `Publikacija institucije EU: navedeni autor (${named || 'nije naveden'}) može biti izvođač, a ne naručitelj. Provjeri autora na poveznici.`].filter(Boolean).join(' ') }
+  if (late(ctx)) return unsure
+  try {
+    const csl = await ctx.http.getJson<{ author?: Array<{ literal?: string; family?: string }> }>(`https://doi.org/${c.doi}`, { limiter: 'download', accept: 'application/vnd.citationstyles.csl+json' })
+    const names = (csl.author ?? []).map((a) => (a.family ? '' : (a.literal ?? '').trim()))
+    // "European Commission. Directorate-General for ...": u citatu je institucija, bez uprave.
+    const bodies = [...new Set(names.map((n) => n.split('. ')[0]).filter(isCorporateName))]
+    if (!names.length || names.some((n) => !n) || !bodies.length) return unsure
+    const contractors = names.filter((n) => !isCorporateName(n.split('. ')[0]))
+    return { ...c, authors: bodies.map((family) => ({ family, given: '' })), ...(contractors.length ? { registryNote: [c.registryNote, `Izvođač prema zapisu Ureda za publikacije EU: ${contractors.join(', ')}.`].filter(Boolean).join(' ') } : {}) }
+  } catch { return unsure }
 }
 
 const late = (ctx: WebResolveContext) => ctx.deadlineAt !== undefined && Date.now() > ctx.deadlineAt
@@ -272,12 +314,12 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
     if (doi && !late(ctx)) {
       const found = await crossrefLookupDoi(ctx.http, doi, ctx.env, ctx.now)
       // DOI iz poveznice rezultata je stvaran; modelov DOI vrijedi samo uz isti naslov.
-      if (found && (urlDoi || agree(found.title, hit.title) >= RESOLVE_TITLE_MIN)) return { hit, candidate: confirmed(hit, found), via: 'doi' }
+      if (found && (urlDoi || agree(found.title, hit.title) >= RESOLVE_TITLE_MIN)) return { hit, candidate: await withCommissioningBody(confirmed(hit, found), ctx), via: 'doi' }
     }
     if (hit.type !== 'pravni_akt' && hit.title.length >= 12 && !late(ctx)) {
       const res = await openalexSearch(hit.title, { http: ctx.http, env: ctx.env, limit: 5, now: ctx.now })
       const match = res.candidates.find((c) => agree(c.title, hit.title) >= RESOLVE_TITLE_MIN && (c.year === null || hit.year === null || Math.abs(c.year - hit.year) <= 1))
-      if (match) return { hit, candidate: confirmed(hit, match), via: 'openalex' }
+      if (match) return { hit, candidate: await withCommissioningBody(confirmed(hit, match), ctx), via: 'openalex' }
     }
   } catch {
     // Kvar registra (mreza, 5xx, izazov): pogodak ostaje, ali nepotvrden i s napomenom.
