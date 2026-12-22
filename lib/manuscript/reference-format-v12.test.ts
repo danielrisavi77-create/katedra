@@ -24,7 +24,7 @@ describe('naslov velikim slovima', () => {
 describe('svezak, broj i stranice', () => {
   const article = src({ venue: 'Acta Medica Croatica : Časopis Akademije medicinskih znanosti Hrvatske', volume: '67', issue: '1', pages: '29-33' })
   it('u svim stilovima, bez podnaslova časopisa', () => {
-    expect(referenceText(article)).toBe('Horvat, Ivan (2016) Naslov rada. Acta Medica Croatica 67 (1): 29–33.')
+    expect(referenceText(article)).toBe('Horvat, Ivan (2016) Naslov rada. Acta Medica Croatica 67(1): 29–33.')
     expect(referenceText(article, { style: 'harvard' })).toContain('Acta Medica Croatica, 67(1), str. 29–33.')
     expect(referenceText(article, { style: 'chicago' })).toContain('Acta Medica Croatica 67 (1): 29–33.')
     expect(referenceText(article, { style: 'vancouver' })).toContain('Acta Medica Croatica. 2016;67(1):29–33.')
@@ -48,6 +48,18 @@ describe('vrsta izvora', () => {
     expect(referenceText(chapter, { style: 'apa' })).toContain('U Procrastination and Task Avoidance (str. 71–96).')
     expect(referenceSegments(chapter).find((s) => s.italic)?.text).toBe('Procrastination and Task Avoidance')
     expect(referenceText({ ...chapter, venue: 'Springer eBooks' })).not.toContain('Springer')
+  })
+})
+
+describe('službena pravila FPZG-a', () => {
+  it('članak, poglavlje, ocjenski rad i naslov slovima izvornika', () => {
+    const style = { style: 'fpzg' }
+    expect(referenceText(src({ authors: 'Prpić, Ivan', year: '2001', title: 'Napomena o shvaćanju suverena', venue: 'Politička misao', volume: '38', issue: '1', pages: '5-11' }), style)).toBe('Prpić, Ivan (2001) Napomena o shvaćanju suverena. Politička misao 38(1): 5-11.')
+    expect(referenceText(src({ type: 'chapter', venue: 'Hrvatska politika', pages: '101–131' }), style)).toContain('U: Hrvatska politika (str. 101-131).')
+    expect(referenceText(src({ type: 'thesis', venue: 'Diplomski rad, Fakultet političkih znanosti' }), style)).toBe('Horvat, Ivan (2016) Naslov rada (neobjavljen diplomski rad). Fakultet političkih znanosti.')
+    expect(referenceText(src({ title: 'POVIJEST I POLITIKA' }), style)).toContain('POVIJEST I POLITIKA')
+    // Negativna kontrola: zadani stil bez izričitog FPZG-a sređuje naslov velikim slovima.
+    expect(referenceText(src({ title: 'POVIJEST I POLITIKA' }))).toContain('Povijest i politika')
   })
 })
 

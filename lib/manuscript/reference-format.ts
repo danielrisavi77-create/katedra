@@ -126,6 +126,14 @@ function authorText(family: ReferenceStyleFamily, authors: AuthorName[]): string
   }
 }
 
+/**
+ * Izričit stil FPZG-a, ne zadani autor-godina. Službena "Pravila navođenja bibliografskih jedinica i citatnica na Fakultetu političkih
+ * znanosti" (fpzg.unizg.hr/images/50442907/Pravila_navodenja_bibliografskih_jedinica_i_citatnica_na_Fakultetu_politickih_znanosti.pdf,
+ * izvor u Lektinu profilu fpzg-politologija-zavrsni; provjereno 2026-12-22): članak je "Politička misao 38(1): 5-11.", poglavlje
+ * "(str. 101-131)" (spojnica među stranicama), ocjenski rad "(neobjavljen diplomski rad)", a naslov se piše slovima izvornika (bilj. 1).
+ */
+const isFpzgStyle = (style: string | null | undefined): boolean => /^fpzg/.test((style ?? '').toLowerCase().trim())
+
 /** Zapis kao odsječci teksta (kurziv gdje stil traži). */
 export function referenceSegments(source: ManuscriptSourceV1, options: ReferenceFormatOptions = {}): ReferenceSegment[] {
   const link = canonicalLink(source.urlOrDoi)
@@ -135,15 +143,16 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const family = referenceStyleFamily(options.style)
   const authors = authorText(family, authorNames(source.authors))
   const year = source.year || ''
-  const title = cleanTitle(sentenceCaseTitle(source.title.trim(), source.abstract)).replace(/[\s,;]+$/, '')
+  const fpzg = isFpzgStyle(options.style)
+  const title = cleanTitle(fpzg ? source.title.trim() : sentenceCaseTitle(source.title.trim(), source.abstract)).replace(/[\s,;]+$/, '')
   const place = publicationPlace(source)
   const thesis = source.type === 'thesis'
   const venue = thesis ? thesisLabel(place) : place
   const chapter = (source.type === 'chapter' || source.type === 'conference') && Boolean(venue)
   const isBook = source.type === 'book'
   const volume = source.volume?.trim() ?? ''
-  const issue = pageRange(source.issue)
-  const pages = pageRange(source.pages)
+  const issue = fpzg ? pageRange(source.issue).replace(/–/g, '-') : pageRange(source.issue)
+  const pages = fpzg ? pageRange(source.pages).replace(/–/g, '-') : pageRange(source.pages)
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
   const web = Boolean(link) && !DOI_URL.test(link as string)
   const accessed = options.accessDate !== false && web ? croatianAccessDate(source.retrievedAt) : ''
@@ -179,7 +188,12 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   switch (family) {
     case 'fpzg': {
       push([authors, year ? `(${year})` : '(b.g.)'].filter(Boolean).join(' ') + ' ')
-      titleParts(); if (!journalPart(' ', ' ', ': ')) venuePart(); tail()
+      if (fpzg && thesis) {
+        const [kind, ...institution] = venue.split(', ')
+        push(`${title.replace(/\.$/, '')} (${/disertacija$/i.test(kind) ? 'neobjavljena' : 'neobjavljen'} ${lowerFirst(kind)}).`)
+        if (institution.length) push(` ${endStop(institution.join(', '))}`)
+      } else { titleParts(); if (!journalPart(' ', '', ': ')) venuePart() }
+      tail()
       break
     }
     case 'harvard': {
