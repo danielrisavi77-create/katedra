@@ -1,5 +1,6 @@
 // Pomocnici za normalizaciju metapodataka. Ciste funkcije.
 import { foldName, joinHyphens } from '../../academic/name-fold'
+import { sentenceCaseTitle } from '../../manuscript/reference-format-title'
 import type { ProviderId, SourceAuthor, SourceCandidate, SourceType } from './types'
 
 export function cleanDoi(raw: unknown): string | null {
@@ -264,3 +265,18 @@ export function registryPages(first: string | null | undefined, last: string | n
   if (!/^[A-Za-z]{0,3}\d{1,9}$/.test(from)) return null
   return /^[A-Za-z]{0,3}\d{1,9}$/.test(to) && to !== from ? `${from}-${to}` : from
 }
+
+/** Svezak ili broj bez riječi koju registar zna ostaviti u polju ("Volume 11", "Vol. 11", "No. 2", "Suplement 1" ostaje); prazno je undefined. */
+export function registryVolume(raw: string | null | undefined): string | undefined {
+  return (raw ?? '').replace(/\s+/g, ' ').trim().replace(/^(?:volume|vol\.?|issue|no\.?|number|god\.?|sv\.?|br\.?)\s*(?=\d)/i, '') || undefined
+}
+
+/**
+ * Izdavač iz naziva koji OpenAlex daje zbirci e-knjiga ("Routledge eBooks", "Springer eBooks"): to je izdavač, a ne naslov knjige.
+ * Naziv bez tog dodatka vraća se nepromijenjen.
+ */
+export const ebookPublisher = (name: string): string => name.replace(/\s+eBooks$/i, '')
+export const isEbookCollection = (name: string | null | undefined): boolean => /\beBooks$/i.test((name ?? '').trim())
+
+/** Naziv ustanove pisan velikim slovima ("FAKULTET STROJARSTVA I BRODOGRADNJE, SVEUČILIŠTE U ZAGREBU") u običnom obliku. */
+export const calmCapsText = (text: string): string => sentenceCaseTitle(text.replace(/\s+/g, ' ').trim())

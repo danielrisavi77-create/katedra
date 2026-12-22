@@ -37,15 +37,25 @@ export function referenceEntryText(source: ManuscriptSourceV1, options: Referenc
 /** Redni broj ispred stavke numeriranog popisa: "[3] " u IEEE-u, inače "3. ". */
 export const referenceNumber = (position: number, style: string | null | undefined): string => (numericFamily(style) === 'ieee' ? `[${position}] ` : `${position}. `)
 
+/** Interval ili raspon vrijednosti u uglatoj zagradi ("95 % IP [0,31; 0,55]") izgleda kao brojčani citat, a nije: citat nema decimala ni nule. */
+const INTERVAL = /\[\s*[-−]?\d+(?:[.,]\d+)?\s*[;,–-]\s*[-−]?\d+(?:[.,]\d+)?\s*\]/g
+function withoutIntervals(text: string): string {
+  return text.replace(INTERVAL, (match, at: number) => (/(?<!\d)0[.,]\d|[-−]\d+[.,]\d/.test(match) || /(?:\bIP|\bCI|interval\p{L}*|raspon\p{L}*)\s*[=:]?\s*$/iu.test(text.slice(Math.max(0, at - 40), at)) ? ' ' : match))
+}
+
 /** Popis literature za tekst rada; `style` je stil rada (manuscriptCitationStyle, format.citation), o njemu ovisi poredak. */
 export function citedReferenceList(bodyText: string, sources: readonly ManuscriptSourceV1[], style?: string | null): CitedReferenceList {
-  const usage = citationUsage(bodyText, sources)
+  const text = withoutIntervals(bodyText)
+  let usage = citationUsage(text, sources)
+  // Stil autor-godina: broj u uglatoj zagradi nije citat ni kad ga je parser tako pročitao. Prije je jedan interval pouzdanosti cijeli
+  // popis po APA-i pretvorio u numeriran, neabecedan i s necitiranim djelima (test engina 2026-12-22, psihologija).
+  if (usage.numeric && style && !numericFamily(style) && usage.recognized.length > 0) usage = citationUsage(text.replace(/\[[\d\s,.;–-]+\]/g, ' '), sources)
   // Goli brojevi: [3] je treći izvor knjižnice (tako ga čita i provjera). Popis zadržava taj poredak i ne prorjeđuje se.
   if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, ambiguous: [], filtered: false, numbered: true, legacyNumbers: true }
   const cited = new Set(usage.cited)
   if (usage.keyed && numericFamily(style)) {
     // Redom prvog pojavljivanja; citat bez ključa (autor i godina u rečenici) ide iza numeriranih.
-    const order = keyOrder(bodyText, sources)
+    const order = keyOrder(text, sources)
     const rest = usage.cited.filter((index) => !order.includes(index))
     return {
       entries: [...order, ...rest].map((index) => sources[index]),

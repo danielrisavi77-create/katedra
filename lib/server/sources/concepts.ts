@@ -9,7 +9,7 @@
 // Metoda je iz paketa (katedra-lite references/istrazivanje.md par. 3): 3 do 5 pojmova iz pitanja, svaki s hrvatskom i
 // engleskom inacicom; kriterij se pise prije pretrage. Rjecnik nosi samo pojmove struke, nikad naslove radova.
 import { foldDiacritics } from '../../evidence/text'
-import { glossaryEnglish, glossaryPhrases } from './queries'
+import { glossaryEnglish, glossaryPhrases, isStopTerm } from './queries'
 import type { StudyLanguage } from './study-language'
 import { studyTermFor } from './study-language'
 import type { SourceCandidate } from './types'
@@ -30,6 +30,11 @@ export interface ConceptGroup {
    * "možda", pa o radu odlučuje probir. Nikad ne čini rad relevantnim i ne postaje engleski oblik pojma.
    */
   searchEn?: { en: string; re: RegExp }
+  /**
+   * Riječ teme koju već nosi višerječni pojam modela ("dijagnostike" uz "vibracijska dijagnostika"). Sama nije pojam ni upit: služi
+   * samo da hrvatski rad s dvjema takvim riječima, u drugom slogu, stigne do probira.
+   */
+  part?: boolean
 }
 
 export interface TopicConcepts {
@@ -122,7 +127,7 @@ function fallbackGroups(text: string, taken: ConceptGroup[]): ConceptGroup[] {
   for (let m = re.exec(folded); m; m = re.exec(folded)) {
     const raw = m[0]
     if (single >= 4) break
-    if (raw.length < 5 || /^\d+$/.test(raw) || FALLBACK_STOP.has(raw)) continue
+    if (raw.length < 5 || /^\d+$/.test(raw) || FALLBACK_STOP.has(raw) || isStopTerm(raw)) continue
     if (covered.some(([a, b]) => m!.index >= a && m!.index < b)) continue
     // Korijen bez nastavka (skolama -> skol, obrazovanje -> obrazo): hrvatska sklonidba mijenja zadnja slova.
     const stem = raw.slice(0, Math.min(6, Math.max(4, raw.length - 3)))
@@ -198,7 +203,9 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
     // Samo visecrijecni pojam (jednu rijec teme vec pokriva pojam teme s rjecnikom) i samo kao slab pojam: hrvatski oblik
     // ne pogada engleske naslove, pa ne smije odlucivati o relevantnosti, samo daje hrvatske upite i potporu.
     const enConfirmed = ew.every(enOk)
-    if (!enConfirmed && hw.length < 2) { rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica' }); continue }
+    // Jedna riječ teme vrijedi kad je razlikovna, kad je rječnik nema i kad je model prevodi stručnim nazivom ("dekubitus": "pressure injury").
+    const single = hw.length === 1 && p.strong && ew.length >= 2 && !isGeneric(hrStem(hw[0])) && !glossaryEnglish(hw[0])
+    if (!enConfirmed && hw.length < 2 && !single) { rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica' }); continue }
     const useEn = enConfirmed ? en : hr
     if (!enConfirmed) rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica; prijevod služi samo pretrazi' })
     const re = groupRegex(hr, useEn)
@@ -238,6 +245,7 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   // ugasiti za rijeci teme koje nijedan prihvaceni pojam ne pokriva (djelomicno odbijen prijedlog).
   const vocabularyStrong = groups.some((c) => c.strong)
   let accepted: ConceptGroup[] = []
+  let lead: ConceptGroup | null = null
   let proposal: TopicConcepts['proposal']
   if (proposed?.length) {
     const checked = validateProposedConcepts(proposed, topic, researchQuestion, groups)
@@ -255,10 +263,23 @@ export function topicConcepts(topic: string, researchQuestion = '', proposed?: r
   // Isti pojam koji je model vec predlozio (hr i en oblik) ne dodaje se drugi put ("videonadzor" dvaput).
   const videoProbe = foldText('videonadzor video surveillance')
   if (groups.some((c) => c.key === 'employeeMonitoring') && !groups.some((c) => c.key === 'videoSurveillance' || c.re.test(videoProbe))) groups.push(CONCEPT_VOCABULARY.find((c) => c.key === 'videoSurveillance')!)
-  if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups.filter((c) => !(c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)))), ...groups]
+  // Tema izvan rječnika: jaki pojmovi modela (hrvatski oblik potvrđen temom, engleski samo za pretragu) nose temu umjesto njezinih
+  // pojedinačnih riječi. Prije su upiti bili "sestrinska", "vibracijske", "prevention", pa su u probir dolazila tuđa područja.
+  // Pojam čije sve riječi rječnik zna prevesti ne treba prijevod modela (koji se s rječnikom ne slaže).
+  const beyondGlossary = (c: ConceptGroup) => Boolean(c.searchEn) && !formWords(c.hr).filter((w) => w.length >= 3).every((w) => glossaryEnglish(w))
+  if (!groups.some((c) => c.strong) && accepted.some(beyondGlossary)) {
+    const strongOnes = accepted.map((c) => (beyondGlossary(c) ? { ...c, strong: true } : c))
+    groups = groups.map((c) => strongOnes[accepted.indexOf(c)] ?? c)
+    accepted = strongOnes
+    // Prvi pojam modela je pojam o kojem je rad; "sestrinska skrb" na početku naslova teme je tek okvir.
+    lead = accepted.find((c) => c.strong) ?? null
+    const words = accepted.flatMap((c) => formWords(c.hr).filter((w) => w.length >= 3))
+    const rest = fallbackGroups(topic, groups)
+    groups = [...groups, ...rest.map((c) => (formWords(c.hr).some((w) => words.some((a) => sameWordRoot(a, w))) ? { ...c, strong: false, part: true } : c))]
+  } else if (!groups.some((c) => c.strong)) groups = [...fallbackGroups(`${topic}`, groups.filter((c) => !(c.key.startsWith('m:') && foldText(c.en) === foldText(c.hr)))), ...groups]
   else if (!vocabularyStrong && accepted.length) groups = [...groups, ...uncoveredFallback(topic, groups, accepted)]
   const inTopic = (c: ConceptGroup) => foldText(topic).search(c.re) >= 0
-  const head = groups.find((c) => c.strong && inTopic(c)) ?? groups.find((c) => c.strong) ?? null
+  const head = lead ?? groups.find((c) => c.strong && inTopic(c)) ?? groups.find((c) => c.strong) ?? null
   const keys = new Set(groups.map((c) => c.key))
   const eu = ['cfsp', 'lisbon', 'eu', 'integration', 'intergov', 'supranational'].some((k) => keys.has(k)) && (keys.has('eu') || keys.has('cfsp') || keys.has('lisbon'))
   return { groups, head, eu, euAreas: EU_AREA_KEYS.filter((k) => keys.has(k)), ...(proposal ? { proposal } : {}) }
@@ -353,7 +374,7 @@ function hits(text: string, groups: readonly ConceptGroup[]): ConceptGroup[] {
  */
 export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstract'> & { type?: SourceCandidate['type'] }, concepts: TopicConcepts): RelevanceVerdict | null {
   if (!concepts.groups.length) return null
-  const topical = concepts.groups
+  const topical = concepts.groups.filter((c) => !c.part)
   const inTitle = hits(candidate.title, topical)
   const inAbstract = hits(candidate.abstract ?? '', topical).filter((c) => !inTitle.includes(c))
   const all = [...inTitle, ...inAbstract]
@@ -390,6 +411,8 @@ export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstr
   // Prijevod modela izvan rječnika u naslovu: engleski rad o temi ne smije otpasti prije probira, ali sam prijevod ne presuđuje.
   const proposed = topical.find((c) => c.searchEn?.re.test(foldText(candidate.title)))
   if (proposed) return { level: 'maybe', basis: 'pojmovi', reason: `Naslov nosi engleski oblik pojma "${proposed.hr}" koji rječnik ne potvrđuje; odlučuje probir.` }
+  const parts = hits(candidate.title, concepts.groups.filter((c) => c.part))
+  if (parts.length >= 2) return { level: 'maybe', basis: 'pojmovi', reason: `Naslov nosi riječi teme (${parts.map((c) => c.hr).join(', ')}), ali ne i cijeli pojam; odlučuje probir.` }
   return null
 }
 
@@ -403,7 +426,7 @@ export const proposedEnglish = (concepts: Pick<TopicConcepts, 'groups'>): string
 export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]; en: string[] } {
   const { head, groups } = concepts
   if (!head) return { hr: [], en: [] }
-  const others = groups.filter((c) => c !== head && c.key !== 'eu')
+  const others = groups.filter((c) => c !== head && c.key !== 'eu' && !c.part)
   const strongOthers = others.filter((c) => c.strong)
   const pairs: Array<[ConceptGroup, ConceptGroup]> = others.map((o) => [head, o])
   if (strongOthers.length >= 1) {
@@ -437,7 +460,7 @@ export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]
 export function bookQueries(concepts: TopicConcepts, max = 4): { hr: string[]; en: string[] } {
   const { head, groups } = concepts
   if (!head) return { hr: [], en: [] }
-  const others = groups.filter((c) => c !== head && c.key !== 'eu' && !c.geo)
+  const others = groups.filter((c) => c !== head && c.key !== 'eu' && !c.geo && !c.part)
   const strong = others.filter((c) => c.strong)
   const build = (lang: 'hr' | 'en') => {
     const usable = (lang === 'en' ? others.filter((c) => !hrOnlyForm(c)) : others)
@@ -458,13 +481,16 @@ export function croatianQueries(concepts: TopicConcepts, max = 4): string[] {
   const { head, groups } = concepts
   if (!head) return []
   const strong = groups.filter((c) => c.strong)
-  const out = [...strong.map((c) => c.hr), ...groups.filter((c) => c !== head && c.key !== 'eu').map((c) => `${head.hr} ${c.hr}`)]
+  const out = [...strong.map((c) => c.hr), ...groups.filter((c) => c !== head && c.key !== 'eu' && !c.part).map((c) => `${head.hr} ${c.hr}`)]
   return [...new Set(out)].slice(0, max)
 }
 
 /** Koliko pojmova teme rad pogada (naslov i sazetak) i pogada li glavni pojam: za poredak unutar relevantnih. */
 export function conceptCoverage(candidate: Pick<SourceCandidate, 'title' | 'abstract'>, concepts: TopicConcepts): { groups: number; head: boolean } {
-  const found = hits(`${candidate.title} ${candidate.abstract ?? ''}`, concepts.groups)
+  const text = `${candidate.title} ${candidate.abstract ?? ''}`
+  const folded = foldText(text)
+  // Engleski oblik iz prijedloga modela broji se u poretku i kao glavni pojam (presudu daje probir); inače bi strani radovi bili samo dopuna.
+  const found = concepts.groups.filter((c) => !c.part && (c.re.test(folded) || Boolean(c.searchEn?.re.test(folded))))
   return { groups: found.filter((c) => c.key !== 'eu').length, head: concepts.head !== null && found.includes(concepts.head) }
 }
 

@@ -55,7 +55,8 @@ describe('potvrda u registru', () => {
     expect(r.via).toBe('hrcak')
     expect(r.candidate).toMatchObject({ id: 'doi:10.20901/pm.99.9.99', provider: ['web', 'hrcak'], attribution: HRCAK_ATTRIBUTION, authors: [{ family: 'Primjerić', given: 'Čedomil' }, { family: 'Uzorak', given: 'Đurđica Ana' }] })
     expect(r.candidate.registryNote).toBeUndefined()
-    expect(log).toEqual([])
+    // Metapodaci su iz indeksa; mreža je samo stranica istog članka (raspon stranica kojeg zapis nema).
+    expect(log.every((l) => /^https:\/\/hrcak\.srce\.hr\/(?:robots\.txt|990001)$/.test(l.url))).toBe(true)
   })
 
   it('Hrčak bez indeksa: OAI-PMH GetRecord po identifikatoru, nikad /pretraga', async () => {
@@ -64,7 +65,7 @@ describe('potvrda u registru', () => {
     const r = await resolveWebHit(hit({ url: 'https://hrcak.srce.hr/990001', title: 'Međuvladinost' }), { http, env: {}, now: NOW, hrcakIndex: () => null })
     expect(r.via).toBe('hrcak')
     expect(r.candidate.title).toContain('Međuvladinost i uloga država članica')
-    expect(log.map((l) => l.url)).toEqual(['https://hrcak.srce.hr/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai%3Ahrcak.srce.hr%3A990001'])
+    expect(log.map((l) => l.url).filter((url) => url.includes('/oai'))).toEqual(['https://hrcak.srce.hr/oai?verb=GetRecord&metadataPrefix=oai_dc&identifier=oai%3Ahrcak.srce.hr%3A990001'])
     expect(log.every((l) => !l.url.includes('/pretraga'))).toBe(true)
   })
 

@@ -49,7 +49,7 @@ function anchorGroups(concepts: TopicConcepts): ConceptGroup[] {
 /** Temeljni rad iz zajednickog citiranja mora imati pojam teme ili teorije integracije u NASLOVU (sazetak nije dovoljan). */
 export function anchored(candidate: Pick<SourceCandidate, 'title'>, concepts: TopicConcepts): boolean {
   const text = foldText(candidate.title)
-  return anchorGroups(concepts).some((c) => c.re.test(text))
+  return anchorGroups(concepts).some((c) => c.re.test(text) || Boolean(c.searchEn?.re.test(text)))
 }
 
 /**
@@ -61,7 +61,12 @@ export const COCITED_SHARE = { concept: 0.06, region: 0.08 } as const
 
 export function anchorLevel(candidate: Pick<SourceCandidate, 'title'>, concepts: TopicConcepts): 'concept' | 'region' | null {
   if (anchored(candidate, concepts)) return 'concept'
-  return concepts.eu && / europ\w*/.test(foldText(candidate.title)) ? 'region' : null
+  const title = foldText(candidate.title)
+  if (concepts.eu && / europ\w*/.test(title)) return 'region'
+  // Širi pojam teme (imenica na kraju engleskog oblika: "procrastination" uz "academic procrastination"): Steelova metaanaliza
+  // "The nature of procrastination" nema užu odrednicu, a citira je većina radova o temi. Vrijedi viši prag.
+  const noun = foldText(concepts.head?.searchEn?.en ?? concepts.head?.en ?? '').trim().split(' ')
+  return noun.length > 1 && noun[noun.length - 1].length >= 6 && title.includes(` ${noun[noun.length - 1].slice(0, -1)}`) ? 'region' : null
 }
 
 /**
@@ -79,7 +84,9 @@ export const DISCIPLINE_DOMAINS: Readonly<Record<string, readonly number[]>> = {
  * zapocet tik pred rok ne prijede trajanje rute (classicsTimeoutMs u discover.ts).
  */
 export async function findClassics(input: { http: HttpClient; env: Record<string, string | undefined>; concepts: TopicConcepts; now: Date; seeds?: number; discipline?: string; timeoutMs?: number }): Promise<ClassicsResult> {
-  const head = input.concepts.head
+  // Pojam izvan rječnika ima engleski oblik samo iz prijedloga modela; hrvatska fraza u OpenAlexu ne nalazi temeljne radove.
+  const given = input.concepts.head
+  const head = given?.searchEn ? { ...given, en: given.searchEn.en, re: new RegExp(`${given.re.source}|${given.searchEn.re.source}`) } : given
   const rows: ClassicsRow[] = []
   if (!head || head.key.startsWith('t:') && head.en.length < 5) return { hits: [], rows }
   const headers = openalexHeaders(input.env)

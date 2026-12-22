@@ -40,7 +40,9 @@ const ABSTRACT_SHORT_CHARS = 280
 export const ABSTRACT_GRACE = 1.2
 
 /** Rečenica koja nosi nalaz ili zaključak: oznaka strukturiranog sažetka ("Findings ...") ili glagol nalaza (hr, en, fr). */
-const FINDING_SENTENCE = /^(?:findings?|results?|conclusions?|rezultati|nalazi|zaključ(?:ak|ci)|résultats|conclusion)(?=[\s:.])|(?<!\p{L})(?:(?:findings?|results?|analysis|study|data|we|authors?)\s+(?:\p{L}+\s+){0,3}?(?:indicates?|shows?|showed|suggests?|reveals?|revealed|demonstrates?|confirms?|confirmed|finds?|found|conclude[sd]?)|(?:rezultati|nalazi|analiza|istraživanje|podaci|rad)\s+(?:\p{L}+\s+){0,3}?(?:pokazuj[eu]|pokazal[aoi]|pokazao|upućuj[eu]|potvrđuj[eu]|potvrdil[aoi]|otkrivaj[u]?|sugerira(?:ju)?)|(?:utvrđeno|pokazalo se|zaključeno|zaključuje se)|(?:résultats|étude|analyse)\s+(?:\p{L}+\s+){0,3}?(?:montre(?:nt)?|révèle(?:nt)?|indique(?:nt)?|suggère(?:nt)?))(?!\p{L})/iu
+const FINDING_SENTENCE = /^(?:findings?|results?|conclusions?|rezultati|nalazi|zaključ(?:ak|ci)|résultats|conclusion)(?=[\s:.])|(?<!\p{L})(?:(?:findings?|results?|analysis|study|data|we|authors?)\s+(?:\p{L}+\s+){0,3}?(?:indicates?|shows?|showed|suggests?|reveals?|revealed|demonstrates?|confirms?|confirmed|finds?|found|conclude[sd]?)|(?:rezultati|nalazi|analiza|istraživanje|podaci|rad)\s+(?:\p{L}+\s+){0,3}?(?:pokazuj[eu]|pokazal[aoi]|pokazao|upućuj[eu]|potvrđuj[eu]|potvrdil[aoi]|otkrivaj[u]?|sugerira(?:ju)?)|(?:utvrđeno|pokazalo se|zaključeno|zaključuje se)|(?:résultats|étude|analyse)\s+(?:\p{L}+\s+){0,3}?(?:montre(?:nt)?|révèle(?:nt)?|indique(?:nt)?|suggère(?:nt)?)|statistički\s+značaj\p{L}*|značaj\p{L}*\s+(?:\p{L}+\s+)?(?:predikt|povezan|razlik|korelac|doprin)\p{L}*|significant(?:ly)?\s+(?:\p{L}+\s+)?(?:predict|associat|correlat|relat|differ|effect)\p{L}*)(?!\p{L})/iu
+/** Nalaz da veze ili učinka nema: mijenja smisao rada, pa u izvadak ide prije ostalih nalaza (test engina 2026-12-22, prokrastinacija kao prediktor). */
+const NULL_FINDING = /(?<!\p{L})(?:nije|nisu|nema|not|no)\s+(?:\p{L}+\s+){0,3}?(?:značaj|significant|predikt|predict|povezan|associat|correlat)\p{L}*/iu
 /** Cilj rada: bez njega nalaz nema na što se odnosi. */
 const PURPOSE_SENTENCE = /(?<!\p{L})(?:purpose|aims?|objective|cilj|svrha|objectif)(?!\p{L})/iu
 
@@ -52,7 +54,8 @@ const PURPOSE_SENTENCE = /(?<!\p{L})(?:purpose|aims?|objective|cilj|svrha|object
 export function abstractExcerpt(text: string, max: number): string {
   if (text.length <= Math.round(max * ABSTRACT_GRACE)) return text
   const sentences = text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d("„«])/u)
-  const first = sentences.findIndex((sentence) => FINDING_SENTENCE.test(sentence))
+  const isFinding = (sentence: string) => FINDING_SENTENCE.test(sentence) || NULL_FINDING.test(sentence)
+  const first = sentences.findIndex(isFinding)
   if (first < 0) return clipAtWord(text, max)
   const join = (picked: ReadonlySet<number>): string => {
     let out = ''
@@ -63,14 +66,14 @@ export function abstractExcerpt(text: string, max: number): string {
     }
     return last < sentences.length - 1 ? `${out} …` : out
   }
-  const rank = (index: number) => (FINDING_SENTENCE.test(sentences[index]) ? 0 : PURPOSE_SENTENCE.test(sentences[index]) ? 1 : index > first ? 2 : 3)
+  const rank = (index: number) => (NULL_FINDING.test(sentences[index]) ? -1 : isFinding(sentences[index]) ? 0 : PURPOSE_SENTENCE.test(sentences[index]) ? 1 : index > first ? 2 : 3)
   const picked = new Set<number>()
   for (const index of sentences.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b)) {
     picked.add(index)
     if (join(picked).length > max) picked.delete(index)
   }
   // Nalaz dulji od cijelog izvatka: počinje njime i reže se na riječi.
-  return [...picked].some((index) => rank(index) === 0) ? join(picked) : `… ${clipAtWord(sentences.slice(first).join(' '), max - 2)}`
+  return [...picked].some((index) => rank(index) <= 0) ? join(picked) : `… ${clipAtWord(sentences.slice(first).join(' '), max - 2)}`
 }
 const PASSAGE_QUOTE_CHARS = 700
 const TITLE_CHARS = 220

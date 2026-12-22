@@ -10,7 +10,7 @@ import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
 import { foldText, topicConcepts } from '../concepts'
-import { baseCandidate, normalizeLanguage, splitName } from '../normalize'
+import { baseCandidate, normalizeLanguage, registryVolume, splitName } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 export const HRCAK_ATTRIBUTION = 'Izvor metapodataka: Hrčak'
@@ -73,6 +73,8 @@ export function hrcakCandidate(r: HrcakIndexRecord, now: Date): SourceCandidate 
     venue: r.journalName,
     url: r.url,
     abstract: r.abstract,
+    volume: registryVolume(r.volume),
+    issue: registryVolume(r.issue),
     language: normalizeLanguage(r.language),
     // Znanstveni članak u Hrčku ima sažetak; uvodnici, in memoriam i prikazi knjiga ga nemaju. Recenziju po članku Hrčak ne javlja.
     peerReviewed: r.type === 'article' && Boolean(r.abstract),
