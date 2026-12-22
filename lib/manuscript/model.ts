@@ -1,5 +1,5 @@
 import { footnoteText, inlineFootnote, inlineNodesWithFootnotes, isFootnote } from './footnotes'
-import { isTable, parseTableText, tableData, tableText } from './tables'
+import { isTable, parseTableText, tableData, tableText, withMarkdownTables } from './tables'
 import { chartData, chartText, isChart, parseChartText } from './charts'
 import { FIGURE_NODE, figureData, figureText, parseFigureText, type FigureData } from './figures'
 import type {
@@ -144,11 +144,11 @@ function subheadingNode(paragraph: string): TiptapNode | null {
 }
 
 export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
-  const content = text
+  const content = withMarkdownTables(text
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseFigureText(paragraph, figures) ?? subheadingNode(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) })
+    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseFigureText(paragraph, figures) ?? subheadingNode(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) }))
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
