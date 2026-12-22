@@ -314,7 +314,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
       return { entry: { ...entry, status: 'plan-odbijen', reason: `plan ne prolazi PLAN GATE ni nakon ${paper.plan.revisions} promjena (granica studija ${paper.plan.maxRevisions}); pisanje ne počinje`, hard: { ok: false, failed: [`PLAN GATE (${last?.reasons.join('; ') ?? 'nema plana'})`], counts: {} } } }
     }
     katedra = paper.manuscript
-    extras = { plan: paper.approvedPlan, passages: paper.passages, chapterPassages: paper.chapterPassages }
+    extras = { plan: paper.approvedPlan, passages: paper.passages, chapterPassages: paper.chapterPassages, citationStyle: paper.citationStyle, chapters: paper.chapters, citationChecks: paper.citationChecks }
     entry.planOrigin = paper.planOrigin
     mkdirSync(join(outDir, 'rukopisi'), { recursive: true })
     writeFileSync(join(outDir, 'rukopisi', `${c.id}.json`), JSON.stringify(katedra, null, 1))

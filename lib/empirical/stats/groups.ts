@@ -1,6 +1,6 @@
 // Dopuna jezgre za podatke studenta: jednosmjerna ANOVA, Kruskal-Wallisov test, t-test za zavisne uzorke i Cronbachova
 // alfa. Čiste funkcije nad razdiobama jezgre; paritet prema scipy i statsmodels je u student-data-parity.test.ts.
-import { mean, sd, sum, validNumbers, variance, type Num } from './descriptive'
+import { mean, quantile, sd, sum, validNumbers, variance, type Num } from './descriptive'
 import { betaI, chi2Sf, tQuantile, tTwoSidedP } from './distributions'
 import { rankAverage } from './tests'
 
@@ -24,6 +24,15 @@ export function oneWayAnova(groups: readonly (readonly Num[])[]): AnovaResult {
   const dfWithin = all.length - clean.length
   const f = between / dfBetween / (within / dfWithin)
   return { f, dfBetween, dfWithin, p: fSf(f, dfBetween, dfWithin), n: all.length, etaSquared: between / (between + within) }
+}
+
+/** Jednakost varijanci: ANOVA nad apsolutnim odstupanjima od medijana skupine (Brown-Forsythe, scipy `levene(center='median')`). */
+export function levene(groups: readonly (readonly Num[])[]): AnovaResult {
+  return oneWayAnova(groups.map((group) => {
+    const clean = validNumbers(group)
+    const middle = quantile([...clean].sort((a, b) => a - b), 0.5)
+    return clean.map((value) => Math.abs(value - middle))
+  }))
 }
 
 export interface KruskalResult { h: number; df: number; p: number; n: number; epsilonSquared: number }

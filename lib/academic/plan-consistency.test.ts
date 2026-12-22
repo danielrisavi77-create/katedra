@@ -30,9 +30,11 @@ describe('nosač s tekstom', () => {
   })
 
   it('rezultati bez planiranih izvora opisuju vlastiti rad (EFOS 4.1), a analiza ih traži', () => {
-    const own = (role: PlanChapter['role']) => planConsistency(plan(chapter('Dio', role, [sub('Opis uzorka', [])])), context)
+    const own = (role: PlanChapter['role'], title = 'Povezanost stresa i spavanja') => planConsistency(plan(chapter('Dio', role, [sub(title, [])])), context)
     expect(own('rezultati')).toEqual([])
     expect(own('analiza')).toHaveLength(1)
+    // Opis vlastitog uzorka ne traži izvor ni kad stoji u analizi.
+    expect(own('analiza', 'Opis uzorka')).toEqual([])
   })
 
   it('metodologija i pregled strukture ne traže izvor', () => {

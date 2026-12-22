@@ -60,12 +60,39 @@ export function keyGroups(text: string, sources: readonly KeySource[]): KeyGroup
 const NUMBER_LIST = String.raw`\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*`
 const PAREN_NUMBERS = new RegExp(String.raw`\((${NUMBER_LIST})\)`, 'g')
 
+// ------------------------------------------------------------------ brojevi jednadžbi
+
+/** Znak odnosa (=, ≈, ≤ ...) bez kojeg redak s brojem na kraju nije jednadžba nego rečenica s citatom. */
+const RELATION = /[=≈≅≤≥<>∝≡→]/
+const EQUATION_LABEL = /^(?!\s*\|)(.*\S)[ \t]+\((\d{1,3}(?:\.\d{1,3})?[a-z]?)\)[.,;]?[ \t]*$/gmu
+/** Poziv na jednadžbu: "izraz (4)", "jednadžbama (24) do (26)", "izrazi (4), (5) i (6)", "eq. (3)". */
+const EQUATION_CALL = /(?<!\p{L})(?:jednadžb|izraz|formul|relacij|nejednadžb|nejednakost|equation|eq)\p{L}*\.?\s+\(\d{1,3}[a-z]?\)(?:(?:\s*,\s*|\s*[–-]\s*|\s+(?:i|te|do|ili|odnosno|and|to|or)\s+)\(\d{1,3}[a-z]?\))*/giu
+
+/** Redak jednadžbe s brojem na kraju: "BPFO = (z/2) · f_r · (1 − γ) (4)". Odlomak proze s citatom na kraju to nije. */
+export function isEquationLine(line: string): boolean {
+  const match = /^(?!\s*\|)(.*\S)[ \t]+\(\d{1,3}(?:\.\d{1,3})?[a-z]?\)[.,;]?[ \t]*$/u.exec(line)
+  // Formula smije nositi nekoliko riječi ("pri čemu je"), rečenica s "p < 0,05" ih ima više.
+  return Boolean(match) && RELATION.test((match as RegExpExecArray)[1]) && ((match as RegExpExecArray)[1].match(/(?<![\p{L}_])\p{L}{3,}(?![\p{L}_(])/gu) ?? []).length <= 4
+}
+
 /**
- * Vancouver "(3, 4)" u tekstu. Nije citat: nabrajanje "(1) prvi razlog, (2) drugi", godina "(2019)", postotak "(5 %)" ni zagrada
- * priljubljena uz riječ ili broj ("f(2)", "34(2)").
+ * Tekst iste duljine u kojem brojevi jednadžbi (oznaka na kraju retka i poziv "izraz (4)") nemaju oblik citata: zagrade
+ * postaju znakovi \uE000 i \uE001. Traži se nad cijelim tekstom, dok redci još postoje; `unmaskEquationNumbers` ih vraća.
+ */
+export function maskEquationNumbers(text: string): string {
+  const hide = (value: string) => value.replace(/\((\d{1,3}(?:\.\d{1,3})?[a-z]?)\)/g, '\uE000$1\uE001')
+  return text
+    .replace(EQUATION_LABEL, (line: string) => (isEquationLine(line) ? line.replace(/\((\d{1,3}(?:\.\d{1,3})?[a-z]?)\)([.,;]?[ \t]*)$/u, '\uE000$1\uE001$2') : line))
+    .replace(EQUATION_CALL, hide)
+}
+export const unmaskEquationNumbers = (text: string): string => text.replace(/\uE000/g, '(').replace(/\uE001/g, ')')
+
+/**
+ * Vancouver "(3, 4)" u tekstu. Nije citat: nabrajanje "(1) prvi razlog, (2) drugi", godina "(2019)", postotak "(5 %)", zagrada
+ * priljubljena uz riječ ili broj ("f(2)", "34(2)") ni broj jednadžbe.
  */
 export function parenthesizedNumbers(text: string): Array<{ raw: string; at: number; inner: string }> {
-  return Array.from(text.matchAll(PAREN_NUMBERS), (match) => ({ raw: match[0], at: match.index ?? 0, inner: match[1] })).filter(({ raw, at, inner }) => {
+  return Array.from(maskEquationNumbers(text).matchAll(PAREN_NUMBERS), (match) => ({ raw: match[0], at: match.index ?? 0, inner: match[1] })).filter(({ raw, at, inner }) => {
     const before = text.slice(0, at)
     if (/[\p{L}\p{N}]$/u.test(before)) return false
     const opens = /(?:^|[\n:;,]|(?<!\p{L})(?:i|te|ili|a|and))\s*$/u.test(before)

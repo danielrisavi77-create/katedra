@@ -10,6 +10,15 @@ export type DataStatus = 'imam' | 'prikupit_cu' | 'nemam'
 /** Rad bez vlastitih podataka: pregled literature ili prikaz slučaja (samo gdje ga upute fakulteta dopuštaju), a u tehnici proračun. */
 export type NoDataAlternative = 'pregled' | 'prikaz_slucaja' | 'proracun'
 
+/** Podrijetlo mjernog instrumenta: upisuje ga student, jer ga podaci ne nose, a metodologija ga traži. */
+export interface ScaleInstrument { name?: string; author?: string; year?: string; example?: string }
+
+const INSTRUMENT_CHARS: Record<keyof ScaleInstrument, number> = { name: 200, author: 200, year: 20, example: 300 }
+export function cleanInstrument(value: ScaleInstrument | undefined): ScaleInstrument | undefined {
+  const entries = (Object.keys(INSTRUMENT_CHARS) as Array<keyof ScaleInstrument>).flatMap((key) => { const text = value?.[key]?.replace(/\s+/g, ' ').trim().slice(0, INSTRUMENT_CHARS[key]); return text ? [[key, text] as const] : [] })
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
 export interface StudentVariable {
   label: string
   kind: 'broj' | 'redoslijed' | 'kategorija' | 'ljestvica'
@@ -18,6 +27,7 @@ export interface StudentVariable {
   missing: number
   /** Čestice ljestvice ili druga napomena o tome kako je varijabla nastala. */
   note?: string
+  instrument?: ScaleInstrument
 }
 
 export interface StudentAnalysis {
@@ -81,6 +91,13 @@ function rec(value: unknown): Record<string, unknown> {
   return value
 }
 
+function parseInstrument(value: unknown): ScaleInstrument {
+  const raw = rec(value)
+  const out: ScaleInstrument = {}
+  for (const key of Object.keys(INSTRUMENT_CHARS) as Array<keyof ScaleInstrument>) if (raw[key] !== undefined) out[key] = str(raw[key], INSTRUMENT_CHARS[key])
+  return out
+}
+
 function parseLedger(value: unknown): StatsLedgerEntry[] {
   const entries = list(value, L.ledger).map((item) => {
     const row = rec(item)
@@ -103,12 +120,13 @@ function parseLedger(value: unknown): StatsLedgerEntry[] {
   return entries
 }
 
-const CELL_NUMBER = /^[-−]?[\d.,]+(?:\s?%)?$|^<\s?0,001$/
+/** Zvjezdice značajnosti uz koeficijent ("-0,36***") ne mijenjaju vrijednost. */
+const CELL_NUMBER = /^[-−]?[\d.,]+(?:\s?%)?\*{0,3}$|^<\s?0,001$/
 
 /** Brojčane ćelije prikaza koje nisu zapis knjige; prvi redak i prvi stupac su nazivi. */
 export function foreignCells(rows: readonly (readonly string[])[], ledger: readonly StatsLedgerEntry[]): string[] {
   const allowed = ledgerNumbers(ledger)
-  return rows.slice(1).flatMap((row) => row.slice(1)).filter((cell) => CELL_NUMBER.test(cell.trim()) && !allowed.has(signedCanonical(cell.replace(/[%<\s]/g, ''))))
+  return rows.slice(1).flatMap((row) => row.slice(1)).filter((cell) => CELL_NUMBER.test(cell.trim()) && !allowed.has(signedCanonical(cell.replace(/[%<\s*]/g, ''))))
 }
 
 function parseResults(value: unknown): StudentResults {
@@ -125,7 +143,7 @@ function parseResults(value: unknown): StudentResults {
       const row = rec(item)
       const kind = (['broj', 'redoslijed', 'kategorija', 'ljestvica'] as const).find((known) => known === row.kind)
       if (!kind || !count(row.valid) || !count(row.missing)) throw new Invalid('varijabla')
-      return { label: str(row.label, L.labelChars), kind, ...(row.unit !== undefined ? { unit: str(row.unit, 40) } : {}), valid: row.valid, missing: row.missing, ...(row.note !== undefined ? { note: str(row.note, L.textChars) } : {}) }
+      return { label: str(row.label, L.labelChars), kind, ...(row.unit !== undefined ? { unit: str(row.unit, 40) } : {}), valid: row.valid, missing: row.missing, ...(row.note !== undefined ? { note: str(row.note, L.textChars) } : {}), ...(row.instrument !== undefined ? { instrument: parseInstrument(row.instrument) } : {}) }
     }),
     analyses: list(raw.analyses, L.analyses).map((item) => {
       const row = rec(item)
@@ -185,6 +203,13 @@ export function itemText(label: string, entry: StatsLedgerEntry): string {
   if (!entry.ci) return value
   const decimals = /,(\d+)/.exec(entry.display)?.[1].length ?? 0
   return `${value}, 95 % IP [${entry.ci.map((bound) => formatHr(bound, decimals)).join('; ')}]`
+}
+
+/** "Aitkenova ljestvica prokrastinacije (Aitken, 1982); primjer čestice: ..." ili prazno kad student ništa nije upisao. */
+export function instrumentText(instrument: ScaleInstrument | undefined): string {
+  if (!instrument) return ''
+  const origin = [instrument.author, instrument.year].filter(Boolean).join(', ')
+  return [`${instrument.name ? `izvorna ljestvica: ${instrument.name}` : origin ? 'izvorna ljestvica' : ''}${origin ? ` (${origin})` : ''}`, instrument.example ? `primjer čestice: "${instrument.example}"` : ''].filter(Boolean).join('; ')
 }
 
 export function analysisLines(analysis: StudentAnalysis, results: Pick<StudentResults, 'ledger'>): string[] {

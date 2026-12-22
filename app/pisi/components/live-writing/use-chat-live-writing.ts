@@ -18,6 +18,7 @@ import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
 import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
 import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
@@ -34,7 +35,7 @@ import { writeCheckedChapter } from './checked-chapter'
 import { repairChapterSources } from './source-repair-step'
 import { useLiveSessionKeeper } from './use-live-session-keeper'
 import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
-import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
+import { MAX_CHECK_ATTEMPTS, priorChapterText, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
 /** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
@@ -237,7 +238,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript))
     const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
     // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
-    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence)
+    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence, ownNumbers(manuscript))
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
@@ -249,7 +250,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         onText: () => {},
       }))
       if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
-      const parsed = parseCitationCheckResponse(checked.raw, chapter.text)
+      const parsed = parseCitationCheckResponse(checked.raw, chapter.text, sourcesForAi(manuscript))
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
       return false
@@ -609,6 +610,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               const result = await writeCheckedChapter({
                 section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
+                priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 discipline: disciplineFor(manuscript, profile),
                 done: round === 1 ? done : undefined,
                 onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),

@@ -16,7 +16,7 @@ import { manuscriptCitationStyle } from '../../academic/citation-style'
 import { numbersFrom, renderCitationKeys } from '../../manuscript/citation-keys'
 import { citedReferenceList, referenceEntryText, referenceNotes, referenceNumber } from '../../manuscript/reference-list'
 import {
-  acceptFix, coverageBlocks, draftParts, lengthFindings, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
+  acceptFix, priorChapterText, coverageBlocks, draftParts, lengthFindings, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
@@ -49,7 +49,6 @@ import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskR
 import { foreignAbstractLanguage } from '../../server/writing-engine/foreign-abstract'
 import { specSectionFor, type PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { QualityManuscript } from '../rubric'
-import { withoutFootnoteBodies } from '../style/text'
 import type { ObranjeniSource } from './checks'
 import { withStudentData } from '../../academic/data-need'
 import { listPriceUsd, type FileProvider, type PaperCase, type PipelineSource, type StepAnswer } from './datoteke'
@@ -117,6 +116,8 @@ export interface PipelineResult {
   approvedPlan: AutopilotPlan | null
   chapters: ChapterReport[]
   citationChecks: Record<string, string>
+  /** Stil citiranja kojim je rad pisan (isti za upute, provjere i popis). */
+  citationStyle?: string
   /** Broj odlomaka punog teksta poslanih uz svako poglavlje. */
   evidencePassages: Record<string, number>
   /** Svi odlomci poslani uz poglavlja (za pokrivenost u tvrdim provjerama). */
@@ -255,6 +256,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
   // Isti stil za provjere i popis kao u uputi piscu.
   const paperChoice = manuscriptCitationStyle({ citationStyle: testCase.citationStyle, unitId: testCase.unitId }, testCase.profileHint ?? null)
   const paperStyle = paperChoice.key
+  result.citationStyle = paperStyle
   result.planOrigin = drafted.origin
   const approved = gate.passed ? approvePlan(drafted, testCase.workType, SIMULATED_APPROVAL_AT) : null
   if (!approved) { result.status = 'plan-odbijen'; return result }
@@ -277,13 +279,14 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
   // Isto kao autopilot-run: fusnote ranijih poglavlja, izvori rada i disciplina za provjeru bilježaka (pravni ključevi).
   const footnoteContext = (sectionId: string) => ({
     priorFootnotes: priorFootnotes(manuscript.sections, sectionId, Object.fromEntries(texts)),
+    priorText: priorChapterText(manuscript.sections, sectionId, Object.fromEntries(texts)),
     sources: manuscript.sources,
     discipline: disciplineFor(manuscript, testCase.profileHint ?? null),
   })
   let n = 0
   const chapterSections = chapterSectionsToWrite(manuscript)
   /** Riječi do sada napisanih poglavlja (naslovi i proza): osnova granice poglavlja prema ukupnom rasponu rada. */
-  const wordsOfText = (value: string) => (withoutFootnoteBodies(value).match(/\S+/g) ?? []).length
+  const wordsOfText = proseWords
   for (const section of chapterSections) {
     n += 1
     const tag = String(n).padStart(2, '0')
@@ -326,7 +329,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     }, 0)
     const sectionMax = specSectionFor(spec, section, manuscript.sections)?.wordMax || null
     const paperMax = [spec.totalWords.max, testCase.wordCount?.max].filter((value): value is number => typeof value === 'number' && value > 0).reduce<number | null>((min, value) => (min === null ? value : Math.min(min, value)), null)
-    const cap = chapterCap({ sectionMax, paperMax, writtenBefore, laterMin })
+    const cap = chapterCap({ sectionMin: specSectionFor(spec, section, manuscript.sections)?.wordMin, sectionMax, paperMax, writtenBefore, laterMin })
     const share = evidenceShare(coverage)
     const floor = specFloor(specSectionFor(spec, section, manuscript.sections), cap)
     const lengthTrace: LengthTrace[] = []

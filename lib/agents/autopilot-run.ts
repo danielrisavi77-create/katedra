@@ -52,7 +52,7 @@ import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
 import {
-  acceptFix, acceptRevision, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, priorChapterText, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { repairServerChapter, type ServerRepair } from './autopilot-source-repair'
@@ -66,7 +66,6 @@ import { specSectionFor } from '../server/writing-engine/paper-spec'
 import {
   acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from './length-budget'
-import { withoutFootnoteBodies } from '../quality/style/text'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { parseEvidenceSnapshots } from '../server/writing-engine/request'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
@@ -875,12 +874,12 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const chapterOrder = chapterSectionsToWrite(input.manuscript)
     const deliveredBefore = deliveredSections(input.results, { runId: input.runId, projectId: input.projectId, beforeOrder: step.order })
       .filter((item) => isChapterSection(input.manuscript, item.sectionId))
-    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + (withoutFootnoteBodies(item.text).match(/\S+/g) ?? []).length, 0)
+    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + proseWords(item.text), 0)
     const laterMin = chapterOrder.slice(chapterOrder.findIndex((item) => item.id === section.id) + 1).reduce((sum, later) => {
       const match = specSectionFor(lengthSpec, later, input.manuscript.sections)
       return sum + (match && !match.outsideTotal ? match.wordMin : 0)
     }, 0)
-    const lengthCap = chapterCap({ sectionMax: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMax || null, paperMax: lengthSpec.totalWords.max || null, writtenBefore, laterMin })
+    const lengthCap = chapterCap({ sectionMin: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMin, sectionMax: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMax || null, paperMax: lengthSpec.totalWords.max || null, writtenBefore, laterMin })
     const lengthShare = evidenceShare(coverage)
     const lengthFloor = specFloor(specSectionFor(lengthSpec, section, input.manuscript.sections), lengthCap)
     const lengthTrace: LengthTrace[] = []
@@ -998,6 +997,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     // Fusnote ranijih poglavlja (spremljene ili napisane u ovom runu) i izvori rada za provjeru bilježaka.
     const footnoteContext = {
       priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
+      priorText: priorChapterText(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
       sources: input.manuscript.sources,
       studentData: input.manuscript.meta?.studentData,
       discipline: disciplineFor(input.manuscript, engine.profile),

@@ -5,7 +5,7 @@
 // Odluka vlasnika (2026-12-12): en crtica u rasponima je ispravna, umetnuta crtica najvise 1 do 2 u cijelom radu;
 // brojanje je programsko, za cijeli rad. Razina: SIGNAL (skripta izricito nije blokirajuca).
 
-import { citationsIn, withoutCitations, withoutLocator, withoutPagePlaceholder } from './citation-refs'
+import { citationsIn, CITED_MARK, withoutCitations, withoutLocator, withoutPagePlaceholder } from './citation-refs'
 import { pyRound, firstChar, isLowerChar, isUpperChar, py, sentences, stripChars, words } from './text'
 import type { Chapter, StyleFinding, StyleSeverity } from './types'
 
@@ -19,7 +19,7 @@ export const TRAP_THRESHOLDS = {
 } as const
 
 const shorten = (t: string, n = 100): string => {
-  const s = t.trim().replace(/\s+/g, ' ')
+  const s = t.split(CITED_MARK).join('').trim().replace(/\s+/g, ' ')
   return s.length <= n ? s : `${s.slice(0, n - 1)}…`
 }
 
@@ -268,6 +268,9 @@ const CURRENCY: Array<[string, RegExp]> = [
   ['eur', py('\\d\\s*(?:€|eur[ao]?|EUR)\\b', 'i')],
 ]
 
+/** "95 % IP [-0,50; -0,26]" i "95-postotni interval pouzdanosti od 0,31 do 0,55": razina i granice intervala, ne udio uz postotak. */
+const CONFIDENCE_INTERVAL = /\d{2}(?:[.,]\d)?\s?(?:%|posto|-postotn\p{L}*)(?:-?tn\p{L}*)?\s+(?:(?:raspon|interval)\p{L}*(?:\s+pouzdanosti)?|IP|CI)(?:\s+(?:od|iznosi|je))*\s*[:=]?\s*(?:[[(][^\])]*[\])]|[-−]?\d+(?:[.,]\d+)?\s+do\s+[-−]?\d+(?:[.,]\d+)?)?/giu
+
 function sharesWithoutStatistics(t: string): string[] {
   const out: string[] = []
   for (const m of t.matchAll(SHARE)) {
@@ -285,8 +288,8 @@ export function checkUnits(chapters: Chapter[]): UnitHit[] {
   const out: UnitHit[] = []
   for (const ch of chapters) {
     for (const o of ch.paragraphs) {
-      const percents = o.match(PERCENT) ?? []
-      const shares = sharesWithoutStatistics(o)
+      const percents = o.replace(CONFIDENCE_INTERVAL, ' ').match(PERCENT) ?? []
+      const shares = sharesWithoutStatistics(o.replace(CONFIDENCE_INTERVAL, ' '))
       if (percents.length && shares.length) {
         out.push({ level: '!', chapter: ch.title, kind: 'udio i postotak zajedno',
           description: `${percents.slice(0, 3).join(', ')} uz ${shares.slice(0, 3).join(', ')} — ${shorten(o, 80)}` })
@@ -368,6 +371,9 @@ const FIRST_NOT_SCOPE = py(
 // Pravni izraz za gornju granicu nije tvrdnja o dosegu izvora: "najviše upravne novčane kazne", "najviše 30 dana", "najviši sud".
 const LEGAL_LIMIT = /\bnajviš\p{L}*\s+(?:(?:\p{L}+\s+){0,2}(?:kazn|iznos|sankcij|globa|naknad|rok|trajanj)\p{L}*|\d|sud\p{L}*|sudben\p{L}*)/giu
 
+/** Učestalost, stalni izraz i nabrojena cjelina nisu doseg: "svaka četiri sata", "svaki put", "sve više", "sve tri skupine". */
+const NOT_SCOPE = /(?<!\p{L})(?:svak\p{L}*\s+(?:put|dan|sat|tjedan|mjesec|\d+|dv(?:a|ije)|tri|četiri|pet|šest|sedam|osam|deset|nekoliko)|sv(?:e|a|i|ih|im|ima)\s+(?:više|manje|češće|bolje|već\p{L}*|\d+|dv(?:a|ije)|tri|triju|četiri|pet|šest)|prije\s+svega|unatoč\s+svem\p{L}*)(?!\p{L})/giu
+
 export interface ScopeHit { chapter: string; quantifiers: string[]; sentence: string }
 
 export function checkScopeWithCitation(chapters: Chapter[]): ScopeHit[] {
@@ -377,7 +383,7 @@ export function checkScopeWithCitation(chapters: Chapter[]): ScopeHit[] {
       for (const r of sentences(o)) {
         const refs = citationsIn(r)
         if (!refs.length) continue
-        const t = withoutCitations(r, refs).replace(FIRST_NOT_SCOPE, ' ').replace(LEGAL_LIMIT, ' ')
+        const t = withoutCitations(r, refs).replace(FIRST_NOT_SCOPE, ' ').replace(LEGAL_LIMIT, ' ').replace(NOT_SCOPE, ' ')
         const kv = [...new Set([...t.matchAll(QUANTIFIERS)].map((m) => m[0].toLowerCase()))].sort()
         if (kv.length) out.push({ chapter: ch.title, quantifiers: kv, sentence: shorten(r) })
       }
@@ -400,7 +406,7 @@ export interface ProseTrapsResult {
   scope: ScopeHit[]
 }
 
-export function analyzeProseTraps(chapters: Chapter[], cells: string[], opts: { citations: boolean } = { citations: true }): ProseTrapsResult {
+export function analyzeProseTraps(chapters: Chapter[], cells: string[], opts: { citations: boolean; /** Ista poglavlja s citatima svedenima na oznaku (brojčani i pravni dijalekt). */ cited?: Chapter[] } = { citations: true }): ProseTrapsResult {
   const allSentences = chapters.flatMap((c) => c.paragraphs.flatMap((o) => sentences(o)))
   return {
     words: chapters.reduce((a, c) => a + c.paragraphs.reduce((b, o) => b + words(o).length, 0), 0),
@@ -410,8 +416,8 @@ export function analyzeProseTraps(chapters: Chapter[], cells: string[], opts: { 
     punctuation: checkPunctuationTic(chapters),
     skeleton: checkParagraphSkeleton(chapters),
     units: checkUnits(chapters),
-    oneOffNumbers: opts.citations ? checkOneOffNumbers(chapters, cells) : [],
-    scope: opts.citations ? checkScopeWithCitation(chapters) : [],
+    oneOffNumbers: opts.citations ? checkOneOffNumbers(opts.cited ?? chapters, cells) : [],
+    scope: opts.citations ? checkScopeWithCitation(opts.cited ?? chapters) : [],
   }
 }
 

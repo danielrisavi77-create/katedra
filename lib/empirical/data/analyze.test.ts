@@ -2,7 +2,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { analyzeStudentTable, AnalysisError, decimalsFor, smallGroups } from './analyze'
+import { analyzeStudentTable, AnalysisError, decimalsFor, histogramBins, smallGroups } from './analyze'
+import { studentDataFindings } from './check'
 import { reviewColumns, type VariableKind } from './columns'
 import { parseStudentData, type StudentResults } from './student-data'
 import { parseTextTable, type RawTable } from './table'
@@ -73,6 +74,61 @@ describe('izračun nad studentovom tablicom prema pandas, scipy i statsmodels', 
     same(results, { N: r.n, ...describes(r.murder, 'V1'), ...describes(r.violent, 'V2'), 'A1.r': r.pearson.r, 'A1.p': r.pearson.p, 'A2.r2': r.ols.r2, 'A2.r2adj': r.ols.r2adj, 'A2.f': r.ols.f, 'A2.fp': r.ols.fp,
       ...Object.fromEntries(r.ols.b.flatMap((b: number, k: number) => [[`A2.k${k}.b`, b], [`A2.k${k}.se`, r.ols.se[k]], [`A2.k${k}.t`, r.ols.t[k]], [`A2.k${k}.p`, r.ols.p[k]]])) })
     r.ols.ci.forEach((bounds: number[], k: number) => ci(results, `A2.k${k}.b`, bounds))
+  })
+
+  it('matrica, standardizirani koeficijenti, stupnjevi slobode i pretpostavke prema statsmodels i scipy', async () => {
+    const table = load('ekonomija')
+    const results = await analyzeStudentTable({ table, variables: ['murder', 'poverty', 'hs_grad', 'single'].map((name) => col(table, name, 'broj')), requests: [{ type: 'predvidanje', outcome: 'murder', predictors: ['poverty', 'hs_grad', 'single'] }] })
+    const r = ref.pretpostavke
+    same(results, { 'A1.df1': r.df[0], 'A1.df2': r.df[1], 'A1.vif': r.vif, 'A1.bp': r.bp, 'A1.jb': r.jb, 'A1.cook': r.cook, 'V1.asim': r.asim, 'V1.splj': r.splj,
+      ...Object.fromEntries(r.beta.map((beta: number, k: number) => [`A1.k${k + 1}.beta`, beta])),
+      ...Object.fromEntries(Object.entries(r.matrica as Record<string, number[]>).flatMap(([key, [value, p]]) => [[`A0.r${key}`, value], [`A0.r${key}.p`, p]])) })
+    expect(results.analyses.find((item) => item.id === 'A1')!.items.map((item) => item.label)).toContain('F(3, 47)')
+    const matrix = results.displays.find((item) => item.id === 'T-korelacije')!
+    expect(matrix.rows.map((row) => row.length)).toEqual([5, 5, 5, 5, 5])
+    expect(matrix.rows[2][1]).toMatch(/^0,54\*{3}$/)
+    // Izmijenjen koeficijent u matrici ne prolazi zapis, iako nosi zvjezdice.
+    const data = { schemaVersion: 1 as const, status: 'imam' as const, at: '', results }
+    expect(parseStudentData(structuredClone(data))).not.toBeNull()
+    const broken = structuredClone(data)
+    broken.results.displays.find((item) => item.id === 'T-korelacije')!.rows[2][1] = '0,71***'
+    expect(parseStudentData(broken)).toBeNull()
+    const nurses = load('sestrinstvo')
+    const groups = await analyzeStudentTable({ table: nurses, variables: [col(nurses, 'Odjel', 'kategorija'), col(nurses, 'Znanje prije', 'broj')], requests: [{ type: 'odnos', a: 'Znanje prije', b: 'Odjel' }] })
+    same(groups, { 'A1.levene': r.levene.f, 'A1.levenep': r.levene.p })
+  })
+
+  it('prikaz navodi n na kojem je računat, a grafikon ne ponavlja tablicu', async () => {
+    const table = load('psihologija')
+    const at = (name: string) => table.header.indexOf(name)
+    const results = await analyzeStudentTable({
+      table, variables: [col(table, 'spol', 'kategorija'), col(table, 'godina', 'kategorija'), ...['s1', 's2', 's3', 's4'].map((name) => col(table, name, 'redoslijed', { missingCode: 99 })), col(table, 'san', 'broj')],
+      scales: [{ label: 'Stres', items: ['s1', 's2', 's3', 's4'].map(at), reversed: [at('s3')], min: 1, max: 5, instrument: { name: 'Ljestvica stresa', author: 'Cohen', year: '1983', example: ' ' } }], requests: [{ type: 'predvidanje', outcome: 'san', predictors: ['Stres'] }],
+    })
+    const n = ref.psihologija.pearson.n
+    expect(n).toBeLessThan(results.n)
+    expect(results.displays.find((item) => item.id === 'T-A1')?.source).toBe(`vlastito istraživanje (n = ${n})`)
+    const bars = results.displays.filter((item) => item.kind === 'grafikon')
+    expect(bars.map((item) => item.id)).toEqual(['G-R7', 'G-R8'])
+    for (const bar of bars) expect(bar.rows.slice(1).reduce((sum, row) => sum + Number(row[1]), 0)).toBe(results.variables.find((item) => bar.caption.endsWith(item.label))!.valid)
+    expect(results.variables.find((item) => item.label === 'Stres')?.instrument).toEqual({ name: 'Ljestvica stresa', author: 'Cohen', year: '1983' })
+    expect(parseStudentData(JSON.parse(JSON.stringify({ schemaVersion: 1, status: 'imam', at: '', results })))?.results).toEqual(results)
+    // Podatak o ljestvici koji je student upisao ne smije ostati oznaka; onaj koji nije upisao smije.
+    const ids = (text: string) => studentDataFindings({ text, role: 'metodologija', results }).filter((item) => item.id === 'podatak-postoji').length
+    expect([ids('Ljestvica potječe od [PODATAK: autor, godina i naziv izvorne ljestvice].'), ids('Primjer glasi [PODATAK: doslovan tekst jedne čestice].')]).toEqual([1, 0])
+    // Samo kategorije: jedno obilježje je u grafikonu, a ne i u tablici.
+    const only = await analyzeStudentTable({ table, variables: [col(table, 'spol', 'kategorija'), col(table, 'godina', 'kategorija')] })
+    expect(only.displays.map((item) => [item.id, item.rows.length])).toEqual([['T-uzorak', 3], ['G-V2', 6]])
+    expect(only.displays[1].rows[1][0]).toMatch(/^1 \(n = \d+\)$/)
+  })
+
+  it('razredi grafikona: okrugle granice, svaka vrijednost jednom, premalo podataka bez slike', () => {
+    const values = Array.from({ length: 41 }, (_, i) => 1 + i / 10)
+    const bins = histogramBins(values)!
+    expect(bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(41)
+    expect(bins[0].label).toBe('1 do 2')
+    expect(histogramBins(values.slice(0, 19))).toBeNull()
+    expect(histogramBins(Array.from({ length: 30 }, () => 3))).toBeNull()
   })
 
   it('svaki rezultat prolazi provjeru zapisa i nema sirovih redaka', async () => {

@@ -2,7 +2,8 @@
 // Server-only (bundle-guard). Zapis je na ulazu već provjeren (parseStudentData), a tekst se uspoređuje s istom knjigom
 // izračuna nakon pisanja (lib/empirical/data/check.ts).
 import type { SectionRole } from '../../academic/section-roles'
-import { analysisLines, type StudentDataV1, type StudentDisplay, type StudentResults } from '../../empirical/data/student-data'
+import { usedDisplays } from '../../empirical/data/assign'
+import { analysisLines, instrumentText, type StudentDataV1, type StudentDisplay, type StudentResults } from '../../empirical/data/student-data'
 import { chartText } from '../../manuscript/charts'
 import { tableText } from '../../manuscript/tables'
 import { DATA_RULE, fenceData } from './fence'
@@ -29,7 +30,9 @@ function sampleLines(results: StudentResults): string[] {
 }
 
 const KIND: Record<StudentResults['variables'][number]['kind'], string> = { broj: 'brojčana', redoslijed: 'ocjena na ljestvici', kategorija: 'skupina', ljestvica: 'ukupni rezultat ljestvice' }
-const variableLines = (results: StudentResults) => results.variables.map((item) => `- ${item.label}: ${KIND[item.kind]}${item.unit ? `, jedinica ${item.unit}` : ''}, valjanih ${item.valid}, bez odgovora ${item.missing}${item.note ? `; ${item.note}` : ''}`)
+const variableLines = (results: StudentResults) => results.variables.map((item) => `- ${item.label}: ${KIND[item.kind]}${item.unit ? `, jedinica ${item.unit}` : ''}, valjanih ${item.valid}, bez odgovora ${item.missing}${item.note ? `; ${item.note}` : ''}${item.instrument ? `; ${instrumentText(item.instrument)}` : ''}`)
+/** Obilježja sudionika za metodologiju: raspodjela skupina i dob, bez ishoda istraživanja. */
+const participantLines = (results: StudentResults) => results.analyses.filter((item) => item.title.startsWith('Raspodjela: ') || /^Opis: (?:dob|starost|godine života)(?!\p{L})/iu.test(item.title)).map((item) => `- ${item.title}: ${analysisLines(item, results).join('; ')}`)
 
 const displayText = (display: StudentDisplay): string => display.kind === 'grafikon'
   ? chartText({ caption: display.caption, source: display.source, kind: display.chart ?? 'stupci', rows: display.rows })
@@ -51,7 +54,7 @@ export function studentDataBlock({ results, role, displays, write }: { results: 
   const questions = results.analyses.filter((item) => /^A\d/.test(item.id))
   const values = fit(results.analyses.filter((item) => item.id !== 'uzorak').map((item) => `* ${item.title}: ${analysisLines(item, results).join('; ')}`), STUDENT_DATA_BLOCK_CHARS)
   const body = PROCEDURE_ROLES.has(role)
-    ? [...sampleLines(results), ...(role === 'metodologija' ? ['Varijable:', ...variableLines(results), ...results.analyses.flatMap((item) => analysisLines(item, results).filter((line) => line.startsWith('Cronbachova')).map((line) => `- ${item.title}: ${line}`))] : []), ...(questions.length ? ['Postupci:', ...questions.map((item) => `- ${item.title}. ${item.reason}`)] : [])]
+    ? [...sampleLines(results), ...(role === 'metodologija' ? [...(participantLines(results).length ? ['Obilježja sudionika (opis sudionika navodi brojeve i postotke po spolu i drugim obilježjima):', ...participantLines(results)] : []), 'Varijable:', ...variableLines(results), ...results.analyses.flatMap((item) => analysisLines(item, results).filter((line) => line.startsWith('Cronbachova')).map((line) => `- ${item.title}: ${line}`))] : []), ...(questions.length ? ['Postupci:', ...questions.map((item) => `- ${item.title}. ${item.reason}`)] : [])]
     : [...sampleLines(results), 'Rezultati:', ...values, ...(role === 'rasprava' || role === 'zakljucak' ? ['Ograničenja postupaka:', ...questions.map((item) => `- ${item.title}: ${item.reason}`)] : [])]
   const shown = write && displays.length ? [
     'GOTOVI PRIKAZI ZA OVAJ DIO: umetni svaki točno jednom, doslovno i kao zaseban odlomak, ondje gdje ga tekst tumači. U rečenici ga pozovi s "tablica u nastavku" ili "grafikon u nastavku", bez broja (numeracija nastaje u izvozu). Druge tablice i grafikone ne dodaj.',
@@ -74,7 +77,7 @@ export function studentDataPlanLines(data: StudentDataV1 | undefined): string[] 
     fenceData('podaci studenta', [...sampleLines(results), 'Varijable:', ...variableLines(results), ...(questions.length ? ['Provedeni postupci:', ...questions.map((item) => `- ${item.title}`)] : ['Provedena je samo deskriptivna obrada.'])].join('\n')),
     '- Istraživačko pitanje i hipoteze moraju se moći odgovoriti baš ovim varijablama i postupcima; ne planiraj podatke, testove ni skupine kojih nema. Hipoteze izvedi iz literature. Ishod obrade ovdje namjerno nije naveden: ne pretpostavljaj ga ni u tezi ni u opisu poglavlja.',
     '- Metodologija opisuje uzorak, varijable i postupke; poglavlje s rezultatima ima potpoglavlje o uzorku i po jedno za svako pitanje, naslovljeno nazivom varijabli.',
-    `- Prikazi su već izrađeni (${results.displays.length}); u "visuals" poglavlja s rezultatima navedi samo ove natpise:`,
-    fenceData('natpisi prikaza', results.displays.map((item) => `${item.kind}: ${item.caption}`).join('\n') || '(nema)'),
+    `- Prikazi su već izrađeni (${usedDisplays(results).length}); u "visuals" poglavlja s rezultatima navedi samo ove natpise:`,
+    fenceData('natpisi prikaza', usedDisplays(results).map((item) => `${item.kind}: ${item.caption}`).join('\n') || '(nema)'),
   ]
 }

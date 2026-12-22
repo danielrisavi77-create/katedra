@@ -19,6 +19,8 @@ export interface FieldCheckInput {
   /** Uloga dijela rada (metodologija, rezultati...); null kad nije poznata. */
   role: SectionRole | null
   sectionTitle: string
+  /** Tekst ranijih poglavlja: jednadžba se smije pozvati i iz poglavlja u kojem nije ispisana. */
+  priorText?: string
 }
 
 const clip = (value: string) => {
@@ -210,11 +212,16 @@ function technicalReferenceFindings(input: FieldCheckInput): FieldFinding[] {
   const text = withoutMarkers(input.text)
   const out: FieldFinding[] = []
   const equationRefs = [...text.matchAll(/(?<![\p{L}])(?:jednadžb\p{L}*|formul\p{L}*|izraz\p{L}*)\s+\((\d{1,3})\)/giu)].map((match) => match[1])
-  const equationLabels = new Set([...text.matchAll(/^.*\((\d{1,3})\)\s*$/gmu)].map((match) => match[1]))
-  const missing = [...new Set(equationRefs)].filter((number) => !equationLabels.has(number))
+  const labelsOf = (value: string) => [...value.matchAll(/^.*\((\d{1,3})\)\s*$/gmu)].map((match) => match[1])
+  const own = labelsOf(text)
+  const equationLabels = new Set([...own, ...labelsOf(input.priorText ?? '')])
+  // Bez teksta ranijih poglavlja broj manji od prve ovdašnje oznake pripada ranijem poglavlju (numeracija teče kroz rad).
+  const first = own.length ? Math.min(...own.map(Number)) : Number.NEGATIVE_INFINITY
+  const earlier = (number: string) => input.priorText === undefined && Number(number) < first
+  const missing = [...new Set(equationRefs)].filter((number) => !equationLabels.has(number) && !earlier(number))
   if (missing.length) {
     out.push({ id: 'struka-tehnika-jednadzba-bez-oznake', level: 'SIGNAL',
-      message: `Tekst se poziva na jednadžbu ${missing.map((number) => `(${number})`).join(', ')}, a u poglavlju nema retka s tom oznakom.`,
+      message: `Tekst se poziva na jednadžbu ${missing.map((number) => `(${number})`).join(', ')}, a ni ovdje ni u ranijim poglavljima nema retka s tom oznakom.`,
       advice: 'Jednadžbu napiši u zasebnom retku s brojem u zagradi na kraju, ili ispravi poziv.' })
   }
   const listingRefs = [...text.matchAll(/(?<![\p{L}])ispis\p{L}*\s+(\d{1,3})(?![\d])/giu)].map((match) => match[1])

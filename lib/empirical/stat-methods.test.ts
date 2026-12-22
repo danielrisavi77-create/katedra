@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { baseIndex, cagr, describe as describeValues, frequencyTable, percentChange, ratePer } from './stats/descriptive'
-import { cronbachAlpha, kruskalWallis, oneWayAnova, pairedT } from './stats/groups'
+import { cronbachAlpha, kruskalWallis, levene, oneWayAnova, pairedT } from './stats/groups'
 import { cohenKappa, krippendorffAlpha } from './stats/reliability'
 import { chiSquareIndependence, mannWhitney, pearson, spearman, tTest } from './stats/tests'
 import { STAT_METHOD_IDS, STAT_METHODS, type StatMethodId } from './types'
@@ -29,6 +29,7 @@ const WAVE_ONE: Record<WaveOne, () => number> = {
   pearson: () => pearson(x, y).r,
   spearman: () => spearman(x, y).r,
   one_way_anova: () => oneWayAnova([x, y, [4, 5, 9]]).p,
+  levene: () => levene([x, y, [4, 5, 9]]).p,
   kruskal_wallis: () => kruskalWallis([x, y, [4, 5, 9]]).p,
   paired_t: () => pairedT(x, y).p,
   cronbach_alpha: () => cronbachAlpha(x.map((value, i) => [value, y[i]])).alpha,

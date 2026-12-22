@@ -53,6 +53,30 @@ describe('Imaš li podatke?', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it('ljestvica: student upisuje autora i primjer tvrdnje, a prazna polja se ne spremaju', async () => {
+    const onSave = vi.fn<(data: StudentDataV1) => void>()
+    render(<StudentDataDialog onSave={onSave} onClose={() => {}} />)
+    click(/^Imam/)
+    fireEvent.change(screen.getByLabelText(/Ili zalijepi tablicu/), { target: { value: ['a;b', '1;2', '2;3', '4;4', '5;4', '3;3'].join('\n') } })
+    click('Učitaj zalijepljeno')
+    fireEvent.click(screen.getByLabelText(/značenje odgovora su točni/))
+    click('Dalje')
+    fireEvent.click(screen.getByText('Imam upitnik s ljestvicom'))
+    click('Dodaj ljestvicu')
+    fireEvent.change(screen.getByPlaceholderText('npr. Zadovoljstvo poslom'), { target: { value: 'Stres' } })
+    for (const name of ['a', 'b']) fireEvent.click(within(screen.getByRole('group', { name: 'Tvrdnje u ljestvici' })).getByLabelText(name))
+    click('Izračunaj')
+    await screen.findByRole('region', { name: 'Podaci o ljestvicama' })
+    fireEvent.change(screen.getByLabelText('Autor'), { target: { value: 'Cohen' } })
+    fireEvent.change(screen.getByLabelText('Primjer jedne tvrdnje'), { target: { value: 'Osjećam se napeto.' } })
+    // Povratak na pitanja i ponovni izračun ne gube upisano.
+    click('Natrag'); click('Izračunaj')
+    await screen.findByRole('region', { name: 'Podaci o ljestvicama' })
+    expect((screen.getByLabelText('Autor') as HTMLInputElement).value).toBe('Cohen')
+    click('Spremi')
+    expect(onSave.mock.calls[0][0].results?.variables.find((item) => item.label === 'Stres')?.instrument).toEqual({ author: 'Cohen', example: 'Osjećam se napeto.' })
+  })
+
   it('bez podataka: izbor prati upute fakulteta', () => {
     const onSave = vi.fn()
     const view = render(<StudentDataDialog profileId="ffzg-psihologija-diplomski" onSave={onSave} onClose={() => {}} />)
