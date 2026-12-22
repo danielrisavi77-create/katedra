@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
+import { CAPTCHA_FAILED_CODE, captchaFailureMessage, isCaptchaError, readCaptchaToken } from '@/lib/auth/captcha'
 
 export async function POST(request) {
   const origin = validateSameOriginRequest(request, { allowMissingOrigin: process.env.NODE_ENV !== 'production' })
@@ -15,11 +16,18 @@ export async function POST(request) {
   if (!email || !password) {
     return privateJson({ error: 'Unesi e-mail adresu i lozinku.' }, { status: 400 })
   }
+  const captcha = readCaptchaToken(body?.captchaToken)
+  if (!captcha.ok) return captchaFailed()
 
   try {
     const supabase = await createClient()
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      ...(captcha.token ? { options: { captchaToken: captcha.token } } : {}),
+    })
     if (error) {
+      if (isCaptchaError(error)) return captchaFailed()
       return privateJson({ error: 'Neispravna e-mail adresa ili lozinka.' }, {
         status: 401,
         headers: { 'Cache-Control': 'private, no-store' },
@@ -35,4 +43,11 @@ export async function POST(request) {
       headers: { 'Cache-Control': 'private, no-store' },
     })
   }
+}
+
+function captchaFailed() {
+  return privateJson({ error: captchaFailureMessage(), code: CAPTCHA_FAILED_CODE }, {
+    status: 400,
+    headers: { 'Cache-Control': 'private, no-store' },
+  })
 }
