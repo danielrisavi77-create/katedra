@@ -4,9 +4,10 @@ import { useMemo, useState } from 'react'
 
 import { buildDefensePack, defensePackMarkdown } from '../../../lib/defense/defense-pack'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+import { DefensePractice } from './defense-practice'
 
 /** Priprema obrane iz teksta rada (Val 10): kostur prezentacije, ključne brojke i vjerojatna pitanja. */
-export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick<ManuscriptV1, 'sections' | 'title' | 'meta'>; openMentorTasks: number }) {
+export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: ManuscriptV1; openMentorTasks: number }) {
   const pack = useMemo(() => buildDefensePack(manuscript), [manuscript])
   const [status, setStatus] = useState('')
 
@@ -43,6 +44,8 @@ export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick
         <button type="button" onClick={() => void copy()}>Kopiraj kostur</button>
       </div>
       {status && <p role="status">{status}</p>}
+
+      <DefensePractice manuscript={manuscript} questions={pack.questions} />
 
       <h4>Kostur prezentacije</h4>
       <ol className="pis-defense-slides">
