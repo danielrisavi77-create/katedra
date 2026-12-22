@@ -25,6 +25,7 @@ import { isInstitutionUrl, isPdfUrl, resolveWebHit, resolveWebHits, WEB_PROVIDER
 import { MISSING_AUTHOR_LOOKUPS, withFoundAuthors, withStandardBody } from './missing-authors'
 import { isHrcakFile, registerRefusal } from './web-pdf-policy'
 import type { WebHit } from '../../manuscript/source-web'
+import { WRITING_TASK_LIMITS } from '../../manuscript/ai-task-contract'
 
 export type MixBucket = keyof SourceMix
 
@@ -64,6 +65,8 @@ export interface RankedSource extends SourceCandidate {
   classicRank?: number
   /** Najcitiranija knjiga ili pregledni rad s pojmom teme u naslovu (core-literature.ts): uvijek ide u probir. */
   core?: boolean
+  /** Pričuva koja u probir ide prije repa odabira (web pogoci, knjige i primarna građa do kvote, pregledni radovi). */
+  screenFirst?: boolean
   /** Glavni pojam teme je u naslovu ili sazetku (bez ocjene modelom uvjet za relevantnost). */
   headHit?: boolean
   /**
@@ -1061,6 +1064,29 @@ export function screenItems(pool: DiscoverPool, limit: number, minBooks = 0, min
   return items
 }
 
+/** Mjesta u probiru za pričuvu s prednošću; ostatak pripada odabiru registra. */
+const RESERVE_FIRST_MAX = 24
+const RESERVE_REVIEWS = 6
+
+/**
+ * Pričuva za probir u aplikaciji, koji prima najviše WRITING_TASK_LIMITS.screenCandidates izvora. Probni rad u probir šalje i knjige do
+ * dvostruke kvote (screenItems); aplikacija je slala redom bodova, pa knjige i pregledni radovi nisu stizali do modela (mjereno
+ * 2026-12-22). Najprije web pogoci, knjige i primarna građa koje kvota traži te pregledni radovi, zatim ostalo redom bodova.
+ */
+export function screenReserve(rest: readonly RankedSource[], picked: readonly RankedSource[], needs: { books: number; primary: number }): RankedSource[] {
+  const first: RankedSource[] = []
+  const take = (count: number, member: (r: RankedSource) => boolean) => { first.push(...rest.filter((r) => member(r) && !first.includes(r)).slice(0, Math.max(0, count))) }
+  take(rest.length, (r) => r.provider.includes(WEB_PROVIDER))
+  const spare = (need: number, member: (r: RankedSource) => boolean) => Math.ceil(need * 1.5) - [...picked, ...first].filter(member).length
+  take(spare(needs.primary, isPrimary), isPrimary)
+  take(spare(needs.books, isMonograph), isMonograph)
+  take(RESERVE_REVIEWS, (r) => r.core === true && !isBook(r))
+  const lead = first.slice(0, RESERVE_FIRST_MAX)
+  const others = rest.filter((r) => !lead.includes(r))
+  const relevant = (r: RankedSource) => r.relevanceLevel === 'relevant' || r.core === true
+  return [...lead.map((r) => ({ ...r, screenFirst: true })), ...others.filter(relevant), ...others.filter((r) => !relevant(r))].slice(0, WRITING_TASK_LIMITS.screenCandidates)
+}
+
 /** Oznaka izvora dopunjenog do najmanjeg broja (vidi student u panelu izvora). */
 export const TOP_UP_LABEL = 'dopuna do minimuma: potvrdi'
 
@@ -1262,7 +1288,7 @@ export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; l
   // Pricuva za probir modelom: po pojmovima (ili dokazu) relevantni iz skupa koji nisu odabrani, i oni koje je stroza
   // presuda bez modela spustila na "mozda" (bez glavnog pojma). Model je jedini koji ih moze pustiti u rad.
   // Web pogoci na "mozda" idu u pricuvu, inace ih probir u aplikaciji nikad ne bi vidio.
-  const reserve = input.screening ? [] : pool.ranked.filter((r) => (r.relevanceLevel === 'relevant' || r.provider.includes(WEB_PROVIDER) || r.core === true) && !pickedIds.has(r.id)).slice(0, limit).map(withWebPdf)
+  const reserve = input.screening ? [] : screenReserve(pool.ranked.filter((r) => !pickedIds.has(r.id)), picked, needs).map(withWebPdf)
 
   // Trag svakog web pogotka koji nije na popisu: ono sto je otpalo pri skupljanju i ono sto je probir odbio.
   const rejectedWeb = input.screening ? poolIn.ranked.filter((r) => r.provider.includes(WEB_PROVIDER) && input.screening?.verdicts.get(r.id) === 'no').map((r) => ({ title: r.title, url: r.url ?? '', reason: `ocjena "ne": ${input.screening?.reasons.get(r.id) ?? 'bez razloga'}` })) : []
