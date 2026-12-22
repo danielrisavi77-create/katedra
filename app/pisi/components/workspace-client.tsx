@@ -1115,6 +1115,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onClose={() => setDrawerOpen(false)}
         onMetaChange={(field, value) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, [field]: value } }))}
         onRequestedLengthChange={(requestedLength) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, requestedLength } }))}
+        onAuthorStyleChange={(authorStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, authorStyle } }))}
         onAddSource={(source: ManuscriptSourceV1) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))}
         onRemoveSource={(id) => updateManuscript((current) => ({ ...current, sources: current.sources.filter((source) => source.id !== id) }))}
         onUpdateSources={(update) => void applySourceScreening(update, manuscript.projectId)}

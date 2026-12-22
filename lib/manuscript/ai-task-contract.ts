@@ -5,6 +5,7 @@
  */
 
 import type { RequestedLength } from '../academic/requested-length'
+import type { AuthorStyle } from '../quality/style/author-style'
 import type { AutopilotPlan } from './autopilot'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
 
@@ -92,6 +93,7 @@ export interface MetaSnapshot {
   profileId?: string
   researchKind?: 'empirijski' | 'teorijski'
   requestedLength?: RequestedLength
+  authorStyle?: AuthorStyle
 }
 
 export interface ManuscriptSnapshot {

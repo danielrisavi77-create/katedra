@@ -358,7 +358,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     }
   }
   guard('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
-    const report = checkStyle(markdown, { citationStyle: style })
+    const report = checkStyle(markdown, { citationStyle: style, rhythm: { discipline: input.discipline } })
     notRun.push(...report.skipped)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'stil', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),

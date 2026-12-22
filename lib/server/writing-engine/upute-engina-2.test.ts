@@ -17,7 +17,6 @@ import { FPZG_OVERLAY } from './faculties/fpzg'
 import { DATA_MARKER, NO_DATA_PROTOCOL, NO_DATA_ROLES, levelLinesForData, methodologyProtocol, protocolForData, roleContentForData, summaryContentLine } from './no-data'
 import { classifyResearch } from './paper-spec/research-kind'
 import { resolvePaperSpec } from './paper-spec/resolve'
-import { distinctConnectivesMinFor } from '../../quality/style/ai-style'
 import { buildWritingDoctrine, cohesionLines } from './writing-doctrine'
 
 const ROLES: SectionRole[] = ['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'prilozi', 'razrada']
@@ -232,17 +231,12 @@ describe('13. granice dijelova daju zbroj točno jednak planu', () => {
 
 describe('14. doktrina stila razmjerna duljini dijela', () => {
   const text = (words?: number) => cohesionLines(words).join('\n')
-  it('kratak dio ne traži 20 različitih veznika; "pa" ima gornju granicu; dvotočka je u doktrini', () => {
-    expect(text(300)).not.toContain('s najmanje 20 različitih')
-    // Prag je onaj iz provjere stila (distinctConnectivesMinFor), ne stroži: 300 riječi traži 4, ne 6.
-    expect(text(300)).toContain(`najmanje ${distinctConnectivesMinFor(300)} različitih`)
-    expect(distinctConnectivesMinFor(300)).toBe(4)
-    expect(text(300)).toMatch(/pa/)
+  it('ni kratak ni dug dio ne dobiva kvotu različitih veznika; granica za "jer" i "pa" prati duljinu', () => {
+    for (const words of [300, 3000, undefined]) expect(text(words)).not.toMatch(/najmanje \d+ različitih/)
+    expect(text(300)).toContain('"jer" i "pa" zajedno najviše 1×')
+    expect(text(3000)).toContain('na 1.000 riječi')
+    expect(text(300)).not.toContain('na 1.000 riječi')
     expect(buildWritingDoctrine(null, { words: 300 })).toMatch(/dvotočk/i)
-  })
-  it('negativna kontrola: dugi dio zadržava puni popis (20 različitih)', () => {
-    expect(text(3000)).toContain('s najmanje 20 različitih')
-    expect(text()).toContain('s najmanje 20 različitih')
   })
 })
 

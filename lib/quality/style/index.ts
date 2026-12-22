@@ -2,14 +2,15 @@
 // Svaki nalaz ima razinu SIGNAL ili HARD po `prioriteti.md`. HARD nalaz je jedini razlog za `needs_revision` u autopilotu;
 // SIGNAL ide u RUČNO PROVJERI i ne blokira predaju.
 
-import { aiStyleFindings, measureAiStyle, type AiStyleMeasures } from './ai-style'
+import { AI_STYLE_THRESHOLDS, aiStyleFindings, measureAiStyle, type AiStyleMeasures } from './ai-style'
 import { findMetaNotes, metaNoteFindings } from './meta-notes'
 import { analyzeProseTraps, proseTrapFindings, type ProseTrapsResult } from './prose-traps'
 import {
   measureRepetition, measureStyleHabits, repetitionFindings, styleHabitFindings,
   type RepetitionMeasures, type StyleHabitMeasures,
 } from './repetition'
-import { chaptersForAiStyle, chaptersForTraps, limitationParagraphs, loadMarkdown, withoutFixedMarkers, withoutFootnoteBodies, withoutSectionsWhere } from './text'
+import { measureParagraphs, medianAccepted, paragraphFindings, type ParagraphMeasures, type RhythmContext } from './rhythm'
+import { chaptersForAiStyle, chaptersForTraps, IZVOR, limitationParagraphs, loadMarkdown, NATPIS, withoutFixedMarkers, withoutFootnoteBodies, withoutSectionsWhere } from './text'
 import { foldDiacritics } from '../../evidence/text'
 import { sectionRole } from '../../academic/section-roles'
 import { AUTHOR_YEAR_STYLES, type CitationStyle, type StyleFinding, type StyleLevel } from './types'
@@ -17,6 +18,8 @@ import { AUTHOR_YEAR_STYLES, type CitationStyle, type StyleFinding, type StyleLe
 export interface StyleCheckOptions {
   /** Dijalekt citiranja. Zadano `autor-godina` (FPZG). Numericki i pravni dijalekt preskacu provjere e i f, otvoreno. */
   citationStyle?: CitationStyle
+  /** Vrsta rada, struka i uloga dijela: šire dopušten medijan rečenice gdje struka to pokazuje (rhythm.ts). */
+  rhythm?: RhythmContext
 }
 
 export interface StyleReport {
@@ -30,6 +33,7 @@ export interface StyleReport {
     traps: ProseTrapsResult
     repetition: RepetitionMeasures | null
     habits: StyleHabitMeasures
+    paragraphs: ParagraphMeasures
   }
 }
 
@@ -39,6 +43,27 @@ export function isForeignLanguageSection(title: string): boolean {
   return role === 'summary' || role === 'sazetak_strani'
 }
 const isLimitationTitle = (title: string): boolean => /\bogranicenj|\blimitations?\b/.test(foldDiacritics(title).toLowerCase())
+
+/** Naslov, natpis ili izvor prikaza upisan kao običan redak: nije rečenica, a kvari ritam (kratka "rečenica" od 3 do 8 riječi). */
+const isLabelLine = (line: string): boolean => NATPIS.test(line) || IZVOR.test(line) || (/^\d+(?:\.\d+)+\.?\s+\p{Lu}/u.test(line) && !/[.!?]$/.test(line))
+const withoutLabelLines = (text: string): string => text.split('\n').filter((line) => !isLabelLine(line.trim())).join('\n')
+
+/**
+ * Baždarenje nalaza paketa na hrvatskoj objavljenoj prozi (11 članaka s Hrčka, 2016. do 2020.): svih 11 ima manje od 15 veznih
+ * sredstava na 1.000 riječi (4,3 do 14,8), jer vezu nose zavisne rečenice i ponovljeni pojam koje popis veznika ne broji. Zato
+ * je niska gustoća nalaz samo uz kratke rečenice (tada veza doista nedostaje), a malo različitih veznika samo kad ih ima puno
+ * (mehanički šav). Mjere i `aiStyleFindings` ostaju paritetne s paketom.
+ */
+function calibrated(findings: StyleFinding[], m: AiStyleMeasures, rhythm: RhythmContext | undefined): StyleFinding[] {
+  const [lo, hi] = medianAccepted(rhythm)
+  return findings.filter((f) => {
+    if (f.id === 'medijan-prekratak') return m.median < lo
+    if (f.id === 'medijan-predug') return m.median > hi
+    if (f.id === 'kohezija-niska') return m.median < lo
+    if (f.id === 'veznici-malo-razlicitih') return m.cohesionPer1000 >= AI_STYLE_THRESHOLDS.cohesionPer1000[0]
+    return true
+  })
+}
 
 export function checkStyle(fullText: string, options: StyleCheckOptions = {}): StyleReport {
   const text = withoutSectionsWhere(fullText, isForeignLanguageSection)
@@ -51,7 +76,7 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
   // (inače "[treba izvor]" ispadne početak rečenice 76 puta). Mjerne funkcije ostaju paritetne s katedra-lite; izuzima ih ovaj ulaz.
   const measured = withoutFixedMarkers(text)
   // Popis literature nije proza: veznici, ograde i ritam na njemu ne znače ništa ("0 veznih sredstava" u Literaturi).
-  const prose = withoutSectionsWhere(measured, (title) => sectionRole(title) === 'literatura')
+  const prose = withoutLabelLines(withoutSectionsWhere(measured, (title) => sectionRole(title) === 'literatura'))
   const { paragraphs } = loadMarkdown(prose)
   const limitation = limitationParagraphs(prose, isLimitationTitle)
   const aiWhole = paragraphs.length ? measureAiStyle(paragraphs, undefined, { hedgeParagraphs: paragraphs.filter((p) => !limitation.has(p)) }) : null
@@ -64,9 +89,12 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
   const repetition = measureRepetition(measured)
   const habits = measureStyleHabits(measured)
 
+  const paragraphMeasures = measureParagraphs(paragraphs)
+
   const findings: StyleFinding[] = [
-    ...(aiWhole ? aiStyleFindings(aiWhole) : []),
-    ...aiChapterMeasures.flatMap((m) => aiStyleFindings(m, m.name, { part: true })),
+    ...(aiWhole ? calibrated(aiStyleFindings(aiWhole), aiWhole, options.rhythm) : []),
+    ...aiChapterMeasures.flatMap((m) => calibrated(aiStyleFindings(m, m.name, { part: true }), m, options.rhythm)),
+    ...paragraphFindings(paragraphMeasures),
     ...proseTrapFindings(traps),
     ...repetitionFindings(repetition),
     ...styleHabitFindings(habits),
@@ -78,12 +106,14 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
     findings,
     counts,
     skipped,
-    measures: { aiStyle: aiWhole, aiStyleChapters: aiChapterMeasures, traps, repetition, habits },
+    measures: { aiStyle: aiWhole, aiStyleChapters: aiChapterMeasures, traps, repetition, habits, paragraphs: paragraphMeasures },
   }
 }
 
-export { aiStyleFindings, measureAiStyle, AI_STYLE_THRESHOLDS } from './ai-style'
+export { aiStyleFindings, CONNECTIVES, measureAiStyle, AI_STYLE_THRESHOLDS } from './ai-style'
 export { analyzeProseTraps, proseTrapFindings, asideDashesIn, TRAP_THRESHOLDS } from './prose-traps'
 export { measureRepetition, measureStyleHabits } from './repetition'
 export { findMetaNotes, FIXED_MARKERS } from './meta-notes'
 export type { StyleFinding, StyleLevel, StyleSeverity, StyleDimension, Chapter, CitationStyle } from './types'
+export { medianTarget, roleRhythm, PARAGRAPH_THRESHOLDS, type RhythmContext } from './rhythm'
+export { measureAuthorStyle, normalizeAuthorStyle, AUTHOR_STYLE_MIN_WORDS, type AuthorStyle } from './author-style'

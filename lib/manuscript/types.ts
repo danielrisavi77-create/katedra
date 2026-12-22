@@ -1,4 +1,5 @@
 import type { RequestedLength } from '../academic/requested-length'
+import type { AuthorStyle } from '../quality/style/author-style'
 import type { ManuscriptSourceScreeningV1 } from './source-verdict'
 
 // s seminarski, z zavrsni, d diplomski, p specijalisticki, r doktorski
@@ -70,6 +71,8 @@ export interface ManuscriptMetaV1 {
   researchKind?: 'empirijski' | 'teorijski'
   /** Opseg koji traži mentor ili fakultet (neobavezno); tvrdo pravilo profila ima prednost (lib/academic/requested-length.ts). */
   requestedLength?: RequestedLength
+  /** Mjere studentova ranijeg teksta (samo brojke, bez teksta); pisac slijedi njegove navike (lib/quality/style/author-style.ts). */
+  authorStyle?: AuthorStyle
   currentState?: 'no_topic' | 'topic' | 'outline' | 'draft' | 'review' | 'almost_done'
   materials?: string[]
 }
