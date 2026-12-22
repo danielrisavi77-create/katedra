@@ -50,6 +50,13 @@ describe('čitanje tablice', () => {
     await expect(parseXlsx(await xlsx('<row r="1"><c r="A1"><v>1</v></c></row>', '', { state: 'hidden' }))).rejects.toThrow(/nema lista/)
     await expect(parseXlsx(new Uint8Array([1, 2, 3]))).rejects.toThrow(/nije moguće pročitati/)
   })
+  it('XLSX iz Google tablica: list sa state="visible" se čita, skriveni i vrlo skriveni ne', async () => {
+    const rows = '<row r="1"><c r="A1" t="inlineStr"><is><t>dob</t></is></c></row><row r="2"><c r="A2"><v>21</v></c></row>'
+    const [sheet] = await parseXlsx(await xlsx(rows, '', { state: 'visible' }))
+    expect(sheet.table.rows).toEqual([['21']])
+    for (const state of ['hidden', 'veryHidden']) await expect(parseXlsx(await xlsx(rows, '', { state }))).rejects.toThrow(/nema lista/)
+  })
+
   it('CSV iz starijeg Excela (Windows-1250) i nepodržana vrsta', async () => {
     const bytes = new Uint8Array([...'spol;x\n'].map((c) => c.charCodeAt(0)).concat([0x9e, 0x3b, 0x31]))
     expect((await readDataFile(new File([bytes], 'a.csv')))[0].table.rows[0]).toEqual(['ž', '1'])

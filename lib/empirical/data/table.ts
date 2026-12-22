@@ -116,7 +116,8 @@ export async function parseXlsx(bytes: ArrayBuffer | Uint8Array): Promise<SheetT
   const out: SheetTable[] = []
   for (const sheet of workbook.matchAll(/<sheet\b([^>]*)>/g)) {
     const target = targets.get(/\w+:id="([^"]*)"/.exec(sheet[1])?.[1] ?? '')
-    if (!target || attr(sheet[1], 'state')) continue
+    // Google tablice i mnogi alati uz vidljiv list pišu state="visible": preskaču se samo stvarno skriveni.
+    if (!target || (attr(sheet[1], 'state') ?? 'visible') !== 'visible') continue
     const xml = await read(target.startsWith('/') ? target.slice(1) : `xl/${target}`)
     if (!xml) continue
     const cells: string[][] = []
