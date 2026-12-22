@@ -2,6 +2,8 @@
 // Kriteriji ukljucivanja traze "jasan autor, godina i nakladnik ili casopis", pa model to mora vidjeti. Podaci su kratki
 // (granice u WRITING_TASK_LIMITS) i ne ulaze u potpis presude (sourceIdentity: id, naslov, godina, porijeklo).
 
+import { firstAuthorLabel } from '../academic/author-names'
+
 /** Vrste izvora koje probir prima (SourceType iz otkrivanja); nepoznata vrsta se odbija. */
 export const SCREEN_SOURCE_TYPES = ['article', 'preprint', 'book', 'chapter', 'conference', 'report', 'thesis', 'legal', 'dataset', 'other'] as const
 export type ScreenSourceType = (typeof SCREEN_SOURCE_TYPES)[number]
@@ -23,7 +25,7 @@ export function compactAuthors(authors: ReadonlyArray<{ family: string; given?: 
     const text = squash(authors)
     if (!text) return ''
     // "Prezime, Ime; Prezime, Ime": prezime je dio prije zareza. Bez ";" zapis je dvosmislen i ostaje cijel.
-    names = text.includes(';') ? text.split(';').map((part) => squash(part.split(',')[0] ?? '')).filter(Boolean) : [text]
+    names = text.includes(';') ? text.split(';').map((part) => squash(firstAuthorLabel(part) ?? '')).filter(Boolean) : [text]
   } else {
     names = (authors ?? []).map((a) => squash(a.family || a.given || '')).filter(Boolean)
   }

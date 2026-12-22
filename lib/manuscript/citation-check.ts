@@ -5,7 +5,10 @@
  * to je iskljucivo posao Lekte.
  */
 
+import { firstAuthorLabel } from '../academic/author-names'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
+import { familyNames } from '../academic/source-names'
+import { institutionName } from '../server/sources/normalize'
 import { MARKERS } from '../academic/markers'
 import { footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
@@ -227,11 +230,25 @@ function authorlessLegal(source: ManuscriptSourceV1): boolean {
   return value
 }
 
+/** Riječi koje povezuju dijelove prezimena ili naziva ustanove. */
+const LINK_WORDS = new Set(['de', 'del', 'della', 'der', 'den', 'des', 'di', 'da', 'das', 'do', 'dos', 'du', 'la', 'le', 'les', 'van', 'von', 'ter', 'ten', 'zu', 'za', 'of', 'for', 'the', 'aux', 'pour'])
+
 function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
   if (citation.kind === 'numeric') return null
   if (citation.kind === 'footnote') return citation.piece ? resolveFootnotePiece(citation.piece, sources) : null
-  const surnames = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
+  const tokens = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
+  // Čestice i veznici ("de", "za", "la") nisu ime: po njima bi "(Državni zavod za statistiku, 2023)" pao na AZOP iste godine.
+  const named = tokens.filter((token) => !LINK_WORDS.has(token))
+  const surnames = named.length ? named : tokens
   if (!surnames.length) return null
+  // Ustanova se prepoznaje po punom nazivu, prije usporedbe riječ po riječ.
+  const institution = institutionName(citation.author ?? '')
+  if (institution) {
+    const own = sources.map((source, index) => ({ index, year: source.year?.trim().slice(0, 4) })).filter(({ index }) => familyNames(sources[index].authors).some((family) => fold(family) === fold(institution)))
+    const exact = own.find((item) => !item.year || item.year === citation.year)
+    if (exact) return { index: exact.index }
+    if (own.length) return { index: own[0].index, yearMismatch: own[0].year as string }
+  }
   let mismatch: { index: number; yearMismatch: string } | null = null
   for (let index = 0; index < sources.length; index += 1) {
     // Pravni izvor bez autora (UEU, UFEU, propis): citat ga mora imenovati kraticom ili naslovom, ne jednom riječju
@@ -245,7 +262,8 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
     }
     const haystack = authorHaystack(sources[index])
     const hits = surnames.filter((surname) => new RegExp(`(?:^|[^\\p{L}])${surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^\\p{L}]|$)`, 'u').test(haystack))
-    if (hits.length === 0) continue
+    // Dvije ustanove dijele opće riječi naziva ("zavod", "agencija"), pa jedna zajednička riječ nije isti autor.
+    if (hits.length === 0 || (institution && hits.length * 2 <= surnames.length)) continue
     const year = sources[index].year?.trim().slice(0, 4)
     if (!year || year === citation.year) return { index }
     mismatch = mismatch ?? { index, yearMismatch: year }
@@ -257,7 +275,7 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
 const LEGAL_NUMBER = /(?<![\d.,])(?:\b[CT]-)?\d{1,5}\/\d{2,4}(?![\d/])/gu
 const STAT_NUMBER = /(?:\d+(?:[.,]\d+)?\s?(?:%|posto|postotn)|\d[\d.,\s]*\d?\s*(?:milijun|milijard|tisuć|eura|EUR|kuna|kn|€|\$)|\b\d{1,3}(?:\.\d{3})+\b|\b\d+,\d+\b|\b\d{2,}\b)/giu
 function hasStatNumber(sentence: string): boolean {
-  const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/gi, ' ')
+  const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl|toč|t)\.?\s*\d+(?:[–-]\d+)?/gi, ' ')
   const heading = /^\s*\d+(?:\.\d+)*\.?\s+\p{Lu}/u.test(cleaned) && cleaned.length < 80
   if (heading) return false
   for (const match of cleaned.matchAll(STAT_NUMBER)) {
@@ -275,7 +293,7 @@ function makeFinding(input: Omit<CitationFinding, 'id' | 'located'> & { located?
 }
 
 function sourceLabel(source: ManuscriptSourceV1): string {
-  const author = source.authors?.split(/[;,]/)[0]?.trim()
+  const author = firstAuthorLabel(source.authors)
   return [author, source.year, source.title].filter(Boolean).join(', ') || source.title
 }
 
@@ -300,7 +318,7 @@ function findNarrative(sentence: string): Array<ParsedCitation & { at: number; l
 function claimTextOf(stripped: string, narrative: ReadonlyArray<{ raw: string }>): string {
   let text = stripped
   for (const citation of narrative) text = text.replace(citation.raw.slice(citation.raw.lastIndexOf('(')), ' ')
-  return text.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
+  return text.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl|toč|t)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
 }
 
 interface SentenceCitations {
@@ -417,6 +435,13 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
   return { cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), numeric }
 }
 
+/**
+ * "odl. 374": redni broj odlomka u Katedri zalutao u citat. Izgleda kao točan navod, a u izvoru ne postoji (test engina
+ * 2026-12-22, pravo). Oznaka odluke ("odl. 12/2019", "odl. br. 5") nije taj oblik.
+ */
+export const INTERNAL_LOCATOR = /(?<![\p{L}\p{N}])odl\.\s*\d{1,4}(?![\d/]|\.?\s*\/)(?:\.?\s*(?:[,–-]|do|i)\s*\d{1,4}(?![\d/]))*/giu
+export const INTERNAL_LOCATOR_NOTE = 'je interni redni broj odlomka, ne oznaka u izvoru. Zamijeni ga stranicom, a u sudskoj odluci brojem točke; dok ih ne potvrdiš, stavi [PROVJERI STR.].'
+
 /** Odlomak punog teksta izvora (EvidenceSnapshot), dovoljno za provjeru brojki. */
 export interface CitationPassage { sourceId: string; text: string }
 
@@ -451,6 +476,9 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
     for (const index of item.sources) cited.add(index)
     for (const marker of new Set(sentence.match(markerPattern) ?? [])) {
       findings.push(makeFinding({ quote: sentence, problem: 'oznaka', note: DATA_MARKER_RE.test(marker) ? DATA_MARKER_NOTE : MARKER_NOTE[marker], severity: DATA_MARKER_RE.test(marker) ? 'vazno' : MARKER_SEVERITY[marker], origin: 'local' }))
+    }
+    for (const [locator] of sentence.matchAll(INTERNAL_LOCATOR)) {
+      findings.push(makeFinding({ quote: sentence, problem: 'provjeri_stranicu', note: `"${locator.trim()}" ${INTERNAL_LOCATOR_NOTE}`, severity: 'vazno', origin: 'local' }))
     }
     for (const citation of citations) {
       citationsInText += 1

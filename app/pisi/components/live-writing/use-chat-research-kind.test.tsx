@@ -7,6 +7,7 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { APPROVABLE_PLAN, callsOf, routeFetch, streamOf, TEST_SOURCE } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
+import { skipStudioHold } from '../../../../test/short-pacing'
 
 type Kind = 'empirijski' | 'teorijski'
 
@@ -19,8 +20,8 @@ const fixed: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Pop
 const sentKind = (index: number, fetchMock: Mock) =>
   ((callsOf(fetchMock, 'plan')[index].context.manuscript as unknown as { meta?: { researchKind?: Kind } }).meta?.researchKind)
 const fetchMock = vi.fn()
-beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { skipStudioHold(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('vrsta istraživanja uz plan: student potvrđuje ili mijenja prije pisanja', () => {
   it('plan pamti za koju je vrstu izgrađen i sa serverskim obrazloženjem', async () => {

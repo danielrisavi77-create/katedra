@@ -1,7 +1,7 @@
 // Imena autora i čisti tekst sažetka iz registra. Čisto i bez uvoza iz lib/server/writing-engine, pa ga smiju
 // koristiti i preglednik (pokrivenost dokazima, lib/academic/evidence-coverage) i server (izvori u uputi modelu,
 // lib/server/writing-engine/source-context, koji ove funkcije ponovno izvozi).
-import { isInitials, normalizeAuthor, splitName } from '../server/sources/normalize'
+import { institutionName, isInitials, normalizeAuthor, splitName } from '../server/sources/normalize'
 
 /**
  * "Prezime, Ime" a ne popis punih imena: prezime ne počinje inicijalom, a jedna je riječ, počinje
@@ -25,7 +25,11 @@ export function familyNames(authors: string | undefined): string[] {
   if (!raw) return []
   const listed = /;/.test(raw)
   const out: string[] = []
-  for (const part of raw.split(/;|&|\s+and\s+/i).map((item) => item.trim()).filter(Boolean)) {
+  // Ustanova ostaje cijela i kad u nazivu ima zarez ili "and" ("Ministry of Education, Science and Sports").
+  const parts = raw.split(';').flatMap((item) => (institutionName(item.split(/&|\s+and\s+/i)[0]) ? [item] : item.split(/&|\s+and\s+/i)))
+  for (const part of parts.map((item) => item.trim()).filter(Boolean)) {
+    const institution = institutionName(part)
+    if (institution) { out.push(institution); continue }
     if (!part.includes(',')) { out.push(splitName(part).family); continue }
     const pieces = part.split(',').map((item) => item.trim()).filter(Boolean)
     if (listed || familyGivenPair(pieces)) out.push(normalizeAuthor({ family: pieces[0], given: pieces.slice(1).join(' ') }).family)

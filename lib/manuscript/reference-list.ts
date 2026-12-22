@@ -7,6 +7,7 @@ import { assembleBody } from './autopilot'
 import { citationUsage } from './citation-check'
 import { countDocumentWords } from './model'
 import { referenceSegments, referenceText, type ReferenceFormatOptions } from './reference-format'
+import { firstAuthorLabel } from '../academic/author-names'
 import { sectionRole } from '../academic/section-roles'
 import type { ManuscriptSourceV1, ManuscriptV1, TiptapNode } from './types'
 
@@ -41,7 +42,7 @@ export function citedReferenceList(bodyText: string, sources: readonly Manuscrip
 }
 
 function sortKey(source: ManuscriptSourceV1): string {
-  const author = source.authors?.split(/[;,]/)[0]?.trim()
+  const author = firstAuthorLabel(source.authors)
   return `${author || source.title || ''} ${source.year ?? ''}`.trim()
 }
 
@@ -51,7 +52,7 @@ export function manuscriptBodyText(manuscript: Pick<ManuscriptV1, 'sections'>, p
 }
 
 function sourceName(source: ManuscriptSourceV1): string {
-  const author = source.authors?.split(/[;,]/)[0]?.trim()
+  const author = firstAuthorLabel(source.authors)
   return [author, source.year].filter(Boolean).join(' ') || source.title
 }
 
