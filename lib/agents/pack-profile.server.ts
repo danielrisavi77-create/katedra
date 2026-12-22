@@ -1,6 +1,7 @@
 // lib/agents/pack-profile.server.ts
 // Server-only čitanje Lektine projekcije pravila (public/katedra-pack.json) za doktrinu.
 // Informativno po ustavu §3: Katedra iz ovoga ne izvodi tvrdnju o usklađenosti.
+import { agreedUnitCitation } from '../academic/citation-style'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -64,17 +65,9 @@ export async function packProfileHint(profileId?: string): Promise<DoctrineProfi
   return (await packProfileRecord(profileId))?.hint ?? null
 }
 
-/** Najmanje profila iste ustanove koji se moraju slagati; jedan studij nije pravilo ustanove. */
-const MIN_AGREEING_PROFILES = 2
-
-/**
- * Citatni stil na kojem se slažu svi profili ustanove koji stil navode (potpisani sloj, najmanje dva). Opće pravilo ustanove za vrstu rada
- * ili studij o kojem Lekta nema podatak; nije potvrda za tu vrstu rada. Neslaganje, vlastiti stil ("custom") ili premalo profila: null.
- */
+/** Opće pravilo ustanove o stilu (agreedUnitCitation) iz paketa na serveru; isto računa i preglednik. */
 export async function unitCitation(unitId?: string | null): Promise<{ citation: string; profiles: number } | null> {
-  if (!unitId) return null
-  const stated = (await loadPack()).filter((item) => item.unitId === unitId && typeof item.citation === 'string' && item.citation.trim()).map((item) => String(item.citation).trim().toLowerCase())
-  return stated.length >= MIN_AGREEING_PROFILES && new Set(stated).size === 1 && stated[0] !== 'custom' ? { citation: stated[0], profiles: stated.length } : null
+  return unitId ? agreedUnitCitation(await loadPack(), unitId) : null
 }
 
 /** Profil kao hint i Lektin unitId kojem pripada (za sloj fakulteta u lib/server/writing-engine). */

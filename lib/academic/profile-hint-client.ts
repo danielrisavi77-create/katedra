@@ -4,6 +4,7 @@
  */
 
 import type { DisplayRule } from '../manuscript/palette'
+import { agreedUnitCitation } from './citation-style'
 import type { DocumentFacts, Margins } from './document-format'
 import type { LegacyWorkType } from '../manuscript/types'
 import { normalizeProfileDraft, normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
@@ -76,6 +77,8 @@ async function readPack(): Promise<Pack | null> {
 
 function toHint(p: PackProfile): DoctrineProfileHint {
   const hint: DoctrineProfileHint = {}
+  // Id bira pravilo stranice uz citat (page-locator), isto kao na serveru.
+  if (p.id) hint.id = p.id
   if (p.label) hint.label = p.label
   if (p.status) hint.status = p.status
   if (typeof p.citation === 'string' && p.citation) hint.citation = p.citation
@@ -96,6 +99,14 @@ function toHint(p: PackProfile): DoctrineProfileHint {
   const draft = normalizeProfileDraft(p.draft)
   if (draft) hint.draft = draft
   return hint
+}
+
+/** Sastavnica i njezin stil za provjere poglavlja u pregledniku: isti sloj koji server daje piscu (resolveEngineProfile). */
+export async function loadCitationLayer(profileId?: string | null, unitId?: string | null): Promise<{ unitId?: string; citation?: string }> {
+  if (!profileId && !unitId) return {}
+  const pack = await readPack()
+  const unit = (profileId ? pack?.profiles.get(profileId)?.unitId : undefined) || unitId || undefined
+  return { unitId: unit, citation: pack ? agreedUnitCitation(pack.profiles.values(), unit)?.citation : undefined }
 }
 
 export async function loadProfileHint(profileId?: string | null): Promise<DoctrineProfileHint | null> {
@@ -204,6 +215,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
   if (profile) {
     facts.status = profile.status === 'verified' ? 'verified' : 'partial'
     if (profile.label) facts.profileLabel = profile.label
+    facts.hint = toHint(profile)
+    if (profile.unitId) facts.unitId = profile.unitId
     const font = text(profile.font, 60)
     const size = inRange(profile.size, 8, 16)
     const spacing = inRange(profile.spacing, 1, 3)
@@ -229,6 +242,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     if (titlePage) facts.titlePage = titlePage
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')
   }
+  const shared = agreedUnitCitation(pack.profiles.values(), profile?.unitId || unitId)
+  if (shared) facts.unitCitation = shared.citation
   const unitName = text(unit?.name, 160)
   const institution = text(unit?.inst, 160)
   if (unitName) facts.unitName = unitName

@@ -41,13 +41,13 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   const section = manuscript.sections.find((item) => item.id === sectionId)
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const unitId = overlay?.unitId || manuscript.meta.unitId
-  const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })
-  const footnotes = choice.footnotes
+  const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile), unitId })
+  const { footnotes, numeric } = choice
   const cited = citedSourceOrder(chapterText, manuscript.sources)
-  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), fullTextIds, footnotes })
+  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), fullTextIds, footnotes, numeric })
   const others = manuscript.sources.length - cited.length
   const otherList = others > 0 && listChars > 0
-    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set([...fullTextIds, ...passages.map((item) => item.sourceId)]), exclude: new Set(cited), footnotes })
+    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set([...fullTextIds, ...passages.map((item) => item.sourceId)]), exclude: new Set(cited), footnotes, numeric })
     : ''
   const prompt = [
     DOCTRINE_BY_AGENT.citation,

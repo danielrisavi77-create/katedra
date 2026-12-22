@@ -27,8 +27,8 @@ describe('loadProfileHint', () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(pack)))
     vi.stubGlobal('fetch', fetchMock)
     const hint = await loadProfileHint('fpzg-diplomski')
-    expect(hint).toEqual({ label: 'FPZG, diplomski', status: 'verified', citation: 'fpzg', wordMin: 1, minReferences: 20, sections: ['Uvod'] })
-    expect(await loadProfileHint('bez-stila')).toEqual({})
+    expect(hint).toEqual({ id: 'fpzg-diplomski', label: 'FPZG, diplomski', status: 'verified', citation: 'fpzg', wordMin: 1, minReferences: 20, sections: ['Uvod'] })
+    expect(await loadProfileHint('bez-stila')).toEqual({ id: 'bez-stila' })
     expect(await loadProfileHint('nepoznat')).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
@@ -70,8 +70,9 @@ describe('loadDocumentFacts', () => {
   it('maps typography and the unit from the same cached pack, without touching the prompt hint', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(pack)))
     vi.stubGlobal('fetch', fetchMock)
+    // `hint` i `unitId` služe samo izboru citatnog stila (citation-style), istom kao u uputi piscu.
     expect(await loadDocumentFacts('fpzg-zavrsni', 'fpzg')).toEqual({
-      profileFound: true, status: 'partial', profileLabel: 'FPZG, završni', font: 'Times New Roman', size: 12, spacing: 1.5, citation: 'fpzg',
+      hint: expect.objectContaining({ citation: 'fpzg' }), unitId: 'fpzg', profileFound: true, status: 'partial', profileLabel: 'FPZG, završni', font: 'Times New Roman', size: 12, spacing: 1.5, citation: 'fpzg',
       sections: ['sadržaj', 'uvod'], unitName: 'Fakultet političkih znanosti', institution: 'Sveučilište u Zagrebu',
     })
     expect(await loadProfileHint('fpzg-zavrsni')).not.toHaveProperty('font')
@@ -81,7 +82,7 @@ describe('loadDocumentFacts', () => {
   it('drops out-of-range or malformed values instead of guessing', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(pack))))
     const facts = await loadDocumentFacts('los-unos', null)
-    expect(facts).toEqual({ profileFound: true, status: 'partial', unitName: 'Fakultet političkih znanosti', institution: 'Sveučilište u Zagrebu' })
+    expect(facts).toEqual({ hint: expect.any(Object), unitId: 'fpzg', profileFound: true, status: 'partial', unitName: 'Fakultet političkih znanosti', institution: 'Sveučilište u Zagrebu' })
   })
 
   it('maps structured margins, justify and the page-number scheme when the pack carries them', async () => {

@@ -8,9 +8,11 @@
 import { firstAuthorLabel } from '../academic/author-names'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { familyNames } from '../academic/source-names'
+import { foldName, isInflectedName, plainHyphens } from '../academic/name-fold'
 import { institutionName } from '../server/sources/normalize'
 import { MARKERS } from '../academic/markers'
-import { footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
+import { keyGroups, parenthesizedNumbers } from './citation-keys'
+import { citedFamilies, footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
@@ -141,16 +143,21 @@ export function splitMarkers(text: string): Array<{ text: string; marker: boolea
   return parts
 }
 
-function fold(value: string): string {
-  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
-}
+const fold = foldName
 function normalizeQuote(value: string): string { return fold(value).replace(/\s+/g, ' ').trim() }
 function trimQuote(value: string): string {
   const clean = value.replace(/\s+/g, ' ').trim()
   return clean.length > QUOTE_MAX ? `${clean.slice(0, QUOTE_MAX - 1).trimEnd()}…` : clean
 }
 
-const ABBREVIATION = /(?:\b(?:str|br|npr|tzv|čl|god|usp|vol|izd|ur|prev|sl|tbl|op|cit|itd|itsl|dr|prof|sc|mr|tj|ibid|pp|st|stavak|al|et al)|\b\p{Lu})\.$/iu
+const ABBREVIATION = /(?<![\p{L}\p{N}])(?:str|br|npr|tzv|čl|toč|god|usp|vol|izd|ur|prev|sl|tbl|op|cit|itd|itsl|dr|doc|prof|sc|mr|mag|tj|ibid|pp|st|stavak|al|et al|\p{L})\.$/iu
+/**
+ * "X i sur. (2007)": kratica skupine autora ispred godine ili oznake. Bez ovoga se narativni citat prerezao na "X i sur." i
+ * "(2007) ...", pa izvor nije bio prepoznat i nije ušao u popis literature (test engina out11, FFZG). Ispred velikog slova
+ * "sur." i dalje smije završiti rečenicu.
+ */
+const GROUP_ABBREVIATION = /(?<!\p{L})(?:sur|suradn|al)\.$/iu
+const YEAR_OPENS = /^\((?:1[5-9]|20)\d{2}/
 
 /** Recenice s ocuvanim abrevijaturama i citatima ("str. 12", "J. Smith"). */
 export function splitSentences(text: string): string[] {
@@ -158,22 +165,41 @@ export function splitSentences(text: string): string[] {
   const merged: string[] = []
   for (const piece of rough) {
     const previous = merged[merged.length - 1]
-    if (previous && ABBREVIATION.test(previous)) merged[merged.length - 1] = `${previous} ${piece}`
+    if (previous && (ABBREVIATION.test(previous) || YEAR_OPENS.test(piece) || (GROUP_ABBREVIATION.test(previous) && /^[([]/.test(piece)))) merged[merged.length - 1] = `${previous} ${piece}`
     else merged.push(piece)
   }
   return merged.filter((sentence) => sentence.trim().length > 0)
 }
 
-interface ParsedCitation { raw: string; kind: 'author-year' | 'numeric' | 'footnote'; author?: string; year?: string; numbers?: number[]; piece?: FootnotePiece }
+interface ParsedCitation { raw: string; kind: 'author-year' | 'numeric' | 'footnote'; author?: string; year?: string; numbers?: number[]; /** Citat ključem izvora ([@...]); broj je tada indeks izvora plus jedan, ne broj iz teksta. */ keyed?: boolean; piece?: FootnotePiece; /** Izvori koje je već razriješio puni naziv ustanove. */ resolved?: number[] }
 
 const YEAR = /(?:1[5-9]|20)\d{2}[a-z]?/
+const LEAD_IN = /^\s*(?:(?:usp\.|usporedi|vidi|v\.|npr\.|primjerice|cf\.|o tome|više)(?:\s+(?:i|npr\.|više|u|kod))*:?\s+)+/iu
+const GROUP_TAIL = /[,\s]+(?:et al\.?|i sur\.?|i suradni(?:ci|ce|ka|cima)|i dr\.?)$/iu
+/** "X, 1974, prema Y, 2024": u popisu je Y, djelo koje je student čitao; X je izvorni autor sekundarnog navoda. */
+const SECONDARY = /(?<!\p{L})prema\s+(?=[^]*(?:1[5-9]|20)\d{2})/iu
+
 function parseAuthorYear(part: string): ParsedCitation | null {
-  const cleaned = part.replace(/^\s*(?:usp\.|vidi|v\.|npr\.|cf\.)\s*/i, '').trim()
+  const pieces = part.split(SECONDARY)
+  const cleaned = pieces[pieces.length - 1].replace(LEAD_IN, '').trim()
   const match = cleaned.match(new RegExp(`^(.*?)[,\\s]+(${YEAR.source})\\.?(?:\\s*[,:]\\s*.*)?$`, 'u'))
   if (!match) return null
-  const author = match[1].replace(/\s+(?:et al\.?|i sur\.?|i dr\.?)$/i, '').trim()
+  const author = match[1].replace(GROUP_TAIL, '').trim()
   if (!author || !/\p{L}{2}/u.test(author) || /^\d/.test(author)) return null
   return { raw: part.trim(), kind: 'author-year', author, year: match[2].slice(0, 4) }
+}
+
+/** Citati jedne zagrade: "(Horvat, 2019; 2021; usp. i Kovač, 2020)". Samo godina iza točke sa zarezom ima autora prethodnog dijela. */
+function parseBracket(inner: string): ParsedCitation[] {
+  const out: ParsedCitation[] = []
+  for (const part of inner.split(';')) {
+    const parsed = parseAuthorYear(part)
+    if (parsed) { out.push(parsed); continue }
+    const previous = out[out.length - 1]
+    const year = new RegExp(`^\\s*(${YEAR.source})\\.?(?:\\s*[,:].*)?$`, 'u').exec(part)?.[1]
+    if (previous && year) out.push({ ...previous, raw: part.trim(), year: year.slice(0, 4) })
+  }
+  return out
 }
 
 /**
@@ -201,16 +227,21 @@ function parseNumbers(inner: string): number[] | null {
   return numbers.length ? numbers : null
 }
 
-function findCitations(sentence: string, allowParenNumbers: boolean): { citations: ParsedCitation[]; stripped: string } {
+function findCitations(sentence: string, allowParenNumbers: boolean, sources: readonly ManuscriptSourceV1[]): { citations: ParsedCitation[]; stripped: string } {
   const citations: ParsedCitation[] = []
   let stripped = sentence
+  for (const group of keyGroups(sentence, sources)) {
+    citations.push({ raw: group.raw, kind: 'numeric', keyed: true, numbers: group.items.map((item) => (item.index === null ? 0 : item.index + 1)) })
+    stripped = stripped.replace(group.raw, ' ')
+  }
   for (const match of sentence.matchAll(/\(([^()]{1,200})\)/g)) {
     const inner = match[1]
-    const parts = inner.split(';')
-    const parsed = parts.map(parseAuthorYear)
-    if (parsed.every(Boolean)) { citations.push(...(parsed as ParsedCitation[])); stripped = stripped.replace(match[0], ' '); continue }
-    const numbers = allowParenNumbers ? parseNumbers(inner) : null
-    if (numbers) { citations.push({ raw: match[0], kind: 'numeric', numbers }); stripped = stripped.replace(match[0], ' ') }
+    const parsed = parseBracket(inner)
+    if (parsed.length) { citations.push(...parsed); stripped = stripped.replace(match[0], ' '); continue }
+  }
+  if (allowParenNumbers) for (const { raw, inner } of parenthesizedNumbers(sentence)) {
+    const numbers = parseNumbers(inner)
+    if (numbers) { citations.push({ raw, kind: 'numeric', numbers }); stripped = stripped.replace(raw, ' ') }
   }
   for (const match of sentence.matchAll(/\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]/g)) {
     const numbers = parseNumbers(match[1])
@@ -221,6 +252,14 @@ function findCitations(sentence: string, allowParenNumbers: boolean): { citation
 
 // Autor se traži u polju autora; naslov samo kad autor nije upisan (riječ iz naslova nije identitet autora).
 function authorHaystack(source: ManuscriptSourceV1): string { return fold(source.authors?.trim() ? source.authors : source.title) }
+
+// Prezimena autora i tekst za usporedbu računaju se jednom po izvoru: provjera ih traži za svaki citat dugog poglavlja.
+const NAMES_CACHE = new WeakMap<ManuscriptSourceV1, { families: string[]; haystack: string }>()
+function namesOf(source: ManuscriptSourceV1): { families: string[]; haystack: string } {
+  let value = NAMES_CACHE.get(source)
+  if (!value) { value = { families: citedFamilies(source.authors), haystack: authorHaystack(source) }; NAMES_CACHE.set(source, value) }
+  return value
+}
 
 // Vrsta izvora (pravni bez autora) računa se jednom po izvoru, ne za svaki citat dugog poglavlja.
 const LEGAL_CACHE = new WeakMap<ManuscriptSourceV1, boolean>()
@@ -233,10 +272,27 @@ function authorlessLegal(source: ManuscriptSourceV1): boolean {
 /** Riječi koje povezuju dijelove prezimena ili naziva ustanove. */
 const LINK_WORDS = new Set(['de', 'del', 'della', 'der', 'den', 'des', 'di', 'da', 'das', 'do', 'dos', 'du', 'la', 'le', 'les', 'van', 'von', 'ter', 'ten', 'zu', 'za', 'of', 'for', 'the', 'aux', 'pour'])
 
-function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
+interface SourceMatch {
+  index: number
+  yearMismatch?: string
+  /** Djela istih autora i iste godine: citat bez slova uz godinu ("1998a") ne kaže koje je, pa vrijede sva. */
+  same?: number[]
+}
+
+const hasWord = (haystack: string, word: string): boolean => new RegExp(`(?:^|[^\\p{L}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^\\p{L}]|$)`, 'u').test(haystack)
+const wordsOfName = (name: string): string[] => fold(name).split(/[^\p{L}]+/u).filter((word) => word.length > 1)
+const yearOf = (source: ManuscriptSourceV1): string => source.year?.trim().slice(0, 4) ?? ''
+const NOT_NAMES = new Set(['i', 'et', 'al', 'and', 'te', 'sur', 'dr', 'suradnici', 'suradnika', 'suradnicima', 'suradnice'])
+
+/** Riječi prvog autora iz citata: "Plantić Tadić, Ivanković i Džajić" daje "plantic", "tadic". */
+const leadWords = (author: string): string[] => wordsOfName(author.split(/,|\s(?:i|and|te|et)\s|&/u)[0]).filter((word) => !NOT_NAMES.has(word) && !LINK_WORDS.has(word))
+
+function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[], form: 'zagrada' | 'narativni' | 'padež' = 'zagrada'): SourceMatch | null {
+  const inflected = form === 'padež'
   if (citation.kind === 'numeric') return null
   if (citation.kind === 'footnote') return citation.piece ? resolveFootnotePiece(citation.piece, sources) : null
-  const tokens = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
+  if (citation.resolved?.length) return { index: citation.resolved[0], ...(citation.resolved.length > 1 ? { same: citation.resolved.slice(1) } : {}) }
+  const tokens = wordsOfName(citation.author ?? '').filter((token) => !NOT_NAMES.has(token))
   // Čestice i veznici ("de", "za", "la") nisu ime: po njima bi "(Državni zavod za statistiku, 2023)" pao na AZOP iste godine.
   const named = tokens.filter((token) => !LINK_WORDS.has(token))
   const surnames = named.length ? named : tokens
@@ -244,32 +300,66 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
   // Ustanova se prepoznaje po punom nazivu, prije usporedbe riječ po riječ.
   const institution = institutionName(citation.author ?? '')
   if (institution) {
-    const own = sources.map((source, index) => ({ index, year: source.year?.trim().slice(0, 4) })).filter(({ index }) => familyNames(sources[index].authors).some((family) => fold(family) === fold(institution)))
-    const exact = own.find((item) => !item.year || item.year === citation.year)
-    if (exact) return { index: exact.index }
-    if (own.length) return { index: own[0].index, yearMismatch: own[0].year as string }
+    const own = sources.map((source, index) => ({ index, year: yearOf(source) })).filter(({ index }) => familyNames(sources[index].authors).some((family) => fold(family) === fold(institution)))
+    const exact = own.filter((item) => item.year === citation.year)
+    if (exact.length) return { index: exact[0].index, ...(exact.length > 1 ? { same: exact.slice(1).map((item) => item.index) } : {}) }
+    const undated = own.find((item) => !item.year)
+    if (undated) return { index: undated.index }
+    if (own.length) return { index: own[0].index, yearMismatch: own[0].year }
   }
-  let mismatch: { index: number; yearMismatch: string } | null = null
+  let mismatch: SourceMatch | null = null
+  const found: Array<{ index: number; score: number }> = []
   for (let index = 0; index < sources.length; index += 1) {
+    const source = sources[index]
+    const year = yearOf(source)
     // Pravni izvor bez autora (UEU, UFEU, propis): citat ga mora imenovati kraticom ili naslovom, ne jednom riječju
     // naslova, inače bi "(UFEU, 2016)" pao na UEU jer oba naslova imaju riječ "Ugovor".
-    if (authorlessLegal(sources[index])) {
-      if (!matchesLegalKey(citation.author ?? '', sources[index])) continue
-      const legalYear = sources[index].year?.trim().slice(0, 4)
-      if (!legalYear || legalYear === citation.year) return { index }
-      mismatch = mismatch ?? { index, yearMismatch: legalYear }
+    if (authorlessLegal(source)) {
+      if (!matchesLegalKey(citation.author ?? '', source)) continue
+      if (!year || year === citation.year) return { index }
+      mismatch = mismatch ?? { index, yearMismatch: year }
       continue
     }
-    const haystack = authorHaystack(sources[index])
-    const hits = surnames.filter((surname) => new RegExp(`(?:^|[^\\p{L}])${surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^\\p{L}]|$)`, 'u').test(haystack))
+    const { families, haystack } = namesOf(source)
+    let hits: string[]
+    if (inflected) {
+      const own = families.flatMap(wordsOfName)
+      hits = surnames.filter((surname) => own.some((word) => isInflectedName(surname, word)))
+    } else {
+      hits = surnames.filter((surname) => hasWord(haystack, surname))
+      // Izvor bez autora citira se izdavačem ("(OECD, 2021)"): samo kad izdavač nosi cijelo ime iz citata, a godina je ista.
+      if (!hits.length && !source.authors?.trim() && source.venue && year === citation.year && surnames.every((surname) => hasWord(fold(source.venue as string), surname))) hits = surnames
+    }
     // Dvije ustanove dijele opće riječi naziva ("zavod", "agencija"), pa jedna zajednička riječ nije isti autor.
     if (hits.length === 0 || (institution && hits.length * 2 <= surnames.length)) continue
-    const year = sources[index].year?.trim().slice(0, 4)
-    if (!year || year === citation.year) return { index }
-    mismatch = mismatch ?? { index, yearMismatch: year }
+    // Prvi autor citata je prvi autor djela. U zagradi je to uvjet: "(Kovač i Horvat, 2020)" nije Horvatov rad iz iste godine.
+    // U rečenici ispred imena može stajati druga velika riječ ("Nadalje, Horvat (2020)"), pa ondje samo odlučuje među pogocima.
+    const own = families.length ? wordsOfName(families[0]) : []
+    const chunk = leadWords(citation.author ?? '')
+    const lead = chunk.some((word) => own.includes(word) || (inflected && own.some((name) => isInflectedName(word, name))))
+      // Svaka riječ prvog autora u zagradi mora biti njegova: "(Sviličić Kovač, 2024)" nije "Sviličić, Nikša".
+      && (form !== 'zagrada' || chunk.every((word) => hasWord(haystack, word)))
+    if (form === 'zagrada' && families.length && !institution && !lead) continue
+    if (year && year !== citation.year) { mismatch = mismatch ?? { index, yearMismatch: year }; continue }
+    found.push({ index, score: (year ? 4 : 0) + (lead ? 2 : 0) + hits.length / surnames.length })
   }
-  return mismatch
+  if (!found.length) return mismatch
+  const best = Math.max(...found.map((item) => item.score))
+  const [first, ...rest] = found.filter((item) => item.score === best)
+  const authorsOf = (index: number): string => namesOf(sources[index]).families.map(fold).join('|')
+  const same = rest.filter(({ index }) => yearOf(sources[index]) && authorsOf(index) && authorsOf(index) === authorsOf(first.index)).map((item) => item.index)
+  return { index: first.index, ...(same.length ? { same } : {}) }
 }
+
+/** Narativni citat smije imati prezime u padežu ("Analiza Keatinga (2017)"); sklonidba vrijedi tek kad nominativ ne daje isti rad i godinu. */
+function matchNarrative(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): SourceMatch | null {
+  const direct = matchSource(citation, sources, 'narativni')
+  if (direct && !direct.yearMismatch) return direct
+  const cased = matchSource(citation, sources, 'padež')
+  return cased && !cased.yearMismatch ? cased : direct
+}
+
+const indexesOf = (match: SourceMatch): number[] => [match.index, ...(match.same ?? [])]
 
 /** Oznaka propisa ili predmeta (NN 93/14, (EU) 2016/679, C-34/21, br. 61496/08) je identifikator, ne podatak koji mora biti u građi. */
 const LEGAL_NUMBER = /(?<![\d.,])(?:\b[CT]-)?\d{1,5}\/\d{2,4}(?![\d/])/gu
@@ -297,21 +387,57 @@ function sourceLabel(source: ManuscriptSourceV1): string {
   return [author, source.year, source.title].filter(Boolean).join(', ') || source.title
 }
 
-// Narativni citat "Horvat (2020)", "Horvat i Kovač (2020: 45)", "Prema Horvat i sur. (2020)" (port
-// CITE_AY_NARRATIVE_RE iz rad-audit common.py). Služi samo vezi rečenice s izvorom (brojke, redoslijed
-// citiranja i necitirani izvori); citat koji se ne poveže s popisom ovdje se ne prijavljuje.
-const NARRATIVE = /(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*)\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?(?:\s*[:,]\s*(?:str\.|s\.|p\.|pp\.|čl\.)?\s*(?:[\dxivlcdmXIVLCDM]+(?:\s*[-–]\s*[\dxivlcdmXIVLCDM]+)?|\[PROVJERI (?:STR\.|ČL\.|NN BR\.)\]))?\)/gu
+// Narativni citat "Horvat (2020)", "Horvat i Kovač (2020: 45)", "Prema Horvat i sur. (2020)", "Klassen, R. M., et al. (2007)"
+// (port CITE_AY_NARRATIVE_RE iz rad-audit common.py). Služi vezi rečenice s izvorom (brojke, redoslijed citiranja, popis
+// literature). Bez izvora na popisu prijavljuje se samo citat sa skupinom autora ("X i sur. (2007)"): velika riječ ispred
+// godine može biti i događaj ili propis.
+const LOCATOR = String.raw`(?:(?:str|s|p|pp|čl|st|toč|t|pogl|odj|odl|tablica|tabl?|slika|sl)\.?\s*)?(?:[\dxivlcdmXIVLCDM]+(?:\.\d+)*[a-z]?(?:\s*(?:[-–]|i|do)\s*[\dxivlcdmXIVLCDM]+)*\.?|\[PROVJERI (?:STR\.|ČL\.|NN BR\.)\])`
+const NARRATIVE = new RegExp(String.raw`(?<![\p{L}\p{N}])(\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|and|&|et|al\.?|sur\.?|suradni(?:ci|ce|ka|cima)|dr\.|van|von|der|de|del|di|da|la|(?:\p{Lu}\.[\s-]?)+|\p{Lu}[\p{L}'’-]+))*),?\s*\(((?:1[5-9]|20)\d{2})\.?[a-z]?((?:\s*[:,;]\s*${LOCATOR})*)\s*\)`, 'gu')
+const GROUP_CITED = /(?<!\p{L})(?:sur\.?|dr\.|al\.?|suradni(?:ci|ce|ka|cima))$/u
 const INTRO_WORDS = new Set(['prema', 'sukladno', 'kako', 'kao', 'poput', 'usporedi', 'vidi', 'npr', 'primjerice', 'slicno', 'za', 'uz', 'kod', 'po', 'u', 'na', 'o', 'iz', 'sa', 's', 'i', 'te', 'no', 'dok', 'ako', 'jer', 'iako', 'buduci', 'istrazivanje', 'studija', 'analiza', 'autor', 'autori', 'autorica', 'rad', 'radovi', 'podaci', 'rezultati', 'tablica', 'grafikon', 'slika', 'prilog', 'poglavlje', 'dio', 'uvod', 'zakljucak', 'metodologija', 'rasprava', 'sazetak'])
 
-function findNarrative(sentence: string): Array<ParsedCitation & { at: number; length: number }> {
-  const out: Array<ParsedCitation & { at: number; length: number }> = []
+interface NarrativeCitation extends ParsedCitation { at: number; length: number; /** "X i sur.": siguran citat i kad izvora nema na popisu. */ group: boolean }
+
+/** Puni naziv ustanove s popisa u tekstu ("Prema Državnom zavodu za statistiku (2023)"): riječi naziva u bilo kojem padežu. */
+const INSTITUTION_CACHE = new WeakMap<ManuscriptSourceV1, RegExp | null>()
+function institutionPattern(source: ManuscriptSourceV1): RegExp | null {
+  const cached = INSTITUTION_CACHE.get(source)
+  if (cached !== undefined) return cached
+  const name = institutionName((source.authors ?? '').split(';')[0])
+  const year = yearOf(source)
+  const words = name ? fold(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean) : []
+  const pattern = words.length > 1 && year
+    ? new RegExp(`(?<!\\p{L})${words.map((word) => (word.length <= 4 ? word : `${word.slice(0, -2)}\\p{L}{0,4}`)).join('[\\s,]+')}(?:\\s*\\([^()]*\\))?\\s*(\\(\\s*${year}\\.?[a-z]?(?:\\s*[,:;][^()]*)?\\))`, 'gu')
+    : null
+  INSTITUTION_CACHE.set(source, pattern)
+  return pattern
+}
+
+function findNarrative(original: string, sources: readonly ManuscriptSourceV1[]): NarrativeCitation[] {
+  const out: NarrativeCitation[] = []
+  const sentence = plainHyphens(original)
   for (const match of sentence.matchAll(NARRATIVE)) {
     const words = match[1].split(/[\s,]+/).filter(Boolean)
     while (words.length && INTRO_WORDS.has(fold(words[0]).replace(/\.$/, ''))) words.shift()
     if (!words.length) continue
-    out.push({ raw: match[0], kind: 'author-year', author: words.join(' '), year: match[2], at: match.index ?? 0, length: match[0].length })
+    const at = match.index ?? 0
+    const base = { raw: original.slice(at, at + match[0].length), kind: 'author-year' as const, author: words.join(' '), at, length: match[0].length }
+    out.push({ ...base, year: match[2], group: GROUP_CITED.test(match[1].trim()) })
+    // "Horvat (2019, 2021)": druga godina je drugo djelo istog autora, a "str. 2021" nije godina.
+    for (const more of match[3].matchAll(/[,;]\s*((?:1[5-9]|20)\d{2})[a-z]?(?=\s*(?:[,;]|$))/g)) out.push({ ...base, year: more[1], group: false })
   }
-  return out
+  const folded = fold(sentence)
+  const named = new Map<string, NarrativeCitation>()
+  sources.forEach((source, index) => {
+    const pattern = institutionPattern(source)
+    if (!pattern) return
+    for (const match of folded.matchAll(pattern)) {
+      const known = named.get(match[0])
+      if (known) known.resolved?.push(index)
+      else named.set(match[0], { raw: match[1], kind: 'author-year', year: yearOf(source), resolved: [index], at: match.index ?? 0, length: match[0].length, group: false })
+    }
+  })
+  return [...out, ...Array.from(named.values())]
 }
 
 /** Tekst rečenice za brojke: bez citata (lokator nije podatak), oznaka i "str. N". */
@@ -338,7 +464,7 @@ const AFTER_FOOTNOTE = /(?<=[.!?…]["”)]?\u0001(?:\s*\[(?:TREBA IZVOR|PROVJER
 interface ParsedSentence { sentence: string; citations: ParsedCitation[]; stripped: string }
 
 /** Rečenice poglavlja s citatima i izvorima koje citiraju (isti parser kao lokalna provjera). Fusnote ^[...] su citati. */
-function parseSentences(chapterText: string): ParsedSentence[] {
+function parseSentences(chapterText: string, sources: readonly ManuscriptSourceV1[]): ParsedSentence[] {
   const notes: string[] = []
   const masked = chapterText.replace(FOOTNOTE_IN_TEXT, (_m, note: string) => { notes.push(note.trim()); return FOOTNOTE_MASK })
   const sentences = splitSentences(masked).flatMap((sentence) => (sentence.includes(FOOTNOTE_MASK) ? sentence.split(AFTER_FOOTNOTE) : [sentence]))
@@ -349,11 +475,14 @@ function parseSentences(chapterText: string): ParsedSentence[] {
     return { masked, sentence, own }
   })
   const scanned = restored.map((item) => {
-    const found = findCitations(item.masked, false)
+    const found = findCitations(item.masked, false, sources)
     return { ...item, ...found }
   })
-  const hasAuthorYear = scanned.some((item) => item.citations.some((citation) => citation.kind === 'author-year'))
-  const result = hasAuthorYear ? scanned : restored.map((item) => ({ ...item, ...findCitations(item.masked, true) }))
+  // "(3)" je citat samo u brojčanom radu: kad takvih zagrada ima više nego citata autor-godina. Jedna zalutala
+  // "(Autor, godina)" prije je gasila prepoznavanje svih brojeva u poglavlju.
+  const authorYear = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'author-year').length, 0)
+  const numbered = parenthesizedNumbers(masked).length
+  const result = numbered <= authorYear ? scanned : restored.map((item) => ({ ...item, ...findCitations(item.masked, true, sources) }))
   // Rad koji pretežno citira autor-godina u zagradi rabi fusnote za objašnjenja: citat u njima je zagrada, a ostatak se
   // samo povezuje s popisom, ne prijavljuje. Jedna zalutala zagrada u pravnom radu ne mijenja fusnotni stil.
   const bracketed = result.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'author-year').length, 0)
@@ -363,7 +492,7 @@ function parseSentences(chapterText: string): ParsedSentence[] {
     const noteCitations = pieces[index].flatMap((entry): ParsedCitation[] => {
       const all = entry.pieces.map((piece): ParsedCitation => ({ raw: piece.raw, kind: 'footnote', piece }))
       if (!explanatory) return all
-      const inBrackets = findCitations(entry.note, false).citations.filter((citation) => citation.kind === 'author-year')
+      const inBrackets = findCitations(entry.note, false, sources).citations.filter((citation) => citation.kind === 'author-year')
       return inBrackets.length ? inBrackets : all.filter(({ piece }) => piece && (piece.years.length > 0 || piece.legalLike)).map((citation) => ({ ...citation, piece: { ...citation.piece as FootnotePiece, checkable: false } }))
     })
     return { sentence: item.sentence, citations: [...item.citations, ...noteCitations], stripped: item.stripped.replace(/\u0001/g, ' ') }
@@ -371,21 +500,21 @@ function parseSentences(chapterText: string): ParsedSentence[] {
 }
 
 function sentenceCitations(chapterText: string, sources: readonly ManuscriptSourceV1[]): SentenceCitations[] {
-  const parsed = parseSentences(chapterText)
+  const parsed = parseSentences(chapterText, sources)
   return parsed.map((item) => {
-    const narrative = findNarrative(item.sentence)
+    const narrative = findNarrative(item.sentence, sources)
     const positioned: Array<{ at: number; indexes: number[] }> = []
     for (const citation of item.citations) {
       const at = Math.max(0, item.sentence.indexOf(citation.raw))
       if (citation.kind === 'numeric') positioned.push({ at, indexes: (citation.numbers ?? []).filter((n) => n >= 1 && n <= sources.length).map((n) => n - 1) })
       else {
         const match = matchSource(citation, sources)
-        if (match && !match.yearMismatch) positioned.push({ at, indexes: [match.index] })
+        if (match && !match.yearMismatch) positioned.push({ at, indexes: indexesOf(match) })
       }
     }
     for (const citation of narrative) {
-      const match = matchSource(citation, sources)
-      if (match && !match.yearMismatch) positioned.push({ at: citation.at, indexes: [match.index] })
+      const match = matchNarrative(citation, sources)
+      if (match && !match.yearMismatch) positioned.push({ at: citation.at, indexes: indexesOf(match) })
     }
     const ordered = positioned.sort((a, b) => a.at - b.at).flatMap((entry) => entry.indexes)
     return { ...item, sources: Array.from(new Set(ordered)), claimText: claimTextOf(item.stripped, narrative) }
@@ -405,34 +534,60 @@ export function citedSourceOrder(chapterText: string, sources: readonly Manuscri
 export interface CitationUsage {
   /** Indeksi izvora s popisa koje tekst citira (i uz razliku u godini: citat ipak upućuje na taj izvor). */
   cited: number[]
-  /** Citati u zagradi (autor, godina) bez ijednog izvora na popisu. */
+  /** Citati (autor, godina) i narativni "X i sur. (godina)" bez ijednog izvora na popisu. */
   unmatched: string[]
-  /** Tekst citira brojevima ([3]); redoslijed popisa tada nosi značenje pa se popis ne smije prorijediti. */
+  /** Citati povezani s izvorom na popisu, kako stoje u tekstu. */
+  recognized: string[]
+  /** Citati čiji je autor na popisu, ali s drugom godinom. */
+  wrongYear: string[]
+  /** Izvori koje tekst navodi samo s krivom godinom (indeksi). */
+  mismatched: number[]
+  /** Djela istih autora i iste godine koja tekst ne razlikuje slovom (indeksi po skupini): u popis idu sva. */
+  ambiguous: number[][]
+  /** Tekst citira golim brojevima ([3], stariji rukopis); redoslijed popisa tada nosi značenje pa se popis ne smije prorijediti. */
   numeric: boolean
+  /** Tekst citira ključevima izvora ([@...], citation-keys): broj i poredak dodjeljuje kod. */
+  keyed: boolean
 }
 
 /** Koje izvore s popisa cijeli tekst citira, istim parserom kao lokalna provjera citata. Ne mijenja tekst ni popis. */
 export function citationUsage(text: string, sources: readonly ManuscriptSourceV1[]): CitationUsage {
   const cited = new Set<number>()
   const unmatched = new Set<string>()
+  const ambiguous = new Map<string, number[]>()
+  const exact = new Set<number>()
+  const wrongYear = new Set<string>()
+  const recognized = new Set<string>()
   let numeric = false
-  for (const item of parseSentences(text)) {
+  let keyed = false
+  const note = (match: SourceMatch, citation: ParsedCitation): void => {
+    for (const index of indexesOf(match)) { cited.add(index); if (!match.yearMismatch) exact.add(index) }
+    if (match.yearMismatch) wrongYear.add(citation.raw)
+    else recognized.add(citation.raw)
+    if (match.same?.length && !/\d{4}[a-z]/.test(citation.raw)) ambiguous.set(indexesOf(match).join(','), indexesOf(match))
+  }
+  for (const item of parseSentences(text, sources)) {
     for (const citation of item.citations) {
       if (citation.kind === 'numeric') {
-        numeric = true
-        for (const number of citation.numbers ?? []) if (number >= 1 && number <= sources.length) cited.add(number - 1)
+        if (citation.keyed) keyed = true
+        else numeric = true
+        for (const number of citation.numbers ?? []) {
+          if (number >= 1 && number <= sources.length) { cited.add(number - 1); exact.add(number - 1) }
+          else if (citation.keyed) unmatched.add(citation.raw)
+        }
         continue
       }
       const match = matchSource(citation, sources)
-      if (match) cited.add(match.index)
+      if (match) note(match, citation)
       else if (citation.kind === 'footnote' ? citation.piece?.checkable : !isMarkedCitation(item.sentence, citation.raw)) unmatched.add(citation.kind === 'footnote' ? citation.raw : `(${citation.raw})`)
     }
-    for (const citation of findNarrative(item.sentence)) {
-      const match = matchSource(citation, sources)
-      if (match) cited.add(match.index)
+    for (const citation of findNarrative(item.sentence, sources)) {
+      const match = matchNarrative(citation, sources)
+      if (match) note(match, citation)
+      else if (citation.group && !isMarkedCitation(item.sentence, citation.raw)) unmatched.add(citation.raw)
     }
   }
-  return { cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), numeric }
+  return { recognized: Array.from(recognized), wrongYear: Array.from(wrongYear), mismatched: Array.from(cited).filter((index) => !exact.has(index)), cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), ambiguous: Array.from(ambiguous.values()), numeric, keyed }
 }
 
 /**
@@ -485,6 +640,7 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
       if (citation.kind === 'numeric') {
         for (const number of citation.numbers ?? []) {
           if (number >= 1 && number <= sources.length) cited.add(number - 1)
+          else if (citation.keyed) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Ključ ${citation.raw} ne odgovara nijednom izvoru ovog rada. Dodaj izvor ili zamijeni citat.`, severity: 'kriticno', origin: 'local' }))
           else findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} upućuje na izvor br. ${number}, a na popisu izvora ih je ${sources.length}.`, severity: 'kriticno', origin: 'local' }))
         }
         continue
@@ -492,7 +648,7 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
       const match = matchSource(citation, sources)
       if (!match) { if (citation.kind === 'footnote' ? citation.piece?.checkable : !isMarkedCitation(sentence, citation.raw)) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} nema pripadajući izvor na popisu izvora ovog rada.`, severity: 'kriticno', origin: 'local' })) }
       else {
-        cited.add(match.index)
+        for (const index of indexesOf(match)) cited.add(index)
         if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} navodi godinu ${citation.year ?? citation.piece?.years.join(', ')}, a izvor na popisu je iz ${match.yearMismatch}. Provjeri na koji se izvor misli.`, severity: 'vazno', origin: 'local' }))
       }
     }

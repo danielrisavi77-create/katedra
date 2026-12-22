@@ -1,7 +1,7 @@
 // Kad citat nosi broj stranice: ovisi o citatnom stilu i o uputama fakulteta. Bez ovoga je svaka parafraza bez potvrđene
 // stranice nosila [PROVJERI STR.] i u stilovima koji stranicu ondje ne traže (test engina 2026-12-22: 39 oznaka u radu iz
 // psihologije po APA 7 i 39 u radu iz sestrinstva po Vancouveru).
-// Server-only: vidi bundle-guard.test.ts.
+// Dio zajedničkog izbora stila (citation-style): isto pravilo dijele pisac, provjera, popis i izvoz, i u pregledniku.
 
 /** `svaki`: stranica uz svaki citat, i uz parafrazu; `navod`: samo uz doslovni navod. */
 export type PageLocatorPolicy = 'svaki' | 'navod'

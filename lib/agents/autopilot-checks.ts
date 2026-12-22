@@ -10,6 +10,7 @@
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { checkerCitationStyle } from '../academic/citation-style'
 import { MIN_PART_CEILING_WORDS, MIN_TABLE_PART_WORDS } from './length-budget'
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
@@ -189,6 +190,7 @@ export interface ChapterCheckInput {
   /** Napisani dijelovi; null kad je poglavlje pisano u jednom pozivu. */
   parts: ReadonlyArray<{ part: DraftPart; text: string }> | null
   coverage: CoverageState
+  /** Ključ iz manuscriptCitationStyle (isti izbor kao u uputi piscu), ne sirov studentov unos. */
   citationStyle?: string
   /** Fusnote ranijih poglavlja, redom; bez njih "prvo puni pa skraćeni oblik" nije izveden. */
   priorFootnotes?: readonly string[]
@@ -196,14 +198,6 @@ export interface ChapterCheckInput {
   sources?: readonly (Pick<ManuscriptSourceV1, 'authors'> & Partial<Pick<ManuscriptSourceV1, 'title' | 'year' | 'type' | 'urlOrDoi' | 'venue'>>)[]
   /** Struka rada (disciplineFor); bez nje provjere po struci ne rade. */
   discipline?: DisciplineId
-}
-
-const AUTHOR_YEAR: ReadonlySet<string> = new Set(['autor-godina', 'apa', 'apa-hr', 'harvard'])
-
-function styleFor(value: string | undefined): CitationStyle {
-  const style = (value || 'autor-godina').trim().toLowerCase()
-  if (AUTHOR_YEAR.has(style) || style === 'ieee' || style === 'vancouver' || style === 'legal-footnote') return style as CitationStyle
-  return 'autor-godina'
 }
 
 /** Riječi bez teksta fusnota: isti opseg kao pri pisanju (length-budget proseWords). */
@@ -353,7 +347,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
   const notRun: string[] = []
   const notApplicable: string[] = []
   const markdown = checkerMarkdown(input)
-  const style = styleFor(input.citationStyle)
+  const style = checkerCitationStyle(input.citationStyle)
   const guard = (name: string, run: () => void) => {
     try { run() } catch (error) {
       failed.push(`${name}: ${clip(error instanceof Error ? error.message : String(error), 120)}`)
@@ -539,7 +533,7 @@ export function acceptFix(before: string, after: string, options: { citationStyl
   if (!after.trim()) {
     return { safe: false, blocking: 1, findings: [{ level: 'x', check: 'prazno', message: 'popravak nije vratio tekst', details: [] }] }
   }
-  return verifyRewrite(before, after, { mode: 'stil', citationStyle: options.citationStyle, headings: options.headings })
+  return verifyRewrite(before, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), headings: options.headings })
 }
 
 /** Kratki razlozi odbijanja popravka za trag uz poglavlje (bez teksta rada). */
@@ -647,7 +641,7 @@ export function acceptRevision(revision: Pick<RevisionPart, 'previous' | 'intend
   if (lost.every(([key]) => key in revision.intended) && added.reduce((sum, [, n]) => sum + n, 0) <= replaced) {
     for (const [key] of added) intended[key] ??= `ispravak brojke iz nalaza (${lost.map(([item]) => item).join(', ')})`
   }
-  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: options.citationStyle, intended })
+  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), intended })
 }
 
 // ------------------------------------------------------------------ oblik za pohranu i studio
