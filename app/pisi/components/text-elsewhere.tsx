@@ -35,7 +35,7 @@ export function TextElsewhere({ title, account, notice = '', onUseAccount, onRes
         <>
           <p>S računa znamo samo temu i postavke. Ako si već pisao, tekst je na uređaju i u pregledniku u kojem si pisao. Prenesi ga ovako:</p>
           <ol>
-            {account === 'none' && <li>Na tom uređaju otvori rad, pritisni &quot;Samo na ovom uređaju&quot; i uključi spremanje na račun. Zatim ovdje osvježi stranicu.</li>}
+            {account === 'none' && <li>Na tom uređaju otvori rad, pritisni &quot;Samo na ovom uređaju&quot; (na mobitelu u izborniku s tri točke) i uključi spremanje na račun. Zatim ovdje osvježi stranicu.</li>}
             <li>{account === 'none' ? 'Ili na tom uređaju' : 'Na tom uređaju'} otvori Alati, pa &quot;Spremi lokalni backup (.json)&quot;. Datoteku prenesi i učitaj je ovdje.</li>
           </ol>
         </>

@@ -39,7 +39,7 @@ beforeEach(async () => {
   claimProject(localStorage, 'projekt-ive', 'iva-0001')
   localStorage.setItem('rp_manifest', JSON.stringify({ projectId: 'projekt-ane', topic: 'Anin rad' }))
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); document.cookie = 'sb-ref-auth-token=; max-age=0'; vi.unstubAllGlobals() })
 
 const openPanel = async () => {
   render(<SignOut userId="ana-0001" navigate={navigate} otherTabsMs={0} />)
@@ -61,6 +61,7 @@ describe('odjava', () => {
 
   it('neuspjela odjava se ne prikazuje kao uspjela i ne dira radove', async () => {
     signOut.mockResolvedValue({ error: new Error('Failed to fetch') })
+    document.cookie = `sb-ref-auth-token=base64-${btoa(JSON.stringify({ user: { id: 'ana-0001' } }))}`
     await openPanel()
     await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
     await userEvent.click(screen.getByRole('checkbox', { name: /trajno briše/ }))
@@ -69,6 +70,15 @@ describe('odjava', () => {
     expect(navigate).not.toHaveBeenCalled()
     expect(await has('projekt-ane')).toBe(true)
     expect(localStorage.getItem('rp_manifest')).not.toBeNull()
+  })
+
+  it('bez mreže je prijava na uređaju ipak uklonjena: rad se sklanja, bez tvrdnje da je student još prijavljen', async () => {
+    signOut.mockResolvedValue({ error: new Error('Failed to fetch') })
+    await openPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Odjavi se' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/prijava?odjava=1'))
+    expect(localStorage.getItem('rp_manifest')).toBeNull()
+    expect(await has('projekt-ane')).toBe(true)
   })
 
   it('uklanjanje nespremljenog rada traži potvrdu, pa briše sve baze tog rada i samo njega', async () => {

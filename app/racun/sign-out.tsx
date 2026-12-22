@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { createClient } from '../../lib/supabase/client'
 import { createCloudSyncClient } from '../../lib/manuscript/cloud-sync'
 import { deviceProjectIds, deviceWorks, removeAccountFromDevice, saveWorkToAccount, workFiles, type AccountSave, type DeviceWork } from '../../lib/manuscript/device-work'
-import { activeProjectId, claimProject, markRemoved, stashActive } from '../../lib/manuscript/local-owner'
+import { activeProjectId, claimProject, markRemoved, stashActive, viewerFromCookie } from '../../lib/manuscript/local-owner'
 import { listShared } from '../../lib/share/store'
 
 const SAVE_PROBLEM: Record<Exclude<AccountSave, 'saved'>, string> = {
@@ -100,7 +100,8 @@ export function SignOut({ userId, navigate = (url: string) => window.location.as
       }
     }
     const { error } = await createClient().auth.signOut({ scope: 'local' }).catch((cause: unknown) => ({ error: cause }))
-    if (error) {
+    // Bez mreže Supabase javi grešku, a prijavu na uređaju ipak ukloni: vrijedi stvarno stanje, ne greška.
+    if (error && viewerFromCookie(document.cookie)) {
       setProblems(['Odjava nije uspjela, pa si i dalje prijavljen. Provjeri internet i pokušaj ponovno.'])
       setBusy('')
       return
@@ -140,11 +141,11 @@ export function SignOut({ userId, navigate = (url: string) => window.location.as
           )}
           {local.length > 0 && accountSaves && (
             <div className="racun-signout-save">
-              <label><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} /> Slažem se da se moj rukopis sprema na moj račun (<Link href="/privatnost#s5a">što se sprema</Link>).</label>
+              <label><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} /> <span>Slažem se da se moj rukopis sprema na moj račun (<Link href="/privatnost#s5a">što se sprema</Link>).</span></label>
               <button type="button" className="copy-btn" disabled={!agree || busy !== ''} onClick={() => void saveAll()}>{busy === 'save' ? 'Spremam…' : 'Spremi na račun'}</button>
             </div>
           )}
-          {works.length > 0 && <button type="button" className="copy-btn" disabled={busy !== ''} onClick={() => { works.forEach(download); setDownloaded(new Set(works.map((work) => work.projectId))) }}>Preuzmi kopiju na računalo</button>}
+          {works.length > 0 && <button type="button" className="copy-btn" disabled={busy !== ''} onClick={() => { works.forEach(download); setDownloaded(new Set(works.map((work) => work.projectId))) }}>Preuzmi kopiju</button>}
           {works.length > 0 && (
             <fieldset className="racun-signout-choice">
               <legend>Što s radovima na ovom uređaju?</legend>
