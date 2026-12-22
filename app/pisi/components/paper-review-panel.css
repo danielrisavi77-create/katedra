@@ -1,14 +1,14 @@
-.pis-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 14px; line-height: 1.55; }
+.pis-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 15px; line-height: 1.55; }
 .pis-review p { margin: 0; }
 .pis-review h4 { margin: 18px 0 0; font-size: 16px; }
 .pis-review .pis-primary-button { justify-self: start; }
 .pis-review .pis-tool-list span { color: var(--pis-muted); }
-.pis-review .pis-tool-list small { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.pis-review .pis-tool-list small { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .pis-review .pis-tool-list li[data-change] { display: grid; gap: 4px; }
 .pis-review .pis-tool-list del, .pis-review .pis-tool-list ins { overflow-wrap: anywhere; }
 /* Alati pred predaju stoje u ladici (pis-) i na pisaćem stolu (lws-), pa boje uzimaju s mjesta na kojem su. */
 [data-source-overlap] button, [data-word-return] button, [data-defense-script] button, [data-source-export] button,
-[data-word-return] input::file-selector-button { min-height: 44px; padding: 8px 14px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 8px; background: transparent; color: inherit; font: 500 14px/1.25 var(--pis-sans); cursor: pointer; }
+[data-word-return] input::file-selector-button { min-height: 44px; padding: 8px 14px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 12px; background: transparent; color: inherit; font: 500 15px/1.25 var(--pis-sans); cursor: pointer; }
 [data-source-overlap] button:disabled, [data-word-return] button:disabled, [data-defense-script] button:disabled { opacity: .5; cursor: default; }
 .pis-review[data-source-overlap] button.pis-primary-button, .pis-review[data-word-return] button.pis-primary-button { border-color: var(--pis-blue-dark); background: var(--pis-blue-dark); color: var(--pis-on-accent); }
 .lws .pis-review[data-source-overlap] button.pis-primary-button, .lws .pis-review[data-word-return] button.pis-primary-button { border-color: var(--desk-ink); background: var(--desk-ink); color: var(--desk-on-ink); }
@@ -16,7 +16,7 @@
 [data-word-return] input::file-selector-button { margin-right: 10px; }
 [data-source-export] .pis-inline-actions, [data-defense-script] .pis-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 [data-defense-script] > button { justify-self: start; }
-[data-defense-script] select { min-height: 44px; max-width: 100%; }
+[data-defense-script] select { min-height: 44px; max-width: 100%; padding: 6px 12px; border: 0; border-radius: 12px; background: var(--pis-hover-surface); color: inherit; font: 16px/1.3 var(--pis-sans); }
 .lws .pis-review .pis-tool-list { margin: 0; padding: 0; list-style: none; }
 .lws .pis-review h4 { margin-top: 8px; }
 .lws .pis-review p { color: inherit; }

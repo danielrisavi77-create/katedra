@@ -1,26 +1,27 @@
-.pis-mentor-photo { margin: 0 0 20px; font-family: var(--pis-sans); color: var(--pis-ink); }
-.pis-mentor-photo summary { padding: 12px 0; cursor: pointer; }
-.pis-mentor-photo-note, .pis-mentor-photo-status { margin: 4px 0 12px; font-size: 13px; line-height: 1.5; color: var(--pis-muted); }
+.pis-mentor-photo { margin: 0 0 20px; padding: 2px 18px; border-radius: 16px; background: var(--pis-paper-deep); font-family: var(--pis-sans); color: var(--pis-ink); }
+.pis-mentor-photo[open] { padding-bottom: 18px; }
+.pis-mentor-photo summary { display: flex; align-items: center; min-height: 52px; font-weight: 600; cursor: pointer; }
+.pis-mentor-photo-note, .pis-mentor-photo-status { margin: 4px 0 12px; font-size: 14px; line-height: 1.5; color: var(--pis-muted); }
 .pis-mentor-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pis-mentor-photo-actions button { min-height: 44px; font-size: 14px; }
 .pis-mentor-photo-actions button:disabled { opacity: .55; cursor: default; }
 .pis-mentor-photo-page { min-width: 0; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--pis-line); }
 .pis-mentor-photo-page > header { display: flex; align-items: center; justify-content: space-between; padding: 0; border: 0; font-size: 14px; }
 .pis-mentor-photo .pis-mentor-photo-remove { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--pis-red); font: 14px/1.3 var(--pis-sans); cursor: pointer; }
-.pis-mentor-photo-page > img { display: block; width: auto; max-width: 100%; height: 120px; object-fit: contain; border: 1px solid var(--pis-line); }
+.pis-mentor-photo-page > img { display: block; width: auto; max-width: 100%; height: 120px; object-fit: contain; border: 1px solid var(--pis-line); border-radius: 12px; }
 .pis-mentor-photo-page > img.is-large { width: 100%; height: auto; max-height: 70vh; }
-.pis-mentor-photo-page p { margin: 8px 0; font-size: 13px; line-height: 1.45; }
+.pis-mentor-photo-page p { margin: 8px 0; font-size: 14px; line-height: 1.45; }
 .pis-mentor-photo-page .pis-mentor-photo-error { color: var(--pis-red); }
 .pis-mentor-photo-page .pis-mentor-photo-ok { color: var(--pis-success); }
 .pis-mentor-photo fieldset { display: grid; gap: 10px; min-width: 0; margin: 16px 0 0; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--pis-line); }
 .pis-mentor-photo legend { padding: 0; font-size: 14px; font-weight: 600; }
 .pis-mentor-photo fieldset p { margin: 0; }
-.pis-mentor-photo fieldset small { font-size: 13px; line-height: 1.45; color: var(--pis-muted); overflow-wrap: anywhere; }
-.pis-mentor-photo fieldset label { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--pis-muted); }
-.pis-mentor-photo fieldset textarea, .pis-mentor-photo fieldset select { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px; border: 1px solid var(--pis-line-strong); border-radius: 4px; background: var(--pis-paper); color: var(--pis-ink); font: 16px/1.4 var(--pis-sans); }
+.pis-mentor-photo fieldset small { font-size: 14px; line-height: 1.45; color: var(--pis-muted); overflow-wrap: anywhere; }
+.pis-mentor-photo fieldset label { display: grid; gap: 4px; min-width: 0; font-size: 14px; color: var(--pis-muted); }
+.pis-mentor-photo fieldset textarea, .pis-mentor-photo fieldset select { width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--pis-paper); color: var(--pis-ink); font: 16px/1.4 var(--pis-sans); }
 .pis-mentor-photo fieldset .pis-mentor-photo-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--pis-ink); }
 .pis-mentor-photo-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--pis-blue); }
-.pis-mentor-photo :is(summary, button, textarea, select, input):focus-visible { outline: 2px solid var(--pis-blue); outline-offset: 2px; }
+.pis-mentor-photo :is(summary, button, textarea, select, input):focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 2px; }
 @media (max-width: 640px) {
   .pis-tool-list.pis-mentor-tasks li { display: grid; justify-content: stretch; justify-items: start; gap: 8px; }
 }
