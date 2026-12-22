@@ -13,10 +13,11 @@ export interface SourceRepairItem {
   passages: string[]
 }
 
-/** Najveći zahtjev (8 rečenica, 32 odlomka po 700 znakova) stane pod TASK_INPUT_CAP u jednom pozivu (budget.test.ts). */
-export const SOURCE_REPAIR_LIMITS = { items: 8, sentenceChars: 1_200, marks: 8, markChars: 120, noteChars: 300, passages: 4, refChars: 300 } as const
+/** Najveći zahtjev (5 rečenica, 30 odlomaka po 700 znakova) stane pod TASK_INPUT_CAP u jednom pozivu (budget.test.ts). */
+export const SOURCE_REPAIR_LIMITS = { items: 5, sentenceChars: 1_200, marks: 8, markChars: 120, noteChars: 300, passages: 6, refChars: 300 } as const
 
-export const passageRef = (item: Pick<EvidenceSnapshot, 'sourceId' | 'pageLabel' | 'passage'>): string => `${item.sourceId}|${item.pageLabel ?? ''}|${item.passage}`
+// Izvor bez paginacije broji odlomke po stranici datoteke, pa se isti broj ponavlja: početak teksta razlikuje odlomke.
+export const passageRef = (item: Pick<EvidenceSnapshot, 'sourceId' | 'pageLabel' | 'passage' | 'text'>): string => `${item.sourceId}|${item.pageLabel ?? ''}|${item.passage}|${item.text.replace(/\s+/g, ' ').trim().slice(0, 40)}`
 export const abstractRef = (sourceId: string): string => `sazetak|${sourceId}`
 
 /** Oznaka odlomka u uputi (P1, P2 ...) po redu prvog pojavljivanja; isti račun na klijentu i serveru. */

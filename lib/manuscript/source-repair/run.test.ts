@@ -6,10 +6,13 @@ import { parseTextTable } from '../../empirical/data/table'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, type CitationFinding } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
-import { passageKeys, type SourceRepairItem } from './contract'
+import { passageKeys, passageRef, type SourceRepairItem } from './contract'
+import { composeCitation } from './citations'
+import { candidatesFor } from './evidence'
 import { protectionFor } from './policy'
+import { asInPaper } from './proposals'
 import { repairSources, type RepairInput, type RepairPorts } from './run'
-import { REPAIR_LIMITS, type RepairStyle } from './types'
+import { REPAIR_LIMITS, REPAIR_TEXT_CHANGES, type RepairStyle } from './types'
 import { undoRepair } from './undo'
 
 const HORVAT: ManuscriptSourceV1 = { id: 'h', title: 'Studentsko odgađanje', authors: 'Horvat, Ana', year: '2020', verified: true, type: 'article' }
@@ -36,7 +39,7 @@ const reply = (rows: Row[]) => async (items: SourceRepairItem[], evidence: Array
   const keys = passageKeys(items)
   return JSON.stringify({ popravci: rows.map((row, index) => {
     const hit = evidence.find((item) => row.tekst && item.text.includes(row.tekst))
-    return { id: index + 1, radnja: row.radnja, odlomak: hit ? keys.get(`${hit.sourceId}|${hit.pageLabel ?? ''}|${hit.passage}`) : null, recenica: row.recenica ?? '', traziti: row.traziti ?? false }
+    return { id: index + 1, radnja: row.radnja, odlomak: hit ? keys.get(passageRef(hit)) : null, recenica: row.recenica ?? '', traziti: row.traziti ?? false }
   }) })
 }
 
@@ -51,7 +54,7 @@ function setup(over: Partial<Omit<RepairInput, 'ports'>> & { text: string }, por
   }
   const input: RepairInput = {
     findings: [], material: { sources: [HORVAT, KOVAC], records: [record('h', [['12', P_NUMBERS], ['31', P_OTHER]]), record('k', [['77', P_KOVAC]])] },
-    evidence: [], style: APA, protection: protectionFor({ meta: {}, sources: [] }), budget: { calls: 0, searches: 0 }, signal: new AbortController().signal, ...over, ports: all,
+    evidence: [], style: APA, protection: protectionFor({ meta: {}, sources: [] }), budget: { calls: 0, searches: 0 }, signal: new AbortController().signal, textChanges: true, ...over, ports: all,
   }
   return { input, ports: all }
 }
@@ -228,11 +231,14 @@ describe('ublažavanje i uklanjanje', () => {
 
   it('uklanja tvrdnju bez potpore, ali ne kad se sljedeća rečenica na nju poziva', async () => {
     const propose = reply([{ radnja: 'ukloni' }]) as RepairPorts['propose']
-    const out = await repairSources(setup(base, { propose }).input)
+    const against = { ...base, findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2', relation: 'contradicts' })] }
+    const out = await repairSources(setup(against, { propose }).input)
     expect(out.text).toBe(`2.1. Pojam\n\n${LEAD} ${TAIL}\n\nDrugi odlomak ostaje isti,  i s dvostrukim razmakom.`)
     expect(out.log.repairs).toMatchObject([{ action: 'uklonjeno', after: '' }])
     const linked = `${LEAD} ${strong} Takav nalaz mijenja pristup nastavi.`
-    expect((await repairSources(setup({ ...base, text: linked }, { propose }).input)).text).toBe(linked)
+    expect((await repairSources(setup({ ...against, text: linked }, { propose }).input)).text).toBe(linked)
+    // Negativna kontrola: izvor koji samo šuti o tvrdnji nije razlog za uklanjanje.
+    expect((await repairSources(setup(base, { propose }).input)).text).toBe(base.text)
   })
 })
 
@@ -368,7 +374,7 @@ describe('studentov tekst', () => {
 
 describe('vraćanje staroga', () => {
   const strong = 'Svi studenti koji planiraju učenje nikad ne odgađaju obveze (Kovač, 2021).'
-  const base = { text: wrap(strong), findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2' })] }
+  const base = { text: wrap(strong), findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2', relation: 'contradicts' })] }
 
   it.each([
     ['ublaženu', { radnja: 'ublazi', tekst: 'redovito planiraju', recenica: 'Studenti koji planiraju učenje rjeđe odgađaju obveze ⟦1⟧.' }],
@@ -418,5 +424,91 @@ describe('brojevi jednadžbi i razina pouzdanosti', () => {
     const { input, ports } = setup({ text: wrap(sentence), style, findings: [finding(sentence, 'bez_izvora')] }, remove)
     await repairSources(input)
     expect(ports.propose).toHaveBeenCalled()
+  })
+})
+
+describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
+  const EN: ManuscriptSourceV1 = { id: 'g', title: 'Repositioning for pressure injury prevention', authors: 'Gillespie, Brigid', year: '2021', verified: true, type: 'article' }
+  const ALGO = 'Zbog visoke incidencije uvedeni su algoritmi prevencije i liječenja te standardi zdravstvene njege u domu za starije.'
+  const material = { sources: [HORVAT, EN], records: [record('h', [['12', ALGO], ['14', 'Medicinska sestra podatke prikuplja u roku od 24 sata od prijma bolesnika i pregledava kožu.']]), record('g', [['3', 'All trials had small samples and thus were underpowered to detect treatment effects of repositioning.']])] }
+  const soften = (recenica: string) => reply([{ radnja: 'ublazi', recenica }]) as RepairPorts['propose']
+  const cases: Array<[string, string, string, Partial<CitationFinding>]> = [
+    ['obrazloženje iz engleskog izvora', 'Autori ne zaključuju da je postupak neučinkovit, jer su usporedbe imale premalo sudionika (Gillespie, 2021).', 'Autori ne zaključuju da je postupak neučinkovit ⟦1⟧.', {}],
+    ['rok od 24 sata', 'Pri prijmu treba u prva 24 sata pregledati kožu bolesnika (Horvat, 2020).', 'Pri prijmu treba pregledati kožu bolesnika ⟦1⟧.', {}],
+    ['"algoritmi" koji u izvoru stoje', 'Zbog visoke incidencije uvedeni su algoritmi prevencije i standardi zdravstvene njege (Horvat, 2020).', 'Zbog visoke incidencije uvedeni su standardi zdravstvene njege ⟦1⟧.', {}],
+    ['opća rečenica umjesto konkretne', 'Pregled traži jačanje sigurnosti sestara u primjeni ljestvica (Horvat, 2020).', 'Pregled traži ulaganje u obrazovanje sestara ⟦1⟧.', {}],
+    ['autorovo obrazloženje bez citata', 'Dom istu osobu prati godinama, dok je na odjelu ona samo nekoliko dana.', 'Dom istu osobu prati godinama.', { problem: 'bez_izvora' }],
+  ]
+  it.each(cases)('ne izbacuje: %s', async (_name, sentence, next, over) => {
+    const out = await repairSources(setup({ text: wrap(sentence), material, findings: [finding(sentence, 'izvor_ne_podupire', over)] }, { propose: soften(next) }).input)
+    expect(out.text).toBe(wrap(sentence))
+    // Razlog odbijanja ostaje zapisan, ne prešućen.
+    if (!out.log.repairs.length) expect(out.log.open[0].why).toMatch(/Razlog: .+|provjeru koda \(.+\)/)
+    expect(out.log.repairs.every((item) => item.before === item.after)).toBe(true)
+  })
+
+  it('odbija izmjenu na koju se oslanja susjedna rečenica, a bez nje je pušta (negativna kontrola)', async () => {
+    const sentence = 'Stariji radovi zadržani su zbog ljestvica, jer noviji pregledi to pitanje preskaču.'
+    const over = { note: 'Sažetak pregleda I2 izrijekom govori o ljestvicama.' }
+    const run = async (tail: string) => repairSources(setup({ text: `${LEAD} ${sentence} ${tail}`, material, findings: [finding(sentence, 'bez_izvora', over)] }, { propose: soften('Stariji radovi zadržani su zbog ljestvica.') }).input)
+    expect((await run('Stoga taj izbor ne iznenađuje.')).log.repairs).toEqual([])
+    expect((await run('Noviji pregledi ipak donose druge podatke.')).log.repairs).toEqual([])
+    expect((await run(TAIL)).text).toContain('zbog ljestvica. Završna')
+  })
+
+  it('greška koju otkrije ponovljena provjera ide u drugi krug, a neriješena ostaje zapisana', async () => {
+    const sentence = 'Model je uvijek provjeravan u domaćem istraživanju (Horvat, 2020).'
+    const found = { problem: 'izvor_ne_podupire', relation: 'contradicts', source: 'I1', note: 'Istraživanje je provedeno u Bihaću.', severity: 'kriticno' }
+    const notes: string[] = []
+    const propose: RepairPorts['propose'] = async (items) => { notes.push(items[0].note); return JSON.stringify({ popravci: [{ id: 1, radnja: notes.length === 1 ? 'ublazi' : 'nista', odlomak: null, recenica: 'Model je provjeravan u domaćem istraživanju ⟦1⟧.', traziti: false }] }) }
+    const out = await repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { sourceKey: 'I1' })] }, { propose, check: async () => checkReply([{ quote: 'Model je provjeravan u domaćem istraživanju (Horvat, 2020).', ...found }]) }).input)
+    expect(notes).toHaveLength(2)
+    expect(notes[1]).toContain('Bihaću')
+    expect(out.text).toBe(wrap(sentence))
+    expect(out.findings).toMatchObject([{ severity: 'kriticno', note: expect.stringContaining('Bihaću') }])
+  })
+
+  it('brojku koja stoji u pročitanom izvoru potvrđuje kod, bez prijedloga modela', async () => {
+    const sentence = 'Medicinska sestra podatke o koži bolesnika prikuplja u roku od 24 sata (Horvat, 2020).'
+    const { input, ports } = setup({ text: wrap(sentence), material, findings: [finding(sentence, 'brojka_nije_u_izvoru')], textChanges: false })
+    const out = await repairSources(input)
+    expect(ports.propose).not.toHaveBeenCalled()
+    expect(out).toMatchObject({ text: wrap(sentence), findings: [], log: { calls: 1, repairs: [{ action: 'odlomak', model: false, before: sentence, after: sentence }] } })
+    // Negativna kontrola: brojke nema u citiranom izvoru.
+    const missing = setup({ text: wrap(sentence.replace('24', '36')), material, findings: [finding(sentence.replace('24', '36'), 'brojka_nije_u_izvoru')], textChanges: false })
+    expect((await repairSources(missing.input)).log.repairs).toEqual([])
+  })
+
+  it('u aplikaciji su izmjene tvrdnje isključene: ni sužavanje, ni uklanjanje, ni novi citat, a rečenica bez citata ne troši poziv', async () => {
+    expect(REPAIR_TEXT_CHANGES).toBe(false)
+    const strong = 'Studenti koji planiraju učenje nikad ne odgađaju obveze (Horvat, 2020).'
+    const plain = 'Planiranje učenja svima smanjuje odgađanje obveza.'
+    for (const row of [{ radnja: 'ublazi', recenica: 'Studenti koji planiraju učenje često ne odgađaju obveze ⟦1⟧.' }, { radnja: 'ukloni' }, { radnja: 'podupire', tekst: 'redovito planiraju' }]) {
+      const { input, ports } = setup({ text: wrap(`${strong} ${plain}`), findings: [finding(strong, 'izvor_ne_podupire', { relation: 'contradicts' }), finding(plain, 'bez_izvora')], textChanges: undefined }, { propose: reply([row]) as RepairPorts['propose'], search: async () => [], save: async () => true })
+      const out = await repairSources(input)
+      expect(out.text).toBe(input.text)
+      expect(ports.propose.mock.calls[0][0]).toHaveLength(1)
+      expect(ports.search).not.toHaveBeenCalled()
+      expect(out.log.open.map((item) => item.quote).sort()).toEqual([plain, strong].sort())
+    }
+  })
+
+  it('odlomci s istim brojem ostaju različiti, a isti tekst se ne nudi dvaput', () => {
+    const same = record('h', [[null, ALGO, 'none'], [null, ALGO, 'none'], [null, 'Dom za starije uveo je algoritme prevencije nakon visoke incidencije.', 'none']])
+    const records = [{ ...same, passages: same.passages.map((item) => ({ ...item, passage: 1 })) }]
+    const out = candidatesFor('Zbog visoke incidencije uvedeni su algoritmi prevencije u domu za starije.', ['h'], { sources: [HORVAT], records })
+    expect(out).toHaveLength(2)
+    expect(new Set(out.map((item) => item.ref)).size).toBe(2)
+  })
+
+  it('umetnuti citat ima oblik koji rad već koristi, i u fusnoti', () => {
+    const TRI: ManuscriptSourceV1 = { id: 't', title: 'Determinante', authors: 'Živčić, Iva; Smojver, Sanja; Martinac, Tamara', year: '2015', verified: true }
+    const LAW: ManuscriptSourceV1 = { id: 'l', title: 'Odgovornost za obradu podataka', authors: 'Pichler, Davorin', year: '2024', venue: 'Zbornik radova', verified: true }
+    const FOOT: RepairStyle = { key: 'pravo-fusnote', pages: 'svaki', footnotes: true, numeric: false }
+    const plain = composeCitation(TRI, null, APA, [TRI]) as string
+    expect(asInPaper(plain, TRI, { sources: [TRI], records: [] }, APA)).toBe('(Živčić i sur., 2015)')
+    const note = composeCitation(LAW, '101', FOOT, [LAW]) as string
+    expect(note).toBe('^[Pichler, Odgovornost za obradu podataka, Zbornik radova, 2024, str. 101]')
+    expect(asInPaper(note, LAW, { sources: [LAW], records: [], chapter: 'Ranija tvrdnja.^[Pichler, Odgovornost, 2024, str. 97]' }, FOOT)).toBe('^[Pichler, Odgovornost, 2024, str. 101]')
   })
 })

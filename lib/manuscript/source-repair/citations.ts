@@ -1,12 +1,13 @@
 // Citati jedne rečenice kao dijelovi s položajem: na koji izvor upućuju, gdje im stoji stranica i kako se zamjenjuju.
 // Izvor razrješava isti parser kao provjera citata (citationUsage, citationSpots, keyGroups). Oblik citata se ne ocjenjuje.
+import { legalFootnoteExample } from '../../academic/legal-source'
+import { familyNames } from '../../academic/source-names'
 import { knownCitationKey } from '../../academic/citation-style'
 import { MARKERS } from '../../academic/markers'
 import { citationUsage, citedSourceOrder } from '../citation-check'
 import { citationKeyTag, keyGroups, renderCitationKeys } from '../citation-keys'
 import { citationSpots } from '../citation-lens'
 import { MAX_FOOTNOTE_CHARS } from '../footnotes'
-import { referenceText } from '../reference-format'
 import type { ManuscriptSourceV1 } from '../types'
 import { FOOTNOTE, maskNotes } from './sentences'
 import type { RepairStyle } from './types'
@@ -114,12 +115,19 @@ export function withPage(sentence: string, slot: PageSlot, page: string, style: 
   return bare.slice(0, at) + (colonStyle(style) && slot.group.kind !== 'fusnota' && slot.group.kind !== 'kljuc' ? `: ${page}` : `, str. ${page}`) + bare.slice(at)
 }
 
+/** Fusnota kakvu traži uputa za pisanje: "Prezime, Prezime, Naslov, Časopis, godina" (ne zapis iz popisa literature); propis svojim oblikom. */
+function noteText(source: ManuscriptSourceV1): string {
+  const legal = legalFootnoteExample(source)
+  if (legal) return legal.slice(2, -1).replace(/,\s*(?:čl|t)\. N$/, '')
+  return [familyNames(source.authors).join(', '), source.title.trim().replace(/\.$/, ''), source.venue?.trim(), source.year?.trim()].filter(Boolean).join(', ')
+}
+
 /** Zapis citata novog izvora u stilu rada; null kad ga parser ne bi prepoznao kao taj izvor (npr. izvor bez godine). */
 export function composeCitation(source: ManuscriptSourceV1, page: string | null, style: RepairStyle, sources: readonly ManuscriptSourceV1[]): string | null {
   const locator = page ? `, str. ${page}` : ''
   const tag = `${citationKeyTag(source).slice(0, -1)}${locator}]`
   const text = style.footnotes
-    ? `^[${referenceText(source, { style: style.key }).replace(/[[\]]/g, '').replace(/\s+/g, ' ').replace(/\.\s*$/, '').trim()}${locator}.]`
+    ? `^[${noteText(source).replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim()}${locator}]`
     : style.numeric ? tag : renderCitationKeys(tag, [source], new Map(), style.key)
   if (text.length > MAX_FOOTNOTE_CHARS) return null
   const cited = citedSourceOrder(style.footnotes ? `Tvrdnja.${text}` : `Tvrdnja ${text}.`, sources)

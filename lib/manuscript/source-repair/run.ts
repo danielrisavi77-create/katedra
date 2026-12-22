@@ -3,17 +3,18 @@
 // Pozivi modela, pretraga i spremanje dolaze izvana (`ports`), pa je tijek isti u pregledniku i u testu.
 import type { EvidenceSnapshot } from '../ai-task-contract'
 import { WRITING_TASK_LIMITS } from '../ai-task-contract'
-import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type CitationFinding } from '../citation-check'
+import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type CitationFinding, type CitationScanOptions } from '../citation-check'
 import { CITATION_SINGLE_MAX_CHARS } from '../citation-chunks'
 import type { ManuscriptSourceV1 } from '../types'
 import { citationGroups } from './citations'
 import { passageKeys, type SourceRepairItem } from './contract'
-import { candidatesFor, claimOf, numbersCovered, pageCandidates, type Candidate, type RepairMaterial } from './evidence'
+import { candidatesFor, carriedByCode, claimOf, numbersCovered, pageCandidates, type Candidate, type RepairMaterial } from './evidence'
+import { refuseChange } from './guard'
 import { openSlots, repairPages, setPage, slotSource } from './pages'
 import { hasFormalNumber, needOf, protectedReason, type Protection, type RepairNeed } from './policy'
 import { applySoftened, applySupport, parseProposals, repairItem, wantsSearch, type Applied, type Proposal } from './proposals'
 import { nextRefersBack, normalized, replaceSentence, sentenceSpans, spanForQuote } from './sentences'
-import { REPAIR_LIMITS, type NewSource, type OpenPlace, type RepairAction, type RepairBudget, type RepairStop, type RepairStyle, type RepairUpdate, type SourceRepair, type SourceRepairLog } from './types'
+import { REPAIR_LIMITS, REPAIR_TEXT_CHANGES, type NewSource, type OpenPlace, type RepairAction, type RepairBudget, type RepairStop, type RepairStyle, type RepairUpdate, type SourceRepair, type SourceRepairLog } from './types'
 
 export interface RepairPorts {
   /** Jedan naplaćeni poziv zadatka source_repair; vraća sirovi odgovor. */
@@ -38,6 +39,12 @@ export interface RepairInput {
   evidence: readonly EvidenceSnapshot[]
   style: RepairStyle
   protection: Protection
+  /** Vlastite izračunate brojke rada (lib/empirical/data/check.ts ownNumbers): ne traže izvor ni ovdje. */
+  ownNumber?: CitationScanOptions['ownNumber']
+  /** Smije li se mijenjati tvrdnja ili dodati citat; zadano REPAIR_TEXT_CHANGES. */
+  textChanges?: boolean
+  /** Tekst ostalih poglavlja: promijenjena rečenica ne smije ponoviti ono što rad već kaže drugdje. */
+  elsewhere?: string
   previous?: SourceRepairLog | null
   /** Zbirna potrošnja rada; ova funkcija je uvećava prije svakog poziva. */
   budget: RepairBudget
@@ -66,11 +73,17 @@ class Aborted extends Error {}
 
 const WHY = {
   page: 'Stranicu nije moguće potvrditi iz pročitanog teksta izvora.',
-  support: 'Ni u izvorima rada ni u pretrazi nije nađen odlomak koji nosi tvrdnju.',
+  unsupported: 'Ni u izvorima rada ni u pretrazi nije nađen odlomak koji nosi tvrdnju.',
   limit: 'Granica automatskih popravaka je dosegnuta.',
   worse: 'Popravak je vraćen jer ponovljena provjera nije bila bolja.',
   unchecked: 'Popravak nije ponovno provjeren, pa nije primijenjen.',
   formal: 'Rečenica nosi broj jednadžbe ili razinu pouzdanosti, pa se ne mijenja automatski.',
+  refused: 'Izmjena bi mogla izbaciti točan sadržaj, pa rečenica ostaje kakva jest.',
+  silent: 'Odgovor za ovu rečenicu nije stigao u čitljivom obliku.',
+  none: 'Među ponuđenim odlomcima izvora nijedan ne nosi tvrdnju.',
+  support: 'Odabrani odlomak ne sadrži sve brojke tvrdnje ili se citat ne može pouzdano upisati.',
+  shape: 'Predložena rečenica nije prošla provjeru koda (novi sadržaj, brojka, ime ili oznaka citata).',
+  off: 'Tvrdnja nema citirani odlomak koji je nosi, a Katedra sama ne mijenja njezin sadržaj.',
   unsaved: 'Novi izvor nije bilo moguće spremiti u rad, pa popravak nije primijenjen.',
 } as const
 
@@ -106,7 +119,7 @@ function collect(input: RepairInput, open: OpenPlace[]): Work[] {
     if (reason) { if (!open.some((item) => item.quote === span.text)) open.push({ quote: span.text, problem: finding.problem, why: reason }); continue }
     const known = works.get(span.text)
     if (known && RANK[known.need] >= RANK[need]) continue
-    works.set(span.text, { before: span.text, line: lineOf(text, span.start), finding, need, safe: null, model: null, soft: null, remove: false, search: false, candidates: [], why: WHY[need === 'stranica' ? 'page' : 'support'] })
+    works.set(span.text, { before: span.text, line: lineOf(text, span.start), finding, need, safe: null, model: null, soft: null, remove: false, search: false, candidates: [], why: WHY[need === 'stranica' ? 'page' : 'unsupported'] })
   }
   return [...works.values()]
 }
@@ -134,7 +147,9 @@ const uniqueEvidence = (lists: ReadonlyArray<readonly EvidenceSnapshot[]>): Evid
 
 export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
   const { text, style, budget, signal, ports } = input
-  const usable = (sources: readonly ManuscriptSourceV1[]) => scanChapterCitations(text, [...sources], [...input.evidence])
+  const changes = input.textChanges ?? REPAIR_TEXT_CHANGES
+  const scan = { ...(input.ownNumber ? { ownNumber: input.ownNumber } : {}) }
+  const usable = (sources: readonly ManuscriptSourceV1[]) => scanChapterCitations(text, [...sources], [...input.evidence], scan)
   const unchanged = (log: SourceRepairLog): RepairUpdate => ({ text, log, findings: [...input.findings], uncitedSources: usable(input.material.sources).uncitedSources, newSources: [] })
   const previous = input.previous ?? null
   const open: OpenPlace[] = [...(previous?.open ?? [])]
@@ -161,9 +176,15 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
   }
   const finish = (repairs: SourceRepair[]): SourceRepairLog => ({ repairs: [...(previous?.repairs ?? []), ...repairs], open, calls: spent.calls, searches: spent.searches, ...(stop ? { stoppedBy: stop } : {}) })
 
-  let material = input.material
+  let material: RepairMaterial = { ...input.material, chapter: text }
   const found: NewSource[] = []
-  const works = collect(input, open)
+  const citedIn = (sentence: string): string[] => citationGroups(sentence, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : [])))
+  const works = collect(input, open).filter((work) => {
+    // Bez izmjene tvrdnje rečenica bez citata nema što dobiti: ne troši se poziv.
+    if (changes || work.need !== 'potpora' || citedIn(work.before).length) return true
+    open.push({ quote: work.before, problem: work.finding.problem, why: WHY.off })
+    return false
+  })
   if (!works.length) return unchanged(finish([]))
 
   try {
@@ -174,9 +195,16 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
     const waiting = works.filter((work) => {
       const claim = claimOf(work.before, material.sources)
       if (work.need === 'potpora') {
-        const cited = citationGroups(work.before, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : [])))
+        const cited = citedIn(work.before)
+        const carried = carriedByCode(claim, cited, material)
+        const applied = carried ? applySupport(work.before, work.finding, carried, material, style) : null
+        if (carried && applied && !applied.newCitation) {
+          work.candidates = [carried]
+          work.model = { text: applied.text, action: 'odlomak', reason: 'U pročitanom tekstu citiranog izvora stoje brojke i pojmovi ove tvrdnje.', candidate: carried, ...(applied.page ? { page: applied.page } : {}), model: false, level: 2 }
+          return false
+        }
         work.candidates = candidatesFor(claim, cited, material)
-        return true
+        return changes || work.candidates.length > 0
       }
       if (work.safe) return false
       const source = openSlots(work.before, work.finding, material.sources).map((slot) => slotSource(slot, material.sources)).find(Boolean)
@@ -199,7 +227,8 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
       })
     }
     const settle = (work: Work, proposal: Proposal | undefined, candidate: Candidate | null, fresh: boolean): void => {
-      if (!proposal || proposal.kind === 'nista') { if (proposal) work.search ||= wantsSearch(proposal, work.need); return }
+      if (!proposal) { work.why = WHY.silent; return }
+      if (proposal.kind === 'nista') { work.why = WHY.none; work.search ||= wantsSearch(proposal, work.need); return }
       if (work.need === 'stranica') {
         const slot = openSlots(work.before, work.finding, material.sources).find((item) => item.piece.sourceId === candidate?.sourceId)
         if (proposal.kind !== 'podupire' || !candidate?.page || !slot || !numbersCovered(claimOf(work.before, material.sources), [candidate.text])) return
@@ -213,15 +242,22 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         return { text: paged?.text ?? applied.text, action, reason, candidate: from, ...(applied.page ?? paged?.page ? { page: applied.page ?? paged?.page } : {}), model: true, level: 2 }
       }
       if (proposal.kind === 'podupire') {
-        const applied = candidate ? applySupport(work.before, work.finding, candidate, material, style) : null
-        if (applied) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
-        else work.search = true
+        const applied = candidate ? applySupport(work.before, work.finding, candidate, material, style, work.candidates) : null
+        if (applied && (changes || !applied.newCitation)) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
+        else { work.search = true; work.why = applied ? WHY.off : WHY.support }
         return
       }
       work.search ||= wantsSearch(proposal, work.need)
-      if (proposal.kind === 'ukloni') { work.remove = true; return }
+      if (!changes) { work.why = WHY.off; return }
+      const refused = (after: string): boolean => {
+        const reason = refuseChange({ text, before: work.before, after, finding: work.finding, material, elsewhere: input.elsewhere })
+        if (reason) work.why = `${WHY.refused} Razlog: ${reason}.`
+        return reason !== null
+      }
+      if (proposal.kind === 'ukloni') { work.remove = !refused(''); return }
       const softened = proposal.passage && !candidate ? null : applySoftened(work.before, work.finding, proposal, candidate, material, style)
-      if (softened) work.soft = version(softened, 'ublazeno', candidate ? 'Odlomak nosi užu tvrdnju, pa je rečenica svedena na ono što u njemu piše.' : 'Za puni opseg tvrdnje nema potpore, pa je rečenica sužena bez novog sadržaja.', candidate)
+      if (!softened) work.why = WHY.shape
+      if (softened && !refused(softened.text)) work.soft = version(softened, 'ublazeno', candidate ? 'Odlomak nosi užu tvrdnju, pa je rečenica svedena na ono što u njemu piše.' : 'Za puni opseg tvrdnje nema potpore, pa je rečenica sužena bez novog sadržaja.', candidate)
     }
     const room = REPAIR_LIMITS.itemsPerCall * REPAIR_LIMITS.batchesPerChapter
     for (const work of waiting.slice(room)) work.why = WHY.limit
@@ -233,7 +269,7 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
 
     // 2b. Ciljana pretraga: samo za činjenične tvrdnje bez potpore, i kad ostaje mjesta za izbor odlomka i ponovnu provjeru.
     const missing = works.filter((work) => work.search && !work.model)
-    if (missing.length && ports.search && spent.searches < REPAIR_LIMITS.searchesPerChapter && budget.searches < REPAIR_LIMITS.searchesPerWork && left() >= 3) {
+    if (changes && missing.length && ports.search && spent.searches < REPAIR_LIMITS.searchesPerChapter && budget.searches < REPAIR_LIMITS.searchesPerWork && left() >= 3) {
       spent.searches += 1
       budget.searches += 1
       const search = ports.search
@@ -252,58 +288,84 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
 
     // 3. Bez potpore: uža tvrdnja, a tek onda uklanjanje rečenice na koju se sljedeća ne poziva.
     let removals = 0
-    for (const work of works) {
-      if (work.model || work.need !== 'potpora') continue
-      if (work.soft) { work.model = work.soft; continue }
-      if (!work.remove || removals >= REPAIR_LIMITS.removalsPerChapter || /(?<!\p{L})(?:tablic|grafikon|slik|shem|prilog)\p{L}*\s+\d/iu.test(work.before) || nextRefersBack(text, work.before) || replaceSentence(text, work.before, '') === null) continue
-      removals += 1
-      work.model = { text: '', action: 'uklonjeno', reason: 'Ni u izvorima rada ni u ciljanoj pretrazi nema potpore za tvrdnju, pa je uklonjena.', candidate: null, model: true, level: 2 }
+    const narrow = (batch: readonly Work[]): void => {
+      for (const work of batch) {
+        if (work.model || work.need !== 'potpora') continue
+        if (work.soft) { work.model = work.soft; continue }
+        if (!work.remove || removals >= REPAIR_LIMITS.removalsPerChapter || /(?<!\p{L})(?:tablic|grafikon|slik|shem|prilog)\p{L}*\s+\d/iu.test(work.before) || nextRefersBack(text, work.before) || replaceSentence(text, work.before, '') === null) continue
+        removals += 1
+        work.model = { text: '', action: 'uklonjeno', reason: 'Ni u izvorima rada ni u ciljanoj pretrazi nema potpore za tvrdnju, pa je uklonjena.', candidate: null, model: true, level: 2 }
+      }
     }
+    narrow(works)
 
     const chosen = new Map<Work, Version>()
-    for (const work of works) { const version = work.model ?? work.safe; if (version) chosen.set(work, version) }
+    const choose = (batch: readonly Work[]): void => { for (const work of batch) { const version = work.model ?? work.safe; if (version) chosen.set(work, version) } }
+    choose(works)
     const pick = (work: Work): Version | null => chosen.get(work) ?? null
     const revert = (work: Work, why: string): void => { chosen.delete(work); work.why = why }
     if (!chosen.size) { for (const work of works) open.push({ quote: work.before, problem: work.finding.problem, why: work.why }); return unchanged(finish([])) }
 
-    // 4. Ista provjera ponovno, samo nad izmijenjenim odlomcima.
-    const evidence = uniqueEvidence([[...chosen.values()].flatMap((version) => (version.candidate?.snapshot ? [version.candidate.snapshot] : [])), input.evidence, works.flatMap((work) => work.candidates.flatMap((item) => (item.snapshot ? [item.snapshot] : [])))])
-    const passages = uniqueEvidence([input.evidence, evidence])
+    // 4. Ista provjera ponovno, samo nad izmijenjenim odlomcima. Greška koju otkrije ide u drugi krug popravka, a ne u zaborav:
+    // ako ni tada nije riješena, ostaje zapisana uz rečenicu.
     const sources = [...material.sources]
-    const draft = applyWorks(text, works, pick)
-    const lines = [...new Set([...chosen.keys()].map((work) => work.line))].sort((a, b) => a - b)
-    const checkText = lines.map((line) => draft.split('\n')[line]).filter((line) => line.trim()).join('\n\n')
-    const raw = checkText.length <= CITATION_SINGLE_MAX_CHARS ? await pay(() => ports.check(checkText, evidence, sources)) : null
-    const parsed = raw === null ? null : parseCitationCheckResponse(raw, checkText)
-    const ai = parsed?.ok ? parsed.findings : null
+    const ai: CitationFinding[] = []
     const extra: CitationFinding[] = []
-    if (!ai) {
-      // Bez ponovljene provjere ostaje samo ono što dokazuje kod; modelski prijedlozi se vraćaju.
-      for (const [work, version] of chosen) if (version.model) { if (work.safe) chosen.set(work, work.safe); else revert(work, WHY.unchecked) }
-    }
-
-    const local = (value: string) => scanChapterCitations(value, sources, passages)
-    const keyOf = (finding: CitationFinding): string => `${normalized(finding.quote)}|${finding.problem}`
-    const localBefore = new Set(local(text).findings.map(keyOf))
     const oldQuotes = new Set(input.findings.map((finding) => normalized(finding.quote)))
     /** Je li popravak bolji od starog prema nalazima koji pogađaju popravljenu rečenicu. */
+    const own = (version: Version, findings: readonly CitationFinding[]): CitationFinding[] => findings.filter((finding) => version.text && spanForQuote([{ start: 0, end: version.text.length, text: version.text }], finding.quote))
     const better = (work: Work, version: Version, findings: readonly CitationFinding[]): boolean => {
-      const own = findings.filter((finding) => version.text && spanForQuote([{ start: 0, end: version.text.length, text: version.text }], finding.quote))
-      const rank = Math.max(0, ...own.map((finding) => { const need = needOf(finding, version.text); return need ? RANK[need] : 0 }))
+      const rank = Math.max(0, ...own(version, findings).map((finding) => { const need = needOf(finding, version.text); return need ? RANK[need] : 0 }))
       return version.level === 2 ? rank < 2 : rank !== 1 && rank <= RANK[work.need]
     }
-    if (ai) {
+    const evidenceOf = (): EvidenceSnapshot[] => uniqueEvidence([[...chosen.values()].flatMap((version) => (version.candidate?.snapshot ? [version.candidate.snapshot] : [])), input.evidence, works.flatMap((work) => work.candidates.flatMap((item) => (item.snapshot ? [item.snapshot] : [])))])
+    let batch = [...chosen.keys()]
+    for (let round = 0; batch.length; round += 1) {
+      const draft = applyWorks(text, works, pick)
+      const lines = [...new Set(batch.map((work) => work.line))].sort((a, b) => a - b)
+      const checkText = lines.map((line) => draft.split('\n')[line]).filter((line) => line.trim()).join('\n\n')
+      const raw = checkText.length <= CITATION_SINGLE_MAX_CHARS ? await pay(() => ports.check(checkText, evidenceOf(), sources)) : null
+      const parsed = raw === null ? null : parseCitationCheckResponse(raw, checkText)
+      if (!parsed?.ok) {
+        // Bez ponovljene provjere ostaje samo ono što dokazuje kod; modelski prijedlozi se vraćaju.
+        for (const work of batch) if (chosen.get(work)?.model || chosen.get(work)?.level === 2) { if (work.safe) chosen.set(work, work.safe); else revert(work, WHY.unchecked) }
+        break
+      }
+      ai.push(...parsed.findings)
       const spans = sentenceSpans(checkText)
-      for (const [work, version] of [...chosen]) if (!better(work, version, ai)) revert(work, WHY.worse)
-      for (const finding of ai) {
+      const failed: Work[] = []
+      for (const work of batch) {
+        const version = chosen.get(work)
+        if (!version || better(work, version, parsed.findings)) continue
+        const found = own(version, parsed.findings).find((finding) => needOf(finding, version.text) === 'potpora')
+        revert(work, WHY.worse)
+        if (found) { work.finding = { ...found, quote: work.before, note: [...new Set([found.note, work.finding.note])].join(' ') }; work.need = 'potpora'; failed.push(work) }
+      }
+      for (const finding of parsed.findings) {
         const span = spanForQuote(spans, finding.quote)
-        if (!span || [...chosen.values()].some((version) => version.text === span.text)) continue
+        if (!span || failed.some((work) => work.finding.id === finding.id) || [...chosen.values()].some((version) => version.text === span.text)) continue
         extra.push(finding)
         if (oldQuotes.has(normalized(finding.quote))) continue
         // Susjedna rečenica je ostala bez potpore nakon uklanjanja: uklanjanje se vraća.
         for (const [work, version] of [...chosen]) if (version.action === 'uklonjeno' && draft.split('\n')[work.line].includes(span.text)) revert(work, WHY.worse)
       }
+      batch = []
+      if (changes && round === 0 && failed.length && left() >= 2) {
+        const again = failed.slice(0, REPAIR_LIMITS.itemsPerCall)
+        for (const work of again) { work.model = null; work.soft = null; work.remove = false }
+        for (const { work, proposal, candidate } of await ask(again)) settle(work, proposal, candidate, false)
+        narrow(again)
+        choose(again.filter((work) => work.model))
+        batch = again.filter((work) => chosen.has(work))
+      }
+      // Neriješena nova greška ostaje kao nalaz izvorne rečenice.
+      for (const work of failed) if (!chosen.has(work)) extra.push(work.finding)
+      if (batch.length) { const retried = new Set(batch.map((work) => work.finding.id)); for (let at = ai.length - 1; at >= 0; at -= 1) if (retried.has(ai[at].id)) ai.splice(at, 1) }
     }
+    const passages = uniqueEvidence([input.evidence, evidenceOf()])
+    const local = (value: string) => scanChapterCitations(value, sources, passages, scan)
+    const keyOf = (finding: CitationFinding): string => `${normalized(finding.quote)}|${finding.problem}`
+    const localBefore = new Set(local(text).findings.map(keyOf))
     // Lokalni sloj provjere vrijedi za cijelo poglavlje: popravak ne smije otvoriti nov nalaz ni u susjednoj rečenici.
     for (let round = 0; round <= works.length; round += 1) {
       const current = applyWorks(text, works, pick)
@@ -359,9 +421,11 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
     const repaired = new Set([...chosen.keys()].map((work) => work.before))
     const spans = sentenceSpans(text)
     const kept = input.findings.filter((finding) => { const span = spanForQuote(spans, finding.quote); return !span || !repaired.has(span.text) })
-    const after = scanChapterCitations(next, finalSources, passages)
+    const after = scanChapterCitations(next, finalSources, passages, scan)
     const nextSpans = sentenceSpans(next)
-    const fresh = [...extra, ...(ai ?? []).filter((finding) => !extra.includes(finding))].filter((finding) => { const span = spanForQuote(nextSpans, finding.quote); return Boolean(span) && !kept.some((item) => normalized(item.quote) === normalized(finding.quote)) })
+    // Nova greška na mjestu koje već ima nalaz spaja se s njim (mergeFindings), da ne nestane.
+    const reopened = new Set(works.filter((work) => !chosen.has(work)).map((work) => work.finding.id))
+    const fresh = [...extra, ...ai.filter((finding) => !extra.some((item) => item.id === finding.id))].filter((finding) => { const span = spanForQuote(nextSpans, finding.quote); return Boolean(span) && (reopened.has(finding.id) || !kept.some((item) => normalized(item.quote) === normalized(finding.quote))) })
     return { text: next, log: finish(repairs), findings: mergeFindings(after.findings, [...kept.filter((finding) => finding.origin !== 'local'), ...fresh]), uncitedSources: after.uncitedSources, newSources }
   } catch (error) {
     if (!(error instanceof Aborted)) throw error

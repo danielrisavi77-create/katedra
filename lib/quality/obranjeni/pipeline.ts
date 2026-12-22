@@ -36,7 +36,8 @@ import {
 } from '../../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import { priorFootnotes } from '../../manuscript/footnotes'
-import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../manuscript/citation-check'
+import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type CitationFinding } from '../../manuscript/citation-check'
+import { ownNumbers } from '../../empirical/data/check'
 import { protectionFor } from '../../manuscript/source-repair/policy'
 import { citationCheckOutput } from '../../manuscript/source-repair/record'
 import { repairSources } from '../../manuscript/source-repair/run'
@@ -82,6 +83,8 @@ export interface SourceRepairReport {
   open: number
   calls: number
   repairs: Array<{ action: RepairAction; model: boolean; before: string; after: string }>
+  /** Mjesta koja popravak nije riješio, s razlogom. */
+  unresolved?: Array<{ quote: string; why: string }>
   stoppedBy?: RepairStop
   note?: string
 }
@@ -98,6 +101,8 @@ export interface ChapterReport {
   citationCheck: 'provedena' | 'ceka' | `preskočena: ${string}`
   note?: string
   sourceRepair?: SourceRepairReport
+  /** Nalazi provjere citata koji stoje u konačnom tekstu poglavlja, i oni koje je otkrila tek ponovljena provjera. */
+  openCitations?: CitationFinding[]
   /** Popis napomena nakon teksta iz odgovora modela (RUČNO PROVJERI); nije u tekstu poglavlja. */
   notes?: string[]
 }
@@ -136,6 +141,8 @@ export interface PaperEvidence {
 export interface PaperOptions {
   /** Najviše promjena plana u jednom pokretanju (MAX_PLAN_REVISIONS iz studija, extractPlanRevisionLimit). */
   maxPlanRevisions: number
+  /** Samo mjerenje: pusti i popravke koji mijenjaju tvrdnju, koje aplikacija drži isključenima (REPAIR_TEXT_CHANGES). */
+  repairTextChanges?: boolean
 }
 
 type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: ReturnType<typeof sourceSnapshots>; meta: { citationStyle?: string; unitId?: string } & Pick<ManuscriptV1['meta'], 'studentData' | 'researchKind'> }
@@ -444,7 +451,8 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     const parsedCheck = parseCitationCheckResponse(result.citationChecks[section.title], text)
     if (!parsedCheck.ok) { report.sourceRepair = { before: 0, byCode: 0, byModel: 0, open: 0, calls: 0, repairs: [], note: 'nije pokrenut: odgovor provjere citata nije čitljiv' }; continue }
     const checkEvidence = citationEvidence(text, passages, result.passages, msources)
-    const findings = mergeFindings(scanChapterCitations(text, msources, checkEvidence).findings, parsedCheck.findings)
+    const own = ownNumbers({ meta: dataMeta as ManuscriptV1['meta'] })
+    const findings = mergeFindings(scanChapterCitations(text, msources, checkEvidence, own).findings, parsedCheck.findings)
     if (!findings.length) { report.sourceRepair = { before: 0, byCode: 0, byModel: 0, open: 0, calls: 0, repairs: [] }; continue }
     let missing = false
     let failure = ''
@@ -460,7 +468,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     const repaired = await repairSources({
       text, findings, material: { sources: msources, records: evidence.records, abstractFirstPage: testCase.unitId === 'fpzg' }, evidence: checkEvidence,
       style: { key: paperChoice.key, pages: paperChoice.pages, footnotes: paperChoice.footnotes, numeric: paperChoice.numeric },
-      protection: protectionFor({ meta: dataMeta, sources: msources }), budget: repairBudget, signal: new AbortController().signal,
+      protection: protectionFor({ meta: dataMeta, sources: msources }), ...own, ...(options.repairTextChanges ? { textChanges: true } : {}), elsewhere: [...texts].filter(([id]) => id !== section.id).map(([, value]) => value).join('\n\n'), budget: repairBudget, signal: new AbortController().signal,
       ports: {
         propose: (repairItems, chosen) => askRepair({ kind: 'source_repair', sectionId: section.id }, { repairItems, ...(chosen.length ? { evidence: chosen } : {}) }),
         check: (chapterText, chosen) => askRepair({ kind: 'citation_check', sectionId: section.id }, { chapterText, ...readContext, ...(chosen.length ? { evidence: chosen } : {}) }),
@@ -472,14 +480,16 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     report.sourceRepair = {
       before: findings.length, byCode: log.repairs.filter((item) => !item.model).length, byModel: log.repairs.filter((item) => item.model).length,
       open: repaired.findings.length, calls: log.calls, repairs: log.repairs.map(({ action, model, before, after }) => ({ action, model, before, after })),
+      unresolved: log.open.map(({ quote, why }) => ({ quote, why })),
       ...(log.stoppedBy ? { stoppedBy: log.stoppedBy } : {}), ...(failure ? { note: failure } : {}),
     }
     if (log.repairs.length) {
       text = repaired.text
       texts.set(section.id, text)
       previous = { title: section.title, text: text.slice(-PREVIOUS_PART_TAIL) }
-      result.citationChecks[section.title] = citationCheckOutput(repaired.findings)
     }
+    report.openCitations = repaired.findings
+    if (log.calls) result.citationChecks[section.title] = citationCheckOutput(repaired.findings)
   }
 
   // 4. Sažetak, pa summary (prijevod hrvatskog sažetka), pa sažetak na jeziku studija (isto prijevod). Svaki korak ima
