@@ -63,7 +63,7 @@ describe('lažni nalazi', () => {
   it('vlastiti proračun, pretpostavka i prag ne traže izvor; tvrdnja o svijetu i dalje traži', () => {
     expect(problems(`${calc}Razmak iznosi 7,04 Hz, što je dovoljno.`)).toBe(0)
     expect(problems('Razmak iznosi 7,04 Hz, što je dovoljno.')).toBe(1)
-    expect(problems(`${calc}Ležajevi uzrokuju 41 % kvarova elektromotora u industriji.`)).toBe(1)
+    expect(problems(`${calc}Prva rečenica bez brojke. Druga rečenica bez brojke.\n\nLežajevi uzrokuju 41 % kvarova elektromotora u industriji.`)).toBe(1)
     expect(problems('Razina statističke značajnosti postavljena je na 5 %.')).toBe(0)
   })
   it('sekunda nije prijedlog, H2a je H2, a "i suradnice (2025)" je citat', () => {

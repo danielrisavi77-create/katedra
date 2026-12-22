@@ -162,10 +162,10 @@ export const CITATION_ORDER: readonly CutStep[] = ['metadataOnlyChars', 'sources
  * sažetaka. Najbolji odlomci izvora ostaju zadnji.
  */
 export const SECTION_ORDER: readonly CutStep[] = [
-  'materialsChars', 'evidenceExtra', 'metadataOnlyChars',
+  // Raniji rezultati iznad minimuma ustupaju mjesto odlomcima izvora; minimum (glavne tablice i izračuni) ostaje.
+  'materialsChars', { key: 'carriedChars', floor: CARRIED_FLOOR }, 'evidenceExtra', 'metadataOnlyChars',
   { key: 'previousChars', floor: PREVIOUS_FLOOR }, { key: 'planChars', floor: PLAN_FLOOR }, { key: 'outlineChars', floor: OUTLINE_FLOOR },
-  { key: 'carriedChars', floor: CARRIED_FLOOR },
-  'sourcesChars', 'previousChars', 'planChars', 'outlineChars', 'carriedChars', 'evidenceTop',
+  'sourcesChars', 'carriedChars', 'previousChars', 'planChars', 'outlineChars', 'evidenceTop',
 ]
 const BODY_ORDER: readonly CutStep[] = ['materialsChars', 'evidenceExtra', 'metadataOnlyChars', 'outlineChars', 'sourcesChars', 'evidenceTop', 'bodyChars']
 const PLAN_ORDER: readonly CutStep[] = ['outlineChars', 'sourcesChars', 'previousPlanChars']

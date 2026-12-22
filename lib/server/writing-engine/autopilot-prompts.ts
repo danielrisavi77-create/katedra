@@ -479,7 +479,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
   const earlier = carriedBlock(carried, Math.min(limits.carriedChars ?? FULL_LIMITS.carriedChars, CARRIED_BUDGET[chapterRole ?? ''] ?? FULL_LIMITS.carriedChars), previous?.text && limits.previousChars > 0 ? previous.text.slice(-limits.previousChars) : '')
   if (earlier) parts.push(`${carriedInstruction(chapterRole)}\n${fenceData('raniji rezultati rada', earlier)}`)
-  if (!legal && chapterRole && SOURCE_CONFLICT_ROLES.has(chapterRole)) parts.push(SOURCE_CONFLICT_LINE)
+  if (!legal && (earlier || spec?.method?.design === 'tehnicki') && chapterRole && SOURCE_CONFLICT_ROLES.has(chapterRole)) parts.push(SOURCE_CONFLICT_LINE)
   if (part && sub) {
     const fresh = new Set(chapterRole === 'zakljucak' && plan ? newConclusionSources(plan) : [])
     parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, { ...sub, sources: sub.sources.filter((item) => !fresh.has(item.replace(/^\[|\]$/g, ''))) }, {

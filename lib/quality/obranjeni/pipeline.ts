@@ -106,7 +106,7 @@ export interface PipelineResult {
   status: 'gotovo' | 'ceka' | 'plan-odbijen'
   /** Koraci koji čekaju odgovor (zahtjevi su zapisani). */
   pending: string[]
-  manuscript?: QualityManuscript & { sources: ObranjeniSource[] }
+  manuscript?: QualityManuscript & { sources: ObranjeniSource[]; libraryOrder?: string[] }
   /** Napomene studentu o popisu literature: izvori izvan popisa jer ih tekst ne citira i citati bez izvora. */
   referenceNotes?: string[]
   steps: Array<{ step: string; role: ModelRole; model: string; usd: number | null; usageEstimated: boolean; independence: ReviewIndependence | null }>
