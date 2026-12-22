@@ -166,6 +166,19 @@ try {
     await context.close()
   })
 
+  await step('osvježavanje odmah nakon tipkanja: zadnja rečenica ostaje u radu', async () => {
+    const context = await openContext(browser, { state })
+    const manuscript = await seeded(context, '20000000-0000-4000-8000-000000000004')
+    const page = await open(context, manuscript)
+    await page.waitForTimeout(900)
+    await editorOf(page).click()
+    await page.keyboard.type('Zadnja rečenica.')
+    await page.reload()
+    await editorOf(page).getByText('Zadnja rečenica.').waitFor(wait)
+    assert.equal((await stored(page, manuscript.projectId)).snapshots.length, 0, 'nastavak iste verzije nije kopija')
+    await context.close()
+  })
+
   await step('rad iznad 400.000 znakova: kopija postoji, vidi se i vraća', async () => {
     const context = await openContext(browser, { state })
     const paragraph = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
