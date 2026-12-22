@@ -31,6 +31,11 @@ export interface SourceCandidate {
   oaPdfUrl: string | null
   /** Registar (OpenAlex `open_access.is_oa`) javlja otvorenu kopiju, i kad nema izravnog PDF-a; samo `true`, nikad `false`. */
   openAccess?: boolean
+  /**
+   * PDF pogotka web pretrage za dohvat punog teksta kad DOI-ja nema: samo dokument sluzbene domene ili izvor koji je probir ocijenio
+   * "da" (discover.ts). Poveznica je iz stvarnih rezultata pretrage; dohvat i dalje postuje robots.txt i zastitu adresa (fulltext.ts).
+   */
+  webPdfUrl?: string
   abstract: string | null
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`), kad je poznata. */
   firstPage?: string | null

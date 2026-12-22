@@ -91,6 +91,9 @@ export function belongsToWork(record: Pick<EvidenceSourceRecord, 'passages'>, ex
   const flat = collapse(head)
   const doi = collapse(expected.doi ?? '')
   if (doi.length >= 8 && flat.includes(doi)) return true
+  // Presuda na drugom jeziku nema isti naslov, ali ima isti broj predmeta ("br. 61496/08", "C-131/12").
+  const caseNumber = /\b(?:[CT]-\d{1,4}|\d{4,5})\/\d{2}\b/.exec(title)?.[0]
+  if (caseNumber && foldDiacritics(head).includes(foldDiacritics(caseNumber))) return true
   const full = collapse(title)
   if (full.length >= 12 && flat.includes(full.slice(0, Math.min(full.length, 40)))) return true
   // Podnaslov ("Naslov: podnaslov") moze biti jedini dio naslova koji PDF ponavlja.

@@ -1,7 +1,7 @@
 // Imena autora iz registara za popis literature: titule van, "Ime Prezime" u "Prezime, Ime". Čisto i deterministički:
 // ne pogađa ono što se ne može sigurno prepoznati (zapis sa zarezom, korporativni autor, jedno ime ostaju kakvi jesu).
 // Isto prezime koristi i citatnica u tekstu (familyNames u source-names.ts), pa se popis i tekst ne razilaze.
-import { isInitials, splitName } from '../server/sources/normalize'
+import { isCorporateName, isInitials, splitName } from '../server/sources/normalize'
 
 export interface AuthorName { family: string; given: string }
 
@@ -27,7 +27,7 @@ const PARTICLE = /^(?:de|del|della|der|den|des|di|da|das|do|dos|du|la|le|van|von
 
 /** "Ime Prezime" (2 do 5 riječi, bez zareza i znamenki, nije ustanova): vjerojatno osoba. */
 function looksLikePerson(name: string): boolean {
-  if (/[,;\d]/.test(name) || ORG_WORDS.test(name)) return false
+  if (/[,;\d]/.test(name) || ORG_WORDS.test(name) || isCorporateName(name)) return false
   const words = name.split(' ')
   if (words.length < 2 || words.length > 5) return false
   if (!words.every((word) => NAME_WORD.test(word) && (/^\p{Lu}/u.test(word) || PARTICLE.test(word)))) return false
