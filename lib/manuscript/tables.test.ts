@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { documentText, plainTextDocument, countDocumentWords } from './model'
-import { isValidTableNode, parsePastedTable, parseTableText, TABLE_LIMITS, tableData, tableNode, tableText } from './tables'
+import { manuscriptToExportModel } from './docx-model'
+import { createManuscript, documentText, plainTextDocument, countDocumentWords } from './model'
+import { isValidTableNode, parsePastedTable, parseTableText, TABLE_LIMITS, tableData, tableNode, tableText, withMarkdownTables } from './tables'
 
 const DATA = { caption: 'Udio po godinama', source: 'DZS (2024)', rows: [['Godina', 'Udio (%)'], ['2023', '12,5'], ['2024', '13,1']] }
 
@@ -38,5 +39,39 @@ describe('tablice u rukopisu', () => {
   it('tableData poravnava stupce i odbacuje prazne retke', () => {
     expect(tableData({ type: 'dataTable', attrs: { caption: ' a ', source: 'b', rows: [['x', 'y'], ['', ''], ['z']] } })).toEqual({ caption: 'a', source: 'b', rows: [['x', 'y'], ['z', '']] })
     expect(tableData({ type: 'paragraph' })).toBeNull()
+  })
+})
+
+describe('markdown tablica iz teksta modela (izvoz test rukopisa 2026-12-22)', () => {
+  const PIPES = '| Pojam | Mjera |\n|---|:--:|\n| Alat | broj, udio |'
+  const ROWS = [['Pojam', 'Mjera'], ['Alat', 'broj, udio']]
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+
+  it('natpis ispred i izvor iza ulaze u isti blok, a susjedni tekst ostaje', () => {
+    const doc = plainTextDocument(`Tablica 1 prikazuje pojmove.\n\nTablica 1. Operacionalizacija\n\n${PIPES}\n\nIzvor: vlastita izrada.\n\nDalje.`)
+    expect(doc.content).toEqual([
+      paragraph('Tablica 1 prikazuje pojmove.'),
+      tableNode({ caption: 'Operacionalizacija', source: 'vlastita izrada.', rows: ROWS }),
+      paragraph('Dalje.'),
+    ])
+    expect(plainTextDocument(documentText(doc))).toEqual(doc)
+  })
+
+  it('bez natpisa i izvora polja ostaju prazna, a ništa se ne izmišlja', () => {
+    expect(plainTextDocument(`Uvod.\n\n${PIPES}`).content).toEqual([paragraph('Uvod.'), tableNode({ caption: '', source: '', rows: ROWS })])
+  })
+
+  it('već spremljen rukopis s okomitim crtama u odlomku izvozi se kao tablica', () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    manuscript.sections = [{ ...manuscript.sections[0], content: { type: 'doc', content: [paragraph('Tablica 2: Plan'), paragraph(PIPES)] } }]
+    expect(manuscriptToExportModel(manuscript).sections[0].blocks).toEqual([{ type: 'table', runs: [], table: { caption: 'Plan', source: '', rows: ROWS } }])
+  })
+
+  it('negativna kontrola: bez retka crtica, s fusnotom ili s predugom ćelijom tekst ostaje odlomak', () => {
+    for (const text of ['| a | b |\n| c | d |\n| e | f |', '| a | b |\n|---|---|\n| c^[Bilješka.] | d |', `| a | b |\n|---|---|\n| ${'x'.repeat(TABLE_LIMITS.cellChars + 1)} | d |`]) {
+      const nodes = plainTextDocument(text).content ?? []
+      expect(nodes.map((node) => node.type), text.slice(0, 40)).toEqual(['paragraph'])
+      expect(withMarkdownTables(nodes)).toEqual(nodes)
+    }
   })
 })
