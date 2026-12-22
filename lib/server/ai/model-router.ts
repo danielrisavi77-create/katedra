@@ -65,6 +65,8 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
   // Web pretraga: Haiku, samo Anthropic modeli lanca (alat web_search; ruta filtrira lanac, lib/server/sources/web-search.ts).
   source_web_search: 'checks',
   mentor_photo: 'checks',
+  // Izbor odlomka i uža rečenica; brojke, imena i citat provjerava kod, a ishod ponovljena provjera citata.
+  source_repair: 'checks',
 }
 
 export function roleForTask(kind: string | null | undefined): ModelRole {

@@ -1,6 +1,7 @@
 // Proračun konteksta: svaka vrsta zadatka nad realnim diplomskim radom (6 poglavlja po 12k znakova,
 // 60k materijala, 12k odlomaka izvora) mora stati pod granicu ulaza /api/chat, inače ruta vraća
 // 413 nakon što je student već poslao cijeli rukopis.
+import { passageRef, SOURCE_REPAIR_LIMITS } from '../../manuscript/source-repair/contract'
 import { describe, expect, it } from 'vitest'
 
 import { countChatInputChars } from '../../chat/validation.js'
@@ -23,6 +24,8 @@ function prose(tag: string, length: number): string {
 
 const CHAPTERS = ['1. Uvod', '2. Teorijski okvir', '3. Metodologija', '4. Analiza', '5. Rasprava', '6. Zaključak']
 const ids = ['uvod', 'teorija', 'metoda', 'analiza', 'rasprava', 'zakljucak']
+
+const REPAIR_EVIDENCE = Array.from({ length: SOURCE_REPAIR_LIMITS.items * SOURCE_REPAIR_LIMITS.passages }, (_, index) => ({ sourceId: `s${index}`, pageLabel: String(10 + index), pageKind: 'printed' as const, passage: index, text: prose(`ODLOMAK-${index}-`, 700) }))
 
 function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}) {
   const sections = [
@@ -66,6 +69,11 @@ function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}
           candidates: Array.from({ length: 40 }, (_, index) => ({ id: `doi:10.1000/${index}-${'i'.repeat(180)}`, title: prose(`NASLOV${index}`, 300), year: 2001, abstract: prose(`SAZETAK${index}`, 500), authors: prose(`AUTORI${index}`, 100), venue: prose(`IZDANJE${index}`, 80), type: 'article', doi: true, language: 'hr', foundational: index === 0 })),
         } : {}),
       } } : {}),
+      // Najveci popravak izvora: sve granice ugovora iskoristene, svaka recenica sa svojim odlomcima.
+      ...(task.kind === 'source_repair' ? {
+        evidence: REPAIR_EVIDENCE,
+        repairItems: Array.from({ length: SOURCE_REPAIR_LIMITS.items }, (_, index) => ({ sentence: prose(`RECENICA${index}`, SOURCE_REPAIR_LIMITS.sentenceChars), marks: Array.from({ length: SOURCE_REPAIR_LIMITS.marks }, () => prose('CITAT', SOURCE_REPAIR_LIMITS.markChars)), problem: 'izvor_ne_podupire', note: prose('BILJESKA', SOURCE_REPAIR_LIMITS.noteChars), passages: REPAIR_EVIDENCE.slice(index * SOURCE_REPAIR_LIMITS.passages, (index + 1) * SOURCE_REPAIR_LIMITS.passages).map(passageRef) })),
+      } : {}),
       ...(task.kind === 'mentor_photo' ? { photo: { mediaType: 'image/jpeg', data: JPEG_WITH_GPS } } : {}),
     },
   }
@@ -93,6 +101,7 @@ const TASKS: Record<WritingTaskKind, WritingTask> = {
   source_screen: { kind: 'source_screen' },
   source_web_search: { kind: 'source_web_search' },
   mentor_photo: { kind: 'mentor_photo' },
+  source_repair: { kind: 'source_repair', sectionId: 'analiza' },
 }
 
 async function engineContext(task: WritingTask, overrides: { activeText?: string } = {}): Promise<{ task: WritingTask; ctx: EngineContext }> {

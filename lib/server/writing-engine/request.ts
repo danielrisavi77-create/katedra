@@ -16,6 +16,8 @@ import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, Manuscr
 import { isScreenSourceType } from '../../manuscript/screen-meta'
 import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
+import { abstractRef, passageRef, type SourceRepairItem } from '../../manuscript/source-repair/contract'
+import { parseRepairItems } from './source-repair'
 import { MENTOR_PHOTO_TASK, parseMentorPhoto, type MentorPhoto } from './mentor-photo'
 
 export interface ParsedWritingTask {
@@ -38,6 +40,8 @@ export interface ParsedWritingTask {
   revision?: { findings: string[]; previous: string }
   /** source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra. */
   sourceScreen?: SourceScreenSnapshot
+  /** source_repair: rečenice s nalazom i oznake odlomaka iz istog zahtjeva. */
+  repairItems?: SourceRepairItem[]
   /** mentor_photo: provjerena slika bez metapodataka. */
   photo?: MentorPhoto
 }
@@ -461,6 +465,11 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     const revision = parseRevision(context.revision, task)
     const sourceScreen = parseSourceScreen(context.sourceScreen, kind)
     if (context.photo !== undefined && kind !== MENTOR_PHOTO_TASK) bad('Slika ide samo uz čitanje primjedbi.')
+    const evidence = parseEvidence(context.evidence)
+    if (context.repairItems !== undefined && kind !== 'source_repair') bad('Rečenice za popravak idu samo uz popravak izvora.')
+    const repairItems = kind === 'source_repair'
+      ? parseRepairItems(context.repairItems, new Set([...evidence.map(passageRef), ...manuscript.sources.map((source) => abstractRef(source.id))]), (message, large) => (large ? tooBig(message) : bad(message)))
+      : null
     const photo = kind === MENTOR_PHOTO_TASK ? parseMentorPhoto(context.photo) : null
     if (photo?.ok === false) throw new Reject(photo.status, photo.error)
     return {
@@ -476,11 +485,12 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         draftedChapters: int(context.draftedChapters, 0, 1_000, 'draftedChapters'),
         totalChapters: int(context.totalChapters, 0, 1_000, 'totalChapters'),
         materials: parseMaterials(context.materials),
-        evidence: parseEvidence(context.evidence),
+        evidence,
         ...(context.fullTextIds === undefined ? {} : { fullTextIds: new Set(list(context.fullTextIds, L.sources, 'fullTextIds').map((item) => text(item, 200, 'fullTextIds'))) }),
         ...(fixFindings.length ? { fixFindings } : {}),
         ...(revision ? { revision } : {}),
         ...(sourceScreen ? { sourceScreen } : {}),
+        ...(repairItems ? { repairItems } : {}),
         ...(photo?.ok ? { photo: photo.value } : {}),
       },
     }
