@@ -66,7 +66,9 @@ function defects(cell: Pick<Cell, 'type' | 'profile' | 'coverage' | 'spec' | 'pl
   for (const topic of unsure) if (!text.includes(RULE_TOPIC_LABEL[topic])) out.push(`student ne vidi da pravilo nije potvrđeno: ${topic}`)
   for (const role of ['uvod', 'zakljucak', 'literatura']) if (!spec.sections.some((section) => section.role === role)) out.push(`nedostaje: ${role}`)
   if (!(spec.minSources.total > 0) || !(spec.totalWords.target > 0)) out.push('nema opsega ili broja izvora')
-  if (!plan.includes(`OČEKIVANI DOPRINOS: ${straightQuotes(WORK_TYPE_EXPECTATIONS[type].contribution)}`)) out.push('plan ne nosi doprinos vrste rada')
+  // Završni bez podataka: uputa izostavlja vlastiti prikaz (no-data.ts), pa se uspoređuje prvi dio doprinosa.
+  const contribution = straightQuotes(WORK_TYPE_EXPECTATIONS[type].contribution)
+  if (!plan.includes(`OČEKIVANI DOPRINOS: ${type === 'z' ? contribution.split(';')[0] : contribution}`)) out.push('plan ne nosi doprinos vrste rada')
   return out
 }
 
