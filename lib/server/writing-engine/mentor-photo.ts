@@ -2,7 +2,7 @@
 // tokena slike za rezervaciju i poruka s blokom slike. Slika se ne sprema i ne logira; živi samo u ovom zahtjevu.
 import { RESERVATION_CHARS_PER_TOKEN } from '../../ai/cost-policy'
 import { cleanJpeg } from '../../manuscript/jpeg'
-import { MENTOR_PHOTO_LIMITS as L, UNREADABLE, WORDLESS } from '../../manuscript/mentor-photo'
+import { MENTOR_PHOTO_LIMITS as L, UNREADABLE, WORDLESS } from '../../manuscript/mentor-photo-limits'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { ChatContentBlock, ChatMessage } from '../ai/providers'
 import { DATA_RULE, fenceData } from './fence'
