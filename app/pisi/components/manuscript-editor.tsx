@@ -12,6 +12,7 @@ import { footnoteNode, footnoteText } from '../../../lib/manuscript/footnotes'
 import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/model'
 import { Footnote } from './footnote-extension'
 import { DataTable } from './table-extension'
+import { DisplayGuard } from './display-guard'
 import { DataChart } from './chart-extension'
 import { FigureImage } from './figure-extension'
 import { FigureDialog } from './figure-dialog'
@@ -105,6 +106,7 @@ export function ManuscriptEditor({
         linkOnPaste: false,
         isAllowedUri: (url) => isSafeManuscriptHref(url),
       }),
+      DisplayGuard,
       Footnote,
       DataTable.configure({ theme }),
       DataChart.configure({ theme }),
