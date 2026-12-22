@@ -104,7 +104,7 @@ export function recoverSession(record: LiveSessionRecord, manuscript: Manuscript
   const reoffered = new Set(kept.filter((task) => isChapterTask(task) && chapters[task.id]?.decision === 'accepted' && chapters[task.id].text.trim() && empty.get(task.sectionId as string) === true).map((task) => task.id))
   for (const id of reoffered) chapters[id] = { ...chapters[id], decision: 'pending' }
   let tasks = kept.map((task) => reoffered.has(task.id) ? { ...task, status: 'needs_decision' as const, activity: 'Poglavlje nije ostalo u rukopisu. Odluči ponovno.' } : task)
-  const lostOutline = kept.length < session.tasks.length && !kept.some((task) => isChapterTask(task) && task.status === 'pending')
+  const lostOutline = session.tasks.some((task) => isChapterTask(task) && !kept.includes(task) && !empty.has(task.sectionId as string)) && !kept.some((task) => isChapterTask(task) && task.status === 'pending')
   if (lostOutline && session.plan?.plan) {
     // Osvježavanje je stiglo prije nego što se struktura iz plana spremila u rukopis: isti plan se ponovno potvrđuje.
     const known = new Set(kept.map((task) => task.id))

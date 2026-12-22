@@ -1,0 +1,78 @@
+import 'fake-indexeddb/auto'
+
+import { describe, expect, it } from 'vitest'
+
+import type { AutopilotPlan } from './autopilot'
+import { createLiveSessionStore, recoverSession, type LiveSessionRecord } from './live-session-store'
+import { createLiveSession, liveReducer, type LiveAction, type LiveSession, type LiveTask } from './live-writing'
+import { createManuscript, plainTextDocument } from './model'
+import type { ManuscriptV1 } from './types'
+
+const manuscript = createManuscript({ projectId: 'p1', workType: 'z', title: 'Rad' })
+const [one, two] = manuscript.sections
+const plan = { thesis: 'Teza.', question: 'Pitanje?', perspectives: [], visuals: [], origin: 'ai', chapters: [] } as unknown as AutopilotPlan
+const tasksFor = (value: ManuscriptV1): LiveTask[] => [
+  { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' },
+  { id: 'plan', kind: 'plan', title: 'Plan', status: 'pending' },
+  ...value.sections.slice(0, 2).map((section): LiveTask => ({ id: `chapter:${section.id}`, kind: 'chapter', title: section.title, status: 'pending', sectionId: section.id })),
+  { id: 'statement', kind: 'statement', title: 'Izjava', status: 'pending' },
+  { id: 'review', kind: 'review', title: 'Pregled', status: 'pending' },
+]
+const after = (...actions: LiveAction[]) => [{ type: 'init', source: 'chat', tasks: tasksFor(manuscript) } as LiveAction, ...actions].reduce<LiveSession>(liveReducer, createLiveSession('chat'))
+const record = (session: LiveSession, extra: Partial<LiveSessionRecord> = {}): LiveSessionRecord => ({ schemaVersion: 1, projectId: 'p1', savedAt: '2026-12-22T10:00:00.000Z', session, ...extra })
+const statuses = (session: LiveSession | null) => Object.fromEntries(session?.tasks.map((task) => [task.id.replace(one.id, '1').replace(two.id, '2'), task.status]) ?? [])
+const written: LiveAction[] = [
+  { type: 'start_task', taskId: 'sources' }, { type: 'complete_task', taskId: 'sources' },
+  { type: 'start_task', taskId: 'plan' }, { type: 'set_plan', plan }, { type: 'complete_task', taskId: 'plan' },
+  { type: 'start_task', taskId: `chapter:${one.id}` }, { type: 'set_text', taskId: `chapter:${one.id}`, text: 'Prvo.' }, { type: 'finish_chapter', taskId: `chapter:${one.id}` },
+]
+const filled = (id: string, text: string): ManuscriptV1 => ({ ...manuscript, sections: manuscript.sections.map((section) => section.id === id ? { ...section, content: plainTextDocument(text) } : section) })
+
+describe('vraćanje pisanja uživo', () => {
+  it('prekinuto poglavlje s tekstom čeka odluku i označeno je, a bez teksta čeka pisanje', () => {
+    const base = after(...written, { type: 'start_task', taskId: `chapter:${two.id}` })
+    const withText = recoverSession(record(liveReducer(base, { type: 'append_text', taskId: `chapter:${two.id}`, delta: 'Pola' })), manuscript, tasksFor)
+    expect(withText?.chapters[`chapter:${two.id}`]).toMatchObject({ text: 'Pola', interrupted: true, decision: 'pending' })
+    expect(withText?.chapters[`chapter:${one.id}`].interrupted).toBe(false)
+    expect(withText?.phase).toBe('stopped')
+    expect(statuses(recoverSession(record(base), manuscript, tasksFor))).toMatchObject({ 'chapter:1': 'needs_decision', 'chapter:2': 'pending', plan: 'done' })
+  })
+
+  it('prekinuta izmjena plana vraća zadnji cijeli plan, nikad napola stigli', () => {
+    const base = after({ type: 'start_task', taskId: 'plan' }, { type: 'set_plan', plan: { ...plan, thesis: 'Napola' }, streaming: true })
+    expect(recoverSession(record(base, { lastPlan: plan }), manuscript, tasksFor)?.plan).toEqual({ plan, streaming: false })
+    // Negativna kontrola: bez cijelog plana nema ničega vrijednog, pa se ništa ne nudi.
+    expect(recoverSession(record(base), manuscript, tasksFor)).toBeNull()
+  })
+
+  it('poglavlje čija sekcija već ima tekst ne piše se ponovno', () => {
+    const recovered = recoverSession(record(after(...written)), filled(two.id, 'Student je sam napisao.'), tasksFor)
+    expect(Object.keys(statuses(recovered))).not.toContain('chapter:2')
+  })
+
+  it('prihvaćeno poglavlje kojeg nema u rukopisu opet čeka odluku; ono koje je u rukopisu ne', () => {
+    const accepted = record(after(...written, { type: 'accept', taskId: `chapter:${one.id}` }))
+    expect(recoverSession(accepted, manuscript, tasksFor)?.chapters[`chapter:${one.id}`].decision).toBe('pending')
+    expect(recoverSession(accepted, filled(one.id, 'Prvo.'), tasksFor)?.chapters[`chapter:${one.id}`].decision).toBe('accepted')
+  })
+
+  it('struktura iz plana koja se nije stigla spremiti traži samo novu potvrdu istog plana', () => {
+    const session = after(...written.slice(0, 5))
+    const other = createManuscript({ projectId: 'p1', workType: 'z', title: 'Rad' })
+    const recovered = recoverSession(record(session), other, tasksFor)
+    expect(recovered?.plan?.plan).toEqual(plan)
+    expect(recovered?.tasks.map((task) => [task.kind, task.status])).toEqual([['sources', 'done'], ['plan', 'pending'], ['chapter', 'pending'], ['chapter', 'pending'], ['statement', 'pending'], ['review', 'pending']])
+    expect(recovered?.tasks.filter((task) => task.kind === 'chapter').map((task) => task.sectionId)).toEqual(other.sections.slice(0, 2).map((section) => section.id))
+  })
+
+  it('zapis se čita samo za svoj projekt i u ispravnom obliku', async () => {
+    const store = createLiveSessionStore('live-store-test')
+    await store.save(record(after(...written)))
+    expect((await store.load('p1'))?.session.chapters[`chapter:${one.id}`].text).toBe('Prvo.')
+    expect(await store.load('p2')).toBeNull()
+    await store.save({ ...record(after(...written)), session: { tasks: 'x' } as never })
+    expect(await store.load('p1')).toBeNull()
+    await store.remove('p1')
+    expect(await store.load('p1')).toBeNull()
+  })
+})

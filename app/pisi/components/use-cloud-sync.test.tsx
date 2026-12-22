@@ -202,3 +202,66 @@ describe('useCloudSync', () => {
     expect(client.put).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('sinkronizacija istog rada iz dvije kartice', () => {
+  /** Server s jednom kopijom i provjerom revizije, kao katedra_put_manuscript. */
+  function server(initial: ManuscriptV1) {
+    let current = { revision: 4, manuscript: initial }
+    const client = fakeClient({
+      get: vi.fn(async () => remoteOf(current.manuscript, current.revision)),
+      put: vi.fn(async (_key: string, body: { baseRevision: number; manuscript: ManuscriptV1 }) => {
+        if (body.baseRevision !== current.revision) return { status: 'conflict' as const, revision: current.revision, updatedAt: 't' }
+        current = { revision: current.revision + 1, manuscript: body.manuscript }
+        return { status: 'saved' as const, revision: current.revision, updatedAt: 't' }
+      }),
+    })
+    return { client, title: () => current.manuscript.title }
+  }
+  const setup = async () => {
+    const storage = memoryStorage()
+    writeSyncConsent(storage, 'u1')
+    writeSyncMeta(storage, 'u1.p1', { revision: 4, hash: await manuscriptHash(base), syncedAt: '' })
+    const remote = server(base)
+    const tab = (localStanding?: () => Promise<'current' | 'behind' | 'unknown'>) => renderHook(({ manuscript, paused }: { manuscript: ManuscriptV1; paused?: boolean }) => useCloudSync({ user, manuscript, paused, localStanding, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client: remote.client }), { initialProps: { manuscript: base } })
+    return { remote, tab }
+  }
+
+  it('zastarjela kartica ne prepisuje na računu ono što je druga upravo poslala', async () => {
+    const { remote, tab } = await setup()
+    const a = tab(); const b = tab()
+    await waitFor(() => { expect(a.result.current.status).toBe('synced'); expect(b.result.current.status).toBe('synced') })
+    a.rerender({ manuscript: { ...base, title: 'Iz prve' } })
+    await waitFor(() => expect(remote.title()).toBe('Iz prve'), { timeout: 6000 })
+    b.rerender({ manuscript: { ...base, title: 'Iz druge, bez prve' } })
+    await waitFor(() => expect(b.result.current.status).toBe('conflict'), { timeout: 6000 })
+    expect(remote.title()).toBe('Iz prve')
+  }, 20000)
+
+  it('kartica koja zaostaje za uređajem ne šalje ništa; kartica u koraku preuzima zajedničku reviziju i šalje', async () => {
+    const { remote, tab } = await setup()
+    let standing: 'current' | 'behind' = 'behind'
+    const a = tab(); const b = tab(async () => standing)
+    await waitFor(() => { expect(a.result.current.status).toBe('synced'); expect(b.result.current.status).toBe('synced') })
+    a.rerender({ manuscript: { ...base, title: 'Iz prve' } })
+    await waitFor(() => expect(remote.title()).toBe('Iz prve'), { timeout: 6000 })
+    b.rerender({ manuscript: { ...base, title: 'Zaostala' } })
+    await waitFor(() => expect(b.result.current.status).toBe('conflict'), { timeout: 6000 })
+    expect(remote.client.put).toHaveBeenCalledTimes(1)
+    standing = 'current'
+    b.rerender({ manuscript: { ...base, title: 'Iz druge, nakon prve' } })
+    await waitFor(() => expect(remote.title()).toBe('Iz druge, nakon prve'), { timeout: 6000 })
+  }, 25000)
+
+  it('dok student odlučuje između kartica, na račun ne ide ništa', async () => {
+    const { remote, tab } = await setup()
+    const a = tab()
+    await waitFor(() => expect(a.result.current.status).toBe('synced'))
+    a.rerender({ manuscript: { ...base, title: 'Neodlučeno' }, paused: true })
+    await new Promise((resolve) => setTimeout(resolve, 4500))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(remote.client.put).not.toHaveBeenCalled()
+    // Negativna kontrola: nakon odluke isti tekst odlazi.
+    a.rerender({ manuscript: { ...base, title: 'Neodlučeno' }, paused: false })
+    await waitFor(() => expect(remote.title()).toBe('Neodlučeno'), { timeout: 6000 })
+  }, 20000)
+})
