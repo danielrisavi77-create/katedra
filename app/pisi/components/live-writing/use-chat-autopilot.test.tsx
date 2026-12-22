@@ -10,6 +10,7 @@ import { MENTOR_PERMISSION_COPY, MentorPermissionDialog } from '../policy/mentor
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { callsOf, json, routeFetch, sectionTitleOf, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
+import { skipStudioHold } from '../../../../test/short-pacing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Oporavak je vrijednosni.","question":"Je li?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Sažetak","role":"sazetak","pages":0.5,"content":"s"},
@@ -21,8 +22,8 @@ const AUDIT = '<!-- PREGLED:JSON -->{"summary":"Teza stoji.","findings":[{"sever
 // Izvor sa sažetkom: tijelo rada bez ikakve građe staje prije pisanja (pokrivenost dokazima).
 const fixed: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' }), sources: [TEST_SOURCE] }
 const fetchMock = vi.fn()
-beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { skipStudioHold(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('autopilot: plan, apply, chapters, summary last, statement, review', () => {
   it('runs the whole pipeline in order and uses the plan as context for every draft', async () => {

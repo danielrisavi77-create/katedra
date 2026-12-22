@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { LiveWritingLauncher, LiveWritingLauncherView } from './live-writing-launcher'
 import { useChatLiveWriting } from './use-chat-live-writing'
 import { APPROVABLE_PLAN, callsOf, json, routeFetch, sectionTitleOf, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
+import { skipStudioHold } from '../../../../test/short-pacing'
 
 const encoder = new TextEncoder()
 const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text } })}\n\n`)
@@ -25,8 +26,8 @@ function manuscript(): ManuscriptV1 {
 }
 
 const fetchMock = vi.fn()
-beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { skipStudioHold(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('LiveWritingLauncher', () => {
   it('offers the Pass instead of writing when there is no active Pass', () => {
