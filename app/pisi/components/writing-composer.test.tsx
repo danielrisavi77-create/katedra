@@ -132,4 +132,17 @@ describe('WritingComposer', () => {
     expect(screen.getByText('Ručno provjeri (1)')).toBeTruthy()
     expect(screen.getByText('[PROVJERI STR.] uz Horvat (2020).')).toBeTruthy()
   })
+
+  it('odgovor na pitanje se ne nudi za prihvat u rad; nacrt i dalje da', () => {
+    const base = { id: 'p1', sectionId: 's1', baseRevision: 'r', proposedText: 'Uvod je jasan.', status: 'ready' as const, createdAt: '2026-12-12T10:00:00.000Z' }
+    const onReject = vi.fn()
+    const { rerender } = render(<WritingComposer sectionTitle="Uvod" onRun={vi.fn()} proposal={{ ...base, action: 'question' }} onReject={onReject} />)
+    expect(screen.getByText('Odgovor')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Prihvati' })).toBeNull()
+    screen.getByRole('button', { name: 'Zatvori odgovor' }).click()
+    expect(onReject).toHaveBeenCalledTimes(1)
+    rerender(<WritingComposer sectionTitle="Uvod" onRun={vi.fn()} proposal={{ ...base, action: 'draft' }} />)
+    expect(screen.getByRole('button', { name: 'Prihvati' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Odbaci' })).toBeTruthy()
+  })
 })
