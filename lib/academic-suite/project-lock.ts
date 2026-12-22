@@ -30,7 +30,7 @@ export type ProjectLockValidation =
 
 export type ProjectLockResult =
   | { ok: true; lock: ProjectLockSnapshot; lockId?: string }
-  | { ok: false; error: string }
+  | { ok: false; error: string; code?: string }
 
 export type ProjectLockReadResult =
   | { ok: true; lock: ProjectLockSnapshot | null }
@@ -90,7 +90,13 @@ export async function lockPaidProject(db: { rpc?: (name: string, params: Record<
   if (!result || typeof result !== 'object') {
     return { ok: false, error: 'Canonical lock RPC nije vratio valjani odgovor.' }
   }
-  if (result.error) return { ok: false, error: result.error.message || 'Zaključavanje projekta nije uspjelo.' }
+  if (result.error) {
+    return {
+      ok: false,
+      error: result.error.message || 'Zaključavanje projekta nije uspjelo.',
+      ...(typeof result.error.code === 'string' ? { code: result.error.code } : {}),
+    }
+  }
   if (!result.data) return { ok: false, error: 'Zaključavanje projekta nije vratilo zapis.' }
   if (Array.isArray(result.data) && result.data.length !== 1) {
     return { ok: false, error: 'Canonical lock RPC nije vratio točno jedan zapis.' }

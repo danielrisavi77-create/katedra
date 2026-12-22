@@ -16,12 +16,15 @@
 // Isto vrijedi za webhook insert — v. app/api/webhook/route.js.
 // ============================================================
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getStripe } from '@/lib/stripe'
 import { KATEDRA_PACKAGES } from '@/lib/stripe/catalog'
 import { validateCheckoutConfirmation, validateCheckoutProject } from '@/lib/stripe/checkout-validation'
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
 import { isPassSellable } from '@/lib/stripe/sellable-passes'
+import { readPassPurchaseState } from '@/lib/stripe/pass-contract.js'
+import { readProjectLock } from '@/lib/academic-suite/project-lock'
 import { validateWithdrawalWaiver, withdrawalWaiverMetadata } from '@/lib/stripe/withdrawal-waiver'
 import { katedraPassProductFilter } from '../../../lib/katedra-pass-catalog.js'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
@@ -115,7 +118,10 @@ async function handlePOST(req) {
     .limit(1)
     .maybeSingle()
   if (existingError) return Response.json({ error: 'Provjera postojećeg Passa nije uspjela.' }, { status: 500 })
-  if (existing) return Response.json({ error: 'Ovaj projekt već ima aktivan Pass.' }, { status: 409 })
+  const repurchase = await checkRepurchase(supabase, {
+    userId: user.id, projectId: project.project_id, productKey: pkgKey, topic: topic.trim(), hasActivePass: Boolean(existing),
+  })
+  if (repurchase) return repurchase
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL
   if (!appUrl || !/^https?:\/\//i.test(appUrl)) {
@@ -155,4 +161,51 @@ async function handlePOST(req) {
     logOperationalEvent({ eventName: 'checkout_stripe_session_failed', userId: user.id, projectId: project.project_id, error }, 'error')
     return Response.json({ error: 'Plaćanje trenutno nije dostupno.' }, { status: 500 })
   }
+}
+
+/**
+ * Ponovna kupnja za projekt koji je već imao Pass. Odbija se PRIJE naplate sve što bi webhook odbio nakon nje, da
+ * student ne plati pa čeka povrat. Prva kupnja ne traži ništa novo od baze. Vraća odgovor ili null.
+ */
+async function checkRepurchase(supabase, { userId, projectId, productKey, topic, hasActivePass }) {
+  const refuse = (error, status, code) => Response.json({ error, ...(code ? { code } : {}) }, { status })
+  let lock = null
+  if (process.env.KATEDRA_PROJECT_LOCKS_ENABLED === 'true') {
+    const read = await readProjectLock(supabase, { userId, projectId })
+    if (!read.ok) {
+      logOperationalEvent({ eventName: 'checkout_project_lock_lookup_failed', userId, projectId, error: read.error }, 'error')
+      return refuse('Provjera projekta nije uspjela.', 503)
+    }
+    lock = read.lock
+  }
+  if (!hasActivePass && !lock) return null
+
+  let state = 'unavailable'
+  try {
+    state = await readPassPurchaseState(createAdminClient(), { userId, projectId })
+  } catch (error) {
+    logOperationalEvent({ eventName: 'checkout_admin_client_unavailable', userId, projectId, error }, 'error')
+  }
+  if (state === 'active' || (hasActivePass && state === 'missing')) return refuse('Ovaj projekt već ima aktivan Pass.', 409)
+  if (state === 'missing') {
+    return refuse('Ponovna kupnja Passa za isti projekt još nije dostupna. Ništa nije naplaćeno; javi se podršci.', 503, 'repurchase_unavailable')
+  }
+  if (state === 'unavailable') return refuse('Provjera postojećeg Passa nije uspjela.', 503)
+
+  if (lock && (lock.productKey !== productKey || lock.topic !== topic)) {
+    return refuse('Projekt je zaključan na temu i paket prve kupnje. Za drugi paket ili temu otvori novi projekt.', 409, 'project_locked')
+  }
+  if (lock) {
+    // Prethodna uplata je zaključala projekt, a njezin Pass još nije nastao: druga bi se uplata odmah vraćala.
+    const { data: previous, error } = await supabase
+      .from('entitlements')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('provider', 'stripe')
+      .eq('order_id', lock.paymentId)
+      .maybeSingle()
+    if (error) return refuse('Provjera postojećeg Passa nije uspjela.', 503)
+    if (!previous) return refuse('Prethodna uplata za ovaj projekt još se obrađuje. Pričekaj nekoliko minuta.', 409, 'payment_processing')
+  }
+  return null
 }
