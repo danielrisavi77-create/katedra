@@ -176,8 +176,7 @@ async function handlePOST(req) {
            return new Response('entitlement reconciliation pending', { status: 500 })
          }
          if (recorded.state === 'same') {
-           if (!recorded.active) return new Response('ok')
-           return await settlePurchase({ db, event, session: s, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed: true })
+           return await settlePurchase({ db, event, session: s, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed: true, active: recorded.active })
              ?? new Response('ok')
          }
 
@@ -408,7 +407,7 @@ async function handlePOST(req) {
  * Veza sesije i PaymentIntenta, tokeni i potvrda kupnje. Svaki korak je idempotentan, pa isti put završava i
  * prekinutu i ponovljenu isporuku. Vraća odgovor samo kad webhook ne smije nastaviti, inače null.
  */
-async function settlePurchase({ db, event, session, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed = false }) {
+async function settlePurchase({ db, event, session, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed = false, active = true }) {
   const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
   if (paymentIntentId) {
     const bound = await bindPassPayment(db, { sessionId: session.id, paymentIntentId })
@@ -416,6 +415,8 @@ async function settlePurchase({ db, event, session, pkg, productKey, userId, pro
     // Povrat ili spor stigao je prije dodjele: baza je Pass već ugasila.
     if (bound === 'revoked' || bound === 'already_revoked') return new Response('ok')
   }
+  // Vraćen Pass dobiva vezu, ali ne i tokene; baza bez Lekta 0227 to ne javlja sama.
+  if (!active) return new Response('ok')
 
   // 2) Interni AI-compute spend-guard (wallet) — nepromijenjeni mehanizam,
   // samo više nije primarni proizvod korisniku.

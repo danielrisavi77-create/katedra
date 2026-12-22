@@ -124,8 +124,9 @@ ionako ignorirala, ali živi Stripe ključ na stagingu stvara prave naplate
 ### 4. Stripe test
 
 U Stripe test načinu dodaj webhook endpoint
-`https://staging--katedra.netlify.app/api/webhook` s događajem
-`checkout.session.completed`; njegov signing secret ide u `STRIPE_WEBHOOK_SECRET`.
+`https://staging--katedra.netlify.app/api/webhook` s događajima
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` i
+`charge.dispute.created`; njegov signing secret ide u `STRIPE_WEBHOOK_SECRET`.
 Aplikacija ne koristi Stripe publishable ključ (checkout se otvara s poslužitelja),
 pa ga ne treba postaviti.
 

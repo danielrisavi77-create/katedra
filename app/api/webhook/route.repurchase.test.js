@@ -327,6 +327,14 @@ describe('baza bez novih Lekta migracija', () => {
     expect(log).toContain('refund_ledger_contract_missing')
     expect(log).toContain('pass_contract_missing')
   })
+  it('ponovljen događaj vraćenog Passa ne dodjeljuje tokene', async () => {
+    const w = world({ contract: false })
+    await pay('a')
+    await refunded('a')
+    w.topups.clear()
+    expect(await pay('a')).toBe('200 ok')
+    expect([w.status('a'), w.topups.size]).toEqual(['refunded', 0])
+  })
   it('druga uplata ne daje drugi Pass; povrat čeka knjigu, bez pada', async () => {
     const w = world({ contract: false })
     await pay('a')

@@ -165,7 +165,8 @@ Webhook:
 https://<tvoja-domena>/api/webhook
 ```
 
-Event: `checkout.session.completed`.
+Događaji: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` i
+`charge.dispute.created`. Bez zadnja dva povrat ili spor ne gasi Pass.
 
 Katedrin wallet (`katedra_wallets`, `katedra_topups`, `katedra_usage`) ostaje AI compute-cost accounting. On nije authority za Lekta/Academic Pass prava.
 
