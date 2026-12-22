@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { chartData, chartNode, chartSeries, chartSvg, chartText, formatAxisNumber, isValidChartNode, niceScale, parseChartText, parseNumber } from './charts'
+import { chartAlt, chartData, chartNode, chartSeries, chartSvg, chartText, formatAxisNumber, isValidChartNode, niceScale, parseChartText, parseNumber } from './charts'
 import { countDocumentWords, documentText, plainTextDocument } from './model'
+import { READY_PALETTES } from './palette'
 
 const DATA = { caption: 'Udio po godinama', source: 'DZS (2024)', kind: 'stupci' as const, rows: [['Godina', 'Muškarci', 'Žene'], ['2022', '11,2', '12,8'], ['2023', '12,5', ''], ['2024', '13,1', '14,0']] }
 
@@ -44,5 +45,25 @@ describe('grafikoni u rukopisu', () => {
     expect(isValidChartNode(chartNode(DATA) as Record<string, unknown>)).toBe(true)
     expect(isValidChartNode({ type: 'dataChart', attrs: { ...DATA, kind: 'pita' } })).toBe(false)
     expect(isValidChartNode({ type: 'dataChart', attrs: { ...DATA, rows: [['A', 'B']] } })).toBe(false)
+  })
+})
+
+describe('grafikon u bojama', () => {
+  const colors = READY_PALETTES[0].colors
+  it('uz boju svaki niz ima i uzorak ili oblik, a sve vrijednosti pišu i u opisu', () => {
+    const bars = chartSvg(DATA, { colors })
+    for (const color of colors.split(',').slice(0, 2)) expect(bars).toContain(color)
+    expect(bars).toContain('stroke="#ffffff"')
+    for (const value of ['11,2', '12,8', '14']) expect(bars).toContain(`>${value}<`)
+    const line = chartSvg({ ...DATA, kind: 'linija' }, { colors })
+    expect(line).toMatch(/<circle/)
+    expect(line).toMatch(/<rect x="[\d.]+" y="[\d.]+" width="7.2"/)
+    expect(line).toContain('stroke-dasharray')
+    expect(chartAlt(DATA)).toBe('Stupčasti grafikon. Muškarci: 2022 11,2, 2023 12,5, 2024 13,1; Žene: 2022 12,8, 2023 bez podatka, 2024 14.')
+  })
+  it('iznimka boja preživi tekst > rukopis > tekst; dosadašnji izgled je isti s oznakom i bez nje', () => {
+    const doc = { type: 'doc', content: [chartNode({ ...DATA, colors })] }
+    expect(plainTextDocument(documentText(doc))).toEqual(doc)
+    expect(chartSvg(DATA, { colors: 'sivo' })).toBe(chartSvg(DATA))
   })
 })

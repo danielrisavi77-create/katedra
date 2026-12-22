@@ -1,4 +1,7 @@
-import type { ManuscriptAiAction } from './context'
+import type { ManuscriptAiAction as EditorAiAction } from './context'
+
+/** Akcije urednika i prijedlog dijagrama, koji ne prolazi kroz prijedlog teksta. */
+type ManuscriptAiAction = EditorAiAction | 'diagram'
 
 type LocalStorage = Pick<Storage, 'getItem' | 'setItem'> | null
 /** Minimal Web Locks surface (navigator.locks); injectable so tests can model two tabs. */
@@ -25,7 +28,7 @@ export type AiLedgerEntry = AttemptIdentity & {
   model?: string; traceRequestId?: string
   userInitiated: true; mode: 'manual'; sourceBacked: 'unknown'; policy: 'unknown'; billing: 'unknown'
 }
-const ACTIONS = new Set(['question', 'draft', 'expand', 'shorten', 'improve', 'review', 'mentor', 'coach', 'next'])
+const ACTIONS = new Set(['question', 'draft', 'expand', 'shorten', 'improve', 'review', 'mentor', 'coach', 'next', 'diagram'])
 const OUTCOMES = new Set(['requested', 'completed', 'failed', 'cancelled'])
 const DECISIONS = new Set(['none', 'accepted', 'rejected', 'discarded'])
 const key = (projectId: string) => `katedra_ai_ledger_v1:${projectId}`

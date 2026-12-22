@@ -10,6 +10,7 @@
  */
 
 import { normalizeSectionTitle } from './section-roles'
+import type { DisplayRule } from '../manuscript/palette'
 
 /** Što je Katedra dobila iz Lektinog paketa za odabrani profil i jedinicu. */
 export interface DocumentFacts {
@@ -39,6 +40,8 @@ export interface DocumentFacts {
   chapterTitlesUppercase?: boolean
   /** Položaj natpisa iz profila (writing.captions); bez podatka nedefinirano. */
   captions?: { table?: CaptionPosition; figure?: CaptionPosition }
+  /** Što profil traži od boja i izgleda prikaza; nedefinirano kad o tome šuti. */
+  displayRule?: DisplayRule
   /** Naslovnica iz Lektinih pravila: obvezni retci, raspored i obvezan mentor. */
   titlePage?: { lines?: string[]; typography?: string; mentorRequired?: boolean }
 }
@@ -107,6 +110,8 @@ export interface DocumentFormat {
   paragraphAfterPt: Sourced<number>
   tableCaption: Sourced<CaptionPosition>
   figureCaption: Sourced<CaptionPosition>
+  /** Pravilo profila o bojama i izgledu prikaza; ima prednost pred izborom studenta. */
+  displayRule?: DisplayRule
 }
 
 /**
@@ -239,6 +244,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     paragraphAfterPt: zadano(citation.value.key === 'pravo-fusnote' ? 0 : FORMAT_DEFAULTS.paragraphAfterPt),
     tableCaption: fromProfile(facts.captions?.table, 'above'),
     figureCaption: fromProfile(facts.captions?.figure, 'above'),
+    ...(facts.displayRule ? { displayRule: facts.displayRule } : {}),
   }
 }
 

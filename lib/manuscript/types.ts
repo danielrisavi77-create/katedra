@@ -1,4 +1,5 @@
 import type { RequestedLength } from '../academic/requested-length'
+import type { DisplayStyleV1 } from './palette'
 import type { ManuscriptSourceScreeningV1 } from './source-verdict'
 
 // s seminarski, z zavrsni, d diplomski, p specijalisticki, r doktorski
@@ -72,6 +73,8 @@ export interface ManuscriptMetaV1 {
   requestedLength?: RequestedLength
   currentState?: 'no_topic' | 'topic' | 'outline' | 'draft' | 'review' | 'almost_done'
   materials?: string[]
+  /** Boje i izgled prikaza (palette.ts); radovi bez polja zadržavaju dosadašnji sivi izgled. */
+  displayStyle?: DisplayStyleV1
 }
 
 export interface ManuscriptV1 {

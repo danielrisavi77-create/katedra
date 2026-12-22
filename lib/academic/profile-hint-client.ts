@@ -3,6 +3,7 @@
  * Paket se dohvaća jednom i čuva u memoriji; neuspjeh ne ostaje u predmemoriji.
  */
 
+import type { DisplayRule } from '../manuscript/palette'
 import type { DocumentFacts, Margins } from './document-format'
 import { normalizeProfileDraft, normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
 
@@ -145,6 +146,23 @@ export function packChapterTitlesUppercase(manualChecks: unknown): boolean {
     && /\bnaslov 1\. razine tiskanim slovima\b|\bnazivi poglavlja velikim (?:podebljanim )?slovima\b/i.test(check))
 }
 
+/**
+ * Pravilo o izgledu prikaza. Paket nema polje za boje, pa se prepoznaju samo izričite rečenice ručnih provjera i činjenica:
+ * crno-bijeli prikazi i tablice po APA stilu (samo vodoravne crte). Druga rečenica o prikazima nema učinka.
+ */
+export function packDisplayRule(...lists: unknown[]): DisplayRule | undefined {
+  const lines = lists.flatMap((list) => (Array.isArray(list) ? list : [])).filter((line): line is string => typeof line === 'string')
+  const display = '(?:tablic|prikaz|grafikon|slik|ilustracij|dijagram)\\p{L}*'
+  const mono = lines.some((line) => new RegExp(`${display}[^.;]*\\bcrno[- ]bijel|\\bcrno[- ]bijel\\p{L}*[^.;]*${display}`, 'iu').test(line) && !/nije obve|mogu biti|može biti|preporuč/iu.test(line))
+  const apa = lines.some((line) => new RegExp(`(?:tablic|prikaz)\\p{L}*[^.;]*\\bAPA stil`, 'iu').test(line))
+  if (!mono && !apa) return undefined
+  return {
+    mono,
+    tableLook: apa ? 'crte' : null,
+    text: [mono && 'Profil fakulteta traži crno-bijele prikaze.', apa && 'Profil fakulteta traži prikaze po APA stilu: tablice imaju samo vodoravne crte, bez obojenih redaka.'].filter(Boolean).join(' '),
+  }
+}
+
 /** Naslovnica iz paketa: samo poznata polja, retci kao kratki tekst. */
 export function packTitlePage(value: unknown): DocumentFacts['titlePage'] {
   if (!value || typeof value !== 'object') return undefined
@@ -187,6 +205,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     const captions = packCaptions(profile.writing)
     if (captions) facts.captions = captions
     if (packChapterTitlesUppercase(profile.manualChecks)) facts.chapterTitlesUppercase = true
+    const displayRule = packDisplayRule(profile.manualChecks, profile.facts)
+    if (displayRule) facts.displayRule = displayRule
     const titlePage = packTitlePage(profile.titlePage)
     if (titlePage) facts.titlePage = titlePage
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')

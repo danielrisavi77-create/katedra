@@ -5,6 +5,7 @@
  */
 
 import type { RequestedLength } from '../academic/requested-length'
+import type { DiagramKind } from './diagrams'
 import type { AutopilotPlan } from './autopilot'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
 
@@ -25,6 +26,8 @@ export const WRITING_TASK_KINDS = [
   'summary_en',
   'ai_statement',
   'final_review',
+  // Podaci za dijagram iz teksta jedne sekcije (lib/manuscript/diagram-suggestion.ts).
+  'diagram',
   // Izvori iz registara (korak izvora u autopilotu): prijedlog pojmova teme i probir kandidata modelom (uloga checks).
   'source_concepts',
   'source_screen',
@@ -36,7 +39,7 @@ export type WritingTaskKind = typeof WRITING_TASK_KINDS[number]
 
 /** Vrste zadatka koje rade nad jednom sekcijom i bez nje nemaju smisla. */
 export const SECTION_TASK_KINDS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>([
-  'chapter_draft', 'expand', 'shorten', 'improve', 'review_section', 'question', 'mentor', 'coach', 'next', 'citation_check', 'summary', 'summary_en',
+  'chapter_draft', 'expand', 'shorten', 'improve', 'review_section', 'question', 'mentor', 'coach', 'next', 'citation_check', 'summary', 'summary_en', 'diagram',
 ])
 
 export interface WritingTask {
@@ -51,6 +54,8 @@ export interface WritingTask {
    * Bez polja se piše cijelo poglavlje.
    */
   part?: number
+  /** Samo diagram: vrsta koju je student odabrao; bez polja bira model. */
+  diagramKind?: DiagramKind
 }
 
 export interface SectionSnapshot {

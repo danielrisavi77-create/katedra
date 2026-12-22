@@ -10,7 +10,7 @@ import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { parseShortenFinding } from '../../agents/length-budget'
 import { packProfileRecord } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { countDocumentWords } from '../../manuscript/model'
+import { countDocumentWords, documentText } from '../../manuscript/model'
 import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
@@ -25,6 +25,7 @@ import { plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
+import { buildDiagramPrompt } from './diagram-prompt'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { workDecisions } from '../../manuscript/consistency'
 import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
@@ -52,7 +53,7 @@ export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../lan
 export type TaskMessage = { role: 'user'; content: string }
 
 /** Zadaci koji vraćaju tekst rada za predaju; ostalo je kontekstualna pomoć (pitanja, recenzija, plan). */
-const GENERATION_TASKS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en'])
+const GENERATION_TASKS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en', 'diagram'])
 
 /**
  * Mogućnost (capability) za naplatu i politiku ustanove izvodi se iz vrste zadatka, nikad iz
@@ -160,6 +161,7 @@ const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } =
   plan_revision: 'Opis promjene plana predug je za jedan AI zadatak. Skrati ga pa pokušaj ponovno.',
   plan: 'Podaci rada preveliki su za plan u jednom AI zadatku.',
   ai_statement: 'Podaci rada preveliki su za izjavu u jednom AI zadatku.',
+  diagram: 'Tekst je predug za jedan dijagram. Označi odlomak koji dijagram treba prikazati.',
   final_review: 'Podaci rada preveliki su za završni pregled u jednom AI zadatku.',
   source_screen: 'Previše kandidata za jedan probir izvora. Smanji popis pa pokušaj ponovno.',
 }
@@ -426,6 +428,12 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       // Uputa i ograda iz lib/server/sources/web-search.ts; alat web_search i provjeru poveznica dodaje ruta.
       const prompt = buildWebSearchPrompt({ topic: screen.topic, researchQuestion: screen.researchQuestion, concepts: screen.concepts, discipline: spec.discipline, language: screen.language })
       const content = `${prompt.system}\n\n${prompt.messages.map((m) => m.content).join('\n\n')}`
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
+    }
+    case 'diagram': {
+      const text = task.selection?.trim() || documentText(section?.content)
+      if (!section || !text.trim()) throw new WritingTaskInputError('Sekcija još nema teksta iz kojeg bi se složio dijagram.')
+      const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text })
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'ai_statement': {
