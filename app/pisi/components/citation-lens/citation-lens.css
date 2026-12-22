@@ -1,0 +1,34 @@
+.pis-prosemirror .pis-citation { cursor: pointer; text-decoration: underline dotted; text-decoration-color: var(--pis-faint); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.pis-prosemirror .pis-citation:hover { text-decoration-style: solid; }
+
+.pis-lens { position: fixed; z-index: 30; right: 20px; bottom: 20px; box-sizing: border-box; width: min(390px, calc(100vw - 40px)); max-height: min(72vh, 680px); overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 14px; border: 1px solid var(--pis-line-strong); border-radius: 6px; background: var(--pis-paper); color: var(--pis-ink); font: 14px/1.5 var(--pis-sans); overflow-wrap: anywhere; }
+.pis-lens header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--pis-paper); }
+.pis-lens :is(h2, h3, h4) { margin: 0; font-family: var(--pis-sans); }
+.pis-lens h2 { padding: 10px 0; font-size: 15px; font-weight: 700; }
+.pis-lens h2:focus { outline: none; }
+.pis-lens h2:focus-visible { box-shadow: var(--pis-focus-ring); }
+.pis-lens h3 { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.pis-lens h4 { margin-top: 12px; font-size: 13px; font-weight: 700; }
+.pis-lens p { margin: 6px 0 0; }
+.pis-lens ul { margin: 6px 0 0; padding-left: 18px; }
+.pis-lens .pis-lens-close { flex: none; width: 44px; height: 44px; margin-right: -12px; border: 0; background: transparent; color: var(--pis-ink); font: 22px/1 var(--pis-sans); cursor: pointer; }
+.pis-lens > .pis-lens-close { position: absolute; top: 0; right: 14px; }
+.pis-lens > p:first-child { margin: 14px 40px 0 0; }
+.pis-lens :is(button, a, summary):focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.pis-lens a { display: inline-block; padding: 4px 0; color: var(--pis-blue); text-decoration: underline; text-underline-offset: 3px; }
+.pis-lens summary { padding: 8px 0; cursor: pointer; font-weight: 600; }
+.pis-lens-sentence, .pis-lens blockquote { font-family: var(--pis-serif); }
+.pis-lens .pis-lens-sentence { margin-top: 0; }
+.pis-lens-check, .pis-lens-meta, .pis-lens-note, .pis-lens-foot, .pis-lens figcaption { color: var(--pis-muted); font-size: 13px; }
+.pis-lens-source { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--pis-line); }
+.pis-lens figure { margin: 8px 0 0; padding: 10px 12px; border-radius: 4px; background: var(--pis-paper-deep); }
+.pis-lens blockquote { margin: 0; }
+.pis-lens details blockquote { margin-top: 8px; }
+.pis-lens figcaption { margin-top: 6px; }
+.pis-lens .pis-lens-foot { margin-top: 14px; }
+
+@media (max-width: 900px) {
+  .pis-lens { right: 0; left: 0; bottom: max(calc(52px + env(safe-area-inset-bottom)), var(--pis-lens-lift, 0px)); width: auto; max-height: calc(var(--pis-lens-view, 100vh) * .52); border-width: 1px 0 0; border-radius: 0; }
+  /* Zadnji redak poglavlja mora se moći pomaknuti iznad ploče. */
+  .pis-paper:has(.pis-lens) { padding-bottom: 60vh; }
+}
