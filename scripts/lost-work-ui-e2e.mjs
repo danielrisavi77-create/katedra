@@ -202,7 +202,7 @@ try {
     assert.ok(xml.includes('Student zatim piše svoju rečenicu.'))
     zip.file('word/document.xml', xml.replace('Student zatim piše svoju rečenicu.', 'Mentor je ovu rečenicu promijenio.'))
     const returned = await zip.generateAsync({ type: 'nodebuffer' })
-    if (await dialog.count()) await page.keyboard.press('Escape')
+    await page.locator('.legal-modal-backdrop').getByRole('button', { name: 'Zatvori', exact: true }).click(wait)
     await tools('Povijest')
     await drawer.locator('[data-word-return] input[type=file]').setInputFiles({ name: 'vraceno.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: returned })
     await drawer.locator('[data-change] input[type=checkbox]').first().check(wait)
