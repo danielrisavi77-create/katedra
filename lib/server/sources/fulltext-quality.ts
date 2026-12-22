@@ -102,15 +102,21 @@ function titleInflected(title: string, byline: string): boolean {
 }
 
 /**
- * Sve riječi naslova (barem tri od četiri slova ili znamenke) stoje na početku dokumenta, u bilo kojem redu i padežu. Slabije od belongsToWork, pa
- * vrijedi samo za poveznicu iz naše pretrage: naslov i adresu tada je zajedno dao isti rezultat pretrage ("Izvješće o platformskom
- * radu za 2024" naspram "Izvješće o platformskom radu u Hrvatskoj za 2024. godinu").
+ * Naslov na početku dokumenta s umetnutom riječi ili dvije: sve riječi naslova (barem tri od četiri slova ili znamenke) istim redom, u nizu
+ * najviše tri riječi duljem od naslova. Slabije od belongsToWork, pa vrijedi samo za poveznicu iz naše pretrage ("Izvješće o platformskom
+ * radu za 2024" naspram "Izvješće o platformskom radu u Hrvatskoj za 2024. godinu"). Riječi teme raspršene po sažetku nisu naslov.
  */
 export function titleOnFirstPage(record: Pick<EvidenceSourceRecord, 'passages'>, title: string): boolean {
-  const tokens = titleTokens(title)
-  if (tokens.length < 3) return false
-  const words = foldDiacritics(headText(record, FIRST_PAGE_CHARS)).split(/[^a-z0-9]+/).filter((w) => w.length >= 4)
-  return tokens.every((token) => words.some((word) => (/\d/.test(token) ? word === token : sameWordForm(token, word))))
+  const long = (text: string) => foldDiacritics(text).split(/[^a-z0-9]+/).filter((w) => w.length >= 4)
+  const wanted = long(title)
+  if (wanted.length < 3) return false
+  const words = long(headText(record, FIRST_PAGE_CHARS))
+  const same = (a: string, b: string) => (/\d/.test(a) ? a === b : sameWordForm(a, b))
+  return words.some((_, at) => {
+    let next = 0
+    for (const word of words.slice(at, at + wanted.length + 3)) if (next < wanted.length && same(wanted[next], word)) next += 1
+    return next === wanted.length
+  })
 }
 
 /**

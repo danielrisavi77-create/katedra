@@ -94,10 +94,13 @@ describe('čitanje potpisane poveznice', () => {
     expect(await read([noRobots, page(html({ title: 'Novosti iz knjižnice', body: `<p>${TITLE}</p>${paras(1, 12)}` }))])).toMatchObject({ ok: false, code: 'wrong_work' })
     expect(await read([noRobots, page()], { title: 'Vodič' })).toMatchObject({ ok: false, code: 'wrong_work' })
   })
-  it('PDF dokumenta čiji je naslov u pretrazi sročen drukčije prihvaća se samo kad su sve riječi naslova na početku', async () => {
+  it('PDF dokumenta čiji je naslov u pretrazi sročen drukčije prihvaća se samo kad je naslov na početku; riječi teme raspršene po sažetku nisu dovoljne', async () => {
     const url = 'https://udruga.example.org/i.pdf'
     const routes = [noRobots, { match: 'i.pdf', body: pdf('Izvješće o platformskom radu u Hrvatskoj za 2024. godinu') }]
     expect(await read(routes, { url, title: 'Izvješće o platformskom radu za 2024' })).toMatchObject({ ok: true })
+    // Izmjereno uživo 2026-12-22 (Hrčak): sažetak drugog rada o istoj temi nosi sve riječi traženog naslova.
+    const other = 'Nadzor u radnome okruženju i povreda privatnosti radnika u sudskoj praksi. Rad opisuje nadzor nad osobama, položaj radnika prema poslodavcu i kako se provodi zaštita u postupku, te pitanje privatnosti na svakom radnom i drugom mjestu.'
+    expect(await read([noRobots, { match: 'i.pdf', body: pdf(other) }], { url, title: 'Nadzor radnika i zaštita privatnosti na radnom mjestu' })).toMatchObject({ ok: false, code: 'wrong_work' })
     expect(await read(routes, { url, title: 'Izvješće o platformskom radu za 2023' })).toMatchObject({ ok: false, code: 'wrong_work' })
   })
   it('zapis članka sa sažetkom nije puni tekst, ni stranica o knjizi knjiga; kontrola: cijeli članak prolazi', async () => {
