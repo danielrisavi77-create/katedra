@@ -155,78 +155,30 @@ describe('POST /api/webhook runtime guards', () => {
     await expect(response.text()).resolves.toBe('billing storage unavailable')
   })
 
-  it('rejects a paid event whose product metadata disagrees with the server catalog', async () => {
+  it.each([
+    ['product metadata that disagrees with the server catalog', { product_id: 'katedra_pass_seminarski' }, 'graduate'],
+    ['a project whose work type no longer matches the purchased Pass', {}, 'seminar'],
+  ])('refunds instead of granting for %s', async (_label, metadata, workType) => {
     mocks.getKatedraPackage.mockReturnValue({ productId: 'katedra_pass_diplomski', tokens: 12_000_000, eur: 129.9, workType: 'graduate' })
-    mocks.getStripe.mockReturnValue({
-      webhooks: { constructEvent: vi.fn().mockReturnValue({
-        type: 'checkout.session.completed',
-        data: { object: {
-          id: 'cs_wrong_product_metadata',
-          mode: 'payment',
-          payment_status: 'paid',
-          currency: 'eur',
-          amount_total: 12_990,
-          metadata: { ...waiverMetadata,
-            user_id: 'user-1',
-            academic_project_id: projectId,
-            product_key: 'diplomski',
-            product_id: 'katedra_pass_seminarski',
-            topic: 'Digitalizacija javne uprave',
-            lock_confirmation: 'true',
-            tokens: '12000000',
-            amount_eur: '129.9',
-          },
-        } },
-      }) },
-    })
-
-    const response = await POST(request())
-
-    expect(response.status).toBe(400)
-    expect(mocks.createAdminClient).not.toHaveBeenCalled()
-  })
-
-  it('rejects a paid event whose project work type disagrees with the purchased Pass', async () => {
-    mocks.getKatedraPackage.mockReturnValue({ productId: 'katedra_pass_diplomski', tokens: 12_000_000, eur: 129.9, workType: 'graduate' })
-    const db = {
-      from() {
-        const query = {
-          select() { return query },
-          eq() { return query },
-          async maybeSingle() {
-            return { data: { user_id: 'user-1', project_id: projectId, work_type_canonical: 'seminar', topic: 'Tema' }, error: null }
-          },
-        }
-        return query
-      },
+    const create = vi.fn().mockResolvedValue(refundEvidence('re_second', 'succeeded'))
+    const query = {
+      select: () => query, eq: () => query, insert: () => { throw new Error('must not grant') },
+      maybeSingle: async () => ({ data: { user_id: 'user-1', project_id: projectId, work_type_canonical: workType, topic: 'Tema' }, error: null }),
     }
-    mocks.createAdminClient.mockReturnValue(db)
+    const rpc = refundLedgerRpc()
+    mocks.createAdminClient.mockReturnValue({ rpc, from: () => query })
     mocks.getStripe.mockReturnValue({
-      webhooks: { constructEvent: vi.fn().mockReturnValue({
-        type: 'checkout.session.completed',
-        data: { object: {
-          id: 'cs_wrong_project_product',
-          mode: 'payment',
-          payment_status: 'paid',
-          currency: 'eur',
-          amount_total: 12_990,
-          metadata: { ...waiverMetadata,
-            user_id: 'user-1',
-            academic_project_id: projectId,
-            product_key: 'diplomski',
-            product_id: 'katedra_pass_diplomski',
-            topic: 'Tema',
-            lock_confirmation: 'true',
-            tokens: '12000000',
-            amount_eur: '129.9',
-          },
-        } },
-      }) },
+      webhooks: { constructEvent: () => ({ type: 'checkout.session.completed', data: { object: {
+        id: 'cs_second', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_second', currency: 'eur', amount_total: 12_990,
+        metadata: { ...waiverMetadata, user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski',
+          topic: 'Tema', lock_confirmation: 'true', tokens: '12000000', amount_eur: '129.9', ...metadata },
+      } } }) },
+      refunds: { create, list: vi.fn().mockResolvedValue({ data: [], has_more: false }) },
     })
-
     const response = await POST(request())
-
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(200)
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(rpc.mock.calls.some(([name]) => name === 'katedra_grant')).toBe(false)
   })
 
   it('fails closed before granting a paid session when production project locks are disabled', async () => {
