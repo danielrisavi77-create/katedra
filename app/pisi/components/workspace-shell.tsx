@@ -35,6 +35,7 @@ export function normalizeWorkspaceResumeState({
 
 export function WorkspaceShell({
   manuscript,
+  signedIn = false,
   saveStatus,
   syncStatus = 'local_only',
   activeMobileView,
@@ -56,6 +57,7 @@ export function WorkspaceShell({
   focusMode,
 }: {
   manuscript: ManuscriptV1
+  signedIn?: boolean
   saveStatus: SaveStatus
   syncStatus?: SyncStatus
   activeMobileView: MobileView
@@ -96,6 +98,7 @@ export function WorkspaceShell({
         syncStatus={syncStatus}
         totalWords={totalWords}
         account={account}
+        signedIn={signedIn}
         onOpenTools={onOpenTools}
         onExport={onExport}
         activeNavItem={activeNavItem}

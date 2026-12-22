@@ -202,6 +202,23 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
         .sort((a, b) => time(b).localeCompare(time(a)) || b.createdAt.localeCompare(a.createdAt))
     },
 
+    /** Briše rad i sve njegove kopije, i zapise zatvorenih kartica. Vraća ono što je obrisano (za slike uz rad). */
+    async remove(projectId: string): Promise<ManuscriptV1[]> {
+      const transaction = (await database()).transaction([MANUSCRIPTS, SNAPSHOTS], 'readwrite')
+      const manuscripts = transaction.objectStore(MANUSCRIPTS)
+      const snapshots = transaction.objectStore(SNAPSHOTS)
+      const main = manuscripts.get(projectId) as IDBRequest<ManuscriptV1 | undefined>
+      const copies = snapshots.getAll(IDBKeyRange.bound(`${projectId}:`, `${projectId}:\uffff`)) as IDBRequest<ManuscriptSnapshotV1[]>
+      copies.onsuccess = () => {
+        manuscripts.delete(projectId)
+        copies.result.forEach((entry) => snapshots.delete(entry.id))
+      }
+      await waitForTransaction(transaction)
+      known.delete(projectId)
+      durable.delete(projectId)
+      return [...(main.result ? [main.result] : []), ...copies.result.map((entry) => entry.manuscript)]
+    },
+
     close(): void {
       if (databasePromise) void databasePromise.then((db) => db.close(), () => undefined)
       databasePromise = null

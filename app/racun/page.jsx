@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { currentViewer } from '../../lib/manuscript/local-owner'
+import { SignOut } from './sign-out'
 import { ThemeToggle } from '../theme-toggle'
 import BrandMark from '../brand-mark'
 import { createCloudSyncClient } from '../../lib/manuscript/cloud-sync'
@@ -192,6 +194,8 @@ export default function RacunPage() {
             <div className="account-data-actions"><a href="/api/account/export" download>Preuzmi svoje podatke (datoteka)</a><span>Preuzima se datoteka s podacima tvog računa.</span></div>
           </section>
         )}
+
+        {hasSession && (account?.user?.id || currentViewer(null)) && <SignOut userId={account?.user?.id || currentViewer(null)} />}
 
         <section className={`panel account-privacy${accountState === 'unauthorized' ? ' is-secondary' : ''}`} aria-labelledby="account-privacy-title">
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>

@@ -40,6 +40,17 @@ describe('WorkspaceNavigation', () => {
     expect(screen.getByRole('button', { name: /Izvezi DOCX/i })).toBeTruthy()
   })
 
+  it('odjava je u izborniku samo prijavljenom korisniku', async () => {
+    const user = userEvent.setup()
+    renderNavigation({ signedIn: true })
+    await user.click(screen.getByRole('button', { name: /Dodatne radnje/i }))
+    expect(screen.getByRole('menuitem', { name: 'Odjava' }).getAttribute('href')).toBe('/racun?odjava=1#odjava')
+    cleanup()
+    renderNavigation()
+    await user.click(screen.getByRole('button', { name: /Dodatne radnje/i }))
+    expect(screen.queryByRole('menuitem', { name: 'Odjava' })).toBeNull()
+  })
+
   it('calls project and export callbacks from desktop actions', async () => {
     const user = userEvent.setup()
     const onOpenTools = vi.fn()

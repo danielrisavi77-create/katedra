@@ -46,3 +46,14 @@
 @media (max-width:560px){
   .account-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Odjava */
+.racun-signout > * + * { margin-top: 14px; }
+.racun-signout-works { margin: 0; padding: 0; list-style: none; }
+.racun-signout-works li { padding: 10px 0; border-bottom: 1px solid var(--line, rgba(0, 0, 0, .12)); overflow-wrap: anywhere; }
+.racun-signout-works small { display: block; margin-top: 2px; }
+.racun-signout-choice { margin: 14px 0 0; padding: 0; border: 0; }
+.racun-signout-choice legend { margin-bottom: 6px; font-weight: 600; }
+.racun-signout label { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; line-height: 1.45; }
+.racun-signout label > span { min-width: 0; }
+.racun-signout input { flex: 0 0 auto; margin-top: 4px; }

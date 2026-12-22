@@ -31,6 +31,23 @@ describe('IndexedDB manuscript store', () => {
     store.close()
   })
 
+  it('uklanja rad zajedno s njegovim kopijama, a drugi rad ostaje', async () => {
+    const store = createManuscriptStore({ databaseName: 'katedra-manuscripts-test' })
+    const mine = createManuscript({ projectId: 'project-1', title: 'Moj', workType: 's' })
+    const other = createManuscript({ projectId: 'project-2', title: 'Drugi', workType: 's' })
+    for (const item of [mine, other]) { await store.save(item); await store.snapshot(item, 'kopija') }
+
+    const removed = await store.remove('project-1')
+
+    expect(removed.length).toBeGreaterThanOrEqual(2)
+    expect(removed.every((item) => item.projectId === 'project-1')).toBe(true)
+    expect(await store.load('project-1')).toBeNull()
+    expect(await store.listSnapshots('project-1')).toEqual([])
+    expect(await store.load('project-2')).toEqual(other)
+    expect(await store.listSnapshots('project-2')).toHaveLength(1)
+    store.close()
+  })
+
   it('ignores malformed stored data instead of returning it to the workspace', async () => {
     const store = createManuscriptStore({ databaseName: 'katedra-manuscripts-test' })
     const manuscript = createManuscript({ projectId: 'project-1', workType: 's' })
