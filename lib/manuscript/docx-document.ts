@@ -139,7 +139,8 @@ type FootnoteSink = { add: (text: string) => number }
 
 function runToChildren(run: ExportRun, notes?: FootnoteSink): Array<TextRun | ExternalHyperlink | FootnoteReferenceRun> {
   if (run.footnote !== undefined) return notes ? [new FootnoteReferenceRun(notes.add(run.footnote))] : []
-  const text = new TextRun({ text: run.text, bold: run.bold, italics: run.italic })
+  // Bez oznake ne pišemo izričito `false`: ono poništava stil, pa naslov 2. i 3. razine u Wordu ne bi bio podebljan.
+  const text = new TextRun({ text: run.text, bold: run.bold || undefined, italics: run.italic || undefined })
   return run.link ? [new ExternalHyperlink({ link: run.link, children: [text] })] : [text]
 }
 
@@ -162,7 +163,7 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext): Array<Pa
     tableHeader: index === 0,
     cantSplit: true,
     children: Array.from({ length: width }, (_, column) => new TableCell({
-      children: [new Paragraph({ spacing: { line: 240, before: 40, after: 40 }, children: [new TextRun({ text: row[column] ?? '', bold: index === 0 })] })],
+      children: [new Paragraph({ spacing: { line: 240, before: 40, after: 40 }, children: [new TextRun({ text: row[column] ?? '', bold: index === 0 || undefined })] })],
     })),
   }))
   return [
@@ -469,7 +470,12 @@ export function buildManuscriptDocument(
     description: 'Word izvezen iz Katedre prema podacima Lekta profila. Formalnu ispravnost provjerava Lekta.',
     features: { updateFields: true },
     footnotes: Object.fromEntries(footnoteTexts.map((text, index) => [String(index + 1), {
-      children: [new Paragraph({ children: [new TextRun(text)] })],
+      // Stil FootnoteText nosi veličinu i prored fusnote; bez njega bilješka preuzima 12 pt i prored teksta.
+      children: [new Paragraph({
+        style: 'FootnoteText',
+        alignment: format.justified.value ? AlignmentType.JUSTIFIED : undefined,
+        children: [new TextRun(` ${text}`)],
+      })],
     }])),
     styles: {
       default: {
