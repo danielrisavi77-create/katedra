@@ -35,6 +35,10 @@ export interface DocumentFacts {
   pageNumbering?: PageNumberScheme
   /** Veličina slova fusnote (pt) iz Lektinih pravila. */
   footnoteSize?: number
+  /** Profil traži naslove poglavlja (1. razina) tiskanim slovima. */
+  chapterTitlesUppercase?: boolean
+  /** Položaj natpisa iz profila (writing.captions); bez podatka nedefinirano. */
+  captions?: { table?: CaptionPosition; figure?: CaptionPosition }
   /** Naslovnica iz Lektinih pravila: obvezni retci, raspored i obvezan mentor. */
   titlePage?: { lines?: string[]; typography?: string; mentorRequired?: boolean }
 }
@@ -56,6 +60,8 @@ export interface TitlePageFormat {
  * (prednje stranice bez broja) ili rimski na prednjim stranicama pa arapski od 1 u Uvodu.
  */
 export type PageNumberScheme = 'neprekinuto' | 'od-uvoda' | 'rimski-pa-arapski'
+
+export type CaptionPosition = 'above' | 'below'
 
 export type FormatSource = 'profil' | 'student' | 'zadano'
 export interface Sourced<T> { value: T; source: FormatSource }
@@ -96,6 +102,11 @@ export interface DocumentFormat {
   /** Veličina slova fusnote (pt). */
   footnoteSize: Sourced<number>
   listsPosition: Sourced<'nakon-literature'>
+  chapterTitlesUppercase: Sourced<boolean>
+  /** Razmak iza odlomka teksta (pt). */
+  paragraphAfterPt: Sourced<number>
+  tableCaption: Sourced<CaptionPosition>
+  figureCaption: Sourced<CaptionPosition>
 }
 
 /**
@@ -109,6 +120,7 @@ export const FORMAT_DEFAULTS = {
   marginsCm: { top: 2.5, right: 2.5, bottom: 2.5, left: 2.5 } as Margins,
   bibliographyHangingCm: 1.25,
   footnoteSize: 10,
+  paragraphAfterPt: 6,
 } as const
 
 const CITATION_LAYOUTS: Record<string, CitationLayout> = {
@@ -221,6 +233,12 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     titlePage: titlePageFormat(facts),
     footnoteSize: fromProfile(facts.footnoteSize, FORMAT_DEFAULTS.footnoteSize),
     listsPosition: zadano('nakon-literature'),
+    chapterTitlesUppercase: facts.chapterTitlesUppercase === true ? { value: true, source: 'profil' } : zadano(false),
+    // Pravne upute (stil pravo-fusnote) traže "razmak 0 i prije i poslije". Paket to pravilo ne nosi, pa je izvedeno iz
+    // citatnog stila i prijavljeno kao zadano.
+    paragraphAfterPt: zadano(citation.value.key === 'pravo-fusnote' ? 0 : FORMAT_DEFAULTS.paragraphAfterPt),
+    tableCaption: fromProfile(facts.captions?.table, 'above'),
+    figureCaption: fromProfile(facts.captions?.figure, 'above'),
   }
 }
 
@@ -283,6 +301,10 @@ export function formatReport(format: DocumentFormat): FormatReportLine[] {
     { key: 'titlePage', label: 'Naslovnica', value: titlePageText(format.titlePage.value), source: format.titlePage.source },
     { key: 'footnoteSize', label: 'Fusnote', value: `${decimal(format.footnoteSize.value)} pt, jednostruki prored`, source: format.footnoteSize.source },
     { key: 'listsPosition', label: 'Popis tablica i slika', value: 'iza literature, kad rad ima natpise tablica ili slika', source: format.listsPosition.source },
+    { key: 'chapterTitlesUppercase', label: 'Naslovi poglavlja', value: format.chapterTitlesUppercase.value ? 'tiskanim slovima' : 'kako su napisani', source: format.chapterTitlesUppercase.source },
+    { key: 'paragraphAfterPt', label: 'Razmak iza odlomka', value: `${decimal(format.paragraphAfterPt.value)} pt`, source: format.paragraphAfterPt.source },
+    { key: 'tableCaption', label: 'Natpis tablice', value: format.tableCaption.value === 'above' ? 'iznad tablice' : 'ispod tablice', source: format.tableCaption.source },
+    { key: 'figureCaption', label: 'Natpis slike i grafikona', value: format.figureCaption.value === 'above' ? 'iznad slike' : 'ispod slike', source: format.figureCaption.source },
   ]
 }
 
