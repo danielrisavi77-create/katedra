@@ -7,7 +7,8 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/t
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
 import type { LektaWorkspaceSummary } from './workspace-client'
-import type { VersionHistory } from '../../../lib/manuscript/versions-history'
+import type { ManuscriptVersion, VersionHistory } from '../../../lib/manuscript/versions-history'
+import { mergeVersions } from '../../../lib/manuscript/snapshot-versions'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
 import { OriginReportLauncher } from './origin-report'
@@ -62,6 +63,9 @@ export function ProjectDrawer({
   ledgerWarning,
   onExportAiLedger,
   versionHistory,
+  versionCopies,
+  onDownloadVersion,
+  onDownloadDamagedCopies,
   onSaveVersion,
   onRestoreVersion,
   readOrigin,
@@ -100,6 +104,10 @@ export function ProjectDrawer({
   ledgerWarning?: string
   onExportAiLedger?: () => void
   versionHistory?: VersionHistory
+  /** Sigurnosne kopije iz IndexedDB, u istom popisu s verzijama. */
+  versionCopies?: { versions: ManuscriptVersion[]; damaged: number }
+  onDownloadVersion?: (versionId: string) => void
+  onDownloadDamagedCopies?: () => void
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
   /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
@@ -211,7 +219,7 @@ export function ProjectDrawer({
               </>}
               <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
-              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} />}
+              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={mergeVersions(versionHistory.versions, versionCopies?.versions ?? [])} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} onDownload={onDownloadVersion} damaged={versionCopies?.damaged} onDownloadDamaged={onDownloadDamagedCopies} />}
             </section>
           )}
 

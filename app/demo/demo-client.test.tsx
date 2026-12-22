@@ -84,7 +84,7 @@ describe('DemoClient project creation', () => {
       fullSyncConsent: false,
     })
     expect(String(fetcher.mock.calls[3][0])).toBe(`/api/balance?projectId=${PROJECT_ID}`)
-    expect(store.save).toHaveBeenCalledWith(expect.objectContaining({ projectId: PROJECT_ID, title: 'DEMO Populizam u Hrvatskoj' }))
+    expect(store.save).toHaveBeenCalledWith(expect.objectContaining({ projectId: PROJECT_ID, title: 'DEMO Populizam u Hrvatskoj' }), { keepCopy: expect.any(String) })
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('aktivan Pass'))
     expect(screen.getByRole('button', { name: 'Pokreni pisanje' })).toHaveProperty('disabled', false)
   })

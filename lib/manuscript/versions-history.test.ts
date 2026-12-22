@@ -107,7 +107,7 @@ describe('manuscript version history', () => {
     vi.advanceTimersByTime(999)
     expect(onRecorded).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
-    expect(onRecorded).toHaveBeenCalledWith('saved')
+    expect(onRecorded).toHaveBeenCalledWith('saved', expect.objectContaining({ projectId: 'p1' }))
     expect(readVersionHistory(s, 'p1').versions).toHaveLength(1)
     c.schedule(withText(words(200, 'c'))); c.cancel(); vi.advanceTimersByTime(5000)
     expect(onRecorded).toHaveBeenCalledTimes(1)

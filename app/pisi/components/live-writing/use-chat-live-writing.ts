@@ -32,6 +32,8 @@ import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-accepta
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedChapter } from './checked-chapter'
 import { repairChapterSources } from './source-repair-step'
+import { useLiveSessionKeeper } from './use-live-session-keeper'
+import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
 import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
@@ -150,6 +152,10 @@ export interface ChatLiveWritingOptions {
   sourceGraceMs?: number
   /** Lokalni odlomci izvora (zadano IndexedDB, u testovima memorija). */
   evidenceStore?: EvidenceStore
+  /** Pisanje se čuva na uređaju i vraća nakon osvježavanja (use-live-session-keeper); bez njega živi samo u kartici. */
+  sessionStore?: LiveSessionStore
+  /** Novo pisanje bi odbacilo poglavlja koja čekaju odluku; false ga zaustavlja. */
+  confirmDiscard?: (undecided: number) => boolean
 }
 
 /** Adapter A: one streamed `/api/chat` draft per section, in order, fed into the live session model. */
@@ -214,6 +220,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   })
   const serverRef = useRef(server)
   useLayoutEffect(() => { serverRef.current = server })
+  const keeper = useLiveSessionKeeper({ store: options.sessionStore, manuscript: options.manuscript, session, sessionRef, apply, serverRunId: server.serverRunId, serverAutopilot: Boolean(options.serverAutopilot), tasksFor: buildChatLiveTasks })
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
@@ -373,37 +380,43 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         if (task.kind === 'plan') {
           let committedPlan: AutopilotPlan | null = null
           let revisions = 0
+          // Cijeli plan koji je već stigao (i platio se) samo čeka odobrenje: nakon zaustavljanja, greške ili osvježavanja ne traži se drugi.
+          const offered = sessionRef.current.plan
+          let ready = offered?.plan && !offered.streaming && !changeRef.current && offered.plan.origin !== 'fallback' && (!offered.basis || offered.basis === writingBasis(manuscript)) && !researchKindMismatch(offered.plan, kindChoiceRef.current) ? offered.plan : null
           for (;;) {
             const manuscript = freshest()
             const request = changeRef.current
             changeRef.current = ''
             const previousPlan = sessionRef.current.plan?.plan ?? null
             apply({ type: 'start_task', taskId: task.id, activity: request ? 'Mijenjam plan prema tvojoj želji…' : 'Planiram rad: teza, pitanje i poglavlja…' })
-            apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
+            if (!ready) apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
             const planEvidence = await planStepEvidence(evidenceStore(), manuscript)
             if (signal.aborted) return
-            let raw = ''
-            let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
-            try {
-              raw = await streamAiTask({
-                manuscript,
-                task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
-                context: { plan: previousPlan, ...(planEvidence.length ? { evidence: planEvidence } : {}) },
-                signal,
-                onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
-                onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
-              })
-            } catch (error) {
-              if (aborted(error)) return
-              await fail(task.id, error)
-              apply({ type: 'set_plan', plan: previousPlan, streaming: false })
-              return
+            let drafted: AutopilotPlan
+            if (ready) { drafted = ready; ready = null } else {
+              let raw = ''
+              let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
+              try {
+                raw = await streamAiTask({
+                  manuscript,
+                  task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
+                  context: { plan: previousPlan, ...(planEvidence.length ? { evidence: planEvidence } : {}) },
+                  signal,
+                  onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
+                  onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
+                })
+              } catch (error) {
+                if (aborted(error)) return
+                await fail(task.id, error)
+                apply({ type: 'set_plan', plan: previousPlan, streaming: false })
+                return
+              }
+              const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
+              const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
+              // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
+              drafted = research ? { ...built, research } : built
             }
-            const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
-            const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
-            // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
-            const drafted: AutopilotPlan = research ? { ...built, research } : built
-            apply({ type: 'set_plan', plan: drafted, streaming: false })
+            apply({ type: 'set_plan', plan: drafted, streaming: false, basis: writingBasis(manuscript) })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
             const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
@@ -582,17 +595,23 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
           ledgerRef.current.set(task.id, attempt)
           optionsRef.current.onLedgerChange?.()
+          // Potpoglavlja koja su stigla prije prekida ostaju; piše se i plaća samo ostatak.
+          const citationStyle = manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key
+          const basis = writingBasis(manuscript, citationStyle)
+          const done = sessionRef.current.chapters[task.id]?.parts?.filter((part) => part.basis === basis)
           const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
           let delivered = false
           // Dio B: krug nakon blokirajućeg nalaza prepisuje samo potpoglavlja s nalazom (ostala ostaju iz prošlog kruga).
           let lastRound: { attempt: number; text: string; checks: AutopilotChecksV1 } | null = null
           try {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
-              apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
+              apply({ type: 'start_task', taskId: task.id, proposalId, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 discipline: disciplineFor(manuscript, profile),
+                done: round === 1 ? done : undefined,
+                onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
                 stream: (request, context, onText) => streamAiTask({
                   manuscript, task: request, context, signal,
@@ -671,8 +690,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             context = { plan, proposed: proposedTexts() }
           }
         }
-        apply({ type: 'start_task', taskId: task.id, activity: `Pišem ${task.title}…` })
         const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
+        apply({ type: 'start_task', taskId: task.id, proposalId, activity: `Pišem ${task.title}…` })
         const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
         ledgerRef.current.set(task.id, attempt)
         optionsRef.current.onLedgerChange?.()
@@ -714,7 +733,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     }
   }, [apply, checkCitations, evidenceStore, proposedTexts, trackResponse, waitApproval])
 
-  const start = useCallback(() => {
+  const begin = useCallback(() => {
     const manuscript = optionsRef.current.manuscript
     if (!manuscript || runningRef.current) return
     serverRef.current.detach()
@@ -729,6 +748,15 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     apply({ type: 'init', source: 'chat', tasks })
     void run()
   }, [apply, run])
+
+  const { claim, dismiss } = keeper
+  const start = useCallback(() => {
+    if (!optionsRef.current.sessionStore) { begin(); return }
+    if (runningRef.current) return
+    const undecided = undecidedChapterIds(sessionRef.current).length
+    if (undecided && optionsRef.current.confirmDiscard?.(undecided) === false) return
+    void claim().then((mine) => { if (mine) begin() })
+  }, [begin, claim])
 
   const pause = useCallback(() => {
     if (serverRef.current.serverRunId) { void serverRef.current.control('pause'); apply({ type: 'request_pause' }); return }
@@ -899,16 +927,26 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const resume = useCallback(() => {
     // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
     if (policyRef.current) return
+    dismiss()
     if (uncertainRef.current) { void recheckServer(); return }
     if (serverRef.current.serverRunId) { void serverRef.current.control('resume'); apply({ type: 'resume' }); return }
     if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
     if (runningRef.current) return
     apply({ type: 'resume' })
     void run()
-  }, [apply, recheckServer, run])
+  }, [apply, dismiss, recheckServer, run])
 
   const decideLedger = useCallback((taskId: string, decision: 'accepted' | 'rejected') => {
-    ledgerRef.current.get(taskId)?.decide(decision)
+    const chapter = sessionRef.current.chapters[taskId]
+    const projectId = optionsRef.current.manuscript?.projectId
+    let attempt = ledgerRef.current.get(taskId)
+    if (!attempt && chapter?.proposalId && projectId) {
+      // Poglavlje je vraćeno nakon osvježavanja: odluka ide u isti zapis AI evidencije, a prekinuti poziv ostaje prekinut.
+      attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId, proposalId: chapter.proposalId, sectionId: chapter.sectionId, action: 'draft' })
+      if (chapter.interrupted) attempt.cancel()
+      ledgerRef.current.set(taskId, attempt)
+    }
+    attempt?.decide(decision)
     optionsRef.current.onLedgerChange?.()
   }, [])
 
@@ -980,5 +1018,6 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, undoRepair, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
     budget,
+    recovered: keeper.recovered, dismissRecovered: keeper.dismiss, discardRecovered: keeper.discard, writingElsewhere: keeper.elsewhere, sessionSaveFailed: keeper.saveFailed,
   }
 }

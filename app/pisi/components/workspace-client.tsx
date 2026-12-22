@@ -40,6 +40,8 @@ import { prepareProposalApplication } from '../../../lib/manuscript/proposal-app
 import { canApplyProposal, isCurrentAiRequest } from '../../../lib/manuscript/proposal-guards'
 import { createVersionSnapshotController, isRestoreSnapshotSafe, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion } from '../../../lib/manuscript/versions-history'
 import { createManuscriptStore } from '../../../lib/manuscript/storage'
+import { createLiveSessionStore } from '../../../lib/manuscript/live-session-store'
+import { mergeVersions, snapshotVersions } from '../../../lib/manuscript/snapshot-versions'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../lib/manuscript/browser-storage'
 import { createUnreadableMaterial, isDocxFile, readLocalTextMaterial, readStoredComposerMaterials, writeStoredComposerMaterials, type ComposerMaterialV1 } from '../../../lib/manuscript/composer-materials'
 import { syncMetadata, type SyncStatus } from '../../../lib/manuscript/sync-status'
@@ -54,6 +56,8 @@ import type {
   ManuscriptV1,
   TiptapNode,
 } from '../../../lib/manuscript/types'
+import { LocalConflictDialog, RecoveredWritingNotice, SafetyMessage, StorageIssueNotice, chaptersLabel } from './local-safety'
+import { useLocalSafety } from './use-local-safety'
 import { useManuscriptState } from './use-manuscript-state'
 import { useOriginLog } from './use-origin-log'
 import { useProposalExpiry } from './use-proposal-expiry'
@@ -194,6 +198,21 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setProjectHome(true)
     }
   }, [originLog, setManuscript])
+  const clearAiContextRef = useRef<() => void>(() => {})
+  /** Novija verzija iz druge kartice; ostaje otvorena ista sekcija. Ako je student u međuvremenu tipkao, ništa se ne mijenja. */
+  const replaceFromDevice = useCallback((next: ManuscriptV1, expected: ManuscriptV1, adopted: () => void) => {
+    if (manuscriptRef.current !== expected) return
+    clearAiContextRef.current()
+    originLog.expectExternal()
+    setManuscript((current) => {
+      if (current !== expected) return current
+      adopted()
+      return { ...next, activeSectionId: next.sections.some((section) => section.id === current.activeSectionId) ? current.activeSectionId : next.activeSectionId }
+    })
+  }, [originLog, setManuscript])
+  const localSafety = useLocalSafety({ storeRef, manuscriptRef, replace: replaceFromDevice, archive: archiveManuscriptVersion })
+  const { save: saveLocally, standing: localStanding, reportIssue } = localSafety
+  const leavingRef = useRef(false)
   const cloudSync = useCloudSync({
     user,
     manuscript,
@@ -202,16 +221,26 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     storage: getBrowserStorage,
     onRemote: applyRemoteManuscript,
     archive: archiveManuscriptVersion,
+    paused: Boolean(localSafety.conflict),
+    localStanding,
   })
   useEffect(() => {
     autosaveRef.current = createAutosaveController<ManuscriptV1>({
-      save: async (value) => { await storeRef.current?.save(value) },
+      save: (value) => saveLocally(value, leavingRef.current),
       onStatus: (status) => setSaveStatus(status),
     })
     return () => {
       autosaveRef.current?.cancel()
     }
-  }, [])
+  }, [saveLocally])
+
+  // Povratak u karticu: rad je u međuvremenu možda mijenjan u drugoj.
+  useEffect(() => {
+    const look = () => { if (document.visibilityState !== 'hidden' && !bootingRef.current && !onboardingRef.current) void localStanding() }
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => { window.removeEventListener('focus', look); document.removeEventListener('visibilitychange', look) }
+  }, [localStanding])
 
   useEffect(() => {
     manuscriptRef.current = manuscript
@@ -222,7 +251,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   useEffect(() => {
     if (!manuscript || showOnboarding || booting) return
-    const controller = createVersionSnapshotController({ storage: getBrowserStorage, onRecorded: (result) => { if (result === 'saved') setVersionRevision((value) => value + 1) } })
+    const controller = createVersionSnapshotController({ storage: getBrowserStorage, onRecorded: (result, value) => {
+      if (result === 'saved') setVersionRevision((revision) => revision + 1)
+      // Prevelik rad ili puna povijest verzija: povremena kopija ide u IndexedDB, koji nema tu granicu.
+      else if (result === 'too_large' || result === 'unavailable') void storeRef.current?.snapshot(value, 'Automatska kopija', { auto: true }).then(() => setVersionRevision((revision) => revision + 1)).catch(() => undefined)
+    } })
     controller.schedule(manuscript)
     return controller.cancel
   }, [booting, manuscript, showOnboarding])
@@ -234,6 +267,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   useEffect(() => {
     let cancelled = false
+    leavingRef.current = false
     const bootstrap = async () => {
       normalizeLektaHandoffHashForLegacyEngine()
       const params = new URLSearchParams(window.location.search)
@@ -262,7 +296,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       } catch {
         // IndexedDB can be unavailable in private/restricted browser modes.
         // Continue in memory and surface the persistence limitation.
-        setBootError('Lokalna pohrana nije dostupna; rukopis će trajati samo dok je ova kartica otvorena.')
+        reportIssue('unavailable')
       }
       if (cancelled) return
       const storage = getBrowserStorage()
@@ -316,12 +350,13 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     })
     return () => {
       cancelled = true
+      leavingRef.current = true
       aiLedgerAttemptRef.current?.cancel()
       aiRequestRef.current?.controller.abort()
       aiRequestRef.current = null
       void flushCurrentManuscript().catch(() => undefined).finally(() => storeRef.current?.close())
     }
-  }, [agenticAvailable, flushCurrentManuscript, setManuscript])
+  }, [agenticAvailable, flushCurrentManuscript, reportIssue, setManuscript])
 
   useEffect(() => {
     const projectId = manuscript?.projectId
@@ -364,9 +399,17 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }, [booting, manuscript, showOnboarding])
 
   useEffect(() => {
-    const handlePageHide = () => { void flushCurrentManuscript().catch(() => undefined) }
+    // Zatvaranje: jedan potvrđen zapis koji preživi stranicu, a redovito spremanje dovrši posao ako stranica ostane živa.
+    const handlePageHide = () => {
+      const value = !bootingRef.current && !onboardingRef.current ? manuscriptRef.current : null
+      if (value) void storeRef.current?.leave(value).catch(() => undefined)
+      void flushCurrentManuscript().catch(() => undefined)
+    }
+    // Skrivena kartica na mobitelu često se ugasi bez zatvaranja.
+    const handleHidden = () => { if (document.visibilityState === 'hidden') void flushCurrentManuscript().catch(() => undefined) }
     window.addEventListener('pagehide', handlePageHide)
-    return () => window.removeEventListener('pagehide', handlePageHide)
+    document.addEventListener('visibilitychange', handleHidden)
+    return () => { window.removeEventListener('pagehide', handlePageHide); document.removeEventListener('visibilitychange', handleHidden) }
   }, [flushCurrentManuscript])
 
   const syncProjectId = manuscript?.projectId
@@ -468,6 +511,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     setApplyRequest(null)
     setSelection(null)
   }, [refreshLedger])
+  useEffect(() => { clearAiContextRef.current = clearAiContext }, [clearAiContext])
   const visibleProposal = useMemo(() => {
     if (!proposal || !activeSection || proposal.sectionId !== activeSection.id) return null
     if (proposal.status !== 'ready') return proposal
@@ -728,7 +772,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       read: () => manuscriptRef.current,
       items,
       now: new Date().toISOString(),
-      snapshot: async (snapshotOf) => { await storeRef.current?.snapshot(snapshotOf, 'Prije prihvata AI poglavlja (rad uživo)') },
+      // Prihvat samo dodaje tekst, pa ga puna ili blokirana pohrana ne smije zaustaviti: tada je izlaz izvoz, a obavijest je već vidljiva.
+      snapshot: async (snapshotOf) => { await archiveManuscriptVersion(snapshotOf, 'Prije prihvata AI poglavlja (rad uživo)') },
     })
     if (plan.ok === false) {
       setAssistantError(plan.reason === 'missing'
@@ -753,12 +798,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     const current = manuscriptRef.current
     // The plan was made for `baseline`: any change of the outline (ids, titles, order, count) or any text keeps the plan as context only.
     if (!current || current.projectId !== next.projectId || !sameOutlineAndEmpty(current, baseline)) return false
-    try {
-      await storeRef.current?.snapshot(current, 'Prije plana rada (autopilot)')
-    } catch {
-      setAssistantError('Plan nije moguće primijeniti jer se lokalna verzija nije spremila.')
-      return false
-    }
+    // Rukopis je prazan, pa točka vraćanja nije uvjet: bez nje se nema što izgubiti.
+    await archiveManuscriptVersion(current, 'Prije plana rada (autopilot)')
     clearAiContext()
     updateManuscript((latest) => !sameOutlineAndEmpty(latest, baseline) ? latest : withAppliedPlan(latest, next, baseline))
     appendProcessLog(current.projectId, 'Plan rada (autopilot)', next.activeSectionId)
@@ -801,8 +842,30 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [mentorBlock, setMentorBlock] = useState<AcademicPolicyBlock | null>(null)
 
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
-  const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onUpdateSources: applySourceScreening, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
+  const [sessionStore] = useState(() => createLiveSessionStore())
+  const liveWriting = useChatLiveWriting({ sessionStore, confirmDiscard: (count) => window.confirm(`Čeka te ${chaptersLabel(count)} o kojima još nisi odlučio. Ako počneš ispočetka, taj tekst se briše. Početi ispočetka?`), manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onUpdateSources: applySourceScreening, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
   useCitationCheckMemory(manuscript, liveWriting.session)
+  const openStudio = () => {
+    setCompletionScan(null)
+    setProjectHome(false)
+    setMobileView('editor')
+    liveWriting.dismissRecovered()
+    setStudioRequest((value) => value + 1)
+  }
+
+  // Sigurnosne kopije iz IndexedDB čitaju se tek kad je povijest otvorena.
+  const [copies, setCopies] = useState<{ projectId: string } & ReturnType<typeof snapshotVersions>>({ projectId: '', versions: [], damaged: [] })
+  const historyOpen = drawerOpen && drawerTab === 'history'
+  useEffect(() => {
+    if (!historyOpen || !ledgerProjectId) return
+    let cancelled = false
+    storeRef.current?.listSnapshots(ledgerProjectId)
+      .then((snapshots) => { if (!cancelled) setCopies({ projectId: ledgerProjectId, ...snapshotVersions(snapshots, ledgerProjectId) }) })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [historyOpen, ledgerProjectId, versionRevision])
+  const projectCopies = copies.projectId === ledgerProjectId ? copies : { versions: [], damaged: [] }
+  const findVersion = (versionId: string) => ledgerProjectId ? mergeVersions(readVersionHistory(getBrowserStorage(), ledgerProjectId).versions, projectCopies.versions).find((version) => version.id === versionId) : undefined
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current
@@ -976,6 +1039,18 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     ])
   }
 
+  // Obavijesti vrijede na svakom prikazu projekta, i iznad studija.
+  const safetyNotices = manuscript && !booting ? <>
+    {localSafety.conflict && <LocalConflictDialog stored={localSafety.conflict} mine={manuscript} notice={localSafety.notice} onResolve={(choice) => void localSafety.resolve(choice)} onDownload={() => downloadJson(manuscript)} />}
+    <div className="pis-safety-stack">
+      {localSafety.issue && <StorageIssueNotice key={localSafety.issue} issue={localSafety.issue} onExportDocx={() => setExportOpen(true)} onDownload={() => downloadJson(manuscript)} onRetry={() => void flushCurrentManuscript().catch(() => undefined)} />}
+      {!localSafety.issue && liveWriting.sessionSaveFailed && <SafetyMessage>Pisanje uživo se ne sprema na ovom uređaju. Ne zatvaraj karticu dok ne prihvatiš poglavlja i ne preuzmeš rad.</SafetyMessage>}
+      {!localSafety.conflict && localSafety.notice && <SafetyMessage onClose={localSafety.dismissNotice}>{localSafety.notice}</SafetyMessage>}
+      {liveWriting.writingElsewhere && <SafetyMessage>Pisanje uživo ovog rada otvoreno je u drugoj kartici. Nastavi ondje ili zatvori tu karticu pa se vrati ovamo.</SafetyMessage>}
+      {liveWriting.recovered && !showOnboarding && <RecoveredWritingNotice recovered={liveWriting.recovered} canContinue={Boolean(user)} onContinue={() => { openStudio(); liveWriting.resume() }} onOpen={openStudio} onDiscard={() => { if (window.confirm('Odbaciti spremljeno pisanje? Plan i poglavlja koja nisi prihvatio brišu se s ovog uređaja. Prihvaćeni tekst ostaje u radu.')) liveWriting.discardRecovered() }} />}
+    </div>
+  </> : null
+
   if (booting || !manuscript) return <div className="pis-boot"><span className="pis-brand-mark">K</span><p>Otvaram tvoj rukopis…</p></div>
   if (showOnboarding) return <>
     <OnboardingFlow initialTip={initialTip} initialValues={onboardingInitialValues} scanMode={scanMode} initialStart={initialStart} onComplete={completeOnboarding} />
@@ -991,6 +1066,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     </div>}
   </>
   if (completionScan) return <>
+    {safetyNotices}
+    {exportOpen && <DocxExportDialog manuscript={manuscript} onClose={() => setExportOpen(false)} />}
     <FreeProjectPlan
       projectId={manuscript.projectId}
       title={manuscript.title}
@@ -1017,7 +1094,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     />
     <PassDialog open={passOpen} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
   </>
-  if (agenticPassActive && !effectiveProjectMode) return <div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div>
+  if (agenticPassActive && !effectiveProjectMode) return <>{safetyNotices}<div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div></>
   if (!activeSection) return null
 
   const workspaceView: WorkspaceView = projectHome ? 'home' : effectiveAgenticMode ? agenticView : 'writing'
@@ -1121,18 +1198,15 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     changeMobileView('assistant')
   }
 
-  /** Vraća spremljenu verziju rukopisa; prije toga se sprema trenutni tekst (ploča Povijest i Pregled rada u studiju). */
-  const restoreVersion = (versionId: string) => {
-    const target = readVersionHistory(getBrowserStorage(), manuscript.projectId).versions.find((version) => version.id === versionId)
+  /** Vraća spremljenu verziju rukopisa; prije toga se sprema trenutni tekst (ploča Povijest i Pregled rada u studiju). Vraća i sigurnosne kopije iz IndexedDB. */
+  const restoreVersion = async (versionId: string) => {
+    const target = findVersion(versionId)
     if (!target) return
-    const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })
-    if (!isRestoreSnapshotSafe(safety)) {
-      const why = safety === 'too_large' ? 'Trenutni tekst je prevelik za lokalnu povijest verzija' : 'Lokalna povijest verzija nije dostupna ili je puna'
-      if (!window.confirm(`${why}, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmite backup (JSON) ako ga želite zadržati. Vratiti svejedno?`)) return
-    }
+    if (!(await archiveManuscriptVersion(manuscript, 'Prije vraćanja verzije'))
+      && !window.confirm('Pohrana preglednika nije dostupna ili je puna, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmi sigurnosnu kopiju ako ga želiš zadržati. Vratiti svejedno?')) return
     clearAiContext()
     originLog.expectExternal()
-    setManuscript(restoreManuscriptVersion(manuscript, target))
+    setManuscript(restoreManuscriptVersion(manuscriptRef.current ?? manuscript, target))
     setSaveStatus('saving')
     setVersionRevision((value) => value + 1)
   }
@@ -1140,6 +1214,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   return (
     <>
       {bootError && <div className="pis-storage-warning" role="status">{bootError}</div>}
+      {safetyNotices}
       <SharedSourceInbox projectId={manuscript.projectId} onAddSource={(source) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))} />
       <CloudSyncConflictDialog conflict={cloudSync.conflict} notice={cloudSync.notice} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
       <WorkspaceShell
@@ -1185,7 +1260,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} displayStyle={manuscript.meta.displayStyle} displayRule={displayFacts.rule} citesInText={displayFacts.citesInText} onDisplayStyleChange={(displayStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, displayStyle } }))} onSuggestDiagram={user ? suggestDiagram : undefined} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} onEditSection={(sectionId, content) => updateSectionContent(content, sectionId)} onRestoreVersion={restoreVersion} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive || liveWriting.session.tasks.length > 0} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} onEditSection={(sectionId, content) => updateSectionContent(content, sectionId)} onRestoreVersion={(versionId) => void restoreVersion(versionId)} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}
@@ -1227,8 +1302,15 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         aiLedger={localAiLedger || undefined}
         versionHistory={versionHistory}
         readOrigin={originLog.read}
-        onSaveVersion={() => { recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual' }); setVersionRevision((value) => value + 1) }}
-        onRestoreVersion={restoreVersion}
+        versionCopies={{ versions: projectCopies.versions, damaged: projectCopies.damaged.length }}
+        onDownloadVersion={(versionId) => { const target = findVersion(versionId); if (target) downloadJson(target.manuscript) }}
+        onDownloadDamagedCopies={() => projectCopies.damaged.forEach((copy) => downloadJson(copy.manuscript, copy.projectId))}
+        onSaveVersion={() => {
+          const result = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual' })
+          const saved = isRestoreSnapshotSafe(result) ? Promise.resolve() : storeRef.current?.snapshot(manuscript, 'Ručno spremljena verzija') ?? Promise.reject(new Error('Pohrana nije dostupna.'))
+          saved.catch(() => window.alert('Verzija nije spremljena jer pohrana preglednika nije dostupna ili je puna. Preuzmi sigurnosnu kopiju kao datoteku.')).finally(() => setVersionRevision((value) => value + 1))
+        }}
+        onRestoreVersion={(versionId) => void restoreVersion(versionId)}
         ledgerWarning={ledgerWarning}
         onExportAiLedger={() => {
           const snapshot = readAiLedger(getBrowserStorage(), manuscript.projectId)
@@ -1301,9 +1383,9 @@ function appendProcessLog(projectId: string, action: string, sectionId: string) 
   writeStorage(getBrowserStorage(), key, JSON.stringify(current.slice(-200)))
 }
 
-function downloadJson(manuscript: ManuscriptV1) {
+function downloadJson(manuscript: ManuscriptV1, projectId = manuscript.projectId) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(manuscript, null, 2)], { type: 'application/json' }))
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = `katedra-backup-${manuscript.projectId}.json`; anchor.click(); URL.revokeObjectURL(url)
+  const anchor = document.createElement('a'); anchor.href = url; anchor.download = `katedra-backup-${projectId}.json`; anchor.click(); URL.revokeObjectURL(url)
 }
 
 async function restoreJson(file: File, projectId: string): Promise<ManuscriptV1> {

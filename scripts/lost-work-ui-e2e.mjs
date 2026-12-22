@@ -1,0 +1,290 @@
+// Preglednički dokaz da student ne gubi napisano: osvježavanje usred poglavlja, dvije kartice istog rada, vraćanje
+// sigurnosne kopije i pohrana koja ne radi. Stvarna aplikacija, lažna prijava i AI odgovori (lost-work-kit.mjs).
+// Pokretanje: aplikacija na KATEDRA_PISI_URL s NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:<port>, zatim ova skripta.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+import { baseUrl, defaultAnswer, editorOf, launch, manuscriptWithSource, openContext, seed, stored } from './lost-work-kit.mjs'
+
+const shots = process.env.KATEDRA_E2E_SHOTS
+const browser = await launch()
+const errors = []
+const state = []
+const wait = { timeout: 60_000 }
+const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
+const watched = (page) => { page.on('pageerror', (error) => errors.push(String(error))); page.on('dialog', (dialog) => void dialog.accept().catch(() => undefined)); return page }
+const open = async (context, manuscript) => { const page = watched(await context.newPage()); await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`, { waitUntil: 'domcontentloaded', ...wait }); await editorOf(page).waitFor(wait); return page }
+const seeded = async (context, projectId, change = (value) => value) => {
+  const manuscript = change(await manuscriptWithSource(projectId))
+  const page = watched(await context.newPage())
+  await seed(page, manuscript)
+  await page.close()
+  return manuscript
+}
+const type = async (page, text) => { await page.bringToFront(); await editorOf(page).click(); await page.keyboard.type(text); await page.waitForTimeout(1200) }
+const count = (chat, kind, part) => chat.calls.filter((call) => call.task.kind === kind && (part === undefined || call.task.part === part)).length
+const openHistory = async (page) => {
+  await page.getByRole('button', { name: 'Dodatne radnje' }).click()
+  await page.getByRole('menuitem', { name: /^Alati/ }).click()
+  await page.getByRole('button', { name: 'Povijest', exact: true }).click()
+}
+const only = new RegExp(process.env.KATEDRA_E2E_ONLY || '', 'u')
+const step = async (name, run) => { if (!only.test(name)) return; await run(); console.log(`PROLAZI: ${name}`) }
+
+try {
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+    await step(`osvježavanje usred poglavlja (${viewport.width} px)`, async () => {
+      let slow = true
+      const chat = { calls: [], answer: (body) => slow && body.task.kind === 'chapter_draft' && body.task.part === 2 ? { chunks: Array.from({ length: 300 }, (_, index) => `rijec${index} `), delay: 100 } : defaultAnswer(body) }
+      const context = await openContext(browser, { chat, state, viewport })
+      const manuscript = await seeded(context, `10000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))
+      const page = watched(await context.newPage())
+      // Odobrenje plana u uskom studiju nije predmet ovog dokaza: pisanje se pokreće široko, a osvježava na širini uređaja.
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`, { waitUntil: 'domcontentloaded', ...wait })
+      await page.getByRole('button', { name: /^Napiši rad uživo/ }).first().click(wait)
+      const approve = page.getByRole('button', { name: /Odobri plan/i }).first()
+      await approve.waitFor(wait)
+
+      // Osvježavanje dok plan čeka odobrenje: isti plan, bez drugog poziva modela.
+      await page.waitForTimeout(1000)
+      await page.reload()
+      await page.getByRole('button', { name: 'Nastavi pisanje' }).first().click(wait)
+      await approve.click(wait)
+      assert.equal(count(chat, 'plan'), 1, 'gotov plan se ne smije platiti drugi put')
+
+      await page.waitForFunction(() => /rijec5 /.test(document.body.innerText), null, wait)
+      await page.setViewportSize(viewport)
+      await page.waitForTimeout(1200)
+      await page.reload()
+      const notice = page.getByText('Pisanje je prekinuto, ali ništa nije izgubljeno.')
+      await notice.waitFor(wait)
+      await shot(page, `osvjezeno-${viewport.width}`)
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      assert.ok(overflow <= 1, `vodoravni pomak ${overflow} px`)
+      const before = chat.calls.length
+      await page.waitForTimeout(1500)
+      assert.equal(chat.calls.length, before, 'bez klika se ništa ne piše ni ne plaća')
+      slow = false
+      await page.getByRole('button', { name: 'Pregledaj napisano' }).click()
+      await shot(page, `studio-${viewport.width}`)
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.getByText(/Pisanje je prekinuto, pa je ovo samo dio poglavlja/).first().waitFor({ state: 'attached', ...wait })
+      await shot(page, `prekinuto-${viewport.width}-siroko`)
+      const retry = page.getByRole('button', { name: 'Pokušaj ponovno' }).first()
+      await retry.scrollIntoViewIfNeeded(wait)
+      await retry.click(wait)
+      await page.waitForFunction(() => /Tekst dijela [^\n]*, potpoglavlje 2/.test(document.body.innerText), null, wait)
+      for (let turn = 0; turn < 60 && count(chat, 'final_review') === 0; turn += 1) await page.waitForTimeout(500)
+      assert.equal(count(chat, 'final_review'), 1, 'pisanje mora doći do kraja')
+      assert.equal(count(chat, 'plan'), 1)
+      assert.equal(count(chat, 'chapter_draft', 1), 1, 'dovršeno potpoglavlje se ne plaća drugi put')
+      assert.equal(count(chat, 'chapter_draft', 2), 2, 'samo prekinuto potpoglavlje piše se ponovno')
+      const whole = chat.calls.filter((call) => call.task.kind === 'chapter_draft' && call.task.part === undefined).map((call) => call.task.sectionId)
+      assert.equal(new Set(whole).size, whole.length, 'nijedno poglavlje bez potpoglavlja ne piše se dvaput')
+      await context.close()
+    })
+  }
+
+  await step('ista radnja u dvije kartice: pisanje uživo teče samo u jednoj', async () => {
+    const chat = { calls: [], answer: (body) => body.task.kind === 'chapter_draft' ? { chunks: Array.from({ length: 300 }, (_, index) => `rijec${index} `), delay: 100 } : defaultAnswer(body) }
+    const context = await openContext(browser, { chat, state })
+    const manuscript = await seeded(context, '20000000-0000-4000-8000-000000000001')
+    const first = await open(context, manuscript)
+    await first.getByRole('button', { name: /^Napiši rad uživo/ }).click(wait)
+    await first.getByRole('button', { name: /Odobri plan/i }).first().click(wait)
+    await first.waitForFunction(() => /rijec5 /.test(document.body.innerText), null, wait)
+    await first.waitForTimeout(1000)
+    const drafts = count(chat, 'chapter_draft')
+    const second = await open(context, manuscript)
+    await second.getByText(/otvoreno je u drugoj kartici/).waitFor(wait)
+    await shot(second, 'pisanje-u-drugoj-kartici')
+    await second.getByRole('button', { name: /^Napiši rad uživo/ }).click()
+    await second.waitForTimeout(1000)
+    assert.equal(count(chat, 'chapter_draft'), drafts)
+    await first.close({ runBeforeUnload: false })
+    await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await second.getByText('Pisanje je prekinuto, ali ništa nije izgubljeno.').waitFor(wait)
+    await context.close()
+  })
+
+  await step('dvije kartice istog rada: ništa se ne prepisuje tiho', async () => {
+    const context = await openContext(browser, { state })
+    const manuscript = await seeded(context, '20000000-0000-4000-8000-000000000002')
+    const [first, second] = [await open(context, manuscript), await open(context, manuscript)]
+    await second.waitForTimeout(1200)
+    await type(first, 'PRVA KARTICA napisala je ovaj odlomak.')
+    // Kartica bez svojih izmjena sama preuzima noviju verziju.
+    await second.bringToFront()
+    await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await second.getByText(/učitana ta novija verzija/).waitFor(wait)
+    await editorOf(second).getByText('PRVA KARTICA').waitFor(wait)
+    // Obje imaju izmjene: druga dobiva pitanje, prva ostaje spremljena.
+    await type(second, ' DRUGA KARTICA nastavlja.')
+    assert.match((await stored(second, manuscript.projectId)).text, /DRUGA KARTICA/)
+    await first.bringToFront()
+    await editorOf(first).evaluate((element) => element.focus())
+    await first.keyboard.type(' Prva dodaje svoje.')
+    const dialog = first.getByRole('alertdialog')
+    await dialog.waitFor(wait)
+    await shot(first, 'sukob-1280')
+    await first.setViewportSize({ width: 375, height: 812 }); await shot(first, 'sukob-375'); await first.setViewportSize({ width: 1280, height: 900 })
+    assert.match((await stored(first, manuscript.projectId)).text, /DRUGA KARTICA/, 'dok student ne odluči, spremljena verzija ostaje')
+    await dialog.getByRole('button', { name: 'Nastavi s ovom verzijom' }).click()
+    await dialog.waitFor({ state: 'detached', ...wait })
+    await first.waitForTimeout(1200)
+    const after = await stored(first, manuscript.projectId)
+    assert.match(after.text, /Prva dodaje svoje/)
+    assert.ok(after.snapshots.some((copy) => copy.text.includes('DRUGA KARTICA')), 'zamijenjena verzija mora ostati kao kopija')
+
+    // Zamijenjena verzija se vidi u Povijesti i može se vratiti.
+    await openHistory(first)
+    const row = first.getByRole('listitem').filter({ hasText: 'Verzija iz druge kartice' }).first()
+    await row.waitFor(wait)
+    await row.getByRole('button').click()
+    await shot(first, 'povijest-1280')
+    await first.getByRole('button', { name: 'Vrati ovu verziju' }).click()
+    await first.getByRole('button', { name: 'Potvrdi vraćanje' }).click()
+    await first.waitForTimeout(1500)
+    assert.match((await stored(first, manuscript.projectId)).text, /DRUGA KARTICA/)
+    await context.close()
+  })
+
+  await step('zatvaranje kartice u sukobu ostavlja kopiju', async () => {
+    const context = await openContext(browser, { state })
+    const manuscript = await seeded(context, '20000000-0000-4000-8000-000000000003')
+    const [first, second] = [await open(context, manuscript), await open(context, manuscript)]
+    await second.waitForTimeout(1200)
+    await type(first, 'Prva kartica.')
+    await second.evaluate(() => { document.querySelector('[contenteditable=true]')?.focus() })
+    await second.keyboard.type('Nedovršena misao iz druge.')
+    await second.reload()
+    await first.waitForTimeout(500)
+    const left = await stored(first, manuscript.projectId)
+    assert.match(left.text, /Prva kartica/)
+    assert.ok(left.snapshots.some((copy) => copy.text.includes('Nedovršena misao')), 'tekst zatvorene kartice mora ostati kao kopija')
+    await context.close()
+  })
+
+  await step('osvježavanje odmah nakon tipkanja: zadnja rečenica ostaje u radu', async () => {
+    const context = await openContext(browser, { state })
+    const manuscript = await seeded(context, '20000000-0000-4000-8000-000000000004')
+    const page = await open(context, manuscript)
+    await page.waitForTimeout(900)
+    await editorOf(page).click()
+    await page.keyboard.type('Zadnja rečenica.')
+    await page.reload()
+    await editorOf(page).getByText('Zadnja rečenica.').waitFor(wait)
+    assert.equal((await stored(page, manuscript.projectId)).snapshots.length, 0, 'nastavak iste verzije nije kopija')
+    await context.close()
+  })
+
+  await step('rad iznad 400.000 znakova: kopija postoji, vidi se i vraća', async () => {
+    const context = await openContext(browser, { state })
+    const paragraph = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+    const manuscript = await seeded(context, '30000000-0000-4000-8000-000000000001', (value) => ({ ...value, sections: value.sections.map((section, index) => index === 0 ? { ...section, status: 'draft', content: paragraph('Uvod velikog rada.') } : index < 4 ? { ...section, status: 'draft', content: paragraph('riječ '.repeat(26_000)) } : section) }))
+    const page = await open(context, manuscript)
+    await openHistory(page)
+    await page.getByRole('button', { name: 'Spremi verziju sada' }).click()
+    const row = page.getByRole('listitem').filter({ hasText: 'Ručno spremljena verzija' }).first()
+    await row.waitFor(wait)
+    await page.getByRole('button', { name: 'Zatvori projektne alate' }).click()
+    await editorOf(page).click()
+    await page.keyboard.press('Control+A')
+    await page.keyboard.type('Sve je obrisano.')
+    await page.waitForTimeout(1200)
+    assert.doesNotMatch((await stored(page, manuscript.projectId)).text, /Uvod velikog rada/)
+    await openHistory(page)
+    await row.getByRole('button').click(wait)
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Preuzmi ovu verziju' }).click()
+    assert.match(await readFile(await (await download).path(), 'utf8'), /Uvod velikog rada/)
+    await page.getByRole('button', { name: 'Vrati ovu verziju' }).click()
+    await page.getByRole('button', { name: 'Potvrdi vraćanje' }).click()
+    await page.waitForTimeout(2000)
+    assert.match((await stored(page, manuscript.projectId)).text, /Uvod velikog rada/)
+    await context.close()
+  })
+
+  await step('puna pohrana: jasna poruka, izvoz i oporavak', async () => {
+    const context = await openContext(browser, { state })
+    const manuscript = await seeded(context, '40000000-0000-4000-8000-000000000001')
+    const page = await open(context, manuscript)
+    await page.waitForTimeout(1200)
+    await page.evaluate(() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('puno', 'QuotaExceededError') } })
+    await type(page, 'Ovo ne stane.')
+    await page.getByText('Pohrana preglednika je puna, pa se izmjene ne spremaju.').waitFor(wait)
+    await shot(page, 'puna-pohrana-1280')
+    await page.setViewportSize({ width: 375, height: 812 }); await shot(page, 'puna-pohrana-375'); await page.setViewportSize({ width: 1280, height: 900 })
+    const backup = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Preuzmi sigurnosnu kopiju' }).click()
+    assert.match(await readFile(await (await backup).path(), 'utf8'), /Ovo ne stane/)
+    await page.evaluate(() => { IDBObjectStore.prototype.put = window.__put })
+    await page.getByRole('button', { name: 'Pokušaj spremiti' }).click()
+    await page.getByText('Pohrana preglednika je puna').waitFor({ state: 'detached', ...wait })
+    assert.match((await stored(page, manuscript.projectId)).text, /Ovo ne stane/)
+    await context.close()
+  })
+
+  await step('privatni način bez IndexedDB: poruka, prihvat poglavlja i Word rade', async () => {
+    const chat = { calls: [] }
+    const context = await openContext(browser, { chat, state })
+    const { projectId } = await seeded(context, '40000000-0000-4000-8000-000000000002')
+    await context.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: { open() { throw new DOMException('blokirano', 'SecurityError') } }, configurable: true }) })
+    const page = await open(context, { projectId })
+    await page.getByText('Preglednik ne dopušta spremanje na ovom uređaju.').waitFor(wait)
+    await shot(page, 'privatni-nacin-1280')
+    await type(page, 'Tekst u privatnom prozoru.')
+    await page.getByRole('button', { name: 'Preuzmi Word' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Word prema pravilima fakulteta' })
+    await dialog.getByLabel('Ime i prezime').fill('Test Student')
+    const docx = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: 'Preuzmi Word' }).click()
+    assert.equal((await readFile(await (await docx).path())).subarray(0, 2).toString('latin1'), 'PK')
+    await context.close()
+  })
+
+  await step('dvije kartice i spremanje na račun: zastarjela kartica ne prepisuje račun', async () => {
+    const remote = { revision: 0, manuscript: null }
+    const cloud = async (route, json) => {
+      const request = route.request()
+      const { pathname } = new URL(request.url())
+      const row = () => ({ projectKey: remote.manuscript?.projectId, title: 'Rad', revision: remote.revision, hash: remote.hash ?? 'a'.repeat(64), updatedAt: new Date().toISOString(), bytes: 1 })
+      if (pathname === '/api/manuscripts') return json(route, { manuscripts: remote.revision ? [row()] : [] })
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON()
+        if (body.baseRevision !== remote.revision) return json(route, { status: 'conflict', revision: remote.revision, updatedAt: '' })
+        remote.revision += 1; remote.manuscript = body.manuscript
+        return json(route, { status: 'saved', revision: remote.revision, updatedAt: new Date().toISOString() })
+      }
+      return remote.revision ? json(route, { ...row(), manuscript: remote.manuscript }) : json(route, { code: 'not_found' }, 404)
+    }
+    const context = await openContext(browser, { cloud, state })
+    await context.addInitScript(() => localStorage.setItem('katedra-manuscript-sync-consent:00000000-0000-4000-8000-000000000001', JSON.stringify({ version: 'manuscript-sync-v1', at: '2026-01-01T00:00:00.000Z' })))
+    const manuscript = await seeded(context, '50000000-0000-4000-8000-000000000001')
+    const first = await open(context, manuscript)
+    await first.waitForTimeout(3000)
+    const second = await open(context, manuscript)
+    await second.waitForTimeout(3000)
+    await type(first, 'PRVA KARTICA na računu.')
+    await first.waitForTimeout(5500)
+    assert.match(JSON.stringify(remote.manuscript), /PRVA KARTICA/)
+    // Druga kartica tipka bez povratka u fokus, pa ne zna za prvu.
+    await second.evaluate(() => { document.querySelector('[contenteditable=true]')?.focus() })
+    await second.keyboard.type('Druga kartica.')
+    await second.waitForTimeout(6500)
+    assert.match(JSON.stringify(remote.manuscript), /PRVA KARTICA/, 'račun mora zadržati verziju iz prve kartice')
+    await second.getByRole('alertdialog').getByRole('button', { name: 'Učitaj verziju iz druge kartice' }).click(wait)
+    await second.waitForTimeout(6000)
+    assert.match(JSON.stringify(remote.manuscript), /PRVA KARTICA/)
+    assert.equal(await second.getByRole('alertdialog').count(), 0, 'nakon odluke nema novog sukoba')
+    await context.close()
+  })
+
+  assert.ok(state.length > 0)
+  assert.doesNotMatch(state.join('\n'), /KARTICA|rijec5|Tekst dijela|privatnom prozoru/, 'tekst rada ne smije ići u /api/state')
+  assert.deepEqual(errors, [], `greške stranice:\n${errors.join('\n')}`)
+  console.log('LOST_WORK_BROWSER_E2E_PASS')
+} finally {
+  await browser.close()
+}
