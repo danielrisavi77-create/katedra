@@ -92,6 +92,7 @@ export default function PrivatnostPage() {
             <li><b>Anthropic (AI dobavljač, Claude modeli)</b> — sadržaj koji upišeš u &bdquo;Piši ovdje&rdquo;, priložene datoteke i tekst koji odabereš za AI zadatak šalju se ovom dobavljaču radi generiranja odgovora. Obrada putem Claude API-ja može uključivati prijenos podataka u SAD; zaštita se temelji na DPA-u dobavljača koji uključuje standardne ugovorne klauzule EU-a.</li>
             <li><b>Dodatni AI dobavljači</b> za provjeru tvrdnji i web istraživanje (samo ako su uključeni u tvom tijeku): [NAZIV DOBAVLJAČA], [DRŽAVA OBRADE].</li>
             <li><b>Resend</b> — slanje e-mail potvrde o primitku zahtjeva za odustajanje.</li>
+            <li><b>Cloudflare, Inc. (Turnstile)</b> — zaštita prijave, registracije i zahtjeva za novu lozinku od automatizirane zlouporabe, od dana uključivanja te zaštite. Cloudflare pritom obrađuje tehničke signale poput IP adrese i podataka o pregledniku, uz mogući prijenos u SAD. Ne dobiva tvoj rukopis, e-mail adresu ni lozinku.</li>
             <li><b>Netlify</b> — hosting aplikacije (zapisi zahtjeva). [PROVJERITI regiju i DPA.]</li>
           </ul>
           <p className="legal-todo">
