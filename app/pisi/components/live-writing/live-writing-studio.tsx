@@ -13,7 +13,7 @@ import './live-writing.css'
 import { StudioComposer } from './studio-composer'
 import { ChapterView, StatementCard } from './studio-chapter'
 import { AgentMark, StudioIcon } from './studio-icons'
-import { activeReason, AGENT_NAME, agentsHeadline, authorPlaces, leadAgent, openPlaces, plural, studioAgents, studioFeed, studioSteps } from './studio-model'
+import { activeReason, AGENT_NAME, agentsHeadline, authorPlaces, leadAgent, openPlaces, plural, repairingTask, studioAgents, studioFeed, studioSteps } from './studio-model'
 import { PlanCard } from './studio-plan'
 import { AuditCard } from './studio-reviews'
 import { summarizeFinished } from './studio-stats'
@@ -96,9 +96,10 @@ export function liveHeadline(session: LiveSession, decisionsElsewhere = false): 
   const active = session.tasks.find((task) => task.id === session.activeTaskId)
   const chapterTasks = session.tasks.filter(isChapterTask)
   const checking = chapterTasks.find((task) => session.chapters[task.id]?.citations?.status === 'running')
+  const repairing = repairingTask(session)
   const needsAttention = session.tasks.find((task) => task.status === 'needs_decision' || task.status === 'error')
   const undecided = undecidedChapterIds(session)
-  return active?.activity || (checking ? `Provjeravam citate: ${checking.title}…` : '') || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
+  return active?.activity || (checking ? `Provjeravam citate: ${checking.title}…` : repairing ? `Popravljam izvore: ${repairing.title}…` : '') || (session.phase === 'pausing' ? 'Pauziram nakon ovog poglavlja…' : session.phase === 'paused' ? 'Pauzirano. Nastavi kad budeš spreman.' : session.phase === 'stopped' ? 'Zaustavljeno. Što je stiglo ostaje ovdje na pregledu.' : session.phase === 'completed' ? (decisionsElsewhere ? 'Sve je napisano.' : undecided.length ? 'Sve je napisano. Pročitaj i odluči.' : 'Sve je odlučeno.') : needsAttention?.status === 'error' ? 'Zastoj. Pogledaj detalje.' : 'Spremno.')
 }
 
 /** Rukopis za kuku izmjena kad ga domaćin nije dao; izmjene su tada isključene, pa se nikad ne šalje. */

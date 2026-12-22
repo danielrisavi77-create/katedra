@@ -9,7 +9,7 @@ import { createManuscript, createSection } from '../../../../lib/manuscript/mode
 import { sourceRepairViews } from '../../../../lib/manuscript/source-repair/view'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { skipStudioHold } from '../../../../test/short-pacing'
-import { repairBudget, repairChapterSources, resetRepairBudgetsForTests } from './source-repair-step'
+import { repairChapterSources } from './source-repair-step'
 import { json, routeFetch, screenedTestSource, screenStream, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
@@ -24,7 +24,7 @@ function manuscript(): ManuscriptV1 {
 }
 
 const fetchMock = vi.fn()
-beforeEach(() => { skipStudioHold(); resetRepairBudgetsForTests(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+beforeEach(() => { skipStudioHold(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const tasks = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/chat')).map((call) => JSON.parse(String((call[1] as RequestInit).body)) as TaskBody)
@@ -54,7 +54,10 @@ describe('popravak izvora iza provjere citata', () => {
     expect(chapter.edited).toBeFalsy()
     const kinds = tasks().map((body) => body.task.kind).filter((kind) => kind === 'source_repair' || kind === 'citation_check')
     expect(kinds).toEqual(['citation_check', 'source_repair', 'citation_check'])
-    expect(repairBudget('p-popravak').calls).toBe(2)
+    // Potrošnja je u sesiji, pa preživi osvježavanje kad se sesija sprema; novo pisanje istog rada je ne vraća na nulu.
+    expect(session.repairBudget).toEqual({ projectId: 'p-popravak', calls: 2, searches: 0 })
+    const restored = JSON.parse(JSON.stringify(session)) as LiveSession
+    expect(liveReducer(restored, { type: 'init', source: 'chat', tasks: [] }).repairBudget?.calls).toBe(2)
     expect(sourceRepairViews(session)).toMatchObject([{ title: 'Tvrdnja ublažena', before: CLAIM, after: SOFT, taskId: chapter.taskId }])
     expect(session.tasks.find((task) => task.id === chapter.taskId)?.activity).not.toBe('Popravljam izvore…')
   }, 10000)

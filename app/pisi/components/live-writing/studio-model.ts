@@ -3,6 +3,8 @@
 import type { AuditFinding } from '../../../../lib/manuscript/autopilot'
 import { MARKERS } from '../../../../lib/academic/markers'
 import { citationSummaryLine, PROBLEM_LABEL, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
+import { REPAIR_ACTIVITY } from '../../../../lib/manuscript/source-repair/types'
+import { sourceRepairViews, type SourceRepairView } from '../../../../lib/manuscript/source-repair/view'
 import { isChapterTask, undecidedChapterIds, type ChapterCitationCheck, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 
 export type StudioStepKey = 'izvori' | 'plan' | 'pisanje' | 'provjera' | 'gotovo'
@@ -31,7 +33,8 @@ export const citationLine = (check: Pick<ChapterCitationCheck, 'status' | 'count
 
 function checks(session: LiveSession) {
   const list = session.tasks.filter(isChapterTask).map((task) => session.chapters[task.id]?.citations).filter((item) => item && item.status !== 'idle')
-  return { total: list.length, settled: list.filter((item) => item?.status !== 'running').length, running: list.some((item) => item?.status === 'running') }
+  const repairing = repairingTask(session) ? 1 : 0
+  return { total: list.length, settled: list.filter((item) => item?.status !== 'running').length - repairing, running: repairing > 0 || list.some((item) => item?.status === 'running') }
 }
 
 /** Pet koraka izrade s napretkom iz stanja zadataka. Korak za koji sesija nema nijedan zadatak se ne prikazuje. */
@@ -92,7 +95,8 @@ export function studioAgents(session: LiveSession, planAwaitingApproval = false)
     const now = list.find((task) => session.chapters[task.id]?.citations?.status === 'running')
     const findings = list.reduce((sum, task) => sum + (session.chapters[task.id]?.citations?.counts.total ?? 0), 0)
     const failed = list.some((task) => session.chapters[task.id]?.citations?.aiFailed)
-    out.push({ key: 'citati', name: AGENT_NAME.citati, state: check.running ? 'running' : failed ? 'stuck' : 'done', line: now ? `Uspoređuje tvrdnje s izvorima: ${now.title}` : failed ? 'AI provjera nije uspjela za dio poglavlja' : findings ? `${findings} ${plural(findings, 'otvoreno mjesto', 'otvorena mjesta', 'otvorenih mjesta')}` : 'Bez nalaza' })
+    const repairing = repairingTask(session)
+    out.push({ key: 'citati', name: AGENT_NAME.citati, state: check.running ? 'running' : failed ? 'stuck' : 'done', line: repairing ? `Traži potporu i ispravlja izvore: ${repairing.title}` : now ? `Uspoređuje tvrdnje s izvorima: ${now.title}` : failed ? 'AI provjera nije uspjela za dio poglavlja' : findings ? `${findings} ${plural(findings, 'otvoreno mjesto', 'otvorena mjesta', 'otvorenih mjesta')}` : 'Bez nalaza' })
   }
   const review = session.tasks.filter((task) => isReviewWork(session, task))
   add('mentor', review, lastNote(review) || 'Pregled je gotov', 'Čita rad kad je napisan')
@@ -138,8 +142,9 @@ export function studioFeed(session: LiveSession): FeedEntry[] {
     if (!chapter && task.status === 'done' && task.activity) out.push({ id: `${task.id}:note`, from: agent, text: task.activity })
     if (task.kind === 'plan' && session.plan?.plan?.approval) out.push({ id: `${task.id}:approved`, from: 'student', text: 'Odobravam plan.' })
     if (!chapter) continue
+    const repaired = chapter.sourceRepair?.repairs.filter((item) => !item.undone).length ?? 0
     if (chapter.citations && chapter.citations.status !== 'running' && chapter.citations.status !== 'idle') {
-      out.push({ id: `${task.id}:citations`, from: 'citati', text: `${chapter.title}. ${citationLine(chapter.citations)}.` })
+      out.push({ id: `${task.id}:citations`, from: 'citati', text: `${chapter.title}. ${citationLine(chapter.citations)}.${repaired ? ` Popravljeno bez tebe: ${repaired}.` : ''}` })
     }
     if (chapter.decision !== 'pending') out.push({ id: `${task.id}:${chapter.decision}`, from: 'student', text: chapter.decision === 'accepted' ? `Prihvaćam: ${chapter.title}` : `Odbacujem: ${chapter.title}` })
   }
@@ -225,18 +230,26 @@ export function authorPlaces(session: LiveSession): WorkPlace[] {
   })
 }
 
-export interface StudioRepair { id: string; title: string; detail: string; taskId?: string }
+export interface StudioRepair { id: string; title: string; detail: string; taskId?: string; /** Popravak izvora: što je pisalo, što piše sada i može li se staro vratiti. */ source?: SourceRepairView }
 
 /**
- * Popravci koje je Katedra stvarno izvela i zabilježila. Danas je to automatski popravak nacrta (`checks.fix.applied`).
- * Popravak izvora upisuje se ovdje kad njegov zapis stigne u sesiju; bez zapisa popis je prazan.
+ * Popravci koje je Katedra stvarno izvela i zabilježila: popravak nacrta (`checks.fix.applied`) i popravci izvora
+ * (`chapter.sourceRepair`). Bez zapisa popis je prazan.
  */
 export function studioRepairs(session: LiveSession): StudioRepair[] {
-  return session.tasks.filter(isChapterTask).flatMap((task) => {
+  const sources = sourceRepairViews(session)
+  return session.tasks.filter(isChapterTask).flatMap((task): StudioRepair[] => {
     const chapter = session.chapters[task.id]
-    return chapter?.checks?.fix?.applied ? [{ id: `${task.id}:fix`, title: `Popravljen nacrt: ${chapter.title}`, detail: chapter.checks.fix.reasons.join('; ') || 'Blokirajući nalaz provjere riješen je prije isporuke.', taskId: task.id }] : []
+    if (chapter?.decision === 'rejected') return []
+    return [
+      ...(chapter?.checks?.fix?.applied ? [{ id: `${task.id}:fix`, title: `Popravljen nacrt: ${chapter.title}`, detail: chapter.checks.fix.reasons.join('; ') || 'Blokirajući nalaz provjere riješen je prije isporuke.', taskId: task.id }] : []),
+      ...sources.filter((item) => item.taskId === task.id).map((item) => ({ id: item.id, title: item.title, detail: item.detail, taskId: item.taskId, source: item })),
+    ]
   })
 }
+
+/** Popravak izvora još traje: provjera citata nije gotova dok on ne završi. */
+export const repairingTask = (session: LiveSession): LiveTask | undefined => session.tasks.find((task) => task.activity === REPAIR_ACTIVITY)
 
 export interface SearchHit { taskId: string; paragraph: number; before: string; match: string; after: string }
 

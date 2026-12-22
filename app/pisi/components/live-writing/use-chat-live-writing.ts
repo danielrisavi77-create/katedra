@@ -942,6 +942,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Izmjena kroz "Promijeni" donosi nove napomene nakon teksta (RUČNO PROVJERI) uz novi prijedlog.
     if (notes) apply({ type: 'set_notes', taskId, notes })
   }, [apply])
+  const undoRepair = useCallback((taskId: string, repairId: string) => apply({ type: 'undo_source_repair', taskId, repairId }), [apply])
   const acceptAll = useCallback(() => guarded(async () => {
     const ids = undecidedChapterIds(sessionRef.current)
     const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text, ...(chapter.baseRevision ? { baseRevision: chapter.baseRevision } : {}) }))
@@ -976,7 +977,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
   return {
-    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
+    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, undoRepair, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
     budget,
   }

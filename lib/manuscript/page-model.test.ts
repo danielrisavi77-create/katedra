@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveDocumentFormat, type DocumentFacts } from '../academic/document-format'
 import { buildManuscriptDocument } from './docx-document'
 import { createManuscript, plainTextDocument } from './model'
+import { effectiveColors, READY_PALETTES } from './palette'
 import { buildPageModel, pageLabels, sliceRuns, type PageModel } from './page-model'
 import type { ManuscriptV1 } from './types'
 
@@ -27,8 +28,9 @@ function documentXml(buffer: Buffer): XMLDocument {
   }
 }
 /** Neprazni odlomci dokumenta redom, bez teksta samih polja (sadržaj i popisi pune se tek u Wordu). */
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 async function exported(manuscript: ManuscriptV1, facts: DocumentFacts, info: Parameters<typeof buildManuscriptDocument>[2]): Promise<string[]> {
-  const { document } = buildManuscriptDocument(manuscript, resolveDocumentFormat(facts), info)
+  const { document } = buildManuscriptDocument(manuscript, resolveDocumentFormat(facts), info, { chartImages: [PNG, PNG], diagramImages: [PNG, PNG] })
   const xml = documentXml(await Packer.toBuffer(document))
   return Array.from(xml.getElementsByTagNameNS(W, 'p')).map((p) => Array.from(p.getElementsByTagNameNS(W, 't')).map((t) => t.textContent).join('')).filter((text) => text.trim() && !text.startsWith('Ako se popis ne prikazuje'))
 }
@@ -55,6 +57,24 @@ describe('model stranica i Word izvoz', () => {
     // Negativna kontrola: drugi rukopis ne prolazi istu usporedbu.
     const other = { ...manuscript, sections: manuscript.sections.map((section) => section.id === 's1' ? { ...section, content: plainTextDocument('Nešto drugo.') } : section) }
     expect(shown(buildPageModel(other, resolveDocumentFormat(facts), INFO))).not.toEqual(texts)
+  })
+
+  it('dijagram i grafikon stoje na istom mjestu, s istim natpisom i bojama kao u izvozu', async () => {
+    const base = sample()
+    const drawn = 'Uvodna rečenica.\n\nDijagram (tijek): Tijek istraživanja\n| Prikupljanje | anketa |\n| Obrada | izračun |\n| Zaključak | tumačenje |\nIzvor: izrada autora\n\nGrafikon (stupci): Udio\n| Godina | Udio |\n| 2020 | 12 |\n| 2021 | 15 |\nIzvor: DZS (2024)'
+    const manuscript = { ...base, meta: { ...base.meta, displayStyle: { colors: READY_PALETTES[1].colors, tableLook: 'crte' as const } }, sections: base.sections.map((section) => (section.id === 's1' ? { ...section, content: plainTextDocument(drawn) } : section)) }
+    const model = buildPageModel(manuscript, resolveDocumentFormat({ profileFound: false }), INFO)
+    const texts = await exported(manuscript, { profileFound: false }, INFO)
+    expect(shown(model).filter((text) => /^(Dijagram|Grafikon) 1\./.test(text))).toEqual(['Dijagram 1. Tijek istraživanja', 'Grafikon 1. Udio'])
+    expect(shown(model).filter((text) => text.trim())).toEqual(texts)
+    const blocks = model.parts.flatMap((part) => part.blocks)
+    const colors = effectiveColors({ style: manuscript.meta.displayStyle })
+    expect(blocks.filter((block) => block.kind === 'dijagram' || block.kind === 'grafikon').map((block) => block.colors)).toEqual([colors, colors])
+    expect(blocks.find((block) => block.kind === 'tablica')?.table?.look).toBe('crte')
+    // Pravilo fakulteta (crno-bijelo) ima prednost pred izborom rada.
+    const mono = buildPageModel(manuscript, resolveDocumentFormat({ profileFound: true, displayRule: { mono: true, tableLook: 'mreza', text: 'crno-bijelo' } }), INFO).parts.flatMap((part) => part.blocks)
+    expect(mono.find((block) => block.kind === 'dijagram')?.colors).toBe(effectiveColors({ style: manuscript.meta.displayStyle, rule: { mono: true, tableLook: null, text: '' } }))
+    expect(mono.find((block) => block.kind === 'tablica')?.table?.look).toBe('mreza')
   })
 
   it('prijedlog prikazuje na mjestu poglavlja i označava ga, a rukopis ne mijenja', () => {

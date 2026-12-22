@@ -36,9 +36,16 @@ export interface SourceRepair {
   source?: { id: string; title: string; page?: string; passage?: string }
   /** Je li odluku predložio model (uvijek uz ponovljenu provjeru); inače ju je donio kod iz dohvaćenog teksta. */
   model: boolean
+  /** Samo uklonjena rečenica: susjed uz koji se vraća na isto mjesto. */
+  beside?: { sentence: string; at: 'iza' | 'ispred' }
+  /** Student je vratio staro; Katedra to mjesto više ne popravlja sama. */
+  undone?: true
 }
 
 export interface OpenPlace { quote: string; problem: CitationProblem; why: string }
+/** Redak uz poglavlje dok popravak traje; po njemu radni stol zna da provjera citata još radi. */
+export const REPAIR_ACTIVITY = 'Popravljam izvore…'
+
 export type RepairStop = 'granica' | 'proracun' | 'greska' | 'prekid'
 
 /** Zapis popravaka jednog poglavlja; ulazi u sljedeći prolaz da se ista rečenica ne plaća i ne mijenja dvaput. */

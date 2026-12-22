@@ -55,6 +55,7 @@ import {
   acceptFix, acceptRevision, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
+import { repairServerChapter, type ServerRepair } from './autopilot-source-repair'
 import { AgentBillingReconciliationError } from './billing-errors'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
@@ -105,6 +106,8 @@ export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, num
   // Dio poglavlja za provjeru citata je od granice ulaza od 60.000 znakova trostruko dulji (CITATION_CHUNK_CHARS
   // 12.000 -> 36.000), pa i nalaza po dijelu može biti trostruko više: izlaz ×3, da JSON nalaza ne bude odrezan.
   citation_check: 6_144,
+  // Najviše osam rečenica po pozivu (SOURCE_REPAIR_LIMITS.items), isti račun kao na /api/chat (sourceRepairOutputTokens).
+  source_repair: 3_900,
 }
 
 /**
@@ -501,6 +504,11 @@ export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRe
   return requestIdFor(`${runId}:${step.id}:${step.attempt}:citati${part === undefined ? '' : `:${part}`}`, 'katedra-citati')
 }
 
+/** Ključ jednog poziva popravka izvora (prijedlog ili ponovljena provjera), redom unutar koraka; vlastita naplata i oporavak. */
+export function autopilotSourceRepairRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, index: number): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:izvori:${index}`, 'katedra-izvori')
+}
+
 const CITATION_CHECK_UNAVAILABLE = 'AI provjera citata na serveru nije konfigurirana; prikazani su nalazi lokalne provjere.'
 const CITATION_CHECK_UNFINISHED = 'AI provjera citata nije dovršena; prikazani su nalazi lokalne provjere.'
 const CITATION_CHECK_NO_TIME = 'AI provjera citata nije pokrenuta jer korak pisanja nema dovoljno vremena do isteka; prikazani su nalazi lokalne provjere.'
@@ -722,6 +730,58 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const merged = mergeCitationCheckOutputs(outputs)
     if (merged.ok === false) return { check: { status: 'failed', message: `AI provjera citata za dio ${merged.part} od ${outputs.length} nije bila čitljiva; prikazani su nalazi lokalne provjere.` }, usage }
     return { check: { status: 'done', output: merged.raw }, usage }
+  }
+
+  /**
+   * Popravak izvora iza dovršene provjere citata: isti pružatelj (checks), isti prekidač, pravilo fakulteta i ostatak leasea
+   * kao provjera. Sve je dodatak već naplaćenom poglavlju: poziv koji ne stane, nije dopušten ili ne uspije ostavlja tekst i
+   * otvorena mjesta, nikad ne zadržava korak. Potrošnja rada zbraja se iz spremljenih rezultata runa.
+   */
+  const repairChapterSources = async (
+    step: AgentStepRecord, sectionId: string, text: string, checkOutput: string,
+    engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null },
+    policy: () => Promise<AgentGenerationPolicyEvaluation>,
+  ): Promise<{ repair: ServerRepair | null; usage?: UsageRecord }> => {
+    const provider = input.providerForRole(roleForTask('source_repair'))
+    if (!provider) return { repair: null }
+    let usage: UsageRecord | undefined
+    const call = async (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>, index: number): Promise<string> => {
+      const plan = model(task, context, false)
+      if (plan.mode !== 'model') throw new AutopilotContextError('Popravak izvora nema zadatak modela.')
+      const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+      const run = () => executeBilled(input.billing.db, {
+        provider,
+        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
+        execution: executionFor(step), userId: input.userId, projectId: input.projectId,
+        requestId: autopilotSourceRepairRequestId(input.runId, step, index),
+        agent: 'citation', model: provider.model || provider.id, maxOutputTokens: plan.maxOutputTokens, providerOptions: { structuredEvidence: false },
+        authorizeStart: async () => {
+          if (!serverWritingEnabled()) throw new CitationCheckNotStarted(CITATION_CHECK_SERVER_OFF)
+          if ((await policy()).state !== 'allowed') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_UNKNOWN)
+          const budget = citationCheckBudgetMs(step, now())
+          if (budget === null || budget < CITATION_CHECK_MIN_MS) throw new CitationCheckNotStarted(CITATION_CHECK_NO_TIME)
+        },
+        providerTimeoutMs: () => Math.max(1, citationCheckBudgetMs(step, now()) ?? 1),
+      })
+      let result: Awaited<ReturnType<typeof run>>
+      try { result = await run() } catch (error) {
+        if (error instanceof CitationCheckNotStarted) throw error
+        // Izgubljena potvrda: isti ključ vraća izvorni odgovor bez novog poziva modela (kao kod provjere citata).
+        result = await run()
+      }
+      usage = usage ? addUsage(usage, result.usage) : result.usage
+      return typeof result.output === 'string' ? result.output : ''
+    }
+    const spent = input.results.filter((result) => result.runId === input.runId && result.stepId !== step.id).reduce((sum, result) => sum + (result.sourceRepair?.calls ?? 0), 0)
+    try {
+      const repair = await repairServerChapter({
+        manuscript: input.manuscript, sectionId, text, checkOutput, own: autopilotEvidence(input.spec, sectionId), all: Object.values(input.spec.evidence ?? {}).flat(),
+        style: manuscriptCitationStyle(input.manuscript.meta, engine.profile, engine.overlay), spent, call,
+      })
+      return { repair, ...(usage ? { usage } : {}) }
+    } catch {
+      return { repair: null, ...(usage ? { usage } : {}) }
+    }
   }
 
   /** Pokrivenost dokazima poglavlja (RP1) nad zamrznutim rukopisom i odlomcima koje model za poglavlje dobiva. */
@@ -1027,7 +1087,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       // AI provjera citata ide nad konacnim tekstom, samo kad je poglavlje isporuceno i ne ceka ponovno pisanje.
       if (drafted.text && !worstCategory(drafted.autopilotChecks.hard)) {
         const checked = await checkCitations(step, section.id, drafted.text, engine, policy)
-        return { ...base, usage: addUsage(base.usage, checked.usage), citationCheck: checked.check }
+        const delivered = { ...base, usage: addUsage(base.usage, checked.usage), citationCheck: checked.check }
+        if (checked.check.status !== 'done') return delivered
+        const { repair, usage } = await repairChapterSources(step, section.id, drafted.text, checked.check.output, engine, policy)
+        return {
+          ...delivered, ...(usage ? { usage: addUsage(delivered.usage, usage) } : {}),
+          ...(repair ? { output: repair.text, citationCheck: { status: 'done' as const, output: repair.checkOutput }, sourceRepair: repair.log } : {}),
+        }
       }
       return base
     }

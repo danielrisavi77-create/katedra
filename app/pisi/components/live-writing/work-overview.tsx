@@ -13,7 +13,7 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscrip
 import { readVersionHistory } from '../../../../lib/manuscript/versions-history'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
 import { StudioIcon } from './studio-icons'
-import { authorPlaces, openPlaces, plural, searchChapters, studioRepairs, type WorkPlace } from './studio-model'
+import { authorPlaces, openPlaces, plural, searchChapters, studioRepairs, type StudioRepair, type WorkPlace } from './studio-model'
 import { PlanCard } from './studio-plan'
 import { summarizeFinished, wordCount } from './studio-stats'
 import { hasScreenFont, type StudioFormat } from './use-document-format'
@@ -44,6 +44,8 @@ export interface WorkOverviewProps {
   onAcceptAll?: () => void
   acceptBusy?: boolean
   onRestoreVersion?: (versionId: string) => void
+  /** Vraća rečenicu kakva je bila prije popravka izvora. */
+  onUndoRepair?: (taskId: string, repairId: string) => void
 }
 
 const TABS: ReadonlyArray<{ key: OverviewTab; label: string }> = [
@@ -170,7 +172,36 @@ function Sources({ session, manuscript, sourceId, onTab, onJump, showFoundSource
   )
 }
 
-function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepareDefense, onAcceptAll, acceptBusy, onRestoreVersion }: WorkOverviewProps) {
+/** Kraj teksta po kojem se rečenica nalazi na listu: do prvog citata u fusnoti ili oznake, koji se prikazuju drukčije. */
+const findable = (sentence: string) => sentence.split(/\^\[|\[/)[0].trim().slice(0, 80)
+
+function RepairRow({ repair, onJump, onUndo }: { repair: StudioRepair; onJump: WorkOverviewProps['onJump']; onUndo?: WorkOverviewProps['onUndoRepair'] }) {
+  const { source } = repair
+  const place = !source ? undefined : source.undone ? source.before : source.after
+  return (
+    <li>
+      <div className="lws-row lws-repair" data-undone={source?.undone || undefined}>
+        <span>
+          <strong>{repair.title}{source?.undone ? ' (vraćeno)' : ''}</strong>
+          <small>{repair.detail}</small>
+          {source && source.before !== source.after && (
+            <dl>
+              <div><dt>Bilo</dt><dd>{source.before}</dd></div>
+              <div><dt>Sada</dt><dd>{source.undone ? source.before : source.after || 'Rečenica je uklonjena.'}</dd></div>
+            </dl>
+          )}
+          {source?.source?.passage && <details><summary>Odlomak izvora</summary><blockquote className="lws-quote">{source.source.passage}</blockquote></details>}
+        </span>
+        <span className="lws-repair-actions">
+          {repair.taskId && (!source || place) && <button type="button" className="lws-btn" aria-label={`Pokaži: ${repair.title}`} onClick={() => onJump(repair.taskId as string, place ? findable(place) : undefined)}>Pokaži</button>}
+          {source && onUndo && source.canUndo && <button type="button" className="lws-btn" aria-label={`Vrati staro: ${source.before.slice(0, 80)}`} onClick={() => onUndo(source.taskId, source.repairId)}>Vrati staro</button>}
+        </span>
+      </div>
+    </li>
+  )
+}
+
+function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepareDefense, onAcceptAll, acceptBusy, onRestoreVersion, onUndoRepair }: WorkOverviewProps) {
   const repairs = studioRepairs(session)
   const summary = manuscript ? summarizeFinished(session, manuscript) : null
   const history = useMemo(() => manuscript ? readVersionHistory(getBrowserStorage(), manuscript.projectId) : null, [manuscript])
@@ -196,7 +227,8 @@ function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepar
       {repairs.length > 0 && (
         <section aria-label="Popravljeno bez tebe">
           <h3>Popravljeno bez tebe</h3>
-          <ul className="lws-rows">{repairs.map((repair) => <li key={repair.id}><div className="lws-row"><span><strong>{repair.title}</strong><small>{repair.detail}</small></span>{repair.taskId && <button type="button" className="lws-btn" onClick={() => onJump(repair.taskId as string)}>Pokaži</button>}</div></li>)}</ul>
+          <p className="lws-meta">Katedra je uskladila tekst s izvorima i ponovila provjeru citata. Svaku izmjenu izvora možeš vratiti dok poglavlje nije u rukopisu.</p>
+          <ul className="lws-rows">{repairs.map((repair) => <RepairRow key={repair.id} repair={repair} onJump={onJump} onUndo={onUndoRepair} />)}</ul>
         </section>
       )}
       {open.length > 0 && (

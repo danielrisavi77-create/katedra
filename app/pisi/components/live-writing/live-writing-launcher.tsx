@@ -154,6 +154,7 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onAccept={(id) => void live.accept(id)}
             onReject={live.reject}
             onEdit={live.edit}
+            onUndoRepair={live.undoRepair}
             onAcceptAll={() => void live.acceptAll()}
             onRetry={live.retry}
             onRevisePlan={live.revisePlan}

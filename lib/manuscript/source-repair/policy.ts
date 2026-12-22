@@ -1,5 +1,7 @@
 // Što se popravlja, a što se ne dira: studentove brojke i podaci, oznake koje zna samo student i nalazi izvan opsega.
 import { MARKERS } from '../../academic/markers'
+import { hasStudentData, studentResults, type StudentDataV1 } from '../../empirical/data/student-data'
+import { ledgerNumbers, signedCanonical } from '../../empirical/ledger'
 import { claimNumbers } from '../../quality/claims/number-in-source'
 import type { CitationFinding } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
@@ -17,24 +19,15 @@ export function needOf(finding: Pick<CitationFinding, 'problem' | 'relation'>, s
   return 'potpora'
 }
 
-const digits = (value: string): string => value.replace(/\D/g, '')
+/** Kanonski zapis broja bez predznaka, isti kao u knjizi izračuna: "3,50" i "3,5" su ista vrijednost, a "35" nije. */
+const canonical = (value: string): string => signedCanonical(value).replace(/^-/, '')
 
-/** Brojke iz studentovih podataka (meta.studentData), bez obzira na oblik zapisa. Rad bez tog polja nema nijednu. */
-export function studentNumbers(meta: unknown): Set<string> {
-  const out = new Set<string>()
-  const walk = (value: unknown, depth: number): void => {
-    if (depth > 12) return
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      const plain = String(Math.abs(value))
-      out.add(digits(plain))
-      // U tekstu je zaokružena: 12,345 stoji kao 12,3 ili 12,35, a udio 0,456 kao 45,6 %.
-      for (const scaled of [value, value * 100]) for (const places of [0, 1, 2]) out.add(digits(Math.abs(scaled).toFixed(places)))
-    } else if (typeof value === 'string') for (const number of claimNumbers(value)) out.add(digits(number))
-    else if (Array.isArray(value)) for (const item of value) walk(item, depth + 1)
-    else if (value && typeof value === 'object') for (const item of Object.values(value)) walk(item, depth + 1)
-  }
-  walk((meta as { studentData?: unknown } | null | undefined)?.studentData, 0)
-  return new Set([...out].filter((number) => number.length >= 2))
+/** Brojke koje je kod izračunao iz studentovih podataka (meta.studentData): knjiga izračuna i veličine uzorka. */
+export function studentNumbers(meta: { studentData?: StudentDataV1 } | null | undefined): Set<string> {
+  const results = studentResults(meta)
+  if (!results) return new Set()
+  const shown = [...ledgerNumbers(results.ledger), String(results.n), ...results.variables.flatMap((item) => [String(item.valid), String(item.missing)])]
+  return new Set(shown.map(canonical).filter((number) => number.replace(/\D/g, '').length >= 2))
 }
 
 export interface Protection {
@@ -43,9 +36,8 @@ export interface Protection {
   hasStudentData: boolean
 }
 
-export function protectionFor(manuscript: { meta?: unknown; sources: readonly Pick<ManuscriptSourceV1, 'type'>[] }): Protection {
-  const data = (manuscript.meta as { studentData?: unknown } | null | undefined)?.studentData
-  return { numbers: studentNumbers(manuscript.meta), hasStudentData: Boolean(data) || manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset') }
+export function protectionFor(manuscript: { meta?: { studentData?: StudentDataV1 }; sources: ReadonlyArray<Pick<ManuscriptSourceV1, 'type' | 'origin'>> }): Protection {
+  return { numbers: studentNumbers(manuscript.meta), hasStudentData: hasStudentData(manuscript) }
 }
 
 /** Razlog zbog kojeg rečenicu smije mijenjati samo student; null kad je Katedra smije popraviti. */
@@ -53,8 +45,8 @@ export function protectedReason(sentence: string, finding: Pick<CitationFinding,
   if (/\[PODATAK\b/.test(sentence)) return 'Rečenica čeka tvoj podatak, pa je Katedra ne mijenja.'
   const groups = citationGroups(sentence, sources)
   const cited = groups.flatMap((group) => group.pieces.map((piece) => piece.sourceId))
-  if (sources.some((source) => source.type?.trim().toLowerCase() === 'dataset' && cited.includes(source.id))) return 'Rečenica se poziva na tvoje podatke, pa je Katedra ne mijenja.'
-  const numbers = claimNumbers(claimOf(sentence, sources)).map(digits)
+  if (sources.some((source) => source.type?.trim().toLowerCase() === 'dataset' && source.origin !== 'registry' && cited.includes(source.id))) return 'Rečenica se poziva na tvoje podatke, pa je Katedra ne mijenja.'
+  const numbers = claimNumbers(claimOf(sentence, sources)).map(canonical)
   if (numbers.some((number) => protection.numbers.has(number))) return 'Rečenica nosi brojku iz tvojih podataka, pa je Katedra ne mijenja.'
   if (protection.hasStudentData && numbers.length && (finding.problem === 'brojka_bez_izvora' || !cited.length)) return 'Brojka može biti iz tvojih podataka. Potvrdi odakle je.'
   // "(Autor 2018, [TREBA IZVOR])": sekundarni navod; izvornik zna samo onaj tko ga je čitao.

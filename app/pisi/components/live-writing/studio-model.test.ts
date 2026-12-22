@@ -53,6 +53,38 @@ describe('agenti', () => {
   })
 })
 
+describe('popravljeno bez tebe', () => {
+  const before = 'Svi uvijek odgađaju.'
+  const after = 'Neki ponekad odgađaju.'
+  const log = { calls: 2, searches: 0, open: [], repairs: [{ id: 'popravak-1', action: 'ublazeno' as const, problem: 'izvor_ne_podupire' as const, before, after, reason: 'Odlomak nosi užu tvrdnju.', model: true, source: { id: 'h', title: 'Rad', page: '12', passage: 'Odlomak.' } }] }
+  const repaired = run({ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: `Uvod teme. ${before}` }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'start_citation_check', taskId: 'c1', findings: [], uncitedSources: [] }, { type: 'citation_check_done', taskId: 'c1', findings: [] },
+    { type: 'source_repair_done', taskId: 'c1', base: `Uvod teme. ${before}`, text: `Uvod teme. ${after}`, findings: [], uncitedSources: [], log })
+
+  it('pokazuje zapisane popravke; bez zapisa popis je prazan', () => {
+    expect(studioRepairs(repaired)).toMatchObject([{ taskId: 'c1', title: 'Tvrdnja ublažena', detail: expect.stringContaining('Rad, str. 12'), source: { before, after, canUndo: true, undone: false } }])
+    expect(studioRepairs(run(...ready, ...write('c1')))).toEqual([])
+    expect(studioRepairs(liveReducer(repaired, { type: 'reject', taskId: 'c1' }))).toEqual([])
+  })
+
+  it('vraćanje staroga vraća rečenicu i otvoreno mjesto, a sljedeće čitanje sa servera ga ne prepisuje', () => {
+    const undone = liveReducer(repaired, { type: 'undo_source_repair', taskId: 'c1', repairId: 'popravak-1' })
+    expect(undone.chapters.c1).toMatchObject({ text: `Uvod teme. ${before}`, citations: { counts: { total: 1 } } })
+    expect(studioRepairs(undone)[0].source).toMatchObject({ undone: true, canUndo: false })
+    const synced = liveReducer(undone, { type: 'sync_server', tasks: undone.tasks, texts: { c1: `Uvod teme. ${after}` }, sourceRepairs: { c1: log }, phase: 'running', error: null })
+    expect(synced.chapters.c1.text).toBe(`Uvod teme. ${before}`)
+    // Prihvaćeno poglavlje je u rukopisu: odavde se više ne mijenja.
+    const accepted = liveReducer(repaired, { type: 'accept', taskId: 'c1' })
+    expect(liveReducer(accepted, { type: 'undo_source_repair', taskId: 'c1', repairId: 'popravak-1' })).toBe(accepted)
+    expect(studioRepairs(accepted)[0].source?.canUndo).toBe(false)
+  })
+
+  it('dok popravak traje, provjera citata radi i korak nije gotov', () => {
+    const working = liveReducer(repaired, { type: 'set_activity', taskId: 'c1', activity: 'Popravljam izvore…' })
+    expect(studioAgents(working).find((agent) => agent.key === 'citati')).toMatchObject({ state: 'running', line: expect.stringContaining('ispravlja izvore') })
+    expect(studioAgents(repaired).find((agent) => agent.key === 'citati')?.state).toBe('done')
+  })
+})
+
 describe('tko što rješava', () => {
   const finding = (id: string, quote: string, problem: 'oznaka' | 'provjeri_stranicu' | 'bez_izvora', note: string) => ({ id, quote, problem, note, severity: 'vazno' as const, origin: 'ai' as const, located: true })
   const session = (text: string, findings: ReturnType<typeof finding>[] = []) => run({ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: text }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'start_citation_check', taskId: 'c1', findings, uncitedSources: [] })

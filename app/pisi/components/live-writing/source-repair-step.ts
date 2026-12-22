@@ -11,23 +11,24 @@ import type { LiveAction, LiveSession } from '../../../../lib/manuscript/live-wr
 import { candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, fullTextTargets, newCandidates, requestDiscover, screenSnapshot } from '../../../../lib/manuscript/source-discovery'
 import { protectionFor } from '../../../../lib/manuscript/source-repair/policy'
 import { repairSources } from '../../../../lib/manuscript/source-repair/run'
-import { REPAIR_LIMITS, type NewSource, type RepairBudget } from '../../../../lib/manuscript/source-repair/types'
+import { REPAIR_ACTIVITY, REPAIR_LIMITS, type NewSource, type RepairBudget } from '../../../../lib/manuscript/source-repair/types'
 import { screeningFromRow, screenTopic, sourcesForAi } from '../../../../lib/manuscript/source-verdict'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { chapterEvidence, serverRunEvidence } from './source-stage'
 
-export const REPAIR_ACTIVITY = 'Popravljam izvore…'
 /** Koliko kandidata ciljane pretrage ide na probir (jedan poziv). */
 const SEARCH_CANDIDATES = 12
 
-/** Potrošnja popravaka po radu dok je kartica otvorena; dijele je sva poglavlja i ponovni pokušaji. */
-const budgets = new Map<string, RepairBudget>()
-export const repairBudget = (projectId: string): RepairBudget => {
-  const known = budgets.get(projectId) ?? { calls: 0, searches: 0 }
-  budgets.set(projectId, known)
-  return known
+/** Potrošnja rada iz sesije; svaki poziv i pretraga upisuju se u nju prije slanja, pa ih ni prekid ni osvježavanje ne briše. */
+function sessionBudget(projectId: string, session: () => LiveSession, apply: (action: LiveAction) => void): RepairBudget {
+  const now = (): RepairBudget => { const saved = session().repairBudget; return saved?.projectId === projectId ? saved : { calls: 0, searches: 0 } }
+  return {
+    get calls() { return now().calls },
+    set calls(calls) { apply({ type: 'spend_repair', projectId, calls, searches: now().searches }) },
+    get searches() { return now().searches },
+    set searches(searches) { apply({ type: 'spend_repair', projectId, calls: now().calls, searches }) },
+  }
 }
-export const resetRepairBudgetsForTests = (): void => budgets.clear()
 
 export interface SourceRepairStepInput {
   manuscript: ManuscriptV1
@@ -92,7 +93,7 @@ export async function repairChapterSources(input: SourceRepairStepInput): Promis
     const result = await repairSources({
       text: base, findings: chapter.citations.findings, material: { sources, records, abstractFirstPage: manuscript.meta?.unitId === 'fpzg' },
       evidence: citationEvidence(base, own, other, sources), style: { key: style.key, pages: style.pages, footnotes: style.footnotes, numeric: style.numeric },
-      protection: protectionFor(manuscript), previous: chapter.sourceRepair ?? null, budget: repairBudget(manuscript.projectId), signal,
+      protection: protectionFor(manuscript), previous: chapter.sourceRepair ?? null, budget: sessionBudget(manuscript.projectId, input.session, apply), signal,
       ports: {
         propose: (repairItems, evidence, list) => streamAiTask({ manuscript: withSources(list), task: { kind: 'source_repair', sectionId }, context: { repairItems, ...(evidence.length ? { evidence } : {}) }, signal, onResponse: input.onResponse, onText: () => {} }),
         check: (chapterText, evidence, list) => streamAiTask({

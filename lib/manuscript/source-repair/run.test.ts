@@ -1,5 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { analyzeStudentTable } from '../../empirical/data/analyze'
+import type { StudentDataV1 } from '../../empirical/data/student-data'
+import { parseTextTable } from '../../empirical/data/table'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, type CitationFinding } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
@@ -7,6 +10,7 @@ import { passageKeys, type SourceRepairItem } from './contract'
 import { protectionFor } from './policy'
 import { repairSources, type RepairInput, type RepairPorts } from './run'
 import { REPAIR_LIMITS, type RepairStyle } from './types'
+import { undoRepair } from './undo'
 
 const HORVAT: ManuscriptSourceV1 = { id: 'h', title: 'Studentsko odgađanje', authors: 'Horvat, Ana', year: '2020', verified: true, type: 'article' }
 const KOVAC: ManuscriptSourceV1 = { id: 'k', title: 'Samoregulacija učenja', authors: 'Kovač, Ivan', year: '2021', verified: true, type: 'article' }
@@ -322,23 +326,65 @@ describe('ponovna provjera, granice i prekid', () => {
 
 describe('studentov tekst', () => {
   const remove = { propose: reply([{ radnja: 'ukloni' }]) as RepairPorts['propose'] }
+  let data: StudentDataV1
+  beforeAll(async () => {
+    // Stvarni zapis: isti izračun kao u dijalogu "Imaš li podatke?".
+    const table = parseTextTable('skupina;stres\nA;3,1\nA;3,9\nB;2,2\nB;2,6\nB;2,9')
+    data = { schemaVersion: 1, status: 'imam', at: '2026-12-22T10:00:00Z', results: await analyzeStudentTable({ table, origin: 'Anketa.', variables: [{ index: 0, label: 'skupina', kind: 'kategorija' }, { index: 1, label: 'stres', kind: 'broj' }], requests: [{ type: 'odnos', a: 'stres', b: 'skupina' }] }) }
+  })
+  const run = async (sentence: string, meta: { studentData?: StudentDataV1 }, problem: CitationFinding['problem'] = 'izvor_ne_podupire') => {
+    const { input, ports } = setup({ text: wrap(sentence), findings: [finding(sentence, problem, { origin: 'local' })], protection: protectionFor({ meta, sources: [] }) }, remove)
+    return { out: await repairSources(input), asked: ports.propose.mock.calls.length > 0 }
+  }
 
-  it.each([
-    ['[PODATAK]', 'Prosjek ocjena iznosi [PODATAK: prosjek] među ispitanicima.', {}],
-    ['brojka iz studentovih podataka', 'U anketi je 63,7 % ispitanika potvrdilo odgađanje.', { studentData: { results: [{ share: 0.637 }] } }],
-    ['brojka bez izvora uz studentove podatke', 'U anketi je 58,1 % ispitanika potvrdilo odgađanje.', { studentData: { answer: 'da' } }],
-  ])('ne dira: %s', async (_name, sentence, meta) => {
-    const { input, ports } = setup({ text: wrap(sentence), findings: [finding(sentence, 'brojka_bez_izvora', { origin: 'local' })], protection: protectionFor({ meta, sources: [] }) }, remove)
-    const out = await repairSources(input)
-    expect(out.text).toBe(wrap(sentence))
-    expect(ports.propose).not.toHaveBeenCalled()
+  it('ne dira brojku iz izračuna ni kad uz nju stoji citat; bez podataka istu rečenicu popravlja (negativna kontrola)', async () => {
+    const sentence = 'Prosječan stres u skupini A iznosi 3,50 (Horvat, 2020).'
+    const kept = await run(sentence, { studentData: data })
+    expect(kept).toMatchObject({ asked: false, out: { text: wrap(sentence) } })
+    expect(kept.out.log.open[0].why).toContain('iz tvojih podataka')
+    expect((await run(sentence, {})).asked).toBe(true)
   })
 
-  it('bez studentovih podataka ista rečenica ide u popravak (negativna kontrola)', async () => {
-    const sentence = 'U anketi je 63,7 % ispitanika potvrdilo odgađanje.'
-    const { input, ports } = setup({ text: wrap(sentence), findings: [finding(sentence, 'brojka_bez_izvora', { origin: 'local' })] }, remove)
-    const out = await repairSources(input)
-    expect(ports.propose).toHaveBeenCalled()
-    expect(out.text).not.toContain(sentence)
+  it('uz studentove podatke štiti i necitiranu brojku, a tuđu citiranu brojku i dalje popravlja', async () => {
+    expect((await run('U anketi je 58,1 % ispitanika potvrdilo odgađanje.', { studentData: data }, 'brojka_bez_izvora')).asked).toBe(false)
+    expect((await run('U anketi je 58,1 % ispitanika potvrdilo odgađanje (Horvat, 2020).', { studentData: data })).asked).toBe(true)
+  })
+
+  it('odgovor "tek ću prikupiti" ili "nemam" nije podatak: brojka bez izvora se popravlja', async () => {
+    for (const status of ['prikupit_cu', 'nemam'] as const) expect((await run('U anketi je 58,1 % ispitanika potvrdilo odgađanje.', { studentData: { schemaVersion: 1, status, at: '2026-12-22T10:00:00Z' } }, 'brojka_bez_izvora')).asked).toBe(true)
+  })
+
+  it('datum odgovora i otisak podataka nisu brojke rada', () => {
+    const { numbers } = protectionFor({ meta: { studentData: data }, sources: [] })
+    expect(numbers.has('3.5')).toBe(true)
+    expect(numbers.has('2026')).toBe(false)
+    expect(numbers.has('12')).toBe(false)
+  })
+
+  it('rečenicu s [PODATAK] ne mijenja', async () => {
+    expect(await run('Prosjek ocjena iznosi [PODATAK: prosjek] među ispitanicima.', {})).toMatchObject({ asked: false })
+  })
+})
+
+describe('vraćanje staroga', () => {
+  const strong = 'Svi studenti koji planiraju učenje nikad ne odgađaju obveze (Kovač, 2021).'
+  const base = { text: wrap(strong), findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2' })] }
+
+  it.each([
+    ['ublaženu', { radnja: 'ublazi', tekst: 'redovito planiraju', recenica: 'Studenti koji planiraju učenje rjeđe odgađaju obveze ⟦1⟧.' }],
+    ['uklonjenu', { radnja: 'ukloni' }],
+  ])('vraća %s rečenicu na isto mjesto, znak po znak, i ne popravlja je ponovno', async (_name, row) => {
+    const propose = reply([row]) as RepairPorts['propose']
+    const out = await repairSources(setup(base, { propose }).input)
+    expect(out.text).not.toBe(base.text)
+    const [repair] = out.log.repairs
+    expect(undoRepair(out.text, repair)).toBe(base.text)
+    const log = { ...out.log, repairs: [{ ...repair, undone: true as const }] }
+    const again = setup({ ...base, previous: log }, { propose })
+    expect((await repairSources(again.input)).text).toBe(base.text)
+    expect(again.ports.propose).not.toHaveBeenCalled()
+    // Tekst koji je student u međuvremenu promijenio ne prepisuje se.
+    expect(undoRepair('Sasvim drugi tekst poglavlja.', repair)).toBeNull()
+    expect(undoRepair(out.text, log.repairs[0])).toBeNull()
   })
 })

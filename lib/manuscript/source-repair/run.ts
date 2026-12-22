@@ -92,7 +92,7 @@ function pageVersion(text: string, finding: Pick<CitationFinding, 'problem' | 'o
 function collect(input: RepairInput, open: OpenPlace[]): Work[] {
   const { text, material, protection } = input
   const spans = sentenceSpans(text)
-  const done = new Set([...(input.previous?.repairs ?? []).map((item) => item.after), ...(input.previous?.open ?? []).map((item) => item.quote)].filter(Boolean))
+  const done = new Set([...(input.previous?.repairs ?? []).flatMap((item) => (item.undone ? [item.after, item.before] : [item.after])), ...(input.previous?.open ?? []).map((item) => item.quote)].filter(Boolean))
   const works = new Map<string, Work>()
   for (const finding of input.findings) {
     const span = spanForQuote(spans, finding.quote)
@@ -328,10 +328,27 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
     const newSources = usedNew()
     const finalSources = [...input.material.sources, ...newSources.map((item) => item.source)]
     const next = applyWorks(text, works, pick)
+    /** Susjed u istom odlomku kakav stoji u konačnom tekstu; uz njega se uklonjena rečenica može vratiti. */
+    const besideOf = (work: Work): SourceRepair['beside'] => {
+      const all = sentenceSpans(text)
+      const at = all.findIndex((span) => span.text === work.before)
+      const now = (index: number): string | null => {
+        const span = all[index]
+        if (!span || lineOf(text, span.start) !== work.line) return null
+        const other = works.find((item) => item.before === span.text)
+        const version = other ? chosen.get(other) : undefined
+        return version ? version.text || null : span.text
+      }
+      const before = now(at - 1)
+      if (before) return { sentence: before, at: 'iza' }
+      const after = now(at + 1)
+      return after ? { sentence: after, at: 'ispred' } : undefined
+    }
     const repairs = [...chosen].map(([work, version], index): SourceRepair => {
       const source = version.candidate ? finalSources.find((item) => item.id === version.candidate?.sourceId) : undefined
+      const beside = version.action === 'uklonjeno' ? besideOf(work) : undefined
       return {
-        id: `popravak-${(previous?.repairs.length ?? 0) + index + 1}`, action: version.action, problem: work.finding.problem, before: work.before, after: version.text, reason: version.reason, model: version.model,
+        id: `popravak-${(previous?.repairs.length ?? 0) + index + 1}`, action: version.action, problem: work.finding.problem, before: work.before, after: version.text, reason: version.reason, model: version.model, ...(beside ? { beside } : {}),
         ...(source && version.candidate ? { source: { id: source.id, title: source.title, ...(version.page ? { page: version.page } : {}), passage: version.candidate.text } } : {}),
       }
     })

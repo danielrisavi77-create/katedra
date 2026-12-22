@@ -243,6 +243,18 @@ button.lws-row:disabled { opacity: .55; cursor: default; }
 .lws-row small { display: block; color: var(--desk-soft); font-size: 14px; }
 .lws-row mark { border-radius: 3px; background: var(--desk-mark); color: inherit; }
 .lws-row > .lws-btn { flex: none; min-width: 92px; }
+.lws-repair { align-items: flex-start; }
+.lws-repair dl { margin: 10px 0 0; }
+.lws-repair dl > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; margin-top: 6px; font-size: 14px; line-height: 1.45; }
+.lws-repair dt { color: var(--desk-soft); font-weight: 600; }
+.lws-repair dd { margin: 0; }
+.lws-repair dl > div:first-child dd { color: var(--desk-soft); text-decoration: line-through; text-decoration-thickness: 1px; }
+.lws-repair[data-undone] dl > div:first-child { display: none; }
+.lws-repair summary { min-height: 32px; margin-top: 6px; font-size: 14px; line-height: 32px; cursor: pointer; }
+.lws[data-compact] .lws-repair { flex-wrap: wrap; }
+.lws[data-compact] .lws-repair > span:first-child { flex-basis: 100%; }
+.lws[data-compact] .lws-repair-actions { flex-direction: row; }
+.lws-repair-actions { display: flex; flex: none; flex-direction: column; gap: 8px; }
 .lws-row > .lws-icon { color: var(--desk-soft); }
 .lws-confirm { display: flex; gap: 6px; }
 .lws-more { margin-top: 8px; }

@@ -178,3 +178,37 @@ describe('izmjene i naplata', () => {
     expect(screen.queryByRole('button', { name: /[Dd]opuni/ })).toBeNull()
   })
 })
+
+describe('Popravljeno bez tebe', () => {
+  const before = 'Druga rečenica uvoda.'
+  const after = 'Druga, uža rečenica uvoda.'
+  const text = 'Uvodna tvrdnja (Horvat, 2021, str. 14).\n\n'
+  const extra: LiveAction[] = [
+    { type: 'start_citation_check', taskId: 'c1', findings: [], uncitedSources: [] }, { type: 'citation_check_done', taskId: 'c1', findings: [] },
+    { type: 'source_repair_done', taskId: 'c1', base: text + before, text: text + after, findings: [], uncitedSources: [], log: { calls: 2, searches: 0, open: [], repairs: [{ id: 'popravak-1', action: 'ublazeno', problem: 'bez_izvora', before, after, reason: 'Rečenica je sužena.', model: true }] } },
+  ]
+
+  it('pokazuje što je bilo, što je sada i zašto, i nudi povratak', async () => {
+    const onUndoRepair = vi.fn()
+    mount({ session: session(extra), onUndoRepair })
+    const section = within((await openTab('Provjera')).getByRole('region', { name: 'Popravljeno bez tebe' }))
+    expect(section.getByText(before)).toBeTruthy()
+    expect(section.getByText(after)).toBeTruthy()
+    expect(section.getByText(/Rečenica je sužena/)).toBeTruthy()
+    fireEvent.click(section.getByRole('button', { name: /^Vrati staro/ }))
+    expect(onUndoRepair).toHaveBeenCalledWith('c1', 'popravak-1')
+    cleanup()
+    // Negativna kontrola: bez zapisa popravka odjeljka nema.
+    mount()
+    expect((await openTab('Provjera')).queryByRole('region', { name: 'Popravljeno bez tebe' })).toBeNull()
+  })
+
+  it('u planu novog izgleda nudi dodavanje podataka', () => {
+    const onAddData = vi.fn()
+    const plan = { thesis: 'T', question: 'P', perspectives: [], visuals: [], origin: 'ai' as const, chapters: [], research: { kind: 'empirijski' as const, basis: 'anketa' } }
+    const waiting = [actions[0], { type: 'set_plan', plan }].reduce((state, action) => liveReducer(state, action as LiveAction), createLiveSession())
+    mount({ session: waiting, planAwaitingApproval: true, onApprovePlan: () => true, onChangeResearchKind: () => true, onAddData })
+    fireEvent.click(screen.getByRole('button', { name: 'Imam podatke, dodaj ih' }))
+    expect(onAddData).toHaveBeenCalled()
+  })
+})
