@@ -25,7 +25,7 @@
 .pis-origin-page table { width: 100%; margin: 0 0 14px; border-collapse: collapse; font-size: 15px; }
 .pis-origin-page :is(th, td) { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--pis-line); text-align: left; vertical-align: top; font-weight: 400; }
 .pis-origin-page thead th { color: var(--pis-muted); font-size: 13px; overflow-wrap: normal; }
-.pis-origin-page td { font-variant-numeric: tabular-nums; }
+.pis-origin-page td { font-variant-numeric: tabular-nums; overflow-wrap: normal; }
 .pis-origin-page ul { margin: 0; padding-left: 20px; }
 .pis-origin-page li { margin: 0 0 8px; }
 .pis-origin-page li > b { display: block; font-weight: 600; }
