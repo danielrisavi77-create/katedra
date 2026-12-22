@@ -193,6 +193,10 @@ export function prepareScratch({ out, scratch, id, casesDir }) {
     mkdirSync(join(scratch, 'odgovori', id), { recursive: true })
     for (const f of readdirSync(ansSrc)) if (/\.(txt|usage\.json)$/.test(f) && !/\.(zastarjelo|staro)$/.test(f)) cpSync(join(ansSrc, f), join(scratch, 'odgovori', id, f))
   }
+  // Provjera dosljednosti plana (npr. neraspoređeni izvori) smije tražiti promjenu koju stariji test-rad nije imao. Tada
+  // vrijedi postojeći plan: bez toga bi tok stao na "plan-popravak", a zahtjevi za poglavlja ne bi nastali. Samo u scratchu.
+  const answers = join(scratch, 'odgovori', id)
+  if (existsSync(join(answers, 'plan.txt')) && !existsSync(join(answers, 'plan-popravak.txt'))) cpSync(join(answers, 'plan.txt'), join(answers, 'plan-popravak.txt'))
   cpSync(join(casesDir, `${id}.json`), join(scratch, 'cases', `${id}.json`))
 }
 

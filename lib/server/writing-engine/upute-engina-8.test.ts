@@ -4,6 +4,7 @@ import type { AutopilotPlan, PlanChapter } from '../../manuscript/autopilot'
 import { createManuscript } from '../../manuscript/model'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { buildChapterInstruction, buildPlanMessages, introElementsByPart } from './autopilot-prompts'
+import { sourceRules } from './source-context'
 import { buildTaskMessages, specForManuscript, type EngineContext } from './index'
 
 const source = (n: number, abstract = true): ManuscriptSourceV1 => ({ id: `s${n}`, title: `Izvor ${n}`, authors: `Autor${n}, Ana`, year: '2020', type: 'article', verified: true, ...(abstract ? { abstract: 'Sažetak o temi rada.' } : {}) })
@@ -75,5 +76,18 @@ describe('plan raspoređuje izvore s građom do najmanjeg broja', () => {
   })
   it('negativna kontrola: bez izvora s građom nema retka', () => {
     expect(allocation([source(1, false)])).toBe('')
+  })
+})
+
+describe('članak zakona s oznakom MIJENJAN nije važeći tekst', () => {
+  // Oblik oznake iz lib/server/legal-texts (nnLabel).
+  const AMENDED = '[I1.1, čl. 29] "[NN 93/14; MIJENJAN: NN 151/22, 64/23; ovo nije važeći tekst, provjeri pročišćeni tekst] Poslodavac smije ..."'
+  it('pravilo traži oznaku za članak i provjeru pročišćenog teksta', () => {
+    const rules = sourceRules({ block: AMENDED, footnotes: true })
+    expect(rules).toContain('oznakom "MIJENJAN"')
+    expect(rules).toMatch(/sadržaju članka nosi \[PROVJERI ČL\.\].*pročišćeni tekst/)
+  })
+  it('negativna kontrola: nemijenjan članak nema tog pravila', () => {
+    expect(sourceRules({ block: '[I1.1, čl. 29] "[NN 93/14] Poslodavac smije ..."' })).not.toContain('MIJENJAN')
   })
 })

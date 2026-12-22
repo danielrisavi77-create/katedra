@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { assertScratchSafe, briefHasFullQuestion, fingerprint, hasFacultyLayer, hasOutline, hasPlan, metadataOnlyLines, planChapterFor, researchQuestionFrom, styleSummary } from './regenerate-test-rad.mjs'
+import { assertScratchSafe, briefHasFullQuestion, fingerprint, hasFacultyLayer, hasOutline, hasPlan, metadataOnlyLines, planChapterFor, prepareScratch, researchQuestionFrom, styleSummary } from './regenerate-test-rad.mjs'
 
 const FIX = 'tests/fixtures/katedra-pkg'
 const run = (...args) => spawnSync(process.execPath, ['scripts/quality/regenerate-test-rad.mjs', ...args], { encoding: 'utf8' })
@@ -104,6 +104,21 @@ describe('regenerate-test-rad: cijela naredba', () => {
     expect(r.stderr).toContain('preklapa')
     expect(fingerprint(out)).toEqual(before)
     expect(existsSync(join(out, 'scratch'))).toBe(false)
+  })
+
+  it('test-rad bez promjene plana koristi postojeći plan, a snimljena promjena ostaje kakva jest', () => {
+    const id = 'sinteticki-populizam'
+    const popravak = (recorded) => {
+      const { root, out } = makeOut()
+      const file = join(out, 'odgovori', id, 'plan-popravak.txt')
+      if (recorded) writeFileSync(file, recorded)
+      const scratch = mkdtempSync(join(tmpdir(), 'regen-scratch-'))
+      prepareScratch({ out, scratch, id, casesDir: join(root, 'cases') })
+      expect(existsSync(file)).toBe(Boolean(recorded))
+      return readFileSync(join(scratch, 'odgovori', id, 'plan-popravak.txt'), 'utf8')
+    }
+    expect(popravak(null)).toBe(readFileSync(join(FIX, 'regen-plan.txt'), 'utf8'))
+    expect(popravak('snimljena promjena')).toBe('snimljena promjena')
   })
 
   it('neispravna uporaba: bez --out ili s nepoznatim slučajem izlaz je 2', () => {
