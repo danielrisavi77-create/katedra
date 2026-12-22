@@ -17,7 +17,7 @@ Kod:
 | Uloga | Vrste zadatka | Zadani model | Fallback redom |
 |---|---|---|---|
 | `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-5 | claude-sonnet-5-5, gpt-6.2-sol |
-| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
+| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), mentor_photo, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
 | `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-5) |
 
 Agent worker koristi isti router: structure, planning i writing idu u `writing`; intake, sources,
@@ -105,6 +105,14 @@ istu pretpostavku konteksta dao rezervaciju iznad dnevnog stropa v2 (100.000 jed
   (15.584 jedinica); najgore (rezervacija, 5 pretraga, oko 187.000 ulaznih tokena u višem tieru Haiku cijene) oko
   $0.15 (51.177 jedinica). Jedan prolaz po pokretanju koraka izvora; ponovni pokušaj plaća ponovno. Pokriće Passa
   ispod ne uključuje ovaj prolaz (oko 1,6 % proračuna seminarskog Passa po prolazu).
+
+### Primjedbe mentora sa slike (`mentor_photo`)
+
+Jedna slika po zahtjevu kroz `/api/chat`, uloga `checks`, ista rezervacija, kvote i naplata kao ostali zadaci. Poslužitelj
+prima samo JPEG do 2.000.000 znakova base64 i 2.048 piksela po duljoj stranici te sam miče EXIF. Slika se rezervira po
+dimenzijama (token na 28 × 28 piksela, puta 1,5), ne po duljini zapisa; naplata je stvarna potrošnja koju javi provider.
+Procjena (nije izmjereno na živom pozivu): oko 5.500 ulaznih i do 1.500 izlaznih tokena, na `claude-haiku-5-5` oko $0.0013
+po slici. Točnost čitanja hrvatskog rukopisa nije izmjerena.
 
 ## Trošak po radu
 

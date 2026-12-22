@@ -15,6 +15,7 @@ import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
 import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
 import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
 import { WEB_SEARCH_TASK_LINE } from '../sources/web-search'
+import { MENTOR_PHOTO_TASK_LINE } from '../writing-engine/mentor-photo'
 import { ABSTRACT_NOT_SHOWN, METADATA_ONLY } from '../writing-engine/source-context'
 import { currentAiSimulation, SIMULATION_MARKER, type AiSimulationMode } from './simulation'
 
@@ -36,6 +37,7 @@ export type SimulatedTaskKind =
   | 'source_concepts'
   | 'source_screen'
   | 'source_web_search'
+  | 'mentor_photo'
 
 export interface SimulationInput {
   system: string
@@ -68,6 +70,7 @@ export function classifySimulationTask(input: Pick<SimulationInput, 'system' | '
   const { system, prompt } = input
   if (system.includes(EXPAND_SYSTEM)) return 'query_expansion'
   if (prompt.includes(WEB_SEARCH_TASK_LINE)) return 'source_web_search'
+  if (prompt.includes(MENTOR_PHOTO_TASK_LINE)) return 'mentor_photo'
   if (prompt.includes(SCREEN_TASK_LINE)) return 'source_screen'
   if (prompt.includes(CONCEPT_TASK_LINE)) return 'source_concepts'
   if (prompt.includes(PLAN_JSON_OPEN)) return 'plan'
@@ -416,6 +419,7 @@ export function simulateCompletion(input: SimulationInput): SimulatedCompletion 
       case 'source_screen': return sourceScreen(input.prompt)
       // Bez prijedloga pojmova vrijedi deterministicki rjecnik (concepts.ts).
       case 'source_concepts': return JSON.stringify({ pojmovi: [] })
+      case 'mentor_photo': return JSON.stringify({ primjedbe: [{ tekst: `${SIMULATION_MARKER} Ovdje treba izvor.`, uz_tekst: null, dio: 'P1', zadatak: 'Dodaj izvor.', sigurnost: 'srednja' }], ima_jos: false })
       case 'shorten': return shorten(input.prompt, max)
       case 'section_help': return sectionHelp(input.prompt, max)
       default: return writing(kind, input.prompt, max)
