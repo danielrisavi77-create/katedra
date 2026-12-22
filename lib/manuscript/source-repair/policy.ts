@@ -7,6 +7,7 @@ import type { CitationFinding } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
 import { citationGroups, type CitationGroup } from './citations'
 import { claimOf } from './evidence'
+import type { RepairStyle } from './types'
 
 export type RepairNeed = 'stranica' | 'potpora'
 
@@ -28,6 +29,21 @@ export function studentNumbers(meta: { studentData?: StudentDataV1 } | null | un
   if (!results) return new Set()
   const shown = [...ledgerNumbers(results.ledger), String(results.n), ...results.variables.flatMap((item) => [String(item.valid), String(item.missing)])]
   return new Set(shown.map(canonical).filter((number) => number.replace(/\D/g, '').length >= 2))
+}
+
+/** Razina pouzdanosti ("95-postotni interval", "95 % IP") opisuje postupak, ne podatak iz izvora. */
+const CONFIDENCE = /(?<![\d.,])9\d(?:[.,]\d+)?\s?-?\s?(?:%(?:-?tn\p{L}*)?|posto(?:tn\p{L}*)?)\s+(?:\p{L}+\s+)?(?:interval\p{L}*|(?:raspon|razin)\p{L}*\s+pouzdanost\p{L}*|pouzdanost\p{L}*|vjerojatnost\p{L}*|IP|CI)(?!\p{L})|(?<!\p{L})(?:pouzdanost|vjerojatnost)\p{L}*\s+od\s+9\d(?:[.,]\d+)?\s?(?:%|posto)/iu
+const ROUND_NUMBER = /\(\d{1,3}[a-z]?\)/
+const EQUATION = /(?<!\p{L})(?:jednadžb|jednakost|nejednakost|izraz|formul|relacij)\p{L}*\s+(?:\p{L}+\s+)?\(?\d|=/iu
+
+/**
+ * Nosi li rečenica broj jednadžbe "(15)" ili razinu pouzdanosti. Provjera citata takav broj zna uzeti za citat ili podatak
+ * bez izvora; popravak lažnog nalaza promijenio bi točan tekst, pa se takva rečenica ne sužava, ne uklanja i ne citira ponovno.
+ * "(15)" je citat samo u brojčanom stilu, i to kad ni rečenica ni poglavlje ne pokazuju drukčije.
+ */
+export function hasFormalNumber(sentence: string, style: Pick<RepairStyle, 'numeric'>, chapter: string): boolean {
+  if (CONFIDENCE.test(sentence)) return true
+  return ROUND_NUMBER.test(sentence) && (!style.numeric || EQUATION.test(sentence) || /\[(?:@|\d)/.test(chapter))
 }
 
 export interface Protection {

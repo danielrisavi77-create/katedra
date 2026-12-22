@@ -10,7 +10,7 @@ import { citationGroups } from './citations'
 import { passageKeys, type SourceRepairItem } from './contract'
 import { candidatesFor, claimOf, numbersCovered, pageCandidates, type Candidate, type RepairMaterial } from './evidence'
 import { openSlots, repairPages, setPage, slotSource } from './pages'
-import { needOf, protectedReason, type Protection, type RepairNeed } from './policy'
+import { hasFormalNumber, needOf, protectedReason, type Protection, type RepairNeed } from './policy'
 import { applySoftened, applySupport, parseProposals, repairItem, wantsSearch, type Applied, type Proposal } from './proposals'
 import { nextRefersBack, normalized, replaceSentence, sentenceSpans, spanForQuote } from './sentences'
 import { REPAIR_LIMITS, type NewSource, type OpenPlace, type RepairAction, type RepairBudget, type RepairStop, type RepairStyle, type RepairUpdate, type SourceRepair, type SourceRepairLog } from './types'
@@ -70,6 +70,7 @@ const WHY = {
   limit: 'Granica automatskih popravaka je dosegnuta.',
   worse: 'Popravak je vraćen jer ponovljena provjera nije bila bolja.',
   unchecked: 'Popravak nije ponovno provjeren, pa nije primijenjen.',
+  formal: 'Rečenica nosi broj jednadžbe ili razinu pouzdanosti, pa se ne mijenja automatski.',
   unsaved: 'Novi izvor nije bilo moguće spremiti u rad, pa popravak nije primijenjen.',
 } as const
 
@@ -101,6 +102,7 @@ function collect(input: RepairInput, open: OpenPlace[]): Work[] {
     const need = needOf(finding, span.text)
     if (!need) continue
     const reason = protectedReason(span.text, finding, material.sources, protection)
+      ?? (need === 'potpora' && hasFormalNumber(span.text, input.style, text) ? WHY.formal : null)
     if (reason) { if (!open.some((item) => item.quote === span.text)) open.push({ quote: span.text, problem: finding.problem, why: reason }); continue }
     const known = works.get(span.text)
     if (known && RANK[known.need] >= RANK[need]) continue

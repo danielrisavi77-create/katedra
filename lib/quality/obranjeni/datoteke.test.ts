@@ -102,7 +102,7 @@ describe('izvor iz kandidata usklađen s produkcijskim putem', () => {
 })
 
 describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
-  it('poglavlje dobiva id, ključ autor-godina, sažetak i porijeklo iz registra, nikad "korisnik provjerio"', () => {
+  it('poglavlje dobiva id, ključ autor-godina, sažetak i porijeklo iz registra, nikad "korisnik provjerio"', async () => {
     const out = mkdtempSync(path.join(tmpdir(), 'izv-'))
     const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
     const source = pipelineSourceFromCandidate({
@@ -113,10 +113,10 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
     expect(source).toMatchObject({ origin: 'registry', verified: true, authors: 'Bobba, Giuliano' })
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
-    expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
+    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
-    expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['poglavlje-01'])
+    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['poglavlje-01'])
     const content = JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', 'poglavlje-01.json'), 'utf8')).messages[0].content as string
     expect(content).toContain('[I1] Bobba (2019) | Social media populism | European Political Science | članak | doi:10.1057/s41304-017-0141-8 | pronađeno u registru (metapodaci provjereni)')
     expect(content).toContain('sažetak (izvadak): Populism on Facebook pays off.')
@@ -126,36 +126,36 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
 
 describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/chat)', () => {
   // Prije RP3 benchmark je slao overlay: null, pa FPZG rad nije vidio SLOJ FAKULTETA, KUĆNI STIL ni PISANJE NA USTANOVI.
-  function chapterRequest(unitId: string, profileHint: DoctrineProfileHint | null = null): { plan: string; chapter: string } {
+  async function chapterRequest(unitId: string, profileHint: DoctrineProfileHint | null = null): Promise<{ plan: string; chapter: string }> {
     const out = mkdtempSync(path.join(tmpdir(), 'sloj-'))
     const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId, profileHint }
     const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const, abstract: 'Populism on Facebook pays off.' }
-    expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['plan'])
+    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
-    expect(runKatedraPaper(p, testCase, spec, [source]).pending).toEqual(['poglavlje-01'])
+    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['poglavlje-01'])
     const read = (step: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages[0].content as string
     return { plan: read('plan'), chapter: read('poglavlje-01') }
   }
 
-  it('FPZG slučaj dobiva sloj fakulteta u planu i u poglavlju', () => {
-    const { plan, chapter } = chapterRequest('fpzg')
+  it('FPZG slučaj dobiva sloj fakulteta u planu i u poglavlju', async () => {
+    const { plan, chapter } = await chapterRequest('fpzg')
     expect(plan).toContain('SLOJ FAKULTETA: Fakultet političkih znanosti')
     expect(chapter).toContain('KUĆNI STIL (Fakultet političkih znanosti')
     expect(chapter).toContain('PISANJE NA USTANOVI:')
   })
 
   // RP3 nalaz (RP8): benchmark je slao profile: null, a ruta stroju daje hint Lektina profila (packProfileRecord).
-  it('hint Lektina profila stiže do upute kao u ruti; bez profila (negativna kontrola) ne stiže', () => {
+  it('hint Lektina profila stiže do upute kao u ruti; bez profila (negativna kontrola) ne stiže', async () => {
     const pack = { id: 'p', unitId: 'fpzg', citation: 'vancouver', label: 'FPZG test profil' }
-    expect(chapterRequest('fpzg', packProfileHintOf(pack)).chapter).toContain('Vancouver')
-    expect(chapterRequest('fpzg').chapter).not.toContain('Vancouver')
+    expect((await chapterRequest('fpzg', packProfileHintOf(pack))).chapter).toContain('Vancouver')
+    expect((await chapterRequest('fpzg')).chapter).not.toContain('Vancouver')
   })
 
-  it('negativna kontrola: slučaj bez jedinice nema sloja', () => {
-    const { plan, chapter } = chapterRequest('')
+  it('negativna kontrola: slučaj bez jedinice nema sloja', async () => {
+    const { plan, chapter } = await chapterRequest('')
     expect(plan).not.toContain('SLOJ FAKULTETA')
     expect(chapter).not.toContain('KUĆNI STIL')
     expect(chapter).not.toContain('PISANJE NA USTANOVI:')
@@ -171,7 +171,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     return paragraphs.join('\n\n')
   }
 
-  it('poglavlje od 90000 znakova: granica izlaza po opsegu, provjera citata po dijelovima pod granicom ulaza, spojeni nalazi', () => {
+  it('poglavlje od 90000 znakova: granica izlaza po opsegu, provjera citata po dijelovima pod granicom ulaza, spojeni nalazi', async () => {
     // Dulje od CITATION_SINGLE_MAX_CHARS (46.500 uz granicu ulaza od 60.000), pa provjera ide u dijelovima.
     const LONG = longChapter(90_000)
     expect(LONG.length).toBeGreaterThanOrEqual(90_000)
@@ -186,7 +186,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     const request = (name: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${name}.json`), 'utf8')) as { maxOutputTokens: number; messages: Array<{ content: string }> }
     const source = { id: 's1', title: 'Populism online', authors: 'Horvat, Ana', year: '2020', verified: true, origin: 'registry' as const, abstract: 'Populist communication online combines people-centrism and anti-elitism in election campaigns across parties.' }
     const paper = () => runKatedraPaper(p, testCase, spec, [source])
-    let result = paper()
+    let result = await paper()
     let partRounds = 0
     for (let guard = 0; result.status === 'ceka' && guard < 40; guard += 1) {
       // Svi dijelovi dugog poglavlja čekaju u istom prolazu, ne jedan po jedan.
@@ -204,7 +204,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
         } else if (name.startsWith('provjera-citata-')) text = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
         writeFileSync(path.join(answers, `${name}.txt`), text)
       }
-      result = paper()
+      result = await paper()
     }
     expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
     expect(partRounds).toBe(1)
@@ -282,23 +282,23 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
     expect(got.report.sources.find((r) => r.code === 'robots_disallowed')).not.toHaveProperty('message')
   })
 
-  it('odlomci ulaze u uputu poglavlja s oznakom punog teksta; bez zapisa (negativna kontrola) ostaje samo sažetak', () => {
+  it('odlomci ulaze u uputu poglavlja s oznakom punog teksta; bez zapisa (negativna kontrola) ostaje samo sažetak', async () => {
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam na Facebooku' })
     const testCase = { id: 'c', title: 'Populizam na Facebooku', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
     const source = pipelineSourceFromCandidate(cand('doi:10.1000/a', '10.1000/a'))
-    const run = (records: EvidenceSourceRecord[]) => {
+    const run = async (records: EvidenceSourceRecord[]) => {
       const out = mkdtempSync(path.join(tmpdir(), 'pt-'))
       const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
       mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
       writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
-      const result = runKatedraPaper(p, testCase, spec, [source], { records, queries: ['populism facebook'] })
+      const result = await runKatedraPaper(p, testCase, spec, [source], { records, queries: ['populism facebook'] })
       return { result, content: JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', 'poglavlje-01.json'), 'utf8')).messages[0].content as string }
     }
-    const withText = run([{ ...serverRecord('doi:10.1000/a'), passages: serverRecord('doi:10.1000/a').passages.map((x) => ({ ...x, sourceId: 'doi:10.1000/a' })) }])
+    const withText = await run([{ ...serverRecord('doi:10.1000/a'), passages: serverRecord('doi:10.1000/a').passages.map((x) => ({ ...x, sourceId: 'doi:10.1000/a' })) }])
     expect(withText.content).toContain('(metapodaci provjereni); puni tekst pročitan')
     expect(withText.content).toContain('[I1.1, str. 4]')
     expect(withText.result.evidencePassages).toEqual({ '1. Uvod': 1 })
-    const without = run([])
+    const without = await run([])
     expect(without.content).not.toContain('(metapodaci provjereni); puni tekst pročitan')
     expect(without.result.evidencePassages).toEqual({ '1. Uvod': 0 })
   })

@@ -2,6 +2,7 @@
 // u sesiji ovdje ne postoji; ništa se ne procjenjuje i ne izmišlja za prikaz.
 import type { AuditFinding } from '../../../../lib/manuscript/autopilot'
 import { MARKERS } from '../../../../lib/academic/markers'
+import { describeOnly } from '../../../../lib/manuscript/finding-note'
 import { citationSummaryLine, PROBLEM_LABEL, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
 import { REPAIR_ACTIVITY } from '../../../../lib/manuscript/source-repair/types'
 import { sourceRepairViews, type SourceRepairView } from '../../../../lib/manuscript/source-repair/view'
@@ -157,7 +158,7 @@ export interface MarginNote { id: string; agent: 'citati' | 'mentor'; title: str
 export function paragraphNotes(paragraph: string, taskId: string, session: LiveSession): MarginNote[] {
   const chapter = session.chapters[taskId]
   const inside = (quote: string) => { const value = quote.replace(/…$/, '').trim(); return value.length > 3 && paragraph.includes(value) }
-  const notes: MarginNote[] = (chapter?.citations?.findings ?? []).filter((item) => inside(item.quote)).map((item) => ({ id: `${taskId}:${item.id}`, agent: 'citati', title: findingLabel(item), text: isAuthorFinding(item) ? item.note : neutralNote(item.note) }))
+  const notes: MarginNote[] = (chapter?.citations?.findings ?? []).filter((item) => inside(item.quote)).map((item) => ({ id: `${taskId}:${item.id}`, agent: 'citati', title: findingLabel(item), text: findingText(item) }))
   if (session.audit?.status === 'done') {
     session.audit.findings.forEach((item: AuditFinding, index) => { if (inside(item.quote)) notes.push({ id: `audit:${index}`, agent: 'mentor', title: 'Primjedba mentora', text: mentorNote(item.note) }) })
   }
@@ -177,16 +178,23 @@ const markersOf = (text: string) => splitMarkers(text).filter((part) => part.mar
 export const isAuthorFinding = (finding: Pick<CitationFinding, 'problem' | 'note' | 'quote'>): boolean => finding.problem === 'oznaka' && markersOf(finding.quote).some(isDataMarker) && /podatak/i.test(finding.note)
 
 export function findingLabel(finding: Pick<CitationFinding, 'problem' | 'note' | 'quote'>): string {
-  if (finding.problem === 'provjeri_stranicu') return 'Stranica nije potvrđena'
   if (finding.problem !== 'oznaka') return PROBLEM_LABEL[finding.problem]
   if (isAuthorFinding(finding)) return 'Treba tvoj podatak'
   return markersOf(finding.quote).filter((marker) => !isDataMarker(marker)).map(markerLabel)[0] ?? PROBLEM_LABEL.oznaka
 }
 
 const INSTRUCTION = /^(?:dodaj|provjeri|potvrdi|ukloni|ublaži|zamijeni|upiši|izbriši|navedi|ispravi|pronađi|nađi|priloži|pročitaj|uskladi|objasni|dopuni|preformuliraj)(?=\s|$)/iu
-/** Opis nalaza bez naloga studentu: izvore popravlja Katedra (odluka vlasnika 2026-12-22). */
+const UNSOLVED = 'Katedra ovo mjesto još nije riješila.'
 const withoutInstructions = (note: string) => note.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((sentence) => !INSTRUCTION.test(sentence.trim())).join(' ').trim()
-export const neutralNote = (note: string): string => withoutInstructions(note) || 'Katedra ovo mjesto još nije riješila.'
+export const neutralNote = (note: string): string => describeOnly(note) || UNSOLVED
+/** Opis nalaza ispod naslova: bez naloga i bez rečenice koja samo ponavlja naslov ili prethodnu rečenicu. */
+export function findingText(finding: Pick<CitationFinding, 'problem' | 'note' | 'quote'>): string {
+  if (isAuthorFinding(finding)) return finding.note
+  const plain = (text: string) => text.replace(/[.!?\s]+$/, '').trim().toLowerCase()
+  const seen = new Set([plain(findingLabel(finding))])
+  const rows = describeOnly(finding.note).split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((row) => { const key = plain(row); if (!key || seen.has(key)) return false; seen.add(key); return true })
+  return rows.join(' ') || UNSOLVED
+}
 /** Primjedba mentora govori o sadržaju: kad je cijela napisana kao nalog, ostaje kako je napisana, da se ne izgubi. */
 export const mentorNote = (note: string): string => withoutInstructions(note) || note
 

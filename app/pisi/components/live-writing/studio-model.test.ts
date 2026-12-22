@@ -112,6 +112,13 @@ describe('tko što rješava', () => {
 })
 
 describe('bilješke i popravci', () => {
+  it('bilješka uz citat ne ponavlja naslov i ne daje nalog', () => {
+    const quote = 'Navod (Kralj, 2023, str. 41) [PROVJERI STR.].'
+    const notes = (note: string) => paragraphNotes(quote, 'c1', run(...write('c1'), { type: 'start_citation_check', taskId: 'c1', findings: [{ id: 'f', quote, problem: 'provjeri_stranicu', note, severity: 'sitno', origin: 'ai', located: true }], uncitedSources: [] }))
+    expect(notes('Stranica nije potvrđena. Stranicu 41 potvrdi u izvoru.')).toMatchObject([{ title: 'Stranica nije potvrđena', text: 'Katedra ovo mjesto još nije riješila.' }])
+    expect(notes('Stranica nije potvrđena. Odlomak nema oznaku stranice.')).toMatchObject([{ text: 'Odlomak nema oznaku stranice.' }])
+  })
+
   it('bilješka stoji samo uz odlomak u kojem je citirana rečenica', () => {
     const findings = [{ id: 'f', quote: 'Udio je 40 %.', problem: 'brojka_bez_izvora' as const, note: 'Bez citata.', severity: 'vazno' as const, origin: 'local' as const, located: true }]
     const session = run(...write('c1'), { type: 'start_citation_check', taskId: 'c1', findings, uncitedSources: [] })

@@ -1,7 +1,8 @@
 // Hrvatski markdown sazetak izvjesca obranjenih parova.
 import type { SourceQuotas } from '../../server/sources/discover'
 import type { MatrixReport } from './matrix'
-import type { ChapterReport, PlanReport } from './pipeline'
+import { REPAIR_TITLE } from '../../manuscript/source-repair/view'
+import { REPAIR_SEARCH_OMITTED, type ChapterReport, type PlanReport, type SourceRepairReport } from './pipeline'
 
 /** Poglavlje u izvješću: isporučeno naspram provjereno, HARD i SIGNAL nalazi, popravak, pokrivenost, provjera citata. */
 export interface ChapterEntry {
@@ -19,6 +20,7 @@ export interface ChapterEntry {
   failed: string[]
   steps: string[]
   note?: string
+  sourceRepair?: SourceRepairReport
 }
 
 export function chapterEntry(report: ChapterReport): ChapterEntry {
@@ -39,6 +41,7 @@ export function chapterEntry(report: ChapterReport): ChapterEntry {
     failed: checks?.failed ?? [],
     steps: report.steps,
     ...(report.note ? { note: report.note } : {}),
+    ...(report.sourceRepair ? { sourceRepair: report.sourceRepair } : {}),
   }
 }
 
@@ -98,6 +101,20 @@ export function renderSources(c: Pick<CaseEntry, 'id' | 'sources'>): string[] {
   return L
 }
 
+/** Popravak izvora po poglavlju i ukupno; prazno kad popravak nije došao na red. */
+export function renderSourceRepair(chapters: readonly ChapterEntry[]): string[] {
+  const rows = chapters.flatMap((ch) => (ch.sourceRepair ? [{ title: ch.title, ...ch.sourceRepair }] : []))
+  if (!rows.length) return []
+  const sum = (key: 'before' | 'byCode' | 'byModel' | 'open' | 'calls') => rows.reduce((total, row) => total + row[key], 0)
+  const L = ['', '#### Popravak izvora', '', `${REPAIR_SEARCH_OMITTED} "Otvoreno" su mjesta s nalazom nakon popravka, uključivo nova iz ponovljene provjere, pa zbroj stupaca ne mora dati broj prije.`, '', '| Poglavlje | Nalaza prije | Riješio kod | Riješio model | Otvoreno | Poziva modela | Zaustavljeno |', '|---|---|---|---|---|---|---|']
+  for (const row of rows) L.push(`| ${row.title} | ${row.before} | ${row.byCode} | ${row.byModel} | ${row.open} | ${row.calls} | ${row.stoppedBy ?? '-'} |`)
+  L.push(`| **Ukupno** | ${sum('before')} | ${sum('byCode')} | ${sum('byModel')} | ${sum('open')} | ${sum('calls')} | - |`)
+  const line = (value: string) => value.replace(/\s+/g, ' ').trim()
+  const details = rows.flatMap((row) => [...(row.note ? [`- ${row.title}: ${row.note}`] : []), ...row.repairs.map((item) => `- ${row.title}: ${REPAIR_TITLE[item.action]} (${item.model ? 'model' : 'kod'}). Bilo: "${line(item.before)}" Sada: ${item.after ? `"${line(item.after)}"` : 'rečenica uklonjena'}`)])
+  if (details.length) L.push('', ...details)
+  return L
+}
+
 /** Tijek pisanja jednog slučaja: plan, odobrenje i poglavlja (prazno kad tijek nije pokrenut). */
 export function renderFlow(c: Pick<CaseEntry, 'id' | 'plan' | 'chapters'>): string[] {
   if (!c.plan && !c.chapters?.length) return []
@@ -120,6 +137,7 @@ export function renderFlow(c: Pick<CaseEntry, 'id' | 'plan' | 'chapters'>): stri
       for (const item of ch.notRun) L.push(`- ${ch.title}: NIJE IZVEDENO: ${item}`)
       for (const item of ch.failed) L.push(`- ${ch.title}: PUKLA PROVJERA: ${item}`)
     }
+    L.push(...renderSourceRepair(c.chapters))
   }
   L.push('')
   return L

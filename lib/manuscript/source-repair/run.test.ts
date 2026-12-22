@@ -388,3 +388,35 @@ describe('vraćanje staroga', () => {
     expect(undoRepair(out.text, log.repairs[0])).toBeNull()
   })
 })
+
+describe('brojevi jednadžbi i razina pouzdanosti', () => {
+  // Lažan nalaz lokalne provjere ne smije postati izmjena teksta: ni prijedlog, ni sužavanje, ni uklanjanje.
+  const remove = { propose: reply([{ radnja: 'ukloni' }]) as RepairPorts['propose'] }
+  const many = Array.from({ length: 16 }, (_item, index): ManuscriptSourceV1 => ({ ...HORVAT, id: `s${index}`, title: `Izvor ${index}`, authors: `Autor${index}, Ana` }))
+  const NUMERIC: RepairStyle = { key: 'ieee', pages: 'navod', footnotes: false, numeric: true }
+  it.each([
+    ['(15) bez izvora na popisu', 'Uvrštavanjem u jednadžbu (15) dobiva se ukupni otpor sustava.', 'izvor_nije_na_popisu', APA, undefined],
+    ['(15) kad popis ima 16 izvora', 'Uvrštavanjem u (15) dobiva se ukupni otpor sustava.', 'izvor_ne_podupire', APA, many],
+    ['(15) u brojčanom stilu', 'Prema izrazu (15) otpor raste s duljinom vodiča.', 'izvor_ne_podupire', NUMERIC, many],
+    ['95-postotni interval', 'Za procjenu je izračunat 95-postotni interval pouzdanosti srednje vrijednosti.', 'brojka_bez_izvora', APA, undefined],
+    ['95 % IP', 'Uz procjenu je naveden 95 % IP za svaku skupinu ispitanika.', 'brojka_nije_u_gradi', APA, undefined],
+    ['95 %-tni interval', 'Prikazan je 95 %-tni interval pouzdanosti za svaku skupinu.', 'bez_izvora', APA, undefined],
+    ['pouzdanost od 95 %', 'Zaključci vrijede uz pouzdanost od 95 % za sve skupine.', 'brojka_bez_izvora', APA, undefined],
+  ] as const)('%s ostaje netaknut i bez poziva modela', async (_name, sentence, problem, style, sources) => {
+    const { input, ports } = setup({ text: wrap(sentence), style, findings: [finding(sentence, problem, { origin: 'local' })], ...(sources ? { material: { sources: [...sources], records: [] } } : {}) }, remove)
+    const out = await repairSources(input)
+    expect(out.text).toBe(wrap(sentence))
+    expect(ports.propose).not.toHaveBeenCalled()
+    expect(ports.check).not.toHaveBeenCalled()
+    expect(out.log.repairs).toEqual([])
+  })
+
+  it.each([
+    ['obična brojka bez izvora', 'Odgađanje se javlja kod 95 % studenata završne godine.', APA],
+    ['"(1)" kao citat u brojčanom stilu', 'Odgađanje je najčešće pri pisanju dužih radova (1).', NUMERIC],
+  ] as const)('negativna kontrola: %s i dalje ide u popravak', async (_name, sentence, style) => {
+    const { input, ports } = setup({ text: wrap(sentence), style, findings: [finding(sentence, 'bez_izvora')] }, remove)
+    await repairSources(input)
+    expect(ports.propose).toHaveBeenCalled()
+  })
+})
