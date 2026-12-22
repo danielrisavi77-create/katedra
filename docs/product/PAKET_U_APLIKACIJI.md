@@ -53,7 +53,7 @@ Redak može obuhvatiti više srodnih datoteka.
 | rubrika.md, rubrika.json | gdje rad stoji prema kriterijima | djelomično | `lib/quality/rubric.ts:1031` | samo interno; sučelje ne daje ocjenu |
 | stanje_schema.md | oblik stanja projekta | ima | `lib/manuscript/types.ts:77` | vlastita shema |
 | stil_autora.md | autorove navike | djelomično | `lib/server/writing-engine/writing-doctrine.ts:10` | feature/ritam |
-| stil_pipeline.md | pragovi stila | ima | `lib/quality/style/ai-style.ts:85` | feature/ritam dopunjuje |
+| stil_pipeline.md | pragovi stila | ima | `lib/quality/style/ai-style.ts:133` | feature/ritam dopunjuje |
 | upute_u_profil.md | upute fakulteta u profil | ne pripada |  | profile verificira i vodi Lekta |
 | zamke.md, zamke_indeks.md, zasto.md | katalog kvarova i razlozi | djelomično | `lib/quality/style/prose-traps.ts:1` | zamke proze su prenesene; katalog je dokumentacija skilla |
 | fakulteti/&#42;.json | profili sedam ustanova i slojevi kolegija | djelomično | `lib/server/writing-engine/faculties/index.ts:7` | profili dolaze iz Lekte; od slojeva postoji samo FPZG |
@@ -66,7 +66,7 @@ Redak može obuhvatiti više srodnih datoteka.
 | argument_methodology.py | politika argumenta po metodologiji | ima | `lib/quality/argument/methodology.ts:64` |  |
 | artifact_state.py, context.py, engine.py, drift.py, ucitavanje.py, vjestine.py, router_contract.py, rad_audit_contract.py, state_migrations.py, review_policy.py, review_receipt.py, review_contracts.py, indeks_zamki.py, inference_context.py | stanje, ugovori i učitavanje skilla | ne pripada |  | infrastruktura skilla |
 | build_docx.py | rad u .docx po profilu | ima | `lib/manuscript/docx-document.ts:22` |  |
-| check_ai_style.py | kohezija, ritam, počeci, atribucija | ima | `lib/quality/style/ai-style.ts:85` | feature/ritam |
+| check_ai_style.py | kohezija, ritam, počeci, atribucija | ima | `lib/quality/style/ai-style.ts:133` | feature/ritam |
 | check_argument.py | teza, krug, omjeri, doprinos | ima | `lib/quality/argument/check-argument.ts:523` | cijeli rad se u sučelju mjeri od ovog PR-a |
 | check_paragraphs.py | odlomci u stvarnom prijelomu | djelomično | `lib/quality/judge-criteria.ts:89` | prijelom zna samo Word; feature/ritam mjeri duljine |
 | check_placeholders.py | preostale radne oznake | ima | `lib/agents/autopilot-checks.ts:270` | i zbirno za cijeli rad u Pregledu rada |
