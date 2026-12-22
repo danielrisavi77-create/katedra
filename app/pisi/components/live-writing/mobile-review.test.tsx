@@ -113,7 +113,8 @@ describe('mobile studio source review', () => {
 describe('mobile plan approval', () => {
   const plan = {
     thesis: 'Teza rada.', question: 'Pitanje?', perspectives: [{ label: 'A', position: 'za', why: 'važno' }, { label: 'B', position: 'protiv', why: 'važno' }],
-    chapters: [{ title: 'Razrada', role: 'razrada', pages: 4, content: 'Sadržaj.', subchapters: [{ title: 'Pojam', words: 400, content: 'Opis.', sources: ['I1'] }] }],
+    visuals: [], origin: 'ai',
+    chapters: [{ title: 'Razrada', role: 'razrada', pages: 4, content: 'Sadržaj.', subchapters: [{ title: 'Pojam', words: 400, content: 'Opis.', sources: ['I1'], additionalSources: ['[E] pregled literature'] }] }],
   }
   /** Novi rad: poglavlja iz početnog sadržaja već su zadaci (prazni) kad plan stigne na odobrenje. */
   function planned(): LiveSession {

@@ -82,25 +82,26 @@ function sourceName(source: ManuscriptSourceV1): string {
 }
 
 /** Kratka napomena studentu: što je ostalo izvan popisa literature rada i koji citati nemaju izvor. Prazno kad nema što reći. */
+/** Opisuju otvoreno mjesto i ne daju nalog: izvore popravlja Katedra (finding-note.ts), a student vidi što je ostalo. */
 export function referenceNotes(list: CitedReferenceList): string[] {
   const notes: string[] = []
   if (list.legacyNumbers) {
-    notes.push('Tekst citira brojevima koje je upisao pisac ili student. Katedra ih ne mijenja: popis ide redom Literature projekta, a svaki broj u tekstu provjeri prema popisu. Poglavlja napisana ponovno dobivaju ključ izvora, pa se brojevi tada dodjeljuju sami.')
+    notes.push('Tekst citira brojevima koje je upisao pisac ili student. Katedra ih ne mijenja: popis ide redom Literature projekta, a nije potvrđeno da svaki broj u tekstu odgovara svojem mjestu na popisu. Poglavlja napisana ponovno dobivaju ključ izvora, pa se brojevi tada dodjeljuju sami.')
     const count = list.entries.length
     notes.push(`Popis zadržava sve izvore (${count}), i necitirane, jer bi brisanje pomaknulo brojeve.`)
   }
   if (list.omitted.length) {
     const names = list.omitted.map(sourceName).join('; ')
-    notes.push(`Izvan popisa literature rada ostalo je ${list.omitted.length} ${list.omitted.length === 1 ? 'izvor koji tekst ne citira' : 'izvora koje tekst ne citira'} (${names}). Ostaju u Literaturi projekta. Citiraj ih u tekstu ako ih rad koristi.`)
+    notes.push(`Izvan popisa literature rada ostalo je ${list.omitted.length} ${list.omitted.length === 1 ? 'izvor koji tekst ne citira' : 'izvora koje tekst ne citira'} (${names}). Ostaju u Literaturi projekta.`)
   }
   if (list.missing.length) {
-    notes.push(`Citat bez izvora na popisu: ${list.missing.join('; ')}. Dodaj izvor u Literaturu ili ukloni citat.`)
+    notes.push(`Citat bez izvora na popisu: ${list.missing.join('; ')}. Mjesto je otvoreno: citat ostaje u tekstu, a među izvorima rada nema zapisa na koji upućuje.`)
   }
   for (const group of list.ambiguous) {
-    notes.push(`Tekst citira ${sourceName(group[0])}, a popis ima ${group.length} djela istih autora iz te godine (${group.map((source) => source.title).join('; ')}). U tekstu i popisu razlikuj ih slovom uz godinu (${group[0].year}a, ${group[0].year}b) i makni ono koje ne citiraš.`)
+    notes.push(`Tekst citira ${sourceName(group[0])}, a popis ima ${group.length} djela istih autora iz te godine (${group.map((source) => source.title).join('; ')}). Iz teksta se ne vidi na koje se djelo citat odnosi; u popisu su zato sva, bez slova uz godinu (${group[0].year}a, ${group[0].year}b).`)
   }
   const authors = list.entries.flatMap((source) => authorsToCheck(source.authors))
-  if (authors.length) notes.push(`Provjeri zapis autora u samom izvoru: ${authors.join('; ')}.`)
+  if (authors.length) notes.push(`Zapis autora možda nije točan, pa ime u popisu može odstupati od izvora: ${authors.join('; ')}.`)
   return notes
 }
 

@@ -79,7 +79,7 @@ describe('ključ izvora u brojčanom stilu', () => {
     const { list, body } = provjeriVeze(manuscript)
     expect(body).toBe('Tvrdnja o Cindrić (3). Tvrdnja o Antić (1).')
     expect(list).toHaveLength(3)
-    expect(referenceNotes(citedReferenceList(body, [A, B, C], 'vancouver'))[0]).toContain('provjeri prema popisu')
+    expect(referenceNotes(citedReferenceList(body, [A, B, C], 'vancouver'))[0]).toContain('nije potvrđeno da svaki broj')
     // Novo poglavlje s ključevima uz staro s brojevima: jedna numeracija za oba.
     provjeriVeze(rad(['Tvrdnja o Cindrić (3).', `Tvrdnja o Babić ${k(B)}.`], [A, B, C]))
   })
