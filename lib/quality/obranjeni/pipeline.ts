@@ -46,6 +46,7 @@ import { specSectionFor, type PaperSpec } from '../../server/writing-engine/pape
 import type { QualityManuscript } from '../rubric'
 import { withoutFootnoteBodies } from '../style/text'
 import type { ObranjeniSource } from './checks'
+import { withStudentData } from '../../academic/data-need'
 import { listPriceUsd, type FileProvider, type PaperCase, type PipelineSource, type StepAnswer } from './datoteke'
 
 /** Stalni trenutak simuliranog odobrenja: plan s odobrenjem ide u upute, pa promjenjiv sat ne smije zastarjeti odgovore. */
@@ -113,7 +114,7 @@ export interface PaperOptions {
   maxPlanRevisions: number
 }
 
-type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: ReturnType<typeof sourceSnapshots>; meta: { citationStyle?: string; unitId?: string } }
+type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: ReturnType<typeof sourceSnapshots>; meta: { citationStyle?: string; unitId?: string } & Pick<ManuscriptV1['meta'], 'studentData' | 'researchKind'> }
 
 /** Izvor rada kakav ima rukopis u produkciji (porijeklo, sažetak, lokator); isti zapis ide u upute i u pokrivenost. */
 export function manuscriptSourceOf(s: PipelineSource): ManuscriptSourceV1 {
@@ -154,11 +155,13 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   // Rukopis prije plana: novi projekt kao u produkciji (createManuscript, zadani outline vrste rada), bez teksta, s izvorima
   // iz otkrivanja. Id-evi sekcija su deterministični (s1, s2...) da upute ne zastarijevaju između pokretanja.
   const fresh = createManuscript({ projectId: `obranjeni-${testCase.id}`, title: testCase.title, workType: testCase.workType, now: FIXED_NOW })
+  // Odgovor studenta o podacima ulazi istim putem kao u aplikaciji: vrsta istraživanja i zbirni rezultati u meta.
+  const dataMeta: Pick<ManuscriptV1['meta'], 'studentData' | 'researchKind'> = testCase.studentData ? withStudentData({ meta: {} as ManuscriptV1['meta'] }, testCase.studentData).meta : {}
   const base: ManuscriptV1 = {
     ...fresh,
     sections: fresh.sections.map((section, index) => ({ ...section, id: `s${index + 1}` })),
     sources: msources,
-    meta: { ...(testCase.citationStyle ? { citationStyle: testCase.citationStyle } : {}), ...(testCase.unitId ? { unitId: testCase.unitId } : {}) },
+    meta: { ...(testCase.citationStyle ? { citationStyle: testCase.citationStyle } : {}), ...(testCase.unitId ? { unitId: testCase.unitId } : {}), ...dataMeta },
   }
   base.activeSectionId = base.sections[0].id
   let manuscript: ManuscriptV1 = base
@@ -168,7 +171,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     title: testCase.title, workType: testCase.workType,
     sections: manuscript.sections.map(({ id, title, kind, targetWords }) => ({ id, title, kind, text: '', ...(targetWords ? { targetWords } : {}) })),
     sources: snapshotSources,
-    meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
+    meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId, ...dataMeta },
   })
   const engineFor = (task: Record<string, unknown>, context: Record<string, unknown>) => {
     const parsed = parseWritingTaskRequest({ projectId: `obranjeni-${testCase.id}`, task, context: { manuscript: snapshot(), ...context } })
@@ -350,7 +353,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       text = short.text
     }
 
-    let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle, ...footnoteContext(section.id) })
+    let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle, studentData: testCase.studentData, ...footnoteContext(section.id) })
     let fix: AutopilotChecksV1['fix'] = null
     if (text && worstCategory(checked.findings) === 'mehanicko') {
       const unit = fixUnit(checked.findings, written)
@@ -374,7 +377,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
         if (verdict.safe) {
           if (target && written) { target.text = output; text = stitchParts(written) } else text = output
           fix = { attempted: true, applied: true, reasons: [] }
-          checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle, ...footnoteContext(section.id) })
+          checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle, studentData: testCase.studentData, ...footnoteContext(section.id) })
         } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
       }
     }

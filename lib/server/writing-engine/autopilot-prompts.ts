@@ -3,9 +3,10 @@
 // Parseri odgovora (PLAN:JSON, PREGLED:JSON) ostaju u lib/manuscript/autopilot.ts.
 import { DISCIPLINES, type DisciplineId } from '../../academic/disciplines'
 import { MARKERS } from '../../academic/markers'
-import { sectionRole } from '../../academic/section-roles'
+import { sectionRole, type SectionRole } from '../../academic/section-roles'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { hasStudentData, levelPromptLines } from '../../academic/level-registry'
+import { studentDataPlanLines } from './student-data-prompt'
 import { planEvidenceEstimate } from '../../academic/plan-gate'
 import { DEFAULT_LEVEL, WORK_TYPE_LABEL } from '../../agents/doctrine'
 import {
@@ -21,7 +22,7 @@ import type { FacultyOverlay } from './faculties/types'
 import { clip, fitBody, fitLines, FULL_LIMITS, outlineLabels, type ContextLimits } from './budget'
 import { citationDirective, resolveCitationChoice } from './citation-choice'
 import { isLegalReading, isTheoreticalWork, legalChapterLines, LEGAL_PLAN_LINE, legalRoleContent } from './legal-reading'
-import { NO_DATA_DRAFT_ROLES, noDataChapterLines, noDataPlanLine, THEORETICAL_PLAN_LINE, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
+import { NO_DATA_DRAFT_ROLES, NO_OWN_RESEARCH_LINE, NOT_CONDUCTED_LINE, noDataChapterLines, noDataPlanLine, THEORETICAL_PLAN_LINE, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
 import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
 import { formatSourceSection, FULL_TEXT_LABEL, METADATA_ONLY } from './source-context'
@@ -206,6 +207,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     ...(manuscript.meta?.institution || manuscript.meta?.program ? [`USTANOVA I STUDIJ: ${[manuscript.meta.institution, manuscript.meta.program].filter(Boolean).join(', ')}`] : []),
     ...(mentor ? [`MENTOR: ${mentor}`] : []),
     ...level,
+    ...studentDataPlanLines(manuscript.meta?.studentData),
     ...(hasData ? [] : [legal ? LEGAL_PLAN_LINE : theoretical ? THEORETICAL_PLAN_LINE : noDataPlanLine(design)]),
     citationDirective(citation),
     ...(input.spec
@@ -274,6 +276,8 @@ export interface ChapterInstructionInput {
   decisions?: readonly string[]
   /** Student je priložio podatke (hasStudentData); bez njih opisi dijelova ne traže nalaze. Zadano: bez podataka. */
   hasData?: boolean
+  /** Prikazi rada dolaze iz studentovih rezultata (student-data-prompt.ts), pa plan ne zadaje svoje ni njihove brojeve. */
+  dataDisplays?: boolean
   /** Pravni dogmatski rad (isLegalReading): presude i propisi su građa, pa uvjet NACRT BEZ PODATAKA ne vrijedi. */
   legal?: boolean
   /** Teorijski rad (isTheoreticalWork); bez vrijednosti odlučuje specifikacija. */
@@ -330,8 +334,11 @@ function implicationsElsewhere(plan: AutopilotPlan | null | undefined, own: Plan
   return Boolean(current && !IMPLICATION_PART.test(current.title) && own?.subchapters?.some((sub) => IMPLICATION_PART.test(sub.title)))
 }
 
+/** Dijelovi koji bi mogli tvrditi da je istraživanje provedeno; teorija i pregled literature govore o tuđem. */
+const NO_CONDUCTED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'cilj', 'metodologija', 'razrada', 'analiza', 'rezultati', 'rasprava', 'zakljucak'])
+
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false, legal = false, theoretical: nonDraft, uncovered = [], materialNote = '' }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false, dataDisplays = false, legal = false, theoretical: nonDraft, uncovered = [], materialNote = '' }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
@@ -345,13 +352,13 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
       // Zaključak ne uvodi nove izvore: planirani izvor kojeg nema u ranijim poglavljima ne ide u uputu.
       const fresh = new Set(chapter.role === 'zakljucak' ? newConclusionSources(plan) : [])
       const carried = (items: readonly string[]) => items.filter((item) => !fresh.has(item.replace(/^\[|\]$/g, '')))
-      parts.push(`Plan za ovo poglavlje: ${chapter.content || (legal ? legalRoleContent(chapter.role, ROLE_CONTENT[chapter.role]) : roleContentForData(chapter.role, ROLE_CONTENT[chapter.role], hasData, spec?.method?.design))}`)
+      parts.push(`Plan za ovo poglavlje: ${chapter.content || (legal ? legalRoleContent(chapter.role, ROLE_CONTENT[chapter.role]) : roleContentForData(chapter.role, ROLE_CONTENT[chapter.role], hasData, spec?.method?.design, nonDraft ?? spec?.method?.kind === 'teorijski'))}`)
       if (chapter.subchapters?.length && limits.planChars > 0) {
         const subs = chapter.subchapters.map((sub, index) => `${index + 1}. ${sub.title}${sub.words > 0 ? ` (najviše ${sub.words} riječi)` : ''}: ${sub.content}${carried(sub.sources).length ? ` [izvori: ${carried(sub.sources).join(', ')}]` : ''}`)
         parts.push(`Potpoglavlja prema planu (redom): ${clip(subs.join(' | '), limits.planChars)}`)
       }
       if (carried(chapter.sources ?? []).length && limits.planChars > 0) parts.push(`Planirani izvori poglavlja (ključevi iz popisa izvora${chapter.role === 'zakljucak' ? '; već citirani u ranijim poglavljima, novih nema' : ''}): ${carried(chapter.sources ?? []).join(', ')}`)
-      if (chapter.visuals.length && limits.planChars > 0) {
+      if (chapter.visuals.length && limits.planChars > 0 && !(dataDisplays && (chapter.role === 'rezultati' || chapter.role === 'analiza'))) {
         const numbered = numberedVisuals(plan, chapter)
         parts.push(`Planirani prikazi u ovom poglavlju (samo ih najavi i veži uz tekst, ne izmišljaj podatke; redni brojevi vrijede za cijeli rad, ne mijenjaj ih i ne počinji numeraciju ispočetka${numbered.before ? `; ranija poglavlja već nose ${numbered.before}` : ''}): ${clip(numbered.lines.join('; '), limits.planChars)}`)
       }
@@ -365,6 +372,10 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   const theoretical = nonDraft ?? spec?.method?.kind === 'teorijski'
   // Prednost: podaci studenta, pravni rad, teorijski rad, nacrt bez podataka.
   if (!hasData && chapterRole) parts.push(...(legal ? legalChapterLines(chapterRole) : noDataChapterLines(chapterRole, section.title, theoretical, implicationsElsewhere(plan, planChapterFor(plan, section), part), spec?.method?.design)))
+  if (!hasData && !legal && chapterRole && NO_CONDUCTED_ROLES.has(chapterRole)) {
+    if (theoretical) parts.push(NO_OWN_RESEARCH_LINE)
+    else if (spec?.method?.design !== 'tehnicki') parts.push(NOT_CONDUCTED_LINE)
+  }
   if (decisions.length) parts.push(`MEMORIJA RADA (odluke iz ranijih poglavlja):\n${decisions.map((line) => `- ${line}`).join('\n')}`)
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
   if (part && sub) {

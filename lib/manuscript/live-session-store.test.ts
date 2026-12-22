@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { describe, expect, it } from 'vitest'
 
 import type { AutopilotPlan } from './autopilot'
-import { createLiveSessionStore, recoverSession, type LiveSessionRecord } from './live-session-store'
+import { createLiveSessionStore, recoverSession, writingBasis, type LiveSessionRecord } from './live-session-store'
 import { createLiveSession, liveReducer, type LiveAction, type LiveSession, type LiveTask } from './live-writing'
 import { createManuscript, plainTextDocument } from './model'
 import type { ManuscriptV1 } from './types'
@@ -29,6 +29,12 @@ const written: LiveAction[] = [
 const filled = (id: string, text: string): ManuscriptV1 => ({ ...manuscript, sections: manuscript.sections.map((section) => section.id === id ? { ...section, content: plainTextDocument(text) } : section) })
 
 describe('vraćanje pisanja uživo', () => {
+  it('otisak pisanja prati podatke i citatni stil, ne vrijeme odgovora ni izvore', () => {
+    const answered = (at: string, status: 'prikupit_cu' | 'nemam' = 'prikupit_cu'): ManuscriptV1 => ({ ...manuscript, meta: { ...manuscript.meta, studentData: { schemaVersion: 1, status, at } } })
+    expect(writingBasis(answered('jutros'), 'apa')).toBe(writingBasis({ ...answered('navečer'), sources: [{ id: 'x', title: 'Novi' }] } as ManuscriptV1, 'apa'))
+    expect(new Set([writingBasis(manuscript, 'apa'), writingBasis(answered('jutros'), 'apa'), writingBasis(answered('jutros', 'nemam'), 'apa'), writingBasis(manuscript, 'vancouver')]).size).toBe(4)
+  })
+
   it('prekinuto poglavlje s tekstom čeka odluku i označeno je, a bez teksta čeka pisanje', () => {
     const base = after(...written, { type: 'start_task', taskId: `chapter:${two.id}` })
     const withText = recoverSession(record(liveReducer(base, { type: 'append_text', taskId: `chapter:${two.id}`, delta: 'Pola' })), manuscript, tasksFor)

@@ -2,6 +2,7 @@
 // sastavljene pravim kodom writing-enginea, gornja granica izlaza) i staje; odgovor se dostavlja kao datoteka pa se nastavlja.
 // Sve nakon poziva modela (parsiranje plana, provjere, linter, bodovanje, sličnost, parsiranje suca) je pravi kod.
 // Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev (uputa ili granica izlaza) odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
+import type { ManuscriptMetaV1 } from '../../manuscript/types'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -132,6 +133,8 @@ export function listPriceUsd(model: string, usage: { inputTokens: number; output
 export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 
 export interface PaperCase {
+  /** Studentov odgovor o podacima (meta.studentData). */
+  studentData?: ManuscriptMetaV1['studentData']
   id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string
   /** Hint Lektina profila (packProfileHintOf), kao što ga ruta daje stroju (resolveEngineProfile); bez profila null. */
   profileHint?: DoctrineProfileHint | null

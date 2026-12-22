@@ -27,6 +27,8 @@ export async function manuscriptWithSource(projectId, title = 'Turizam i oporava
   const { createManuscript, topicKey } = await appModules()
   return {
     ...createManuscript({ projectId, title, workType: 'z' }),
+    // Odgovor na "Imaš li podatke?" je već dan, pa pisanje kreće bez dijaloga.
+    meta: { studentData: { schemaVersion: 1, status: 'prikupit_cu', at: '2026-12-01T00:00:00.000Z' } },
     sources: [{ id: 'izvor-1', title: 'Oporavak turizma', authors: 'Horvat, Ana', year: '2022', verified: true, origin: 'registry', abstract: 'Prihod od turizma vratio se na razinu iz 2019. godine.', screening: { token: 'ks1.a.b', verdict: 'yes', reason: 'Izravno o temi.', topicKey: topicKey(title), at: '2026-12-01T00:00:00.000Z' } }],
   }
 }

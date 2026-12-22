@@ -33,7 +33,8 @@ const STORE = 'sessions'
  * da jedno poglavlje ne spoji stare brojke ili dva načina citiranja. Izvori se vežu po id-u, pa ne ulaze u otisak.
  */
 export function writingBasis(manuscript: Pick<ManuscriptV1, 'meta'>, citationStyle = ''): string {
-  const { studentData } = (manuscript.meta ?? {}) as { studentData?: unknown }
+  // Vrijeme odgovora nije sadržaj: ponovno potvrđeni isti podaci ne smiju tražiti novo plaćanje.
+  const { at: _at, ...studentData } = manuscript.meta?.studentData ?? { at: '' }
   return stableHash(canonicalJson({ studentData, citationStyle }))
 }
 const CHECK_INTERRUPTED = 'Provjera je prekinuta.'

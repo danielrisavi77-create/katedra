@@ -73,10 +73,17 @@ const THEORETICAL_PROTOCOL: Partial<Record<SectionRole, string>> = {
   rasprava: `Rasprava suprotstavlja stajališta iz građe: gdje se slažu, gdje razilaze i zašto; jedno najjače kontratumačenje i što ga odlučuje. Rasprava ne zaključuje i ne donosi nove izvore.`,
   zakljucak: `Pitanje iz uvoda istim riječima i odgovor koji nose propisi, praksa i literatura koje rad ima; što građa ne pokriva je ograničenje, ne nalaz. Zatim doprinos i što dalje; bez novih tvrdnji i izvora.`,
 }
+/** Naslovi i opis tehničkog rada (Rješenje, Implementacija) govore o nečemu što student u preglednom radu nije izradio. */
+const TECHNICAL_REVIEW_PROTOCOL = 'Usporedba postojećih rješenja iz izvora: zahtjevi, način rada, prednosti i ograničenja po istim kriterijima, uz izvor svake vrijednosti. Rad nema vlastito rješenje, implementaciju ni ispitivanje, pa ih ne opisuj ni kao provedene ni kao planirane.'
+
+/** Istraživanje koje se tek planira: metoda se ne smije čitati kao izvještaj o provedenom. */
+export const NOT_CONDUCTED_LINE = 'ISTRAŽIVANJE JOŠ NIJE PROVEDENO: metoda, uzorak i postupak opisuju se kao plan ("istraživanje će se provesti", "planirani uzorak"), nikad kao provedeni. Ne piši da su ispitanici sudjelovali, da su podaci prikupljeni ili obrađeni ni da su rezultati nešto pokazali.'
+/** Teorijski ili pregledni rad: tuđa istraživanja se prepričavaju uz izvor, vlastitog nema. */
+export const NO_OWN_RESEARCH_LINE = 'RAD NEMA VLASTITO ISTRAŽIVANJE: ne piši da je u ovom radu provedena anketa, mjerenje, ispitivanje ili implementacija, ne navodi vlastiti uzorak ni vlastite rezultate i ne najavljuj ih. Uzorak i rezultati tuđeg istraživanja stoje samo uz citat tog izvora.'
 const theoreticalProtocol = (role: SectionRole): string | undefined => THEORETICAL_PROTOCOL[role === 'rezultati' ? 'analiza' : role]
 
-export function protocolForData(role: SectionRole, protocol: string, hasData: boolean, theoretical = false, design: ResearchDesign = 'ispitanici'): string {
-  if (!hasData && theoretical) return theoreticalProtocol(role) ?? protocol
+export function protocolForData(role: SectionRole, protocol: string, hasData: boolean, theoretical = false, design: ResearchDesign = 'ispitanici', technicalField = design === 'tehnicki'): string {
+  if (!hasData && theoretical) return (role === 'razrada' && technicalField ? TECHNICAL_REVIEW_PROTOCOL : theoreticalProtocol(role)) ?? protocol
   if (!hasData && design === 'tehnicki') return TECHNICAL_NO_DATA_PROTOCOL[role] ?? protocol
   return !hasData && NO_DATA_PROTOCOL[role] ? NO_DATA_PROTOCOL[role] as string : protocol
 }
@@ -136,7 +143,8 @@ const TECHNICAL_ROLE_CONTENT: Partial<Record<SectionRole, string>> = {
   zakljucak: 'Odgovor na pitanje iz uvoda u granicama literature i proračuna, ograničenja i preporuka za provjeru mjerenjem.',
 }
 
-export function roleContentForData(role: SectionRole, content: string, hasData: boolean, design: ResearchDesign = 'ispitanici'): string {
+export function roleContentForData(role: SectionRole, content: string, hasData: boolean, design: ResearchDesign = 'ispitanici', theoretical = false): string {
+  if (!hasData && theoretical && role === 'rasprava') return 'Stajališta i nalazi iz građe suprotstavljeni po pitanju: gdje se slažu, gdje razilaze i zašto, uz najjače kontratumačenje.'
   if (!hasData && design === 'tehnicki') return TECHNICAL_ROLE_CONTENT[role] ?? content
   return !hasData && NO_DATA_ROLE_CONTENT[role] ? NO_DATA_ROLE_CONTENT[role] as string : content
 }

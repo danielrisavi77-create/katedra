@@ -25,6 +25,11 @@ export interface ConceptGroup {
   expand?: string
   /** Okvir mjesta (naziv zemlje): sam nije pojam teme. Ne ide na popis pojmova probira ni u samostalan upit; ostaje u upitima uz glavni pojam, u presudi i u poretku. */
   geo?: boolean
+  /**
+   * Prijevod modela kojeg rječnik ne potvrđuje ("dekubitus": "pressure injury"): služi samo za engleske upite i za presudu
+   * "možda", pa o radu odlučuje probir. Nikad ne čini rad relevantnim i ne postaje engleski oblik pojma.
+   */
+  searchEn?: { en: string; re: RegExp }
 }
 
 export interface TopicConcepts {
@@ -195,7 +200,7 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
     const enConfirmed = ew.every(enOk)
     if (!enConfirmed && hw.length < 2) { rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica' }); continue }
     const useEn = enConfirmed ? en : hr
-    if (!enConfirmed) rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica; pojam ostaje samo na hrvatskom' })
+    if (!enConfirmed) rejected.push({ hr, en, reason: 'engleski oblik nije u temi, rjecniku ni srodnica; prijevod služi samo pretrazi' })
     const re = groupRegex(hr, useEn)
     const probe = foldText(`${hr} ${useEn}`)
     const known = [...taken, ...groups]
@@ -207,7 +212,9 @@ export function validateProposedConcepts(proposed: readonly ProposedConcept[], t
     if (!narrowing && known.some((t) => t.re.test(probe) || re.test(foldText(`${t.hr} ${t.en}`)))) { if (enConfirmed) covered.push({ hr, en }); continue }
     if (narrowing && known.some((t) => foldText(t.hr) === foldText(hr))) continue
     const generic = hw.length === 1 && isGeneric(hrStem(hw[0]))
-    groups.push(g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, enConfirmed && Boolean(p.strong) && !generic && !narrowing, useEn, hr, re))
+    const group = g(`m:${hw.map(hrStem).join('_').slice(0, 24)}`, enConfirmed && Boolean(p.strong) && !generic && !narrowing, useEn, hr, re)
+    // Samo jak pojam s višerječnim prijevodom: jedna opća riječ ("prevention", "bearings") vraća radove iz tuđih područja.
+    groups.push(!enConfirmed && p.strong && ew.length >= 2 ? { ...group, searchEn: { en, re: new RegExp(` (?:${formPattern(ew, enStem)})`) } } : group)
     if (groups.length >= PROPOSAL_MAX) break
   }
   return { groups, rejected, covered }
@@ -380,11 +387,17 @@ export function conceptVerdict(candidate: Pick<SourceCandidate, 'title' | 'abstr
   if (strongAll.length || (all.length >= 3 && inTitle.length > 0)) {
     return { level: 'maybe', basis: 'pojmovi', reason: `Samo djelomično pogađa temu (${describe()}); provjeri prije uvrštavanja.` }
   }
+  // Prijevod modela izvan rječnika u naslovu: engleski rad o temi ne smije otpasti prije probira, ali sam prijevod ne presuđuje.
+  const proposed = topical.find((c) => c.searchEn?.re.test(foldText(candidate.title)))
+  if (proposed) return { level: 'maybe', basis: 'pojmovi', reason: `Naslov nosi engleski oblik pojma "${proposed.hr}" koji rječnik ne potvrđuje; odlučuje probir.` }
   return null
 }
 
 /** Pojam bez engleskog oblika (nepotvrdeni engleski oblik ostaje hrvatski): u engleskom upitu bio bi hrvatska rijec usred engleskog upita. */
 const hrOnlyForm = (c: ConceptGroup) => foldText(c.en) === foldText(c.hr)
+
+/** Engleski oblici koje je dao samo model (searchEn), redom pojmova teme. */
+export const proposedEnglish = (concepts: Pick<TopicConcepts, 'groups'>): string[] => [...new Set(concepts.groups.flatMap((c) => (c.searchEn ? [c.searchEn.en] : [])))]
 
 /** Kratki upiti iz pojmova (glavni pojam uz ostale, hrvatski i engleski). Prazno bez pojmova. Engleski upit nikad ne miješa hrvatski pojam. */
 export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]; en: string[] } {
@@ -408,7 +421,12 @@ export function conceptQueries(concepts: TopicConcepts, max = 3): { hr: string[]
     }
     return [...new Set(out)].slice(0, max)
   }
-  return { hr: build('hr'), en: build('en') }
+  // Pojmovi čiji je prijevod dao samo model: bez njih je engleska pretraga tema izvan rječnika bila prazna ili jedna opća riječ.
+  const proposed = proposedEnglish(concepts)
+  if (!proposed.length) return { hr: build('hr'), en: build('en') }
+  const known = build('en').filter((q) => !(hrOnlyForm(head) && foldText(q) === foldText(head.en)))
+  const pair = proposed.length >= 2 ? [`${proposed[0]} ${proposed[1]}`] : []
+  return { hr: build('hr'), en: [...new Set([...known.slice(0, 1), ...proposed.slice(0, 2), ...pair, ...known.slice(1)])].slice(0, max + 1) }
 }
 
 /**
@@ -430,7 +448,9 @@ export function bookQueries(concepts: TopicConcepts, max = 4): { hr: string[]; e
     out.push(head[lang])
     return [...new Set(out.filter((q) => q.trim().split(/\s+/).length >= 1))].slice(0, max)
   }
-  return { hr: build('hr'), en: build('en') }
+  const proposed = proposedEnglish(concepts)
+  const known = build('en').filter((q) => !proposed.length || !(hrOnlyForm(head) && q.startsWith(head.en)))
+  return { hr: build('hr'), en: [...new Set([...proposed.slice(0, 2), ...known])].slice(0, max) }
 }
 
 /** Hrvatski upiti iz pojmova (za OpenAlex s filtrom jezika): svaki jak pojam sam, pa glavni pojam uz ostale. */

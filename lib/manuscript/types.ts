@@ -1,4 +1,5 @@
 import type { RequestedLength } from '../academic/requested-length'
+import type { StudentDataV1 } from '../empirical/data/student-data'
 import type { DisplayStyleV1 } from './palette'
 import type { AuthorStyle } from '../quality/style/author-style'
 import type { ManuscriptSourceScreeningV1 } from './source-verdict'
@@ -82,6 +83,8 @@ export interface ManuscriptMetaV1 {
   materials?: string[]
   /** Boje i izgled prikaza (palette.ts); radovi bez polja zadržavaju dosadašnji sivi izgled. */
   displayStyle?: DisplayStyleV1
+  /** Odgovor na "Imaš li podatke?" i zbirni rezultati koje je izračunao kod; sirovi redci se nikad ne spremaju. */
+  studentData?: StudentDataV1
 }
 
 export interface ManuscriptV1 {

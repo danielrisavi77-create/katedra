@@ -120,7 +120,7 @@ describe('pisanje uživo nakon osvježavanja', () => {
   }, 20000)
 
   it.each([
-    ['podaci', (value: ManuscriptV1): ManuscriptV1 => ({ ...value, meta: { ...value.meta, studentData: { v: 1, n: 120 } } as ManuscriptV1['meta'] })],
+    ['podaci', (value: ManuscriptV1): ManuscriptV1 => ({ ...value, meta: { ...value.meta, studentData: { schemaVersion: 1, status: 'prikupit_cu', at: '2026-12-22T10:00:00.000Z' } } })],
     ['citatni stil', (value: ManuscriptV1): ManuscriptV1 => ({ ...value, meta: { ...value.meta, citationStyle: 'vancouver' } })],
   ])('promijenjeno između prekida i nastavka (%s): potpoglavlje se ne spaja sa starim', async (_name, change) => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN), draft: (index, body) => body.task.part === 2 ? never() : streamOf(`Tekst ${index}.`) })
@@ -145,7 +145,7 @@ describe('pisanje uživo nakon osvježavanja', () => {
     await start(first)
     await waitFor(() => expect(first.result.current.awaitingPlanApproval).toBe(true), { timeout: 5000 })
     first.unmount()
-    saved = { ...saved, meta: { ...saved.meta, studentData: { v: 1, n: 120 } } as ManuscriptV1['meta'] }
+    saved = { ...saved, meta: { ...saved.meta, studentData: { schemaVersion: 1, status: 'prikupit_cu', at: '2026-12-22T10:00:00.000Z' } } }
     const second = openTab({ approve: false })
     await waitFor(() => expect(second.result.current.recovered?.hasPlan).toBe(true), { timeout: 5000 })
     act(() => second.result.current.resume())
