@@ -33,6 +33,7 @@ import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
+import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 import { buildConceptPrompt, buildScreenPrompt, CONCEPT_MAX_OUTPUT_TOKENS, screenMaxOutputTokens } from '../sources/screen-prompt'
@@ -268,6 +269,7 @@ export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineCon
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
+  if (task.kind === 'mentor_photo') return Math.max(1, Math.min(limits.ceiling, MENTOR_PHOTO_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
 
@@ -442,6 +444,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text })
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
+    case 'mentor_photo':
+      // Sliku poruci dodaje ruta (withMentorPhoto); ovdje je samo tekst upute.
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content: buildMentorPhotoPrompt(manuscript) }], [], cap)
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')

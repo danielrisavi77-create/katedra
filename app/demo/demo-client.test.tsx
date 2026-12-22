@@ -129,6 +129,22 @@ describe('DemoClient project creation', () => {
     expect(screen.getByRole('dialog').textContent).toContain('Završni Pass')
   })
 
+  it('klik u istom trenutku kad se gumb pojavi pokreće pisanje, ne propada tiho', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Za ovaj projekt potreban je Pass.' }), { status: 402, headers: { 'content-type': 'application/json' } })))
+    const { container } = render(<DemoClient sellablePasses={['zavrsni']} fetcher={routedFetcher() as unknown as typeof fetch} store={memoryStore()} createId={() => PROJECT_ID} />)
+    // Promatrač se javlja odmah nakon upisa u DOM, prije pasivnih efekata Reacta (na sporom stroju to je stvaran razmak).
+    let clicked = false
+    const observer = new MutationObserver(() => {
+      const button = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Pokreni pisanje')
+      if (button && !clicked) { clicked = true; button.click() }
+    })
+    observer.observe(container, { childList: true, subtree: true })
+    await fillAndCreate()
+    await waitFor(() => expect(clicked).toBe(true))
+    observer.disconnect()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Pokreni pisanje' })).toBeNull())
+  })
+
   it('resumes the last demo project after checkout instead of creating a new one without the Pass', async () => {
     const catalog = createAcademicCatalog(DEMO_PACK_FIXTURE)
     const saved = createDemoManuscript({ projectId: PROJECT_ID, topic: 'Populizam u Hrvatskoj', workType: 'z', unit: catalog.units[0], profile: catalog.profiles[0] })

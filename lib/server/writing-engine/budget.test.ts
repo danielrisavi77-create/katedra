@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { countChatInputChars } from '../../chat/validation.js'
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
+import { JPEG_WITH_GPS } from '../../manuscript/__fixtures__/jpeg'
 import { WRITING_TASK_KINDS, type WritingTask, type WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { clipAtWord, EVIDENCE_TOP, fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, PREVIOUS_FLOOR, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
 import { buildTaskMessages, engineOverlay, resolveEngineProfile, SECTION_ORDER, WritingTaskInputError, type EngineContext } from './index'
@@ -65,6 +66,7 @@ function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}
           candidates: Array.from({ length: 40 }, (_, index) => ({ id: `doi:10.1000/${index}-${'i'.repeat(180)}`, title: prose(`NASLOV${index}`, 300), year: 2001, abstract: prose(`SAZETAK${index}`, 500), authors: prose(`AUTORI${index}`, 100), venue: prose(`IZDANJE${index}`, 80), type: 'article', doi: true, language: 'hr', foundational: index === 0 })),
         } : {}),
       } } : {}),
+      ...(task.kind === 'mentor_photo' ? { photo: { mediaType: 'image/jpeg', data: JPEG_WITH_GPS } } : {}),
     },
   }
 }
@@ -90,6 +92,7 @@ const TASKS: Record<WritingTaskKind, WritingTask> = {
   source_concepts: { kind: 'source_concepts' },
   source_screen: { kind: 'source_screen' },
   source_web_search: { kind: 'source_web_search' },
+  mentor_photo: { kind: 'mentor_photo' },
 }
 
 async function engineContext(task: WritingTask, overrides: { activeText?: string } = {}): Promise<{ task: WritingTask; ctx: EngineContext }> {

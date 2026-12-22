@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
@@ -155,7 +155,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [session, dispatch] = useReducer(liveReducer, undefined, () => createLiveSession('chat'))
   const sessionRef = useRef(session)
   const optionsRef = useRef(options)
-  useEffect(() => { optionsRef.current = options })
+  // Prije iscrtavanja, ne u pasivnom efektu: brz klik na tek prikazan gumb inače vidi stari rukopis i tiho ne pokrene pisanje.
+  useLayoutEffect(() => { optionsRef.current = options })
   const controllerRef = useRef<AbortController | null>(null)
   const pauseRef = useRef(false)
   const runningRef = useRef(false)
@@ -210,7 +211,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     onPolicyBlock: (info) => { policyRef.current = true; optionsRef.current.onPolicyBlock?.(info) },
   })
   const serverRef = useRef(server)
-  useEffect(() => { serverRef.current = server })
+  useLayoutEffect(() => { serverRef.current = server })
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
@@ -957,7 +958,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const projectId = options.manuscript?.projectId
   const projectRef = useRef(projectId)
-  useEffect(() => {
+  // Također prije iscrtavanja: kasniji efekt obrisao bi pisanje koje je student upravo pokrenuo.
+  useLayoutEffect(() => {
     if (projectRef.current === projectId) return
     projectRef.current = projectId
     // A session belongs to one project: switching projects drops it instead of offering its chapters to another manuscript.

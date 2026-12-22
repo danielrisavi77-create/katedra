@@ -14,6 +14,7 @@ import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, Manuscr
 import { isScreenSourceType } from '../../manuscript/screen-meta'
 import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
+import { MENTOR_PHOTO_TASK, parseMentorPhoto, type MentorPhoto } from './mentor-photo'
 
 export interface ParsedWritingTask {
   projectId: string
@@ -35,6 +36,8 @@ export interface ParsedWritingTask {
   revision?: { findings: string[]; previous: string }
   /** source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra. */
   sourceScreen?: SourceScreenSnapshot
+  /** mentor_photo: provjerena slika bez metapodataka. */
+  photo?: MentorPhoto
 }
 
 export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; status: 400 | 413; error: string }
@@ -444,6 +447,9 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     if (fixFindings.length && !task.selection) bad('Popravak traži tekst koji se popravlja.')
     const revision = parseRevision(context.revision, task)
     const sourceScreen = parseSourceScreen(context.sourceScreen, kind)
+    if (context.photo !== undefined && kind !== MENTOR_PHOTO_TASK) bad('Slika ide samo uz čitanje primjedbi.')
+    const photo = kind === MENTOR_PHOTO_TASK ? parseMentorPhoto(context.photo) : null
+    if (photo?.ok === false) throw new Reject(photo.status, photo.error)
     return {
       ok: true,
       value: {
@@ -462,6 +468,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         ...(fixFindings.length ? { fixFindings } : {}),
         ...(revision ? { revision } : {}),
         ...(sourceScreen ? { sourceScreen } : {}),
+        ...(photo?.ok ? { photo: photo.value } : {}),
       },
     }
   } catch (error) {

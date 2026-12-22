@@ -14,6 +14,7 @@ import { OriginReportLauncher } from './origin-report'
 import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
+import { MentorPhotoImport } from './mentor-photo-import'
 import type { MentorFeedbackItem, MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import { RequestedLengthField } from './requested-length-field'
 import { FocusTrap } from './focus-trap'
@@ -157,7 +158,9 @@ export function ProjectDrawer({
           )}
 
           {tab === 'mentor' && (
-            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} onWorkOn={onWorkOnMentorTask} />
+            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} onWorkOn={onWorkOnMentorTask}>
+              <MentorPhotoImport key={manuscript.projectId} manuscript={manuscript} onImport={onImportMentorFeedback ?? (() => 0)} />
+            </MentorFeedbackPanel>
           )}
 
           {tab === 'rules' && (
