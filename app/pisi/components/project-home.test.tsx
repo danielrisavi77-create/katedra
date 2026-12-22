@@ -30,6 +30,14 @@ describe('ProjectHome', () => {
     expect(screen.queryByText(/%/)).toBeNull()
   })
 
+  it('ne tvrdi da je Lekta profil povezan dok studij nije odabran', () => {
+    const manuscript = createManuscript({ projectId: 'project-1', workType: 'z' })
+    manuscript.meta = { ...manuscript.meta, unitId: 'fpzg', profileId: '' }
+    render(<ProjectHome manuscript={manuscript} passActive={false} syncStatus="local_only" onNavigate={vi.fn()} />)
+    expect(screen.getByText('Studij nije odabran')).toBeTruthy()
+    expect(screen.queryByText('Profil povezan')).toBeNull()
+  })
+
   it('places Literatura between Plan and Pisanje in the active project path', () => {
     const manuscript = createManuscript({ projectId: 'project-1', title: 'Tema rada', workType: 'z' })
     manuscript.meta = { ...manuscript.meta, currentState: 'draft', materials: ['upute'] }

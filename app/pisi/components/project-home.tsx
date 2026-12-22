@@ -57,7 +57,7 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
         <div><span>Rok</span><b>{manuscript.meta.deadline || 'Nije postavljen'}</b></div>
         <div><span>Mentor</span><b>{manuscript.meta.mentor || 'Nije dodan'}</b></div>
         <div><span>Pass</span><b>{passActive ? 'Aktivan za ovaj projekt' : 'Nije aktivan'}</b></div>
-        <div><span>Lekta</span><b>{manuscript.meta.unitId ? 'Profil povezan' : 'Profil nije odabran'}</b></div>
+        <div><span>Lekta</span><b>{manuscript.meta.profileId ? 'Profil povezan' : manuscript.meta.unitId ? 'Studij nije odabran' : 'Profil nije odabran'}</b></div>
       </section>
 
       <div className="pis-project-home-links">
