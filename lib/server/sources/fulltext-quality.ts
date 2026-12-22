@@ -80,6 +80,26 @@ function headText(record: Pick<EvidenceSourceRecord, 'passages'>, limit: number)
   return out.slice(0, limit)
 }
 
+/** Ista rijec u drugom padezu ("obrada" i "obradi", "podataka" i "podatke"): zajednicki pocetak i kratak nastavak. */
+function sameWordForm(a: string, b: string): boolean {
+  if (a === b) return true
+  let common = 0
+  while (common < a.length && a[common] === b[common]) common += 1
+  return common >= 4 && Math.max(a.length, b.length) - common <= 3
+}
+
+/**
+ * Naslov na naslovnici u drugom padezu ili s drugom interpunkcijom ("Smjernice o obradi osobnih podataka ..." naspram "Smjernice:
+ * obrada osobnih podataka ..."): sve rijeci naslova (od cetiri slova) moraju stajati uzastopno i istim redom, najmanje cetiri.
+ */
+function titleInflected(title: string, byline: string): boolean {
+  const long = (text: string) => text.split(/[^a-z0-9]+/).filter((w) => w.length >= 4)
+  const wanted = long(foldDiacritics(title))
+  if (wanted.length < 4) return false
+  const words = long(byline)
+  return words.some((_, at) => wanted.every((w, i) => words[at + i] !== undefined && sameWordForm(w, words[at + i])))
+}
+
 /**
  * Pripada li preuzeti PDF upravo trazenom djelu. Registar (OpenAlex) zna dodijeliti DOI-ju lokaciju drugog rada
  * (izmjereno: odlomci Abrahe stigli iz rada Stein i Calacci), pa se tekst provjerava: DOI ili naslov (bez razmaka i interpunkcije,
@@ -107,6 +127,7 @@ export function belongsToWork(record: Pick<EvidenceSourceRecord, 'passages'>, ex
   const stems = new Set([...words].map((w) => w.slice(0, 6)))
   const coverage = tokens.filter((t) => stems.has(t.slice(0, 6))).length / tokens.length
   const byline = foldDiacritics(headText(record, BYLINE_CHARS))
+  if (titleInflected(title, byline)) return true
   const author = (expected.families ?? []).some((f) => f.length >= 3 && new RegExp(`(?:^|[^a-z0-9])${foldDiacritics(f).replace(/[^a-z0-9]/g, '')}(?:[^a-z0-9]|$)`).test(byline))
   return author && coverage >= 0.34
 }
