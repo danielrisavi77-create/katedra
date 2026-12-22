@@ -231,6 +231,7 @@ function headOf(entry: Entry, fullText: boolean, withFirstPage = false, footnote
   const year = source.year?.trim() || 'godina nepoznata'
   const parts = [
     `[${entry.key}] ${author} (${year})`,
+    ...(numeric ? [`ključ za citat: ${citationKeyTag(source)}`] : []),
     clip(cleanAbstract(source.title) || 'naslov nepoznat', TITLE_CHARS),
     ...(cleanAbstract(source.venue) ? [clip(cleanAbstract(source.venue), VENUE_CHARS)] : []),
     ...(source.type && TYPE_LABEL[source.type] ? [TYPE_LABEL[source.type]] : []),
