@@ -1217,6 +1217,10 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           setSaveStatus('saving')
           setVersionRevision((value) => value + 1)
         }}
+        onApplyWordReturn={(next) => {
+          if (!isRestoreSnapshotSafe(recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })) && !window.confirm('Sigurnosna kopija trenutnog teksta nije se mogla spremiti. Unijeti promjene svejedno?')) return
+          clearAiContext(); originLog.expectExternal(); setManuscript(next); setSaveStatus('saving'); setVersionRevision((value) => value + 1)
+        }}
         ledgerWarning={ledgerWarning}
         onExportAiLedger={() => {
           const snapshot = readAiLedger(getBrowserStorage(), manuscript.projectId)

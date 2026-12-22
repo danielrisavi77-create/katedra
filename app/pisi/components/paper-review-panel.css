@@ -4,3 +4,5 @@
 .pis-review .pis-primary-button { justify-self: start; }
 .pis-review .pis-tool-list span { color: var(--pis-muted); }
 .pis-review .pis-tool-list small { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.pis-review .pis-tool-list li[data-change] { display: grid; gap: 4px; }
+.pis-review .pis-tool-list del, .pis-review .pis-tool-list ins { overflow-wrap: anywhere; }

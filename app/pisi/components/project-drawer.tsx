@@ -15,6 +15,7 @@ import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { PaperReviewPanel } from './paper-review-panel'
 import { SourceOverlapPanel } from './source-overlap-panel'
+import { WordReturnPanel } from './word-return-panel'
 import { RuleCoverageNotice } from './rule-coverage-notice'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
 import { MentorPhotoImport } from './mentor-photo-import'
@@ -65,6 +66,7 @@ export function ProjectDrawer({
   versionHistory,
   onSaveVersion,
   onRestoreVersion,
+  onApplyWordReturn,
   readOrigin,
 }: {
   open: boolean
@@ -103,6 +105,7 @@ export function ProjectDrawer({
   versionHistory?: VersionHistory
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void
   /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
   readOrigin?: () => OriginState | null
 }) {
@@ -213,6 +216,7 @@ export function ProjectDrawer({
               <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
               {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} />}
+              {onApplyWordReturn && <WordReturnPanel key={manuscript.projectId} manuscript={manuscript} onApply={onApplyWordReturn} />}
             </section>
           )}
 
