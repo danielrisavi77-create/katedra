@@ -200,6 +200,14 @@ describe('puni tekst PDF-a web pogotka', () => {
     expect(res.candidates.flatMap((c) => c.webPdfUrl ?? []).sort()).toEqual(['https://azop.hr/s.pdf', PDF])
     expect(isPdfUrl('https://primjer.org/stranica')).toBe(false)
   })
+  it('u aplikaciji (bez ocjene na posluzitelju) poveznicu dobiva samo sluzbeni PDF koji registar politika ne odbija', async () => {
+    const report = (url: string, title: string) => hit({ url, title, type: 'izvjestaj' })
+    const res = await discover([report('https://azop.hr/s.pdf', 'Prvi dokument'), report('https://podaci.dzs.hr/s.pdf', 'Drugi dokument'), report('https://primjer.org/s.pdf', 'Treci dokument')])
+    for (const list of [res.maybe, res.reserve]) {
+      expect(list).toHaveLength(3)
+      expect(list.flatMap((c) => c.webPdfUrl ?? [])).toEqual(['https://azop.hr/s.pdf'])
+    }
+  })
   const TITLE = 'Smjernice o nadzoru radnika na radnom mjestu'
   const lines = [TITLE, ...Array.from({ length: 30 }, () => 'Poslodavac obradu podataka radnika temelji na zakonu i jasnoj obavijesti radniku.')]
   const ingest = (type: SourceCandidate['type'], webPdfUrl?: string) => ingestOpenFullText({ doi: null, oaPdfUrl: null, title: TITLE, type, ...(webPdfUrl ? { webPdfUrl } : {}) }, {

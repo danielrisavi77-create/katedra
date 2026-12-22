@@ -4,6 +4,7 @@ import type { LegacyWorkType } from '../../manuscript/types'
 import { CONCEPT_FORM_CHARS, CONCEPT_PROPOSAL_MAX } from '../../manuscript/source-screening'
 import type { ProposedConcept } from './concepts'
 import { cleanDoi } from './normalize'
+import type { SourceType } from './types'
 import { readWebHit, webUrlKey, WEB_HIT_LIMITS, type WebHit } from '../../manuscript/source-web'
 
 export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, researchQuestionMax: 500, queryMax: 160, extraQueries: 5, limitMax: 60, fetchMaxDois: 2, profileFieldMax: 300 } as const
@@ -11,7 +12,11 @@ export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, researchQuest
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number; researchQuestion?: string; profileId?: string; unitId?: string; program?: string; concepts?: ProposedConcept[]; web?: WebHit[] }
-export interface FetchRequest { projectId: string; dois: string[] }
+/** PDF web pogotka bez DOI-ja. Adresa je nepouzdana (host provjerava web-pdf-policy.ts), a naslov sluzi provjeri pripada li tekst djelu. */
+export interface FetchPdf { url: string; title: string; type?: SourceType }
+export interface FetchRequest { projectId: string; dois: string[]; pdfs: FetchPdf[] }
+
+const SOURCE_TYPES: ReadonlySet<string> = new Set<SourceType>(['article', 'preprint', 'book', 'chapter', 'conference', 'report', 'thesis', 'legal', 'dataset', 'other'])
 
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -91,12 +96,23 @@ export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {
   if (!isObject(body)) return fail('Neispravan zahtjev.')
   const projectId = projectIdOf(body)
   if (!projectId) return fail('Nedostaje ID projekta.')
-  if (!Array.isArray(body.dois) || !body.dois.length || body.dois.length > SOURCE_REQUEST_LIMITS.fetchMaxDois) return fail(`Pošalji 1 do ${SOURCE_REQUEST_LIMITS.fetchMaxDois} DOI-ja.`)
+  const pdfsRaw = body.pdfs === undefined ? [] : body.pdfs
+  const doisRaw = body.dois === undefined && Array.isArray(pdfsRaw) && pdfsRaw.length ? [] : body.dois
+  // Granica je zajednicka: PDF zauzima isto mjesto kao DOI.
+  if (!Array.isArray(doisRaw) || !Array.isArray(pdfsRaw) || !(doisRaw.length + pdfsRaw.length) || doisRaw.length + pdfsRaw.length > SOURCE_REQUEST_LIMITS.fetchMaxDois) return fail(`Pošalji 1 do ${SOURCE_REQUEST_LIMITS.fetchMaxDois} DOI-ja ili PDF adresa.`)
   const dois: string[] = []
-  for (const raw of body.dois) {
+  for (const raw of doisRaw) {
     const doi = typeof raw === 'string' && raw.length <= 200 ? cleanDoi(raw) : null
     if (!doi) return fail('Neispravan DOI.')
     if (!dois.includes(doi)) dois.push(doi)
   }
-  return { ok: true, value: { projectId, dois } }
+  const pdfs: FetchPdf[] = []
+  for (const raw of pdfsRaw) {
+    const url = isObject(raw) && typeof raw.url === 'string' && raw.url.length <= WEB_HIT_LIMITS.urlChars ? raw.url : ''
+    const title = isObject(raw) && typeof raw.title === 'string' ? raw.title.replace(/\s+/g, ' ').trim().slice(0, WEB_HIT_LIMITS.titleChars) : ''
+    if (!url || !title) return fail('Neispravna PDF adresa ili naslov.')
+    const type = (raw as Record<string, unknown>).type
+    if (!pdfs.some((pdf) => pdf.url === url)) pdfs.push({ url, title, ...(typeof type === 'string' && SOURCE_TYPES.has(type) ? { type: type as SourceType } : {}) })
+  }
+  return { ok: true, value: { projectId, dois, pdfs } }
 }

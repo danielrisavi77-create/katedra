@@ -45,6 +45,12 @@ describe('renderMarkdown: otkrivanje izvora', () => {
     expect(good).toContain('KVOTE PROFILA: ispunjene')
     expect(good).not.toContain('UPOZORENJE')
   })
+  it('web pogoci koji nisu usli na popis imaju razlog u izvješću; bez njih retka nema', () => {
+    const md = (webDropped: Array<{ title: string; url: string; reason: string }>) => renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: null, web, screening: 'x', accepted: 1, webDropped } }] })
+    const out = md([{ title: 'Rad\nbez autora', url: 'https://x.org/a', reason: 'pravilo isključivanja: bez autora' }])
+    expect(out).toContain('- WEB POGOCI IZVAN POPISA (1):\n  - Rad bez autora: pravilo isključivanja: bez autora (https://x.org/a)')
+    expect(md([])).not.toContain('IZVAN POPISA')
+  })
   it('upozorava kad je agent premasio granicu pretraga; bez podataka nema odjeljka', () => {
     const md = renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: null, web: { ...web, overLimit: 3 }, screening: 'x', accepted: 1 } }] })
     expect(md).toContain('UPOZORENJE: agent je izveo 3 pretraga više')

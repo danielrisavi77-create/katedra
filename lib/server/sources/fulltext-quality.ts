@@ -68,6 +68,9 @@ const BYLINE_CHARS = 4_000
 const collapse = (s: string) => foldDiacritics(s).replace(/[^a-z0-9]+/g, '')
 const titleTokens = (title: string) => [...new Set(foldDiacritics(title).split(/[^a-z0-9]+/).filter((w) => w.length >= 4))]
 
+/** Naslov po kojem se pripadnost teksta djelu moze provjeriti (barem dvije rijeci od cetiri slova). */
+export const hasCheckableTitle = (title: string): boolean => titleTokens(title).length >= 2
+
 function headText(record: Pick<EvidenceSourceRecord, 'passages'>, limit: number): string {
   let out = ''
   for (const passage of record.passages) {

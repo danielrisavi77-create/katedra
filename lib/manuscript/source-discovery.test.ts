@@ -92,6 +92,24 @@ describe('full text fetch', () => {
     expect(out.failed).toBe(2)
   })
 
+  it('a web PDF without a DOI takes a slot by importance and is sent with its title; a source with neither is skipped', async () => {
+    const web = candidate('web:azop.hr:1', { doi: null, title: 'Smjernice', type: 'report', webPdfUrl: 'https://azop.hr/s.pdf' })
+    const far = Array.from({ length: 12 }, (_, i) => candidate(`doi:10.1000/f${i}`))
+    const list = [candidate('doi:10.1000/a'), candidate('web:x', { doi: null }), web]
+    const all = new Set([...list, ...far].map((c) => c.id))
+    expect(fullTextTargets(list, all).map((c) => c.id)).toEqual(['web:azop.hr:1', 'doi:10.1000/a'])
+    expect(fullTextTargets([...far, web], all, 6).map((c) => c.id)).not.toContain(web.id)
+    const bodies: unknown[] = []
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify({ results: [{ url: 'https://azop.hr/s.pdf', ok: true, record: record('src_x') }, { doi: '10.1000/a', ok: false, code: 'not_open_access' }] }), { status: 200 })
+    })
+    const out = await fetchFullTexts('p1', fullTextTargets(list, all), { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(bodies).toEqual([{ projectId: 'p1', dois: ['10.1000/a'], pdfs: [{ url: 'https://azop.hr/s.pdf', title: 'Smjernice', type: 'report' }] }])
+    expect(out.records.map((r) => r.sourceId)).toEqual([web.id])
+    expect(out.failures).toEqual([{ id: 'doi:10.1000/a', code: 'not_open_access' }])
+  })
+
   it('a refused call (rate limit) is waited out and repeated; what arrived stays and nothing is lost', async () => {
     let n = 0
     const waits: number[] = []
