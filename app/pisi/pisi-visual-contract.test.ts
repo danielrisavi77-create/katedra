@@ -43,7 +43,7 @@ it('defines the quiet manuscript composition contract', () => {
 
 it('constrains the desktop action zone so account controls cannot overflow', () => {
   expect(css).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr)')
-  expect(css).toContain('.pis-desktop-account { min-width: 0; max-width: clamp(150px, 18vw, 260px); overflow: hidden; }')
+  expect(css).toContain('.pis-desktop-account { flex: 0 1 auto; min-width: 0; max-width: min(520px, 46vw); }')
   expect(css).toContain('.pis-desktop-account .pis-account { min-width: 0; display: block; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }')
   expect(css).toContain('.pis-account-group .pis-pass-status { flex: 0 0 auto; }')
 })
