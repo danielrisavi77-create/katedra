@@ -113,7 +113,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     setVerdicts((current) => ({ ...current, [candidate.id]: '' }))
     foundSources.exclude(projectId, candidate.id, false)
     onAddSource?.({ ...candidateToManuscriptSource(candidate), screening: screened })
-    if (!candidate.doi || !store) return
+    if ((!candidate.doi && !candidate.webPdfUrl) || !store) return
     foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [candidate.id]: 'pending' } }))
     const result = await fetchFullTexts(projectId, [candidate], { fetchImpl })
     let read = false

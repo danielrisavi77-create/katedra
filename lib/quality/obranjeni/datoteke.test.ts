@@ -252,6 +252,16 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
     expect(fullTextCell({ ...got.report, passagesPerChapter: { Uvod: 1, Analiza: 0 } })).toBe('1/2 izvora, 1 odlomaka, poslano uz poglavlja 1')
   })
 
+  it('PDF web pogotka bez DOI-ja ulazi u isti broj pokusaja, s vrstom i autorima za provjeru pripadnosti', async () => {
+    const seen: unknown[] = []
+    const ingest: IngestFn = async (candidate) => { seen.push(candidate); return { ok: false, code: 'robots_disallowed', attempts: [] } }
+    const web = { ...cand('web:azop', null), type: 'report' as const, webPdfUrl: 'https://azop.hr/s.pdf' }
+    const got = await fetchCaseFullText({ candidates: [web, cand('web:bez', null), ...Array.from({ length: 20 }, (_, i) => cand(`doi:10.1000/${i}`, `10.1000/x${i}`))], ingest })
+    expect(got.report.attempted).toBe(FULLTEXT_MAX_DOIS)
+    expect(seen[0]).toEqual({ doi: null, oaPdfUrl: null, title: 'T web:azop', type: 'report', firstPage: null, webPdfUrl: 'https://azop.hr/s.pdf', authors: ['Bobba'] })
+    expect(seen[1]).not.toHaveProperty('webPdfUrl')
+  })
+
   it('razlog neuspjeha ide uz izvor (ingest_failed nosi poruku: PDF predug), a benchmark pokusava isti broj DOI-ja kao produkcija', async () => {
     const ingest: IngestFn = async (candidate) => (candidate.doi === '10.1000/a'
       ? { ok: false, code: 'ingest_failed', attempts: [], message: 'PDF ima vise od 300 stranica.' }

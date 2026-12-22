@@ -9,7 +9,7 @@
 // nije ostao ni sažetak ni odlomak dobiva jedan kratak redak i ide na kraj (buildSourceParts ga vraća
 // odvojeno, da proračun može njega rezati prvog); klasa A do X stoji u retku samo kad je dokazana; za FPZG
 // tvrdnja iz sažetka članka citira prvu stranicu članka kad je poznata iz metapodataka, inače marker.
-import { citationKeyOf, isAuthorlessLegal, legalFootnoteExample, legalInTextExample } from '../../academic/legal-source'
+import { citationKeyOf, isAuthorlessLegal, isJudgment, legalFootnoteExample, legalInTextExample } from '../../academic/legal-source'
 import { MARKERS } from '../../academic/markers'
 import { cleanAbstract } from '../../academic/source-names'
 import type { SectionRole } from '../../academic/section-roles'
@@ -81,16 +81,23 @@ function locatorOf(urlOrDoi: string | undefined): string | null {
  * članak. sourceRules prepoznaje blok s takvim izvorom po LEGAL_LOCATOR_TAG i dodaje pravilo za pravne izvore.
  */
 export const LEGAL_LOCATOR_TAG = 'lokator: članak'
+/** Sudska odluka se citira po točki; sourceRules po ovoj oznaci dodaje pravilo za presude. */
+export const JUDGMENT_LOCATOR_TAG = 'lokator: točka presude'
 function legalTag(source: ManuscriptSourceV1, footnotes = false): string[] {
   if (!isAuthorlessLegal(source)) return []
   const example = footnotes ? legalFootnoteExample(source) : legalInTextExample(source)
-  return [`${LEGAL_LOCATOR_TAG}${example ? `, npr. ${example}` : ''}`]
+  return [`${isJudgment(source) ? JUDGMENT_LOCATOR_TAG : LEGAL_LOCATOR_TAG}${example ? `, npr. ${example}` : ''}`]
 }
 
-function pageOf(passage: EvidenceSnapshot): string {
+/**
+ * Lokator uz odlomak. Redni broj odlomka (`passage`) se ne prikazuje: to je položaj u Katedri, a ne oznaka u izvoru, pa bi
+ * "odl. 374" u radu izgledao kao točan navod. Bez pouzdanog lokatora stoji oznaka za provjeru.
+ */
+function pageOf(passage: EvidenceSnapshot, source: ManuscriptSourceV1 | null): string {
   // Službeni tekst propisa: lokator je članak (stavak je na početku teksta odlomka), nikad stranica.
   if (passage.pageKind === 'article' && passage.pageLabel) return `čl. ${passage.pageLabel}`
-  if (passage.pageLabel === null || passage.pageKind === 'none') return `bez paginacije, odl. ${passage.passage}`
+  if (source && isJudgment(source)) return passage.points ? `t. ${passage.points.replace('-', ' do ')}` : `broj točke nepoznat, ${MARKERS.checkPage}`
+  if (passage.pageLabel === null || passage.pageKind === 'none') return source?.type === 'legal' ? `bez oznake članka, ${MARKERS.checkArticle}` : `bez paginacije, ${MARKERS.checkPage}`
   if (passage.pageKind === 'physical') return `str. ${passage.pageLabel} fizička, ${MARKERS.checkPage}`
   return `str. ${passage.pageLabel}`
 }
@@ -181,7 +188,7 @@ function headOf(entry: Entry, fullText: boolean, withFirstPage = false, footnote
 }
 
 function passageLines(entry: Entry): string[] {
-  return entry.passages.map((passage, index) => `  [${entry.key}.${index + 1}, ${pageOf(passage)}] "${clip(passage.text.replace(/\s+/g, ' ').trim(), PASSAGE_QUOTE_CHARS)}"`)
+  return entry.passages.map((passage, index) => `  [${entry.key}.${index + 1}, ${pageOf(passage, entry.source)}] "${clip(passage.text.replace(/\s+/g, ' ').trim(), PASSAGE_QUOTE_CHARS)}"`)
 }
 
 function render(entry: Entry, abstractChars: number, fullText: boolean, footnotes = false): string {
@@ -245,6 +252,9 @@ const QUALITY_RULE = '- Izvor s oznakom "klasa E" ili "klasa X" ne nosi nijednu 
 /** glas_fpzg.md §3 i pisanje.md §2: pravni izvor citira se kraticom iz retka i člankom, ne stranicom. */
 const LEGAL_RULE = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": ključ za citat je kratica iz retka (prvi put puni naziv i "u nastavku: kratica"), lokator je članak, npr. (UEU, 2016: čl. 24), nikad ${MARKERS.checkPage}. Broj članka uzmi iz odlomka "čl. N" ili iz izvatka; što piše u članku tvrdi samo iz odlomka službenog teksta, a broj koji nemaš u građi nosi ${MARKERS.checkArticle}.`
 
+/** Presuda: točka iz teksta odlomka. Odlomak s više točaka: broj ispred rečenice u odlomku označava početak te točke. */
+const judgmentRule = (footnotes: boolean): string => `- Sudska odluka s oznakom "${JUDGMENT_LOCATOR_TAG}": lokator je točka, npr. ${footnotes ? '^[Naziv predmeta, br. zahtjeva ili predmeta, sud, t. 45]' : '(Naziv predmeta, godina: t. 45)'}, nikad "čl. N" ni "str. N". Broj točke uzmi samo iz oznake "t. N" uz odlomak; kad odlomak nosi više točaka ("t. 45 do 46"), točka počinje svojim brojem u tekstu odlomka ("46. ..."), a tekst prije njega pripada prethodnoj. Bez poznate točke stavi ${MARKERS.checkPage}${footnotes ? ' iza zatvorene fusnote' : ' umjesto lokatora'}.`
+
 /** Fusnotni dijalekt (pravo, Chicago): ista pravila, ali navod stoji u fusnoti, a ne u zagradi (autor, godina). */
 const KEY_RULE = 'Ključ za citat je autor i godina iz retka izvora.'
 const KEY_RULE_FOOTNOTES = 'Izvor se navodi u fusnoti ^[...], prvi put punim podacima iz retka izvora: ^[Prezime, Prezime, Naslov, Časopis ili nakladnik, godina, str. N], a svaki sljedeći put skraćeno ^[Prezime, Skraćeni naslov, godina, str. N]; navod (autor, godina) u zagradi u ovom radu ne rabiš.'
@@ -254,7 +264,7 @@ const LEGAL_RULE_FOOTNOTES = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": u
 
 export const SOURCE_RULES = [
   'PRAVILA ZA IZVORE:',
-  `- [I1], [I2] ... su stalni id-ovi izvora (redom popisa rada), [I1.1] id odlomka iz punog teksta izvora. ${KEY_RULE}`,
+  `- [I1], [I2] ... su stalni id-ovi izvora (redom popisa rada), [I1.1] interni id odlomka iz punog teksta izvora; ni id ni redni broj odlomka nije lokator i ne ide u citat (nikad "odl. N"). ${KEY_RULE}`,
   `- Porijeklo: "${PROVENANCE_LABEL.registry}" znači da su autori, godina i naslov iz bibliografskog registra, ne da je itko izvor pročitao; "${PROVENANCE_LABEL.web}" znači da je poveznica stvarna, a autore i godinu treba provjeriti; "${PROVENANCE_LABEL.student}" znači da ga je student dodao; "${FULL_TEXT_LABEL}" znači da su odlomci izvučeni iz punog teksta.`,
   '- O sadržaju izvora tvrdi samo ono što piše u njegovu izvatku sažetka ili odlomcima ispod. Ne zaključuj o sadržaju iz naslova.',
   `- Izvor s oznakom "ne pripisuj tvrdnje" (samo metapodaci ili neprikazan sažetak) smiješ spomenuti samo kao postojeću literaturu, bez tvrdnje o tome što u njemu piše; tvrdnja kojoj treba takav izvor nosi ${MARKERS.needsSource}.`,
@@ -279,6 +289,7 @@ export function sourceRules(options: { unitId?: string | null; withQualityClass?
   if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
   if (usesAbstractFirstPage(options.unitId)) rules = `${rules}\n${WHOLE_WORK_RULE_FPZG}`
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${options.footnotes ? LEGAL_RULE_FOOTNOTES : LEGAL_RULE}`
+  if (options.block?.includes(JUDGMENT_LOCATOR_TAG)) rules = `${rules}\n${judgmentRule(Boolean(options.footnotes))}`
   if (options.footnotes) rules = rules.replace(KEY_RULE, KEY_RULE_FOOTNOTES).replace(SECONDARY_RULE, SECONDARY_RULE_FOOTNOTES)
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules
 }

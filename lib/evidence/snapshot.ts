@@ -8,6 +8,7 @@ import type { ManuscriptSectionV1 } from '../manuscript/types'
 import { capPerSource, rankForFocus, type PassageFocus } from './focus'
 import { looksLikeReferences, materialPassages } from './passages'
 import { clipAtWord } from './text'
+import { pointLabel } from './points'
 import type { EvidencePassage, EvidenceSourceRecord } from './types'
 
 export { looksLikeReferences }
@@ -39,6 +40,13 @@ export interface EvidenceForSectionInput {
   perSource?: number
 }
 
+/** Zapis odlomka za zahtjev; broj točke ide uz odlomak kad ga tekst izvora pouzdano nosi (presude). */
+function snapshotOf(records: readonly EvidenceSourceRecord[], passage: EvidencePassage, text: string): EvidenceSnapshot {
+  const record = records.find((item) => item.sourceId === passage.sourceId)
+  const points = record ? pointLabel(record, passage, text) : null
+  return { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, ...(points ? { points } : {}), text }
+}
+
 /**
  * Najrelevantniji odlomci za dio rada: najbolji odlomak svakog izvora prvi (server uzima prve kao evidenceTop), zatim
  * ostali. Poglavlje s potpoglavljima bira po potpoglavlju (naslov, sadržaj i imena iz plana), naizmjence, da nijedno ne
@@ -58,7 +66,7 @@ export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnap
     const text = clipAtWord(passage.text, SNAPSHOT_PASSAGE_CHARS)
     if (!text || chosen.size >= maxPassages || used + text.length > maxChars) return false
     used += text.length
-    chosen.set(passage, { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, text })
+    chosen.set(passage, snapshotOf(input.records, passage, text))
     return true
   }
   const whole = rankForFocus(input.focus, passages).map(({ passage }) => passage)
@@ -109,7 +117,7 @@ export function planEvidence(input: { records: readonly EvidenceSourceRecord[]; 
     if (!allowed.has(record.sourceId) || out.some((item) => item.sourceId === record.sourceId) || out.length >= WRITING_TASK_LIMITS.evidencePassages) continue
     const [best] = evidenceForSection({ records: [record], sourceIds: [record.sourceId], focus, perSource: 1, maxPassages: 1 })
     const first = materialPassages(record)[0]
-    const chosen = best ?? (first ? { sourceId: first.sourceId, pageLabel: first.pageLabel, pageKind: first.pageKind, passage: first.passage, text: first.text } : null)
+    const chosen = best ?? (first ? snapshotOf([record], first, first.text) : null)
     if (chosen) out.push({ ...chosen, text: clipAtWord(chosen.text, PLAN_SNAPSHOT_CHARS) })
   }
   return out
