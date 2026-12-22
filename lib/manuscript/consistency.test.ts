@@ -36,6 +36,13 @@ describe('kratice u radu', () => {
     ))
     expect(report.undefined).toEqual([])
   })
+
+  it('Katedrine oznake u tekstu nisu kratice, a prava kratica do njih jest', () => {
+    const report = abbreviationReport(work(
+      section('Analiza', 0, [para('Rast je spor (Ivić, 2020) [PROVJERI STR.]. Prema DZS-u [TREBA IZVOR] i anketi [PODATAK: N ispitanika].')]),
+    ))
+    expect(report.undefined).toEqual(['DZS'])
+  })
 })
 
 describe('unakrsne reference', () => {

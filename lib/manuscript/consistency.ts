@@ -69,8 +69,11 @@ function expansionFor(before: string, abbreviation: string): string | null {
   return first && abbreviation[0] === first ? picked.join(' ') : null
 }
 
+/** Katedrine oznake ([PROVJERI STR.], [TREBA IZVOR], [PODATAK: ...]) nisu kratice rada; razmaci čuvaju položaje. */
+const OWN_MARKER = /\[(?:TREBA|PROVJERI|PODATAK|DOPUNI)[^\]\n]*\]/g
+
 export function abbreviationReport(manuscript: Pick<ManuscriptV1, 'sections'>): AbbreviationReport {
-  const text = workText(manuscript)
+  const text = workText(manuscript).replace(OWN_MARKER, (marker) => ' '.repeat(marker.length))
   const definitions = new Map<string, { expansion: string; index: number; count: number }>()
   for (const match of text.matchAll(DEFINITION)) {
     const abbreviation = match[2]
