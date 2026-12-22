@@ -11,6 +11,8 @@ import type { VersionHistory } from '../../../lib/manuscript/versions-history'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
 import { DefensePanel } from './defense-panel'
+import { PaperReviewPanel } from './paper-review-panel'
+import { RuleCoverageNotice } from './rule-coverage-notice'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
 import type { MentorFeedbackItem, MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import { RequestedLengthField } from './requested-length-field'
@@ -116,7 +118,7 @@ export function ProjectDrawer({
         </header>
         {/* Primary destinations (Literatura, Mentor, Predaja) open as a single panel; the tab strip only carries secondary tools. */}
         {!PANEL_TITLES[tab] && <nav aria-label="Alati">
-          {([['plan', 'Projekt'], ['rules', 'Pravila'], ['history', 'Povijest'], ['help', 'Pomoć']] as const).map(([value, label]) => <button type="button" key={value} className={tab === value ? 'is-active' : ''} onClick={() => selectTab(value)}>{label}</button>)}
+          {([['plan', 'Projekt'], ['rules', 'Pravila'], ['review', 'Pregled rada'], ['history', 'Povijest'], ['help', 'Pomoć']] as const).map(([value, label]) => <button type="button" key={value} className={tab === value ? 'is-active' : ''} onClick={() => selectTab(value)}>{label}</button>)}
           {manuscript.workType !== 's' && <button type="button" className={tab === 'defense' ? 'is-active' : ''} onClick={() => selectTab('defense')}>Obrana</button>}
         </nav>}
 
@@ -164,6 +166,7 @@ export function ProjectDrawer({
                 <label>Citatni stil<input value={manuscript.meta.citationStyle || ''} onChange={(event) => onMetaChange('citationStyle', event.target.value)} /></label>
                 <label>Rok<input type="date" value={manuscript.meta.deadline || ''} onChange={(event) => onMetaChange('deadline', event.target.value)} /></label>
               </div>
+              <RuleCoverageNotice workType={manuscript.workType} unitId={manuscript.meta.unitId} profileId={manuscript.meta.profileId} className="pis-boundary-note" />
               {onRequestedLengthChange && <RequestedLengthField key={manuscript.projectId} value={manuscript.meta.requestedLength} profileId={manuscript.meta.profileId} onChange={onRequestedLengthChange} />}
               <p className="pis-boundary-note">Katedra ova pravila koristi za coaching. Samo Lekta provjerava postoji li tehnička usklađenost u stvarnom DOCX dokumentu.</p>
             </section>
@@ -198,8 +201,15 @@ export function ProjectDrawer({
             </section>
           )}
 
+          {tab === 'review' && (
+            <section>
+              <p className="pis-kicker">Prije predaje</p><h3>Pitanja koja rad otvara.</h3>
+              <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} />
+            </section>
+          )}
+
           {tab === 'defense' && manuscript.workType !== 's' && (
-            <DefensePanel manuscript={manuscript} openMentorTasks={mentorTasks.filter((task) => !task.done).length} />
+            <DefensePanel manuscript={manuscript} mentorTasks={mentorTasks} openMentorTasks={mentorTasks.filter((task) => !task.done).length} />
           )}
 
           {tab === 'help' && (

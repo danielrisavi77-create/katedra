@@ -161,7 +161,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const canonical = pack.structure[manuscript.workType].map((item) => item.title).join(', ')
   const pages = targetPages(manuscript.workType, profile)
   const hasData = hasStudentData(manuscript)
-  const level = levelLinesForData(levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData, research: input.spec?.method?.kind ?? null }), hasData, input.spec?.method?.kind ?? null)
+  const level = levelLinesForData(levelPromptLines(input.spec?.level ?? DEFAULT_LEVEL[manuscript.workType], { hasData, research: input.spec?.method?.kind ?? null, workType: manuscript.workType }), hasData, input.spec?.method?.kind ?? null)
   const separateTheory = input.spec ? input.spec.sections.some((item) => item.role === 'teorija' || item.role === 'pregled_literature') : false
   const big = manuscript.workType !== 's'
   const citation = resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: input.overlay?.citation, discipline })
