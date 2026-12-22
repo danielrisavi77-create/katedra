@@ -4,6 +4,7 @@
  * Ovdje su samo tipovi, popis vrsta i granice veličine; nema teksta uputa modelu.
  */
 
+import type { RequestedLength } from '../academic/requested-length'
 import type { AutopilotPlan } from './autopilot'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
 
@@ -90,6 +91,7 @@ export interface MetaSnapshot {
   unitId?: string
   profileId?: string
   researchKind?: 'empirijski' | 'teorijski'
+  requestedLength?: RequestedLength
 }
 
 export interface ManuscriptSnapshot {

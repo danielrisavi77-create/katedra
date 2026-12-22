@@ -4,9 +4,10 @@ import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
-import { findAcademicUnits, listProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus, UNIT_RULE_STATUS_LABEL, type AcademicCatalog, type AcademicUnit, type UnitRuleStatus } from '../../../lib/manuscript/academic-catalog'
+import { displayAcademicProfile, findAcademicUnits, listProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus, UNIT_RULE_STATUS_LABEL, type AcademicCatalog, type AcademicUnit, type UnitRuleStatus } from '../../../lib/manuscript/academic-catalog'
 import type { LegacyWorkType } from '../../../lib/manuscript/types'
 import type { OnboardingInitialValues, OnboardingResult } from './onboarding-flow'
+import { RequestedLengthField } from './requested-length-field'
 
 const WORK_TYPES: ReadonlyArray<readonly [LegacyWorkType, string]> = selectableWorkTypes()
 const MAX_OPTIONS = 6
@@ -32,6 +33,9 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
   const [title, setTitle] = useState(initialValues?.title || '')
   const [suggestTopic, setSuggestTopic] = useState(false)
   const [addSources, setAddSources] = useState(Boolean(initialValues?.materials?.includes('sources')))
+  const [requestedLength, setRequestedLength] = useState(initialValues?.requestedLength)
+  const [lengthOpen, setLengthOpen] = useState(Boolean(initialValues?.requestedLength))
+  const [chosenProfileId, setChosenProfileId] = useState(initialValues?.profileId || '')
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const facultyId = useId()
@@ -42,6 +46,9 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
   const options = useMemo(() => (catalog ? findAcademicUnits(catalog, institution).slice(0, MAX_OPTIONS) : []), [catalog, institution])
   const inferredUnit = useMemo(() => (catalog && !unitId ? resolveUniqueAcademicUnit(catalog, institution) : null), [catalog, institution, unitId])
   const activeUnitId = unitId || inferredUnit?.id || ''
+  // Više studija za istu vrstu rada: opseg i pravila ovise o studiju, pa ga student može (ne mora) odabrati.
+  const profiles = useMemo(() => (catalog && activeUnitId && workType ? listProfilesForUnit(catalog, activeUnitId, workType) : []), [catalog, activeUnitId, workType])
+  const selectedProfile = profiles.length === 1 ? profiles[0] : profiles.find((profile) => profile.id === chosenProfileId)
   const statusOf = (unit: AcademicUnit): UnitRuleStatus => (catalog ? unitRuleStatus(catalog, unit.id) : 'none')
 
   useEffect(() => {
@@ -76,9 +83,9 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
     let profileId = initialValues?.profileId || ''
     let program = initialValues?.program || ''
     if (catalog && activeUnitId) {
-      // Samo kad je izbor jednoznačan; inače program ostaje prazan kao u čarobnjaku (nije obavezan).
-      const profiles = listProfilesForUnit(catalog, activeUnitId, workType)
-      if (profiles.length === 1) { profileId = profiles[0].id; program = profiles[0].label } else { profileId = ''; program = '' }
+      // Jedini ili studentov odabrani studij; inače program ostaje prazan kao u čarobnjaku (nije obavezan).
+      profileId = selectedProfile?.id ?? ''
+      program = selectedProfile?.label ?? ''
     }
     const topic = suggestTopic ? '' : title.trim()
     onComplete({
@@ -94,6 +101,7 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
       importedText: '',
       currentState: topic ? 'topic' : 'no_topic',
       materials: addSources ? ['sources'] : [],
+      ...(requestedLength ? { requestedLength } : {}),
     })
   }
 
@@ -150,6 +158,16 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
         </div>
       </div>
 
+      {profiles.length > 1 && (
+        <div className="pis-ms-field">
+          <label htmlFor={`${facultyId}-study`} className="pis-ms-label">Studij (neobavezno)</label>
+          <select id={`${facultyId}-study`} className="pis-ms-input" value={selectedProfile?.id ?? ''} onChange={(event) => setChosenProfileId(event.target.value)}>
+            <option value="">Nije odabran</option>
+            {profiles.map((profile) => <option key={profile.id} value={profile.id}>{displayAcademicProfile(profile)}</option>)}
+          </select>
+        </div>
+      )}
+
       <div className="pis-ms-field">
         <label htmlFor={topicId} className="pis-ms-label">Tema</label>
         <textarea
@@ -164,8 +182,10 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
         <div className="pis-ms-links">
           <button type="button" aria-pressed={suggestTopic} onClick={() => setSuggestTopic((value) => !value)}>Predloži mi temu</button>
           <button type="button" aria-pressed={addSources} onClick={() => setAddSources((value) => !value)}>Dodaj izvore (PDF)</button>
+          <button type="button" aria-expanded={lengthOpen} onClick={() => setLengthOpen((value) => !value)}>Upiši traženi opseg</button>
         </div>
         {addSources && <p className="pis-ms-hint" role="status">Izvore (PDF) učitavaš u projektu, odmah nakon plana.</p>}
+        {lengthOpen && <RequestedLengthField value={requestedLength} profileId={selectedProfile?.id} onChange={setRequestedLength} />}
       </div>
 
       <div className="pis-ms-foot">

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
 import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, listProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus } from './academic-catalog'
@@ -68,5 +70,36 @@ describe('academic catalog', () => {
     expect(listProfilesForUnit(catalog, 'unizd', 'z')).toHaveLength(0)
     // Negativna kontrola: pretraga bez upita i dalje reze na 12, pa nije prikladna za izbornik bez pretrage.
     expect(findProfilesForUnit(catalog, 'unizd', 'd')).toHaveLength(12)
+  })
+})
+
+describe('puni službeni naziv fakulteta (stvarni paket)', () => {
+  const real = createAcademicCatalog(JSON.parse(readFileSync(new URL('../../public/katedra-pack.json', import.meta.url), 'utf8')))
+  const officialName = (unit: { name: string; inst: string }) => `${unit.name} ${unit.inst.replace(/^Sveučilište/, 'Sveučilišta')}`
+  const members = real.units.filter((unit) => unit.inst.startsWith('Sveučilište') && unit.inst !== unit.name)
+
+  it.each([
+    ['Pravni fakultet Sveučilišta u Zagrebu', 'pravo'],
+    ['Pravni fakultet Sveučilišta u Rijeci', 'pravri'],
+    ['Ekonomski fakultet Zagreb', 'efzg'],
+    ['Filozofski fakultet Sveučilišta Josipa Jurja Strossmayera u Osijeku', 'ffos'],
+    ['Građevinski fakultet Sveučilišta u Zagrebu', 'grad'],
+    ['Sveučilište u Zadru', 'unizd'],
+  ])('%s', (query, id) => {
+    expect(resolveUniqueAcademicUnit(real, query)?.id).toBe(id)
+    expect(findAcademicUnits(real, query)[0]?.id).toBe(id)
+  })
+
+  it('svaka sastavnica sveučilišta nalazi se po nazivu sa sveučilištem i ne veže se uz krivu', () => {
+    expect(members.length).toBeGreaterThan(90)
+    expect(members.filter((unit) => !findAcademicUnits(real, officialName(unit)).some((hit) => hit.id === unit.id)).map((unit) => unit.id)).toEqual([])
+    expect(members.filter((unit) => resolveUniqueAcademicUnit(real, officialName(unit))?.id !== unit.id).map((unit) => unit.id)).toEqual([])
+  })
+
+  it('negativna kontrola: sveučilište bez fakulteta, krivi grad i nepoznata ustanova ne vežu profil', () => {
+    for (const query of ['Sveučilište u Zagrebu', 'Zagreb', 'fakultet', 'Pravni fakultet u Zadru', 'Pravni fakultet Sveučilišta u Mostaru', 'Filozofski fakultet Zagreb Rijeka']) {
+      expect(resolveUniqueAcademicUnit(real, query), query).toBeNull()
+    }
+    expect(findAcademicUnits(real, 'Pravni fakultet Sveučilišta u Mostaru')).toEqual([])
   })
 })

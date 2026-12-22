@@ -24,6 +24,7 @@ type PackProfile = {
   sections?: string[]
   manualChecks?: string[]
   submissionFacts?: string[]
+  facts?: string[]
   writing?: unknown
   draft?: unknown
   font?: unknown
@@ -84,6 +85,8 @@ function toHint(p: PackProfile): DoctrineProfileHint {
   if (Array.isArray(p.sections)) hint.sections = p.sections
   if (Array.isArray(p.manualChecks)) hint.manualChecks = p.manualChecks
   if (Array.isArray(p.submissionFacts)) hint.submissionFacts = p.submissionFacts
+  // Kratke činjenice profila: u njima je i opseg naveden samo tekstom ("preporučeni opseg oko 30 stranica").
+  if (Array.isArray(p.facts)) hint.facts = p.facts
   const writing = normalizeProfileWriting(p.writing)
   if (writing) hint.writing = writing
   const draft = normalizeProfileDraft(p.draft)

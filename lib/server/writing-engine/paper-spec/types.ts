@@ -77,7 +77,7 @@ export interface PaperSpec {
   sections: PaperSpecSection[]
   /** Metodologija ili pristup i građa; nedostaje samo u specifikacijama izrađenim prije RP4. */
   method?: PaperMethod
-  totalWords: { min: number; max: number; target: number; basis: string }
+  totalWords: { min: number; max: number; target: number; basis: string; /** Traženi opseg izlazi iz pravila profila. */ conflict?: string }
   /** Tema kad kaže više od naslova (razdoblje, građa, područje); plan je ne smije suziti ni ispustiti. */
   topicScope?: string
   citation: { key: string; known: boolean; confirmed: boolean }

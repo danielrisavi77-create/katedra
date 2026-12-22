@@ -32,6 +32,7 @@ body:has(.pis-ms), body:has(.pis-mp), body:has(.pis-mf) { overflow: auto; backgr
 }
 .pis-ms-input::placeholder { color: var(--pis-faint); opacity: 1; font-size: 17px; }
 .pis-ms-input:focus-visible { box-shadow: 0 1.5px 0 var(--pis-ink); }
+select.pis-ms-input { text-overflow: ellipsis; font-size: 19px; }
 .pis-ms-topic { resize: none; padding: 4px 0; min-height: 66px; }
 .pis-ms-topic:disabled { opacity: .7; }
 
