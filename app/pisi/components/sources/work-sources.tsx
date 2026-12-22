@@ -94,6 +94,7 @@ export function WorkSources({ manuscript, onAddSource, onRemoveSource, onUpdateS
     <div className="pis-work-sources">
       <div className="pis-inline-form"><input value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} placeholder="Naslov izvora" /><input value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="DOI ili poveznica" /><button type="button" onClick={addSource} disabled={busy}>Dodaj</button></div>
       <p className="pis-boundary-note">Dodani izvor Katedra odmah provjerava za temu rada. {SCREEN_COST_NOTE}</p>
+      <p className="pis-boundary-note"><a href="/podijeli">Podijeljene ili zalijepljene poveznice i datoteke</a></p>
       {unscreened.length > 0 && (
         <div className="pis-screen-banner" role="status">
           <p>{unscreened.length === 1 ? '1 izvor nije provjeren za temu rada, pa ga' : `${unscreened.length} izvora nije provjereno za temu rada, pa ih`} Katedra ne koristi u planu, poglavljima ni provjeri citata.</p>

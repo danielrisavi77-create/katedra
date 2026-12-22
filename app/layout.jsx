@@ -1,11 +1,13 @@
 import './globals.css'
 import { AuthProvider } from '@/lib/hooks/useAuth'
 import ScrollToTop from './scroll-to-top'
+import PwaRegister from './pwa-register'
 import { ThemeProvider } from './theme-provider'
 
 export const metadata = {
   title: 'Katedra — od teme do obrane',
   description: 'AI kopilot za seminarski, završni i diplomski rad.',
+  icons: { apple: '/icons/katedra-180.png' },
 }
 
 // Postavlja data-theme prije prvog iscrtavanja (bez bljeska). CSP u next.config.mjs dopušta inline skripte.
@@ -22,6 +24,7 @@ export default function RootLayout({ children }) {
         <ThemeProvider>
           <AuthProvider>
             <ScrollToTop />
+            <PwaRegister />
             {children}
           </AuthProvider>
         </ThemeProvider>

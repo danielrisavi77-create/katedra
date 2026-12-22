@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { splitAnswerNotes } from '../../../lib/academic/answer-notes'
 
 import { normalizeLektaHandoffHashForLegacyEngine } from '../../../lib/academic-suite/handoff'
+import { SharedSourceInbox } from './shared-source-inbox'
 import { ensureGuestProjectIdentity } from '../../../lib/academic-suite/guest-project'
 import { buildProjectAuthRedirect } from '../../../lib/auth/project-redirect'
 import { useAuth } from '../../../lib/hooks/useAuth'
@@ -1060,6 +1061,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   return (
     <>
       {bootError && <div className="pis-storage-warning" role="status">{bootError}</div>}
+      <SharedSourceInbox projectId={manuscript.projectId} onAddSource={(source) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))} />
       <CloudSyncConflictDialog conflict={cloudSync.conflict} notice={cloudSync.notice} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
       <WorkspaceShell
         manuscript={manuscript}
