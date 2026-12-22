@@ -232,6 +232,8 @@ function ColumnCard({ column, onChange }: { column: Column; onChange: (patch: Pa
     ...(review.notNumeric ? [`${review.notNumeric} nije broj, pa se preskače`] : []),
     ...(isNumeric ? [`od ${String(review.min).replace('.', ',')} do ${String(review.max).replace('.', ',')}`] : []),
   ].join(', ')
+  // Brojčane oznake traže značenje odmah; tekstualni odgovori već govore sami za sebe.
+  const levels = <div className="pod-levels">{review.levels.filter((level) => !isBlank(level) && !(column.treatCode && level === String(review.missingCode))).map((level) => <label key={level} className="pod-field">{level} znači<input value={column.labels?.[level] ?? ''} maxLength={120} placeholder={level} onChange={(event) => onChange({ labels: { ...column.labels, [level]: event.target.value } })} /></label>)}</div>
   return (
     <section className="pod-column" data-off={column.kind === 'izostavi' || undefined} aria-label={`Stupac ${review.header}`}>
       <div className="pod-grid">
@@ -243,7 +245,7 @@ function ColumnCard({ column, onChange }: { column: Column; onChange: (patch: Pa
       <p className="pod-facts">{facts}.{review.note && column.kind === 'izostavi' ? ` ${review.note}` : ''}</p>
       {column.kind === 'broj' && <label className="pod-field pod-short">Jedinica (neobavezno)<input value={column.unit ?? ''} maxLength={40} placeholder="npr. h, mm, %" onChange={(event) => onChange({ unit: event.target.value })} /></label>}
       {review.missingCode !== null && column.kind !== 'izostavi' && <label className="pod-check"><input type="checkbox" checked={column.treatCode} onChange={(event) => onChange({ treatCode: event.target.checked })} /> Vrijednost {review.missingCode} znači da nema odgovora.</label>}
-      {column.kind === 'kategorija' && <div className="pod-levels">{review.levels.filter((level) => !isBlank(level) && !(column.treatCode && level === String(review.missingCode))).map((level) => <label key={level} className="pod-field">{level} znači<input value={column.labels?.[level] ?? ''} maxLength={120} placeholder={level} onChange={(event) => onChange({ labels: { ...column.labels, [level]: event.target.value } })} /></label>)}</div>}
+      {column.kind === 'kategorija' && (isNumeric ? levels : <details><summary>Preimenuj ili spoji odgovore</summary>{levels}</details>)}
     </section>
   )
 }

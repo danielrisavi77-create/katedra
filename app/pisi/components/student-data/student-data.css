@@ -1,5 +1,5 @@
 /* Studentovi podaci: na mobitelu puni zaslon, na računalu središnji prozor. Boje su tokeni stranice Piši. */
-.pod-backdrop { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; background: rgba(11, 15, 23, .6); }
+.pod-backdrop { position: fixed; inset: 0; z-index: 130; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; background: rgba(11, 15, 23, .6); }
 .pod-dialog { display: flex; flex-direction: column; width: min(720px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 48px)); overflow: hidden; border-radius: 22px; background: var(--pis-paper, #f8f4ea); color: var(--pis-ink, #1c2433); font: 1rem/1.5 var(--pis-sans, system-ui, sans-serif); box-shadow: 0 30px 80px rgba(0, 0, 0, .45); }
 .pod-dialog *, .pod-dialog *::before { box-sizing: border-box; min-width: 0; }
 .pod-dialog > header { display: flex; align-items: center; gap: 12px; padding: 20px 16px 8px 24px; }
@@ -16,8 +16,9 @@
 .pod-dialog > footer { display: flex; justify-content: space-between; gap: 10px; padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--pis-line, rgba(28, 36, 51, .16)); }
 .pod-btn, .pod-choices button { min-height: 44px; border: 1px solid var(--pis-line-strong, rgba(28, 36, 51, .3)); border-radius: 12px; background: none; color: inherit; font: 500 1rem/1.3 var(--pis-sans, system-ui, sans-serif); cursor: pointer; }
 .pod-btn { padding: 8px 18px; }
-.pod-btn:hover:not(:disabled), .pod-choices button:hover { background: var(--pis-hover-surface, rgba(28, 36, 51, .05)); }
+.pod-btn:not(.is-primary):hover:not(:disabled), .pod-choices button:hover { background: var(--pis-hover-surface, rgba(28, 36, 51, .05)); }
 .pod-btn.is-primary { border-color: var(--pis-blue-dark, #1c2433); background: var(--pis-blue-dark, #1c2433); color: var(--pis-on-accent, #f3eee3); }
+.pod-btn.is-primary:hover:not(:disabled) { opacity: .9; }
 .pod-btn:disabled { opacity: .5; cursor: default; }
 .pod-link { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .pod-dialog :focus-visible { outline: 3px solid var(--pis-red, #9a3b1e); outline-offset: 2px; }
@@ -53,7 +54,7 @@
 .pod-ask legend { float: left; width: 100%; margin-bottom: 10px; color: var(--pis-ink, #1c2433); }
 .pod-ask .pod-row { clear: both; }
 .pod-details { margin: 18px 0 0; }
-.pod-details summary, .pod-results summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.pod-details summary, .pod-results summary, .pod-column summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
 .pod-results details { border-bottom: 1px solid var(--pis-line, rgba(28, 36, 51, .16)); }
 .pod-results ul { margin: 0 0 14px; padding: 0; list-style: none; columns: 2; column-gap: 24px; font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .pod-results li { padding: 3px 0; break-inside: avoid; }
@@ -68,6 +69,7 @@
 
 @media (max-width: 760px) {
   .pod-backdrop { place-items: end stretch; }
+  .pod-backdrop > * { min-width: 0; }
   .pod-dialog { width: 100%; height: 100dvh; max-height: none; border-radius: 0; }
   .pod-dialog[data-step='pitanje'], .pod-dialog[data-step='nemam'], .pod-dialog[data-step='osobno'] { height: auto; max-height: 92dvh; border-radius: 22px 22px 0 0; }
   .pod-dialog > header { padding: 14px 8px 4px 18px; }
