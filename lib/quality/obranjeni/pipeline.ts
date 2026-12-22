@@ -125,7 +125,7 @@ export function manuscriptSourceOf(s: PipelineSource): ManuscriptSourceV1 {
     ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}),
     ...(s.firstPage ? { firstPage: s.firstPage } : {}), ...(s.origin ? { origin: s.origin } : {}),
     ...(s.retrievedAt ? { retrievedAt: s.retrievedAt } : {}),
-    ...(s.volume ? { volume: s.volume } : {}), ...(s.issue ? { issue: s.issue } : {}), ...(s.pages ? { pages: s.pages } : {}),
+    ...(s.volume ? { volume: s.volume } : {}), ...(s.issue ? { issue: s.issue } : {}), ...(s.pages ? { pages: s.pages } : {}), ...(s.place ? { place: s.place } : {}),
   }
 }
 

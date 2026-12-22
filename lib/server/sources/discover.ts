@@ -269,6 +269,7 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     authors: mergedAuthors(a, b),
     year: a.year ?? b.year,
     ...mergedPlace(a, b),
+    ...(a.place || b.place ? { place: a.place ?? b.place } : {}),
     url: a.url ?? b.url,
     oaPdfUrl: a.oaPdfUrl ?? b.oaPdfUrl,
     ...(a.webPageUrl || b.webPageUrl ? { webPageUrl: a.webPageUrl ?? b.webPageUrl } : {}),
@@ -901,6 +902,7 @@ async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, en
         if (!record) continue
         if (!c.provider.includes('crossref')) c.provider = [...c.provider, 'crossref']
         Object.assign(c, mergedPlace(c, record))
+        if (!c.place && record.place) c.place = record.place
         if (!chapterAuthor(c)) c.authors = c.authors.length ? alignAuthors(c.authors, record.authors) : record.authors
       }
     } catch { left += part.length /* Crossref nedostupan: polja ostaju prazna */ }

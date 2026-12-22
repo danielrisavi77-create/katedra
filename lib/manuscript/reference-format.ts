@@ -106,6 +106,12 @@ function initialName(author: AuthorName): string {
   return author.given ? `${author.family}, ${initialsOf(author.given)}` : author.family
 }
 
+/** Pravila navođenja FPZG-a: "Anić, Vladimir i Silić, Josip", od trećeg autora "Babić, Stjepan i dr.", urednici uz oznaku "(ur)". */
+function fpzgAuthors(authors: AuthorName[], editors: boolean): string {
+  const names = authors.length >= 3 ? `${fullName(authors[0])} i dr.` : authors.map(fullName).join(' i ')
+  return names && editors ? `${names} (ur)` : names
+}
+
 function authorText(family: ReferenceStyleFamily, authors: AuthorName[]): string {
   if (!authors.length) return ''
   switch (family) {
@@ -132,6 +138,13 @@ function authorText(family: ReferenceStyleFamily, authors: AuthorName[]): string
  * izvor u Lektinu profilu fpzg-politologija-zavrsni; provjereno 2026-12-22): članak je "Politička misao 38(1): 5-11.", poglavlje
  * "(str. 101-131)" (spojnica među stranicama), ocjenski rad "(neobjavljen diplomski rad)", a naslov se piše slovima izvornika (bilj. 1).
  */
+const MONTHS = ['siječnja', 'veljače', 'ožujka', 'travnja', 'svibnja', 'lipnja', 'srpnja', 'kolovoza', 'rujna', 'listopada', 'studenoga', 'prosinca']
+/** "15. siječnja 2013.", kako datum pristupa pišu Pravila navođenja FPZG-a. */
+function wordyDate(iso: string | undefined): string {
+  const date = new Date(iso ?? '')
+  return `${date.getUTCDate()}. ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}.`
+}
+
 const isFpzgStyle = (style: string | null | undefined): boolean => /^fpzg/.test((style ?? '').toLowerCase().trim())
 
 /** Zapis kao odsječci teksta (kurziv gdje stil traži). */
@@ -141,9 +154,10 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   if (legal) return [{ text: legal }]
 
   const family = referenceStyleFamily(options.style)
-  const authors = authorText(family, authorNames(source.authors))
   const year = source.year || ''
   const fpzg = isFpzgStyle(options.style)
+  const names = authorNames(source.authors)
+  const authors = fpzg ? fpzgAuthors(names, source.type === 'book' && /navedene osobe su urednici/.test(source.notes ?? '')) : authorText(family, names)
   const title = cleanTitle(fpzg ? source.title.trim() : sentenceCaseTitle(source.title.trim(), source.abstract)).replace(/[\s,;]+$/, '')
   const place = publicationPlace(source)
   const thesis = source.type === 'thesis'
@@ -156,7 +170,7 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
   const web = Boolean(link) && !DOI_URL.test(link as string)
   const accessed = options.accessDate !== false && web ? croatianAccessDate(source.retrievedAt) : ''
-  const accessText = accessed ? (family === 'vancouver' ? `[citirano ${accessed}]` : `(pristupljeno ${accessed})`) : ''
+  const accessText = accessed ? (family === 'vancouver' ? `[citirano ${accessed}]` : fpzg ? `Pristupljeno ${wordyDate(source.retrievedAt)}` : `(pristupljeno ${accessed})`) : ''
 
   const out: ReferenceSegment[] = []
   const push = (text: string, italic = false) => { if (text) out.push(italic ? { text, italic } : { text }) }
@@ -192,7 +206,8 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
         const [kind, ...institution] = venue.split(', ')
         push(`${title.replace(/\.$/, '')} (${/disertacija$/i.test(kind) ? 'neobjavljena' : 'neobjavljen'} ${lowerFirst(kind)}).`)
         if (institution.length) push(` ${endStop(institution.join(', '))}`)
-      } else { titleParts(); if (!journalPart(' ', '', ': ')) venuePart() }
+      } else if (fpzg && source.type === 'book' && venue && source.place) { titleParts(); push(` ${source.place}: ${endStop(venue)}`) }
+      else { titleParts(); if (!journalPart(' ', '', ': ')) venuePart() }
       tail()
       break
     }

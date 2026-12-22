@@ -77,7 +77,7 @@ export const NUMERIC_KEY_SYNTAX = 'ispred interpunkcije prepiši ključ iz retka
 
 export const CITATION_DIALECTS: Record<string, string> = {
   'autor-godina': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
-  fpzg: 'FPZG autor-godina: u tekstu (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", godina bez točke; popis s uvlakom: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
+  fpzg: 'FPZG autor-godina: u tekstu (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", godina bez točke, dva autora (Marsh i Stoker, 2005), tri i više (Babić i dr, 2008); popis s uvlakom: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
   'apa-hr': 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
   efzg: 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
   apa: 'APA autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',

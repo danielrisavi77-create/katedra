@@ -20,6 +20,7 @@ interface CrossrefItem {
   'article-number'?: string
   /** Izdavač: za knjigu je to mjesto objave (naslova časopisa nema). */
   publisher?: string
+  'publisher-location'?: string
   link?: Array<{ URL?: string; 'content-type'?: string }>
 }
 
@@ -60,6 +61,7 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     authors: editors.length ? editors : authors,
     year: item.issued?.['date-parts']?.[0]?.[0] ?? null,
     venue: item['container-title']?.[0] ?? (type === 'book' || type === 'report' ? item.publisher?.trim() || null : null),
+    ...(type === 'book' || type === 'chapter' ? { place: item['publisher-location']?.trim() || undefined } : {}),
     url: isHttpUrl(item.URL) ? item.URL : `https://doi.org/${doi}`,
     abstract: item.abstract ? stripTags(item.abstract).replace(/^Abstract\s*/i, '') : null,
     language: normalizeLanguage(item.language),
@@ -71,7 +73,7 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
   return editors.length ? { ...candidate, registryNote: EDITORS_NOTE } : candidate
 }
 
-const SELECT = 'DOI,title,author,editor,issued,container-title,publisher,type,abstract,is-referenced-by-count,URL,page,volume,issue,article-number'
+const SELECT = 'DOI,title,author,editor,issued,container-title,publisher,publisher-location,type,abstract,is-referenced-by-count,URL,page,volume,issue,article-number'
 
 export const crossref: SourceConnector = {
   id: 'crossref',

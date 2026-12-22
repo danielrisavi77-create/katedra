@@ -52,6 +52,8 @@ export interface ManuscriptSourceV1 {
   volume?: string
   issue?: string
   pages?: string
+  /** Mjesto izdavanja, kad ga registar navodi. */
+  place?: string
   /** Kad je izvor dohvaćen iz registra (ISO); datum pristupa mrežnom izvoru u popisu literature. */
   retrievedAt?: string
   /** Porijeklo zapisa; bez njega se izvor smatra studentovim (nikad "provjerenim"). */

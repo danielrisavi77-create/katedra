@@ -138,8 +138,8 @@ export function legalCitationKey(source: LegalSourceLike): string | null {
 }
 
 /** Ključ za citat bilo kojeg izvora: prezimena (do tri, "i sur."), inače ključ pravnog izvora, inače null. */
-export function citationKeyOf(source: LegalSourceLike): string | null {
-  return authorKey(familyNames(source.authors)) ?? legalCitationKey(source)
+export function citationKeyOf(source: LegalSourceLike, fpzg = false): string | null {
+  return authorKey(familyNames(source.authors), fpzg) ?? legalCitationKey(source)
 }
 
 /** Primjer citata u tekstu za FPZG autor-godina: (UEU, 2016: čl. 24). */
