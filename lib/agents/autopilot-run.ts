@@ -934,6 +934,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const footnoteContext = {
       priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
       sources: input.manuscript.sources,
+      studentData: input.manuscript.meta?.studentData,
       discipline: disciplineFor(input.manuscript, engine.profile),
     }
     let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle, ...footnoteContext })

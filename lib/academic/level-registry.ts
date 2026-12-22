@@ -2,6 +2,7 @@
 // (schema_version 1), uz pomoćne funkcije iz scripts/razina.py (upute, PRIJEDLOG_PO_TIPU). Jedini izvor
 // omjera teorije i analize, očekivanog doprinosa i čitatelja; doktrina i specifikacija ga čitaju, ne kopiraju.
 // Načelo iz registra: niža razina ne znači lošiji rad, nego rad koji više objašnjava i manje tvrdi.
+import { studentResults } from '../empirical/data/student-data'
 import type { DoctrineLevel } from '../agents/doctrine'
 import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
 
@@ -176,8 +177,10 @@ export function levelExpectsOwnAnalysis(level: DoctrineLevel): boolean {
 const percent = (value: number) => Math.round(value * 100)
 
 /** Student je priložio podatke (izvor vrste dataset): tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
-export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'>): boolean {
-  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')
+export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'> & { meta?: Pick<ManuscriptV1['meta'], 'studentData'> }): boolean {
+  if (studentResults(manuscript.meta)) return true
+  // Skup pronađen u bibliografskom registru je tuđi izvor, ne podaci studenta: s njim bi [PODATAK] nestao bez ijedne brojke.
+  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset' && source.origin !== 'registry')
 }
 
 /**

@@ -6,6 +6,7 @@
 
 import type { DocumentPart } from '../evidence/document-parts'
 import type { RequestedLength } from '../academic/requested-length'
+import type { StudentDataV1 } from '../empirical/data/student-data'
 import type { DiagramKind } from './diagrams'
 import type { AutopilotPlan } from './autopilot'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
@@ -98,6 +99,8 @@ export interface MetaSnapshot {
   profileId?: string
   researchKind?: 'empirijski' | 'teorijski'
   requestedLength?: RequestedLength
+  /** Zbirni rezultati iz studentovih podataka; server ih ponovno provjerava (parseStudentData). Sirovih redaka nema. */
+  studentData?: StudentDataV1
 }
 
 export interface ManuscriptSnapshot {
@@ -237,6 +240,7 @@ export const WRITING_TASK_LIMITS = {
   evidencePassages: 60,
   evidenceChars: 36_000,
   planChars: 40_000,
+  studentDataChars: 500_000,
   planChapters: 80,
   /** chapter_draft: najviši redni broj potpoglavlja (isto kao plan.subchapters). */
   parts: 20,

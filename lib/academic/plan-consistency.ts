@@ -6,8 +6,9 @@
 // 3. Zaključak s izvorom kojeg nijedno ranije poglavlje ne planira ("bez novih izvora").
 // Čista funkcija, bez modela i bez I/O.
 import type { AutopilotPlan, PlanChapter, PlanSubchapter } from '../manuscript/autopilot'
-import type { ManuscriptSourceV1 } from '../manuscript/types'
+import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
 import { coverageExempt, sourceEvidenceLevel, type EvidenceLevel } from './evidence-coverage'
+import { hasStudentData } from './level-registry'
 import { MARKERS } from './markers'
 import { foldTitle, NO_SOURCE_ROLES, NO_SOURCE_TITLE } from './plan-gate'
 
@@ -17,6 +18,8 @@ export interface PlanConsistencyContext {
   fullTextIds?: ReadonlySet<string>
   /** Najmanji broj citiranih izvora rada; bez njega raspored se ne provjerava. */
   minCited?: number | null
+  /** Izračunati rezultati studenta (meta.studentData): plan tada nije nacrt bez podataka. */
+  meta?: ManuscriptV1['meta']
 }
 
 const DEFINITION_TITLE = /(^|\s)(pojam|pojmov|pojmovn|definicij|odredenje|terminolog)/u
@@ -86,7 +89,7 @@ export function planConsistency(plan: Pick<AutopilotPlan, 'chapters'> & Partial<
   if (thinDefinition.length) reasons.push(`definicije počivaju samo na sažetku: ${thinDefinition.join('; ')}. Dodijeli izvor s punim tekstom ako postoji; inače u opis upiši ${MARKERS.needsSource} i smanji opseg.`)
 
   // Bez priloženih podataka (izvor vrste dataset, kao hasStudentData) implikacije su uvjetne i smiju stajati samo na jednom mjestu.
-  if (!context.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')) {
+  if (!hasStudentData({ sources: [...context.sources], meta: context.meta })) {
     const implications = units.filter((unit) => IMPLICATION_TITLE.test(foldTitle(unit.sub.title)))
     if (new Set(implications.map((unit) => unit.chapterNumber)).size > 1) reasons.push(`uvjetne implikacije i preporuke stoje u više poglavlja: ${implications.map(label).join('; ')}. Ostavi ih na jednom mjestu (Rasprava, a kad je nema, Zaključak).`)
   }

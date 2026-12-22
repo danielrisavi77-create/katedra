@@ -1,4 +1,5 @@
 import type { ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
+import { parseStudentData } from '../empirical/data/student-data'
 import { isValidTableNode } from './tables'
 import { isValidChartNode } from './charts'
 import { isValidDiagramNode } from './diagrams'
@@ -135,6 +136,14 @@ function withValidDisplayStyle(meta: Record<string, unknown>): Record<string, un
   return style ? { ...rest, displayStyle: style } : rest
 }
 
+/** Oštećeni rezultati studentovih podataka ispadaju: rad se otvara, a brojke se moraju ponovno izračunati. */
+function withValidStudentData(meta: Record<string, unknown>): Record<string, unknown> {
+  if (meta.studentData === undefined) return meta
+  const { studentData, ...rest } = meta
+  const data = parseStudentData(studentData)
+  return data ? { ...rest, studentData: data } : rest
+}
+
 export function validateManuscriptBackup(value: unknown, projectId: string): BackupResult {
   if (!isRecord(value)) return failure('invalid', 'Backup nije objekt.')
   if (value.projectId !== projectId) return failure('project_mismatch', 'Backup pripada drugom projektu.')
@@ -156,7 +165,7 @@ export function validateManuscriptBackup(value: unknown, projectId: string): Bac
     ok: true,
     value: {
       ...value,
-      meta: withValidDisplayStyle(value.meta as Record<string, unknown>),
+      meta: withValidStudentData(withValidDisplayStyle(value.meta as Record<string, unknown>)),
       sections: [...value.sections].sort((a, b) => a.order - b.order),
       sources: (value.sources as Array<Record<string, unknown>>).map(withValidScreening),
     } as unknown as ManuscriptV1,

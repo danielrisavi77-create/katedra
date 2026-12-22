@@ -5,6 +5,9 @@
 import type { DisciplineId } from '../../academic/disciplines'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { hasStudentData } from '../../academic/level-registry'
+import { displaysFor } from '../../empirical/data/assign'
+import { studentResults } from '../../empirical/data/student-data'
+import { studentDataBlock } from './student-data-prompt'
 import { sectionRole } from '../../academic/section-roles'
 import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { parseShortenFinding } from '../../agents/length-budget'
@@ -356,6 +359,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
+    studentData: section ? studentDataBlock({ results: studentResults(manuscript.meta), role: sourceFocus?.role ?? null, displays: displaysFor(studentResults(manuscript.meta) ?? { displays: [] }, ctx.plan, section, task.kind === 'chapter_draft' ? task.part : undefined), write: task.kind === 'chapter_draft' }) : null,
     evidence: evidenceFor(evidenceIn, limits),
     fullTextIds,
     sourceFocus,
@@ -385,7 +389,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical, uncovered, materialNote }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {

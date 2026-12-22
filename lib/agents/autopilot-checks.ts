@@ -11,6 +11,8 @@
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
 import { MIN_PART_CEILING_WORDS, MIN_TABLE_PART_WORDS } from './length-budget'
+import { studentDataFindings } from '../empirical/data/check'
+import { studentResults, type StudentDataV1 } from '../empirical/data/student-data'
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
 import { INTERNAL_LOCATOR, INTERNAL_LOCATOR_NOTE } from '../manuscript/citation-check'
@@ -194,6 +196,8 @@ export interface ChapterCheckInput {
   priorFootnotes?: readonly string[]
   /** Izvori rada: prezimena autora za razrješavanje fusnota. */
   sources?: readonly (Pick<ManuscriptSourceV1, 'authors'> & Partial<Pick<ManuscriptSourceV1, 'title' | 'year' | 'type' | 'urlOrDoi' | 'venue'>>)[]
+  /** Studentovi podaci (meta.studentData): brojke poglavlja uspoređuju se s izračunatim rezultatima. */
+  studentData?: StudentDataV1
   /** Struka rada (disciplineFor); bez nje provjere po struci ne rade. */
   discipline?: DisciplineId
 }
@@ -420,6 +424,15 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     notRun.push(...report.notRun)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'fusnote', level: 'SIGNAL', message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
+    }
+  })
+  guard('brojke prema podacima studenta', () => {
+    const results = studentResults({ studentData: input.studentData })
+    if (!results) return
+    const role = planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)
+    for (const item of studentDataFindings({ text: input.text, role, results })) {
+      // Pogrešna brojka traži novo pisanje dijela: mehanički popravak ne smije mijenjati brojke (verify-rewrite).
+      findings.push({ id: item.id, source: 'brojke', level: item.level, ...(item.level === 'HARD' ? { category: 'strukturno' as const } : {}), message: item.message, advice: item.advice, excerpt: item.excerpt, part: partOf(item.excerpt, input.parts) })
     }
   })
   guard('provjere po struci (Val 4)', () => {
