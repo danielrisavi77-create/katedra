@@ -176,6 +176,18 @@ describe('PassDialog', () => {
     expect(copy).toMatch(/72 sata/)
   })
 
+  it('does not claim the text stays local when saving to the account is on', () => {
+    render(<PassDialog open cloudSync projectId="project-1" workType="s" onClose={vi.fn()} />)
+    const copy = document.getElementById('pis-pass-description')?.textContent ?? ''
+    expect(copy).toMatch(/zadnja verzija i na tvom računu/)
+    expect(copy).not.toMatch(/ne sinkronizira se/)
+    expect(copy).toMatch(/72 sata/)
+    cleanup()
+    // Negativna kontrola: bez spremanja na račun vrijedi obrnuto.
+    render(<PassDialog open projectId="project-1" workType="s" onClose={vi.fn()} />)
+    expect(document.getElementById('pis-pass-description')?.textContent).toMatch(/ne sinkronizira se s računom/)
+  })
+
   it('shows checkout only for allowlisted Passes', () => {
     render(<PassDialog open projectId="project-1" workType="z" sellablePasses={['seminarski']} onClose={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /nastavi na sigurno plaćanje/i })).toBeNull()

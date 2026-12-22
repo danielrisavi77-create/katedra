@@ -25,7 +25,7 @@ export default function MobileLanding() {
           <a href="/prijava" className="landing-m-login">Prijava</a>
         </div>
         <h1 className="landing-m-title">Tvoj rad, od teme do predaje.</h1>
-        <p className="landing-m-lead">Upišeš fakultet i temu. Katedra složi plan, napiše rad poglavlje po poglavlje i uz svaku tvrdnju provjeri izvor.</p>
+        <p className="landing-m-lead">Upišeš fakultet i temu. Katedra složi plan i piše poglavlje po poglavlje, a ti odlučuješ što ulazi u rad.</p>
         <div className="landing-m-actions">
           {/* Obični <a>: /pisi čita ?screen= i ?start= prije prvog iscrtavanja. */}
           <a href="/pisi" className="landing-m-btn">Započni rad <Arrow /></a>

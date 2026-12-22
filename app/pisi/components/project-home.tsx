@@ -11,7 +11,7 @@ import { DeadlineReminder } from './deadline-reminder'
 
 export type ProjectHomeDestination = 'writing' | 'preparation' | 'sources' | 'review' | 'lekta'
 
-export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: ProjectHomeDestination, sectionId?: string) => void }) {
+export function ProjectHome({ manuscript, passActive, syncStatus, cloudSync = false, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; cloudSync?: boolean; onNavigate: (destination: ProjectHomeDestination, sectionId?: string) => void }) {
   const totalWords = manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0)
   const reviewSectionCount = manuscript.sections.filter((section) => section.status === 'review').length
   const materials = [
@@ -65,7 +65,7 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
       <div className="pis-project-home-links">
         <button type="button" onClick={() => onNavigate('sources')}><b>Izvori i materijali</b><span>{hasMaterials ? 'Otvori lokalnu biblioteku projekta' : 'Dodaj literaturu, upute ili postojeći tekst'}</span></button>
         <button type="button" onClick={() => onNavigate('preparation')}><b>{passActive ? 'Pripremi projekt' : 'Pogledaj što dobivaš Passom'}</b><span>{passActive ? 'Materijali, izvori i agentični tijek' : 'Plan ostaje besplatan; plaćeni koraci se otključavaju za projekt'}</span></button>
-        <div><b>{syncStatus === 'synced' ? 'Metapodaci sinkronizirani' : 'Rukopis je lokalno spremljen'}</b><span>Tekst ostaje na ovom uređaju</span></div>
+        <div><b>{syncStatus === 'synced' ? 'Metapodaci sinkronizirani' : 'Rukopis je lokalno spremljen'}</b><span>{cloudSync ? 'Tekst se sprema i na tvoj račun' : 'Tekst ostaje na ovom uređaju'}</span></div>
       </div>
 
       {scan.missing.length > 0 && <p className="pis-project-home-note">Sljedeće još nedostaje: {scan.missing.join(', ')}.</p>}

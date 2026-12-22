@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
 import BrandMark from '../brand-mark'
+import { createCloudSyncClient } from '../../lib/manuscript/cloud-sync'
 import { createWithdrawalReference } from '../../lib/security/withdrawal-reference'
 import '../katedra-scoped.css'
 import '../racun.css'
@@ -14,6 +15,12 @@ const workLabel = (value) => WORK_LABELS[String(value || '').replace(/^katedra_/
 const dateLabel = (value) => {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('hr-HR')
+}
+
+function storageText(copies) {
+  if (copies > 0) return `Na računu su spremljene zadnje verzije rukopisa (radova: ${copies}). Starije lokalne verzije ostaju na uređaju na kojem su nastale.`
+  if (copies === 0) return 'Rukopis i lokalne verzije ostaju na ovom uređaju. Na računu nema spremljenih rukopisa.'
+  return 'Rukopis se sprema na uređaju na kojem pišeš. Na račun se sprema samo ako si to uključio.'
 }
 
 export default function RacunPage() {
@@ -27,6 +34,7 @@ export default function RacunPage() {
   const [accountState, setAccountState] = useState('loading') // loading | ready | unauthorized | error
   const [accountError, setAccountError] = useState('')
   const [accountAttempt, setAccountAttempt] = useState(0)
+  const [cloudCopies, setCloudCopies] = useState(null)
   const [deleteStep, setDeleteStep] = useState('idle')
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteError, setDeleteError] = useState('')
@@ -57,6 +65,17 @@ export default function RacunPage() {
       })
     return () => { active = false }
   }, [accountAttempt])
+
+  // Tekst o pohrani ovisi o stvarnom stanju na računu: broj spremljenih radova, null dok se ne zna ili kad popis nije dostupan.
+  const accountReady = accountState === 'ready'
+  useEffect(() => {
+    if (!accountReady) return undefined
+    let active = true
+    createCloudSyncClient().list()
+      .then((items) => { if (active) setCloudCopies(items.length) })
+      .catch(() => { if (active) setCloudCopies(null) })
+    return () => { active = false }
+  }, [accountReady])
 
   const retryAccount = () => {
     setAccountError('')
@@ -176,7 +195,7 @@ export default function RacunPage() {
 
         <section className={`panel account-privacy${accountState === 'unauthorized' ? ' is-secondary' : ''}`} aria-labelledby="account-privacy-title">
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>
-          <p>Rukopis i lokalne verzije ostaju na ovom uređaju. Server može izvesti samo projektne metapodatke i sažetak potrošnje.</p>
+          <p data-cloud-copies={cloudCopies ?? 'nepoznato'}>{storageText(cloudCopies)} Preuzeta datoteka s podacima računa ne sadrži tekst rukopisa.</p>
           <p className="account-availability-note" role="status">Račun se briše tek kad sustav potvrdi tvoj zahtjev. Dok potvrde nema, Katedra neće javiti da je brisanje uspjelo.</p>
           <p><Link href="/privatnost">Pročitaj pravila privatnosti</Link></p>
           {hasSession ? (

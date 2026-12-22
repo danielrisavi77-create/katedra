@@ -48,7 +48,7 @@ export function CloudSyncControl({ status, lastSyncedAt, notice = '', loggedIn, 
             <>
               <p className="pis-cloud-title">Rukopis je spremljen samo u ovom pregledniku.</p>
               <p>Prijavi se ako želiš nastaviti rad na drugom računalu i ne izgubiti tekst kad obrišeš podatke preglednika.</p>
-              <Link className="pis-cloud-primary" href="/prijava?next=/pisi">Prijavi se</Link>
+              <Link className="pis-cloud-primary" href="/prijava?redirect=%2Fpisi">Prijavi se</Link>
             </>
           )}
           {status === 'unavailable' && loggedIn && (

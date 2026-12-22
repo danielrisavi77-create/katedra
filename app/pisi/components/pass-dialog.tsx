@@ -38,6 +38,8 @@ type PassDialogProps = {
   program?: string
   mentor?: string
   deadline?: string
+  /** Spremanje rukopisa na račun je uključeno; o tome ovisi opis gdje je tekst. */
+  cloudSync?: boolean
   onClose: () => void
   onRedirect?: (url: string) => void
 }
@@ -59,6 +61,7 @@ function OpenPassDialog({
   program,
   mentor,
   deadline,
+  cloudSync = false,
   onClose,
   onRedirect = (url) => window.location.assign(url),
 }: PassDialogProps) {
@@ -115,7 +118,7 @@ function OpenPassDialog({
             <tr className="pis-pass-invoice-total"><th scope="row">Ukupno</th><td><strong>{sellable ? pkg.price : 'Uskoro'}</strong></td></tr>
           </tbody>
         </table>
-        <p id="pis-pass-description" className="pis-pass-copy">Pass otključava Katedrina uređivanja za ovaj rukopis. Rukopis je spremljen u lokalnoj pohrani ovog preglednika i ne sinkronizira se s računom. Na poslužitelj i AI dobavljača odlazi samo ono što pošalješ AI pisanju ili učitaš kao materijal, a privremene kopije se brišu najkasnije nakon 72 sata. Stripe obrađuje plaćanje.</p>
+        <p id="pis-pass-description" className="pis-pass-copy">Pass otključava Katedrina uređivanja za ovaj rukopis. {cloudSync ? 'Rukopis je spremljen u lokalnoj pohrani ovog preglednika, a zadnja verzija i na tvom računu jer je spremanje na račun uključeno. Uz to na poslužitelj' : 'Rukopis je spremljen u lokalnoj pohrani ovog preglednika i ne sinkronizira se s računom. Na poslužitelj'} i AI dobavljača odlazi samo ono što pošalješ AI pisanju ili učitaš kao materijal, a privremene kopije se brišu najkasnije nakon 72 sata. Stripe obrađuje plaćanje.</p>
         <div className="pis-pass-summary" aria-label="Sažetak projekta">
           <div><span>Projekt</span><b>{projectTitle}</b></div>
           <div><span>Fakultet / smjer</span><b>{[institution, program].filter(Boolean).join(' · ') || 'Nije uneseno'}</b></div>
