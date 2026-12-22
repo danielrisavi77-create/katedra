@@ -55,6 +55,7 @@
     "lib/server/writing-engine/index.ts",
     "lib/server/writing-engine/request.ts",
     "lib/docx/zip-resource-check.ts",
+    "lib/auth/captcha.ts",
     "app/pisi/components/use-manuscript-state.ts",
     "app/pisi/components/use-proposal-expiry.ts",
     "scripts/check-database-projection.mjs",
