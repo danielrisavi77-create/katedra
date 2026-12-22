@@ -135,6 +135,12 @@ export async function openalexOaByDoi(http: SearchContext['http'], doi: string, 
   return { pdfUrl: isHttpUrl(pdf) ? pdf : null, license: json.best_oa_location?.license ?? null }
 }
 
+/** OpenAlex ID djela: samo W i znamenke, bez adrese, razmaka i putanje (id moze stici od klijenta i ide u adresu registra). */
+export const OPENALEX_WORK_ID = /^W[1-9]\d{0,14}$/
+
+/** Kljuc djela u adresi registra: OpenAlex ID kakav jest, sve ostalo kao DOI. */
+const workKey = (doiOrId: string): string => (OPENALEX_WORK_ID.test(doiOrId) ? doiOrId : `doi:${encodeURIComponent(doiOrId)}`)
+
 /** Jedna otvorena kopija rada (OpenAlex `locations` ili Unpaywall `oa_locations`): PDF i/ili stranica repozitorija. */
 export interface OaCopy { pdfUrl: string | null; landingUrl: string | null; license: string | null; version: string | null; oaStatus?: string | null }
 
@@ -144,11 +150,11 @@ interface OpenAlexLocation { is_oa?: boolean | null; pdf_url?: string | null; la
  * Sve otvorene kopije rada, ne samo "najbolja": cesto je izdavacev PDF iza zastite (403), a autorova prihvacena verzija
  * u repozitoriju slobodna. Samo lokacije koje registar oznacava kao otvorene (is_oa); zatvorene se ne uzimaju.
  */
-export async function openalexOaCopiesByDoi(http: SearchContext['http'], doi: string, env: SearchContext['env']): Promise<OaCopy[]> {
+export async function openalexOaCopies(http: SearchContext['http'], doiOrId: string, env: SearchContext['env']): Promise<OaCopy[]> {
   const email = env.KATEDRA_CONTACT_EMAIL?.trim()
   const params = new URLSearchParams({ select: 'best_oa_location,locations' })
   if (email) params.set('mailto', email)
-  const json = await http.getJson<{ best_oa_location?: OpenAlexLocation | null; locations?: OpenAlexLocation[] | null }>(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?${params}`, { limiter: 'openalex', headers: openalexHeaders(env) })
+  const json = await http.getJson<{ best_oa_location?: OpenAlexLocation | null; locations?: OpenAlexLocation[] | null }>(`https://api.openalex.org/works/${workKey(doiOrId)}?${params}`, { limiter: 'openalex', headers: openalexHeaders(env) })
   const out: OaCopy[] = []
   const seen = new Set<string>()
   const all = [json.best_oa_location, ...(json.locations ?? [])]
@@ -164,12 +170,12 @@ export async function openalexOaCopiesByDoi(http: SearchContext['http'], doi: st
   return out
 }
 
-/** Naslov i prezimena autora rada po DOI-ju (za provjeru da dohvaceni PDF pripada upravo tom radu). */
-export async function openalexWorkIdentityByDoi(http: SearchContext['http'], doi: string, env: SearchContext['env']): Promise<{ title: string | null; families: string[] }> {
+/** Naslov i prezimena autora rada po DOI-ju ili OpenAlex ID-u (za provjeru da dohvaceni PDF pripada upravo tom radu). */
+export async function openalexWorkIdentity(http: SearchContext['http'], doiOrId: string, env: SearchContext['env']): Promise<{ title: string | null; families: string[] }> {
   const email = env.KATEDRA_CONTACT_EMAIL?.trim()
   const params = new URLSearchParams({ select: 'title,authorships' })
   if (email) params.set('mailto', email)
-  const json = await http.getJson<{ title?: string | null; authorships?: Array<{ author?: { display_name?: string | null } | null }> | null }>(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}?${params}`, { limiter: 'openalex', headers: openalexHeaders(env) })
+  const json = await http.getJson<{ title?: string | null; authorships?: Array<{ author?: { display_name?: string | null } | null }> | null }>(`https://api.openalex.org/works/${workKey(doiOrId)}?${params}`, { limiter: 'openalex', headers: openalexHeaders(env) })
   const families = (json.authorships ?? []).map((a) => (a.author?.display_name ?? '').trim().split(/\s+/).pop() ?? '').filter((f) => f.length >= 3)
   return { title: json.title?.trim() || null, families }
 }

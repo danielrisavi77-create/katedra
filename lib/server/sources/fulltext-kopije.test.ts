@@ -138,3 +138,22 @@ describe('ista datoteka iza dvije adrese registra', () => {
     expect(await count('file2.pdf')).toBe(2)
   })
 })
+
+describe('djelo bez DOI-ja (OpenAlex ID)', () => {
+  const work = (extra: FakeRoute[], id: string, log: Log = [], options: Partial<FullTextOptions> = {}) => ingestOpenFullText({ doi: null, openalexId: id, oaPdfUrl: null, title: '' }, { http: testClient([...extra, { match: 'api.openalex.org/works/W77', body: { title: TITLE, authorships: [], locations: [{ is_oa: true, pdf_url: 'https://repo.example.org/a.pdf', version: null }] } }, noRobots, { match: 'a.pdf', body: PDF }], {}, log), env: {}, ...options })
+
+  it('lokaciju i naslov za provjeru pripadnosti daje registar', async () => {
+    const log: Log = []
+    expect(await work([], 'W77', log)).toMatchObject({ ok: true, location: { via: 'openalex' } })
+    expect(log.filter((l) => l.url.startsWith('https://api.openalex.org/works/W77?'))).toHaveLength(2)
+  })
+
+  it('negativne kontrole: robots.txt, privatna adresa iz registra, PDF drugog rada i neispravan ID', async () => {
+    expect(await work([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /' }], 'W77')).toMatchObject({ ok: false, code: 'robots_disallowed' })
+    expect(await work([{ match: 'api.openalex.org', body: { locations: [{ is_oa: true, pdf_url: 'http://169.254.169.254/latest' }] } }], 'W77')).toMatchObject({ ok: false, code: 'forbidden_url' })
+    expect(await work([{ match: 'a.pdf', body: buildPdf([{ paragraphs: [['Fisheries policy in Norway'], Array.from({ length: 50 }, () => 'Something else entirely about cod quotas and the northern fleet in the winter season.')] }]) }], 'W77')).toMatchObject({ ok: false, code: 'wrong_work' })
+    const log: Log = []
+    expect(await work([], 'W77/../../authors/A1', log)).toMatchObject({ ok: false, code: 'not_open_access' })
+    expect(log).toEqual([])
+  })
+})

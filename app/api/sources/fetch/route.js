@@ -2,7 +2,7 @@
 // KATEDRA — dohvat otvorenog punog teksta (OA) i ekstrakcija odlomaka
 //
 // Samo zakonito otvoren pristup (Unpaywall, OpenAlex, Europe PMC, CORE). Adresu za DOI ne bira klijent:
-// za DOI se OA adresa ponovno dobiva iz registara. PDF web pogotka bez DOI-ja (sluzbeni dokument) prima
+// za DOI i OpenAlex ID se OA adresa ponovno dobiva iz registara. PDF web pogotka bez DOI-ja (sluzbeni dokument) prima
 // se s adresom, ali se dohvaca samo s https domene sluzbenog tijela, na svakom skoku, uz javnu adresu,
 // robots.txt, granicu velicine i provjeru pripadnosti djelu (web-pdf-policy.ts, fulltext.ts). Odlomci se vracaju klijentu,
 // koji ih sprema kroz postojeci evidence store (nema server-side pohrane i nema nove tablice).
@@ -61,6 +61,8 @@ async function handle(req) {
       }
     }
     for (const doi of parsed.value.dois) push({ doi }, await ingestOpenFullText({ doi, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline }))
+    // Djelo bez DOI-ja: klijent salje samo OpenAlex ID, a lokaciju, naslov i autore daje registar.
+    for (const openalexId of parsed.value.works) push({ openalex: openalexId }, await ingestOpenFullText({ doi: null, openalexId, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline }))
     for (const { url, title, type } of parsed.value.pdfs) {
       if (!isClientPdfAllowed(url)) { results.push({ url, ok: false, code: 'forbidden_url', error: CLIENT_PDF_MESSAGE }); continue }
       push({ url }, await ingestOpenFullText({ doi: null, oaPdfUrl: null, title, type, webPdfUrl: url }, { trustCandidateUrl: false, clientWebPdf: true, deadline }))

@@ -90,7 +90,7 @@ describe('registar politika izvora', () => {
 describe('zahtjev za PDF', () => {
   const parse = (extra: object) => parseFetchRequest({ projectId: 'p1', ...extra })
   it('PDF i DOI dijele istu granicu; oblik se provjerava', () => {
-    expect(parse({ dois: ['10.1000/a'], pdfs: [{ url: URL_OK, title: TITLE, type: 'report', trust: true }] })).toEqual({ ok: true, value: { projectId: 'p1', dois: ['10.1000/a'], pdfs: [{ url: URL_OK, title: TITLE, type: 'report' }] } })
+    expect(parse({ dois: ['10.1000/a'], pdfs: [{ url: URL_OK, title: TITLE, type: 'report', trust: true }] })).toEqual({ ok: true, value: { projectId: 'p1', dois: ['10.1000/a'], works: [], pdfs: [{ url: URL_OK, title: TITLE, type: 'report' }] } })
     expect(parse({ pdfs: [{ url: URL_OK, title: TITLE, type: 'izmisljeno' }] })).toMatchObject({ ok: true, value: { dois: [], pdfs: [{ url: URL_OK, title: TITLE }] } })
     const one = { url: URL_OK, title: TITLE }
     for (const bad of [{ dois: ['10.1000/a', '10.1000/b'], pdfs: [one] }, { pdfs: [] }, { pdfs: 'x' }, { pdfs: [{ url: URL_OK }] }, { pdfs: [{ title: TITLE }] }, { pdfs: [null] }]) expect(parse(bad).ok).toBe(false)

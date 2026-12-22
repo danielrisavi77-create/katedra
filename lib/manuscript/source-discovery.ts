@@ -223,10 +223,21 @@ export function withCandidates(sources: readonly ManuscriptSourceV1[], candidate
   return [...sources, ...newCandidates(candidates, sources).map(candidateToManuscriptSource)]
 }
 
-/** Izvori za dohvat punog teksta: s popisa, s DOI-jem ili PDF-om web pogotka (webPdfUrl), prvo oni za koje je kopija poznata. */
+/** OpenAlex ID djela bez DOI-ja (npr. rad iz repozitorija ustanove), ili null. Posluzitelj po njemu sam trazi otvorenu kopiju u registru. */
+export function openalexIdOf(candidate: SourceCandidate): string | null {
+  return !candidate.doi && !candidate.webPdfUrl ? /^openalex:(W[1-9]\d{0,14})$/.exec(candidate.id)?.[1] ?? null : null
+}
+
+/** OpenAlex je vratio rad bez oznake otvorenog pristupa, a nijedan drugi izvor ne javlja otvorenu kopiju: dohvat bi samo potrosio pokusaj. */
+const knownClosed = (candidate: SourceCandidate): boolean => candidate.provider.includes('openalex') && !candidate.webPdfUrl && !hasOpenCopy(candidate)
+
+/**
+ * Izvori za dohvat punog teksta: s popisa, s DOI-jem, OpenAlex ID-om ili PDF-om web pogotka (webPdfUrl), prvo oni za koje je kopija
+ * poznata. Izvor za koji registar zna da je zatvoren ne ulazi; izvor nepoznate dostupnosti (npr. samo Crossref) ulazi.
+ */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
   const limit = Math.max(0, max)
-  const reachable = candidates.filter((candidate) => (candidate.doi || candidate.webPdfUrl) && sourceIds.has(candidate.id))
+  const reachable = candidates.filter((candidate) => (candidate.doi || candidate.webPdfUrl || openalexIdOf(candidate)) && sourceIds.has(candidate.id) && !knownClosed(candidate))
   // Popis dolazi poredan po relevantnosti; otvorena kopija smije preteći zatvorenu samo unutar prozora od nekoliko
   // mjesta (pola granice, najmanje 3), da nerelevantan izvor s otvorenom kopijom ne istisne ključni (test engina 2026-12-20: puni tekst dobili
   // su nerelevantni izvori, a ključni francuski nisu).
@@ -280,11 +291,12 @@ function isRecord(value: unknown): value is EvidenceSourceRecord {
 export async function requestFullText(projectId: string, targets: readonly SourceCandidate[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<FullTextResponseItem[]> {
   const dois = targets.flatMap((target) => (target.doi ? [target.doi.toLowerCase()] : []))
   const pdfs = targets.flatMap((target) => (!target.doi && target.webPdfUrl ? [{ url: target.webPdfUrl, title: target.title, type: target.type }] : []))
-  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois, ...(pdfs.length ? { pdfs } : {}) }, options.signal)
+  const works = targets.flatMap((target) => openalexIdOf(target) ?? [])
+  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois, ...(works.length ? { works } : {}), ...(pdfs.length ? { pdfs } : {}) }, options.signal)
   return (Array.isArray(data.results) ? data.results : []).flatMap((item): FullTextResponseItem[] => {
     if (!item || typeof item !== 'object') return []
     const row = item as Record<string, unknown>
-    const key = typeof row.doi === 'string' ? row.doi.toLowerCase() : typeof row.url === 'string' ? row.url : null
+    const key = typeof row.doi === 'string' ? row.doi.toLowerCase() : typeof row.openalex === 'string' ? row.openalex : typeof row.url === 'string' ? row.url : null
     if (key === null) return []
     return [{ key, ok: row.ok === true && isRecord(row.record), ...(row.ok === true && isRecord(row.record) ? { record: row.record } : {}), ...(typeof row.code === 'string' ? { code: row.code } : {}) }]
   })
@@ -302,7 +314,7 @@ export async function fetchFullTexts(projectId: string, targets: readonly Source
   const failures: FullTextFailureItem[] = []
   let failed = 0
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  const byKey = new Map(targets.flatMap((target): Array<[string, SourceCandidate]> => { const key = target.doi?.toLowerCase() ?? target.webPdfUrl; return key ? [[key, target]] : [] }))
+  const byKey = new Map(targets.flatMap((target): Array<[string, SourceCandidate]> => { const key = target.doi?.toLowerCase() ?? target.webPdfUrl ?? openalexIdOf(target); return key ? [[key, target]] : [] }))
   const keys = [...byKey.keys()]
   for (let at = 0; at < keys.length; at += FULLTEXT_BATCH) {
     if (options.signal?.aborted) return { records, failed, stoppedEarly: true, failures }

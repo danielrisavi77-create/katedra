@@ -186,6 +186,18 @@ describe('POST /api/sources/fetch', () => {
     expect(deadlines[0] - Date.now()).toBeLessThanOrEqual(45_000)
   })
 
+  it('djelo bez DOI-ja: prima samo OpenAlex ID, adresu uz njega ignorira, a neispravan ID odbija bez dohvata', async () => {
+    mocks.ingestOpenFullText.mockResolvedValue({ ok: false, code: 'not_open_access', attempts: [] })
+    const res = await fetchRoute(post('fetch', { projectId: 'p1', works: ['W2605989063'], oaPdfUrl: 'https://evil.example/x.pdf' }))
+    expect((await res.json()).results).toEqual([{ openalex: 'W2605989063', ok: false, code: 'not_open_access' }])
+    const [candidate, options] = mocks.ingestOpenFullText.mock.calls[0]
+    expect(candidate).toEqual({ doi: null, openalexId: 'W2605989063', oaPdfUrl: null, title: '' })
+    expect(options).toMatchObject({ trustCandidateUrl: false })
+    mocks.ingestOpenFullText.mockClear()
+    expect((await fetchRoute(post('fetch', { projectId: 'p1', works: ['https://evil.example/W1'] }))).status).toBe(400)
+    expect(mocks.ingestOpenFullText).not.toHaveBeenCalled()
+  })
+
   it('PDF sluzbene domene ide u dohvat s oznakom adrese od klijenta; ostale adrese odbijaju se porukom, bez dohvata', async () => {
     mocks.ingestOpenFullText.mockResolvedValue({ ok: false, code: 'robots_disallowed', attempts: [] })
     const title = 'Smjernice o nadzoru radnika'
