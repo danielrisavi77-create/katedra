@@ -241,7 +241,7 @@ function withMethod(parts: Part[], input: PaperSpecInput, bodyFromProfile: boole
   }
   const existing = parts.find((part) => part.role === 'metodologija')
   if (existing) return { parts, method: { kind, title: existing.title, placement: 'poglavlje', sections: methodSections, basis, design } }
-  if (bodyFromProfile) return { parts, method: { kind, title: 'Metodologija', placement: 'profil', sections: methodSections, basis, design } }
+  if (bodyFromProfile) return { parts, method: { kind, title: design === 'tehnicki' ? 'Postav i postupak' : 'Metodologija', placement: 'profil', sections: methodSections, basis, design } }
   // Tehnički rad postupak opisuje u rješenju ili praktičnom dijelu; zasebna "Metodologija" ispred njega bila bi anketni obrazac.
   if (design === 'tehnicki' && parts.some((part) => part.role === 'razrada')) return { parts, method: { kind, title: 'Postav i postupak', placement: 'profil', sections: methodSections, basis, design } }
   const next = [...parts]

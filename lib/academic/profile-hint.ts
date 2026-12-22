@@ -106,7 +106,7 @@ export function profileWritingRules(writing: ProfileWriting | undefined | null, 
   if (bodyPart) {
     if (writing.language && writing.language !== 'hr') out.push(`jezik rada: ${LANGUAGE[writing.language] ?? writing.language}`)
     if (writing.headingMaxLevel) out.push(`numeracija naslova najviše ${writing.headingMaxLevel} razine`)
-    if (writing.quoteLocator) out.push('doslovni navod nosi stranicu izvora')
+    if (writing.quoteLocator) out.push('doslovni navod obvezno nosi stranicu izvora')
     if (writing.accessDate) out.push('mrežni izvor s datumom pristupa')
     if (writing.displaySources) out.push('svaka tablica i slika ima redak izvora')
     if (writing.captions?.table) out.push(`natpis tablice ${writing.captions.table === 'above' ? 'iznad' : 'ispod'} tablice`)

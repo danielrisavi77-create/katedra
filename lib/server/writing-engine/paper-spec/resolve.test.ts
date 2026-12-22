@@ -441,9 +441,9 @@ describe('pravila za pisanje iz profila ulaze u specifikaciju i upute', () => {
   })
 
   it('plan dobiva sva pravila, dio tijela samo pravila teksta, sažetak svoja', () => {
-    expect(formatSpecForPlan(spec)).toContain('PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ključnih riječi 3 do 5; sažetak najviše 200 riječi; Summary najviše 300 riječi; numeracija naslova najviše 4 razine; citat i preuzeta tvrdnja nose stranicu izvora.')
+    expect(formatSpecForPlan(spec)).toContain('PRAVILA PISANJA IZ PROFILA FAKULTETA [Lekta profil]: ključnih riječi 3 do 5; sažetak najviše 200 riječi; Summary najviše 300 riječi; numeracija naslova najviše 4 razine; doslovni navod obvezno nosi stranicu izvora.')
     const body = formatSpecForSection(spec, { title: 'Analiza', kind: 'chapter' }).join('\n')
-    expect(body).toContain('PRAVILA PISANJA IZ PROFILA FAKULTETA (Lekta profil): numeracija naslova najviše 4 razine; citat i preuzeta tvrdnja nose stranicu izvora.')
+    expect(body).toContain('PRAVILA PISANJA IZ PROFILA FAKULTETA (Lekta profil): numeracija naslova najviše 4 razine; doslovni navod obvezno nosi stranicu izvora.')
     expect(body).not.toContain('ključnih riječi')
     expect(formatSpecForSection(spec, { title: 'Sažetak', kind: 'frontmatter' }).join('\n')).toContain('(Lekta profil): ključnih riječi 3 do 5; sažetak najviše 200 riječi; Summary najviše 300 riječi.')
   })

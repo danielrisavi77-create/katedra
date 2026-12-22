@@ -81,7 +81,7 @@ describe('buildTaskMessages per task kind', () => {
   })
 
   it('chapter_draft carries the brief with the role protocol, level, dialect, plan and previous chapter', () => {
-    const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN as never, previousChapter: { title: '1. Uvod', text: 'Kraj uvoda.' } }, {}, { profile: { citation: 'ieee' } })
+    const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN as never, previousChapter: { title: '1. Uvod', text: 'Kraj uvoda.' } }, { researchKind: 'empirijski' }, { profile: { citation: 'ieee' } })
     expect(text.startsWith('BRIEF PISANJA')).toBe(true)
     expect(text).toContain('PROTOKOL DIJELA: Analiza bez vlastitih podataka')
     expect(text).toContain('RAZINA: Diplomski studij.')
