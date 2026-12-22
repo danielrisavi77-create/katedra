@@ -4,6 +4,7 @@ import { displayAcademicProfile } from '../../lib/manuscript/academic-catalog'
 import { isChapterTask, type LiveSession } from '../../lib/manuscript/live-writing'
 import { migrateLegacyProject } from '../../lib/manuscript/migration'
 import type { LegacyWorkType, ManuscriptV1 } from '../../lib/manuscript/types'
+import { authorPlaces } from '../pisi/components/live-writing/studio-model'
 import { summarizeFinished, type FinishedSummary } from '../pisi/components/live-writing/studio-stats'
 
 /** Oznaka demo projekta u naslovu: jedini trag "demo" koji postojeci /api/state ugovor nosi bez promjene. */
@@ -63,6 +64,8 @@ export interface DemoSummary {
   statementWritten: boolean
   auditDone: boolean
   auditFindings: number
+  /** Vlastiti podaci i pitanja koja zna samo autor; mjesta o izvorima ovdje nisu. */
+  authorPlaces: number
 }
 
 /** Sve vrijednosti završnog zaslona izvode se iz sesije i rukopisa; ništa se ne procjenjuje modelom. */
@@ -94,6 +97,7 @@ export function summarizeDemo(session: LiveSession, manuscript: ManuscriptV1, ti
     statementWritten: Boolean(session.statement?.text.trim()),
     auditDone: session.audit?.status === 'done',
     auditFindings: session.audit?.status === 'done' ? session.audit.findings.length : 0,
+    authorPlaces: authorPlaces(session).length,
   }
 }
 

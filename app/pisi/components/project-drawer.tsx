@@ -143,9 +143,8 @@ export function ProjectDrawer({
         <div className="pis-drawer-content">
           {tab === 'plan' && (
             <section>
-              <p className="pis-kicker">Sljedeći korak i podaci</p>
               <h3>Što je sljedeće u projektu.</h3>
-              <div className="pis-next-action"><span>→</span><b>{computeNextStep(manuscript).title}</b></div>
+              <div className="pis-next-action"><b>{computeNextStep(manuscript).title}</b></div>
               <dl className="pis-project-facts">
                 <div><dt>Aktivna faza</dt><dd>{projectStage(manuscript)}</dd></div>
                 <div><dt>Sekcije za pregled</dt><dd>{manuscript.sections.filter((section) => section.status === 'review').length}</dd></div>
@@ -165,7 +164,7 @@ export function ProjectDrawer({
 
           {tab === 'sources' && (
             <section>
-              <p className="pis-kicker">Lokalna biblioteka</p><h3>Literatura uz rukopis.</h3>
+              <h3>Literatura uz rukopis.</h3>
               <WorkSources manuscript={manuscript} onAddSource={onAddSource} onRemoveSource={onRemoveSource} onUpdateSources={onUpdateSources} onReplaceSource={onReplaceSource} />
               <FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} onRemoveSource={onRemoveSource} />
             </section>
@@ -179,7 +178,7 @@ export function ProjectDrawer({
 
           {tab === 'rules' && (
             <section>
-              <p className="pis-kicker">Pravila projekta</p><h3>Okvir koji Katedra koristi.</h3>
+              <h3>Okvir koji Katedra koristi.</h3>
               <div className="pis-meta-form">
                 <label>Fakultet<input value={manuscript.meta.institution || ''} onChange={(event) => onMetaChange('institution', event.target.value)} /></label>
                 <label>Mentor<input value={manuscript.meta.mentor || ''} onChange={(event) => onMetaChange('mentor', event.target.value)} /></label>
@@ -195,21 +194,21 @@ export function ProjectDrawer({
 
           {tab === 'lekta' && (
             <section>
-              <p className="pis-kicker">Provjeri prije predaje</p><h3>Tehnička provjera ostaje u Lekti.</h3>
+              <h3>Tehnička provjera ostaje u Lekti.</h3>
               <div className="pis-lekta-status">
                 <span>{lektaSummary.checkedAt ? `Zadnja provjera ${formatLektaDate(lektaSummary.checkedAt)}` : manuscript.meta.profileId ? 'Profil povezan' : manuscript.meta.unitId ? 'Studij nije odabran' : 'Profil još nije odabran'}</span>
                 <b>{lektaSummary.score === null ? 'DOCX nije tehnički verificiran u Katedri.' : `Lekta rezultat: ${lektaSummary.score}/100 · ${lektaSummary.issues.length} otvorenih nalaza`}</b>
               </div>
               {lektaSummary.issues.length > 0 && <ul className="pis-lekta-findings">{lektaSummary.issues.slice(0, 6).map((issue) => <li key={issue.id} data-severity={issue.severity}><span>{issue.severity === 'error' ? 'Kritično' : issue.severity === 'warning' ? 'Upozorenje' : 'Napomena'}</span><b>{issue.label || issue.id}</b></li>)}</ul>}
               {lektaSummary.fixedTotal > 0 && <p className="pis-lekta-fixed">Lekta je potvrdila {lektaSummary.fixedTotal} ranije riješenih nalaza.</p>}
-              <a className="pis-primary-link" href={lektaUrl(manuscript)} target="_blank" rel="noopener">Otvori projekt u Lekti ↗</a>
+              <a className="pis-primary-link" href={lektaUrl(manuscript)} target="_blank" rel="noopener">Otvori projekt u Lekti</a>
               <p className="pis-boundary-note">Lekta provjerava font, margine, strukturu dokumenta, citatnu mehaniku i formalna pravila. Katedra pomaže riješiti sadržajne posljedice nalaza.</p>
             </section>
           )}
 
           {tab === 'history' && (
             <section>
-              <p className="pis-kicker">Samo na ovom uređaju</p><h3>Lokalna povijest projekta</h3>
+              <h3>Lokalna povijest projekta</h3>
               {readOrigin && <OriginReportLauncher manuscript={manuscript} tasks={mentorTasks} readOrigin={readOrigin} versionHistory={versionHistory} aiLedger={aiLedger} log={historyEntries} />}
               {onExportAiLedger && <>
                 <p className="pis-boundary-note">AI evidencija čuva najviše 200 posljednjih zahtjeva ovog projekta, njihove ishode i tvoje odluke. Ne sadrži prompt ni tekst odgovora, ne sinkronizira se i nije potvrda naplate. Nedovršen zahtjev ima nepoznat konačni ishod.</p>
@@ -236,7 +235,7 @@ export function ProjectDrawer({
 
           {tab === 'help' && (
             <section>
-              <p className="pis-kicker">Kako radi</p><h3>Pišeš ti. Katedra uređuje uz tvoju potvrdu.</h3>
+              <h3>Pišeš ti. Katedra uređuje uz tvoju potvrdu.</h3>
               <ol className="pis-help-steps"><li><b>Piši u sredini.</b><span>Svako poglavlje ima vlastiti prostor i lokalnu verziju.</span></li><li><b>Označi tekst.</b><span>U chatu Katedra dobiva aktivnu sekciju ili označeni dio, uz strukturu rada, naslove izvora i dodane materijale.</span></li><li><b>Pregledaj prijedlog.</b><span>Ništa ne ulazi u rukopis dok ne odabereš Prihvati.</span></li><li><b>Izvezi i provjeri.</b><span>DOCX otvori u Wordu i provjeri u Lekti.</span></li></ol>
             </section>
           )}

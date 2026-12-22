@@ -2,10 +2,10 @@
 
 import { normalizeMobileView, type MobileView } from './workspace-shell'
 
-const MOBILE_VIEWS: Array<[MobileView, string, string]> = [
-  ['overview', 'Pregled', '≡'],
-  ['editor', 'Rukopis', '✎'],
-  ['assistant', 'Katedra', 'K'],
+const MOBILE_VIEWS: Array<[MobileView, string]> = [
+  ['overview', 'Pregled'],
+  ['editor', 'Rukopis'],
+  ['assistant', 'Katedra'],
 ]
 
 export type MobileWorkspaceNavProps = {
@@ -18,7 +18,7 @@ export function MobileWorkspaceNav({ activeMobileView, onMobileViewChange }: Mob
 
   return (
     <nav className="pis-mobile-nav" aria-label="Radni prostor">
-      {MOBILE_VIEWS.map(([view, label, icon]) => (
+      {MOBILE_VIEWS.map(([view, label]) => (
         <button
           key={view}
           type="button"
@@ -26,7 +26,6 @@ export function MobileWorkspaceNav({ activeMobileView, onMobileViewChange }: Mob
           aria-current={normalizedView === view ? 'page' : undefined}
           onClick={() => onMobileViewChange(view)}
         >
-          <span className="pis-mobile-nav-icon" aria-hidden="true">{icon}</span>
           <span>{label}</span>
         </button>
       ))}

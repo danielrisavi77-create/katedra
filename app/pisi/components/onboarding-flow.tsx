@@ -204,7 +204,6 @@ export function OnboardingFlow({
 
       {step === 1 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-1">
-          <p className="pis-kicker">Radionica rukopisa</p>
           <h1 id="onboarding-title-1">Od čega krećemo?</h1>
           <p className="pis-onboarding-lead">Otvori prazan rukopis ili donesi tekst koji već postoji. Katedra će ti pomoći da ga gradiš poglavlje po poglavlje.</p>
           <div className="pis-choice-lines">
@@ -215,13 +214,15 @@ export function OnboardingFlow({
               <span>02</span><b>Imam tekst</b><small>Zalijepi postojeći nacrt i nastavi ga uređivati.</small><em>→</em>
             </button>
           </div>
-          <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+          <details className="pis-home-process">
+            <summary>Kako nastaje tvoj rad</summary>
+            <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+          </details>
         </section>
       )}
 
       {step === 2 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-2">
-          <p className="pis-kicker">Okvir rada</p>
           <h1 id="onboarding-title-2">Što pišeš i gdje?</h1>
           <fieldset className="pis-type-fieldset">
             <legend>Vrsta rada</legend>
@@ -279,7 +280,6 @@ export function OnboardingFlow({
 
       {step === 3 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-3">
-          <p className="pis-kicker">Početno stanje</p>
           <h1 id="onboarding-title-3">Koliko je rad već odmakao?</h1>
           <p className="pis-onboarding-lead">Ovo nije ocjena rada. Katedri samo pomaže da ti pokaže pravi sljedeći korak.</p>
           <fieldset className="pis-type-fieldset">
@@ -322,7 +322,6 @@ export function OnboardingFlow({
 
       {step === 4 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-3">
-          <p className="pis-kicker">Projekt</p>
           <h1 id="onboarding-title-3">Daj rukopisu početni oblik.</h1>
           <label className="pis-field">
             <span>Tema rada</span>
@@ -376,7 +375,6 @@ export function OnboardingFlow({
 
       {step === 5 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-5">
-          <p className="pis-kicker">Sažetak projekta</p>
           <h1 id="onboarding-title-5">Spremni smo za prvi sljedeći korak.</h1>
           <dl className="pis-onboarding-summary">
             <div><dt>Vrsta rada</dt><dd>{workType === 's' ? 'Seminarski' : workType === 'z' ? 'Završni' : workType === 'd' ? 'Diplomski' : workType === 'p' ? 'Specijalistički' : workType === 'r' ? 'Doktorski' : 'Nije odabrano'}</dd></div>

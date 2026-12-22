@@ -1,7 +1,6 @@
 /* Admin pregled: klase koje zamjenjuju inline stilove (tokeni iz katedra-scoped.css). */
-.admin-page{min-height:100vh;padding:var(--sp-6, 28px) var(--sp-4, 16px) 90px}
+.admin-page{min-height:100vh;padding:0 var(--sp-4, 16px) 90px}
 .admin-wrap{max-width:1080px}
-.admin-back-link{color:var(--acc);font-size:var(--fs-sm, 13px)}
 .admin-loading{color:var(--mut);font-size:var(--fs-sm, 13px)}
 .admin-error h2{margin:0 0 var(--sp-2, 8px)}
 .admin-error p{margin:0 0 var(--sp-3, 12px);color:var(--mut)}

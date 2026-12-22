@@ -11,7 +11,7 @@ import { DeadlineReminder } from './deadline-reminder'
 
 export type ProjectHomeDestination = 'writing' | 'preparation' | 'sources' | 'review' | 'lekta'
 
-export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; onNavigate: (destination: ProjectHomeDestination, sectionId?: string) => void }) {
+export function ProjectHome({ manuscript, passActive, syncStatus, cloudSync = false, onNavigate }: { manuscript: ManuscriptV1; passActive: boolean; syncStatus: string; cloudSync?: boolean; onNavigate: (destination: ProjectHomeDestination, sectionId?: string) => void }) {
   const totalWords = manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0)
   const reviewSectionCount = manuscript.sections.filter((section) => section.status === 'review').length
   const materials = [
@@ -36,7 +36,6 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
     <section className="pis-project-home" aria-labelledby="project-home-title">
       <header className="pis-project-home-header">
         <div>
-          <p className="pis-kicker">Projektna radionica</p>
           <h1 id="project-home-title" data-long={projectTitle.length > 70 ? 'true' : 'false'} title={projectTitle}>{projectTitle}</h1>
           <p>{manuscript.meta.institution || 'Fakultet nije odabran'}{manuscript.meta.program ? ` · ${manuscript.meta.program}` : ''}</p>
         </div>
@@ -50,11 +49,14 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
         <ProjectTimeline items={timelineItems(stage)} totalWords={totalWords} />
       </div>
 
-      <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+      <details className="pis-home-process">
+        <summary>Kako nastaje tvoj rad</summary>
+        <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+      </details>
 
       <section className="pis-project-home-summary" aria-label="Sažetak projekta">
         <div><span>Materijali</span><b>{hasMaterials ? `${materials.length} ${materials.length === 1 ? 'zapis' : 'zapisa'}` : 'Nisu dodani'}</b></div>
-        <div><span>Rok</span><b>{manuscript.meta.deadline || 'Nije postavljen'}</b></div>
+        <div><span>Rok</span><b>{manuscript.meta.deadline ? new Date(`${manuscript.meta.deadline}T12:00:00`).toLocaleDateString('hr-HR') : 'Nije postavljen'}</b></div>
         <div><span>Mentor</span><b>{manuscript.meta.mentor || 'Nije dodan'}</b></div>
         <div><span>Pass</span><b>{passActive ? 'Aktivan za ovaj projekt' : 'Nije aktivan'}</b></div>
         <div><span>Lekta</span><b>{manuscript.meta.profileId ? 'Profil povezan' : manuscript.meta.unitId ? 'Studij nije odabran' : 'Profil nije odabran'}</b></div>
@@ -63,7 +65,7 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
       <div className="pis-project-home-links">
         <button type="button" onClick={() => onNavigate('sources')}><b>Izvori i materijali</b><span>{hasMaterials ? 'Otvori lokalnu biblioteku projekta' : 'Dodaj literaturu, upute ili postojeći tekst'}</span></button>
         <button type="button" onClick={() => onNavigate('preparation')}><b>{passActive ? 'Pripremi projekt' : 'Pogledaj što dobivaš Passom'}</b><span>{passActive ? 'Materijali, izvori i agentični tijek' : 'Plan ostaje besplatan; plaćeni koraci se otključavaju za projekt'}</span></button>
-        <div><b>{syncStatus === 'synced' ? 'Metapodaci sinkronizirani' : 'Rukopis je lokalno spremljen'}</b><span>Tekst ostaje na ovom uređaju</span></div>
+        <div><b>{syncStatus === 'synced' ? 'Metapodaci sinkronizirani' : 'Rukopis je lokalno spremljen'}</b><span>{cloudSync ? 'Tekst se sprema i na tvoj račun' : 'Tekst ostaje na ovom uređaju'}</span></div>
       </div>
 
       {scan.missing.length > 0 && <p className="pis-project-home-note">Sljedeće još nedostaje: {scan.missing.join(', ')}.</p>}

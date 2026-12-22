@@ -30,9 +30,9 @@ it('keeps low-emphasis authentication copy readable and inline links distinguish
   expect(styles).toContain('.katedra-page.legal-page .legal-document a,')
   expect(styles).toContain('text-decoration:underline;text-underline-offset:3px')
   const pisiStyles = read('app/pisi/pisi.css')
-  expect(pisiStyles).toContain('--pis-muted: #45413a')
-  expect(pisiStyles).toContain('--pis-faint: #615c52')
-  expect(pisiStyles).toContain('--pis-faint: #aea797')
+  expect(pisiStyles).toContain('--pis-muted: #5d6371')
+  expect(pisiStyles).toContain('--pis-faint: #5d6371')
+  expect(pisiStyles).toContain('--pis-faint: #a9b0bf')
 })
 
 it('keeps public and account surfaces bounded on narrow screens', () => {

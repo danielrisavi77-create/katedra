@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
+import BrandMark from '../brand-mark'
 import { CAPTCHA_FAILED_CODE, captchaFailureMessage } from '@/lib/auth/captcha'
 import { AuthCaptcha, useAuthCaptcha } from '../auth-captcha'
 import '../katedra-scoped.css'
@@ -127,7 +128,7 @@ export default function ZaboravljenaLozinkaPage() {
         <div className="k-auth-simple">
           <div className="theme-page-control"><ThemeToggle /></div>
           <div className="onb-card k-auth-card">
-            <div className="logo-badge k-auth-badge" aria-hidden="true">✉️</div>
+            <BrandMark size="lg" className="k-auth-badge" />
             <h1 className="k-auth-title">Provjeri e-mail</h1>
             <p className="onb-sub">Ako postoji račun za <b>{email}</b>, poslali smo link za novu lozinku.</p>
             {resent && <p role="status" className="k-auth-status">Ako postoji račun za ovu adresu, poslali smo novi link.</p>}
@@ -151,7 +152,7 @@ export default function ZaboravljenaLozinkaPage() {
               <p id="forgot-cooldown-hint" className="k-auth-hint">Novi link možeš zatražiti za {cooldown} s.</p>
             )}
             <p className="onb-note">
-              <Link href="/prijava" className="k-auth-link">← Natrag na prijavu</Link>
+              <Link href="/prijava" className="k-auth-link">Natrag na prijavu</Link>
             </p>
           </div>
         </div>
@@ -164,9 +165,9 @@ export default function ZaboravljenaLozinkaPage() {
       <div className="k-auth-simple">
         <div className="theme-page-control"><ThemeToggle /></div>
         <div className="onb-card k-auth-card">
-          <div className="logo-badge k-auth-badge" aria-hidden="true">🔑</div>
+          <BrandMark size="lg" className="k-auth-badge" />
           <h1 className="k-auth-title">Zaboravljena lozinka</h1>
-          <p className="onb-sub">Upiši e-mail — poslat ćemo ti link za novu lozinku.</p>
+          <p className="onb-sub">Upiši e-mail. Poslat ćemo ti link za novu lozinku.</p>
           <form onSubmit={submit} className="k-auth-form">
             <div className="fld">
               <label htmlFor="forgot-email">E-mail</label>
@@ -188,7 +189,7 @@ export default function ZaboravljenaLozinkaPage() {
             </button>
           </form>
           <p className="onb-note">
-            <Link href="/prijava" className="k-auth-link">← Natrag na prijavu</Link>
+            <Link href="/prijava" className="k-auth-link">Natrag na prijavu</Link>
           </p>
         </div>
       </div>

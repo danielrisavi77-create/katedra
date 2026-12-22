@@ -34,10 +34,10 @@ export function DefensePanel({ manuscript, openMentorTasks, mentorTasks = [] }: 
 
   return (
     <section>
-      <p className="pis-kicker">Priprema obrane</p><h3>Pripremi obranu iz svog rada.</h3>
+      <h3>Priprema obrane</h3>
       <p className="pis-boundary-note">Sve ispod je izvučeno iz teksta rada, uz poglavlje iz kojeg dolazi. Katedra ne dopisuje tvrdnje i ne procjenjuje ishod obrane.</p>
       <dl className="pis-project-facts">
-        <div><dt>Rok projekta</dt><dd>{manuscript.meta.deadline || 'Nije postavljen'}</dd></div>
+        <div><dt>Rok projekta</dt><dd>{manuscript.meta.deadline ? new Date(`${manuscript.meta.deadline}T12:00:00`).toLocaleDateString('hr-HR') : 'Nije postavljen'}</dd></div>
         <div><dt>Mentorovi zadaci</dt><dd>{openMentorTasks} otvoreno</dd></div>
         <div><dt>Sekcije rukopisa</dt><dd>{manuscript.sections.length}</dd></div>
       </dl>

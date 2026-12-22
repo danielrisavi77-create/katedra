@@ -271,7 +271,7 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
         />
       )}
 
-      {summary && <DemoEndScreen summary={summary} manuscript={manuscript} onExportDocx={() => setExportOpen(true)} />}
+      {summary && <DemoEndScreen summary={summary} session={session} manuscript={manuscript} onExportDocx={() => setExportOpen(true)} />}
 
       {exportOpen && <DocxExportDialog manuscript={manuscript} onClose={() => setExportOpen(false)} />}
       <PassDialog

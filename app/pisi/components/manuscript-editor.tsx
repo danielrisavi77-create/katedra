@@ -265,7 +265,7 @@ export function ManuscriptEditor({
       {citations && <CitationLensPanel lens={lens} sectionId={section.id} {...citations} />}
       <footer className="pis-paper-footer">
         <span>{section.status === 'approved' ? 'Odobreno' : section.status === 'review' ? 'Za pregled' : section.status === 'draft' ? 'Radna verzija' : 'Prazna sekcija'}</span>
-        <span>Rukopis ostaje na ovom uređaju</span>
+        <span>Rukopis se sprema na ovom uređaju</span>
       </footer>
     </article>
   )

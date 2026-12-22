@@ -102,13 +102,13 @@ function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, onOpenT
   const exportDisabled = totalWords === 0
   return (
     <div className="pis-topbar-actions">
-      <div className="pis-save-state" data-state={saveStatus} role="status" aria-live="polite" title={`${SAVE_LABELS[saveStatus]}. Tekst rukopisa ostaje na ovom uređaju.`}>
+      <div className="pis-save-state" data-state={saveStatus} role="status" aria-live="polite" title={`${SAVE_LABELS[saveStatus]}. Tekst rukopisa sprema se na ovom uređaju.`}>
         <i aria-hidden="true" />
         <span className="pis-save-label">{SAVE_LABELS[saveStatus]}</span>
         <span className="pis-save-short" aria-hidden="true">{SAVE_SHORT_LABELS[saveStatus]}</span>
       </div>
       {syncStatus !== 'local_only' && (
-        <div className="pis-sync-state" data-state={syncStatus} title="Sinkroniziraju se samo metapodaci projekta; tekst rukopisa ostaje na ovom uređaju.">
+        <div className="pis-sync-state" data-state={syncStatus} title="Ova oznaka govori samo o metapodacima projekta, ne o tekstu rukopisa.">
           <i aria-hidden="true" />
           <span className="pis-sync-label">{SYNC_LABELS[syncStatus]}</span>
         </div>

@@ -81,28 +81,28 @@ it('defines exact light and dark values for the mentor workspace tokens', () => 
   const root = css.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const dark = css.match(/html\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const lightTokens = {
-    '--pis-bg': '#f3eee3',
-    '--pis-paper': '#f8f4ea',
-    '--pis-paper-deep': '#ece6d8',
-    '--pis-ink': '#1c2433',
-    '--pis-muted': '#45413a',
-    '--pis-line': 'rgba(28, 36, 51, 0.16)',
-    '--pis-line-strong': 'rgba(28, 36, 51, 0.3)',
-    '--pis-blue': '#1c2433',
-    '--pis-blue-dark': '#1c2433',
-    '--pis-yellow': '#9a3b1e',
+    '--pis-bg': '#f1f0ec',
+    '--pis-paper': '#ffffff',
+    '--pis-paper-deep': '#f6f5f1',
+    '--pis-ink': '#18202f',
+    '--pis-muted': '#5d6371',
+    '--pis-line': '#e2e0d9',
+    '--pis-line-strong': '#cfccc3',
+    '--pis-blue': '#18202f',
+    '--pis-blue-dark': '#18202f',
+    '--pis-yellow': '#a8441f',
   }
   const darkTokens = {
-    '--pis-bg': '#141a24',
-    '--pis-paper': '#1b2330',
-    '--pis-paper-deep': '#171e29',
-    '--pis-ink': '#f3eee3',
-    '--pis-muted': '#cfc8b9',
-    '--pis-line': 'rgba(243, 238, 227, .16)',
-    '--pis-line-strong': 'rgba(243, 238, 227, .32)',
-    '--pis-blue': '#f3eee3',
-    '--pis-blue-dark': '#f3eee3',
-    '--pis-yellow': '#e59a78',
+    '--pis-bg': '#0d1118',
+    '--pis-paper': '#1a212d',
+    '--pis-paper-deep': '#1f2734',
+    '--pis-ink': '#f1eee7',
+    '--pis-muted': '#a9b0bf',
+    '--pis-line': '#2d3747',
+    '--pis-line-strong': '#46536a',
+    '--pis-blue': '#f1eee7',
+    '--pis-blue-dark': '#f1eee7',
+    '--pis-yellow': '#eda27f',
   }
 
   for (const [token, value] of Object.entries(lightTokens)) expect(root).toContain(`${token}: ${value}`)
@@ -111,8 +111,8 @@ it('defines exact light and dark values for the mentor workspace tokens', () => 
 
 it('keeps exact focus, radius, content-width, and reduced-motion contracts', () => {
   expect(css).toMatch(/\.pis-primary-button:focus-visible,[\s\S]*?box-shadow:\s*var\(--pis-focus-ring\)/)
-  expect(css).toMatch(/\.pis-surface\s*\{[^}]*border-radius:\s*4px/)
-  expect(css).toMatch(/\.pis-primary-button,[\s\S]*?border-radius:\s*4px/)
+  expect(css).toMatch(/\.pis-surface\s*\{[^}]*border-radius:\s*18px/)
+  expect(css).toMatch(/\.pis-primary-button,\s*\.pis-secondary-button\s*\{[^}]*border-radius:\s*12px/)
   expect(css).toContain('.pis-project-home { width: min(var(--pis-content-max), 100%);')
   expect(css.match(/html\[data-theme='dark'\] \.pis-project-nav/g)).toHaveLength(1)
 

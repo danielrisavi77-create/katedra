@@ -48,7 +48,7 @@ export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImpo
 
   return (
     <section>
-      <p className="pis-kicker">Povratne informacije</p><h3>Komentar postaje zadatak.</h3>
+      <h3>Komentar postaje zadatak.</h3>
       <form className="pis-inline-form" onSubmit={(event) => { event.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText('') } }}>
         <input value={text} onChange={(event) => setText(event.target.value)} placeholder="npr. Uvod treba jasniju tezu" aria-label="Nova mentorova primjedba" /><button type="submit">Dodaj</button>
       </form>
