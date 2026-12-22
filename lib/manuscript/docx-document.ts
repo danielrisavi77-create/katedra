@@ -25,7 +25,7 @@ import {
 } from 'docx'
 
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
-import { partKeys, type DocumentFormat, type PageNumberScheme, type PartKey, type TocPlacement } from '../academic/document-format'
+import { partKeys, type CaptionPosition, type DocumentFormat, type PageNumberScheme, type PartKey, type TocPlacement } from '../academic/document-format'
 import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { TableData } from './tables'
@@ -153,22 +153,24 @@ interface BodyContext {
 }
 
 /**
- * Tablica rukopisa: natpis iznad (stil natpisa, pa ulazi u popis tablica), prava Wordova tablica sa
+ * Tablica rukopisa: natpis iznad ili ispod, kako traži profil (stil natpisa, pa ulazi u popis tablica), prava Wordova tablica sa
  * zaglavljem koje se ponavlja na novoj stranici, i izvor ispod. Ćelije su studentov tekst, nepromijenjen.
  */
-function tableBlock(data: TableData, number: number, ctx: BodyContext): Array<Paragraph | Table> {
+function tableBlock(data: TableData, number: number, ctx: BodyContext, position: CaptionPosition = ctx.format.tableCaption.value): Array<Paragraph | Table> {
   const caption = data.caption ? `Tablica ${number}. ${data.caption}` : `Tablica ${number}.`
   const width = Math.max(1, ...data.rows.map((row) => row.length))
+  const below = position === 'below'
   const rows = data.rows.map((row, index) => new TableRow({
     tableHeader: index === 0,
     cantSplit: true,
     children: Array.from({ length: width }, (_, column) => new TableCell({
-      children: [new Paragraph({ spacing: { line: 240, before: 40, after: 40 }, children: [new TextRun({ text: row[column] ?? '', bold: index === 0 || undefined })] })],
+      children: [new Paragraph({ keepNext: (below && index === data.rows.length - 1) || undefined, spacing: { line: 240, before: 40, after: 40 }, children: [new TextRun({ text: row[column] ?? '', bold: index === 0 || undefined })] })],
     })),
   }))
+  const head = new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] })
+  const table = new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } })
   return [
-    new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] }),
-    new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }),
+    ...(below ? [table, head] : [head, table]),
     new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] }),
   ]
 }
@@ -185,8 +187,10 @@ function figureBlock(data: FigureData, number: number, image: StoredImage | null
   const license = FIGURE_LICENSE_SHORT[data.license]
   const sourceText = [data.source, license].filter(Boolean).join(', ')
   const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(`Izvor: ${sourceText}`)] })
+  const below = ctx.format.figureCaption.value === 'below'
   if (!image) {
-    return [head, new Paragraph({ keepNext: true, children: [new TextRun({ text: '[Slika nije na ovom uređaju: dodaj je u Katedri na uređaju na kojem je spremljena ili je umetni u Wordu.]', italics: true })] }), source]
+    const note = new Paragraph({ keepNext: true, children: [new TextRun({ text: '[Slika nije na ovom uređaju: dodaj je u Katedri na uređaju na kojem je spremljena ili je umetni u Wordu.]', italics: true })] })
+    return below ? [note, head, source] : [head, note, source]
   }
   const width = Math.min(FIGURE_DOCX_WIDTH, data.width)
   const height = Math.round(width * data.height / data.width)
@@ -196,7 +200,8 @@ function figureBlock(data: FigureData, number: number, image: StoredImage | null
     transformation: { width, height },
     altText: { name: caption, title: caption, description: data.alt || caption },
   })
-  return [head, new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [run] }), source]
+  const picture = new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [run] })
+  return below ? [picture, head, source] : [head, picture, source]
 }
 
 /** Licencija u retku izvora; vlastito djelo i javno dobro ne traže oznaku licencije. */
@@ -215,9 +220,10 @@ function chartBlock(data: ChartData, number: number, png: Uint8Array | null, ctx
   const caption = data.caption ? `Grafikon ${number}. ${data.caption}` : `Grafikon ${number}.`
   const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
   const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] })
+  const below = ctx.format.figureCaption.value === 'below'
   if (!png) {
-    const [, table] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows }, number, ctx)
-    return [head, table, source]
+    const [first, second] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows }, number, ctx, ctx.format.figureCaption.value)
+    return below ? [first, head, source] : [head, second, source]
   }
   const image = new ImageRun({
     type: 'svg',
@@ -226,7 +232,8 @@ function chartBlock(data: ChartData, number: number, png: Uint8Array | null, ctx
     fallback: { type: 'png', data: png },
     altText: { name: caption, title: caption, description: `${caption}${data.source ? `. Izvor: ${data.source}` : ''}` },
   })
-  return [head, new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [image] }), source]
+  const picture = new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [image] })
+  return below ? [picture, head, source] : [head, picture, source]
 }
 
 function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
@@ -250,7 +257,7 @@ function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
       children,
       alignment: AlignmentType.LEFT,
       indent: hanging ? { left: hanging, hanging } : undefined,
-      spacing: { after: 120, line: ctx.line },
+      spacing: { after: halfPoints(ctx.format.paragraphAfterPt.value) * 10, line: ctx.line },
     })
   }
   return new Paragraph({
@@ -259,7 +266,7 @@ function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
     numbering: block.type === 'numbered' ? { reference: LIST_NUMBERING, level: 0 } : undefined,
     indent: block.type === 'quote' ? { left: 720 } : undefined,
     alignment: ctx.format.justified.value && block.type === 'paragraph' ? AlignmentType.JUSTIFIED : undefined,
-    spacing: { after: 120, line: ctx.line },
+    spacing: { after: halfPoints(ctx.format.paragraphAfterPt.value) * 10, line: ctx.line },
   })
 }
 
@@ -373,11 +380,14 @@ export function buildManuscriptDocument(
   const scheme = format.pageNumbers.value.scheme
   // Indeks u `body` gdje počinje Uvod: tu počinje novi odjeljak Worda s brojem 1.
   let introAt: number | null = null
+  const upper = format.chapterTitlesUppercase.value
+  /** Naslov 1. razine; tiskana slova upisuju se u tekst, da ih i sadržaj i provjera vide jednako. */
+  const chapterTitle = (title: string): string => (upper ? title.toLocaleUpperCase('hr-HR') : title)
   const sectionHeading = (title: string, numbered: boolean, breakBefore = !first): Paragraph => {
     const useNumber = numbered && format.headingNumbering.value
     const paragraph = new Paragraph({
       heading: HeadingLevel.HEADING_1,
-      children: [new TextRun({ text: useNumber ? stripHeadingNumber(title) : title, bold: true })],
+      children: [new TextRun({ text: chapterTitle(useNumber ? stripHeadingNumber(title) : title), bold: true })],
       numbering: useNumber ? { reference: HEADING_NUMBERING, level: 0 } : undefined,
       outlineLevel: 0,
       pageBreakBefore: breakBefore,
@@ -386,7 +396,7 @@ export function buildManuscriptDocument(
     return paragraph
   }
   const pushToc = () => {
-    body.push(...tocBlock('Sadržaj', new TableOfContents('Sadržaj', {
+    body.push(...tocBlock(chapterTitle('Sadržaj'), new TableOfContents('Sadržaj', {
       hyperlink: true,
       headingStyleRange: '1-3',
       useAppliedParagraphOutlineLevel: true,
@@ -399,7 +409,7 @@ export function buildManuscriptDocument(
   const placedLists = new Set<ListKind>()
   const pushList = (kind: ListKind, title = LIST_TITLE[kind]) => {
     if (!hasCaptions[kind] || placedLists.has(kind)) return
-    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: title, bold: true })] }))
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: chapterTitle(title), bold: true })] }))
     body.push(new TableOfContents(title, { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES[kind], 1)], contentChildren: [new Paragraph(TOC_HINT)] }))
     placedLists.add(kind)
     first = false
@@ -452,7 +462,7 @@ export function buildManuscriptDocument(
   // Popis kratica: kratica, tabulator, puni naziv; studentov vlastiti "Popis kratica" ima prednost.
   const studentAbbreviations = sections.some((section) => /^popis kratica/.test(normalizeSectionTitle(section.title)))
   if (options.abbreviations?.length && !studentAbbreviations) {
-    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: 'Popis kratica', bold: true })] }))
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: chapterTitle('Popis kratica'), bold: true })] }))
     for (const item of options.abbreviations) {
       body.push(new Paragraph({ tabStops: [{ type: TabStopType.LEFT, position: cm(3) }], indent: { left: cm(3), hanging: cm(3) }, spacing: { after: 60, line }, children: [new TextRun({ text: item.abbreviation, bold: true }), new TextRun({ text: `\t${item.expansion}` })] }))
     }
@@ -483,7 +493,8 @@ export function buildManuscriptDocument(
           run: { font, size, language: { value: 'hr-HR' } },
           paragraph: { spacing: { line } },
         },
-        heading1: heading(format.size.value + 2),
+        // Uz tiskana slova poglavlje je u veličini teksta (pravne upute: "font 12, TISKANA SLOVA"), inače 2 pt veće.
+        heading1: heading(format.size.value + (upper ? 0 : 2)),
         heading2: heading(format.size.value),
         heading3: { ...heading(format.size.value), run: { font, size, bold: true, italics: true, color: '000000' } },
         // Fusnote: isti font, veličina iz Lekta profila (zadano 10 pt) i jednostruki prored; pravilo provjerava Lekta.
