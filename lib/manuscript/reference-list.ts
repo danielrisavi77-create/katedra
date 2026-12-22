@@ -7,7 +7,7 @@ import { assembleBody } from './autopilot'
 import { citationUsage } from './citation-check'
 import { countDocumentWords } from './model'
 import { referenceSegments, referenceText, type ReferenceFormatOptions } from './reference-format'
-import { firstAuthorLabel } from '../academic/author-names'
+import { authorsToCheck, firstAuthorLabel, normalizeAuthorList } from '../academic/author-names'
 import { sectionRole } from '../academic/section-roles'
 import type { ManuscriptSourceV1, ManuscriptV1, TiptapNode } from './types'
 
@@ -18,6 +18,8 @@ export interface CitedReferenceList {
   omitted: ManuscriptSourceV1[]
   /** Citati u tekstu bez izvora na popisu (npr. "(Laursen, 2016)"). */
   missing: string[]
+  /** Djela istih autora i iste godine koja tekst ne razlikuje: u popisu su sva. */
+  ambiguous: ManuscriptSourceV1[][]
   /** Popis je prorijeđen. Lažno kad tekst citira brojevima: redoslijed popisa tada nosi značenje, pa ostaje cijeli. */
   filtered: boolean
 }
@@ -29,7 +31,7 @@ export function referenceEntryText(source: ManuscriptSourceV1): string {
 
 export function citedReferenceList(bodyText: string, sources: readonly ManuscriptSourceV1[]): CitedReferenceList {
   const usage = citationUsage(bodyText, sources)
-  if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, filtered: false }
+  if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, ambiguous: [], filtered: false }
   const cited = new Set(usage.cited)
   return {
     // Autor-godina: popis abecedno po prvom autoru (naslov kad autora nema), hrvatskom abecedom. Prije je isao redom
@@ -37,12 +39,13 @@ export function citedReferenceList(bodyText: string, sources: readonly Manuscrip
     entries: sources.filter((_, index) => cited.has(index)).sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'hr', { sensitivity: 'base' })),
     omitted: sources.filter((_, index) => !cited.has(index)),
     missing: usage.unmatched,
+    ambiguous: usage.ambiguous.map((group) => group.map((index) => sources[index])),
     filtered: true,
   }
 }
 
 function sortKey(source: ManuscriptSourceV1): string {
-  const author = firstAuthorLabel(source.authors)
+  const author = firstAuthorLabel(normalizeAuthorList(source.authors))
   return `${author || source.title || ''} ${source.year ?? ''}`.trim()
 }
 
@@ -66,6 +69,11 @@ export function referenceNotes(list: CitedReferenceList): string[] {
   if (list.missing.length) {
     notes.push(`Citat bez izvora na popisu: ${list.missing.join('; ')}. Dodaj izvor u Literaturu ili ukloni citat.`)
   }
+  for (const group of list.ambiguous) {
+    notes.push(`Tekst citira ${sourceName(group[0])}, a popis ima ${group.length} djela istih autora iz te godine (${group.map((source) => source.title).join('; ')}). U tekstu i popisu razlikuj ih slovom uz godinu (${group[0].year}a, ${group[0].year}b) i makni ono koje ne citiraš.`)
+  }
+  const authors = list.entries.flatMap((source) => authorsToCheck(source.authors))
+  if (authors.length) notes.push(`Provjeri zapis autora u samom izvoru: ${authors.join('; ')}.`)
   return notes
 }
 

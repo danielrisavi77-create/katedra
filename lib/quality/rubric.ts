@@ -7,6 +7,8 @@
 // (port `katedra-lite/scripts/rubrika.py`). Kljucni kriterij bez artefakta daje "nepoznato", pa se pojas ne procjenjuje:
 // nedostatak dokaza nije dokaz. Pojas nikad ne dolazi iz dojma modela, i po `prioriteti.md` je SIGNAL, ne ocjena.
 
+import { foldName } from '../academic/name-fold'
+import { citationUsage } from '../manuscript/citation-check'
 import { checkArgument } from './argument/check-argument'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { institutionName } from '../server/sources/normalize'
@@ -96,7 +98,7 @@ const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.min(1,
 const round3 = (value: number): number => Math.round(value * 1000) / 1000
 
 function fold(text: string): string {
-  return text.replace(/[’‘]/g, "'").normalize('NFD').replace(/\p{M}+/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+  return foldName(text)
 }
 
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
@@ -430,6 +432,9 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   const folded = fold(bodyText)
   const cited = new Set<number>()
   const orphanCitations: string[] = []
+  // Isti parser kao provjera citata i popis literature: bez njega je rubrika javljala necitirane izvore koje popis ima.
+  const usage = citationUsage(bodyText, sources.map((source, index) => ({ ...source, id: source.id ?? `s${index}`, title: source.title ?? '', verified: false })))
+  for (const index of usage.cited) if (!usage.mismatched.includes(index)) cited.add(index)
   // Pravni izvor bez autora citira se kraticom koju tekst sam uvodi ("... SL C 202; u nastavku: UEU"): (UEU, 2016: čl. 24).
   const abbreviations = declaredAbbreviations(bodyText)
   // Dvostruko prezime prvog autora ("Plantić Tadić, Ivanković i Džajić 2024"): parser daje zadnju riječ prezimena, pa se
@@ -478,7 +483,7 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   }
   for (const pair of scan.pairs) {
     const known = sources.some((source) => (matchesSurname(firstAuthorSurname(source.authors), pair) && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair) || matchesLegal(source, pair))
-    if (!known) orphanCitations.push(pair.raw)
+    if (!known && (usage.wrongYear.includes(pair.raw) || usage.unmatched.some((raw) => raw.includes(pair.raw)) || !usage.recognized.includes(pair.raw))) orphanCitations.push(pair.raw)
   }
   for (const number of scan.numbers) if (number < 1 || number > sources.length) orphanCitations.push(`[${number}]`)
   const unusedSources = sources.filter((_, index) => !cited.has(index))

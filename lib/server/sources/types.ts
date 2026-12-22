@@ -39,6 +39,10 @@ export interface SourceCandidate {
   abstract: string | null
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`), kad je poznata. */
   firstPage?: string | null
+  /** Svezak, broj i stranice (raspon ili broj članka) iz registra, za popis literature. */
+  volume?: string
+  issue?: string
+  pages?: string
   /** ISO 639-1 (hr, en) ili null kad registar ne kaze. */
   language: string | null
   citedBy: number | null
@@ -107,6 +111,9 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}),
     ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
+    ...(c.volume ? { volume: c.volume } : {}),
+    ...(c.issue ? { issue: c.issue } : {}),
+    ...(c.pages ? { pages: c.pages } : {}),
     // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).
     ...(c.attribution || c.registryNote ? { notes: [c.attribution ? `${c.attribution}${c.url ? `: ${c.url}` : ''}` : '', c.registryNote ?? ''].filter(Boolean).join(' ') } : {}),
     origin: 'registry',

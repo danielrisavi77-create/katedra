@@ -9,6 +9,8 @@
 // zadatak provjere modelom, a ne lokalnog skeniranja.
 import { isAuthorlessLegal, legalActOf, titleStem } from '../academic/legal-source'
 import { familyNames } from '../academic/source-names'
+import { foldName } from '../academic/name-fold'
+import { normalizeAuthorList } from '../academic/author-names'
 
 /** Jedna jedinica bilješke (dijelovi su odvojeni točkom sa zarezom): jedan izvor. */
 export interface FootnotePiece {
@@ -41,7 +43,7 @@ const LEGAL_START = /^\s*(?:uredb|direktiv|zakon|pravilnik|ustav|odluk|presud|rj
 const LEGAL_MARK = /\bNN\s*\d|\bSL\s+[LC]\b|\bčl\.|\bčlank|\bbr\.\s*\d+\/\d{2}|\bCELEX\b|\bU-[IVX]+\b|\bC-\d+\/\d+/iu
 const NAME_WORD = /^(?:\p{Lu}[\p{L}'’.-]*|i|sur\.?|et|al\.?|de|van|von|del|di|da|le|la|ten|ter|bin|ibn)$/u
 
-const fold = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
+const fold = (value: string): string => foldName(value).replace(/\s+/g, ' ').trim()
 
 /** Sadržaj svih ^[...] bilježaka teksta, redom. */
 export function inlineFootnotes(text: string): string[] {
@@ -57,7 +59,17 @@ function nameLike(head: string): boolean {
 /** Jedinice jedne bilješke ("A, 2021; B, 2019" su dva izvora). Prazne otpadaju. */
 export function footnotePieces(note: string): FootnotePiece[] {
   const out: FootnotePiece[] = []
-  for (const raw of note.split(';').map((part) => part.trim()).filter(Boolean)) {
+  // "Pivčević; Erceg Ćurić, Nadzor u radnome okruženju, 2022": prezimena suautora odvojena su istim znakom kao i navodi.
+  // Dio koji je samo prezime (bez naslova i godine) pripada sljedećem dijelu.
+  const units: string[] = []
+  let names = ''
+  const parts = note.split(';').map((part) => part.trim()).filter(Boolean)
+  parts.forEach((part, index) => {
+    if (index < parts.length - 1 && !part.includes(',') && !LEGAL_START.test(part) && nameLike(part.replace(LEAD_IN, '')) && nameLike(parts[index + 1].replace(LEAD_IN, '').split(',', 1)[0])) { names += `${part}, `; return }
+    units.push(`${names}${part}`)
+    names = ''
+  })
+  for (const raw of units) {
     const split = raw.split(SECONDARY)
     const secondary = split.length > 1
     const effective = (secondary ? split[split.length - 1] : raw).replace(LEAD_IN, '').trim()
@@ -72,9 +84,14 @@ export function footnotePieces(note: string): FootnotePiece[] {
 
 interface SourceLike { title: string; authors?: string; year?: string; type?: string; venue?: string; urlOrDoi?: string }
 
+/** Prezimena autora bez adrese ustanove koju je registar upisao ispred osoba ("University of ..., Faculty of Law; Urdarević, Bojan"). */
+export function citedFamilies(authors: string | undefined): string[] {
+  return familyNames(normalizeAuthorList(authors))
+}
+
 /** Prezime prvog autora izvora, bez dijakritika; null za izvor bez autora ili s autorom-ustanovom. */
 function firstFamily(source: SourceLike): string | null {
-  const first = familyNames(source.authors)[0]
+  const first = citedFamilies(source.authors)[0]
   return first ? fold(first) : null
 }
 
