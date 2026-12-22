@@ -7,7 +7,19 @@ import type { StudentDisplay, StudentResults } from './student-data'
 
 type Section = Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>
 
-const stems = (text: string): Set<string> => new Set((text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((word) => word.slice(0, 5)))
+/** Kratke riječi koje nisu pojam ("spol" i "dob" jesu, pa se mjere i riječi od tri slova). */
+const STOP = new Set('sto kao kad pri ili nad pod iza oko svi sve tri dva ova ovo ovi taj rad dio bez vec niz ima ako jer dok tko cim nego kod koji koja koje kako izmedu medu radu rada dijelu prema ovom ovog'.split(' '))
+const ENDINGS = ['ovima', 'evima', 'ama', 'ima', 'oga', 'ega', 'omu', 'om', 'em', 'og', 'eg', 'oj', 'im', 'ih', 'a', 'e', 'i', 'o', 'u']
+/** Korijen bez padežnog nastavka: "spol", "spola" i "spolu" daju "spol", "dob" i "dobi" daju "dob". */
+function stem(word: string): string {
+  const ending = ENDINGS.find((item) => word.endsWith(item) && word.length - item.length >= 3)
+  return (ending ? word.slice(0, -ending.length) : word).slice(0, 6)
+}
+const stems = (text: string): Set<string> => new Set((text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((word) => !STOP.has(word)).map(stem))
+/** Isti pojam: jednak korijen ili pridjev istog korijena ("spol" i "spolna", "dob" i "dobna", "student" i "studentica"). */
+const same = (a: string, b: string): boolean => a === b || (Math.abs(a.length - b.length) <= 1 && (a.startsWith(b) || b.startsWith(a))) || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5))
+const holds = (words: ReadonlySet<string>, word: string): boolean => words.has(word) || [...words].some((other) => same(other, word))
+
 /** Riječi koje stoje u gotovo svakom naslovu rezultata i ne razlikuju potpoglavlja. */
 const COMMON = stems('rezultati prikaz analiza prema obilježju podaci razlika prosjek pokazatelji')
 const SAMPLE = stems('uzorak uzorka ispitanici sudionici obilježja sociodemografska deskriptivni opis')
@@ -21,6 +33,13 @@ function carriesDisplays(plan: AutopilotPlan | null | undefined, section: Sectio
   return chapter === (plan.chapters.find((item) => item.role === 'rezultati') ?? plan.chapters.find((item) => item.role === 'analiza'))
 }
 
+/** Riječi kojima plan naslovljava dio s takvim prikazom, a natpis ih nema. */
+function hint(display: StudentDisplay): string {
+  if (display.id === 'T-korelacije') return 'povezanost odnos korelacija'
+  if (/^Linearna regresija/.test(display.caption)) return 'predviđanje doprinos prediktori model'
+  return ''
+}
+
 export function displaysFor(results: Pick<StudentResults, 'displays'>, plan: AutopilotPlan | null | undefined, section: Section, part?: number): StudentDisplay[] {
   if (!carriesDisplays(plan, section)) return []
   const subs = planChapterFor(plan, section)?.subchapters ?? []
@@ -29,9 +48,9 @@ export function displaysFor(results: Pick<StudentResults, 'displays'>, plan: Aut
   return results.displays.filter((display) => {
     // Skupina iza dvotočke ("znanje prema obilježju: odjel") razlikuje usporedbe istog ishoda, a riječ koja stoji u svim potpoglavljima ne.
     const by = stems(display.caption.split(':').slice(1).join(' '))
-    const words = [...stems(display.caption)].filter((word) => !COMMON.has(word)).map((word) => ({ word, weight: (by.has(word) ? 4 : 2) / Math.max(1, texts.filter((text) => text.has(word)).length) }))
+    const words = [...stems(`${display.caption} ${hint(display)}`)].filter((word) => !holds(COMMON, word)).map((word) => ({ word, weight: (holds(by, word) ? 4 : 2) / Math.max(1, texts.filter((text) => holds(text, word)).length) }))
     const sample = display.id === 'T-uzorak' || display.id === 'T-opis' || display.id.startsWith('G-V')
-    const scores = texts.map((text) => words.reduce((sum, item) => sum + (text.has(item.word) ? item.weight : 0), 0) + (sample && [...SAMPLE].some((word) => text.has(word)) ? 3 : 0))
+    const scores = texts.map((text) => words.reduce((sum, item) => sum + (holds(text, item.word) ? item.weight : 0), 0) + (sample && [...SAMPLE].some((word) => holds(text, word)) ? 3 : 0))
     const best = Math.max(...scores)
     // Bez ijedne zajedničke riječi prikaz ide u prvo potpoglavlje, da ne nestane iz rada.
     return (best > 0 ? scores.indexOf(best) : 0) === part - 1

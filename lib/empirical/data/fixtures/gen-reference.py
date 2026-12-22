@@ -1,16 +1,20 @@
 """Tri skupa i neovisni izračun (pandas, scipy, statsmodels) za usporedbu s lib/empirical/data/analyze.ts.
 
-Pokreće se ručno, izvan CI-ja: python gen-reference.py. Skupovi psihologija i sestrinstvo su generirani (nisu stvarni
+Pokreće se ručno, izvan CI-ja: python gen-reference.py (uz --samo-pretpostavke dopunjuje reference bez novih skupova). Skupovi psihologija i sestrinstvo su generirani (nisu stvarni
 ispitanici); ekonomija je javni skup statsmodels.datasets.statecrime (američke savezne države, 2009.).
 """
 import json
 import pathlib
+import sys
 
 import numpy as np
 import pandas as pd
 import scipy.stats as st
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
+from statsmodels.stats.diagnostic import het_breuschpagan
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+from statsmodels.stats.stattools import jarque_bera
 
 HERE = pathlib.Path(__file__).parent
 rng = np.random.default_rng(20261222)
@@ -104,5 +108,30 @@ def ekonomija():
     )
 
 
-out = dict(psihologija=psihologija(), sestrinstvo=sestrinstvo(), ekonomija=ekonomija())
+def pretpostavke():
+    """Matrica, standardizirani koeficijenti, stupnjevi slobode i provjera pretpostavki, samo iz spremljenih .csv datoteka."""
+    d = pd.read_csv(HERE / "ekonomija.csv")
+    xs = ["poverty", "hs_grad", "single"]
+    X = sm.add_constant(d[xs])
+    m = sm.OLS(d.murder, X).fit(cov_type="HC1", use_t=True)
+    z = d[["murder"] + xs].apply(lambda c: (c - c.mean()) / c.std())
+    beta = sm.OLS(z.murder, sm.add_constant(z[xs])).fit().params[xs]
+    lm, lmp, _, _ = het_breuschpagan(m.resid, X)
+    jb = jarque_bera(m.resid)
+    cook = sm.OLS(d.murder, X).fit().get_influence().cooks_distance[0].max()
+    names = ["murder"] + xs
+    pairs = {f"{i + 1}_{j + 1}": list(st.pearsonr(d[names[i]], d[names[j]])) for i in range(4) for j in range(i)}
+    s = pd.read_csv(HERE / "sestrinstvo.csv")
+    lev = st.levene(*[g["Znanje prije"] for _, g in s.groupby("Odjel")], center="median")
+    return dict(
+        beta=beta.tolist(), df=[m.df_model, m.df_resid], vif=max(variance_inflation_factor(X.values, k) for k in (1, 2, 3)), bp=lmp, jb=jb[1], cook=cook,
+        matrica=pairs, asim=st.skew(d.murder, bias=False), splj=st.kurtosis(d.murder, bias=False), levene=dict(f=lev.statistic, p=lev.pvalue),
+    )
+
+
+if "--samo-pretpostavke" in sys.argv:
+    # Skupovi se ne generiraju ponovno: postojeće reference ostaju iste, dopunjuje se samo ovaj odjeljak.
+    out = json.loads((HERE / "reference.json").read_text()) | dict(pretpostavke=pretpostavke())
+else:
+    out = dict(psihologija=psihologija(), sestrinstvo=sestrinstvo(), ekonomija=ekonomija(), pretpostavke=pretpostavke())
 (HERE / "reference.json").write_text(json.dumps(out, indent=1, default=float) + "\n")

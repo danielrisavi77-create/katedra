@@ -5,10 +5,10 @@ import { foldName, isInflectedName } from '../../academic/name-fold'
 import { parseNumber } from '../../manuscript/charts'
 import { citationsIn } from '../../quality/style/citation-refs'
 import { sentences } from '../../quality/style/text'
-import { studentResults, type StudentDataV1, type StudentResults } from './student-data'
+import { instrumentText, studentResults, type StudentDataV1, type StudentResults } from './student-data'
 
 export interface DataFinding {
-  id: 'istrazivanje-nije-provedeno' | 'brojka-izvan-podataka' | 'podatak-postoji' | 'prikaz-dvaput'
+  id: 'istrazivanje-nije-provedeno' | 'brojka-izvan-podataka' | 'opis-sudionika' | 'tuda-brojka-bez-citata' | 'podatak-postoji' | 'prikaz-dvaput'
   level: 'HARD' | 'SIGNAL'
   message: string
   advice: string
@@ -133,6 +133,17 @@ const clip = (text: string) => { const value = text.replace(/\s+/g, ' ').trim();
 
 /** Riječi oznake koje traže veličinu uzorka; "vraćenih" i "podijeljenih" upitnika kod ne zna. */
 const SAMPLE_MARKER = /broj\p{L}*\s+(?:ispitani|sudioni|upotrebljiv|valjan|mjerenj|opažanj)|veličin\p{L}*\s+uzork|^N$/iu
+/** Podatak o ljestvici koji je student upisao za svaku ljestvicu rada, a oznaka ga i dalje traži. */
+function instrumentKnown(wanted: string, results: StudentResults): string {
+  const scales = results.variables.filter((item) => item.kind === 'ljestvica')
+  if (!scales.length) return ''
+  const example = /(?:primjer|tekst|doslov)\p{L}*[^\]]*(?:čestic|tvrdnj|pitanj)/iu.test(wanted)
+  const origin = /(?:autor|naziv|izvorn|podrijetl|godin)\p{L}*[^\]]*(?:ljestvic|upitnik|instrument|skal)/iu.test(wanted)
+  if (!example && !origin) return ''
+  const has = (item: StudentResults['variables'][number]) => (example ? Boolean(item.instrument?.example) : Boolean(item.instrument?.author || item.instrument?.name))
+  return scales.every(has) ? scales.map((item) => `${item.label}: ${instrumentText(item.instrument)}`).join('; ') : ''
+}
+
 const STAT_MARKER = /prosje|aritmeti|sredin|standardn|medijan|udio|udjel|posto|korelacij|p-vrijednost|frekvencij/iu
 
 export function studentDataFindings(input: { text: string; role: SectionRole; results: StudentResults; /** Prezimena autora s popisa izvora. */ authors?: readonly string[] }): DataFinding[] {
@@ -148,12 +159,26 @@ export function studentDataFindings(input: { text: string; role: SectionRole; re
     const folded = wanted.toLocaleLowerCase('hr')
     const variable = STAT_MARKER.test(wanted) ? results.variables.find((item) => folded.includes(item.label.toLocaleLowerCase('hr'))) : undefined
     const sample = SAMPLE_MARKER.test(wanted)
+    const instrument = instrumentKnown(wanted, results)
+    if (instrument) {
+      out.push({ id: 'podatak-postoji', level: 'HARD', excerpt: clip(marker[0]), message: `oznaka "${clip(marker[0])}" stoji ondje gdje je student upisao podatak o ljestvici`, advice: `Upiši podatak iz popisa varijabli: ${instrument}.` })
+      continue
+    }
     if (!sample && !variable) continue
     out.push({
       id: 'podatak-postoji', level: 'HARD', excerpt: clip(marker[0]),
       message: `oznaka "${clip(marker[0])}" stoji ondje gdje podatak postoji${sample ? ` (N = ${results.n})` : ` (varijabla "${variable?.label}")`}`,
       advice: 'Upiši vrijednost iz popisa provjerenih rezultata umjesto oznake.',
     })
+  }
+
+  // Opis sudionika bez broja po spolu (ili drugom obilježju skupine) mentor vraća, a program te brojeve ima.
+  if (role === 'metodologija' && /(?:sudioni|ispitani)\p{L}*/iu.test(text)) {
+    const missing = results.variables.filter((item) => item.kind === 'kategorija' && /^(?:spol|rod)(?!\p{L})/iu.test(item.label)).filter((item) => {
+      const counts = results.analyses.find((analysis) => analysis.title === `Raspodjela: ${item.label}`)?.items.filter((entry) => entry.label.endsWith(': n')).map((entry) => results.ledger.find((row) => row.id === entry.ledgerId)?.display ?? '') ?? []
+      return counts.length > 0 && !counts.some((value) => new RegExp(`(?<![\\d.,])${value.replace('.', '\\.')}(?![\\d]|[.,]\\d)`).test(text))
+    })
+    for (const item of missing) out.push({ id: 'opis-sudionika', level: 'SIGNAL', excerpt: '', message: `opis sudionika ne navodi brojeve prema obilježju "${item.label}"`, advice: 'Uz broj sudionika navedi i raspodjelu po spolu iz popisa provjerenih rezultata (n i postotak).' })
   }
 
   const captions = new Map<string, number>()
@@ -168,7 +193,7 @@ export function studentDataFindings(input: { text: string; role: SectionRole; re
       const cells = row.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim())
       if (header || cells.every((cell) => /^:?-{2,}:?$/.test(cell))) { header = false; continue }
       if (!strict) continue
-      const wrong = cells.slice(1).filter((cell) => /^[-−<]?\s?\d[\d.,]*(?:\s?%)?$/.test(cell) && !(cell.startsWith('<') && cell.replace(/\s/g, '') === '<0,001') && !known(cell.replace(/[%<\s]/g, ''), cell.includes('%'), allowed))
+      const wrong = cells.slice(1).filter((cell) => /^[-−<]?\s?\d[\d.,]*(?:\s?%)?\*{0,3}$/.test(cell) && !(cell.startsWith('<') && cell.replace(/\s/g, '') === '<0,001') && !known(cell.replace(/[%<\s*]/g, ''), cell.includes('%'), allowed))
       if (wrong.length) out.push({ id: 'brojka-izvan-podataka', level: 'HARD', excerpt: clip(row), message: `tablica ili grafikon ima vrijednost ${wrong.slice(0, 4).join(', ')} koje nema među izračunatim rezultatima`, advice: 'Prepiši prikaz točno iz popisa provjerenih rezultata.' })
       continue
     }
@@ -184,7 +209,10 @@ export function studentDataFindings(input: { text: string; role: SectionRole; re
   for (const { sentence, surnames } of checked) {
     if (attributed(sentence)) continue
     const foreign = foreignNumbers(sentence, surnames)
-    const wrong = claimsIn(sentence, role).filter((claim) => !known(claim.raw, claim.percent, allowed) && !foreign(claim))
+    const unknown = claimsIn(sentence, role).filter((claim) => !known(claim.raw, claim.percent, allowed))
+    const wrong = unknown.filter((claim) => !foreign(claim))
+    // Brojka drugog autora bez citata u istoj rečenici ne ruši poglavlje, ali čitatelj ne zna odakle je.
+    if (unknown.length > wrong.length) out.push({ id: 'tuda-brojka-bez-citata', level: 'SIGNAL', excerpt: clip(sentence), message: `brojka ${unknown.filter(foreign).slice(0, 4).map((claim) => `"${claim.raw}${claim.percent ? ' %' : ''}"`).join(', ')} pripisana je autoru bez citata u istoj rečenici`, advice: 'Dodaj citat uz brojku i usporedi je s izvorom.' })
     if (!wrong.length) continue
     out.push({
       id: 'brojka-izvan-podataka', level: strict || wrong.some((claim) => claim.symbol) ? 'HARD' : 'SIGNAL', excerpt: clip(sentence),

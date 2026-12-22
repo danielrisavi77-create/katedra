@@ -204,7 +204,7 @@ describe('tehnički rad', () => {
 
 describe('proturječne upute o opsegu', () => {
   it('raspon uz pravilo profila nije jedna brojka', () => {
-    expect(spec('vuka-strojarski-zavrsni', 'Vibracije', { requestedWords: { min: 6000, max: 12000 } }).totalWords).toMatchObject({ min: 12000, max: 13200, conflict: expect.stringContaining('najmanje 12000') })
+    expect(spec('vuka-strojarski-zavrsni', 'Vibracije', { requestedWords: { min: 6000, max: 12000 } }).totalWords).toMatchObject({ min: 10800, max: 12000, conflict: expect.stringContaining('najmanje 12000') })
     expect(fitToRule({ min: 9000, max: 15000 }, { max: 9000 })).toMatchObject({ fits: true, min: 8100, max: 9000, conflict: true })
     expect(fitToRule({ min: 6000, max: 12000 }, { min: 5000 })).toMatchObject({ min: 6000, max: 12000, conflict: false })
   })

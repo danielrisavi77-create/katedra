@@ -80,12 +80,26 @@ describe('provjeri_zamke_proze: zamke a do f', () => {
     expect(ids('Svi autori slažu se da je učinak slab.')).not.toContain('doseg-uz-citat')
     expect(ids('Prvi put je mjereno (Perić, 2019: 21).')).not.toContain('doseg-uz-citat')
   })
-  it('dijalekt bez porta preskace e i f otvoreno, ne tiho', () => {
-    const text = 'Svi autori slažu se da je učinak slab [1].'
-    const r = checkStyle(text, { citationStyle: 'vancouver' })
-    expect(r.skipped.join(' ')).toContain('vancouver')
-    expect(r.findings.map((f) => f.id)).not.toContain('doseg-uz-citat')
-    expect(checkStyle(text).skipped).toEqual([])
+  it('zamke e i f rade i za brojčane citate, ključeve i fusnote; isti tekst bez citata ne daje nalaz', () => {
+    const ids = (text: string, citationStyle: 'vancouver' | 'ieee' | 'legal-footnote') => { const r = checkStyle(text, { citationStyle }); expect(r.skipped).toEqual([]); return r.findings.map((f) => f.id) }
+    for (const [cite, style] of [[' [1].', 'ieee'], [' (3).', 'vancouver'], [' [@kim2020-b7f8s].', 'ieee'], ['.^[Bilić, Radno pravo, 2021, str. 12.]', 'legal-footnote']] as const) {
+      expect(ids(`Svi autori slažu se da učinak iznosi 47 posto${cite} Slijedi rasprava.`, style)).toEqual(expect.arrayContaining(['doseg-uz-citat', 'brojka-jednokratna']))
+    }
+    expect(ids('Svi autori slažu se da učinak iznosi 47 posto. Slijedi rasprava.', 'vancouver')).not.toEqual(expect.arrayContaining(['doseg-uz-citat']))
+    // Citat u sljedećoj rečenici ne vrijedi za ovu.
+    expect(ids('Svi autori slažu se. Učinak je slab [1].', 'ieee')).not.toContain('doseg-uz-citat')
+  })
+  it('fusnote, natpisi, jednadžbe i popis literature nisu proza', () => {
+    const note = '^[Bărbulescu v. Romania, application no. 61496/08, Europski sud za ljudska prava, 2017: t. 121; vidi i ZR (2014): NN 93/14, 127/17, 98/19, 151/22 i 64/23 te OUZP (2016): čl. 88. i uvodna izjava 155.]'
+    const prose = 'Poslodavac mora radnika unaprijed obavijestiti o nadzoru i njegovu opsegu, budući da bez toga nema zakonite osnove.'
+    const list = Array.from({ length: 12 }, (_, i) => `${i + 1}. Horvat A. Naslov rada. Dostupno na: https://primjer.hr/${i}`).join('\n')
+    const apparatus = 'Tablica: Obilježja uzorka\n| a | b |\nIzvor: vlastito istraživanje\n\nBPFO = (z/2) · f_r · (1 − γ) (4)'
+    const r = checkStyle(`# 1. Analiza\n\n${Array.from({ length: 8 }, () => prose + note).join('\n\n')}\n\n${apparatus}\n\n# Literatura\n\n${list}`, { citationStyle: 'legal-footnote' })
+    const ids = r.findings.map((f) => `${f.id}:${f.key ?? ''}`)
+    expect(ids.filter((id) => /najdulja|dvotocka|dostupno|romania/.test(id))).toEqual([])
+    expect(r.measures.aiStyle?.connectives.no).toBeUndefined()
+    // Negativna kontrola: ista duljina u samoj prozi jest nalaz.
+    expect(checkStyle(`${Array.from({ length: 60 }, () => 'riječ').join(' ')}.`).findings.map((f) => f.id)).toContain('najdulja-recenica')
   })
 })
 

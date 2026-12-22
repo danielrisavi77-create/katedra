@@ -513,8 +513,8 @@ function parseSentences(chapterText: string, sources: readonly ManuscriptSourceV
   // "(3)" je citat samo u brojčanom radu: kad takvih zagrada ima više nego citata autor-godina. Jedna zalutala
   // "(Autor, godina)" prije je gasila prepoznavanje svih brojeva u poglavlju.
   const authorYear = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'author-year').length, 0)
-  // Rad koji citira uglatim zagradama ili ključevima broj u oblim zagradama rabi za nabrajanje i jednadžbe, ne za citat.
-  const square = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'numeric').length, 0)
+  // Rad koji citira uglatim zagradama broj u oblim zagradama rabi za nabrajanje i jednadžbe, ne za citat.
+  const square = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'numeric' && !citation.keyed).length, 0)
   const rounded = parenthesizedNumbers(masked).length
   const numbered = rounded > square ? rounded : 0
   const result = numbered <= authorYear ? scanned : restored.map((item) => ({ ...item, ...findCitations(item.masked, true, sources) }))

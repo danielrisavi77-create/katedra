@@ -216,7 +216,7 @@ function technicalReferenceFindings(input: FieldCheckInput): FieldFinding[] {
   const own = labelsOf(text)
   const equationLabels = new Set([...own, ...labelsOf(input.priorText ?? '')])
   // Bez teksta ranijih poglavlja broj manji od prve ovdašnje oznake pripada ranijem poglavlju (numeracija teče kroz rad).
-  const first = own.length ? Math.min(...own.map(Number)) : Number.POSITIVE_INFINITY
+  const first = own.length ? Math.min(...own.map(Number)) : Number.NEGATIVE_INFINITY
   const earlier = (number: string) => input.priorText === undefined && Number(number) < first
   const missing = [...new Set(equationRefs)].filter((number) => !equationLabels.has(number) && !earlier(number))
   if (missing.length) {

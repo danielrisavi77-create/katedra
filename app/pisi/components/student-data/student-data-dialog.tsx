@@ -5,7 +5,7 @@ import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { noDataOptions } from '../../../../lib/academic/data-need'
 import { analyzeStudentTable, AnalysisError, smallGroups, type AnalysisRequest, type ScaleChoice, type VariableChoice } from '../../../../lib/empirical/data/analyze'
 import { personalValue, reviewColumns, VARIABLE_KIND_LABEL, withoutColumns, type ColumnReview, type VariableKind } from '../../../../lib/empirical/data/columns'
-import { analysisLines, parseStudentData, studentResults, type StudentDataV1, type StudentResults } from '../../../../lib/empirical/data/student-data'
+import { analysisLines, cleanInstrument, parseStudentData, studentResults, type ScaleInstrument, type StudentDataV1, type StudentResults } from '../../../../lib/empirical/data/student-data'
 import { DataFileError, isBlank, parseTextTable, readDataFile, type RawTable, type SheetTable } from '../../../../lib/empirical/data/table'
 import { chartSvg } from '../../../../lib/manuscript/charts'
 import { FocusTrap } from '../focus-trap'
@@ -107,7 +107,9 @@ export function StudentDataDialog({ current, profileId, calculation = false, con
     setBusy(true); setError('')
     try {
       const next = await analyzeStudentTable({
-        table, unit, origin, scales, requests,
+        table, unit, origin, requests,
+        // Podaci o ljestvici upisuju se uz rezultate; ponovni izračun ih ne smije izgubiti.
+        scales: scales.map((scale) => { const instrument = results?.variables.find((item) => item.label === scale.label.trim())?.instrument; return instrument ? { ...scale, instrument } : scale }),
         variables: columns.map(({ index, label, kind, unit: measure, labels: names, missingCode, treatCode }) => ({ index, label, kind, unit: measure, labels: names, missingCode: treatCode ? missingCode : null })),
       })
       setResults(next); setHidden([])
@@ -195,6 +197,10 @@ export function StudentDataDialog({ current, profileId, calculation = false, con
     body = <>
       <p className="pod-count">N = <b>{results.n}</b>, varijabli <b>{results.variables.length}</b>. Samo ove brojke i prikazi ulaze u rad.{!table && ' Za promjenu ponovno učitaj tablicu.'}</p>
       {small.length > 0 && <p className="pod-ask" role="note">Vrlo male skupine mogu otkriti osobu: {small.slice(0, 5).join('; ')}. Razmisli o spajanju: u koraku Stupci daj dvjema skupinama isti naziv.</p>}
+      {results.variables.some((item) => item.kind === 'ljestvica') && <section aria-label="Podaci o ljestvicama"><h3>Odakle je ljestvica?</h3>
+        <p>Metodologija mora reći čija je ljestvica i kako glasi jedna tvrdnja. Što ovdje ostaviš prazno, u radu ostaje označeno za dopunu. Izvor ljestvice dodaj i na popis izvora.</p>
+        {results.variables.map((item, index) => item.kind === 'ljestvica' && <InstrumentFields key={item.label} label={item.label} value={item.instrument} onChange={(instrument) => setResults({ ...results, variables: results.variables.map((other, i) => (i === index ? { ...other, instrument } : other)) })} />)}
+      </section>}
       <div className="pod-results">{results.analyses.filter((item) => item.id !== 'uzorak').map((analysis) => <details key={analysis.id} open={analysis.id.startsWith('A')}><summary>{analysis.title}</summary>{analysis.reason && <p>{analysis.reason}</p>}<ul>{analysisLines(analysis, results).map((line, index) => <li key={index}>{line}</li>)}</ul></details>)}</div>
       {results.displays.length > 0 && <><h3>Tablice i grafikoni u radu</h3>
         {results.displays.map((display) => <figure className="pod-display" key={display.id} data-off={hidden.includes(display.id) || undefined}>
@@ -207,7 +213,7 @@ export function StudentDataDialog({ current, profileId, calculation = false, con
     </>
     actions = <>
       <button type="button" className="pod-btn" onClick={() => go(table ? 'pitanja' : 'unos')}>{table ? 'Natrag' : 'Nova tablica'}</button>
-      <button type="button" className="pod-btn is-primary" onClick={() => save({ status: 'imam', results: { ...results, displays: results.displays.filter((display) => !hidden.includes(display.id)) } })}>{saveLabel}</button>
+      <button type="button" className="pod-btn is-primary" onClick={() => save({ status: 'imam', results: { ...results, variables: results.variables.map(({ instrument, ...item }) => { const clean = cleanInstrument(instrument); return clean ? { ...item, instrument: clean } : item }), displays: results.displays.filter((display) => !hidden.includes(display.id)) } })}>{saveLabel}</button>
     </>
   }
 
@@ -250,6 +256,17 @@ function ColumnCard({ column, onChange }: { column: Column; onChange: (patch: Pa
       {review.missingCode !== null && column.kind !== 'izostavi' && <label className="pod-check"><input type="checkbox" checked={column.treatCode} onChange={(event) => onChange({ treatCode: event.target.checked })} /> Vrijednost {review.missingCode} znači da nema odgovora.</label>}
       {column.kind === 'kategorija' && (isNumeric ? levels : <details><summary>Preimenuj ili spoji odgovore</summary>{levels}</details>)}
     </section>
+  )
+}
+
+function InstrumentFields({ label, value = {}, onChange }: { label: string; value?: ScaleInstrument; onChange: (value: ScaleInstrument) => void }) {
+  const set = (key: keyof ScaleInstrument) => (event: { target: { value: string } }) => onChange({ ...value, [key]: event.target.value })
+  return (
+    <fieldset className="pod-question"><legend>{label}</legend>
+      <label className="pod-field">Naziv izvorne ljestvice<input value={value.name ?? ''} maxLength={200} placeholder="npr. Ljestvica akademske prokrastinacije" onChange={set('name')} /></label>
+      <div className="pod-grid"><label className="pod-field">Autor<input value={value.author ?? ''} maxLength={200} placeholder="prezime autora ili vlastita izrada" onChange={set('author')} /></label><label className="pod-field">Godina<input value={value.year ?? ''} maxLength={20} inputMode="numeric" onChange={set('year')} /></label></div>
+      <label className="pod-field">Primjer jedne tvrdnje<input value={value.example ?? ''} maxLength={300} onChange={set('example')} /></label>
+    </fieldset>
   )
 }
 

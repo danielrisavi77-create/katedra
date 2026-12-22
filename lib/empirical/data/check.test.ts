@@ -69,6 +69,20 @@ describe('raspodjela prikaza', () => {
   })
 })
 
+describe('prikazi idu u pravo potpoglavlje', () => {
+  const table = (id: string, caption: string) => ({ id, kind: 'tablica' as const, caption, source: '', rows: [['a', 'b'], ['x', '1']] })
+  const planOf = (titles: string[]) => ({ chapters: [{ title: 'Rezultati', role: 'rezultati', kind: 'chapter', pages: 5, content: '', visuals: [], sectionId: 'r', subchapters: titles.map((title) => ({ title, words: 200, content: '', sources: [] })) }] }) as unknown as AutopilotPlan
+  const part = (titles: string[], display: ReturnType<typeof table>) => titles.findIndex((_, i) => displaysFor({ displays: [display] }, planOf(titles), { id: 'r', title: 'Rezultati', kind: 'chapter' }, i + 1).length) + 1
+  const psychology = ['Obilježja uzorka', 'Deskriptivni pokazatelji mjera', 'Akademska prokrastinacija i samoregulacija učenja', 'Povezanost obaju konstrukata s prosjekom ocjena', 'Predviđanje prosjeka ocjena', 'Akademska prokrastinacija prema spolu']
+  it.each([
+    ['Akademska prokrastinacija prema obilježju: Spol', 'T-A5', 6], ['Linearna regresija: Prosjek ocjena', 'T-A4', 5], ['Pearsonovi koeficijenti korelacije među glavnim varijablama', 'T-korelacije', 4], ['Obilježja uzorka', 'T-uzorak', 1], ['Deskriptivni pokazatelji', 'T-opis', 2],
+  ])('%s', (caption, id, expected) => expect(part(psychology, table(id, caption))).toBe(expected))
+  it('kratki korijen u padežu ("dobi") i negativna kontrola', () => {
+    expect(part(['Znanje sestara', 'Znanje prema dobi'], table('T-A1', 'Znanje prema obilježju: Dob'))).toBe(2)
+    expect(part(['Znanje prema dobi', 'Znanje prema odjelu'], table('T-A1', 'Znanje prema obilježju: Odjel'))).toBe(2)
+  })
+})
+
 describe('citati nisu brojke o podacima', () => {
   it.each([
     'Slično nalaze i drugi autori, 71,30 bodova [@horvat2020-a1b2c].', 'Prosjek je bio 71,30 bodova. [@horvat2020-a1b2c, str. 45]', 'Porast od 12,5 % opisuje se i ranije [@horvat2020-a1b2c, str. 12-14; @kovac2021-d3e4f].',
@@ -79,6 +93,22 @@ describe('citati nisu brojke o podacima', () => {
     expect(hard('Edukacija pomaže [@horvat2020-a1b2c, str. 12]. Prosjek je bio 71,30 bodova.')).toEqual(['brojka-izvan-podataka'])
     expect(hard('Razlika je pouzdana, 95 % IP [88,10; 92,30].')).toEqual(['brojka-izvan-podataka'])
     expect(hard('Prosjek je bio 71,30 bodova.')).toEqual(['brojka-izvan-podataka'])
+  })
+})
+
+describe('tuđa brojka i razina pouzdanosti', () => {
+  const found = (text: string) => studentDataFindings({ text, role: 'rasprava', results, authors: ['Kim'] }).map((item) => `${item.level} ${item.id}`)
+  it('"95-postotni interval" je konstanta, a "27-postotni udio" podatak', () => {
+    expect(hard(`Znanje je poraslo za ${at('A1.razlika')} bodova, uz 95-postotni interval pouzdanosti.`)).toEqual([])
+    expect(hard('Zabilježen je 27-postotni udio pušača.')).toEqual(['brojka-izvan-podataka'])
+  })
+  it('brojka autora citiranog u odlomku nije studentova; brojka uz "ovdje" i dalje jest', () => {
+    const cited = 'Znanje raste i drugdje (Galić i Matešić, 2019).'
+    expect(found(`${cited} Promjena je veća od one koju su dobili Galić i Matešić (r = -0,203).`)).toEqual(['SIGNAL tuda-brojka-bez-citata'])
+    expect(found(`${cited} Ovdje je r = 0,913, više nego što navode Galić i Matešić.`)).toEqual(['HARD brojka-izvan-podataka'])
+    expect(found('Kim i suradnici dobili su r = -0,203, što je manje. Slično vrijedi i drugdje [3].')).toEqual(['SIGNAL tuda-brojka-bez-citata'])
+    // Bez citata u odlomku ime nije pokriće.
+    expect(found('Promjena je veća od one koju su dobili Galić i Matešić (r = -0,203).')).toEqual(['HARD brojka-izvan-podataka'])
   })
 })
 
