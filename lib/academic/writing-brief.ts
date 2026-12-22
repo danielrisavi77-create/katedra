@@ -225,7 +225,7 @@ export function buildWritingBrief({
   const design = researchDesignOf({ discipline: disc, title: manuscript.title, studyText: [profile?.label, meta.program].filter(Boolean).join(' ') })
   const base = role === 'metodologija' ? methodologyProtocol(hasData, design) : PROTOCOL[role]
   const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? (branch === 'psihologija' && !theoretical ? PSYCHOLOGY_PROTOCOL[role] : undefined) ?? (role === 'metodologija' && disc === 'prirodne' && design === 'ispitanici' ? base : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
-  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection && !(branch === 'psihologija' && !theoretical) ? INTRO_PART_PROTOCOL : legalReading ? overlay?.sectionProtocol?.[role] ?? LEGAL_PROTOCOL[role] ?? chosen : protocolForData(role, chosen, hasData, theoretical, design)
+  const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection && !(branch === 'psihologija' && !theoretical) ? INTRO_PART_PROTOCOL : legalReading ? overlay?.sectionProtocol?.[role] ?? LEGAL_PROTOCOL[role] ?? chosen : protocolForData(role, chosen, hasData, theoretical, design, disc === 'tehnika')
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
@@ -236,15 +236,17 @@ export function buildWritingBrief({
   if (overlay?.houseStyle?.length) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)
   if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
+  // Pravni, teorijski i pregledni rad bez podataka ne prikupljaju ništa, pa im se oznaka za podatke koji tek dolaze ne nudi.
+  const collects = !legalReading && !(theoretical && !hasData)
   if (write) {
     // Prijevod sažetka na strani jezik: hrvatska stilska doktrina (veznici, odricanja, dvotočke) ne vrijedi za tekst na tom jeziku.
     const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
-    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: !legalReading, sourceMarkers: !abstractRole, rhythm: { workType: manuscript.workType, discipline: disc, role, authorStyle: meta.authorStyle } }))
+    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: collects, sourceMarkers: !abstractRole, rhythm: { workType: manuscript.workType, discipline: disc, role, authorStyle: meta.authorStyle } }))
     lines.push(abstractRole ? 'ODLOMAK: povezan tekst, bez citata i bez uvodne definicije.' : 'ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     lines.push(abstractRole
-      ? `OZNAKE: sažetak ne nosi citate ni oznake, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt. Nikad ne izmišljaj izvor, stranicu ni brojku.`
-      : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; ${citation.pages === 'navod' ? `doslovni navod bez potvrđene stranice nosi ${MARKERS.checkPage}, a parafraza ne nosi ni stranicu ni tu oznaku` : `stranica koja nije potvrđena nosi ${MARKERS.checkPage}`}.${legalReading ? '' : ` Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}.`} Nikad ne izmišljaj izvor, stranicu ni brojku.`)
+      ? `OZNAKE: sažetak ne nosi citate ni oznake${collects ? `, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt` : '; ne spominje vlastito istraživanje, jer ga rad nema'}. Nikad ne izmišljaj izvor, stranicu ni brojku.`
+      : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; ${citation.pages === 'navod' ? `doslovni navod bez potvrđene stranice nosi ${MARKERS.checkPage}, a parafraza ne nosi ni stranicu ni tu oznaku` : `stranica koja nije potvrđena nosi ${MARKERS.checkPage}`}.${!collects ? '' : ` Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}.`} Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push(abstractRole
       ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'
       : 'NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom, svaka u retku s "- "; bez oznaka nema popisa.')

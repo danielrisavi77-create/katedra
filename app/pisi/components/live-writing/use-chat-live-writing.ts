@@ -405,7 +405,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             apply({ type: 'set_plan', plan: drafted, streaming: false })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
-            const consistency = { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
+            const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
             const signals = [...planConsistency(drafted, consistency), ...[unreachableMinimum(drafted, consistency)].filter((item): item is string => item !== null)]
             apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
               ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
@@ -589,7 +589,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 discipline: disciplineFor(manuscript, profile),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),

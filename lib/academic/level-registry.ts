@@ -3,7 +3,7 @@
 // omjera teorije i analize, očekivanog doprinosa i čitatelja; doktrina i specifikacija ga čitaju, ne kopiraju.
 // Načelo iz registra: niža razina ne znači lošiji rad, nego rad koji više objašnjava i manje tvrdi.
 import type { DoctrineLevel } from '../agents/doctrine'
-import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
+import type { LegacyWorkType } from '../manuscript/types'
 import { WORK_TYPE_EXPECTATIONS } from './work-type-expectations'
 
 export type LevelReader = 'nositelj' | 'mentor' | 'komisija' | 'sira-publika'
@@ -176,10 +176,8 @@ export function levelExpectsOwnAnalysis(level: DoctrineLevel): boolean {
 
 const percent = (value: number) => Math.round(value * 100)
 
-/** Student je priložio podatke (izvor vrste dataset): tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
-export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'>): boolean {
-  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')
-}
+// Definicija je u neutralnom modulu jer je čita i preglednik, a ovaj registar uvozi doktrinu (bundle-guard).
+export { hasStudentData } from '../empirical/data/student-data'
 
 /**
  * Tipografski navodnici iz doslovnog teksta registra (npr. „autorov izračun prema…”) u ravne, kakve

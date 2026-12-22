@@ -224,6 +224,12 @@ function reviewParts(parts: Part[], discipline: DisciplineId): Part[] {
     const after = kept.map((part) => part.role).reduce((at, role, index) => role === 'uvod' || role === 'cilj' ? index + 1 : at, 0)
     kept.splice(after, 0, { title: 'Pregled literature', role: 'pregled_literature', source: 'struka' })
   }
+  // Rješenje, Implementacija i Evaluacija tražile bi da pregledni tehnički rad opiše nešto što student nije izradio.
+  if (discipline === 'tehnika') {
+    const at = kept.findIndex((part) => part.source === 'struka' && part.role === 'razrada')
+    if (at >= 0) kept.splice(0, kept.length, ...kept.flatMap((part, index) => part.source !== 'struka' || (part.role !== 'razrada' && part.role !== 'analiza') ? [part]
+      : index === at ? [{ ...part, title: 'Usporedba postojećih rješenja' }] : part.role === 'analiza' ? [{ ...part, title: 'Kritička analiza' }] : []))
+  }
   // "Analiza s vlastitim izračunom" u radu bez vlastitih podataka ne može biti naslov.
   return kept.map((part) => part.source === 'struka' && /vlastitim izračunom/.test(part.title) ? { ...part, title: 'Analiza' } : part)
 }
