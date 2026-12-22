@@ -111,35 +111,19 @@ async function handlePOST(req) {
       }
       const userId = s.metadata?.user_id
       const projectId = s.metadata?.academic_project_id
-       const productKey = s.metadata?.product_key
-       const tokens = Number(s.metadata?.tokens ?? 0)
-       const amount = Number(s.metadata?.amount_eur ?? 0)
+      const productKey = s.metadata?.product_key
+      const metadataProductId = s.metadata?.product_id
+      const tokens = Number(s.metadata?.tokens ?? 0)
+      const amount = Number(s.metadata?.amount_eur ?? 0)
 
-       if (s.payment_status !== 'paid') return new Response('ignored')
-       const pkg = getKatedraPackage(productKey)
-       if (!userId || !projectId || !pkg || s.metadata?.product_id !== pkg.productId || tokens !== pkg.tokens || amount !== pkg.eur) {
-         console.error('invalid paid session metadata', { sessionId: s.id, productKey })
-         return new Response('invalid metadata', { status: 400 })
-       }
-
-       // EU/ZZP: bez dokaza izričitog zahtjeva za trenutnu isporuku i potvrde
-       // gubitka prava na odustajanje (checkout ga upisuje u metadata) Pass se
-       // NE dodjeljuje. 2xx da Stripe prestane ponavljati; slučaj ide na ručni
-       // pregled (strukturirani log, bez nove tablice). Prije svih nuspojava.
-       const waiver = readWithdrawalWaiverMetadata(s.metadata)
-       if (!waiver.ok) {
-         logOperationalEvent({
-           eventName: 'paid_session_withdrawal_waiver_manual_review',
-           outcome: 'manual_review_required',
-           reason: waiver.reason,
-           sessionId: s.id,
-           userId,
-           projectId,
-         }, 'error')
-         return new Response('manual review required', { status: 200 })
-       }
-
-       if (userId && projectId && pkg && tokens === pkg.tokens && amount === pkg.eur && s.payment_status === 'paid') {
+      if (s.payment_status !== 'paid') return new Response('ignored')
+      // Odavde je novac naplaćen: svaka uplata za Katedrin Pass završava Passom, povratom ili 5xx koji Stripe
+      // ponavlja. Isti Stripe račun može nositi i tuđe uplate (npr. Lektine); one se ne diraju.
+      if (!String(metadataProductId ?? '').startsWith('katedra_pass_') && !getKatedraPackage(productKey)) {
+        logOperationalEvent({ eventName: 'foreign_paid_session_ignored', sessionId: s.id })
+        return new Response('ignored')
+      }
+      {
          let db
          try {
            db = createAdminClient()
@@ -152,25 +136,20 @@ async function handlePOST(req) {
            return new Response('billing storage unavailable', { status: 503 })
          }
 
-         if (!UUID_RE.test(projectId)) {
-           console.error('invalid canonical project id in paid session', { projectId, sessionId: s.id })
-           return new Response('invalid project', { status: 400 })
-         }
-         if (s.currency !== 'eur' || s.amount_total !== Math.round(pkg.eur * 100)) {
-           console.error('paid session catalog mismatch', {
-             sessionId: s.id, productKey, currency: s.currency, amountTotal: s.amount_total,
-           })
-           return new Response('catalog mismatch', { status: 400 })
+         if (!userId || !UUID_RE.test(projectId || '')) {
+           // Bez korisnika i projekta knjiga povrata ne može zabilježiti povrat: ostaje vidljivo i ponavlja se.
+           logOperationalEvent({ eventName: 'paid_session_identity_missing', outcome: 'manual_review_required', sessionId: s.id, userId, projectId }, 'error')
+           return new Response('paid session identity missing', { status: 500 })
          }
 
-         // Pass za ovu sesiju već je dodijeljen: dovrši i potvrdi, prije ijedne odluke o povratu.
+         const pkg = getKatedraPackage(productKey)
          const windowDays = PURCHASE_WINDOW_DAYS[productKey]
          const productId = katedraPassProductId(productKey)
-          if (!windowDays || !productId) {
-           console.error('unknown product_key for entitlement window', { productKey })
-           return new Response('unknown product', { status: 400 }) // ne retry-aj, konfiguracijska greška
-         }
-         const recorded = await readRecordedPurchase(db, { userId, projectId, sessionId: s.id, productId, workType: productKey })
+         const waiver = readWithdrawalWaiverMetadata(s.metadata)
+
+         // Pass za ovu sesiju već je dodijeljen: dovrši i potvrdi, prije ijedne odluke o povratu. Gledaju se podaci
+         // iz same sesije, ne današnji katalog: promjena cijene ne smije staru kupnju pretvoriti u povrat.
+         const recorded = await readRecordedPurchase(db, { userId, projectId, sessionId: s.id, productId: metadataProductId, workType: productKey })
          if (recorded.state === 'unavailable' || recorded.state === 'conflict') {
            logOperationalEvent({ eventName: 'entitlement_replay_unverified', reason: recorded.state, sessionId: s.id, userId, projectId }, 'error')
            return new Response('entitlement reconciliation pending', { status: 500 })
@@ -179,6 +158,23 @@ async function handlePOST(req) {
            return await settlePurchase({ db, event, session: s, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed: true, active: recorded.active })
              ?? new Response('ok')
          }
+
+         const refundUndeliverable = async (reason) => {
+           const refund = await refundDuplicateProjectPass(stripe, {
+             sessionId: s.id, paymentIntent: s.payment_intent, userId, projectId, amount: s.amount_total, currency: s.currency,
+           }, db)
+           logOperationalEvent({
+             eventName: refund.ok ? 'undeliverable_payment_refunded' : 'undeliverable_payment_refund_pending',
+             reason: refund.ok ? reason : `${reason}:${refund.reason}`, sessionId: s.id, userId, projectId,
+           }, 'error')
+           return new Response(refund.ok ? 'ok' : 'undeliverable refund pending', { status: refund.ok ? 200 : 500 })
+         }
+
+         if (!pkg || !windowDays || !productId || s.metadata?.product_id !== pkg.productId || tokens !== pkg.tokens || amount !== pkg.eur
+           || s.currency !== 'eur' || s.amount_total !== Math.round(pkg.eur * 100)) return refundUndeliverable('catalog_mismatch')
+         // EU/ZZP: bez dokaza izričitog zahtjeva za trenutnu isporuku i potvrde gubitka prava na odustajanje
+         // (checkout ga upisuje u metadata) Pass se NE dodjeljuje, nego se novac vraća.
+         if (!waiver.ok) return refundUndeliverable(waiver.reason)
 
          const { data: project, error: projectError } = await db
            .from('katedra_projects')
@@ -190,38 +186,20 @@ async function handlePOST(req) {
            logOperationalEvent({ eventName: 'paid_session_project_lookup_failed', sessionId: s.id, userId, projectId, error: projectError }, 'error')
            return new Response('project lookup failed', { status: 500 })
          }
-         if (!project) {
-           // Student je projekt obrisao između naplate i dodjele: Pass nema gdje nastati, novac se vraća.
-           const refund = await refundDuplicateProjectPass(stripe, {
-             sessionId: s.id, paymentIntent: s.payment_intent, userId, projectId, amount: s.amount_total, currency: s.currency,
-           }, db)
-           logOperationalEvent({
-             eventName: refund.ok ? 'missing_project_payment_refunded' : 'missing_project_refund_pending',
-             sessionId: s.id, userId, projectId, ...(refund.ok ? {} : { reason: refund.reason }),
-           }, refund.ok ? 'info' : 'error')
-           return new Response(refund.ok ? 'ok' : 'missing project refund pending', { status: refund.ok ? 200 : 500 })
-         }
-         if (project.work_type_canonical !== pkg.workType) {
-           console.error('paid session project product mismatch', {
-             sessionId: s.id,
-             userId,
-             projectId,
-             projectWorkType: project.work_type_canonical,
-             productWorkType: pkg.workType,
-           })
-           return new Response('invalid project product', { status: 400 })
-         }
+         // Student je između naplate i dodjele obrisao projekt ili mu promijenio vrstu rada: ovaj paket nema gdje vrijediti.
+         if (!project) return refundUndeliverable('project_missing')
+         if (project.work_type_canonical !== pkg.workType) return refundUndeliverable('work_type_changed')
 
+         // Promijenjena tema ne poništava kupnju: zaključava se tema koju projekt ima sada, jer bi zaključavanje
+         // stare studentu trajno blokiralo spremanje projekta.
+         const topic = String(project.topic || '').trim() || String(s.metadata?.topic || '').trim()
          if (projectLocksEnabled) {
            const confirmation = validateCheckoutConfirmation({
-             topic: s.metadata?.topic,
+             topic,
              projectTopic: project.topic,
              lockConfirmation: s.metadata?.lock_confirmation === 'true',
            })
-           if (!confirmation.ok) {
-             console.error('paid session lock confirmation mismatch', { sessionId: s.id, userId, projectId })
-             return new Response('invalid lock confirmation', { status: confirmation.status })
-           }
+           if (!confirmation.ok) return refundUndeliverable('lock_confirmation_invalid')
          }
 
          // A recorded refund remains authoritative even if the original Pass has expired.
@@ -303,7 +281,6 @@ async function handlePOST(req) {
            return new Response('ok')
          }
          if (projectLocksEnabled) {
-           const topic = String(s.metadata?.topic || project.topic || '').trim()
            const existingLock = await readProjectLock(db, { userId, projectId })
            if (!existingLock.ok) {
              logOperationalEvent({ eventName: 'paid_project_lock_read_failed', sessionId: s.id, userId, projectId, error: existingLock.error }, 'error')
@@ -447,6 +424,8 @@ async function settlePurchase({ db, event, session, pkg, productKey, userId, pro
   // ruši webhook: Pass je već dodijeljen.
   const ageMs = Date.now() - (Number(event.created) || 0) * 1000
   if (replayed && ageMs > CONFIRMATION_REPLAY_MS) return null
+  // Ponovljena stara kupnja čiji paket više nije u katalogu: potvrda s današnjim podacima bila bi netočna.
+  if (!pkg || !windowDays || !waiver.ok) return null
   try {
     await sendPurchaseConfirmation({
       to: session.customer_details?.email ?? session.customer_email,

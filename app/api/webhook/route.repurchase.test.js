@@ -14,8 +14,8 @@ const DAY = 24 * 3600 * 1000
 const missing = { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }
 const mismatch = { data: null, error: { code: '23514', message: 'Paid project lock snapshot does not match' } }
 
-function world({ contract = true, project = true, spent = false } = {}) {
-  const w = { entitlements: [], locks: [], topups: new Set(), ledger: new Map(), revoked: new Set(), payments: new Map(), refunds: [], spent, project,
+function world({ contract = true, project = true, spent = false, topic = 'Tema', workType = 'graduate' } = {}) {
+  const w = { entitlements: [], locks: [], topups: new Set(), ledger: new Map(), topic, workType, revoked: new Set(), payments: new Map(), refunds: [], spent, project,
     fail: {}, rpcCalls: [] }
   const live = (e) => e.status === 'active' && Date.parse(e.purchase_expires_at) > Date.now()
   const state = () => (w.entitlements.some(live) ? (w.spent ? 'spent' : 'active') : 'none')
@@ -65,7 +65,7 @@ function world({ contract = true, project = true, spent = false } = {}) {
       const filters = []
       let patch = null
       const rows = () => {
-        if (table === 'katedra_projects') return w.project ? [{ user_id: 'user-1', project_id: projectId, work_type_canonical: 'graduate', topic: 'Tema' }] : []
+        if (table === 'katedra_projects') return w.project ? [{ user_id: 'user-1', project_id: projectId, work_type_canonical: w.workType, topic: w.topic }] : []
         if (table === 'katedra_project_locks') return w.locks
         return w.entitlements
       }
@@ -108,11 +108,11 @@ async function send(event) {
   const response = await POST(new Request('http://localhost/api/webhook', { method: 'POST', headers: { 'stripe-signature': 's' }, body: '{}' }))
   return `${response.status} ${await response.text()}`
 }
-const pay = (id, extra = {}) => send({
+const pay = (id, extra = {}, metadata = {}) => send({
   type: 'checkout.session.completed', created: Math.floor(Date.now() / 1000), data: { object: {
     id: `cs_${id}`, mode: 'payment', payment_status: 'paid', currency: 'eur', amount_total: 12990, payment_intent: `pi_${id}`,
     metadata: { ...withdrawalWaiverMetadata(), user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski',
-      tokens: '12000000', amount_eur: '129.9', topic: 'Tema', lock_confirmation: 'true' }, ...extra,
+      tokens: '12000000', amount_eur: '129.9', topic: 'Tema', lock_confirmation: 'true', ...metadata }, ...extra,
   } },
 })
 const refunded = (id, full = true) => send({ type: 'charge.refunded', data: { object: { payment_intent: `pi_${id}`, refunded: full } } })
@@ -312,6 +312,70 @@ describe('projekt obrisan prije dodjele', () => {
     w.fail.katedra_projects = { data: null, error: { code: '57014' } }
     expect(await pay('a')).toBe('500 project lookup failed')
     expect(w.stripe.refunds.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('projekt promijenjen između naplate i dodjele', () => {
+  it('nova tema: Pass se dodjeljuje i zaključava današnju temu', async () => {
+    const w = world({ topic: 'Nova tema' })
+    expect(await pay('a')).toBe('200 ok')
+    expect(await pay('a')).toBe('200 ok')
+    expect([w.status('a'), w.locks[0].topic, w.topups.size, w.stripe.refunds.create.mock.calls.length]).toEqual(['active', 'Nova tema', 1, 0])
+  })
+  it('nova vrsta rada: paket više ne vrijedi, novac se vraća jednom', async () => {
+    const w = world({ workType: 'final' })
+    expect(await pay('a')).toBe('200 ok')
+    expect(await pay('a')).toBe('200 ok')
+    expect([w.entitlements.length, w.locks.length, w.stripe.refunds.create.mock.calls.length, w.ledger.get('cs_a').status]).toEqual([0, 0, 1, 'succeeded'])
+  })
+})
+
+describe('svaka naplaćena uplata završava Passom, povratom ili 5xx', () => {
+  const { withdrawal_waiver_ack: ack } = withdrawalWaiverMetadata()
+  const slucajevi = [
+    ['drugi iznos', { amount_total: 9990 }, {}],
+    ['druga valuta', { currency: 'usd' }, {}],
+    ['drugi broj tokena', {}, { tokens: '1' }],
+    ['proizvod se ne slaže', {}, { product_id: 'katedra_pass_seminarski' }],
+    ['ukinut paket', {}, { product_key: 'stari', product_id: 'katedra_pass_stari' }],
+    ['bez odricanja', {}, { withdrawal_waiver_ack: 'false' }],
+    ['bez potvrde zaključavanja', {}, { lock_confirmation: 'false' }],
+  ]
+  it.each(slucajevi)('%s: povrat, bez Passa', async (_ime, extra, metadata) => {
+    expect(ack).toBe('true')
+    const w = world()
+    w.stripe.refunds.create.mockImplementation(async ({ payment_intent }) => {
+      const x = { id: 're_x', status: 'succeeded', payment_intent, amount: extra.amount_total ?? 12990, currency: extra.currency ?? 'eur' }
+      w.refunds.push(x)
+      return x
+    })
+    expect(await pay('a', extra, metadata)).toBe('200 ok')
+    expect([w.entitlements.length, w.topups.size, w.ledger.get('cs_a').status]).toEqual([0, 0, 'succeeded'])
+  })
+  it.each(slucajevi)('%s: neuspio povrat je 5xx', async (_ime, extra, metadata) => {
+    const w = world()
+    w.stripe.refunds.create.mockRejectedValue(new Error('mreža'))
+    expect(await pay('a', extra, metadata)).toBe('500 undeliverable refund pending')
+    expect(w.entitlements).toHaveLength(0)
+  })
+  it.each([['bez projekta', { academic_project_id: 'nije-uuid' }], ['bez korisnika', { user_id: '' }]])('%s: 5xx s tragom, ne tihi 4xx', async (_ime, metadata) => {
+    const w = world()
+    expect(await pay('a', {}, metadata)).toBe('500 paid session identity missing')
+    expect(vi.mocked(console.error).mock.calls.flat().join()).toContain('manual_review_required')
+    expect(w.stripe.refunds.create).not.toHaveBeenCalled()
+  })
+  it('promjena cijene ne vraća novac za već dodijeljen Pass', async () => {
+    const w = world()
+    await pay('a')
+    w.entitlements[0].status = 'active'
+    expect(await pay('a', { amount_total: 9990 }, { amount_eur: '99.9' })).toBe('200 ok')
+    expect([w.status('a'), w.stripe.refunds.create.mock.calls.length]).toEqual(['active', 0])
+  })
+  it('kontrola: neplaćena i tuđa sesija ne diraju ni bazu ni povrat', async () => {
+    const w = world()
+    expect(await pay('a', { payment_status: 'unpaid' })).toBe('200 ignored')
+    expect(await pay('b', {}, { product_key: 'slot', product_id: 'slot_diplomski' })).toBe('200 ignored')
+    expect([w.rpcCalls.length, w.stripe.refunds.create.mock.calls.length]).toEqual([0, 0])
   })
 })
 
