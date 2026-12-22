@@ -16,6 +16,7 @@ import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, citedSourceOrder } from '../../manuscript/citation-check'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { citingNames, numberCover } from '../../evidence/focus'
 import { FULL_LIMITS } from './budget'
 import { DATA_RULE, fenceData } from './fence'
 import { buildCitedSourceBlock, buildSourceBlock, FIRST_PAGE_TAG, firstPagesOf, usesAbstractFirstPage } from './source-context'
@@ -44,7 +45,7 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile), unitId })
   const { footnotes, numeric } = choice
   const cited = citedSourceOrder(chapterText, manuscript.sources)
-  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), fullTextIds, footnotes, numeric })
+  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, priority: numberCover(chapterText, passages, citingNames(manuscript.sources)), budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), fullTextIds, footnotes, numeric })
   const others = manuscript.sources.length - cited.length
   const otherList = others > 0 && listChars > 0
     ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set([...fullTextIds, ...passages.map((item) => item.sourceId)]), exclude: new Set(cited), footnotes, numeric })

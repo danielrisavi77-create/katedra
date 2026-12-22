@@ -172,7 +172,9 @@ export function levelLinesForData(lines: readonly string[], hasData: boolean, re
 }
 
 /** Dio uputa sažetka: što navesti. Bez podataka nema "zaključka iz nalaza". */
-export function summaryContentLine(hasData: boolean, computed = false): string {
+export function summaryContentLine(hasData: boolean, computed = false, options: { /** Pregledni ili teorijski rad: ništa nije planirao ni prikupljao. */ review?: boolean; /** Psihologija: cilj, problemi i hipoteze umjesto teze. */ hypotheses?: boolean } = {}): string {
+  if (options.hypotheses && hasData) return 'Navedi cilj istraživanja, sudionike i mjere, glavne nalaze redom problema i jesu li hipoteze potvrđene, zatim zaključak, istim riječima kao u tekstu. Riječ "teza" ne stoji u sažetku.'
+  if (options.review && !hasData) return 'Navedi istraživačko pitanje, glavnu tezu, da je rad pregled literature i na kojoj se građi temelji te do kojeg zaključka dolazi, istim riječima kao u tekstu. Rad je dovršen pregled: ne zovi ga nacrtom ni planom i ne najavljuj što će se tek utvrditi.'
   return hasData || computed
     ? 'Navedi istraživačko pitanje, glavnu tezu, što je rad napravio i do kojeg zaključka dolazi, istim riječima kao u tekstu.'
     : 'Navedi istraživačko pitanje, glavnu tezu, što je rad napravio ili planira napraviti i što poglavlja ispod zaključuju; sažetak ne nosi oznake ni mjesta za podatke. Ako zaključak traži podatke kojih rad nema, jedna rečenica kaže da je istraživanje nacrt i što se njime tek planira utvrditi, bez nalaza i brojki. Pitanje i tezu piši istim riječima kao u tekstu.'

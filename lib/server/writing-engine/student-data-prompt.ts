@@ -56,7 +56,9 @@ export function studentDataBlock({ results, role, displays, write }: { results: 
   const shown = write && displays.length ? [
     'GOTOVI PRIKAZI ZA OVAJ DIO: umetni svaki točno jednom, doslovno i kao zaseban odlomak, ondje gdje ga tekst tumači. U rečenici ga pozovi s "tablica u nastavku" ili "grafikon u nastavku", bez broja (numeracija nastaje u izvozu). Druge tablice i grafikone ne dodaj.',
     fenceData('gotovi prikazi', displays.map(displayText).join('\n\n')),
-  ] : role === 'rezultati' || role === 'analiza' ? ['Prikazi podataka stoje u drugom dijelu rada: ovdje ne dodaj tablicu ni grafikon s ovim rezultatima.'] : []
+  ] : role !== 'rezultati' && role !== 'analiza' ? [] : write
+    ? ['Prikazi podataka stoje u drugom dijelu rada: ovdje ne dodaj tablicu ni grafikon s ovim rezultatima.']
+    : ['Tablice i grafikone koji već stoje u tekstu zadrži neizmijenjene; nove ne dodaj.']
   return ['PROVJERENI REZULTATI IZ PODATAKA STUDENTA (izračunao ih je program, ne model):', DATA_RULE, fenceData('provjereni rezultati', body.join('\n')), RULES, ...shown].join('\n')
 }
 

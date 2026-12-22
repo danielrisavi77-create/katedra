@@ -18,13 +18,13 @@ import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapter
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
-  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages, partMaterialNote,
+  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages, dominantSources, partMaterialNote, reviewMaterialLine,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { isLegalReading, isTheoreticalWork } from './legal-reading'
 import { citingNames, focusMissing, orderForClaims, orderForFocus } from '../../evidence/focus'
-import { plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
+import { ownResults, plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
@@ -32,6 +32,7 @@ import { buildDiagramPrompt } from './diagram-prompt'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { workDecisions } from '../../manuscript/consistency'
 import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
+import { REVIEW_SECTIONS } from './paper-spec/tables'
 import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
@@ -325,6 +326,26 @@ export function legalSourcesFor<T extends { id: string }>(sources: readonly T[],
   return sources.filter((source) => wanted.has(source.id))
 }
 
+/** Dio koji opisuje kako je građa pregleda tražena i odabrana: metodologija, ili uvod bez nje. */
+function carriesSearch(role: string | undefined, part: { title: string; content?: string } | undefined): boolean {
+  if (role !== 'uvod' && role !== 'metodologija') return false
+  return !part || /pretra[gž]|odabir|građ|pristup|metod|tražen/i.test(`${part.title} ${part.content ?? ''}`)
+}
+
+/**
+ * Koliko riječi proze nosi građa potpoglavlja: odlomci (uz tumačenje oko tri četvrtine njihove duljine u riječima) i sažeci
+ * planiranih izvora. null kad potpoglavlje nema planiranih izvora ili ih nosi samo službeni tekst propisa.
+ */
+export function materialWords(planned: readonly string[], evidence: ReadonlyArray<{ sourceId: string; text: string }>, sources: ReadonlyArray<{ id: string; abstract?: string; type?: string }>): number | null {
+  if (!planned.length || planned.some((id) => sources.find((source) => source.id === id)?.type === 'legal')) return null
+  const count = (text: string) => text.split(/\s+/).filter(Boolean).length
+  const passages = evidence.reduce((sum, item) => sum + count(item.text), 0)
+  const abstracts = sources.filter((source) => planned.includes(source.id)).reduce((sum, source) => sum + Math.min(MATERIAL_ABSTRACT_WORDS, count(cleanAbstract(source.abstract))), 0)
+  return Math.round((passages + abstracts) * MATERIAL_WORD_SHARE / 10) * 10
+}
+const MATERIAL_WORD_SHARE = 0.75
+const MATERIAL_ABSTRACT_WORDS = 120
+
 /** Odlomci službenog teksta iza dva najbolja odlomka klijenta (EVIDENCE_TOP drži oboje); bez njih isti popis. */
 export function withLegalText(passages: ParsedWritingTask['evidence'], legal: ParsedWritingTask['evidence']): ParsedWritingTask['evidence'] {
   if (!legal.length) return passages
@@ -354,9 +375,14 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   const theoretical = isTheoreticalWork({ kind: spec.method?.kind, discipline: discipline ?? disciplineFor(manuscript, profile), legal })
   // Zahtjev nosi odlomke cijelog poglavlja; potpoglavlje ih dobiva redom svoje teme, planirani izvori ispred ostalih.
   const partSources = plannedSourceIds(partFocus?.sources, manuscript.sources.map((source) => source.id))
-  const partEvidence = partFocus && section
-    ? orderForFocus({ title: partFocus.title, text: partFocus.content, context: `${section.title} ${manuscript.title}`, role: chapter?.role, sourceTitles: manuscript.sources.filter((source) => partSources.includes(source.id)).map((source) => source.title).join('. ') }, ctx.evidence, new Set(partSources), SNAPSHOT_PER_SOURCE)
-    : ctx.evidence
+  const focusOf = (sub: { title: string; content?: string; sources?: readonly string[] }) => {
+    const own = new Set(plannedSourceIds(sub.sources, manuscript.sources.map((source) => source.id)))
+    return { title: sub.title, text: sub.content, context: `${section?.title ?? ''} ${manuscript.title}`, topic: manuscript.title, planned: [...own], role: chapter?.role, sourceTitles: manuscript.sources.filter((source) => own.has(source.id)).map((source) => source.title).join('. ') }
+  }
+  const partEvidence = ownResults(chapter) ? []
+    : partFocus && section
+      ? orderForFocus(focusOf(partFocus), ctx.evidence, new Set(partSources), SNAPSHOT_PER_SOURCE, (chapter?.subchapters ?? []).filter((sub) => sub !== partFocus).map(focusOf))
+      : ctx.evidence
   const evidenceIn = plannedFirst(withLegalText(partEvidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
     // Fokus je dio koji se piše (naslov i sadržaj potpoglavlja, inače poglavlja); plan cijelog poglavlja je drugi prioritet.
@@ -397,7 +423,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus ? materialWords(partSources, partEvidence, manuscript.sources) : null, dominant: dominantSources(ctx.plan),
+          reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
@@ -407,9 +434,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const foreign = section ? foreignAbstractLanguage(section.title) : null
       if (foreign) {
         const croatian = croatianSummary(manuscript, ctx.proposed)
-        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki' }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
+        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
       }
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki' }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)

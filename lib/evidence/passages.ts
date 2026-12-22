@@ -111,8 +111,12 @@ const TITLED_BYLINE = /^(?:(?:doc|izv|red|prof|dr|mr|sc|univ|spec)\.\s*){2,}\p{L
 const FREQUENCY = /\p{L}\)? \(\d{1,4}\)\s*[;,]/gu
 const LEADING_AUTHORS = /\b(?:leading|most (?:relevant|contribut\w+|productive|prolific|cited)) authors?\b/i
 const CAPTION = /^(?:figure|fig\.|slika|grafikon|table|tablica|tableau)\s*\d+\s*[.:]/i
+/** Natpis složene slike s oznakama dijelova ispred ili iza: "(a) (b) Figure 9. Results of ...". */
+const FIGURE_CAPTION = /^(?:\([a-z]\)\s*)*(?:figure|fig\.|slika)\s*\d+\s*[.:][^.]*(?:\([a-z]\)|$)/i
 /** Bilješka s navodom: "Journal of Law, 10 (2), p. 474" ili upućivanje na drugu bilješku ("Yang (n 5)"). */
 const JOURNAL_REFERENCE = /\b\d{1,3} ?\(\d{1,3}\),? ?(?:pp?|str)\. ?\d/i
+/** Naslov rada iza kojeg stoji kratica časopisa ("... a cross-sectional study. Int J Nurs Stud."). */
+const JOURNAL_END = /[.?!]\s+(?:\p{Lu}\p{L}{1,9}\.? )*J\.? (?:\p{Lu}\p{L}{1,9}\.? ?){1,4}$/u
 /** Bilješka koja samo upućuje dalje: "12. For details on ..., see ibid", "14 Vidi više u". */
 const POINTER_NOTE = /^\d{1,3}\.?\s+(?:for (?:more |further )?(?:details?|information|discussion)|see\b|cf\.|ibid|vidi|usp\.|više (?:o|u)|voir\b)/iu
 const NOTE_REFERENCE = /^\d{1,3}\.? [\s\S]*(?:\(n \d+\)|\bsupra note\b)/i
@@ -133,12 +137,14 @@ export function looksLikeFrontMatter(text: string, share: number): boolean {
 
 /** Popisi i natpisi bez sadržaja: vodeći autori, čestote, sam natpis slike, bilješka s navodom ili samo poveznice. */
 export function looksLikeListing(text: string): boolean {
-  if (LEADING_AUTHORS.test(text.slice(0, 140))) return true
+  if (LEADING_AUTHORS.test(text.slice(0, 140)) || /^(?:Izvor|Source)\s*:/.test(text)) return true
   // Popis je gust: čestota uz gotovo svaki pojam. Rečenica s nekoliko primjera i brojem uz njih ostaje.
   const frequencies = text.match(FREQUENCY)?.length ?? 0
   if (frequencies >= 4 && frequencies / text.split(/\s+/).length > 0.12) return true
   if (CAPTION.test(text) && text.length < 160) return true
+  if (FIGURE_CAPTION.test(text) && text.length < 300) return true
   if (POINTER_NOTE.test(text) || NOTE_REFERENCE.test(text) || (text.length < 450 && JOURNAL_REFERENCE.test(text))) return true
+  if (text.length < 260 && JOURNAL_END.test(text)) return true
   return text.length < 500 && (text.match(/https?:\/\//g)?.length ?? 0) >= 2
 }
 
@@ -157,11 +163,14 @@ const RISK_OF_BIAS = /^(?:(?:low|high|unclear) risk\b|quote:|comment:|evidence(?
 const AUTHOR_INITIALS = /\p{Lu}[\p{L}'’-]+ \p{Lu}{1,3}(?=[,.])/gu
 const VOLUME = /\b(?:19|20)\d{2};\s?\d|\b\d{1,3}\(\d{1,3}\):\s?\d|\{published data only\}/
 
+/** Zapis upita u bibliografskoj bazi ("(reposition* or turn*).tw.", "S30 MH ...", "exp Posture/"). */
+const SEARCH_STRING = /\.tw\.|\.ti,ab\.|\bexp \p{Lu}[^/]{2,40}\/|\badj\d?\b|\bS\d{1,3} (?:TI|AB|MH|OR|PT|S\d)|\p{L}\* (?:or|OR|and|AND) /gu
 /**
  * Odlomak bez rečenica: popis imena i ustanova, redci tablice, krhotina formule, ocjena rizika pristranosti ili jedinica
  * popisa literature. Mjeri se oblik (udio funkcijskih riječi, velikih slova i brojki), pa ne ovisi o struci ni o izvoru.
  */
 export function looksLikeFragment(text: string): boolean {
+  if ((text.match(SEARCH_STRING)?.length ?? 0) >= 2) return true
   if (RISK_OF_BIAS.test(text) || FORMULA_GAP.test(text)) return true
   if ((text.match(AUTHOR_INITIALS)?.length ?? 0) >= 3 && /^(?:\d{1,3}\.\s)?\p{Lu}[\p{L}'’-]+ \p{Lu}{1,3}[,.]/u.test(text)) return true
   if (text.length < 500 && VOLUME.test(text) && (text.match(AUTHOR_INITIALS)?.length ?? 0) >= 1) return true
@@ -181,8 +190,147 @@ export function looksLikeFragment(text: string): boolean {
  * Kako je istraživanje iz izvora provedeno (uzorak, upitnik, program): građa za metodologiju, a ne za Uvod i Zaključak
  * ovog rada, gdje bi se čitala kao opis vlastitog postupka.
  */
-const STUDY_METHOD = /\b(?:sample (?:of|size|consist\w*)|sampling|questionnaire|likert|cronbach|snowball|margin of error|poststratification|exploratory factor|confirmatory factor|data (?:were|was) collected|we (?:surveyed|interviewed)|AntConc|concordancier|corpus (?:a été|est) (?:créé|composé|constitué)|unités sélectionnées)|anketn\p{L}+ upitni|upitni\p{L}+ (?:su|je)|(?:prigodn|slučajn|kvotn)\p{L}+ uzor|na uzorku od|instrument istraživanja|provedenoj anketi|snježn\p{L}+ grud|online anket/iu
+const STUDY_METHOD = /\b(?:we (?:used grade|searched|followed (?:clearly |pre)?|included (?:randomi[sz]ed|studies)|extracted)|(?:two|three) (?:review )?authors? (?:independently|assessed)|(?:search|searches|databases) (?:was|were) (?:conducted|searched|performed)|(?:medline|embase|cinahl|scopus|web of science)[^.]{0,60}(?:medline|embase|cinahl|central|scopus|pubmed)|random[- ]effects? model|funnel plot|egger|inclusion criteria|sample (?:of|size|consist\w*)|sampling|questionnaire|likert|cronbach|snowball|margin of error|poststratification|exploratory factor|confirmatory factor|data (?:were|was) collected|we (?:surveyed|interviewed)|AntConc|concordancier|corpus (?:a été|est) (?:créé|composé|constitué)|unités sélectionnées)|anketn\p{L}+ upitni|upitni\p{L}+ (?:su|je)|(?:prigodn|slučajn|kvotn)\p{L}+ uzor|na uzorku od|instrument istraživanja|provedenoj anketi|snježn\p{L}+ grud|online anket/iu
 export const looksLikeStudyMethod = (text: string): boolean => STUDY_METHOD.test(text)
+
+// ---- formule, tablice, nabrajanja i dvostruke stranice (test engina 2026-12-22: potpoglavlje o frekvencijama ležaja dobilo je
+// opis pokusa bez ijedne formule, a stupnjevi dekubitusa došli su kao četiri krhotine)
+
+/** Komadić jednadžbe: kratak redak bez obične riječi ("BPFO =", "n fs", "cosα"). */
+const PLAIN_WORD = /\p{Ll}{4,}/u
+const MATH_SIGN = /[=+−×·∑∫√≤≥±{}|<>]|\p{Sm}/u
+const formulaBit = (text: string): boolean => text.length <= 80 && !PLAIN_WORD.test(text.normalize('NFKC').replace(/\b(?:sin|cos|tan|exp|log|max|min|lim)[a-zα-ω]*/giu, '')) && (text.length <= 12 || MATH_SIGN.test(text))
+/** Nastavak iza jednadžbe koji objašnjava oznake. */
+const WHERE_LINE = /^(?:where|with|in which|gdje|pri čemu|a oznake|où)(?!\p{L})/iu
+/** Odlomak nosi jednadžbu: znak jednakosti uz operator ili broj jednadžbe u zagradi. */
+export function carriesFormula(text: string): boolean {
+  const math = text.normalize('NFKC')
+  return /[\p{L}\d)\]]\s?=\s?[\p{L}\d({[−-]/u.test(math) && (/\(\d{1,2}[a-z]?\)/.test(math) || /=\s?[^=;]{0,60}[+×·√∑∫{}]/u.test(math)) && !carriesCode(text)
+}
+/** Programski kod (pozivi i dodjele s točkom sa zarezom) nije građa za rečenicu. */
+const carriesCode = (text: string): boolean => (text.match(/[a-z]\w*\([^)]*\)[;,]/g)?.length ?? 0) >= 3 || (text.match(/[\w)\]]\s*\)?;/g)?.length ?? 0) >= 2 && (text.match(/\w\s?=\s?[\w([]/g)?.length ?? 0) >= 2 && /\w\([^)]*\)/.test(text)
+const TABLE_CAPTION = /^(?:table|tablica|tabela|tableau|tabelle)\s*\d+(?:\.\d+)*\s*[.:]?\s*(?=[\p{Lu}(])/iu
+/** Tablica s podacima: natpis i barem dva broja iza njega. */
+export const carriesTable = (text: string): boolean => TABLE_CAPTION.test(text) && (text.replace(TABLE_CAPTION, '').match(/\d+(?:[.,]\d+)?/g)?.length ?? 0) >= 2
+const proseLine = (text: string): boolean => text.length >= 60 && functionShare(text) >= 0.25
+const functionShare = (text: string): number => { const words = text.match(/\p{L}+/gu) ?? []; return words.length ? words.filter((word) => FUNCTION_WORDS.has(foldDiacritics(word))).length / words.length : 0 }
+/** Rečenica koja najavljuje jednadžbu: "are defined as follows [15].", "glasi:". */
+const LEADS_IN = /(?:as follows|following(?: equations?)?|given by|kako slijedi|sljedeć\p{L}+ (?:izraz|jednadžb|formul)\p{L}*|glasi)[^.:]{0,20}[.:]\s*$/iu
+/** Oznaka stavke nabrajanja na početku odlomka; stavke iste vrste čine jednu cjelinu (stupnjevi, mjerila, uvjeti). */
+const ITEM_KINDS: readonly RegExp[] = [/^(?:[IVX]{1,4})\.?\s*(?:\p{Ll}|[-–])/u, /^\(?[a-z]\)\s/, /^\(?(?:i|ii|iii|iv|v|vi|vii|viii)\)\s/, /^\(?\d{1,2}\)\s/, /^[•▪–-]\s/]
+const itemKind = (text: string): number => ITEM_KINDS.findIndex((kind) => kind.test(text))
+
+/** Spoji jednadžbu s rečenicom koja je uvodi i s objašnjenjem oznaka, te natpis tablice s njezinim redcima. */
+export function joinStructures(passages: readonly EvidencePassage[]): EvidencePassage[] {
+  const out: EvidencePassage[] = []
+  const text = (at: number) => passages[at].text.trim()
+  const samePage = (a: number, b: number) => b < passages.length && passages[a].pageLabel === passages[b].pageLabel && passages[b].passage - passages[a].passage <= 2
+  const merge = (from: number, to: number) => {
+    out.push({ ...passages[from], text: passages.slice(from, to + 1).map((item) => item.text.trim()).join(' ').replace(/\s+/g, ' '), charEnd: passages[to].charEnd })
+  }
+  for (let index = 0; index < passages.length; index += 1) {
+    if (TABLE_CAPTION.test(text(index)) && text(index).length <= 220) {
+      let end = index
+      let size = text(index).length
+      while (samePage(end, end + 1) && !proseLine(text(end + 1)) && !CAPTION.test(text(end + 1)) && size + text(end + 1).length < STITCH_MAX_CHARS) { end += 1; size += text(end).length + 1 }
+      if (end > index) { merge(index, end); index = end; continue }
+    }
+    if (formulaBit(text(index))) {
+      let end = index
+      while (samePage(end, end + 1) && formulaBit(text(end + 1))) end += 1
+      const run = passages.slice(index, end + 1).map((item) => item.text).join(' ')
+      if (/=/.test(run) && (end > index || /\(\d{1,2}[a-z]?\)\s*$/.test(run))) {
+        // Uvod u jednadžbu: retci ispred nje do početka rečenice, najviše tri.
+        let from = index
+        const before: EvidencePassage[] = []
+        while (before.length < 3 && out.length && out[out.length - 1].pageLabel === passages[index].pageLabel && (!SENTENCE_END.test(out[out.length - 1].text.trim()) || (!before.length && LEADS_IN.test(out[out.length - 1].text))) && out[out.length - 1].text.length < LINE_CHARS && !formulaBit(out[out.length - 1].text) && passages[from].passage - out[out.length - 1].passage <= 2) { before.unshift(out.pop() as EvidencePassage); from -= 1 }
+        // Objašnjenje oznaka iza nje, do kraja rečenice; jednadžba koja slijedi ostaje u istoj cjelini.
+        let last = end
+        let size = [...before, ...passages.slice(index, end + 1)].reduce((sum, item) => sum + item.text.length + 1, 0)
+        while (samePage(last, last + 1) && size + text(last + 1).length < STITCH_MAX_CHARS && (last > end ? !SENTENCE_END.test(text(last)) : WHERE_LINE.test(text(last + 1)))) { last += 1; size += text(last).length + 1 }
+        const all = [...before, ...passages.slice(index, last + 1)]
+        out.push({ ...all[0], text: all.map((item) => item.text.trim()).join(' ').replace(/\s+/g, ' '), charEnd: all[all.length - 1].charEnd })
+        index = last
+        continue
+      }
+    }
+    const kind = itemKind(text(index))
+    if (kind >= 0) {
+      let end = index
+      let size = text(index).length
+      while (samePage(end, end + 1) && itemKind(text(end + 1)) === kind && SENTENCE_END.test(text(end).replace(/[;,]$/, '.')) && size + text(end + 1).length < STITCH_MAX_CHARS) { end += 1; size += text(end).length + 1 }
+      if (end > index) { merge(index, end); index = end; continue }
+    }
+    out.push(passages[index])
+  }
+  return out
+}
+
+const ABBREVIATED_END = /(?:^|[\s(\[])(?:nos?|v|vs|art|arts|paras?|br|čl|st|str|toč|t|al|sur|figs?|eqs?|vol|cf|npr|tzv|dr|sc|prof|pp?|usp|sl|tab|\p{Lu}|\d{1,3})\.\s*$/iu
+/** Odlomak dulji od granice upute dijeli se na kraju rečenice: rez od početka gubio je sve iza 700. znaka. */
+export function splitLong(passage: EvidencePassage, max = STITCH_MAX_CHARS): EvidencePassage[] {
+  if (passage.text.length <= max) return [passage]
+  const out: EvidencePassage[] = []
+  const sentences = [...passage.text.matchAll(/[\s\S]+?(?:[.!?]["')\]»”’]*(?=\s+["'„“«(\[]*[\p{Lu}\d])|$)/gu)].map((match) => ({ at: match.index ?? 0, text: match[0] })).filter((item) => item.text)
+  // Točka iza kratice ("no. 5786/08", "čl. 8", "i sur. (2015)") nije kraj rečenice.
+  for (let at = sentences.length - 1; at > 0; at -= 1) if (ABBREVIATED_END.test(sentences[at - 1].text)) { sentences[at - 1].text += sentences[at].text; sentences.splice(at, 1) }
+  let from = 0
+  let size = 0
+  const push = (to: number) => {
+    const raw = passage.text.slice(from, to)
+    const lead = raw.length - raw.trimStart().length
+    if (raw.trim()) out.push({ ...passage, id: from ? `${passage.id}+${from}` : passage.id, text: raw.trim(), charStart: passage.charStart + (from ? from + lead : 0), charEnd: passage.charStart + to })
+    from = to
+    size = 0
+  }
+  for (const sentence of sentences) {
+    if (size && size + sentence.text.length > max) push(sentence.at)
+    size += sentence.text.length
+    // Jedna rečenica dulja od granice (nabrajanje s točkom sa zarezom): rez na razmaku ispred granice.
+    while (size > max + 120) { const cut = passage.text.lastIndexOf(' ', from + max); if (cut <= from) break; const left = from + size - cut; push(cut); size = left }
+  }
+  push(passage.text.length)
+  // Kratak ostatak ne nosi tvrdnju sam: ide uz prethodni dio (uputa ga reže na kraju rečenice).
+  const tail = out[out.length - 1]
+  if (out.length > 1 && tail.text.length < 120) { const before = out[out.length - 2]; out.splice(-2, 2, { ...before, text: `${before.text} ${tail.text}`, charEnd: tail.charEnd }) }
+  return out
+}
+
+const plainTokens = (text: string): string[] => foldDiacritics(text.normalize('NFKC')).split(/[^a-z0-9]+/).filter(Boolean)
+const trigrams = (tokens: readonly string[]): string[] => tokens.slice(0, Math.max(tokens.length - 2, 0)).map((token, at) => `${token} ${tokens[at + 1]} ${tokens[at + 2]}`)
+/** Toliki udio nizova od tri riječi već viđen na istoj stranici: druga verzija istog odlomka. */
+const DUPLICATE_SHARE = 0.65
+/** Znakovi koje izvlačenje ostavlja umjesto simbola (indijska i druga pisma usred jednadžbe). */
+const GARBLED = /[\u0900-\u0dff\u1200-\u137f]/gu
+
+/** PDF s dvije verzije stranice (recenzentska i objavljena) daje isti odlomak dvaput, s drukčijim prijelomom redaka. */
+export function withoutDuplicates(passages: readonly EvidencePassage[]): EvidencePassage[] {
+  const seen = new Map<string, Set<string>>()
+  const whole = new Set<string>()
+  // Čitljivija verzija prva; redoslijed izvora se zatim vraća.
+  const order = passages.map((passage, at) => ({ passage, at, bad: passage.text.match(GARBLED)?.length ?? 0 })).sort((a, b) => Number(a.bad > 2) - Number(b.bad > 2) || a.at - b.at)
+  const kept: typeof order = []
+  for (const item of order) {
+    const tokens = plainTokens(item.passage.text)
+    const key = tokens.join(' ')
+    const grams = trigrams(tokens)
+    const page = item.passage.pageLabel ?? ''
+    // Bez paginacije "stranica" je cijeli dokument: ponavljanje se ondje traži samo kao isti odlomak.
+    const known = item.passage.pageLabel === null ? null : seen.get(page) ?? new Set<string>()
+    if (tokens.length >= 8 && whole.has(key)) continue
+    if (known && grams.length >= 6 && grams.filter((gram) => known.has(gram)).length / grams.length >= DUPLICATE_SHARE) continue
+    if (item.bad > 2 && kept.some((other) => other.passage.pageLabel === item.passage.pageLabel && other.bad <= 2 && ((carriesFormula(item.passage.text) && carriesFormula(other.passage.text)) || (carriesTable(item.passage.text) && other.passage.text.slice(0, 20) === item.passage.text.slice(0, 20))))) continue
+    whole.add(key)
+    if (known) { for (const gram of grams) known.add(gram); seen.set(page, known) }
+    kept.push(item)
+  }
+  return kept.sort((a, b) => a.at - b.at).map((item) => item.passage)
+}
+
+/** Unos popisa propisa i dokumenata na kraju rada: broj, ustanova kao autor i naslov akta ("39. European Parliament ...: Regulation"). */
+const ACT_ENTRY = /^\d{1,3}\.\s+[^.:]{5,90}:\s|^(?:European (?:Parliament|Commission|Union|Data)|Council of|Narodne novine)[^.:]{0,80}:\s+(?:Regulation|Directive|Opinion|Guidelines|Recommendation|Uredba|Direktiva)/u
+/** Kraće od ovoga je ostatak prijeloma ("…’", "by the questions referred."). */
+const MIN_MATERIAL_CHARS = 45
 
 const cache = new WeakMap<EvidenceSourceRecord, EvidencePassage[]>()
 
@@ -210,10 +358,20 @@ export function materialPassages(record: EvidenceSourceRecord): EvidencePassage[
     if (part) partAt.set(passage.charStart, part)
     before += passage.text.length
   })
-  const body = own.filter((passage, index) => !NOT_MATERIAL.has(parts[index]) && !(passage.text.length <= LINE_CHARS && running.has(runningKey(passage.text))))
-  const out = stitchLines(body)
-    .filter(({ text, charStart }) => !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeFragment(text) && !looksLikeHeading(text))
-    .map((passage) => { const part = partAt.get(passage.charStart); return part ? { ...passage, part } : passage })
+  // Naslovnica odluke (sastav vijeća, zastupnici) prethodi prvoj točki.
+  const firstPoint = parts.includes('obrazlozenje') ? own.findIndex((passage) => /^1\.?\s+\p{Lu}/u.test(passage.text.trim())) : 0
+  const body = own.filter((passage, index) => index >= firstPoint && !NOT_MATERIAL.has(parts[index]) && !(passage.text.length <= LINE_CHARS && running.has(runningKey(passage.text))))
+  // Sudska odluka: točke počinju brojem ("30 Therefore ..."), pa ih oblik bilješke ili popisa ne smije izbaciti.
+  const judgment = parts.includes('obrazlozenje')
+  const usable = ({ text, charStart }: EvidencePassage): boolean => {
+    if (text.length < MIN_MATERIAL_CHARS || carriesCode(text)) return false
+    if (judgment) return !looksLikeHeading(text) || /^\d{1,4}\.? \p{Lu}.*[.;:]$/u.test(text)
+    if (carriesFormula(text) || (carriesTable(text) && !RISK_OF_BIAS.test(text))) return true
+    return !ACT_ENTRY.test(text) && !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeFragment(text) && !looksLikeHeading(text)
+  }
+  // Dug odlomak se dijeli prije spajanja: "I. stupanj" na kraju odlomka tada ide uz "II. stupanj" iz sljedećeg.
+  const whole = body.map((passage) => { const part = partAt.get(passage.charStart); return part ? { ...passage, part } : passage }).flatMap((passage) => splitLong(passage))
+  const out = withoutDuplicates(stitchLines(joinStructures(whole)).filter(usable))
   cache.set(record, out)
   return out
 }

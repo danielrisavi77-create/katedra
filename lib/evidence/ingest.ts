@@ -1,6 +1,7 @@
 // Ekstrakcija dokaza u pregledniku (PDF, txt, md, docx). Bajtovi izvora ne napustaju uredaj.
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { EVIDENCE_LIMITS, EvidenceIngestError, type EvidenceHints, type EvidencePassage, type EvidenceSourceRecord, type PageKind } from './types'
+import { pageOffset } from './page-labels'
 import { normalizeText, stableHash } from './text'
 
 const MAX_PASSAGE_CHARS = 1200
@@ -185,7 +186,6 @@ export function recordFromPdfPages(
   const maxText = Math.min(options.maxTextChars ?? EVIDENCE_LIMITS.maxTextChars, EVIDENCE_LIMITS.maxTextChars)
   const labels = input.labels
   const hasLabels = Array.isArray(labels) && labels.length === numPages
-  const pageKind: PageKind = hasLabels ? 'printed' : 'physical'
   const pages: PageInput[] = []
   let total = 0
   for (let i = 0; i < numPages; i += 1) {
@@ -194,6 +194,10 @@ export function recordFromPdfPages(
     if (total > maxText) throw new EvidenceIngestError('too_much_text', `Izvor je preopsezan (preko ${Math.round(maxText / 1_000_000 * 10) / 10} MB teksta).`)
     pages.push({ label: hasLabels ? (labels as string[])[i] || String(i + 1) : String(i + 1), paragraphs })
   }
+  // PDF bez oznaka stranica: tiskani broj iz zaglavlja ili podnožja, kad ga nosi većina stranica.
+  const offset = hasLabels ? null : pageOffset(pages.map((page) => page.paragraphs))
+  if (offset !== null) pages.forEach((page, index) => { page.label = String(index + 1 + offset) })
+  const pageKind: PageKind = hasLabels || offset !== null ? 'printed' : 'physical'
   if (!total) throw new EvidenceIngestError('empty', 'PDF nema tekstualni sloj (skeniran?). OCR nije podrzan.')
   const firstParagraphs = pages.slice(0, 2).flatMap((p) => p.paragraphs)
   return {

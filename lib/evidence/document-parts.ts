@@ -23,11 +23,13 @@ const HEADINGS: ReadonlyArray<readonly [DocumentPart, RegExp]> = [
 /** Sudska odluka: vrijede samo uz oznaku odluke u tekstu (JUDGMENT), jer su "Procedure" ili "The Government" inače obične riječi. */
 const JUDGMENT_HEADINGS: ReadonlyArray<readonly [DocumentPart, RegExp]> = [
   ['izdvojeno', /(?:dissenting|concurring|separate)opinions?|izdvojenomisljenje/],
+  // Sud Europske unije: pravni okvir i glavni postupak su činjenice, razmatranje pitanja je obrazloženje, troškovi nisu građa.
+  ['aparat', /^(?:costs|troskovi)$/],
   ['stranke', /^(?:thepartiessubmissions.*|theapplicants?|thegovernment|thirdpart(?:y|ies)|the.{3,30}government|navodi(?:stranaka|podnositelja|tuzitelja|tuzenika).*)$/],
-  ['obrazlozenje', /^(?:thecourtsassessment|assessmentofthecourt|ocjena(?:ustavnog|vrhovnog)?suda|obrazlozenje|forthesereasonsthecourt|iztihrazloga)$/],
-  ['cinjenice', /^(?:procedure|thefacts|thecircumstancesofthecase|relevantdomesticlaw.*|internationallawandpractice|europeanunionlaw|postupak|cinjenice)$/],
+  ['obrazlozenje', /^(?:thecourtsassessment|assessmentofthecourt|(?:the)?courtsreply|findingsofthecourt|considerationofthequestions?referred.*|(?:onthe|the)?(?:first|second|third|fourth|fifth|sixth)(?:and.{4,14})?questions?(?:referred.*)?|(?:onthe)?preliminaryobservations|admissibilityoftherequest.*|(?:o|razmatranje)prethodn(?:om|ih|im)pitanj(?:u|a|ima)|(?:prvo|drugo|trece|cetvrto)(?:prethodno)?pitanje|onthosegroundsthecourt.*|ocjena(?:ustavnog|vrhovnog)?suda|obrazlozenje|forthesereasonsthecourt|iztihrazloga)$/],
+  ['cinjenice', /^(?:procedure|legalcontext|legalframework|nationallaw|thedisputeinthemainproceedings.*|themainproceedings.*|pravniokvir|glavnipostupak.*|thefacts|thecircumstancesofthecase|relevantdomesticlaw.*|internationallawandpractice|europeanunionlaw|postupak|cinjenice)$/],
 ]
-const JUDGMENT = /^(?:THE LAW|FOR THESE REASONS|U IME REPUBLIKE HRVATSKE)\b/
+const JUDGMENT = /^(?:THE LAW|FOR THESE REASONS|U IME REPUBLIKE HRVATSKE|(?:JUDGMENT|ORDER) OF THE (?:GENERAL )?COURT|PRESUDA (?:OPĆEG )?SUDA)(?!\p{L})/u
 const NUMBERED = /^(?:\d{1,2}\.?|[IVX]+\.)\s+\p{Lu}/u
 const HEADING_MAX_CHARS = 90
 
@@ -89,6 +91,8 @@ export function documentParts(texts: readonly string[], listLike: (text: string)
     return after.length > 0 && after.filter(listLike).length >= after.length / 2
   }
   const judgment = texts.some((text) => JUDGMENT.test(text.trim()))
+  // Odluka prije prvog naslova nosi stranke i predmet spora, a ne ocjenu.
+  if (judgment) part = 'cinjenice'
   texts.forEach((text, index) => {
     const flat = text.trim()
     // Izdvojeno mišljenje traje do kraja odluke: suci u njemu ponavljaju iste naslove kao većina.
