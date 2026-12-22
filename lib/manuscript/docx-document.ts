@@ -11,6 +11,7 @@ import {
   ImageRun,
   HeadingLevel,
   LevelFormat,
+  LineRuleType,
   NumberFormat,
   PageNumber,
   Paragraph,
@@ -279,12 +280,15 @@ function titlePageChildren(model: ManuscriptExportModel, info: TitlePageInfo, wo
   const standard = (size: number) => (social ? { size: 14, bold: true } : { size })
   const line = (text: string, options: { size?: number; bold?: boolean; before?: number; caps?: boolean } = {}) => new Paragraph({
     alignment: AlignmentType.CENTER,
-    spacing: { before: options.before ?? 0, after: 120 },
+    // Izričit prored s pravilom: naslov u dva retka inače se u LibreOfficeu slaže u fiksnih 18 pt pa se retci dodiruju.
+    spacing: { before: options.before ?? 0, after: 120, line: 276, lineRule: LineRuleType.AUTO },
     children: [new TextRun({ text, font, bold: options.bold, allCaps: options.caps, size: halfPoints(options.size ?? base) })],
   })
   const out: Paragraph[] = []
   if (info.institution) out.push(line(info.institution, { ...standard(base + 2), caps: true }))
-  if (info.unitName) out.push(line(info.unitName, { ...standard(base + 2), caps: true }))
+  // Odjeli bez vlastite sastavnice (npr. Zadar) u paketu nose naziv sveučilišta i kao ustanovu i kao sastavnicu.
+  const sameUnit = Boolean(info.unitName && info.institution) && normalizeSectionTitle(info.unitName ?? '') === normalizeSectionTitle(info.institution ?? '')
+  if (info.unitName && !sameUnit) out.push(line(info.unitName, { ...standard(base + 2), caps: true }))
   // Retci koje profil traži, a nisu sveučilište ni sastavnica (npr. Studijski centar socijalnog rada).
   for (const extra of page.extraLines) out.push(line(extra, { ...standard(base + 2), caps: true }))
   if (info.program) out.push(line(info.program, social ? standard(base) : {}))
