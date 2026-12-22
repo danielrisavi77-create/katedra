@@ -385,6 +385,12 @@ export async function planStepEvidence(store: EvidenceStore, manuscript: Manuscr
   } catch { return [] }
 }
 
+/** Izvori rada s pročitanim punim tekstom (lokalni zapisi): oznaka građe ista je i kad im odlomci nisu uz korak. */
+export async function readSourceIds(store: EvidenceStore, manuscript: ManuscriptV1): Promise<string[]> {
+  const usable = new Set(sourcesForAi(manuscript).map((source) => source.id))
+  try { return (await store.list(manuscript.projectId)).filter((record) => usable.has(record.sourceId) && record.passages.length > 0).map((record) => record.sourceId) } catch { return [] }
+}
+
 /**
  * Odlomci za poglavlje: zapisi iz lokalnog evidence storea (dohvaćeni ili studentovi PDF-ovi) samo
  * za izvore na popisu rada, rangirani prema naslovu, planu dijela, temi i upitima pretrage.
@@ -397,7 +403,7 @@ export async function chapterEvidence(store: EvidenceStore, manuscript: Manuscri
   if (!section) return []
   let records
   try { records = await store.list(manuscript.projectId) } catch { return [] }
-  return sectionEvidence({ records, sourceIds: usable.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries })
+  return sectionEvidence({ records, sourceIds: usable.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries, titles: new Map(usable.map((source) => [source.id, source.title])) })
 }
 
 /**

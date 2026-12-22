@@ -1,5 +1,7 @@
 // Dokazi na razini stranice (doktrina pisanje_dokazi.md 2.1).
 // pageLabel je TISKANA oznaka stranice; null znaci da izvor nema paginaciju (tada vrijedi samo broj odlomka).
+import type { DocumentPart } from './document-parts'
+
 export type PageKind = 'printed' | 'physical' | 'none'
 
 export interface EvidencePassage {
@@ -11,6 +13,8 @@ export interface EvidencePassage {
   /** Redni broj odlomka unutar stranice (txt/md/docx: unutar izvora), od 1. */
   passage: number
   text: string
+  /** Dio dokumenta po naslovima izvora (lib/evidence/document-parts); dodaje ga odabir građe, zapis ga ne nosi. */
+  part?: DocumentPart
   /** Pomaci u normaliziranom tekstu cijelog izvora (odlomci spojeni s "\n\n"). */
   charStart: number
   charEnd: number

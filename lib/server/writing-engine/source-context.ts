@@ -20,7 +20,7 @@ import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { firstPageOf } from '../sources/normalize'
 import { sourceQualityClass, type QualityClass } from '../sources/screen'
-import { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
+import { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PASSAGES_NOT_SHOWN, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
 import { clip, clipAtWord } from './budget'
 import type { PageLocatorPolicy } from './page-locator'
 import { fenceData } from './fence'
@@ -29,7 +29,7 @@ export { firstPageOf } from '../sources/normalize'
 // Imena autora i čisti sažetak žive u neutralnom modulu (preglednik ih treba za pokrivenost dokazima).
 export { authorKey, cleanAbstract, familyNames } from '../../academic/source-names'
 export { citationKeyOf } from '../../academic/legal-source'
-export { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
+export { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PASSAGES_NOT_SHOWN, PROVENANCE_LABEL, sourceProvenance, type SourceProvenance } from '../../manuscript/source-provenance'
 
 /** Izvadak sažetka: dulji za prve izvore, kraći kad ne stane. Rez je na granici riječi, nikad usred riječi. */
 export const ABSTRACT_EXCERPT_CHARS = 600
@@ -113,6 +113,9 @@ function locatorOf(urlOrDoi: string | undefined): string | null {
 export const LEGAL_LOCATOR_TAG = 'lokator: članak'
 /** Sudska odluka se citira po točki; sourceRules po ovoj oznaci dodaje pravilo za presude. */
 export const JUDGMENT_LOCATOR_TAG = 'lokator: točka presude'
+/** Oznake odlomka sudske odluke koji nije ocjena suda. */
+export const SEPARATE_OPINION_TAG = 'izdvojeno mišljenje, nije stajalište suda'
+export const PARTY_TAG = 'navodi stranke, nije stajalište suda'
 function legalTag(source: ManuscriptSourceV1, footnotes = false): string[] {
   if (!isAuthorlessLegal(source)) return []
   const example = footnotes ? legalFootnoteExample(source) : legalInTextExample(source)
@@ -126,6 +129,9 @@ function legalTag(source: ManuscriptSourceV1, footnotes = false): string[] {
 function pageOf(passage: EvidenceSnapshot, source: ManuscriptSourceV1 | null, pages: PageLocatorPolicy = 'svaki'): string {
   // Službeni tekst propisa: lokator je članak (stavak je na početku teksta odlomka), nikad stranica.
   if (passage.pageKind === 'article' && passage.pageLabel) return `čl. ${passage.pageLabel}`
+  // Izdvojeno mišljenje i navodi stranke nisu stajalište suda: oznaka stoji uz lokator.
+  if (source && isJudgment(source) && passage.part === 'izdvojeno') return `${SEPARATE_OPINION_TAG}, ${MARKERS.checkPage}`
+  if (source && isJudgment(source) && passage.part === 'stranke' && passage.points) return `${PARTY_TAG}, t. ${passage.points.replace('-', ' do ')}`
   if (source && isJudgment(source)) return passage.points ? `t. ${passage.points.replace('-', ' do ')}` : `broj točke nepoznat, ${MARKERS.checkPage}`
   // Stil bez stranice uz parafrazu: lokator ostaje u građi za provjeru, ali bez oznake koju bi model prepisao u citat.
   if (pages === 'navod' && source?.type !== 'legal') {
@@ -183,7 +189,7 @@ function qualityOf(source: ManuscriptSourceV1): QualityClass | null {
 
 /** Oznaka građe izvora čiji izvadak nije prikazan: prema podacima izvora, ne prema proračunu (isti rječnik u planu, pisanju i provjeri citata). */
 function gradeTag(entry: Entry): string {
-  return entry.grade === 'odlomci' ? FULL_TEXT_LABEL : entry.grade === 'sazetak' ? ABSTRACT_NOT_SHOWN : METADATA_ONLY
+  return entry.grade === 'odlomci' ? PASSAGES_NOT_SHOWN : entry.grade === 'sazetak' ? ABSTRACT_NOT_SHOWN : METADATA_ONLY
 }
 
 function compactLine(entry: Entry, footnotes = false): string {
@@ -296,7 +302,7 @@ export const AMENDED_TAG = 'MIJENJAN: NN'
 const AMENDED_RULE = `- Odlomak propisa s oznakom "MIJENJAN" nosi raniji tekst članka i uputu novele, a ne važeći tekst: ne navodi ga kao ono što zakon danas propisuje. Smiješ reći da je članak mijenjan, uz broj NN iz oznake, a svaka tvrdnja o sadržaju članka nosi ${MARKERS.checkArticle} i u popisu RUČNO PROVJERI napomenu da se provjeri pročišćeni tekst.`
 
 /** Presuda: točka iz teksta odlomka. Odlomak s više točaka: broj ispred rečenice u odlomku označava početak te točke. */
-const judgmentRule = (footnotes: boolean): string => `- Sudska odluka s oznakom "${JUDGMENT_LOCATOR_TAG}": lokator je točka, npr. ${footnotes ? '^[Naziv predmeta, br. zahtjeva ili predmeta, sud, t. 45]' : '(Naziv predmeta, godina: t. 45)'}, nikad "čl. N" ni "str. N". Broj točke uzmi samo iz oznake "t. N" uz odlomak; kad odlomak nosi više točaka ("t. 45 do 46"), točka počinje svojim brojem u tekstu odlomka ("46. ..."), a tekst prije njega pripada prethodnoj. Bez poznate točke stavi ${MARKERS.checkPage}${footnotes ? ' iza zatvorene fusnote' : ' umjesto lokatora'}.`
+const judgmentRule = (footnotes: boolean): string => `- Sudska odluka s oznakom "${JUDGMENT_LOCATOR_TAG}": lokator je točka, npr. ${footnotes ? '^[Naziv predmeta, br. zahtjeva ili predmeta, sud, t. 45]' : '(Naziv predmeta, godina: t. 45)'}, nikad "čl. N" ni "str. N". Broj točke uzmi samo iz oznake "t. N" uz odlomak; kad odlomak nosi više točaka ("t. 45 do 46"), točka počinje svojim brojem u tekstu odlomka ("46. ..."), a tekst prije njega pripada prethodnoj. Bez poznate točke stavi ${MARKERS.checkPage}${footnotes ? ' iza zatvorene fusnote' : ' umjesto lokatora'}. Odlomak s oznakom "nije stajalište suda" (izdvojeno mišljenje, navodi stranke) pripiši sucu ili stranci, nikad sudu.`
 
 /** Fusnotni dijalekt (pravo, Chicago): ista pravila, ali navod stoji u fusnoti, a ne u zagradi (autor, godina). */
 const KEY_RULE = 'Ključ za citat je autor i godina iz retka izvora.'
@@ -310,7 +316,7 @@ export const SOURCE_RULES = [
   `- [I1], [I2] ... su stalni id-ovi izvora (redom popisa rada), [I1.1] interni id odlomka iz punog teksta izvora; ni id ni redni broj odlomka nije lokator i ne ide u citat (nikad "odl. N"). ${KEY_RULE}`,
   `- Porijeklo: "${PROVENANCE_LABEL.registry}" znači da su autori, godina i naslov iz bibliografskog registra, ne da je itko izvor pročitao; "${PROVENANCE_LABEL.web}" znači da je poveznica stvarna, a autore i godinu treba provjeriti; "${PROVENANCE_LABEL.student}" znači da ga je student dodao; "${FULL_TEXT_LABEL}" znači da su odlomci izvučeni iz punog teksta.`,
   '- O sadržaju izvora tvrdi samo ono što piše u njegovu izvatku sažetka ili odlomcima ispod. Ne zaključuj o sadržaju iz naslova.',
-  `- Izvor s oznakom "ne pripisuj tvrdnje" (samo metapodaci ili neprikazan sažetak) smiješ spomenuti samo kao postojeću literaturu, bez tvrdnje o tome što u njemu piše; tvrdnja kojoj treba takav izvor nosi ${MARKERS.needsSource}.`,
+  `- Izvor s oznakom "ne pripisuj tvrdnje" (samo metapodaci, neprikazan sažetak ili neprikazani odlomci) smiješ spomenuti samo kao postojeću literaturu, bez tvrdnje o tome što u njemu piše; tvrdnja kojoj treba takav izvor nosi ${MARKERS.needsSource}.`,
   PAGE_RULE,
   `- Odlomak izvora koji ${NOT_IN_LIST} smiješ koristiti, ali tvrdnja iz njega nosi ${MARKERS.needsSource} dok ga student ne doda na popis.`,
   `- Sekundarni navod (autor kojeg citira izvor iz popisa, a njegovo djelo nije na popisu): piši ${SECONDARY_RULE} ili ga označi s ${MARKERS.needsSource}; bez jednog od tih dvaju oblika ne navodi takvo djelo kao da je pročitano.`,
@@ -475,6 +481,8 @@ export interface CitedSourceBlockInput {
   budget: number
   unitId?: string | null
   firstPages?: ReadonlyMap<string, string>
+  /** Izvori s pročitanim punim tekstom čiji odlomci možda nisu u zahtjevu. */
+  fullTextIds?: ReadonlySet<string>
   /** Dijalekt rada citira fusnotama (CitationChoice.footnotes): ključ i lokator idu u fusnotu, ne u zagradu. */
   footnotes?: boolean
 }
@@ -487,14 +495,14 @@ const citedOmittedNote = (count: number) => `- (još ${count} citiranih izvora n
  * proračun. Raspodjela ide redom citiranja i bez preskakanja, kao u buildSourceParts. Citirani izvor kojem
  * nije ostalo ni sažetka ni odlomka nosi METADATA_ONLY: njegovu potporu model ne procjenjuje.
  */
-export function buildCitedSourceBlock({ sources, cited, passages = [], budget, unitId, firstPages, footnotes = false }: CitedSourceBlockInput): string {
+export function buildCitedSourceBlock({ sources, cited, passages = [], budget, unitId, firstPages, fullTextIds, footnotes = false }: CitedSourceBlockInput): string {
   const pageRule = usesAbstractFirstPage(unitId)
   const entries: Entry[] = []
   for (const index of cited) {
     const source = sources[index]
     if (!source || entries.some((entry) => entry.index === index)) continue
     const firstPage = pageRule && source.type === 'article' ? firstPageOf(firstPages?.get(source.id)) : null
-    entries.push({ key: `I${index + 1}`, index, source, passages: passages.filter((passage) => passage.sourceId === source.id), abstract: cleanAbstract(source.abstract), grade: sourceEvidenceLevel(source, passages.some((passage) => passage.sourceId === source.id) ? 1 : 0), score: 0, quality: qualityOf(source), firstPage })
+    entries.push({ key: `I${index + 1}`, index, source, passages: passages.filter((passage) => passage.sourceId === source.id), abstract: cleanAbstract(source.abstract), grade: sourceEvidenceLevel(source, fullTextIds?.has(source.id) || passages.some((passage) => passage.sourceId === source.id) ? 1 : 0), score: 0, quality: qualityOf(source), firstPage })
   }
   if (!entries.length) return ''
   const abstractOf = new Map<Entry, number>()

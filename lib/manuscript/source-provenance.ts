@@ -18,6 +18,8 @@ export const METADATA_ONLY = 'samo metapodaci: ne pripisuj tvrdnje'
  * prikazan, nosi ovu oznaku umjesto "samo metapodaci".
  */
 export const ABSTRACT_NOT_SHOWN = 'sažetak postoji, ovdje nije prikazan: ne pripisuj tvrdnje'
+/** Puni tekst je pročitan, a odlomci izvora nisu uz ovaj zadatak: ni ovdje izvor nije "samo metapodaci" (test engina 2026-12-22, sestrinstvo). */
+export const PASSAGES_NOT_SHOWN = 'puni tekst pročitan, odlomci ovdje nisu prikazani: ne pripisuj tvrdnje'
 export const NOT_IN_LIST = 'nije na popisu izvora rada'
 
 /**

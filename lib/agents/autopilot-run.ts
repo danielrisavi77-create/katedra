@@ -235,6 +235,12 @@ function parseAutopilotEvidence(raw: unknown, manuscript: ManuscriptV1, sectionI
   return { ok: true, value: Object.fromEntries(sectionIds.filter((id) => bySection.has(id)).map((id) => [id, bySection.get(id) as EvidenceSnapshot[]])) }
 }
 
+/** Izvori čiji je puni tekst pročitan za ovaj run: oznaka građe ista je u svakom poglavlju i u provjeri citata. */
+function readInRun(spec: Pick<AutopilotRunSpecV1, 'evidence'>): { fullTextIds?: string[] } {
+  const ids = [...new Set(Object.values(spec.evidence ?? {}).flat().map((item) => item.sourceId))]
+  return ids.length ? { fullTextIds: ids } : {}
+}
+
 /** Odlomci zamrznuti za poglavlje (prazno kad ih nema ili run nije RP7). */
 export function autopilotEvidence(spec: Pick<AutopilotRunSpecV1, 'evidence'>, sectionId: string): EvidenceSnapshot[] {
   return spec.evidence?.[sectionId] ?? []
@@ -362,6 +368,7 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
         previousChapter: previous && previousSection ? { title: previousSection.title, text: previous.text.slice(-PREVIOUS_CHAPTER_TAIL) } : null,
         // Bez odlomaka kontekst ostaje istog oblika kao prije (isti payload, isti oporavak starih runova).
         ...(evidence.length ? { evidence } : {}),
+        ...readInRun(spec),
       }, true)
     }
     case 'review': {
@@ -645,7 +652,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
     for (let index = 0; index < parts.length; index += 1) {
       const evidence = citationEvidence(parts[index], autopilotEvidence(input.spec, sectionId), Object.values(input.spec.evidence ?? {}).flat(), input.manuscript.sources)
-      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}) }, false)
+      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec) }, false)
       if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
       try {
         prepared.push({
@@ -869,7 +876,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         const target = revision?.rewrite.get(part.index)
         const ceiling = nextCeiling(partCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap, lengthFloor, parts.map((item) => item.minWords ?? MIN_PART_CEILING_WORDS)), partWords, part.index - 1, lengthCap, part.minWords)
         const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
-          plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
+          plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec),
           ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
         }, true)
         if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')

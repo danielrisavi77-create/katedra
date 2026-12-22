@@ -5,7 +5,7 @@ import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
-import { capPerSource, rankForFocus, relevantOnly, type PassageFocus } from './focus'
+import { capPerSource, leadPassages, rankForFocus, relevantOnly, type PassageFocus } from './focus'
 import { looksLikeReferences, looksLikeStudyMethod, materialPassages } from './passages'
 import { clipAtWord } from './text'
 import { pointLabel } from './points'
@@ -46,7 +46,7 @@ export interface EvidenceForSectionInput {
 function snapshotOf(records: readonly EvidenceSourceRecord[], passage: EvidencePassage, text: string): EvidenceSnapshot {
   const record = records.find((item) => item.sourceId === passage.sourceId)
   const points = record ? pointLabel(record, passage, text) : null
-  return { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, ...(points ? { points } : {}), text }
+  return { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, ...(passage.part ? { part: passage.part } : {}), ...(points ? { points } : {}), text }
 }
 
 /**
@@ -59,7 +59,7 @@ export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnap
   const maxPassages = Math.min(input.maxPassages ?? WRITING_TASK_LIMITS.evidencePassages, WRITING_TASK_LIMITS.evidencePassages)
   const maxChars = Math.min(input.maxChars ?? WRITING_TASK_LIMITS.evidenceChars, WRITING_TASK_LIMITS.evidenceChars)
   const perSource = Math.max(1, input.perSource ?? SNAPSHOT_PER_SOURCE)
-  const passages: EvidencePassage[] = input.records.filter((record) => allowed.has(record.sourceId)).flatMap(materialPassages).filter((passage) => !input.withoutStudyMethod || !looksLikeStudyMethod(passage.text))
+  const passages: EvidencePassage[] = input.records.filter((record) => allowed.has(record.sourceId)).flatMap(materialPassages).filter((passage) => !input.withoutStudyMethod || (passage.part !== 'metoda' && !looksLikeStudyMethod(passage.text)))
   const chosen = new Map<EvidencePassage, EvidenceSnapshot>()
   let used = 0
   /** Uzmi odlomak ako stane u proračun; već uzet ne troši ništa. */
@@ -71,11 +71,11 @@ export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnap
     chosen.set(passage, snapshotOf(input.records, passage, text))
     return true
   }
-  const whole = rankForFocus(input.focus, passages).map(({ passage }) => passage)
+  const wholeRanked = rankForFocus(input.focus, passages)
+  const whole = wholeRanked.map(({ passage }) => passage)
   const parts = input.parts ?? []
   for (const id of new Set(input.planned ?? [])) {
-    const lead = whole.find((passage) => passage.sourceId === id) ?? passages.find((passage) => passage.sourceId === id)
-    if (lead) take(lead)
+    for (const lead of leadPassages(wholeRanked, passages, id, input.focus.role).slice(0, 1)) take(lead)
   }
   if (parts.length) {
     const queues = parts.map((part) => partQueue(part, passages))
@@ -103,8 +103,8 @@ function partQueue(part: EvidencePart, passages: EvidencePassage[]): EvidencePas
   const all = rankForFocus(part, passages)
   const ranked = capPerSource(relevantOnly(all).map(({ passage }) => passage), planned, SNAPSHOT_PER_SOURCE)
   // Najbolji odlomak potpoglavlja ide ispred svega: presuda iz naslova ne čeka vodeće odlomke ostalih izvora.
-  const leads = [...planned].map((id) => all.map(({ passage }) => passage).find((passage) => passage.sourceId === id)).filter((item): item is EvidencePassage => Boolean(item))
-  return [...new Set([...ranked.slice(0, 1), ...leads, ...ranked])]
+  const leads = [...planned].map((id) => leadPassages(all, passages, id, part.role))
+  return [...new Set([...ranked.slice(0, 1), ...leads.flatMap((own) => own.slice(0, 1)), ...leads.flatMap((own) => own.slice(1)), ...ranked])]
 }
 
 /**
@@ -155,17 +155,25 @@ export function sectionEvidence(input: {
   plan: AutopilotPlan | null | undefined
   workTitle?: string
   queries?: readonly string[]
+  /** Naslov po id-u izvora (popis rada). */
+  titles?: ReadonlyMap<string, string>
 }): EvidenceSnapshot[] {
   if (!input.records.length) return []
   const chapter = planChapterFor(input.plan, input.section)
   const sourceIds = [...input.sourceIds]
+  const role = chapter?.role
+  const titlesOf = (ids: readonly string[]) => ids.map((id) => input.titles?.get(id) ?? '').join('. ')
+  const planned = plannedSourceIds(chapter?.sources, sourceIds)
   const context = [input.section.title, input.workTitle, input.plan?.question, ...(input.queries ?? [])].filter(Boolean).join(' ')
   return evidenceForSection({
     records: input.records,
     sourceIds,
-    focus: { title: input.section.title, text: chapter?.content, context },
-    planned: plannedSourceIds(chapter?.sources, sourceIds),
+    focus: { title: input.section.title, text: chapter?.content, context, role, sourceTitles: titlesOf(planned) },
+    planned,
     withoutStudyMethod: chapter?.role === 'uvod' || chapter?.role === 'zakljucak',
-    parts: chapter?.subchapters?.map((sub) => ({ title: sub.title, text: sub.content, context, planned: plannedSourceIds(sub.sources, sourceIds) })),
+    parts: chapter?.subchapters?.map((sub) => {
+      const own = plannedSourceIds(sub.sources, sourceIds)
+      return { title: sub.title, text: sub.content, context, role, sourceTitles: titlesOf(own), planned: own }
+    }),
   })
 }

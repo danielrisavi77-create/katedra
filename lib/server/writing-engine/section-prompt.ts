@@ -68,6 +68,7 @@ export function buildSectionMessages({
   instruction,
   materialContext,
   evidence,
+  fullTextIds,
   sourceFocus,
   profile,
   discipline,
@@ -90,6 +91,8 @@ export function buildSectionMessages({
   materialContext?: ManuscriptMaterialContext[]
   /** Odlomci izvora već odabrani po proračunu (evidenceTop/evidenceExtra), najbolji prvi. */
   evidence?: readonly EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom, i kad im odlomci nisu uz ovaj dio. */
+  fullTextIds?: ReadonlySet<string>
   /** Za rangiranje izvora: plan dijela i uloga (teorija ili analiza); bez njega naslov i uloga sekcije. */
   sourceFocus?: SourceFocus
   profile?: DoctrineProfileHint | null
@@ -123,6 +126,7 @@ export function buildSectionMessages({
   const sourceList = abstract ? ABSTRACT_SOURCES : sourceSection({
     sources: manuscript.sources,
     passages: evidence,
+    fullTextIds,
     focus: {
       title: sourceFocus?.title ?? section.title,
       text: sourceFocus?.text ?? manuscript.title,

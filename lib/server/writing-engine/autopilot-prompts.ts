@@ -280,6 +280,18 @@ export interface ChapterInstructionInput {
   theoretical?: boolean
   /** Imena iz naslova potpoglavlja (presuda, akt, autor) koja nijedan izvor ne spominje: uputa tada nema donju granicu opsega. */
   uncovered?: readonly string[]
+  /** Građa planiranih izvora potpoglavlja kad nijedan nema odlomak punog teksta (partMaterialNote). */
+  materialNote?: string
+}
+
+/**
+ * Potpoglavlje čiji planirani izvori nemaju nijedan odlomak punog teksta (test engina 2026-12-22, strojarstvo 2.11): uputa to
+ * kaže izravno, jer su uz njega stajali samo odlomci izvora koje plan ondje ne predviđa.
+ */
+export function partMaterialNote(withAbstract: readonly string[], bare: readonly string[]): string {
+  if (!withAbstract.length && !bare.length) return ''
+  const parts = [withAbstract.length ? `${withAbstract.join(', ')}: samo sažetak` : '', bare.length ? `${bare.join(', ')}: ni sažetak ni puni tekst` : ''].filter(Boolean)
+  return `GRAĐA OVOG POTPOGLAVLJA: nijedan planirani izvor nema odlomak punog teksta (${parts.join('; ')}). O njima tvrdi samo ono što stoji u izvatku sažetka, pojedinosti koje izvadak ne nosi označi s ${MARKERS.needsSource}, a odlomke ostalih izvora rabi samo gdje govore o istoj temi.`
 }
 
 const VISUAL_KIND = /^\s*(tablic[aeiu]|grafikon\w*|slik[aeiu]|shem[aeiu]|dijagram\w*|karta|karte)\b[\s\d.]*[:\-]?\s*/i
@@ -319,7 +331,7 @@ function implicationsElsewhere(plan: AutopilotPlan | null | undefined, own: Plan
 }
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false, legal = false, theoretical: nonDraft, uncovered = [] }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false, legal = false, theoretical: nonDraft, uncovered = [], materialNote = '' }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
@@ -360,6 +372,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
     parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, { ...sub, sources: sub.sources.filter((item) => !fresh.has(item.replace(/^\[|\]$/g, ''))) }, {
       intro: chapterRole === 'uvod' && !(spec?.branch === 'psihologija' && !theoretical) ? introElementsByPart(planChapterFor(plan, section)?.subchapters ?? [])[part - 1] ?? [] : null,
       uncovered,
+        materialNote,
       draft: !hasData && !legal && !theoretical && spec?.method?.design !== 'tehnicki' && Boolean(chapterRole && NO_DATA_DRAFT_ROLES.has(chapterRole)),
     }))
   }
@@ -424,7 +437,7 @@ const DEFINITION_SUBCHAPTER = /(^|\s)(pojam|pojmov|definicij|određenje)/i
  */
 export const SUBCHAPTER_FLOOR_SHARE = 0.9
 
-function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, { intro = null, draft = false, uncovered = [] }: { intro?: readonly string[] | null; draft?: boolean; uncovered?: readonly string[] } = {}): string {
+function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, { intro = null, draft = false, uncovered = [], materialNote = '' }: { intro?: readonly string[] | null; draft?: boolean; uncovered?: readonly string[]; materialNote?: string } = {}): string {
   const elements = intro ?? []
   const structure = elements.includes('pregled strukture')
   const withTable = TABLE_SUBCHAPTER.test(`${sub.title} ${sub.content}`)
@@ -433,6 +446,7 @@ function subchapterInstruction(part: number, total: number, sub: PlanSubchapter,
     sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze${uncovered.length ? `. Donje granice nema: građa ne spominje predmet potpoglavlja (${uncovered.join(', ')}), pa napiši samo ono što građa nosi i što nedostaje označi s ${MARKERS.needsSource}, makar tekst bio znatno kraći` : draft ? '. Donje granice nema: dio nosi opis postupka, pa stani kad je postupak opisan i ne puni tekst' : `, a ciljaj na ${sub.words} (ne ispod ${Math.max(1, Math.round(sub.words * SUBCHAPTER_FLOOR_SHARE))}): zbroj potpoglavlja je opseg poglavlja, pa preniska duljina ostavlja poglavlje ispod cilja`}. Naslovi, retci tablice i tekst fusnota ne broje se u riječi proze${withTable ? ' (tablica je dodatak proze, ne njezin dio)' : ''}. Ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
     `Što ide unutra: ${(sub.content || 'prema planu poglavlja').replace(/[.!?…\s]+$/u, '')}.`,
     sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
+    materialNote,
     ...(intro ? [`ELEMENTI UVODA U OVOM DIJELU: ${elements.length ? elements.join(', ') : 'oni koje opisuje potpoglavlje'}; ostale elemente uvoda nose drugi dijelovi i ovdje ih ne piši, ni kad ih opis iznad spominje.`] : []),
     DEFINITION_SUBCHAPTER.test(sub.title) ? 'DEFINICIJE: ovdje definiraj samo pojmove koje imenuje plan (sporne, uže korištene ili različito shvaćene) i reci zašto rad bira to značenje; standardne pojmove struke ne definiraj.' : '',
     'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',

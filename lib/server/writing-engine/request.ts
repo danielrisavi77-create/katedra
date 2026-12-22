@@ -1,6 +1,7 @@
 // Provjera tijela zadatka za /api/chat. Klijentu se ne vjeruje ni oblik ni veličina: sve što
 // stigne prolazi kroz ovu funkciju, a rukopis se iz snimka gradi iznova (samo čisti tekst).
 import { normalizeRequestedLength } from '../../academic/requested-length'
+import { DOCUMENT_PARTS } from '../../evidence/document-parts'
 import type { SectionRole } from '../../academic/section-roles'
 import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
@@ -24,6 +25,8 @@ export interface ParsedWritingTask {
   totalChapters: number
   materials: MaterialSnapshot[]
   evidence: EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom: iz polja zahtjeva i iz priloženih odlomaka. */
+  fullTextIds?: ReadonlySet<string>
   /** improve: nalazi za jedan ciljani mehanički popravak (RP7); prazno za običan zadatak. */
   fixFindings?: string[]
   /** chapter_draft s potpoglavljem: ciljana revizija nakon blokirajućeg nalaza prethodnog pokušaja. */
@@ -299,8 +302,9 @@ function parseEvidence(raw: unknown): EvidenceSnapshot[] {
     if (total > L.evidenceChars) tooBig('Odlomci izvora su preveliki.')
     const pageKind = typeof item.pageKind === 'string' && PAGE_KINDS.has(item.pageKind) ? item.pageKind as EvidenceSnapshot['pageKind'] : bad('Neispravan odlomak izvora.')
     const points = item.points === undefined ? null : typeof item.points === 'string' && /^\d{1,4}(?:-\d{1,4})?$/.test(item.points) ? item.points : bad('Neispravan odlomak izvora.')
+    const part = item.part === undefined ? null : DOCUMENT_PARTS.find((known) => known === item.part) ?? bad('Neispravan odlomak izvora.')
     const pageLabel = item.pageLabel === null || item.pageLabel === undefined ? null : text(item.pageLabel, 40, 'evidence.pageLabel')
-    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(points ? { points } : {}), text: body }
+    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(part ? { part } : {}), ...(points ? { points } : {}), text: body }
   })
 }
 
@@ -444,6 +448,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         totalChapters: int(context.totalChapters, 0, 1_000, 'totalChapters'),
         materials: parseMaterials(context.materials),
         evidence: parseEvidence(context.evidence),
+        ...(context.fullTextIds === undefined ? {} : { fullTextIds: new Set(list(context.fullTextIds, L.sources, 'fullTextIds').map((item) => text(item, 200, 'fullTextIds'))) }),
         ...(fixFindings.length ? { fixFindings } : {}),
         ...(revision ? { revision } : {}),
         ...(sourceScreen ? { sourceScreen } : {}),
