@@ -180,6 +180,19 @@ async function checkRepurchase(supabase, { userId, projectId, productKey, topic,
   }
   if (!hasActivePass && !lock) return null
 
+  if (lock) {
+    // Prethodna uplata je zaključala projekt, a njezin Pass još nije nastao: druga bi se uplata odmah vraćala.
+    const { data: previous, error } = await supabase
+      .from('entitlements')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('provider', 'stripe')
+      .eq('order_id', lock.paymentId)
+      .maybeSingle()
+    if (error) return refuse('Provjera postojećeg Passa nije uspjela.', 503)
+    if (!previous) return refuse('Prethodna uplata za ovaj projekt još se obrađuje. Pričekaj nekoliko minuta.', 409, 'payment_processing')
+  }
+
   let state = 'unavailable'
   try {
     state = await readPassPurchaseState(createAdminClient(), { userId, projectId })
@@ -194,18 +207,6 @@ async function checkRepurchase(supabase, { userId, projectId, productKey, topic,
 
   if (lock && (lock.productKey !== productKey || lock.topic !== topic)) {
     return refuse('Projekt je zaključan na temu i paket prve kupnje. Za drugi paket ili temu otvori novi projekt.', 409, 'project_locked')
-  }
-  if (lock) {
-    // Prethodna uplata je zaključala projekt, a njezin Pass još nije nastao: druga bi se uplata odmah vraćala.
-    const { data: previous, error } = await supabase
-      .from('entitlements')
-      .select('id')
-      .eq('user_id', userId)
-      .eq('provider', 'stripe')
-      .eq('order_id', lock.paymentId)
-      .maybeSingle()
-    if (error) return refuse('Provjera postojećeg Passa nije uspjela.', 503)
-    if (!previous) return refuse('Prethodna uplata za ovaj projekt još se obrađuje. Pričekaj nekoliko minuta.', 409, 'payment_processing')
   }
   return null
 }

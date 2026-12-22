@@ -21,6 +21,8 @@ const projectId = '11111111-1111-4111-8111-111111111111'
 const waiverMetadata = withdrawalWaiverMetadata(new Date('2026-11-29T10:00:00.000Z'))
 function refundLedgerRpc() {
   return vi.fn(async (name) => {
+    if (name === 'katedra_pass_purchase_state') return { data: { status: 'active' }, error: null }
+    if (name === 'lock_paid_project') return { data: null, error: { code: '23514', message: 'Paid project lock snapshot does not match' } }
     if (name === 'read_katedra_pass_refund') return { data: null, error: null }
     if (name === 'claim_katedra_pass_refund') return { data: {
       session_id: 'cs_second', payment_intent_id: 'pi_second', amount: 12990, currency: 'eur',
@@ -64,7 +66,7 @@ describe('POST /api/webhook runtime guards', () => {
       metadata: { ...waiverMetadata, user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski', tokens: '12000000', amount_eur: '129.9' },
     } } }) }, refunds: { list: vi.fn().mockResolvedValue({ data: [refundEvidence('re_recovered', 'succeeded')], has_more: false }) } })
     expect((await POST(request())).status).toBe(200)
-    expect(from.mock.calls).toEqual([['katedra_projects']])
+    expect(from.mock.calls).toEqual([['entitlements'], ['katedra_projects']])
     expect(rpc.mock.calls.some(([name]) => name === 'katedra_grant')).toBe(false)
   })
   it.each([
@@ -89,7 +91,7 @@ describe('POST /api/webhook runtime guards', () => {
     }) }, refunds: { list: vi.fn().mockResolvedValue({ data: [], has_more: false }) } })
     let inserted = false
     const replayFilters = []
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: null })
+    const rpc = vi.fn(async (name) => ({ data: name === 'katedra_bind_pass_payment' ? { status: 'bound' } : null, error: null }))
     const db = {
       rpc,
       from(table) {
@@ -341,12 +343,13 @@ describe('POST /api/webhook runtime guards', () => {
 
     expect(response.status).toBe(refundStatus === 'succeeded' ? 200 : 500)
     expect(await response.text()).toBe(refundStatus === 'succeeded' ? 'ok' : 'duplicate refund pending')
-    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'katedra_pass_purchase_state', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
     expect(refundCreate).toHaveBeenCalledWith(
       { payment_intent: 'pi_second' },
       { idempotencyKey: 'katedra-duplicate-pass-cs_second', timeout: 10_000, maxNetworkRetries: 0 },
     )
     expect(calls).toEqual([
+      ['from', 'entitlements'], // je li ova sesija već dodijeljena
       ['from', 'katedra_projects'],
       ['from', 'entitlements'],
     ])
@@ -386,7 +389,7 @@ describe('POST /api/webhook runtime guards', () => {
         if (name === 'lock_paid_project') return Promise.resolve({ data: {
           lock_id: 'lock-1', user_id: 'user-1', project_id: projectId, topic: 'Digitalizacija javne uprave', work_type: 'diplomski', product_key: 'diplomski', payment_id: 'cs_first', locked_at: '2026-08-14T10:00:00.000Z', status: 'locked',
         }, error: null })
-        return Promise.resolve({ data: null, error: null })
+        return Promise.resolve({ data: name === 'katedra_bind_pass_payment' ? { status: 'bound' } : null, error: null })
       },
       from(table) {
         calls.push(['from', table])
@@ -482,8 +485,9 @@ describe('POST /api/webhook runtime guards', () => {
       { payment_intent: 'pi_second' },
       { idempotencyKey: 'katedra-duplicate-pass-cs_second', timeout: 10_000, maxNetworkRetries: 0 },
     )
-    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'lock_paid_project', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
     expect(calls).toEqual([
+      ['from', 'entitlements'],
       ['from', 'katedra_projects'],
       ['from', 'entitlements'],
       ['from', 'katedra_project_locks'],

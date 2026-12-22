@@ -1,0 +1,64 @@
+// Ponovna kupnja: sve što bi webhook odbio nakon naplate odbija se prije nje.
+import { beforeEach, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createAdminClient: vi.fn(), create: vi.fn() }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient }))
+vi.mock('@/lib/stripe', () => ({ getStripe: () => ({ checkout: { sessions: { create: mocks.create } } }) }))
+vi.mock('@/lib/academic-suite/repositories/projects', () => ({ resolveOwnedProjectResult: async () => ({ ok: true, value: { projectId } }) }))
+
+import { POST } from './route'
+import { WITHDRAWAL_WAIVER_COPY_VERSION } from '@/lib/stripe/withdrawal-waiver'
+
+const projectId = '11111111-1111-4111-8111-111111111111'
+const lockRow = { lock_id: 'l', user_id: 'user-1', project_id: projectId, topic: 'Tema', work_type: 'diplomski', product_key: 'diplomski', payment_id: 'cs_stara', locked_at: '2026-12-01T00:00:00Z', status: 'locked' }
+
+async function buy({ active = null, lock = null, previous = { id: 'e-1' }, state = null, rpcError = null, lockError = null } = {}) {
+  const rpc = vi.fn(async () => ({ data: state ? { status: state } : null, error: rpcError }))
+  mocks.createAdminClient.mockReturnValue({ rpc })
+  mocks.createClient.mockResolvedValue({
+    auth: { getUser: async () => ({ data: { user: { id: 'user-1', email: 's@example.test' } } }) },
+    from(table) {
+      let byOrder = false
+      const q = { select: () => q, or: () => q, gt: () => q, limit: () => q, eq: (c) => { if (c === 'order_id') byOrder = true; return q },
+        maybeSingle: async () => table === 'katedra_projects' ? { data: { project_id: projectId, work_type_canonical: 'graduate', topic: 'Tema' }, error: null }
+          : table === 'katedra_project_locks' ? { data: lockError ? null : lock, error: lockError }
+            : { data: byOrder ? previous : active, error: null } }
+      return q
+    },
+  })
+  const response = await POST(new Request('http://localhost/api/checkout', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: JSON.stringify({ package: 'diplomski', projectId, topic: 'Tema', lockConfirmation: true, withdrawalWaiver: true, withdrawalWaiverVersion: WITHDRAWAL_WAIVER_COPY_VERSION }) }))
+  return { status: response.status, body: await response.json(), rpc }
+}
+
+beforeEach(() => {
+  vi.unstubAllEnvs()
+  vi.stubEnv('KATEDRA_SELLABLE_PASSES', 'diplomski')
+  vi.stubEnv('KATEDRA_PROJECT_LOCKS_ENABLED', 'true')
+  vi.stubEnv('NEXT_PUBLIC_APP_URL', 'http://localhost:3000')
+  mocks.create.mockReset().mockResolvedValue({ url: 'https://checkout.test/s' })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+it('prva kupnja ne traži novi ugovor od baze', async () => {
+  const { status, rpc } = await buy({ rpcError: { code: 'PGRST202' } })
+  expect([status, rpc.mock.calls.length]).toEqual([200, 0])
+})
+it.each([['završen Pass', { lock: lockRow, state: 'none' }], ['potrošen Pass', { active: { id: 'e-1' }, lock: lockRow, state: 'spent' }]])('dopušta ponovnu kupnju: %s', async (_ime, stanje) => {
+  expect((await buy(stanje)).status).toBe(200)
+  expect(mocks.create).toHaveBeenCalledTimes(1)
+})
+it.each([
+  ['aktivan Pass', { active: { id: 'e-1' }, lock: lockRow, state: 'active' }, 409, /već ima aktivan Pass/],
+  ['aktivan Pass, stara baza', { active: { id: 'e-1' }, lock: lockRow, rpcError: { code: 'PGRST202' } }, 409, /već ima aktivan Pass/],
+  ['istekao Pass, stara baza', { lock: lockRow, rpcError: { code: 'PGRST202' } }, 503, /još nije dostupna\. Ništa nije naplaćeno/],
+  ['prva uplata još traje', { lock: lockRow, previous: null, state: 'none' }, 409, /još se obrađuje/],
+  ['druga tema', { lock: { ...lockRow, topic: 'Stara tema' }, state: 'none' }, 409, /zaključan/],
+  ['nedostupno stanje', { lock: lockRow, rpcError: { code: '57014' } }, 503, /nije uspjela/],
+  ['nedostupna brava', { lockError: { code: '57014' } }, 503, /nije uspjela/],
+])('odbija prije naplate: %s', async (_ime, stanje, status, poruka) => {
+  const result = await buy(stanje)
+  expect([result.status, mocks.create.mock.calls.length]).toEqual([status, 0])
+  expect(result.body.error).toMatch(poruka)
+})
