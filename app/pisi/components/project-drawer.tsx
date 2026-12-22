@@ -10,6 +10,8 @@ import type { LektaWorkspaceSummary } from './workspace-client'
 import type { VersionHistory } from '../../../lib/manuscript/versions-history'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
+import { OriginReportLauncher } from './origin-report'
+import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
 import type { MentorFeedbackItem, MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
@@ -57,6 +59,7 @@ export function ProjectDrawer({
   versionHistory,
   onSaveVersion,
   onRestoreVersion,
+  readOrigin,
 }: {
   open: boolean
   manuscript: ManuscriptV1
@@ -92,6 +95,8 @@ export function ProjectDrawer({
   versionHistory?: VersionHistory
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
+  /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
+  readOrigin?: () => OriginState | null
 }) {
   const requestedDrawerTab = requestedTab === 'defense' && manuscript.workType === 's' ? 'plan' : requestedTab
   const [uncontrolledTab, setUncontrolledTab] = useState<ProjectDrawerTab>(requestedDrawerTab || 'plan')
@@ -186,6 +191,7 @@ export function ProjectDrawer({
           {tab === 'history' && (
             <section>
               <p className="pis-kicker">Samo na ovom uređaju</p><h3>Lokalna povijest projekta</h3>
+              {readOrigin && <OriginReportLauncher manuscript={manuscript} tasks={mentorTasks} readOrigin={readOrigin} versionHistory={versionHistory} aiLedger={aiLedger} log={historyEntries} />}
               {onExportAiLedger && <>
                 <p className="pis-boundary-note">AI evidencija čuva najviše 200 posljednjih zahtjeva ovog projekta, njihove ishode i tvoje odluke. Ne sadrži prompt ni tekst odgovora, ne sinkronizira se i nije potvrda naplate. Nedovršen zahtjev ima nepoznat konačni ishod.</p>
                 {(ledgerWarning || aiLedger?.status !== 'available') && <p role="status">{ledgerWarning || 'Lokalna AI evidencija nije dostupna. Može biti nepotpuna.'}</p>}
