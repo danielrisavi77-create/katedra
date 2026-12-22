@@ -1,6 +1,6 @@
 import type { ManuscriptSectionKind, ManuscriptV1, TiptapNode } from './types'
 import { footnoteText, isFootnote } from './footnotes'
-import { tableData, type TableData } from './tables'
+import { tableData, withMarkdownTables, type TableData } from './tables'
 import { chartData, type ChartData } from './charts'
 import { figureData, type FigureData } from './figures'
 import { isSafeManuscriptHref } from './links'
@@ -40,7 +40,8 @@ export function manuscriptToExportModel(manuscript: ManuscriptV1): ManuscriptExp
 
 function nodesToBlocks(nodes: TiptapNode[], listType?: 'bullet' | 'numbered'): ExportBlock[] {
   const result: ExportBlock[] = []
-  for (const node of nodes) {
+  // Rukopisi spremljeni prije prepoznavanja markdown tablica i dalje ih drže kao odlomke.
+  for (const node of withMarkdownTables(nodes)) {
     if (node.type === 'bulletList' || node.type === 'orderedList') {
       result.push(...nodesToBlocks(node.content || [], node.type === 'bulletList' ? 'bullet' : 'numbered'))
       continue

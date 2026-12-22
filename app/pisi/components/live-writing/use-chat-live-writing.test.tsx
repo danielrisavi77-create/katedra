@@ -7,6 +7,7 @@ import { createManuscript, createSection } from '../../../../lib/manuscript/mode
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { useChatLiveWriting } from './use-chat-live-writing'
 import { APPROVABLE_PLAN, callsOf, json, routeFetch, streamOf, useApprovedPlan } from './test-fetch'
+import { skipStudioHold } from '../../../../test/short-pacing'
 
 const stream = (text: string) => streamOf(text)
 
@@ -20,8 +21,8 @@ const checkBlock = (body: string) => `<!-- CITATI:JSON -->${body}<!-- /CITATI:JS
 
 const fixed = manuscript()
 const fetchMock = vi.fn()
-beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { skipStudioHold(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 
 describe('useChatLiveWriting citation check', () => {

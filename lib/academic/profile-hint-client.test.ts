@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { loadDocumentFacts, loadProfileHint, resetProfileHintCache } from './profile-hint-client'
+import { loadDocumentFacts, loadProfileHint, packCaptions, packChapterTitlesUppercase, resetProfileHintCache } from './profile-hint-client'
 
 const pack = {
   profiles: [
@@ -107,5 +107,20 @@ describe('loadDocumentFacts', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('x', { status: 503 })))
     expect(await loadDocumentFacts('fpzg-zavrsni', 'fpzg')).toEqual({ profileFound: false, packUnavailable: true })
     expect(await loadDocumentFacts(null, null)).toEqual({ profileFound: false })
+  })
+})
+
+describe('oblik naslova i natpisa iz paketa', () => {
+  it('prepoznaje samo rečenice koje traže tiskana slova za poglavlja', () => {
+    expect(packChapterTitlesUppercase(['Naslove treba numerirati po razinama; naslov 1. razine tiskanim slovima, 2. razine podebljano, 3. razine podebljano i kurzivom.'])).toBe(true)
+    expect(packChapterTitlesUppercase(['DR.SC.-08: nazivi poglavlja velikim podebljanim slovima, potpoglavlja malim slovima.'])).toBe(true)
+    expect(packChapterTitlesUppercase(['Citiranje je autor-godina (velikim slovima prezime).', 'Naslov 1. razine podebljano.'])).toBe(false)
+    expect(packChapterTitlesUppercase(undefined)).toBe(false)
+  })
+
+  it('položaj natpisa: samo poznate vrijednosti', () => {
+    expect(packCaptions({ captions: { table: 'above', figure: 'below' } })).toEqual({ table: 'above', figure: 'below' })
+    expect(packCaptions({ captions: { table: 'lijevo' } })).toBeUndefined()
+    expect(packCaptions(undefined)).toBeUndefined()
   })
 })

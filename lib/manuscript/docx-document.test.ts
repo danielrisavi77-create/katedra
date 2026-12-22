@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
 
 import { resolveDocumentFormat, type DocumentFacts } from '../academic/document-format'
-import { buildManuscriptDocument, captionKind, stripHeadingNumber, type TitlePageInfo } from './docx-document'
+import { buildManuscriptDocument, captionKind, docxFilename, stripHeadingNumber, type TitlePageInfo } from './docx-document'
 import { createManuscript } from './model'
 import type { ManuscriptV1, TiptapNode } from './types'
 
@@ -352,7 +352,7 @@ describe('Word po fakultetu: fusnote', () => {
     const files = unzip(await Packer.toBuffer(document))
     expect(summary.footnotes).toBe(2)
     const notes = all(xml(files, 'word/footnotes.xml'), 'footnote').filter((note) => Number(attr(note, 'id')) > 0)
-    expect(notes.map((note) => [attr(note, 'id'), textOf(note)])).toEqual([['1', 'Zakon o radu, NN 93/14, čl. 7.'], ['2', 'Ibid., čl. 8.']])
+    expect(notes.map((note) => [attr(note, 'id'), textOf(note).trimStart()])).toEqual([['1', 'Zakon o radu, NN 93/14, čl. 7.'], ['2', 'Ibid., čl. 8.']])
     const body = xml(files, 'word/document.xml')
     expect(all(body, 'footnoteReference').map((ref) => attr(ref, 'id'))).toEqual(['1', '2'])
     // Tekst bilješke nije u glavnom tekstu, a tekst oko oznake ostaje nepromijenjen.
@@ -472,6 +472,78 @@ describe('Word po fakultetu: popis kratica', () => {
   })
 })
 
+describe('Word po fakultetu: stil se ne poništava izravnim oblikovanjem (Lekta nad izvozom 2026-12-22)', () => {
+  const withBody = (...content: TiptapNode[]) => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(...content)
+    return manuscript
+  }
+
+  it('podnaslov nema izričito isključeno podebljanje ni kurziv, pa vrijedi stil naslova', async () => {
+    const { facts } = await render(withBody(heading('2.1. Socijalna Europa'), heading('2.1.1. Pojam', 3), para('Tekst.')), FPZG)
+    for (const title of ['Socijalna Europa', 'Pojam', 'Tekst.']) {
+      const paragraph = facts.bodyParagraphs.find((p) => textOf(p) === title) as Element
+      expect([...all(paragraph, 'b'), ...all(paragraph, 'i')], title).toHaveLength(0)
+    }
+    // Negativna kontrola: oznaka koju je student stavio ostaje.
+    const marked = await render(withBody({ type: 'paragraph', content: [{ type: 'text', text: 'važno', marks: [{ type: 'bold' }, { type: 'italic' }] }] }), FPZG)
+    const paragraph = marked.facts.bodyParagraphs.find((p) => textOf(p) === 'važno') as Element
+    expect([all(paragraph, 'b').length, all(paragraph, 'i').length]).toEqual([1, 1])
+  })
+
+  it('bilješka nosi stil FootnoteText (veličina i prored fusnote), poravnanje teksta i razmak iza broja', async () => {
+    const { document } = buildManuscriptDocument(
+      withBody({ type: 'paragraph', content: [{ type: 'text', text: 'Tvrdnja.' }, { type: 'footnote', attrs: { text: 'Zakon o radu, čl. 7.' } }] }),
+      resolveDocumentFormat({ ...FPZG, footnoteSize: 10 }), TITLE)
+    const note = all(xml(unzip(await Packer.toBuffer(document)), 'word/footnotes.xml'), 'footnote').find((item) => attr(item, 'id') === '1') as Element
+    const paragraph = all(note, 'p')[0]
+    expect(pStyle(paragraph)).toBe('FootnoteText')
+    expect(attr(all(paragraph, 'jc')[0], 'val')).toBe('both')
+    expect(textOf(paragraph)).toBe(' Zakon o radu, čl. 7.')
+  })
+})
+
+describe('Word po fakultetu: naslovi, razmak i položaj natpisa iz profila', () => {
+  const table: TiptapNode = { type: 'dataTable', attrs: { caption: 'Udio', source: 'DZS', rows: [['Godina', 'Udio'], ['2023', '12,5']] } }
+  const figure: TiptapNode = { type: 'figureImage', attrs: { imageId: 'img-abc123', caption: 'Shema', source: 'autor', license: 'vlastito', alt: 'Shema', mime: 'image/png', width: 1, height: 1 } }
+  const chart: TiptapNode = { type: 'dataChart', attrs: { caption: 'Kretanje', source: 'DZS', kind: 'bar', rows: [['Godina', 'Udio'], ['2023', '12,5']] } }
+  const withDisplays = () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(heading('2.1. Socijalna Europa'), para('Tekst odlomka.'), table, figure, chart)
+    return manuscript
+  }
+  const after = (paragraphs: Element[], text: string) => attr(all(paragraphs.find((p) => textOf(p) === text), 'spacing')[0], 'after')
+
+  it('pravni profil: poglavlja tiskanim slovima, podnaslov nepromijenjen, razmak odlomka 0', async () => {
+    const { facts } = await render(withDisplays(), { ...FPZG, citation: 'pravo-fusnote', chapterTitlesUppercase: true })
+    const headings = headingParagraphs(facts.bodyParagraphs).map(textOf)
+    expect(headings).toEqual(expect.arrayContaining(['SAŽETAK', 'TEORIJSKI OKVIR', 'ZAKLJUČAK', 'LITERATURA', 'Socijalna Europa']))
+    expect(after(facts.bodyParagraphs, 'Tekst odlomka.')).toBe('0')
+    const chapterSize = async (uppercase: boolean) => {
+      const { document } = buildManuscriptDocument(withDisplays(), resolveDocumentFormat({ ...FPZG, chapterTitlesUppercase: uppercase }), TITLE)
+      const style = all(xml(unzip(await Packer.toBuffer(document)), 'word/styles.xml'), 'style').find((item) => attr(item, 'styleId') === 'Heading1')
+      return attr(all(style, 'sz')[0], 'val')
+    }
+    expect([await chapterSize(true), await chapterSize(false)]).toEqual(['24', '28'])
+    // Negativna kontrola: drugi profil zadržava zapis naslova i razmak 6 pt.
+    const other = await render(withDisplays(), FPZG)
+    expect(headingParagraphs(other.facts.bodyParagraphs).map(textOf)).toContain('Teorijski okvir')
+    expect(after(other.facts.bodyParagraphs, 'Tekst odlomka.')).toBe('120')
+  })
+
+  it('natpis stoji iznad ili ispod prikaza kako traži profil', async () => {
+    const order = async (captions?: DocumentFacts['captions']) => {
+      const { document } = buildManuscriptDocument(withDisplays(), resolveDocumentFormat({ ...FPZG, captions }), TITLE)
+      const body = all(xml(unzip(await Packer.toBuffer(document)), 'word/document.xml'), 'body')[0]
+      return Array.from(body.children).map((node) => node.localName === 'tbl' ? '#tablica' : textOf(node).startsWith('[Slika') ? '#slika' : textOf(node))
+        .filter((text) => /^(#|Tablica|Slika|Grafikon|Izvor)/.test(text))
+    }
+    expect(await order({ table: 'below', figure: 'below' })).toEqual(['#tablica', 'Tablica 1. Udio', 'Izvor: DZS', '#slika', 'Slika 1. Shema', 'Izvor: autor', '#tablica', 'Grafikon 1. Kretanje', 'Izvor: DZS'])
+    expect(await order({ table: 'above', figure: 'below' })).toEqual(['Tablica 1. Udio', '#tablica', 'Izvor: DZS', '#slika', 'Slika 1. Shema', 'Izvor: autor', '#tablica', 'Grafikon 1. Kretanje', 'Izvor: DZS'])
+    expect(await order()).toEqual(['Tablica 1. Udio', '#tablica', 'Izvor: DZS', 'Slika 1. Shema', '#slika', 'Izvor: autor', 'Grafikon 1. Kretanje', '#tablica', 'Izvor: DZS'])
+  })
+})
+
 describe('Word po fakultetu: naslovnica iz profila', () => {
   const SCSR: DocumentFacts = {
     ...FPZG, institution: 'Sveučilište u Zagrebu', unitName: 'Pravni fakultet',
@@ -491,6 +563,13 @@ describe('Word po fakultetu: naslovnica iz profila', () => {
       expect(all(run(text), 'b'), text).toHaveLength(1)
     }
     expect(attr(all(run('Stavovi građana o socijalnoj Europi'), 'sz')[0], 'val')).toBe('32')
+  })
+
+  it('sastavnica jednaka ustanovi ispisuje se jednom, a različita ostaje', async () => {
+    const zadar = await render(sampleManuscript(), FPZG, {}, { ...TITLE, institution: 'Sveučilište u Zadru', unitName: 'Sveučilište u Zadru' })
+    expect(zadar.facts.titlePageText.slice(0, 2)).toEqual(['Sveučilište u Zadru', 'Ivo Ivić'])
+    const zagreb = await render(sampleManuscript(), FPZG)
+    expect(zagreb.facts.titlePageText.slice(0, 2)).toEqual(['Sveučilište u Zagrebu', 'Fakultet političkih znanosti'])
   })
 
   it('negativna kontrola: bez podataka o naslovnici ostaje opći predložak bez dodatnih redaka', async () => {
@@ -513,5 +592,11 @@ describe('pomoćna pravila izvoza', () => {
     expect(captionKind('U tablici 2 vidi se trend.')).toBeNull()
     expect(captionKind('Tablica pokazuje trend.')).toBeNull()
     expect(captionKind(`Tablica 1. ${'x'.repeat(400)}`)).toBeNull()
+  })
+})
+
+describe('docxFilename', () => {
+  it('hrvatska slova ne razbijaju riječi u nazivu datoteke', () => {
+    expect(docxFilename('Tržište rada: čimbenici i šanse', new Date('2026-09-01T10:00:00Z'))).toBe('Trziste-rada-cimbenici-i-sanse-2026-09-01.docx')
   })
 })

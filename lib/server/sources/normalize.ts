@@ -25,15 +25,51 @@ export function isInitials(text: string): boolean {
   return /^(?:\p{Lu}\.[\s-]?)+$/u.test(text.trim())
 }
 
-/** Naziv tijela pocinje ustanovom ("Agencija za ...", "Državni zavod ...", "Ministère de ..."). Vlastita imena (Vlada, Ured) samo uz odrednicu. */
-const CORPORATE_START = /^(?:agencija|ministarstvo|minist[eè]re|ministry|ministerio|državni|zavod|institut[eo]?|sveučilište|universit(?:y|é|à|ät)|fakultet|vijeće|europsk[aie]|european|hrvatsk[aieo]|vlada republike|središnji|nacionaln[aio]|national|ured za|ured (?:vlade|predsjednika|pravobranitelj)|office (?:of|for)|council of|bureau (?:of|for)|central bureau|croatian (?:bureau|parliament|government|national)|department (?:of|for)|world (?:bank|health|trade)|united nations|ujedinjeni narodi|organi[sz]a(?:cija|tion)|udruga|zaklada|commission|komisija)(?=\s)/iu
-/** Naziv tijela zavrsava ustanovom ("Friedrich Ebert Stiftung", "European Commission"). */
-const CORPORATE_END = /\s(?:stiftung|foundation|zaklada|commission|parliament|agency|institute|university|ministry|association|committee|organi[sz]ation)$/iu
+/** Naziv tijela pocinje ustanovom ("Agencija za ...", "Državni zavod ...", "Ministère de ..."). Vlastita imena (Vlada) samo uz odrednicu. */
+const CORPORATE_START = /^(?:državn[iaoe]|europsk[aieo]|european|hrvatsk[aieo]|narodn[aeio]|vlada (?:republike|rh)|republika|središnj[aieo]|nacionaln[aieo]|national|vrhovni|ustavni|ured|office|direction|directorate|council of|bureau (?:of|for)|central bureau|croatian (?:bureau|parliament|government|national)|world (?:bank|health|trade)|(?:deutsche|central) bank|united nations|ujedinjeni narodi|banque|banca|banco|haut|centre national|real academia)(?=\s|$)/iu
+/** Rijeci koje imenuju ustanovu gdje god stoje, na hrvatskom i stranim jezicima (nisu prezimena). */
+const CORPORATE_WORD = /(?<!\p{L})(?:agencija|agency|agence|agentur|akademija|academy|acad[eé]mi[ea]|accademia|ministarstvo|minist[eè]re|ministry|ministerio|ministero|(?:bundes)?ministerium|bundesamt|zavod|institut[eo]?|istituto|sveučilište|veleučilište|universit(?:y|é|à|ät|at|ies)|universidade?|fakultet|faculty|department|vijeće|council|conseil|commission|commissariat|kommission|komisija|comit[eé]|d[eé]l[eé]gation|assembl[eé]e|parliament|parlement|organi[sz]a(?:cija|tion)|udruga|udruženje|društvo|savez|zaklada|foundation|fondation|stiftung|association|committee|nations|banka|gmbh|ltd|inc)(?!\p{L})/iu
+/** Naziv tijela zavrsava ustanovom ("Reuters Center"). "Bank" i "Press" su i prezimena, pa vrijede tek od treće riječi. */
+const CORPORATE_END = /\s(?:union|cent(?:er|re)|group|company|office|journal|international)$|\s\S+\s(?:bank|press)$/iu
+
+/** Mala rijec koja u imenu osobe ne postoji ("Vijeće za ...", "Council of ...", "Conseil pour ..."). */
+const FUNCTION_WORDS = new Set(['za', 'of', 'for', 'the', 'à', 'aux', 'pour', 'für'])
+/** Male rijeci koje u imenu osobe postoje, a nisu čestice iz PARTICLES. */
+const PERSON_LOWER = new Set(['and', 'und', 'bin', 'ibn', 'ben', 'bint', 'het', 'zur', 'zum', 'vom', 'auf', 'dalla', 'dello', 'delle', 'dal', 'degli', 'dei', 'junior', 'senior', 'mlađi', 'stariji', 'dit', 'sur'])
+
+/**
+ * Oblik naziva koji ime osobe nema: veznik ustanove ("za", "of", "à") ili barem dvije obicne male rijeci uz česticu
+ * ("Comité ... de la langue française"). Čestice same ("Oscar de la Renta", "Ludwig van der Berg") nisu znak ustanove.
+ */
+function hasCorporateShape(name: string): boolean {
+  const words = name.split(' ')
+  if (words.length < 3 || !/^\p{Lu}/u.test(words[0])) return false
+  const lower = words.slice(1).filter((w) => /^\p{Ll}[\p{L}'’-]*$/u.test(w))
+  if (lower.some((w) => FUNCTION_WORDS.has(w))) return true
+  const content = lower.filter((w) => w.length >= 3 && !PARTICLES.has(w) && !PERSON_LOWER.has(w))
+  return content.length >= 2 && lower.some((w) => PARTICLES.has(w))
+}
 
 /** Naziv ustanove ili tijela, ne osobe: ne smije se razdvojiti na ime i prezime ("podataka, Agencija za zaštitu osobnih"). */
 export function isCorporateName(name: string): boolean {
   const text = name.replace(/\s+/g, ' ').trim()
-  return !text.includes(',') && text.includes(' ') && (CORPORATE_START.test(text) || CORPORATE_END.test(text))
+  return !text.includes(',') && text.includes(' ') && (CORPORATE_START.test(text) || CORPORATE_WORD.test(text) || CORPORATE_END.test(text) || hasCorporateShape(text))
+}
+
+/**
+ * Cijeli naziv ustanove iz zapisa autora, ili null za osobu. Zarez u nazivu ne razdvaja ustanovu ("Ministarstvo znanosti,
+ * obrazovanja i mladih"), a naziv koji je ranije razdvojen kao osoba ("de France, Délégation générale ... aux langues",
+ * "podataka, Agencija za zaštitu osobnih") vraca se u izvorni redoslijed.
+ */
+export function institutionName(raw: string): string | null {
+  const name = raw.replace(/\s+/g, ' ').trim()
+  const at = name.indexOf(',')
+  if (at < 0) return isCorporateName(name) ? name : null
+  const head = name.slice(0, at).trim()
+  const rest = name.slice(at + 1).trim()
+  if (isCorporateName(head)) return name
+  const cutMidName = /^\p{Ll}/u.test(head) || /\s(?:za|of|for|u|the)$/u.test(rest)
+  return cutMidName && isCorporateName(rest) ? `${rest} ${head}` : null
 }
 
 /** Rijec od barem tri slova pisana samo velikim slovima, bez tocke (inicijali "J.K." nisu). */
@@ -73,6 +109,8 @@ export function reconcileAuthors(authors: SourceAuthor[], other: readonly Source
 export function normalizeAuthor(author: SourceAuthor): SourceAuthor {
   let family = author.family.replace(/\s+/g, ' ').trim()
   let given = author.given.replace(/\s+/g, ' ').trim()
+  const institution = given ? institutionName(`${family}, ${given}`) : null
+  if (institution) return { family: institution, given: '' }
   if (isInitials(family) && given && !isInitials(given)) {
     const swapped = splitName(given)
     return { family: swapped.family, given: [swapped.given, family].filter(Boolean).join(' ') }
@@ -88,11 +126,12 @@ export function normalizeAuthor(author: SourceAuthor): SourceAuthor {
 /** "Ivan Horvat" -> {family: Horvat, given: Ivan}; "Horvat, Ivan" -> isto; "Claes H. de Vreese" -> {family: "de Vreese"}. */
 export function splitName(full: string): SourceAuthor {
   const name = full.replace(/\s+/g, ' ').trim()
+  const institution = institutionName(name)
+  if (institution) return { family: institution, given: '' }
   if (name.includes(',')) {
     const [family, ...rest] = name.split(',')
     return normalizeAuthor({ family: family.trim(), given: rest.join(',').trim() })
   }
-  if (isCorporateName(name)) return { family: name, given: '' }
   const parts = name.split(' ')
   if (parts.length === 1) return { family: parts[0], given: '' }
   let start = parts.length - 1

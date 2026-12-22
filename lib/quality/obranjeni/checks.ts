@@ -6,6 +6,7 @@ import { citationUsage } from '../../manuscript/citation-check'
 import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../manuscript/types'
 import { measureCoverage } from '../../agents/autopilot-checks'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
+import { institutionName, splitName } from '../../server/sources/normalize'
 import type { SourceCandidate } from '../../server/sources/types'
 import { carriesPlannedScope, type ChapterEvidence, type CoveragePlanChapter } from '../../academic/evidence-coverage'
 import { checkArgument } from '../argument'
@@ -51,10 +52,7 @@ export interface HardChecksResult {
 }
 
 function toCandidate(s: ObranjeniSource): SourceCandidate {
-  const authors = (s.authors ?? '').split(/[;&]/).map((a) => a.trim()).filter(Boolean).map((a) => {
-    const [family, given] = a.includes(',') ? a.split(',').map((x) => x.trim()) : [a.split(/\s+/).slice(-1)[0] ?? a, a.split(/\s+/).slice(0, -1).join(' ')]
-    return { family: family ?? '', given: given ?? '' }
-  })
+  const authors = (s.authors ?? '').split(';').flatMap((a) => (institutionName(a) ? [a] : a.split('&'))).map((a) => a.trim()).filter(Boolean).map(splitName)
   return {
     id: s.id ?? `ms:${s.title ?? ''}`, title: s.title ?? '', authors, year: s.year ? Number(s.year) || null : null, venue: null, type: 'other', doi: s.doi ?? null,
     url: s.url ?? null, oaPdfUrl: null, abstract: null, language: null, citedBy: null, provider: [], peerReviewed: false, retrievedAt: '',
