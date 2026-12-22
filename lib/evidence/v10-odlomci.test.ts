@@ -61,7 +61,7 @@ describe('odabir', () => {
   const FINDING = 'There is currently insufficient evidence to recommend one repositioning schedule over another for patients at risk.'
   const INTRO = 'Repositioning of patients is a task for nurses, and patients need repositioning; patients and repositioning differ between homes.'
   it('zaključak izvora vodi, a uvodni odlomak ga ne istiskuje', () => {
-    const lead = (heading: string) => evidenceForSection({ records: [record('g', ['Background', INTRO, heading, FINDING])], sourceIds: ['g'], planned: ['g'], maxPassages: 1, focus: { title: 'Repositioning of patients', role: 'rasprava' } })[0].text
+    const lead = (heading: string) => evidenceForSection({ records: [record('g', [heading, FINDING, 'Background', INTRO])], sourceIds: ['g'], planned: ['g'], maxPassages: 1, focus: { title: 'Repositioning of patients', role: 'rasprava' } })[0].text
     expect(lead('Conclusions')).toBe(FINDING)
     // Negativna kontrola: isti tekst bez naslova zaključka nema prednost.
     expect(lead('Study setting')).toBe(INTRO)
