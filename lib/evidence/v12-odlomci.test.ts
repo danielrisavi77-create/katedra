@@ -106,6 +106,9 @@ describe('tiskani broj stranice iz zaglavlja', () => {
     expect(out.pageKind).toBe('printed')
     expect(out.passages[2]).toMatchObject({ pageLabel: '187', pageKind: 'printed' })
   })
+  it('broj svezka slijepljen s brojem stranice ne sakriva niz', () => {
+    expect(pageOffset(Array.from({ length: 8 }, (_, i) => [i % 2 ? `SERIES (ECLIC) ISSUE 7${444 + i - 1}` : `Author: WORKPLACE PRIVACY ... ${444 + i - 1}`, 'Tekst.']))).toBe(442)
+  })
   it('negativna kontrola: godina i svezak u zaglavlju, ili brojevi bez reda, ne daju stranicu', () => {
     expect(pageOffset(pages.map((page) => ['Journal of Law 2020, Vol. 11', page[1]]))).toBeNull()
     expect(pageOffset([3, 9, 4, 40, 7, 2].map((n) => [`${n}`, 'Tekst stranice bez broja.']))).toBeNull()

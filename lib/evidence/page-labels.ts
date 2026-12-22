@@ -23,7 +23,10 @@ export function pageOffset(pages: ReadonlyArray<readonly string[]>, firstPage?: 
   if (filled < MIN_PAGES) return null
   const votes = new Map<number, number>()
   pages.forEach((page, index) => { for (const offset of new Set(edgeNumbers(page).map((number) => number - index - 1))) if (offset >= 0) votes.set(offset, (votes.get(offset) ?? 0) + 1) })
-  const [best, second] = [...votes].sort((a, b) => b[1] - a[1])
+  const ranked = [...votes].sort((a, b) => b[1] - a[1] || a[0] - b[0])
+  // "ISSUE 7" slijepljen s brojem 444 daje 7444 na parnim, a 445 na neparnim stranicama: isti niz, vrijedi manji broj.
+  const glued = ranked.length > 1 && (ranked[1][0] - ranked[0][0]) % 1000 === 0 && ranked[1][1] >= MIN_PAGES
+  const [best, second] = glued ? [[Math.min(ranked[0][0], ranked[1][0]), ranked[0][1] + ranked[1][1]], ranked[2]] : ranked
   if (!best || best[1] < MIN_PAGES || best[1] < 2 * (second?.[1] ?? 0)) return null
   const known = firstPage && /^\d{1,5}$/.test(firstPage.trim()) ? Number(firstPage.trim()) - 1 : null
   return best[1] >= filled * (known === best[0] ? MIN_SHARE_KNOWN : MIN_SHARE) ? best[0] : null
