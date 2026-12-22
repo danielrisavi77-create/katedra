@@ -1,4 +1,4 @@
-import { baseCandidate, calmCapsText, cleanDoi, ebookPublisher, institutionName, isEbookCollection, registryFirstPage, registryPages, registryVolume, isHttpUrl, normalizeLanguage, plainQuery, reconcileAuthors, splitName } from '../normalize'
+import { authorFromNames, baseCandidate, calmCapsText, cleanDoi, ebookPublisher, institutionName, isEbookCollection, registryFirstPage, registryPages, registryVolume, isHttpUrl, normalizeLanguage, plainQuery, reconcileAuthors, splitName } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface OpenAlexWork {
@@ -53,8 +53,8 @@ function placeOf(work: OpenAlexWork, type: SourceType): string | null {
  */
 function authorsOf(work: OpenAlexWork): SourceCandidate['authors'] {
   const list = work.authorships ?? []
-  const stated = list.map((a) => (a.raw_author_name ?? '').trim()).filter((name) => /^[^,]+,\s*[^,]+$/.test(name)).map(splitName)
-  return reconcileAuthors(list.map((a) => a.author?.display_name).filter((n): n is string => Boolean(n)).map(splitName), stated)
+  const stated = list.map((a) => (a.raw_author_name ?? '').trim()).filter((name) => /^[^,]+,\s*\p{Lu}[^,]+$/u.test(name)).map(splitName)
+  return reconcileAuthors(list.flatMap((a) => (a.author?.display_name ? [authorFromNames(a.author.display_name, a.raw_author_name)] : [])), stated)
 }
 
 const TYPE_MAP: Record<string, SourceType> = {

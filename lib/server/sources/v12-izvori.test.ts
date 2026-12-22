@@ -14,14 +14,14 @@ import { normalizeOpenAlexWork } from './connectors/openalex'
 import { coreCroatianTerms, coreEnglishTerms, findCoreLiterature } from './core-literature'
 import { discoverSources, mergeCandidates } from './discover'
 import { landingMetadata } from './landing'
-import { alignAuthors, baseCandidate, registryVolume, splitName } from './normalize'
+import { alignAuthors, authorFromNames, baseCandidate, registryVolume, splitName } from './normalize'
 import { testClient } from './testing'
 import type { SourceCandidate } from './types'
 import { doiFromUrl, judgmentCelex, resolveWebHit } from './web-resolve'
 
 const NOW = new Date('2026-12-22T10:00:00Z')
 const hit = (over: Partial<WebHit>): WebHit => ({ url: 'https://example.org/x', title: 'Naslov', authors: [], year: null, venue: null, doi: null, language: 'en', type: 'clanak', why: '', ...over })
-const json = (body: unknown) => ({ body, headers: { 'content-type': 'application/json' } })
+const json = (body: object) => ({ body, headers: { 'content-type': 'application/json' } })
 const NURSING = { topic: 'Sestrinska skrb i prevencija dekubitusa kod nepokretnih bolesnika na odjelima i u domovima za starije.', rq: 'Koje sestrinske intervencije sprječavaju nastanak dekubitusa kod nepokretnih bolesnika?' }
 const NURSING_CONCEPTS: ProposedConcept[] = [
   { hr: 'prevencija dekubitusa', en: 'pressure ulcer prevention', strong: true }, { hr: 'sestrinska skrb', en: 'nursing care', strong: true }, { hr: 'nepokretni bolesnici', en: 'immobile patients', strong: false },
@@ -170,6 +170,9 @@ describe('podaci za popis literature', () => {
   it('prezime: puni oblik iz zapisa koji ga navodi zasebno, dodatak "ml." uz ime; drugi autor ne mijenja ništa', () => {
     expect(alignAuthors([{ family: 'Černja', given: 'Iva' }], [{ family: 'Černja Rajter', given: 'Iva' }])).toEqual([{ family: 'Černja Rajter', given: 'Iva' }])
     expect(alignAuthors([{ family: 'Černja', given: 'Iva' }], [{ family: 'Horvat', given: 'Iva' }])).toEqual([{ family: 'Černja', given: 'Iva' }])
+    expect(authorFromNames('Iva Černja', 'Iva Černja Rajter')).toEqual({ family: 'Černja Rajter', given: 'Iva' })
+    expect(authorFromNames('ml. Matešić Krunoslav', 'Krunoslav, ml. Matešić')).toEqual({ family: 'Matešić', given: 'Krunoslav, ml.' })
+    expect(authorFromNames('Iva Černja', 'I. Černja, Zagreb')).toEqual({ family: 'Černja', given: 'Iva' })
     expect(splitName('Krunoslav, ml. Matešić')).toEqual({ family: 'Matešić', given: 'Krunoslav, ml.' })
     expect(splitName('Matešić, Krunoslav')).toEqual({ family: 'Matešić', given: 'Krunoslav' })
   })

@@ -585,6 +585,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   // ne bi dao nijedan automatski izvor. OpenAlex i Crossref pokrivaju sve struke, pa idu na kraj kao nadopuna plana
   // (vidljivo u zapisu pretrage), nikad ispred baza koje plan struke navodi.
   const databases = searchDatabases(spec)
+  // Temeljne knjige i pregledni radovi idu usporedno od početka: na kraju pretrage rok bi ih u aplikaciji preskočio.
+  const coreSearch = databases.some((db) => connectorsForDatabase(db.name).includes('openalex')) && !opts.connectors?.openalex && concepts.head
+    ? findCoreLiterature({ ctx: { ...ctxFor, yearFrom: undefined }, concepts, discipline: spec.discipline, topic: `${topic} ${opts.researchQuestion ?? ''}`, books: spec.sourceMix.books > 0 || (spec.minSources.books ?? 0) > 0, late: () => opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs })
+    : Promise.resolve([])
   for (const db of databases) {
     const ids = connectorsForDatabase(db.name)
     if (ids.includes('openalex')) planHasOpenAlex = true
@@ -775,15 +779,12 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
 
   // Temeljne knjige i pregledni radovi: pretraga po naslovu, poredana po citiranosti, bez granice godine.
   const coreByKey = new Map<string, string>()
-  if (planHasOpenAlex && !opts.connectors?.openalex && concepts.head && !(opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs)) {
-    const core = await findCoreLiterature({ ctx: { ...ctxFor, yearFrom: undefined }, concepts, discipline: spec.discipline, topic: `${topic} ${opts.researchQuestion ?? ''}`, books: spec.sourceMix.books > 0 || (spec.minSources.books ?? 0) > 0, late: () => opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs })
-    for (const r of core) {
-      const row = coverage.push({ database: r.database, connector: 'openalex', query: r.query, status: r.error ? 'error' : 'ok', hits: r.hits.length, passedFilters: 0, kept: 0, ...(r.error ? { error: r.error } : {}) }) - 1
-      for (const h of r.hits) {
-        entries.push({ candidate: h.candidate, row })
-        const key = h.candidate.doi ? `doi:${h.candidate.doi}` : `t:${titleKey(h.candidate.title)}`
-        if (!coreByKey.has(key)) coreByKey.set(key, h.reason)
-      }
+  for (const r of await coreSearch) {
+    const row = coverage.push({ database: r.database, connector: 'openalex', query: r.query, status: r.error ? 'error' : 'ok', hits: r.hits.length, passedFilters: 0, kept: 0, ...(r.error ? { error: r.error } : {}) }) - 1
+    for (const h of r.hits) {
+      entries.push({ candidate: h.candidate, row })
+      const key = h.candidate.doi ? `doi:${h.candidate.doi}` : `t:${titleKey(h.candidate.title)}`
+      if (!coreByKey.has(key)) coreByKey.set(key, h.reason)
     }
   }
 
@@ -913,7 +914,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   }
   ranked.sort(rankOrder)
   const isLate = () => opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs
-  if (!opts.connectors?.crossref) await completeFromCrossref(ranked, http, env, now, isLate)
+  if (!opts.connectors?.crossref) await completeFromCrossref(ranked, http, env, now, () => opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs + COMPLETE_GRACE_MS)
   await confirmBookAuthors(ranked, http, env, now, isLate)
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.
   const seenTitles = new Set<string>()
@@ -921,15 +922,20 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: [...new Set(concepts.groups.filter((g) => !g.geo && !g.part).map((g) => g.hr).filter((hr, i, all) => all.findIndex((o) => fold(o) === fold(hr)) === i))], rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}), ...(webDropped.length ? { webDropped } : {}) }
 }
 
-/** Koliko najbolje rangiranih kandidata smije dobiti dopunu (tri zahtjeva); ispod toga nitko ne dolazi do probira. */
-const COMPLETE_MAX = CROSSREF_BATCH * 3
+/** Koliko najbolje rangiranih kandidata smije dobiti dopunu (dva zahtjeva od po nekoliko sekundi). */
+const COMPLETE_MAX = CROSSREF_BATCH * 2
+/** Dopuna je zadnji korak: smije početi malo iza roka pretrage, s kratkim zahtjevom, da ruta stane u svoje trajanje. */
+const COMPLETE_GRACE_MS = 4_000
 
 /**
  * Dopuna podataka za popis literature iz Crossrefa po DOI-ju, u skupinama: svezak, broj i stranice članka, naslov knjige uz poglavlje i
- * izdavač uz knjigu, i puno prezime autora koje prikazano ime ne odaje. Popunjavaju se samo prazna polja; bez zapisa ostaju prazna.
+ * izdavač uz knjigu, i puno prezime autora. Popunjavaju se samo prazna polja; bez zapisa ostaju prazna.
  */
 async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, env: Record<string, string | undefined>, now: Date, late: () => boolean): Promise<void> {
-  const list = ranked.filter((c) => c.doi && !c.provider.includes('crossref')).slice(0, COMPLETE_MAX)
+  const missing = (c: RankedSource) => (c.type === 'article' ? !c.volume || !c.pages || !c.venue : c.type === 'chapter' || c.type === 'conference' ? !c.venue || !c.pages : c.type === 'book' || c.type === 'report' ? !c.venue : false)
+  // Dvije riječi ispred prezimena ("Gloria González Fuster"): prikazano ime ne odaje gdje prezime počinje, Crossref ga navodi zasebno.
+  const unsplit = (c: RankedSource) => c.authors.some((a) => /^\p{L}{3,}\s\p{L}{3,}/u.test(a.given))
+  const list = ranked.filter((c) => c.doi && !c.provider.includes('crossref') && (missing(c) || unsplit(c))).slice(0, COMPLETE_MAX)
   for (let i = 0; i < list.length; i += CROSSREF_BATCH) {
     if (late()) return
     try {

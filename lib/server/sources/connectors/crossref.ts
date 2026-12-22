@@ -120,6 +120,6 @@ export async function crossrefByDois(http: SearchContext['http'], dois: readonly
   const params = new URLSearchParams({ filter: wanted.map((doi) => `doi:${doi}`).join(','), rows: String(wanted.length), select: SELECT })
   const email = env.KATEDRA_CONTACT_EMAIL?.trim()
   if (email) params.set('mailto', email)
-  const json = await http.getJson<{ message?: { items?: CrossrefItem[] } }>(`https://api.crossref.org/works?${params}`, { limiter: 'crossref' })
+  const json = await http.getJson<{ message?: { items?: CrossrefItem[] } }>(`https://api.crossref.org/works?${params}`, { limiter: 'crossref', timeoutMs: 10_000 })
   return (json.message?.items ?? []).map((item) => normalizeCrossrefItem(item, now)).filter((c): c is SourceCandidate => c !== null)
 }

@@ -167,13 +167,29 @@ export function normalizeAuthor(author: SourceAuthor): SourceAuthor {
   return swapGivenFamily(calmCaps({ family, given }))
 }
 
+const JUNIOR = /^([^,]+),\s*((?:ml|st|jr|sr)\.?)\s+(\p{Lu}[^,]*)$/iu
+
+/**
+ * Autor iz prikazanog imena registra i imena kako stoji na radu. Prikazano ime spaja sve radove osobe, pa zna izgubiti drugo prezime
+ * ("Iva Černja" za "Iva Černja Rajter") ili dodatak ("ml. Matešić Krunoslav" za "Krunoslav, ml. Matešić"): tada vrijedi ime s rada.
+ */
+export function authorFromNames(shown: string, printed: string | null | undefined): SourceAuthor {
+  const author = splitName(shown)
+  const raw = (printed ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw || !author.given) return author
+  if (JUNIOR.test(raw)) return splitName(raw)
+  const at = foldName(raw).indexOf(foldName(`${author.given} ${author.family} `))
+  const rest = at === 0 ? raw.slice(`${author.given} ${author.family} `.length) : ''
+  return /^\p{Lu}[\p{L}'’-]+$/u.test(rest) ? { ...author, family: `${author.family} ${rest}` } : author
+}
+
 /** "Ivan Horvat" -> {family: Horvat, given: Ivan}; "Horvat, Ivan" -> isto; "Claes H. de Vreese" -> {family: "de Vreese"}. */
 export function splitName(full: string): SourceAuthor {
   const name = full.replace(/\s+/g, ' ').trim()
   const institution = institutionName(name)
   if (institution) return { family: institution, given: '' }
   // "Krunoslav, ml. Matešić": zarez stoji uz dodatak imenu, a ne iza prezimena.
-  const junior = /^([^,]+),\s*((?:ml|st|jr|sr)\.?)\s+(\p{Lu}[^,]*)$/iu.exec(name)
+  const junior = JUNIOR.exec(name)
   if (junior) return normalizeAuthor({ family: junior[3].trim(), given: `${junior[1].trim()}, ${junior[2]}` })
   if (name.includes(',')) {
     const [family, ...rest] = name.split(',')
