@@ -89,6 +89,7 @@ export interface LiveWritingStudioProps {
   onEditSection?: (sectionId: string, content: TiptapNode) => void
   /** Vraćanje spremljene verzije rukopisa (domaćin prije toga sprema trenutni tekst). */
   onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void
 }
 
 /** Jedna rečenica o tome što se događa; stoji u traci stanja u oba rasporeda. */
@@ -351,7 +352,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         <WorkOverview session={session} manuscript={manuscript} format={format} tab={overview.tab} sourceId={overview.sourceId}
           onTab={(tab, sourceId = null) => setOverview({ tab, sourceId })} onClose={() => setOverview(null)} onJump={jumpTo}
           onOpenWhole={openWhole} wholeBlocked={wholeBlocked} showFoundSources={!sourcesOpen} zoom={zoom} onZoom={setZoom} notesShown={notesShown} onNotes={setNotesShown}
-          lektaHref={props.lektaHref} onExportDocx={props.onExportDocx} onPrepareDefense={props.onPrepareDefense} onAcceptAll={acceptAll} acceptBusy={props.acceptBusy} onRestoreVersion={props.onRestoreVersion} onUndoRepair={decisionsElsewhere ? undefined : props.onUndoRepair} />
+          lektaHref={props.lektaHref} onExportDocx={props.onExportDocx} onPrepareDefense={props.onPrepareDefense} onAcceptAll={acceptAll} acceptBusy={props.acceptBusy} onRestoreVersion={props.onRestoreVersion} onApplyWordReturn={props.onApplyWordReturn} onUndoRepair={decisionsElsewhere ? undefined : props.onUndoRepair} />
       )}
       {wholeOpen && manuscript && (
         <Suspense fallback={<div className="lws-whole" role="status"><p className="lws-meta">Slažem stranice…</p></div>}>

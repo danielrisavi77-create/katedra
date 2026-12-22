@@ -1006,7 +1006,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         material = {
           name: file.name,
           text: body.text,
-          warnings: body.truncated === true ? ['Sadržaj je skraćen na 250.000 znakova za razgovor.'] : [],
+          warnings: [...(body.truncated === true ? ['Sadržaj je skraćen na 250.000 znakova za razgovor.'] : []), ...(typeof body.notice === 'string' ? [body.notice] : [])],
           addedAt: new Date().toISOString(),
         }
       } else if (response.status === 401 || response.status === 503) {
@@ -1213,6 +1213,14 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     setSaveStatus('saving')
     setVersionRevision((value) => value + 1)
   }
+  /** Odabrane promjene iz vraćenog Worda (Povijest i Pregled rada u studiju); prije unosa sprema se verzija. */
+  const applyWordReturn = async (next: ManuscriptV1) => {
+    // Kopija ide istim putem kao kod vraćanja verzije: rad iznad granice povijesti čuva se u IndexedDB.
+    if (!(await archiveManuscriptVersion(manuscript, 'Prije promjena iz Worda')) && !window.confirm('Sigurnosna kopija trenutnog teksta nije se mogla spremiti. Unijeti promjene svejedno?')) return
+    // Promjene su izračunate nad tekstom koji je student vidio; noviji se ne prepisuje.
+    if (manuscriptRef.current !== manuscript) { window.alert('Rukopis se u međuvremenu promijenio, pa promjene iz Worda nisu unesene. Učitaj Word ponovno.'); return }
+    clearAiContext(); originLog.expectExternal(); setManuscript(next); setSaveStatus('saving'); setVersionRevision((value) => value + 1)
+  }
 
   return (
     <>
@@ -1263,7 +1271,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} displayStyle={manuscript.meta.displayStyle} displayRule={displayFacts.rule} citesInText={displayFacts.citesInText} onDisplayStyleChange={(displayStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, displayStyle } }))} onSuggestDiagram={user ? suggestDiagram : undefined} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive || liveWriting.session.tasks.length > 0} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} onEditSection={(sectionId, content) => updateSectionContent(content, sectionId)} onRestoreVersion={(versionId) => void restoreVersion(versionId)} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive || liveWriting.session.tasks.length > 0} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} onEditSection={(sectionId, content) => updateSectionContent(content, sectionId)} onRestoreVersion={(versionId) => void restoreVersion(versionId)} onApplyWordReturn={(next) => void applyWordReturn(next)} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}
@@ -1314,6 +1322,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           saved.catch(() => window.alert('Verzija nije spremljena jer pohrana preglednika nije dostupna ili je puna. Preuzmi sigurnosnu kopiju kao datoteku.')).finally(() => setVersionRevision((value) => value + 1))
         }}
         onRestoreVersion={(versionId) => void restoreVersion(versionId)}
+        onApplyWordReturn={(next) => void applyWordReturn(next)}
         ledgerWarning={ledgerWarning}
         onExportAiLedger={() => {
           const snapshot = readAiLedger(getBrowserStorage(), manuscript.projectId)
