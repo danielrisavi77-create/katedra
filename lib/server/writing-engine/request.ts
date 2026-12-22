@@ -2,6 +2,7 @@
 // stigne prolazi kroz ovu funkciju, a rukopis se iz snimka gradi iznova (samo čisti tekst).
 import { normalizeRequestedLength } from '../../academic/requested-length'
 import { DOCUMENT_PARTS } from '../../evidence/document-parts'
+import { normalizeAuthorStyle } from '../../quality/style/author-style'
 import type { SectionRole } from '../../academic/section-roles'
 import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
@@ -157,6 +158,9 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
   // Traženi opseg: neispravan unos se ne odbija, samo ne vrijedi (kao bez polja).
   const requestedLength = normalizeRequestedLength((metaRaw as Record<string, unknown>).requestedLength)
   if (requestedLength) meta.requestedLength = requestedLength
+  // Studentov stil: samo provjerene brojke i veznici s popisa, pa polje ne može unijeti tekst u uputu.
+  const authorStyle = normalizeAuthorStyle((metaRaw as Record<string, unknown>).authorStyle)
+  if (authorStyle) meta.authorStyle = authorStyle
   return {
     schemaVersion: 1,
     projectId,

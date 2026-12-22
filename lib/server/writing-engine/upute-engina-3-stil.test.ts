@@ -1,19 +1,15 @@
 // Upute engina 3, točka 5: doktrina stila ne proturječi sama sebi ni provjeri stila (lib/quality/style, prag se ne mijenja).
 import { describe, expect, it } from 'vitest'
-import { AI_STYLE_THRESHOLDS, aiStyleFindings, distinctConnectivesMinFor, measureAiStyle } from '../../quality/style/ai-style'
+import { AI_STYLE_THRESHOLDS, aiStyleFindings, measureAiStyle } from '../../quality/style/ai-style'
 import { TRAP_THRESHOLDS } from '../../quality/style/prose-traps'
-import { buildWritingDoctrine, COHESION_THRESHOLDS, COLON_THRESHOLDS, cohesionLines, HEDGE_THRESHOLDS, RHYTHM_THRESHOLDS } from './writing-doctrine'
+import { becauseSoMax, buildWritingDoctrine, COHESION_THRESHOLDS, COLON_THRESHOLDS, cohesionLines, HEDGE_THRESHOLDS, RHYTHM_THRESHOLDS } from './writing-doctrine'
 
 describe('doktrina i provjera stila imaju iste pragove', () => {
-  it('kohezija, različiti veznici, jedan veznik, ograde i ritam su isti brojevi kao u provjeri', () => {
-    expect([...COHESION_THRESHOLDS.perThousand]).toEqual([...AI_STYLE_THRESHOLDS.cohesionPer1000])
-    expect(COHESION_THRESHOLDS.distinctMin).toBe(AI_STYLE_THRESHOLDS.distinctConnectivesMin)
+  it('jedan veznik, ograde i najdulja rečenica su isti brojevi kao u provjeri', () => {
     expect(COHESION_THRESHOLDS.singleMaxPerThousand).toBe(AI_STYLE_THRESHOLDS.singleConnectiveMaxPer1000)
     expect(HEDGE_THRESHOLDS.per1000).toBe(AI_STYLE_THRESHOLDS.hedgesPer1000Max)
-    expect(RHYTHM_THRESHOLDS.sdMin).toBe(AI_STYLE_THRESHOLDS.sentenceSdMin)
     expect(RHYTHM_THRESHOLDS.longestMax).toBe(AI_STYLE_THRESHOLDS.sentenceMaxWords)
-    expect(RHYTHM_THRESHOLDS.longShareMax / 100).toBe(AI_STYLE_THRESHOLDS.longShareMax)
-    expect(RHYTHM_THRESHOLDS.shortShareMax / 100).toBe(AI_STYLE_THRESHOLDS.shortShareMax)
+    expect(RHYTHM_THRESHOLDS.complex[1]).toBeLessThan(AI_STYLE_THRESHOLDS.sentenceMaxWords)
   })
 
   it('dvotočka u uputi nije blaža od provjere: 3 na 1.000 riječi (prose-traps) i 4 na 100 rečenica (repetition.ts, oko 2 na 1.000)', () => {
@@ -25,20 +21,10 @@ describe('doktrina i provjera stila imaju iste pragove', () => {
     expect(text).not.toContain('oko 3 na 1.000 riječi')
   })
 
-  it('broj različitih veznika u uputi za dio jednak je pragu provjere za tu duljinu (ne stroži)', () => {
-    for (const words of [300, 500, 800, 1000, 2000, 3000]) {
-      expect(cohesionLines(words)[0]).toContain(`najmanje ${distinctConnectivesMinFor(words)} različitih`)
-    }
-        expect(cohesionLines(3000)[0]).toContain('najmanje 20 različitih')
-    // Negativna kontrola: stara formula (words/50) tražila je 20 različitih već na 1.000 riječi.
-    expect(Math.ceil(1000 / 50)).toBeGreaterThan(distinctConnectivesMinFor(1000))
-  })
-
-  it('"pa" i ostala ograničenja ne proturječe: u kratkom dijelu "pa" najviše jednom (prije 1,5 na 1.000 i 2 po dijelu istodobno)', () => {
-    const short = cohesionLines(300)[0]
-    expect(short).toContain('"pa" najviše 1 puta')
-    expect(short).not.toContain('"pa" najviše 2 puta')
-    expect(cohesionLines()[0]).toContain('najviše oko 1,5 na 1.000 riječi')
+  it('"jer" i "pa" dijele granicu koja prati duljinu dijela i nikad nije iznad praga jednog veznika u provjeri', () => {
+    expect(cohesionLines(300)[0]).toContain('"jer" i "pa" zajedno najviše 1×')
+    expect(cohesionLines(900)[0]).toContain('"jer" i "pa" zajedno najviše 2×')
+    for (const words of [500, 700, 1000, 3000]) expect((becauseSoMax(words) / words) * 1000).toBeLessThanOrEqual(AI_STYLE_THRESHOLDS.singleConnectiveMaxPer1000)
   })
 
   it('ograde: u kratkom dijelu jedna, obrazloženje dizajna je ta jedna ograda', () => {
@@ -47,11 +33,11 @@ describe('doktrina i provjera stila imaju iste pragove', () => {
     expect(text).toContain('obrazloženje dizajna je ta jedna ograda')
   })
 
-  it('ritam: uz medijan 20 do 24 upute traže i promjenjivost duljine (sd, udio dugih i kratkih)', () => {
+  it('ritam: uputa traži složenu rečenicu i izmjenu duljine, a gornju granicu dijeli s provjerom', () => {
     const line = cohesionLines(500).join('\n')
-    expect(line).toContain('nijedna iznad 45')
-    expect(line).toContain('manje od 18 %')
-    expect(line).toContain('manje od 15 %')
+    expect(line).toContain('iznad 45')
+    expect(line).toContain('jedna složena rečenica od 28 do 40 riječi')
+    expect(line).toContain('duljine izmjenjuj')
   })
 })
 

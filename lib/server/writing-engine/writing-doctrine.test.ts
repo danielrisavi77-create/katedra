@@ -8,7 +8,7 @@ import type { FacultyOverlay } from './faculties/types'
 import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
 import { TASK_INPUT_CAP } from './budget'
-import { buildWritingDoctrine, COHESION_LINES, COHESION_REPERTOIRE, COHESION_RULE, COHESION_THRESHOLDS, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
+import { buildWritingDoctrine, COHESION_LINES, COHESION_REPERTOIRE, COHESION_RULE, cohesionLines, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
 
 const RQ = 'Istraživačko pitanje rada glasi: u kojoj su mjeri i u kojim oblicima (usmjerenost na narod, antielitizam, isključivanje drugih) objave odabranih političkih aktera na društvenim mrežama u službenoj kampanji za parlamentarne izbore 2024. sadržavale populističke elemente te razlikuju li se po tome etablirane stranke i stranke izazivači?'
 const INTRO = `Kampanja 2024. bila je kratka. ${RQ} Cilj rada je dvojak. Prvo, rad opisuje oblike populizma.`
@@ -41,13 +41,14 @@ describe('doktrina pisanja u stvarnom promptu', () => {
   it('blok nosi cijelu metodu, a fiksni dio ostaje mali dio granice ulaza', () => {
     const block = buildWritingDoctrine(null)
     expect(block.startsWith(WRITING_DOCTRINE_HEADER)).toBe(true)
-    expect(block.length).toBeLessThan(3_600)
+    // Prije uklanjanja kvota veznika 3.487 znakova: nova pravila ritma i odlomka ne smiju produljiti uputu.
+    expect(block.length).toBeLessThan(3_487)
     expect(block.length).toBeLessThan(TASK_INPUT_CAP * 0.06)
   })
 
   it('retci skraćeni zbog proračuna od 20.000 znakova vraćeni su u punom obliku (RP2, PR #107)', () => {
     const block = buildWritingDoctrine(null)
-    for (const needle of ['povezani odlomci', 'vezu nosi pravi veznik', 'jednom gdje nosi', 'nikad na kraju svakog odlomka', 'ograde koje traži mentor ostaju', 'zatvori nabrajanje i počni novu rečenicu']) {
+    for (const needle of ['povezani odlomci', 'jednom gdje nosi', 'nikad na kraju svakog odlomka', 'ograde koje traži mentor ostaju', 'nabrajanje zatvori i nastavi zavisnom ili novom rečenicom']) {
       expect(block).toContain(needle)
     }
     // Cijeli katalog tikova iz check_ai_style.py FRAZE (stil_pipeline.md korak 1).
@@ -77,23 +78,49 @@ describe('doktrina pisanja u stvarnom promptu', () => {
     expect(notGenuine(examples)).toEqual([])
     // Negativna kontrola: prazni šav i ograda u primjerima bili bi uhvaćeni.
     expect(notGenuine([...examples, 'također', 'doduše'])).toEqual(['također', 'doduše'])
-    // Repertoar je stil_pipeline.md korak 2 bez "doduše" (ograda u ovoj doktrini) i dovoljno širok za prag različitih veznika.
-    expect(notGenuine([...COHESION_REPERTOIRE])).toEqual([])
-    expect(new Set(COHESION_REPERTOIRE).size).toBeGreaterThanOrEqual(COHESION_THRESHOLDS.distinctMin)
-    expect(buildWritingDoctrine(null)).toContain(COHESION_REPERTOIRE.join(', '))
+    // Repertoar je stil_pipeline.md korak 2 po odnosu, bez "doduše"; "jer" i "pa" nisu ponuđeni kao zadani izbor.
+    const repertoire = Object.values(COHESION_REPERTOIRE).flat()
+    expect(notGenuine(repertoire)).toEqual([])
+    expect(new Set(repertoire).size).toBe(repertoire.length)
+    expect(repertoire).not.toContain('jer')
+    expect(repertoire).not.toContain('pa')
+    for (const items of Object.values(COHESION_REPERTOIRE)) expect(buildWritingDoctrine(null)).toContain(items.join(', '))
   })
 
-  // check_ai_style.py PRAGOVI: kohezija_na_1000 (15.0, 22.0), razlicitih_veznika_min 20, udio_jednog_veznika_max 2.5;
-  // stil_pipeline.md §1 medijan rečenice 20 do 24, najdulja 45, korak 3 lomi rečenice preko 40 riječi.
-  it('kohezija nosi pragove paketa, nit među odlomcima i zabranu veznika umetnutog radi broja', () => {
-    expect(COHESION_THRESHOLDS).toMatchObject({ perThousand: [15, 22], distinctMin: 20, singleMaxPerThousand: 2.5 })
+  // Kvote gustoće (15 do 22 na 1.000, 20 različitih) bile su uzrok "jer" i "pa" u probnim radovima; ostaju samo mjera.
+  it('kohezija traži odnos, a ne broj veznika; "jer" i "pa" dijele jednu granicu; ritam i odlomak su zadani', () => {
     const block = buildWritingDoctrine(null)
     for (const line of COHESION_LINES) expect(block).toContain(line)
-    for (const needle of ['kohezija od 15 do 22 na 1.000 riječi', 'najmanje 20 različitih veznih sredstava', 'oko 2,5 na 1.000 riječi', 'preuzima nit prethodnoga', '"Naime," ili "Dakle," bez sadržaja', 'medijan oko 20 do 24 riječi, nijedna iznad 45', 'dulju od 40 riječi']) {
+    for (const needle of ['Broj veznika nije cilj', 'zajedno najviše oko 2 na 1.000 riječi', 'najviše oko 2,5', 'preuzima nit prethodnoga', 'medijan rečenice oko 20 do 24 riječi', 'od 28 do 40 riječi', 'iznad 45', 'Odlomak ima 4 do 8 rečenica', 'Pravilo ustanove ima prednost']) {
       expect(block).toContain(needle)
     }
-    // Negativna kontrola: sažeti redak prije ove promjene nije nosio nijedan prag.
-    expect(COHESION_RULE).not.toMatch(/\d/)
+    const quota = /kohezija od \d+|različitih veznih sredstava|cilj je \d+ do \d+ veznih/
+    for (const words of [undefined, 300, 3000]) expect(buildWritingDoctrine(null, { words })).not.toMatch(quota)
+    // Negativna kontrola: stari redak uzorak hvata.
+    expect('U ovom dijelu od oko 350 riječi cilj je 6 do 8 veznih sredstava').toMatch(quota)
+  })
+
+  it('ritam ovisi o vrsti rada, struci i ulozi dijela', () => {
+    const rhythm = (context: Parameters<typeof cohesionLines>[1]) => cohesionLines(350, context).find((line) => line.startsWith('Ritam')) as string
+    expect(rhythm({ workType: 's' })).toContain('oko 20 do 22 riječi')
+    expect(rhythm({ workType: 'd' })).toContain('oko 20 do 24 riječi')
+    expect(rhythm({ workType: 'r' })).toContain('oko 22 do 24 riječi')
+    expect(rhythm({ workType: 'd', discipline: 'medicina' })).toContain('oko 18 do 22 riječi')
+    expect(rhythm({ workType: 'd', role: 'metodologija' })).toContain('postupak ili nalaz kraćom rečenicom')
+    expect(rhythm({ workType: 'd', role: 'rasprava' })).not.toContain('postupak ili nalaz kraćom rečenicom')
+  })
+
+  it('studentov stil: medijan i navike iz mjera, a pravila ustanove ostaju jača; bez mjera nema retka', () => {
+    const style = { words: 900, median: 17, longPercent: 30, shortPercent: 10, paragraphSentences: 6, connectives: ['budući da'], firstPerson: false }
+    const text = buildWritingDoctrine(FPZG_OVERLAY, { words: 350, rhythm: { workType: 'd', authorStyle: style } })
+    expect(text).toContain('oko 17 riječi (kao u studentovu tekstu)')
+    expect(text).toContain('veznici koje sam rabi: budući da')
+    expect(text).toContain('oko 18 %')
+    expect(text).toContain('pravila ustanove i ograničenja iznad su jača')
+    expect(text).toContain('PISANJE NA USTANOVI:')
+    expect(buildWritingDoctrine(FPZG_OVERLAY, { words: 350, rhythm: { workType: 'd' } })).not.toContain('STUDENTOV STIL')
+    // Medijan izvan razumnog raspona (telegrafske rečenice) ne prenosi se.
+    expect(cohesionLines(350, { authorStyle: { ...style, median: 9 } }).join(' ')).not.toContain('oko 9 riječi')
   })
 
   it('ne proturječi odlukama vlasnika: ravni navodnici, crtice po glas_fpzg §7, student odobrava plan', () => {

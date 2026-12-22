@@ -16,6 +16,7 @@ import { DefensePanel } from './defense-panel'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
 import { MentorPhotoImport } from './mentor-photo-import'
 import type { MentorFeedbackItem, MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
+import { AuthorStyleField } from './author-style-field'
 import { RequestedLengthField } from './requested-length-field'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
@@ -39,6 +40,7 @@ export function ProjectDrawer({
   onClose,
   onMetaChange,
   onRequestedLengthChange,
+  onAuthorStyleChange,
   onAddSource,
   onRemoveSource,
   onUpdateSources,
@@ -72,6 +74,8 @@ export function ProjectDrawer({
   onMetaChange: (field: keyof ManuscriptV1['meta'], value: string) => void
   /** Opseg koji traži mentor ili fakultet; undefined briše zahtjev. */
   onRequestedLengthChange?: (value: ManuscriptV1['meta']['requestedLength']) => void
+  /** Mjere studentova ranijeg teksta; undefined ih briše. */
+  onAuthorStyleChange?: (value: ManuscriptV1['meta']['authorStyle']) => void
   onAddSource: (source: ManuscriptSourceV1) => void
   onRemoveSource: (id: string) => void
   /** Presude probira relevantnosti i uklanjanje izvora iz registra koje probir nije potvrdio. */
@@ -173,6 +177,7 @@ export function ProjectDrawer({
                 <label>Rok<input type="date" value={manuscript.meta.deadline || ''} onChange={(event) => onMetaChange('deadline', event.target.value)} /></label>
               </div>
               {onRequestedLengthChange && <RequestedLengthField key={manuscript.projectId} value={manuscript.meta.requestedLength} profileId={manuscript.meta.profileId} onChange={onRequestedLengthChange} />}
+              {onAuthorStyleChange && <AuthorStyleField key={`stil-${manuscript.projectId}`} value={manuscript.meta.authorStyle} onChange={onAuthorStyleChange} />}
               <p className="pis-boundary-note">Katedra ova pravila koristi za coaching. Samo Lekta provjerava postoji li tehnička usklađenost u stvarnom DOCX dokumentu.</p>
             </section>
           )}
