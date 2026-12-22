@@ -16,9 +16,11 @@ import { FigureImage } from './figure-extension'
 import { FigureDialog } from './figure-dialog'
 import { figureData, figureNode, type FigureData } from '../../../lib/manuscript/figures'
 import { chartData, chartNode } from '../../../lib/manuscript/charts'
+import { createCitationLens } from './citation-lens/citation-lens'
+import { CitationLensButton, CitationLensPanel } from './citation-lens/citation-lens-panel'
 import { TableDialog, type TableDialogResult } from './table-dialog'
 import { tableData, tableNode, type TableData } from '../../../lib/manuscript/tables'
-import type { ManuscriptSectionV1, TiptapNode } from '../../../lib/manuscript/types'
+import type { ManuscriptSectionV1, ManuscriptSourceV1, TiptapNode } from '../../../lib/manuscript/types'
 import type { ProposalApplication } from '../../../lib/manuscript/proposal-application'
 
 export type EditorSelection = { from: number; to: number; text: string }
@@ -32,6 +34,7 @@ export function ManuscriptEditor({
   applyRequest,
   onApplied,
   onApplyRejected,
+  citations,
 }: {
   section: ManuscriptSectionV1
   acceptedFlash?: boolean
@@ -40,6 +43,8 @@ export function ManuscriptEditor({
   applyRequest?: EditorApplyRequest | null
   onApplied?: (content: TiptapNode) => void
   onApplyRejected?: () => void
+  /** Klik na citat otvara njegov izvor i odlomke; bez ovoga (popis literature) ploče nema. */
+  citations?: { projectId: string; sources: readonly ManuscriptSourceV1[] }
 }) {
   const handledRequestRef = useRef<string | null>(null)
   // Lektura (val 5): nalazi determinističkog lektora za sekciju; null kad je ploča zatvorena.
@@ -48,6 +53,7 @@ export function ManuscriptEditor({
   const [tableEdit, setTableEdit] = useState<'new' | TableData | null>(null)
   const [chartEdit, setChartEdit] = useState<'new' | TableDialogResult | null>(null)
   const [figureEdit, setFigureEdit] = useState<'new' | FigureData | null>(null)
+  const [lens] = useState(createCitationLens)
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -69,6 +75,7 @@ export function ManuscriptEditor({
       DataTable,
       DataChart,
       FigureImage,
+      lens.extension,
     ],
     content: section.content,
     editorProps: {
@@ -208,12 +215,14 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('figureImage') ? 'is-active' : ''} title="Slika s natpisom, izvorom i licencijom; označi postojeću za uređivanje" onClick={openFigure}>▣ Slika</button>
         <i />
         <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
+        {citations && <CitationLensButton lens={lens} />}
       </div>
       {tableEdit && <TableDialog initial={tableEdit === 'new' ? null : tableEdit} onSave={saveTable} onClose={() => setTableEdit(null)} />}
       {chartEdit && <TableDialog chart initial={chartEdit === 'new' ? null : chartEdit} onSave={saveChart} onClose={() => setChartEdit(null)} />}
       {figureEdit && <FigureDialog initial={figureEdit === 'new' ? null : figureEdit} onSave={saveFigure} onClose={() => setFigureEdit(null)} />}
       {lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
       <EditorContent editor={editor} />
+      {citations && <CitationLensPanel lens={lens} sectionId={section.id} {...citations} />}
       <footer className="pis-paper-footer">
         <span>{section.status === 'approved' ? 'Odobreno' : section.status === 'review' ? 'Za pregled' : section.status === 'draft' ? 'Radna verzija' : 'Prazna sekcija'}</span>
         <span>Rukopis ostaje na ovom uređaju</span>

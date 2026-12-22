@@ -54,6 +54,7 @@ import type {
 import { useManuscriptState } from './use-manuscript-state'
 import { useProposalExpiry } from './use-proposal-expiry'
 import { AgentStudioShell } from './agent-studio-shell'
+import { useCitationCheckMemory } from './citation-lens/use-citation-check-memory'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
@@ -741,6 +742,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
   const liveWriting = useChatLiveWriting({ manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onUpdateSources: applySourceScreening, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
+  useCitationCheckMemory(manuscript, liveWriting.session)
 
   const rejectProposal = () => {
     const attempt = aiLedgerAttemptRef.current
@@ -1097,7 +1099,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           />
         }
         editor={<>
-          <ManuscriptEditor section={activeSection} acceptedFlash={acceptedFlash} onChange={updateSectionContent} onSelectionChange={setSelection} applyRequest={applyRequest} onApplied={onApplied} onApplyRejected={() => {
+          <ManuscriptEditor section={activeSection} citations={activeSection.kind === 'references' ? undefined : { projectId: manuscript.projectId, sources: manuscript.sources }} acceptedFlash={acceptedFlash} onChange={updateSectionContent} onSelectionChange={setSelection} applyRequest={applyRequest} onApplied={onApplied} onApplyRejected={() => {
             setProposal((current) => current?.id === applyRequest?.id ? { ...current, status: 'stale' } : current)
             setApplyRequest(null)
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
