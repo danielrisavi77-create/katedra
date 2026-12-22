@@ -64,6 +64,7 @@ export function isNoisyOcr(record: Pick<EvidenceSourceRecord, 'passages'>): bool
 /** Koliko pocetka teksta nosi naslovnu stranicu i potpis autora (naslov, autori, DOI su ondje). */
 const IDENTITY_HEAD_CHARS = 15_000
 const BYLINE_CHARS = 4_000
+const FIRST_PAGE_CHARS = 1_500
 
 const collapse = (s: string) => foldDiacritics(s).replace(/[^a-z0-9]+/g, '')
 const titleTokens = (title: string) => [...new Set(foldDiacritics(title).split(/[^a-z0-9]+/).filter((w) => w.length >= 4))]
@@ -98,6 +99,18 @@ function titleInflected(title: string, byline: string): boolean {
   if (wanted.length < 4) return false
   const words = long(byline)
   return words.some((_, at) => wanted.every((w, i) => words[at + i] !== undefined && sameWordForm(w, words[at + i])))
+}
+
+/**
+ * Sve riječi naslova (barem tri od četiri slova ili znamenke) stoje na početku dokumenta, u bilo kojem redu i padežu. Slabije od belongsToWork, pa
+ * vrijedi samo za poveznicu iz naše pretrage: naslov i adresu tada je zajedno dao isti rezultat pretrage ("Izvješće o platformskom
+ * radu za 2024" naspram "Izvješće o platformskom radu u Hrvatskoj za 2024. godinu").
+ */
+export function titleOnFirstPage(record: Pick<EvidenceSourceRecord, 'passages'>, title: string): boolean {
+  const tokens = titleTokens(title)
+  if (tokens.length < 3) return false
+  const words = foldDiacritics(headText(record, FIRST_PAGE_CHARS)).split(/[^a-z0-9]+/).filter((w) => w.length >= 4)
+  return tokens.every((token) => words.some((word) => (/\d/.test(token) ? word === token : sameWordForm(token, word))))
 }
 
 /**

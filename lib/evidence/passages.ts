@@ -80,7 +80,7 @@ const SENTENCE_END = /[.!?…]["')\]»”’]*(?:\s?\d{1,3})?$/
 const NOTE_OR_HEADING_START = /^(?:\d{1,3}\s+[\p{Lu}“„"]|\d+(?:\.\d+)+\.?\s|\d+\.\s+\p{Lu}|[•▪])/u
 
 function sameFlow(a: EvidencePassage, b: EvidencePassage): boolean {
-  return a.pageLabel === b.pageLabel && b.passage === a.passage + 1
+  return a.pageLabel === b.pageLabel && a.webSection === b.webSection && b.passage === a.passage + 1
 }
 
 /** Zaglavlje i podnožje: isti tekst (bez brojeva) na tri ili više mjesta. */

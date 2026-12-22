@@ -37,6 +37,7 @@ vi.mock('@/lib/auth/admin-access', () => ({ isAdminOverrideUser: () => false }))
 
 import { POST } from './route'
 import { chargeUnitsForUsage } from '@/lib/ai/cost-policy'
+import { provenHits } from '@/lib/server/sources/source-link'
 import { webSearchFeeUnits, webSearchReservationUsage, WEB_SEARCH_MAX_OUTPUT_TOKENS, WEB_SEARCH_MAX_USES } from '@/lib/server/sources/web-search'
 
 const SSE = readFileSync(path.join(process.cwd(), 'lib/server/sources/__fixtures__/web-search/intergovernmentalizam.sse'), 'utf8')
@@ -133,6 +134,22 @@ describe('POST /api/chat source_web_search', () => {
     expect(answer.hits.map((h) => h.url)).toContain('https://hrcak.srce.hr/clanak/312345')
     expect(answer).toMatchObject({ searches: 2, rejected: 4 })
     expect(text[0]).not.toMatch(/evil\.example|clanak\/999999|wikipedia|Pretražit ću|"admin":true/)
+  })
+
+  it('svaki pogodak nosi potpis podrijetla za ovog korisnika i projekt; bez tajne potpisa nema, a pogoci ostaju', async () => {
+    setup()
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'tajna-samo-za-test')
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(SSE)))
+    const run = async () => JSON.parse(deltas(await (await POST(request(webTask()))).text())[0]).hits
+    const hits = await run()
+    const binding = { userId: 'user-1', projectId: project.projectId }
+    expect(hits.length).toBeGreaterThan(0)
+    expect(provenHits(hits, binding).size).toBe(hits.length)
+    expect(provenHits(hits, { ...binding, userId: 'user-2' }).size).toBe(0)
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '')
+    const plain = await run()
+    expect(plain.map((h) => h.url)).toEqual(hits.map((h) => h.url))
+    expect(plain.every((h) => h.token === undefined)).toBe(true)
   })
 
   it('negativna kontrola: isti tok kao obicno pitanje prosljeduje sirovi tekst modela (zato web pretraga skuplja i provjerava)', async () => {

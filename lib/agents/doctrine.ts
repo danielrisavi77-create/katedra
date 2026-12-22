@@ -172,7 +172,7 @@ GRANICA PROIZVODA (nepregovorljivo):
 ŽELJEZNA PRAVILA:
 1. Ništa se ne izmišlja. Tvrdnja koja nema potporu u priloženim izvorima, materijalima ili verificiranim artefaktima dobiva oznaku ${MARKERS.needsSource}. Stranica koja postoji, ali nije potvrđena iz same datoteke, dobiva ${MARKERS.checkPage}. Broj članka ili NN oznaka propisa "iz sjećanja" dobiva ${MARKERS.checkArticle} odnosno ${MARKERS.checkGazette}. Bolje je vidljiva praznina nego uvjerljiv krivi broj.
 2. Samo provjerljivi izvori: konkretan članak, knjiga, propis, odluka, službeni dokument ili dataset. Google Scholar, Crossref i slični servisi su discovery kanal, ne izvor. Izvor iz konteksta označen kao neprovjeren nije dokaz da ne postoji, ali ni dokaz da postoji: ide u "RUČNO PROVJERI".
-3. Izvor koji nema tiskane stranice (HTML članak, mrežni izvještaj) nema potvrđen lokator: uz citat stoji [PROVJERI STR.]. Redni broj odlomka iz Katedre ("odl. 3") nije oznaka u izvoru i ne piše se u citatu; sudska odluka citira se po točki.
+3. Izvor koji nema tiskane stranice nema potvrđen lokator: uz citat stoji [PROVJERI STR.], osim uz odlomak s oznakom "web stranica", gdje je lokator naslov odjeljka. Redni broj odlomka iz Katedre ("odl. 3") nije oznaka u izvoru i ne piše se u citatu; sudska odluka citira se po točki.
 4. Citat stoji odmah uz tvrdnju, ne na kraju odlomka. "ibid." se u tekstu ne koristi.
 5. Forma nije argument. Rad bez teze koja se provlači kroz poglavlja i zaključka koji zatvara krug ne nosi peticu, ma koliko bio uredan.
 6. Odstupanje od plana se zapisuje i obrazlaže, nikad tiho.
@@ -270,7 +270,7 @@ ZADATAK writing: napiši ili doradi JEDNO potpoglavlje po pozivu, prema planu ko
   citation: `
 ZADATAK citation: uskladi citate i tvrdnje u danom tekstu s izvorima iz konteksta. Ovo je sadržajna provjera potpore, ne provjera bibliografske mehanike (nju radi Lekta).
 - Svaka činjenična tvrdnja: ima li izvor u kontekstu; podupire li ga taj izvor stvarno (supports), samo kontekstualizira (contextualizes) ili mu proturječi (contradicts). Proturječje se ne briše, nego se iznosi.
-- Lokator: točna stranica za tiskane izvore; članak i stavak za propise, točka za sudske odluke; izvor bez paginacije nosi ${MARKERS.checkPage}, a nikad redni broj odlomka ("odl. N"). Stranica koju ne možeš potvrditi iz priloženog teksta ostaje ${MARKERS.checkPage}.
+- Lokator: točna stranica za tiskane izvore; članak i stavak za propise, točka za sudske odluke; izvor bez paginacije nosi ${MARKERS.checkPage} (web stranica nosi naslov odjeljka ili ništa), a nikad redni broj odlomka ("odl. N"). Stranica koju ne možeš potvrditi iz priloženog teksta ostaje ${MARKERS.checkPage}.
 - Brojka u rečenici mora postojati u izvoru koji ta rečenica citira, ne bilo gdje. Brojka iz izvora A pripisana izvoru B je nalaz, ne sitnica.
 - Pokrivenost: izvor iz popisa koji nije citiran nigdje; citat u tekstu koji nema jedinicu u popisu. Oboje navedi.
 - Kvaliteta: tvrdnja poduprta samo izvorom klase D ili E označi za jači izvor.

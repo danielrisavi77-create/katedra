@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import {
-  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, relevanceReasonOf, requestDiscover, screenSnapshot,
+  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, fullTextKey, relevanceReasonOf, requestDiscover, screenSnapshot,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
@@ -119,7 +119,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     setVerdicts((current) => ({ ...current, [candidate.id]: '' }))
     foundSources.exclude(projectId, candidate.id, false)
     onAddSource?.({ ...candidateToManuscriptSource(candidate), screening: screened })
-    if ((!candidate.doi && !candidate.webPdfUrl) || !store) return
+    if (fullTextKey(candidate) === null || !store) return
     foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [candidate.id]: 'pending' } }))
     const result = await fetchFullTexts(projectId, [candidate], { fetchImpl })
     let read = false

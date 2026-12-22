@@ -18,6 +18,7 @@ import { tokenize } from '../../evidence/text'
 import { sourceEvidenceLevel, type EvidenceLevel } from '../../academic/evidence-coverage'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
+import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
 import { sourceQualityClass, type QualityClass } from '../sources/screen'
 import { ABSTRACT_NOT_SHOWN, FULL_TEXT_LABEL, METADATA_ONLY, NOT_IN_LIST, PROVENANCE_LABEL, sourceProvenance } from '../../manuscript/source-provenance'
@@ -118,11 +119,23 @@ function legalTag(source: ManuscriptSourceV1, footnotes = false): string[] {
   return [`${isJudgment(source) ? JUDGMENT_LOCATOR_TAG : LEGAL_LOCATOR_TAG}${example ? `, npr. ${example}` : ''}`]
 }
 
+/** Odlomak obične web stranice: stranice (str.) nema i ne može se provjeriti; sourceRules po ovoj oznaci dodaje pravilo. */
+export const WEB_LOCATOR_TAG = 'web stranica'
+
 /**
  * Lokator uz odlomak. Redni broj odlomka (`passage`) se ne prikazuje: to je položaj u Katedri, a ne oznaka u izvoru, pa bi
  * "odl. 374" u radu izgledao kao točan navod. Bez pouzdanog lokatora stoji oznaka za provjeru.
  */
 function pageOf(passage: EvidenceSnapshot, source: ManuscriptSourceV1 | null): string {
+  if (passage.webSection !== undefined && passage.pageLabel === null && !(source && isJudgment(source))) {
+    const section = passage.webSection ? sectionLabel(passage.webSection) : null
+    // Propis na web stranici: lokator je i dalje članak, iz naslova odjeljka kad ga nosi.
+    if (source?.type === 'legal') {
+      const article = /^(?:članak|article|art\.)\s*(\d+\s?[a-z]?)(?![\p{L}\d])/iu.exec(section ?? '')?.[1]
+      return article ? `čl. ${article}` : `bez oznake članka, ${MARKERS.checkArticle}`
+    }
+    return `${WEB_LOCATOR_TAG}${section ? `, odjeljak „${section}“` : ' bez odjeljka'}`
+  }
   // Službeni tekst propisa: lokator je članak (stavak je na početku teksta odlomka), nikad stranica.
   if (passage.pageKind === 'article' && passage.pageLabel) return `čl. ${passage.pageLabel}`
   if (source && isJudgment(source)) return passage.points ? `t. ${passage.points.replace('-', ' do ')}` : `broj točke nepoznat, ${MARKERS.checkPage}`
@@ -216,8 +229,14 @@ function headOf(entry: Entry, fullText: boolean, withFirstPage = false, footnote
   return parts.join(' | ')
 }
 
+/** Tekst web stranice piše bilo tko: "[I2.1, str. 5]" u njemu ne smije izgledati kao odlomak drugog izvora. */
+const passageText = (passage: EvidenceSnapshot): string => {
+  const text = passage.text.replace(/\s+/g, ' ').trim()
+  return passage.webSection === undefined ? text : text.replace(/\[(?=[IX]\d)/g, '(')
+}
+
 function passageLines(entry: Entry): string[] {
-  return entry.passages.map((passage, index) => `  [${entry.key}.${index + 1}, ${pageOf(passage, entry.source)}] "${clip(passage.text.replace(/\s+/g, ' ').trim(), PASSAGE_QUOTE_CHARS)}"`)
+  return entry.passages.map((passage, index) => `  [${entry.key}.${index + 1}, ${pageOf(passage, entry.source)}] "${clip(passageText(passage), PASSAGE_QUOTE_CHARS)}"`)
 }
 
 function render(entry: Entry, abstractChars: number, fullText: boolean, footnotes = false): string {
@@ -288,6 +307,12 @@ const AMENDED_RULE = `- Odlomak propisa s oznakom "MIJENJAN" nosi raniji tekst �
 /** Presuda: točka iz teksta odlomka. Odlomak s više točaka: broj ispred rečenice u odlomku označava početak te točke. */
 const judgmentRule = (footnotes: boolean): string => `- Sudska odluka s oznakom "${JUDGMENT_LOCATOR_TAG}": lokator je točka, npr. ${footnotes ? '^[Naziv predmeta, br. zahtjeva ili predmeta, sud, t. 45]' : '(Naziv predmeta, godina: t. 45)'}, nikad "čl. N" ni "str. N". Broj točke uzmi samo iz oznake "t. N" uz odlomak; kad odlomak nosi više točaka ("t. 45 do 46"), točka počinje svojim brojem u tekstu odlomka ("46. ..."), a tekst prije njega pripada prethodnoj. Bez poznate točke stavi ${MARKERS.checkPage}${footnotes ? ' iza zatvorene fusnote' : ' umjesto lokatora'}.`
 
+/**
+ * Web stranica: bez broja stranice i bez oznake za provjeru stranice (nema se što provjeriti). Odjeljak je lokator samo kad tvrdnja
+ * ovisi o mjestu u izvoru. Datum pristupa u svakom stilu dodaje popis literature (reference-format.ts), pa ga model ne piše ni ne pogađa.
+ */
+const webRule = (footnotes: boolean): string => `- Odlomak s oznakom "${WEB_LOCATOR_TAG}" je s web stranice, koja nema stranice: uz njega nikad ne piši "str. N", redni broj odlomka ni ${MARKERS.checkPage} (ovo ima prednost pred pravilom o izvoru bez paginacije). Navodi se ${footnotes ? 'u fusnoti bez stranice, ^[Autor, Naslov, godina]' : 'kao (Autor, godina)'}; uz doslovan navod, brojku ili točno određeno mjesto dodaj naslov odjeljka iz oznake: ${footnotes ? '^[Autor, Naslov, godina, odjeljak „Naslov odjeljka“]' : '(Autor, godina: odjeljak „Naslov odjeljka“)'}. Bez odjeljka u oznaci lokatora nema i ne izmišljaj ga. Datum pristupa ne piši u tekst: stoji u popisu literature.`
+
 /** Fusnotni dijalekt (pravo, Chicago): ista pravila, ali navod stoji u fusnoti, a ne u zagradi (autor, godina). */
 const KEY_RULE = 'Ključ za citat je autor i godina iz retka izvora.'
 const KEY_RULE_FOOTNOTES = 'Izvor se navodi u fusnoti ^[...], prvi put punim podacima iz retka izvora: ^[Prezime, Prezime, Naslov, Časopis ili nakladnik, godina, str. N], a svaki sljedeći put skraćeno ^[Prezime, Skraćeni naslov, godina, str. N]; navod (autor, godina) u zagradi u ovom radu ne rabiš.'
@@ -309,6 +334,9 @@ export const SOURCE_RULES = [
 
 const NO_SOURCES = '- Nema dodanih izvora. Ne izmišljaj izvore ni bibliografske podatke.'
 
+/** Oznaka web odlomka na početku retka odlomka (naslov ili tekst izvora s istim riječima ne uključuje pravilo). */
+const WEB_PASSAGE = new RegExp(`^ {2}\\[[IX]\\d+\\.\\d+, ${WEB_LOCATOR_TAG}`, 'm')
+
 /** Oznaka prve stranice u retku izvora (headOf); pravilo prve stranice vrijedi samo kad je barem jedna prikazana. */
 export const FIRST_PAGE_TAG = '| prva str. '
 
@@ -324,6 +352,7 @@ export function sourceRules(options: { unitId?: string | null; withQualityClass?
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${options.footnotes ? LEGAL_RULE_FOOTNOTES : LEGAL_RULE}`
   if (options.block?.includes(AMENDED_TAG)) rules = `${rules}\n${AMENDED_RULE}`
   if (options.block?.includes(JUDGMENT_LOCATOR_TAG)) rules = `${rules}\n${judgmentRule(Boolean(options.footnotes))}`
+  if (options.block && WEB_PASSAGE.test(options.block)) rules = `${rules}\n${webRule(Boolean(options.footnotes))}`
   if (options.footnotes) rules = rules.replace(KEY_RULE, KEY_RULE_FOOTNOTES).replace(SECONDARY_RULE, SECONDARY_RULE_FOOTNOTES)
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules
 }

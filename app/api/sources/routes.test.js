@@ -18,6 +18,7 @@ import { studyLanguages } from '@/lib/server/sources/study-language'
 import * as packProfile from '@/lib/agents/pack-profile.server'
 import { POST as discover } from './discover/route'
 import { POST as fetchRoute } from './fetch/route'
+import { linkKey, signWebAnswer } from '@/lib/server/sources/source-link'
 
 const post = (url, body, headers = {}) => new Request(`http://localhost/api/sources/${url}`, {
   method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost', ...headers }, body: JSON.stringify(body),
@@ -30,7 +31,7 @@ beforeEach(() => {
   mocks.resolveOwnedProjectResult.mockResolvedValue({ ok: true, value: { projectId: 'p1' } })
   mocks.discoverSources.mockResolvedValue({ candidates: [], coverage: [], warnings: [] })
 })
-afterEach(() => { vi.clearAllMocks() })
+afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs() })
 
 describe('POST /api/sources/discover', () => {
   it('odbija zahtjev iz tudeg izvora prije svega ostalog', async () => {
@@ -224,5 +225,68 @@ describe('POST /api/sources/fetch', () => {
     mocks.ingestOpenFullText.mockResolvedValue({ ok: false, code: 'not_open_access', attempts: [] })
     for (let i = 0; i < SOURCE_LIMITS.fetch.max; i += 1) expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(200)
     expect((await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'] }))).status).toBe(429)
+  })
+})
+
+describe('potpisana poveznica: discover pa fetch', () => {
+  const PAGE = 'https://udruga.example.org/vodic'
+  const TITLE = 'Vodič za nadzor radnika na radnom mjestu'
+  const hit = { url: PAGE, title: TITLE, authors: [], year: 2024, venue: null, doi: null, language: 'hr', type: 'izvjestaj', why: 'x' }
+  const cand = { id: 'web:x', title: TITLE, authors: [], provider: ['web'], type: 'report', doi: null, url: PAGE, webPageUrl: PAGE }
+  const signedHit = (over = {}) => signWebAnswer({ hits: [hit], rejected: 0, searches: 1, queries: [] }, { userId: 'u1', projectId: 'p1', ...over }, linkKey()).hits[0]
+  const search = async (web) => {
+    mocks.discoverSources.mockResolvedValue({ candidates: [cand], reserve: [], maybe: [], coverage: [], warnings: [] })
+    return (await (await discover(post('discover', { ...VALID, web }))).json()).candidates[0]
+  }
+  const link = (found, over = {}) => ({ ...found.readLink, title: found.title, type: found.type, ...over })
+  beforeEach(() => {
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'tajna-samo-za-test')
+    mocks.ingestOpenFullText.mockResolvedValue({ ok: false, code: 'robots_disallowed', attempts: [] })
+  })
+
+  it('pogodak iz naše pretrage smije se pročitati s bilo kojeg hosta', async () => {
+    const found = await search([signedHit()])
+    expect(found.readLink.url).toBe(PAGE)
+    expect(found).not.toHaveProperty('webPageUrl')
+    const res = await fetchRoute(post('fetch', { projectId: 'p1', links: [link(found)] }))
+    expect((await res.json()).results).toEqual([{ url: PAGE, ok: false, code: 'robots_disallowed' }])
+    expect(mocks.ingestOpenFullText.mock.calls[0]).toMatchObject([{ doi: null, title: TITLE, type: 'report', webPdfUrl: PAGE }, { trustCandidateUrl: false, signedLink: true }])
+  })
+
+  it('otvoreni proxy: adresa bez potpisa, s tuđim ili prerađenim potpisom ne dobiva zahtjev', async () => {
+    const found = await search([signedHit()])
+    const evil = 'https://napadac.example/x'
+    const attempts = [link(found, { url: evil }), link(found, { title: 'Nešto sasvim drugo' }), link(found, { type: 'book' }), link(found, { doi: '10.1000/a' })]
+    for (const item of attempts) {
+      const { results } = await (await fetchRoute(post('fetch', { projectId: 'p1', links: [item] }))).json()
+      expect(results[0]).toMatchObject({ ok: false, code: 'unproven_link' })
+    }
+    mocks.createClient.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { id: 'u2' } } }) } })
+    expect((await (await fetchRoute(post('fetch', { projectId: 'p1', links: [link(found)] }))).json()).results[0].code).toBe('unproven_link')
+    expect((await fetchRoute(post('fetch', { projectId: 'p1', links: [{ url: evil, title: 'Naslov rada' }] }))).status).toBe(400)
+    expect(mocks.ingestOpenFullText).not.toHaveBeenCalled()
+  })
+
+  it('pogodak koji je klijent sam upisao u pretragu ne postaje poveznica za čitanje', async () => {
+    expect(await search([hit])).not.toHaveProperty('readLink')
+    expect(await search([signedHit({ userId: 'u2' })])).not.toHaveProperty('readLink')
+  })
+
+  it('bez tajne na poslužitelju nema poveznica, a DOI i PDF službenog tijela rade kao prije', async () => {
+    const found = await search([signedHit()])
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '')
+    expect(await search([hit])).not.toHaveProperty('readLink')
+    const res = await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a'], pdfs: [{ url: 'https://azop.hr/s.pdf', title: TITLE }], links: [link(found)] }))
+    expect((await res.json()).results.map((r) => r.code)).toEqual(['robots_disallowed', 'robots_disallowed', 'unproven_link'])
+    expect(mocks.ingestOpenFullText).toHaveBeenCalledTimes(2)
+  })
+
+  it('izvori jednog zahtjeva čitaju se usporedno, a rezultati ostaju redom', async () => {
+    let active = 0
+    let most = 0
+    mocks.ingestOpenFullText.mockImplementation(async () => { active += 1; most = Math.max(most, active); await new Promise((r) => setTimeout(r, 10)); active -= 1; return { ok: false, code: 'not_open_access', attempts: [] } })
+    const { results } = await (await fetchRoute(post('fetch', { projectId: 'p1', dois: ['10.1000/a', '10.1000/b', '10.1000/c'] }))).json()
+    expect(most).toBe(3)
+    expect(results.map((r) => r.doi)).toEqual(['10.1000/a', '10.1000/b', '10.1000/c'])
   })
 })

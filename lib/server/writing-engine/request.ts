@@ -10,6 +10,7 @@ import { planChapterFor, type AutopilotPlan, type PlanApproval, type PlanChapter
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { isScreenSourceType } from '../../manuscript/screen-meta'
+import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
 
 export interface ParsedWritingTask {
@@ -300,7 +301,10 @@ function parseEvidence(raw: unknown): EvidenceSnapshot[] {
     const pageKind = typeof item.pageKind === 'string' && PAGE_KINDS.has(item.pageKind) ? item.pageKind as EvidenceSnapshot['pageKind'] : bad('Neispravan odlomak izvora.')
     const points = item.points === undefined ? null : typeof item.points === 'string' && /^\d{1,4}(?:-\d{1,4})?$/.test(item.points) ? item.points : bad('Neispravan odlomak izvora.')
     const pageLabel = item.pageLabel === null || item.pageLabel === undefined ? null : text(item.pageLabel, 40, 'evidence.pageLabel')
-    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(points ? { points } : {}), text: body }
+    // Web stranica nema stranica: naslov odjeljka vrijedi samo uz odlomak bez paginacije.
+    if (item.webSection !== undefined && (pageKind !== 'none' || pageLabel !== null)) bad('Neispravan odlomak izvora.')
+    const webSection = item.webSection === undefined ? undefined : item.webSection === null ? null : sectionLabel(text(item.webSection, 200, 'evidence.webSection'))
+    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(points ? { points } : {}), ...(webSection !== undefined ? { webSection } : {}), text: body }
   })
 }
 

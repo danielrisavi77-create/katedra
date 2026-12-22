@@ -38,6 +38,7 @@ import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from '@/lib/server/writing-engine/system-boundary'
 import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, screeningKey, signScreenAnswer } from '@/lib/server/sources/verdict-token'
 import { topicNormal } from '@/lib/manuscript/source-verdict'
+import { signWebAnswer } from '@/lib/server/sources/source-link'
 import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
 import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
 
@@ -748,7 +749,7 @@ async function handlePOST(req, requestContext = {}) {
           }
         }
         if (ping) clearInterval(ping)
-        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(webSearchAnswer(collected, webCollector)))))
+        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })))))
         if (screenTask) {
           // Potpisane presude tek nakon uspjesne naplate: pad naplate znaci da nema presude (fail closed, izvor ne ulazi).
           await consume()
