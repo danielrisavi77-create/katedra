@@ -13,6 +13,9 @@ import { repairChapterSources } from './source-repair-step'
 import { json, routeFetch, screenedTestSource, screenStream, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
+// Izmjene tvrdnje su u aplikaciji isključene (REPAIR_TEXT_CHANGES); ovdje se provjerava put kad su uključene.
+vi.mock('../../../../lib/manuscript/source-repair/types', async (original) => ({ ...(await original<Record<string, unknown>>()), REPAIR_TEXT_CHANGES: true }))
+
 const CLAIM = 'Oporavak turizma uvijek je isključivo vrijednosni (Horvat, 2020).'
 const SOFT = 'Oporavak turizma je vrijednosni (Horvat, 2020).'
 const DRAFT = `Uvodna rečenica najavljuje temu. ${CLAIM} Završna rečenica zaokružuje misao.`

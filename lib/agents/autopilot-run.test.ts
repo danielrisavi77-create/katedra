@@ -975,6 +975,9 @@ function spec7(m = manuscript7(), plan = approved(), evidence?: unknown): Autopi
 }
 
 const PART_ONE = 'Građani podržavaju socijalnu Europu (Horvat, 2020). Potpora je u uzorku od 1200 ispitanika uvjetna.'
+// Izmjene tvrdnje su u aplikaciji isključene (REPAIR_TEXT_CHANGES); u ovoj se datoteci provjerava put kad su uključene.
+vi.mock('../manuscript/source-repair/types', async (original) => ({ ...(await original<Record<string, unknown>>()), REPAIR_TEXT_CHANGES: true }))
+
 const PART_TWO = 'Potpora ovisi o povjerenju u institucije (Horvat, 2020). Razlike među skupinama su umjerene.'
 const WHOLE = 'Zaključak odgovara na pitanje: potpora je uvjetna i ovisi o povjerenju.'
 
@@ -1632,8 +1635,8 @@ describe('dio B: ciljana revizija umjesto slijepog ponovnog pisanja', () => {
 })
 
 describe('popravak izvora na serveru', () => {
-  const WRONG = 'Potpora ovisi o povjerenju u institucije (Horvat, 2020).'
-  const NARROW = 'Potpora je povezana s povjerenjem u institucije (Horvat, 2020).'
+  const WRONG = 'Potpora uvijek ovisi o povjerenju u institucije (Horvat, 2020).'
+  const NARROW = 'Potpora često ovisi o povjerenju u institucije (Horvat, 2020).'
   const finding = `<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote: WRONG, problem: 'izvor_ne_podupire', relation: 'contextualizes', source: 'I1', note: 'Preširoko.', severity: 'vazno' }] })}<!-- /CITATI:JSON -->`
   const clean = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
   function checkerFor(second = clean) {
@@ -1642,14 +1645,14 @@ describe('popravak izvora na serveru', () => {
       const content = (input.payload as { messages: Array<{ content: string }> }).messages.map((message) => message.content).join('\n')
       const repair = content.includes(SOURCE_REPAIR_TASK_LINE)
       kinds.push(repair ? 'popravak' : 'provjera')
-      const output = repair ? JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: 'P1', recenica: 'Potpora je povezana s povjerenjem u institucije ⟦1⟧.', traziti: true }] }) : kinds.length === 1 ? finding : second
+      const output = repair ? JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: 'P1', recenica: 'Potpora često ovisi o povjerenju u institucije ⟦1⟧.', traziti: true }] }) : kinds.length === 1 ? finding : second
       yield { type: 'completed' as const, value: { output, usage: { inputTokens: 10, outputTokens: 5 } } }
     })
     return { kinds, run, provider: { id: 'anthropic-checks', model: 'checks-model', capabilities: ['text'], run } as AgentProvider }
   }
   function build(fixture: ReturnType<typeof executionRecoveryFixture>, checker: ReturnType<typeof checkerFor>, over: Partial<AutopilotExecutorInput> = {}) {
     const m = manuscript7()
-    const writer = writer7()
+    const writer = writer7({ two: PART_TWO.replace('Potpora ovisi', 'Potpora uvijek ovisi') })
     return createAutopilotExecutor({
       projectId: PROJECT, runId: RUN, userId: 'user-1', contextRevision: executionContextFixture.contextRevision, manuscript: m, spec: spec7(m), results: [],
       providerForRole: (role) => (role === 'checks' ? checker.provider : writer.provider), loadEngineProfile: async () => ({ profile: null, overlay: null }), loadGenerationPolicy: async () => 'allowed',

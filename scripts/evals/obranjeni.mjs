@@ -9,6 +9,7 @@
 // web pogotke i dopunjuju -> probir (source_screen) -> puni tekst samo za prihvacene. Web pretragu radi agent petlje svojim
 // pretplatnickim alatom WebSearch (format odgovora je u uputi zahtjeva, lib/quality/obranjeni/websearch.ts), ne API alatom;
 // presude probira nisu potpisane (benchmark ne cita nikakav kljuc), logika odluke je ista kao na serveru.
+// --popravak-teksta: pusti i popravke koji mijenjaju tvrdnju (u aplikaciji iskljuceni, REPAIR_TEXT_CHANGES), samo za mjerenje.
 // --puni-tekst: koliko izvora s DOI-jem dohvatiti kao otvoreni puni tekst (zadano 12, 0 iskljucuje); odlomci idu u upute
 // za poglavlja istim putem kao u pregledniku (lib/evidence/snapshot.ts), a broj je u izvjescu (fullText). Pokreni iz korijena repoa.
 // --puni-tekst-mreza=proxy: samo lokalno iza HTTPS proxyja (uz NODE_USE_ENV_PROXY=1): dohvat ide obicnim fetchom kroz proxy
@@ -293,7 +294,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
     const queries = found.result?.queries ?? stored?.queries ?? []
-    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions })
+    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions, repairTextChanges: flag('popravak-teksta') })
     entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     // Tijek kao u produkciji: PLAN GATE, (simulirano) odobrenje, poglavlja s provjerama i popravkom.
     entry.plan = paper.plan

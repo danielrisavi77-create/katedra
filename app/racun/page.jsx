@@ -35,6 +35,7 @@ export default function RacunPage() {
   const [accountError, setAccountError] = useState('')
   const [accountAttempt, setAccountAttempt] = useState(0)
   const [cloudCopies, setCloudCopies] = useState(null)
+  const [cloudWorks, setCloudWorks] = useState([])
   const [deleteStep, setDeleteStep] = useState('idle')
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
   const [deleteError, setDeleteError] = useState('')
@@ -72,7 +73,7 @@ export default function RacunPage() {
     if (!accountReady) return undefined
     let active = true
     createCloudSyncClient().list()
-      .then((items) => { if (active) setCloudCopies(items.length) })
+      .then((items) => { if (active) { setCloudCopies(items.length); setCloudWorks(items) } })
       .catch(() => { if (active) setCloudCopies(null) })
     return () => { active = false }
   }, [accountReady])
@@ -187,15 +188,16 @@ export default function RacunPage() {
               </div>
             </section>
             {usageSummary
-              ? <p className="account-usage-note">AI potrošnja: {usageSummary.inputTokens.toLocaleString('hr-HR')} ulaznih i {usageSummary.outputTokens.toLocaleString('hr-HR')} izlaznih tokena. Rukopis i tvoji upiti nisu dio izvoza računa.</p>
+              ? <p className="account-usage-note">AI potrošnja: {usageSummary.inputTokens.toLocaleString('hr-HR')} ulaznih i {usageSummary.outputTokens.toLocaleString('hr-HR')} izlaznih tokena. U izvozu su i rukopisi spremljeni na račun; tvoji AI upiti nisu.</p>
               : <p className="account-usage-note" role="status">AI potrošnja trenutačno nije dostupna; broj zahtjeva nije moguće potvrditi.</p>}
             <div className="account-data-actions"><a href="/api/account/export" download>Preuzmi svoje podatke (datoteka)</a><span>Preuzima se datoteka s podacima tvog računa.</span></div>
+            {cloudWorks.length > 0 && <ul className="account-project-list" aria-label="Rukopisi spremljeni na račun">{cloudWorks.map((work) => <li key={work.projectKey}><div className="account-project-copy"><b>{work.title || 'Rad bez naslova'}</b></div><a href={`/api/account/export?rukopis=${encodeURIComponent(work.projectKey)}`} download>Preuzmi rukopis</a></li>)}</ul>}
           </section>
         )}
 
         <section className={`panel account-privacy${accountState === 'unauthorized' ? ' is-secondary' : ''}`} aria-labelledby="account-privacy-title">
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>
-          <p data-cloud-copies={cloudCopies ?? 'nepoznato'}>{storageText(cloudCopies)} Preuzeta datoteka s podacima računa ne sadrži tekst rukopisa.</p>
+          <p data-cloud-copies={cloudCopies ?? 'nepoznato'}>{storageText(cloudCopies)} Preuzeta datoteka s podacima računa sadrži i rukopise spremljene na račun, a ne one koji su samo na tvom uređaju.</p>
           <p className="account-availability-note" role="status">Račun se briše tek kad sustav potvrdi tvoj zahtjev. Dok potvrde nema, Katedra neće javiti da je brisanje uspjelo.</p>
           <p><Link href="/privatnost">Pročitaj pravila privatnosti</Link></p>
           {hasSession ? (

@@ -3,6 +3,7 @@
 // misliti na različite izvore. Čisto, bez mreže i modela. Oblik citata se ne ocjenjuje: to radi Lekta.
 import { familyNames } from '../academic/source-names'
 import { citationUsage, citedSourceOrder, splitSentences } from './citation-check'
+import { areReferenceNumbers, squareNumbers } from './citation-keys'
 import { footnotePieces } from './footnote-citations'
 import { inlineFootnote } from './footnotes'
 import type { ManuscriptSourceV1 } from './types'
@@ -37,7 +38,6 @@ export interface CitationSpot {
 
 const YEAR = String.raw`(?:1[5-9]|20)\d{2}[a-z]?`
 const PARENS = /\(([^()]{1,200})\)/g
-const BRACKETS = /\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)(?:,\s*(?:str|s|pp?)\.\s*\d+(?:\s*[–-]\s*\d+)?)?\]/g
 const PAREN_NUMBERS = /^\s*\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*\s*$/
 const YEAR_ONLY = new RegExp(`^\\s*${YEAR}\\.?(?:\\s*[,:].*)?$`)
 /** Ime neposredno ispred "(2020)": "Horvat", "Horvat i Kovač", "Horvat i sur.". */
@@ -126,7 +126,7 @@ export function citationSpots(block: LensBlock, sources: readonly ManuscriptSour
     const at = match.index ?? 0
     const end = at + match[0].length
     if (PAREN_NUMBERS.test(match[1])) {
-      if (options.parenNumbers) out.push({ start: at, end, kind: 'broj', refs: numberRefs(match[1], match[0], sources) })
+      if (options.parenNumbers && areReferenceNumbers(match[1].trim(), { before: text.slice(Math.max(0, at - 40), at), after: text.slice(end, end + 8), count: sources.length })) out.push({ start: at, end, kind: 'broj', refs: numberRefs(match[1], match[0], sources) })
     } else if (YEAR_ONLY.test(match[1])) {
       const before = text.slice(Math.max(previousEnd, at - 120), at)
       const name = NAME_BEFORE.exec(before)
@@ -143,7 +143,7 @@ export function citationSpots(block: LensBlock, sources: readonly ManuscriptSour
     }
     previousEnd = end
   }
-  for (const match of text.matchAll(BRACKETS)) out.push({ start: match.index ?? 0, end: (match.index ?? 0) + match[0].length, kind: 'broj', refs: numberRefs(match[1], match[0], sources) })
+  for (const { raw, at, inner } of squareNumbers(text, sources.length)) out.push({ start: at, end: at + raw.length, kind: 'broj', refs: numberRefs(inner, raw, sources) })
   for (const [start, note] of block.notes) out.push({ start, end: start + 1, kind: 'fusnota', refs: noteRefs(note, sources), note })
   return out.sort((a, b) => a.start - b.start)
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { referenceSegments, referenceText } from './reference-format'
 import { sentenceCaseTitle } from './reference-format-title'
+import { citationKeyFor, renderCitationKeys } from './citation-keys'
 import { citedReferenceList } from './reference-list'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -58,8 +59,22 @@ describe('službena pravila FPZG-a', () => {
     expect(referenceText(src({ type: 'chapter', venue: 'Hrvatska politika', pages: '101–131' }), style)).toContain('U: Hrvatska politika (str. 101-131).')
     expect(referenceText(src({ type: 'thesis', venue: 'Diplomski rad, Fakultet političkih znanosti' }), style)).toBe('Horvat, Ivan (2016) Naslov rada (neobjavljen diplomski rad). Fakultet političkih znanosti.')
     expect(referenceText(src({ title: 'POVIJEST I POLITIKA' }), style)).toContain('POVIJEST I POLITIKA')
+    expect(referenceText(src({ authors: 'Anić, Vladimir; Silić, Josip', type: 'book', venue: 'Školska knjiga', place: 'Zagreb' }), style)).toBe('Anić, Vladimir i Silić, Josip (2016) Naslov rada. Zagreb: Školska knjiga.')
+    expect(referenceText(src({ authors: 'Babić, Stjepan; Ham, Sanda; Moguš, Milan', type: 'book', venue: 'Školska knjiga' }), style)).toBe('Babić, Stjepan i dr. (2016) Naslov rada. Školska knjiga.')
+    expect(referenceText(src({ authors: 'Marsh, David; Stoker, Gerry', type: 'book', notes: 'Zbornik: navedene osobe su urednici (Crossref), a ne autori poglavlja.' }), style)).toContain('Marsh, David i Stoker, Gerry (ur) (2016)')
+    expect(referenceText(src({ type: 'web', urlOrDoi: 'https://example.hr/a', retrievedAt: '2026-12-22T10:00:00Z' }), style)).toContain('https://example.hr/a Pristupljeno 22. prosinca 2026.')
     // Negativna kontrola: zadani stil bez izričitog FPZG-a sređuje naslov velikim slovima.
     expect(referenceText(src({ title: 'POVIJEST I POLITIKA' }))).toContain('Povijest i politika')
+  })
+})
+
+describe('citat u tekstu po pravilima FPZG-a', () => {
+  it('od trećeg autora "i dr", a provjera ga veže s izvorom; ostali stilovi ostaju na tri prezimena', () => {
+    const three = src({ id: 'b', authors: 'Babić, Stjepan; Ham, Sanda; Moguš, Milan', year: '2008' })
+    const text = `Tvrdnja [@${citationKeyFor(three)}].`
+    expect(renderCitationKeys(text, [three], new Map(), 'fpzg')).toBe('Tvrdnja (Babić i dr, 2008).')
+    expect(renderCitationKeys(text, [three], new Map(), 'apa')).toBe('Tvrdnja (Babić, Ham i Moguš, 2008).')
+    expect(citedReferenceList('Tvrdnja (Babić i dr, 2008: 12).', [three], 'fpzg')).toMatchObject({ missing: [], omitted: [] })
   })
 })
 

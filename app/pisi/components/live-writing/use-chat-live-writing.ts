@@ -618,6 +618,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
                 section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
+                proposed: sessionDrafts(sessionRef.current, task.id),
                 discipline: disciplineFor(manuscript, profile),
                 done: round === 1 ? done : undefined,
                 onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),

@@ -156,6 +156,7 @@ export interface PipelineSource extends ObranjeniSource {
   volume?: string
   issue?: string
   pages?: string
+  place?: string
   /** Kad je registar vratio zapis (ISO); ide u datum pristupa popisa literature. */
   retrievedAt?: string
 }
@@ -171,7 +172,7 @@ export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource 
   return {
     id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
     verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
-    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: abstractExcerpt(c.abstract, 3_000, 1) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.volume ? { volume: c.volume } : {}), ...(c.issue ? { issue: c.issue } : {}), ...(c.pages ? { pages: c.pages } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
+    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: abstractExcerpt(c.abstract, 3_000, 1) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.volume ? { volume: c.volume } : {}), ...(c.issue ? { issue: c.issue } : {}), ...(c.pages ? { pages: c.pages } : {}), ...(c.place ? { place: c.place } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
   }
 }
 /** Upit za sudačke korake: oba rukopisa pod neutralnim oznakama A i B. */

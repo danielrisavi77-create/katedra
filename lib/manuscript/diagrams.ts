@@ -87,16 +87,22 @@ export function diagramText(data: DiagramData): string {
   ].join('\n')
 }
 
+/** Model ponekad doda zaglavlje i crtu ispod njega ("| Korak | Opis |", "|---|---|"); u dijagramu bi postali korak. */
+function withoutHeaderRow(lines: readonly string[]): string[] {
+  const at = lines.findIndex((line) => /^[\s|:-]+$/.test(line))
+  return at < 0 ? [...lines] : lines.filter((_, index) => index !== at && !(at === 1 && index === 0))
+}
+
 export function parseDiagramText(paragraph: string): TiptapNode | null {
   const { lines, colors } = takeColorsLine(paragraph.split('\n').map((line) => line.trim()).filter(Boolean))
-  const head = /^Dijagram \((tijek|hijerarhija|uzrok|crta|matrica)\):\s*(.*)$/.exec(lines[0] ?? '')
+  const head = /^Dijagram(?: \d+\.?)? \((tijek|hijerarhija|uzrok|crta|matrica)\):\s*(.*)$/.exec(lines[0] ?? '')
   if (!head) return null
   const alt = /^Opis:\s*(.*)$/.exec(lines[lines.length - 1])?.[1]
   const rest = alt === undefined ? lines : lines.slice(0, -1)
   const source = /^Izvor:\s*(.*)$/.exec(rest[rest.length - 1])
   const body = rest.slice(1, -1)
   if (!source || !body.length || !body.every((line) => line.startsWith('|'))) return null
-  const node = diagramNode({ caption: head[2], source: source[1], kind: head[1] as DiagramKind, rows: parsePastedTable(body.join('\n')), alt, colors: colors ?? undefined })
+  const node = diagramNode({ caption: head[2], source: source[1], kind: head[1] as DiagramKind, rows: parsePastedTable(withoutHeaderRow(body).join('\n')), alt, colors: colors ?? undefined })
   return diagramData(node) ? node : null
 }
 

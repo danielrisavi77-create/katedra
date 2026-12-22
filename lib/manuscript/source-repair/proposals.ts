@@ -1,6 +1,7 @@
 // Prijedlog modela za jednu rečenicu i njegova provjera kodom. Model bira odlomak i eventualno predlaže blažu rečenicu;
 // citat, stranicu, brojke i imena provjerava ili upisuje kod. Sve što ne prođe odbacuje se i mjesto ostaje otvoreno.
 import { properNames } from '../../evidence/focus'
+import { familyNames } from '../../academic/source-names'
 import { foldDiacritics, tokenize } from '../../evidence/text'
 import { citationUsage, splitSentences, type CitationFinding } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
@@ -9,6 +10,7 @@ import { SOURCE_REPAIR_LIMITS, type SourceRepairItem } from './contract'
 import { claimOf, numbersCovered, type Candidate, type RepairMaterial } from './evidence'
 import { openSlots, setPage } from './pages'
 import { disputedPiece, withoutNeedsSource, type RepairNeed } from './policy'
+import { HEDGES } from './guard'
 import type { RepairStyle } from './types'
 
 export type ProposalKind = 'podupire' | 'ublazi' | 'ukloni' | 'nista'
@@ -54,6 +56,28 @@ export interface Applied { text: string; candidate: Candidate; page?: string; /*
 
 const citedIds = (text: string, sources: readonly ManuscriptSourceV1[]): string[] => citationGroups(text, sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : [])))
 
+/** Zapis autora kakav rad već koristi za taj izvor ("Horvat i sur."); u APA stilu tri i više autora uvijek su "i sur.". */
+export function asInPaper(citation: string, source: ManuscriptSourceV1, material: RepairMaterial, style: RepairStyle): string {
+  if (style.footnotes) {
+    // Izvor koji rad već navodi: isti (skraćeni) zapis, uz stranicu ovog mjesta.
+    const text = material.chapter ?? ''
+    const notes = citationGroups(text, material.sources).filter((group) => group.kind === 'fusnota' && group.pieces.length === 1 && group.pieces[0].sourceId === source.id).map((group) => text.slice(group.pieces[0].start, group.pieces[0].end).replace(/,\s*(?:str|t|čl)\.\s.*$/u, '').replace(/\.$/, ''))
+    const known = notes.sort((a, b) => a.length - b.length)[0]
+    const page = /, str\. [^,\]]+(?=\.?\]$)/.exec(citation)?.[0] ?? ''
+    const next = known ? `^[${known}${page}]` : citation
+    return citedIds(`Tvrdnja.${next}`, material.sources).includes(source.id) ? next : citation
+  }
+  const head = /^\((.+?),\s(?=(?:1[5-9]|20)\d{2})/.exec(citation)
+  if (!head || style.numeric) return citation
+  const text = material.chapter ?? ''
+  const used = citationGroups(text, material.sources).filter((group) => group.kind === 'zagrada').flatMap((group) => group.pieces.filter((piece) => piece.sourceId === source.id).map((piece) => /^(\p{Lu}.*?),?\s(?=(?:1[5-9]|20)\d{2})/u.exec(text.slice(piece.start, piece.end))?.[1]))[0]
+  const families = familyNames(source.authors)
+  const name = used ?? (/^apa/i.test(style.key) && families.length >= 3 ? `${families[0]} i sur.` : null)
+  if (!name) return citation
+  const next = `(${name}, ${citation.slice(head[0].length)}`
+  return citedIds(next, material.sources).includes(source.id) ? next : citation
+}
+
 /** Rečenica koja citira izvor odabranog odlomka: osporeni citat se zamjenjuje, a bez njega se novi dodaje. */
 function cite(sentence: string, finding: Pick<CitationFinding, 'problem' | 'sourceKey' | 'origin'>, candidate: Candidate, material: RepairMaterial, style: RepairStyle): Applied | null {
   const { sources } = material
@@ -67,7 +91,8 @@ function cite(sentence: string, finding: Pick<CitationFinding, 'problem' | 'sour
     if (candidate.page) for (const slot of slots) { const next = setPage(text, slot, candidate.page, style, sources); if (next !== null) { text = next; written = candidate.page } }
     return { text, candidate, newCitation: false, ...(written ? { page: written } : {}) }
   }
-  const composed = composeCitation(source, page, style, sources)
+  const plain = composeCitation(source, page, style, sources)
+  const composed = plain && asInPaper(plain, source, material, style)
   if (!composed) return null
   const target = disputedPiece(sentence, finding, sources)
   let text: string
@@ -88,17 +113,16 @@ function cite(sentence: string, finding: Pick<CitationFinding, 'problem' | 'sour
 }
 
 /** Odlomak nosi tvrdnju kakva jest: rečenica ostaje ista, mijenja se samo citat. */
-export function applySupport(sentence: string, finding: CitationFinding, candidate: Candidate, material: RepairMaterial, style: RepairStyle): Applied | null {
+export function applySupport(sentence: string, finding: CitationFinding, candidate: Candidate, material: RepairMaterial, style: RepairStyle, offered: readonly Candidate[] = []): Applied | null {
   const claim = claimOf(sentence, material.sources)
   const base = withoutNeedsSource(sentence)
   const applied = cite(base, finding, candidate, material, style)
   if (!applied) return null
-  // Svaka brojka tvrdnje mora stajati u odabranom odlomku; model to ne može proglasiti.
-  return numbersCovered(claim, [candidate.text]) ? applied : null
+  // Svaka brojka tvrdnje mora stajati u ponuđenoj građi istog izvora; model to ne može proglasiti. Uz novi citat samo u odabranom.
+  const same = applied.newCitation ? [] : offered.filter((item) => item.sourceId === candidate.sourceId).map((item) => item.text)
+  return numbersCovered(claim, [candidate.text, ...same]) ? applied : null
 }
 
-/** Riječi kojima se tvrdnja smije ograničiti bez odlomka: ne unose novi sadržaj. */
-const HEDGES = new Set(tokenize('moze mogu mogao mogla moglo mogli bi moguce mogucnost vjerojatno cini cine se ponekad cesto cesce djelomicno donekle uglavnom pretezno neki neke nekim pojedini pojedine pojedinim barem ovdje ovom radu rada rad pregledani pregledanim pregledanoj izvorima izvori literatura literaturi prema prikazan ogranicen upucuje upucuju naznaka tumacenje ocjena stajalista pretpostavka pretpostaviti ocekivati ocekuje smatra moguci'))
 /** Riječi o postupku pisanja, a ne o temi: ne smiju ući u rad. */
 const PROCESS_WORDS = /(?<!\p{L})(?:odlomak|odlomk\p{L}+|odlomc\p{L}+|izvad(?:ak|k\p{L}+|c\p{L}+)|građ[aeiou]\p{L}*|baz[aeiu] izvora|P\d{1,2})(?!\p{L})/iu
 const stems = (text: string): Set<string> => new Set(foldDiacritics(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2).map((word) => word.slice(0, 5)))

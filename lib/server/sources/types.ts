@@ -51,6 +51,8 @@ export interface SourceCandidate {
   volume?: string
   issue?: string
   pages?: string
+  /** Mjesto izdavanja knjige, samo kad ga registar navodi (Crossref publisher-location). */
+  place?: string
   /** ISO 639-1 (hr, en) ili null kad registar ne kaze. */
   language: string | null
   citedBy: number | null
@@ -122,6 +124,7 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     ...(c.volume ? { volume: c.volume } : {}),
     ...(c.issue ? { issue: c.issue } : {}),
     ...(c.pages ? { pages: c.pages } : {}),
+    ...(c.place ? { place: c.place } : {}),
     // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).
     ...(c.attribution || c.registryNote ? { notes: [c.attribution ? `${c.attribution}${c.url ? `: ${c.url}` : ''}` : '', c.registryNote ?? ''].filter(Boolean).join(' ') } : {}),
     origin: 'registry',

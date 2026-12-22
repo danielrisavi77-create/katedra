@@ -14,9 +14,11 @@ import { parseShortenFinding } from '../../agents/length-budget'
 import { packProfileRecord, unitCitation } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { countDocumentWords, documentText } from '../../manuscript/model'
-import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
+import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor, type PlanChapter, type PlanSubchapter } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
+import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptV1 } from '../../manuscript/types'
+import { chapterEvidence } from '../../academic/evidence-coverage'
 import {
   buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages, dominantSources, partMaterialNote, reviewMaterialLine,
   buildStatementInstruction, buildSummaryInstruction,
@@ -27,9 +29,10 @@ import { citingNames, focusMissing, numberCover, orderForClaims, passagesForFocu
 import { ownMaterial, plannedSourceIds, SNAPSHOT_PER_SOURCE, tableFocus, visualsByPart } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
-import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
+import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, CARRIED_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildDiagramPrompt } from './diagram-prompt'
 import { buildCitationCheckMessages } from './citation-prompt'
+import { carriedFor, carriedItems } from '../../manuscript/carry-over'
 import { workDecisions } from '../../manuscript/consistency'
 import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
 import { REVIEW_SECTIONS } from './paper-spec/tables'
@@ -159,9 +162,10 @@ export const CITATION_ORDER: readonly CutStep[] = ['metadataOnlyChars', 'sources
  * sažetaka. Najbolji odlomci izvora ostaju zadnji.
  */
 export const SECTION_ORDER: readonly CutStep[] = [
-  'materialsChars', 'evidenceExtra', 'metadataOnlyChars',
+  // Raniji rezultati iznad minimuma ustupaju mjesto odlomcima izvora; minimum (glavne tablice i izračuni) ostaje.
+  'materialsChars', { key: 'carriedChars', floor: CARRIED_FLOOR }, 'evidenceExtra', 'metadataOnlyChars',
   { key: 'previousChars', floor: PREVIOUS_FLOOR }, { key: 'planChars', floor: PLAN_FLOOR }, { key: 'outlineChars', floor: OUTLINE_FLOOR },
-  'sourcesChars', 'previousChars', 'planChars', 'outlineChars', 'evidenceTop',
+  'sourcesChars', 'carriedChars', 'previousChars', 'planChars', 'outlineChars', 'evidenceTop',
 ]
 /** Izvaci sažetaka i retci koji ostaju dok se ne potroše odlomci dijela: oko deset izvora, planirani prvi. */
 const OTHER_EXCERPTS_FLOOR = 9_000
@@ -360,6 +364,35 @@ export function materialWords(planned: readonly string[], evidence: ReadonlyArra
 /** Najviše odlomaka po aktu koji plan daje poglavlju, a ne dijelu: uz vlastite akte dijela, i kad dio nema nijednog. */
 const CHAPTER_ACT_PASSAGES = 2
 const PART_WITHOUT_ACT_PASSAGES = 3
+/**
+ * Opseg koji nosi građa potpoglavlja, istom mjerom kao procjena u planu i pokrivenost poglavlja (chapterEvidence): prije je uputa
+ * brojila samo riječi odlomaka (a u pravnom radu, gdje dio nose propisi, ništa) i tražila puni opseg, a izvješće je za isto poglavlje javljalo da građa nosi dvije trećine.
+ */
+function partSupport(part: { title: string; words: number }, role: PlanChapter['role'], planned: readonly string[], passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources'], material: number | null): number | null {
+  if (!planned.length || !(part.words > 0)) return material
+  const coverage = chapterEvidence({ title: part.title, role, words: part.words, sources: planned }, sources, passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot))
+  return coverage.verdict === 'smanjen_opseg' && coverage.recommendedWords !== null ? Math.min(material ?? Number.POSITIVE_INFINITY, Math.round(coverage.recommendedWords / 10) * 10) : material
+}
+/**
+ * Zbroj potpoglavlja ne smije tražiti više nego što izvješće kaže da građa poglavlja nosi. Isti jaki izvor nosi više potpoglavlja,
+ * pa svako za sebe izgleda pokriveno, a poglavlje nije (pravo out13: građa nosi 3.428 od 4.850 riječi, uputa je tražila sve).
+ */
+function withinChapter(chapter: PlanChapter, part: PlanSubchapter, support: number | null, passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources']): number | null {
+  const parts = (chapter.subchapters ?? []).filter((sub) => sub.words > 0)
+  const words = parts.reduce((sum, sub) => sum + sub.words, 0)
+  const planned = [...new Set([...(chapter.sources ?? []), ...parts.flatMap((sub) => sub.sources)])]
+  if (!words || !planned.length || !part.sources.length) return support
+  const snapshots = passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot)
+  const whole = chapterEvidence({ title: chapter.title, role: chapter.role, words, sources: planned }, sources, snapshots, { chapterPassages: true })
+  if (whole.verdict !== 'smanjen_opseg' || whole.recommendedWords === null) return support
+  const carries = (sub: PlanSubchapter): number => (sub.sources.length ? partSupport(sub, chapter.role, sub.sources, passages, sources, null) ?? sub.words : sub.words)
+  // Potpoglavlje čiji svi izvori imaju odlomke zadržava opseg; manjak poglavlja dijele ostala.
+  if (carries(part) >= part.words) return support
+  const full = parts.filter((sub) => carries(sub) >= sub.words).reduce((sum, sub) => sum + sub.words, 0)
+  const wanted = parts.filter((sub) => carries(sub) < sub.words).reduce((sum, sub) => sum + carries(sub), 0)
+  const left = Math.max(0, whole.recommendedWords - full)
+  return wanted <= left ? support : Math.round((Math.min(part.words, support ?? part.words) * left) / wanted / 10) * 10
+}
 const MATERIAL_WORD_SHARE = 0.8
 const MATERIAL_ABSTRACT_WORDS = 120
 
@@ -415,8 +448,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   const legalText = partFocus && legalIn.some((source) => ownActs.has(source.id))
     ? [...legalFor(legalIn.filter((source) => ownActs.has(source.id))), ...legalFor(legalIn.filter((source) => !ownActs.has(source.id)), CHAPTER_ACT_PASSAGES)]
     : legalFor(legalIn, partFocus ? PART_WITHOUT_ACT_PASSAGES : undefined)
-  const carried = plannedFirst(withLegalText(partEvidence, legalText), planned, manuscript.sources)
-  const evidenceIn = [...carried, ...filler.filter((item) => !carried.includes(item))]
+  const withActs = plannedFirst(withLegalText(partEvidence, legalText), planned, manuscript.sources)
+  const evidenceIn = [...withActs, ...filler.filter((item) => !withActs.includes(item))]
   const fullTextIds = new Set([...(ctx.fullTextIds ?? []), ...ctx.evidence.map((item) => item.sourceId)])
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
@@ -438,6 +471,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
+      // Rezultati, tablice i odluke iz ranijih poglavlja i dijelova, doslovno: pisac inače vidi samo kraj prethodnog dijela.
+      const chapterRole = chapter?.role ?? sectionRole(section.title, section.kind)
+      const carried = carriedFor(chapterRole, carriedItems(manuscript, section.id, ctx.proposed), { studentTables: Boolean(studentResults(manuscript.meta)) })
       const decisions = workDecisions(manuscript, section.id, ctx.proposed)
       // Potpoglavlje o presudi, aktu ili autoru kojeg nema ni u jednom odlomku ni sažetku: uputa ne smije tražiti punu duljinu.
       const uncovered = partFocus ? focusMissing(partFocus.title, [...evidenceIn.map((item) => item.text), ...manuscript.sources.map((source) => `${source.title} ${cleanAbstract(source.abstract)}`)]) : []
@@ -453,9 +489,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus ? materialWords(partSources, partEvidence, manuscript.sources) : null, dominant: dominantSources(ctx.plan),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus && chapter ? withinChapter(chapter, partFocus, partSupport(partFocus, chapter.role, partSources, ctx.evidence, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)), ctx.evidence, manuscript.sources) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
           reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
-      }), draftOrder(carried.length, planned.length > 0), cap)
+      }), draftOrder(withActs.length, planned.length > 0), cap)
     }
     case 'summary': {
       const body = assembleBody(manuscript, ctx.proposed)
@@ -466,7 +502,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         const croatian = croatianSummary(manuscript, ctx.proposed)
         return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
       }
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, carried: carriedItems(manuscript, section?.id ?? '', ctx.proposed), carriedChars: limits.carriedChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)

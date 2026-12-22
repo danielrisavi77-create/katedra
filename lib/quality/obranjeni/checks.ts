@@ -19,7 +19,7 @@ import { checkSummary } from '../summary'
 import type { ObranjeniCase } from './case'
 
 export interface ObranjeniSource extends QualitySource { verified?: boolean; doi?: string; url?: string; type?: string; abstract?: string }
-export interface ObranjeniManuscript extends Omit<QualityManuscript, 'sources'> { sources: ObranjeniSource[] }
+export interface ObranjeniManuscript extends Omit<QualityManuscript, 'sources'> { sources: ObranjeniSource[]; /** Id-ovi izvora redom knjižnice: na taj poredak upućuju ključevi plana (I3), a `sources` je redom popisa. */ libraryOrder?: string[] }
 export interface HardCheck { name: string; ok: boolean; detail: string }
 /** SIGNAL nalaz determinističkih provjera: izvješće ga navodi, a tvrde provjere ga ne broje kao pad. */
 export interface BenchmarkSignal { source: string; id: string; message: string }
@@ -109,7 +109,7 @@ export const WRITTEN_CHAPTER_MIN_WORDS = 100
  * Tvrdnja bez potpore obara rad kad je kritična ili važna. Brojka kojoj provjera nije našla mjesto samo kad je kritična: provjera
  * vidi izabrane odlomke, ne cijeli izvor.
  */
-const UNSUPPORTED: Readonly<Record<string, ReadonlySet<string>>> = {
+export const UNSUPPORTED: Readonly<Record<string, ReadonlySet<string>>> = {
   bez_izvora: new Set(['kriticno', 'vazno']), izvor_ne_podupire: new Set(['kriticno', 'vazno']), izvor_nije_na_popisu: new Set(['kriticno', 'vazno']), brojka_nije_u_izvoru: new Set(['kriticno']),
 }
 
@@ -206,6 +206,10 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
     const written = new Map(manuscript.sections.map((s) => [normTitle(s.title), countWords(proseOnly(s.text))]))
     const stopped: RawFinding[] = []
     const plan = extras.plan as unknown as AutopilotPlan
+    // Ključ plana I5 je peti izvor knjižnice, ne peti na popisu: prenumeriran popis inače mjeri građu krivih izvora.
+    const byId = new Map(msources.map((source) => [source.id, source]))
+    const inOrder = (manuscript.libraryOrder ?? []).flatMap((id) => byId.get(id) ?? [])
+    const librarySources = inOrder.length === msources.length ? inOrder : msources
     for (const chapter of plan.chapters) {
       const own = manuscript.sections.find((s) => chapter.sectionId && s.id === chapter.sectionId)
         ?? manuscript.sections.find((s) => normTitle(s.title) === normTitle(chapter.title))
@@ -215,7 +219,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
       // Bez odlomaka po poglavlju zbirni odlomci vrijede samo uz izvore koje plan imenuje, da se iz njih ne izvede popis.
       const named = [...(chapter.sources ?? []), ...(chapter.subchapters ?? []).flatMap((sub) => sub.sources)].some((item) => item.trim())
       const passages = extras.chapterPassages?.[title] ?? (named ? extras.passages ?? [] : [])
-      const evidence = measureCoverage(plan, section, msources, passages) as ChapterEvidence | 'nije_izmjereno' | null
+      const evidence = measureCoverage(plan, section, librarySources, passages) as ChapterEvidence | 'nije_izmjereno' | null
       if (!evidence || evidence === 'nije_izmjereno') continue
       coverage.push({ title: evidence.title, verdict: evidence.verdict, counts: evidence.counts, plannedWords: evidence.plannedWords, recommendedWords: evidence.recommendedWords })
       const wrote = written.get(normTitle(chapter.title)) ?? 0

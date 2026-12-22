@@ -15,7 +15,7 @@ const POGLAVLJE_CILJ = py(
 )
 const SADRZAJ_REDAK = /^.*\t\s*\d{1,3}\s*$/gmu
 const KRAJ_POGLAVLJA = py(String.raw`^\s*(?:\d+(?:\.\d+)*\.?\s*)?[A-ZČĆŠŽĐ][^\n]{2,70}$`, 'gim')
-const OZNAKA_H = py(String.raw`\bH\s?(\d{1,2})\b`, 'g')
+const OZNAKA_H = py(String.raw`\bH\s?(\d{1,2})[a-z]?\b`, 'g')
 const PRESUDA = py(
   String.raw`\b(prihva[ćc]\w+|odbac\w+|potvr[đd]\w+|nije\s+potvr[đd]\w+|ni(?:je|su)\s+prihva[ćc]\w+|djelomi[čc]n\w+|opovrg\w+|ne\s+mo[žz]e\s+se\s+prihvatiti|osnovan\w*|neosnovan\w*|podr[žz]an\w*|nepodr[žz]an\w*|poduprt\w*|poduprijet\w*|potkrijepljen\w*)`,
   'i',

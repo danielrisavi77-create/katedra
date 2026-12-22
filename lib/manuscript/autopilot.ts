@@ -549,7 +549,7 @@ export function planEvidenceNote(estimate: { level: 'dovoljno' | 'manjak' | 'vel
   const base = `Izvori u planu nose oko ${estimate.carriedWords} od ${estimate.targetWords} riječi opsega.`
   return estimate.level === 'velik_manjak'
     ? `${base} Prije pisanja dodaj izvore ili priloži puni tekst, inače će veći dio rada ostati kraći uz oznaku [TREBA IZVOR].`
-    : `${base} Dodaj još izvora ako želiš puni opseg; dio koji građa ne nosi piše se kraće uz oznaku [TREBA IZVOR].`
+    : `${base} Dodaj još izvora ako želiš puni opseg; dio koji građa ne nosi piše se kraće, do najmanjeg opsega koji rad dopušta, uz oznaku [TREBA IZVOR].`
 }
 
 export interface BodyText { title: string; text: string }

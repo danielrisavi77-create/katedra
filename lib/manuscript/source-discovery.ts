@@ -35,7 +35,7 @@ export const FULLTEXT_RETRIES = 4
 export const DISCOVER_LIMIT = 25
 
 /** Kandidat iz rute: polja presude registra (neobavezna, ruta ih salje uz SourceCandidate). */
-export type RankedCandidate = SourceCandidate & { relevanceReason?: string; foundational?: boolean }
+export type RankedCandidate = SourceCandidate & { relevanceReason?: string; foundational?: boolean; screenFirst?: boolean }
 
 export interface DiscoverResponse {
   candidates: RankedCandidate[]
@@ -166,7 +166,12 @@ export function screenMeta(input: { authors: string; venue?: string | null; type
 export function screenSnapshot(input: { topic: string; researchQuestion?: string; concepts: readonly string[]; candidates: readonly RankedCandidate[]; reserve?: readonly RankedCandidate[] }): SourceScreenSnapshot {
   const seen = new Set<string>()
   const candidates: ScreenCandidateSnapshot[] = []
-  for (const c of [...input.candidates, ...(input.reserve ?? [])]) {
+  // Pričuva s prednošću (web pogoci, knjige do kvote) zauzima mjesta prije repa odabira; ostala pričuva samo popunjava prazna mjesta.
+  const lead = (input.reserve ?? []).filter((c) => c.screenFirst)
+  // Propis iz kataloga ima malo bodova, a rad bez njega ne može: ne ispada iz probira.
+  const cut = new Set(input.candidates.filter((c) => c.type !== 'legal').slice(Math.max(0, WRITING_TASK_LIMITS.screenCandidates - lead.length - input.candidates.filter((c) => c.type === 'legal').length)).map((c) => c.id))
+  const head = input.candidates.filter((c) => !cut.has(c.id))
+  for (const c of [...head, ...lead, ...input.candidates, ...(input.reserve ?? [])]) {
     if (seen.has(c.id) || candidates.length >= WRITING_TASK_LIMITS.screenCandidates) continue
     seen.add(c.id)
     const abstract = c.abstract?.replace(/\s+/g, ' ').trim().slice(0, WRITING_TASK_LIMITS.screenAbstractChars)

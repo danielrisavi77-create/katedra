@@ -24,7 +24,8 @@ describe('zapis po stilu', () => {
 
   it('fpzg: puna imena, godina u zagradi, časopis kurzivom, DOI kao poveznica', () => {
     const segments = referenceSegments(article, { style: 'fpzg' })
-    expect(referenceText(article, { style: 'fpzg' })).toBe('Boyd, Danah; Ellison, Nicole B. (2007) Social Network Sites: Definition, History, and Scholarship. Journal of Computer-Mediated Communication. https://doi.org/10.1111/j.1083-6101.2007.00393.x')
+    // Pravila navođenja FPZG-a, "knjige s 2 autora/ica": "Anić, Vladimir i Silić, Josip (2001)" (izvor u reference-format.ts, isFpzgStyle).
+    expect(referenceText(article, { style: 'fpzg' })).toBe('Boyd, Danah i Ellison, Nicole B. (2007) Social Network Sites: Definition, History, and Scholarship. Journal of Computer-Mediated Communication. https://doi.org/10.1111/j.1083-6101.2007.00393.x')
     expect(segments.filter((s) => s.italic).map((s) => s.text)).toEqual(['Journal of Computer-Mediated Communication'])
   })
 

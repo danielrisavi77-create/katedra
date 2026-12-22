@@ -48,8 +48,9 @@ select.pis-ms-input { text-overflow: ellipsis; }
 .pis-ms-hint { margin: 8px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--pis-faint); }
 .pis-ms-options > .pis-ms-hint { margin: 0; padding: 12px; }
 
-.pis-ms-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: var(--pis-hover-surface); }
-.pis-ms-tabs button { min-height: 46px; padding: 0 4px; border: 0; border-radius: 12px; background: transparent; color: var(--pis-muted); font-size: 16px; font-weight: 500; cursor: pointer; }
+.pis-ms-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 16px; background: var(--pis-hover-surface); }
+/* Pet vrsta rada ne stane u tri jednaka stupca: nazivi su se spajali. Širina prati naziv, a redak se popuni. */
+.pis-ms-tabs button { flex: 1 1 auto; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--pis-muted); font-size: 16px; font-weight: 500; cursor: pointer; }
 .pis-ms-tabs button.is-on { background: var(--pis-ink); color: var(--pis-on-accent); font-weight: 600; }
 .pis-ms-tabs button:focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 1px; }
 
