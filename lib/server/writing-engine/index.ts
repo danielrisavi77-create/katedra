@@ -24,7 +24,7 @@ import {
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { isLegalReading, isTheoreticalWork } from './legal-reading'
 import { citingNames, focusMissing, numberCover, orderForClaims, orderForFocus } from '../../evidence/focus'
-import { ownResults, plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
+import { ownMaterial, plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
@@ -343,7 +343,7 @@ export function materialWords(planned: readonly string[], evidence: ReadonlyArra
   const abstracts = sources.filter((source) => planned.includes(source.id)).reduce((sum, source) => sum + Math.min(MATERIAL_ABSTRACT_WORDS, count(cleanAbstract(source.abstract))), 0)
   return Math.round((passages + abstracts) * MATERIAL_WORD_SHARE / 10) * 10
 }
-const MATERIAL_WORD_SHARE = 1
+const MATERIAL_WORD_SHARE = 0.8
 const MATERIAL_ABSTRACT_WORDS = 120
 
 /** Odlomci službenog teksta iza dva najbolja odlomka klijenta (EVIDENCE_TOP drži oboje); bez njih isti popis. */
@@ -379,7 +379,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     const own = new Set(plannedSourceIds(sub.sources, manuscript.sources.map((source) => source.id)))
     return { title: sub.title, text: sub.content, context: `${section?.title ?? ''} ${manuscript.title}`, topic: manuscript.title, planned: [...own], role: chapter?.role, sourceTitles: manuscript.sources.filter((source) => own.has(source.id)).map((source) => source.title).join('. ') }
   }
-  const partEvidence = ownResults(chapter) ? []
+  const partEvidence = ownMaterial(chapter) ? []
     : partFocus && section
       ? orderForFocus(focusOf(partFocus), ctx.evidence, new Set(partSources), SNAPSHOT_PER_SOURCE, (chapter?.subchapters ?? []).filter((sub) => sub !== partFocus).map(focusOf))
       : ctx.evidence

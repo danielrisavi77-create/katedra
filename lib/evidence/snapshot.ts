@@ -146,9 +146,9 @@ export function plannedSourceIds(planned: readonly string[] | undefined, sourceI
   }))]
 }
 
-/** Poglavlje Rezultati kojem plan ne dodjeljuje nijedan izvor: iznosi samo vlastite podatke. */
-export function ownResults(chapter: ReturnType<typeof planChapterFor>): boolean {
-  return chapter?.role === 'rezultati' && !chapter.sources?.length && !(chapter.subchapters ?? []).some((sub) => sub.sources?.length)
+/** Rezultati i Zaključak kojima plan ne dodjeljuje nijedan izvor: iznose vlastite podatke ili sud o onome što rad već nosi. */
+export function ownMaterial(chapter: ReturnType<typeof planChapterFor>): boolean {
+  return (chapter?.role === 'rezultati' || chapter?.role === 'zakljucak') && !chapter.sources?.length && !(chapter.subchapters ?? []).some((sub) => sub.sources?.length)
 }
 
 /**
@@ -170,8 +170,8 @@ export function sectionEvidence(input: {
   const chapter = planChapterFor(input.plan, input.section)
   const sourceIds = [...input.sourceIds]
   const role = chapter?.role
-  // Rezultati vlastitog istraživanja: plan im ne daje izvore, pa ni odlomci tuđih radova ne smiju stići kao građa.
-  if (ownResults(chapter)) return []
+  // Odlomci tuđih radova uz vlastite rezultate čitali bi se kao građa, a zaključak ne uvodi nove izvore.
+  if (ownMaterial(chapter)) return []
   const topic = input.workTitle
   const titlesOf = (ids: readonly string[]) => ids.map((id) => input.titles?.get(id) ?? '').join('. ')
   const planned = plannedSourceIds(chapter?.sources, sourceIds)
