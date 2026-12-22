@@ -52,6 +52,12 @@ export interface FoundSourcesPanelProps {
 /** Cijena jednog klika "Dodaj u rad" (probir relevantnosti jednog kandidata, gornja procjena). */
 export const ADD_COST_NOTE = `"Dodaj u rad" najprije provjerava relevantnost izvora za temu (naplaćen AI poziv iz proračuna Passa, ${SCREEN_CALL_COST_LABEL}); u rad ulazi samo izvor kojem provjera potvrdi relevantnost s razlogom.`
 
+/** fetch bez mreže baca TypeError s engleskim tekstom preglednika ("Failed to fetch"); studentu se ne pokazuje. */
+function failureText(cause: unknown, fallback: string): string {
+  if (cause instanceof TypeError) return 'Nema veze s poslužiteljem. Provjeri internet i pokušaj ponovno.'
+  return cause instanceof Error && cause.message ? cause.message : fallback
+}
+
 export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSource, fetchImpl, evidenceStore, screenCall = defaultScreenCall }: FoundSourcesPanelProps) {
   const projectId = manuscript.projectId
   const state = useFoundSources(projectId)
@@ -82,7 +88,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
       foundSources.set(projectId, (current) => ({ candidates: found.candidates, maybe: found.maybe, queries: found.queries, phase: 'done', excluded: current.excluded, quotaNeeds: found.quotaNeeds ?? null, warnings: searchWarnings(found.warnings), reviewed: reviewedMap([...found.candidates, ...found.reserve, ...found.maybe]) }))
     } catch (cause) {
       foundSources.set(projectId, { phase: 'done' })
-      setError(cause instanceof Error ? cause.message : 'Pretraga izvora trenutno nije dostupna.')
+      setError(failureText(cause, 'Pretraga izvora trenutno nije dostupna.'))
     }
   }
 
@@ -107,7 +113,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
       }
       screened = screeningFromRow(row, frame)
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : 'Provjera relevantnosti trenutno nije dostupna.')
+      setError(failureText(cause, 'Provjera relevantnosti trenutno nije dostupna.'))
       return
     } finally { setScreening(null) }
     setVerdicts((current) => ({ ...current, [candidate.id]: '' }))
