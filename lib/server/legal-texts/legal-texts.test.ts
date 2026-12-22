@@ -227,11 +227,13 @@ describe('službeni tekst Opće uredbe i Povelje (test engina 2026-12-20: akti s
     expect(charter?.articles[7].paragraphs[0].text).toBe('1. Svatko ima pravo na zaštitu osobnih podataka koji se na njega ili nju odnose.')
   })
 
-  it('pisanje o nadzoru zaposlenika dobiva članke 6 i 88; propis RH bez snimke ne dobiva ništa', () => {
+  it('pisanje o nadzoru zaposlenika dobiva članke 6 i 88 iz Uredbe i članak 29 iz Zakona o radu; akt bez snimke ne dobiva ništa', () => {
     const out = legalEvidence({ sources: [GDPR, LABOUR], focus: 'Pravna osnova nadzora zaposlenika', query: 'Zaštita osobnih podataka zaposlenika' })
     expect(out.map((p) => p.pageLabel)).toEqual(expect.arrayContaining(['6', '88']))
-    expect(out.every((p) => p.sourceId === GDPR.id)).toBe(true)
-    expect(legalTextFor(LABOUR)).toBeNull()
+    expect(out.some((p) => p.sourceId === LABOUR.id && p.pageLabel === '29')).toBe(true)
+    const convention = { ...LABOUR, id: 'legal:EKLJP', title: 'Konvencija za zaštitu ljudskih prava i temeljnih sloboda' }
+    expect(legalTextFor(convention)).toBeNull()
+    expect(legalEvidence({ sources: [convention], query: 'privatni život' })).toEqual([])
   })
 
   it('provjera citata čita članke iz fusnota i naziva akta, i raspon', () => {

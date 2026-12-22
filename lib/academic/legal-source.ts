@@ -68,10 +68,10 @@ export const NATIONAL_ACTS: readonly KnownAct[] = [
   { key: 'ZOO', title: 'Zakon o obveznim odnosima', year: 2005, journal: 'Narodne novine 35/05, 41/08, 125/11, 78/15, 29/18, 126/21, 114/22, 156/22, 155/23, 69/26' },
   // zakon.hr/z/65, na snazi od 1. 1. 2022.
   { key: 'ZUP', title: 'Zakon o općem upravnom postupku', year: 2009, journal: 'Narodne novine 47/09, 110/21' },
-  // Zakon o upravnim sporovima iz 2024. (narodne-novine.nn.hr/eli/sluzbeni/2024/36/564) vrijedi od 1. 7. 2024. i zamjenjuje zakon iz NN 20/10; kasnije izmjene nisu provjerene.
+  // Zakon o upravnim sporovima iz 2024. (narodne-novine.nn.hr/eli/sluzbeni/2024/36/564) vrijedi od 1. 7. 2024. i zamjenjuje zakon iz NN 20/10; bez izmjena na narodne-novine.nn.hr 2026-12-22.
   { key: 'ZUS', title: 'Zakon o upravnim sporovima', year: 2024, journal: 'Narodne novine 36/24' },
-  // zakon.hr/z/546, na snazi od 5. 12. 2024.
-  { key: 'ZTD', title: 'Zakon o trgovačkim društvima', year: 1993, journal: 'Narodne novine 111/93, 34/99, 121/99, 52/00, 118/03, 107/07, 146/08, 137/09, 125/11, 152/11, 111/12, 68/13, 110/15, 40/19, 34/22, 114/22, 18/23, 130/23, 136/24' },
+  // zakon.hr/z/546; zadnja novela NN 142/26 (narodne-novine.nn.hr, 2026-12-22) još nije bila na zakon.hr pri provjeri 2026-12-20.
+  { key: 'ZTD', title: 'Zakon o trgovačkim društvima', year: 1993, journal: 'Narodne novine 111/93, 34/99, 121/99, 52/00, 118/03, 107/07, 146/08, 137/09, 125/11, 152/11, 111/12, 68/13, 110/15, 40/19, 34/22, 114/22, 18/23, 130/23, 136/24, 142/26' },
   // zakon.hr/z/364: pročišćeni tekst Konvencije i protokola (Rim, 4. studenoga 1950.).
   { key: 'EKLJP', title: 'Konvencija za zaštitu ljudskih prava i temeljnih sloboda', year: 1950, journal: 'Narodne novine, Međunarodni ugovori 18/97, 6/99, 14/02, 13/03, 9/05, 1/06, 2/10, 13/17' },
 ]
@@ -174,7 +174,9 @@ export function legalReference(source: LegalSourceLike): string | null {
   if (act) return `${act.title} (${act.year}) ${act.journal}${act.pages ? `: ${act.pages}` : ''}.`
   const year = source.year?.trim()
   const venue = source.venue?.trim().replace(/\.$/, '')
-  return `${source.title.trim()}${year ? ` (${year})` : ''}${venue ? ` ${venue}` : ''}.`
+  // Uvjet baze odluka sudova je navođenje izvora: naziv baze i poveznica stoje u jedinici popisa.
+  const link = /^https:\/\/odluke\.sudovi\.hr\//i.test(source.urlOrDoi ?? '') ? `, ${source.urlOrDoi?.trim()}` : ''
+  return `${source.title.trim()}${year ? ` (${year})` : ''}${venue ? ` ${venue}` : ''}${link}.`
 }
 
 /** Citat (ključ iz teksta) odgovara pravnom izvoru: kratica ili naslov bez dodatka, bez obzira na veličinu slova i dijakritike. */
