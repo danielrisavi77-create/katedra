@@ -275,7 +275,7 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
 const LEGAL_NUMBER = /(?<![\d.,])(?:\b[CT]-)?\d{1,5}\/\d{2,4}(?![\d/])/gu
 const STAT_NUMBER = /(?:\d+(?:[.,]\d+)?\s?(?:%|posto|postotn)|\d[\d.,\s]*\d?\s*(?:milijun|milijard|tisuć|eura|EUR|kuna|kn|€|\$)|\b\d{1,3}(?:\.\d{3})+\b|\b\d+,\d+\b|\b\d{2,}\b)/giu
 function hasStatNumber(sentence: string): boolean {
-  const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/gi, ' ')
+  const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl|toč|t)\.?\s*\d+(?:[–-]\d+)?/gi, ' ')
   const heading = /^\s*\d+(?:\.\d+)*\.?\s+\p{Lu}/u.test(cleaned) && cleaned.length < 80
   if (heading) return false
   for (const match of cleaned.matchAll(STAT_NUMBER)) {
@@ -318,7 +318,7 @@ function findNarrative(sentence: string): Array<ParsedCitation & { at: number; l
 function claimTextOf(stripped: string, narrative: ReadonlyArray<{ raw: string }>): string {
   let text = stripped
   for (const citation of narrative) text = text.replace(citation.raw.slice(citation.raw.lastIndexOf('(')), ' ')
-  return text.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
+  return text.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(/\b(?:str|čl|br|odl|toč|t)\.?\s*\d+(?:[–-]\d+)?/giu, ' ')
 }
 
 interface SentenceCitations {
@@ -435,6 +435,13 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
   return { cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), numeric }
 }
 
+/**
+ * "odl. 374": redni broj odlomka u Katedri zalutao u citat. Izgleda kao točan navod, a u izvoru ne postoji (test engina
+ * 2026-12-22, pravo). Oznaka odluke ("odl. 12/2019", "odl. br. 5") nije taj oblik.
+ */
+export const INTERNAL_LOCATOR = /(?<![\p{L}\p{N}])odl\.\s*\d{1,4}(?![\d/]|\.?\s*\/)(?:\.?\s*(?:[,–-]|do|i)\s*\d{1,4}(?![\d/]))*/giu
+export const INTERNAL_LOCATOR_NOTE = 'je interni redni broj odlomka, ne oznaka u izvoru. Zamijeni ga stranicom, a u sudskoj odluci brojem točke; dok ih ne potvrdiš, stavi [PROVJERI STR.].'
+
 /** Odlomak punog teksta izvora (EvidenceSnapshot), dovoljno za provjeru brojki. */
 export interface CitationPassage { sourceId: string; text: string }
 
@@ -469,6 +476,9 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
     for (const index of item.sources) cited.add(index)
     for (const marker of new Set(sentence.match(markerPattern) ?? [])) {
       findings.push(makeFinding({ quote: sentence, problem: 'oznaka', note: DATA_MARKER_RE.test(marker) ? DATA_MARKER_NOTE : MARKER_NOTE[marker], severity: DATA_MARKER_RE.test(marker) ? 'vazno' : MARKER_SEVERITY[marker], origin: 'local' }))
+    }
+    for (const [locator] of sentence.matchAll(INTERNAL_LOCATOR)) {
+      findings.push(makeFinding({ quote: sentence, problem: 'provjeri_stranicu', note: `"${locator.trim()}" ${INTERNAL_LOCATOR_NOTE}`, severity: 'vazno', origin: 'local' }))
     }
     for (const citation of citations) {
       citationsInText += 1

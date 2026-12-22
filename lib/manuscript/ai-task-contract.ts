@@ -148,7 +148,10 @@ export interface EvidenceSnapshot {
   pageLabel: string | null
   /** `article`: službeni tekst propisa (server, lib/server/legal-texts); pageLabel je broj članka. Klijent ga ne šalje. */
   pageKind: 'printed' | 'physical' | 'none' | 'article'
+  /** Redni broj odlomka u Katedri: samo identitet odlomka, nikad citatni lokator. */
   passage: number
+  /** Broj točke iz samog teksta ("121" ili "121-122", lib/evidence/points); server ga rabi samo za sudske odluke. */
+  points?: string
   text: string
 }
 
