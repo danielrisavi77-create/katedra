@@ -252,6 +252,10 @@ const QUALITY_RULE = '- Izvor s oznakom "klasa E" ili "klasa X" ne nosi nijednu 
 /** glas_fpzg.md §3 i pisanje.md §2: pravni izvor citira se kraticom iz retka i člankom, ne stranicom. */
 const LEGAL_RULE = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": ključ za citat je kratica iz retka (prvi put puni naziv i "u nastavku: kratica"), lokator je članak, npr. (UEU, 2016: čl. 24), nikad ${MARKERS.checkPage}. Broj članka uzmi iz odlomka "čl. N" ili iz izvatka; što piše u članku tvrdi samo iz odlomka službenog teksta, a broj koji nemaš u građi nosi ${MARKERS.checkArticle}.`
 
+/** Oznaka članka koji je novela djelomično mijenjala (lib/server/legal-texts, Narodne novine): tekst uz nju nije važeći. */
+export const AMENDED_TAG = 'MIJENJAN: NN'
+const AMENDED_RULE = `- Odlomak propisa s oznakom "MIJENJAN" nosi raniji tekst članka i uputu novele, a ne važeći tekst: ne navodi ga kao ono što zakon danas propisuje. Smiješ reći da je članak mijenjan, uz broj NN iz oznake, a svaka tvrdnja o sadržaju članka nosi ${MARKERS.checkArticle} i u popisu RUČNO PROVJERI napomenu da se provjeri pročišćeni tekst.`
+
 /** Presuda: točka iz teksta odlomka. Odlomak s više točaka: broj ispred rečenice u odlomku označava početak te točke. */
 const judgmentRule = (footnotes: boolean): string => `- Sudska odluka s oznakom "${JUDGMENT_LOCATOR_TAG}": lokator je točka, npr. ${footnotes ? '^[Naziv predmeta, br. zahtjeva ili predmeta, sud, t. 45]' : '(Naziv predmeta, godina: t. 45)'}, nikad "čl. N" ni "str. N". Broj točke uzmi samo iz oznake "t. N" uz odlomak; kad odlomak nosi više točaka ("t. 45 do 46"), točka počinje svojim brojem u tekstu odlomka ("46. ..."), a tekst prije njega pripada prethodnoj. Bez poznate točke stavi ${MARKERS.checkPage}${footnotes ? ' iza zatvorene fusnote' : ' umjesto lokatora'}.`
 
@@ -289,6 +293,7 @@ export function sourceRules(options: { unitId?: string | null; withQualityClass?
   if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
   if (usesAbstractFirstPage(options.unitId)) rules = `${rules}\n${WHOLE_WORK_RULE_FPZG}`
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${options.footnotes ? LEGAL_RULE_FOOTNOTES : LEGAL_RULE}`
+  if (options.block?.includes(AMENDED_TAG)) rules = `${rules}\n${AMENDED_RULE}`
   if (options.block?.includes(JUDGMENT_LOCATOR_TAG)) rules = `${rules}\n${judgmentRule(Boolean(options.footnotes))}`
   if (options.footnotes) rules = rules.replace(KEY_RULE, KEY_RULE_FOOTNOTES).replace(SECONDARY_RULE, SECONDARY_RULE_FOOTNOTES)
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules
