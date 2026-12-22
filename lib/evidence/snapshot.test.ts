@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
-import { evidenceForSection, looksLikeReferences, PLAN_SNAPSHOT_CHARS, planEvidence, recordForSource, SNAPSHOT_PASSAGE_CHARS, SNAPSHOT_PER_SOURCE } from './snapshot'
+import { evidenceForSection, looksLikeReferences, PLAN_SNAPSHOT_CHARS, planEvidence, plannedSourceIds, recordForSource, sectionEvidence, SNAPSHOT_PASSAGE_CHARS, SNAPSHOT_PER_SOURCE } from './snapshot'
+import type { AutopilotPlan } from '../manuscript/autopilot'
 import type { EvidenceSourceRecord } from './types'
 
 function record(sourceId: string, texts: string[]): EvidenceSourceRecord {
@@ -70,5 +71,44 @@ describe('planEvidence', () => {
     expect(out.every((item) => item.text.length <= PLAN_SNAPSHOT_CHARS + 1)).toBe(true)
     // Negativna kontrola: izbor po poglavlju bez zajedničke riječi ne vraća ništa, pa bi plan izgubio oznaku punog teksta.
     expect(evidenceForSection({ records, sourceIds: ['a', 'b'], focus: { title: 'Nadzor zaposlenika na radu' } })).toEqual([])
+  })
+})
+
+// Test engina 2026-12-21 (pravo): poglavlje "Analiza sudske prakse" nije dobilo nijedan odlomak o presudama iz naslova
+// svojih potpoglavlja, jer je upit bio naslov poglavlja i upiti pretrage, a pet mjesta po izvoru uzeli su opći odlomci.
+describe('poglavlje s potpoglavljima bira građu po potpoglavlju', () => {
+  const general = (n: number) => `Employee monitoring and data protection of employees at work, employee monitoring in general, with a longer remark about ordinary practice in companies, number ${n}.`
+  const RIBALDA = 'In López Ribalda the Court accepted covert cameras in a supermarket because of serious thefts.'
+  const BARBULESCU = 'In Barbulescu v. Romania the Grand Chamber listed the factors for the monitoring of messages.'
+  const records = [record('jak', [...Array.from({ length: 20 }, (_, i) => general(i)), BARBULESCU]), record('slab', [...Array.from({ length: 8 }, (_, i) => general(i + 50)), RIBALDA])]
+  const section = { id: 's4', title: 'Analiza sudske prakse', kind: 'chapter' as const }
+  const plan = (subchapters: unknown) => ({
+    thesis: 't', question: '', perspectives: [], visuals: [], origin: 'ai',
+    chapters: [{ title: section.title, role: 'analiza', kind: 'chapter', pages: 5, content: 'Analiza predmeta.', visuals: [], sectionId: 's4', sources: ['I1', 'I2'], subchapters }],
+  }) as unknown as AutopilotPlan
+  const subs = [{ title: 'Predmet Bărbulescu protiv Rumunjske', words: 1200, content: 'Mjerila.', sources: ['I1'] }, { title: 'Predmet López Ribalda', words: 1100, content: 'Prikriveno snimanje.', sources: ['I2'] }]
+  const run = (subchapters: unknown) => sectionEvidence({ records, sourceIds: ['jak', 'slab'], section, plan: plan(subchapters), queries: ['employee monitoring data protection employees'] })
+
+  it('presude iz naslova potpoglavlja stižu, svaka iz svojeg planiranog izvora', () => {
+    const texts = run(subs).map((item) => item.text)
+    expect(texts).toContain(BARBULESCU)
+    expect(texts).toContain(RIBALDA)
+    // Negativna kontrola: isto poglavlje bez potpoglavlja u planu dobiva samo opće odlomke.
+    const without = run(undefined).map((item) => item.text)
+    expect(without).not.toContain(BARBULESCU)
+    expect(without).not.toContain(RIBALDA)
+  })
+
+  it('jedan izvor ne troši cijeli proračun, a granice zahtjeva vrijede', () => {
+    const out = run(subs)
+    expect(out.filter((item) => item.sourceId === 'jak').length).toBeLessThanOrEqual(10)
+    expect(out.filter((item) => item.sourceId === 'slab').length).toBeGreaterThanOrEqual(2)
+    const small = evidenceForSection({ records, sourceIds: ['jak', 'slab'], focus: { title: section.title }, maxPassages: 4, planned: ['jak', 'slab'], parts: subs.map((sub, index) => ({ title: sub.title, planned: [['jak', 'slab'][index]] })) })
+    expect(small).toHaveLength(4)
+    expect(small.map((item) => item.text)).toEqual(expect.arrayContaining([BARBULESCU, RIBALDA]))
+  })
+
+  it('ključevi plana vode na izvor redom popisa', () => {
+    expect(plannedSourceIds(['I2', '[I1]', 'I2', 'doi:x'], ['jak', 'slab'])).toEqual(['slab', 'jak', 'doi:x'])
   })
 })
