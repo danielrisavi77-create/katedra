@@ -23,7 +23,11 @@ const EKONOMSKI_INDEKS = py(String.raw`\b(?:cijen\w*|potrošačk\w*|inflacij\w*|
 const ANKETNI_INDEKS = py(String.raw`\b(?:anket\w*|upitnik\w*|ljestvic\w*|skal\w*|ispitanik\w*|pouzdanost\w*|Cronbach\w*|čestic\w*|tvrdnj\w*|samoprijav\w*|respondent\w*)\b`, 'i')
 const LANCANI = py(String.raw`\b(lančan\w+|bazn\w+)\b`, 'i')
 const REALNO = py(String.raw`\b(realn\w+|nominaln\w+|deflacionir\w+|stalnim\s+cijenama|tekućim\s+cijenama)\b`, 'i')
-const NOVAC_RAST = py(String.raw`(?:prihod\w*|vrijednost\w*|plać\w*|dohod\w*|BDP)\D{0,40}(?:porast\w*|rast\w*|poveća\w*)`, 'i')
+const NOVAC_RAST = py(String.raw`(?:prihod\w*|plać\w*|dohod\w*|BDP)\D{0,40}(?:porast\w*|rast\w*|poveća\w*)`, 'i')
+
+// "vrijednost" je novčana samo uz novac u rečenici; vrijednost instrumenta, mjere ili tvrdnje nema nominalni ni realni oblik.
+const VRIJEDNOST_RAST = py(String.raw`vrijednost\w*\D{0,40}(?:porast\w*|rast\w*|poveća\w*)`, 'i')
+const NOVAC = py(String.raw`(?:\b(?:novčan\w*|eur\w*|kun[aeiu]\w*|HRK|USD|milijun\w*|milijard\w*|tržišn\w*|cijen\w*|imovin\w*|nekretnin\w*|prodaj\w*|izvoz\w*|uvoz\w*|dionic\w*|promet\w*)|€)`, 'i')
 
 export type CalculationRule = 'postotni_bod' | 'osnovica' | 'cagr' | 'indeks' | 'realno' | 'udjeli_zbroj'
 
@@ -69,7 +73,7 @@ export function checkCalculationText(tekst: string): CalculationFinding[] {
       )
     }
     if (INDEKS.test(r) && !LANCANI.test(r) && EKONOMSKI_INDEKS.test(r) && !ANKETNI_INDEKS.test(r)) dodaj('upozorenje', 'indeks', 'indeks bez oznake je li bazni ili lančani — dva različita broja pod istim imenom', r)
-    if (NOVAC_RAST.test(r) && !REALNO.test(r)) {
+    if ((NOVAC_RAST.test(r) || (VRIJEDNOST_RAST.test(r) && NOVAC.test(r))) && !REALNO.test(r)) {
       dodaj('upozorenje', 'realno', 'rast novčane veličine bez oznake je li nominalan ili realan; bez deflacioniranja dio rasta je inflacija', r)
     }
   }

@@ -2,6 +2,7 @@
 import { DISCIPLINE_IDS, type DisciplineId } from '../../academic/disciplines'
 import type { LegacyWorkType } from '../../manuscript/types'
 import { CONCEPT_FORM_CHARS, CONCEPT_PROPOSAL_MAX } from '../../manuscript/source-screening'
+import { OPENALEX_WORK_ID } from './connectors/openalex'
 import type { ProposedConcept } from './concepts'
 import { cleanDoi } from './normalize'
 import type { SourceType } from './types'
@@ -14,7 +15,8 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 export interface DiscoverRequest { projectId: string; topic: string; discipline: DisciplineId; workType: LegacyWorkType; extraQueries: string[]; limit: number; researchQuestion?: string; profileId?: string; unitId?: string; program?: string; concepts?: ProposedConcept[]; web?: WebHit[] }
 /** PDF web pogotka bez DOI-ja. Adresa je nepouzdana (host provjerava web-pdf-policy.ts), a naslov sluzi provjeri pripada li tekst djelu. */
 export interface FetchPdf { url: string; title: string; type?: SourceType }
-export interface FetchRequest { projectId: string; dois: string[]; pdfs: FetchPdf[] }
+/** `works`: OpenAlex ID-ovi djela bez DOI-ja; lokaciju daje registar, ne klijent. */
+export interface FetchRequest { projectId: string; dois: string[]; works: string[]; pdfs: FetchPdf[] }
 
 const SOURCE_TYPES: ReadonlySet<string> = new Set<SourceType>(['article', 'preprint', 'book', 'chapter', 'conference', 'report', 'thesis', 'legal', 'dataset', 'other'])
 
@@ -97,14 +99,22 @@ export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {
   const projectId = projectIdOf(body)
   if (!projectId) return fail('Nedostaje ID projekta.')
   const pdfsRaw = body.pdfs === undefined ? [] : body.pdfs
-  const doisRaw = body.dois === undefined && Array.isArray(pdfsRaw) && pdfsRaw.length ? [] : body.dois
-  // Granica je zajednicka: PDF zauzima isto mjesto kao DOI.
-  if (!Array.isArray(doisRaw) || !Array.isArray(pdfsRaw) || !(doisRaw.length + pdfsRaw.length) || doisRaw.length + pdfsRaw.length > SOURCE_REQUEST_LIMITS.fetchMaxDois) return fail(`Pošalji 1 do ${SOURCE_REQUEST_LIMITS.fetchMaxDois} DOI-ja ili PDF adresa.`)
+  const worksRaw = body.works === undefined ? [] : body.works
+  if (!Array.isArray(pdfsRaw) || !Array.isArray(worksRaw)) return fail('Neispravan zahtjev.')
+  const doisRaw = body.dois === undefined && pdfsRaw.length + worksRaw.length ? [] : body.dois
+  // Granica je zajednicka: PDF i OpenAlex ID zauzimaju isto mjesto kao DOI.
+  const total = Array.isArray(doisRaw) ? doisRaw.length + worksRaw.length + pdfsRaw.length : 0
+  if (!Array.isArray(doisRaw) || !total || total > SOURCE_REQUEST_LIMITS.fetchMaxDois) return fail(`Pošalji 1 do ${SOURCE_REQUEST_LIMITS.fetchMaxDois} DOI-ja, OpenAlex ID-ova ili PDF adresa.`)
   const dois: string[] = []
   for (const raw of doisRaw) {
     const doi = typeof raw === 'string' && raw.length <= 200 ? cleanDoi(raw) : null
     if (!doi) return fail('Neispravan DOI.')
     if (!dois.includes(doi)) dois.push(doi)
+  }
+  const works: string[] = []
+  for (const raw of worksRaw) {
+    if (typeof raw !== 'string' || !OPENALEX_WORK_ID.test(raw)) return fail('Neispravan OpenAlex ID.')
+    if (!works.includes(raw)) works.push(raw)
   }
   const pdfs: FetchPdf[] = []
   for (const raw of pdfsRaw) {
@@ -114,5 +124,5 @@ export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {
     const type = (raw as Record<string, unknown>).type
     if (!pdfs.some((pdf) => pdf.url === url)) pdfs.push({ url, title, ...(typeof type === 'string' && SOURCE_TYPES.has(type) ? { type: type as SourceType } : {}) })
   }
-  return { ok: true, value: { projectId, dois, pdfs } }
+  return { ok: true, value: { projectId, dois, works, pdfs } }
 }

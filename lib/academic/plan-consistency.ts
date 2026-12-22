@@ -15,6 +15,8 @@ export interface PlanConsistencyContext {
   sources: readonly ManuscriptSourceV1[]
   /** Izvori s pročitanim punim tekstom (id). */
   fullTextIds?: ReadonlySet<string>
+  /** Najmanji broj citiranih izvora rada; bez njega raspored se ne provjerava. */
+  minCited?: number | null
 }
 
 const DEFINITION_TITLE = /(^|\s)(pojam|pojmov|pojmovn|definicij|odredenje|terminolog)/u
@@ -25,6 +27,23 @@ const SAME_TITLE_SHARE = 0.75
 
 const keyOf = (raw: string) => /^\[?(I\d+)\]?$/.exec(raw.trim())?.[1] ?? raw.trim()
 const stems = (title: string): Set<string> => new Set((foldTitle(title).match(/[a-z0-9]{4,}/g) ?? []).filter((word) => !EMPTY_WORDS.has(word)).map((word) => word.slice(0, 6)))
+
+/** Udio zajedničkih riječi opisa (prema kraćem) iznad kojeg dva opisa govore isto. */
+const SAME_CONTENT_SHARE = 0.5
+
+/**
+ * Isti sadržaj, a ne samo sličan naslov: "Grafijska prilagodba" u teoriji i "Nacrt analize grafijske prilagodbe" imaju
+ * različit zadatak. Opisi prekratki za usporedbu ne pobijaju jednak naslov.
+ */
+function sameContent(a: PlanSubchapter, b: PlanSubchapter): boolean {
+  if (!sameSubject(a.title, b.title)) return false
+  const left = contentStems(a.content)
+  const right = contentStems(b.content)
+  const smaller = Math.min(left.size, right.size)
+  if (smaller < 3) return true
+  return [...left].filter((item) => right.has(item)).length / smaller >= SAME_CONTENT_SHARE
+}
+const contentStems = (text: string): Set<string> => new Set((foldTitle(text).match(/[a-z0-9]{3,}/g) ?? []).filter((word) => !EMPTY_WORDS.has(word)).map((word) => word.slice(0, 4)))
 
 function sameSubject(a: string, b: string): boolean {
   const left = stems(a)
@@ -73,13 +92,38 @@ export function planConsistency(plan: Pick<AutopilotPlan, 'chapters'>, context: 
   }
   for (let i = 0; i < units.length; i += 1) {
     for (let j = i + 1; j < units.length; j += 1) {
-      if (units[i].chapterNumber !== units[j].chapterNumber && sameSubject(units[i].sub.title, units[j].sub.title)) reasons.push(`isti sadržaj u dva poglavlja: ${label(units[i])} i ${label(units[j])}. Zadrži jedno ili im jasno razdvoji zadatke i naslove.`)
+      if (units[i].chapterNumber !== units[j].chapterNumber && sameContent(units[i].sub, units[j].sub)) reasons.push(`isti sadržaj u dva poglavlja: ${label(units[i])} i ${label(units[j])}. Zadrži jedno ili im jasno razdvoji zadatke i naslove.`)
     }
   }
 
   const fresh = newConclusionSources(plan)
   if (fresh.length) reasons.push(`Zaključak planira izvore kojih nema u ranijim poglavljima: ${fresh.join(', ')}. Zaključak ne uvodi nove izvore: ukloni ih ili ih dodijeli ranijem poglavlju.`)
+  const spread = sourceSpread(plan, context)
+  if (spread && spread.unused.length) reasons.push(`plan potpoglavljima raspoređuje ${spread.planned} izvora s građom, a rad traži najmanje ${context.minCited} citiranih: neraspoređeni s građom su ${spread.unused.join(', ')}. Dodijeli ih potpoglavljima čiju temu njihova građa nosi; izvor koji ne odgovara nijednom ostavi izvan plana.`)
   return reasons
+}
+
+/** Ključevi izvora s građom (sažetak, puni tekst ili službeni tekst propisa), redom popisa. */
+export function materialKeys(sources: readonly ManuscriptSourceV1[], fullTextIds: ReadonlySet<string> = new Set()): string[] {
+  return sources.flatMap((source, index) => (source.type === 'legal' || sourceEvidenceLevel(source, fullTextIds.has(source.id) ? 1 : 0) !== 'metapodaci' ? [`I${index + 1}`] : []))
+}
+
+/** Raspoređeni i neraspoređeni izvori s građom kad ih je u planu manje od najmanjeg broja citiranih; inače null. */
+function sourceSpread(plan: Pick<AutopilotPlan, 'chapters'>, context: PlanConsistencyContext): { planned: number; material: number; unused: string[] } | null {
+  if (!context.minCited || !context.sources.length) return null
+  const material = materialKeys(context.sources, context.fullTextIds)
+  const byId = new Map(context.sources.map((source, index) => [source.id, `I${index + 1}`]))
+  const used = new Set(plan.chapters.flatMap(chapterKeys).map((key) => byId.get(key) ?? key))
+  const unused = material.filter((key) => !used.has(key))
+  const planned = material.length - unused.length
+  return planned < context.minCited ? { planned, material: material.length, unused } : null
+}
+
+/** Minimum koji nijedan raspored ne može dosegnuti: izvora s građom je premalo. Za studenta, ne za promjenu plana. */
+export function unreachableMinimum(plan: Pick<AutopilotPlan, 'chapters'>, context: PlanConsistencyContext): string | null {
+  const spread = sourceSpread(plan, context)
+  if (!spread || !context.minCited || spread.material >= context.minCited) return null
+  return `rad traži najmanje ${context.minCited} citiranih izvora, a sažetak ili puni tekst ima ih ${spread.material}: raspored plana to ne može nadoknaditi. Dodaj još najmanje ${context.minCited - spread.material} izvora s građom ili priloži tekst postojećih.`
 }
 
 const chapterKeys = (chapter: PlanChapter): string[] => [...(chapter.sources ?? []), ...(chapter.subchapters ?? []).flatMap((sub) => sub.sources)].map(keyOf)

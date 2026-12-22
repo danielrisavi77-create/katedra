@@ -74,6 +74,25 @@ describe('adresa koju salje klijent', () => {
   })
 })
 
+describe('PDF članka u Hrčku', () => {
+  const FILE = 'https://hrcak.srce.hr/file/324788'
+  const file: FakeRoute = { match: '/file/324788', body: pdf(TITLE) }
+  it('cita se datoteka članka, uz stvarna pravila robots.txt', async () => {
+    expect(isClientPdfAllowed(FILE)).toBe(true)
+    expect(await ingest([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /pretraga*' }, file], { url: FILE })).toMatchObject({ ok: true, location: { via: 'web' } })
+  })
+  it.each(['https://hrcak.srce.hr/robots.txt', 'http://hrcak.srce.hr/file/1', 'https://hrcak.srce.hr/pretraga?q=x', 'https://hrcak.srce.hr/file/1?x=1', 'https://hrcak.srce.hr/file/1/../../pretraga', 'https://hrcak.srce.hr/clanak/1', 'https://dabar.srce.hr/file/1', 'https://x.hrcak.srce.hr/file/1', 'https://hrcak.srce.hr.evil.example/file/1', 'https://hrcak.srce.hr:8443/file/1'])('odbija %s bez zahtjeva', async (url) => {
+    const log: Log = []
+    expect(isClientPdfAllowed(url)).toBe(false)
+    expect(await ingest([noRobots, { match: /./, body: pdf(TITLE) }], { url, log })).toMatchObject({ ok: false, code: 'forbidden_url' })
+    expect(log).toEqual([])
+  })
+  it('zabrana u robots.txt i tekst drugog djela odbijaju se', async () => {
+    expect(await ingest([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /' }, file], { url: FILE })).toMatchObject({ ok: false, code: 'robots_disallowed' })
+    expect(await ingest([noRobots, { match: '/file/324788', body: pdf('Godisnji izvjestaj o proracunu') }], { url: FILE })).toMatchObject({ ok: false, code: 'wrong_work' })
+  })
+})
+
 describe('registar politika izvora', () => {
   it('izricito odbijanje vrijedi za svakoga, i kad adresu nije poslao klijent; nespomenut host nije odbijen', async () => {
     for (const url of ['https://podaci.dzs.hr/x.pdf', 'https://novi-web.dzs.hr/x.pdf', 'https://www.hnb.hr/x.pdf', 'https://eur-lex.europa.eu/x.pdf', 'https://www.tportal.hr/x.pdf']) {
@@ -90,7 +109,7 @@ describe('registar politika izvora', () => {
 describe('zahtjev za PDF', () => {
   const parse = (extra: object) => parseFetchRequest({ projectId: 'p1', ...extra })
   it('PDF i DOI dijele istu granicu; oblik se provjerava', () => {
-    expect(parse({ dois: ['10.1000/a'], pdfs: [{ url: URL_OK, title: TITLE, type: 'report', trust: true }] })).toEqual({ ok: true, value: { projectId: 'p1', dois: ['10.1000/a'], pdfs: [{ url: URL_OK, title: TITLE, type: 'report' }] } })
+    expect(parse({ dois: ['10.1000/a'], pdfs: [{ url: URL_OK, title: TITLE, type: 'report', trust: true }] })).toEqual({ ok: true, value: { projectId: 'p1', dois: ['10.1000/a'], works: [], pdfs: [{ url: URL_OK, title: TITLE, type: 'report' }] } })
     expect(parse({ pdfs: [{ url: URL_OK, title: TITLE, type: 'izmisljeno' }] })).toMatchObject({ ok: true, value: { dois: [], pdfs: [{ url: URL_OK, title: TITLE }] } })
     const one = { url: URL_OK, title: TITLE }
     for (const bad of [{ dois: ['10.1000/a', '10.1000/b'], pdfs: [one] }, { pdfs: [] }, { pdfs: 'x' }, { pdfs: [{ url: URL_OK }] }, { pdfs: [{ title: TITLE }] }, { pdfs: [null] }]) expect(parse(bad).ok).toBe(false)

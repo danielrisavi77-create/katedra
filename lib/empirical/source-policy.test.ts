@@ -38,6 +38,8 @@ const LOCKED: Record<string, string> = {
   'eurostat@2026-12-12': 'e57b0815e7d3d115',
   'gesis@2026-12-12': '933c00546b5d3554',
   'hrwac@2026-12-12': 'aad879de65057054',
+  'narodne-novine@2026-12-22': '59bdedeb35bb600f',
+  'odluke-sudovi@2026-12-22': 'afb3329dd6dcef65',
   'oecd@2026-12-12': 'ea50a8544ca86edd',
   'pubmed@2026-12-12': '02b9f0db19fab6f0',
   'sabor@2026-12-12': '2c9fbc00806a8411',

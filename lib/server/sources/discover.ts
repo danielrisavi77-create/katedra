@@ -20,7 +20,7 @@ import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 import { isInstitutionUrl, isPdfUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
-import { registerRefusal } from './web-pdf-policy'
+import { isHrcakFile, registerRefusal } from './web-pdf-policy'
 import type { WebHit } from '../../manuscript/source-web'
 
 export type MixBucket = keyof SourceMix
@@ -193,12 +193,11 @@ function withoutNote(c: SourceCandidate): SourceCandidate {
 }
 
 /**
- * Zasto katalog akata nema sluzbeni tekst clanaka (provjereno 2026-12-20): zakon.hr uvjetima zabranjuje robote i skrejpere i sam
- * kaze da nije sluzbeni izvor (robots.txt dopusta sve, ali uvjeti vrijede); narodne-novine.nn.hr nema provjerene uvjete ponovne
- * uporabe (nije u lib/empirical/source-policy.ts) i objavljuje izvorni tekst glasila, ne vazece procisceni tekst izmijenjenog
- * zakona; EUR-Lex automatskom klijentu vraca WAF izazov (HTTP 202). Zato je akt zapis s provjerenim identitetom i poveznicom.
+ * Odakle sluzbeni tekst clanaka (provjereno 2026-12-22): propisi RH iz snimke Narodnih novina i akti EU iz snimke Cellara
+ * (lib/server/legal-texts), nikad dohvatom pri radu. zakon.hr uvjetima zabranjuje robote i skrejpere i sam kaze da nije sluzbeni
+ * izvor; EUR-Lex automatskom klijentu vraca WAF izazov (HTTP 202). Narodne novine ne objavljuju vazeci procisceni tekst.
  */
-export const LEGAL_CATALOG_NOTE = 'Katalog najčešćih akata po pojmovima teme. Službeni tekst članaka Katedra ima samo za akte EU iz vlastite snimke (Opća uredba o zaštiti podataka, Povelja, dijelovi UEU-a i UFEU-a); za propise RH ga nema: zakon.hr uvjetima zabranjuje automatsko preuzimanje (i nije službeni izvor), Narodne novine nemaju provjerene uvjete ponovne uporabe, a EUR-Lex automatskom klijentu vraća WAF izazov. Otvori poveznicu, citiraj akt u verziji važećoj na datum rada, a članak navedi kao lokator.'
+export const LEGAL_CATALOG_NOTE = 'Katalog najčešćih akata po pojmovima teme. Službeni tekst članaka Katedra ima iz vlastite snimke: za akte EU (Opća uredba o zaštiti podataka, Povelja, dijelovi UEU-a i UFEU-a) i za propise RH iz Narodnih novina. Narodne novine objavljuju izvorni tekst i novele zasebno, pa članak koji je novela djelomično mijenjala nosi oznaku "mijenjan" i treba ga provjeriti u pročišćenom tekstu. Europska konvencija nema snimku. Pri radu se ništa ne preuzima: zakon.hr uvjetima zabranjuje automatsko preuzimanje (i nije službeni izvor), a EUR-Lex automatskom klijentu vraća WAF izazov. Otvori poveznicu, citiraj akt u verziji važećoj na datum rada, a članak navedi kao lokator.'
 
 /** Prednost web pogotka u poretku (bodovi registra su od 0 do oko 1,3): web pretraga je prvi put do izvora. */
 export const WEB_PRIORITY_BONUS = 1
@@ -939,8 +938,11 @@ export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdi
   return out
 }
 
-/** PDF web pogotka za puni tekst: sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
+
+/** PDF web pogotka za puni tekst: PDF članka u Hrčku, sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
 function withWebPdf(r: RankedSource): RankedSource {
+  // Hrčak: adresa pogotka je stranica članka, a PDF s nje (/file/<id>) je otvoren. Bez DOI-ja ga registri ne nalaze, pa se inače ni ne pokuša.
+  if (r.provider.includes(WEB_PROVIDER) && !r.doi && isHrcakFile(r.oaPdfUrl) && registerRefusal(new URL(r.oaPdfUrl as string)) === null) return { ...r, webPdfUrl: r.oaPdfUrl as string }
   if (!r.provider.includes(WEB_PROVIDER) || !r.url || !isPdfUrl(r.url) || registerRefusal(new URL(r.url)) !== null) return r
   return isInstitutionUrl(r.url) || (r.screening === 'yes' && modelReason(r)) ? { ...r, webPdfUrl: r.url } : r
 }

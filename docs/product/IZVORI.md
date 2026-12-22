@@ -134,8 +134,10 @@ konektori (EUR-Lex, Narodne novine, data-link) kao "poveznica za ručnu pretragu
    služi za skupljanje, ne za upit. Skupljanje metapodataka u indeks na serveru NIJE napravljeno: politika Hrčka
    (https://hrcak.srce.hr/en/politike) dopušta ponovnu uporabu metapodataka uz poveznicu i navod "HRČAK - Portal of
    Croatian scientific and professional journals", ali za indeksiranje i pretraživanje traži da se prije javi na
-   hrcak@srce.hr (naziv usluge, učestalost preuzimanja, svrha, IP adresa). To je odluka i kontakt vlasnika, a indeks
-   treba i pohranu na serveru (nema DDL-a u Katedri).
+   hrcak@srce.hr (naziv usluge, učestalost preuzimanja, svrha, IP adresa). Indeks treba i pohranu na serveru (nema DDL-a u Katedri).
+   **Puni tekst** (odluka vlasnika 2026-12-22): Katedra otvara PDF pojedinog članka (`/file/<broj>`) samo kad je odabran
+   za konkretan rad, uz `robots.txt` i ograničenje broja dohvata; nema masovnog preuzimanja. Vlasnik je odlučio da se Srcu
+   ne javlja.
 5d. **Primarni izvori EU** (`primary.ts`): za prepoznato područje politike (npr. ZVSP) katalog osnivačkih
    ugovora po CELEX broju (UEU `12016M/TXT`, UFEU `12016E/TXT`) s člancima kao lokatorima. Bez mrežnog dohvata:
    EUR-Lex automatskom klijentu vraća WAF izazov (HTTP 202 bez tijela, provjereno 2026-12-12) koji Katedra ne

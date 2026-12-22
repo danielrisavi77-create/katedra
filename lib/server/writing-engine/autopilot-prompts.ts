@@ -14,7 +14,7 @@ import {
   type AiStatementNeed, type AutopilotPlan, type BodyText, type PlanChapter, type PlanSubchapter,
 } from '../../manuscript/autopilot'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
-import { newConclusionSources } from '../../academic/plan-consistency'
+import { materialKeys, newConclusionSources } from '../../academic/plan-consistency'
 import { countDocumentWords } from '../../manuscript/model'
 import type { ManuscriptSectionV1, ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
@@ -140,6 +140,18 @@ export function metadataOnlyKeys(sourceList: string): string[] {
   return keys
 }
 
+/**
+ * Raspored izvora s građom prema najmanjem broju citiranih: tekst citira gotovo samo izvore koje plan dodijeli
+ * potpoglavlju, pa plan s 15 izvora ne može dati rad s 25 citiranih. Izvor bez građe ne ulazi u račun.
+ */
+function allocationLines(manuscript: ManuscriptV1, passages: readonly EvidenceSnapshot[], min: number | undefined): string[] {
+  if (!min || !manuscript.sources.length) return []
+  const keys = materialKeys(manuscript.sources, new Set(passages.map((item) => item.sourceId)))
+  if (!keys.length) return []
+  const goal = Math.min(min, keys.length)
+  return [`RASPORED IZVORA: rad traži najmanje ${min} citiranih izvora, a sažetak ili puni tekst ima njih ${keys.length} (${keys.join(', ')}). Potpoglavljima ukupno rasporedi najmanje ${goal} različitih izvora s građom, svaki ondje gdje njegova građa nosi tvrdnju; izvor koji temi potpoglavlja ne odgovara ne dodjeljuj radi broja.${keys.length < min ? ` Preostalih ${min - keys.length} ne nadoknađuj izvorima bez građe: opiši ih u "additionalSources" s oznakom [D].` : ''}`, '']
+}
+
 /** Poruke za korak "Plan rada": doktrina structure + planning u sažetom obliku, jedan poziv (capability contextual_ai). */
 export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'; content: string }> {
   const { manuscript, profile } = input
@@ -202,6 +214,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     ...(passages.length ? ['Uz izvor s punim tekstom ovdje stoji jedan odlomak; pisanje poglavlja dobiva ih više, pa takav izvor smije nositi potpoglavlje.'] : []),
     ...(metadataOnly.length ? [`IZVORI SAMO S METAPODACIMA (${metadataOnly.join(', ')}): ne planiraj ih kao nosače tvrdnji ni definicija u "sources" potpoglavlja ili poglavlja; smiju stajati samo kao [D] u "additionalSources" (izvadak ili puni tekst tek treba pribaviti) ili u opisu kao "vidi i", bez tvrdnje što u njima piše.`] : []),
     '',
+    ...allocationLines(manuscript, passages, input.spec?.minSources.total),
     PLAN_SCOPE[manuscript.workType],
     'PRAVILA PLANA:',
     big
@@ -286,6 +299,15 @@ export function numberedVisuals(plan: Pick<AutopilotPlan, 'chapters'>, chapter: 
   return out ?? { lines: [...(chapter?.visuals ?? [])], before: '' }
 }
 
+const IMPLICATION_PART = /implikacij|preporuk|rasprav/i
+
+/** Nosi li uvjetne implikacije drugi dio plana: drugo poglavlje ili drugo potpoglavlje istog poglavlja od onog koje se piše. */
+function implicationsElsewhere(plan: AutopilotPlan | null | undefined, own: PlanChapter | null | undefined, part?: number): boolean {
+  if (plan?.chapters.some((chapter) => chapter !== own && (chapter.role === 'rasprava' || /rasprav/i.test(chapter.title) || chapter.subchapters?.some((sub) => IMPLICATION_PART.test(sub.title))))) return true
+  const current = part ? own?.subchapters?.[part - 1] : undefined
+  return Boolean(current && !IMPLICATION_PART.test(current.title) && own?.subchapters?.some((sub) => IMPLICATION_PART.test(sub.title)))
+}
+
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
 export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false, legal = false, theoretical: nonDraft, uncovered = [] }: ChapterInstructionInput): string {
   const parts = [base]
@@ -319,13 +341,13 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   const chapterRole = planChapterFor(plan, section)?.role
   const theoretical = nonDraft ?? spec?.method?.kind === 'teorijski'
   // Prednost: podaci studenta, pravni rad, teorijski rad, nacrt bez podataka.
-  if (!hasData && chapterRole) parts.push(...(legal ? legalChapterLines(chapterRole) : noDataChapterLines(chapterRole, section.title, theoretical)))
+  if (!hasData && chapterRole) parts.push(...(legal ? legalChapterLines(chapterRole) : noDataChapterLines(chapterRole, section.title, theoretical, implicationsElsewhere(plan, planChapterFor(plan, section), part))))
   if (decisions.length) parts.push(`MEMORIJA RADA (odluke iz ranijih poglavlja):\n${decisions.map((line) => `- ${line}`).join('\n')}`)
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
   if (part && sub) {
     const fresh = new Set(chapterRole === 'zakljucak' && plan ? newConclusionSources(plan) : [])
     parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, { ...sub, sources: sub.sources.filter((item) => !fresh.has(item.replace(/^\[|\]$/g, ''))) }, {
-      intro: chapterRole === 'uvod',
+      intro: chapterRole === 'uvod' ? introElementsByPart(planChapterFor(plan, section)?.subchapters ?? [])[part - 1] ?? [] : null,
       uncovered,
       draft: !hasData && !legal && !theoretical && Boolean(chapterRole && NO_DATA_DRAFT_ROLES.has(chapterRole)),
     }))
@@ -365,6 +387,20 @@ export function introElementsOf(sub: Pick<PlanSubchapter, 'title' | 'content'>):
   return INTRO_ELEMENTS.filter(([, pattern]) => pattern.test(folded)).map(([name]) => name)
 }
 
+/**
+ * Elementi uvoda podijeljeni potpoglavljima bez ponavljanja: element pripada prvom potpoglavlju koje ga ima u naslovu, a
+ * bez takvog prvom koje ga ima u opisu. Prije su 1.1 i 1.2 oba dobila istraživačko pitanje.
+ */
+export function introElementsByPart(subs: ReadonlyArray<Pick<PlanSubchapter, 'title' | 'content'>>): string[][] {
+  const inTitle = subs.map((sub) => introElementsOf({ title: sub.title, content: '' }))
+  const all = subs.map((sub) => [...new Set([...introElementsOf({ title: sub.title, content: '' }), ...introElementsOf({ title: '', content: sub.content })])])
+  const owner = (name: string): number => { const at = inTitle.findIndex((list) => list.includes(name)); return at >= 0 ? at : all.findIndex((list) => list.includes(name)) }
+  const parts = subs.map((_sub, index) => INTRO_ELEMENTS.map(([name]) => name).filter((name) => owner(name) === index))
+  // Kontekst kojeg plan ne imenuje nosi prvo potpoglavlje kad mu drugi element nije dodijeljen.
+  if (parts.length && !parts[0].length && owner(INTRO_ELEMENTS[0][0]) < 0) parts[0] = [INTRO_ELEMENTS[0][0]]
+  return parts
+}
+
 /** Potpoglavlje koje nosi tablicu (operacionalizacija, plan analize): tablica se ne broji u riječi proze. */
 const TABLE_SUBCHAPTER = /tablic|operacionalizacij/i
 
@@ -377,8 +413,8 @@ const DEFINITION_SUBCHAPTER = /(^|\s)(pojam|pojmov|definicij|određenje)/i
  */
 export const SUBCHAPTER_FLOOR_SHARE = 0.9
 
-function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, { intro = false, draft = false, uncovered = [] }: { intro?: boolean; draft?: boolean; uncovered?: readonly string[] } = {}): string {
-  const elements = intro ? introElementsOf(sub) : []
+function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, { intro = null, draft = false, uncovered = [] }: { intro?: readonly string[] | null; draft?: boolean; uncovered?: readonly string[] } = {}): string {
+  const elements = intro ?? []
   const structure = elements.includes('pregled strukture')
   const withTable = TABLE_SUBCHAPTER.test(`${sub.title} ${sub.content}`)
   return [
@@ -386,7 +422,7 @@ function subchapterInstruction(part: number, total: number, sub: PlanSubchapter,
     sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze${uncovered.length ? `. Donje granice nema: građa ne spominje predmet potpoglavlja (${uncovered.join(', ')}), pa napiši samo ono što građa nosi i što nedostaje označi s ${MARKERS.needsSource}, makar tekst bio znatno kraći` : `, a ciljaj na ${sub.words}${draft ? ': nosi ih opis postupka; kad je postupak opisan, stani i ispod cilja, ne puni tekst' : ` (ne ispod ${Math.max(1, Math.round(sub.words * SUBCHAPTER_FLOOR_SHARE))}): zbroj potpoglavlja je opseg poglavlja, pa preniska duljina ostavlja poglavlje ispod cilja`}`}. Naslovi, retci tablice i tekst fusnota ne broje se u riječi proze${withTable ? ' (tablica je dodatak proze, ne njezin dio)' : ''}. Ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
     `Što ide unutra: ${(sub.content || 'prema planu poglavlja').replace(/[.!?…\s]+$/u, '')}.`,
     sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
-    ...(intro ? [`ELEMENTI UVODA U OVOM DIJELU: ${elements.length ? elements.join(', ') : 'oni koje opisuje potpoglavlje'}; ostale elemente uvoda nose drugi dijelovi i ovdje ih ne piši.`] : []),
+    ...(intro ? [`ELEMENTI UVODA U OVOM DIJELU: ${elements.length ? elements.join(', ') : 'oni koje opisuje potpoglavlje'}; ostale elemente uvoda nose drugi dijelovi i ovdje ih ne piši, ni kad ih opis iznad spominje.`] : []),
     DEFINITION_SUBCHAPTER.test(sub.title) ? 'DEFINICIJE: ovdje definiraj samo pojmove koje imenuje plan (sporne, uže korištene ili različito shvaćene) i reci zašto rad bira to značenje; standardne pojmove struke ne definiraj.' : '',
     'Opseg poglavlja naveden gore je zbroj svih potpoglavlja; ovaj poziv piše samo opseg ovog potpoglavlja.',
     `Naslov potpoglavlja ("${sub.title}") i naslov poglavlja u tekst rada umeće sustav iznad tvog teksta: ne piši ga ni u kojem obliku i ne počinji prvu rečenicu njegovim ponavljanjem, nego sadržajem.`,

@@ -104,7 +104,7 @@ describe('bazen: propisi ulaze kroz discoverSources', () => {
   })
 })
 
-describe('sluzbeni tekst akata se ne preuzima (provjera 2026-12-20: zakon.hr zabranjuje robote, NN bez uvjeta, EUR-Lex WAF)', () => {
+describe('sluzbeni tekst akata se ne preuzima pri radu (zakon.hr zabranjuje robote, EUR-Lex WAF, NN i Cellar iz snimke)', () => {
   const spec = resolvePaperSpec({ discipline: 'pravo', workType: 'd', topic: TOPIC })
   it('red pokrivenosti navodi razloge, a pretraga ne salje nijedan zahtjev prema zakon.hr, Narodnim novinama ni EUR-Lexu', async () => {
     const log: Array<{ url: string; headers: Record<string, string> }> = []

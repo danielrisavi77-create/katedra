@@ -82,11 +82,16 @@ export function sectionRole(
   if (foreignAbstractLanguage(title || '')) return 'sazetak_strani'
   if (/\b(summary|abstract)\b|sazetak.*(engl|eng\.)|(engl|eng\.).*sazetak/.test(t)) return 'summary'
   if (/^sazetak\b|^kratki sazetak/.test(t)) return 'sazetak'
-  if (/^(popis )?(koristene |citirane )?(literatur|bibliografij)|^izvori( i literatura)?$|^references?\b|^bibliography\b|^literatura\b/.test(t)) return 'literatura'
-  if (/^(prilog|prilozi|dodatak|dodaci|appendix|appendices)\b/.test(t)) return 'prilozi'
-  if (/^(zakljucak|zakljucna|zakljucci|conclusions?\b)/.test(t)) return 'zakljucak'
-  if (/^(uvod|uvodno|uvodna|introduction)\b/.test(t)) return 'uvod'
-  if (/^(cilj|ciljevi|ciljevi i hipoteze|cilj i hipotez|hipotez|svrha|aim|objectives?)\b/.test(t)) return 'cilj'
+  // Pregled literature je poglavlje, ne popis; popis s bilo kojim pridjevom ("popis upotrijebljene literature") je literatura.
+  if (/^literaturni pregled|^pregled\b.*(literatur|(dosadasnj|prethodn|relevantn)\w* istrazivanj)|^historiografij/.test(t)) return 'pregled_literature'
+  if (/^popis\b.*(literatur|bibliografij)|^literaturverzeichnis\b|^izvori( i literatura)?$|^references?\b|^bibliography\b|^(koristena |citirana )?(literatur|bibliografij)/.test(t)) return 'literatura'
+  if (/^(prilog|prilozi|dodatak|dodaci|appendix|appendices|anhang)\b/.test(t)) return 'prilozi'
+  if (/^(zakljucak|zakljucna|zakljucci|zakljucni dio|conclusions?\b|schlusswort|schlussfolgerung)/.test(t)) return 'zakljucak'
+  if (/^(uvod|uvodno|uvodna|uvodni dio|introduction|einfuhrung|einleitung)\b/.test(t)) return 'uvod'
+  if (/^(cilj|ciljevi|ciljevi i hipoteze|cilj i hipotez|hipotez|svrha|aim|objectives?)\b|^(hipotez[ae]|polazista i hipoteze|problemi?)( istrazivanja)?$/.test(t)) return 'cilj'
+  // Razrada koja u nazivu spominje raspravu ("Razrada teme i rasprava") je tijelo rada, ne IMRaD rasprava.
+  if (/^(raz|ob)rada\b.*(rasprav|diskusij)/.test(t)) return 'razrada'
+  if (/^teorijsk\w* okvir i metodolog/.test(t)) return 'teorija'
   if (/metod|ispitanici|materijal|metodolog|postupak istrazivanja|istrazivacki dizajn|methods?\b|methodology/.test(t)) return 'metodologija'
   if (/pregled (literature|istrazivanja|podrucja|stanja|dosadasnjih)|literature review|prethodna istrazivanja|dosadasnja istrazivanja|related work|state of the art/.test(t)) return 'pregled_literature'
   if (/^pregled$/.test(t)) return 'pregled_literature'
@@ -97,6 +102,10 @@ export function sectionRole(
   if (/rezultat|results?\b|nalaz/.test(t)) return 'rezultati'
   // Umjetnost: "Kontekst" je teorijski okvir rada.
   if (discipline === 'umjetnost' && /^kontekst\b/.test(t)) return 'teorija'
+
+  // Prirodne i tehničke struke: "Opći dio" je pregled područja, "Eksperimentalni dio" materijali i postupci.
+  if (/^opci dio\b/.test(t)) return 'pregled_literature'
+  if (/^eksperimentalni dio\b/.test(t)) return 'metodologija'
 
   if (kind === 'conclusion') return 'zakljucak'
   if (kind === 'references') return 'literatura'

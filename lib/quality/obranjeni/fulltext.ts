@@ -4,7 +4,7 @@
 // Odlomci zatim idu kroz sectionEvidence (lib/evidence/snapshot.ts) kao u pregledniku.
 import { recordForSource } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
-import { FULLTEXT_MAX_DOIS, fullTextTargets } from '../../manuscript/source-discovery'
+import { FULLTEXT_MAX_DOIS, fullTextTargets, openalexIdOf } from '../../manuscript/source-discovery'
 import { ingestOpenFullText, type FullTextCandidate, type IngestFullTextResult } from '../../server/sources/fulltext'
 import type { SourceCandidate } from '../../server/sources/types'
 
@@ -12,7 +12,7 @@ import type { SourceCandidate } from '../../server/sources/types'
 export const BENCHMARK_FULLTEXT_MAX = FULLTEXT_MAX_DOIS
 
 export interface FullTextReport {
-  /** Izvori s DOI-jem za koje je dohvat pokušan. */
+  /** Izvori (DOI, OpenAlex ID ili PDF web pogotka) za koje je dohvat pokušan. */
   attempted: number
   /** Izvori za koje su odlomci izvučeni. */
   withPassages: number
@@ -35,7 +35,7 @@ export async function fetchCaseFullText(input: { candidates: readonly SourceCand
   for (const target of targets) {
     let got: IngestFullTextResult
     try {
-      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, type: target.type, firstPage: target.firstPage ?? null, ...(target.webPdfUrl ? { webPdfUrl: target.webPdfUrl, authors: target.authors.map((author) => author.family) } : {}) }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
+      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, type: target.type, firstPage: target.firstPage ?? null, ...(openalexIdOf(target) ? { openalexId: openalexIdOf(target) } : {}), ...(target.webPdfUrl ? { webPdfUrl: target.webPdfUrl, authors: target.authors.map((author) => author.family) } : {}) }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
     } catch {
       got = { ok: false, code: 'fetch_failed', attempts: [] }
     }

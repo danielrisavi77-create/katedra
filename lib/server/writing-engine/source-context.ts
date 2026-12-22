@@ -36,9 +36,38 @@ const ABSTRACT_SHORT_CHARS = 280
 /** Sažetak do ovoliko iznad granice prikazuje se cijel: bolje 20% duži izvadak nego izgubljena zadnja rečenica. */
 export const ABSTRACT_GRACE = 1.2
 
-/** Izvadak sažetka: cijel ako je tek malo iznad granice, inače rez na kraju rečenice ili riječi. */
+/** Rečenica koja nosi nalaz ili zaključak: oznaka strukturiranog sažetka ("Findings ...") ili glagol nalaza (hr, en, fr). */
+const FINDING_SENTENCE = /^(?:findings?|results?|conclusions?|rezultati|nalazi|zaključ(?:ak|ci)|résultats|conclusion)(?=[\s:.])|(?<!\p{L})(?:(?:findings?|results?|analysis|study|data|we|authors?)\s+(?:\p{L}+\s+){0,3}?(?:indicates?|shows?|showed|suggests?|reveals?|revealed|demonstrates?|confirms?|confirmed|finds?|found|conclude[sd]?)|(?:rezultati|nalazi|analiza|istraživanje|podaci|rad)\s+(?:\p{L}+\s+){0,3}?(?:pokazuj[eu]|pokazal[aoi]|pokazao|upućuj[eu]|potvrđuj[eu]|potvrdil[aoi]|otkrivaj[u]?|sugerira(?:ju)?)|(?:utvrđeno|pokazalo se|zaključeno|zaključuje se)|(?:résultats|étude|analyse)\s+(?:\p{L}+\s+){0,3}?(?:montre(?:nt)?|révèle(?:nt)?|indique(?:nt)?|suggère(?:nt)?))(?!\p{L})/iu
+/** Cilj rada: bez njega nalaz nema na što se odnosi. */
+const PURPOSE_SENTENCE = /(?<!\p{L})(?:purpose|aims?|objective|cilj|svrha|objectif)(?!\p{L})/iu
+
+/**
+ * Izvadak sažetka: cijel ako je tek malo iznad granice. Dulji sažetak s prepoznatim nalazom daje nalaze i zaključak, zatim cilj, a
+ * uvodne rečenice tek ako ostane mjesta (test engina out10: rez od početka je završio prije nalaza). Izostavljeno stoji kao "…",
+ * a rečenice su doslovne i u izvornom redoslijedu. Bez prepoznatog nalaza: rez na kraju rečenice ili riječi.
+ */
 export function abstractExcerpt(text: string, max: number): string {
-  return text.length <= Math.round(max * ABSTRACT_GRACE) ? text : clipAtWord(text, max)
+  if (text.length <= Math.round(max * ABSTRACT_GRACE)) return text
+  const sentences = text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d("„«])/u)
+  const first = sentences.findIndex((sentence) => FINDING_SENTENCE.test(sentence))
+  if (first < 0) return clipAtWord(text, max)
+  const join = (picked: ReadonlySet<number>): string => {
+    let out = ''
+    let last = -1
+    for (const index of [...picked].sort((a, b) => a - b)) {
+      out += `${index > last + 1 ? `${out ? ' ' : ''}… ` : out ? ' ' : ''}${sentences[index]}`
+      last = index
+    }
+    return last < sentences.length - 1 ? `${out} …` : out
+  }
+  const rank = (index: number) => (FINDING_SENTENCE.test(sentences[index]) ? 0 : PURPOSE_SENTENCE.test(sentences[index]) ? 1 : index > first ? 2 : 3)
+  const picked = new Set<number>()
+  for (const index of sentences.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b)) {
+    picked.add(index)
+    if (join(picked).length > max) picked.delete(index)
+  }
+  // Nalaz dulji od cijelog izvatka: počinje njime i reže se na riječi.
+  return [...picked].some((index) => rank(index) === 0) ? join(picked) : `… ${clipAtWord(sentences.slice(first).join(' '), max - 2)}`
 }
 const PASSAGE_QUOTE_CHARS = 700
 const TITLE_CHARS = 220
@@ -252,6 +281,10 @@ const QUALITY_RULE = '- Izvor s oznakom "klasa E" ili "klasa X" ne nosi nijednu 
 /** glas_fpzg.md §3 i pisanje.md §2: pravni izvor citira se kraticom iz retka i člankom, ne stranicom. */
 const LEGAL_RULE = `- Pravni izvor s oznakom "${LEGAL_LOCATOR_TAG}": ključ za citat je kratica iz retka (prvi put puni naziv i "u nastavku: kratica"), lokator je članak, npr. (UEU, 2016: čl. 24), nikad ${MARKERS.checkPage}. Broj članka uzmi iz odlomka "čl. N" ili iz izvatka; što piše u članku tvrdi samo iz odlomka službenog teksta, a broj koji nemaš u građi nosi ${MARKERS.checkArticle}.`
 
+/** Oznaka članka koji je novela djelomično mijenjala (lib/server/legal-texts, Narodne novine): tekst uz nju nije važeći. */
+export const AMENDED_TAG = 'MIJENJAN: NN'
+const AMENDED_RULE = `- Odlomak propisa s oznakom "MIJENJAN" nosi raniji tekst članka i uputu novele, a ne važeći tekst: ne navodi ga kao ono što zakon danas propisuje. Smiješ reći da je članak mijenjan, uz broj NN iz oznake, a svaka tvrdnja o sadržaju članka nosi ${MARKERS.checkArticle} i u popisu RUČNO PROVJERI napomenu da se provjeri pročišćeni tekst.`
+
 /** Presuda: točka iz teksta odlomka. Odlomak s više točaka: broj ispred rečenice u odlomku označava početak te točke. */
 const judgmentRule = (footnotes: boolean): string => `- Sudska odluka s oznakom "${JUDGMENT_LOCATOR_TAG}": lokator je točka, npr. ${footnotes ? '^[Naziv predmeta, br. zahtjeva ili predmeta, sud, t. 45]' : '(Naziv predmeta, godina: t. 45)'}, nikad "čl. N" ni "str. N". Broj točke uzmi samo iz oznake "t. N" uz odlomak; kad odlomak nosi više točaka ("t. 45 do 46"), točka počinje svojim brojem u tekstu odlomka ("46. ..."), a tekst prije njega pripada prethodnoj. Bez poznate točke stavi ${MARKERS.checkPage}${footnotes ? ' iza zatvorene fusnote' : ' umjesto lokatora'}.`
 
@@ -289,6 +322,7 @@ export function sourceRules(options: { unitId?: string | null; withQualityClass?
   if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
   if (usesAbstractFirstPage(options.unitId)) rules = `${rules}\n${WHOLE_WORK_RULE_FPZG}`
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${options.footnotes ? LEGAL_RULE_FOOTNOTES : LEGAL_RULE}`
+  if (options.block?.includes(AMENDED_TAG)) rules = `${rules}\n${AMENDED_RULE}`
   if (options.block?.includes(JUDGMENT_LOCATOR_TAG)) rules = `${rules}\n${judgmentRule(Boolean(options.footnotes))}`
   if (options.footnotes) rules = rules.replace(KEY_RULE, KEY_RULE_FOOTNOTES).replace(SECONDARY_RULE, SECONDARY_RULE_FOOTNOTES)
   return options.withQualityClass ? `${rules}\n${QUALITY_RULE}` : rules

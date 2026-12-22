@@ -81,8 +81,8 @@ describe('buildWritingBrief', () => {
     s.targetWords = 900
     const text = buildWritingBrief({ manuscript: m, sectionId: s.id })
     expect(text).toContain('dio 3/5 "Analiza i rasprava" (analiza)')
-    expect(text).toContain('prije njega "Teorijski okvir"')
-    expect(text).toContain('poslije "Zaključak"')
+    expect(text).toContain('prethodi mu "Teorijski okvir"')
+    expect(text).toContain('slijedi "Zaključak"')
     expect(text).toContain('oko 900 riječi')
   })
 

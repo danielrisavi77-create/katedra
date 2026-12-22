@@ -200,6 +200,14 @@ describe('puni tekst PDF-a web pogotka', () => {
     expect(res.candidates.flatMap((c) => c.webPdfUrl ?? []).sort()).toEqual(['https://azop.hr/s.pdf', PDF])
     expect(isPdfUrl('https://primjer.org/stranica')).toBe(false)
   })
+  it('PDF članka u Hrčku bez DOI-ja ulazi među pokušaje; s DOI-jem ga nalaze registri, a tuđa ili sitnija adresa nije Hrčkov PDF', () => {
+    const hrcak = (over: Partial<RankedSource>) => mk('article', { provider: ['web', 'web-landing'], url: 'https://hrcak.srce.hr/clanak/427112', oaPdfUrl: 'https://hrcak.srce.hr/file/427112', ...over })
+    const pdfs = (over: Partial<RankedSource>) => select(quota({}, null, 1), [[hrcak(over), 'maybe']]).candidates.flatMap((c) => c.webPdfUrl ?? [])
+    expect(pdfs({ doi: null })).toEqual(['https://hrcak.srce.hr/file/427112'])
+    expect(pdfs({ doi: '10.1234/abc' })).toEqual([])
+    expect(pdfs({ doi: null, oaPdfUrl: 'https://hrcak.srce.hr.primjer.org/file/427112' })).toEqual([])
+    expect(pdfs({ doi: null, oaPdfUrl: null })).toEqual([])
+  })
   it('u aplikaciji (bez ocjene na posluzitelju) poveznicu dobiva samo sluzbeni PDF koji registar politika ne odbija', async () => {
     const report = (url: string, title: string) => hit({ url, title, type: 'izvjestaj' })
     const res = await discover([report('https://azop.hr/s.pdf', 'Prvi dokument'), report('https://podaci.dzs.hr/s.pdf', 'Drugi dokument'), report('https://primjer.org/s.pdf', 'Treci dokument')])

@@ -13,7 +13,7 @@ import { screenedSource, signedScreen } from '../../../../lib/server/sources/__f
 
 const c = (n: number): SourceCandidate => ({
   id: `doi:10.1000/t${n}`, title: `Izvor ${n}`, authors: [{ family: 'Horvat', given: 'Ana' }], year: 2020, venue: 'V', type: 'article', doi: `10.1000/t${n}`, url: null,
-  oaPdfUrl: null, abstract: null, language: 'hr', citedBy: 1, provider: ['openalex'], peerReviewed: true, retrievedAt: '',
+  oaPdfUrl: null, abstract: null, language: 'hr', citedBy: 1, provider: ['crossref'], peerReviewed: true, retrievedAt: '',
 })
 const rec = (sourceId: string): EvidenceSourceRecord => ({
   sourceId, fileName: 'x.pdf', pageCount: 1, pageKind: 'printed', hints: {}, textChars: 5, ingestedAt: '2026-12-11T00:00:00.000Z',

@@ -36,7 +36,8 @@ describe('signal otvorenog pristupa iz metapodataka', () => {
     expect(scoreCandidate(rs('z', { oaPdfUrl: 'https://x.org/z.pdf' }), ['rad'], ctx).score).toBe(scoreCandidate(open('z'), ['rad'], ctx).score)
   })
   it('puni tekst: otvoreni (is_oa) idu prvi u red za dohvat', () => {
-    const list = [rs('a'), rs('b'), open('c')]
+    const unknown = { provider: ['crossref' as const] }
+    const list = [rs('a', unknown), rs('b', unknown), open('c')]
     expect(fullTextTargets(list, new Set(['a', 'b', 'c']), 2).map((c) => c.id)).toEqual(['c', 'a'])
   })
 })
