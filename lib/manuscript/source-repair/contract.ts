@@ -1,0 +1,19 @@
+// Podaci zadatka source_repair (dio ugovora /api/chat): rečenice s nalazom i oznake odlomaka koji već idu uz zahtjev.
+// Bez uputa modelu: uputu gradi server (lib/server/writing-engine/source-repair.ts).
+import type { EvidenceSnapshot } from '../ai-task-contract'
+
+export interface SourceRepairItem {
+  /** Rečenica u kojoj su citati zamijenjeni oznakama ⟦1⟧, ⟦2⟧ ... */
+  sentence: string
+  /** Što oznaka zamjenjuje, redom ("Tao i sur. (2025)"). */
+  marks: string[]
+  problem: string
+  note: string
+  /** Odlomci za ovu rečenicu, redom P1, P2 ...: passageRef odlomka iz context.evidence ili abstractRef izvora. */
+  passages: string[]
+}
+
+export const SOURCE_REPAIR_LIMITS = { items: 8, sentenceChars: 1_200, marks: 12, markChars: 300, noteChars: 500, passages: 5, refChars: 300 } as const
+
+export const passageRef = (item: Pick<EvidenceSnapshot, 'sourceId' | 'pageLabel' | 'passage'>): string => `${item.sourceId}|${item.pageLabel ?? ''}|${item.passage}`
+export const abstractRef = (sourceId: string): string => `sazetak|${sourceId}`
