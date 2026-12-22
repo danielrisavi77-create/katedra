@@ -9,8 +9,8 @@ import { createManuscript, createSection } from '../../../../lib/manuscript/mode
 import { sourceRepairViews } from '../../../../lib/manuscript/source-repair/view'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { skipStudioHold } from '../../../../test/short-pacing'
-import { repairBudget, resetRepairBudgetsForTests } from './source-repair-step'
-import { json, routeFetch, screenedTestSource, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
+import { repairBudget, repairChapterSources, resetRepairBudgetsForTests } from './source-repair-step'
+import { json, routeFetch, screenedTestSource, screenStream, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
 const CLAIM = 'Oporavak turizma uvijek je isključivo vrijednosni (Horvat, 2020).'
@@ -74,6 +74,42 @@ describe('popravak izvora iza provjere citata', () => {
     await waitFor(() => expect(view.result.current.session.phase).toBe('completed'), { timeout: 5000 })
     expect(tasks().some((body) => body.task.kind === 'source_repair')).toBe(false)
   }, 10000)
+
+  it.each([
+    ['da', true],
+    ['ne', false],
+  ])('ciljana pretraga ide postojećim rutama, a izvor ulazi u rad samo s potpisanom presudom "da" (%s)', async (ocjena, enters) => {
+    const claim = 'Prihod po noćenju rastao je brže od dolazaka [TREBA IZVOR].'
+    const found = { id: 'doi:10.1000/novi', title: 'Prihod po noćenju', authors: [{ family: 'Novak', given: 'Petra' }], year: 2022, doi: '10.1000/novi', provider: ['crossref'], abstract: 'Rad pokazuje da je prihod po noćenju rastao brže od dolazaka.', type: 'article' }
+    const urls: string[] = []
+    let round = 0
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      urls.push(String(url))
+      const body = JSON.parse(String(init.body))
+      if (String(url).endsWith('/discover')) return json(200, { candidates: [found], reserve: [], maybe: [], concepts: [], queries: [], warnings: [] })
+      if (String(url).endsWith('/fetch')) return json(200, { results: [] })
+      if (body.task.kind === 'source_screen') return screenStream(body, JSON.stringify({ ocjene: [{ id: found.id, ocjena, razlog: 'Izravno o prihodu.' }] }))
+      if (body.task.kind === 'citation_check') return check([])
+      round += 1
+      const item = body.context.repairItems[0]
+      const own = item.passages.indexOf(`sazetak|${found.id}`)
+      return streamOf(JSON.stringify({ popravci: [round === 1 ? { id: 1, radnja: 'nista', odlomak: null, recenica: '', traziti: true } : { id: 1, radnja: 'podupire', odlomak: `P${own + 1}`, recenica: '', traziti: false }] }))
+    })
+    const work = manuscript()
+    const text = `Uvodna rečenica najavljuje temu. ${claim} Završna rečenica zaokružuje misao.`
+    const sectionId = work.sections[0].id
+    let session: LiveSession = { source: 'chat', phase: 'running', activeTaskId: null, error: null, tasks: [{ id: 'c', kind: 'chapter', title: 'Uvod', status: 'needs_decision', sectionId }], chapters: { c: { taskId: 'c', sectionId, title: 'Uvod', text, decision: 'pending', citations: { status: 'done', findings: [{ id: 'f', quote: claim, problem: 'oznaka', note: 'Čeka izvor.', severity: 'vazno', origin: 'local', located: true }], counts: { total: 1, kriticno: 0, vazno: 1, sitno: 0, markers: 1 }, uncitedSources: [] } } } }
+    const addSources = vi.fn(async () => true)
+    const next = await repairChapterSources({
+      manuscript: work, taskId: 'c', sectionId, plan: null, store: createMemoryEvidenceStore(), signal: new AbortController().signal, session: () => session, apply: (action) => { session = liveReducer(session, action) }, isBudgetError: () => false, addSources,
+      style: { key: 'apa7', known: true, origin: 'struka', confirmed: false, footnotes: false, numeric: false, pages: 'navod' },
+    })
+    expect(urls.filter((url) => url.includes('/api/sources/')).map((url) => url.split('/').pop())).toEqual(enters ? ['discover', 'fetch'] : ['discover'])
+    expect(addSources).toHaveBeenCalledTimes(enters ? 1 : 0)
+    // Novi izvor ide na kraj popisa: ključevi postojećih izvora ostaju isti.
+    expect(next.sources.map((source) => source.id)).toEqual(enters ? [work.sources[0].id, found.id] : [work.sources[0].id])
+    expect(session.chapters.c.text).toBe(enters ? text.replace(' [TREBA IZVOR]', ' (Novak, 2022)') : text)
+  })
 
   it('uređeno ili prihvaćeno poglavlje ne prima popravak', () => {
     const base: LiveSession = { source: 'chat', phase: 'running', activeTaskId: null, error: null, tasks: [{ id: 'c', kind: 'chapter', title: 'Uvod', status: 'needs_decision', sectionId: 's' }], chapters: { c: { taskId: 'c', sectionId: 's', title: 'Uvod', text: 'Staro.', decision: 'pending', citations: { status: 'done', findings: [], counts: { total: 0, kriticno: 0, vazno: 0, sitno: 0, markers: 0 }, uncitedSources: [] } } } }
