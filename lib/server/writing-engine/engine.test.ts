@@ -210,7 +210,7 @@ describe('zadatak diagram', () => {
   })
   const build = async (task: Record<string, unknown>, text?: string) => {
     const parsed = parseWritingTaskRequest(body(task, text))
-    if (!parsed.ok) return parsed
+    if (parsed.ok === false) return { ok: false as const, status: parsed.status, text: '' }
     return { ok: true as const, text: buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null })[0].content }
   }
 
