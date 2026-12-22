@@ -65,7 +65,7 @@ import type { DiagramKind } from '../../../lib/manuscript/diagrams'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
-import { ChatStreamError, chatResponseFailure } from '../../../lib/manuscript/chat-stream'
+import { ChatStreamError, chatResponseFailure, networkFailure } from '../../../lib/manuscript/chat-stream'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
 import { appendSources } from '../../../lib/manuscript/source-discovery'
@@ -597,11 +597,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }
 
   // `transcript`: studentov prijepis (Ispričaj poglavlje) umjesto označenog teksta; prijedlog se dodaje, ništa ne mijenja.
-  const runAi = async (action: ManuscriptAiAction, instruction?: string, transcript?: string) => {
+  /** Vraća false samo kad zahtjev nije uspio, da urednik vrati upisano pitanje. */
+  const runAi = async (action: ManuscriptAiAction, instruction?: string, transcript?: string): Promise<boolean | void> => {
     if (!manuscript || !activeSection || assistantBusy) return
     if (!user) {
       setAssistantError('Prijavi se kako bi Katedra mogla pripremiti AI prijedlog.')
-      return
+      return false
     }
     setAssistantError('')
     setAssistantBusy(true)
@@ -668,12 +669,14 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setProposalNotes({ proposalId: base.id, notes: split.notes })
       originLog.offer(split.body)
       setProposal({ ...base, proposedText: split.body, status: 'ready' })
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === 'AbortError') return
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
       ledgerAttempt.fail()
       setProposal(null)
+      const error = networkFailure(cause)
       setAssistantError(error instanceof Error ? error.message : 'AI prijedlog nije uspio.')
+      return false
     } finally {
       // Early stale-response exits and aborts terminate only a pending attempt;
       // this cannot overwrite a completed/failed outcome or user decision.

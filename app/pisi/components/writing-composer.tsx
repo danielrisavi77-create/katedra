@@ -52,7 +52,8 @@ export function WritingComposer({
   /** Napomene nakon teksta (RUČNO PROVJERI) uz prijedlog; ne ulaze u tekst prijedloga ni u sekciju. */
   proposalNotes?: readonly string[]
   busy?: boolean
-  onRun: (action: ManuscriptAiAction, instruction?: string) => void
+  /** Obećanje s `false` znači da zahtjev nije uspio: upisano pitanje se tada vraća u polje. */
+  onRun: (action: ManuscriptAiAction, instruction?: string) => void | Promise<boolean | void>
   onUpload?: (file: File) => Promise<{ warnings?: string[] } | void>
   materials?: ManuscriptMaterialContext[]
   onRemoveUpload?: (name: string) => void
@@ -92,8 +93,10 @@ export function WritingComposer({
     event.preventDefault()
     const instruction = prompt.trim()
     if (!instruction || busy) return
-    onRun(effectiveRequestType, instruction)
     setPrompt('')
+    void Promise.resolve(onRun(effectiveRequestType, instruction)).then((ok) => {
+      if (ok === false) setPrompt((current) => current || instruction)
+    })
   }
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {

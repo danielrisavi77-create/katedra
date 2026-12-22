@@ -145,4 +145,18 @@ describe('WritingComposer', () => {
     expect(screen.getByRole('button', { name: 'Prihvati' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Odbaci' })).toBeTruthy()
   })
+
+  it('neuspio zahtjev vraća upisano pitanje, uspješan ga briše', async () => {
+    const user = userEvent.setup()
+    const onRun = vi.fn(async () => false as boolean | void)
+    render(<WritingComposer sectionTitle="Uvod" onRun={onRun} />)
+    const field = screen.getByLabelText('Pitaj Katedru')
+    await user.type(field, 'Je li uvod jasan?')
+    await user.click(screen.getByRole('button', { name: 'Pošalji' }))
+    await vi.waitFor(() => expect(field).toHaveProperty('value', 'Je li uvod jasan?'))
+    onRun.mockResolvedValueOnce(undefined)
+    await user.click(screen.getByRole('button', { name: 'Pošalji' }))
+    expect(onRun).toHaveBeenCalledTimes(2)
+    expect(field).toHaveProperty('value', '')
+  })
 })

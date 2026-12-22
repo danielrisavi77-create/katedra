@@ -12,6 +12,13 @@ export class ChatStreamError extends Error {
   }
 }
 
+export const OFFLINE_MESSAGE = 'Nema veze s Katedrom. Provjeri internet pa pokušaj ponovno. Tekst rada je spremljen na ovom uređaju.'
+
+/** Prekid mreže preglednik javlja kao TypeError s engleskim tekstom ("Failed to fetch", "Load failed", "network error"). */
+export function networkFailure(error: unknown): unknown {
+  return error instanceof TypeError ? new ChatStreamError(OFFLINE_MESSAGE, 0, 'offline') : error
+}
+
 /** Croatian, user-facing explanation and machine reason of a failed `/api/chat` response (billing, auth, limits). */
 export async function chatResponseFailure(response: Response): Promise<{ message: string; reason: string | null }> {
   const requestId = response.headers.get('x-request-id')
@@ -84,12 +91,12 @@ export async function streamChatBody(input: {
 }): Promise<string> {
   let stream: ReadableStream<Uint8Array> | null = null
   for (let attempt = 0; !stream; attempt += 1) {
-    const response = await fetch('/api/chat', {
+    const response = await (async () => fetch('/api/chat', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       signal: input.signal,
       body: JSON.stringify(input.body),
-    })
+    }))().catch((error: unknown) => { throw networkFailure(error) })
     // Pisanje cijelog rada šalje mnogo kratkih poziva zaredom: minutno ograničenje je zastoj, ne kvar rada.
     // Tijelo se čita iz kopije jer ga i onResponse smije pročitati.
     if (response.status === 429 && attempt < RATE_RETRIES && WAITABLE_REASONS.has((await chatResponseFailure(response.clone())).reason ?? '')) {
@@ -108,7 +115,7 @@ export async function streamChatBody(input: {
   const parser = createTextDeltaParser(input.onEvent)
   let full = ''
   while (true) {
-    const { done, value } = await reader.read()
+    const { done, value } = await reader.read().catch((error: unknown) => { throw networkFailure(error) })
     if (done) break
     const delta = parser.push(decoder.decode(value, { stream: true }))
     if (delta) { full += delta; input.onText(full) }

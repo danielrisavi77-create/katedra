@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { RATE_RETRIES, RATE_WAIT_MS, streamChatBody } from './chat-stream'
+import { OFFLINE_MESSAGE, RATE_RETRIES, RATE_WAIT_MS, streamChatBody } from './chat-stream'
 
 const denied = (reason: string, status = 429) => () => new Response(JSON.stringify({ error: 'Previše zahtjeva, pričekaj minutu.', reason }), { status })
 const written = () => new Response(`data: ${JSON.stringify({ type: 'content_block_delta', delta: { text: 'Tekst.' } })}\n\n`, { status: 200 })
@@ -45,5 +45,19 @@ describe('minutno ograničenje ne ruši pisanje', () => {
     await result
     await vi.advanceTimersByTimeAsync(RATE_WAIT_MS * 2)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('prekid mreže', () => {
+  it('javlja se na hrvatskom, bez teksta preglednika; prekid koji je tražio student ostaje AbortError', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(send()).rejects.toMatchObject({ message: OFFLINE_MESSAGE, reason: 'offline' })
+    fetchMock.mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+    await expect(send()).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('i kad veza padne usred odgovora', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(new ReadableStream({ start(controller) { controller.error(new TypeError('network error')) } }), { status: 200 }))
+    await expect(send()).rejects.toMatchObject({ message: OFFLINE_MESSAGE })
   })
 })
