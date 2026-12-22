@@ -20,6 +20,7 @@ import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 import { isInstitutionUrl, isPdfUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
+import { MISSING_AUTHOR_LOOKUPS, withFoundAuthors, withStandardBody } from './missing-authors'
 import { isHrcakFile, registerRefusal } from './web-pdf-policy'
 import type { WebHit } from '../../manuscript/source-web'
 
@@ -754,6 +755,12 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   // Web pogoci idu na kraj popisa unosa: kod spajanja istog rada metapodaci registra imaju prednost pred modelovim
   // prijedlogom (mergeCandidates prvom unosu), a web pogodak zadrzava oznaku porijekla i prednost u poretku.
   const resolved = await webResolved
+  // Pogodak bez autora: prije pravila "bez autora" autore traži drugi registar, a norma dobiva tijelo koje je izdaje.
+  const authorless = resolved.filter((r) => !r.candidate.authors.length)
+  const inTime = !(opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs)
+  await Promise.all(authorless.map(async (r, i) => {
+    r.candidate = inTime && i < MISSING_AUTHOR_LOOKUPS ? await withFoundAuthors(r.candidate, ctxFor) : withStandardBody(r.candidate)
+  }))
   if (resolved.length) {
     const confirmedCount = resolved.filter((r) => r.via && r.via !== 'landing').length
     const landingCount = resolved.filter((r) => r.via === 'landing').length

@@ -197,6 +197,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   }
   const planPassages = planEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), workTitle: testCase.title, queries: evidence.queries })
   const planContext = planPassages.length ? { evidence: planPassages } : {}
+  /** Izvori s pročitanim punim tekstom idu uz svaki korak: oznaka građe ne ovisi o tome čiji su odlomci stali. */
+  const readContext = planPassages.length ? { fullTextIds: planPassages.map((item) => item.sourceId) } : {}
   const fullTextIds = new Set(planPassages.map((item) => item.sourceId))
   const consistency = { sources: msources, fullTextIds, minCited: spec.minSources.total }
   const signalsOf = (plan: AutopilotPlan) => planConsistency(plan, consistency)
@@ -253,7 +255,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     const tag = String(n).padStart(2, '0')
     const report: ChapterReport = { title: section.title, steps: [], written: true, checks: null, citationCheck: 'ceka' }
     result.chapters.push(report)
-    const passages = sectionEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), section, plan, workTitle: testCase.title, queries: evidence.queries })
+    const passages = sectionEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), section, plan, workTitle: testCase.title, queries: evidence.queries, titles: new Map(sources.map((s) => [s.id, s.title])) })
     result.evidencePassages[section.title] = passages.length
     result.chapterPassages[section.title] = passages
     const seen = new Set(result.passages.map(passageKey))
@@ -268,7 +270,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       report.note = 'treba autora: poglavlje se ne piše (kao na serveru); u produkciji bi run ovdje stao do autorove građe'
       continue
     }
-    const evidenceContext = passages.length ? { evidence: passages } : {}
+    const evidenceContext = { ...readContext, ...(passages.length ? { evidence: passages } : {}) }
     const ask = (name: string, task: Record<string, unknown>, context: Record<string, unknown>) => { report.steps.push(name); return step(name, task, context) }
     /** Kao produkcija: popis napomena nakon teksta (RUČNO PROVJERI) ide uz poglavlje, ne u tekst, opseg ni provjere. */
     const bodyOf = (raw: string) => {
@@ -388,7 +390,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
       const name = chunks.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
       // Kao studio (RP8): dio poglavlja i odlomci citiranih izvora, i oni koje su dobila ranija poglavlja.
       const cited = citationEvidence(chunks[index], passages, result.passages, msources)
-      const check = ask(name, { kind: 'citation_check', sectionId: section.id }, { chapterText: chunks[index], ...(cited.length ? { evidence: cited } : {}) })
+      const check = ask(name, { kind: 'citation_check', sectionId: section.id }, { chapterText: chunks[index], ...readContext, ...(cited.length ? { evidence: cited } : {}) })
       if (!check) { waiting = true; continue }
       outputs.push(check.text.trim())
     }

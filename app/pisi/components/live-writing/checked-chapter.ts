@@ -23,6 +23,8 @@ export interface CheckedChapterInput {
   plan: AutopilotPlan | null
   previousChapter: { title: string; text: string } | null
   evidence?: WritingTaskContext['evidence']
+  /** Izvori s pročitanim punim tekstom, i oni čiji odlomci nisu izabrani za ovo poglavlje. */
+  fullTextIds?: readonly string[]
   /** Popis izvora rada: s njim se mjeri pokrivenost dokazima (bez njega "nije izmjerena"). */
   sources?: readonly ManuscriptSourceV1[]
   citationStyle?: string
@@ -58,7 +60,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
     notes = mergeAnswerNotes(notes, split.notes)
     return split.body
   }
-  const evidence = input.evidence?.length ? { evidence: input.evidence } : {}
+  const evidence = { ...(input.evidence?.length ? { evidence: input.evidence } : {}), ...(input.fullTextIds?.length ? { fullTextIds: [...input.fullTextIds] } : {}) }
   const coverage: CoverageState = input.sources ? measureCoverage(plan, section, input.sources, input.evidence ?? []) : 'nije_izmjereno'
   if (coverageBlocks(coverage)) {
     const run = runChapterChecks({ text: '', section, plan, parts: null, coverage, citationStyle: input.citationStyle })

@@ -21,7 +21,7 @@ import { DATA_RULE, fenceData } from './fence'
 import { buildCitedSourceBlock, buildSourceBlock, FIRST_PAGE_TAG, firstPagesOf, usesAbstractFirstPage } from './source-context'
 
 /** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
-export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], legalNote = '', sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
+export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], fullTextIds = new Set(), legalNote = '', sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
   manuscript: ManuscriptV1
   sectionId: string
   chapterText: string
@@ -29,6 +29,8 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   overlay?: FacultyOverlay | null
   /** Odlomci punog teksta izvora (kontekst zadatka); ulaze samo odlomci citiranih izvora. */
   passages?: readonly EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom (i kad im odlomci nisu u zahtjevu). */
+  fullTextIds?: ReadonlySet<string>
   /** Bilješka o citiranim člancima koji nisu u snimci službenog teksta (legalMissingNote). */
   legalNote?: string
   /** Proračun za građu citiranih izvora. */
@@ -42,10 +44,10 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })
   const footnotes = choice.footnotes
   const cited = citedSourceOrder(chapterText, manuscript.sources)
-  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), footnotes })
+  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), fullTextIds, footnotes })
   const others = manuscript.sources.length - cited.length
   const otherList = others > 0 && listChars > 0
-    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set(passages.map((item) => item.sourceId)), exclude: new Set(cited), footnotes })
+    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set([...fullTextIds, ...passages.map((item) => item.sourceId)]), exclude: new Set(cited), footnotes })
     : ''
   const prompt = [
     DOCTRINE_BY_AGENT.citation,

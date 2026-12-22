@@ -15,7 +15,7 @@ import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapter
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import {
-  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages,
+  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages, partMaterialNote,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
@@ -340,8 +340,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   const legal = isLegalReading({ discipline: discipline ?? disciplineFor(manuscript, profile), hasData: hasStudentData(manuscript), research: manuscript.meta?.researchKind, texts: [manuscript.title, ctx.plan?.question] })
   const theoretical = isTheoreticalWork({ kind: spec.method?.kind, discipline: discipline ?? disciplineFor(manuscript, profile), legal })
   // Zahtjev nosi odlomke cijelog poglavlja; potpoglavlje ih dobiva redom svoje teme, planirani izvori ispred ostalih.
+  const partSources = plannedSourceIds(partFocus?.sources, manuscript.sources.map((source) => source.id))
   const partEvidence = partFocus && section
-    ? orderForFocus({ title: partFocus.title, text: partFocus.content, context: `${section.title} ${manuscript.title}` }, ctx.evidence, new Set(plannedSourceIds(partFocus.sources, manuscript.sources.map((source) => source.id))), SNAPSHOT_PER_SOURCE)
+    ? orderForFocus({ title: partFocus.title, text: partFocus.content, context: `${section.title} ${manuscript.title}`, role: chapter?.role, sourceTitles: manuscript.sources.filter((source) => partSources.includes(source.id)).map((source) => source.title).join('. ') }, ctx.evidence, new Set(partSources), SNAPSHOT_PER_SOURCE)
     : ctx.evidence
   const evidenceIn = plannedFirst(withLegalText(partEvidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
@@ -349,10 +350,12 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     focus: [section?.title, partFocus?.title, partFocus?.content ?? chapter?.content].filter(Boolean).join(' '),
     query: [section?.title, chapter?.content, ...(chapter?.subchapters ?? []).flatMap((sub) => [sub.title, sub.content]), manuscript.title].filter(Boolean).join(' '),
   })), planned, manuscript.sources)
+  const fullTextIds = new Set([...(ctx.fullTextIds ?? []), ...ctx.evidence.map((item) => item.sourceId)])
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
     evidence: evidenceFor(evidenceIn, limits),
+    fullTextIds,
     sourceFocus,
     legal,
     selectionText: task.selection,
@@ -370,6 +373,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const decisions = workDecisions(manuscript, section.id, ctx.proposed)
       // Potpoglavlje o presudi, aktu ili autoru kojeg nema ni u jednom odlomku ni sažetku: uputa ne smije tražiti punu duljinu.
       const uncovered = partFocus ? focusMissing(partFocus.title, [...evidenceIn.map((item) => item.text), ...manuscript.sources.map((source) => `${source.title} ${cleanAbstract(source.abstract)}`)]) : []
+      const partPlanned = manuscript.sources.flatMap((source, index) => (partSources.includes(source.id) ? [{ key: `I${index + 1}`, source }] : []))
+      const unread = partPlanned.length > 0 && !partPlanned.some(({ source }) => source.type === 'legal' || evidenceIn.some((item) => item.sourceId === source.id))
+      const materialNote = unread ? partMaterialNote(partPlanned.filter(({ source }) => cleanAbstract(source.abstract)).map(({ key }) => key), partPlanned.filter(({ source }) => !cleanAbstract(source.abstract)).map(({ key }) => key)) : ''
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
@@ -377,7 +383,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical, uncovered }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical, uncovered, materialNote }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
@@ -402,7 +408,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       // Odlomci svakog izvora redom prema rečenicama teksta koje ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.
       const passages = [...cited, ...orderForClaims(ctx.chapterText, ctx.evidence, citingNames(manuscript.sources))]
       const legalNote = legalMissingNote(legalMissingArticles(manuscript.sources, ctx.chapterText))
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, fullTextIds, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     }
     case 'source_concepts':
     case 'source_screen': {

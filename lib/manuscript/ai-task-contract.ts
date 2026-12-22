@@ -4,6 +4,7 @@
  * Ovdje su samo tipovi, popis vrsta i granice veličine; nema teksta uputa modelu.
  */
 
+import type { DocumentPart } from '../evidence/document-parts'
 import type { RequestedLength } from '../academic/requested-length'
 import type { AutopilotPlan } from './autopilot'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
@@ -150,6 +151,8 @@ export interface EvidenceSnapshot {
   pageKind: 'printed' | 'physical' | 'none' | 'article'
   /** Redni broj odlomka u Katedri: samo identitet odlomka, nikad citatni lokator. */
   passage: number
+  /** Dio dokumenta iz kojeg je odlomak (lib/evidence/document-parts): zaključak izvora ima prednost, izdvojeno mišljenje nosi oznaku. */
+  part?: DocumentPart
   /** Broj točke iz samog teksta ("121" ili "121-122", lib/evidence/points); server ga rabi samo za sudske odluke. */
   points?: string
   text: string
@@ -172,6 +175,8 @@ export interface WritingTaskContext {
   materials?: MaterialSnapshot[]
   /** Odlomci studentovih izvora (lib/evidence). */
   evidence?: EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom i kad im odlomci nisu u ovom zahtjevu: oznaka građe je ista u svim koracima. */
+  fullTextIds?: string[]
   /**
    * Samo improve: popis determinističkih nalaza za jedan ciljani mehanički popravak (RP7). Podaci, ne uputa:
    * uputu za popravak gradi server; tekst koji se popravlja ide u `selection`.
