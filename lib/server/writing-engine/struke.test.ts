@@ -124,9 +124,10 @@ describe('broj stranice ovisi o stilu i fakultetu', () => {
   it('uputa poglavlja: parafraza bez oznake, a gdje fakultet traži stranicu pravilo ostaje', () => {
     const quote = prompt(PSY, PSY_TOPIC, { kind: 'chapter_draft', sectionId: 's0' })
     expect(quote).toContain('citiraju se bez stranice i bez oznake za stranicu')
-    expect(quote).not.toContain('za tvrdnju iz sažetka, iz odlomka bez paginacije')
+    expect(quote).not.toContain('Izvor bez paginacije nosi oznaku')
     const every = prompt('bak-zavrsni', 'Upravljanje kvalitetom', { kind: 'chapter_draft', sectionId: 's0' })
-    expect(every).toContain('za tvrdnju iz sažetka, iz odlomka bez paginacije')
+    expect(every).toContain('Stranicu uzmi samo iz oznake "str." uz odlomak')
+    expect(every).toContain('Izvor bez paginacije nosi oznaku samo uz svoj prvi citat')
     expect(every).toContain('traže stranicu uz svaki citat, i uz parafrazu')
   })
 })

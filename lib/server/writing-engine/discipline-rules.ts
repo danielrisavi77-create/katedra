@@ -3,6 +3,9 @@
 import type { DisciplineId } from '../../academic/disciplines'
 import { DATA_MARKER, type ResearchDesign } from './no-data'
 
+/** Shema bez rečenice koja na nju upućuje čita se kao ukras (test engina 2026-12-22: dvije od četiri sheme nisu spomenute). */
+const FIGURE_RULE = 'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu brojem prije nego što se pojavi ("Shema 2 prikazuje ..."), a rečenica iza nje kaže što se iz nje čita.'
+
 export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
   drustvene: [
     'Teza koja se dade osporiti provlači se kroz sva poglavlja i zatvara u zaključku.',
@@ -15,13 +18,14 @@ export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
   pravo: [
     'Propis se navodi s NN brojem i godinom, člankom i stavkom; ono što nije potvrđeno nosi [PROVJERI ČL.] ili [PROVJERI NN BR.].',
     'Izvori se citiraju u fusnotama; sudska odluka s točnom oznakom (sud, broj, datum).',
+    'Odluka poznata samo iz članka navodi se "prema" tom članku, a uz odluku stariju od važećeg propisa stoji godina i rečenica o tome vrijedi li stajalište i nakon izmjene; kad građa to ne pokazuje, dodaj redak u RUČNO PROVJERI da treba provjeriti noviju praksu.',
   ],
   medicina: [
     'IMRaD: rezultati se samo iznose, tumačenje ide u raspravu.',
     'Etičko povjerenstvo i privola ispitanika navode se u metodama; statistika s testom, razinom značajnosti i veličinom uzorka.',
   ],
   tehnika: [
-    'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
+    FIGURE_RULE,
     'Evaluacija se temelji na mjerenjima: postav, metrika, rezultat i usporedba s postojećim rješenjem.',
   ],
   humanistika: [
@@ -66,14 +70,19 @@ const REVIEW_RULES: readonly string[] = [
   'Pregledni rad: nalazi istraživanja razvrstani su po pitanju, uz vrstu istraživanja, uzorak i snagu dokaza; gdje se nalazi razilaze, kaže se zašto.',
   'Preporuka navodi izvor i razinu dokaza; vlastitih ispitanika, mjerenja i statistike nema.',
 ]
+/** Zdravstveni pregled: razina dokaza uz intervenciju i ljestvica u tablici, onako kako ih traži praksa utemeljena na dokazima. */
+const CLINICAL_REVIEW_RULES: readonly string[] = [
+  'Uz svaku intervenciju stoji razina dokaza: ocjena iz samog izvora (npr. GRADE, "niska sigurnost dokaza"), a kad je izvor nema, vrsta istraživanja iz koje nalaz dolazi (sustavni pregled, randomizirano, opažajno, stručno mišljenje); razinu ne pogađaj.',
+  'Ljestvica procjene, klasifikacija ili stupnjevanje koje građa opisuje donosi se i tablicom (čestice ili stupnjevi, bodovi, granica rizika) s izvorom; vrijednost koje u građi nema ostaje izostavljena i navedena u RUČNO PROVJERI.',
+]
 /** Pregledni tehnički rad: nema ni mjerenja ni vlastitog rješenja, pa ni proračuna koji bi ga dokazivao. */
 const TECHNICAL_REVIEW_RULES: readonly string[] = [
-  'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
+  FIGURE_RULE,
   'Pregledni rad uspoređuje rješenja i vrijednosti iz izvora po istim kriterijima, s jedinicama i uvjetima u kojima su dobivene; vlastitog mjerenja, uređaja, implementacije i proračuna nema.',
 ]
 /** Tehnički rad bez mjerenja studenta: računski primjer ili javni skup podataka. */
 const TECHNICAL_NO_DATA_RULES: readonly string[] = [
-  'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
+  FIGURE_RULE,
   'Bez vlastitih mjerenja rad nosi proračun ili analiza javnog skupa podataka: ulazni podaci, formule, jedinice, rezultat i usporedba s vrijednostima iz izvora.',
 ]
 
@@ -86,7 +95,8 @@ const LANGUAGE_RULES: readonly string[] = [
 /** Pravila struke za brief; lingvistika i filologija dobivaju pravila korpusa i primjera umjesto pravila izvornih tekstova. */
 export function disciplineRulesFor(discipline: DisciplineId, options: { languageStudy?: boolean; hasData?: boolean; branch?: StudyBranch | null; theoretical?: boolean; design?: ResearchDesign } = {}): readonly string[] {
   if (options.branch === 'psihologija') return options.theoretical ? PSYCHOLOGY_RULES.slice(1, 2) : PSYCHOLOGY_RULES
-  if ((discipline === 'medicina' || discipline === 'prirodne') && options.theoretical) return REVIEW_RULES
+  if (discipline === 'medicina' && options.theoretical) return [...REVIEW_RULES, ...CLINICAL_REVIEW_RULES]
+  if (discipline === 'prirodne' && options.theoretical) return REVIEW_RULES
   if (discipline === 'tehnika' && options.theoretical) return TECHNICAL_REVIEW_RULES
   if (discipline === 'tehnika' && options.hasData === false && options.design === 'tehnicki') return TECHNICAL_NO_DATA_RULES
   if (discipline === 'humanistika' && options.languageStudy) return LANGUAGE_RULES

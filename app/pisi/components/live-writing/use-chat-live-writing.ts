@@ -235,7 +235,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Primjer iz ranijeg poglavlja: provjera dobiva i odlomke citiranih izvora koje su dobila druga poglavlja.
     const other = own.length ? Object.values(await serverRunEvidence(evidenceStore(), manuscript, plan)).flat() : []
     if (signal.aborted) return true
-    const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript))
+    // Puni tekst s uređaja: tvrdnja s brojkom dobiva odlomak u kojem ta brojka stoji.
+    const records = await evidenceStore().list(manuscript.projectId).catch(() => [])
+    const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript), records)
     const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
     // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
     const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence, ownNumbers(manuscript))

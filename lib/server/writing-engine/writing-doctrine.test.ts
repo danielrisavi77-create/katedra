@@ -8,7 +8,7 @@ import type { FacultyOverlay } from './faculties/types'
 import { buildTaskMessages } from './index'
 import { parseWritingTaskRequest } from './request'
 import { TASK_INPUT_CAP } from './budget'
-import { buildWritingDoctrine, COHESION_LINES, COHESION_REPERTOIRE, COHESION_RULE, cohesionLines, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
+import { buildWritingDoctrine, COHESION_LINES, COHESION_MEANS, COHESION_RULE, cohesionLines, WRITING_DOCTRINE_HEADER, WRITING_DOCTRINE_LINES } from './writing-doctrine'
 
 const RQ = 'Istraživačko pitanje rada glasi: u kojoj su mjeri i u kojim oblicima (usmjerenost na narod, antielitizam, isključivanje drugih) objave odabranih političkih aktera na društvenim mrežama u službenoj kampanji za parlamentarne izbore 2024. sadržavale populističke elemente te razlikuju li se po tome etablirane stranke i stranke izazivači?'
 const INTRO = `Kampanja 2024. bila je kratka. ${RQ} Cilj rada je dvojak. Prvo, rad opisuje oblike populizma.`
@@ -66,32 +66,19 @@ describe('doktrina pisanja u stvarnom promptu', () => {
 
   // Prvi živi test (fpzg-populizam-2024): kohezija 6,6 do 10,5 na 1.000 riječi (prag 15), dominantno "pa". Doktrina je
   // samo zabranjivala šavove; stil_pipeline.md korak 2 traži i zamjenu pravim veznicima (check_ai_style.py VEZNICI).
-  it('kohezija: pozitivna uputa s pravim veznicima paketa, bez praznih šavova i ograda, i bez dominantnog "pa"', () => {
-    const VEZNICI = ['jer', 'budući da', 's obzirom na to da', 'zbog toga', 'zbog čega', 'stoga', 'tako da', 'pa', 'naime', 'utoliko', 'upravo zato', 'prema tome', 'međutim', 'no', 'ipak', 'doduše', 'nasuprot tome', 's druge strane', 'za razliku od toga', 'premda', 'iako', 'dok', 'umjesto toga', 'pritom', 'ujedno', 'istodobno', 'usto', 'povrh toga', 'zauzvrat', 'dakle', 'čime', 'time', 'doista', 'štoviše', 'čim', 'otkako']
-    const BANNED = ['nadalje', 'osim toga', 'također', 'doduše', 'svakako', 'zapravo', 'dakako']
-    const notGenuine = (words: string[]) => words.filter((word) => !VEZNICI.includes(word) || BANNED.includes(word))
-    const examples = (/\(([^)]*)\)/.exec(COHESION_RULE)?.[1] ?? '').split(', ')
-    expect(buildWritingDoctrine(null)).toContain(COHESION_RULE)
+  it('kohezija: pozitivna uputa s građom rečenice, bez praznih šavova i bez popisa veznika', () => {
+    const block = buildWritingDoctrine(null)
+    expect(block).toContain(COHESION_RULE)
     expect(COHESION_RULE).toContain('stvaran odnos')
-    expect(COHESION_RULE).toContain('nijedan veznik, ni "pa", ne prevladava')
-    expect(examples.length).toBeGreaterThanOrEqual(4)
-    expect(notGenuine(examples)).toEqual([])
-    // Negativna kontrola: prazni šav i ograda u primjerima bili bi uhvaćeni.
-    expect(notGenuine([...examples, 'također', 'doduše'])).toEqual(['također', 'doduše'])
-    // Repertoar je stil_pipeline.md korak 2 po odnosu, bez "doduše"; "jer" i "pa" nisu ponuđeni kao zadani izbor.
-    const repertoire = Object.values(COHESION_REPERTOIRE).flat()
-    expect(notGenuine(repertoire)).toEqual([])
-    expect(new Set(repertoire).size).toBe(repertoire.length)
-    expect(repertoire).not.toContain('jer')
-    expect(repertoire).not.toContain('pa')
-    for (const items of Object.values(COHESION_REPERTOIRE)) expect(buildWritingDoctrine(null)).toContain(items.join(', '))
+    expect(COHESION_MEANS.length).toBeGreaterThanOrEqual(4)
+    expect(block).toContain(COHESION_MEANS.join(', '))
   })
 
   // Kvote gustoće (15 do 22 na 1.000, 20 različitih) bile su uzrok "jer" i "pa" u probnim radovima; ostaju samo mjera.
-  it('kohezija traži odnos, a ne broj veznika; "jer" i "pa" dijele jednu granicu; ritam i odlomak su zadani', () => {
+  it('kohezija traži odnos, a ne broj veznika; ritam i odlomak su zadani', () => {
     const block = buildWritingDoctrine(null)
     for (const line of COHESION_LINES) expect(block).toContain(line)
-    for (const needle of ['Broj veznika nije cilj', 'zajedno najviše oko 2 na 1.000 riječi', 'najviše oko 2,5', 'preuzima nit prethodnoga', 'medijan rečenice oko 20 do 24 riječi', 'od 28 do 40 riječi', 'iznad 45', 'Odlomak ima 4 do 8 rečenica', 'Pravilo ustanove ima prednost']) {
+    for (const needle of ['nijedno vezno sredstvo ne prevladava', 'preuzima nit prethodnoga', 'medijan rečenice 20 do 24 riječi', '28 do 40 riječi', 'iznad 45', 'Odlomak ima 4 do 8 rečenica', 'Pravilo ustanove ima prednost']) {
       expect(block).toContain(needle)
     }
     const quota = /kohezija od \d+|različitih veznih sredstava|cilj je \d+ do \d+ veznih/
@@ -101,11 +88,11 @@ describe('doktrina pisanja u stvarnom promptu', () => {
   })
 
   it('ritam ovisi o vrsti rada, struci i ulozi dijela', () => {
-    const rhythm = (context: Parameters<typeof cohesionLines>[1]) => cohesionLines(350, context).find((line) => line.startsWith('Ritam')) as string
-    expect(rhythm({ workType: 's' })).toContain('oko 20 do 22 riječi')
-    expect(rhythm({ workType: 'd' })).toContain('oko 20 do 24 riječi')
-    expect(rhythm({ workType: 'r' })).toContain('oko 22 do 24 riječi')
-    expect(rhythm({ workType: 'd', discipline: 'medicina' })).toContain('oko 18 do 22 riječi')
+    const rhythm = (context: Parameters<typeof cohesionLines>[0]) => cohesionLines(context).find((line) => line.startsWith('Ritam')) as string
+    expect(rhythm({ workType: 's' })).toContain('20 do 24 riječi')
+    expect(rhythm({ workType: 'd' })).toContain('20 do 24 riječi')
+    expect(rhythm({ workType: 'r' })).toContain('22 do 24 riječi')
+    expect(rhythm({ workType: 'd', discipline: 'medicina' })).toContain('20 do 24 riječi')
     expect(rhythm({ workType: 'd', role: 'metodologija' })).toContain('postupak ili nalaz kraćom rečenicom')
     expect(rhythm({ workType: 'd', role: 'rasprava' })).not.toContain('postupak ili nalaz kraćom rečenicom')
   })
@@ -120,7 +107,7 @@ describe('doktrina pisanja u stvarnom promptu', () => {
     expect(text).toContain('PISANJE NA USTANOVI:')
     expect(buildWritingDoctrine(FPZG_OVERLAY, { words: 350, rhythm: { workType: 'd' } })).not.toContain('STUDENTOV STIL')
     // Medijan izvan razumnog raspona (telegrafske rečenice) ne prenosi se.
-    expect(cohesionLines(350, { authorStyle: { ...style, median: 9 } }).join(' ')).not.toContain('oko 9 riječi')
+    expect(cohesionLines({ authorStyle: { ...style, median: 9 } }).join(' ')).not.toContain('oko 9 riječi')
   })
 
   it('ne proturječi odlukama vlasnika: ravni navodnici, crtice po glas_fpzg §7, student odobrava plan', () => {

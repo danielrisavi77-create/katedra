@@ -212,7 +212,8 @@ export function buildWritingBrief({
     : `BRIEF RECENZIJE (struka: ${pack.label}):`]
 
   const thesis = findThesisStatement(manuscript)
-  lines.push(thesisLine(role, thesis, thesisInTask, foreign, planThesis))
+  const hypotheses = !theoretical && studyBranchOf(disc, [profile?.label, meta.program, meta.institution].filter(Boolean).join(' ')) === 'psihologija'
+  lines.push(hypotheses && thesisInTask && !thesis ? 'PITANJE I HIPOTEZE: vrijede istraživačko pitanje i glavno očekivanje iz odobrenog plana navedeni u zadatku ispod, ne mijenjaj ih; u tekstu nema riječi "teza".' : thesisLine(role, thesis, thesisInTask, foreign, planThesis))
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]
@@ -245,7 +246,7 @@ export function buildWritingBrief({
     lines.push(abstractRole ? 'ODLOMAK: povezan tekst, bez citata i bez uvodne definicije.' : 'ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     lines.push(abstractRole
-      ? `OZNAKE: sažetak ne nosi citate ni oznake${collects ? `, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt` : '; ne spominje vlastito istraživanje, jer ga rad nema'}. Nikad ne izmišljaj izvor, stranicu ni brojku.`
+      ? `OZNAKE: sažetak ne nosi citate ni oznake${collects ? `, ni oznake izvora ni ${DATA_MARKER}${hasData || design === 'tehnicki' ? '' : '; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt'}` : '; ne spominje vlastito istraživanje, jer ga rad nema'}. Nikad ne izmišljaj izvor, stranicu ni brojku.`
       : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; ${citation.pages === 'navod' ? `doslovni navod bez potvrđene stranice nosi ${MARKERS.checkPage}, a parafraza ne nosi ni stranicu ni tu oznaku` : `stranica koja nije potvrđena nosi ${MARKERS.checkPage}`}.${!collects ? '' : ` Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}.`} Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push(abstractRole
       ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'

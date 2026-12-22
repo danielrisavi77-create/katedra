@@ -2,11 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { AI_STYLE_THRESHOLDS, aiStyleFindings, measureAiStyle } from '../../quality/style/ai-style'
 import { TRAP_THRESHOLDS } from '../../quality/style/prose-traps'
-import { becauseSoMax, buildWritingDoctrine, COHESION_THRESHOLDS, COLON_THRESHOLDS, cohesionLines, HEDGE_THRESHOLDS, RHYTHM_THRESHOLDS } from './writing-doctrine'
+import { buildWritingDoctrine, COLON_THRESHOLDS, cohesionLines, HEDGE_THRESHOLDS, promptMedian, RHYTHM_THRESHOLDS } from './writing-doctrine'
 
 describe('doktrina i provjera stila imaju iste pragove', () => {
-  it('jedan veznik, ograde i najdulja rečenica su isti brojevi kao u provjeri', () => {
-    expect(COHESION_THRESHOLDS.singleMaxPerThousand).toBe(AI_STYLE_THRESHOLDS.singleConnectiveMaxPer1000)
+  it('ograde i najdulja rečenica su isti brojevi kao u provjeri', () => {
     expect(HEDGE_THRESHOLDS.per1000).toBe(AI_STYLE_THRESHOLDS.hedgesPer1000Max)
     expect(RHYTHM_THRESHOLDS.longestMax).toBe(AI_STYLE_THRESHOLDS.sentenceMaxWords)
     expect(RHYTHM_THRESHOLDS.complex[1]).toBeLessThan(AI_STYLE_THRESHOLDS.sentenceMaxWords)
@@ -21,10 +20,20 @@ describe('doktrina i provjera stila imaju iste pragove', () => {
     expect(text).not.toContain('oko 3 na 1.000 riječi')
   })
 
-  it('"jer" i "pa" dijele granicu koja prati duljinu dijela i nikad nije iznad praga jednog veznika u provjeri', () => {
-    expect(cohesionLines(300)[0]).toContain('"jer" i "pa" zajedno najviše 1×')
-    expect(cohesionLines(900)[0]).toContain('"jer" i "pa" zajedno najviše 2×')
-    for (const words of [500, 700, 1000, 3000]) expect((becauseSoMax(words) / words) * 1000).toBeLessThanOrEqual(AI_STYLE_THRESHOLDS.singleConnectiveMaxPer1000)
+  // Popis veznika u uputi postane popis za punjenje: "jer" i "pa" su bili ograničeni, pa su prevladali nabrojeni "budući da",
+  // "zbog čega", "dok" i "premda" (2 do 3 na 1.000 riječi u četiri probna rada).
+  it('uputa ne imenuje veznike ni kvotu po riječi, nego jedno pravilo razmaka za sva vezna sredstva', () => {
+    const connectives = /"(?:jer|pa|budući da|zbog čega|dok|premda|iako|tako da|stoga|međutim)"|razlog \(|suprotnost \(/
+    const text = cohesionLines().join('\n')
+    expect(text).not.toMatch(connectives)
+    expect(text).toContain('ne ponavlja se u istom ni u susjednom odlomku')
+    // Negativna kontrola: prijašnji redak uzorak hvata.
+    expect('Veznik biraj po odnosu: razlog (budući da, zbog toga)').toMatch(connectives)
+  })
+
+  it('raspon medijana u uputi nije kraći od onoga koji provjera prihvaća, ni u strukama s kraćom rečenicom', () => {
+    for (const discipline of ['medicina', 'tehnika', 'pravo'] as const) expect(promptMedian({ workType: 'z', discipline })[0]).toBeGreaterThanOrEqual(20)
+    expect(promptMedian({ workType: 'd', discipline: 'humanistika' })[1]).toBe(28)
   })
 
   it('ograde: u kratkom dijelu jedna, obrazloženje dizajna je ta jedna ograda', () => {
@@ -34,9 +43,9 @@ describe('doktrina i provjera stila imaju iste pragove', () => {
   })
 
   it('ritam: uputa traži složenu rečenicu i izmjenu duljine, a gornju granicu dijeli s provjerom', () => {
-    const line = cohesionLines(500).join('\n')
+    const line = cohesionLines().join('\n')
     expect(line).toContain('iznad 45')
-    expect(line).toContain('jedna složena rečenica od 28 do 40 riječi')
+    expect(line).toContain('28 do 40 riječi')
     expect(line).toContain('duljine izmjenjuj')
   })
 })

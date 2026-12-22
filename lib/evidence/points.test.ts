@@ -70,7 +70,7 @@ describe('lokator u uputi: točka presude ili oznaka za provjeru, nikad redni br
   })
 
   it('negativna kontrola: presuda bez pouzdane numeracije nosi oznaku, a propis ostaje na članku', () => {
-    expect(block([record(['Labour relations must be based on mutual trust of the employee.'])])).toContain('broj točke nepoznat, [PROVJERI STR.]')
+    expect(block([record(['Labour relations must be based on mutual trust of the employee.'])])).toContain('broj točke nepoznat] "')
     expect(isJudgment(judgment)).toBe(true)
     expect(legalFootnoteExample(judgment)).toMatch(/t\. N\]$/)
     expect(legalInTextExample(judgment)).toMatch(/: t\. N\)$/)

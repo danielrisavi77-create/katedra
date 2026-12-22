@@ -426,7 +426,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     for (let index = 0; index < chunks.length; index += 1) {
       const name = chunks.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
       // Kao studio (RP8): dio poglavlja i odlomci citiranih izvora, i oni koje su dobila ranija poglavlja.
-      const cited = citationEvidence(chunks[index], passages, result.passages, msources)
+      const cited = citationEvidence(chunks[index], passages, result.passages, msources, evidence.records)
       const check = ask(name, { kind: 'citation_check', sectionId: section.id }, { chapterText: chunks[index], ...readContext, ...(cited.length ? { evidence: cited } : {}) })
       if (!check) { waiting = true; continue }
       outputs.push(check.text.trim())

@@ -230,12 +230,8 @@ describe('13. granice dijelova daju zbroj točno jednak planu', () => {
 })
 
 describe('14. doktrina stila razmjerna duljini dijela', () => {
-  const text = (words?: number) => cohesionLines(words).join('\n')
-  it('ni kratak ni dug dio ne dobiva kvotu različitih veznika; granica za "jer" i "pa" prati duljinu', () => {
-    for (const words of [300, 3000, undefined]) expect(text(words)).not.toMatch(/najmanje \d+ različitih/)
-    expect(text(300)).toContain('"jer" i "pa" zajedno najviše 1×')
-    expect(text(3000)).toContain('na 1.000 riječi')
-    expect(text(300)).not.toContain('na 1.000 riječi')
+  it('ni kratak ni dug dio ne dobiva kvotu veznika', () => {
+    expect(cohesionLines().join('\n')).not.toMatch(/najmanje \d+ različitih|na 1\.000 riječi|\d+×/)
     expect(buildWritingDoctrine(null, { words: 300 })).toMatch(/dvotočk/i)
   })
 })

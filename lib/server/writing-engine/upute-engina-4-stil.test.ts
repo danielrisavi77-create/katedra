@@ -24,13 +24,12 @@ describe('2. dvotočka: jedan prag i navedeni izuzeci', () => {
 })
 
 describe('3. teza i pitanje ne ulaze u stilske kvote', () => {
-  it('doktrina to kaže, a "jer" i "pa" u kratkom dijelu zajedno stoje jednom', () => {
-    expect(doctrine).toContain('ne broje se u kvote veznika')
-    expect(buildWritingDoctrine(null, { words: 300 })).toContain('"jer" i "pa" zajedno najviše 1×')
+  it('doktrina to kaže', () => {
+    expect(doctrine).toContain('ne broje se u granice dvotočki i ograda')
   })
   it('negativna kontrola: bez retka doktrina ne bi imala izuzeće', () => {
     expect(WRITING_DOCTRINE_LINES.filter((item) => item.startsWith('Teza i istraživačko pitanje'))).toHaveLength(1)
-    expect(buildWritingDoctrine(null).replace(/Teza i istraživačko pitanje[^\n]*/, '')).not.toContain('ne broje se u kvote veznika')
+    expect(buildWritingDoctrine(null).replace(/Teza i istraživačko pitanje[^\n]*/, '')).not.toContain('ne broje se u granice dvotočki i ograda')
   })
 })
 

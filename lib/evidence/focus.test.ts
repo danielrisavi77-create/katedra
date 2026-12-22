@@ -46,9 +46,12 @@ describe('poredak na serveru', () => {
     const out = orderForFocus({ title: 'Predmet Bărbulescu', context: 'employee monitoring' }, pool, new Set(['planirani']), 5)
     expect(out[0].sourceId).toBe('planirani')
     expect(out.filter((item) => item.sourceId === 'planirani')).toHaveLength(6)
-    expect(out.filter((item) => item.sourceId === 'drugi')).toHaveLength(2)
+    // Općeniti odlomak drugog izvora ne ulazi radi broja; odlomak o istom predmetu ulazi, najviše dva po izvoru.
+    expect(out.filter((item) => item.sourceId === 'drugi')).toHaveLength(0)
+    const about = orderForFocus({ title: 'Predmet Bărbulescu', context: 'employee monitoring' }, [...pool, ...[7, 8, 9].map((n) => snap('drugi', `${BARBULESCU} Note ${n}`, n))], new Set(['planirani']), 5)
+    expect(about.filter((item) => item.sourceId === 'drugi')).toHaveLength(2)
     // Bez planiranog izvora s odlomcima vrijedi ista granica za sve.
-    const equal = orderForFocus({ title: 'Predmet Bărbulescu', context: 'employee monitoring' }, pool, new Set(['bez teksta']), 5)
+    const equal = orderForFocus({ title: 'Nadzor zaposlenika', context: 'employee monitoring' }, pool, new Set(['bez teksta']), 5)
     expect(equal.filter((item) => item.sourceId === 'drugi')).toHaveLength(5)
   })
 

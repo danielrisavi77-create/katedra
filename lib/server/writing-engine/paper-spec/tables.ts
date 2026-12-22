@@ -160,7 +160,7 @@ export const APPROACH_SECTIONS: ReadonlyArray<{ title: string; answers: string }
 
 /** Pregledni rad u medicini i prirodnim znanostima: pristup je pretraga literature, ne korpus tekstova. */
 export const REVIEW_SECTIONS: ReadonlyArray<{ title: string; answers: string }> = [
-  { title: 'Pretraga', answers: 'koje su baze pretražene, kojim pojmovima i za koje razdoblje' },
+  { title: 'Pretraga', answers: 'na kojoj se građi pregled temelji i iz kojeg je razdoblja; baze i pojmove pretrage navodi samo ako su u građi, inače ih upisuje student' },
   { title: 'Kriteriji odabira', answers: 'koje su vrste istraživanja i populacije uključene, a koje isključene' },
   { title: 'Granice pregleda', answers: 'što pregled ne obuhvaća i koliko su nalazi izvora usporedivi' },
 ]

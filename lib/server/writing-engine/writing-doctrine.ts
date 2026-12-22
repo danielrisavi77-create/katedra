@@ -25,15 +25,16 @@ export const WRITING_DOCTRINE_HEADER = 'DOKTRINA PISANJA:'
 const MARKER_LIST = [MARKERS.needsSource, MARKERS.checkPage, MARKERS.checkArticle, MARKERS.checkGazette].join(', ')
 
 /** Kohezija (stil_pipeline.md korak 2): zabrana šavova bez zamjene daje "niz nepovezanih tvrdnji", pa pravilo traži odnos, ne broj. */
-export const COHESION_RULE = 'Rečenice i odlomke veže stvaran odnos (jer, stoga, međutim, iako); nijedan veznik, ni "pa", ne prevladava.'
+export const COHESION_RULE = 'Rečenice i odlomke veže stvaran odnos, a ne vezna riječ: nijedno vezno sredstvo ne prevladava.'
 
 /**
- * Granice pojedinog veznika. Kvote gustoće (15 do 22 veznika na 1.000 riječi, 20 različitih) više NISU u uputi: na probnim
- * radovima bile su uzrok "jer" i "pa" u gotovo svakom odlomku. Pisac ih je punio najkraćim veznicima (jer 1,7 do 4,0 i pa
- * 1,2 do 3,7 na 1.000 riječi), a 11 hrvatskih članaka s Hrčka ima 4,3 do 14,8 veznika, "jer" oko 1,1 i "pa" oko 0,5
- * (medijani, mjereno 2026-12-22). I granica "pa najviše 1 po dijelu" čitala se kao cilj, pa "jer" i "pa" sada dijele jednu.
+ * Zašto ovdje nema ni kvote ni popisa veznika. Najprije je uputa tražila gustoću (15 do 22 na 1.000 riječi), pa je pisac punio
+ * "jer" i "pa". Zatim je ograničila baš njih i nabrojila zamjene, pa su prevladale zamjene: u četiri probna rada (2026-12-22)
+ * "budući da" 1,9 do 3,0, "dok" 2,2 do 3,2 i "zbog čega" 1,4 do 2,6 na 1.000 riječi, a "jer" ispod 0,3. Svaka imenovana riječ
+ * postane predložak. Zato uputa imenuje sredstva po vrsti (građa rečenice) i jedno pravilo razmaka za sva; provjera stila
+ * (AI_STYLE_THRESHOLDS.singleConnectiveMaxPer1000) i dalje mjeri svako pojedinačno.
  */
-export const COHESION_THRESHOLDS = { singleMaxPerThousand: 2.5, singleMaxPerPart: 2, becauseSoPerThousand: 2 } as const
+export const COHESION_MEANS: readonly string[] = ['odnosna rečenica', 'prijedložni izraz', 'glagolski prilog', 'ponovljen pojam', 'točka sa zarezom']
 
 /**
  * Prag dvotočke u provjeri stila (lib/quality/style): dvotocka-na-recenice 4 na 100 rečenica (repetition.ts) i prose-traps 3 na
@@ -53,41 +54,34 @@ export const REPEAT_THRESHOLDS = { startPerChapter: 3, verbPerChapter: 4, phrase
 export const HEDGE_THRESHOLDS = { per1000: 4, perPartMax: 1 } as const
 
 /** Ritam iz provjere stila: nijedna rečenica iznad 45 riječi; udjele i sd mjeri provjera, jer ih pisac u jednom dijelu ne može brojiti. */
-export const RHYTHM_THRESHOLDS = { longestMax: 45, complex: [28, 40], short: 10 } as const
-
-/**
- * Vezna sredstva po odnosu koji izriču (stil_pipeline.md korak 2). Ravan popis od 31 riječi poticao je umetanje; bez
- * "doduše", koju doktrina zabranjuje (stil_autora.md), i bez rijetkih "zauzvrat", "doista", "štoviše".
- */
-export const COHESION_REPERTOIRE: Readonly<Record<string, readonly string[]>> = {
-  razlog: ['budući da', 'zbog toga', 'stoga', 'naime'],
-  suprotnost: ['međutim', 'ipak', 'iako', 'premda', 'dok', 'nasuprot tome'],
-  posljedica: ['prema tome', 'zbog čega', 'čime', 'tako da'],
-  istodobnost: ['pritom', 'ujedno', 'istodobno'],
-}
+export const RHYTHM_THRESHOLDS = { longestMax: 45, complex: [28, 40], short: 10, merge: 16 } as const
 
 export interface DoctrineRhythm extends RhythmContext { authorStyle?: AuthorStyle | null }
 
-/** Koliko puta "jer" i "pa" zajedno smiju stajati u dijelu zadane duljine. */
-export const becauseSoMax = (words: number): number => Math.max(1, Math.round((words * COHESION_THRESHOLDS.becauseSoPerThousand) / 1000))
-
-/** Kohezija, ritam i odlomak za dio zadane duljine, vrste rada, struke i uloge (rhythm.ts). */
-export function cohesionLines(words?: number, rhythm: DoctrineRhythm = {}): string[] {
-  const T = RHYTHM_THRESHOLDS
-  const part = typeof words === 'number' && words > 0 && words < 1000
-  const limits = part
-    ? `U ovom dijelu "jer" i "pa" zajedno najviše ${becauseSoMax(words)}×, drugo vezno sredstvo najviše ${COHESION_THRESHOLDS.singleMaxPerPart}×.`
-    : `"Jer" i "pa" zajedno najviše oko ${COHESION_THRESHOLDS.becauseSoPerThousand} na 1.000 riječi, drugo vezno sredstvo najviše oko ${String(COHESION_THRESHOLDS.singleMaxPerThousand).replace('.', ',')}.`
-  const own = authorMedian(rhythm.authorStyle)
+/**
+ * Raspon medijana u uputi: donja granica provjere (20) i kad struka dopušta kraće. Pisac redovito ostaje ispod cilja (uz "18 do
+ * 22" probni radovi imali su medijan 17 i 19), pa uputa ne nudi raspon koji provjera prijavljuje kao prekratak.
+ */
+export function promptMedian(rhythm: DoctrineRhythm = {}): readonly [number, number] {
   const [lo, hi] = medianTarget(rhythm)
-  const median = own ? `oko ${own} riječi (kao u studentovu tekstu)` : `oko ${lo} do ${hi} riječi`
+  const floor = medianTarget()[0]
+  return [Math.max(floor, lo), Math.max(medianTarget()[1], hi)]
+}
+
+/** Kohezija, ritam i odlomak za dio vrste rada, struke i uloge (rhythm.ts). */
+export function cohesionLines(rhythm: DoctrineRhythm = {}): string[] {
+  const T = RHYTHM_THRESHOLDS
+  const own = authorMedian(rhythm.authorStyle)
+  const [lo, hi] = promptMedian(rhythm)
+  const median = own ? `oko ${own} riječi (kao u studentovu tekstu)` : `${lo} do ${hi} riječi`
   const role = roleRhythm(rhythm.role)
   const style = authorStyleLine(rhythm.authorStyle)
   return [
-    `${COHESION_RULE} ${limits} Broj veznika nije cilj: vezu najprije nosi zavisna rečenica ("koji", "pri čemu", "kad"), imenski izraz ("zbog niske pouzdanosti") ili ponovljen pojam.`,
-    `Veznik biraj po odnosu: ${Object.entries(COHESION_REPERTOIRE).map(([relation, items]) => `${relation} (${items.join(', ')})`).join('; ')}. Bez stvarnog odnosa i "naime" ili "dakle" prazan je šav.`,
+    `${COHESION_RULE} Vezu najprije nosi građa rečenice (${COHESION_MEANS.join(', ')}); veznik samo gdje bi se bez njega odnos krivo shvatio.`,
+    'Isto vezno sredstvo, bilo koje, ne ponavlja se u istom ni u susjednom odlomku; umjesto istoznačne zamjene preoblikuj rečenicu da ga ne treba.',
     'Barem polovica odlomaka u prvoj rečenici preuzima nit prethodnoga: ponovljenim ključnim pojmom, kontrastom ili posljedicom.',
-    `Ritam: medijan rečenice ${median}, a duljine izmjenjuj. U većini odlomaka jedna složena rečenica od ${T.complex[0]} do ${T.complex[1]} riječi spaja tvrdnju s razlogom, uvjetom ili ogradom; kratka (do ${T.short}) samo je naglasak, a nijedna nije iznad ${T.longestMax}.${role ? ` U ovom dijelu: ${role}.` : ''}`,
+    `Ritam: medijan rečenice ${median}, a duljine izmjenjuj. Rečenica uz tvrdnju nosi i njezin opseg, uvjet ili razlog; u većini odlomaka jedna ima ${T.complex[0]} do ${T.complex[1]} riječi, a nijedna nije iznad ${T.longestMax}. Kratka (do ${T.short}) samo je naglasak.${role ? ` U ovom dijelu: ${role}.` : ''}`,
+    `Na kraju prođi odlomke: dvije susjedne rečenice kraće od ${T.merge} riječi o istome spoji u jednu, a tri zaredom ne počinju istim obrascem.`,
     `Odlomak ima 4 do 8 rečenica (oko ${PARAGRAPH_THRESHOLDS.words[0]} do ${PARAGRAPH_THRESHOLDS.words[1]} riječi), prema sadržaju, neujednačeno; kraći spoji sa susjednim istog poteza. Pravilo ustanove ima prednost.`,
     ...(style ? [style] : []),
   ]
@@ -102,7 +96,7 @@ export const WRITING_DOCTRINE_LINES: readonly string[] = [
   `Bez ograda "doduše", "svakako", "zapravo", "dakako". Odricanje (", a ne", "ne dokazuje", "nije dokaz") jednom gdje nosi (metodologija, prikaz, zaključak), najviše oko ${HEDGE_THRESHOLDS.per1000} na 1.000 riječi, a u dijelu do 1.000 riječi najviše ${HEDGE_THRESHOLDS.perPartMax}; nikad na kraju svakog odlomka; obrazloženje dizajna je ta jedna ograda; ograde koje traži mentor ostaju.`,
   ...COHESION_LINES,
   `Dvotočka samo uz nabrajanje ili definiciju, najviše ${COLON_THRESHOLDS.per100Sentences} na 100 rečenica (oko ${COLON_THRESHOLDS.per1000Words} na 1.000 riječi), u dijelu do 1.000 riječi ${COLON_THRESHOLDS.perPartMax}; ne broje se lokator "(Autor, godina: stranica)", ${DATA_MARKER} i "(u nastavku: ZR)", a "Istraživačko pitanje glasi:" je ta jedna dvotočka dijela. Razrada ide u zavisnu ili novu rečenicu, bez dvotočke.`,
-  'Teza i istraživačko pitanje ostaju istim riječima i ne broje se u kvote veznika ("pa"), dvotočki i ograda.',
+  'Teza i istraživačko pitanje ostaju istim riječima i ne broje se u granice dvotočki i ograda.',
   `Isti početak rečenice (osobito "Ako se ..."), glagol uvođenja izvora ("navodi", "pokazuje") i "Iz toga proizlazi" najviše ${REPEAT_THRESHOLDS.per1000} na 1.000 riječi. Zamjene: "Kad", "Bude li", "U slučaju da" ili uvjet na kraju ("ako" nije zabranjen); "prema X (godina: str.)", "uočava", "izdvaja", "bilježi", "ocjenjuje" ili citat u zagradi; "stoga" ili vlastiti subjekt ("Taj ishod znači ...").`,
   'Bez apozicije između dviju crtica: nabrajanje zatvori i nastavi zavisnom ili novom rečenicom.',
   `U prozi nema napomena studentu ("Napomena za studenta"); samo četiri oznake izvora (${MARKER_LIST}) i jedna za podatke koje student tek prikuplja (${DATA_MARKER}), doslovno.`,
@@ -129,7 +123,7 @@ function withoutDataMarker(line: string): string {
 
 /** Blok doktrine za brief pisanja; sloj fakulteta dodaje svoja pravila proze. */
 export function buildWritingDoctrine(overlay?: Pick<FacultyOverlay, 'writingRules'> | null, options: { words?: number; /** Dijalekt citira fusnotama. */ footnotes?: boolean; /** false: rad ne prikuplja podatke, pa oznake [PODATAK: ...] nema. */ dataMarker?: boolean; /** false: sažetak, bez oznaka izvora i podataka. */ sourceMarkers?: boolean; /** Vrsta rada, struka, uloga dijela i studentov stil. */ rhythm?: DoctrineRhythm } = {}): string {
-  const base = WRITING_DOCTRINE_LINES.flatMap((line) => (COHESION_LINES.includes(line) ? (line === COHESION_LINES[0] ? cohesionLines(options.words, options.rhythm) : []) : [line]))
+  const base = WRITING_DOCTRINE_LINES.flatMap((line) => (COHESION_LINES.includes(line) ? (line === COHESION_LINES[0] ? cohesionLines(options.rhythm) : []) : [line]))
   const adapted = base.map((line) => (options.footnotes ? footnoteDialect(line) : line)).map((line) => (options.dataMarker === false ? withoutDataMarker(line) : line)).map((line) => (options.sourceMarkers === false ? withoutSourceMarkers(line) : line))
   const lines = [WRITING_DOCTRINE_HEADER, ...adapted.map((line) => `- ${line}`)]
   if (overlay?.writingRules?.length) {
