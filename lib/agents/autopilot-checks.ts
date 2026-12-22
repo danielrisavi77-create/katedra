@@ -47,7 +47,7 @@ export const PREVIOUS_PART_TAIL = 1_400
 /** Najviše nalaza u popisu za jedan ciljani popravak (ugovor zadatka: fixFindings). */
 export const MAX_FIX_FINDINGS = 20
 
-const FRAME_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'zakljucak'])
+const FRAME_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'cilj', 'zakljucak'])
 const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
 /** Dimenzije check_argument koje imaju smisla nad jednim poglavljem (teza, pitanje i krug traže cijeli rad). */
 const CHAPTER_ARGUMENT_IDS: ReadonlySet<string> = new Set(['argument-deskriptivnost', 'argument-citatna-gustoca'])
@@ -310,7 +310,7 @@ export function coverageBlocks(coverage: CoverageState): boolean {
   return coverage !== null && coverage !== 'nije_izmjereno' && coverage.verdict === 'treba_autora'
 }
 
-/** Treba li ovaj dio pokrivenost: okvir rada (uvod, zaključak) bez planiranih izvora ne treba, kao u plan_gate. */
+/** Treba li ovaj dio pokrivenost: okvir rada (uvod, cilj, zaključak) bez planiranih izvora ne treba, kao u plan_gate. */
 export function coverageApplies(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): boolean {
   const chapter = planChapterFor(plan, section)
   const role = chapter?.role ?? sectionRole(section.title, section.kind)

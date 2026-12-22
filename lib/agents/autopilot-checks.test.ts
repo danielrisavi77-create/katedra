@@ -124,6 +124,11 @@ describe('provjere poglavlja', () => {
   it('pokrivenost se ne traži za okvir rada bez planiranih izvora (kao plan_gate), a traži se za poglavlje razrade', () => {
     expect(coverageApplies(PLAN, { id: 'sec-zakljucak', title: '3. Zaključak', kind: 'conclusion' })).toBe(false)
     expect(coverageApplies(PLAN, SECTION)).toBe(true)
+    // "Cilj rada" u medicini i prirodnim znanostima: bez planiranih izvora ne zaustavlja pisanje, s njima se mjeri kao i drugi dijelovi.
+    const goal = { id: 'sec-cilj', title: '2. Cilj rada', kind: 'chapter' as const }
+    const goalPlan = (sources: string[]) => ({ ...PLAN, chapters: [{ title: 'Cilj rada', role: 'cilj', kind: 'chapter', pages: 1, content: 'Cilj i hipoteze.', visuals: [], sectionId: 'sec-cilj', sources }] }) as unknown as typeof PLAN
+    expect(coverageApplies(goalPlan([]), goal)).toBe(false)
+    expect(coverageApplies(goalPlan(['I1']), goal)).toBe(true)
   })
 
   it('pravilo 5: provjera koja pukne ide u failed i poglavlje nije provjereno', () => {
