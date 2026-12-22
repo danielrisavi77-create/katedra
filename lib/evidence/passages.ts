@@ -142,7 +142,7 @@ export function looksLikeListing(text: string): boolean {
   const frequencies = text.match(FREQUENCY)?.length ?? 0
   if (frequencies >= 4 && frequencies / text.split(/\s+/).length > 0.12) return true
   if (CAPTION.test(text) && text.length < 160) return true
-  if (FIGURE_CAPTION.test(text) && text.length < 300) return true
+  if ((FIGURE_CAPTION.test(text) && text.length < 300) || (TABLE_CAPTION.test(text) && text.length < 160)) return true
   if (POINTER_NOTE.test(text) || NOTE_REFERENCE.test(text) || (text.length < 450 && JOURNAL_REFERENCE.test(text))) return true
   if (text.length < 260 && JOURNAL_END.test(text)) return true
   return text.length < 500 && (text.match(/https?:\/\//g)?.length ?? 0) >= 2
@@ -332,8 +332,14 @@ export function withoutDuplicates(passages: readonly EvidencePassage[]): Evidenc
 
 /** Unos popisa propisa i dokumenata na kraju rada: broj, ustanova kao autor i naslov akta ("39. European Parliament ...: Regulation"). */
 const ACT_ENTRY = /^\d{1,3}\.\s+[^.:]{5,90}:\s|^(?:European (?:Parliament|Commission|Union|Data)|Council of|Narodne novine)[^.:]{0,80}:\s+(?:Regulation|Directive|Opinion|Guidelines|Recommendation|Uredba|Direktiva)/u
-/** Kraće od ovoga je ostatak prijeloma ("…’", "by the questions referred."). */
-const MIN_MATERIAL_CHARS = 45
+/** Ispod ove duljine odlomak mora biti cijela rečenica; inače je ostatak prijeloma ("…’", "by the questions referred.", "op. cit. note 32."). */
+const SHORT_CHARS = 45
+/** Kratka cijela rečenica (definicija, točka presude, nalaz) je građa: odlučuje oblik, a ne duljina. */
+function tooShort(text: string): boolean {
+  if (text.length >= SHORT_CHARS) return false
+  const words = text.match(/\p{L}{2,}/gu) ?? []
+  return !(/^(?:\d{1,4}\.?\s+)?["'“„«‘(]*\p{Lu}/u.test(text) && /[.!]["'”’)]*$/.test(text) && words.length >= 4 && words.filter((word) => /^\p{Ll}/u.test(word)).length >= 2 && !new RegExp(CITATION_MARK.source, 'i').test(text))
+}
 
 const cache = new WeakMap<EvidenceSourceRecord, EvidencePassage[]>()
 
@@ -367,9 +373,10 @@ export function materialPassages(record: EvidenceSourceRecord): EvidencePassage[
   // Sudska odluka: točke počinju brojem ("30 Therefore ..."), pa ih oblik bilješke ili popisa ne smije izbaciti.
   const judgment = parts.includes('obrazlozenje')
   const usable = ({ text, charStart }: EvidencePassage): boolean => {
-    if (text.length < MIN_MATERIAL_CHARS || carriesCode(text)) return false
-    if (judgment) return !looksLikeHeading(text) || /^\d{1,4}\.? \p{Lu}.*[.;:]$/u.test(text)
+    if (carriesCode(text)) return false
     if (carriesFormula(text) || (carriesTable(text) && !RISK_OF_BIAS.test(text))) return true
+    if (tooShort(text)) return false
+    if (judgment) return !looksLikeHeading(text) || /^\d{1,4}\.? \p{Lu}.*[.;:]$/u.test(text)
     return !ACT_ENTRY.test(text) && !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeFragment(text) && !looksLikeHeading(text)
   }
   // Dug odlomak se dijeli prije spajanja: "I. stupanj" na kraju odlomka tada ide uz "II. stupanj" iz sljedećeg.

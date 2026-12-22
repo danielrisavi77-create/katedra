@@ -48,6 +48,20 @@ describe('formule i tablice su građa', () => {
   })
 })
 
+describe('kratak odlomak je građa kad je cijela misao', () => {
+  it('definicija, nalaz, jednadžba i redak tablice s natpisom ostaju', () => {
+    const kept = ['Dekubitus je oštećenje kože i tkiva.', 'All studies were at low risk of bias.', 'Turizam u analizi donosi prihod.', 'F = m · a (1)', 'Tablica 3. Dob 42 Spol 18']
+    for (const text of kept) expect(texts(recordOf('a', [[text]])), text).toEqual([text])
+  })
+  it('kratka točka presude ostaje', () => {
+    const points = Array.from({ length: 18 }, (_, i) => (i === 16 ? '17 That request is therefore admissible.' : `${i + 1} The Court recalls that the national rules must respect the conditions laid down in the regulation.`))
+    expect(texts(recordOf('eu', [['JUDGMENT OF THE COURT', 'Preliminary observations', ...points]], 'none'))).toContain('17 That request is therefore admissible.')
+  })
+  it('negativna kontrola: ostaci prijeloma i navoda ispadaju', () => {
+    for (const text of ['…’', 'by the questions referred.', 'op. cit. note 32.', 'European Commission, 2019.', 'Personal-Profi 8/05, str. 472.', 'Primljeno: 04. 10. 2012.', 'TABLE 1 Path analysis for MSR.']) expect(texts(recordOf('a', [[text]])), text).toEqual([])
+  })
+})
+
 describe('odlomak bez ponavljanja i bez gubitka kraja', () => {
   const PROSE = 'The envelope analysis is the most common technique and it detects the fault by matching the spectrum of the envelope to the fault frequencies.'
   it('druga verzija iste stranice ispada, a odlomak s drugom brojkom ostaje', () => {
