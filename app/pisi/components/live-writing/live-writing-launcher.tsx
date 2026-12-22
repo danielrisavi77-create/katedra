@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { ManuscriptV1, TiptapNode } from '../../../../lib/manuscript/types'
 import { FocusTrap } from '../focus-trap'
 import { lektaUrl } from '../project-drawer'
 import { LiveWritingStudio } from './live-writing-studio'
@@ -26,6 +26,9 @@ export interface LiveWritingLauncherViewProps {
   onOpenRequestHandled?: () => void
   onExportDocx?: () => void
   onPrepareDefense?: () => void
+  /** Izmjena prihvaćenog teksta u "Cijelom radu". */
+  onEditSection?: (sectionId: string, content: TiptapNode) => void
+  onRestoreVersion?: (versionId: string) => void
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
@@ -42,7 +45,7 @@ export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onP
 }
 
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled }: LiveWritingLauncherViewProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled, onEditSection, onRestoreVersion }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
   const [seenRequest, setSeenRequest] = useState(0)
   if (seenRequest !== openRequest) {
@@ -127,6 +130,8 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onNeedPass={onOpenPass}
             onExportDocx={onExportDocx}
             onPrepareDefense={onPrepareDefense}
+            onEditSection={onEditSection}
+            onRestoreVersion={onRestoreVersion}
           />
         </FocusTrap>,
         document.body,

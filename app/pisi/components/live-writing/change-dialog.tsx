@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 
+import './change-dialog.css'
 import { CHANGE_OPTIONS, CHANGE_SCOPES, applyLabel, type ChangeKey, type ChangeScope } from './studio-changes'
 import type { ChangeOutcome, ChangeProgress, ChangeRequest } from './use-studio-changes'
 
