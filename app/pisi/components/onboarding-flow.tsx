@@ -112,10 +112,11 @@ export function OnboardingFlow({
     setProfileId('')
   }
 
+  // Upisani tekst se ne prepisuje dok student tipka (inače "Filozofski fakultet " izgubi razmak);
+  // jednoznačnu ustanovu prepoznaje inferredUnit i njezin puni naziv ide u rezultat.
   const changeFaculty = (value: string) => {
-    const resolved = catalog ? resolveUniqueAcademicUnit(catalog, value) : null
-    setInstitution(resolved?.name || value)
-    setUnitId(resolved?.id || '')
+    setInstitution(value)
+    setUnitId('')
     setProgram('')
     setProfileId('')
   }

@@ -130,6 +130,21 @@ export function packAccessDate(writing: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined
 }
 
+/** Položaj natpisa iz writing bloka paketa: samo poznate vrijednosti. */
+export function packCaptions(writing: unknown): DocumentFacts['captions'] {
+  const captions = normalizeProfileWriting(writing)?.captions
+  return captions && (captions.table || captions.figure) ? captions : undefined
+}
+
+/**
+ * Traži li profil naslove poglavlja tiskanim slovima. Paket to pravilo nosi samo kao rečenicu u ručnim provjerama, pa se
+ * prepoznaju točno dva oblika koja u njemu postoje; svaka druga rečenica ostaje bez učinka.
+ */
+export function packChapterTitlesUppercase(manualChecks: unknown): boolean {
+  return Array.isArray(manualChecks) && manualChecks.some((check) => typeof check === 'string'
+    && /\bnaslov 1\. razine tiskanim slovima\b|\bnazivi poglavlja velikim (?:podebljanim )?slovima\b/i.test(check))
+}
+
 /** Naslovnica iz paketa: samo poznata polja, retci kao kratki tekst. */
 export function packTitlePage(value: unknown): DocumentFacts['titlePage'] {
   if (!value || typeof value !== 'object') return undefined
@@ -169,6 +184,9 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     if (profile.pageNumbering === 'od-uvoda' || profile.pageNumbering === 'rimski-pa-arapski') facts.pageNumbering = profile.pageNumbering
     const footnoteSize = inRange(profile.footnoteSize, 6, 14)
     if (footnoteSize !== undefined) facts.footnoteSize = footnoteSize
+    const captions = packCaptions(profile.writing)
+    if (captions) facts.captions = captions
+    if (packChapterTitlesUppercase(profile.manualChecks)) facts.chapterTitlesUppercase = true
     const titlePage = packTitlePage(profile.titlePage)
     if (titlePage) facts.titlePage = titlePage
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')

@@ -90,6 +90,49 @@ export function parseTableText(paragraph: string): TiptapNode | null {
   return tableNode({ caption: lines[0].replace(/^Tablica:\s*/, ''), source: lines[lines.length - 1].replace(/^Izvor:\s*/, ''), rows })
 }
 
+const PIPE_ROW = /^\|.*\|$/
+const SEPARATOR_ROW = /^\|(?:\s*:?-{2,}:?\s*\|)+$/
+const NUMBERED_CAPTION = /^(?:Tablica|Tabela)\s+\d+(?:\.\d+)*\s*[.:]?(?:\s+(\S[^\n]*))?$/
+
+/** Odlomak samo od običnog teksta; null kad ima fusnotu, oznake ili poveznicu, koje ćelija ne bi sačuvala. */
+function plainParagraph(node: TiptapNode | undefined): string | null {
+  if (node?.type !== 'paragraph' || !node.content?.length) return null
+  if (!node.content.every((child) => typeof child.text === 'string' && !child.marks?.length)) return null
+  return node.content.map((child) => child.text).join('').trim()
+}
+
+/** Ćelije markdown tablice; null kad odlomak to nije ili kad tablica prelazi granice, pa bi se tekst izgubio. */
+function markdownRows(text: string): string[][] | null {
+  const lines = text.split('\n').map((line) => line.trim())
+  // Redak crtica ispod zaglavlja razlikuje tablicu od rečenice s okomitim crtama.
+  if (lines.length < 3 || !lines.every((line) => PIPE_ROW.test(line)) || !SEPARATOR_ROW.test(lines[1])) return null
+  const cells = lines.map((line) => line.slice(1, -1).split('|'))
+  if (lines.length > TABLE_LIMITS.rows || cells.some((row) => row.length > TABLE_LIMITS.columns || row.some((value) => value.trim().length > TABLE_LIMITS.cellChars))) return null
+  return normalizeRows(cells.filter((_, index) => index !== 1))
+}
+
+/**
+ * Markdown tablica koju piše model ("| a | b |" uz redak crtica) postaje blok tablice. Natpis "Tablica N. ..." iz
+ * odlomka ispred i "Izvor: ..." iz odlomka iza ulaze u isti blok, a broj daje izvoz redom pojavljivanja.
+ * Bez toga su u Word išle okomite crte kao običan odlomak (test engina 2026-12-22).
+ */
+export function withMarkdownTables(nodes: readonly TiptapNode[]): TiptapNode[] {
+  const out: TiptapNode[] = []
+  for (let index = 0; index < nodes.length; index += 1) {
+    const text = plainParagraph(nodes[index])
+    const rows = text ? markdownRows(text) : null
+    if (!rows) { out.push(nodes[index]); continue }
+    const caption = NUMBERED_CAPTION.exec(plainParagraph(out[out.length - 1]) ?? '')
+    const captionFits = caption !== null && (caption[1] ?? '').length <= TABLE_LIMITS.captionChars
+    if (captionFits) out.pop()
+    const source = /^Izvor:\s*([^\n]*)$/.exec(plainParagraph(nodes[index + 1]) ?? '')
+    const sourceFits = source !== null && source[1].length <= TABLE_LIMITS.captionChars
+    if (sourceFits) index += 1
+    out.push(tableNode({ caption: captionFits ? caption[1] ?? '' : '', source: sourceFits ? source[1] : '', rows }))
+  }
+  return out
+}
+
 /** Provjera spremljenog čvora (snimka, prijedlozi): ćelije su tekst unutar granica, bez djece. */
 export function isValidTableNode(value: Record<string, unknown>): boolean {
   if (value.content !== undefined) return false
