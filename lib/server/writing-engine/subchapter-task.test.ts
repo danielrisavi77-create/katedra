@@ -122,4 +122,25 @@ describe('planirani izvori potpoglavlja u kontekstu koraka', () => {
     expect(keyLines(promptFor(noPlan).content).slice(0, 3)).not.toEqual(['I29', 'I30', 'I9'])
     expect(plannedFirst([], ['I1'], many)).toEqual([])
   })
+
+  // Test engina 2026-12-21 (pravo): uputa je tražila 1.200 riječi "(ne ispod 1080)" o presudi koje nema u građi.
+  const casePlan = (title: string): AutopilotPlan => ({ ...plan, chapters: [{ ...plan.chapters[0], sources: ['I3'], subchapters: [{ ...plan.chapters[0].subchapters![0], title, words: 1200, content: 'Mjerila za nadzor.', sources: ['I3'] }, plan.chapters[0].subchapters![1]] }] })
+  const chunk = (sourceId: string, n: number, text: string) => ({ sourceId, pageLabel: String(n), pageKind: 'printed', passage: 1, text })
+  const passages = [...Array.from({ length: 12 }, (_, i) => chunk('src-3', i + 1, `Opća napomena o stavovima građana broj ${i}.`)), chunk('src-3', 40, 'U predmetu Barbulescu Veliko vijeće navodi mjerila za nadzor poruka.')]
+
+  it('odlomak o predmetu potpoglavlja ide prvi, a donja granica opsega ostaje', () => {
+    const { content } = promptFor(casePlan('Predmet Bărbulescu protiv Rumunjske'), passages)
+    expect(content).toMatch(/\[I3\.1, str\. 40\] "U predmetu Barbulescu/)
+    expect(content).toContain('(ne ispod 1080)')
+    expect(content).not.toContain('Donje granice nema')
+  })
+
+  it('kad građa ne spominje predmet potpoglavlja, uputa ne traži punu duljinu', () => {
+    const { content } = promptFor(casePlan('Predmet Bărbulescu protiv Rumunjske'), passages.slice(0, 12))
+    expect(content).toContain('Donje granice nema: građa ne spominje predmet potpoglavlja (Bărbulescu, Rumunjske)')
+    expect(content).toContain('najviše 1200 riječi proze')
+    expect(content).not.toContain('ne ispod')
+    // Negativna kontrola: naslov bez vlastitog imena ne mijenja granicu.
+    expect(promptFor(casePlan('Mjerila za nadzor'), passages.slice(0, 12)).content).toContain('(ne ispod 1080)')
+  })
 })

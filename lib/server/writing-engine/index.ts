@@ -20,6 +20,9 @@ import {
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { isLegalReading, isTheoreticalWork } from './legal-reading'
+import { focusMissing, orderForClaims, orderForFocus } from '../../evidence/focus'
+import { plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
+import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildCitationCheckMessages } from './citation-prompt'
@@ -333,16 +336,20 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   // Pravni dogmatski rad: presude i propisi su građa za čitanje, ne podaci koji nedostaju (legal-reading.ts).
   const legal = isLegalReading({ discipline: discipline ?? disciplineFor(manuscript, profile), hasData: hasStudentData(manuscript), research: manuscript.meta?.researchKind, texts: [manuscript.title, ctx.plan?.question] })
   const theoretical = isTheoreticalWork({ kind: spec.method?.kind, discipline: discipline ?? disciplineFor(manuscript, profile), legal })
-  const evidenceIn = withLegalText(ctx.evidence, legalEvidence({
+  // Zahtjev nosi odlomke cijelog poglavlja; potpoglavlje ih dobiva redom svoje teme, planirani izvori ispred ostalih.
+  const partEvidence = partFocus && section
+    ? orderForFocus({ title: partFocus.title, text: partFocus.content, context: `${section.title} ${manuscript.title}` }, ctx.evidence, new Set(plannedSourceIds(partFocus.sources, manuscript.sources.map((source) => source.id))), SNAPSHOT_PER_SOURCE)
+    : ctx.evidence
+  const evidenceIn = plannedFirst(withLegalText(partEvidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
     // Fokus je dio koji se piše (naslov i sadržaj potpoglavlja, inače poglavlja); plan cijelog poglavlja je drugi prioritet.
     focus: [section?.title, partFocus?.title, partFocus?.content ?? chapter?.content].filter(Boolean).join(' '),
     query: [section?.title, chapter?.content, ...(chapter?.subchapters ?? []).flatMap((sub) => [sub.title, sub.content]), manuscript.title].filter(Boolean).join(' '),
-  }))
+  })), planned, manuscript.sources)
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
-    evidence: evidenceFor(plannedFirst(evidenceIn, planned, manuscript.sources), limits),
+    evidence: evidenceFor(evidenceIn, limits),
     sourceFocus,
     legal,
     selectionText: task.selection,
@@ -358,6 +365,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
       const decisions = workDecisions(manuscript, section.id, ctx.proposed)
+      // Potpoglavlje o presudi, aktu ili autoru kojeg nema ni u jednom odlomku ni sažetku: uputa ne smije tražiti punu duljinu.
+      const uncovered = partFocus ? focusMissing(partFocus.title, [...evidenceIn.map((item) => item.text), ...manuscript.sources.map((source) => `${source.title} ${cleanAbstract(source.abstract)}`)]) : []
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
@@ -365,7 +374,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical, uncovered }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
@@ -387,7 +396,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'citation_check': {
       // Službeni tekst članaka koje poglavlje citira ide prvi: provjera uspoređuje tvrdnju s tekstom članka.
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
-      const passages = [...cited, ...ctx.evidence]
+      // Odlomci svakog izvora redom prema odlomcima teksta koji ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.
+      const names = new Map(manuscript.sources.map((source) => [source.id, familyNames(source.authors)[0] ?? '']))
+      const passages = [...cited, ...orderForClaims(ctx.chapterText, ctx.evidence, names)]
       const legalNote = legalMissingNote(legalMissingArticles(manuscript.sources, ctx.chapterText))
       return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     }

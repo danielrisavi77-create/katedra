@@ -5,9 +5,12 @@ import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
-import { rankPassages } from './rank'
-import { clipAtWord, looksLikeHeading, tokenize } from './text'
+import { capPerSource, rankForFocus, type PassageFocus } from './focus'
+import { looksLikeReferences, materialPassages } from './passages'
+import { clipAtWord } from './text'
 import type { EvidencePassage, EvidenceSourceRecord } from './types'
+
+export { looksLikeReferences }
 
 /** Odlomak u uputi: server ga ionako skraćuje na 700 znakova, pa se dulji ne šalje. */
 export const SNAPSHOT_PASSAGE_CHARS = 700
@@ -19,70 +22,78 @@ export const PLAN_SNAPSHOT_CHARS = 300
  */
 export const SNAPSHOT_PER_SOURCE = 5
 
-export interface EvidenceFocus {
-  /** Naslov dijela koji se piše (dvostruka težina). */
-  title?: string
-  /** Plan dijela, tema rada i upiti pretrage. */
-  text?: string
-}
+/** Potpoglavlje kao fokus izbora, s izvorima koje mu plan dodjeljuje (id izvora). */
+export interface EvidencePart extends PassageFocus { planned?: readonly string[] }
 
 export interface EvidenceForSectionInput {
   records: readonly EvidenceSourceRecord[]
   /** Id-ovi izvora na popisu rada: odlomci uklonjenih izvora ne idu modelu. */
   sourceIds: Iterable<string>
-  focus: EvidenceFocus
+  focus: PassageFocus
+  /** Potpoglavlja poglavlja redom plana; svako bira svoje odlomke, naizmjence, iz istog proračuna. */
+  parts?: readonly EvidencePart[]
+  /** Izvori koje plan dodjeljuje poglavlju: svaki s punim tekstom dobiva barem jedan odlomak. */
+  planned?: readonly string[]
   maxPassages?: number
   maxChars?: number
   perSource?: number
 }
 
-const YEAR = /\b(?:19|20)\d{2}[a-z]?\b/g
-
-/** Popis literature: puno godina i DOI-ja u jednom odlomku. Nije dokaz za tvrdnju, samo naslovi. */
-export function looksLikeReferences(text: string): boolean {
-  const years = text.match(YEAR)?.length ?? 0
-  const dois = text.match(/doi\.org|\bdoi:/gi)?.length ?? 0
-  const words = text.split(/\s+/).length || 1
-  return dois >= 2 || (years >= 4 && years / words > 0.04)
-}
-
-function clipPassage(text: string): string {
-  return clipAtWord(text, SNAPSHOT_PASSAGE_CHARS)
-}
-
 /**
- * Najrelevantniji odlomci za dio rada: najbolji odlomak svakog izvora prvi (server uzima prve kao
- * evidenceTop), zatim ostali redom ranga. Samo izvori
- * s popisa rada, najviše `perSource` po izvoru i unutar granica zahtjeva (broj i zbroj znakova).
+ * Najrelevantniji odlomci za dio rada: najbolji odlomak svakog izvora prvi (server uzima prve kao evidenceTop), zatim
+ * ostali. Poglavlje s potpoglavljima bira po potpoglavlju (naslov, sadržaj i imena iz plana), naizmjence, da nijedno ne
+ * ostane bez svoje građe. Samo izvori s popisa rada, uz granicu po izvoru i unutar granica zahtjeva (broj i zbroj znakova).
  */
 export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnapshot[] {
   const allowed = new Set(input.sourceIds)
   const maxPassages = Math.min(input.maxPassages ?? WRITING_TASK_LIMITS.evidencePassages, WRITING_TASK_LIMITS.evidencePassages)
   const maxChars = Math.min(input.maxChars ?? WRITING_TASK_LIMITS.evidenceChars, WRITING_TASK_LIMITS.evidenceChars)
   const perSource = Math.max(1, input.perSource ?? SNAPSHOT_PER_SOURCE)
-  const passages: EvidencePassage[] = input.records
-    .filter((record) => allowed.has(record.sourceId))
-    .flatMap((record) => record.passages.filter((passage) => passage.sourceId === record.sourceId && !looksLikeReferences(passage.text) && !looksLikeHeading(passage.text)))
-  const title = tokenize(input.focus.title ?? '')
-  const query = [...title, ...title, ...tokenize(input.focus.text ?? '')]
-  const out: EvidenceSnapshot[] = []
-  const perSourceCount = new Map<string, number>()
+  const passages: EvidencePassage[] = input.records.filter((record) => allowed.has(record.sourceId)).flatMap(materialPassages)
+  const chosen = new Map<EvidencePassage, EvidenceSnapshot>()
   let used = 0
-  for (const { passage } of rankPassages(query, passages)) {
-    if (out.length >= maxPassages) break
-    const count = perSourceCount.get(passage.sourceId) ?? 0
-    if (count >= perSource) continue
-    const text = clipPassage(passage.text)
-    if (!text || used + text.length > maxChars) continue
+  /** Uzmi odlomak ako stane u proračun; već uzet ne troši ništa. */
+  const take = (passage: EvidencePassage): boolean => {
+    if (chosen.has(passage)) return true
+    const text = clipAtWord(passage.text, SNAPSHOT_PASSAGE_CHARS)
+    if (!text || chosen.size >= maxPassages || used + text.length > maxChars) return false
     used += text.length
-    perSourceCount.set(passage.sourceId, count + 1)
-    out.push({ sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, text })
+    chosen.set(passage, { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, text })
+    return true
+  }
+  const whole = rankForFocus(input.focus, passages).map(({ passage }) => passage)
+  const parts = input.parts ?? []
+  for (const id of new Set(input.planned ?? [])) {
+    const lead = whole.find((passage) => passage.sourceId === id) ?? passages.find((passage) => passage.sourceId === id)
+    if (lead) take(lead)
+  }
+  if (parts.length) {
+    const queues = parts.map((part) => partQueue(part, passages))
+    for (let round = 0; queues.some((queue) => round < queue.length); round += 1) for (const queue of queues) if (round < queue.length) take(queue[round])
+  } else {
+    const count = new Map<string, number>()
+    for (const passage of chosen.keys()) count.set(passage.sourceId, 1)
+    for (const passage of whole) {
+      const n = count.get(passage.sourceId) ?? 0
+      if (n >= perSource || chosen.has(passage) || !take(passage)) continue
+      count.set(passage.sourceId, n + 1)
+    }
   }
   // Server uvijek zadrži prvih nekoliko (evidenceTop), a ostatak reže kad uputa ne stane: najbolji
   // odlomak svakog izvora ide naprijed, da i kratka uputa vidi više izvora, a ne tri odlomka jednog.
+  const out = [...chosen.values()]
   const seen = new Set<string>()
   const leads = out.filter((item) => !seen.has(item.sourceId) && seen.add(item.sourceId))
   return [...leads, ...out.filter((item) => !leads.includes(item))]
+}
+
+/** Odlomci za jedno potpoglavlje: najbolji svakog planiranog izvora, zatim redom ranga uz granicu po izvoru. */
+function partQueue(part: EvidencePart, passages: EvidencePassage[]): EvidencePassage[] {
+  const planned = new Set(part.planned ?? [])
+  const ranked = capPerSource(rankForFocus(part, passages).map(({ passage }) => passage), planned, SNAPSHOT_PER_SOURCE)
+  // Najbolji odlomak potpoglavlja ide ispred svega: presuda iz naslova ne čeka vodeće odlomke ostalih izvora.
+  const leads = [...planned].map((id) => ranked.find((passage) => passage.sourceId === id)).filter((item): item is EvidencePassage => Boolean(item))
+  return [...new Set([...ranked.slice(0, 1), ...leads, ...ranked])]
 }
 
 /**
@@ -92,12 +103,12 @@ export function evidenceForSection(input: EvidenceForSectionInput): EvidenceSnap
  */
 export function planEvidence(input: { records: readonly EvidenceSourceRecord[]; sourceIds: Iterable<string>; workTitle?: string; queries?: readonly string[] }): EvidenceSnapshot[] {
   const allowed = new Set(input.sourceIds)
-  const focus = { title: input.workTitle, text: (input.queries ?? []).join(' ') }
+  const focus = { title: input.workTitle, context: (input.queries ?? []).join(' ') }
   const out: EvidenceSnapshot[] = []
   for (const record of input.records) {
     if (!allowed.has(record.sourceId) || out.some((item) => item.sourceId === record.sourceId) || out.length >= WRITING_TASK_LIMITS.evidencePassages) continue
     const [best] = evidenceForSection({ records: [record], sourceIds: [record.sourceId], focus, perSource: 1, maxPassages: 1 })
-    const first = record.passages.find((passage) => passage.sourceId === record.sourceId && passage.text.trim() && !looksLikeReferences(passage.text) && !looksLikeHeading(passage.text))
+    const first = materialPassages(record)[0]
     const chosen = best ?? (first ? { sourceId: first.sourceId, pageLabel: first.pageLabel, pageKind: first.pageKind, passage: first.passage, text: first.text } : null)
     if (chosen) out.push({ ...chosen, text: clipAtWord(chosen.text, PLAN_SNAPSHOT_CHARS) })
   }
@@ -113,9 +124,18 @@ export function recordForSource(record: EvidenceSourceRecord, sourceId: string):
   }
 }
 
+/** Id-ovi planiranih izvora: zapis plana je id ili ključ iz konteksta ("I3", "[I3]") prema redu popisa izvora. */
+export function plannedSourceIds(planned: readonly string[] | undefined, sourceIds: readonly string[]): string[] {
+  return [...new Set((planned ?? []).map((item) => {
+    const key = /^\[?I(\d+)\]?$/.exec(item.trim())
+    return key ? sourceIds[Number(key[1]) - 1] ?? item.trim() : item.trim()
+  }))]
+}
+
 /**
- * Odlomci za poglavlje rada: fokus su naslov dijela, plan tog dijela, tema rada, istraživačko pitanje
- * i upiti pretrage. Jedna funkcija za preglednik (autopilot) i benchmark, da mjerenje vidi isto.
+ * Odlomci za poglavlje rada: fokus su potpoglavlja iz plana (naslov, sadržaj, planirani izvori), a bez njih naslov i plan
+ * dijela; tema rada, istraživačko pitanje i upiti pretrage su okvir. Jedna funkcija za preglednik (autopilot) i
+ * benchmark, da mjerenje vidi isto. `sourceIds` je redom popisa izvora, jer plan izvore imenuje ključem (I1, I2 ...).
  */
 export function sectionEvidence(input: {
   records: readonly EvidenceSourceRecord[]
@@ -127,9 +147,13 @@ export function sectionEvidence(input: {
 }): EvidenceSnapshot[] {
   if (!input.records.length) return []
   const chapter = planChapterFor(input.plan, input.section)
+  const sourceIds = [...input.sourceIds]
+  const context = [input.section.title, input.workTitle, input.plan?.question, ...(input.queries ?? [])].filter(Boolean).join(' ')
   return evidenceForSection({
     records: input.records,
-    sourceIds: input.sourceIds,
-    focus: { title: input.section.title, text: [chapter?.content, input.workTitle, input.plan?.question, ...(input.queries ?? [])].filter(Boolean).join(' ') },
+    sourceIds,
+    focus: { title: input.section.title, text: chapter?.content, context },
+    planned: plannedSourceIds(chapter?.sources, sourceIds),
+    parts: chapter?.subchapters?.map((sub) => ({ title: sub.title, text: sub.content, context, planned: plannedSourceIds(sub.sources, sourceIds) })),
   })
 }
