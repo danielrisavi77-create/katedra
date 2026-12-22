@@ -135,3 +135,10 @@ it('caps the project home title to three lines and scales long titles down', () 
 it('stupci uređivača sidre skrivene elemente, pa stranica ne postaje viša od zaslona', () => {
   expect(css).toMatch(/\.pis-editor-column, \.pis-assistant-column \{ position: relative; \}/)
 })
+
+it('ploča za spremanje na račun nije odrezana trakom, a Pass ostaje vidljiv', () => {
+  const rule = /\.pis-desktop-account \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toContain('min-width: 0')
+  expect(rule).not.toContain('overflow')
+  expect(css).toMatch(/\.pis-account-group \.pis-pass-status \{ flex: 0 0 auto; \}/)
+})
