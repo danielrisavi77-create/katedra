@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
+import JSZip from 'jszip'
+
 import { baseUrl, defaultAnswer, editorOf, launch, manuscriptWithSource, openContext, savedSession, seed, stored } from './lost-work-kit.mjs'
 
 const shots = process.env.KATEDRA_E2E_SHOTS
@@ -154,6 +156,72 @@ try {
       await context.close()
     })
   }
+
+  for (const viewport of VIEWPORTS) await step(`alati predaje u stvarnoj aplikaciji (${viewport.width} px)`, async () => {
+    const chat = { calls: [], answer: (body) => body.task.kind.startsWith('chapter') ? defaultAnswer(body) : { chunks: ['Poštovano povjerenstvo, rad govori o oporavku turizma (Uvod).'] } }
+    const context = await openContext(browser, { chat, state, viewport })
+    const copied = 'Prihod od turizma vratio se na razinu iz 2019. godine i tako potvrdio oporavak cijelog sektora usluga.'
+    const doc = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+    const manuscript = await seeded(context, `80000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'), (value) => ({
+      ...value, sources: value.sources.map((source) => ({ ...source, abstract: `Ovo istraživanje prati turizam. ${copied}` })),
+      sections: value.sections.map((section, index) => index === 0 ? { ...section, status: 'draft', content: doc(`${copied} Student zatim piše svoju rečenicu.`) } : section),
+    }))
+    const page = await open(context, manuscript)
+    const fits = async (name) => {
+      await shot(page, `${name}-${viewport.width}`)
+      const wide = await page.evaluate(() => { const panel = document.querySelector('.pis-project-drawer'); return Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, panel ? panel.scrollWidth - panel.clientWidth : 0) })
+      assert.ok(wide <= 1, `${name}: vodoravni pomak ${wide} px`)
+    }
+    const tools = async (tab) => {
+      if (!(await page.locator('.pis-project-drawer').count())) { await page.getByRole('button', { name: 'Dodatne radnje' }).click(wait); await page.getByRole('menuitem', { name: /^Alati/ }).click(wait) }
+      await page.locator('.pis-project-drawer nav').getByRole('button', { name: tab, exact: true }).click(wait)
+    }
+    const drawer = page.locator('.pis-project-drawer')
+
+    await tools('Pregled rada')
+    await drawer.getByRole('button', { name: 'Usporedi s izvorima' }).click(wait)
+    await drawer.getByText(/Mjesta za pregled: 1/).scrollIntoViewIfNeeded(wait)
+    await fits('preklapanje')
+
+    await tools('Obrana')
+    await drawer.getByRole('button', { name: 'Napiši nacrt govora' }).click(wait)
+    await drawer.getByText('Poštovano povjerenstvo').scrollIntoViewIfNeeded(wait)
+    await fits('govor')
+    await drawer.getByRole('button', { name: 'Zatvori projektne alate' }).click(wait)
+
+    // Izvoz, izmjena u Wordu i povratak: ulazi samo odabrano, a prethodni tekst ostaje kao verzija.
+    await page.getByRole('button', { name: 'Dodatne radnje' }).click(wait)
+    await page.getByRole('menuitem', { name: /Word|DOCX/ }).click(wait)
+    const dialog = page.getByRole('dialog', { name: 'Word prema pravilima fakulteta' })
+    await dialog.getByLabel('Ime i prezime').fill('Test Student')
+    const saved = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: 'Preuzmi Word' }).click(wait)
+    const zip = await JSZip.loadAsync(await readFile(await (await saved).path()))
+    const xml = await zip.file('word/document.xml').async('string')
+    assert.ok(xml.includes('Student zatim piše svoju rečenicu.'))
+    zip.file('word/document.xml', xml.replace('Student zatim piše svoju rečenicu.', 'Mentor je ovu rečenicu promijenio.'))
+    const returned = await zip.generateAsync({ type: 'nodebuffer' })
+    if (await dialog.count()) await page.keyboard.press('Escape')
+    await tools('Povijest')
+    await drawer.locator('[data-word-return] input[type=file]').setInputFiles({ name: 'vraceno.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: returned })
+    await drawer.locator('[data-change] input[type=checkbox]').first().check(wait)
+    await fits('povratak-iz-worda')
+    await drawer.getByRole('button', { name: 'Unesi odabrano u rukopis' }).click(wait)
+    await drawer.getByText('Uneseno promjena: 1.').waitFor(wait)
+    await page.waitForTimeout(1200)
+    const after = await stored(page, manuscript.projectId)
+    assert.match(after.text, /Mentor je ovu rečenicu promijenio/)
+    assert.ok(after.snapshots.some((copy) => copy.text.includes('Student zatim piše svoju rečenicu')))
+    await drawer.getByRole('button', { name: 'Zatvori projektne alate' }).click(wait)
+
+    if (viewport.width < 700) { await page.getByRole('button', { name: 'Dodatne radnje' }).click(wait); await page.getByRole('menuitem', { name: /^Literatura/ }).click(wait) }
+    else await page.getByRole('button', { name: 'Literatura', exact: true }).first().click(wait)
+    const bib = page.waitForEvent('download')
+    await drawer.getByRole('button', { name: 'Preuzmi BibTeX (.bib)' }).click(wait)
+    assert.match(await readFile(await (await bib).path(), 'utf8'), /Oporavak turizma/)
+    await fits('izvoz-izvora')
+    await context.close()
+  })
 
   await step('ista radnja u dvije kartice: pisanje uživo teče samo u jednoj', async () => {
     const chat = { calls: [], answer: (body) => body.task.kind === 'chapter_draft' ? { chunks: Array.from({ length: 300 }, (_, index) => `rijec${index} `), delay: 100 } : defaultAnswer(body) }
