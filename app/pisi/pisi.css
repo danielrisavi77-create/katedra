@@ -638,7 +638,7 @@ html[data-theme='dark'] .pis-writing-composer textarea::placeholder { color: var
 .pis-meta-form input { min-width: 0; padding: 9px 0; border: 0; border-bottom: 1px solid var(--pis-line-strong); outline: 0; background: none; color: var(--pis-ink); }
 .pis-tool-list { margin: 0; padding: 0; list-style: none; }
 .pis-tool-list li { display: flex; justify-content: space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--pis-line); }
-.pis-tool-list li div { display: grid; gap: 4px; }
+.pis-tool-list li div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .pis-tool-list li small { color: var(--pis-faint); }
 .pis-tool-list li button { border: 0; background: none; color: var(--pis-red); cursor: pointer; font-size: 12px; }
 .pis-tool-list li.is-empty { color: var(--pis-faint); font-style: italic; }
