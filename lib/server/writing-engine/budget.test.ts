@@ -119,7 +119,9 @@ describe('task context budget (AI_COST_LIMITS.maxInputChars)', () => {
     if (['improve', 'review_section', 'coach', 'next', 'chapter_draft'].includes(kind)) expect(text).toContain(prose('P4', 12_000))
     if (kind === 'summary_en') expect(text).toContain(ctx.proposed.sazetak ?? '')
     // Prioritet: materijali se režu prije odlomaka, odlomci izvan najboljih prije najboljih.
-    if (text.includes('MATERIJAL-')) expect(text).toContain('ODLOMAK-39-')
+    // Sažetak se piše iz poglavlja: odlomci izvora uz njega ne idu ni kad ima mjesta.
+    if (kind === 'summary_en' || kind === 'summary') expect(text).not.toContain('ODLOMAK-')
+    else if (text.includes('MATERIJAL-')) expect(text).toContain('ODLOMAK-39-')
     if (text.includes('ODLOMAK-3-')) expect(text).toContain('ODLOMAK-0-')
   })
 

@@ -6,6 +6,7 @@ import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
+import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, planStepEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
@@ -15,7 +16,7 @@ import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
-import { planConsistency } from '../../../../lib/academic/plan-consistency'
+import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
@@ -218,8 +219,12 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const chapter = sessionRef.current.chapters[taskId]
     if (!chapter) return false
     // Ista građa kao za pisanje poglavlja (RP8): lokalna provjera brojki i uputa provjere vide sažetke i odlomke.
-    const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, sessionRef.current.plan?.plan ?? null)
+    const plan = sessionRef.current.plan?.plan ?? null
+    const own = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
+    // Primjer iz ranijeg poglavlja: provjera dobiva i odlomke citiranih izvora koje su dobila druga poglavlja.
+    const other = own.length ? Object.values(await serverRunEvidence(evidenceStore(), manuscript, plan)).flat() : []
     if (signal.aborted) return true
+    const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript))
     // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
     const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence)
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
@@ -395,7 +400,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             apply({ type: 'set_plan', plan: drafted, streaming: false })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
-            const signals = planConsistency(drafted, { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)) })
+            const consistency = { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
+            const signals = [...planConsistency(drafted, consistency), ...[unreachableMinimum(drafted, consistency)].filter((item): item is string => item !== null)]
             apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
               ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
               : 'Plan još ne može biti odobren (razlozi su uz plan). Promijeni ga pa ga odobri.' })

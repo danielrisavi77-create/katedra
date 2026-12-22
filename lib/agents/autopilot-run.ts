@@ -33,6 +33,7 @@
 //
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
+import { citationEvidence } from '../evidence/citation-evidence'
 import { frozenOverrides, overrideStatement } from '../server/sources/verdict-token'
 import { createHash } from 'node:crypto'
 
@@ -643,7 +644,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const parts = citationCheckParts(chapterText)
     const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
     for (let index = 0; index < parts.length; index += 1) {
-      const evidence = autopilotEvidence(input.spec, sectionId)
+      const evidence = citationEvidence(parts[index], autopilotEvidence(input.spec, sectionId), Object.values(input.spec.evidence ?? {}).flat(), input.manuscript.sources)
       const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}) }, false)
       if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
       try {

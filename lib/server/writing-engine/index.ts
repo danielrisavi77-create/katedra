@@ -20,7 +20,7 @@ import {
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { isLegalReading, isTheoreticalWork } from './legal-reading'
-import { focusMissing, orderForClaims, orderForFocus } from '../../evidence/focus'
+import { citingNames, focusMissing, orderForClaims, orderForFocus } from '../../evidence/focus'
 import { plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
@@ -399,9 +399,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'citation_check': {
       // Službeni tekst članaka koje poglavlje citira ide prvi: provjera uspoređuje tvrdnju s tekstom članka.
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
-      // Odlomci svakog izvora redom prema odlomcima teksta koji ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.
-      const names = new Map(manuscript.sources.map((source) => [source.id, familyNames(source.authors)[0] ?? '']))
-      const passages = [...cited, ...orderForClaims(ctx.chapterText, ctx.evidence, names)]
+      // Odlomci svakog izvora redom prema rečenicama teksta koje ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.
+      const passages = [...cited, ...orderForClaims(ctx.chapterText, ctx.evidence, citingNames(manuscript.sources))]
       const legalNote = legalMissingNote(legalMissingArticles(manuscript.sources, ctx.chapterText))
       return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     }

@@ -202,7 +202,7 @@ export function buildWritingBrief({
 
   const prev = manuscript.sections[index - 1]
   const next = manuscript.sections[index + 1]
-  lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${foreign ? `sažetak na jeziku studija (${foreign.adjective})` : ROLE_LABEL[role]})${prev ? `; prije njega "${prev.title}"` : ''}${next ? `; poslije "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
+  lines.push(`ULOGA: dio ${index + 1}/${manuscript.sections.length} "${section.title}" (${foreign ? `sažetak na jeziku studija (${foreign.adjective})` : ROLE_LABEL[role]})${prev ? `; prethodi mu "${prev.title}"` : ''}${next ? `; slijedi "${next.title}"` : ''}.${section.targetWords && !scopeInTask ? ` Opseg oko ${section.targetWords} riječi.` : ''}`)
 
   const hasData = hasStudentData(manuscript)
   const legalReading = legal ?? isLegalReading({ discipline: disc, hasData, research: meta.researchKind, texts: [manuscript.title] })
@@ -222,16 +222,16 @@ export function buildWritingBrief({
 
   if (write) {
     // Prijevod sažetka na strani jezik: hrvatska stilska doktrina (veznici, odricanja, dvotočke) ne vrijedi za tekst na tom jeziku.
-    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: !legalReading }))
-    lines.push('ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
-    // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
+    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: !legalReading, sourceMarkers: !abstractRole }))
+    lines.push(abstractRole ? 'ODLOMAK: povezan tekst, bez citata i bez uvodne definicije.' : 'ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
+    // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     lines.push(abstractRole
       ? `OZNAKE: sažetak ne nosi citate ni oznake, ni oznake izvora ni ${DATA_MARKER}; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt. Nikad ne izmišljaj izvor, stranicu ni brojku.`
       : `OZNAKE: što nema potporu u kontekstu nosi ${MARKERS.needsSource}; stranica koja nije potvrđena nosi ${MARKERS.checkPage}.${legalReading ? '' : ` Vrijednost koju student tek prikuplja nosi ${DATA_MARKER}.`} Nikad ne izmišljaj izvor, stranicu ni brojku.`)
     lines.push(abstractRole
       ? 'NAKON TEKSTA: ništa osim ključnih riječi kad se traže; popis RUČNO PROVJERI se ne piše (sažetak se provjerava protiv rada).'
-      : 'NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom.')
+      : 'NAKON TEKSTA (RUČNO PROVJERI): popis oznaka koje si ostavio, s razlogom, svaka u retku s "- "; bez oznaka nema popisa.')
   } else {
     lines.push('RECENZIJA: ocijeni dio prema protokolu i tezi; za svaki nalaz navedi mjesto i je li popravak mehanički ili treba autora.')
   }

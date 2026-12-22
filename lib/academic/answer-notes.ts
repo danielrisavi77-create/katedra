@@ -34,6 +34,24 @@ const UNMARKED_NOTE_MAX = 200
 const HEADING_MAX = 80
 const clip = (value: string) => (value.length <= ANSWER_NOTE_CHARS ? value : `${value.slice(0, ANSWER_NOTE_CHARS - 1).trimEnd()}…`)
 
+/** Naslov točno kako ga traži uputa (velika slova, sam u retku): iza njega više nema teksta rada. */
+const EXACT_HEADING = /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:NAKON TEKSTA\s*)?\(?RUČNO PROVJERI\)?\s*:?\s*(?:\*\*|__)?\s*:?\s*$/
+const PLAIN_NOTE_MAX = 400
+
+/**
+ * Napomene bez crtice i oznake ("Brojeve točaka provjeriti na HUDOC-u.") iza točnog naslova: kratki retci do kraja
+ * odgovora. Naslov iza kojeg stoji dulja proza ili novi naslov nije popis.
+ */
+function plainNotes(lines: readonly string[]): string[] | null {
+  const start = lines.findIndex((line) => line.trim())
+  const block = lines.slice(Math.max(0, start)).join('\n').trimEnd().split('\n')
+  // Prazan redak unutar popisa: iza njega može opet početi tekst rada, pa se ne reže.
+  if (start < 0 || block.some((line) => !line.trim())) return null
+  const items = block.map((line) => line.replace(BULLET, '').trim())
+  const total = items.reduce((sum, item) => sum + item.length, 0)
+  return items.length && total <= NOTE_PROSE_MAX && items.every((item) => item.length <= PLAIN_NOTE_MAX && !/^#{1,6}\s/.test(item) && !/^\d+(?:\.\d+)+\.?\s/.test(item)) ? items : null
+}
+
 /** Stavke popisa iz redaka nakon naslova; null kad među njima ima proze (tada to nije popis napomena). */
 function listItems(lines: readonly string[]): string[] | null {
   const items: string[] = []
@@ -68,7 +86,7 @@ export function splitAnswerNotes(text: string): AnswerParts {
   for (let at = lines.length - 1; at >= 0; at -= 1) {
     // Naslov je kratak redak; rečenica proze koja počinje istim riječima nije naslov popisa.
     if (lines[at].trim().length > HEADING_MAX || !NOTES_HEADING.test(lines[at])) continue
-    const items = listItems(lines.slice(at + 1))
+    const items = listItems(lines.slice(at + 1)) ?? (EXACT_HEADING.test(lines[at]) ? plainNotes(lines.slice(at + 1)) : null)
     if (items === null) break
     // Naslov s popisom u istom retku ("RUČNO PROVJERI: [PROVJERI STR.] uz ...").
     const inline = lines[at].replace(/^[^:]*:\s*/, '').replace(/\*\*|__/g, '').trim()

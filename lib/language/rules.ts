@@ -430,7 +430,7 @@ const pravopisProvjeri: RuleDef = {
 // ---------- gramatika (samo označavanje) ----------
 
 const ENKLITIKE = new Set(['je', 'su', 'smo', 'ste', 'bi', 'bih', 'bismo', 'biste', 'ću', 'ćeš', 'će', 'ćemo', 'ćete', 'se', 'ga', 'mu', 'joj', 'ih', 'im'])
-const MODALNI = 'mora|moraju|može|mogu|treba|trebaju|želi|žele|počinje|počinju|nastoji|nastoje'
+const MODALNI = 'mora|moraju|može|mogu|treba|trebaju|počinje|počinju|nastoji|nastoje'
 
 function grammarRule(id: string, source: string, message: string, flags = 'g', severity: FindingSeverity = 'greska'): RuleDef {
   return { id, severity, safe: false, message, run: (text) => scan(text, rx(source, flags), (m) => ({ start: m.index, end: m.index + m[0].length, fix: null })) }
@@ -441,6 +441,9 @@ const gramatika: RuleDef[] = [
   grammarRule('obzirom-na', `(?<!s )${NOT_WORD_BEFORE}obzirom\\s+na${NOT_WORD_AFTER}`, 'Piše se "s obzirom na", ne "obzirom na".', 'gi'),
   grammarRule('u-vezi-toga', `${NOT_WORD_BEFORE}u\\s+vezi\\s+(?:toga|ovoga|njega|čega)${NOT_WORD_AFTER}`, 'Piše se "u vezi s tim" / "u vezi s time", ne "u vezi toga".', 'gi'),
   grammarRule('da-prezent', `${NOT_WORD_BEFORE}(?:${MODALNI})\\s+da\\s+(?:se\\s+)?[${LET}]+`, 'Uz modalni glagol ide infinitiv, ne "da + prezent" ("treba napraviti", ne "treba da se napravi").', 'gi'),
+  // Uz "željeti" subjekti mogu biti različiti ("radnik želi da se ocijeni otkaz"), a infinitiv tada nije moguć: bez raščlambe
+  // rečenice to se ne razlikuje pouzdano, pa je nalaz upozorenje, a ne greška koja obara provjeru.
+  grammarRule('da-prezent', `${NOT_WORD_BEFORE}(?:želi|žele)\\s+da\\s+(?:se\\s+)?[${LET}]+`, 'Kad je subjekt isti, uz "željeti" ide infinitiv ("želi ocijeniti", ne "želi da ocijeni"); kad su subjekti različiti, "da" ostaje.', 'gi', 'upozorenje'),
   grammarRule('sa-umjesto-s', `${NOT_WORD_BEFORE}[Ss]a\\s+(?!ks|ps|mnom${NOT_WORD_AFTER}|[sšzžSŠZŽ])[${LOW}]{2,}`, 'Prijedlog "sa" piše se samo ispred riječi na s, š, z, ž, ks, ps i ispred "mnom"; inače "s".'),
   grammarRule('s-umjesto-sa', `(?<![${LET}.])s\\s+[sšzžSŠZŽ][${LOW}]{2,}`, 'Ispred riječi koja počinje na s, š, z ili ž ide "sa".'),
   grammarRule('postotaka', `${NOT_WORD_BEFORE}\\d+(?:[.,]\\d+)?\\s+postotaka${NOT_WORD_AFTER}`, 'Uz broj ide "posto" ili znak %; razlika dviju stopa izražava se u "postotnim bodovima".', 'gi'),

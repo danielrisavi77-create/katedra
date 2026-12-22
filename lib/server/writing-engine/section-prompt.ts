@@ -50,6 +50,8 @@ export const ACTION_INSTRUCTIONS: Record<ManuscriptAiAction, string> = {
 /** Uputa za nacrt poglavlja u živom pisanju (bez naslova i bez uvoda o sebi). */
 export const DRAFT_INSTRUCTION = 'Napiši nacrt ove sekcije prema outlineu i dostupnim provjerenim izvorima. Piši samo tekst sekcije, bez naslova i bez uvodnih rečenica o sebi. Ne izmišljaj izvore ni citate.'
 
+const ABSTRACT_SOURCES = '- Sažetak se piše iz poglavlja, a ne iz izvora: bez citata i bez oznaka u uglatim zagradama; tvrdnju koja u poglavlju još čeka izvor izostavi.'
+
 /** Akcije koje dobivaju brief: pisanje (draft, expand, improve) i prilagođena recenzija. */
 const BRIEF_MODE: Partial<Record<ManuscriptAiAction, 'write' | 'review'>> = {
   draft: 'write',
@@ -111,7 +113,10 @@ export function buildSectionMessages({
   const section = manuscript.sections[index]
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const outline = outlineAround(manuscript.sections.map((item) => item.title), index, limits.outlineChars, manuscript.sections.map((item) => sectionRole(item.title, item.kind, discipline))) || '(outline izostavljen zbog ograničenja konteksta)'
-  const sourceList = sourceSection({
+  // Sažetak se piše iz poglavlja (ili prevodi): pravila za izvore bi uz njega tražila citate i oznake koje ne smije nositi.
+  const role = sectionRole(section.title, section.kind, discipline)
+  const abstract = action === 'draft' && (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani')
+  const sourceList = abstract ? ABSTRACT_SOURCES : sourceSection({
     sources: manuscript.sources,
     passages: evidence,
     focus: {

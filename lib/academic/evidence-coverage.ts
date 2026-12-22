@@ -151,6 +151,11 @@ export interface CoverageOptions {
   chapterPassages?: boolean
 }
 
+/** Građa nosi cijeli planirani opseg ("750 od 750"): opseg nije smanjen, iako dio izvora ima samo sažetak. */
+export function carriesPlannedScope(coverage: { plannedWords: number | null; recommendedWords: number | null }): boolean {
+  return coverage.plannedWords !== null && coverage.recommendedWords !== null && coverage.recommendedWords >= coverage.plannedWords
+}
+
 const UNNAMED_IN_PLAN = 'plan ne imenuje izvore za ovo poglavlje; građa je izabrana po relevantnosti nakon plana, pa poglavlje nije provjereno dok izvore ne upišeš u plan'
 
 export function chapterEvidence(planChapter: CoveragePlanChapter, sources: readonly ManuscriptSourceV1[], passages: readonly EvidenceSnapshot[] = [], options: CoverageOptions = {}): ChapterEvidence {

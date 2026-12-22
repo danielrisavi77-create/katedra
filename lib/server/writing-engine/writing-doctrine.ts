@@ -119,6 +119,9 @@ function footnoteDialect(line: string): string {
     .replace('ili citat u zagradi', 'ili samo fusnota uz tvrdnju')
 }
 
+/** Sažetak ne nosi oznake (writing-brief OZNAKE), pa ih doktrina ne smije nuditi. */
+const withoutSourceMarkers = (line: string): string => line.replace(/; samo četiri oznake izvora .*$/, '.')
+
 /** Bez oznake za podatke (pravni dogmatski rad ništa ne prikuplja). */
 function withoutDataMarker(line: string): string {
   return line
@@ -127,11 +130,11 @@ function withoutDataMarker(line: string): string {
 }
 
 /** Blok doktrine za brief pisanja; sloj fakulteta dodaje svoja pravila proze. */
-export function buildWritingDoctrine(overlay?: Pick<FacultyOverlay, 'writingRules'> | null, options: { words?: number; /** Dijalekt citira fusnotama. */ footnotes?: boolean; /** false: rad ne prikuplja podatke, pa oznake [PODATAK: ...] nema. */ dataMarker?: boolean } = {}): string {
+export function buildWritingDoctrine(overlay?: Pick<FacultyOverlay, 'writingRules'> | null, options: { words?: number; /** Dijalekt citira fusnotama. */ footnotes?: boolean; /** false: rad ne prikuplja podatke, pa oznake [PODATAK: ...] nema. */ dataMarker?: boolean; /** false: sažetak, bez oznaka izvora i podataka. */ sourceMarkers?: boolean } = {}): string {
   const base = options.words && options.words < 1000
     ? WRITING_DOCTRINE_LINES.flatMap((line) => (COHESION_LINES.includes(line) ? (line === COHESION_LINES[0] ? cohesionLines(options.words) : []) : [line]))
     : WRITING_DOCTRINE_LINES
-  const adapted = base.map((line) => (options.footnotes ? footnoteDialect(line) : line)).map((line) => (options.dataMarker === false ? withoutDataMarker(line) : line))
+  const adapted = base.map((line) => (options.footnotes ? footnoteDialect(line) : line)).map((line) => (options.dataMarker === false ? withoutDataMarker(line) : line)).map((line) => (options.sourceMarkers === false ? withoutSourceMarkers(line) : line))
   const lines = [WRITING_DOCTRINE_HEADER, ...adapted.map((line) => `- ${line}`)]
   if (overlay?.writingRules?.length) {
     lines.push('PISANJE NA USTANOVI:', ...overlay.writingRules.map((line) => `- ${line}`))

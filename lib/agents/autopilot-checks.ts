@@ -19,7 +19,7 @@ import { legalCitationKey } from '../academic/legal-source'
 import { checkFootnotes, sourceSurname } from '../quality/footnotes/check'
 import { checkField } from '../quality/field/check'
 import type { DisciplineId } from '../academic/disciplines'
-import { chapterEvidence, COVERAGE_EXEMPT_ROLES } from '../academic/evidence-coverage'
+import { carriesPlannedScope, chapterEvidence, COVERAGE_EXEMPT_ROLES } from '../academic/evidence-coverage'
 import { MARKERS } from '../academic/markers'
 import { sectionRole, type SectionRole } from '../academic/section-roles'
 import { pagesToWords, planChapterFor, type AutopilotPlan, type PlanChapter } from '../manuscript/autopilot'
@@ -290,6 +290,9 @@ function coverageFindings(coverage: CoverageState, title: string): { findings: A
       questions: [question],
       notRun: [],
     }
+  }
+  if (carriesPlannedScope(coverage)) {
+    return { findings: [{ id: 'pokrivenost-samo-sazetak', source: 'pokrivenost', level: 'SIGNAL', message: 'pokrivenost: građa nosi planirani opseg, ali dio izvora poznat je samo iz sažetka', advice: read.length ? `Za provjereno poglavlje pročitaj ili priloži: ${read.join('; ')}.` : coverage.reasons[0] }], questions: [], notRun: [] }
   }
   return {
     findings: [{
