@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { dataQuestionNeeded, withStudentData } from '../../../../lib/academic/data-need'
+import { calculationOffered, dataQuestionNeeded, withStudentData } from '../../../../lib/academic/data-need'
 import { studentResults, type StudentDataV1 } from '../../../../lib/empirical/data/student-data'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { FocusTrap } from '../focus-trap'
@@ -170,7 +170,7 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
         document.body,
       )}
       {asking && onStudentData && typeof document !== 'undefined' && createPortal(
-        <StudentDataDialog current={manuscript.meta.studentData} profileId={manuscript.meta.profileId} continues={asking === 'start' || live.awaitingPlanApproval} onSave={saveData} onClose={() => setAsking(null)} />,
+        <StudentDataDialog current={manuscript.meta.studentData} profileId={manuscript.meta.profileId} calculation={calculationOffered(manuscript)} continues={asking === 'start' || live.awaitingPlanApproval} onSave={saveData} onClose={() => setAsking(null)} />,
         document.body,
       )}
     </>

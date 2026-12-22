@@ -20,10 +20,12 @@ const QUESTION_TYPES: ReadonlyArray<readonly [AnalysisRequest['type'], string]> 
 const columnsOf = (table: RawTable): Column[] => reviewColumns(table).map((review) => ({ index: review.index, label: review.header, kind: review.suggested, review, missingCode: review.missingCode, treatCode: review.missingCode !== null }))
 const messageOf = (error: unknown, fallback: string) => (error instanceof DataFileError || error instanceof AnalysisError ? error.message : fallback)
 
-export function StudentDataDialog({ current, profileId, continues = false, onSave, onClose }: {
+export function StudentDataDialog({ current, profileId, calculation = false, continues = false, onSave, onClose }: {
   /** Prijašnji odgovor; s rezultatima se otvara na njihovu pregledu. */
   current?: StudentDataV1
   profileId?: string
+  /** Tehnika: ponudi rad s proračunom umjesto mjerenja. */
+  calculation?: boolean
   /** Spremanje nastavlja na izradu plana, pa to kaže i gumb. */
   continues?: boolean
   onSave: (data: StudentDataV1) => void
@@ -138,6 +140,7 @@ export function StudentDataDialog({ current, profileId, continues = false, onSav
         : <p>{options.review === 'dopusten' ? `Tvoj fakultet dopušta pregledni rad. ${options.source}.` : 'Dopušta li tvoj fakultet pregledni rad nije potvrđeno. Prije nego kreneš, provjeri s mentorom.'}</p>}
       <div className="pod-choices">
         {options.review !== 'zabranjen' && <button type="button" onClick={() => save({ status: 'nemam', alternative: 'pregled' })}><strong>Pregledni rad</strong><span>Odgovor na pitanje iz postojeće literature, bez ankete i mjerenja.</span></button>}
+        {calculation && <button type="button" onClick={() => save({ status: 'nemam', alternative: 'proracun' })}><strong>Proračun ili računski primjer</strong><span>Bez vlastitog mjerenja: ulazni podaci dolaze iz izvora i norma ili su označeni kao pretpostavka.</span></button>}
         {options.caseStudy && <button type="button" onClick={() => save({ status: 'nemam', alternative: 'prikaz_slucaja' })}><strong>Prikaz slučaja</strong><span>Trebaš stvaran slučaj bez osobnih podataka, pristanak i odobrenje etičkog povjerenstva. Slučaj se ne izmišlja.</span></button>}
         {options.review === 'zabranjen' && <button type="button" onClick={() => save({ status: 'prikupit_cu' })}><strong>Prikupit ću podatke</strong><span>Dobiješ plan istraživanja, a podatke dodaš kasnije.</span></button>}
       </div>

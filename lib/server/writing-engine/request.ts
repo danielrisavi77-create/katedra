@@ -3,6 +3,7 @@
 import { normalizeRequestedLength } from '../../academic/requested-length'
 import { parseStudentData } from '../../empirical/data/student-data'
 import { DOCUMENT_PARTS } from '../../evidence/document-parts'
+import { normalizeAuthorStyle } from '../../quality/style/author-style'
 import type { SectionRole } from '../../academic/section-roles'
 import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
@@ -15,6 +16,7 @@ import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, Manuscr
 import { isScreenSourceType } from '../../manuscript/screen-meta'
 import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
+import { MENTOR_PHOTO_TASK, parseMentorPhoto, type MentorPhoto } from './mentor-photo'
 
 export interface ParsedWritingTask {
   projectId: string
@@ -36,6 +38,8 @@ export interface ParsedWritingTask {
   revision?: { findings: string[]; previous: string }
   /** source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra. */
   sourceScreen?: SourceScreenSnapshot
+  /** mentor_photo: provjerena slika bez metapodataka. */
+  photo?: MentorPhoto
 }
 
 export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; status: 400 | 413; error: string }
@@ -163,6 +167,9 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     if (!parsed) bad('Rezultati iz tvojih podataka nisu valjani. Otvori "Podaci" i izračunaj ih ponovno.')
     meta.studentData = parsed as NonNullable<typeof parsed>
   }
+  // Studentov stil: samo provjerene brojke i veznici s popisa, pa polje ne može unijeti tekst u uputu.
+  const authorStyle = normalizeAuthorStyle((metaRaw as Record<string, unknown>).authorStyle)
+  if (authorStyle) meta.authorStyle = authorStyle
   return {
     schemaVersion: 1,
     projectId,
@@ -453,6 +460,9 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     if (fixFindings.length && !task.selection) bad('Popravak traži tekst koji se popravlja.')
     const revision = parseRevision(context.revision, task)
     const sourceScreen = parseSourceScreen(context.sourceScreen, kind)
+    if (context.photo !== undefined && kind !== MENTOR_PHOTO_TASK) bad('Slika ide samo uz čitanje primjedbi.')
+    const photo = kind === MENTOR_PHOTO_TASK ? parseMentorPhoto(context.photo) : null
+    if (photo?.ok === false) throw new Reject(photo.status, photo.error)
     return {
       ok: true,
       value: {
@@ -471,6 +481,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         ...(fixFindings.length ? { fixFindings } : {}),
         ...(revision ? { revision } : {}),
         ...(sourceScreen ? { sourceScreen } : {}),
+        ...(photo?.ok ? { photo: photo.value } : {}),
       },
     }
   } catch (error) {

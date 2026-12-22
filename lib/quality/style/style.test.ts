@@ -107,9 +107,9 @@ describe('poglavlje-02: done-kriterij RP5', () => {
   it('prijavljuje meta-napomenu u prozi (HARD)', () => {
     expect(checkStyle(text).findings.some((f) => f.id === 'meta-napomena' && f.level === 'HARD')).toBe(true)
   })
-  it('mjeri gustocu ograda iz kvara 169 (16 pojava, 4,0 na 1.000 riječi: na samom pragu, ne iznad)', () => {
+  it('mjeri gustocu ograda iz kvara 169 (16 pojava; bez naslova i natpisa u nazivniku 4,1 na 1.000 riječi, paritetna mjera paketa je 4,0)', () => {
     const m = checkStyle(text).measures.aiStyle!
     expect(m.hedges).toBe(16)
-    expect(m.hedgesPer1000).toBe(4)
+    expect(m.hedgesPer1000).toBe(4.1)
   })
 })

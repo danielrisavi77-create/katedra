@@ -122,4 +122,37 @@ describe('POST /api/auth/password-reset', () => {
     expect(await response.json()).toEqual({ error: 'Unesi e-mail adresu.' })
     expect(resetPasswordForEmail).not.toHaveBeenCalled()
   })
+
+  const valid = { email: 'daniel@example.com' }
+
+  it('forwards the captcha token to Supabase', async () => {
+    const resetPasswordForEmail = vi.fn().mockResolvedValue({ error: null })
+    mocks.createClient.mockResolvedValue({ auth: { resetPasswordForEmail } })
+
+    const response = await POST(request({ ...valid, captchaToken: 'tok-1' }))
+
+    expect(response.status).toBe(200)
+    expect(resetPasswordForEmail.mock.calls[0][1].captchaToken).toBe('tok-1')
+  })
+
+  it.each([[42], [{ a: 1 }], ['x'.repeat(2049)], ['a b']])('rejects a malformed captcha token before calling Supabase', async (captchaToken) => {
+    const response = await POST(request({ ...valid, captchaToken }))
+
+    expect(response.status).toBe(400)
+    expect((await response.json()).code).toBe('captcha_failed')
+    expect(mocks.createClient).not.toHaveBeenCalled()
+  })
+
+  it('reports a captcha rejection without mentioning the account, without logging', async () => {
+    const log = ['log', 'info', 'warn', 'error'].map((level) => vi.spyOn(console, level))
+    const error = Object.assign(new Error('captcha protection: request disallowed'), { status: 400, code: 'captcha_failed' })
+    mocks.createClient.mockResolvedValue({ auth: { resetPasswordForEmail: vi.fn().mockResolvedValue({ error }) } })
+
+    const response = await POST(request({ ...valid, captchaToken: 'tok-1' }))
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({ error: 'Sigurnosna provjera nije prošla. Pokušaj ponovno.', code: 'captcha_failed' })
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    for (const spy of log) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore() }
+  })
 })

@@ -1,6 +1,7 @@
 import type { RequestedLength } from '../academic/requested-length'
 import type { StudentDataV1 } from '../empirical/data/student-data'
 import type { DisplayStyleV1 } from './palette'
+import type { AuthorStyle } from '../quality/style/author-style'
 import type { ManuscriptSourceScreeningV1 } from './source-verdict'
 
 // s seminarski, z zavrsni, d diplomski, p specijalisticki, r doktorski
@@ -47,6 +48,10 @@ export interface ManuscriptSourceV1 {
   abstract?: string
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`); FPZG stranica tvrdnje iz sažetka. */
   firstPage?: string
+  /** Svezak, broj i stranice (raspon ili broj članka) iz registra, za popis literature. */
+  volume?: string
+  issue?: string
+  pages?: string
   /** Kad je izvor dohvaćen iz registra (ISO); datum pristupa mrežnom izvoru u popisu literature. */
   retrievedAt?: string
   /** Porijeklo zapisa; bez njega se izvor smatra studentovim (nikad "provjerenim"). */
@@ -72,6 +77,8 @@ export interface ManuscriptMetaV1 {
   researchKind?: 'empirijski' | 'teorijski'
   /** Opseg koji traži mentor ili fakultet (neobavezno); tvrdo pravilo profila ima prednost (lib/academic/requested-length.ts). */
   requestedLength?: RequestedLength
+  /** Mjere studentova ranijeg teksta (samo brojke, bez teksta); pisac slijedi njegove navike (lib/quality/style/author-style.ts). */
+  authorStyle?: AuthorStyle
   currentState?: 'no_topic' | 'topic' | 'outline' | 'draft' | 'review' | 'almost_done'
   materials?: string[]
   /** Boje i izgled prikaza (palette.ts); radovi bez polja zadržavaju dosadašnji sivi izgled. */

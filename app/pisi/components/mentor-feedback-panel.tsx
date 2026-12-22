@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { anchorStatus, FeedbackImportError, parseDocxComments, parseFeedbackText, type MentorFeedbackItem, type MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 /** Mentorove primjedbe kao zadaci: ručni unos, komentari iz Wordove datoteke ili zalijepljeni e-mail (Val 9). */
-export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImport, onWorkOn }: {
+export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImport, onWorkOn, children }: {
   manuscript: Pick<ManuscriptV1, 'sections'>
   tasks: readonly MentorTaskV1[]
   onAdd: (text: string) => void
@@ -15,6 +15,8 @@ export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImpo
   onImport: (items: MentorFeedbackItem[]) => number
   /** Otvara poglavlje primjedbe i upisuje uputu za Katedrin prijedlog izmjene (student ga šalje sam). */
   onWorkOn?: (task: MentorTaskV1) => void
+  /** Dodatni način unosa (primjedbe sa slike). */
+  children?: ReactNode
 }) {
   const [text, setText] = useState('')
   const [email, setEmail] = useState('')
@@ -61,15 +63,17 @@ export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImpo
         <button type="button" onClick={importEmail} disabled={!email.trim()}>Pretvori u zadatke</button>
         <p className="pis-boundary-note">Komentari ostaju samo na ovom uređaju. Katedra ih ne tumači: rastavlja ih na zadatke i pokušava pronaći poglavlje na koje se odnose.</p>
       </details>
+      {children}
       {status && <p role="status">{status}</p>}
       {tasks.length > 0 && <p className="pis-boundary-note">Riješeno {done} od {tasks.length}.</p>}
-      <ul className="pis-tool-list">
+      <ul className="pis-tool-list pis-mentor-tasks">
         {tasks.map((task) => {
           const anchor = anchorStatus(manuscript, task)
           const section = task.sectionId ? titles.get(task.sectionId) : undefined
           return (
             <li key={task.id} className={task.done ? 'is-done' : ''}>
               <label><input type="checkbox" checked={task.done} onChange={() => onToggle(task.id)} /><span>{task.text}</span></label>
+              {task.suggestion && <small>Zadatak: {task.suggestion}</small>}
               {(section || task.author || task.anchor) && <small>
                 {[section && `Poglavlje: ${section}`, task.author && `Mentor: ${task.author}`].filter(Boolean).join(' · ')}
                 {task.anchor && <> {section || task.author ? '· ' : ''}Uz tekst: „{task.anchor.length > 120 ? `${task.anchor.slice(0, 120)}…` : task.anchor}”</>}

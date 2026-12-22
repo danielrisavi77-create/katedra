@@ -1,6 +1,7 @@
 // lib/agents/pack-profile.server.ts
 // Server-only čitanje Lektine projekcije pravila (public/katedra-pack.json) za doktrinu.
 // Informativno po ustavu §3: Katedra iz ovoga ne izvodi tvrdnju o usklađenosti.
+import { agreedUnitCitation } from '../academic/citation-style'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -62,6 +63,11 @@ async function loadPack(): Promise<PackProfile[]> {
 
 export async function packProfileHint(profileId?: string): Promise<DoctrineProfileHint | null> {
   return (await packProfileRecord(profileId))?.hint ?? null
+}
+
+/** Opće pravilo ustanove o stilu (agreedUnitCitation) iz paketa na serveru; isto računa i preglednik. */
+export async function unitCitation(unitId?: string | null): Promise<{ citation: string; profiles: number } | null> {
+  return unitId ? agreedUnitCitation(await loadPack(), unitId) : null
 }
 
 /** Profil kao hint i Lektin unitId kojem pripada (za sloj fakulteta u lib/server/writing-engine). */

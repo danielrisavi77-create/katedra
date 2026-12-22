@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
@@ -19,7 +19,8 @@ import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, resea
 import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
-import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
+import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
+import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, sessionDrafts, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 import { priorFootnotes } from '../../../../lib/manuscript/footnotes'
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
@@ -155,7 +156,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [session, dispatch] = useReducer(liveReducer, undefined, () => createLiveSession('chat'))
   const sessionRef = useRef(session)
   const optionsRef = useRef(options)
-  useEffect(() => { optionsRef.current = options })
+  // Prije iscrtavanja, ne u pasivnom efektu: brz klik na tek prikazan gumb inače vidi stari rukopis i tiho ne pokrene pisanje.
+  useLayoutEffect(() => { optionsRef.current = options })
   const controllerRef = useRef<AbortController | null>(null)
   const pauseRef = useRef(false)
   const runningRef = useRef(false)
@@ -210,7 +212,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     onPolicyBlock: (info) => { policyRef.current = true; optionsRef.current.onPolicyBlock?.(info) },
   })
   const serverRef = useRef(server)
-  useEffect(() => { serverRef.current = server })
+  useLayoutEffect(() => { serverRef.current = server })
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
@@ -294,6 +296,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       loadProfileHint(working.meta.profileId).catch(() => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
     ])
+    // Paket je već u memoriji (ili nedostupan): bez profila nema ni sloja, kao i u uputi.
+    const citationLayer = profile || !working.meta.profileId ? await Promise.race([loadCitationLayer(working.meta.profileId, working.meta.unitId).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS))]) : null
     kindChoiceRef.current = working.meta.researchKind ?? null
     kindSwitchRef.current = false
     let seen = optionsRef.current.manuscript
@@ -585,9 +589,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle: manuscript.meta?.citationStyle, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-                discipline: disciplineFor(manuscript),
+                discipline: disciplineFor(manuscript, profile),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
                 stream: (request, context, onText) => streamAiTask({
                   manuscript, task: request, context, signal,
@@ -957,7 +961,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const projectId = options.manuscript?.projectId
   const projectRef = useRef(projectId)
-  useEffect(() => {
+  // Također prije iscrtavanja: kasniji efekt obrisao bi pisanje koje je student upravo pokrenuo.
+  useLayoutEffect(() => {
     if (projectRef.current === projectId) return
     projectRef.current = projectId
     // A session belongs to one project: switching projects drops it instead of offering its chapters to another manuscript.

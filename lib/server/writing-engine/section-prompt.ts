@@ -142,6 +142,7 @@ export function buildSectionMessages({
     unitId: overlay?.unitId || manuscript.meta.unitId,
     firstPages: firstPagesOf(manuscript.sources),
     footnotes: choice.footnotes,
+    numeric: choice.numeric,
     pages: choice.pages,
   }, limits.metadataOnlyChars)
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
@@ -231,7 +232,7 @@ function sourceSection(input: SourceBlockInput, metadataChars: number): string {
   }
   const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
   const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
-  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes, pages: input.pages })}\n${fenceData('izvori rada', block)}`
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes, numeric: input.numeric, pages: input.pages })}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

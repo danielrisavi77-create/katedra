@@ -7,8 +7,8 @@ import { ledgerNumbers, ledgerProblems, signedCanonical, type StatsLedgerEntry }
 import { personalValue } from './columns'
 
 export type DataStatus = 'imam' | 'prikupit_cu' | 'nemam'
-/** Rad bez vlastitih podataka: pregled literature ili prikaz slučaja (samo gdje ga upute fakulteta dopuštaju). */
-export type NoDataAlternative = 'pregled' | 'prikaz_slucaja'
+/** Rad bez vlastitih podataka: pregled literature ili prikaz slučaja (samo gdje ga upute fakulteta dopuštaju), a u tehnici proračun. */
+export type NoDataAlternative = 'pregled' | 'prikaz_slucaja' | 'proracun'
 
 export interface StudentVariable {
   label: string
@@ -158,7 +158,7 @@ export function parseStudentData(value: unknown): StudentDataV1 | null {
   const status = (['imam', 'prikupit_cu', 'nemam'] as const).find((known) => known === value.status)
   if (!status) return null
   const at = typeof value.at === 'string' ? value.at.slice(0, 40) : ''
-  if (status !== 'imam') return { schemaVersion: 1, status, ...(status === 'nemam' && (value.alternative === 'pregled' || value.alternative === 'prikaz_slucaja') ? { alternative: value.alternative } : {}), at }
+  if (status !== 'imam') return { schemaVersion: 1, status, ...(status === 'nemam' && (value.alternative === 'pregled' || value.alternative === 'prikaz_slucaja' || value.alternative === 'proracun') ? { alternative: value.alternative } : {}), at }
   try {
     return { schemaVersion: 1, status, at, results: parseResults(value.results) }
   } catch {

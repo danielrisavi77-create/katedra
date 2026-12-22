@@ -3,7 +3,7 @@
 import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
-import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
+import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, listProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
 import type { RequestedLength } from '../../../lib/academic/requested-length'
 import type { ProjectCurrentState } from '../../../lib/project/completion-scan'
 import type { LegacyWorkType, ManuscriptSectionV1 } from '../../../lib/manuscript/types'
@@ -13,6 +13,7 @@ import { ThemeToggle } from '../../theme-toggle'
 import { AgenticProcessPreview } from './agentic-process-preview'
 import { MobileStart } from './mobile-start'
 import { RequestedLengthField } from './requested-length-field'
+import { RuleCoverageNotice } from './rule-coverage-notice'
 import { useMobileLayout } from '../../../lib/hooks/use-mobile-layout'
 
 export type OnboardingResult = {
@@ -105,6 +106,13 @@ export function OnboardingFlow({
   const activeUnitId = unitId || inferredUnit?.id || ''
   const programOptions = useMemo(() => catalog && activeUnitId ? findProfilesForUnit(catalog, activeUnitId, workType, program) : [], [activeUnitId, catalog, program, workType])
 
+  // Jedini studij ustanove za ovu vrstu rada vrijedi i bez odabira (kao na mobitelu); upisani drugi smjer se ne prepisuje.
+  const onlyProfile = useMemo(() => {
+    const profiles = catalog && activeUnitId && workType && !program.trim() ? listProfilesForUnit(catalog, activeUnitId, workType) : []
+    return profiles.length === 1 ? profiles[0] : null
+  }, [activeUnitId, catalog, program, workType])
+  const effectiveProfileId = profileId || onlyProfile?.id || ''
+
   const selectFaculty = (unit: AcademicUnit) => {
     setInstitution(unit.name)
     setUnitId(unit.id)
@@ -162,9 +170,9 @@ export function OnboardingFlow({
       startMode: startMode || 'new',
       workType,
       institution: (inferredUnit?.name || institution).trim(),
-      program: program.trim(),
+      program: program.trim() || onlyProfile?.label || '',
       unitId: activeUnitId,
-      profileId,
+      profileId: effectiveProfileId,
       title: title.trim(),
       mentor: mentor.trim(),
       deadline,
@@ -259,6 +267,7 @@ export function OnboardingFlow({
               <button type="button" className="pis-text-button" disabled={catalogLoading} onClick={() => { setCatalogLoading(true); setCatalogError(false); setCatalogReload((value) => value + 1) }}>Pokušaj ponovno</button>
             </div>
           )}
+          {workType && activeUnitId && <RuleCoverageNotice workType={workType} unitId={activeUnitId} profileId={effectiveProfileId || undefined} short />}
           <p className="pis-catalog-note">Možeš upisati puni naziv, dio naziva ili kraticu. Ako fakultet nije na popisu, nastavi sa slobodnim unosom.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(1)}>← Natrag</button>
@@ -320,7 +329,7 @@ export function OnboardingFlow({
             <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Može ostati radni naslov" />
           </label>
           <button type="button" className="pis-length-toggle" aria-expanded={lengthOpen} onClick={() => setLengthOpen((value) => !value)}>Upiši traženi opseg</button>
-          {lengthOpen && <RequestedLengthField value={requestedLength} profileId={profileId || undefined} onChange={setRequestedLength} />}
+          {lengthOpen && <RequestedLengthField value={requestedLength} profileId={effectiveProfileId || undefined} onChange={setRequestedLength} />}
           {startMode === 'existing' && (
             <>
               {docxImport ? (

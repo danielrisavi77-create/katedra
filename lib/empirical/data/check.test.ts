@@ -6,7 +6,7 @@ import { runChapterChecks } from '../../agents/autopilot-checks'
 import type { AutopilotPlan } from '../../manuscript/autopilot'
 import { analyzeStudentTable } from './analyze'
 import { displaysFor } from './assign'
-import { studentDataFindings } from './check'
+import { noDataFindings, studentDataFindings } from './check'
 import type { StudentResults } from './student-data'
 import { parseTextTable } from './table'
 
@@ -66,5 +66,34 @@ describe('raspodjela prikaza', () => {
     expect(parts[0]).toContain('T-uzorak')
     expect(parts[2]).toContain('T-A2')
     expect(displaysFor(results, plan, { id: 'a', title: 'Analiza', kind: 'chapter' })).toEqual([])
+  })
+})
+
+describe('citati nisu brojke o podacima', () => {
+  it.each([
+    'Slično nalaze i drugi autori, 71,30 bodova [@horvat2020-a1b2c].', 'Prosjek je bio 71,30 bodova. [@horvat2020-a1b2c, str. 45]', 'Porast od 12,5 % opisuje se i ranije [@horvat2020-a1b2c, str. 12-14; @kovac2021-d3e4f].',
+    'Udio je bio 57,9 % [3].', 'Udio je bio 57,9 % [12, str. 145].', 'Udio je 57,9 % [@novak2019-z9y8x, [PROVJERI STR.]].', 'Udio je bio 57,9 % (Horvat, 2020: 145).', 'Horvat (2020, str. 45) navodi 57,9 %.',
+    'Edukacija se preporučuje [@horvat2020-a1b2c] i u novijim smjernicama [@kovac2021-12345, str. 1.234].',
+  ])('%s', (text) => expect(studentDataFindings({ text, role: 'rezultati', results })).toEqual([]))
+  it('negativna kontrola: ključ u jednoj rečenici ne pokriva drugu, a interval nije citat', () => {
+    expect(hard('Edukacija pomaže [@horvat2020-a1b2c, str. 12]. Prosjek je bio 71,30 bodova.')).toEqual(['brojka-izvan-podataka'])
+    expect(hard('Razlika je pouzdana, 95 % IP [88,10; 92,30].')).toEqual(['brojka-izvan-podataka'])
+    expect(hard('Prosjek je bio 71,30 bodova.')).toEqual(['brojka-izvan-podataka'])
+  })
+})
+
+describe('rad bez podataka ne opisuje provedeno istraživanje', () => {
+  const found = (text: string, role: Parameters<typeof noDataFindings>[0]['role'] = 'metodologija') => noDataFindings({ text, role }).map((item) => item.level)
+  it.each([
+    ['psihologija', 'U istraživanju je sudjelovalo 120 studenata.'], ['psihologija', 'Istraživanje je provedeno u svibnju 2026. godine.'], ['sestrinstvo', 'Anketa je provedena među bolesnicima.'], ['sestrinstvo', 'Podaci su prikupljeni upitnikom SF-36.'],
+    ['strojarstvo', 'Mjerenje vibracija provedeno je na ventilatoru. Izmjerena je brzina od 4,5 mm/s.'], ['strojarstvo', 'Prototip je izrađen i sustav je implementiran.'],
+  ])('%s: "%s"', (_, text) => expect(found(text)).toContain('HARD'))
+  it.each([
+    'Istraživanje će se provesti u svibnju.', 'Istraživanje još nije provedeno.', 'Planirani uzorak čine studenti prve godine.', 'Pretraživanje literature provedeno je u bazi PubMed.', 'U istraživanju je sudjelovalo 120 studenata (Horvat, 2020).', 'Mjerenje je provedeno na ventilatoru [@horvat2020-a1b2c].', 'Kad bi istraživanje bilo provedeno, uzorak bi bio velik.',
+  ])('dopušteno: "%s"', (text) => expect(found(text)).toEqual([]))
+  it('u raspravi je nejasna rečenica signal, a tvrdnja o ovom radu blokira', () => {
+    expect(found('U istraživanju je sudjelovalo 120 studenata.', 'rasprava')).toEqual(['SIGNAL'])
+    expect(found('U ovom istraživanju je sudjelovalo 120 studenata.', 'rasprava')).toEqual(['HARD'])
+    expect(found('U istraživanju je sudjelovalo 120 studenata.', 'pregled_literature')).toEqual([])
   })
 })

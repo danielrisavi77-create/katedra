@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
 import { ThemeToggle } from '../theme-toggle'
+import { CAPTCHA_FAILED_CODE, captchaFailureMessage } from '@/lib/auth/captcha'
+import { AuthCaptcha, useAuthCaptcha } from '../auth-captcha'
 import BrandMark from '../brand-mark'
 import GoogleAuthButton from '../google-auth-button'
 import '../katedra-scoped.css'
@@ -21,20 +23,24 @@ function PrijavaForm() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState(callbackError ? CALLBACK_ERROR : '')
   const [loading, setLoading] = useState(false)
+  const captcha = useAuthCaptcha()
 
   const submit = async (e) => {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
+      const { token: captchaToken, reason } = await captcha.getToken()
+      if (reason === 'aborted') return
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         credentials: 'same-origin',
         cache: 'no-store',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, captchaToken }),
       })
       const body = await response.json().catch(() => ({}))
+      if (body.code === CAPTCHA_FAILED_CODE) { setError(captchaFailureMessage(reason)); return }
       if (!response.ok) { setError(body.error || 'Prijava trenutno nije dostupna.'); return }
       window.location.assign(redirect)
     } catch {
@@ -98,6 +104,7 @@ function PrijavaForm() {
               )}
             </p>
           )}
+          <AuthCaptcha slotRef={captcha.slotRef} needsAction={captcha.needsAction} />
           <button type="submit" className="copy-btn k-auth-primary-btn" disabled={loading}>
             {loading ? 'Prijavljujem…' : 'Prijavi se'}
           </button>

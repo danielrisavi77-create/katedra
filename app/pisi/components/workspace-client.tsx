@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { splitAnswerNotes } from '../../../lib/academic/answer-notes'
 
 import { normalizeLektaHandoffHashForLegacyEngine } from '../../../lib/academic-suite/handoff'
+import { SharedSourceInbox } from './shared-source-inbox'
 import { ensureGuestProjectIdentity } from '../../../lib/academic-suite/guest-project'
 import { buildProjectAuthRedirect } from '../../../lib/auth/project-redirect'
 import { useAuth } from '../../../lib/hooks/useAuth'
@@ -79,6 +80,9 @@ import { ProjectModeOnboarding } from './project-mode-onboarding'
 import { ProjectDrawer } from './project-drawer'
 import { feedbackToTasks, mentorFixInstruction, readMentorTasks, type MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import { WritingComposer } from './writing-composer'
+import { ListenPanel } from './listen-panel'
+import { NarratePanel } from './narrate-panel'
+import { NARRATION_INSTRUCTION, narrationNotes } from '../../../lib/speech/narration'
 import type { ProjectNavItem } from './project-navigation'
 import { projectNavigationDestination, type ProjectDrawerTab } from './project-navigation-routing'
 import { normalizeMobileView, normalizeWorkspaceResumeState, WorkspaceShell, type MobileView, type SaveStatus, type WorkspaceView } from './workspace-shell'
@@ -592,7 +596,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     }
   }
 
-  const runAi = async (action: ManuscriptAiAction, instruction?: string) => {
+  // `transcript`: studentov prijepis (Ispričaj poglavlje) umjesto označenog teksta; prijedlog se dodaje, ništa ne mijenja.
+  const runAi = async (action: ManuscriptAiAction, instruction?: string, transcript?: string) => {
     if (!manuscript || !activeSection || assistantBusy) return
     if (!user) {
       setAssistantError('Prijavi se kako bi Katedra mogla pripremiti AI prijedlog.')
@@ -610,8 +615,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       action,
       baseContent: activeSection.content,
       proposedText: '',
-      selectedFrom: selection?.from,
-      selectedTo: selection?.to,
+      selectedFrom: transcript ? undefined : selection?.from,
+      selectedTo: transcript ? undefined : selection?.to,
     })
     const previousAttempt = aiLedgerAttemptRef.current
     if (previousAttempt) { previousAttempt.cancel(); previousAttempt.decide('discarded') }
@@ -631,7 +636,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           kind: taskKindForAction(action),
           sectionId: requestSectionId,
           ...(instruction?.trim() ? { instruction } : {}),
-          ...(selection?.text?.trim() ? { selection: selection.text } : {}),
+          ...((transcript ?? selection?.text)?.trim() ? { selection: transcript ?? selection?.text } : {}),
         }, { materials: composerMaterials })),
       })
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
@@ -657,6 +662,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       full += parser.push(decoder.decode()) + parser.flush()
       // Popis napomena nakon teksta (RUČNO PROVJERI) ide uz prijedlog, ne u tekst koji ulazi u sekciju.
       const split = splitAnswerNotes(full)
+      if (transcript) split.notes.unshift(...narrationNotes(transcript, split.body))
       if (!split.body) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
       ledgerAttempt.complete()
       setProposalNotes({ proposalId: base.id, notes: split.notes })
@@ -1118,6 +1124,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   return (
     <>
       {bootError && <div className="pis-storage-warning" role="status">{bootError}</div>}
+      <SharedSourceInbox projectId={manuscript.projectId} onAddSource={(source) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))} />
       <CloudSyncConflictDialog conflict={cloudSync.conflict} notice={cloudSync.notice} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
       <WorkspaceShell
         manuscript={manuscript}
@@ -1155,13 +1162,14 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           />
         }
         editor={<>
+          <ListenPanel key={activeSection.id} section={activeSection} />
           <ManuscriptEditor section={activeSection} citations={activeSection.kind === 'references' ? undefined : { projectId: manuscript.projectId, sources: manuscript.sources }} acceptedFlash={acceptedFlash} onChange={updateSectionContent} onSelectionChange={setSelection} applyRequest={applyRequest} onApplied={onApplied} onApplyRejected={() => {
             setProposal((current) => current?.id === applyRequest?.id ? { ...current, status: 'stale' } : current)
             setApplyRequest(null)
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} displayStyle={manuscript.meta.displayStyle} displayRule={displayFacts.rule} citesInText={displayFacts.citesInText} onDisplayStyleChange={(displayStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, displayStyle } }))} onSuggestDiagram={user ? suggestDiagram : undefined} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}
@@ -1173,6 +1181,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onClose={() => setDrawerOpen(false)}
         onMetaChange={(field, value) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, [field]: value } }))}
         onRequestedLengthChange={(requestedLength) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, requestedLength } }))}
+        onAuthorStyleChange={(authorStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, authorStyle } }))}
         onAddSource={(source: ManuscriptSourceV1) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))}
         onRemoveSource={(id) => updateManuscript((current) => ({ ...current, sources: current.sources.filter((source) => source.id !== id) }))}
         onUpdateSources={(update) => void applySourceScreening(update, manuscript.projectId)}

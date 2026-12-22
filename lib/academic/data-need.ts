@@ -32,8 +32,11 @@ export function noDataOptions(profileId: string | null | undefined): NoDataOptio
   return { review: !rule ? 'nepotvrdeno' : rule.review === 'dopusten' ? 'dopusten' : 'zabranjen', caseStudy: rule?.caseStudy === true, source: rule?.source ?? null }
 }
 
+/** Tehnički rad i bez mjerenja može imati proračun s označenim ulaznim podacima. */
+export const calculationOffered = (manuscript: Pick<ManuscriptV1, 'meta'>): boolean => disciplineFor(manuscript) === 'tehnika'
+
 /** Upis odgovora u rukopis: vrsta istraživanja slijedi iz njega, a stari rezultati nestaju kad ih student ukloni. */
 export function withStudentData<T extends Pick<ManuscriptV1, 'meta'>>(manuscript: T, data: StudentDataV1): T {
-  const researchKind = data.status === 'nemam' && data.alternative !== 'prikaz_slucaja' ? 'teorijski' as const : 'empirijski' as const
+  const researchKind = data.status === 'nemam' && data.alternative !== 'prikaz_slucaja' && data.alternative !== 'proracun' ? 'teorijski' as const : 'empirijski' as const
   return { ...manuscript, meta: { ...manuscript.meta, researchKind, studentData: data } }
 }

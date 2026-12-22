@@ -7,7 +7,7 @@ import { sentences } from '../../quality/style/text'
 import type { StudentResults } from './student-data'
 
 export interface DataFinding {
-  id: 'brojka-izvan-podataka' | 'podatak-postoji' | 'prikaz-dvaput'
+  id: 'istrazivanje-nije-provedeno' | 'brojka-izvan-podataka' | 'podatak-postoji' | 'prikaz-dvaput'
   level: 'HARD' | 'SIGNAL'
   message: string
   advice: string
@@ -28,6 +28,15 @@ const PEOPLE_AFTER = /^\s+(?:ispitani[kc]|sudioni[kc]|studen(?:at|t)|učeni[kc]|
 const CONSTANT_BEFORE = /(?:razin\p{L}*|prag\p{L}*|granic\p{L}*|kriterij\p{L}*|značajnost\p{L}*|pouzdanost\p{L}*|najmanje|barem|iznad|ispod|rizik\p{L}*)[^.;]{0,40}$/iu
 const LEVEL_AFTER = /^\s*(?:-?tn\p{L}*\s+)?(?:interval|IP\b|CI\b|razin|pouzdanost)/iu
 const P_CONSTANT = new Set(['0,05', '0,01', '0,001', '0,10', '0,1'])
+
+/** Zagrada s ključem izvora ("[@horvat2020-a1b2c, str. 12]") i brojčani citat ("[3]", "[12, str. 45]"); interval "[0,10; 2,30]" nije citat. */
+const KEY_CITATION = /\[\s*@[^\]\n]*(?:\[PROVJERI STR\.\][^\]\n]*)?\]/gu
+const NUMERIC_CITATION = /(?<!(?:IP|CI|pouzdanosti)\s?)\[\d{1,3}(?:(?:,\s|\s?[-–]\s?)\d{1,3})*(?:,\s*(?:str|p|pp)\.\s*\d+(?:\s?[-–]\s?\d+)?)?\]/gu
+/** Oznaka bez znamenki i točke: ključ, godina i stranica ne mogu postati brojka ni prelomiti rečenicu. */
+const CITED = '\u2045citat\u2046'
+const withCitations = (text: string): string => text.replace(KEY_CITATION, CITED).replace(NUMERIC_CITATION, CITED).replace(new RegExp(`([.!?])(\\s*${CITED})`, 'gu'), '$2$1')
+/** Rečenica s citatom, ključem ili fusnotom pripisuje brojke literaturi. */
+const attributed = (sentence: string): boolean => sentence.includes(CITED) || citationsIn(sentence).length > 0 || /\^\[|\[TREBA IZVOR\]/.test(sentence)
 
 interface Allowed { values: number[]; shares: number[] }
 
@@ -126,15 +135,49 @@ export function studentDataFindings(input: { text: string; role: SectionRole; re
   }
   for (const [caption, times] of captions) if (times > 1) out.push({ id: 'prikaz-dvaput', level: 'SIGNAL', excerpt: clip(caption), message: `isti prikaz stoji ${times} puta`, advice: 'Ostavi ga jednom, a drugi put ga samo pozovi u tekstu.' })
 
-  for (const sentence of sentences(prose.join('\n').replace(/\[PODATAK:[^\]\n]*\]/g, ' '))) {
-    // Rečenica s citatom ili fusnotom pripisuje brojke literaturi.
-    if (citationsIn(sentence).length || /\^\[|\[TREBA IZVOR\]/.test(sentence)) continue
+  for (const sentence of sentences(withCitations(prose.join('\n')).replace(/\[PODATAK:[^\]\n]*\]/g, ' '))) {
+    if (attributed(sentence)) continue
     const wrong = claimsIn(sentence, role).filter((claim) => !known(claim.raw, claim.percent, allowed))
     if (!wrong.length) continue
     out.push({
       id: 'brojka-izvan-podataka', level: strict || wrong.some((claim) => claim.symbol) ? 'HARD' : 'SIGNAL', excerpt: clip(sentence),
       message: `brojka ${wrong.slice(0, 4).map((claim) => `"${claim.raw}${claim.percent ? ' %' : ''}"`).join(', ')} nije među izračunatim rezultatima`,
       advice: 'Upiši vrijednost iz popisa provjerenih rezultata; ako je nema, stavi [PODATAK: opis] ili rečenicu bez brojke. Brojku iz literature prati citat.',
+    })
+  }
+  return out
+}
+
+/** Tvrdnja da je vlastito istraživanje, mjerenje ili izrada provedena, da je netko sudjelovao ili da rezultati nešto pokazuju. */
+const CONDUCTED: readonly RegExp[] = [
+  /(?:istraživanj|anket|intervju|ispitivanj|mjerenj|eksperiment|pokus|testiranj)\p{L}*\s+(?:\p{L}+\s+){0,3}?(?:je|su)\s+(?:\p{L}+\s+){0,2}?(?:proveden|obavljen|izveden)\p{L}*/iu,
+  /(?:proveden|obavljen|izveden)\p{L}*\s+(?:je|su)\s+(?:\p{L}+\s+){0,3}?(?:istraživanj|anket|intervju|ispitivanj|mjerenj|eksperiment|pokus|testiranj)/iu,
+  /(?:sudjelova(?:l[oai]|o)|anketiran[oaie]?|ispitan[oaie]?)\s+(?:je|su)?\s*(?:\p{L}+\s+){0,2}?\d+/iu, /(?:je|su)\s+sudjelova(?:l[oai]|o)\s+(?:\p{L}+\s+){0,2}?\d+/iu, /\d+\s+(?:ispitani|sudioni)\p{L}*\s+(?:je|su)\s+(?:sudjelova|ispuni|odgovori)/iu,
+  /(?<!\p{L})[Nn]\s*=\s*\d+/u,
+  /(?:podaci|upitnici|odgovori|uzorci)\s+su\s+(?:\p{L}+\s+){0,2}?(?:prikupljen|obrađen|analiziran|statistički)/iu,
+  /(?:izmjeren|izrađen|implementiran|ispitan)\p{L}*\s+(?:je|su)(?!\p{L})|(?<!\p{L})(?:je|su)\s+(?:\p{L}+\s+){0,2}?(?:izmjeren|implementiran)\p{L}*/iu,
+  /(?:rezultati|nalazi)\s+(?:ovog|ovoga|našeg|provedenog|vlastitog)\s+(?:\p{L}+\s+)?(?:istraživanja|rada|mjerenja|ispitivanja)?\s*(?:pokazuju|pokazali|potvrđuju|potvrdili|upućuju)/iu,
+]
+/** Rečenica izričito govori o ovom radu, a ne o tuđem istraživanju prepričanom u prethodnoj rečenici. */
+const OWN_WORK = /(?:ov(?:o|og|oga|om|ome|aj|im)|naš\p{L}*|vlastit\p{L}*)\s+(?:\p{L}+\s+)?(?:istraživanj|rad|anket|mjerenj|ispitivanj|uzor)/iu
+/** Plan, uvjet, nijekanje i pretraga literature nisu tvrdnja da je istraživanje provedeno. */
+const NOT_A_CLAIM = /(?<!\p{L})(?:nije|nisu|nema|bez|će|ćemo|bi|planira\p{L}*|predviđen\p{L}*|namjerava\p{L}*|ako|kad)(?!\p{L})|literatur|bibliograf|baz\p{L}*\s+podataka|pretraživanj/iu
+
+/**
+ * Rad u kojem je student rekao da podataka nema (ili ih tek prikuplja) ne smije opisivati provedeno istraživanje, uzorak ni
+ * rezultate. Rečenica s citatom govori o tuđem istraživanju i ne ulazi.
+ */
+export function noDataFindings(input: { text: string; role: SectionRole }): DataFinding[] {
+  if (input.role === 'teorija' || input.role === 'pregled_literature' || input.role === 'literatura' || input.role === 'prilozi') return []
+  const out: DataFinding[] = []
+  const prose = input.text.replace(/\r\n?/g, '\n').split('\n').filter((line) => !/^\s*(?:#{1,6}\s|\||Tablica:|Grafikon|Izvor:)/.test(line)).join('\n')
+  const strict = input.role === 'metodologija' || input.role === 'rezultati' || input.role === 'sazetak'
+  for (const sentence of sentences(withCitations(prose))) {
+    if (attributed(sentence) || NOT_A_CLAIM.test(sentence) || !CONDUCTED.some((pattern) => pattern.test(sentence))) continue
+    out.push({
+      id: 'istrazivanje-nije-provedeno', level: strict || OWN_WORK.test(sentence) ? 'HARD' : 'SIGNAL', excerpt: clip(sentence),
+      message: 'rečenica opisuje provedeno istraživanje, uzorak ili rezultate, a student podataka nema',
+      advice: 'Ako je riječ o tuđem istraživanju, dodaj citat. Vlastito istraživanje opiši samo kao plan ili ga izostavi.',
     })
   }
   return out

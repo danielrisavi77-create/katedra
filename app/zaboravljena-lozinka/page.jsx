@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ThemeToggle } from '../theme-toggle'
+import { CAPTCHA_FAILED_CODE, captchaFailureMessage } from '@/lib/auth/captcha'
+import { AuthCaptcha, useAuthCaptcha } from '../auth-captcha'
 import '../katedra-scoped.css'
 import '../auth.css'
 
@@ -45,6 +47,7 @@ export default function ZaboravljenaLozinkaPage() {
   const [resent, setResent] = useState(false)
   const [cooldownUntil, setCooldownUntil] = useState(0)
   const [now, setNow] = useState(0)
+  const captcha = useAuthCaptcha()
   const cooldown = Math.max(0, Math.ceil((cooldownUntil - now) / 1000))
 
   // Re-render once a second while the cooldown runs; the interval is cleared
@@ -62,16 +65,20 @@ export default function ZaboravljenaLozinkaPage() {
     setRetryAt('')
     setLoading(true)
     try {
+      const { token: captchaToken, reason } = await captcha.getToken()
+      if (reason === 'aborted') return false
       const response = await fetch('/api/auth/password-reset', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         credentials: 'same-origin',
         cache: 'no-store',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, captchaToken }),
       })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) {
-        if (response.status === 429) {
+        if (body.code === CAPTCHA_FAILED_CODE) {
+          setError(captchaFailureMessage(reason))
+        } else if (response.status === 429) {
           setError(body.error || 'Previše zahtjeva. Pričekaj malo pa pokušaj ponovno.')
           setRetryAt(typeof body.retryAt === 'string' ? body.retryAt : '')
         } else {
@@ -94,7 +101,11 @@ export default function ZaboravljenaLozinkaPage() {
   const submit = async (e) => {
     e.preventDefault()
     setResent(false)
-    if (await sendResetLink()) setDone(true)
+    if (await sendResetLink()) {
+      // Adresa se tijekom čekanja mogla promijeniti; potvrda mora navesti onu na koju je zahtjev poslan.
+      setEmail(email)
+      setDone(true)
+    }
   }
 
   const resend = async () => {
@@ -103,6 +114,7 @@ export default function ZaboravljenaLozinkaPage() {
   }
 
   const editEmail = () => {
+    captcha.cancel()
     setDone(false)
     setResent(false)
     setError('')
@@ -120,6 +132,7 @@ export default function ZaboravljenaLozinkaPage() {
             <p className="onb-sub">Ako postoji račun za <b>{email}</b>, poslali smo link za novu lozinku.</p>
             {resent && <p role="status" className="k-auth-status">Ako postoji račun za ovu adresu, poslali smo novi link.</p>}
             <ErrorMessage id="forgot-error" error={error} retryAt={retryAt} />
+            <AuthCaptcha slotRef={captcha.slotRef} needsAction={captcha.needsAction} />
             <div className="k-auth-actions">
               <button
                 type="button"
@@ -169,6 +182,7 @@ export default function ZaboravljenaLozinkaPage() {
               />
             </div>
             <ErrorMessage id="forgot-error" error={error} retryAt={retryAt} />
+            <AuthCaptcha slotRef={captcha.slotRef} needsAction={captcha.needsAction} />
             <button type="submit" className="copy-btn k-auth-primary-btn" disabled={loading}>
               {loading ? 'Šaljem…' : 'Pošalji link'}
             </button>

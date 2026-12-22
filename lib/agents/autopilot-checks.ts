@@ -10,8 +10,9 @@
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { checkerCitationStyle } from '../academic/citation-style'
 import { MIN_PART_CEILING_WORDS, MIN_TABLE_PART_WORDS } from './length-budget'
-import { studentDataFindings } from '../empirical/data/check'
+import { noDataFindings, studentDataFindings } from '../empirical/data/check'
 import { studentResults, type StudentDataV1 } from '../empirical/data/student-data'
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
@@ -191,6 +192,7 @@ export interface ChapterCheckInput {
   /** Napisani dijelovi; null kad je poglavlje pisano u jednom pozivu. */
   parts: ReadonlyArray<{ part: DraftPart; text: string }> | null
   coverage: CoverageState
+  /** Ključ iz manuscriptCitationStyle (isti izbor kao u uputi piscu), ne sirov studentov unos. */
   citationStyle?: string
   /** Fusnote ranijih poglavlja, redom; bez njih "prvo puni pa skraćeni oblik" nije izveden. */
   priorFootnotes?: readonly string[]
@@ -200,14 +202,6 @@ export interface ChapterCheckInput {
   studentData?: StudentDataV1
   /** Struka rada (disciplineFor); bez nje provjere po struci ne rade. */
   discipline?: DisciplineId
-}
-
-const AUTHOR_YEAR: ReadonlySet<string> = new Set(['autor-godina', 'apa', 'apa-hr', 'harvard'])
-
-function styleFor(value: string | undefined): CitationStyle {
-  const style = (value || 'autor-godina').trim().toLowerCase()
-  if (AUTHOR_YEAR.has(style) || style === 'ieee' || style === 'vancouver' || style === 'legal-footnote') return style as CitationStyle
-  return 'autor-godina'
 }
 
 /** Riječi bez teksta fusnota: isti opseg kao pri pisanju (length-budget proseWords). */
@@ -357,14 +351,14 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
   const notRun: string[] = []
   const notApplicable: string[] = []
   const markdown = checkerMarkdown(input)
-  const style = styleFor(input.citationStyle)
+  const style = checkerCitationStyle(input.citationStyle)
   const guard = (name: string, run: () => void) => {
     try { run() } catch (error) {
       failed.push(`${name}: ${clip(error instanceof Error ? error.message : String(error), 120)}`)
     }
   }
   guard('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
-    const report = checkStyle(markdown, { citationStyle: style })
+    const report = checkStyle(markdown, { citationStyle: style, rhythm: { discipline: input.discipline } })
     notRun.push(...report.skipped)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'stil', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
@@ -428,9 +422,10 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
   })
   guard('brojke prema podacima studenta', () => {
     const results = studentResults({ studentData: input.studentData })
-    if (!results) return
+    // Bez odgovora na "Imaš li podatke?" se ne pogađa: stariji radovi se provjeravaju kao i dosad.
+    if (!input.studentData) return
     const role = planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)
-    for (const item of studentDataFindings({ text: input.text, role, results })) {
+    for (const item of results ? studentDataFindings({ text: input.text, role, results }) : noDataFindings({ text: input.text, role })) {
       // Pogrešna brojka traži novo pisanje dijela: mehanički popravak ne smije mijenjati brojke (verify-rewrite).
       findings.push({ id: item.id, source: 'brojke', level: item.level, ...(item.level === 'HARD' ? { category: 'strukturno' as const } : {}), message: item.message, advice: item.advice, excerpt: item.excerpt, part: partOf(item.excerpt, input.parts) })
     }
@@ -552,7 +547,7 @@ export function acceptFix(before: string, after: string, options: { citationStyl
   if (!after.trim()) {
     return { safe: false, blocking: 1, findings: [{ level: 'x', check: 'prazno', message: 'popravak nije vratio tekst', details: [] }] }
   }
-  return verifyRewrite(before, after, { mode: 'stil', citationStyle: options.citationStyle, headings: options.headings })
+  return verifyRewrite(before, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), headings: options.headings })
 }
 
 /** Kratki razlozi odbijanja popravka za trag uz poglavlje (bez teksta rada). */
@@ -660,7 +655,7 @@ export function acceptRevision(revision: Pick<RevisionPart, 'previous' | 'intend
   if (lost.every(([key]) => key in revision.intended) && added.reduce((sum, [, n]) => sum + n, 0) <= replaced) {
     for (const [key] of added) intended[key] ??= `ispravak brojke iz nalaza (${lost.map(([item]) => item).join(', ')})`
   }
-  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: options.citationStyle, intended })
+  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), intended })
 }
 
 // ------------------------------------------------------------------ oblik za pohranu i studio

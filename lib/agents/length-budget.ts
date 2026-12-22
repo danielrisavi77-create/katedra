@@ -12,6 +12,7 @@
 // ih već izuzima): inače bi pravni rad skraćivao prozu zbog punih navoda izvora (test engina: 127 od 369 riječi).
 //
 // Čisto: bez modela, mreže i I/O (smije ga uvoziti i server i preglednik).
+import { checkerCitationStyle } from '../academic/citation-style'
 import { pagesToWords, planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
 import { withoutFootnoteBodies } from '../quality/style/text'
@@ -203,7 +204,7 @@ export function acceptShortened(before: string, after: string, options: { citati
   const words = proseWords(after)
   if (!after.trim() || words === 0) return { safe: false, reasons: ['skraćivanje nije vratilo tekst'], words }
   if (words >= proseWords(before)) return { safe: false, reasons: ['skraćeni tekst nije kraći od izvornog'], words }
-  const report: RewriteReport = verifyRewrite(before, after, { mode: 'stil', citationStyle: options.citationStyle, headings: options.headings })
+  const report: RewriteReport = verifyRewrite(before, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), headings: options.headings })
   if (!report.safe) return { safe: false, reasons: report.findings.filter((item) => item.level === 'x').map((item) => item.message).slice(0, 8), words }
   return { safe: true, reasons: [], words }
 }

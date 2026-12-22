@@ -72,6 +72,9 @@ export const DEFAULT_LEVEL: Readonly<Record<LegacyWorkType, DoctrineLevel>> = LE
 export const FOOTNOTE_SYNTAX = 'Fusnotu piši u tekstu kao ^[tekst fusnote] odmah iza riječi ili interpunkcije na koju se odnosi, bez razmaka ispred i bez uglatih zagrada u tekstu fusnote; ne piši brojeve fusnota ni popis bilježaka na kraju. Oznake izvora ([PROVJERI STR.], [PROVJERI ČL.], [PROVJERI NN BR.]) ne stoje unutar fusnote, nego u rečenici odmah iza zatvorene fusnote, npr. ^[Zakon o radu, NN 93/14, čl. 5.] [PROVJERI NN BR.].'
 const LEGAL_FOOTNOTE = `pravni fusnotni stil: fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom. ${FOOTNOTE_SYNTAX}`
 
+/** Pisac ne zna konačni poredak citata: u tekst ide stabilan ključ izvora, a broj dodjeljuje kod (lib/manuscript/citation-keys). */
+export const NUMERIC_KEY_SYNTAX = 'ispred interpunkcije prepiši ključ iz retka izvora, npr. [@horvat2020-a1b2c] ili [@horvat2020-a1b2c; @kovac2021-d3e4f]; broj ne piši, dodjeljuje ga Katedra'
+
 export const CITATION_DIALECTS: Record<string, string> = {
   'autor-godina': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
   fpzg: 'FPZG autor-godina: u tekstu (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", godina bez točke; popis s uvlakom: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
@@ -79,11 +82,12 @@ export const CITATION_DIALECTS: Record<string, string> = {
   efzg: 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
   apa: 'APA autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
   harvard: 'Harvard autor-godina: u tekstu (Prezime godina), a uz doslovni navod i stranica (Prezime godina, str. N); popis abecedno.',
-  ieee: 'IEEE numerički: u tekstu [1], [2, 3], [4] do [6]; popis po redoslijedu prvog citiranja.',
-  vancouver: 'Vancouver numerički: u tekstu (12), (12, 15), (12 do 15) u ovalnim zagradama prije interpunkcije; popis po redoslijedu prvog pojavljivanja, "i sur." nakon šest autora.',
+  ieee: `IEEE numerički ([1], [2, 3]): u tekstu ${NUMERIC_KEY_SYNTAX}; popis redom prvog citiranja.`,
+  vancouver: `Vancouver numerički ((1), (2, 3)): u tekstu ${NUMERIC_KEY_SYNTAX}; popis redom prvog citiranja, "i sur." nakon šest autora.`,
   'legal-footnote': LEGAL_FOOTNOTE,
   'pravo-fusnote': LEGAL_FOOTNOTE,
   'pravo-fusnota': LEGAL_FOOTNOTE,
+  oscola: LEGAL_FOOTNOTE,
   apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
   'chicago-notes': `Chicago fusnote: prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno. ${FOOTNOTE_SYNTAX}`,
   'chicago-author': 'Chicago autor-godina: u tekstu (Prezime godina, N); popis abecedno po prezimenu.',
@@ -144,14 +148,14 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
  * (naziv, što definirati, što pretpostaviti), bez doprinosa i podataka, pa ni bez zahtjeva za
  * vlastitom tablicom; nije dulji od nekadašnjeg retka razine u briefu.
  */
-export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null } = {}): string {
+export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null; workType?: LegacyWorkType } = {}): string {
   if (options.compact) {
     const g = levelGuidance(level, reader)
     const lines = [`RAZINA: ${g.razina_naziv}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`]
     if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
     return straightQuotes(lines.join('\n'))
   }
-  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null }).map(stripInternalRefs).join('\n')
+  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null, workType: options.workType }).map(stripInternalRefs).join('\n')
 }
 
 /** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */
@@ -323,7 +327,7 @@ export function buildAgentSystemPrompt(agent: AgentId, options: DoctrineOptions)
     DOCTRINE_COMMON,
     styleBlock(),
     `VRSTA RADA: ${WORK_TYPE_LABEL[options.workType]}.`,
-    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research }),
+    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research, workType: options.workType }),
     researchKindBlock(options.research),
     profileBlock(options.profile),
     DOCTRINE_BY_AGENT[agent],

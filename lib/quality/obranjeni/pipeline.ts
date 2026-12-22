@@ -12,7 +12,9 @@
 // Pokrivenost se računa kao na serveru (measureCoverage), uz odlomke punog teksta koje poglavlje dobiva.
 // Izvori prije plana (katedra-pkg katedra-lite plan.md, isto kao studio): otkrivanje i puni tekst idu prije ovog toka
 // (scripts/evals/obranjeni.mjs), pa uputa za plan nosi otkrivene izvore s ključevima I1, I2 ... i plan ih raspoređuje.
-import { citedReferenceList, referenceEntryText, referenceNotes } from '../../manuscript/reference-list'
+import { manuscriptCitationStyle } from '../../academic/citation-style'
+import { numbersFrom, renderCitationKeys } from '../../manuscript/citation-keys'
+import { citedReferenceList, referenceEntryText, referenceNotes, referenceNumber } from '../../manuscript/reference-list'
 import {
   acceptFix, coverageBlocks, draftParts, lengthFindings, fixFindings, fixUnit, measureCoverage, PREVIOUS_PART_TAIL, previousPartTail,
   rewriteReasons, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
@@ -122,6 +124,7 @@ export function manuscriptSourceOf(s: PipelineSource): ManuscriptSourceV1 {
     ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}),
     ...(s.firstPage ? { firstPage: s.firstPage } : {}), ...(s.origin ? { origin: s.origin } : {}),
     ...(s.retrievedAt ? { retrievedAt: s.retrievedAt } : {}),
+    ...(s.volume ? { volume: s.volume } : {}), ...(s.issue ? { issue: s.issue } : {}), ...(s.pages ? { pages: s.pages } : {}),
   }
 }
 
@@ -223,6 +226,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     signals = signalsOf(drafted)
     result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(drafted, signals) })
   }
+  // Isti stil za provjere i popis kao u uputi piscu.
+  const paperStyle = manuscriptCitationStyle({ citationStyle: testCase.citationStyle, unitId: testCase.unitId }, testCase.profileHint ?? null).key
   result.planOrigin = drafted.origin
   const approved = gate.passed ? approvePlan(drafted, testCase.workType, SIMULATED_APPROVAL_AT) : null
   if (!approved) { result.status = 'plan-odbijen'; return result }
@@ -282,7 +287,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     const parts = draftParts(plan, section)
     let written: Array<{ part: DraftPart; text: string }> | null = null
     let text: string
-    const citationStyle = testCase.citationStyle
+    const citationStyle = paperStyle
     // Tvrda granica opsega (lib/agents/length-budget): iz plana, građe i raspona poglavlja i rada; dio iznad granice
     // (uz toleranciju) dobiva jedan prolaz skraćivanja kao običan zahtjev pisaćem modelu.
     const writtenBefore = [...texts.values()].reduce((sum, value) => sum + wordsOfText(value), 0)
@@ -426,16 +431,23 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   // Popis literature rada: samo djela koja tekst citira (isti parser kao provjera citata); pravni izvor bez autora ide punim
   // nazivom i glasilom. Necitirani izvori ostaju u knjižnici (sources), ne u popisu rada.
   const bodyText = assembleBody(manuscript, Object.fromEntries(texts)).map((part) => part.text).join('\n\n')
-  const referenceList = citedReferenceList(bodyText, msources)
+  const referenceList = citedReferenceList(bodyText, msources, paperStyle)
   result.referenceNotes = referenceNotes(referenceList)
-  const referencesText = referenceList.entries.map(referenceEntryText).join('\n')
+  const referencesText = referenceList.entries.map((source, index) => `${referenceList.numbered ? referenceNumber(index + 1, paperStyle) : ''}${referenceEntryText(source, { style: paperStyle })}`).join('\n')
+  // Kao Word izvoz: ključevi postaju brojevi popisa. Izvori rukopisa idu istim redom, pa [3] i u provjerama znači treću stavku.
+  const numbers = numbersFrom(referenceList.entries.map((source) => msources.indexOf(source)))
+  const readerText = (text: string) => renderCitationKeys(text, msources, referenceList.numbered ? numbers : new Map(), paperStyle)
+  const listed = new Set(referenceList.entries.map((source) => source.id))
+  const orderedSources = referenceList.numbered && !referenceList.legacyNumbers
+    ? [...referenceList.entries.flatMap((entry) => sources.filter((source) => source.id === entry.id)), ...sources.filter((source) => !listed.has(source.id))]
+    : sources
   result.manuscript = {
     title: testCase.title, researchQuestion: plan.question || testCase.researchQuestion, thesis: plan.thesis || undefined,
     sections: manuscript.sections.map((s) => {
       const role = planChapterFor(plan, s)?.role ?? sectionRole(s.title, s.kind)
-      return { id: s.id, title: s.title, role, text: role === 'literatura' ? referencesText : texts.get(s.id) ?? '' }
+      return { id: s.id, title: s.title, role, text: role === 'literatura' ? referencesText : readerText(texts.get(s.id) ?? '') }
     }).filter((s) => wordCount(s.text) > 0 || s.role === 'literatura'),
-    sources,
+    sources: orderedSources,
   }
   result.status = 'gotovo'
   return result

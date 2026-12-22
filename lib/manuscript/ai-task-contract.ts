@@ -8,6 +8,7 @@ import type { DocumentPart } from '../evidence/document-parts'
 import type { RequestedLength } from '../academic/requested-length'
 import type { StudentDataV1 } from '../empirical/data/student-data'
 import type { DiagramKind } from './diagrams'
+import type { AuthorStyle } from '../quality/style/author-style'
 import type { AutopilotPlan } from './autopilot'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
 
@@ -35,6 +36,8 @@ export const WRITING_TASK_KINDS = [
   'source_screen',
   // Web pretraga modelom (alat web_search providera): prvi put do izvora, registri potvrduju metapodatke.
   'source_web_search',
+  // Rukom pisane primjedbe mentora s jedne fotografije (uloga checks, lib/server/writing-engine/mentor-photo.ts).
+  'mentor_photo',
 ] as const
 
 export type WritingTaskKind = typeof WRITING_TASK_KINDS[number]
@@ -101,6 +104,7 @@ export interface MetaSnapshot {
   requestedLength?: RequestedLength
   /** Zbirni rezultati iz studentovih podataka; server ih ponovno provjerava (parseStudentData). Sirovih redaka nema. */
   studentData?: StudentDataV1
+  authorStyle?: AuthorStyle
 }
 
 export interface ManuscriptSnapshot {
@@ -200,6 +204,8 @@ export interface WritingTaskContext {
   revision?: { findings: string[]; previous: string }
   /** Samo source_concepts, source_screen i source_web_search: tema, pitanje, pojmovi i kandidati iz registra (podaci, ne uputa). */
   sourceScreen?: SourceScreenSnapshot
+  /** Samo mentor_photo: jedna slika, JPEG u base64 (granice u mentor-photo.ts). */
+  photo?: { mediaType: 'image/jpeg'; data: string }
 }
 
 export interface WritingTaskRequest {

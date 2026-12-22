@@ -11,7 +11,7 @@ import { studentDataBlock } from './student-data-prompt'
 import { sectionRole } from '../../academic/section-roles'
 import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { parseShortenFinding } from '../../agents/length-budget'
-import { packProfileRecord } from '../../agents/pack-profile.server'
+import { packProfileRecord, unitCitation } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { countDocumentWords, documentText } from '../../manuscript/model'
 import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
@@ -36,6 +36,7 @@ import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
+import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 import { buildConceptPrompt, buildScreenPrompt, CONCEPT_MAX_OUTPUT_TOKENS, screenMaxOutputTokens } from '../sources/screen-prompt'
@@ -90,12 +91,18 @@ export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'ta
  */
 export async function resolveEngineProfile(input: { profileId?: string; unitId?: string | null }): Promise<{ profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }> {
   let record: Awaited<ReturnType<typeof packProfileRecord>>
+  let shared: Awaited<ReturnType<typeof unitCitation>> = null
+  const overlayFor = () => engineOverlay(input, record?.unitId)
+  const unitId = () => record?.unitId || String(input.unitId || '').trim().toLowerCase()
   try {
     record = await packProfileRecord(input.profileId)
+    // Fakultet za ovu vrstu rada ili studij ne navodi stil: vrijedi onaj na kojem se slažu ostali profili ustanove, ispred zadanog za struku.
+    if (unitId() && !overlayFor() && !record?.hint.citation && !record?.hint.draft?.citation) shared = await unitCitation(unitId())
   } catch {
     throw new AgentInputUnavailableError()
   }
-  return { profile: record?.hint ?? null, overlay: engineOverlay(input, record?.unitId) }
+  const overlay = overlayFor() ?? (shared ? { id: `ustanova-${unitId()}`, unitId: unitId(), label: 'opće pravilo ustanove', source: `citatni stil na kojem se slaže svih ${shared.profiles} profila ustanove koji ga navode; za ovu vrstu rada nije potvrđen`, citation: shared.citation } : null)
+  return { profile: record?.hint ?? null, overlay }
 }
 
 /**
@@ -271,6 +278,7 @@ export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineCon
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
+  if (task.kind === 'mentor_photo') return Math.max(1, Math.min(limits.ceiling, MENTOR_PHOTO_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
 
@@ -446,6 +454,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text })
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
+    case 'mentor_photo':
+      // Sliku poruci dodaje ruta (withMentorPhoto); ovdje je samo tekst upute.
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content: buildMentorPhotoPrompt(manuscript) }], [], cap)
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')
