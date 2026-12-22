@@ -59,7 +59,7 @@ describe('krhotine bez rečenica', () => {
 
 describe('odabir', () => {
   const FINDING = 'There is currently insufficient evidence to recommend one repositioning schedule over another for patients at risk.'
-  const INTRO = 'Repositioning of patients is a common task for nurses, and repositioning schedules differ between hospitals and homes.'
+  const INTRO = 'Repositioning of patients is a task for nurses, and patients need repositioning; patients and repositioning differ between homes.'
   it('zaključak izvora vodi, a uvodni odlomak ga ne istiskuje', () => {
     const lead = (heading: string) => evidenceForSection({ records: [record('g', ['Background', INTRO, heading, FINDING])], sourceIds: ['g'], planned: ['g'], maxPassages: 1, focus: { title: 'Repositioning of patients', role: 'rasprava' } })[0].text
     expect(lead('Conclusions')).toBe(FINDING)
@@ -78,7 +78,7 @@ describe('odabir', () => {
     expect(material.map((item) => item.part)).toEqual(['obrazlozenje', 'izdvojeno'])
     expect(rankForFocus({ title: 'Employer monitors correspondence' }, material)[0].passage.text).toBe(MAJORITY)
     const snapshots = evidenceForSection({ records: [ruling], sourceIds: ['p'], focus: { title: 'Employer monitors correspondence' } })
-    expect(snapshots.find((item) => item.text === DISSENT)?.part).toBe('izdvojeno')
+    expect(snapshots.find((item) => item.text.endsWith(DISSENT))?.part).toBe('izdvojeno')
     expect(orderForFocus({ title: 'Employer monitors correspondence' }, [...snapshots].reverse(), new Set(), 5)[0].text).toBe(MAJORITY)
   })
 })

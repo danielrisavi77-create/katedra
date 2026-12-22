@@ -28,7 +28,7 @@ describe('oznaka građe', () => {
 describe('propisi za pisanje', () => {
   const act = (id: string, title: string): ManuscriptSourceV1 => ({ id, title, authors: '', year: '2014', verified: true, origin: 'registry', type: 'legal' })
   const labour = act('legal:ZR', 'Zakon o radu')
-  const gdpr = act('legal:OUZP', 'Uredba (EU) 2016/679 Europskog parlamenta i Vijeća od 27. travnja 2016. (Opća uredba o zaštiti podataka)')
+  const gdpr = { ...act('legal:OUZP', 'Uredba (EU) 2016/679 Europskog parlamenta i Vijeća od 27. travnja 2016. o zaštiti pojedinaca (Opća uredba o zaštiti podataka)'), urlOrDoi: 'https://eur-lex.europa.eu/legal-content/HR/TXT/?uri=CELEX:32016R0679' }
   it('članak iz teme dijela stiže cijeli: ZR čl. 29 st. 1 do 3 i GDPR čl. 6 st. 1 t. (f)', () => {
     const out = legalEvidence({ sources: [labour, gdpr], focus: 'Zaštita privatnosti radnika i pravna osnova: legitimni interes', query: 'Nadzor radnika' })
     const text = (label: string, id: string) => out.filter((item) => item.pageLabel === label && item.sourceId === id).map((item) => item.text).join(' ')
