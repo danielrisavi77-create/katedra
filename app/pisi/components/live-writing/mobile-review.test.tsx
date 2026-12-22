@@ -74,3 +74,38 @@ describe('mobile studio source review', () => {
     foundSources.resetForTests()
   })
 })
+
+describe('mobile plan approval', () => {
+  const plan = {
+    thesis: 'Teza rada.', question: 'Pitanje?', perspectives: [{ label: 'A', position: 'za', why: 'važno' }, { label: 'B', position: 'protiv', why: 'važno' }],
+    chapters: [{ title: 'Razrada', role: 'razrada', pages: 4, content: 'Sadržaj.', subchapters: [{ title: 'Pojam', words: 400, content: 'Opis.', sources: ['I1'] }] }],
+  }
+  /** Novi rad: poglavlja iz početnog sadržaja već su zadaci (prazni) kad plan stigne na odobrenje. */
+  function planned(): LiveSession {
+    let s = liveReducer(createLiveSession('chat'), { type: 'init', source: 'chat', tasks: [
+      { id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' },
+      { id: 't1', kind: 'chapter', title: 'Razrada', status: 'pending', sectionId: 's1' },
+      { id: 't2', kind: 'chapter', title: 'Zaključak', status: 'pending', sectionId: 's2' },
+    ] })
+    s = liveReducer(s, { type: 'start_task', taskId: 'plan' })
+    return { ...s, plan: { text: '', streaming: false, plan } } as unknown as LiveSession
+  }
+
+  it('shows the plan and its approval instead of an empty chapter', async () => {
+    const onApprovePlan = vi.fn(() => true)
+    mount(planned(), { planAwaitingApproval: true, onApprovePlan })
+    expect(screen.getByRole('heading', { name: 'Plan rada' })).toBeTruthy()
+    expect(screen.queryByText('Ovo poglavlje još čeka pisanje.')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Odobri plan i počni pisati' }))
+    expect(onApprovePlan).toHaveBeenCalledTimes(1)
+  })
+
+  it('negative control: once writing starts the chapter is shown, not the plan', () => {
+    let s = planned()
+    s = liveReducer({ ...s, tasks: s.tasks.map((task) => task.id === 'plan' ? { ...task, status: 'done' as const } : task) }, { type: 'start_task', taskId: 't1' })
+    s = liveReducer(s, { type: 'set_text', taskId: 't1', text: 'Tekst poglavlja.' })
+    mount(s, { planAwaitingApproval: false, onApprovePlan: () => true })
+    expect(screen.queryByRole('heading', { name: 'Plan rada' })).toBeNull()
+    expect(screen.getByText('Tekst poglavlja.')).toBeTruthy()
+  })
+})

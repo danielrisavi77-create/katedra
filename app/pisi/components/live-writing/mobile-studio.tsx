@@ -83,6 +83,9 @@ export function MobileStudio(props: MobileStudioProps) {
   const canChangePlan = Boolean(props.onRevisePlan) && Boolean(session.plan) && !session.plan?.streaming && Boolean(planTask && planTask.status === 'running') && !chapterTasks.some((task) => task.status !== 'pending')
   const nextPending = session.tasks.some((task) => task.status === 'pending' || task.status === 'error')
   const planToApprove = Boolean(props.planAwaitingApproval && props.onApprovePlan && session.plan?.plan && !session.plan.streaming && !session.plan.plan.approval)
+  // Zadaci poglavlja postoje i prije pisanja, pa plan mora doći ispred praznog poglavlja: bez toga na mobitelu
+  // nema ni plana ni gumba za odobrenje, a pisanje zauvijek čeka.
+  const showPlan = planOpen && Boolean(session.plan?.plan) && (planToApprove || !chapterTasks.some((task) => session.chapters[task.id]?.text))
   // PLAN GATE kao na stolnom studiju: razlozi su vidljivi, a plan koji ne prolazi ne može se odobriti.
   const planGate = useMemo(() => planToApprove && session.plan?.plan ? evaluatePlanGate(session.plan.plan, manuscript.workType) : null, [planToApprove, session.plan, manuscript.workType])
 
@@ -134,7 +137,9 @@ export function MobileStudio(props: MobileStudioProps) {
     const next = chapterTasks[viewIndex + delta]
     if (next) setViewId(next.id)
   }
-  const label = viewTask
+  const label = showPlan
+    ? `Plan rada · ${planToApprove ? 'čeka tvoje odobrenje' : 'nastaje'}`
+    : viewTask
     ? `Poglavlje ${viewIndex + 1} od ${chapterTasks.length} · ${stateLabel(session, viewTask.status)}`
     : planOpen ? 'Plan rada · nastaje' : 'Rad uživo · spremno'
 
@@ -156,7 +161,7 @@ export function MobileStudio(props: MobileStudioProps) {
       </div>
 
       <div className="pis-mst-body" tabIndex={0} aria-label="Dokument koji nastaje">
-        {chapter && viewTask ? (
+        {chapter && viewTask && !showPlan ? (
           <article aria-labelledby="pis-mst-chapter">
             <h2 id="pis-mst-chapter" className="pis-mst-h">{chapter.title}</h2>
             {editing ? (
@@ -189,7 +194,7 @@ export function MobileStudio(props: MobileStudioProps) {
             {chapter.text && !editing && <ChapterNotes notes={chapter.notes} className="pis-mst-note" />}
             {chapter.text && !editing && <p className="pis-mst-count">{wordCount(chapter.text)} riječi{chapter.edited ? ' · uređeno' : ''}{chapter.decision === 'pending' && viewTask.status !== 'running' && !decisionsElsewhere ? ' · prijedlog, još nije u rukopisu' : chapter.decision === 'accepted' ? ' · u rukopisu' : ''}</p>}
           </article>
-        ) : planOpen && session.plan?.plan ? (
+        ) : showPlan && session.plan?.plan ? (
           <div>
             <h2 className="pis-mst-h">Plan rada</h2>
             {session.plan.plan.thesis && <p className="pis-mst-p"><em>Teza.</em> {session.plan.plan.thesis}</p>}
@@ -215,7 +220,7 @@ export function MobileStudio(props: MobileStudioProps) {
         ) : (
           <p className="pis-mst-p pis-mst-muted">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>
         )}
-        {chapter && !editing && <CitationPanel chapter={chapter} />}
+        {chapter && !showPlan && !editing && <CitationPanel chapter={chapter} />}
         {(planToApprove || session.tasks.some((task) => task.kind === 'sources' && (task.status === 'running' || task.status === 'error'))) && <FoundSourcesPanel manuscript={manuscript} variant="studio" />}
       </div>
 
@@ -231,8 +236,8 @@ export function MobileStudio(props: MobileStudioProps) {
         {session.error && <p className="pis-mst-error" role="alert"><strong>{ERROR_TITLE[session.error.kind] ?? ERROR_TITLE.generic}.</strong> {session.error.message}{session.error.kind === 'billing' && props.onNeedPass && <> <button type="button" onClick={props.onNeedPass}>Otvori Pass</button></>}</p>}
         <p className="pis-mst-status" role="status" aria-live="polite">{props.headline}</p>
         <div className="pis-mst-links">
-          {chapterTasks.length > 1 && <button type="button" onClick={() => jump(-1)} disabled={viewIndex <= 0}>Prethodno</button>}
-          {chapterTasks.length > 1 && <button type="button" onClick={() => jump(1)} disabled={viewIndex < 0 || viewIndex >= chapterTasks.length - 1}>Sljedeće</button>}
+          {!showPlan && chapterTasks.length > 1 && <button type="button" onClick={() => jump(-1)} disabled={viewIndex <= 0}>Prethodno</button>}
+          {!showPlan && chapterTasks.length > 1 && <button type="button" onClick={() => jump(1)} disabled={viewIndex < 0 || viewIndex >= chapterTasks.length - 1}>Sljedeće</button>}
           {viewTask && changes.canRevert(viewTask.id) && !changes.busy && <button type="button" onClick={() => changes.revert(viewTask.id)}>Vrati prethodnu verziju</button>}
         </div>
         {decide && !editing && viewTask && (
