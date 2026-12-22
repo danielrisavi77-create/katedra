@@ -45,6 +45,14 @@ describe('computeNextStep', () => {
     expect(computeNextStep(m)).toMatchObject({ kind: 'submit', destination: 'lekta' })
   })
 
+  it('ne šalje studenta pisati popis literature: prazna Literatura ne zaklanja pravi sljedeći korak', () => {
+    const m = manuscript()
+    const fill = (status: 'draft' | 'approved') => m.sections.map((s) => (s.kind === 'references' ? s : { ...s, content: plainTextDocument('Tekst.'), status }))
+    expect(m.sections.some((s) => s.kind === 'references' && s.status === 'empty')).toBe(true)
+    expect(computeNextStep({ ...m, sections: fill('draft') })).toMatchObject({ kind: 'continue_section', sectionId: m.sections[0].id })
+    expect(computeNextStep({ ...m, sections: fill('approved') }).kind).toBe('submit')
+  })
+
   it('never contradicts itself: title is identical for identical state', () => {
     const m = manuscript()
     m.meta = { materials: ['upute'] }

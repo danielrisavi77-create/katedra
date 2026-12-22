@@ -131,3 +131,7 @@ it('caps the project home title to three lines and scales long titles down', () 
   expect(css).toContain('-webkit-line-clamp: 3')
   expect(css).toContain(".pis-project-home-header h1[data-long='true']")
 })
+
+it('stupci uređivača sidre skrivene elemente, pa stranica ne postaje viša od zaslona', () => {
+  expect(css).toMatch(/\.pis-editor-column, \.pis-assistant-column \{ position: relative; \}/)
+})

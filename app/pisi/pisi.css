@@ -385,6 +385,9 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line-st
 .pis-workspace.is-focus .pis-assistant-column { display: none; }
 .pis-workspace.is-focus .pis-editor-column { padding-inline: clamp(24px, 9vw, 150px); }
 .pis-outline-column,
+/* Skriveni elementi u stupcima (najava za čitač zaslona, polje za datoteku) sidre se ovdje: inače produže cijelu
+   stranicu, pa fokus ili pomicanje do citata odgura zaglavlje izvan zaslona, a overflow: hidden ga ne da vratiti. */
+.pis-editor-column, .pis-assistant-column { position: relative; }
 .pis-assistant-column { min-width: 0; overflow-y: auto; background: var(--pis-paper-deep); }
 .pis-outline-column { border-right: 1px solid var(--pis-line-strong); }
 .pis-outline-toggle, .pis-outline-close { display: none; }
