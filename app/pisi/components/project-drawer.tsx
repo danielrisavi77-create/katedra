@@ -173,7 +173,7 @@ export function ProjectDrawer({
             <section>
               <p className="pis-kicker">Provjeri prije predaje</p><h3>Tehnička provjera ostaje u Lekti.</h3>
               <div className="pis-lekta-status">
-                <span>{lektaSummary.checkedAt ? `Zadnja provjera ${formatLektaDate(lektaSummary.checkedAt)}` : manuscript.meta.unitId ? 'Profil povezan' : 'Profil još nije odabran'}</span>
+                <span>{lektaSummary.checkedAt ? `Zadnja provjera ${formatLektaDate(lektaSummary.checkedAt)}` : manuscript.meta.profileId ? 'Profil povezan' : manuscript.meta.unitId ? 'Studij nije odabran' : 'Profil još nije odabran'}</span>
                 <b>{lektaSummary.score === null ? 'DOCX nije tehnički verificiran u Katedri.' : `Lekta rezultat: ${lektaSummary.score}/100 · ${lektaSummary.issues.length} otvorenih nalaza`}</b>
               </div>
               {lektaSummary.issues.length > 0 && <ul className="pis-lekta-findings">{lektaSummary.issues.slice(0, 6).map((issue) => <li key={issue.id} data-severity={issue.severity}><span>{issue.severity === 'error' ? 'Kritično' : issue.severity === 'warning' ? 'Upozorenje' : 'Napomena'}</span><b>{issue.label || issue.id}</b></li>)}</ul>}
