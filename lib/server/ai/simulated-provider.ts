@@ -298,6 +298,26 @@ function statement(prompt: string, maxOutputTokens: number): string {
 const PLAN_ROLES = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'razrada'])
 const SPEC_LINE = /^\d+\. (.+?) \| uloga (\S+) \| (?:(\d+) riječi|bez posebnog opsega)/
 
+const PLAN_ROLES_WITHOUT_SUBCHAPTERS = new Set(['uvod', 'cilj', 'zakljucak', 'sazetak', 'summary', 'literatura'])
+
+/** Dva potpoglavlja s izvorima: bez njih plan gate (plan-gate.ts) ne da odobriti plan, pa staging stane prije pisanja. */
+function simulatedSubchapters(chapter: { title: string; role: string; pages: number }, sourceKeys: readonly string[], index: number) {
+  if (PLAN_ROLES_WITHOUT_SUBCHAPTERS.has(chapter.role)) return {}
+  const words = Math.max(150, Math.round((chapter.pages * 300) / 2))
+  return {
+    subchapters: ['Polazišta', 'Razrada'].map((name, part) => {
+      const key = sourceKeys.length ? sourceKeys[(index * 2 + part) % sourceKeys.length] : null
+      return {
+        title: `${name}: ${chapter.title}`.slice(0, 120),
+        words,
+        content: `[SIMULACIJA] ${name} dijela "${chapter.title}".`,
+        sources: key ? [key] : [],
+        additionalSources: key ? [] : ['[D] izvor koji tek treba naći'],
+      }
+    }),
+  }
+}
+
 function plan(prompt: string): string {
   const topic = lineValue(prompt, 'RAD: ').replace(/ \(predloži radni naslov kroz tezu\)$/, '') || 'tema rada'
   const specChapters = prompt.split('\n').map((line) => SPEC_LINE.exec(line)).filter((match): match is RegExpExecArray => Boolean(match))
@@ -315,19 +335,22 @@ function plan(prompt: string): string {
     const total = Number(/CILJANI OPSEG: oko (\d+) stranica/.exec(prompt)?.[1] ?? 10)
     chapters = titles.map((title) => ({ title, role: 'razrada', pages: Math.max(0.5, Math.round((total / titles.length) * 2) / 2) }))
   }
+  // Izvor samo s metapodacima ne smije nositi tvrdnju (isto pravilo kao u uputi za plan).
+  const sourceKeys = parseSimulationSources(prompt).filter((source) => source.readable).map((source) => source.key)
   const revision = prompt.includes(PLAN_REVISION) ? ' Plan je ponovno složen prema studentovoj promjeni.' : ''
   const body = {
     thesis: `[SIMULACIJA] Radna teza o temi "${clean(topic, 120)}": tvrdnja koju autor mora sam formulirati.`,
     question: `[SIMULACIJA] Kako izvori iz popisa rada objašnjavaju temu "${clean(topic, 120)}"?`,
     perspectives: [
-      { label: 'Prva perspektiva', position: '[SIMULACIJA] Opis perspektive koji autor mora zamijeniti stvarnim stajalištem iz literature.' },
-      { label: 'Druga perspektiva', position: '[SIMULACIJA] Suprotno stajalište koje autor mora potkrijepiti izvorima.' },
+      { label: 'Prva perspektiva', position: '[SIMULACIJA] Opis perspektive koji autor mora zamijeniti stvarnim stajalištem iz literature.', why: '[SIMULACIJA] Razlog zašto je ta perspektiva važna za istraživačko pitanje.' },
+      { label: 'Druga perspektiva', position: '[SIMULACIJA] Suprotno stajalište koje autor mora potkrijepiti izvorima.', why: '[SIMULACIJA] Razlog zašto suprotno stajalište mijenja odgovor.' },
     ],
-    chapters: chapters.map((chapter) => ({
+    chapters: chapters.map((chapter, index) => ({
       title: chapter.title,
       role: chapter.role,
       pages: chapter.pages,
       content: `[SIMULACIJA] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
+      ...simulatedSubchapters(chapter, sourceKeys, index),
       visuals: [],
     })),
     visuals: [],

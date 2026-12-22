@@ -12,6 +12,13 @@ export class ChatStreamError extends Error {
   }
 }
 
+export const OFFLINE_MESSAGE = 'Nema veze s Katedrom. Provjeri internet pa pokušaj ponovno. Tekst rada je spremljen na ovom uređaju.'
+
+/** Prekid mreže preglednik javlja kao TypeError s engleskim tekstom ("Failed to fetch", "Load failed", "network error"). */
+export function networkFailure(error: unknown): unknown {
+  return error instanceof TypeError ? new ChatStreamError(OFFLINE_MESSAGE, 0, 'offline') : error
+}
+
 /** Croatian, user-facing explanation and machine reason of a failed `/api/chat` response (billing, auth, limits). */
 export async function chatResponseFailure(response: Response): Promise<{ message: string; reason: string | null }> {
   const requestId = response.headers.get('x-request-id')
@@ -55,6 +62,21 @@ export function readResearchHeaders(response: Pick<Response, 'headers'>): { kind
   return { kind, basis }
 }
 
+/** Prozor ograničenja brzine rute je 60 s, pa 5 x 15 s pokriva cijeli prozor (isto čekanje kao dohvat punog teksta). */
+export const RATE_WAIT_MS = 15_000
+export const RATE_RETRIES = 5
+/** Odbijeno prije rezervacije i naplate: isti zahtjev smije ponovno. Dnevni strop i proračun ne prolaze čekanjem. */
+const WAITABLE_REASONS: ReadonlySet<string> = new Set(['rate', 'concurrency'])
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')) }
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve() }, ms)
+    if (signal?.aborted) abort()
+    else signal?.addEventListener('abort', abort, { once: true })
+  })
+}
+
 /**
  * One streamed `/api/chat` request with a prepared JSON body (the same route, auth and billing gates as the
  * writing composer). Calls `onText` with the full text so far after every chunk and resolves with the final text.
@@ -67,23 +89,33 @@ export async function streamChatBody(input: {
   onText: (fullText: string) => void
   onEvent?: (event: unknown) => void
 }): Promise<string> {
-  const response = await fetch('/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    signal: input.signal,
-    body: JSON.stringify(input.body),
-  })
-  input.onResponse?.(response)
-  if (!response.ok || !response.body) {
-    const failure = await chatResponseFailure(response)
-    throw new ChatStreamError(failure.message, response.status, failure.reason)
+  let stream: ReadableStream<Uint8Array> | null = null
+  for (let attempt = 0; !stream; attempt += 1) {
+    const response = await (async () => fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: input.signal,
+      body: JSON.stringify(input.body),
+    }))().catch((error: unknown) => { throw networkFailure(error) })
+    // Pisanje cijelog rada šalje mnogo kratkih poziva zaredom: minutno ograničenje je zastoj, ne kvar rada.
+    // Tijelo se čita iz kopije jer ga i onResponse smije pročitati.
+    if (response.status === 429 && attempt < RATE_RETRIES && WAITABLE_REASONS.has((await chatResponseFailure(response.clone())).reason ?? '')) {
+      await wait(RATE_WAIT_MS, input.signal)
+      continue
+    }
+    input.onResponse?.(response)
+    if (!response.ok || !response.body) {
+      const failure = await chatResponseFailure(response)
+      throw new ChatStreamError(failure.message, response.status, failure.reason)
+    }
+    stream = response.body
   }
-  const reader = response.body.getReader()
+  const reader = stream.getReader()
   const decoder = new TextDecoder()
   const parser = createTextDeltaParser(input.onEvent)
   let full = ''
   while (true) {
-    const { done, value } = await reader.read()
+    const { done, value } = await reader.read().catch((error: unknown) => { throw networkFailure(error) })
     if (done) break
     const delta = parser.push(decoder.decode(value, { stream: true }))
     if (delta) { full += delta; input.onText(full) }

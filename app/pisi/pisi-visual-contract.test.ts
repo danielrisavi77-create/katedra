@@ -43,7 +43,7 @@ it('defines the quiet manuscript composition contract', () => {
 
 it('constrains the desktop action zone so account controls cannot overflow', () => {
   expect(css).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr)')
-  expect(css).toContain('.pis-desktop-account { min-width: 0; max-width: clamp(150px, 18vw, 260px); overflow: hidden; }')
+  expect(css).toContain('.pis-desktop-account { flex: 0 1 auto; min-width: 0; max-width: min(520px, 46vw); }')
   expect(css).toContain('.pis-desktop-account .pis-account { min-width: 0; display: block; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }')
   expect(css).toContain('.pis-account-group .pis-pass-status { flex: 0 0 auto; }')
 })
@@ -130,4 +130,15 @@ it('keeps the section heading and its word count in separate grid columns so the
 it('caps the project home title to three lines and scales long titles down', () => {
   expect(css).toContain('-webkit-line-clamp: 3')
   expect(css).toContain(".pis-project-home-header h1[data-long='true']")
+})
+
+it('stupci uređivača sidre skrivene elemente, pa stranica ne postaje viša od zaslona', () => {
+  expect(css).toMatch(/\.pis-editor-column, \.pis-assistant-column \{ position: relative; \}/)
+})
+
+it('ploča za spremanje na račun nije odrezana trakom, a Pass ostaje vidljiv', () => {
+  const rule = /\.pis-desktop-account \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toContain('min-width: 0')
+  expect(rule).not.toContain('overflow')
+  expect(css).toMatch(/\.pis-account-group \.pis-pass-status \{ flex: 0 0 auto; \}/)
 })

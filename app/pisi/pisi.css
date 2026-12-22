@@ -388,8 +388,18 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line-st
 .pis-sync-state[data-state='synced'] i { background: var(--pis-success); }
 .pis-sync-state[data-state='failed'] { color: var(--pis-red); }
 .pis-sync-state[data-state='failed'] i { background: var(--pis-red); }
+/* Do 1439 px nema mjesta za sve: račun i Pass moraju ostati vidljivi, a broj riječi i metapodaci stoje i drugdje. */
+@media (min-width: 821px) and (max-width: 1439px) {
+  .pis-topbar .pis-word-total, .pis-topbar .pis-sync-state { display: none; }
+}
+/* Izvoz je i u izborniku "Dodatne radnje". */
+@media (max-width: 1240px) { .pis-topbar .pis-export-button { display: none; } }
 .pis-topbar-actions { display: flex; justify-content: flex-end; align-items: center; gap: 14px; min-width: 0; }
-.pis-desktop-account { min-width: 0; max-width: clamp(150px, 18vw, 260px); overflow: hidden; }
+/* Bez overflow: hidden: ploča "Spremaj rukopis na račun" izlazi ispod gumba, a skraćuje se samo adresa. */
+.pis-desktop-account { flex: 0 1 auto; min-width: 0; max-width: min(520px, 46vw); }
+.pis-desktop-account .pis-cloud, .pis-topbar-actions > .pis-export-button { flex: 0 0 auto; }
+.pis-topbar-actions > .pis-export-button { font-size: 13px; white-space: nowrap; }
+.pis-topbar .pis-cloud-status, .pis-topbar .pis-pass-status { font-size: 12px; }
 .pis-desktop-account .pis-account { min-width: 0; display: block; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pis-desktop-account .pis-account-group { min-width: 0; max-width: 100%; }
 .pis-account-group .pis-pass-status { flex: 0 0 auto; }
@@ -422,6 +432,9 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line-st
 .pis-workspace.is-focus .pis-assistant-column { display: none; }
 .pis-workspace.is-focus .pis-editor-column { padding-inline: clamp(24px, 9vw, 150px); }
 .pis-outline-column,
+/* Skriveni elementi u stupcima (najava za čitač zaslona, polje za datoteku) sidre se ovdje: inače produže cijelu
+   stranicu, pa fokus ili pomicanje do citata odgura zaglavlje izvan zaslona, a overflow: hidden ga ne da vratiti. */
+.pis-editor-column, .pis-assistant-column { position: relative; }
 .pis-assistant-column { min-width: 0; overflow-y: auto; background: var(--pis-paper-deep); }
 .pis-outline-column { border-right: 1px solid var(--pis-line-strong); }
 .pis-outline-toggle, .pis-outline-close { display: none; }

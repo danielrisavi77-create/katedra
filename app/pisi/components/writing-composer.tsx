@@ -19,6 +19,9 @@ const MORE_TYPES: Array<{ id: ManuscriptAiAction; label: string; needsSelection?
   { id: 'coach', label: 'Postavi mi pitanja' },
 ]
 
+/** Odgovor studentu (savjet, pitanja, recenzija), a ne tekst rada: "Prihvati" bi ga dopisao na kraj poglavlja. */
+const ANSWER_ACTIONS: ReadonlySet<string> = new Set<ManuscriptAiAction>(['question', 'next', 'review', 'mentor', 'coach'])
+
 function typeLabel(id: ManuscriptAiAction): string {
   const found = [...PRIMARY_TYPES, ...MORE_TYPES].find((type) => type.id === id)
   return `Vrsta zahtjeva: ${found ? found.label : id}`
@@ -49,7 +52,8 @@ export function WritingComposer({
   /** Napomene nakon teksta (RUČNO PROVJERI) uz prijedlog; ne ulaze u tekst prijedloga ni u sekciju. */
   proposalNotes?: readonly string[]
   busy?: boolean
-  onRun: (action: ManuscriptAiAction, instruction?: string) => void
+  /** Obećanje s `false` znači da zahtjev nije uspio: upisano pitanje se tada vraća u polje. */
+  onRun: (action: ManuscriptAiAction, instruction?: string) => void | Promise<boolean | void>
   onUpload?: (file: File) => Promise<{ warnings?: string[] } | void>
   materials?: ManuscriptMaterialContext[]
   onRemoveUpload?: (name: string) => void
@@ -83,12 +87,16 @@ export function WritingComposer({
     ...Object.entries(localAttachmentWarnings),
   ])
 
+  const answer = Boolean(proposal && ANSWER_ACTIONS.has(proposal.action))
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const instruction = prompt.trim()
     if (!instruction || busy) return
-    onRun(effectiveRequestType, instruction)
     setPrompt('')
+    void Promise.resolve(onRun(effectiveRequestType, instruction)).then((ok) => {
+      if (ok === false) setPrompt((current) => current || instruction)
+    })
   }
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -160,7 +168,7 @@ export function WritingComposer({
       </form>
 
       {proposal && <section className={`pis-proposal is-${proposal.status}`} aria-live="polite">
-        <div className="pis-proposal-label"><span>Prijedlog</span><b>{proposal.status === 'streaming' ? 'Katedra piše…' : proposal.status === 'stale' ? 'Tekst se u međuvremenu promijenio' : 'Čeka tvoju odluku'}</b></div>
+        <div className="pis-proposal-label"><span>{answer ? 'Odgovor' : 'Prijedlog'}</span><b>{proposal.status === 'streaming' ? 'Katedra piše…' : proposal.status === 'stale' ? 'Tekst se u međuvremenu promijenio' : answer ? 'Nije dio rada' : 'Čeka tvoju odluku'}</b></div>
         <textarea aria-label="Tekst AI prijedloga" value={proposal.proposedText} onChange={(event) => onEdit?.(event.target.value)} readOnly={proposal.status === 'streaming'} />
         {proposalNotes && proposalNotes.length > 0 && <details className="pis-proposal-notes">
           <summary>Ručno provjeri ({proposalNotes.length})</summary>
@@ -170,9 +178,9 @@ export function WritingComposer({
           <p className="pis-proposal-warning">Prijedlog više ne odgovara trenutnoj verziji rukopisa. Odbaci ga i pokreni novu provjeru.</p>
           <div className="pis-proposal-actions"><button type="button" onClick={onReject}>Odbaci</button></div>
         </> : proposal.status !== 'streaming' && <div className="pis-proposal-actions">
-          <button type="button" className="is-primary" onClick={onAccept}>Prihvati</button>
-          <button type="button" onClick={onInsert}>Umetni ispod</button>
-          <button type="button" onClick={onReject}>Odbaci</button>
+          {!answer && <button type="button" className="is-primary" onClick={onAccept}>Prihvati</button>}
+          <button type="button" onClick={onInsert}>{answer ? 'Umetni u tekst' : 'Umetni ispod'}</button>
+          <button type="button" onClick={onReject}>{answer ? 'Zatvori odgovor' : 'Odbaci'}</button>
         </div>}
       </section>}
     </div>
