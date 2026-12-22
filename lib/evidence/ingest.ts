@@ -27,7 +27,7 @@ export function splitParagraphs(raw: string): string[] {
   return out
 }
 
-interface PageInput { label: string | null; paragraphs: string[] }
+interface PageInput { label: string | null; paragraphs: string[]; /** Naslovi odjeljaka web stranice, redom odlomaka. */ sections?: Array<string | null> }
 
 function buildPassages(sourceId: string, pages: PageInput[], pageKind: PageKind): EvidencePassage[] {
   const passages: EvidencePassage[] = []
@@ -35,14 +35,14 @@ function buildPassages(sourceId: string, pages: PageInput[], pageKind: PageKind)
   let running = 0
   for (const page of pages) {
     let n = 0
-    for (const text of page.paragraphs) {
+    for (const [at, text] of page.paragraphs.entries()) {
       n += 1
       running += 1
       const number = page.label === null ? running : n
       const charStart = offset
       const charEnd = offset + text.length
       offset = charEnd + 2
-      passages.push({ id: passageId(sourceId, page.label, number, text), sourceId, pageLabel: page.label, pageKind, passage: number, text, charStart, charEnd })
+      passages.push({ id: passageId(sourceId, page.label, number, text), sourceId, pageLabel: page.label, pageKind, passage: number, text, ...(page.sections ? { webSection: page.sections[at] ?? null } : {}), charStart, charEnd })
     }
   }
   return passages
@@ -80,6 +80,30 @@ export function ingestText(sourceId: string, fileName: string, raw: string, now 
   if (textChars > EVIDENCE_LIMITS.maxTextChars) throw new EvidenceIngestError('too_much_text', 'Izvor je preopsezan (preko 2 MB teksta).')
   const passages = buildPassages(sourceId, [{ label: null, paragraphs }], 'none')
   return { sourceId, fileName, pageCount: 0, pageKind: 'none', hints: extractHints(paragraphs), passages, textChars, ingestedAt: now.toISOString() }
+}
+
+/**
+ * Web stranica: odlomci s naslovom odjeljka, bez stranica (pageKind none). Čuvaju se samo odlomci i metapodaci, ne HTML.
+ * `blocks` daje lib/server/sources/html-text.ts.
+ */
+export function recordFromWebPage(
+  sourceId: string,
+  page: { url: string; title: string | null; blocks: ReadonlyArray<{ section: string | null; text: string }> },
+  options: { now?: Date; maxTextChars?: number } = {},
+): EvidenceSourceRecord {
+  const paragraphs: string[] = []
+  const sections: Array<string | null> = []
+  for (const block of page.blocks) for (const text of splitParagraphs(block.text)) { paragraphs.push(text); sections.push(block.section) }
+  if (!paragraphs.length) throw new EvidenceIngestError('empty', 'Stranica ne sadrzi tekst.')
+  const textChars = paragraphs.reduce((sum, p) => sum + p.length, 0)
+  if (textChars > Math.min(options.maxTextChars ?? EVIDENCE_LIMITS.maxTextChars, EVIDENCE_LIMITS.maxTextChars)) throw new EvidenceIngestError('too_much_text', 'Stranica je preopsezna.')
+  const accessedAt = (options.now ?? new Date()).toISOString()
+  return {
+    sourceId, fileName: 'web-stranica.html', pageCount: 0, pageKind: 'none',
+    hints: page.title ? { title: page.title.slice(0, 220) } : {},
+    passages: buildPassages(sourceId, [{ label: null, paragraphs, sections }], 'none'),
+    textChars, ingestedAt: accessedAt, web: { url: page.url, title: page.title, accessedAt },
+  }
 }
 
 export interface PdfTextItem { str: string; transform?: number[]; hasEOL?: boolean; height?: number; width?: number }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import {
-  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, noteFullText, relevanceReasonOf, requestDiscover, screenSnapshot,
+  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, fullTextKey, noteFullText, relevanceReasonOf, requestDiscover, screenSnapshot,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
@@ -129,7 +129,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     setVerdicts((current) => ({ ...current, [candidate.id]: '' }))
     foundSources.exclude(projectId, candidate.id, false)
     onAddSource?.({ ...candidateToManuscriptSource(candidate), screening: screened })
-    if (!candidate.doi && !candidate.webPdfUrl) return
+    if (fullTextKey(candidate) === null || !store) return
     // Vlastiti ili ranije spremljeni tekst se ne prepisuje novim dohvatom.
     const stored = await store.get(projectId, candidate.id).catch(() => null)
     if (stored) { noteFullText(projectId, [stored], []); return }

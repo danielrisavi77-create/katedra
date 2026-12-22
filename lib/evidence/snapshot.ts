@@ -46,7 +46,7 @@ export interface EvidenceForSectionInput {
 function snapshotOf(records: readonly EvidenceSourceRecord[], passage: EvidencePassage, text: string): EvidenceSnapshot {
   const record = records.find((item) => item.sourceId === passage.sourceId)
   const points = record ? pointLabel(record, passage, text) : null
-  return { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, ...(passage.part ? { part: passage.part } : {}), ...(points ? { points } : {}), text }
+  return { sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage, ...(passage.part ? { part: passage.part } : {}), ...(points ? { points } : {}), ...(passage.webSection !== undefined ? { webSection: passage.webSection } : {}), text }
 }
 
 /**

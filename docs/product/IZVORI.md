@@ -182,7 +182,7 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
 ## Otvoreni puni tekst (`fetchOpenFullText`, `ingestOpenFullText`)
 
 - Lokacije samo iz registara OA: Unpaywall (ako ima e-poštu), OpenAlex, Europe PMC, CORE (ako ima ključ), a
-  za pozivatelja iz servera i `candidate.oaPdfUrl`. Ruta `/api/sources/fetch` prima SAMO DOI i
+  za pozivatelja iz servera i `candidate.oaPdfUrl`. Uz DOI ruta `/api/sources/fetch` nikad ne uzima adresu od klijenta:
   `oaPdfUrl` klijenta ignorira (`trustCandidateUrl: false`), da ruta ne postane otvoreni proxy.
 - Nema zaobilaženja plaćenih zidova, nema sjenovitih knjižnica, nema prijave na izdavače. Zatvoren pristup
   daje `not_open_access`.
@@ -216,7 +216,33 @@ razmak između poziva po konektoru zajednički za sve zahtjeve instance, User-Ag
   ih citira bez stranice (uz oznaku za provjeru), nikad stranicom iz preprinta kao stranicom časopisa.
 - Ograničenje: **server ništa ne pohranjuje** (nema tablice; nema produkcijskog DDL-a u Katedri). Ruta vraća
   `EvidenceSourceRecord` klijentu, koji ga sprema kroz postojeći evidence store. Na serveru je granica
-  1 MB teksta po izvoru i najviše 2 DOI-ja po zahtjevu (odgovor funkcije ima gornju granicu veličine).
+  1 MB teksta po izvoru i najviše 3 izvora po zahtjevu (odgovor funkcije ima gornju granicu veličine).
+
+## Čitanje weba na zahtjev (odluka vlasnika 2026-12-22)
+
+Katedra izvor odabran za konkretan rad otvori, uzme odlomke i citira točno mjesto. Vrijedi za sve javne https stranice, ne samo za
+službena tijela. Nema masovnog preuzimanja.
+
+- **Dokaz podrijetla** (`source-link.ts`): `/api/chat` potpisuje svaki pogodak web pretrage čiju je poveznicu vratio alat;
+  `/api/sources/discover` provjeri taj potpis i kandidatu da `readLink` (adresa i potpis); `/api/sources/fetch` čita `links` samo uz
+  valjan potpis. Potpis veže korisnika, projekt, adresu, naslov, vrstu, DOI i rok od 24 sata. Dvije karike trebaju jer pogoci između
+  ruta prolaze kroz klijent: da `/discover` potpisuje sve što primi, svaka bi se adresa mogla potpisati. Ključ se izvodi iz postojeće
+  `SUPABASE_SERVICE_ROLE_KEY`; bez nje nema potpisa i vrijedi staro pravilo (službena tijela i Hrčak, `pdfs`).
+- **Na svakom skoku**: javna adresa (i pri spajanju), samo https (http se podiže na https), `robots.txt`, registar politika izvora,
+  blokirane domene pretrage, granice veličine i vremena. HUDOC, CURIA i domaće sudske odluke ne čitaju se ni kad ih pretraga nađe.
+- **Stani znači stani**: 401, 402, 403, 418, 429, prijava, provjera robota i zid plaćanja (`isAccessibleForFree: false`) završavaju
+  dohvat (`needs_student`, `not_open_access`); izvor dodaje student. Repozitoriji na Dabru 2026-12-22 vraćaju 418 (provjera robota).
+- **Web stranica** (`html-text.ts`): PDF iz `citation_pdf_url` ima prednost; inače glavni tekst bez izbornika, kolačića, podnožja i
+  skrivenog teksta. Pripadnost se sudi po naslovu same stranice, pa stranica koja djelo samo spominje ne prolazi. Zapis znanstvenog
+  članka sa sažetkom nije puni tekst.
+- **Lokator**: stranica nema broj stranice. Odlomak nosi `webSection` (naslov odjeljka, za propise "Članak N"); u rad ide samo uz
+  navod, brojku ili točno mjesto, a bez odjeljka se izvor citira bez lokatora. Redni broj odlomka ne ide ni u uputu ni u rad. Datum
+  pristupa dodaje popis literature. PDF zadržava stranicu; bez tiskanih oznaka je to redni broj s oznakom za provjeru.
+- **Nepouzdan ulaz**: odlomci su u uputi unutar ograde podataka (`fence.ts`), a naslov odjeljka i tekst ne mogu oponašati oznaku
+  drugog izvora (`source-context.ts`).
+- **Pohrana**: u pregledniku (IndexedDB `katedra-evidence`) odlomci, naslov, adresa i vrijeme čitanja; ni PDF ni HTML. Ruta ne sprema
+  ništa. Iznimka: kad student pokrene pisanje na serveru, odabrani odlomci po poglavlju zamrzavaju se uz taj run.
+- **Brzina**: izvori jednog zahtjeva čitaju se usporedno (3), isti host jedan po jedan s razmakom od 1 s (`http.ts`, `perHost`).
 
 ## Probir modelom u produkciji (odluka vlasnika 2026-12-12: 0 % nerelevantnih izvora)
 

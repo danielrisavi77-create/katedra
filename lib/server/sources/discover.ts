@@ -261,6 +261,7 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     venue: a.venue ?? b.venue,
     url: a.url ?? b.url,
     oaPdfUrl: a.oaPdfUrl ?? b.oaPdfUrl,
+    ...(a.webPageUrl || b.webPageUrl ? { webPageUrl: a.webPageUrl ?? b.webPageUrl } : {}),
     ...(a.openAccess || b.openAccess ? { openAccess: true } : {}),
     abstract,
     language: a.language ?? b.language,

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { EvidenceSourceRecord } from '../evidence/types'
 import { createManuscript } from './model'
-import { discoverRequestBody, fetchFullTexts, foundSources, FULLTEXT_BATCH, FULLTEXT_MAX_DOIS, FULLTEXT_RETRIES, FULLTEXT_RETRY_WAIT_MS, fullTextFailureSummary, fullTextTargets, newCandidates, requestDiscover, sourceVerdict, withCandidates, type SourceCandidate } from './source-discovery'
+import { candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, FULLTEXT_BATCH, FULLTEXT_MAX_DOIS, FULLTEXT_RETRIES, FULLTEXT_RETRY_WAIT_MS, fullTextFailureSummary, fullTextTargets, newCandidates, requestDiscover, sourceVerdict, withCandidates, type SourceCandidate } from './source-discovery'
 
 export function candidate(id: string, extra: Partial<SourceCandidate> = {}): SourceCandidate {
   return {
@@ -81,18 +81,18 @@ describe('source threshold before writing', () => {
 })
 
 describe('full text fetch', () => {
-  it('batches DOIs by two, files records under the manuscript source id and counts failures', async () => {
+  it('batches DOIs by three, files records under the manuscript source id and counts failures', async () => {
     const calls: string[][] = []
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
       const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
       calls.push(dois)
       return new Response(JSON.stringify({ results: dois.map((doi) => (doi.endsWith('a') ? { doi, ok: true, record: record('src_x') } : { doi, ok: false, code: 'not_open_access' })) }), { status: 200 })
     })
-    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')], { fetchImpl: fetchImpl as unknown as typeof fetch })
-    expect(calls).toEqual([['10.1000/a', '10.1000/b'], ['10.1000/c']])
+    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c'), candidate('doi:10.1000/d')], { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(calls).toEqual([['10.1000/a', '10.1000/b', '10.1000/c'], ['10.1000/d']])
     expect(out.records.map((r) => r.sourceId)).toEqual(['doi:10.1000/a'])
     expect(out.records[0].passages[0].sourceId).toBe('doi:10.1000/a')
-    expect(out.failed).toBe(2)
+    expect(out.failed).toBe(3)
   })
 
   it('a web PDF without a DOI takes a slot by importance and is sent with its title; a source with neither is skipped', async () => {
@@ -113,6 +113,24 @@ describe('full text fetch', () => {
     expect(out.failures).toEqual([{ id: 'doi:10.1000/a', code: 'not_open_access' }])
   })
 
+  it('a signed link from our search is sent back unchanged with title, type and DOI, and the record lands under the source id', async () => {
+    const token = `kl1.abcdefgh.${'a'.repeat(43)}`
+    const url = 'https://udruga.example.org/vodic'
+    const page = candidate('web:u', { doi: null, type: 'report', provider: ['web'], readLink: { url, token } })
+    const paper = candidate('doi:10.1000/p', { readLink: { url: 'https://izdavac.example/p', token } })
+    const bodies: unknown[] = []
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify({ results: [{ url, ok: true, record: record('src_x') }, { url: 'https://izdavac.example/p', ok: false, code: 'needs_student' }] }), { status: 200 })
+    })
+    const targets = fullTextTargets([page, paper], new Set([page.id, paper.id]))
+    const out = await fetchFullTexts('p1', targets, { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(bodies).toEqual([{ projectId: 'p1', dois: [], links: expect.arrayContaining([{ url, token, title: page.title, type: 'report' }, { url: 'https://izdavac.example/p', token, title: paper.title, type: paper.type, doi: '10.1000/p' }]) }])
+    expect(out.records.map((r) => r.sourceId)).toEqual([page.id])
+    expect(out.failures).toEqual([{ id: paper.id, code: 'needs_student' }])
+    expect(candidateToManuscriptSource(page)).not.toHaveProperty('readLink')
+  })
+
   it('a refused call (rate limit) is waited out and repeated; what arrived stays and nothing is lost', async () => {
     let n = 0
     const waits: number[] = []
@@ -122,9 +140,9 @@ describe('full text fetch', () => {
       const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
       return new Response(JSON.stringify({ results: dois.map((doi) => ({ doi, ok: true, record: record('src') })) }), { status: 200 })
     })
-    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')], { fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
+    const out = await fetchFullTexts('p1', [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c'), candidate('doi:10.1000/d')], { fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
     expect(out).toMatchObject({ stoppedEarly: false, failed: 0 })
-    expect(out.records).toHaveLength(3)
+    expect(out.records).toHaveLength(4)
     expect(waits).toEqual([FULLTEXT_RETRY_WAIT_MS, FULLTEXT_RETRY_WAIT_MS])
   })
 
@@ -137,14 +155,14 @@ describe('full text fetch', () => {
       const { dois } = JSON.parse(String(init.body)) as { dois: string[] }
       return new Response(JSON.stringify({ results: dois.map((doi) => ({ doi, ok: true, record: record('src') })) }), { status: 200 })
     })
-    const targets = [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c')]
+    const targets = [candidate('doi:10.1000/a'), candidate('doi:10.1000/b'), candidate('doi:10.1000/c'), candidate('doi:10.1000/d')]
     const out = await fetchFullTexts('p1', targets, { fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
     expect(out).toMatchObject({ stoppedEarly: true, failed: 1 })
-    expect(out.records).toHaveLength(2)
+    expect(out.records).toHaveLength(3)
     expect(waits).toHaveLength(FULLTEXT_RETRIES)
     const broken = vi.fn(async () => new Response('{}', { status: 502 }))
     const outBroken = await fetchFullTexts('p1', targets, { fetchImpl: broken as unknown as typeof fetch, sleep: async () => { throw new Error('502 se ne ceka') } })
-    expect(outBroken).toMatchObject({ stoppedEarly: true, failed: 3 })
+    expect(outBroken).toMatchObject({ stoppedEarly: true, failed: 4 })
   })
 
   it('failures carry the reason per source and sum up in a readable line', async () => {

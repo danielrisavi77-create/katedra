@@ -155,6 +155,8 @@ export interface EvidenceSnapshot {
   part?: DocumentPart
   /** Broj točke iz samog teksta ("121" ili "121-122", lib/evidence/points); server ga rabi samo za sudske odluke. */
   points?: string
+  /** Samo web stranica: naslov odjeljka kao lokator, ili null kad ga nema; izvor tada nema stranica (lib/evidence/types). */
+  webSection?: string | null
   text: string
 }
 

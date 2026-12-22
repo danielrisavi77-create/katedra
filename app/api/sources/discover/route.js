@@ -26,6 +26,7 @@ import { privateJson } from '@/lib/observability/private-response.js'
 import { discoverSources } from '@/lib/server/sources'
 import { parseDiscoverRequest } from '@/lib/server/sources/request'
 import { reserveSourceRequest } from '@/lib/server/sources/rate-limit'
+import { linkKey, provenHits, withReadLink } from '@/lib/server/sources/source-link'
 import { resolveEngineProfile, specFromProfile } from '@/lib/server/writing-engine'
 
 export const maxDuration = 60
@@ -71,7 +72,13 @@ async function handle(req) {
     const studyText = profile ? [input.profileId, profile.label, input.program].filter(Boolean).join(' ') : undefined
     const result = await discoverSources({ spec, topic: input.topic, researchQuestion: input.researchQuestion, extraQueries: input.extraQueries, proposedConcepts: input.concepts, studyText, web: input.web, limit: input.limit, deadlineMs: 40_000 })
     // minSources: prag struke za vrstu rada; autopilot ne pise s manje izvora (profil fakulteta i sloj kao u engineu; bez profila: zadano struke).
-    return privateJson({ ...result, minSources: spec.minSources.total, projectId: lookup.value.projectId })
+    // Poveznica za citanje (readLink) samo za kandidate iz pogodaka koje je potpisao /api/chat; bez kljuca ostaje dosadasnje ponasanje.
+    const key = linkKey()
+    const binding = { userId: user.id, projectId: lookup.value.projectId }
+    const proven = provenHits(input.web ?? [], binding, key)
+    const linked = (list) => (Array.isArray(list) ? list.map((candidate) => withReadLink(candidate, proven, binding, key)) : list)
+    const lists = { candidates: linked(result.candidates), ...(result.reserve ? { reserve: linked(result.reserve) } : {}), ...(result.maybe ? { maybe: linked(result.maybe) } : {}) }
+    return privateJson({ ...result, ...lists, minSources: spec.minSources.total, projectId: lookup.value.projectId })
   } catch {
     return privateJson({ error: 'Pretraga izvora trenutno nije dostupna.' }, { status: 502 })
   } finally {

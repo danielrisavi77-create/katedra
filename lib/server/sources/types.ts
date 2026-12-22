@@ -36,6 +36,13 @@ export interface SourceCandidate {
    * "da" (discover.ts). Poveznica je iz stvarnih rezultata pretrage; dohvat i dalje postuje robots.txt i zastitu adresa (fulltext.ts).
    */
   webPdfUrl?: string
+  /** Poveznica web pogotka od kojeg je kandidat nastao; samo na serveru (withReadLink je uklanja prije odgovora). */
+  webPageUrl?: string
+  /**
+   * Poveznica koju poslužitelj smije pročitati za ovaj izvor (stranica ili PDF na bilo kojem javnom https hostu), s potpisom da je iz
+   * naše pretrage (source-link.ts). Klijent je vraća nepromijenjenu u /api/sources/fetch.
+   */
+  readLink?: { url: string; token: string; openalex?: string }
   abstract: string | null
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`), kad je poznata. */
   firstPage?: string | null

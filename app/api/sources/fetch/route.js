@@ -2,10 +2,13 @@
 // KATEDRA — dohvat otvorenog punog teksta (OA) i ekstrakcija odlomaka
 //
 // Samo zakonito otvoren pristup (Unpaywall, OpenAlex, Europe PMC, CORE). Adresu za DOI ne bira klijent:
-// za DOI i OpenAlex ID se OA adresa ponovno dobiva iz registara. PDF web pogotka bez DOI-ja (sluzbeni dokument) prima
-// se s adresom, ali se dohvaca samo s https domene sluzbenog tijela, na svakom skoku, uz javnu adresu,
-// robots.txt, granicu velicine i provjeru pripadnosti djelu (web-pdf-policy.ts, fulltext.ts). Odlomci se vracaju klijentu,
-// koji ih sprema kroz postojeci evidence store (nema server-side pohrane i nema nove tablice).
+// za DOI i OpenAlex ID se OA adresa ponovno dobiva iz registara. Adresa koju posalje klijent prima se u dva slucaja:
+//   - `pdfs`: PDF bez potpisa, samo s https domene sluzbenog tijela ili iz Hrcka (web-pdf-policy.ts);
+//   - `links`: poveznica koju je nasla nasa pretraga, s potpisom posluzitelja (source-link.ts; odluka vlasnika 2026-12-22):
+//     stranica ili PDF na bilo kojem javnom https hostu. Bez valjanog potpisa za ovog korisnika i projekt nema zahtjeva.
+// Na svakom skoku vrijede javna adresa, robots.txt, granica velicine i politika izvora, a tekst mora pripadati djelu (fulltext.ts).
+// Izvori iz zahtjeva citaju se usporedno; isti host dobiva zahtjeve redom s razmakom (http.ts, perHost). Odlomci se vracaju
+// klijentu, koji ih sprema kroz postojeci evidence store (nema server-side pohrane i nema nove tablice).
 // ============================================================
 import { createClient } from '@/lib/supabase/server'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
@@ -17,6 +20,7 @@ import { ingestOpenFullText } from '@/lib/server/sources/fulltext'
 import { parseFetchRequest } from '@/lib/server/sources/request'
 import { CLIENT_PDF_MESSAGE, isClientPdfAllowed } from '@/lib/server/sources/web-pdf-policy'
 import { reserveSourceRequest } from '@/lib/server/sources/rate-limit'
+import { linkKey, verifyLink } from '@/lib/server/sources/source-link'
 
 export const maxDuration = 60
 const FETCH_DEADLINE_MS = 40_000
@@ -49,24 +53,28 @@ async function handle(req) {
   try {
     // Zajednicki rok za sve DOI-je: maxDuration je 60 s, a ekstrakcija u niti traje do 12 s nakon roka.
     const deadline = Date.now() + FETCH_DEADLINE_MS
-    const results = []
-    const push = (key, got) => {
-      if (got.ok) {
-        results.push({
-          ...key, ok: true, record: got.record, retrievedAt: got.retrievedAt,
-          openAccess: { via: got.location.via, license: got.location.license, oaStatus: got.location.oaStatus, version: got.location.version, pagination: got.pagination },
-        })
-      } else {
-        results.push({ ...key, ok: false, code: got.code })
+    const read = async (key, candidate, options = {}) => {
+      const got = await ingestOpenFullText({ oaPdfUrl: null, ...candidate }, { trustCandidateUrl: false, ...options, deadline })
+      if (!got.ok) return { ...key, ok: false, code: got.code }
+      return {
+        ...key, ok: true, record: got.record, retrievedAt: got.retrievedAt,
+        openAccess: { via: got.location.via, license: got.location.license, oaStatus: got.location.oaStatus, version: got.location.version, pagination: got.pagination },
       }
     }
-    for (const doi of parsed.value.dois) push({ doi }, await ingestOpenFullText({ doi, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline }))
-    // Djelo bez DOI-ja: klijent salje samo OpenAlex ID, a lokaciju, naslov i autore daje registar.
-    for (const openalexId of parsed.value.works) push({ openalex: openalexId }, await ingestOpenFullText({ doi: null, openalexId, oaPdfUrl: null, title: '' }, { trustCandidateUrl: false, deadline }))
-    for (const { url, title, type } of parsed.value.pdfs) {
-      if (!isClientPdfAllowed(url)) { results.push({ url, ok: false, code: 'forbidden_url', error: CLIENT_PDF_MESSAGE }); continue }
-      push({ url }, await ingestOpenFullText({ doi: null, oaPdfUrl: null, title, type, webPdfUrl: url }, { trustCandidateUrl: false, clientWebPdf: true, deadline }))
-    }
+    const signingKey = linkKey()
+    const binding = { userId: user.id, projectId: lookup.value.projectId }
+    const { dois, works, pdfs, links } = parsed.value
+    const results = await Promise.all([
+      ...dois.map((doi) => read({ doi }, { doi, title: '' })),
+      // Djelo bez DOI-ja: klijent salje samo OpenAlex ID, a lokaciju, naslov i autore daje registar.
+      ...works.map((openalexId) => read({ openalex: openalexId }, { doi: null, openalexId, title: '' })),
+      ...pdfs.map(({ url, title, type }) => (isClientPdfAllowed(url)
+        ? read({ url }, { doi: null, title, type, webPdfUrl: url }, { clientWebPdf: true })
+        : { url, ok: false, code: 'forbidden_url', error: CLIENT_PDF_MESSAGE })),
+      ...links.map(({ url, title, type, doi, openalex, token }) => (verifyLink(signingKey, 'read', binding, { url, title, type, doi, openalex }, token)
+        ? read({ url }, { doi, openalexId: openalex, title, type, webPdfUrl: url }, { signedLink: true })
+        : { url, ok: false, code: 'unproven_link' })),
+    ])
     return privateJson({ projectId: lookup.value.projectId, results })
   } catch {
     return privateJson({ error: 'Dohvat punog teksta trenutačno nije dostupan.' }, { status: 502 })

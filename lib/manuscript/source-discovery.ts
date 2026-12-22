@@ -20,13 +20,14 @@ export { candidateToManuscriptSource, countOpenCopies }
 export type { SourceCandidate }
 
 /**
- * Najviše DOI-ja za dohvat punog teksta u jednom prolazu autopilota. Ruta prima 2 DOI-ja po pozivu (rok 40 s, maxDuration 60 s)
- * i dopušta 8 poziva u minuti (SOURCE_LIMITS.fetch), pa 15 DOI-ja je 8 poziva u jednom prozoru; odbijen poziv se ceka (FULLTEXT_RETRY_WAIT_MS).
+ * Najviše izvora za dohvat punog teksta u jednom prolazu autopilota. Ruta prima 3 izvora po pozivu i čita ih usporedno (rok 40 s,
+ * maxDuration 60 s), a dopušta 8 poziva u minuti (SOURCE_LIMITS.fetch), pa je 15 izvora 5 poziva u jednom prozoru; odbijen poziv se čeka
+ * (FULLTEXT_RETRY_WAIT_MS). Više od 3 po pozivu ne stane sigurno u granicu odgovora funkcije (do 1 MB teksta po izvoru).
  * Test engina 2026-12-20: s 6 je puni tekst dobilo 1 do 6 izvora od 12 pokusanih, jer vecina otvorenih kopija pada na robots.txt,
  * zatvorenom pristupu ili izdavacu koji ne dopusta dohvat; vise pokusaja je jedini zakoniti put do vise pročitanih izvora.
  */
 export const FULLTEXT_MAX_DOIS = 15
-export const FULLTEXT_BATCH = 2
+export const FULLTEXT_BATCH = 3
 /** Cekanje prije ponovnog pokusaja odbijenog poziva (429): prozor ogranicenja rute je 60 s, pa 4 x 15 s pokriva cijeli prozor. */
 export const FULLTEXT_RETRY_WAIT_MS = 15_000
 export const FULLTEXT_RETRIES = 4
@@ -103,7 +104,7 @@ export function reviewedMap(candidates: readonly SourceCandidate[]): Map<string,
 }
 
 export interface FullTextResponseItem {
-  /** DOI ili adresa PDF-a iz zahtjeva. */
+  /** DOI, OpenAlex ID ili adresa iz zahtjeva. */
   key: string
   ok: boolean
   record?: EvidenceSourceRecord
@@ -225,24 +226,27 @@ export function withCandidates(sources: readonly ManuscriptSourceV1[], candidate
 
 /** OpenAlex ID djela bez DOI-ja (npr. rad iz repozitorija ustanove), ili null. Posluzitelj po njemu sam trazi otvorenu kopiju u registru. */
 export function openalexIdOf(candidate: SourceCandidate): string | null {
-  return !candidate.doi && !candidate.webPdfUrl ? /^openalex:(W[1-9]\d{0,14})$/.exec(candidate.id)?.[1] ?? null : null
+  return !candidate.doi && !candidate.webPdfUrl && !candidate.readLink ? /^openalex:(W[1-9]\d{0,14})$/.exec(candidate.id)?.[1] ?? null : null
 }
 
+/** Ključ izvora u zahtjevu i odgovoru dohvata: potpisana poveznica iz pretrage, inače DOI, PDF adresa ili OpenAlex ID; null kad ga se nema čime dohvatiti. */
+export const fullTextKey = (candidate: SourceCandidate): string | null => candidate.readLink?.url ?? candidate.doi?.toLowerCase() ?? candidate.webPdfUrl ?? openalexIdOf(candidate)
+
 /** OpenAlex je vratio rad bez oznake otvorenog pristupa, a nijedan drugi izvor ne javlja otvorenu kopiju: dohvat bi samo potrosio pokusaj. */
-const knownClosed = (candidate: SourceCandidate): boolean => candidate.provider.includes('openalex') && !candidate.webPdfUrl && !hasOpenCopy(candidate)
+const knownClosed = (candidate: SourceCandidate): boolean => candidate.provider.includes('openalex') && !candidate.webPdfUrl && !candidate.readLink && !hasOpenCopy(candidate)
 
 /**
- * Izvori za dohvat punog teksta: s popisa, s DOI-jem, OpenAlex ID-om ili PDF-om web pogotka (webPdfUrl), prvo oni za koje je kopija
+ * Izvori za dohvat punog teksta: s popisa, s DOI-jem, OpenAlex ID-om, potpisanom poveznicom iz pretrage (readLink) ili PDF-om web pogotka (webPdfUrl), prvo oni za koje je kopija
  * poznata. Izvor za koji registar zna da je zatvoren ne ulazi; izvor nepoznate dostupnosti (npr. samo Crossref) ulazi.
  */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
   const limit = Math.max(0, max)
-  const reachable = candidates.filter((candidate) => (candidate.doi || candidate.webPdfUrl || openalexIdOf(candidate)) && sourceIds.has(candidate.id) && !knownClosed(candidate))
+  const reachable = candidates.filter((candidate) => fullTextKey(candidate) && sourceIds.has(candidate.id) && !knownClosed(candidate))
   // Popis dolazi poredan po relevantnosti; otvorena kopija smije preteći zatvorenu samo unutar prozora od nekoliko
   // mjesta (pola granice, najmanje 3), da nerelevantan izvor s otvorenom kopijom ne istisne ključni (test engina 2026-12-20: puni tekst dobili
   // su nerelevantni izvori, a ključni francuski nisu).
   const reach = Math.max(3, limit / 2) + 0.5
-  const key = (candidate: SourceCandidate, index: number) => index - (hasOpenCopy(candidate) || candidate.webPdfUrl ? reach : 0)
+  const key = (candidate: SourceCandidate, index: number) => index - (hasOpenCopy(candidate) || candidate.webPdfUrl || (candidate.readLink && !candidate.doi) ? reach : 0)
   return reachable.map((candidate, index) => ({ candidate, k: key(candidate, index), index }))
     .sort((a, b) => a.k - b.k || a.index - b.index)
     .slice(0, limit)
@@ -289,10 +293,11 @@ function isRecord(value: unknown): value is EvidenceSourceRecord {
 }
 
 export async function requestFullText(projectId: string, targets: readonly SourceCandidate[], options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<FullTextResponseItem[]> {
-  const dois = targets.flatMap((target) => (target.doi ? [target.doi.toLowerCase()] : []))
-  const pdfs = targets.flatMap((target) => (!target.doi && target.webPdfUrl ? [{ url: target.webPdfUrl, title: target.title, type: target.type }] : []))
+  const links = targets.flatMap((target) => (target.readLink ? [{ ...target.readLink, title: target.title, type: target.type, ...(target.doi ? { doi: target.doi } : {}) }] : []))
+  const dois = targets.flatMap((target) => (target.doi && !target.readLink ? [target.doi.toLowerCase()] : []))
+  const pdfs = targets.flatMap((target) => (!target.doi && !target.readLink && target.webPdfUrl ? [{ url: target.webPdfUrl, title: target.title, type: target.type }] : []))
   const works = targets.flatMap((target) => openalexIdOf(target) ?? [])
-  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois, ...(works.length ? { works } : {}), ...(pdfs.length ? { pdfs } : {}) }, options.signal)
+  const data = await postJson(options.fetchImpl ?? fetch, '/api/sources/fetch', { projectId, dois, ...(works.length ? { works } : {}), ...(pdfs.length ? { pdfs } : {}), ...(links.length ? { links } : {}) }, options.signal)
   return (Array.isArray(data.results) ? data.results : []).flatMap((item): FullTextResponseItem[] => {
     if (!item || typeof item !== 'object') return []
     const row = item as Record<string, unknown>
@@ -314,7 +319,7 @@ export async function fetchFullTexts(projectId: string, targets: readonly Source
   const failures: FullTextFailureItem[] = []
   let failed = 0
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  const byKey = new Map(targets.flatMap((target): Array<[string, SourceCandidate]> => { const key = target.doi?.toLowerCase() ?? target.webPdfUrl ?? openalexIdOf(target); return key ? [[key, target]] : [] }))
+  const byKey = new Map(targets.flatMap((target): Array<[string, SourceCandidate]> => { const key = fullTextKey(target); return key ? [[key, target]] : [] }))
   const keys = [...byKey.keys()]
   for (let at = 0; at < keys.length; at += FULLTEXT_BATCH) {
     if (options.signal?.aborted) return { records, failed, stoppedEarly: true, failures }
@@ -348,9 +353,11 @@ export async function fetchFullTexts(projectId: string, targets: readonly Source
 /** Hrvatski nazivi razloga neuspjeha dohvata punog teksta (kodovi rute /api/sources/fetch). */
 export const FULLTEXT_FAILURE_LABEL: Record<string, string> = {
   not_open_access: 'nema otvorene kopije',
+  needs_student: 'stranica traži prijavu ili provjeru posjetitelja, pa izvor dodaješ sam',
+  unproven_link: 'poveznica nije iz provjerene pretrage (ponovi pretragu)',
   robots_disallowed: 'stranica ne dopušta automatski dohvat (robots.txt)',
   fetch_failed: 'izdavač ne daje datoteku',
-  wrong_content_type: 'adresa ne vodi na PDF',
+  wrong_content_type: 'adresa ne vodi na tekst koji Katedra može pročitati',
   ingest_failed: 'predug ili nečitljiv PDF',
   too_large: 'predug ili nečitljiv PDF',
   incomplete: 'datoteka je samo naslovnica ili sažetak',

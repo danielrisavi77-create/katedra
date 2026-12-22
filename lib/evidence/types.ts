@@ -15,6 +15,11 @@ export interface EvidencePassage {
   text: string
   /** Dio dokumenta po naslovima izvora (lib/evidence/document-parts); dodaje ga odabir građe, zapis ga ne nosi. */
   part?: DocumentPart
+  /**
+   * Samo odlomak web stranice: naslov odjeljka u kojem stoji (lokator), ili null kad ga stranica nema. Polje postoji samo za web
+   * stranicu, pa se po njemu zna da stranica (str.) ne nedostaje, nego je izvor nema.
+   */
+  webSection?: string | null
   /** Pomaci u normaliziranom tekstu cijelog izvora (odlomci spojeni s "\n\n"). */
   charStart: number
   charEnd: number
@@ -36,6 +41,8 @@ export interface EvidenceSourceRecord {
   passages: EvidencePassage[]
   textChars: number
   ingestedAt: string
+  /** Samo web stranica: konačna adresa i trenutak čitanja (datum pristupa). Izvorni HTML se ne čuva. */
+  web?: { url: string; title: string | null; accessedAt: string }
 }
 
 export type EvidenceRelation = 'supports' | 'contextualizes' | 'contradicts'
