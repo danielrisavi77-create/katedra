@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 
 import { calculationOffered, dataQuestionNeeded, withStudentData } from '../../../../lib/academic/data-need'
 import { studentResults, type StudentDataV1 } from '../../../../lib/empirical/data/student-data'
-import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { ManuscriptV1, TiptapNode } from '../../../../lib/manuscript/types'
 import { FocusTrap } from '../focus-trap'
 import { StudentDataDialog } from '../student-data/student-data-dialog'
 import { lektaUrl } from '../project-drawer'
@@ -31,6 +31,9 @@ export interface LiveWritingLauncherViewProps {
   onPrepareDefense?: () => void
   /** Sprema odgovor na "Imaš li podatke?" u rukopis; bez njega se pitanje ne postavlja. */
   onStudentData?: (data: StudentDataV1) => void
+  /** Izmjena prihvaćenog teksta u "Cijelom radu". */
+  onEditSection?: (sectionId: string, content: TiptapNode) => void
+  onRestoreVersion?: (versionId: string) => void
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
@@ -47,7 +50,7 @@ export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onP
 }
 
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled, onStudentData }: LiveWritingLauncherViewProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled, onStudentData, onEditSection, onRestoreVersion }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
   /** Dijalog o podacima: 'start' nastavlja na pisanje, 'uredi' samo sprema. */
   const [asking, setAsking] = useState<'start' | 'uredi' | null>(null)
@@ -165,6 +168,8 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onExportDocx={onExportDocx}
             onPrepareDefense={onPrepareDefense}
             onAddData={onStudentData ? () => setAsking('uredi') : undefined}
+            onEditSection={onEditSection}
+            onRestoreVersion={onRestoreVersion}
           />
         </FocusTrap>,
         document.body,

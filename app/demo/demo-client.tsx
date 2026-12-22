@@ -7,7 +7,7 @@ import { getBrowserStorage, readStorage, writeStorage } from '../../lib/manuscri
 import { appendPlainText } from '../../lib/manuscript/model'
 import { createManuscriptStore } from '../../lib/manuscript/storage'
 import { syncMetadata } from '../../lib/manuscript/sync-status'
-import type { ManuscriptV1 } from '../../lib/manuscript/types'
+import type { ManuscriptV1, TiptapNode } from '../../lib/manuscript/types'
 import { DocxExportDialog } from '../pisi/components/docx-export-dialog'
 import { LiveWritingStudio } from '../pisi/components/live-writing/live-writing-studio'
 import { useChatLiveWriting, type LiveChapterAcceptance } from '../pisi/components/live-writing/use-chat-live-writing'
@@ -157,6 +157,14 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
     return true
   }, [setManuscript, store])
 
+  /** Izmjena prihvaćenog teksta u "Cijelom radu". */
+  const editSection = useCallback((sectionId: string, content: TiptapNode) => {
+    const current = manuscriptRef.current
+    if (!current) return
+    const at = new Date().toISOString()
+    setManuscript({ ...current, updatedAt: at, sections: current.sections.map((section) => section.id === sectionId ? { ...section, content, updatedAt: at } : section) })
+  }, [setManuscript])
+
   /** Student je uz plan potvrdio ili promijenio vrstu istraživanja: ostaje u rukopisu i za sljedeća pokretanja. */
   const applyResearchKind = useCallback((kind: 'empirijski' | 'teorijski') => {
     const current = manuscriptRef.current
@@ -258,6 +266,7 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
           signedIn
           onNeedPass={() => setPassOpen(true)}
           onExportDocx={() => setExportOpen(true)}
+          onEditSection={editSection}
         />
       )}
 

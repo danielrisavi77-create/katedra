@@ -1,0 +1,31 @@
+/* "Što da promijenim?": prozor izmjena u plohama radnog stola. */
+.pis-mc-backdrop { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(11, 15, 23, .6); animation: k-fade .25s both; }
+.pis-mc { display: flex; flex-direction: column; width: 100%; max-width: 440px; max-height: calc(100dvh - 32px); overflow-y: auto; padding: 22px; border-radius: 24px; background: var(--desk-panel); color: var(--desk-ink); font-family: var(--pis-sans); box-shadow: 0 30px 80px rgba(0, 0, 0, .45); animation: k-rise .3s cubic-bezier(.16, .8, .24, 1) both; }
+.pis-mc * { box-sizing: border-box; }
+.pis-mc button, .pis-mc input { font: inherit; }
+.pis-mc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pis-mc-head h2 { margin: 0; font: 600 22px/1.25 var(--pis-serif); }
+.pis-mc-head .pis-m-link { min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: transparent; color: var(--desk-soft); font-size: 15px; text-decoration: none; cursor: pointer; }
+.pis-mc-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 12px; padding: 3px; border-radius: 14px; background: var(--desk-deep); }
+.pis-mc-tabs button { min-height: 42px; padding: 0 6px; border: 0; border-radius: 11px; background: transparent; color: var(--desk-soft); font-size: 14.5px; font-weight: 500; cursor: pointer; }
+.pis-mc-tabs button.is-on { background: var(--desk-panel); color: var(--desk-ink); font-weight: 600; }
+.pis-mc-scope { margin: 10px 0 0; color: var(--desk-soft); font-size: 14px; line-height: 1.4; }
+.pis-mc-options { margin: 4px 0 0; padding: 0; list-style: none; }
+.pis-mc-options label { position: relative; display: flex; align-items: center; gap: 14px; min-height: 50px; border-bottom: 1px solid var(--desk-line); cursor: pointer; }
+.pis-mc-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pis-mc-box { display: flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; border: 1.5px solid var(--desk-soft); border-radius: 7px; color: transparent; }
+.pis-mc-options input:checked + .pis-mc-box { border-color: var(--desk-ink); background: var(--desk-ink); color: var(--desk-on-ink); }
+.pis-mc-options input:focus-visible + .pis-mc-box { outline: 3px solid var(--desk-accent); outline-offset: 2px; }
+.pis-mc-name { flex: 1; font-size: 16px; font-weight: 500; }
+.pis-mc-hint { color: var(--desk-soft); font-size: 14px; }
+.pis-mc-note-label { display: block; margin-top: 16px; font: 500 14px/1.4 var(--pis-sans); letter-spacing: 0; text-transform: none; color: var(--desk-soft); }
+.pis-mc .pis-mc-note { width: 100%; min-height: 46px; margin-top: 6px; padding: 10px 14px; border: 1px solid var(--desk-line); border-radius: 12px; background: var(--desk-tint); color: var(--desk-ink); font-size: 16px; }
+.pis-mc-note::placeholder { color: var(--desk-soft); opacity: 1; }
+.pis-mc-status { margin: 12px 0 0; color: var(--desk-accent); font-size: 14px; line-height: 1.45; }
+.pis-mc-status[data-ok] { color: var(--desk-ok); }
+.pis-mc-btn, .pis-mc .pis-mc-cancel { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 18px; border: 1px solid var(--desk-ink); border-radius: 14px; background: var(--desk-ink); color: var(--desk-on-ink); font-size: 16px; font-weight: 500; cursor: pointer; }
+.pis-mc .pis-mc-cancel { background: transparent; color: var(--desk-ink); }
+.pis-mc-btn:disabled { opacity: .45; cursor: default; }
+.pis-mc-foot { margin: 10px 0 0; color: var(--desk-soft); font-size: 13.5px; line-height: 1.4; text-align: center; }
+.pis-mc :is(button, input):focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .pis-mc-backdrop, .pis-mc { animation: none; } }

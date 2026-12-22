@@ -24,6 +24,25 @@
   --pis-hover-surface: rgba(28, 36, 51, .05);
   --pis-bar-surface: #f3eee3;
   --pis-formatbar-surface: #f3eee3;
+  /* Radni stol (studio): vlastite plohe, da se ostatak sučelja ne mijenja. */
+  --desk-bg: #f1f0ec;
+  --desk-top: #18202f;
+  --desk-top-ink: #f6f3ec;
+  --desk-top-soft: #a9b0bf;
+  --desk-panel: #ffffff;
+  --desk-paper: #ffffff;
+  --desk-tint: #f6f5f1;
+  --desk-deep: #eceae4;
+  --desk-ink: #18202f;
+  --desk-soft: #5d6371;
+  --desk-line: #e2e0d9;
+  --desk-accent: #a8441f;
+  --desk-copper: #eda27f;
+  --desk-ok: #2f6a42;
+  --desk-mark: #fbe7b2;
+  --desk-on-ink: #ffffff;
+  --desk-mat: #d9d8d3;
+  --desk-shadow: rgba(24, 32, 47, .22);
 }
 
 html[data-theme='dark'] {
@@ -47,6 +66,24 @@ html[data-theme='dark'] {
   --pis-hover-surface: rgba(243, 238, 227, .07);
   --pis-bar-surface: #141a24;
   --pis-formatbar-surface: #141a24;
+  --desk-bg: #0d1118;
+  --desk-top: #0d1118;
+  --desk-top-ink: #f6f3ec;
+  --desk-top-soft: #a9b0bf;
+  --desk-panel: #1a212d;
+  --desk-paper: #161c27;
+  --desk-tint: #1f2734;
+  --desk-deep: #252e3d;
+  --desk-ink: #f1eee7;
+  --desk-soft: #a9b0bf;
+  --desk-line: #2d3747;
+  --desk-accent: #eda27f;
+  --desk-copper: #eda27f;
+  --desk-ok: #9bcfa5;
+  --desk-mark: #6a5420;
+  --desk-on-ink: #18202f;
+  --desk-mat: #090c12;
+  --desk-shadow: rgba(0, 0, 0, .5);
 }
 
 body:has(.pis-workspace),
