@@ -12,6 +12,9 @@ import { manuscriptBodyText } from '../../../../lib/manuscript/reference-list'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { readVersionHistory } from '../../../../lib/manuscript/versions-history'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
+import { SourceExport } from '../sources/source-export'
+import { SourceOverlapPanel } from '../source-overlap-panel'
+import { WordReturnPanel } from '../word-return-panel'
 import { StudioIcon } from './studio-icons'
 import { authorPlaces, openPlaces, plural, searchChapters, studioRepairs, type StudioRepair, type WorkPlace } from './studio-model'
 import { PlanCard } from './studio-plan'
@@ -44,6 +47,7 @@ export interface WorkOverviewProps {
   onAcceptAll?: () => void
   acceptBusy?: boolean
   onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void
   /** Vraća rečenicu kakva je bila prije popravka izvora. */
   onUndoRepair?: (taskId: string, repairId: string) => void
 }
@@ -168,6 +172,7 @@ function Sources({ session, manuscript, sourceId, onTab, onJump, showFoundSource
         return <li key={source.id}><button type="button" className="lws-row" onClick={() => onTab('izvori', source.id)}><span><strong>{who(source)}</strong><small>{source.title}</small><small>{used ? 'citiran u radu' : 'nije citiran'}{source.abstract ? ', ima sažetak' : ''}</small></span><StudioIcon name="next" /></button></li>
       })}</ul> : <p className="lws-meta">U projektu još nema izvora.</p>}
       {showFoundSources && <FoundSourcesPanel manuscript={manuscript} variant="studio" />}
+      <SourceExport sources={sources} />
     </>
   )
 }
@@ -201,7 +206,7 @@ function RepairRow({ repair, onJump, onUndo }: { repair: StudioRepair; onJump: W
   )
 }
 
-function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepareDefense, onAcceptAll, acceptBusy, onRestoreVersion, onUndoRepair }: WorkOverviewProps) {
+function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepareDefense, onAcceptAll, acceptBusy, onRestoreVersion, onApplyWordReturn, onUndoRepair }: WorkOverviewProps) {
   const repairs = studioRepairs(session)
   const summary = manuscript ? summarizeFinished(session, manuscript) : null
   const history = useMemo(() => manuscript ? readVersionHistory(getBrowserStorage(), manuscript.projectId) : null, [manuscript])
@@ -249,6 +254,13 @@ function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepar
             </div></li>
           ))}</ul> : <p className="lws-meta">{history?.status === 'available' ? 'Još nema spremljenih verzija rukopisa.' : 'Povijest verzija na ovom uređaju nije dostupna.'}</p>}
           <p className="lws-meta">Verzije čuvaju prihvaćeni rukopis na ovom uređaju. Prije vraćanja sprema se i trenutni tekst.</p>
+        </section>
+      )}
+      {manuscript && (
+        <section aria-label="Alati pred predaju" className="lws-predaja">
+          <h3>Alati pred predaju</h3>
+          <details className="lws-more"><summary>Preklapanje s izvorima</summary><SourceOverlapPanel manuscript={manuscript} /></details>
+          {onApplyWordReturn && <details className="lws-more"><summary>Vraćeni Word</summary><WordReturnPanel key={manuscript.projectId} manuscript={manuscript} onApply={onApplyWordReturn} /></details>}
         </section>
       )}
       <div className="lws-actions">

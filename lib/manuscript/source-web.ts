@@ -14,6 +14,8 @@ export interface WebHit {
   url: string
   /** Naslov: modelov kad se slaze s naslovom rezultata pretrage, inace naslov rezultata pretrage. */
   title: string
+  /** Modelov naslov kad se ne slaže s naslovom rezultata pretrage ("scispace - formally typeset"): samo za traženje zapisa u registru. */
+  altTitle?: string
   authors: string[]
   year: number | null
   venue: string | null
@@ -98,6 +100,7 @@ export function readWebHit(raw: unknown, now: Date = new Date()): WebHit | null 
     doi: webDoi(raw.doi),
     language, type,
     why: clean(raw.why, WEB_HIT_LIMITS.whyChars),
+    ...(clean(raw.altTitle, WEB_HIT_LIMITS.titleChars).length >= 12 ? { altTitle: clean(raw.altTitle, WEB_HIT_LIMITS.titleChars) } : {}),
     ...(typeof raw.token === 'string' && SOURCE_LINK_TOKEN.test(raw.token) ? { token: raw.token } : {}),
   }
 }

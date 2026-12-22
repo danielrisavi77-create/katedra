@@ -15,6 +15,8 @@ import { OriginReportLauncher } from './origin-report'
 import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { PaperReviewPanel } from './paper-review-panel'
+import { SourceOverlapPanel } from './source-overlap-panel'
+import { WordReturnPanel } from './word-return-panel'
 import { RuleCoverageNotice } from './rule-coverage-notice'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
 import { MentorPhotoImport } from './mentor-photo-import'
@@ -25,6 +27,7 @@ import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FoundSourcesPanel } from './sources/found-sources-panel'
 import { WorkSources } from './sources/work-sources'
+import { SourceExport } from './sources/source-export'
 import type { SourceScreeningUpdate } from '../../../lib/manuscript/source-verdict'
 import type { ProjectDrawerTab } from './project-navigation-routing'
 
@@ -68,6 +71,7 @@ export function ProjectDrawer({
   onDownloadDamagedCopies,
   onSaveVersion,
   onRestoreVersion,
+  onApplyWordReturn,
   readOrigin,
 }: {
   open: boolean
@@ -110,6 +114,7 @@ export function ProjectDrawer({
   onDownloadDamagedCopies?: () => void
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void
   /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
   readOrigin?: () => OriginState | null
 }) {
@@ -166,6 +171,7 @@ export function ProjectDrawer({
             <section>
               <h3>Literatura uz rukopis.</h3>
               <WorkSources manuscript={manuscript} onAddSource={onAddSource} onRemoveSource={onRemoveSource} onUpdateSources={onUpdateSources} onReplaceSource={onReplaceSource} />
+              <SourceExport sources={manuscript.sources} />
               <FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} onRemoveSource={onRemoveSource} />
             </section>
           )}
@@ -219,6 +225,7 @@ export function ProjectDrawer({
               <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
               {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={mergeVersions(versionHistory.versions, versionCopies?.versions ?? [])} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} onDownload={onDownloadVersion} damaged={versionCopies?.damaged} onDownloadDamaged={onDownloadDamagedCopies} />}
+              {onApplyWordReturn && <WordReturnPanel key={manuscript.projectId} manuscript={manuscript} onApply={onApplyWordReturn} />}
             </section>
           )}
 
@@ -226,6 +233,7 @@ export function ProjectDrawer({
             <section>
               <p className="pis-kicker">Prije predaje</p><h3>Pitanja koja rad otvara.</h3>
               <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} />
+              <SourceOverlapPanel key={`preklapanje-${manuscript.projectId}`} manuscript={manuscript} />
             </section>
           )}
 

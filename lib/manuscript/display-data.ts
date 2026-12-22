@@ -58,7 +58,7 @@ async function zipEntry(bytes: Uint8Array, name: string): Promise<string | null>
       if (view.getUint32(at + 24, true) > MAX_XML || (method !== 0 && method !== 8)) return null
       if (method === 0) return new TextDecoder().decode(data)
       // Čita se dio po dio: veličina iz zaglavlja je tvrdnja datoteke, a granica mora vrijediti za stvarni sadržaj.
-      const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()
+      const reader = new Response(data).body!.pipeThrough(new DecompressionStream('deflate-raw')).getReader()
       const decoder = new TextDecoder()
       let size = 0
       let text = ''

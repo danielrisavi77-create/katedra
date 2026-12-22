@@ -14,6 +14,7 @@ import { unpaywallCopiesByDoi } from './connectors/unpaywall'
 import { belongsToWork, titleOnFirstPage, hasCheckableTitle, isNoisyOcr, isUsableFullText, MIN_FULLTEXT_CHARS, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
 import { decodeHtml, pageText, type PageText } from './html-text'
 import { createHttpClient, type BytesResponse, type HttpClient } from './http'
+import { isInstitutionUrl } from './web-resolve'
 import { cellarDocument, dspaceItem, dspacePdfUuid, pdfUrlFromHtml } from './landing'
 import { robotsAllows } from './robots'
 import { createGuardedFetch, isPublicAddress } from './safe-fetch'
@@ -472,7 +473,8 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
       // Odlomci iz PDF-a drugog rada bili bi citirani kao ovaj rad: kopija se odbija, pokusava se sljedeca.
       // Web poveznicu nije potvrdio registar: bez naslova po kojem se pripadnost moze provjeriti tekst se ne prihvaca.
       if (location.via === 'web' && !hasCheckableTitle(identity.title ?? '')) return 'wrong_work'
-      const own = options.signedLink && location.via === 'web' && titleOnFirstPage(record, identity.title ?? '')
+      // Isto za dokument na domeni samog tijela: naslov iz pretrage je skraćen ("Smjernice radni odnosi"), a dokument je njegov.
+      const own = location.via === 'web' && (options.signedLink || isInstitutionUrl(candidate.webPdfUrl)) && titleOnFirstPage(record, identity.title ?? '')
       if (!own && !belongsToWork(record, { title: identity.title, families: identity.families, doi: candidate.doi })) return 'wrong_work'
       // Web poveznica uz knjigu cesto vodi na silabus ili izvadak koji knjigu samo navodi: tekst krace duljine nije knjiga.
       if (location.via === 'web' && candidate.type === 'book' && record.textChars < MIN_WEB_BOOK_CHARS) return 'wrong_work'

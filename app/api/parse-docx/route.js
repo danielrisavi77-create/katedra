@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import mammoth from 'mammoth'
 import { DOCX_LIMITS, validateDocxBuffer } from '@/lib/docx/validation'
+import { acceptTrackedMoves, trackedChangesNote } from '@/lib/docx/tracked-changes.mjs'
 import { reserveDocxUpload } from '@/lib/docx/rate-limit'
 import { isDistributedRateLimitConfigured, releaseRateLimitReservation, reserveDistributedRequest } from '@/lib/ai/rate-limit'
 import { createRequestContext, withRequestId } from '@/lib/observability/request-id.js'
@@ -21,6 +22,12 @@ import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 const MAX_TEXT_CHARS = 250_000
 const EXTRACTION_TIMEOUT_MS = 20_000
 
+async function extractReadView(input) {
+  const read = await acceptTrackedMoves(input)
+  const result = await mammoth.extractRawText({ buffer: Buffer.from(read.data) })
+  return { ...result, notice: trackedChangesNote(read.marks) }
+}
+
 function extractRawTextWithTimeout(buffer) {
   let timer
   const timeout = new Promise((_, reject) => {
@@ -29,7 +36,7 @@ function extractRawTextWithTimeout(buffer) {
     timer = setTimeout(() => reject(error), EXTRACTION_TIMEOUT_MS)
   })
   return Promise.race([
-    mammoth.extractRawText({ buffer }),
+    extractReadView(buffer),
     timeout,
   ]).finally(() => clearTimeout(timer))
 }
@@ -104,6 +111,7 @@ async function handlePOST(req, requestContext) {
         ? trimmed.slice(0, MAX_TEXT_CHARS) + '\n\n[…tekst skraćen, predugačak za jedan prilog…]'
         : trimmed,
       truncated,
+      ...(extraction.notice ? { notice: extraction.notice } : {}),
     })
   } catch (error) {
     logOperationalEvent({ eventName: 'docx_extraction_failed', requestId: traceRequestId, userId: user.id, error }, 'error')

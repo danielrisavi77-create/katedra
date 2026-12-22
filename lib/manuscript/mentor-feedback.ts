@@ -1,3 +1,4 @@
+import { acceptTrackedMoves } from '../docx/tracked-changes.mjs'
 import JSZip from 'jszip'
 
 import { headingNumbers } from './consistency'
@@ -132,7 +133,8 @@ export class FeedbackImportError extends Error {}
 /** Komentari iz .docx-a koji je mentor vratio (word/comments.xml), s tekstom rada na koji se odnose. Bez komentara: prazno. */
 export async function parseDocxComments(data: ArrayBuffer | Uint8Array): Promise<MentorFeedbackItem[]> {
   let zip: JSZip
-  try { zip = await JSZip.loadAsync(data) } catch { throw new FeedbackImportError('Datoteka nije ispravan .docx.') }
+  // Premješteni tekst uz komentar čita se jednom, na novom mjestu.
+  try { zip = await JSZip.loadAsync((await acceptTrackedMoves(data)).data) } catch { throw new FeedbackImportError('Datoteka nije ispravan .docx.') }
   const document = zip.file('word/document.xml')
   if (!document) throw new FeedbackImportError('Datoteka nije ispravan .docx.')
   const comments = zip.file('word/comments.xml')

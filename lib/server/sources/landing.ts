@@ -2,6 +2,8 @@
 // `citation_pdf_url` (Highwire/Google Scholar) postoji upravo da je preuzimaju strojevi. Ovdje se samo cita
 // ta oznaka; ne ulazi se u skripte, forme ni prijavu.
 
+import { registryFirstPage, registryPages, registryVolume } from './normalize'
+
 const META = /<meta\b[^>]*>/gi
 
 function attr(tag: string, name: string): string | null {
@@ -75,6 +77,11 @@ export interface LandingMetadata {
   language: string | null
   abstract: string | null
   pdfUrl: string | null
+  /** Svezak, broj i stranice (raspon ili broj članka) iz citation_volume, citation_issue, citation_firstpage i citation_lastpage. */
+  volume: string | null
+  issue: string | null
+  pages: string | null
+  firstPage: string | null
   /** DC.type / citation_dissertation_institution: oznaka vrste rada kad je stranica daje. */
   kind: string | null
 }
@@ -111,6 +118,10 @@ export function landingMetadata(html: string, base: string): LandingMetadata {
     language: first('citation_language', 'DC.language', 'DC.Language', 'dcterms.language'),
     abstract: first('citation_abstract', 'DC.description', 'DC.Description', 'dcterms.abstract', 'description'),
     pdfUrl: pdfUrlFromHtml(head, base),
+    volume: registryVolume(first('citation_volume')) ?? null,
+    issue: registryVolume(first('citation_issue')) ?? null,
+    pages: registryPages(first('citation_firstpage'), first('citation_lastpage')),
+    firstPage: registryFirstPage(first('citation_firstpage'), first('citation_lastpage')),
     kind: first('DC.type', 'DC.Type', 'citation_dissertation_name') ?? null,
   }
 }

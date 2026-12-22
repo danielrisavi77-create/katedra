@@ -8,6 +8,8 @@ import { markUserChangesRecheckRequired } from '../../../lib/academic-suite/reco
 import { cityFromInstitution, formatNotes, formatReport, resolveDocumentFormat, SOURCE_LABEL, type DocumentFacts } from '../../../lib/academic/document-format'
 import { loadDocumentFacts } from '../../../lib/academic/profile-hint-client'
 import { exportManuscriptDocx } from '../../../lib/manuscript/export-docx'
+import { getBrowserStorage } from '../../../lib/manuscript/browser-storage'
+import { rememberExport } from '../../../lib/manuscript/word-return'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
 import { LEGACY_COLORS, paletteName } from '../../../lib/manuscript/palette'
 import { displayReferenceNotes, manuscriptDisplays } from '../../../lib/manuscript/displays'
@@ -84,6 +86,7 @@ export function DocxExportDialog({
         city: city.trim() || undefined,
         year: year.trim(),
       }, { abbreviations: withAbbreviations ? abbreviations : [] })
+      rememberExport(getBrowserStorage(), manuscript, { style: format.citation.value.key, accessDate: format.accessDate.value })
       setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables, diagramsAsTables: result.diagramsAsTables, figuresMissing: result.figuresMissing })
     } catch {
       setPhase({ kind: 'error' })

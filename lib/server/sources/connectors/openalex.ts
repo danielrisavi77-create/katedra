@@ -1,4 +1,4 @@
-import { baseCandidate, cleanDoi, registryFirstPage, registryPages, isHttpUrl, normalizeLanguage, plainQuery, splitName } from '../normalize'
+import { authorFromNames, baseCandidate, calmCapsText, cleanDoi, ebookPublisher, institutionName, isEbookCollection, registryFirstPage, registryPages, registryVolume, isHttpUrl, normalizeLanguage, plainQuery, reconcileAuthors, splitName } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface OpenAlexWork {
@@ -10,8 +10,9 @@ interface OpenAlexWork {
   type?: string | null
   language?: string | null
   cited_by_count?: number | null
-  authorships?: Array<{ author?: { display_name?: string | null } | null }>
-  primary_location?: { source?: { display_name?: string | null; type?: string | null } | null; landing_page_url?: string | null } | null
+  authorships?: Array<{ author?: { display_name?: string | null } | null; raw_author_name?: string | null; raw_affiliation_strings?: string[] | null }>
+  primary_location?: OpenAlexPlace | null
+  locations?: OpenAlexPlace[] | null
   best_oa_location?: { pdf_url?: string | null } | null
   open_access?: { is_oa?: boolean; oa_url?: string | null } | null
   abstract_inverted_index?: Record<string, number[]> | null
@@ -19,9 +20,46 @@ interface OpenAlexWork {
   biblio?: { first_page?: string | null; last_page?: string | null; volume?: string | null; issue?: string | null } | null
 }
 
+interface OpenAlexPlace { source?: { display_name?: string | null; type?: string | null; host_organization_name?: string | null } | null; landing_page_url?: string | null; /** Vrsta kako je navodi repozitorij (info:eu-repo/semantics/bachelorThesis). */ raw_type?: string | null }
+
+/** Vrsta ocjenskog rada iz oznake repozitorija; nepoznata ostaje neimenovana. */
+const THESIS_KIND: Array<[RegExp, string]> = [[/bachelorThesis/i, 'Završni rad'], [/masterThesis/i, 'Diplomski rad'], [/doctoralThesis/i, 'Doktorski rad']]
+
+/**
+ * Mjesto objave. Repozitorij (CROSBI, digitalni repozitorij fakulteta) čuva kopiju, ali nije časopis ni nakladnik: vrijedi druga
+ * lokacija koja jest publikacija, inače polje ostaje prazno. Ocjenski rad dobiva vrstu i ustanovu koje zapis navodi. Zbirka e-knjiga je
+ * izdavač knjige, a uz poglavlje ne govori ništa o knjizi. Preprint zadržava naziv repozitorija jer je ondje objavljen.
+ */
+function placeOf(work: OpenAlexWork, type: SourceType): string | null {
+  const own = work.primary_location
+  const name = own?.source?.display_name ?? null
+  if (type === 'thesis') {
+    const kind = THESIS_KIND.find(([re]) => re.test(own?.raw_type ?? ''))?.[1]
+    const stated = work.authorships?.[0]?.raw_affiliation_strings?.find((text) => institutionName(text))
+    // "University North / Sveučilište Sjever": ista ustanova na dva jezika, u hrvatskom radu vrijedi hrvatski naziv.
+    const place = stated ? calmCapsText(stated.replace(/[^,/]+\/\s*(?=Sveučilište|Veleučilište)/i, ' ')) : own?.source?.host_organization_name ?? /\(([^()]*(?:Universit|Polytechnic|Faculty|Sveučilište|Veleučilište)[^()]*)\)$/.exec(name ?? '')?.[1]
+    return [kind, place].filter(Boolean).join(', ') || null
+  }
+  if (own?.source?.type === 'repository' && type !== 'preprint') {
+    return work.locations?.map((place) => place.source).find((source) => source?.display_name && source.type !== 'repository' && !isEbookCollection(source.display_name))?.display_name ?? null
+  }
+  if (name && isEbookCollection(name)) return type === 'chapter' ? null : ebookPublisher(name)
+  return name
+}
+
+/**
+ * Autori zapisa. Prikazano ime ("Iris Gović Penić") ne govori gdje počinje prezime; izvorni zapis s jednim zarezom ("Gović Penić, Iris")
+ * govori, pa vrijedi kad su riječi iste.
+ */
+function authorsOf(work: OpenAlexWork): SourceCandidate['authors'] {
+  const list = work.authorships ?? []
+  const stated = list.map((a) => (a.raw_author_name ?? '').trim()).filter((name) => /^[^,]+,\s*\p{Lu}[^,]+$/u.test(name)).map(splitName)
+  return reconcileAuthors(list.flatMap((a) => (a.author?.display_name ? [authorFromNames(a.author.display_name, a.raw_author_name)] : [])), stated)
+}
+
 const TYPE_MAP: Record<string, SourceType> = {
   article: 'article', review: 'article', preprint: 'preprint', book: 'book', 'book-chapter': 'chapter', dissertation: 'thesis',
-  report: 'report', dataset: 'dataset', 'proceedings-article': 'conference', letter: 'other', editorial: 'other',
+  report: 'report', dataset: 'dataset', 'proceedings-article': 'conference', 'conference-paper': 'conference', 'conference-abstract': 'conference', letter: 'other', editorial: 'other',
 }
 
 export function invertedIndexToText(index: Record<string, number[]> | null | undefined): string | null {
@@ -66,7 +104,7 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
     return {
       ...baseCandidate('openalex', nativeId, now, {
         title, doi: null,
-        authors: (work.authorships ?? []).map((a) => a.author?.display_name).filter((n): n is string => Boolean(n)).map(splitName),
+        authors: authorsOf(work),
         year: work.publication_year ?? null, venue: null, type: 'book', url: `https://openalex.org/${nativeId}`, oaPdfUrl: null,
         abstract: invertedIndexToText(work.abstract_inverted_index), language: normalizeLanguage(work.language), citedBy: work.cited_by_count ?? null, peerReviewed: false,
       }),
@@ -82,9 +120,9 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
   const candidate = baseCandidate('openalex', nativeId, now, {
     title,
     doi,
-    authors: (work.authorships ?? []).map((a) => a.author?.display_name).filter((n): n is string => Boolean(n)).map(splitName),
+    authors: authorsOf(work),
     year: work.publication_year ?? null,
-    venue: work.primary_location?.source?.display_name ?? null,
+    venue: placeOf(work, type),
     type,
     url: isHttpUrl(landing) ? landing : doi ? `https://doi.org/${doi}` : null,
     oaPdfUrl: isHttpUrl(pdf) ? pdf : isHttpUrl(oaUrl) && /\.pdf($|\?)/i.test(oaUrl) ? oaUrl : null,
@@ -94,19 +132,20 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
     citedBy: work.cited_by_count ?? null,
     peerReviewed: (type === 'article' || type === 'conference') && sourceType === 'journal' || (type === 'conference' && sourceType === 'conference'),
     firstPage: type === 'book' ? null : registryFirstPage(work.biblio?.first_page, work.biblio?.last_page),
-    ...(type === 'book' ? {} : { volume: work.biblio?.volume?.trim() || undefined, issue: work.biblio?.issue?.trim() || undefined, pages: registryPages(work.biblio?.first_page, work.biblio?.last_page) ?? undefined }),
+    ...(type === 'book' ? {} : { volume: registryVolume(work.biblio?.volume), issue: registryVolume(work.biblio?.issue), pages: registryPages(work.biblio?.first_page, work.biblio?.last_page) ?? undefined }),
   })
   return type === 'book' && hasChapterPages(work) ? { ...candidate, registryNote: CHAPTER_AUTHOR_NOTE } : candidate
 }
 
 /** Pretraga OpenAlexa; `language` suzuje na jezik rada (npr. hrvatski radovi iz Hrčka koje OpenAlex indeksira). */
-export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string | string[]; /** OpenAlex vrste radova (filter `type`), npr. knjige: ['book', 'book-chapter']. */ types?: readonly string[]; /** OpenAlex podrucja (filter `primary_topic.field.id`), npr. 33 = drustvene znanosti (uklj. pravo): isjece tehnicke naslove. */ fields?: readonly number[] } = {}) {
-    const params = new URLSearchParams({ search: plainQuery(query), 'per-page': String(Math.min(ctx.limit, 50)) })
+export async function openalexSearch(query: string, ctx: SearchContext, options: { language?: string | string[]; /** OpenAlex vrste radova (filter `type`), npr. knjige: ['book', 'book-chapter']. */ types?: readonly string[]; /** Pretraga samo po naslovu (`title.search`, sve riječi), poredana po citiranosti: temeljne knjige i pregledni radovi. */ byTitle?: boolean; /** OpenAlex domene (filter `primary_topic.domain.id`). */ domains?: readonly number[]; /** OpenAlex podrucja (filter `primary_topic.field.id`), npr. 33 = drustvene znanosti (uklj. pravo): isjece tehnicke naslove. */ fields?: readonly number[] } = {}) {
+    const params = new URLSearchParams({ ...(options.byTitle ? { sort: 'cited_by_count:desc' } : { search: plainQuery(query) }), 'per-page': String(Math.min(ctx.limit, 50)) })
     // Vise jezika kao OpenAlex OR (`language:hr|sh`): hrvatske radove OpenAlex cesto vodi kao srpskohrvatske (sh).
     const langs = (Array.isArray(options.language) ? options.language : options.language ? [options.language] : []).filter((l) => /^[a-z]{2}$/.test(l))
     const types = (options.types ?? []).filter((t) => /^[a-z-]+$/.test(t))
     const fields = (options.fields ?? []).filter((f) => Number.isInteger(f) && f > 0)
-    const filters = [ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', langs.length ? `language:${langs.join('|')}` : '', types.length ? `type:${types.join('|')}` : '', fields.length ? `primary_topic.field.id:${fields.join('|')}` : ''].filter(Boolean)
+    const domains = (options.domains ?? []).filter((d) => Number.isInteger(d) && d > 0)
+    const filters = [options.byTitle ? `title.search:${plainQuery(query).replace(/[,|:!]/g, ' ')}` : '', domains.length ? `primary_topic.domain.id:${domains.join('|')}` : '', ctx.yearFrom ? `from_publication_date:${ctx.yearFrom}-01-01` : '', langs.length ? `language:${langs.join('|')}` : '', types.length ? `type:${types.join('|')}` : '', fields.length ? `primary_topic.field.id:${fields.join('|')}` : ''].filter(Boolean)
     if (filters.length) params.set('filter', filters.join(','))
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)

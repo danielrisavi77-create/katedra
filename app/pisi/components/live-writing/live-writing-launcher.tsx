@@ -34,6 +34,7 @@ export interface LiveWritingLauncherViewProps {
   /** Izmjena prihvaćenog teksta u "Cijelom radu". */
   onEditSection?: (sectionId: string, content: TiptapNode) => void
   onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
@@ -50,7 +51,7 @@ export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onP
 }
 
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled, onStudentData, onEditSection, onRestoreVersion }: LiveWritingLauncherViewProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled, onStudentData, onEditSection, onRestoreVersion, onApplyWordReturn }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
   /** Dijalog o podacima: 'start' nastavlja na pisanje, 'uredi' samo sprema. */
   const [asking, setAsking] = useState<'start' | 'uredi' | null>(null)
@@ -171,6 +172,7 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onAddData={onStudentData ? () => setAsking('uredi') : undefined}
             onEditSection={onEditSection}
             onRestoreVersion={onRestoreVersion}
+            onApplyWordReturn={onApplyWordReturn}
           />
         </FocusTrap>,
         document.body,

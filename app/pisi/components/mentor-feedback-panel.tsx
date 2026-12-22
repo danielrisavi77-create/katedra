@@ -1,5 +1,6 @@
 'use client'
 
+import { acceptTrackedMoves, trackedChangesNote } from '../../../lib/docx/tracked-changes.mjs'
 import { useState, type ReactNode } from 'react'
 
 import { anchorStatus, FeedbackImportError, parseDocxComments, parseFeedbackText, type MentorFeedbackItem, type MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
@@ -33,8 +34,11 @@ export function MentorFeedbackPanel({ manuscript, tasks, onAdd, onToggle, onImpo
   const importDocx = async (file: File) => {
     setStatus('Čitam komentare…')
     try {
-      const items = await parseDocxComments(await file.arrayBuffer())
+      const bytes = await file.arrayBuffer()
+      const items = await parseDocxComments(bytes)
       report(items.length, onImport(items), 'Wordovoj datoteci')
+      const note = trackedChangesNote((await acceptTrackedMoves(bytes)).marks)
+      if (note) setStatus((current) => `${current} ${note}`)
     } catch (error) {
       setStatus(error instanceof FeedbackImportError ? error.message : 'Komentare nije bilo moguće pročitati.')
     }
