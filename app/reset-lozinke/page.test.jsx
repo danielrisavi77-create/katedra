@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const push = vi.fn()
@@ -21,6 +21,9 @@ async function submitPassword(value) {
   fireEvent.change(await screen.findByLabelText('Nova lozinka'), { target: { value } })
   fireEvent.click(screen.getByRole('button', { name: 'Spremi novu lozinku' }))
 }
+
+// Preusmjerenje čeka REDIRECT_DELAY_MS (1,5 s): lažni sat ga preskače umjesto stvarnog čekanja.
+const passRedirectDelay = () => act(async () => { await vi.advanceTimersByTimeAsync(1700) })
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -104,6 +107,7 @@ describe('/reset-lozinke', () => {
   })
 
   it('redirects through the safe redirect helper after success', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     window.localStorage.setItem('rp_manifest', JSON.stringify({ projectId: 'p-9' }))
     getSession.mockResolvedValue({ data: { session: { access_token: 'x' } }, error: null })
     updateUser.mockResolvedValue({ error: null })
@@ -111,19 +115,25 @@ describe('/reset-lozinke', () => {
     await submitPassword('correct horse battery staple 2')
     expect((await screen.findByRole('status')).textContent).toContain('Preusmjeravam')
     expect(updateUser).toHaveBeenCalledWith({ password: 'correct horse battery staple 2' })
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/pisi?projectId=p-9'), { timeout: 3000 })
+    expect(push).not.toHaveBeenCalled()
+    await passRedirectDelay()
+    expect(push).toHaveBeenCalledWith('/pisi?projectId=p-9')
   })
 
   it('ignores an unsafe ?redirect= value', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     window.history.replaceState(null, '', '/reset-lozinke?redirect=%2F%2Fevil.example')
     getSession.mockResolvedValue({ data: { session: { access_token: 'x' } }, error: null })
     updateUser.mockResolvedValue({ error: null })
     renderPage()
     await submitPassword('correct horse battery staple 2')
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/pisi'), { timeout: 3000 })
+    await screen.findByText(/Preusmjeravam/)
+    await passRedirectDelay()
+    expect(push).toHaveBeenCalledWith('/pisi')
   })
 
   it('clears the redirect timer on unmount', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     getSession.mockResolvedValue({ data: { session: { access_token: 'x' } }, error: null })
     updateUser.mockResolvedValue({ error: null })
     const clearSpy = vi.spyOn(globalThis, 'clearTimeout')
@@ -132,7 +142,7 @@ describe('/reset-lozinke', () => {
     await screen.findByText(/Preusmjeravam/)
     unmount()
     expect(clearSpy).toHaveBeenCalled()
-    await new Promise((r) => setTimeout(r, 1700))
+    await passRedirectDelay()
     expect(push).not.toHaveBeenCalled()
   })
 })

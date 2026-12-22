@@ -11,6 +11,7 @@ import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { json, screenedTestSource, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
 import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
 import { useChatLiveWriting } from './use-chat-live-writing'
+import { skipStudioHold } from '../../../../test/short-pacing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Teza.","question":"Pitanje?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst."},
@@ -21,8 +22,8 @@ const PLAN = `<!-- PLAN:JSON -->{"thesis":"Teza.","question":"Pitanje?","perspec
 // Izvor s presudom probira za temu: samo takav ide serveru (manuscriptForAi) i daje odlomke.
 const fixed: ManuscriptV1 = { ...createManuscript({ projectId: 'p1', title: 'Turizam', workType: 'z' }), sources: [screenedTestSource('Turizam')] }
 const fetchMock = vi.fn()
-beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); window.localStorage.clear() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { skipStudioHold(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); window.localStorage.clear() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 type Sent = { url: string; method: string; body: Record<string, unknown> | null }
 
@@ -264,9 +265,15 @@ describe('server autopilot in the studio', () => {
       }
       return json(404, {})
     })
+    // Druga provjera ide tek nakon POLL_MS (4 s): sat se pomiče umjesto da se čeka.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true })))
-    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'), { timeout: 9000 })
+    await waitFor(() => expect(details).toBe(1))
+    expect(result.current.serverRunId).not.toBe('run-1')
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
     expect(details).toBeGreaterThanOrEqual(2)
+    vi.useRealTimers()
   }, 15000)
 
   it('adopts the run instead of writing in the browser when creation answered 5xx after activating it', async () => {
