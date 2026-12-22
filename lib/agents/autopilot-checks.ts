@@ -13,6 +13,7 @@
 import { MIN_PART_CEILING_WORDS, MIN_TABLE_PART_WORDS } from './length-budget'
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
+import { INTERNAL_LOCATOR, INTERNAL_LOCATOR_NOTE } from '../manuscript/citation-check'
 import { splitInlineFootnotes } from '../manuscript/footnotes'
 import { legalCitationKey } from '../academic/legal-source'
 import { checkFootnotes, sourceSurname } from '../quality/footnotes/check'
@@ -258,6 +259,14 @@ export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 
   return findings
 }
 
+/** Interni broj odlomka ("odl. 374") u citatu: izgleda kao točan navod, a u izvoru ne postoji. */
+function internalLocatorFindings(text: string): AutopilotCheckFinding[] {
+  const hits = [...text.matchAll(INTERNAL_LOCATOR)]
+  if (!hits.length) return []
+  const shown = [...new Set(hits.map(([hit]) => hit.trim()))].slice(0, 5).join(', ')
+  return [{ id: 'interni-lokator', source: 'oznake', level: 'SIGNAL', message: `${hits.length} × interni broj odlomka u citatu (${shown})`, advice: `Takav broj ${INTERNAL_LOCATOR_NOTE}`, excerpt: clip(text.slice(Math.max(0, (hits[0].index ?? 0) - 100), (hits[0].index ?? 0) + 40)) }]
+}
+
 function markerFindings(text: string): AutopilotCheckFinding[] {
   const out: AutopilotCheckFinding[] = []
   for (const marker of Object.values(MARKERS)) {
@@ -415,7 +424,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
       findings.push({ id: item.id, source: 'struka', level: 'SIGNAL', message: item.message, advice: item.advice, ...(item.excerpt ? { excerpt: clip(item.excerpt) } : {}), part: partOf(item.excerpt, input.parts) })
     }
   })
-  findings.push(...markerFindings(input.text))
+  findings.push(...markerFindings(input.text), ...internalLocatorFindings(input.text))
   findings.push(...planDeviation(input))
   const coverage = coverageFindings(input.coverage, input.section.title)
   findings.push(...coverage.findings)

@@ -118,6 +118,19 @@ export function isAuthorlessLegal(source: LegalSourceLike): boolean {
   return source.type === 'legal' || legalActOf(source) !== null
 }
 
+/** Propis ili drugi akt po prvoj riječi naslova ("Konvencija protiv mučenja" nije presuda). */
+const ACT_TITLE = /^(?:prijedlog |nacrt )?(?:zakon|ustav|konvencij|uredb|direktiv|pravilnik|ugovor|povelj|statut|preporuk|odluka o|kodeks|smjernic|protokol)/
+const JUDGMENT_TITLE = /(?<![a-z])(?:protiv|presud[a-z]*|rjesenj[a-z]*|judgment|v\.|vs\.)(?![a-z])|(?<![a-z])(?:br\.|no\.) ?\d{3,6}\/\d{2}(?!\d)|(?<![a-z])[ct]-\d{1,4}\/\d{2}(?!\d)|ecli:|(?<![a-z])(?:rev|revr|gz|usz|u-[iv]+)[ -]?\d+/
+
+/** Sudska odluka (presuda, rješenje): citira se po točki, ne po članku. */
+export function isJudgment(source: LegalSourceLike): boolean {
+  if (source.type !== 'legal' || legalActOf(source)) return false
+  const title = fold(source.title)
+  return !ACT_TITLE.test(title) && JUDGMENT_TITLE.test(title)
+}
+
+const locatorExample = (source: LegalSourceLike): string => (isJudgment(source) ? 't. N' : 'čl. N')
+
 /** Ključ za citat pravnog izvora bez autora: kratica poznatog akta, inače naslov bez dodatka u zagradi. */
 export function legalCitationKey(source: LegalSourceLike): string | null {
   if (!isAuthorlessLegal(source)) return null
@@ -134,7 +147,7 @@ export function legalInTextExample(source: LegalSourceLike): string | null {
   const key = legalCitationKey(source)
   if (!key) return null
   const year = source.year?.trim() || String(legalActOf(source)?.year ?? '')
-  return `(${key}${year ? `, ${year}` : ''}: čl. N)`
+  return `(${key}${year ? `, ${year}` : ''}: ${locatorExample(source)})`
 }
 
 /** Kratki oblik akta iz SL-a u fusnoti: "Uredba (EU) 2016/679" umjesto punog naslova od tri retka. */
@@ -148,7 +161,7 @@ export function legalFootnoteExample(source: LegalSourceLike): string | null {
   const journal = (act?.journal ?? source.venue?.trim() ?? '').replace(/^Narodne novine(?=\s+\d)/, 'NN').replace(/^Službeni list Europske unije(?=\s)/, 'SL')
   // Prvi (osnovni) broj glasila: popis svih izmjena stoji u retku izvora.
   const name = ACT_DESIGNATION.exec(title)?.[1] ?? titleStem(title)
-  return `^[${[name, journal.split(',')[0].trim(), 'čl. N'].filter(Boolean).join(', ')}]`
+  return `^[${[name, journal.split(',')[0].trim(), locatorExample(source)].filter(Boolean).join(', ')}]`
 }
 
 /**
