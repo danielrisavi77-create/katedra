@@ -193,6 +193,17 @@ async function handlePOST(req) {
          // Promijenjena tema ne poništava kupnju: zaključava se tema koju projekt ima sada, jer bi zaključavanje
          // stare studentu trajno blokiralo spremanje projekta.
          const topic = String(project.topic || '').trim() || String(s.metadata?.topic || '').trim()
+         // katedra_projects je kopija bez stranog ključa: ostaje i kad je sam projekt (academic_projects) obrisan, a brava
+         // ga tada trajno odbija s 42501. Isti kod znači i krivu ulogu, pa o povratu odlučuje čitanje projekta.
+         const lockFailed = async (lockResult) => {
+           if (lockResult.code === '42501') {
+             const { data: canonical, error: canonicalError } = await db.from('academic_projects')
+               .select('id, deleted_at').eq('id', projectId).eq('user_id', userId).maybeSingle()
+             if (!canonicalError && (!canonical || canonical.deleted_at)) return refundUndeliverable('project_missing')
+           }
+           logOperationalEvent({ eventName: 'paid_project_lock_failed', sessionId: s.id, userId, projectId, error: lockResult.error }, 'error')
+           return new Response('project lock failed', { status: 500 })
+         }
          if (projectLocksEnabled) {
            const confirmation = validateCheckoutConfirmation({
              topic,
@@ -299,10 +310,7 @@ async function handlePOST(req) {
                  userId, projectId, topic, workType: productKey, productKey, paymentId: s.id, lockedAt: new Date().toISOString(),
                })
                takenOver = lockResult.ok
-               if (!lockResult.ok && lockResult.code !== '23514' && lockResult.code !== '23505') {
-                 logOperationalEvent({ eventName: 'paid_project_lock_failed', sessionId: s.id, userId, projectId, error: lockResult.error }, 'error')
-                 return new Response('project lock failed', { status: 500 })
-               }
+               if (!lockResult.ok && lockResult.code !== '23514' && lockResult.code !== '23505') return await lockFailed(lockResult)
              }
              if (!takenOver) {
                const refund = await refundDuplicateProjectPass(stripe, {
@@ -341,10 +349,7 @@ async function handlePOST(req) {
                paymentId: s.id,
                lockedAt: new Date().toISOString(),
              })
-             if (!lockResult.ok) {
-               logOperationalEvent({ eventName: 'paid_project_lock_failed', sessionId: s.id, userId, projectId, error: lockResult.error }, 'error')
-               return new Response('project lock failed', { status: 500 })
-             }
+             if (!lockResult.ok) return await lockFailed(lockResult)
            }
          }
 

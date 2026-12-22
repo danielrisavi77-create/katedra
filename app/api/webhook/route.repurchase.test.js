@@ -15,7 +15,7 @@ const missing = { data: null, error: { code: 'PGRST202', message: 'Could not fin
 const mismatch = { data: null, error: { code: '23514', message: 'Paid project lock snapshot does not match' } }
 
 function world({ contract = true, project = true, spent = false, topic = 'Tema', workType = 'graduate' } = {}) {
-  const w = { entitlements: [], locks: [], topups: new Set(), ledger: new Map(), topic, workType, revoked: new Set(), payments: new Map(), refunds: [], spent, project,
+  const w = { entitlements: [], locks: [], topups: new Set(), ledger: new Map(), topic, workType, revoked: new Set(), payments: new Map(), refunds: [], spent, project, canonical: { deleted_at: null },
     fail: {}, rpcCalls: [] }
   const live = (e) => e.status === 'active' && Date.parse(e.purchase_expires_at) > Date.now()
   const state = () => (w.entitlements.some(live) ? (w.spent ? 'spent' : 'active') : 'none')
@@ -47,6 +47,7 @@ function world({ contract = true, project = true, spent = false, topic = 'Tema',
     katedra_revoke_pass: (p) => (contract ? revoke([p.p_session_id, p.p_payment_intent_id]) : missing),
     katedra_grant: (p) => { w.topups.add(p.p_session); return { data: 1, error: null } },
     lock_paid_project: (p) => {
+      if (!w.canonical || w.canonical.deleted_at) return { data: null, error: { code: '42501', message: 'Project is missing or is not owned by the payment user' } }
       let lock = w.locks[0]
       if (!lock) { lock = { payment_id: p.p_payment_id }; w.locks.push(lock) }
       else if (lock.payment_id !== p.p_payment_id) {
@@ -67,6 +68,7 @@ function world({ contract = true, project = true, spent = false, topic = 'Tema',
       const rows = () => {
         if (table === 'katedra_projects') return w.project ? [{ user_id: 'user-1', project_id: projectId, work_type_canonical: w.workType, topic: w.topic }] : []
         if (table === 'katedra_project_locks') return w.locks
+        if (table === 'academic_projects') return w.canonical ? [{ id: projectId, user_id: 'user-1', ...w.canonical }] : []
         return w.entitlements
       }
       const match = () => rows().filter((row) => filters.every((f) => f(row)))
@@ -306,6 +308,20 @@ describe('projekt obrisan prije dodjele', () => {
     expect(await pay('a')).toBe('200 ok')
     expect(await pay('a')).toBe('200 ok')
     expect([w.entitlements.length, w.stripe.refunds.create.mock.calls.length, w.ledger.get('cs_a').status]).toEqual([0, 1, 'succeeded'])
+  })
+  it.each([['obrisan', null], ['označen obrisanim', { deleted_at: '2026-12-01T00:00:00Z' }]])('kanonski projekt %s, a kopija ostala: novac se vraća jednom', async (_label, canonical) => {
+    const w = world()
+    w.canonical = canonical
+    expect(await pay('a')).toBe('200 ok')
+    expect(await pay('a')).toBe('200 ok')
+    expect([w.entitlements.length, w.stripe.refunds.create.mock.calls.length]).toEqual([0, 1])
+  })
+  it.each([['živ projekt', null], ['nečitljiv projekt', { data: null, error: { code: '57014' } }]])('kontrola: brava odbija s 42501, %s: Stripe ponavlja, bez povrata', async (_label, read) => {
+    const w = world()
+    w.fail.lock_paid_project = { data: null, error: { code: '42501', message: 'Only service role may lock a paid project' } }
+    if (read) w.fail.academic_projects = read
+    expect(await pay('a')).toBe('500 project lock failed')
+    expect(w.stripe.refunds.create).not.toHaveBeenCalled()
   })
   it('kontrola: nedostupno čitanje projekta nije obrisan projekt', async () => {
     const w = world()
