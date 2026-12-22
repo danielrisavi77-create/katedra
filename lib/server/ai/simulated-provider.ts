@@ -310,7 +310,7 @@ function simulatedSubchapters(chapter: { title: string; role: string; pages: num
       return {
         title: `${name}: ${chapter.title}`.slice(0, 120),
         words,
-        content: `[SIMULACIJA] ${name} dijela "${chapter.title}".`,
+        content: `[SIMULIRANO] ${name} dijela "${chapter.title}".`,
         sources: key ? [key] : [],
         additionalSources: key ? [] : ['[D] izvor koji tek treba naći'],
       }
@@ -349,7 +349,8 @@ function plan(prompt: string): string {
       title: chapter.title,
       role: chapter.role,
       pages: chapter.pages,
-      content: `[SIMULACIJA] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
+      // Bez riječi "Simulacija": to je prezime simuliranog autora, pa bi pokrivenost opis pročitala kao naveden izvor.
+      content: `[SIMULIRANO] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
       ...simulatedSubchapters(chapter, sourceKeys, index),
       visuals: [],
     })),
