@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
+import { CAPTCHA_FAILED_CODE, captchaFailureMessage, isCaptchaError, readCaptchaToken } from '@/lib/auth/captcha'
 import {
   DEFAULT_RETRY_AFTER_SECONDS,
   parseRetryAfter,
@@ -17,6 +18,8 @@ export async function POST(request) {
 
   const email = typeof body?.email === 'string' ? body.email.trim() : ''
   if (!email) return privateJson({ error: 'Unesi e-mail adresu.' }, { status: 400 })
+  const captcha = readCaptchaToken(body?.captchaToken)
+  if (!captcha.ok) return captchaFailed()
 
   let upstreamRetryAfter = null
 
@@ -36,8 +39,11 @@ export async function POST(request) {
     callback.searchParams.set('redirect', '/reset-lozinke')
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: callback.toString(),
+      ...(captcha.token ? { captchaToken: captcha.token } : {}),
     })
     if (error) {
+      // Auth provjerava captchu prije nego što traži račun, pa ovaj odgovor ne otkriva postoji li.
+      if (isCaptchaError(error)) return captchaFailed()
       const rateLimited = error?.status === 429 || error?.code === 'over_email_send_rate_limit'
       if (rateLimited) {
         const retryAfterSeconds = parseRetryAfter(upstreamRetryAfter) ?? DEFAULT_RETRY_AFTER_SECONDS
@@ -77,4 +83,11 @@ function resolveAppOrigin(request) {
   // that origin; NEXT_PUBLIC_APP_URL is shared by some local setups and may
   // point at Lekta, which would send the user into the wrong application.
   return new URL(request.url).origin
+}
+
+function captchaFailed() {
+  return privateJson({ error: captchaFailureMessage(), code: CAPTCHA_FAILED_CODE }, {
+    status: 400,
+    headers: { 'Cache-Control': 'private, no-store' },
+  })
 }
