@@ -352,7 +352,7 @@ describe('Word po fakultetu: fusnote', () => {
     const files = unzip(await Packer.toBuffer(document))
     expect(summary.footnotes).toBe(2)
     const notes = all(xml(files, 'word/footnotes.xml'), 'footnote').filter((note) => Number(attr(note, 'id')) > 0)
-    expect(notes.map((note) => [attr(note, 'id'), textOf(note)])).toEqual([['1', 'Zakon o radu, NN 93/14, čl. 7.'], ['2', 'Ibid., čl. 8.']])
+    expect(notes.map((note) => [attr(note, 'id'), textOf(note).trimStart()])).toEqual([['1', 'Zakon o radu, NN 93/14, čl. 7.'], ['2', 'Ibid., čl. 8.']])
     const body = xml(files, 'word/document.xml')
     expect(all(body, 'footnoteReference').map((ref) => attr(ref, 'id'))).toEqual(['1', '2'])
     // Tekst bilješke nije u glavnom tekstu, a tekst oko oznake ostaje nepromijenjen.
@@ -469,6 +469,37 @@ describe('Word po fakultetu: popis kratica', () => {
     manuscript.sections.push({ ...manuscript.sections[0], id: 's9', title: 'Popis kratica', kind: 'frontmatter', order: 9, content: doc(para('BDP bruto domaći proizvod')) })
     const { summary } = buildManuscriptDocument(manuscript, resolveDocumentFormat(FPZG), TITLE, { abbreviations: ABBR })
     expect(summary.abbreviations).toBe(0)
+  })
+})
+
+describe('Word po fakultetu: stil se ne poništava izravnim oblikovanjem (Lekta nad izvozom 2026-12-22)', () => {
+  const withBody = (...content: TiptapNode[]) => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc(...content)
+    return manuscript
+  }
+
+  it('podnaslov nema izričito isključeno podebljanje ni kurziv, pa vrijedi stil naslova', async () => {
+    const { facts } = await render(withBody(heading('2.1. Socijalna Europa'), heading('2.1.1. Pojam', 3), para('Tekst.')), FPZG)
+    for (const title of ['Socijalna Europa', 'Pojam', 'Tekst.']) {
+      const paragraph = facts.bodyParagraphs.find((p) => textOf(p) === title) as Element
+      expect([...all(paragraph, 'b'), ...all(paragraph, 'i')], title).toHaveLength(0)
+    }
+    // Negativna kontrola: oznaka koju je student stavio ostaje.
+    const marked = await render(withBody({ type: 'paragraph', content: [{ type: 'text', text: 'važno', marks: [{ type: 'bold' }, { type: 'italic' }] }] }), FPZG)
+    const paragraph = marked.facts.bodyParagraphs.find((p) => textOf(p) === 'važno') as Element
+    expect([all(paragraph, 'b').length, all(paragraph, 'i').length]).toEqual([1, 1])
+  })
+
+  it('bilješka nosi stil FootnoteText (veličina i prored fusnote), poravnanje teksta i razmak iza broja', async () => {
+    const { document } = buildManuscriptDocument(
+      withBody({ type: 'paragraph', content: [{ type: 'text', text: 'Tvrdnja.' }, { type: 'footnote', attrs: { text: 'Zakon o radu, čl. 7.' } }] }),
+      resolveDocumentFormat({ ...FPZG, footnoteSize: 10 }), TITLE)
+    const note = all(xml(unzip(await Packer.toBuffer(document)), 'word/footnotes.xml'), 'footnote').find((item) => attr(item, 'id') === '1') as Element
+    const paragraph = all(note, 'p')[0]
+    expect(pStyle(paragraph)).toBe('FootnoteText')
+    expect(attr(all(paragraph, 'jc')[0], 'val')).toBe('both')
+    expect(textOf(paragraph)).toBe(' Zakon o radu, čl. 7.')
   })
 })
 
