@@ -61,27 +61,20 @@ function PrijavaForm() {
               <span className="auth-brand-subtitle">Od teme do obrane</span>
             </div>
           </Link>
-          <div className="auth-header-actions"><ThemeToggle /><Link href="/" className="auth-header-link">← Početna</Link></div>
+          <div className="auth-header-actions"><ThemeToggle /><Link href="/" className="auth-header-link">Početna</Link></div>
         </header>
 
         <main id="main-content" className="auth-layout">
           <section className="auth-intro">
-            <p className="auth-kicker">Dobro došao natrag</p>
             <h1>Vrati se svom radu.</h1>
             <p className="auth-intro-copy">
-              Otvori svoj projekt i nastavi tamo gdje si stao. Tvoje faze, bilješke i sljedeći korak čekaju na istom mjestu.
+              Otvori svoj projekt i nastavi tamo gdje si stao.
             </p>
-            <div className="auth-note">
-              <span className="auth-note-mark">K</span>
-              <p><b>Jedan rad, jedan tok.</b><br />Katedra čuva fokus na onome što trebaš napraviti dalje.</p>
-            </div>
           </section>
 
           <section className="auth-card">
             <div className="auth-card-head">
-              <p className="auth-kicker">Pristup računu</p>
               <h2>Prijava</h2>
-              <p>Prijavi se na svoj Katedra račun.</p>
             </div>
             <GoogleAuthButton placement="top" clickwrap getRedirect={() => redirect} onError={setError} />
             <form onSubmit={submit} className="auth-form">

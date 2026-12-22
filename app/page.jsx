@@ -82,7 +82,7 @@ export default function LandingPage() {
                 tag se ne izvršava kod React client-side navigacije (Link), samo kod
                 pravog učitavanja stranice. */}
             <a href="/pisi" className="copy-btn landing-primary-cta">
-              Počni pisati →
+              Počni pisati
             </a>
             <a href="/pisi?screen=scan" className="landing-text-link">
               Ili samo provjeri dokument, bez prijave
@@ -195,7 +195,7 @@ export default function LandingPage() {
                 <div className="landing-pass-desc">{p.desc}</div>
                 <ul className="landing-pass-includes">{p.includes.map(item => <li key={item}>{item}</li>)}</ul>
                 <div className="landing-pass-term">Vrijedi {p.days} dana</div>
-                <div className="landing-pass-pick" aria-hidden="true">Odaberi →</div>
+                <div className="landing-pass-pick" aria-hidden="true">Odaberi</div>
               </a>
             ))}
           </div>
@@ -225,7 +225,7 @@ export default function LandingPage() {
         {/* FINALNI CTA */}
         <section className="landing-final-cta" data-reveal="true" aria-label="Počni pisati">
           <a href="/pisi" className="copy-btn landing-primary-cta landing-final-btn">
-            Počni pisati →
+            Počni pisati
           </a>
         </section>
 

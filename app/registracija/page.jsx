@@ -83,7 +83,7 @@ export default function RegistracijaPage() {
         <div className="k-auth-simple">
           <div className="theme-page-control"><ThemeToggle /></div>
           <div className="onb-card k-auth-card">
-            <div className="logo-badge k-auth-badge" aria-hidden="true">✉️</div>
+            <BrandMark size="lg" className="k-auth-badge" />
             <h1 className="k-auth-title">Provjeri e-mail</h1>
             <p className="onb-sub">Poslali smo ti link za potvrdu na <b>{email}</b>. Klikni ga da dovršiš registraciju.</p>
             <p className="k-auth-hint">Nije stiglo? Provjeri neželjenu poštu ili se registriraj ponovno za par minuta.</p>

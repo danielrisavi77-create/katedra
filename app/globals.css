@@ -38,32 +38,58 @@
   color-scheme: light;
   --font-serif: Literata, Georgia, 'Times New Roman', serif;
   --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --theme-bg: #f3eee3;
-  --theme-surface: #f8f4ea;
-  --theme-surface-muted: #ece6d8;
-  --theme-ink: #1c2433;
-  --theme-muted: #45413a;
-  --theme-line: rgba(28, 36, 51, .18);
-  --theme-blue: #1c2433;
-  --theme-blue-strong: #1c2433;
-  --theme-yellow: #9a3b1e;
-  --theme-focus: #1c2433;
-  --theme-shadow: rgba(28, 36, 51, .24);
+  /* Plohe radnog stola: jedini izvor boja za cijeli proizvod. --theme-*, --pis-* i tokeni u katedra-scoped.css slijede ove vrijednosti. */
+  --desk-bg: #f1f0ec;
+  --desk-top: #18202f;
+  --desk-top-ink: #f6f3ec;
+  --desk-top-soft: #a9b0bf;
+  --desk-panel: #ffffff;
+  --desk-paper: #ffffff;
+  --desk-tint: #f6f5f1;
+  --desk-deep: #eceae4;
+  --desk-ink: #18202f;
+  --desk-soft: #5d6371;
+  --desk-line: #e2e0d9;
+  --desk-accent: #a8441f;
+  --desk-copper: #eda27f;
+  --desk-ok: #2f6a42;
+  --desk-mark: #fbe7b2;
+  --desk-on-ink: #ffffff;
+  --desk-mat: #d9d8d3;
+  --desk-shadow: rgba(24, 32, 47, .22);
+  --theme-bg: var(--desk-bg);
+  --theme-surface: var(--desk-panel);
+  --theme-surface-muted: var(--desk-deep);
+  --theme-ink: var(--desk-ink);
+  --theme-muted: var(--desk-soft);
+  --theme-line: var(--desk-line);
+  --theme-blue: var(--desk-ink);
+  --theme-blue-strong: var(--desk-ink);
+  --theme-yellow: var(--desk-accent);
+  --theme-focus: var(--desk-accent);
+  --theme-shadow: var(--desk-shadow);
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --theme-bg: #141a24;
-  --theme-surface: #1b2330;
-  --theme-surface-muted: #171e29;
-  --theme-ink: #f3eee3;
-  --theme-muted: #cfc8b9;
-  --theme-line: rgba(243, 238, 227, .2);
-  --theme-blue: #f3eee3;
-  --theme-blue-strong: #f3eee3;
-  --theme-yellow: #e59a78;
-  --theme-focus: #f3eee3;
-  --theme-shadow: rgba(0, 0, 0, .32);
+  --desk-bg: #0d1118;
+  --desk-top: #0d1118;
+  --desk-top-ink: #f6f3ec;
+  --desk-top-soft: #a9b0bf;
+  --desk-panel: #1a212d;
+  --desk-paper: #161c27;
+  --desk-tint: #1f2734;
+  --desk-deep: #252e3d;
+  --desk-ink: #f1eee7;
+  --desk-soft: #a9b0bf;
+  --desk-line: #2d3747;
+  --desk-accent: #eda27f;
+  --desk-copper: #eda27f;
+  --desk-ok: #9bcfa5;
+  --desk-mark: #6a5420;
+  --desk-on-ink: #18202f;
+  --desk-mat: #090c12;
+  --desk-shadow: rgba(0, 0, 0, .5);
 }
 
 html, body {
@@ -74,12 +100,12 @@ html, body {
 }
 
 .theme-toggle {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--theme-line);
-  border-radius: 4px;
+  border-radius: 12px;
   background: transparent;
   color: var(--theme-ink);
   cursor: pointer;
@@ -101,10 +127,10 @@ html, body {
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--theme-ink);
-  border-radius: 4px;
-  background: var(--theme-bg);
-  color: var(--theme-ink);
+  border: 0;
+  border-radius: 50%;
+  background: var(--theme-ink);
+  color: var(--desk-on-ink);
   font: 22px/1 var(--font-ui);
   cursor: pointer;
   animation: global-scroll-top-in .24s ease-out both;
@@ -112,8 +138,7 @@ html, body {
 }
 
 .global-scroll-top:hover {
-  background: var(--theme-ink);
-  color: var(--theme-bg);
+  background: color-mix(in srgb, var(--theme-ink) 88%, var(--desk-copper));
 }
 
 .global-scroll-top:focus-visible {
@@ -154,8 +179,7 @@ html, body {
 .k-skip-link{position:absolute;left:var(--sp-2);top:-100px;z-index:1000;padding:var(--sp-2) var(--sp-4);border-radius:var(--r-md);background:var(--theme-surface,#fbf8f0);color:var(--theme-ink,#22252e);border:2px solid var(--theme-ink,#1c2433);font:600 14px/1.3 var(--font-ui);text-decoration:none}
 .k-skip-link:focus,.k-skip-link:focus-visible{top:var(--sp-2);outline:2px solid var(--theme-ink,#1c2433);outline-offset:2px}
 
-/* Zajednicki jezik: mala slova (labele), potez, pokret. */
-.k-label { font: 600 12px/1.3 var(--font-ui); letter-spacing: 1.4px; text-transform: uppercase; color: var(--theme-muted); }
+/* Zajednicki pokret. */
 @keyframes k-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes k-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes k-blink { 50% { opacity: 0; } }

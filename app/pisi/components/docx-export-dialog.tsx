@@ -92,7 +92,6 @@ export function DocxExportDialog({
     <div className="legal-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <FocusTrap onEscape={onClose}>
         <div className="legal-modal pis-export-dialog" role="dialog" aria-modal="true" aria-labelledby="pis-export-title" tabIndex={-1}>
-          <p className="pis-kicker">Preuzimanje Word dokumenta</p>
           {phase.kind === 'done' ? (
             <>
               <h2 id="pis-export-title">Word je preuzet.</h2>

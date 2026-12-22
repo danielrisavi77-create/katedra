@@ -1,38 +1,38 @@
   /* Koje paleta koja ruta koristi: sve .katedra-page rute (landing, auth, legal, racun, app)
      koriste ovdje definirane tokene (--bg, --card, --mut...). Rute pod app/pisi koriste --pis-*
      iz pisi.css, a globalni elementi (theme-toggle, scroll-top) --theme-* iz globals.css.
-     Vrijednosti se namjerno ne ujedinjuju jer bi promijenile prikazane boje. */
+     Sve tri skupine imaju iste vrijednosti kao plohe radnog stola (--desk-* u globals.css). */
   .katedra-page{
-    /* ═══ KOŽA: papir i tinta (dosadašnji izgled) ═══
+    /* ═══ KOŽA: plohe radnog stola ═══
        Sve boje aplikacije prolaze kroz ove tokene. Koža se mijenja
        atributom data-skin na #katedra-root — v. blokove na dnu datoteke. */
-    --bg:#f3eee3; --bg2:#f8f4ea; --bg3:#f3eee3; --card:#f8f4ea; --card2:#ece6d8;
-    --line:rgba(28,36,51,.16); --line2:rgba(28,36,51,.3);
-    --txt:#1c2433; --mut:#45413a; --mut2:#615c52;
-    --acc:#1c2433; --acc2:#1c2433; --acc3:#000; --acc-rgb:28,36,51;
-    --on-acc:#f3eee3; --on-acc2:#f3eee3;
-    --ok:#355e3b; --ok2:#355e3b; --ok3:#2f5a36; --ok-rgb:53,94,59;
-    --warn:#9a3b1e; --warn-rgb:154,59,30;
-    --bad:#9a3b1e; --bad-rgb:154,59,30;
-    --grad:#1c2433;
+    --bg:#f1f0ec; --bg2:#ffffff; --bg3:#f1f0ec; --card:#ffffff; --card2:#f6f5f1;
+    --line:#e2e0d9; --line2:#cfccc3;
+    --txt:#18202f; --mut:#5d6371; --mut2:#5d6371;
+    --acc:#18202f; --acc2:#18202f; --acc3:#000; --acc-rgb:24,32,47;
+    --on-acc:#ffffff; --on-acc2:#ffffff;
+    --ok:#2f6a42; --ok2:#2f6a42; --ok3:#2f6a42; --ok-rgb:47,106,66;
+    --warn:#a8441f; --warn-rgb:168,68,31;
+    --bad:#a8441f; --bad-rgb:168,68,31;
+    --grad:#18202f;
     /* papir — indeks, živi dokument, žig */
-    --paper:#f8f4ea; --paper2:#ece6d8; --paper3:#faf7f0;
-    --ink:#1c2433; --ink2:#45413a; --pline:rgba(28,36,51,.16);
+    --paper:#ffffff; --paper2:#f6f5f1; --paper3:#ffffff;
+    --ink:#18202f; --ink2:#5d6371; --pline:#e2e0d9;
     --pl-line:rgba(28,36,51,.14); --pl-line2:rgba(28,36,51,.22); --pl-line3:rgba(28,36,51,.1);
     --pl-edge:rgba(28,36,51,.3); --pl-edge2:rgba(28,36,51,.22); --pl-edge3:rgba(28,36,51,.26); --pl-edge4:rgba(28,36,51,.2);
     --pl-mut:#45413a; --pl-mut2:#6b665c; --pl-mut3:#615c52; --pl-crest:#1c2433;
     --pl-skel:#e8e3d6; --pl-skel2:#cdc8ba; --pl-ph:#b9bcc4; --pl-ph2:#cfd2da;
-    --rail:#d9d2c0; --stamp:#9a3b1e; --stamp-rgb:154,59,30; --gold:#9a3b1e;
-    --shadow-rgb:28,36,51; --grain:transparent; --scheme:light;
+    --rail:#d9d2c0; --stamp:#a8441f; --stamp-rgb:168,68,31; --gold:#a8441f;
+    --shadow-rgb:24,32,47; --grain:transparent; --scheme:light;
     --serif:Literata,Georgia,'Times New Roman',serif;
     --sans:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
-    --r:4px; --rs:4px;
+    --r:18px; --rs:12px;
     /* Skala tokena (novi kod; postojeća pravila ih još ne koriste) */
-    --fs-2xs:11px; --fs-xs:12px; --fs-sm:13px; --fs-md:15px; --fs-lg:18px; --fs-xl:22px; --fs-2xl:30px;
+    --fs-2xs:13px; --fs-xs:13px; --fs-sm:14px; --fs-md:15px; --fs-lg:18px; --fs-xl:22px; --fs-2xl:30px;
     --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px; --sp-8:48px;
-    --r-sm:4px; --r-md:4px; --r-lg:4px;
+    --r-sm:8px; --r-md:12px; --r-lg:18px;
     --sh-1:none; --sh-2:none;
-    --focus-ring:var(--acc);
+    --focus-ring:var(--desk-accent);
   }
   /* Tamna paleta: jedan blok, v. dno datoteke (html[data-theme='dark'] .katedra-page[data-skin]). */
   .katedra-page .landing-header-actions,.katedra-page .auth-header-actions,.katedra-page .legal-header-actions,.katedra-page .theme-utility-row{display:flex;align-items:center;gap:10px}
@@ -188,7 +188,7 @@
   .katedra-page .miss-box .chips span{background:rgba(var(--bad-rgb),.13);color:var(--bad);border-radius:4px;padding:2px 9px;font-size:11px;font-weight:700}
   .katedra-page .prompt-box{position:relative}
   .katedra-page .prompt-out{background:var(--paper3);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:12.3px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:var(--ink);max-height:560px;overflow-y:auto}
-  .katedra-page .copy-btn{width:100%;margin-top:12px;background:var(--grad);color:var(--on-acc);border:0;border-radius:12px;padding:13px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit;box-shadow:none;transition:.15s;display:flex;align-items:center;justify-content:center;gap:8px}
+  .katedra-page .copy-btn{width:100%;margin-top:12px;min-height:48px;background:var(--grad);color:var(--on-acc);border:0;border-radius:14px;padding:12px 20px;font-weight:600;font-size:16px;cursor:pointer;font-family:inherit;box-shadow:none;transition:background .18s}
   .katedra-page .copy-btn:active{transform:scale(.98)}
   .katedra-page .copy-btn.ok{background:var(--ok);color:#fff}
   .katedra-page .sticky-prev{position:sticky;top:64px}
@@ -961,364 +961,27 @@
   /* Papir je prazan dok tema ne postoji, pa ne smije nadvladati razgovor. */
   .katedra-page .kpaper{align-self:start}
 
-  /* ---------- LANDING PRECISION POLISH ----------
-     Jedini landing-specific source of truth. Zadrzava papir, serif i postojece
-     kartice, ali popravlja ritam, fokus i male interakcije bez novog UI sustava. */
-  .katedra-page.landing-page{
-    position:relative;
-    overflow-x:hidden;
-    --paper-shift-x:0px;
-    --paper-shift-y:0px;
-  }
-  .katedra-page.landing-page > *{position:relative;z-index:1}
-  .katedra-page.landing-page .landing-wrap{max-width:1040px;padding-bottom:76px}
-  .katedra-page.landing-page .landing-brand,
-  .katedra-page.landing-page .landing-brand-title,
-  .katedra-page.landing-page .landing-brand-subtitle{
-    color:var(--txt)!important;
-  }
-  .katedra-page.landing-page .landing-brand .k-brand-mark{
-    transition:transform .4s cubic-bezier(.22,.8,.24,1);
-    will-change:transform;
-  }
-  .katedra-page.landing-page .landing-brand-subtitle{
-    transition:transform .3s ease,color .3s ease;
-  }
-  .katedra-page.landing-page .landing-brand:hover .landing-brand-subtitle{transform:translateX(2px)}
-  .katedra-page.landing-page .landing-brand-title{transition:letter-spacing .3s ease}
-  .katedra-page.landing-page .landing-brand:hover .landing-brand-title{letter-spacing:.1px!important}
-  .katedra-page.landing-page .landing-header{
-    padding-top:22px;
-    padding-bottom:16px;
-    border-bottom:1px solid var(--line);
-  }
-  .katedra-page.landing-page .landing-header > div:first-child{min-width:0}
-  .katedra-page.landing-page .landing-header > a{
-    padding:7px 2px;
-    color:var(--acc)!important;
-    text-decoration:underline;
-    text-decoration-color:transparent;
-    text-underline-offset:5px;
-    transition:color .18s ease,text-decoration-color .18s ease;
-  }
-  .katedra-page.landing-page .landing-header > a:hover{
-    color:var(--acc2)!important;
-    text-decoration-color:currentColor;
-  }
-  .katedra-page.landing-page .landing-hero{
-    position:relative;
-    margin-top:clamp(58px,8vw,88px)!important;
-    margin-bottom:clamp(48px,7vw,72px)!important;
-    padding:0 12px 4px;
-  }
-  .katedra-page.landing-page .landing-hero::after{
-    content:'';
-    display:block;
-    width:min(180px,30%);
-    height:2px;
-    margin:clamp(38px,5vw,56px) auto 0;
-    background:var(--acc);
-    box-shadow:none;
-    opacity:.86;
-    transform-origin:center;
-    animation:landing-rule-in .7s ease-out .35s both;
-  }
-  .katedra-page.landing-page .landing-hero h2{
-    max-width:760px!important;
-    font-size:clamp(34px,5.5vw,58px)!important;
-    letter-spacing:-.055em!important;
-    line-height:1.08!important;
-    text-wrap:balance;
-  }
-  .katedra-page.landing-page .landing-hero p{
-    max-width:600px!important;
-    margin-top:18px!important;
-    font-size:16px!important;
-    line-height:1.65!important;
-  }
-  .katedra-page.landing-page .landing-actions{
-    gap:16px!important;
-    margin-top:30px!important;
-  }
-  .katedra-page.landing-page .landing-primary-cta,
-  .katedra-page.landing-page .landing-secondary-cta{
-    transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease,color .18s ease,background-color .18s ease;
-  }
-  .katedra-page.landing-page .landing-primary-cta{
-    width:260px!important;
-    height:48px!important;
-    margin-top:0!important;
-    letter-spacing:.1px;
-  }
-  .katedra-page.landing-page .landing-primary-cta:hover{
-    transform:translateY(-2px);
-    box-shadow:none;
-  }
-  .katedra-page.landing-page .landing-secondary-cta{
-    width:260px!important;
-    height:48px!important;
-    min-height:0;
-    margin-top:0!important;
-    background:transparent;
-    color:var(--mut);
-  }
-  .katedra-page.landing-page .landing-secondary-cta:hover{
-    transform:translateY(-1px);
-    border-color:var(--acc);
-    color:var(--txt);
-    background:rgba(var(--acc-rgb),.045);
-  }
-  .katedra-page.landing-page .landing-trust{
-    max-width:820px;
-    margin:0 auto 58px!important;
-    padding:24px 18px!important;
-    background:transparent;
-    border-top:1px solid var(--line2)!important;
-    border-bottom:1px solid var(--line2)!important;
-  }
-  .katedra-page.landing-page .landing-trust h3{
-    font-size:clamp(16px,2vw,18px)!important;
-    letter-spacing:-.2px;
-  }
-  .katedra-page.landing-page .landing-trust p{
-    max-width:600px!important;
-    line-height:1.65;
-  }
-  .katedra-page.landing-page .landing-proof{
-    max-width:900px;
-    margin:0 auto 58px;
-    padding:26px 0 22px;
-    display:grid;
-    grid-template-columns:minmax(220px,.78fr) minmax(0,1.22fr);
-    gap:34px;
-    border-top:1px solid var(--line2);
-    border-bottom:1px solid var(--line2);
-  }
-  .katedra-page.landing-page .landing-proof-kicker{
-    color:var(--acc);
-    font-size:12px;
-    font-weight:800;
-    letter-spacing:1.5px;
-    margin-bottom:10px;
-  }
-  .katedra-page.landing-page .landing-proof-intro h3{
-    font-family:var(--serif);
-    font-size:clamp(22px,3vw,30px);
-    line-height:1.15;
-    letter-spacing:-.5px;
-  }
-  .katedra-page.landing-page .landing-proof-intro p:not(.landing-proof-kicker){
-    color:var(--mut);
-    font-size:13.5px;
-    line-height:1.6;
-    margin-top:12px;
-    max-width:34ch;
-  }
-  .katedra-page.landing-page .landing-proof-intro strong{
-    display:inline-block;
-    margin-top:16px;
-    color:var(--txt);
-    font-size:12px;
-    font-weight:800;
-  }
-  .katedra-page.landing-page .landing-proof-flow{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:0 22px;
-    list-style:none;
-    margin:0;
-    padding:0;
-  }
-  .katedra-page.landing-page .landing-proof-flow > li{
-    position:relative;
-    padding:2px 0 17px 34px;
-    min-height:70px;
-    border-bottom:1px solid var(--line);
-  }
-  .katedra-page.landing-page .landing-proof-flow > li:nth-child(3),
-  .katedra-page.landing-page .landing-proof-flow > li:nth-child(4){
-    padding-top:17px;
-    border-bottom:0;
-  }
-  .katedra-page.landing-page .landing-proof-flow span{
-    position:absolute;
-    left:0;
-    top:2px;
-    color:var(--acc);
-    font-size:12px;
-    font-weight:800;
-    letter-spacing:.8px;
-  }
-  .katedra-page.landing-page .landing-proof-flow b,
-  .katedra-page.landing-page .landing-proof-flow em{display:block}
-  .katedra-page.landing-page .landing-proof-flow b{font-size:13px;font-weight:800}
-  .katedra-page.landing-page .landing-proof-flow em{color:var(--mut);font-size:12px;font-style:normal;line-height:1.45;margin-top:3px}
-  .katedra-page.landing-page .landing-proof-note{
-    grid-column:1/-1;
-    color:var(--mut2);
-    font-size:12px;
-    line-height:1.5;
-    margin-top:2px;
-  }
-  .katedra-page.landing-page .landing-comparison{
-    max-width:900px;
-    margin:0 auto 58px;
-    padding:26px 0 22px;
-    display:grid;
-    grid-template-columns:minmax(220px,.78fr) minmax(0,1.22fr);
-    gap:34px;
-    border-bottom:1px solid var(--line2);
-  }
-  .katedra-page.landing-page .landing-comparison-intro h3{
-    font-family:var(--serif);
-    font-size:clamp(22px,3vw,30px);
-    line-height:1.15;
-    letter-spacing:-.5px;
-  }
-  .katedra-page.landing-page .landing-comparison-intro p:not(.landing-proof-kicker){
-    max-width:34ch;
-    margin-top:12px;
-    color:var(--mut);
-    font-size:13.5px;
-    line-height:1.6;
-  }
-  .katedra-page.landing-page .landing-comparison-scroll{min-width:0;overflow-x:auto}
-  .katedra-page.landing-page .landing-comparison table{width:100%;min-width:510px;border-collapse:collapse;text-align:left;font-size:12px}
-  .katedra-page.landing-page .landing-comparison th,
-  .katedra-page.landing-page .landing-comparison td{padding:12px 10px;border-top:1px solid var(--line);vertical-align:top;line-height:1.45}
-  .katedra-page.landing-page .landing-comparison thead th{padding-top:0;border-top:0;color:var(--mut2);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
-  .katedra-page.landing-page .landing-comparison tbody th{width:25%;color:var(--txt);font-weight:800}
-  .katedra-page.landing-page .landing-comparison td{color:var(--mut)}
-  .katedra-page.landing-page .landing-comparison td:last-child{color:var(--txt)}
-  .katedra-page.landing-page .landing-pass-includes{margin:13px 0 0;padding:10px 0 0;border-top:1px solid var(--line);list-style:none;color:var(--mut);font-size:11px;line-height:1.55;text-align:left}
-  .katedra-page.landing-page .landing-pass-includes li{position:relative;padding-left:13px}
-  .katedra-page.landing-page .landing-pass-includes li::before{content:'+';position:absolute;left:0;color:var(--acc);font-weight:800}
-  .katedra-page.landing-page .landing-pass-term{margin-top:10px;color:var(--mut2);font-size:10px;letter-spacing:.04em;text-transform:uppercase}
-  .katedra-page.landing-page .landing-pass-card{
-    min-height:164px;
-    padding:20px 16px!important;
-    border-color:var(--line)!important;
-    background:var(--card)!important;
-    transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background-color .18s ease;
-  }
-  .katedra-page.landing-page .landing-pass-card:hover{
-    transform:translateY(-3px);
-    border-color:var(--acc)!important;
-    background:var(--card2)!important;
-    box-shadow:none;
-  }
-  .katedra-page.landing-page .landing-pass-card > div:nth-child(2){
-    margin:8px 0!important;
-    font-size:25px!important;
-  }
-  .katedra-page.landing-page .landing-pricing > p{
-    max-width:620px;
-    margin:14px auto 0!important;
-    line-height:1.5;
-  }
-  .katedra-page.landing-page .landing-final-cta{
-    margin-bottom:42px!important;
-    padding-top:0;
-  }
-  .katedra-page.landing-page .landing-footer{
-    row-gap:10px!important;
-  }
-  .katedra-page.landing-page a:focus-visible{
-    outline:3px solid rgba(var(--acc-rgb),.38);
-    outline-offset:4px;
-  }
-  .katedra-page.landing-page[data-motion-ready="true"] [data-reveal="true"]{
-    opacity:0;
-    transform:translateY(12px);
-    transition:opacity .55s ease,transform .55s cubic-bezier(.22,.8,.24,1);
-  }
-  .katedra-page.landing-page[data-motion-ready="true"] [data-reveal="true"][data-revealed="true"]{
-    opacity:1;
-    transform:none;
-  }
-  .katedra-page.landing-page[data-motion-ready="true"] .landing-price-grid > a:nth-child(2){transition-delay:.08s}
-  .katedra-page.landing-page[data-motion-ready="true"] .landing-price-grid > a:nth-child(3){transition-delay:.16s}
-  @keyframes landing-rule-in{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:.78}}
-  @media(max-width:620px){
-    .katedra-page.landing-page .landing-proof{grid-template-columns:1fr;gap:22px;margin-bottom:46px}
-    .katedra-page.landing-page .landing-proof-intro p:not(.landing-proof-kicker){max-width:none}
-    .katedra-page.landing-page .landing-proof-flow{grid-template-columns:1fr}
-    .katedra-page.landing-page .landing-proof-flow > li:nth-child(3),
-    .katedra-page.landing-page .landing-proof-flow > li:nth-child(4){padding-top:14px;border-bottom:1px solid var(--line)}
-    .katedra-page.landing-page .landing-proof-flow > div:last-child{border-bottom:0}
-    .katedra-page.landing-page .landing-comparison{grid-template-columns:1fr;gap:22px;margin-bottom:46px}
-    .katedra-page.landing-page .landing-comparison-intro p:not(.landing-proof-kicker){max-width:none}
-  }
-  @media(max-width:560px){
-    .katedra-page.landing-page .landing-hero{margin-top:46px!important;padding:0 2px 2px}
-    .katedra-page.landing-page .landing-actions{flex-direction:column;align-items:stretch}
-    .katedra-page.landing-page .landing-primary-cta,
-    .katedra-page.landing-page .landing-secondary-cta{width:100%!important;max-width:none!important}
-    .katedra-page.landing-page .landing-trust{margin-bottom:46px!important;padding:20px 8px!important}
-    .katedra-page.landing-page .landing-pass-card{min-height:0}
-    .katedra-page.landing-page .landing-footer{justify-content:flex-start!important}
-  }
-  @media(prefers-reduced-motion:reduce){
-    .katedra-page.landing-page::before,
-    .katedra-page.landing-page::after,
-    .katedra-page.landing-page .landing-hero::after{animation:none}
-    .katedra-page.landing-page[data-motion-ready="true"] [data-reveal="true"]{opacity:1;transform:none;transition:none}
-    .katedra-page.landing-page .landing-primary-cta,
-    .katedra-page.landing-page .landing-secondary-cta,
-    .katedra-page.landing-page .landing-pass-card{transition:none}
-  }
-
   /* ---------- LEGAL DOCUMENTS + SUMMARY MODAL ---------- */
   .katedra-page.legal-page .legal-shell{max-width:900px!important;padding-bottom:0}
-  .katedra-page.legal-page .legal-header{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:18px;
-    padding:24px 0 18px;
-    border-bottom:1px solid var(--line);
-  }
-  .katedra-page.legal-page .legal-brand{
-    display:flex;
-    align-items:center;
-    gap:12px;
-    min-width:220px;
-    color:var(--gold)!important;
-    text-decoration:none;
-  }
-  .katedra-page.legal-page .legal-brand .logo-badge{
-    width:44px;
-    height:44px;
-    color:var(--gold);
-    border-color:var(--gold);
-  }
+  .katedra-page.legal-page .legal-header{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;background:var(--desk-top);color:var(--desk-top-ink);box-shadow:0 0 0 100vmax var(--desk-top);clip-path:inset(0 -100vmax)}
+  .katedra-page.legal-page .legal-brand{display:flex;align-items:center;gap:12px;min-width:0;min-height:44px;color:inherit;text-decoration:none}
+  .katedra-page.legal-page .legal-brand .logo-badge{width:40px;height:40px;border:0;border-radius:12px;background:var(--desk-top-ink);color:#18202f;font-size:21px;font-weight:600}
   .katedra-page.legal-page .legal-brand-title,
-  .katedra-page.legal-page .legal-brand-subtitle{display:block;color:var(--gold)}
-  .katedra-page.legal-page .legal-brand-title{font-size:20px;line-height:1.1}
-  .katedra-page.legal-page .legal-brand-subtitle{font-size:12px;margin-top:3px}
+  .katedra-page.legal-page .legal-brand-subtitle{display:block}
+  .katedra-page.legal-page .legal-brand-title{font:600 19px/1.25 var(--serif)}
+  .katedra-page.legal-page .legal-brand-subtitle{color:var(--desk-top-soft);font-size:14px}
   .katedra-page.legal-page .legal-header-action,
   .katedra-page.legal-page .legal-back,
   .katedra-page.legal-page .legal-footer-links a{color:var(--acc);text-decoration:none}
-  .katedra-page.legal-page .legal-header-action{font-size:13px;font-weight:700}
+  .katedra-page.legal-page .legal-header .legal-header-action{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.08);color:var(--desk-top-ink);font-size:15px;font-weight:500;white-space:nowrap}
+  .katedra-page.legal-page .legal-header .theme-toggle{border-color:transparent;background:rgba(255,255,255,.08);color:var(--desk-top-ink)}
   .katedra-page.legal-page .legal-header-action:hover,
   .katedra-page.legal-page .legal-back:hover,
   .katedra-page.legal-page .legal-footer-links a:hover{text-decoration:underline;text-underline-offset:4px}
   .katedra-page.legal-page .legal-hero{padding:46px 0 28px;max-width:700px}
-  .katedra-page.legal-page .legal-kicker{
-    color:var(--gold);
-    font-size:11px;
-    font-weight:800;
-    letter-spacing:.14em;
-    text-transform:uppercase;
-    margin-bottom:9px;
-  }
-  .katedra-page.legal-page .legal-title{
-    font-family:var(--serif);
-    font-size:clamp(30px,5vw,46px);
-    line-height:1.08;
-    letter-spacing:-.6px;
-  }
-  .katedra-page.legal-page .legal-meta{margin-top:12px;color:var(--mut);font-size:13px;line-height:1.55}
+  .katedra-page.legal-page .legal-kicker{display:none}
+  .katedra-page.legal-page .legal-title{font:600 clamp(32px,5vw,46px)/1.12 var(--serif);letter-spacing:-.02em}
+  .katedra-page.legal-page .legal-meta{margin-top:12px;color:var(--mut);font-size:15px;line-height:1.55}
   .katedra-page.legal-page .legal-alert{
     border:1px solid rgba(var(--warn-rgb),.52);
     border-radius:var(--r);
@@ -1326,7 +989,7 @@
     line-height:1.55;
     box-shadow:none;
   }
-  .katedra-page.legal-page .legal-back{display:inline-block;font-size:13px;margin:3px 0 2px}
+  .katedra-page.legal-page .legal-back{display:inline-flex;align-items:center;min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:4px}
   .katedra-page.legal-page .legal-document{
     margin-top:18px!important;
     padding:32px 34px!important;
@@ -1335,12 +998,12 @@
     line-height:1.7!important;
     box-shadow:none;
   }
-  .katedra-page.legal-page .legal-document h2{font-size:18px;margin-top:28px;margin-bottom:8px;color:var(--txt)}
+  .katedra-page.legal-page .legal-document h2{margin:32px 0 10px;font:600 21px/1.3 var(--serif);color:var(--txt)}
   .katedra-page.legal-page .legal-document h2:first-child{margin-top:0}
   .katedra-page.legal-page .legal-document p + h2,
   .katedra-page.legal-page .legal-document ul + h2{margin-top:30px}
   .katedra-page.legal-page .legal-document p,
-  .katedra-page.legal-page .legal-document li{font-size:14px}
+  .katedra-page.legal-page .legal-document li{font-size:16px;line-height:1.65}
   .katedra-page.legal-page .legal-document a,
   .katedra-page.legal-page .legal-sources a{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
   .katedra-page.legal-page .legal-document ul{padding-left:22px;margin-top:7px}
@@ -1386,13 +1049,13 @@
     outline:none;
     animation:legal-modal-in .2s ease-out;
   }
-  .katedra-page .legal-modal h2{font-family:var(--serif);font-size:28px;line-height:1.12;letter-spacing:-.35px}
-  .katedra-page .legal-modal-intro{margin-top:12px;font-size:14px;line-height:1.6;color:var(--mut)}
+  .katedra-page .legal-modal h2{font:600 25px/1.2 var(--serif);letter-spacing:-.015em}
+  .katedra-page .legal-modal-intro{margin-top:12px;font-size:15px;line-height:1.6;color:var(--mut)}
   .katedra-page .legal-modal-list{margin:18px 0 0;padding-left:20px;line-height:1.55}
-  .katedra-page .legal-modal-list li{font-size:13.5px}
+  .katedra-page .legal-modal-list li{font-size:15px}
   .katedra-page .legal-modal-list li + li{margin-top:9px}
-  .katedra-page .legal-modal-note{margin-top:18px;padding:12px 14px;border-left:3px solid var(--gold);background:rgba(138,109,28,.08);font-size:12.5px;line-height:1.55;color:var(--mut)}
-  .katedra-page .legal-modal-close{position:absolute;top:12px;right:14px;border:0;background:transparent;color:var(--mut);font:28px/1 Arial,sans-serif;cursor:pointer;padding:4px 7px}
+  .katedra-page .legal-modal-note{margin-top:18px;padding:14px 16px;border-radius:14px;background:var(--desk-tint);font-size:15px;line-height:1.55;color:var(--mut)}
+  .katedra-page .legal-modal-close{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--mut);font:26px/1 Arial,sans-serif;cursor:pointer}
   .katedra-page .legal-modal-close:hover{color:var(--txt)}
   .katedra-page .legal-modal-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px}
   .katedra-page .legal-modal-actions .copy-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
@@ -1409,205 +1072,37 @@
   }
   @media(prefers-reduced-motion:reduce){.katedra-page .legal-modal{animation:none}}
 
-  /* ---------- AUTH EDITORIAL SHELL ---------- */
+  /* Prijava, registracija i lozinka: auth.css. Naslovnica: landing.css. */
   .katedra-page.auth-page{
     min-height:100vh;
-    padding:0 16px 44px;
-  }
-  .katedra-page.auth-page .auth-shell{max-width:1080px;margin:0 auto;padding:0 16px}
-  .katedra-page.auth-page .auth-header{
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:18px;
-    padding:24px 0 18px;
-    border-bottom:1px solid var(--line);
-  }
-  .katedra-page.auth-page .auth-brand{
-    display:flex;
-    align-items:center;
-    gap:12px;
-    min-width:0;
-    color:var(--txt)!important;
-    text-decoration:none;
-  }
-  .katedra-page.auth-page .auth-brand-title,
-  .katedra-page.auth-page .auth-brand-subtitle{display:block}
-  .katedra-page.auth-page .auth-brand-title{color:var(--txt)}
-  .katedra-page.auth-page .auth-brand-subtitle{color:var(--mut)}
-  .katedra-page.auth-page .auth-brand-title{font-size:20px;line-height:1.1}
-  .katedra-page.auth-page .auth-brand-subtitle{font-size:12px;margin-top:3px}
-  .katedra-page.auth-page .auth-header-link,
-  .katedra-page.auth-page .auth-links a,
-  .katedra-page.auth-page .auth-footer a{color:var(--acc);text-decoration:none}
-  .katedra-page.auth-page .auth-header-link{font-size:13px;font-weight:700}
-  .katedra-page.auth-page .auth-header-link:hover,
-  .katedra-page.auth-page .auth-links a:hover,
-  .katedra-page.auth-page .auth-footer a:hover{text-decoration:underline;text-underline-offset:4px}
-  .katedra-page.auth-page .auth-layout{
-    display:grid;
-    grid-template-columns:minmax(0,1fr) minmax(350px,420px);
-    align-items:center;
-    gap:clamp(48px,8vw,112px);
-    min-height:calc(100vh - 170px);
-    padding:54px 0 64px;
-  }
-  .katedra-page.auth-page .auth-intro{max-width:520px}
-  .katedra-page.auth-page .auth-kicker{
-    color:var(--acc);
-    font-size:11px;
-    font-weight:800;
-    letter-spacing:.14em;
-    text-transform:uppercase;
-    margin-bottom:10px;
-  }
-  .katedra-page.auth-page .auth-intro h1{
-    font-family:var(--serif);
-    font-size:clamp(34px,5vw,58px);
-    line-height:1.03;
-    letter-spacing:-.9px;
-    max-width:8ch;
-  }
-  .katedra-page.auth-page .auth-intro-copy{max-width:460px;margin-top:20px;color:var(--mut);font-size:16px;line-height:1.65}
-  .katedra-page.auth-page .auth-note{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-    max-width:410px;
-    margin-top:32px;
-    padding:15px 0 0;
-    border-top:1px solid var(--line2);
-    color:var(--mut);
-    font-size:13px;
-    line-height:1.55;
-  }
-  .katedra-page.auth-page .auth-note-mark{
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    width:28px;
-    height:28px;
-    flex:0 0 28px;
-    border:1px solid var(--acc);
-    border-radius:50%;
-    color:var(--acc);
-    font-family:var(--serif);
-    font-weight:800;
-  }
-  .katedra-page.auth-page .auth-card{
-    padding:30px 30px 24px;
-    border:1px solid var(--line);
-    border-radius:var(--r);
-    background:var(--paper);
-    box-shadow:none;
-  }
-  .katedra-page.auth-page .auth-card-head{padding-bottom:18px;border-bottom:1px solid var(--line)}
-  .katedra-page.auth-page .auth-card-head .auth-kicker{margin-bottom:7px}
-  .katedra-page.auth-page .auth-card-head h2{font-family:var(--serif);font-size:30px;line-height:1.1;letter-spacing:-.4px}
-  .katedra-page.auth-page .auth-card-head > p:last-child{margin-top:7px;color:var(--mut);font-size:13px}
-  .katedra-page.auth-page .auth-form{margin-top:20px}
-  .katedra-page.auth-page .auth-form .fld + .fld{margin-top:14px}
-  .katedra-page.auth-page .auth-form .copy-btn{width:100%;margin-top:4px}
-  .katedra-page.auth-page .auth-links{display:flex;flex-wrap:wrap;gap:5px 10px;margin-top:18px;color:var(--mut);font-size:12.5px;line-height:1.5}
-  .katedra-page.auth-page .auth-links a:last-child{width:100%;margin-top:2px}
-  .katedra-page.auth-page .auth-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--line);color:var(--mut2);font-size:11.5px}
-  @media(max-width:760px){
-    .katedra-page.auth-page .auth-shell{padding:0}
-    .katedra-page.auth-page .auth-layout{grid-template-columns:1fr;gap:30px;min-height:0;padding:42px 0 48px}
-    .katedra-page.auth-page .auth-intro{max-width:520px}
-    .katedra-page.auth-page .auth-intro h1{max-width:none;font-size:clamp(34px,10vw,48px)}
-    .katedra-page.auth-page .auth-intro-copy{margin-top:14px;font-size:14.5px}
-    .katedra-page.auth-page .auth-note{margin-top:22px}
-    .katedra-page.auth-page .auth-card{max-width:520px}
-  }
-  @media(max-width:480px){
-    .katedra-page.auth-page{padding:0 12px 28px}
-    .katedra-page.auth-page .auth-header{padding-top:18px}
-    .katedra-page.auth-page .auth-brand{min-width:0}
-    .katedra-page.auth-page .auth-header-link{font-size:12px}
-    .katedra-page.auth-page .auth-card{padding:24px 20px 20px}
-    .katedra-page.auth-page .auth-footer{display:block}
-    .katedra-page.auth-page .auth-footer span + span{display:block;margin-top:6px}
-  }
-  .katedra-page.auth-page .auth-shell,
-  .katedra-page.legal-page .legal-shell{animation:katedra-page-in .45s cubic-bezier(.22,.8,.24,1) both}
-  @keyframes katedra-page-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-  @media(prefers-reduced-motion:reduce){
-    .katedra-page.landing-page::before{display:none}
-    .katedra-page.auth-page .auth-shell,
-    .katedra-page.legal-page .legal-shell{animation:none}
   }
 
   /* Legacy skin declarations live above this point. Keep the user's global
      dark-mode preference as the final palette authority on those screens. */
   html[data-theme='dark'] .katedra-page,
   html[data-theme='dark'] .katedra-page[data-skin]{
-    --bg:#141a24; --bg2:#1b2330; --bg3:#141a24; --card:#1b2330; --card2:#171e29;
-    --line:rgba(243,238,227,.16); --line2:rgba(243,238,227,.32);
-    --txt:#f3eee3; --mut:#cfc8b9; --mut2:#aea797;
-    --acc:#f3eee3; --acc2:#f3eee3; --acc3:#fff; --acc-rgb:243,238,227;
-    --on-acc:#1c2433; --on-acc2:#1c2433;
-    --ok:#8fbf98; --ok2:#9bcfa5; --ok3:#8fbf98; --ok-rgb:143,191,152;
-    --warn:#e59a78; --warn-rgb:229,154,120;
-    --bad:#e59a78; --bad-rgb:229,154,120;
-    --grad:#f3eee3;
-    --paper:#1b2330; --paper2:#171e29; --paper3:#222c3b;
-    --ink:#f3eee3; --ink2:#cfc8b9; --pline:rgba(243,238,227,.16);
+    --bg:#0d1118; --bg2:#1a212d; --bg3:#0d1118; --card:#1a212d; --card2:#1f2734;
+    --line:#2d3747; --line2:#46536a;
+    --txt:#f1eee7; --mut:#a9b0bf; --mut2:#a9b0bf;
+    --acc:#f1eee7; --acc2:#f1eee7; --acc3:#fff; --acc-rgb:241,238,231;
+    --on-acc:#18202f; --on-acc2:#18202f;
+    --ok:#9bcfa5; --ok2:#9bcfa5; --ok3:#9bcfa5; --ok-rgb:155,207,165;
+    --warn:#eda27f; --warn-rgb:237,162,127;
+    --bad:#eda27f; --bad-rgb:237,162,127;
+    --grad:#f1eee7;
+    --paper:#1a212d; --paper2:#1f2734; --paper3:#1f2734;
+    --ink:#f1eee7; --ink2:#a9b0bf; --pline:#2d3747;
     --pl-line:rgba(243,238,227,.13); --pl-line2:rgba(243,238,227,.23); --pl-line3:rgba(243,238,227,.1);
     --pl-edge:rgba(243,238,227,.28); --pl-edge2:rgba(243,238,227,.18); --pl-edge3:rgba(243,238,227,.22); --pl-edge4:rgba(243,238,227,.18);
     --pl-mut:#cfc8b9; --pl-mut2:#aea797; --pl-mut3:#aea797; --pl-crest:#f3eee3;
     --pl-skel:#2a3444; --pl-skel2:#3b475a; --pl-ph:#b9c5cc; --pl-ph2:#9fadb6;
-    --rail:#33405a; --stamp:#e59a78; --stamp-rgb:229,154,120; --gold:#e59a78;
+    --rail:#33405a; --stamp:#eda27f; --stamp-rgb:237,162,127; --gold:#eda27f;
     --shadow-rgb:0,0,0; --grain:transparent; --scheme:dark;
   }
 .katedra-page.auth-page{overflow-x:hidden}
 .katedra-page.auth-page .auth-shell{width:min(100%,1080px);min-width:0}
-.account-overview{margin-top:20px;min-width:0;overflow:hidden}
-.account-overview h2{margin:4px 0 4px;font-family:var(--serif, Georgia, serif);font-size:28px;font-weight:500}
-.account-email{margin:0;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
-.account-admin-link{margin:8px 0 0;font-size:13px}.account-admin-link a{color:var(--acc)}
-.account-subsection{min-width:0;margin-top:24px;padding-top:18px;border-top:1px solid var(--line, #d8d1c4)}
-.account-subsection h3{margin:0 0 10px;font-family:var(--serif, Georgia, serif);font-size:20px;font-weight:500}
-.account-overview-grid { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--line, #d8d1c4); }
-.account-overview-grid div { padding: 14px 12px 14px 0; border-right: 1px solid var(--line, #d8d1c4); }
-.account-overview-grid div + div { padding-left: 12px; }
-.account-overview-grid div:last-child { border-right: 0; }
-.account-overview-grid b, .account-overview-grid span { display: block; }
-.account-overview-grid b { font-size: 24px; }
-.account-overview-grid span { margin-top: 2px; color: var(--mut); font-size: 12px; }
-.account-project-list { margin: 18px 0 0; padding: 0; list-style: none; }
-.account-project-list li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line, #d8d1c4); }
+.account-overview{min-width:0}
 .account-project-copy{min-width:0;overflow-wrap:anywhere;flex:1 1 auto}
-.account-project-list b, .account-project-list small { display: block; }
-.account-project-list small { margin-top: 3px; color: var(--mut); font-size: 12px; }
-.account-project-list a, .account-data-actions a { color: var(--acc); }
-.account-pass-list{margin:0;padding:0;list-style:none}
-.account-pass-list li{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line, #d8d1c4)}
-.account-pass-list li:last-child{border-bottom:0}
-.account-pass-list b,.account-pass-list small{display:block}
-.account-pass-list small{margin-top:3px;color:var(--mut);font-size:12px}
-.account-pass-list li>span{align-self:center;color:var(--ok);font-size:12px;font-weight:700;white-space:nowrap}
-.account-pass-list li>span[data-status='expired'],.account-pass-list li>span[data-status='inactive']{color:var(--mut)}
-.account-data-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; color: var(--mut); font-size: 12px; }
-.account-usage-note { margin: 14px 0 0; color: var(--mut); font-size: 12px; line-height: 1.5; }
-.account-availability-note{margin:14px 0;color:var(--mut);font-size:12px;line-height:1.55}
-.account-privacy { margin-top: 20px; }
-.account-privacy h2 { margin: 4px 0 8px; font-family: var(--serif, Georgia, serif); font-size: 24px; font-weight: 500; }
-.account-privacy p { color: var(--mut); font-size: 13px; line-height: 1.6; }
-.account-privacy a { color: var(--acc); }
-.account-delete-form { display: grid; gap: 8px; margin-top: 14px; }
-.account-delete-form label { font-size: 12px; font-weight: 700; }
-.account-delete-form input { width: 100%; padding: 10px 12px; border: 1px solid var(--line, #d8d1c4); background: var(--paper, #fffdf8); color: inherit; }
-.account-delete-form p { color: var(--bad); }
-.account-delete-form div { display: flex; gap: 10px; align-items: center; }
-.katedra-page .onb-project-note{margin:10px 0 0;color:var(--mut);font-size:12px;line-height:1.55}
-@media (max-width: 560px) {
-  .account-overview-grid { grid-template-columns: 1fr; }
-  .account-overview-grid div, .account-overview-grid div + div { padding: 10px 0; border-right: 0; border-bottom: 1px solid var(--line, #d8d1c4); }
-  .account-overview-grid div:last-child { border-bottom: 0; }
-  .account-data-actions { align-items: flex-start; flex-direction: column; }
-  .account-pass-list li{align-items:flex-start;flex-direction:column;gap:5px}
-}
 .admin-page-header{max-width:720px;margin:54px 0 26px}
 .admin-page-header h1{margin:6px 0 10px;font-family:var(--serif,Georgia,serif);font-size:clamp(38px,6vw,64px);font-weight:500;letter-spacing:-.03em}
 .admin-page-lede{max-width:620px;margin:0;color:var(--mut);font-size:16px;line-height:1.6}

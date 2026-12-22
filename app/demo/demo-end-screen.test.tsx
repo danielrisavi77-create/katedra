@@ -23,14 +23,14 @@ function value(label: string): string {
 describe('DemoEndScreen', () => {
   it('shows the finished values, duration, sources with verification status and the Word export', async () => {
     const onExportDocx = vi.fn()
-    const { container } = render(<DemoEndScreen summary={summary} manuscript={demoManuscriptFixture()} onExportDocx={onExportDocx} ductura={unfilled} loadFacts={loadFacts} />)
+    const { container } = render(<DemoEndScreen summary={summary} session={finishedSessionFixture()} manuscript={demoManuscriptFixture()} onExportDocx={onExportDocx} ductura={unfilled} loadFacts={loadFacts} />)
 
     expect(screen.getByRole('heading', { name: 'Rad je napisan' })).toBeTruthy()
     expect(value('Vrijeme izrade')).toBe('12 min 34 s')
-    expect(value('Riječi')).toBe('10oko 1 str.')
-    expect(value('Izvori na popisu rada')).toBe('3provjereno 2, neprovjereno 1')
-    expect(value('Provjera citata')).toBe('3 za provjeru2 pogl., ozbiljnih 2')
-    expect(value('Završni pregled')).toBe('1 nalazaozbiljnih 1')
+    expect(value('Riječi')).toBe('10')
+    expect(value('Izvori na popisu rada')).toBe('3identitet potvrđen: 2')
+    expect(value('Provjera citata')).toBe('provedena2 pogl., 3 nalaza')
+    expect(value('Završni pregled')).toBe('1 nalazozbiljnih 1')
     expect(value('Izjava o korištenju AI alata')).toBe('prijedlog napisan')
     expect(screen.getByText(/Plan rada: oko 8 str\. bez literature/)).toBeTruthy()
 
@@ -49,18 +49,18 @@ describe('DemoEndScreen', () => {
   })
 
   it('shows a visible TODO marker instead of any Ductura claim until the owner fills the text in', () => {
-    render(<DemoEndScreen summary={summary} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    render(<DemoEndScreen summary={summary} session={finishedSessionFixture()} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
     const marker = document.querySelector('[data-todo="ductura"]')
     expect(marker?.textContent).toBe(DUCTURA_TODO_OZNAKA)
     expect(marker?.getAttribute('role')).toBe('note')
   })
 
   it('negative control: owner text replaces the marker, and a filled flag without text keeps it', () => {
-    const { rerender } = render(<DemoEndScreen summary={summary} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={{ ...unfilled, popunjeno: true, odlomci: ['Vlasnikov odlomak.'] }} loadFacts={loadFacts} />)
+    const { rerender } = render(<DemoEndScreen summary={summary} session={finishedSessionFixture()} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={{ ...unfilled, popunjeno: true, odlomci: ['Vlasnikov odlomak.'] }} loadFacts={loadFacts} />)
     expect(screen.getByText('Vlasnikov odlomak.')).toBeTruthy()
     expect(document.querySelector('[data-todo="ductura"]')).toBeNull()
 
-    rerender(<DemoEndScreen summary={summary} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={{ ...unfilled, popunjeno: true, odlomci: ['  '] }} loadFacts={loadFacts} />)
+    rerender(<DemoEndScreen summary={summary} session={finishedSessionFixture()} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={{ ...unfilled, popunjeno: true, odlomci: ['  '] }} loadFacts={loadFacts} />)
     expect(document.querySelector('[data-todo="ductura"]')).not.toBeNull()
   })
 
@@ -71,9 +71,9 @@ describe('DemoEndScreen', () => {
       session.chapters[id] = { ...chapter, citations: { ...chapter.citations!, status: 'failed', aiFailed: true, counts: { total: 0, kriticno: 0, vazno: 0, sitno: 0, markers: 0 } } }
     }
     const failed = summarizeDemo(session, demoManuscriptFixture(), { startedAt: 0, finishedAt: 1_000 })
-    render(<DemoEndScreen summary={failed} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
-    expect(value('Provjera citata')).toBe('nije dovršenaAI provjera nije uspjela u 2 pogl.; dovršeno 0 pogl., lokalnih nalaza 0, ozbiljnih 0')
-    expect(value('Provjera citata')).not.toContain('0 za provjeru')
+    render(<DemoEndScreen summary={failed} session={session} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    expect(value('Provjera citata')).toBe('nije dovršenaAI provjera nije uspjela u 2 pogl.; dovršeno 0 pogl.')
+    expect(value('Provjera citata')).not.toContain('bez nalaza')
   })
 
   it('tells the presenter when chapters still wait for a decision', () => {
@@ -81,7 +81,33 @@ describe('DemoEndScreen', () => {
     session.chapters['chapter:s2'] = { ...session.chapters['chapter:s2'], decision: 'pending' }
     session.tasks = session.tasks.map((task) => task.id === 'chapter:s2' ? { ...task, status: 'needs_decision' } : task)
     const pending = summarizeDemo(session, demoManuscriptFixture(), { startedAt: 0, finishedAt: 1_000 })
-    render(<DemoEndScreen summary={pending} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    render(<DemoEndScreen summary={pending} session={session} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
     expect(screen.getByText(/Poglavlja koja još čekaju odluku: 1\./)).toBeTruthy()
+  })
+
+  it('counts pages with the studio page model instead of the 300-words estimate', async () => {
+    const text = 'Rečenica o izlaznosti mladih. '.repeat(40)
+    const manuscript = demoManuscriptFixture()
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }
+    manuscript.sections = [
+      { id: 's1', title: 'Uvod', kind: 'chapter', order: 0, status: 'approved', content: doc, updatedAt: manuscript.updatedAt },
+      { id: 's2', title: 'Analiza', kind: 'chapter', order: 1, status: 'approved', content: doc, updatedAt: manuscript.updatedAt },
+    ]
+    render(<DemoEndScreen summary={summary} session={finishedSessionFixture()} manuscript={manuscript} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    // Naslovnica, sadržaj i dva poglavlja počinju na novoj stranici; procjena iz 10 riječi bila bi 1.
+    await screen.findByText('Stranice', undefined, { timeout: 5000 })
+    expect(Number.parseInt(value('Stranice'), 10)).toBeGreaterThanOrEqual(4)
+  })
+
+  it('gives no source tasks: only places the author alone can fill are listed', () => {
+    const { container, rerender } = render(<DemoEndScreen summary={summary} session={finishedSessionFixture()} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    expect(container.querySelector('.demo-metrics')?.textContent).not.toMatch(/za provjeru|neprovjereno|provjeri|Mjesta za autora/i)
+    expect(screen.queryByText('Vlastiti podaci autora')).toBeNull()
+
+    // Negativna kontrola: podatak koji zna samo autor i dalje se vidi.
+    const session = finishedSessionFixture()
+    session.chapters['chapter:s1'] = { ...session.chapters['chapter:s1'], text: 'Anketu je ispunilo [PODATAK: broj ispitanika] studenata.' }
+    rerender(<DemoEndScreen summary={summarizeDemo(session, demoManuscriptFixture(), { startedAt: 0, finishedAt: 1_000 })} session={session} manuscript={demoManuscriptFixture()} onExportDocx={vi.fn()} ductura={unfilled} loadFacts={loadFacts} />)
+    expect(value('Vlastiti podaci autora')).toBe('1mjesta koja zna samo autor')
   })
 })

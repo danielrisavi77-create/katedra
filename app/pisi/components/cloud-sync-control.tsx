@@ -96,7 +96,6 @@ export function CloudSyncConflictDialog({ conflict, notice = '', onResolve }: {
   return (
     <div className="pis-cloud-backdrop">
       <div className="pis-cloud-modal" role="alertdialog" aria-modal="true" aria-labelledby="pis-cloud-conflict-title">
-        <p className="pis-kicker">Spremanje na račun</p>
         <h2 id="pis-cloud-conflict-title">Ovaj rad je mijenjan i na drugom uređaju.</h2>
         <p>Na računu je verzija{when ? ` spremljena ${when}` : ''}, a ovdje imaš izmjene koje tamo nisu. Odaberi koju verziju nastavljaš. Druga se sprema u lokalnu povijest verzija na ovom uređaju, pa se ništa ne gubi.</p>
         {notice && <p className="pis-cloud-notice" role="alert">{notice}</p>}
@@ -115,7 +114,6 @@ export function RemoteProjectsList({ projects, localProjectId }: { projects: Rem
   if (!others.length) return null
   return (
     <section className="pis-cloud-remote" aria-labelledby="pis-cloud-remote-title">
-      <p className="pis-kicker">Spremljeno na računu</p>
       <h2 id="pis-cloud-remote-title">Nastavi rad s drugog uređaja</h2>
       <ul>
         {others.map((item) => (

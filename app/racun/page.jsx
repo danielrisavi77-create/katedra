@@ -8,6 +8,14 @@ import { createWithdrawalReference } from '../../lib/security/withdrawal-referen
 import '../katedra-scoped.css'
 import '../racun.css'
 
+const WORK_LABELS = { seminarski: 'Seminarski rad', zavrsni: 'Završni rad', diplomski: 'Diplomski rad', specijalisticki: 'Specijalistički rad', doktorski: 'Doktorski rad' }
+// Vrsta rada dolazi kao oznaka ugovora (zavrsni, katedra_zavrsni); nepoznatu prikazujemo kako je stigla.
+const workLabel = (value) => WORK_LABELS[String(value || '').replace(/^katedra_/, '')] || value
+const dateLabel = (value) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('hr-HR')
+}
+
 export default function RacunPage() {
   const [step, setStep] = useState('idle') // idle | confirm | done
   const [reason, setReason] = useState('')
@@ -105,7 +113,7 @@ export default function RacunPage() {
   return (
     <div className="katedra-page racun-page">
       <main className="wrap" id="main-content">
-        <div className="theme-utility-row"><Link href="/pisi" className="racun-back">← Natrag na Katedru</Link><ThemeToggle /></div>
+        <div className="theme-utility-row"><Link href="/pisi" className="racun-back">Natrag na Katedru</Link><ThemeToggle /></div>
         <h1 className="racun-title">Moj račun</h1>
 
         {accountState === 'unauthorized' && (
@@ -126,7 +134,6 @@ export default function RacunPage() {
         )}
         {account && accountState === 'ready' && (
           <section className="panel account-overview" aria-labelledby="account-overview-title">
-            <p className="pis-kicker">Projektni račun</p>
             <h2 id="account-overview-title">Identitet računa</h2>
             <p className="account-email">{account.user.email || 'E-mail nije dostupan'}</p>
             {account.admin === true && <p className="account-admin-link"><Link href="/admin">Otvori admin pregled</Link></p>}
@@ -135,21 +142,9 @@ export default function RacunPage() {
                 {account.warnings.map((warning) => <p key={warning}>{warning}</p>)}
               </div>
             )}
-            <section className="account-subsection account-metrics" aria-labelledby="account-metrics-title">
-              <h3 id="account-metrics-title">Sažetak korištenja</h3>
-              <div className="account-overview-grid">
-                <div><b>{projectRows ? projectRows.length : '—'}</b><span>projekata</span></div>
-                <div><b>{passRows ? passRows.filter((pass) => pass.status === 'active').length : '—'}</b><span>aktivnih Passova</span></div>
-                <div><b>{projectRows ? projectRows.filter((project) => project.lekta_score != null).length : '—'}</b><span>Lekta provjera</span></div>
-                <div><b>{usageSummary ? usageSummary.requests : '—'}</b><span>AI zahtjeva</span></div>
-              </div>
-            </section>
-            {usageSummary
-              ? <p className="account-usage-note">AI potrošnja: {usageSummary.inputTokens.toLocaleString('hr-HR')} ulaznih i {usageSummary.outputTokens.toLocaleString('hr-HR')} izlaznih tokena. Rukopis i tvoji upiti nisu dio izvoza računa.</p>
-              : <p className="account-usage-note" role="status">AI potrošnja trenutačno nije dostupna; broj zahtjeva nije moguće potvrditi.</p>}
             <section className="account-subsection" aria-labelledby="account-projects-title">
               <h3 id="account-projects-title">Moji projekti</h3>
-              {projectRows && projectRows.length > 0 && <ul className="account-project-list">{projectRows.map((project) => <li key={project.project_id}><div className="account-project-copy"><b>{project.topic || 'Rad bez naslova'}</b><small>{project.work_type_canonical || project.work_type || 'Projekt'} · {project.deadline || 'Bez roka'}</small></div><Link href={`/pisi?projectId=${encodeURIComponent(project.project_id)}`}>Otvori</Link></li>)}</ul>}
+              {projectRows && projectRows.length > 0 && <ul className="account-project-list">{projectRows.map((project) => <li key={project.project_id}><div className="account-project-copy"><b>{project.topic || 'Rad bez naslova'}</b><small>{workLabel(project.work_type_canonical || project.work_type) || 'Projekt'} · {project.deadline ? `rok ${dateLabel(project.deadline)}` : 'bez roka'}</small></div><Link href={`/pisi?projectId=${encodeURIComponent(project.project_id)}`}>Otvori</Link></li>)}</ul>}
               {projectRows && projectRows.length === 0 && <p role="status" className="racun-empty">Još nemaš nijedan projekt. Kad započneš rad na temi, pojavit će se ovdje.</p>}
               {account.projects === null && <p role="status">Projekti trenutačno nisu dostupni.</p>}
             </section>
@@ -158,17 +153,28 @@ export default function RacunPage() {
               {passRows && passRows.length > 0 && <ul className="account-pass-list">{passRows.map((pass, index) => {
                 const project = projectRows?.find((candidate) => candidate.project_id === pass.academic_project_id)
                 const status = pass.status === 'active' ? 'Aktivan' : pass.status === 'expired' ? 'Istekao' : 'Nije aktivan'
-                return <li key={pass.id || `${pass.academic_project_id || 'pass'}-${index}`}><div><b>{project?.topic || 'Projekt bez naziva'}</b><small>{pass.work_type || pass.product_id || 'Pass'}</small></div><span data-status={pass.status}>{status}</span></li>
+                return <li key={pass.id || `${pass.academic_project_id || 'pass'}-${index}`}><div><b>{project?.topic || 'Projekt bez naziva'}</b><small>{workLabel(pass.work_type || pass.product_id) || 'Pass'}</small></div><span data-status={pass.status}>{status}</span></li>
               })}</ul>}
               {passRows && passRows.length === 0 && <p role="status" className="racun-empty">Još nemaš Pass. Pass kupuješ za pojedini rad, kad ga želiš imati uz sebe do predaje.</p>}
               {account.passes === null && <p role="status">Status Passova trenutačno nije dostupan.</p>}
             </section>
+            <section className="account-subsection account-metrics" aria-labelledby="account-metrics-title">
+              <h3 id="account-metrics-title">Sažetak korištenja</h3>
+              <div className="account-overview-grid">
+                <div><b>{projectRows ? projectRows.length : 'nije dostupno'}</b><span>projekata</span></div>
+                <div><b>{passRows ? passRows.filter((pass) => pass.status === 'active').length : 'nije dostupno'}</b><span>aktivnih Passova</span></div>
+                <div><b>{projectRows ? projectRows.filter((project) => project.lekta_score != null).length : 'nije dostupno'}</b><span>Lekta provjera</span></div>
+                <div><b>{usageSummary ? usageSummary.requests : 'nije dostupno'}</b><span>AI zahtjeva</span></div>
+              </div>
+            </section>
+            {usageSummary
+              ? <p className="account-usage-note">AI potrošnja: {usageSummary.inputTokens.toLocaleString('hr-HR')} ulaznih i {usageSummary.outputTokens.toLocaleString('hr-HR')} izlaznih tokena. Rukopis i tvoji upiti nisu dio izvoza računa.</p>
+              : <p className="account-usage-note" role="status">AI potrošnja trenutačno nije dostupna; broj zahtjeva nije moguće potvrditi.</p>}
             <div className="account-data-actions"><a href="/api/account/export" download>Preuzmi svoje podatke (datoteka)</a><span>Preuzima se datoteka s podacima tvog računa.</span></div>
           </section>
         )}
 
         <section className={`panel account-privacy${accountState === 'unauthorized' ? ' is-secondary' : ''}`} aria-labelledby="account-privacy-title">
-          <p className="pis-kicker">Privatnost i podaci</p>
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>
           <p>Rukopis i lokalne verzije ostaju na ovom uređaju. Server može izvesti samo projektne metapodatke i sažetak potrošnje.</p>
           <p className="account-availability-note" role="status">Račun se briše tek kad sustav potvrdi tvoj zahtjev. Dok potvrde nema, Katedra neće javiti da je brisanje uspjelo.</p>
@@ -237,7 +243,7 @@ export default function RacunPage() {
 
           {step === 'done' && result && (
             <div className="racun-withdrawal-form" role="status" aria-live="polite">
-              <p className="racun-ok"><span aria-hidden="true">✅ </span>Zahtjev zaprimljen.</p>
+              <p className="racun-ok">Zahtjev zaprimljen.</p>
               <p className="racun-muted">
                 Vrijeme primitka: {new Date(result.requestedAt).toLocaleString('hr-HR')}<br />
                 Broj zahtjeva: {result.requestId}<br />

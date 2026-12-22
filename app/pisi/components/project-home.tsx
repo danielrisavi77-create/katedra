@@ -36,7 +36,6 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
     <section className="pis-project-home" aria-labelledby="project-home-title">
       <header className="pis-project-home-header">
         <div>
-          <p className="pis-kicker">Projektna radionica</p>
           <h1 id="project-home-title" data-long={projectTitle.length > 70 ? 'true' : 'false'} title={projectTitle}>{projectTitle}</h1>
           <p>{manuscript.meta.institution || 'Fakultet nije odabran'}{manuscript.meta.program ? ` · ${manuscript.meta.program}` : ''}</p>
         </div>
@@ -50,11 +49,14 @@ export function ProjectHome({ manuscript, passActive, syncStatus, onNavigate }: 
         <ProjectTimeline items={timelineItems(stage)} totalWords={totalWords} />
       </div>
 
-      <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+      <details className="pis-home-process">
+        <summary>Kako nastaje tvoj rad</summary>
+        <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+      </details>
 
       <section className="pis-project-home-summary" aria-label="Sažetak projekta">
         <div><span>Materijali</span><b>{hasMaterials ? `${materials.length} ${materials.length === 1 ? 'zapis' : 'zapisa'}` : 'Nisu dodani'}</b></div>
-        <div><span>Rok</span><b>{manuscript.meta.deadline || 'Nije postavljen'}</b></div>
+        <div><span>Rok</span><b>{manuscript.meta.deadline ? new Date(`${manuscript.meta.deadline}T12:00:00`).toLocaleDateString('hr-HR') : 'Nije postavljen'}</b></div>
         <div><span>Mentor</span><b>{manuscript.meta.mentor || 'Nije dodan'}</b></div>
         <div><span>Pass</span><b>{passActive ? 'Aktivan za ovaj projekt' : 'Nije aktivan'}</b></div>
         <div><span>Lekta</span><b>{manuscript.meta.profileId ? 'Profil povezan' : manuscript.meta.unitId ? 'Studij nije odabran' : 'Profil nije odabran'}</b></div>
