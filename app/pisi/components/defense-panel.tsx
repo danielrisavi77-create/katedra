@@ -6,6 +6,7 @@ import { buildDefensePack, defensePackMarkdown } from '../../../lib/defense/defe
 import type { MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 import { DefensePractice } from './defense-practice'
+import { DefenseScriptPanel } from './defense-script-panel'
 import { PaperReviewPanel } from './paper-review-panel'
 
 /** Priprema obrane iz teksta rada (Val 10): kostur prezentacije, ključne brojke i vjerojatna pitanja. */
@@ -48,6 +49,8 @@ export function DefensePanel({ manuscript, openMentorTasks, mentorTasks = [] }: 
       {status && <p role="status">{status}</p>}
 
       <DefensePractice manuscript={manuscript} questions={pack.questions} />
+
+      <DefenseScriptPanel key={manuscript.projectId} manuscript={manuscript} questions={pack.questions} />
 
       <h4>Kostur prezentacije</h4>
       <ol className="pis-defense-slides">
