@@ -5,9 +5,10 @@
 
 import { assembleBody } from './autopilot'
 import { citationUsage } from './citation-check'
-import { countDocumentWords } from './model'
+import { keyOrder, numbersFrom, numericFamily, renderCitationKeys } from './citation-keys'
+import { countDocumentWords, documentText } from './model'
 import { referenceSegments, referenceText, type ReferenceFormatOptions } from './reference-format'
-import { firstAuthorLabel } from '../academic/author-names'
+import { authorsToCheck, firstAuthorLabel, normalizeAuthorList } from '../academic/author-names'
 import { sectionRole } from '../academic/section-roles'
 import type { ManuscriptSourceV1, ManuscriptV1, TiptapNode } from './types'
 
@@ -18,31 +19,55 @@ export interface CitedReferenceList {
   omitted: ManuscriptSourceV1[]
   /** Citati u tekstu bez izvora na popisu (npr. "(Laursen, 2016)"). */
   missing: string[]
+  /** Djela istih autora i iste godine koja tekst ne razlikuje: u popisu su sva. */
+  ambiguous: ManuscriptSourceV1[][]
   /** Popis je prorijeđen. Lažno kad tekst citira brojevima: redoslijed popisa tada nosi značenje, pa ostaje cijeli. */
   filtered: boolean
+  /** Popis je numeriran: redni broj stavke je broj koji čitatelj vidi u tekstu. */
+  numbered: boolean
+  /** Rukopis pisan golim brojevima: poredak je knjižnice i nije potvrđen, brojevi se ne mijenjaju. */
+  legacyNumbers: boolean
 }
 
 /** Jedinica popisa literature po citatnom stilu (zadano autor-godina po FPZG-u): pravni izvor punim nazivom i glasilom. */
-export function referenceEntryText(source: ManuscriptSourceV1): string {
-  return referenceText(source)
+export function referenceEntryText(source: ManuscriptSourceV1, options: ReferenceFormatOptions = {}): string {
+  return referenceText(source, options)
 }
 
-export function citedReferenceList(bodyText: string, sources: readonly ManuscriptSourceV1[]): CitedReferenceList {
+/** Redni broj ispred stavke numeriranog popisa: "[3] " u IEEE-u, inače "3. ". */
+export const referenceNumber = (position: number, style: string | null | undefined): string => (numericFamily(style) === 'ieee' ? `[${position}] ` : `${position}. `)
+
+/** Popis literature za tekst rada; `style` je stil rada (manuscriptCitationStyle, format.citation), o njemu ovisi poredak. */
+export function citedReferenceList(bodyText: string, sources: readonly ManuscriptSourceV1[], style?: string | null): CitedReferenceList {
   const usage = citationUsage(bodyText, sources)
-  if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, filtered: false }
+  // Goli brojevi: [3] je treći izvor knjižnice (tako ga čita i provjera). Popis zadržava taj poredak i ne prorjeđuje se.
+  if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, ambiguous: [], filtered: false, numbered: true, legacyNumbers: true }
   const cited = new Set(usage.cited)
+  if (usage.keyed && numericFamily(style)) {
+    // Redom prvog pojavljivanja; citat bez ključa (autor i godina u rečenici) ide iza numeriranih.
+    const order = keyOrder(bodyText, sources)
+    const rest = usage.cited.filter((index) => !order.includes(index))
+    return {
+      entries: [...order, ...rest].map((index) => sources[index]),
+      omitted: sources.filter((_, index) => !cited.has(index)),
+      missing: usage.unmatched, ambiguous: [], filtered: true, numbered: true, legacyNumbers: false,
+    }
+  }
   return {
     // Autor-godina: popis abecedno po prvom autoru (naslov kad autora nema), hrvatskom abecedom. Prije je isao redom
     // knjiznice, pa je Lekta javljala "Redoslijed prepoznatih autora nije potpuno abecedan" (test engina 2026-12-20).
     entries: sources.filter((_, index) => cited.has(index)).sort((a, b) => sortKey(a).localeCompare(sortKey(b), 'hr', { sensitivity: 'base' })),
     omitted: sources.filter((_, index) => !cited.has(index)),
     missing: usage.unmatched,
+    ambiguous: usage.ambiguous.map((group) => group.map((index) => sources[index])),
     filtered: true,
+    numbered: false,
+    legacyNumbers: false,
   }
 }
 
 function sortKey(source: ManuscriptSourceV1): string {
-  const author = firstAuthorLabel(source.authors)
+  const author = firstAuthorLabel(normalizeAuthorList(source.authors))
   return `${author || source.title || ''} ${source.year ?? ''}`.trim()
 }
 
@@ -59,6 +84,11 @@ function sourceName(source: ManuscriptSourceV1): string {
 /** Kratka napomena studentu: što je ostalo izvan popisa literature rada i koji citati nemaju izvor. Prazno kad nema što reći. */
 export function referenceNotes(list: CitedReferenceList): string[] {
   const notes: string[] = []
+  if (list.legacyNumbers) {
+    notes.push('Tekst citira brojevima koje je upisao pisac ili student. Katedra ih ne mijenja: popis ide redom Literature projekta, a svaki broj u tekstu provjeri prema popisu. Poglavlja napisana ponovno dobivaju ključ izvora, pa se brojevi tada dodjeljuju sami.')
+    const count = list.entries.length
+    notes.push(`Popis zadržava sve izvore (${count}), i necitirane, jer bi brisanje pomaknulo brojeve.`)
+  }
   if (list.omitted.length) {
     const names = list.omitted.map(sourceName).join('; ')
     notes.push(`Izvan popisa literature rada ostalo je ${list.omitted.length} ${list.omitted.length === 1 ? 'izvor koji tekst ne citira' : 'izvora koje tekst ne citira'} (${names}). Ostaju u Literaturi projekta. Citiraj ih u tekstu ako ih rad koristi.`)
@@ -66,26 +96,54 @@ export function referenceNotes(list: CitedReferenceList): string[] {
   if (list.missing.length) {
     notes.push(`Citat bez izvora na popisu: ${list.missing.join('; ')}. Dodaj izvor u Literaturu ili ukloni citat.`)
   }
+  for (const group of list.ambiguous) {
+    notes.push(`Tekst citira ${sourceName(group[0])}, a popis ima ${group.length} djela istih autora iz te godine (${group.map((source) => source.title).join('; ')}). U tekstu i popisu razlikuj ih slovom uz godinu (${group[0].year}a, ${group[0].year}b) i makni ono koje ne citiraš.`)
+  }
+  const authors = list.entries.flatMap((source) => authorsToCheck(source.authors))
+  if (authors.length) notes.push(`Provjeri zapis autora u samom izvoru: ${authors.join('; ')}.`)
   return notes
 }
 
+/** Tekst svih dijelova koji nose citate, redom čitanja: tijelo rada, pa sažeci i prilozi (oni ne određuju prvi broj). */
+function citingText(manuscript: Pick<ManuscriptV1, 'sections'>): string {
+  const outside = manuscript.sections.filter((section) => !assembleBody({ sections: [section] }).length && sectionRole(section.title, section.kind) !== 'literatura')
+  return [manuscriptBodyText(manuscript), ...outside.map((section) => documentText(section.content))].join('\n\n')
+}
+
+/** Atributi nose tekst fusnote, natpis i izvor prikaza, a tablica i grafikon i ćelije (`rows`, polje u polju). */
+const mapValue = (value: unknown, render: (text: string) => string): unknown =>
+  typeof value === 'string' ? render(value) : Array.isArray(value) ? value.map((item) => mapValue(item, render)) : value
+
+const mapText = (node: TiptapNode, render: (text: string) => string): TiptapNode => ({
+  ...node,
+  ...(typeof node.text === 'string' ? { text: render(node.text) } : {}),
+  ...(node.attrs ? { attrs: Object.fromEntries(Object.entries(node.attrs).map(([key, value]) => [key, mapValue(value, render)])) } : {}),
+  ...(node.content ? { content: node.content.map((child) => mapText(child, render)) } : {}),
+})
+
 /**
- * Rukopis za izvoz: ako je dio Literatura prazan, puni se citiranim izvorima (abecedno). Studentov popis ostaje
- * kakav jest (njegov tekst se ne prepisuje); napomene o necitiranim izvorima i citatima bez izvora daje referenceNotes.
+ * Rukopis za izvoz: ključevi izvora postaju citati stila rada, a prazan dio Literatura puni se citiranim izvorima (abecedno, a
+ * u brojčanom stilu redom prvog citiranja, s brojevima). Studentov popis ostaje kakav jest (njegov tekst se ne prepisuje);
+ * napomene o necitiranim izvorima i citatima bez izvora daje referenceNotes.
  */
-export function withCitedReferences(manuscript: ManuscriptV1, options: ReferenceFormatOptions = {}): ManuscriptV1 {
-  const target = manuscript.sections.find((section) => sectionRole(section.title, section.kind) === 'literatura')
-  if (!target || countDocumentWords(target.content) > 0) return manuscript
-  const { entries } = citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)
-  if (!entries.length) return manuscript
-  const style = { ...options, style: options.style ?? manuscript.meta.citationStyle }
-  const paragraphs: TiptapNode[] = entries
-    .map((source) => ({ text: referenceText(source, style), segments: referenceSegments(source, style) }))
-    .sort((a, b) => a.text.localeCompare(b.text, 'hr'))
-    .map(({ segments }) => ({
-      type: 'paragraph',
-      content: segments.map((segment) => ({ type: 'text', text: segment.text, ...(segment.italic ? { marks: [{ type: 'italic' }] } : {}) })),
-    }))
-  const content: TiptapNode = { type: 'doc', content: paragraphs }
-  return { ...manuscript, sections: manuscript.sections.map((section) => (section === target ? { ...section, content } : section)) }
+export function withCitedReferences(input: ManuscriptV1, options: ReferenceFormatOptions = {}): ManuscriptV1 {
+  const style = { ...options, style: options.style ?? input.meta.citationStyle }
+  // Poredak čitanja je `order`, isti koji vidi Word dokument, a ne redoslijed zapisa u polju.
+  const manuscript: ManuscriptV1 = { ...input, sections: [...input.sections].sort((a, b) => a.order - b.order) }
+  const list = citedReferenceList(citingText(manuscript), manuscript.sources, style.style)
+  const position = numbersFrom(list.entries.map((source) => manuscript.sources.indexOf(source)))
+  const render = (text: string): string => (text.includes('[@') ? renderCitationKeys(text, manuscript.sources, list.numbered ? position : new Map(), style.style) : text)
+  const sections = manuscript.sections.map((section) => ({ ...section, content: mapText(section.content, render) }))
+  const target = manuscript.sections.findIndex((section) => sectionRole(section.title, section.kind) === 'literatura')
+  if (target < 0 || countDocumentWords(manuscript.sections[target].content) > 0 || !list.entries.length) return { ...manuscript, sections }
+  const rows = list.entries.map((source) => ({ text: referenceText(source, style), segments: referenceSegments(source, style) }))
+  if (!list.numbered) rows.sort((a, b) => a.text.localeCompare(b.text, 'hr'))
+  const paragraphs: TiptapNode[] = rows.map(({ segments }, index) => ({
+    type: 'paragraph',
+    content: [
+      ...(list.numbered ? [{ type: 'text', text: referenceNumber(index + 1, style.style) }] : []),
+      ...segments.map((segment) => ({ type: 'text', text: segment.text, ...(segment.italic ? { marks: [{ type: 'italic' }] } : {}) })),
+    ],
+  }))
+  return { ...manuscript, sections: sections.map((section, index) => (index === target ? { ...section, content: { type: 'doc', content: paragraphs } } : section)) }
 }

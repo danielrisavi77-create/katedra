@@ -19,7 +19,8 @@ import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, resea
 import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
-import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
+import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
+import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, sessionDrafts, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 import { priorFootnotes } from '../../../../lib/manuscript/footnotes'
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
@@ -302,6 +303,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       loadProfileHint(working.meta.profileId).catch(() => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
     ])
+    // Paket je već u memoriji (ili nedostupan): bez profila nema ni sloja, kao i u uputi.
+    const citationLayer = profile || !working.meta.profileId ? await Promise.race([loadCitationLayer(working.meta.profileId, working.meta.unitId).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS))]) : null
     kindChoiceRef.current = working.meta.researchKind ?? null
     kindSwitchRef.current = false
     let seen = optionsRef.current.manuscript
@@ -601,9 +604,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, proposalId, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle: manuscript.meta?.citationStyle, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-                discipline: disciplineFor(manuscript),
+                discipline: disciplineFor(manuscript, profile),
                 done: round === 1 ? done : undefined,
                 onPart: (part) => apply({ type: 'set_part', taskId: task.id, part }),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),

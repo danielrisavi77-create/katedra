@@ -48,9 +48,18 @@ export function croatianAccessDate(iso: string | undefined): string {
   return `${date.getUTCDate()}. ${date.getUTCMonth() + 1}. ${date.getUTCFullYear()}.`
 }
 
+/** Entiteti koje registri ostave u naslovu ili časopisu ("Skin &amp; Wound Care"), i kad su kodirani dvaput. */
+function decodeEntities(text: string): string {
+  const once = (value: string): string => value.replace(/&(amp|lt|gt|quot|apos|nbsp|#0?39);/gi, (_match, name: string) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[name.toLowerCase()] ?? "'")
+  return once(once(text))
+}
+
+/** Raspon stranica s kratkom crtom među brojevima ("171–191"). */
+const pageRange = (pages: string | undefined): string => (pages ?? '').trim().replace(/\s*[-\u2010-\u2014]\s*/g, '–')
+
 /** Razmak ispred dvotočke ("naslov : podnaslov", francuska i bibliografska tipografija) nije hrvatski; naslov izvora gubi ga. */
 function cleanTitle(title: string): string {
-  return title.replace(/\s+([:;])(?=\s|$)/g, '$1')
+  return decodeEntities(title).replace(/\s+([:;])(?=\s|$)/g, '$1')
 }
 
 const endStop = (text: string): string => (/[.?!]$/.test(text) ? text : `${text}.`)
@@ -80,7 +89,11 @@ function authorText(family: ReferenceStyleFamily, authors: AuthorName[]): string
       return joinNames([fullName(first), ...others], ' i ', ', ')
     }
     case 'ieee': return joinNames(authors.map((author) => (author.given ? `${initialsOf(author.given)} ${author.family}` : author.family)), ' i ', ', ')
-    case 'vancouver': return authors.map((author) => (author.given ? `${author.family} ${initialsOf(author.given).replace(/[.\s-]/g, '')}` : author.family)).join(', ')
+    case 'vancouver': {
+      const names = authors.map((author) => (author.given ? `${author.family} ${initialsOf(author.given).replace(/[.\s-]/g, '').replace(',', ' ')}` : author.family))
+      // ICMJE: do šest autora svi, inače prvih šest i "i sur." (tako glasi i uputa za pisanje, lib/agents/doctrine).
+      return names.length > 6 ? `${names.slice(0, 6).join(', ')}, i sur` : names.join(', ')
+    }
   }
 }
 
@@ -96,6 +109,9 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const title = cleanTitle(source.title.trim())
   const venue = cleanTitle(source.venue?.trim() || '')
   const isBook = source.type === 'book'
+  const volume = source.volume?.trim() ?? ''
+  const issue = source.issue?.trim() ?? ''
+  const pages = pageRange(source.pages)
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
   const web = Boolean(link) && !DOI_URL.test(link as string)
   const accessed = options.accessDate !== false && web ? croatianAccessDate(source.retrievedAt) : ''
@@ -131,7 +147,13 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
     }
     case 'apa': {
       push(`${authors ? `${authors} ` : ''}(${year || 's. a.'}). `)
-      titleParts(); venuePart(); tail()
+      titleParts()
+      if (venue && source.type === 'article' && (volume || pages)) {
+        push(' '); push(venue.replace(/\.$/, ''), true)
+        if (volume) { push(', '); push(volume, true) }
+        push(`${volume && issue ? `(${issue})` : ''}${pages ? `, ${pages}` : ''}.`)
+      } else venuePart()
+      tail()
       break
     }
     case 'chicago': {
@@ -143,13 +165,16 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
       push(authors ? `${authors}, ` : '')
       titleParts(true); push(',')
       if (venue) { push(' '); if (venueItalic) push(venue.replace(/\.$/, ''), true); else push(venue.replace(/\.$/, '')); push(',') }
+      if (source.type === 'article') push([volume && ` sv. ${volume},`, volume && issue && ` br. ${issue},`, pages && ` str. ${pages},`].filter(Boolean).join(''))
       push(year ? ` ${year}.` : '.'); tail('[Online]. Dostupno: ')
       break
     }
     case 'vancouver': {
       push(authors ? `${endStop(authors)} ` : '')
       titleParts(); if (venue) push(` ${endStop(venue)}`)
-      push(year ? ` ${year}.` : ''); tail('Dostupno na: ')
+      if (source.type === 'article' && year && (volume || pages)) push(` ${year};${volume}${volume && issue ? `(${issue})` : ''}${pages ? `:${pages}` : ''}.`)
+      else push(year ? ` ${year}.` : '')
+      tail('Dostupno na: ')
       break
     }
   }

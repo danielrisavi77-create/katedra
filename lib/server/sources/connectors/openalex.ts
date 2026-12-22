@@ -1,4 +1,4 @@
-import { baseCandidate, cleanDoi, registryFirstPage, isHttpUrl, normalizeLanguage, plainQuery, splitName } from '../normalize'
+import { baseCandidate, cleanDoi, registryFirstPage, registryPages, isHttpUrl, normalizeLanguage, plainQuery, splitName } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface OpenAlexWork {
@@ -16,7 +16,7 @@ interface OpenAlexWork {
   open_access?: { is_oa?: boolean; oa_url?: string | null } | null
   abstract_inverted_index?: Record<string, number[]> | null
   /** Bibliografski podaci; first_page ide u kandidata (FPZG stranica tvrdnje iz sažetka). */
-  biblio?: { first_page?: string | null; last_page?: string | null } | null
+  biblio?: { first_page?: string | null; last_page?: string | null; volume?: string | null; issue?: string | null } | null
 }
 
 const TYPE_MAP: Record<string, SourceType> = {
@@ -94,6 +94,7 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
     citedBy: work.cited_by_count ?? null,
     peerReviewed: (type === 'article' || type === 'conference') && sourceType === 'journal' || (type === 'conference' && sourceType === 'conference'),
     firstPage: type === 'book' ? null : registryFirstPage(work.biblio?.first_page, work.biblio?.last_page),
+    ...(type === 'book' ? {} : { volume: work.biblio?.volume?.trim() || undefined, issue: work.biblio?.issue?.trim() || undefined, pages: registryPages(work.biblio?.first_page, work.biblio?.last_page) ?? undefined }),
   })
   return type === 'book' && hasChapterPages(work) ? { ...candidate, registryNote: CHAPTER_AUTHOR_NOTE } : candidate
 }
