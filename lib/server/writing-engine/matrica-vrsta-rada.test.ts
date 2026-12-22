@@ -67,11 +67,9 @@ function defects(cell: Pick<Cell, 'type' | 'profile' | 'coverage' | 'spec' | 'pl
   for (const topic of unsure) if (!text.includes(topic === 'dijelovi' && !profile ? 'dijelove rada' : RULE_TOPIC_LABEL[topic])) out.push(`student ne vidi da pravilo nije potvrđeno: ${topic}`)
   for (const role of ['uvod', 'zakljucak', 'literatura']) if (!spec.sections.some((section) => section.role === role)) out.push(`nedostaje: ${role}`)
   if (!(spec.minSources.total > 0) || !(spec.totalWords.target > 0)) out.push('nema opsega ili broja izvora')
-  // Bez podataka uputa sama izostavlja vlastite brojke (no-data.ts), pa se očekivani redak gradi istim putem.
-  const [expected] = levelLinesForData([straightQuotes(`OČEKIVANI DOPRINOS: ${WORK_TYPE_EXPECTATIONS[type].contribution}`)], false)
-  // Tehnički rad i bez mjerenja ima vlastiti proračun, pa mu redak doprinosa ostaje onaj iz registra.
-  const [technical] = levelLinesForData([straightQuotes(`OČEKIVANI DOPRINOS: ${WORK_TYPE_EXPECTATIONS[type].contribution}`)], false, null, 'tehnicki')
-  if (!plan.includes(expected) && !plan.includes(technical)) out.push('plan ne nosi doprinos vrste rada')
+  // Bez podataka uputa sama izostavlja vlastite brojke, a tehnički rad zadržava vlastiti proračun (no-data.ts): isti put za očekivani redak.
+  const [expected] = levelLinesForData([straightQuotes(`OČEKIVANI DOPRINOS: ${WORK_TYPE_EXPECTATIONS[type].contribution}`)], false, spec.method?.kind ?? null, spec.method?.design)
+  if (!plan.includes(expected)) out.push('plan ne nosi doprinos vrste rada')
   return out
 }
 
