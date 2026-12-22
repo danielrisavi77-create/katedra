@@ -1,7 +1,9 @@
 /* Demonstracija za fakultete, u plohama radnog stola (--desk-* iz globals.css). */
 .demo-page { min-height: 100vh; background: var(--desk-bg); color: var(--desk-ink); font: 400 16px/1.55 var(--pis-sans); }
-.demo-wrap { max-width: 1080px; margin: 0 auto; padding: 12px 16px 72px; }
-.demo-page .demo-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }
+.demo-wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px 72px; }
+.demo-page .demo-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; background: var(--desk-top); color: var(--desk-top-ink); box-shadow: 0 0 0 100vmax var(--desk-top); clip-path: inset(0 -100vmax); }
+.demo-topbar .demo-label { color: var(--desk-top-ink); }
+.demo-topbar .theme-toggle { border-color: transparent; background: rgba(255, 255, 255, .08); color: var(--desk-top-ink); }
 .demo-label { margin: 0; color: var(--desk-soft); font-size: 15px; font-weight: 500; line-height: 1.35; }
 .demo-reading { overflow-wrap: anywhere; }
 
@@ -63,7 +65,7 @@
 .demo-block > .demo-todo { padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--desk-mark) 45%, var(--desk-panel)); }
 
 @media (min-width: 720px) {
-  .demo-wrap { padding: 20px 28px 96px; }
+  .demo-wrap { padding: 0 28px 96px; }
   .demo-setup, .demo-project, .demo-end { padding: 32px 36px; }
   .demo-work-types { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .demo-work-types legend { grid-column: 1 / -1; }

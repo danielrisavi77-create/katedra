@@ -1,5 +1,6 @@
 'use client'
 
+import { ThemeToggle } from '../../theme-toggle'
 import type { CompletionScan } from '../../../lib/project/completion-scan'
 import { buildProjectAuthRedirect } from '../../../lib/auth/project-redirect'
 import { useMobileLayout } from '../../../lib/hooks/use-mobile-layout'
@@ -38,6 +39,10 @@ function DesktopPlan({ projectId, title, scan, authenticated = false, onContinue
   const registrationRedirect = buildProjectAuthRedirect(projectId)
   return (
     <main id="main-content" className="pis-onboarding pis-free-plan" aria-labelledby="free-plan-title">
+      <div className="pis-onboarding-brand">
+        <span className="pis-onboarding-brand-name"><span className="pis-brand-mark" aria-hidden="true">K</span><span>Katedra</span></span>
+        <ThemeToggle />
+      </div>
       <section className="pis-onboarding-step">
         <h1 id="free-plan-title">Znaš gdje si. Evo što slijedi.</h1>
         <p className="pis-onboarding-lead">{title ? `Za rad "${title}"` : 'Za tvoj projekt'} izdvojili smo ono što već imaš i tri najkorisnija sljedeća koraka.</p>

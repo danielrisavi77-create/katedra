@@ -1,8 +1,7 @@
 /* Moj račun: popis radova je prvi, ispod njega Pass, korištenje i zahtjevi. */
-.racun-page{min-height:100vh;padding:14px 16px 90px;font-size:16px}
+.racun-page{min-height:100vh;padding:0 16px 90px;font-size:16px}
 .racun-page .wrap{max-width:720px;padding:0}
-.racun-back{display:inline-flex;align-items:center;min-height:44px;color:var(--txt);font-size:15px;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
-.racun-page .racun-title{margin:14px 0 20px;font:600 clamp(32px,6vw,42px)/1.12 var(--serif);letter-spacing:-.02em}
+.racun-page .racun-title{margin:28px 0 20px;font:600 clamp(32px,6vw,42px)/1.12 var(--serif);letter-spacing:-.02em}
 .racun-page .panel{margin-top:16px;padding:22px;border:0;border-radius:18px}
 .racun-page .panel :is(h2,h3){margin:0 0 8px;font:600 21px/1.3 var(--serif);letter-spacing:-.01em}
 .racun-page .panel p{line-height:1.6}
@@ -13,7 +12,7 @@
 .racun-page form .copy-btn,.racun-page .racun-login-btn.copy-btn{border-color:var(--desk-ink);background:var(--desk-ink);color:var(--desk-on-ink)}
 .racun-page .onb-back{min-height:48px;margin:0;padding:10px 18px;border:0;border-radius:14px;background:transparent;color:var(--desk-soft);font-size:15px;font-weight:500}
 .racun-error{margin:12px 0;color:var(--bad)}
-.racun-link,.account-admin-link a,.account-data-actions a,.account-privacy a{color:var(--txt);text-underline-offset:4px}
+.racun-link,.account-admin-link a,.account-data-actions a,.account-privacy a{color:var(--txt);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .racun-empty,.racun-muted,.account-email,.account-usage-note,.account-availability-note,.account-privacy p,.account-data-actions{color:var(--mut)}
 .racun-ok{color:var(--ok);font-weight:600}
 .account-email{overflow-wrap:anywhere}
