@@ -22,7 +22,7 @@ import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydrat
 import { MentorPermissionDialog } from './policy/mentor-permission-dialog'
 import type { AcademicPolicyBlock } from '../../../lib/academic-suite/mentor-permission-client'
 import { sameOutlineAndEmpty } from '../../../lib/manuscript/autopilot'
-import { appendPlainText, countDocumentWords, createSection, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
+import { appendPlainText, countDocumentWords, createSection, documentText, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
 import { planLiveAcceptance, type LiveAcceptanceItem } from '../../../lib/manuscript/live-acceptance'
 import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
@@ -52,6 +52,7 @@ import type {
   TiptapNode,
 } from '../../../lib/manuscript/types'
 import { useManuscriptState } from './use-manuscript-state'
+import { useOriginLog } from './use-origin-log'
 import { useProposalExpiry } from './use-proposal-expiry'
 import { AgentStudioShell } from './agent-studio-shell'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
@@ -152,6 +153,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [applyRequest, setApplyRequest] = useState<EditorApplyRequest | null>(null)
   const acceptedFlash = useProposalExpiry(proposal, setProposal)
   const [mentorTasks, setMentorTasks] = useState<MentorTask[]>([])
+  const originLog = useOriginLog(manuscript, mentorTasks, !booting && !showOnboarding)
   const [legacyChecks, setLegacyChecks] = useState<Record<string, boolean>>({})
   const [passStatus, setPassStatus] = useState<PassStatus>('idle')
   const [passOpen, setPassOpen] = useState(false)
@@ -174,13 +176,14 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     writeStorage(storage, `${READY_PREFIX}${remote.projectId}`, '1')
     writeStorage(storage, `${PROJECT_SETUP_PREFIX}${remote.projectId}`, '1')
     persistManifest(remote)
+    originLog.expectExternal()
     setManuscript(remote)
     setLocalWork(true)
     if (onboardingRef.current) {
       setShowOnboarding(false)
       setProjectHome(true)
     }
-  }, [setManuscript])
+  }, [originLog, setManuscript])
   const cloudSync = useCloudSync({
     user,
     manuscript,
@@ -570,7 +573,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setManuscript(merged.manuscript)
       setSaveStatus('saving')
       clearAiContext()
-      merged.acceptedSectionIds.forEach((sectionId) => appendProcessLog(manuscript.projectId, 'Verificirani agenticni rezultat', sectionId))
+      merged.acceptedSectionIds.forEach((sectionId) => {
+        appendProcessLog(manuscript.projectId, 'Verificirani agenticni rezultat', sectionId)
+        const section = merged.manuscript.sections.find((entry) => entry.id === sectionId)
+        originLog.accept(section, documentText(section?.content), 'Verificirani agenticni rezultat')
+      })
       return true
     } catch {
       setAssistantError('Verificirani rezultat nije moguće spremiti u lokalnu verziju.')
@@ -646,6 +653,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       if (!split.body) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
       ledgerAttempt.complete()
       setProposalNotes({ proposalId: base.id, notes: split.notes })
+      originLog.offer(split.body)
       setProposal({ ...base, proposedText: split.body, status: 'ready' })
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return
@@ -689,7 +697,10 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     if (!plan.appended.length) return true
     clearAiContext()
     updateManuscript(plan.apply)
-    plan.appended.forEach((sectionId) => appendProcessLog(current.projectId, 'AI poglavlje (rad uživo)', sectionId))
+    plan.appended.forEach((sectionId) => {
+      appendProcessLog(current.projectId, 'AI poglavlje (rad uživo)', sectionId)
+      originLog.accept(current.sections.find((section) => section.id === sectionId), items.find((item) => item.sectionId === sectionId)?.text ?? '', 'AI poglavlje (rad uživo)')
+    })
     return true
   }
 
@@ -780,6 +791,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setApplyRequest(null)
       return
     }
+    originLog.accept(activeSection, proposal.proposedText, proposal.action)
     updateSectionContent(content)
     appendProcessLog(manuscript?.projectId || '', proposal?.action || 'AI prijedlog', activeSection?.id || '')
     const attempt = aiLedgerAttemptRef.current
@@ -1129,6 +1141,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             await storeRef.current?.snapshot(manuscript, 'Prije vraćanja backupa')
             const restored = await restoreJson(file, manuscript.projectId)
              clearAiContext()
+             originLog.expectExternal()
              setManuscript(restored)
             setSaveStatus('saving')
           } catch (error) {
@@ -1142,6 +1155,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         historyEntries={(readJson<Array<{ occurredAt?: unknown; action?: unknown; sectionId?: unknown }>>(`katedra_manuscript_log:${manuscript.projectId}`) || []).flatMap((entry) => typeof entry.occurredAt === 'string' && typeof entry.action === 'string' && typeof entry.sectionId === 'string' ? [{ occurredAt: entry.occurredAt, action: entry.action, sectionId: entry.sectionId }] : [])}
         aiLedger={localAiLedger || undefined}
         versionHistory={versionHistory}
+        readOrigin={originLog.read}
         onSaveVersion={() => { recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual' }); setVersionRevision((value) => value + 1) }}
         onRestoreVersion={(versionId) => {
           const target = readVersionHistory(getBrowserStorage(), manuscript.projectId).versions.find((version) => version.id === versionId)
@@ -1152,6 +1166,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             if (!window.confirm(`${why}, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmite backup (JSON) ako ga želite zadržati. Vratiti svejedno?`)) return
           }
           clearAiContext()
+          originLog.expectExternal()
           setManuscript(restoreManuscriptVersion(manuscript, target))
           setSaveStatus('saving')
           setVersionRevision((value) => value + 1)
