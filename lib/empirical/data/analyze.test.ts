@@ -7,7 +7,7 @@ import { reviewColumns, type VariableKind } from './columns'
 import { parseStudentData, type StudentResults } from './student-data'
 import { parseTextTable, type RawTable } from './table'
 
-type Json = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+type Json = Record<string, any>
 const dir = path.join(__dirname, 'fixtures')
 const ref = JSON.parse(fs.readFileSync(path.join(dir, 'reference.json'), 'utf8')) as Json
 const load = (name: string) => parseTextTable(fs.readFileSync(path.join(dir, `${name}.csv`), 'utf8'))

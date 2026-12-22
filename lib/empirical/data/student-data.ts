@@ -172,6 +172,13 @@ export function studentResults(meta: { studentData?: StudentDataV1 } | null | un
   return data?.status === 'imam' && data.results?.ledger.length ? data.results : null
 }
 
+/** Student je priložio podatke: tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
+export function hasStudentData(manuscript: { sources: ReadonlyArray<{ type?: string; origin?: string }>; meta?: { studentData?: StudentDataV1 } }): boolean {
+  if (studentResults(manuscript.meta)) return true
+  // Skup pronađen u bibliografskom registru je tuđi izvor, ne podaci studenta: s njim bi [PODATAK] nestao bez ijedne brojke.
+  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset' && source.origin !== 'registry')
+}
+
 /** "M = 3,42; 95 % IP [3,10; 3,74]" ili "p < 0,001": zapis vrijednosti iz knjige, nikad ručno. */
 export function itemText(label: string, entry: StatsLedgerEntry): string {
   const value = entry.display.startsWith('<') ? `${label} ${entry.display}` : `${label} = ${entry.display}`

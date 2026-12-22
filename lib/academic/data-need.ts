@@ -1,10 +1,9 @@
 // Treba li prije plana pitati "Imaš li podatke?" i što student bez podataka smije odabrati. Procjena je namjerno
 // jednostavna i samo otvara pitanje; vrstu istraživanja i dalje određuje server, a student je potvrđuje uz plan.
-import type { StudentDataV1 } from '../empirical/data/student-data'
+import { hasStudentData, type StudentDataV1 } from '../empirical/data/student-data'
 import { disciplineFor } from '../manuscript/autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
 import type { DisciplineId } from './disciplines'
-import { hasStudentData } from './level-registry'
 import { workKindRule, type WorkKindRule } from './work-kinds'
 
 /** Struke čiji završni i diplomski radovi u pravilu imaju vlastito istraživanje, mjerenje ili obradu podataka. */

@@ -1,5 +1,5 @@
 /* Studentovi podaci: na mobitelu puni zaslon, na računalu središnji prozor. Boje su tokeni stranice Piši. */
-.pod-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; background: rgba(11, 15, 23, .6); }
+.pod-backdrop { position: fixed; inset: 0; z-index: 130; display: grid; place-items: center; background: rgba(11, 15, 23, .6); }
 .pod-dialog { display: flex; flex-direction: column; width: min(720px, calc(100vw - 32px)); max-height: min(860px, calc(100dvh - 48px)); overflow: hidden; border-radius: 22px; background: var(--pis-paper, #f8f4ea); color: var(--pis-ink, #1c2433); font: 1rem/1.5 var(--pis-sans, system-ui, sans-serif); box-shadow: 0 30px 80px rgba(0, 0, 0, .45); }
 .pod-dialog *, .pod-dialog *::before { box-sizing: border-box; min-width: 0; }
 .pod-dialog > header { display: flex; align-items: center; gap: 12px; padding: 20px 16px 8px 24px; }

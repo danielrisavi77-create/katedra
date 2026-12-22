@@ -28,7 +28,7 @@ const planOf = (m: ManuscriptV1): AutopilotPlan => ({ thesis: 'T', question: 'P?
 /** Isti put kao preglednik i ruta: snimka, provjera zahtjeva, uputa. */
 function prompt(m: ManuscriptV1, task: WritingTask): string {
   const parsed = parseWritingTaskRequest(aiTaskRequest(m, task, task.kind === 'plan' ? {} : { plan: planOf(m) }))
-  if (!parsed.ok) throw new Error(parsed.error)
+  if (parsed.ok === false) throw new Error(parsed.error)
   return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null } as unknown as Parameters<typeof buildTaskMessages>[1]).map((item) => item.content).join('\n')
 }
 const section = (m: ManuscriptV1, pattern: RegExp) => m.sections.find((item) => pattern.test(item.title))!.id
