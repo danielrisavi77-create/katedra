@@ -1,5 +1,5 @@
 import { stableHash } from '../evidence/text'
-import type { AutopilotPlan } from './autopilot'
+import { readStoredPlan, type AutopilotPlan } from './autopilot'
 import { canonicalJson } from './cloud-sync'
 import { REPAIR_ACTIVITY } from './source-repair/types'
 import { createLiveSession, isChapterTask, liveReducer, undecidedChapterIds, type LiveSession, type LiveTask } from './live-writing'
@@ -72,10 +72,19 @@ export function createLiveSessionStore(databaseName = 'katedra-live-sessions'): 
     async load(projectId) {
       const request = (await database()).transaction(STORE).objectStore(STORE).get(projectId) as IDBRequest<unknown>
       const value = await new Promise<unknown>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error) })
-      return isRecord(value, projectId) ? value : null
+      return isRecord(value, projectId) ? withWholePlan(value) : null
     },
     save: (record) => write((store) => store.put(record)),
     remove: (projectId) => write((store) => store.delete(projectId)),
+  }
+}
+
+/** Zapis starije inačice može imati plan bez nekog polja; vraća se potpun ili nikakav. */
+function withWholePlan(record: LiveSessionRecord): LiveSessionRecord {
+  const { plan } = record.session
+  return {
+    ...record, session: plan ? { ...record.session, plan: { ...plan, plan: readStoredPlan(plan.plan) } } : record.session,
+    ...(record.lastPlan ? { lastPlan: readStoredPlan(record.lastPlan) } : {}),
   }
 }
 

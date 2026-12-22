@@ -9,7 +9,7 @@ import type { SourceRepairLog } from './source-repair/types'
 import { isAnswerNotes } from '../academic/answer-notes'
 import { sectionRole } from '../academic/section-roles'
 import { MENTOR_ACK_STATEMENT_VERSION, parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../academic-suite/mentor-permission-client'
-import { AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, isSummaryRole, parseAuditResponse, type AuditResult, type AutopilotPlan } from './autopilot'
+import { AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN, isSummaryRole, parseAuditResponse, readStoredPlan, type AuditResult, type AutopilotPlan } from './autopilot'
 import type { LiveErrorKind, LiveSessionError, LiveSessionPhase, LiveTask, LiveTaskStatus } from './live-writing'
 import { countDocumentWords } from './model'
 import type { ManuscriptSectionV1 } from './types'
@@ -216,8 +216,7 @@ function readPlan(output: string): AutopilotPlan | null {
   if (start < 0 || end < start) return null
   try {
     const value: unknown = JSON.parse(output.slice(start + PLAN_JSON_OPEN.length, end))
-    if (!isRecord(value) || !Array.isArray(value.chapters)) return null
-    return value as unknown as AutopilotPlan
+    return readStoredPlan(value)
   } catch { return null }
 }
 
