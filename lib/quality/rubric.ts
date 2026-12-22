@@ -9,6 +9,7 @@
 
 import { foldName } from '../academic/name-fold'
 import { citationUsage } from '../manuscript/citation-check'
+import { keyGroups, parenthesizedNumbers } from '../manuscript/citation-keys'
 import { checkArgument } from './argument/check-argument'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { institutionName } from '../server/sources/normalize'
@@ -369,8 +370,15 @@ function scanCitations(text: string): CitationScan {
     }
   }
   const numbers = new Set<number>()
-  for (const match of text.matchAll(NUMERIC)) {
-    for (const piece of match[1].split(',')) {
+  // Vancouver "(3, 4)": samo u brojčanom radu (više takvih zagrada nego citata autor-godina), pa "(2019)", "(5 %)" ni
+  // nabrajanje "(1) prvi" nisu citat. Bez ovoga je rad u ovalnim zagradama imao gustoću citata nula.
+  const keys = keyGroups(text, [])
+  const rounded = keys.length ? [] : parenthesizedNumbers(text)
+  const numeric: string[] = [...Array.from(text.matchAll(NUMERIC), (match) => match[1]), ...(rounded.length > pairs.length ? rounded.map((item) => item.inner) : [])]
+  // Ključ izvora ([@...], brojčani stil prije izvoza) je citat; s popisom ga povezuje citationUsage.
+  total += keys.length
+  for (const inner of numeric) {
+    for (const piece of inner.split(/[,;]/)) {
       const range = /^(\d+)\s*[–-]\s*(\d+)$/.exec(piece.trim())
       if (range) {
         const from = Number(range[1])

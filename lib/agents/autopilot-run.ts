@@ -33,6 +33,7 @@
 //
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
+import { manuscriptCitationStyle } from '../academic/citation-style'
 import { citationEvidence } from '../evidence/citation-evidence'
 import { frozenOverrides, overrideStatement } from '../server/sources/verdict-token'
 import { createHash } from 'node:crypto'
@@ -398,6 +399,10 @@ function parseAutopilotTask(manuscript: ManuscriptV1, plan: Extract<AutopilotSte
  * dijela iz istog stroja kao /api/chat, nikad ispod AUTOPILOT_OUTPUT_CAPS ni iznad najveceg izlaza
  * modela. Isti ulaz daje isti broj, pa oporavak vidi isti payload i istu rezervaciju.
  */
+/** Stil rada za provjere: isti izbor kao u uputi piscu (profil, student, sloj, struka), ne samo studentov unos. */
+const citationStyleOf = (manuscript: ManuscriptV1, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }): string =>
+  manuscriptCitationStyle(manuscript.meta, engine.profile, engine.overlay?.unitId).key
+
 export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string): number {
   const fix = plan.task.kind === 'improve' && Boolean(plan.context.fixFindings?.length)
   if (plan.task.kind !== 'chapter_draft' && !fix) return plan.maxOutputTokens
@@ -825,7 +830,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           if (!(error instanceof AgentBillingReconciliationError) || error instanceof AutopilotStepDeferredError) throw error
           shortened = await run()
         }
-        const verdict = acceptShortened(body, shortened.output, { citationStyle: input.manuscript.meta?.citationStyle })
+        const verdict = acceptShortened(body, shortened.output, { citationStyle: citationStyleOf(input.manuscript, engine) })
         if (!verdict.safe) { trace.warning = verdict.reasons.join('; ').slice(0, 300); return body }
         trace.after = verdict.words
         trace.shortened = true
@@ -879,7 +884,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           paid += 1
           if (target) {
             // verify-rewrite cuva brojke, citate i oznake prethodnog teksta; odbijena revizija ostavlja prethodni tekst.
-            const verdict = acceptRevision(target, output, { citationStyle: input.manuscript.meta?.citationStyle })
+            const verdict = acceptRevision(target, output, { citationStyle: citationStyleOf(input.manuscript, engine) })
             written.push({ part, text: verdict.safe ? output : target.previous })
             revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
           } else {
@@ -922,7 +927,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       text = planned > 0 ? await shorten(output, wholeChapterCeiling(planned, lengthShare, lengthCap, lengthFloor), 0) : output
     }
 
-    const citationStyle = input.manuscript.meta?.citationStyle
+    const citationStyle = citationStyleOf(input.manuscript, engine)
     // Fusnote ranijih poglavlja (spremljene ili napisane u ovom runu) i izvori rada za provjeru bilježaka.
     const footnoteContext = {
       priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),

@@ -168,6 +168,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
   if (profile) {
     facts.status = profile.status === 'verified' ? 'verified' : 'partial'
     if (profile.label) facts.profileLabel = profile.label
+    facts.hint = toHint(profile)
+    if (profile.unitId) facts.unitId = profile.unitId
     const font = text(profile.font, 60)
     const size = inRange(profile.size, 8, 16)
     const spacing = inRange(profile.spacing, 1, 3)

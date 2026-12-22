@@ -8,7 +8,7 @@ const LETTERS: Record<string, string> = { đ: 'd', ð: 'd', ł: 'l', ø: 'o', ß
 
 /** Crtica unutar riječi kao obična spojnica; duljina teksta ostaje ista, pa vrijede i položaji u izvorniku. */
 export function plainHyphens(text: string): string {
-  return text.replace(DASH_IN_WORD, '-')
+  return text.replace(/[\u2010\u2011]/g, '-').replace(DASH_IN_WORD, '-')
 }
 
 /** Ime za usporedbu: mala slova, bez dijakritika i nevidljivih znakova, crtica uvijek "-", apostrof uvijek "'". */

@@ -85,6 +85,8 @@ export function findHardSpans(text: string): Span[] {
   const authorYear = new RegExp(`\\([^()\\n]*?[${LET}.,]\\s*${YEAR}[a-z]?(?![\\d.]|\\s+godin)[^()\\n]*\\)`, 'g')
   collect(text, authorYear, spans)
   collect(text, new RegExp(`\\(${YEAR}[a-z]?(?![\\d.]|\\s+godin)[^()\\n]*\\)`, 'g'), spans)
+  // ključ izvora u brojčanom stilu: [@horvat2020-a1b2c; @kovac2021-d3e4f] (lib/manuscript/citation-keys)
+  collect(text, /\[@[a-z0-9-][^[\]\n]*\]/gi, spans)
   // vancouver (12), (12, 15), (12–15) i [1], [1, 2], [1–3]
   collect(text, /\(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\)/g, spans)
   collect(text, /\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]/g, spans)

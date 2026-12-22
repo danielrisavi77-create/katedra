@@ -9,7 +9,11 @@
  * preglednik (paper-spec u lib/server ne smije, vidi bundle-guard.test.ts).
  */
 
+import { citationLayout, manuscriptCitationStyle, type CitationLayout } from './citation-style'
+import type { DoctrineProfileHint } from './profile-hint'
 import { normalizeSectionTitle } from './section-roles'
+
+export { citationLayout, type CitationLayout } from './citation-style'
 
 /** Što je Katedra dobila iz Lektinog paketa za odabrani profil i jedinicu. */
 export interface DocumentFacts {
@@ -25,6 +29,10 @@ export interface DocumentFacts {
   /** Pravilo profila o datumu pristupa (writing.accessDate): true traži ga, false izričito ne traži; bez podatka nedefinirano. */
   accessDate?: boolean
   sections?: string[]
+  /** Profil u obliku koji čita uputa piscu; iz njega se bira citatni stil. */
+  hint?: DoctrineProfileHint
+  /** Lektina sastavnica profila. */
+  unitId?: string
   unitName?: string
   institution?: string
   /** Margine u cm iz Lektinih pravila profila (rules.margins); nema ih kad profil margine ne propisuje. */
@@ -66,7 +74,6 @@ export type CaptionPosition = 'above' | 'below'
 export type FormatSource = 'profil' | 'student' | 'zadano'
 export interface Sourced<T> { value: T; source: FormatSource }
 
-export type CitationLayout = 'autor-godina' | 'biljeske' | 'brojcani' | 'nepoznato'
 /** Vrsta dijela rada za usporedbu redoslijeda iz profila s poglavljima rukopisa. */
 export type PartKey = 'izjava' | 'sazetak' | 'summary' | 'kljucne' | 'uvod' | 'tijelo' | 'zakljucak' | 'literatura' | 'popis' | 'prilozi' | 'zivotopis'
 
@@ -123,38 +130,6 @@ export const FORMAT_DEFAULTS = {
   paragraphAfterPt: 6,
 } as const
 
-const CITATION_LAYOUTS: Record<string, CitationLayout> = {
-  harvard: 'autor-godina',
-  apa: 'autor-godina',
-  apa7: 'autor-godina',
-  'chicago-author': 'autor-godina',
-  'pravo-social-author': 'autor-godina',
-  fpzg: 'autor-godina',
-  'chicago-notes': 'biljeske',
-  'pravo-fusnote': 'biljeske',
-  oscola: 'biljeske',
-  vancouver: 'brojcani',
-  ieee: 'brojcani',
-}
-
-export function citationLayout(key: string | null | undefined): CitationLayout {
-  if (!key) return 'nepoznato'
-  return CITATION_LAYOUTS[key.trim().toLowerCase()] ?? 'nepoznato'
-}
-
-/** Ključ citatnog stila iz slobodnog unosa studenta ("APA 7", "Harvard"); null kad nije prepoznat. */
-function citationKeyFromStudent(value: string | undefined): string | null {
-  const norm = (value || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
-  if (!norm) return null
-  if (norm.startsWith('apa')) return 'apa7'
-  if (norm.startsWith('harvard')) return 'harvard'
-  if (norm.startsWith('vancouver')) return 'vancouver'
-  if (norm.startsWith('ieee')) return 'ieee'
-  if (norm.startsWith('chicago')) return /notes|fusnot|biljesk/.test(norm) ? 'chicago-notes' : 'chicago-author'
-  if (norm.startsWith('oscola')) return 'oscola'
-  return null
-}
-
 /**
  * Vrste dijela iz naslova ili oznake profila ("sažetak / abstract" je i sažetak i summary).
  * Naslovnica i sam sadržaj nemaju vrstu; nepoznat naslov je dio tijela rada.
@@ -201,17 +176,18 @@ function titlePageFormat(facts: DocumentFacts): Sourced<TitlePageFormat> {
   return { value: { template, extraLines, mentorRequired: page.mentorRequired === true }, source: 'profil' }
 }
 
-export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyle?: string } = {}): DocumentFormat {
+export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyle?: string; unitId?: string; institution?: string; program?: string } = {}): DocumentFormat {
   const zadano = <T,>(value: T): Sourced<T> => ({ value, source: 'zadano' })
   const fromProfile = <T,>(value: T | undefined, fallback: T): Sourced<T> =>
     value === undefined ? zadano(fallback) : { value, source: 'profil' }
 
-  const studentKey = citationKeyFromStudent(meta.citationStyle)
-  const citation: Sourced<{ key: string | null; layout: CitationLayout }> = facts.citation
-    ? { value: { key: facts.citation, layout: citationLayout(facts.citation) }, source: 'profil' }
-    : studentKey
-      ? { value: { key: studentKey, layout: citationLayout(studentKey) }, source: 'student' }
-      : zadano({ key: null, layout: 'nepoznato' })
+  // Isti izbor kao u uputi piscu (citation-style): profil, nacrt, student, napomena, sloj, struka. Izvoz s vlastitim izborom
+  // za 283 od 498 profila nije znao stil, pa je popis izlazio kao autor-godina uz brojeve ili fusnote u tekstu.
+  const choice = manuscriptCitationStyle(meta, facts.hint ?? (facts.citation ? { citation: facts.citation, status: facts.status, label: facts.profileLabel } : null), facts.unitId)
+  const citation: Sourced<{ key: string | null; layout: CitationLayout }> = {
+    value: { key: choice.known ? choice.key : null, layout: citationLayout(choice.key) },
+    source: !choice.known ? 'zadano' : choice.origin === 'profil' || choice.origin === 'nacrt' || choice.origin === 'napomena' ? 'profil' : choice.origin === 'student' ? 'student' : 'zadano',
+  }
 
   const toc = tocPlacementFromProfile(facts.sections)
   return {

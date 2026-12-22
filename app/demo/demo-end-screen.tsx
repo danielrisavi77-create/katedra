@@ -51,7 +51,7 @@ export function DemoEndScreen({ summary, manuscript, onExportDocx, ductura = DUC
       .then((loaded) => { if (alive) setFacts(loaded) })
     return () => { alive = false }
   }, [loadFacts, manuscript.meta.profileId, manuscript.meta.unitId])
-  const report = useMemo(() => facts ? formatReport(resolveDocumentFormat(facts, { citationStyle: manuscript.meta.citationStyle })) : [], [facts, manuscript.meta.citationStyle])
+  const report = useMemo(() => facts ? formatReport(resolveDocumentFormat(facts, manuscript.meta)) : [], [facts, manuscript.meta])
   const notes = useMemo(() => facts ? formatNotes(facts) : [], [facts])
 
   const { finished, sources, citationFindings } = summary

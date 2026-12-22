@@ -116,6 +116,7 @@ export function buildSectionMessages({
   // Sažetak se piše iz poglavlja (ili prevodi): pravila za izvore bi uz njega tražila citate i oznake koje ne smije nositi.
   const role = sectionRole(section.title, section.kind, discipline)
   const abstract = action === 'draft' && (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani')
+  const citation = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: discipline ?? disciplineFor(manuscript, profile) })
   const sourceList = abstract ? ABSTRACT_SOURCES : sourceSection({
     sources: manuscript.sources,
     passages: evidence,
@@ -130,7 +131,8 @@ export function buildSectionMessages({
     // i prve stranice članaka iz metapodataka.
     unitId: overlay?.unitId || manuscript.meta.unitId,
     firstPages: firstPagesOf(manuscript.sources),
-    footnotes: resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: discipline ?? disciplineFor(manuscript, profile) }).footnotes,
+    footnotes: citation.footnotes,
+    numeric: citation.numeric,
   }, limits.metadataOnlyChars)
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
@@ -218,7 +220,7 @@ function sourceSection(input: SourceBlockInput, metadataChars: number): string {
   }
   const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
   const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
-  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes })}\n${fenceData('izvori rada', block)}`
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes, numeric: input.numeric })}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

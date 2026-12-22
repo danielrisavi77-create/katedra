@@ -169,7 +169,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
   const legal = isLegalReading({ discipline, hasData, research: manuscript.meta?.researchKind, texts: [manuscript.title, input.previousPlan?.question, input.changeRequest] })
   const passages = planPassages(input.passages ?? [], manuscript.sources)
   const theoretical = isTheoreticalWork({ kind: input.spec?.method?.kind, discipline, legal })
-  const sourceList = formatSourceSection({ sources: manuscript.sources, passages, focus: { title: manuscript.title }, budget: limits.sourcesChars, footnotes: citation.footnotes })
+  const sourceList = formatSourceSection({ sources: manuscript.sources, passages, focus: { title: manuscript.title }, budget: limits.sourcesChars, footnotes: citation.footnotes, numeric: citation.numeric })
   const metadataOnly = metadataOnlyKeys(sourceList)
   // Procjena građe protiv opsega prethodnog plana (izračunato, ne nagađanje): plan se ne skraćuje ispod profila, a razlika se kaže.
   const evidenceLines = input.previousPlan

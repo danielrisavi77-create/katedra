@@ -55,10 +55,10 @@ export function DocxExportDialog({
     return () => { alive = false }
   }, [loadFacts, manuscript.meta.profileId, manuscript.meta.unitId])
 
-  const format = useMemo(() => resolveDocumentFormat(facts, { citationStyle: manuscript.meta.citationStyle }), [facts, manuscript.meta.citationStyle])
+  const format = useMemo(() => resolveDocumentFormat(facts, manuscript.meta), [facts, manuscript.meta])
   const report = useMemo(() => formatReport(format), [format])
   const notes = useMemo(() => formatNotes(facts), [facts])
-  const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources)), [manuscript])
+  const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources, format.citation.value.key)), [manuscript, format])
   const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
   const abbreviations = useMemo(() => abbreviationReport(manuscript).defined, [manuscript])
   const consistencyNote = useMemo(() => consistencyNotes(manuscript), [manuscript])

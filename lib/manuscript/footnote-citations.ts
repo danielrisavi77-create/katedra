@@ -65,6 +65,9 @@ export function footnotePieces(note: string): FootnotePiece[] {
   let names = ''
   const parts = note.split(';').map((part) => part.trim()).filter(Boolean)
   parts.forEach((part, index) => {
+    // "X, br. 62617/00, prema Pivčević; Erceg Ćurić, Naslov, 2022": isti prekid iza nositelja sekundarnog navoda.
+    const carrier = /(?:^|[\s,])prema\s+([^,\d]+)$/iu.exec(part)?.[1]
+    if (index < parts.length - 1 && carrier && nameLike(carrier) && nameLike(parts[index + 1].split(',', 1)[0])) { names += `${part}, `; return }
     if (index < parts.length - 1 && !part.includes(',') && !LEGAL_START.test(part) && nameLike(part.replace(LEAD_IN, '')) && nameLike(parts[index + 1].replace(LEAD_IN, '').split(',', 1)[0])) { names += `${part}, `; return }
     units.push(`${names}${part}`)
     names = ''
@@ -164,14 +167,18 @@ function namesTitle(piece: FootnotePiece, source: SourceLike): boolean {
  */
 export function resolveFootnotePiece(piece: FootnotePiece, sources: readonly SourceLike[]): { index: number; yearMismatch?: string } | null {
   let first: number | null = null
+  let undated: number | null = null
   let mismatch: { index: number; yearMismatch: string } | null = null
   for (let index = 0; index < sources.length; index += 1) {
     const match = matchFootnoteSource(piece, sources[index])
     if (match === 'ok') {
       if (namesTitle(piece, sources[index])) return { index }
-      first ??= index
+      // Izvor bez godine odgovara svakoj bilješci istog autora, pa ustupa mjesto djelu iz godine koju bilješka navodi.
+      if (piece.years.length && !sources[index].year?.trim()) undated ??= index
+      else first ??= index
     }
     if (match === 'year' && !mismatch) mismatch = { index, yearMismatch: sources[index].year?.trim().slice(0, 4) ?? '' }
   }
-  return first !== null ? { index: first } : mismatch
+  if (first !== null) return { index: first }
+  return undated !== null ? { index: undated } : mismatch
 }
