@@ -142,3 +142,20 @@ it('ploča za spremanje na račun nije odrezana trakom, a Pass ostaje vidljiv', 
   expect(rule).not.toContain('overflow')
   expect(css).toMatch(/\.pis-account-group \.pis-pass-status \{ flex: 0 0 auto; \}/)
 })
+
+it('popis poglavlja ima vlastitu podlogu i pomicanje (na mobitelu stoji preko teksta)', () => {
+  // Spajanje grana jednom je odvojilo selektor od pravila: redak je ostao, a popis je bio proziran.
+  const rule = /\.pis-outline-column,\s*\.pis-assistant-column \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toContain('overflow-y: auto')
+  expect(rule).toContain('background: var(--pis-paper)')
+})
+
+it('tekst ne prolazi iznad ljepljive trake uređivača: pomak je jednak gornjem razmaku stupca', () => {
+  const padding = /\.pis-editor-column \{ overflow-y: auto; padding: (\d+)px/.exec(css)?.[1]
+  expect(padding).toBeTruthy()
+  expect(css).toContain(`.pis-formatbar { position: sticky; top: -${padding}px;`)
+})
+
+it('opis načina rada ima svoj redak, a ne stupac strelice', () => {
+  expect(css).toMatch(/\.pis-mode-options small \{ grid-column: 2;/)
+})

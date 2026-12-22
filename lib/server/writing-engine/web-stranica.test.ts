@@ -62,7 +62,9 @@ describe('odlomak web stranice u uputi', () => {
   })
   it('navod s odjeljkom i dalje se prepoznaje kao citat izvora, a popis literature nosi datum pristupa', () => {
     expect(citedSourceOrder('Radnik mora biti obaviješten (Horvat, 2020: odjeljak „Pravna osnova“).', [WEB, OTHER])).toEqual([1])
-    for (const style of ['fpzg', 'harvard', 'apa', 'chicago', 'ieee', 'vancouver']) expect(referenceText(WEB, { style }), style).toContain('22. 12. 2026.')
+    // Službena Pravila navođenja FPZG-a pišu datum pristupa riječima: "Pristupljeno 15. siječnja 2013." (izvor u reference-format.ts, isFpzgStyle).
+    expect(referenceText(WEB, { style: 'fpzg' })).toContain('Pristupljeno 22. prosinca 2026.')
+    for (const style of ['harvard', 'apa', 'chicago', 'ieee', 'vancouver']) expect(referenceText(WEB, { style }), style).toContain('22. 12. 2026.')
   })
   it('kratki retci dvaju odjeljaka ne spajaju se u jedan odlomak', () => {
     const row = (n: number, webSection: string): EvidencePassage => ({ id: `e${n}`, sourceId: 's', pageLabel: null, pageKind: 'none', passage: n, webSection, text: `Redak ${n} teksta koji nema kraja rečenice i nastavlja se dalje`, charStart: 0, charEnd: 1 })

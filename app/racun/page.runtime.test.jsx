@@ -141,4 +141,13 @@ describe('Moj račun anonymous state', () => {
     await screen.findByText(expected)
     expect(document.body.textContent).not.toMatch(forbidden)
   })
+
+  it('offers a separate download for every manuscript saved on the account', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => ({ ok: true, status: 200, json: async () => url === '/api/manuscripts'
+      ? { manuscripts: [{ projectKey: 'p1', title: 'Moj rad' }] }
+      : { user: { email: 'a@b.hr' }, projects: [], passes: [], usage: null, warnings: [] } })))
+    render(<ThemeProvider><RacunPage /></ThemeProvider>)
+    const link = await screen.findByRole('link', { name: 'Preuzmi rukopis' })
+    expect(link.getAttribute('href')).toBe('/api/account/export?rukopis=p1')
+  })
 })

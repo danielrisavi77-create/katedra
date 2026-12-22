@@ -164,7 +164,7 @@ export function renderCitationKeys(text: string, sources: readonly KeySource[], 
         .join(group.items.some((item) => item.locator) ? '; ' : ', ')
       : group.items.map((item) => {
         const source = sources[item.index as number]
-        const head = [authorKey(familyNames(normalizeAuthorList(source.authors))) ?? source.title, source.year?.trim() || 'b.g.'].join(', ')
+        const head = [authorKey(familyNames(normalizeAuthorList(source.authors)), /^fpzg/i.test(style ?? '')) ?? source.title, source.year?.trim() || 'b.g.'].join(', ')
         return item.locator ? `${head}${colon ? `: ${item.locator.replace(/^str\.\s*/i, '')}` : `, ${item.locator}`}` : head
       }).join('; ')
     out += text.slice(last, group.at) + (family === 'ieee' ? `[${inner}]` : `(${inner})`)

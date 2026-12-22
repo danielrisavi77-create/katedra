@@ -178,17 +178,21 @@ input[type='file']::file-selector-button { min-height: 36px; margin-right: 12px;
 .pis-mode-onboarding-header { max-width: 700px; }
 .pis-mode-onboarding-header h1 { margin: 0 0 12px; color: var(--pis-ink); font-size: clamp(30px, 4.4vw, 44px); font-weight: 600; letter-spacing: -.02em; line-height: 1.12; }
 .pis-mode-onboarding-header > p:not(.pis-kicker) { margin: 0; color: var(--pis-muted); font-size: 15px; line-height: 1.6; }
-.pis-mode-options { display: grid; margin-top: 38px; border-top: 1px solid var(--pis-line); }
-.pis-mode-options button { display: grid; grid-template-columns: 32px minmax(0, 1fr) 20px; align-items: center; gap: 16px; width: 100%; padding: 20px 0; border: 0; border-bottom: 1px solid var(--pis-line); background: transparent; color: var(--pis-ink); cursor: pointer; text-align: left; }
-.pis-mode-options button:hover, .pis-mode-options button:focus-visible, .pis-mode-options button.is-selected { color: var(--pis-blue-dark); }
-.pis-mode-options button:focus-visible { outline: 2px solid var(--pis-blue); outline-offset: 2px; }
-.pis-mode-options button.is-selected { border-bottom-color: var(--pis-blue); }
-.pis-mode-options button > span { color: var(--pis-muted); font: 600 14px/1.35 var(--pis-sans); }
-.pis-mode-options strong { display: block; font-size: clamp(21px, 2.4vw, 30px); font-weight: 500; letter-spacing: -.015em; line-height: 1.1; }
-.pis-mode-options small { display: block; max-width: 580px; margin-top: 7px; color: var(--pis-muted); font: 14px/1.45 var(--pis-sans); }
-.pis-mode-options em { color: var(--pis-blue); font: 700 16px/1 var(--pis-sans); font-style: normal; }
+.pis-mode-options { display: grid; gap: 12px; margin-top: 30px; }
+/* Opis ima vlastiti redak ispod naslova: bez izričitog mjesta upadao je u stupac strelice, širok jednu riječ. */
+.pis-mode-options button { display: grid; grid-template-columns: 28px minmax(0, 1fr) 20px; align-items: start; gap: 6px 14px; width: 100%; padding: 20px 22px; border: 0; border-radius: 18px; background: var(--pis-paper-deep); color: var(--pis-ink); text-align: left; cursor: pointer; }
+.pis-mode-options button:hover:not(:disabled) { background: var(--pis-hover-surface); }
+.pis-mode-options button.is-selected { background: var(--pis-hover-surface); box-shadow: 0 0 0 2px var(--pis-ink); }
+.pis-mode-options button:focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 3px; }
+.pis-mode-options button:disabled { cursor: not-allowed; opacity: .6; }
+.pis-mode-options button > span { padding-top: 5px; color: var(--pis-muted); font: 500 14px/1.35 var(--pis-sans); }
+.pis-mode-options strong { grid-column: 2; font-size: 22px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+.pis-mode-options small { grid-column: 2; max-width: 580px; color: var(--pis-muted); font: 15px/1.5 var(--pis-sans); }
+.pis-mode-options em { grid-column: 3; grid-row: 1 / span 2; align-self: center; color: var(--pis-ink); font: 500 18px/1 var(--pis-sans); font-style: normal; }
 .pis-mode-onboarding-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 22px; }
 .pis-mode-onboarding-footer p { max-width: 500px; margin: 0; color: var(--pis-muted); font: 14px/1.45 var(--pis-sans); }
+.pis-mode-onboarding-footer .is-primary { min-height: 50px; padding: 10px 24px; border: 0; border-radius: 14px; background: var(--pis-ink); color: var(--pis-on-accent); font: 600 16px/1.25 var(--pis-sans); cursor: pointer; }
+.pis-mode-onboarding-footer .is-primary:focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 3px; }
 .pis-mode-onboarding-footer .is-primary:disabled { cursor: not-allowed; opacity: .45; }
 .pis-project-home-main { height: 100%; overflow-y: auto; padding: 36px clamp(22px, 4vw, 64px) 80px; background: var(--pis-bg); }
 .pis-project-home { width: min(var(--pis-content-max), 100%); margin: 0 auto; }
@@ -299,7 +303,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-desktop-account { flex: 0 1 auto; min-width: 0; max-width: min(520px, 46vw); }
 .pis-desktop-account .pis-cloud, .pis-topbar-actions > .pis-export-button { flex: 0 0 auto; }
 .pis-topbar-actions > .pis-export-button { font-size: 13px; white-space: nowrap; }
-.pis-topbar .pis-cloud-status, .pis-topbar .pis-pass-status { font-size: 12px; }
+.pis-topbar .pis-cloud-status, .pis-topbar .pis-pass-status { font-size: 13px; }
 .pis-desktop-account .pis-account { min-width: 0; display: block; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pis-desktop-account .pis-account-group { min-width: 0; max-width: 100%; }
 .pis-account-group .pis-pass-status { flex: 0 0 auto; }
@@ -337,10 +341,10 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-workspace.is-focus .pis-outline-column,
 .pis-workspace.is-focus .pis-assistant-column { display: none; }
 .pis-workspace.is-focus .pis-editor-column { padding-inline: clamp(24px, 9vw, 150px); }
-.pis-outline-column,
 /* Skriveni elementi u stupcima (najava za čitač zaslona, polje za datoteku) sidre se ovdje: inače produže cijelu
    stranicu, pa fokus ili pomicanje do citata odgura zaglavlje izvan zaslona, a overflow: hidden ga ne da vratiti. */
 .pis-editor-column, .pis-assistant-column { position: relative; }
+.pis-outline-column,
 .pis-assistant-column { min-width: 0; overflow-y: auto; background: var(--pis-paper); }
 .pis-outline-column { border-right: 1px solid var(--pis-line); }
 .pis-outline-toggle, .pis-outline-close { display: none; }
@@ -383,7 +387,8 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-section-heading p { margin: 0 0 6px; color: var(--pis-muted); font: 500 15px/1.35 var(--pis-sans); }
 .pis-section-heading h1 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: clamp(25px, 2.6vw, 32px); line-height: 1.2; font-weight: 600; letter-spacing: -.015em; }
 .pis-section-heading span { align-self: end; padding-bottom: 4px; color: var(--pis-faint); font-size: 14px; white-space: nowrap; }
-.pis-formatbar { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 18px; padding: 4px 0; border-bottom: 1px solid var(--pis-line); background: var(--desk-paper); }
+/* Pomak poništava gornji razmak stupca: s nulom je tekst prolazio vidljiv iznad trake. */
+.pis-formatbar { position: sticky; top: -22px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 18px; padding: 4px 0; border-bottom: 1px solid var(--pis-line); background: var(--desk-paper); }
 .pis-formatbar button { flex: none; min-width: 40px; min-height: 40px; padding: 4px 9px; border: 0; border-radius: 10px; background: transparent; color: var(--pis-muted); cursor: pointer; font: 500 14.5px/1.25 var(--pis-sans); }
 .pis-formatbar button:hover,
 .pis-formatbar button.is-active { background: var(--pis-hover-surface); color: var(--pis-blue-dark); }
@@ -438,11 +443,15 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-diagram-rows { display: grid; gap: 8px; margin: 12px 0; }
 .pis-diagram-rows > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; gap: 6px; }
 .pis-diagram-rows > div[data-kind='hijerarhija'] { grid-template-columns: 110px minmax(0, 1fr) auto; }
-.pis-table-dialog .pis-diagram-rows :is(input, select) { margin: 0; min-height: 40px; }
-.pis-diagram-rows span button { width: 32px; min-height: 40px; padding: 0; border: 1px solid var(--pis-line); background: transparent; color: var(--pis-ink); cursor: pointer; }
+.pis-table-dialog .pis-diagram-rows :is(input, select) { margin: 0; min-height: 44px; }
+.pis-diagram-rows span button { width: 34px; min-height: 44px; margin-left: 4px; padding: 0; border: 1px solid var(--pis-line); border-radius: 10px; background: transparent; color: var(--pis-ink); cursor: pointer; }
 .pis-diagram-rows span button:disabled { opacity: .35; cursor: default; }
 .pis-table-dialog label { display: block; margin: 10px 0; }
 .pis-table-dialog input, .pis-table-dialog textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
+/* Polja kao u ostalim obrascima: ispunjena ploha, zaobljeni rubovi. */
+.pis-table-dialog :is(input:not([type='checkbox'], [type='radio'], [type='color'], [type='file']), textarea, select) { min-height: 48px; padding: 10px 14px; border: 0; border-radius: 12px; outline: 0; background: var(--pis-hover-surface); color: var(--pis-ink); }
+.pis-table-dialog :is(input, textarea)::placeholder { color: var(--pis-muted); opacity: 1; }
+.pis-table-dialog :is(input, textarea, select):focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 1px; }
 .pis-table-dialog textarea { font-family: ui-monospace, monospace; font-size: 14.5px; }
 .pis-table-dialog select { display: block; width: 100%; margin-top: 4px; font: inherit; }
 .pis-prosemirror .pis-chart-empty { color: var(--pis-muted); font-style: italic; }
@@ -453,7 +462,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-export-option { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0; font-size: 15.5px; line-height: 1.45; }
 .pis-export-option input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--pis-ink); }
 .pis-export-dialog p + p, .pis-import-dialog p + p { margin-top: 10px; }
-.pis-lint-panel { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--pis-line); background: var(--pis-formatbar-surface); font-size: 14px; }
+.pis-lint-panel { margin: 0 0 18px; padding: 16px 18px; border-radius: 16px; background: var(--pis-paper-deep); font: 15px/1.5 var(--pis-sans); }
 .pis-lint-panel ul { margin: 8px 0; padding-left: 18px; }
 .pis-lint-panel li { margin: 4px 0; }
 .pis-lint-note { color: var(--pis-muted); font-size: 14.5px; }
@@ -491,7 +500,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-proposal-label { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 9px; color: var(--pis-muted); font-size: 14px; }
 .pis-proposal-label span { color: var(--pis-blue); font-weight: 700; }
 .pis-proposal-label b { font-weight: 400; text-align: right; }
-.pis-proposal textarea { width: 100%; min-height: 330px; padding: 15px; border: 1px solid var(--pis-line-strong); border-radius: 4px; outline: 0; background: var(--pis-paper); color: var(--pis-ink); font-size: 14.5px; line-height: 1.6; resize: vertical; }
+.pis-proposal textarea { width: 100%; min-height: 330px; padding: 15px; border: 1px solid var(--pis-line); border-radius: 14px; outline: 0; background: var(--pis-paper); color: var(--pis-ink); font-size: 14.5px; line-height: 1.6; resize: vertical; }
 .pis-proposal textarea:focus { border-color: var(--pis-blue); }
 html[data-theme='dark'] .pis-proposal textarea,
 html[data-theme='dark'] .pis-section-controls select,
@@ -512,7 +521,7 @@ html[data-theme='dark'] .pis-custom-prompt textarea::placeholder { color: var(--
 .pis-custom-prompt label { display: block; margin-bottom: 8px; color: var(--pis-muted); font-size: 14px; }
 .pis-custom-prompt div { display: grid; grid-template-columns: 1fr 32px; border-bottom: 1px solid var(--pis-blue); }
 .pis-custom-prompt textarea { min-height: 62px; padding: 7px 0; border: 0; outline: 0; background: none; color: var(--pis-ink); font-size: 14px; resize: none; }
-.pis-custom-prompt button { align-self: end; width: 28px; height: 28px; margin-bottom: 5px; border: 0; border-radius: 4px; background: var(--pis-blue-dark); color: var(--pis-on-accent); cursor: pointer; }
+.pis-custom-prompt button { align-self: end; width: 28px; height: 28px; margin-bottom: 5px; border: 0; border-radius: 10px; background: var(--pis-blue-dark); color: var(--pis-on-accent); cursor: pointer; }
 .pis-custom-prompt button:disabled { opacity: .3; }
 .pis-helper-list { margin-top: 18px; border-top: 1px solid var(--pis-line); }
 .pis-helper-intro { margin: 0; padding: 14px 0; color: var(--pis-muted); font-size: 14px; line-height: 1.45; }
@@ -860,7 +869,7 @@ html[data-theme='dark'] .pis-agent-studio-open-writing { color: var(--pis-ink); 
 .pis-ai-usage-ledger-intro button { flex: 0 0 auto; min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid var(--pis-blue-dark); background: transparent; color: var(--pis-blue-dark); cursor: pointer; font: 500 15px/1.25 var(--pis-sans); }
 .pis-ai-usage-ledger-intro button:focus-visible { outline: 2px solid var(--pis-blue); outline-offset: 3px; }
 .pis-ai-usage-warning { color: var(--pis-yellow); }
-.pis-ai-usage-table-scroll { overflow-x: auto; border: 1px solid var(--pis-line); background: var(--pis-paper-deep); }
+.pis-ai-usage-table-scroll { overflow-x: auto; border: 1px solid var(--pis-line); border-radius: 14px; background: var(--pis-paper-deep); }
 .pis-ai-usage-ledger table { width: 100%; min-width: 840px; border-collapse: collapse; table-layout: fixed; }
 .pis-ai-usage-ledger th, .pis-ai-usage-ledger td { padding: 10px; border-bottom: 1px solid var(--pis-line); color: var(--pis-muted); font-size: 14px; line-height: 1.35; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .pis-ai-usage-ledger thead th { color: var(--pis-ink); background: var(--pis-paper); font: 600 14px/1.35 var(--pis-sans); }
@@ -1126,9 +1135,7 @@ html[data-theme='dark'] .pis-pass-warning { background: color-mix(in srgb, var(-
   .pis-overflow-menu { top: calc(100% + 8px); }
   .pis-mode-gate { padding: 22px 18px 40px; }
   .pis-mode-onboarding { margin-top: 22px; padding: 25px 18px 28px; }
-  .pis-mode-options button { grid-template-columns: 25px minmax(0, 1fr) 16px; gap: 10px; padding: 17px 0; }
-  .pis-mode-options strong { font-size: 21px; }
-  .pis-mode-options small { font-size: 14px; }
+  .pis-mode-options button { grid-template-columns: 24px minmax(0, 1fr) 16px; gap: 6px 10px; padding: 18px; }
   .pis-mode-onboarding-footer { align-items: stretch; flex-direction: column; }
   .pis-mode-onboarding-footer .is-primary { width: 100%; }
   .pis-onboarding-progress { margin: 22px auto 22px; }
