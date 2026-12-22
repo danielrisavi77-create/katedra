@@ -8,6 +8,7 @@ import {
   type EvidenceSnapshot, type MaterialSnapshot, type SourceScreenSnapshot, type WritingTask, type WritingTaskKind,
 } from '../../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan, type PlanApproval, type PlanChapter, type PlanMethodWarning, type PlanPerspective, type PlanSubchapter, type PlanTaskComponent } from '../../manuscript/autopilot'
+import { DIAGRAM_KINDS } from '../../manuscript/diagrams'
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { isScreenSourceType } from '../../manuscript/screen-meta'
@@ -411,6 +412,11 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     if (rawTask.part !== undefined && rawTask.part !== null) {
       if (kind !== 'chapter_draft') bad('Potpoglavlje se zadaje samo uz pisanje poglavlja.')
       task.part = int(rawTask.part, 1, L.parts, 'task.part')
+    }
+    if (rawTask.diagramKind !== undefined && rawTask.diagramKind !== null) {
+      const diagramKind = DIAGRAM_KINDS.find((item) => item === rawTask.diagramKind)
+      if (kind !== 'diagram' || !diagramKind) bad('Neispravna vrsta dijagrama.')
+      task.diagramKind = diagramKind
     }
     if (SECTION_TASK_KINDS.has(kind) && !task.sectionId) bad('Zadatak traži sekciju.')
     if (kind === 'plan_revision' && !task.instruction) bad('Promjena plana traži opis promjene.')

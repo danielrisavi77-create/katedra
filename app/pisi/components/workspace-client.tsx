@@ -16,7 +16,7 @@ import { hasCanonicalAgenticPass } from '../../../lib/product/workflow-access'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import { shouldShowManuscriptOnboarding } from '../../../lib/manuscript/onboarding-state'
 import { taskKindForAction, type ManuscriptAiAction, type ManuscriptMaterialContext } from '../../../lib/manuscript/context'
-import { aiTaskRequest } from '../../../lib/manuscript/ai-task-client'
+import { aiTaskRequest, streamAiTask } from '../../../lib/manuscript/ai-task-client'
 import { migrateLegacyProject } from '../../../lib/manuscript/migration'
 import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydration'
 import { MentorPermissionDialog } from './policy/mentor-permission-dialog'
@@ -56,10 +56,13 @@ import { useOriginLog } from './use-origin-log'
 import { useProposalExpiry } from './use-proposal-expiry'
 import { AgentStudioShell } from './agent-studio-shell'
 import { useCitationCheckMemory } from './citation-lens/use-citation-check-memory'
+import { useDisplayFacts } from './use-display-facts'
+import { parseDiagramSuggestion, type DiagramSuggestion } from '../../../lib/manuscript/diagram-suggestion'
+import type { DiagramKind } from '../../../lib/manuscript/diagrams'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
-import { chatResponseFailure } from '../../../lib/manuscript/chat-stream'
+import { ChatStreamError, chatResponseFailure } from '../../../lib/manuscript/chat-stream'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
 import { appendSources } from '../../../lib/manuscript/source-discovery'
@@ -442,6 +445,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     setManuscript((current) => current ? { ...recipe(current), updatedAt: new Date().toISOString() } : current)
   }, [setManuscript])
 
+  const displayFacts = useDisplayFacts(manuscript?.meta.profileId, manuscript?.meta.unitId, manuscript?.meta.citationStyle)
   const activeSection = useMemo(() => manuscript?.sections.find((section) => section.id === manuscript.activeSectionId) || manuscript?.sections[0], [manuscript])
   useEffect(() => {
     activeSectionIdRef.current = activeSection?.id || null
@@ -671,6 +675,37 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         aiRequestRef.current = null
         setAssistantBusy(false)
       }
+    }
+  }
+
+  /** Prijedlog dijagrama iz teksta aktivne sekcije; zapis ide u isti lokalni AI ledger kao i ostali prijedlozi. */
+  const suggestDiagram = async (kind: DiagramKind, selectionText: string): Promise<DiagramSuggestion> => {
+    if (!manuscript || !activeSection) throw new Error('Otvori sekciju iz koje se dijagram slaže.')
+    if (!user) throw new Error('Prijavi se kako bi Katedra mogla pripremiti prijedlog.')
+    // Kratka oznaka (riječ, dvije) nije građa za dijagram, pa se tada čita cijela sekcija.
+    const marked = selectionText.trim().length >= 80 ? selectionText.trim() : ''
+    const text = marked || documentText(activeSection.content)
+    if (!text.trim()) throw new Error('Sekcija još nema teksta iz kojeg bi se složio dijagram.')
+    const attempt = createAiLedgerAttempt(getBrowserStorage(), {
+      projectId: manuscript.projectId, proposalId: globalThis.crypto?.randomUUID?.() || `dijagram-${Date.now().toString(36)}`, sectionId: activeSection.id, action: 'diagram',
+    })
+    try {
+      const answer = await streamAiTask({
+        manuscript,
+        task: { kind: 'diagram', sectionId: activeSection.id, diagramKind: kind, ...(marked ? { selection: marked } : {}) },
+        onResponse: (response) => attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')),
+        onText: () => {},
+      })
+      attempt.complete()
+      const suggestion = parseDiagramSuggestion(answer, text)
+      if (!suggestion || suggestion.kind !== kind) throw new Error('U tekstu nema dovoljno građe za ovu vrstu dijagrama. Odaberi drugu vrstu ili upiši retke.')
+      return suggestion
+    } catch (error) {
+      attempt.fail()
+      if (error instanceof ChatStreamError && error.status === 402 && error.reason !== 'budget') setPassOpen(true)
+      throw error
+    } finally {
+      refreshLedger(attempt)
     }
   }
 
@@ -1115,7 +1150,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setProposal((current) => current?.id === applyRequest?.id ? { ...current, status: 'stale' } : current)
             setApplyRequest(null)
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
-          }} />
+          }} displayStyle={manuscript.meta.displayStyle} displayRule={displayFacts.rule} citesInText={displayFacts.citesInText} onDisplayStyleChange={(displayStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, displayStyle } }))} onSuggestDiagram={user ? suggestDiagram : undefined} />
         </>}
         assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />

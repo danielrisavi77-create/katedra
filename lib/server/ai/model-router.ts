@@ -52,6 +52,8 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
   ai_statement: 'writing',
   citation_check: 'checks',
   shorten: 'checks',
+  // Dijagram samo raspoređuje pojmove iz danog teksta; svaki redak zatim provjerava kod.
+  diagram: 'checks',
   question: 'checks',
   next: 'checks',
   coach: 'checks',

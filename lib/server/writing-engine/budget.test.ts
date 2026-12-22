@@ -86,6 +86,7 @@ const TASKS: Record<WritingTaskKind, WritingTask> = {
   summary_en: { kind: 'summary_en', sectionId: 'summary' },
   ai_statement: { kind: 'ai_statement' },
   final_review: { kind: 'final_review' },
+  diagram: { kind: 'diagram', sectionId: 'analiza' },
   source_concepts: { kind: 'source_concepts' },
   source_screen: { kind: 'source_screen' },
   source_web_search: { kind: 'source_web_search' },

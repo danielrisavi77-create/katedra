@@ -4,27 +4,48 @@ import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import Link from '@tiptap/extension-link'
 import StarterKit from '@tiptap/starter-kit'
+import { Selection } from '@tiptap/pm/state'
 
 import { isSafeManuscriptHref } from '../../../lib/manuscript/links'
 import { applySafeFixesToDocument, lintDocument, type DocumentLintReport } from '../../../lib/language/manuscript-lint'
-import { footnoteNode } from '../../../lib/manuscript/footnotes'
+import { footnoteNode, footnoteText } from '../../../lib/manuscript/footnotes'
 import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/model'
 import { Footnote } from './footnote-extension'
 import { DataTable } from './table-extension'
 import { DataChart } from './chart-extension'
 import { FigureImage } from './figure-extension'
 import { FigureDialog } from './figure-dialog'
-import { figureData, figureNode, type FigureData } from '../../../lib/manuscript/figures'
+import { DataDiagram } from './diagram-extension'
+import { DiagramDialog } from './diagram-dialog'
+import { DisplayColorsDialog } from './display-colors-dialog'
+import { createDisplayTheme } from './display-theme'
+import { FocusTrap } from './focus-trap'
+import { FootnoteDialog } from './footnote-dialog'
+import { diagramData, diagramNode, type DiagramKind } from '../../../lib/manuscript/diagrams'
+import type { DiagramSuggestion } from '../../../lib/manuscript/diagram-suggestion'
+import type { DisplayRule, DisplayStyleV1 } from '../../../lib/manuscript/palette'
+import { figureData, figureNode } from '../../../lib/manuscript/figures'
 import { chartData, chartNode } from '../../../lib/manuscript/charts'
 import { createCitationLens } from './citation-lens/citation-lens'
 import { CitationLensButton, CitationLensPanel } from './citation-lens/citation-lens-panel'
-import { TableDialog, type TableDialogResult } from './table-dialog'
-import { tableData, tableNode, type TableData } from '../../../lib/manuscript/tables'
+import { TableDialog } from './table-dialog'
+import { tableData, tableNode } from '../../../lib/manuscript/tables'
 import type { ManuscriptSectionV1, ManuscriptSourceV1, TiptapNode } from '../../../lib/manuscript/types'
 import type { ProposalApplication } from '../../../lib/manuscript/proposal-application'
 
 export type EditorSelection = { from: number; to: number; text: string }
 export type EditorApplyRequest = ProposalApplication
+
+/** Prikazi i fusnota: iste stavke na traci (široki zaslon) i u izborniku Umetni (mobitel). */
+const INSERTS = [
+  { type: 'footnote', icon: '¹', name: 'Fusnota', title: 'Fusnota na mjestu pokazivača; označi postojeću za uređivanje' },
+  { type: 'dataTable', icon: '▦', name: 'Tablica', title: 'Tablica iz Excela s natpisom i izvorom; označi postojeću za uređivanje' },
+  { type: 'dataChart', icon: '▥', name: 'Grafikon', title: 'Grafikon iz tvojih brojki s natpisom i izvorom; označi postojeći za uređivanje' },
+  { type: 'dataDiagram', icon: '◇', name: 'Dijagram', title: 'Tijek, hijerarhija, uzrok i posljedica, vremenska crta ili matrica; označi postojeći za uređivanje' },
+  { type: 'figureImage', icon: '▣', name: 'Slika', title: 'Slika s natpisom, izvorom i licencijom; označi postojeću za uređivanje' },
+] as const
+type InsertType = typeof INSERTS[number]['type']
+type Panel = { type: InsertType; attrs: Record<string, unknown> | null } | { type: 'colors' } | { type: 'menu' }
 
 export function ManuscriptEditor({
   section,
@@ -35,6 +56,11 @@ export function ManuscriptEditor({
   onApplied,
   onApplyRejected,
   citations,
+  displayStyle,
+  displayRule,
+  citesInText = null,
+  onDisplayStyleChange,
+  onSuggestDiagram,
 }: {
   section: ManuscriptSectionV1
   acceptedFlash?: boolean
@@ -45,14 +71,22 @@ export function ManuscriptEditor({
   onApplyRejected?: () => void
   /** Klik na citat otvara njegov izvor i odlomke; bez ovoga (popis literature) ploče nema. */
   citations?: { projectId: string; sources: readonly ManuscriptSourceV1[] }
+  /** Boje prikaza rada i pravilo fakulteta o njima. */
+  displayStyle?: DisplayStyleV1
+  displayRule?: DisplayRule
+  /** Rad citira u tekstu; null kad stil nije poznat. */
+  citesInText?: boolean | null
+  onDisplayStyleChange?: (style: DisplayStyleV1) => void
+  onSuggestDiagram?: (kind: DiagramKind, selection: string) => Promise<DiagramSuggestion>
 }) {
   const handledRequestRef = useRef<string | null>(null)
   // Lektura (val 5): nalazi determinističkog lektora za sekciju; null kad je ploča zatvorena.
   const [lint, setLint] = useState<DocumentLintReport | null>(null)
-  // Tablica (Val 3): null zatvoreno, 'new' nova, inače podaci označene tablice za uređivanje.
-  const [tableEdit, setTableEdit] = useState<'new' | TableData | null>(null)
-  const [chartEdit, setChartEdit] = useState<'new' | TableDialogResult | null>(null)
-  const [figureEdit, setFigureEdit] = useState<'new' | FigureData | null>(null)
+  // Otvoren dijalog; `attrs` su podaci označenog prikaza koji se uređuje, a null znači novi.
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [selected, setSelected] = useState<InsertType | null>(null)
+  const [theme] = useState(() => createDisplayTheme({ style: displayStyle, rule: displayRule }))
+  useEffect(() => { theme.set({ style: displayStyle, rule: displayRule }) }, [theme, displayStyle, displayRule])
   const [lens] = useState(createCitationLens)
   const editor = useEditor({
     immediatelyRender: false,
@@ -72,8 +106,9 @@ export function ManuscriptEditor({
         isAllowedUri: (url) => isSafeManuscriptHref(url),
       }),
       Footnote,
-      DataTable,
-      DataChart,
+      DataTable.configure({ theme }),
+      DataChart.configure({ theme }),
+      DataDiagram.configure({ theme }),
       FigureImage,
       lens.extension,
     ],
@@ -87,6 +122,7 @@ export function ManuscriptEditor({
     onUpdate: ({ editor: currentEditor }) => onChange(currentEditor.getJSON() as TiptapNode),
     onSelectionUpdate: ({ editor: currentEditor }) => {
       const { from, to } = currentEditor.state.selection
+      setSelected(INSERTS.find((item) => currentEditor.isActive(item.type))?.type ?? null)
       if (from === to) return onSelectionChange(null)
       onSelectionChange({ from, to, text: currentEditor.state.doc.textBetween(from, to, ' ') })
     },
@@ -138,48 +174,29 @@ export function ManuscriptEditor({
     else window.alert('Unesi poveznicu koja počinje s http://, https:// ili mailto:.')
   }
 
-  const editFootnote = () => {
-    const selected = editor.isActive('footnote') ? String(editor.getAttributes('footnote').text || '') : ''
-    const text = window.prompt(selected ? 'Tekst fusnote' : 'Nova fusnota', selected)
-    if (text === null) return
-    if (selected) {
-      if (text.trim()) editor.chain().focus().updateAttributes('footnote', { text: text.trim() }).run()
-      else editor.chain().focus().deleteSelection().run()
-      return
+  const open = (type: InsertType) => setPanel({ type, attrs: editor.isActive(type) ? { ...editor.getAttributes(type) } : null })
+  /** Umetanje nikad ne zamjenjuje označeni tekst: fusnota ide iza oznake, a prikaz iza cijelog odlomka. */
+  const save = (node: TiptapNode) => {
+    const type = node.type as InsertType
+    if (panel && 'attrs' in panel && panel.attrs && editor.isActive(type)) {
+      // Polja kojih više nema (npr. uklonjena iznimka boja) moraju nestati, a updateAttributes ih samo spaja.
+      const cleared = Object.fromEntries(Object.keys(panel.attrs).map((key) => [key, undefined]))
+      editor.chain().focus().updateAttributes(type, { ...cleared, ...node.attrs }).run()
+    } else {
+      const { $from, $to, to } = editor.state.selection
+      // Uz označen prikaz pokazivača u tekstu nema: fusnota tada ide na kraj odlomka ispred njega, ne u novi prazan odlomak.
+      const text = $to.depth ? null : Selection.findFrom($from, -1, true)
+      const at = type === 'footnote' ? text?.to ?? to : $to.depth ? $to.after(1) : to
+      editor.chain().focus().insertContentAt(at, node).run()
     }
-    if (text.trim()) editor.chain().focus().insertContent(footnoteNode(text)).run()
+    setPanel(null)
   }
-
-  const openTable = () => {
-    const selected = editor.isActive('dataTable') ? tableData({ type: 'dataTable', attrs: editor.getAttributes('dataTable') }) : null
-    setTableEdit(selected ?? 'new')
-  }
-  const saveTable = (data: TableData) => {
-    const node = tableNode(data)
-    if (tableEdit !== 'new' && editor.isActive('dataTable')) editor.chain().focus().updateAttributes('dataTable', node.attrs ?? {}).run()
-    else editor.chain().focus().insertContent(node).run()
-    setTableEdit(null)
-  }
-  const openChart = () => {
-    const selected = editor.isActive('dataChart') ? chartData({ type: 'dataChart', attrs: editor.getAttributes('dataChart') }) : null
-    setChartEdit(selected ?? 'new')
-  }
-  const saveChart = (data: TableDialogResult) => {
-    const node = chartNode({ ...data, kind: data.kind ?? 'stupci' })
-    if (chartEdit !== 'new' && editor.isActive('dataChart')) editor.chain().focus().updateAttributes('dataChart', node.attrs ?? {}).run()
-    else editor.chain().focus().insertContent(node).run()
-    setChartEdit(null)
-  }
-  const openFigure = () => {
-    const selected = editor.isActive('figureImage') ? figureData({ type: 'figureImage', attrs: editor.getAttributes('figureImage') }) : null
-    setFigureEdit(selected ?? 'new')
-  }
-  const saveFigure = (data: FigureData) => {
-    const node = figureNode(data)
-    if (figureEdit !== 'new' && editor.isActive('figureImage')) editor.chain().focus().updateAttributes('figureImage', node.attrs ?? {}).run()
-    else editor.chain().focus().insertContent(node).run()
-    setFigureEdit(null)
-  }
+  const remove = () => { editor.chain().focus().deleteSelection().run(); setPanel(null) }
+  const selectedItem = INSERTS.find((item) => item.type === selected)
+  const attrs = panel && 'attrs' in panel ? panel.attrs : null
+  const close = () => setPanel(null)
+  /** Označeni odlomak sužava prijedlog dijagrama; bez oznake čita se cijela sekcija. */
+  const selectedText = () => { const { from, to } = editor.state.selection; return editor.state.doc.textBetween(from, to, '\n') }
   const toggleLint = () => setLint((current) => (current ? null : lintDocument(editor.getJSON() as TiptapNode)))
   const applyLintFixes = () => {
     const { doc, applied } = applySafeFixesToDocument(editor.getJSON() as TiptapNode)
@@ -198,6 +215,7 @@ export function ManuscriptEditor({
         <span>{countDocumentWords(section.content).toLocaleString('hr-HR')} riječi</span>
       </div>
       <div className="pis-formatbar" aria-label="Oblikovanje teksta">
+        <button type="button" className="pis-insert-toggle" aria-haspopup="dialog" onClick={() => setPanel({ type: 'menu' })}>+ Umetni</button>
         <button type="button" title="Poništi" onClick={() => editor.chain().focus().undo().run()}>↶</button>
         <button type="button" title="Ponovi" onClick={() => editor.chain().focus().redo().run()}>↷</button>
         <i />
@@ -209,17 +227,37 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('orderedList') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleOrderedList().run()}>1. Lista</button>
         <button type="button" className={editor.isActive('blockquote') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleBlockquote().run()}>{'"'} Citat</button>
         <button type="button" className={editor.isActive('link') ? 'is-active' : ''} onClick={setLink}>↗ Link</button>
-        <button type="button" className={editor.isActive('footnote') ? 'is-active' : ''} title="Fusnota na mjestu pokazivača; označi postojeću za uređivanje" onClick={editFootnote}>¹ Fusnota</button>
-        <button type="button" className={editor.isActive('dataTable') ? 'is-active' : ''} title="Tablica iz Excela s natpisom i izvorom; označi postojeću za uređivanje" onClick={openTable}>▦ Tablica</button>
-        <button type="button" className={editor.isActive('dataChart') ? 'is-active' : ''} title="Grafikon iz tvojih brojki s natpisom i izvorom; označi postojeći za uređivanje" onClick={openChart}>▥ Grafikon</button>
-        <button type="button" className={editor.isActive('figureImage') ? 'is-active' : ''} title="Slika s natpisom, izvorom i licencijom; označi postojeću za uređivanje" onClick={openFigure}>▣ Slika</button>
+        {INSERTS.map((item) => <button key={item.type} type="button" className={`pis-insert-button${editor.isActive(item.type) ? ' is-active' : ''}`} title={item.title} onClick={() => open(item.type)}>{`${item.icon} ${item.name}`}</button>)}
+        {onDisplayStyleChange && <button type="button" className="pis-insert-button" title="Boje i izgled svih tablica, grafikona i dijagrama" onClick={() => setPanel({ type: 'colors' })}>◐ Boje</button>}
         <i />
         <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
         {citations && <CitationLensButton lens={lens} />}
       </div>
-      {tableEdit && <TableDialog initial={tableEdit === 'new' ? null : tableEdit} onSave={saveTable} onClose={() => setTableEdit(null)} />}
-      {chartEdit && <TableDialog chart initial={chartEdit === 'new' ? null : chartEdit} onSave={saveChart} onClose={() => setChartEdit(null)} />}
-      {figureEdit && <FigureDialog initial={figureEdit === 'new' ? null : figureEdit} onSave={saveFigure} onClose={() => setFigureEdit(null)} />}
+      {selectedItem && (
+        <div className="pis-selected-display" role="group" aria-label={`Označeno: ${selectedItem.name}`}>
+          <span>{`Označeno: ${selectedItem.name.toLocaleLowerCase('hr-HR')}`}</span>
+          <button type="button" onClick={() => open(selectedItem.type)}>Uredi</button>
+          <button type="button" onClick={remove}>Ukloni</button>
+        </div>
+      )}
+      {panel?.type === 'menu' && (
+        <div className="legal-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
+          <FocusTrap onEscape={close}>
+            <div className="legal-modal pis-table-dialog pis-insert-menu" role="dialog" aria-modal="true" aria-labelledby="pis-insert-title" tabIndex={-1}>
+              <h2 id="pis-insert-title">Umetni</h2>
+              {INSERTS.map((item) => <button key={item.type} type="button" onClick={() => open(item.type)}><span aria-hidden="true">{item.icon}</span>{item.name}</button>)}
+              {onDisplayStyleChange && <button type="button" onClick={() => setPanel({ type: 'colors' })}><span aria-hidden="true">◐</span>Boje prikaza</button>}
+              <button type="button" onClick={close}><span aria-hidden="true">×</span>Odustani</button>
+            </div>
+          </FocusTrap>
+        </div>
+      )}
+      {panel?.type === 'colors' && onDisplayStyleChange && <DisplayColorsDialog style={displayStyle} rule={displayRule} onSave={(style) => { onDisplayStyleChange(style); close() }} onClose={close} />}
+      {panel?.type === 'footnote' && <FootnoteDialog initial={attrs ? footnoteText({ type: 'footnote', attrs }) : ''} citesInText={citesInText} onSave={(text) => save(footnoteNode(text))} onRemove={attrs ? remove : undefined} onClose={close} />}
+      {panel?.type === 'dataTable' && <TableDialog initial={attrs && tableData({ type: 'dataTable', attrs })} style={displayStyle} rule={displayRule} onSave={(data) => save(tableNode(data))} onClose={close} />}
+      {panel?.type === 'dataChart' && <TableDialog chart initial={attrs && chartData({ type: 'dataChart', attrs })} style={displayStyle} rule={displayRule} onSave={(data) => save(chartNode({ ...data, kind: data.kind ?? 'stupci' }))} onClose={close} />}
+      {panel?.type === 'dataDiagram' && <DiagramDialog initial={attrs && diagramData({ type: 'dataDiagram', attrs })} style={displayStyle} rule={displayRule} onSuggest={onSuggestDiagram && ((kind) => onSuggestDiagram(kind, selectedText()))} onSave={(data) => save(diagramNode(data))} onClose={close} />}
+      {panel?.type === 'figureImage' && <FigureDialog initial={attrs && figureData({ type: 'figureImage', attrs })} onSave={(data) => save(figureNode(data))} onClose={close} />}
       {lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
       <EditorContent editor={editor} />
       {citations && <CitationLensPanel lens={lens} sectionId={section.id} {...citations} />}

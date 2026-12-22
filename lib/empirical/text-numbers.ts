@@ -1,5 +1,6 @@
 import { sectionRole } from '../academic/section-roles'
 import { chartData, parseNumber } from '../manuscript/charts'
+import { DIAGRAM_NODE } from '../manuscript/diagrams'
 import { FIGURE_NODE } from '../manuscript/figures'
 import { tableData } from '../manuscript/tables'
 import type { ManuscriptV1, TiptapNode } from '../manuscript/types'
@@ -50,10 +51,10 @@ function walk(manuscript: Pick<ManuscriptV1, 'sections'>): { displays: Display[]
         displays.push({ kind, number: ++counts[kind], values })
         return
       }
-      if (node.type === FIGURE_NODE) return
+      if (node.type === FIGURE_NODE || node.type === DIAGRAM_NODE) return
       if (node.type === 'paragraph') {
         const text = inline(node).trim()
-        if (text && role !== 'literatura' && !/^\s*(?:Tablica|Tabela|Grafikon|Slika|Izvor)\s*\d*[.:]/.test(text)) prose.push({ text, sectionTitle: section.title })
+        if (text && role !== 'literatura' && !/^\s*(?:Tablica|Tabela|Grafikon|Dijagram|Slika|Izvor)\s*\d*[.:]/.test(text)) prose.push({ text, sectionTitle: section.title })
         return
       }
       ;(node.content || []).forEach(visit)

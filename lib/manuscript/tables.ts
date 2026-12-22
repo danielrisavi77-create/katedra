@@ -8,6 +8,7 @@
 //   | 2023 | 12,5 |
 //   Izvor: DZS (2024)
 // plainTextDocument ga vraća u blok, pa obilazak tekst > rukopis > tekst ne gubi tablicu.
+import { colorsLine, parseColors, takeColorsLine, type ColorsValue } from './palette'
 import type { TiptapNode } from './types'
 
 export const TABLE_NODE = 'dataTable'
@@ -18,6 +19,14 @@ export interface TableData {
   source: string
   /** Prvi redak je zaglavlje. Svi retci imaju isti broj stupaca. */
   rows: string[][]
+  /** Iznimka od palete rada (palette.ts); bez polja vrijede boje rada. */
+  colors?: ColorsValue
+}
+
+/** Polje `colors` samo kad je iznimka zadana, da stari čvorovi ostanu isti. */
+export function colorsField(value: unknown): { colors?: ColorsValue } {
+  const colors = parseColors(value)
+  return colors ? { colors } : {}
 }
 
 export function isTable(node: TiptapNode | null | undefined): boolean {
@@ -42,11 +51,11 @@ export function tableData(node: TiptapNode | null | undefined): TableData | null
   const attrs = node?.attrs ?? {}
   const rows = Array.isArray(attrs.rows) ? normalizeRows(attrs.rows.filter(Array.isArray) as unknown[][]) : []
   if (!rows.length) return null
-  return { caption: cell(attrs.caption).slice(0, TABLE_LIMITS.captionChars), source: cell(attrs.source).slice(0, TABLE_LIMITS.captionChars), rows }
+  return { caption: cell(attrs.caption).slice(0, TABLE_LIMITS.captionChars), source: cell(attrs.source).slice(0, TABLE_LIMITS.captionChars), rows, ...colorsField(attrs.colors) }
 }
 
 export function tableNode(data: TableData): TiptapNode {
-  return { type: TABLE_NODE, attrs: { caption: data.caption.trim(), source: data.source.trim(), rows: normalizeRows(data.rows) } }
+  return { type: TABLE_NODE, attrs: { caption: data.caption.trim(), source: data.source.trim(), rows: normalizeRows(data.rows), ...colorsField(data.colors) } }
 }
 
 /**
@@ -76,18 +85,19 @@ export function tableText(data: TableData): string {
     `Tablica: ${data.caption}`.trimEnd(),
     ...data.rows.map((row) => `| ${row.map(escapeCell).join(' | ')} |`),
     `Izvor: ${data.source}`.trimEnd(),
+    ...colorsLine(data.colors),
   ].join('\n')
 }
 
 /** Odlomak u tekstualnom obliku tablice postaje blok; sve ostalo null. */
 export function parseTableText(paragraph: string): TiptapNode | null {
-  const lines = paragraph.split('\n').map((line) => line.trim()).filter(Boolean)
+  const { lines, colors } = takeColorsLine(paragraph.split('\n').map((line) => line.trim()).filter(Boolean))
   if (lines.length < 3 || !/^Tablica:/.test(lines[0]) || !/^Izvor:/.test(lines[lines.length - 1])) return null
   const body = lines.slice(1, -1)
   if (!body.length || !body.every((line) => line.startsWith('|'))) return null
   const rows = parsePastedTable(body.join('\n'))
   if (!rows.length) return null
-  return tableNode({ caption: lines[0].replace(/^Tablica:\s*/, ''), source: lines[lines.length - 1].replace(/^Izvor:\s*/, ''), rows })
+  return tableNode({ caption: lines[0].replace(/^Tablica:\s*/, ''), source: lines[lines.length - 1].replace(/^Izvor:\s*/, ''), rows, ...colorsField(colors) })
 }
 
 const PIPE_ROW = /^\|.*\|$/
@@ -138,7 +148,8 @@ export function isValidTableNode(value: Record<string, unknown>): boolean {
   if (value.content !== undefined) return false
   const attrs = value.attrs
   if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return false
-  const { caption, source, rows } = attrs as Record<string, unknown>
+  const { caption, source, rows, colors } = attrs as Record<string, unknown>
+  if (colors !== undefined && colors !== null && parseColors(colors) === null) return false
   if (typeof caption !== 'string' || caption.length > TABLE_LIMITS.captionChars) return false
   if (typeof source !== 'string' || source.length > TABLE_LIMITS.captionChars) return false
   if (!Array.isArray(rows) || !rows.length || rows.length > TABLE_LIMITS.rows) return false

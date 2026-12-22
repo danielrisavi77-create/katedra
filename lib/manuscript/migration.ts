@@ -1,4 +1,5 @@
 import { createManuscript } from './model'
+import { initialDisplayStyle } from './palette'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
 
 type LegacyManifest = {
@@ -42,6 +43,8 @@ export function migrateLegacyProject({
     deadline: stringValue(manifest?.deadline) || stringValue(gen.f_rok),
     unitId: stringValue(manifest?.unitId),
     profileId: stringValue(manifest?.profileId),
+    // Novi rukopis još nema prikaza, pa početna paleta iz ID-a rada ništa ne prebojava.
+    displayStyle: initialDisplayStyle(manuscript.projectId),
   }
   return manuscript
 }

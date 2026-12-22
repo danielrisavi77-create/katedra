@@ -13,6 +13,7 @@ import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN } from '../../manuscript/citati
 import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
 import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
+import { DIAGRAM_TASK_LINE } from '../writing-engine/diagram-prompt'
 import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
 import { WEB_SEARCH_TASK_LINE } from '../sources/web-search'
 import { ABSTRACT_NOT_SHOWN, METADATA_ONLY, PASSAGES_NOT_SHOWN } from '../writing-engine/source-context'
@@ -33,6 +34,7 @@ export type SimulatedTaskKind =
   | 'ai_statement'
   | 'query_expansion'
   | 'section_help'
+  | 'diagram'
   | 'source_concepts'
   | 'source_screen'
   | 'source_web_search'
@@ -70,6 +72,7 @@ export function classifySimulationTask(input: Pick<SimulationInput, 'system' | '
   if (prompt.includes(WEB_SEARCH_TASK_LINE)) return 'source_web_search'
   if (prompt.includes(SCREEN_TASK_LINE)) return 'source_screen'
   if (prompt.includes(CONCEPT_TASK_LINE)) return 'source_concepts'
+  if (prompt.includes(DIAGRAM_TASK_LINE)) return 'diagram'
   if (prompt.includes(PLAN_JSON_OPEN)) return 'plan'
   if (prompt.includes(AUDIT_JSON_OPEN)) return 'final_review'
   if (prompt.includes(CITATION_JSON_OPEN)) return 'citation_check'
@@ -143,6 +146,16 @@ export function parseSimulationSources(prompt: string): SimulatedSource[] {
     }
   }
   return sources.filter((source) => source.author !== 'autor nepoznat' && /^(1[5-9]|20)\d{2}[a-z]?$/.test(source.year))
+}
+
+// ---------- dijagram ----------
+
+/** Koraci su prve rijeci prvih recenica sekcije, pa prolaze provjeru prema tekstu; za druge vrste nema gradje. */
+function diagramRows(prompt: string): string {
+  const kind = /\{"kind":"([a-z]+)/.exec(prompt)?.[1] ?? 'tijek'
+  const text = /<<<PODACI: tekst sekcije [^\n]*\n([\s\S]*?)\n<<<KRAJ/.exec(prompt)?.[1] ?? ''
+  const steps = text.split(/[.!?]\s+/).map((sentence) => sentence.trim().split(/\s+/).slice(0, 5).join(' ')).filter((step) => step.length > 8)
+  return JSON.stringify({ kind, caption: 'Simulirani prijedlog dijagrama', rows: kind === 'tijek' ? steps.slice(0, 4).map((step) => [step, '']) : [] })
 }
 
 // ---------- deterministicki tekst ----------
@@ -416,6 +429,7 @@ export function simulateCompletion(input: SimulationInput): SimulatedCompletion 
       case 'source_screen': return sourceScreen(input.prompt)
       // Bez prijedloga pojmova vrijedi deterministicki rjecnik (concepts.ts).
       case 'source_concepts': return JSON.stringify({ pojmovi: [] })
+      case 'diagram': return diagramRows(input.prompt)
       case 'shorten': return shorten(input.prompt, max)
       case 'section_help': return sectionHelp(input.prompt, max)
       default: return writing(kind, input.prompt, max)
