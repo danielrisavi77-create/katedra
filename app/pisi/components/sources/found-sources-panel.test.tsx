@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
@@ -81,6 +83,20 @@ describe('Pronađeni izvori (Literatura)', () => {
     rerender(<FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} evidenceStore={createMemoryEvidenceStore()} screenCall={screenWith().call} />)
     fireEvent.click(screen.getByRole('button', { name: 'Dodaj u rad Populizam 3' }))
     await waitFor(() => expect(onAddSource).toHaveBeenCalledTimes(1))
+  })
+
+  it('bez mreže javlja hrvatsku poruku, ne engleski tekst preglednika', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<FoundSourcesPanel manuscript={createManuscript({ projectId: 'p1', title: 'Populizam u kampanji', workType: 'd' })} variant="drawer" fetchImpl={fetchMock as unknown as typeof fetch} evidenceStore={createMemoryEvidenceStore()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pronađi izvore' }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Nema veze s poslužiteljem. Provjeri internet i pokušaj ponovno.'))
+  })
+
+  it('stil panela nadjačava opće naslove i gumbe ladice (tamna tema: gumb ostaje čitljiv)', () => {
+    const css = readFileSync(resolve(__dirname, 'found-sources-panel.css'), 'utf8')
+    expect(css).toContain('.pis-found .pis-found-head h3 {')
+    expect(css).toContain('.pis-found button.pis-found-search {')
+    expect(css).not.toContain('#101820')
   })
 
   it('a source already in the work can be removed; the studio variant hides when nothing was found', () => {
