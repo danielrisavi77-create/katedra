@@ -110,11 +110,14 @@ function citingText(manuscript: Pick<ManuscriptV1, 'sections'>): string {
   return [manuscriptBodyText(manuscript), ...outside.map((section) => documentText(section.content))].join('\n\n')
 }
 
+/** Atributi nose tekst fusnote, natpis i izvor prikaza, a tablica i grafikon i ćelije (`rows`, polje u polju). */
+const mapValue = (value: unknown, render: (text: string) => string): unknown =>
+  typeof value === 'string' ? render(value) : Array.isArray(value) ? value.map((item) => mapValue(item, render)) : value
+
 const mapText = (node: TiptapNode, render: (text: string) => string): TiptapNode => ({
   ...node,
   ...(typeof node.text === 'string' ? { text: render(node.text) } : {}),
-  ...(node.attrs && Object.values(node.attrs).some((value) => typeof value === 'string' && value.includes('[@'))
-    ? { attrs: Object.fromEntries(Object.entries(node.attrs).map(([key, value]) => [key, typeof value === 'string' ? render(value) : value])) } : {}),
+  ...(node.attrs ? { attrs: Object.fromEntries(Object.entries(node.attrs).map(([key, value]) => [key, mapValue(value, render)])) } : {}),
   ...(node.content ? { content: node.content.map((child) => mapText(child, render)) } : {}),
 })
 

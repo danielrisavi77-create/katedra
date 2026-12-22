@@ -90,6 +90,14 @@ describe('ključ izvora u brojčanom stilu', () => {
     expect(scan.uncitedSources).toHaveLength(1)
     expect(lintCroatian(text)).toEqual(lintCroatian('U istraživanju je bilo 247 sudionika [1].'))
   })
+  it('ključ u ćeliji tablice, natpisu i fusnoti', () => {
+    const table = `Tablica 1. Pregled ${k(A)}\n| Metoda | Nalaz |\n| --- | --- |\n| Prva | porast ${k(B)} |`
+    const manuscript = rad([`Tvrdnja o Cindrić ${k(C)}.^[Vidi i ${k(A)}.]\n\n${table}`], [A, B, C])
+    const { body, list } = izvezi(manuscript)
+    expect(body).not.toContain('[@')
+    expect(list).toHaveLength(3)
+    expect(body).toContain('porast (3)')
+  })
   it('ključ s lokatorom i više ključeva', () => {
     const groups = keyGroups(`a [@${citationKeyFor(A)}, str. 12; @${citationKeyFor(B)}] b`, [A, B])
     expect(groups[0].items.map((item) => [item.index, item.locator])).toEqual([[0, 'str. 12'], [1, '']])
