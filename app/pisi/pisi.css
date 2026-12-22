@@ -991,6 +991,8 @@ html[data-theme='dark'] .pis-pass-warning { background: color-mix(in srgb, var(-
 /* Uža traka: podatak o rukopisu i metapodacima stoji i na početnoj, pa ovdje ustupa mjesto radnjama. */
 @media (max-width: 1500px) {
   .pis-word-total, .pis-sync-state { display: none; }
+  /* Stanje spremanja na račun ostaje u izborniku; ovdje bi odrezalo gumb Passa. */
+  .pis-desktop-account .pis-cloud { display: none; }
 }
 
 @media (min-width: 1241px) and (max-width: 1500px) {
