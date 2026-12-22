@@ -354,10 +354,9 @@ export function materialWords(planned: readonly string[], evidence: ReadonlyArra
  * Opseg koji nosi građa potpoglavlja, istom mjerom kao procjena u planu i pokrivenost poglavlja (chapterEvidence): prije je uputa
  * brojila samo riječi odlomaka i tražila puni opseg, a izvješće je za isto poglavlje javljalo da građa nosi dvije trećine.
  */
-function partSupport(part: { title: string; words: number }, planned: readonly string[], passages: ReadonlyArray<{ sourceId: string; text: string }>, read: ReadonlySet<string>, sources: ManuscriptV1['sources'], material: number | null): number | null {
+function partSupport(part: { title: string; words: number }, planned: readonly string[], passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources'], material: number | null): number | null {
   if (material === null || !(part.words > 0)) return material
-  const seen = [...passages.map((item) => item.sourceId), ...read]
-  const coverage = chapterEvidence({ title: part.title, words: part.words, sources: planned }, sources, seen.map((sourceId) => ({ sourceId, text: '' }) as EvidenceSnapshot))
+  const coverage = chapterEvidence({ title: part.title, words: part.words, sources: planned }, sources, passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot))
   return coverage.verdict === 'smanjen_opseg' && coverage.recommendedWords !== null ? Math.min(material, Math.round(coverage.recommendedWords / 10) * 10) : material
 }
 const MATERIAL_WORD_SHARE = 0.8
@@ -443,7 +442,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus ? partSupport(partFocus, partSources, [...partEvidence, ...evidenceIn], fullTextIds, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus ? partSupport(partFocus, partSources, ctx.evidence, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
           reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
       }), SECTION_ORDER, cap)
     }
