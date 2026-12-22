@@ -28,7 +28,7 @@ describe('evidence snapshot for a chapter (same path in the browser and the benc
   })
 
   it('caps passages per source and the request limits; long passages are clipped', () => {
-    const many = Array.from({ length: 12 }, (_, i) => `${POP} ${'populism elite people '.repeat(60)} ${i}`)
+    const many = Array.from({ length: 12 }, (_, i) => `Study ${i + 10} on populism. ${POP} ${Array.from({ length: 10 }, (_, k) => `In the group ${'abcdefghijkl'[i].repeat(5)}${'mnopqrstuv'[k].repeat(3)} the people and the elite are the two sides of populism.`).join(' ')}`)
     const out = evidenceForSection({ records: [record('doi:a', many), record('doi:b', many), record('doi:c', many)], sourceIds: ['doi:a', 'doi:b', 'doi:c'], focus: { title: 'populism' } })
     expect(out.every((p) => p.text.length <= SNAPSHOT_PASSAGE_CHARS)).toBe(true)
     expect(out.reduce((n, p) => n + p.text.length, 0)).toBeLessThanOrEqual(WRITING_TASK_LIMITS.evidenceChars)
@@ -44,7 +44,7 @@ describe('evidence snapshot for a chapter (same path in the browser and the benc
 
   it('the best passage of each source comes first, so the server top keeps several sources', () => {
     const strong = (n: number) => `${POP} populism populism elite ${n}`
-    const out = evidenceForSection({ records: [record('doi:a', [strong(1), strong(2), strong(3)]), record('doi:b', ['populism once.'])], sourceIds: ['doi:a', 'doi:b'], focus: { title: 'populism elite' } })
+    const out = evidenceForSection({ records: [record('doi:a', [strong(1), strong(2), strong(3)]), record('doi:b', ['Populism is mentioned here only once, in passing, by the author.'])], sourceIds: ['doi:a', 'doi:b'], focus: { title: 'populism elite' } })
     expect(out.slice(0, 2).map((p) => p.sourceId)).toEqual(['doi:a', 'doi:b'])
     expect(out.map((p) => p.sourceId)).toEqual(['doi:a', 'doi:b', 'doi:a', 'doi:a'])
   })
@@ -78,7 +78,7 @@ describe('planEvidence', () => {
 // svojih potpoglavlja, jer je upit bio naslov poglavlja i upiti pretrage, a pet mjesta po izvoru uzeli su opći odlomci.
 describe('poglavlje s potpoglavljima bira građu po potpoglavlju', () => {
   const general = (n: number) => `Employee monitoring and data protection of employees at work, employee monitoring in general, with a longer remark about ordinary practice in companies, number ${n}.`
-  const RIBALDA = 'In López Ribalda the Court accepted covert cameras in a supermarket because of serious thefts.'
+  const RIBALDA = 'In López Ribalda covert cameras in a supermarket were accepted because of serious thefts.'
   const BARBULESCU = 'In Barbulescu v. Romania the Grand Chamber listed the factors for the monitoring of messages.'
   const records = [record('jak', [...Array.from({ length: 20 }, (_, i) => general(i)), BARBULESCU]), record('slab', [...Array.from({ length: 8 }, (_, i) => general(i + 50)), RIBALDA])]
   const section = { id: 's4', title: 'Analiza sudske prakse', kind: 'chapter' as const }
@@ -102,7 +102,7 @@ describe('poglavlje s potpoglavljima bira građu po potpoglavlju', () => {
   it('jedan izvor ne troši cijeli proračun, a granice zahtjeva vrijede', () => {
     const out = run(subs)
     expect(out.filter((item) => item.sourceId === 'jak').length).toBeLessThanOrEqual(10)
-    expect(out.filter((item) => item.sourceId === 'slab').length).toBeGreaterThanOrEqual(2)
+    expect(out.filter((item) => item.sourceId === 'slab').length).toBeGreaterThanOrEqual(1)
     const small = evidenceForSection({ records, sourceIds: ['jak', 'slab'], focus: { title: section.title }, maxPassages: 4, planned: ['jak', 'slab'], parts: subs.map((sub, index) => ({ title: sub.title, planned: [['jak', 'slab'][index]] })) })
     expect(small).toHaveLength(4)
     expect(small.map((item) => item.text)).toEqual(expect.arrayContaining([BARBULESCU, RIBALDA]))

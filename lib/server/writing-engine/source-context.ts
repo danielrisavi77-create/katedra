@@ -569,10 +569,13 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
   }
   const shown = new Set<Entry>()
   const omittedCount = () => entries.length - shown.size
+  const sizes = new Map<Entry, number>()
+  const sizeOf = (entry: Entry) => { const known = sizes.get(entry); if (known !== undefined) return known; const size = lines(entry).length + 1; sizes.set(entry, size); return size }
   const render = () => [...entries.filter((entry) => shown.has(entry)).map(lines), ...(omittedCount() ? [citedOmittedNote(omittedCount())] : [])].join('\n')
-  const fits = () => render().length <= budget
+  // Duljina bez slaganja cijelog bloka: mijenja se samo jedan izvor, a provjera se ponavlja za svaki odlomak.
+  const fits = () => [...shown].reduce((sum, entry) => sum + sizeOf(entry), omittedCount() ? citedOmittedNote(omittedCount()).length : -1) <= budget
   /** Primijeni promjenu; ako blok više ne stane, vrati je i javi neuspjeh. */
-  const attempt = (apply: () => void, undo: () => void) => { apply(); if (fits()) return true; undo(); return false }
+  const attempt = (entry: Entry, apply: () => void, undo: () => void) => { apply(); sizes.delete(entry); if (fits()) return true; undo(); sizes.delete(entry); return false }
 
   // Izvaci sažetaka redom citiranja (puni, pa kraći), prije redaka ostalih citiranih izvora i bez preskakanja:
   // čim izvor ne dobije izvadak, ne dobiva ga ni izvor citiran kasnije.
@@ -580,19 +583,19 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
     for (const entry of entries) {
       if (!entry.abstract || abstractOf.has(entry)) continue
       const wasShown = shown.has(entry)
-      if (!attempt(() => { abstractOf.set(entry, chars); shown.add(entry) }, () => { abstractOf.delete(entry); if (!wasShown) shown.delete(entry) })) break
+      if (!attempt(entry, () => { abstractOf.set(entry, chars); shown.add(entry) }, () => { abstractOf.delete(entry); if (!wasShown) shown.delete(entry) })) break
     }
   }
   // Retci ostalih citiranih izvora (bez građe ili bez mjesta za izvadak) redom citiranja dok stanu.
   for (const entry of entries) {
     if (shown.has(entry)) continue
-    if (!attempt(() => shown.add(entry), () => shown.delete(entry))) break
+    if (!attempt(entry, () => shown.add(entry), () => shown.delete(entry))) break
   }
   // Odlomci s brojkama iz teksta, svi, prije ostalih odlomaka: bez njih provjera javlja da brojke u izvoru nema.
   for (const entry of entries) {
     if (!shown.has(entry)) continue
     const count = entry.passages.filter((item) => priority.has(item)).length
-    for (let n = 1; n <= count; n += 1) if (!attempt(() => passageCount.set(entry, n), () => passageCount.set(entry, n - 1))) break
+    for (let n = 1; n <= count; n += 1) if (!attempt(entry, () => passageCount.set(entry, n), () => passageCount.set(entry, n - 1))) break
   }
   // Odlomci punog teksta naizmjence po prikazanom izvoru, redom citiranja, dok stanu.
   for (let round = 0, added = true; added; round += 1) {
@@ -600,14 +603,14 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
     for (const entry of entries) {
       if (!shown.has(entry) || entry.passages.length <= round) continue
       if ((passageCount.get(entry) ?? 0) > round) { added = true; continue }
-      if (!attempt(() => passageCount.set(entry, round + 1), () => passageCount.set(entry, round))) return render()
+      if (!attempt(entry, () => passageCount.set(entry, round + 1), () => passageCount.set(entry, round))) return render()
       added = true
     }
   }
   // Ostane li mjesta, sažetak ide cijel: brojka iz sredine sažetka inače izgleda kao da je u izvoru nema. Prvo izvori bez odlomaka.
   for (const entry of [...entries].sort((a, b) => Number(a.passages.length > 0) - Number(b.passages.length > 0))) {
     const before = abstractOf.get(entry)
-    if (before && entry.abstract.length > before) attempt(() => abstractOf.set(entry, CITED_ABSTRACT_CHARS), () => abstractOf.set(entry, before))
+    if (before && entry.abstract.length > before) attempt(entry, () => abstractOf.set(entry, CITED_ABSTRACT_CHARS), () => abstractOf.set(entry, before))
   }
   return render()
 }

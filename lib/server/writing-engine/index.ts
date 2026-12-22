@@ -23,7 +23,7 @@ import {
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { isLegalReading, isTheoreticalWork } from './legal-reading'
-import { citingNames, focusMissing, orderForClaims, orderForFocus } from '../../evidence/focus'
+import { citingNames, focusMissing, numberCover, orderForClaims, orderForFocus } from '../../evidence/focus'
 import { ownResults, plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
@@ -333,7 +333,7 @@ function carriesSearch(role: string | undefined, part: { title: string; content?
 }
 
 /**
- * Koliko riječi proze nosi građa potpoglavlja: odlomci (uz tumačenje oko tri četvrtine njihove duljine u riječima) i sažeci
+ * Koliko riječi proze nosi građa potpoglavlja: odlomci (parafraza s tumačenjem duga je otprilike kao odlomak) i sažeci
  * planiranih izvora. null kad potpoglavlje nema planiranih izvora ili ih nosi samo službeni tekst propisa.
  */
 export function materialWords(planned: readonly string[], evidence: ReadonlyArray<{ sourceId: string; text: string }>, sources: ReadonlyArray<{ id: string; abstract?: string; type?: string }>): number | null {
@@ -343,7 +343,7 @@ export function materialWords(planned: readonly string[], evidence: ReadonlyArra
   const abstracts = sources.filter((source) => planned.includes(source.id)).reduce((sum, source) => sum + Math.min(MATERIAL_ABSTRACT_WORDS, count(cleanAbstract(source.abstract))), 0)
   return Math.round((passages + abstracts) * MATERIAL_WORD_SHARE / 10) * 10
 }
-const MATERIAL_WORD_SHARE = 0.75
+const MATERIAL_WORD_SHARE = 1
 const MATERIAL_ABSTRACT_WORDS = 120
 
 /** Odlomci službenog teksta iza dva najbolja odlomka klijenta (EVIDENCE_TOP drži oboje); bez njih isti popis. */
@@ -448,8 +448,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
       // Odlomci svakog izvora redom prema rečenicama teksta koje ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.
       const passages = [...cited, ...orderForClaims(ctx.chapterText, ctx.evidence, citingNames(manuscript.sources))]
+      const priority = numberCover(ctx.chapterText, passages, citingNames(manuscript.sources))
       const legalNote = legalMissingNote(legalMissingArticles(manuscript.sources, ctx.chapterText))
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, fullTextIds, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, priority, fullTextIds, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     }
     case 'source_concepts':
     case 'source_screen': {

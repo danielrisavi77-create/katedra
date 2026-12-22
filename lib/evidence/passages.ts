@@ -112,7 +112,7 @@ const FREQUENCY = /\p{L}\)? \(\d{1,4}\)\s*[;,]/gu
 const LEADING_AUTHORS = /\b(?:leading|most (?:relevant|contribut\w+|productive|prolific|cited)) authors?\b/i
 const CAPTION = /^(?:figure|fig\.|slika|grafikon|table|tablica|tableau)\s*\d+\s*[.:]/i
 /** Natpis složene slike s oznakama dijelova ispred ili iza: "(a) (b) Figure 9. Results of ...". */
-const FIGURE_CAPTION = /^(?:\([a-z]\)\s*)*(?:figure|fig\.|slika)\s*\d+\s*[.:][^.]*(?:\([a-z]\)|$)/i
+const FIGURE_CAPTION = /^(?:\([a-z]\)\s*)*(?:figure|fig\.|slika|grafikon)\s*\d+\s*(?:[.:]|\p{Lu})[^.]*(?:\([a-z]\)|\.|$)/iu
 /** Bilješka s navodom: "Journal of Law, 10 (2), p. 474" ili upućivanje na drugu bilješku ("Yang (n 5)"). */
 const JOURNAL_REFERENCE = /\b\d{1,3} ?\(\d{1,3}\),? ?(?:pp?|str)\. ?\d/i
 /** Naslov rada iza kojeg stoji kratica časopisa ("... a cross-sectional study. Int J Nurs Stud."). */
@@ -300,6 +300,8 @@ const plainTokens = (text: string): string[] => foldDiacritics(text.normalize('N
 const trigrams = (tokens: readonly string[]): string[] => tokens.slice(0, Math.max(tokens.length - 2, 0)).map((token, at) => `${token} ${tokens[at + 1]} ${tokens[at + 2]}`)
 /** Toliki udio nizova od tri riječi već viđen na istoj stranici: druga verzija istog odlomka. */
 const DUPLICATE_SHARE = 0.65
+/** Nova riječ ili broj znači drugi odlomak istog obrasca (redak tablice, sljedeće istraživanje), a ne drugu verziju. */
+const NEW_TOKEN_SHARE = 0.03
 /** Znakovi koje izvlačenje ostavlja umjesto simbola (indijska i druga pisma usred jednadžbe). */
 const GARBLED = /[\u0900-\u0dff\u1200-\u137f]/gu
 
@@ -318,10 +320,11 @@ export function withoutDuplicates(passages: readonly EvidencePassage[]): Evidenc
     // Bez paginacije "stranica" je cijeli dokument: ponavljanje se ondje traži samo kao isti odlomak.
     const known = item.passage.pageLabel === null ? null : seen.get(page) ?? new Set<string>()
     if (tokens.length >= 8 && whole.has(key)) continue
-    if (known && grams.length >= 6 && grams.filter((gram) => known.has(gram)).length / grams.length >= DUPLICATE_SHARE) continue
+    if (known && grams.length >= 6 && grams.filter((gram) => known.has(gram)).length / grams.length >= DUPLICATE_SHARE
+      && new Set(tokens).size - [...new Set(tokens)].filter((token) => known.has(token)).length <= (item.bad > 2 ? tokens.length : new Set(tokens).size * NEW_TOKEN_SHARE)) continue
     if (item.bad > 2 && kept.some((other) => other.passage.pageLabel === item.passage.pageLabel && other.bad <= 2 && ((carriesFormula(item.passage.text) && carriesFormula(other.passage.text)) || (carriesTable(item.passage.text) && other.passage.text.slice(0, 20) === item.passage.text.slice(0, 20))))) continue
     whole.add(key)
-    if (known) { for (const gram of grams) known.add(gram); seen.set(page, known) }
+    if (known) { for (const gram of [...grams, ...tokens]) known.add(gram); seen.set(page, known) }
     kept.push(item)
   }
   return kept.sort((a, b) => a.at - b.at).map((item) => item.passage)

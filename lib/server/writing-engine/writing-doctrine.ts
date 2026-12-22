@@ -34,7 +34,7 @@ export const COHESION_RULE = 'Rečenice i odlomke veže stvaran odnos, a ne vezn
  * postane predložak. Zato uputa imenuje sredstva po vrsti (građa rečenice) i jedno pravilo razmaka za sva; provjera stila
  * (AI_STYLE_THRESHOLDS.singleConnectiveMaxPer1000) i dalje mjeri svako pojedinačno.
  */
-export const COHESION_MEANS: readonly string[] = ['odnosna rečenica', 'prijedložni ili glagolski imenski izraz', 'glagolski prilog', 'ponovljen ključni pojam na početku iduće rečenice', 'dva dijela rečenice odvojena točkom sa zarezom']
+export const COHESION_MEANS: readonly string[] = ['odnosna rečenica', 'prijedložni izraz', 'glagolski prilog', 'ponovljen pojam', 'točka sa zarezom']
 
 /**
  * Prag dvotočke u provjeri stila (lib/quality/style): dvotocka-na-recenice 4 na 100 rečenica (repetition.ts) i prose-traps 3 na
@@ -77,11 +77,11 @@ export function cohesionLines(rhythm: DoctrineRhythm = {}): string[] {
   const role = roleRhythm(rhythm.role)
   const style = authorStyleLine(rhythm.authorStyle)
   return [
-    `${COHESION_RULE} Vezu najprije nosi građa rečenice (${COHESION_MEANS.join(', ')}); veznik stoji samo ondje gdje bi čitatelj bez njega krivo shvatio odnos.`,
-    'Isto vezno sredstvo, bilo koje, ne ponavlja se u istom ni u susjednom odlomku. Kad se ponovi, ne traži mu zamjenu s istim značenjem, nego preoblikuj rečenicu tako da ga ne treba.',
+    `${COHESION_RULE} Vezu najprije nosi građa rečenice (${COHESION_MEANS.join(', ')}); veznik samo gdje bi se bez njega odnos krivo shvatio.`,
+    'Isto vezno sredstvo, bilo koje, ne ponavlja se u istom ni u susjednom odlomku; umjesto istoznačne zamjene preoblikuj rečenicu da ga ne treba.',
     'Barem polovica odlomaka u prvoj rečenici preuzima nit prethodnoga: ponovljenim ključnim pojmom, kontrastom ili posljedicom.',
-    `Ritam: medijan rečenice ${median}, a duljine izmjenjuj. Uobičajena rečenica uz tvrdnju nosi i njezin opseg, uvjet, razlog ili izvor podatka; u većini odlomaka jedna složena ima ${T.complex[0]} do ${T.complex[1]} riječi, a nijedna više od ${T.longestMax}. Kratka (do ${T.short}) samo je naglasak, najviše jedna u odlomku.${role ? ` U ovom dijelu: ${role}.` : ''}`,
-    `Prije predaje prođi svaki odlomak: dvije susjedne rečenice kraće od ${T.merge} riječi koje govore o istom spoji u jednu, tako da druga postane dio prve, i provjeri počinju li tri rečenice zaredom istim obrascem (subjekt pa glagol).`,
+    `Ritam: medijan rečenice ${median}, a duljine izmjenjuj. Rečenica uz tvrdnju nosi i njezin opseg, uvjet ili razlog; u većini odlomaka jedna ima ${T.complex[0]} do ${T.complex[1]} riječi, a nijedna nije iznad ${T.longestMax}. Kratka (do ${T.short}) samo je naglasak.${role ? ` U ovom dijelu: ${role}.` : ''}`,
+    `Na kraju prođi odlomke: dvije susjedne rečenice kraće od ${T.merge} riječi o istome spoji u jednu, a tri zaredom ne počinju istim obrascem.`,
     `Odlomak ima 4 do 8 rečenica (oko ${PARAGRAPH_THRESHOLDS.words[0]} do ${PARAGRAPH_THRESHOLDS.words[1]} riječi), prema sadržaju, neujednačeno; kraći spoji sa susjednim istog poteza. Pravilo ustanove ima prednost.`,
     ...(style ? [style] : []),
   ]

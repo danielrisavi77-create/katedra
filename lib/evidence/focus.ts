@@ -145,32 +145,39 @@ const CONTINUATION_GAP = 10
  * Dio dokumenta mijenja ocjenu: nalaz i zaključak izvora nose tvrdnju, opis postupka i prilog je nose samo u metodologiji,
  * a u sudskoj odluci obrazloženje većine ide ispred navoda stranaka i izdvojenog mišljenja.
  */
-const PART_WEIGHT: Partial<Record<DocumentPart, number>> = { zakljucak: 1.25, sazetak: 0.8, rezultati: 1.1, rasprava: 1.1, metoda: 0.65, prilog: 0.5, obrazlozenje: 1.4, cinjenice: 0.7, stranke: 0.55, izdvojeno: 0.3 }
+const PART_WEIGHT: Partial<Record<DocumentPart, number>> = { zakljucak: 1.25, sazetak: 0.5, rezultati: 1.1, rasprava: 1.1, metoda: 0.65, prilog: 0.5, obrazlozenje: 1.4, cinjenice: 0.7, stranke: 0.55, izdvojeno: 0.3 }
 const METHOD_PART_WEIGHT: Partial<Record<DocumentPart, number>> = { ...PART_WEIGHT, zakljucak: 1, sazetak: 1, rezultati: 1, rasprava: 1, uvod: 0.8, metoda: 1.5, prilog: 1 }
 /** Mjerila koja izvor sam nabraja ("the following factors", "sljedeća mjerila"): na njih se tvrdnja poglavlja poziva. */
 const KEY_STATEMENT = /\bfollowing (?:factors|criteria|principles|conditions|requirements)\b|(?<!\p{L})sljedeć\p{L}+ (?:kriterij|mjeril|čimbeni|uvjet|načel)/iu
 const KEY_STATEMENT_WEIGHT = 1.4
 
 /** Što potpoglavlje traži od građe: jednadžbu, podatke iz tablice, određenje pojma, činjenice spora. */
-interface FocusNeeds { formula: boolean; table: boolean; definition: boolean; facts: boolean }
+interface FocusNeeds { formula: boolean; table: boolean; definition: boolean; facts: boolean; future: boolean }
 const ASKS_FORMULA = /jednadžb|(?<!\p{L})formul[aeiou]|(?<!\p{L})izrazi?(?:m|ma)? za|izveden\p{L}* iz|(?<!\p{L})račun(?:a|aju|aj|anj\p{L}*)(?!\p{L})|proračun\p{L}* (?!pokazatelja stanja)|uvrštav|equation|formula/iu
 const ASKS_TABLE = /(?<!\p{L})tablic|ulazn\p{L}+ podat|dimenzij|geometrij|radn\p{L}+ uvjet|objavljen\p{L}+ podat|tehničk\p{L}+ podac/iu
 const ASKS_DEFINITION = /određenj|definici|(?<!\p{L})poj(?:am|mov|mom)|značenj|podjel|stupnj|klasifikac|razgranič|razlikovanj|što (?:je|su)(?!\p{L})|vrste(?!\p{L})/iu
 const ASKS_FACTS = /činjenic/iu
 const needsOf = (focus: PassageFocus): FocusNeeds => {
   const own = `${focus.title ?? ''}. ${focus.text ?? ''}`
-  return { formula: ASKS_FORMULA.test(own), table: ASKS_TABLE.test(own), definition: ASKS_DEFINITION.test(own), facts: ASKS_FACTS.test(own) }
+  return { formula: ASKS_FORMULA.test(own), table: ASKS_TABLE.test(own), definition: ASKS_DEFINITION.test(own), facts: ASKS_FACTS.test(own), future: ASKS_FUTURE.test(own) }
 }
 /** Rečenica koja određuje pojam ili ga dijeli na vrste. */
 const DEFINES = /\b(?:(?:is|are|be|been|was) (?:commonly |usually |often )?(?:defined|understood|classified|divided|described) (?:as|into|in)|refers? to|(?:defines?|defined) \p{L}+ as|definitions? of|consists? of (?:two|three|four|five|six))\b|(?<!\p{L})(?:definir\p{L}+|podrazumijeva|označava|naziva(?:mo)? se|određuje se kao|klasificira|dijeli se na|razlikuju se|radi se o|podjel\p{L}+ na|(?:I|II|III|IV)\. (?:stup|stad|razr))/iu
 /** Najava vlastite strukture i ciljeva izvora: ne nosi tvrdnju. */
-const SIGNPOST = /\b(?:article|paper|study|chapter) (?:is|proceeds) (?:structured|organi[sz]ed|divided)|\bin section \d|\bsection \d+ (?:addresses|presents|describes|discusses)|\bthe (?:second|third|fourth|final) section\b|^H\d+[a-z]?\s*[:.)]|(?:cilj|problem|predmet|svrha) (?:ovog(?:a)? )?(?:rada|istraživanja)(?!\p{L})|(?<!\p{L})u (?:ovom(?:e)? )?radu (?:se|autor\p{L}*) (?:\p{L}+ )?(?:analizira|razmatra|ocjenjuju|prikazuj)|\b(?:the )?(?:aim|purpose|objective)s? of this (?:paper|study|article|review)\b|rad je (?:podijeljen|strukturiran)|u (?:prvom|drugom|trećem) dijelu rada|\b(?:for|see) more (?:details|information)\b/iu
+const SIGNPOST = /\b(?:article|paper|study|chapter) (?:is|proceeds) (?:structured|organi[sz]ed|divided)|\bin section \d|\bsection \d+ (?:addresses|presents|describes|discusses)|\bthe (?:second|third|fourth|final) section\b|^H\d+[a-z]?\s*[:.)]|(?:cilj|problem|predmet|svrha) (?:ovog(?:a)? )?(?:rada|istraživanja)(?!\p{L})|(?<!\p{L})u (?:ovom(?:e)? )?radu (?:se|autor\p{L}*) (?:\p{L}+ )?(?:analizira|razmatra|ocjenjuju|prikazuj)|\b(?:the )?(?:aim|purpose|objective)s? of this (?:paper|study|article|review)\b|rad je (?:podijeljen|strukturiran)|u (?:prvom|drugom|trećem) dijelu rada|\b(?:for|see) more (?:details|information)\b|\bin this (?:paper|article|study),? (?:we|the authors)\b|\bthis (?:article|paper|study|research) (?:gives|aims|examines|explores|discusses|presents|has presented|provides an overview)\b|\b(?:overarching )?research question (?:that|is)\b|\bwith this motivation\b|\bwe will (?:next|first|then)\b|autori (?:također )?ukratko|istraživanje u radu usmjereno|ovim (?:se|smo) istraživanjem/iu
+/** Prijedlozi za buduća istraživanja vrijede samo u dijelu koji ih traži. */
+const FUTURE = /\bfuture (?:research|studies|work)\b|buduć\p{L}+ istraživanj|daljnj\p{L}+ istraživanj/iu
+const ASKS_FUTURE = /daljnj|buduć|smjernic|preporuk|ograničenj|implikacij/iu
+/** Odlomak koji počinje usred rečenice (ostatak prijeloma stranice) nosi pola misli. */
+const MID_SENTENCE = /^\p{Ll}/u
+const MID_SENTENCE_WEIGHT = 0.8
 const PROCEDURE_WEIGHT = 0.4
-const SIGNPOST_WEIGHT = 0.45
+const SIGNPOST_WEIGHT = 0.35
 
 function shapeWeight(text: string, role: string | undefined, needs: FocusNeeds | null): number {
   let weight = role !== 'metodologija' && looksLikeStudyMethod(text) ? PROCEDURE_WEIGHT : 1
-  if (SIGNPOST.test(text)) weight *= SIGNPOST_WEIGHT
+  if (SIGNPOST.test(text) || (FUTURE.test(text) && !needs?.future)) weight *= SIGNPOST_WEIGHT
+  if (MID_SENTENCE.test(text)) weight *= MID_SENTENCE_WEIGHT
   if (carriesFormula(text)) weight *= needs?.formula ? 1.7 : 0.75
   else if (carriesTable(text)) weight *= needs?.table ? 1.6 : 0.7
   else if (needs?.definition && DEFINES.test(text)) weight *= 1.4
@@ -245,24 +252,26 @@ function rankWithContinuation(weights: ReadonlyMap<string, number>, passages: Ev
  * Hrvatski odlomak s hrvatskim planom dijeli i riječi i osnove, a engleski samo prijevode, pa je presuda na engleskom gubila
  * od svakog domaćeg članka koji je spominje. Plan kaže da izvor nosi dio: njegovi se odlomci natječu od iste visine.
  */
-function liftPlanned(scored: ScoredPassage[], planned: readonly string[] | undefined): ScoredPassage[] {
+function liftPlanned(scored: ScoredPassage[], planned: readonly string[] | undefined, names: ReadonlySet<string> = new Set()): ScoredPassage[] {
   if (!planned?.length || !scored.length) return scored
+  // Dio o imenovanim predmetima ili autorima: izvor koji nijedno ime ne spominje ne diže se (osim same odluke).
+  const about = (id: string) => !names.size || scored.some(({ passage }) => passage.sourceId === id && (inJudgment(passage) || passageTokens(passage).some((token) => names.has(token))))
   const top = scored[0].score
   const factor = new Map(planned.map((id) => {
     const best = scored.find(({ passage }) => passage.sourceId === id)?.score ?? 0
-    return [id, best > 0 ? Math.min(PLANNED_LIFT_MAX, Math.max(1, (top * PLANNED_LIFT_TO) / best)) : 1]
+    return [id, best > 0 && about(id) ? Math.min(PLANNED_LIFT_MAX, Math.max(1, (top * PLANNED_LIFT_TO) / best)) : 1]
   }))
   return scored.map((item) => ({ ...item, score: item.score * (factor.get(item.passage.sourceId) ?? 1) })).sort((a, b) => b.score - a.score || a.passage.id.localeCompare(b.passage.id))
 }
 
 export function rankForFocus(focus: PassageFocus, passages: EvidencePassage[]): ScoredPassage[] {
-  return liftPlanned(rankWithContinuation(focusWeights(focus), passages, focus.role, needsOf(focus), nameTokens(focus)), focus.planned)
+  return liftPlanned(rankWithContinuation(focusWeights(focus), passages, focus.role, needsOf(focus), nameTokens(focus)), focus.planned, nameTokens(focus))
 }
 
 /** Ocjene već izabranih odlomaka (isti zapis kao u zahtjevu), od najbolje; odlomak bez zajedničkog pojma nema ocjenu. */
 function scoreSnapshots(weights: ReadonlyMap<string, number>, snapshots: readonly EvidenceSnapshot[], role?: string, needs: FocusNeeds | null = null, names?: ReadonlySet<string>, planned?: readonly string[]): Array<{ item: EvidenceSnapshot; score: number }> {
   const documents = snapshots.map((item, index) => ({ ...item, pageKind: 'none' as const, id: String(index).padStart(6, '0'), charStart: 0, charEnd: 0 }))
-  return liftPlanned(rankWithContinuation(weights, documents, role, needs, names), planned).map(({ passage, score }) => ({ item: snapshots[Number(passage.id)], score }))
+  return liftPlanned(rankWithContinuation(weights, documents, role, needs, names), planned, names).map(({ passage, score }) => ({ item: snapshots[Number(passage.id)], score }))
 }
 
 /** Isti odlomci redom ocjene; odlomak bez zajedničkog pojma ostaje iza rangiranih, starim redom. */
@@ -301,8 +310,8 @@ export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[
 }
 
 /** Najmanji udio najbolje ocjene: planirani izvor nosi dio pa smije slabije, ostali ga dopunjuju samo izravnom građom. */
-const PLANNED_FLOOR = 0.2
-const OTHER_FLOOR = 0.42
+const PLANNED_FLOOR = 0.3
+const OTHER_FLOOR = 0.5
 /** Odlomak koji drugom potpoglavlju pripada ovoliko puta više ostaje njemu; ovdje pada za SIBLING_SHARE. */
 const SIBLING_MARGIN = 1.35
 const SIBLING_SHARE = 0.45
@@ -328,7 +337,9 @@ export function orderForFocus(focus: PassageFocus, snapshots: readonly EvidenceS
     return { item, score: taken ? score * SIBLING_SHARE : score }
   }).sort((a, b) => b.score - a.score)
   const top = scored[0]?.score ?? 0
-  const strong = scored.filter(({ item, score }) => score >= top * (planned.has(item.sourceId) || !planned.size ? PLANNED_FLOOR : OTHER_FLOOR))
+  // Plan bez pročitanog izvora: svi su ostali ravnopravni.
+  const carried = scored.some(({ item }) => planned.has(item.sourceId))
+  const strong = scored.filter(({ item, score }) => score >= top * (planned.has(item.sourceId) || !carried ? PLANNED_FLOOR : OTHER_FLOOR))
   const ranked = (strong.length >= PART_MIN_PASSAGES ? strong : scored.slice(0, PART_MIN_PASSAGES)).map(({ item }) => item)
   // Vodeći odlomak planiranog izvora ostaje i kad mu je ocjena slaba: plan ga dodjeljuje ovom dijelu.
   const leads = [...planned].filter((id) => !ranked.some((item) => item.sourceId === id)).flatMap((id) => scored.find(({ item }) => item.sourceId === id)?.item ?? snapshots.find((item) => item.sourceId === id) ?? [])
