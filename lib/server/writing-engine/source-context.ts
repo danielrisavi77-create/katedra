@@ -131,7 +131,7 @@ function pageOf(passage: EvidenceSnapshot, source: ManuscriptSourceV1 | null): s
     const section = passage.webSection ? sectionLabel(passage.webSection) : null
     // Propis na web stranici: lokator je i dalje članak, iz naslova odjeljka kad ga nosi.
     if (source?.type === 'legal') {
-      const article = /^(?:članak|article|art\.)\s*(\d+\s?[a-z]?)(?![\p{L}\d])/iu.exec(section ?? '')?.[1]
+      const article = /^(?:članak|article|art\.)\s*(\d+(?:\.?\s?[a-z])?)(?![\p{L}\d])/iu.exec(section ?? '')?.[1]
       return article ? `čl. ${article}` : `bez oznake članka, ${MARKERS.checkArticle}`
     }
     return `${WEB_LOCATOR_TAG}${section ? `, odjeljak „${section}“` : ' bez odjeljka'}`

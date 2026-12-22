@@ -37,6 +37,7 @@ const SHORT_CHARS = 120
 const CHALLENGE_TITLE = /^(?:just a moment|attention required|access denied|pardon our interruption|robot check|are you a (?:human|robot)|verify(?:ing)? you are human|security check|ddos-guard)/i
 const CHALLENGE_BODY = /cf-chl|_Incapsula_Resource|px-captcha|awsWafCookie|g-recaptcha|h-captcha|cf-turnstile|datadome/i
 const PAYWALL = /["']isAccessibleForFree["']\s*:\s*["']?false|<meta\b[^>]{0,200}article:content_tier[^>]{0,200}(?:locked|metered)/i
+const ARTICLE_LINE = /^(?:Članak|Article)\s+\d+(?:\.?\s?[a-z])?\.?$/i
 const COOKIE_NOTICE = /\b(?:kolačić\p{L}*|cookies?)(?!\p{L})/iu
 const COOKIE_ACTION = /prihvać|prihvat|postavk|pristan|suglas|accept|settings|consent|preferences|poboljša\p{L}* korisničk|improve your/iu
 
@@ -196,6 +197,8 @@ export function pageText(html: string): PageText {
   const mainOnly = got.blocks.filter((block) => block.main)
   const scope = size(mainOnly) >= Math.max(600, size(got.blocks) * 0.35) ? mainOnly : got.blocks
 
+  // Naslov same stranice ponovljen kao međunaslov nije odjeljak.
+  const isPageTitle = (label: string) => titles.some((title) => title.includes(label) || (title.length >= 12 && label.includes(title)))
   const blocks: PageBlock[] = []
   const seen = new Set<string>()
   let section: string | null = null
@@ -204,10 +207,12 @@ export function pageText(html: string): PageText {
     if (block.heading) {
       const label = sectionLabel(block.text)
       // Prvi h1 je naslov same stranice, a ne odjeljak.
-      if (block.heading === 1 && firstH1) { firstH1 = false; section = null } else if (label) section = label
+      if (block.heading === 1 && firstH1) { firstH1 = false; section = null } else if (label) section = isPageTitle(label) ? null : label
       continue
     }
     const { text } = block
+    // Propisi (Narodne novine) naslov članka pišu kao običan kratak odlomak; članak je lokator.
+    if (ARTICLE_LINE.test(text)) { section = text.replace(/\.$/, ''); continue }
     if (block.linkChars > text.length * 0.6 && text.length < 400) continue
     if (text.length < 500 && COOKIE_NOTICE.test(text) && COOKIE_ACTION.test(text)) continue
     if (!block.row && text.length < 20 && !/[.!?:]$/.test(text)) continue

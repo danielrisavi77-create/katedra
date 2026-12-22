@@ -43,6 +43,10 @@ describe('glavni tekst stranice', () => {
     const wrapped = `<html><body><div class="with-sidebar"><div>${paras(1, 6)}</div></div></body></html>`
     expect(pageText(wrapped).blocks).toHaveLength(6)
   })
+  it('propis: redak "Članak N." je odjeljak, a naslov stranice ponovljen kao međunaslov nije', () => {
+    const act = `<html><head><title>Pravilnik o evidenciji rada</title></head><body><h2>Pravilnik o evidenciji rada</h2><p>${para(1)}</p><p>Članak 4.</p><p>${para(2)}</p><p>Članak 5.a</p><p>${para(3)}</p></body></html>`
+    expect(pageText(act).blocks.map((b) => b.section)).toEqual([null, 'Članak 4', 'Članak 5.a'])
+  })
   it('stara kodna stranica i imenovani znakovi daju ispravna hrvatska slova', () => {
     const bytes = new Uint8Array([...'<p>Zaštita'].map((c) => (c === 'š' ? 0x9a : c.charCodeAt(0))))
     expect(decodeHtml(bytes, 'text/html; charset=windows-1250')).toContain('Zaštita')
@@ -90,6 +94,12 @@ describe('čitanje potpisane poveznice', () => {
     expect(await read([noRobots, page(html({ title: 'Novosti iz knjižnice', body: `<p>${TITLE}</p>${paras(1, 12)}` }))])).toMatchObject({ ok: false, code: 'wrong_work' })
     expect(await read([noRobots, page()], { title: 'Vodič' })).toMatchObject({ ok: false, code: 'wrong_work' })
   })
+  it('PDF dokumenta čiji je naslov u pretrazi sročen drukčije prihvaća se samo kad su sve riječi naslova na početku', async () => {
+    const url = 'https://udruga.example.org/i.pdf'
+    const routes = [noRobots, { match: 'i.pdf', body: pdf('Izvješće o platformskom radu u Hrvatskoj za 2024. godinu') }]
+    expect(await read(routes, { url, title: 'Izvješće o platformskom radu za 2024' })).toMatchObject({ ok: true })
+    expect(await read(routes, { url, title: 'Izvješće o platformskom radu za 2023' })).toMatchObject({ ok: false, code: 'wrong_work' })
+  })
   it('zapis članka sa sažetkom nije puni tekst, ni stranica o knjizi knjiga; kontrola: cijeli članak prolazi', async () => {
     const scholarly = '<meta name="citation_title" content="Vodič za nadzor radnika na radnom mjestu">'
     expect(await read([noRobots, page(html({ head: scholarly }))], { type: 'article' })).toMatchObject({ ok: false, code: 'incomplete' })
@@ -99,13 +109,23 @@ describe('čitanje potpisane poveznice', () => {
 })
 
 describe('zabrane na svakom skoku', () => {
-  it.each(['https://169.254.169.254/x', 'https://localhost/x', 'http://udruga.example.org/x', 'https://hudoc.echr.coe.int/x', 'https://odluke.sudovi.hr/x', 'https://www.jutarnji.hr/x', 'https://podaci.dzs.hr/x', 'https://hr.wikipedia.org/x', 'https://udruga.example.org:8443/x', 'https://a:b@udruga.example.org/x'])('preusmjeravanje na %s se ne slijedi, a ni izravna adresa ne dobiva zahtjev', async (to) => {
+  it.each(['https://169.254.169.254/x', 'https://localhost/x', 'https://hudoc.echr.coe.int/x', 'https://odluke.sudovi.hr/x', 'https://www.jutarnji.hr/x', 'https://podaci.dzs.hr/x', 'https://hr.wikipedia.org/x', 'https://udruga.example.org:8443/x', 'https://a:b@udruga.example.org/x'])('preusmjeravanje na %s se ne slijedi, a ni izravna adresa ne dobiva zahtjev', async (to) => {
     const log: Log = []
     expect(await read([noRobots, page('', { status: 302, headers: { location: to } }), { match: /./, headers: { 'content-type': 'text/html' }, body: html() }], { log })).toMatchObject({ ok: false, code: 'forbidden_url' })
     expect(log.map((entry) => entry.url)).toEqual(['https://udruga.example.org/robots.txt', URL_OK])
     const direct: Log = []
     expect(await read([noRobots, { match: /./, headers: { 'content-type': 'text/html' }, body: html() }], { url: to, log: direct })).toMatchObject({ ok: false, code: 'forbidden_url' })
     expect(direct).toEqual([])
+  })
+  it('http odredište (i u meta oznaci PDF-a) čita se samo preko https-a', async () => {
+    const log: Log = []
+    expect(await read([noRobots, page('', { status: 301, headers: { location: 'http://udruga.example.org/novi' } }), page(html({ head: '<meta name="citation_pdf_url" content="http://udruga.example.org/d.pdf">' }), { match: '/novi' }), { match: 'd.pdf', body: pdf(TITLE) }], { log })).toMatchObject({ ok: true, record: { pageKind: 'printed' } })
+    expect(log.every((entry) => entry.url.startsWith('https://'))).toBe(true)
+  })
+  it('robots.txt se čita i kad politika izvora dopušta samo određene putanje', async () => {
+    const url = 'https://narodne-novine.nn.hr/clanci/sluzbeni/2023_12_150_2166.html'
+    expect(await read([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /oglasi' }, page(html(), { match: '/clanci/' })], { url, type: 'legal' })).toMatchObject({ ok: true })
+    expect(await read([{ match: '/robots.txt', body: 'User-agent: *\nDisallow: /clanci' }, page(html(), { match: '/clanci/' })], { url, type: 'legal' })).toMatchObject({ ok: false, code: 'robots_disallowed' })
   })
   it('kontrola: preusmjeravanje na drugi javni host prolazi', async () => {
     expect(await read([noRobots, page('', { status: 301, headers: { location: 'https://www.udruga.example.org/novi' } }), page(html(), { match: '/novi' })])).toMatchObject({ ok: true, record: { web: { url: 'https://www.udruga.example.org/novi' } } })
