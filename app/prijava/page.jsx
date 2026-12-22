@@ -63,7 +63,7 @@ function PrijavaForm() {
     try {
       const { token: captchaToken, reason } = await captcha.getToken()
       if (reason === 'aborted') return
-      const problem = await resendConfirmation(createClient(), { email: unconfirmed, origin: window.location.origin, redirect, captchaToken })
+      const problem = await resendConfirmation(createClient(), { email: unconfirmed, origin: window.location.origin, redirect, captchaToken, captchaReason: reason })
       if (problem) { setError(problem); return }
       setError('')
       setUnconfirmed('')
