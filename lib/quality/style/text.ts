@@ -99,7 +99,7 @@ export const NASLOV_LIT = py(
 export const NATPIS = py('^\\s*(Tablica|Grafikon|Slika|Shema|Prilog)\\s+\\d+(?:\\.\\d+)*\\s*[.:]', 'i')
 export const IZVOR = py('^\\s*(Izvor|Napomena)\\s*:')
 /** Retci prikaza kako ih piše Katedra: natpis bez broja (broj daje izvoz), boje, licencija i opis slike. */
-const DISPLAY_LINE = /^\s*(?:\*\*|_)?(?:(?:Tablica|Grafikon|Slika|Shema|Dijagram|Ispis)\s*(?:\((?:stupci|linija|tijek|hijerarhija|uzrok|crta|matrica)\)|\[img-[a-z0-9-]+\])?\s*:|(?:Boje|Licencija|Opis)\s*:)/u
+const DISPLAY_LINE = /^\s*(?:\*\*|_)?(?:(?:Tablica|Grafikon|Slika|Shema|Dijagram|Ispis)(?:\s+\d+\.?(?=\s*\())?\s*(?:\((?:stupci|linija|tijek|hijerarhija|uzrok|crta|matrica)\)|\[img-[a-z0-9-]+\])?\s*:|(?:Boje|Licencija|Opis)\s*:)/u
 
 /** Natpis, izvor ili drugi redak prikaza i zasebna jednadžba: tekst koji nije proza (stil, opseg, skraćivanje). */
 export function isDisplayLine(line: string): boolean {

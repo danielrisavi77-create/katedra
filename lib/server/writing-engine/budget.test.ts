@@ -391,7 +391,9 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(text.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     expect(AI_COST_LIMITS.maxInputChars).toBe(60_000)
     const now = measure(text, previous)
-    expect(now.passages).toBeGreaterThanOrEqual(20)
+    // Raniji rezultati rada (CARRIED_FLOOR) uzimaju mjesto trima do četirima najslabijim odlomcima; prije prijenosa ih je bilo barem 20.
+    expect(now.passages).toBeGreaterThanOrEqual(16)
+    expect(text).toContain('RANIJI REZULTATI RADA')
     expect(now.abstracts).toBe(40)
     expect(now.tail).toBe(FULL_LIMITS.previousChars)
     expect(text).toContain('PLAN POGLAVLJA')
@@ -404,7 +406,7 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(old.passages).toBeLessThanOrEqual(EVIDENCE_TOP)
     expect(old.abstracts).toBeLessThan(10)
     expect(old.tail).toBeLessThan(FULL_LIMITS.previousChars)
-    expect(now.passages).toBeGreaterThan(3 * old.passages)
+    expect(now.passages).toBeGreaterThan(2 * old.passages)
   })
 
   it('granica mjerenja nikad ne prelazi granicu rute', async () => {

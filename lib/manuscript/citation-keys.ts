@@ -87,14 +87,46 @@ export function maskEquationNumbers(text: string): string {
 }
 export const unmaskEquationNumbers = (text: string): string => text.replace(/\uE000/g, '(').replace(/\uE001/g, ')')
 
+/** Ispred zagrade stoji statistika ili raspon: "t (91,84)", "F (2, 45)", "95 % IP [2,87; 3,12]". */
+const VALUE_LEAD = /(?:(?<![\p{L}])(?:IP|CI|[tFzrdχ]²?)|interval\p{L}*(?:\s+pouzdanosti)?|raspon\p{L}*)\s*(?:od\s*)?[=:]?\s*$/u
+
+/**
+ * Jesu li brojevi u zagradi redni brojevi izvora, a ne vrijednost. Pravilo je po obliku, ne po struci: decimala "(1,994)",
+ * "(0,35)" i "(5,3)", par decimala "[2,87; 3,12]", stupnjevi slobode "t (91,84) = ...", svezak "18 (1-2): 97" i raspon koji
+ * pada "(10-3)" nisu popis izvora. "(3, 4)", "[7,11]" i "[2-5]" jesu. `count` je broj izvora rada kad je poznat.
+ */
+export function areReferenceNumbers(inner: string, around: { before?: string; after?: string; open?: string; count?: number } = {}): boolean {
+  const { before = '', after = '', open = '(', count } = around
+  if (/(?:^|\D)0/.test(inner)) return false
+  if ((/[,;–-]/.test(inner) && VALUE_LEAD.test(before.slice(-40))) || /^\s*[=≈<>≤≥]/.test(after)) return false
+  if (/\d\s*$/.test(before) && /^\s*:\s*\d/.test(after)) return false
+  if (/;/.test(inner) && /\d,\d/.test(inner)) return false
+  const decimal = /^(\d{1,3}),(\d{1,3})$/.exec(inner.trim())
+  if (decimal) {
+    const [first, second] = [Number(decimal[1]), Number(decimal[2])]
+    if (decimal[2].length > 2 && (second <= first || second - first > 20)) return false
+    if (count && second > count) return false
+    if (open === '(' && second <= first) return false
+  }
+  return !Array.from(inner.matchAll(/(\d{1,3})\s*[–-]\s*(\d{1,3})/g)).some((range) => Number(range[2]) < Number(range[1]))
+}
+
+const SQUARE_NUMBERS = new RegExp(String.raw`\[(${NUMBER_LIST})(?:,\s*(?:str|s|pp?)\.[^\]]*)?\]`, 'g')
+
+/** IEEE "[3, 4]" u tekstu: uglata zagrada s rednim brojevima izvora, bez intervala i decimala. */
+export function squareNumbers(text: string, count?: number): Array<{ raw: string; at: number; inner: string }> {
+  return Array.from(text.matchAll(SQUARE_NUMBERS), (match) => ({ raw: match[0], at: match.index ?? 0, inner: match[1] }))
+    .filter(({ raw, at, inner }) => areReferenceNumbers(inner, { before: text.slice(Math.max(0, at - 40), at), after: text.slice(at + raw.length, at + raw.length + 8), open: '[', count }))
+}
+
 /**
  * Vancouver "(3, 4)" u tekstu. Nije citat: nabrajanje "(1) prvi razlog, (2) drugi", godina "(2019)", postotak "(5 %)", zagrada
  * priljubljena uz riječ ili broj ("f(2)", "34(2)") ni broj jednadžbe.
  */
-export function parenthesizedNumbers(text: string): Array<{ raw: string; at: number; inner: string }> {
+export function parenthesizedNumbers(text: string, count?: number): Array<{ raw: string; at: number; inner: string }> {
   return Array.from(maskEquationNumbers(text).matchAll(PAREN_NUMBERS), (match) => ({ raw: match[0], at: match.index ?? 0, inner: match[1] })).filter(({ raw, at, inner }) => {
     const before = text.slice(0, at)
-    if (/[\p{L}\p{N}]$/u.test(before)) return false
+    if (/[\p{L}\p{N}]$/u.test(before) || !areReferenceNumbers(inner, { before: before.slice(-40), after: text.slice(at + raw.length, at + raw.length + 8), count })) return false
     const opens = /(?:^|[\n:;,]|(?<!\p{L})(?:i|te|ili|a|and))\s*$/u.test(before)
     return !(opens && /^\d{1,2}$/.test(inner) && /^\s+\p{L}/u.test(text.slice(at + raw.length)))
   })
