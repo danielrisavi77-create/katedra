@@ -1,0 +1,146 @@
+// Prijedlog modela za jednu rečenicu i njegova provjera kodom. Model bira odlomak i eventualno predlaže blažu rečenicu;
+// citat, stranicu, brojke i imena provjerava ili upisuje kod. Sve što ne prođe odbacuje se i mjesto ostaje otvoreno.
+import { properNames } from '../../evidence/focus'
+import { foldDiacritics, tokenize } from '../../evidence/text'
+import { citationUsage, splitSentences, type CitationFinding } from '../citation-check'
+import type { ManuscriptSourceV1 } from '../types'
+import { appendCitation, citationGroups, composeCitation, MARK, maskCitations, unmask } from './citations'
+import { SOURCE_REPAIR_LIMITS, type SourceRepairItem } from './contract'
+import { claimOf, numbersCovered, type Candidate, type RepairMaterial } from './evidence'
+import { openSlots, setPage } from './pages'
+import { disputedPiece, withoutNeedsSource, type RepairNeed } from './policy'
+import type { RepairStyle } from './types'
+
+export type ProposalKind = 'podupire' | 'ublazi' | 'ukloni' | 'nista'
+export interface Proposal { id: number; kind: ProposalKind; passage: string | null; sentence: string; /** Tvrdnja je činjenična i vrijedi za nju tražiti novi izvor. */ search: boolean }
+
+const KINDS: ReadonlySet<string> = new Set<ProposalKind>(['podupire', 'ublazi', 'ukloni', 'nista'])
+
+/** Odgovor modela; null kad nije čitljiv. Redak bez poznate radnje ili s nepoznatim brojem ispada. */
+export function parseProposals(raw: string, count: number): Map<number, Proposal> | null {
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  if (start < 0 || end <= start) return null
+  let data: unknown
+  try { data = JSON.parse(raw.slice(start, end + 1)) } catch { return null }
+  const rows = (data as { popravci?: unknown } | null)?.popravci
+  if (!Array.isArray(rows)) return null
+  const out = new Map<number, Proposal>()
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    if (typeof row.id !== 'number' || !Number.isInteger(row.id) || row.id < 1 || row.id > count || out.has(row.id) || typeof row.radnja !== 'string' || !KINDS.has(row.radnja)) continue
+    out.set(row.id, {
+      id: row.id, kind: row.radnja as ProposalKind,
+      passage: typeof row.odlomak === 'string' && /^P\d{1,3}$/.test(row.odlomak.trim()) ? row.odlomak.trim() : null,
+      sentence: typeof row.recenica === 'string' ? row.recenica.replace(/\s+/g, ' ').trim() : '',
+      search: row.traziti === true,
+    })
+  }
+  return out
+}
+
+/** Zapis rečenice za zadatak: citati su oznake, pa ih model ne može prepraviti. Null kad ne stane u granice. */
+export function repairItem(sentence: string, finding: Pick<CitationFinding, 'problem' | 'note'>, candidates: readonly Candidate[], sources: readonly ManuscriptSourceV1[]): SourceRepairItem | null {
+  const masked = maskCitations(sentence, sources)
+  if (!masked.text || masked.text.length > SOURCE_REPAIR_LIMITS.sentenceChars || masked.marks.length > SOURCE_REPAIR_LIMITS.marks) return null
+  return {
+    sentence: masked.text, marks: masked.marks.map((mark) => mark.slice(0, SOURCE_REPAIR_LIMITS.markChars)), problem: finding.problem,
+    note: finding.note.slice(0, SOURCE_REPAIR_LIMITS.noteChars), passages: candidates.slice(0, SOURCE_REPAIR_LIMITS.passages).map((item) => item.ref),
+  }
+}
+
+export interface Applied { text: string; candidate: Candidate; page?: string; /** Rečenica sada citira izvor koji prije nije citirala. */ newCitation: boolean }
+
+const citedIds = (text: string, sources: readonly ManuscriptSourceV1[]): string[] => citationGroups(text, sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : [])))
+
+/** Rečenica koja citira izvor odabranog odlomka: osporeni citat se zamjenjuje, a bez njega se novi dodaje. */
+function cite(sentence: string, finding: Pick<CitationFinding, 'problem' | 'sourceKey' | 'origin'>, candidate: Candidate, material: RepairMaterial, style: RepairStyle): Applied | null {
+  const { sources } = material
+  const source = sources.find((item) => item.id === candidate.sourceId)
+  if (!source) return null
+  const page = candidate.page && (style.pages === 'svaki') ? candidate.page : null
+  if (citedIds(sentence, sources).includes(source.id)) {
+    let text = sentence
+    let written: string | undefined
+    const slots = openSlots(sentence, finding, sources).filter((slot) => slot.piece.sourceId === source.id).sort((a, b) => b.start - a.start)
+    if (candidate.page) for (const slot of slots) { const next = setPage(text, slot, candidate.page, style, sources); if (next !== null) { text = next; written = candidate.page } }
+    return { text, candidate, newCitation: false, ...(written ? { page: written } : {}) }
+  }
+  const composed = composeCitation(source, page, style, sources)
+  if (!composed) return null
+  const target = disputedPiece(sentence, finding, sources)
+  let text: string
+  if (!target) text = appendCitation(sentence, composed)
+  else {
+    // "Horvat (2020) navodi": ime je dio rečenice, a goli broj ovisi o poretku popisa; takav citat kod ne zamjenjuje.
+    if (target.group.kind === 'narativni' || target.group.kind === 'broj') return null
+    const piece = target.group.pieces[target.index]
+    if (target.group.pieces.length === 1) {
+      const rest = sentence.slice(target.group.end).replace(/^\s*\[PROVJERI STR\.\]/, '')
+      text = sentence.slice(0, target.group.start) + composed + rest
+    } else {
+      if (target.group.kind === 'fusnota' || composed.startsWith('^[')) return null
+      text = sentence.slice(0, piece.start) + composed.slice(1, -1) + sentence.slice(piece.end)
+    }
+  }
+  return citedIds(text, sources).includes(source.id) ? { text, candidate, newCitation: true, ...(page ? { page } : {}) } : null
+}
+
+/** Odlomak nosi tvrdnju kakva jest: rečenica ostaje ista, mijenja se samo citat. */
+export function applySupport(sentence: string, finding: CitationFinding, candidate: Candidate, material: RepairMaterial, style: RepairStyle): Applied | null {
+  const claim = claimOf(sentence, material.sources)
+  const base = withoutNeedsSource(sentence)
+  const applied = cite(base, finding, candidate, material, style)
+  if (!applied) return null
+  // Svaka brojka tvrdnje mora stajati u odabranom odlomku; model to ne može proglasiti.
+  return numbersCovered(claim, [candidate.text]) ? applied : null
+}
+
+/** Riječi kojima se tvrdnja smije ograničiti bez odlomka: ne unose novi sadržaj. */
+const HEDGES = new Set(tokenize('moze mogu mogao mogla moglo mogli bi moguce mogucnost vjerojatno cini cine se ponekad cesto cesce djelomicno donekle uglavnom pretezno neki neke nekim pojedini pojedine pojedinim barem ovdje ovom radu rada rad pregledani pregledanim pregledanoj izvorima izvori literatura literaturi prema prikazan ogranicen upucuje upucuju naznaka tumacenje ocjena stajalista pretpostavka pretpostaviti ocekivati ocekuje smatra moguci'))
+/** Riječi o postupku pisanja, a ne o temi: ne smiju ući u rad. */
+const PROCESS_WORDS = /(?<!\p{L})(?:odlomak|odlomk\p{L}+|odlomc\p{L}+|izvad(?:ak|k\p{L}+|c\p{L}+)|građ[aeiou]\p{L}*|baz[aeiu] izvora|P\d{1,2})(?!\p{L})/iu
+const stems = (text: string): Set<string> => new Set(foldDiacritics(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2).map((word) => word.slice(0, 5)))
+const digitRuns = (text: string): string[] => text.match(/\d+/g) ?? []
+
+/** Zašto blaža rečenica ne može ući u rad; null kad je prihvatljiva. `masked` je izvorna rečenica s oznakama. */
+export function rejectRewrite(next: string, masked: string, markCount: number, candidate: Candidate | null): string | null {
+  const plain = (text: string): string => text.replace(MARK, ' ').replace(/\s+/g, ' ').trim()
+  const before = plain(masked)
+  const after = plain(next)
+  if (after.length < 20 || after.length > before.length * 1.25 + 40) return 'opseg'
+  if (foldDiacritics(after) === foldDiacritics(before)) return 'bez promjene'
+  if (!/[.!?…]["”]?$/.test(after) || splitSentences(after).length !== 1) return 'nije jedna rečenica'
+  if (/[[\]^@#|*_`<>{}⟦⟧\n]|https?:/.test(after) || (/[—–]/.test(after) && !/[—–]/.test(before))) return 'nedopušteni znakovi'
+  if (/\((?:[^()]*\D)?(?:1[5-9]|20)\d{2}[a-z]?(?:\D[^()]*)?\)/.test(after) && !/\([^()]*(?:1[5-9]|20)\d{2}/.test(before)) return 'novi citat u tekstu'
+  const marks = [...next.matchAll(MARK)].map((match) => Number(match[1]))
+  if (marks.some((mark) => mark < 1 || mark > markCount) || new Set(marks).size !== marks.length) return 'oznake citata'
+  if (PROCESS_WORDS.test(after) && !PROCESS_WORDS.test(before)) return 'govor o postupku'
+  if (!candidate) {
+    // Bez odlomka se tvrdnja smije samo suziti: ništa što prije nije pisalo.
+    const known = new Set(tokenize(before))
+    return tokenize(after).every((token) => known.has(token) || HEDGES.has(token)) ? null : 'novi sadržaj bez odlomka'
+  }
+  if (!numbersCovered(after, [candidate.text])) return 'brojka nije u odlomku'
+  const numbers = new Set(digitRuns(`${before} ${candidate.text}`))
+  if (digitRuns(after).some((number) => !numbers.has(number))) return 'nova brojka'
+  const names = stems(`${before} ${candidate.text}`)
+  if (properNames(after).some((name) => !names.has(foldDiacritics(name).slice(0, 5)))) return 'novo ime'
+  return null
+}
+
+/** Ublažena rečenica s citatom odlomka; null kad prijedlog ne prođe provjere. */
+export function applySoftened(sentence: string, finding: CitationFinding, proposal: Pick<Proposal, 'sentence'>, candidate: Candidate | null, material: RepairMaterial, style: RepairStyle): (Omit<Applied, 'candidate'> & { candidate: Candidate | null }) | null {
+  const { sources } = material
+  const masked = maskCitations(sentence, sources)
+  if (rejectRewrite(proposal.sentence, masked.text, masked.marks.length, candidate)) return null
+  const next = unmask(proposal.sentence, masked.marks).replace(/\s+/g, ' ').trim()
+  const known = new Set(citationUsage(sentence, sources).unmatched)
+  const result = candidate ? cite(next, finding, candidate, material, style) : { text: next, candidate: null, newCitation: false }
+  if (!result || citationUsage(result.text, sources).unmatched.some((raw) => !known.has(raw))) return null
+  // Samostalan odlomak bez ijednog citata ne smije postati "tvrdnja s izvorom" ni obrnuto: s odlomkom rečenica mora citirati.
+  return candidate && !citedIds(result.text, sources).includes(candidate.sourceId) ? null : result
+}
+
+export const wantsSearch = (proposal: Proposal | undefined, need: RepairNeed): boolean => need === 'potpora' && Boolean(proposal?.search) && proposal?.kind !== 'podupire'

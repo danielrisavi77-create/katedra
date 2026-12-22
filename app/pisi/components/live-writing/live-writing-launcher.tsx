@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { calculationOffered, dataQuestionNeeded, withStudentData } from '../../../../lib/academic/data-need'
+import { studentResults, type StudentDataV1 } from '../../../../lib/empirical/data/student-data'
+import type { ManuscriptV1, TiptapNode } from '../../../../lib/manuscript/types'
 import { FocusTrap } from '../focus-trap'
+import { StudentDataDialog } from '../student-data/student-data-dialog'
 import { lektaUrl } from '../project-drawer'
 import { LiveWritingStudio } from './live-writing-studio'
 import { useChatLiveWriting, type LiveChapterAcceptance } from './use-chat-live-writing'
@@ -26,6 +29,12 @@ export interface LiveWritingLauncherViewProps {
   onOpenRequestHandled?: () => void
   onExportDocx?: () => void
   onPrepareDefense?: () => void
+  /** Sprema odgovor na "Imaš li podatke?" u rukopis; bez njega se pitanje ne postavlja. */
+  onStudentData?: (data: StudentDataV1) => void
+  /** Izmjena prihvaćenog teksta u "Cijelom radu". */
+  onEditSection?: (sectionId: string, content: TiptapNode) => void
+  onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {
@@ -42,12 +51,18 @@ export function LiveWritingLauncher({ onAccept, onLedgerChange, onApplyPlan, onP
 }
 
 /** Entry point in the writing workspace: honest call to action for Pass holders, the Pass offer for everyone else. */
-export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled }: LiveWritingLauncherViewProps) {
+export function LiveWritingLauncherView({ manuscript, live, passActive, passSellable = true, signedIn, onOpenPass, openRequest = 0, onExportDocx, onPrepareDefense, onOpenRequestHandled, onStudentData, onEditSection, onRestoreVersion, onApplyWordReturn }: LiveWritingLauncherViewProps) {
   const [open, setOpen] = useState(false)
+  /** Dijalog o podacima: 'start' nastavlja na pisanje, 'uredi' samo sprema. */
+  const [asking, setAsking] = useState<'start' | 'uredi' | null>(null)
+  const [pending, setPending] = useState<{ data: StudentDataV1; start: boolean } | null>(null)
   const [seenRequest, setSeenRequest] = useState(0)
   if (seenRequest !== openRequest) {
     setSeenRequest(openRequest)
-    if (openRequest > 0) setOpen(true)
+    if (openRequest > 0) {
+      setOpen(true)
+      if (onStudentData && passActive && signedIn && !live.session.tasks.length && dataQuestionNeeded(manuscript)) setAsking('start')
+    }
   }
   const handledRef = useRef(onOpenRequestHandled)
   useEffect(() => { handledRef.current = onOpenRequestHandled })
@@ -56,6 +71,31 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
   const started = session.tasks.length > 0
   const running = session.phase === 'running' || session.phase === 'pausing'
   const open_ = () => setOpen(true)
+  const begin = () => {
+    if (onStudentData && dataQuestionNeeded(manuscript)) { setAsking('start'); return }
+    live.start(); open_()
+  }
+  // Pisanje kreće tek kad je odgovor u rukopisu: plan se gradi iz njega, a ne iz stanja prije spremanja.
+  const saved = pending !== null && manuscript.meta.studentData?.at === pending.data.at
+  const continueRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    continueRef.current = () => {
+      if (!pending) return
+      setPending(null)
+      if (pending.start) { live.start(); setOpen(true); return }
+      if (!live.awaitingPlanApproval) return
+      // Plan koji čeka odobrenje izgrađen je bez ovih podataka, pa se radi ponovno.
+      const kind = withStudentData(manuscript, pending.data).meta.researchKind
+      const built = session.plan?.plan?.research?.kind
+      if (kind && built && kind !== built) live.changeResearchKind(kind)
+      else live.revisePlan('Uskladi plan s podacima koje je student upravo dodao.')
+    }
+  })
+  useEffect(() => { if (saved) continueRef.current() }, [saved])
+  const saveData = (data: StudentDataV1) => { const start = asking === 'start'; setAsking(null); setPending({ data, start }); onStudentData?.(data) }
+  const results = studentResults(manuscript.meta)
+  const status = manuscript.meta.studentData?.status
+  const dataLine = results ? `Podaci: N = ${results.n}, varijabli ${results.variables.length}.` : status === 'prikupit_cu' ? 'Podatke tek prikupljaš. Dodaj ih kad budu spremni.' : status === 'nemam' ? 'Rad bez vlastitih podataka.' : 'Imaš li podatke?'
 
   if (!passActive) {
     return (
@@ -88,19 +128,20 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             {' '}Piši na serveru i kad zatvorim karticu. Pristajem na privatnu privremenu pohranu teksta rada, najviše 72 sata, radi pisanja.
           </label>
         )}
+        {onStudentData && !running && (status || dataQuestionNeeded(manuscript)) && <p className="lws-cta-note" data-testid="podaci-stanje">{dataLine} <button type="button" className="pod-link" onClick={() => setAsking('uredi')}>{results ? 'Pregledaj ili zamijeni' : status === 'prikupit_cu' ? 'Dodaj podatke' : status ? 'Promijeni' : 'Odgovori'}</button></p>}
         <div className="lws-cta-actions">
           {started ? (
             <button type="button" className="lws-btn is-primary" onClick={open_}>Otvori radnu ploču</button>
           ) : (
-            <button type="button" className="lws-btn is-primary" disabled={!signedIn || live.available === 0} onClick={() => { live.start(); open_() }}>
+            <button type="button" className="lws-btn is-primary" disabled={!signedIn || live.available === 0} onClick={begin}>
               Napiši rad uživo{live.available ? ` (${live.available} ${live.available === 1 ? 'poglavlje' : 'poglavlja'})` : ''}
             </button>
           )}
-          {started && !running && session.phase === 'completed' && <button type="button" className="lws-btn is-quiet" onClick={() => { live.start(); open_() }} disabled={live.available === 0}>Počni ispočetka</button>}
+          {started && !running && session.phase === 'completed' && <button type="button" className="lws-btn is-quiet" onClick={begin} disabled={live.available === 0}>Počni ispočetka</button>}
         </div>
       </section>
       {open && started && typeof document !== 'undefined' && createPortal(
-        <FocusTrap onEscape={() => setOpen(false)}>
+        <FocusTrap onEscape={() => { if (!asking) setOpen(false) }}>
           <LiveWritingStudio
             variant="overlay"
             session={session}
@@ -114,6 +155,7 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onAccept={(id) => void live.accept(id)}
             onReject={live.reject}
             onEdit={live.edit}
+            onUndoRepair={live.undoRepair}
             onAcceptAll={() => void live.acceptAll()}
             onRetry={live.retry}
             onRevisePlan={live.revisePlan}
@@ -127,8 +169,16 @@ export function LiveWritingLauncherView({ manuscript, live, passActive, passSell
             onNeedPass={onOpenPass}
             onExportDocx={onExportDocx}
             onPrepareDefense={onPrepareDefense}
+            onAddData={onStudentData ? () => setAsking('uredi') : undefined}
+            onEditSection={onEditSection}
+            onRestoreVersion={onRestoreVersion}
+            onApplyWordReturn={onApplyWordReturn}
           />
         </FocusTrap>,
+        document.body,
+      )}
+      {asking && onStudentData && typeof document !== 'undefined' && createPortal(
+        <StudentDataDialog current={manuscript.meta.studentData} profileId={manuscript.meta.profileId} calculation={calculationOffered(manuscript)} continues={asking === 'start' || live.awaitingPlanApproval} onSave={saveData} onClose={() => setAsking(null)} />,
         document.body,
       )}
     </>

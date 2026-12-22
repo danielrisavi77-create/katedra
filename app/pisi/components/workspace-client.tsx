@@ -31,6 +31,8 @@ import { applyImportedSections, canAppendImportedSections, manuscriptHasContent,
 import { docxImportErrorMessage, importDocxFile } from '../../../lib/manuscript/docx-import-client'
 import { DocxImportDialog, type PendingDocxImport } from './docx-import-dialog'
 import { DocxExportDialog } from './docx-export-dialog'
+import { dataQuestionNeeded, withStudentData } from '../../../lib/academic/data-need'
+import type { StudentDataV1 } from '../../../lib/empirical/data/student-data'
 import { validateManuscriptBackup } from '../../../lib/manuscript/backup-validation'
 import { createAiProposal } from '../../../lib/manuscript/proposals'
 import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
@@ -557,11 +559,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     persistAgenticWorkspacePhase(manuscript.projectId, 'preparation')
   }
 
-  const updateSectionContent = (content: TiptapNode) => {
-    if (!activeSection) return
+  const updateSectionContent = (content: TiptapNode, sectionId = activeSection?.id) => {
+    if (!sectionId) return
     updateManuscript((current) => ({
       ...current,
-      sections: current.sections.map((section) => section.id === activeSection.id ? {
+      sections: current.sections.map((section) => section.id === sectionId ? {
         ...section,
         content,
         status: section.status === 'empty' && countDocumentWords(content) ? 'draft' : section.status,
@@ -766,6 +768,12 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   /** Student je uz plan potvrdio ili promijenio vrstu istraživanja: sprema se u rukopis kao njegova zadana vrsta. */
   const applyResearchKind = (kind: 'empirijski' | 'teorijski') => {
     updateManuscript((latest) => latest.meta.researchKind === kind ? latest : { ...latest, meta: { ...latest.meta, researchKind: kind } })
+  }
+
+  /** Odgovor na "Imaš li podatke?": zbirni rezultati i vrsta istraživanja; sirova tablica ostaje u dijalogu. */
+  const applyStudentData = (data: StudentDataV1) => {
+    updateManuscript((latest) => withStudentData(latest, data))
+    if (manuscriptRef.current) appendProcessLog(manuscriptRef.current.projectId, data.results ? `Podaci studenta: N = ${data.results.n}` : 'Odgovor o podacima', manuscriptRef.current.activeSectionId)
   }
 
   /** Autopilot: izvori iz registara koje student nije uklonio ulaze na popis literature (samo dodavanje). */
@@ -1001,7 +1009,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
           // Pisanje se otvara u prikazu pisanja, ne na početnoj stranici projekta.
           setProjectHome(false)
           setMobileView('editor')
-          liveWriting.start()
+          // Bez odgovora na "Imaš li podatke?" pokretanje preuzima launcher, koji prvo pita.
+          if (!dataQuestionNeeded(manuscript)) liveWriting.start()
           setStudioRequest((value) => value + 1)
         }
       }}
@@ -1112,6 +1121,27 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     changeMobileView('assistant')
   }
 
+  /** Vraća spremljenu verziju rukopisa; prije toga se sprema trenutni tekst (ploča Povijest i Pregled rada u studiju). */
+  const restoreVersion = (versionId: string) => {
+    const target = readVersionHistory(getBrowserStorage(), manuscript.projectId).versions.find((version) => version.id === versionId)
+    if (!target) return
+    const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })
+    if (!isRestoreSnapshotSafe(safety)) {
+      const why = safety === 'too_large' ? 'Trenutni tekst je prevelik za lokalnu povijest verzija' : 'Lokalna povijest verzija nije dostupna ili je puna'
+      if (!window.confirm(`${why}, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmite backup (JSON) ako ga želite zadržati. Vratiti svejedno?`)) return
+    }
+    clearAiContext()
+    originLog.expectExternal()
+    setManuscript(restoreManuscriptVersion(manuscript, target))
+    setSaveStatus('saving')
+    setVersionRevision((value) => value + 1)
+  }
+  /** Odabrane promjene iz vraćenog Worda (Povijest i Pregled rada u studiju); prije unosa sprema se verzija. */
+  const applyWordReturn = (next: ManuscriptV1) => {
+    if (!isRestoreSnapshotSafe(recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })) && !window.confirm('Sigurnosna kopija trenutnog teksta nije se mogla spremiti. Unijeti promjene svejedno?')) return
+    clearAiContext(); originLog.expectExternal(); setManuscript(next); setSaveStatus('saving'); setVersionRevision((value) => value + 1)
+  }
+
   return (
     <>
       {bootError && <div className="pis-storage-warning" role="status">{bootError}</div>}
@@ -1160,7 +1190,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
           }} displayStyle={manuscript.meta.displayStyle} displayRule={displayFacts.rule} citesInText={displayFacts.citesInText} onDisplayStyleChange={(displayStyle) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, displayStyle } }))} onSuggestDiagram={user ? suggestDiagram : undefined} />
         </>}
-        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
+        assistant={<div className="pis-assistant-composer"><LiveWritingLauncherView manuscript={manuscript} live={liveWriting} passActive={passActive} passSellable={isPassSellable(manuscript.workType, sellablePasses)} signedIn={Boolean(user)} onOpenPass={() => setPassOpen(true)} openRequest={studioRequest} onOpenRequestHandled={() => setStudioRequest(0)} onExportDocx={() => void exportDocx()} onPrepareDefense={() => { setDrawerTab('defense'); setDrawerOpen(true) }} onStudentData={applyStudentData} onEditSection={(sectionId, content) => updateSectionContent(content, sectionId)} onRestoreVersion={restoreVersion} onApplyWordReturn={applyWordReturn} /><NarratePanel sectionId={activeSection.id} sectionTitle={activeSection.title} busy={assistantBusy} onDraft={(transcript) => void runAi('improve', NARRATION_INSTRUCTION, transcript)} /><WritingComposer sectionTitle={activeSection.title} selectionText={selection?.text} proposal={visibleProposal} proposalNotes={visibleProposal && proposalNotes?.proposalId === visibleProposal.id ? proposalNotes.notes : undefined} busy={assistantBusy} materials={composerMaterials} onRun={(action, instruction) => void runAi(action, instruction)} onUpload={uploadComposerMaterial} onRemoveUpload={(name) => setComposerMaterials((current) => current.filter((material) => material.name !== name))} onAccept={() => void applyProposal('replace')} onInsert={() => void applyProposal('append')} onReject={rejectProposal} onEdit={(text) => setProposal((current) => current ? { ...current, proposedText: text } : current)} onToggleFocus={() => setFocusMode((current) => !current)} preset={composerPreset} />{assistantError && <div className="pis-assistant-error" role="alert">{assistantError}</div>}</div>}
       />
       <ProjectDrawer
         open={drawerOpen}
@@ -1203,24 +1233,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         versionHistory={versionHistory}
         readOrigin={originLog.read}
         onSaveVersion={() => { recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual' }); setVersionRevision((value) => value + 1) }}
-        onRestoreVersion={(versionId) => {
-          const target = readVersionHistory(getBrowserStorage(), manuscript.projectId).versions.find((version) => version.id === versionId)
-          if (!target) return
-          const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })
-          if (!isRestoreSnapshotSafe(safety)) {
-            const why = safety === 'too_large' ? 'Trenutni tekst je prevelik za lokalnu povijest verzija' : 'Lokalna povijest verzija nije dostupna ili je puna'
-            if (!window.confirm(`${why}, pa se sigurnosna kopija trenutnog teksta nije mogla spremiti. Vraćanjem ove verzije trenutni tekst bit će trajno izgubljen. Prvo preuzmite backup (JSON) ako ga želite zadržati. Vratiti svejedno?`)) return
-          }
-          clearAiContext()
-          originLog.expectExternal()
-          setManuscript(restoreManuscriptVersion(manuscript, target))
-          setSaveStatus('saving')
-          setVersionRevision((value) => value + 1)
-        }}
-        onApplyWordReturn={(next) => {
-          if (!isRestoreSnapshotSafe(recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'before_restore' })) && !window.confirm('Sigurnosna kopija trenutnog teksta nije se mogla spremiti. Unijeti promjene svejedno?')) return
-          clearAiContext(); originLog.expectExternal(); setManuscript(next); setSaveStatus('saving'); setVersionRevision((value) => value + 1)
-        }}
+        onRestoreVersion={restoreVersion}
+        onApplyWordReturn={applyWordReturn}
         ledgerWarning={ledgerWarning}
         onExportAiLedger={() => {
           const snapshot = readAiLedger(getBrowserStorage(), manuscript.projectId)

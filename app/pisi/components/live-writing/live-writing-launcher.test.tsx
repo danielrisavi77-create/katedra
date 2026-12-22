@@ -180,7 +180,8 @@ describe('LiveWritingLauncher', () => {
     expect(screen.queryByRole('list', { name: 'Razlozi provjere plana' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Odobri plan i počni pisati' }))
     await waitFor(() => expect(callsOf(fetchMock, 'draft').length).toBeGreaterThan(0), { timeout: 5000 })
-    expect(screen.getByText('Odobren')).toBeTruthy()
+    // Odobrenje je studentova odluka i ostaje zabilježeno u tijeku rada.
+    expect(screen.getByText('Odobravam plan.')).toBeTruthy()
   }, 15000)
 
   it('shows the evidence estimate in the plan step when the named sources do not carry the scope', async () => {

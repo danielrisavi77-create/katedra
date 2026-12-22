@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { PackProfile } from '../../agents/pack-profile.server'
 import { DEFAULT_WORDS } from '../../server/writing-engine/paper-spec/tables'
-import { caseSpec } from './spec'
+import { caseDataExtras, caseSpec } from './spec'
 
 const PACK = (JSON.parse(readFileSync(path.join(process.cwd(), 'public', 'katedra-pack.json'), 'utf8')) as { profiles: PackProfile[] }).profiles
 const profile = (id: string) => PACK.find((item) => item.id === id) ?? null
@@ -56,5 +56,15 @@ describe('caseSpec: ulazi kao u produkciji (hasData, outline, studyText, pojmovi
     // negativna kontrola: ista tema bez profila i programa nema francuski
     const { profileId: _p, programme: _g, ...bare } = FR
     expect(JSON.stringify(caseSpec(bare, null).researchPlan.inclusion)).not.toMatch(/francusk/i)
+  })
+})
+
+describe('odgovor studenta o podacima u slučaju', () => {
+  const base = { discipline: 'medicina', workType: 'z' as const, topic: 'Prevencija dekubitusa', title: 'Uloga sestre u prevenciji dekubitusa' }
+  it('pregled literature daje teorijski rad, a bez odgovora vrsta ostaje na procjeni', () => {
+    const review = caseSpec(base, null, caseDataExtras({ schemaVersion: 1, status: 'nemam', alternative: 'pregled', at: '' }))
+    expect(review.method?.kind).toBe('teorijski')
+    const collecting = caseSpec(base, null, caseDataExtras({ schemaVersion: 1, status: 'prikupit_cu', at: '' }))
+    expect(collecting.method?.kind).toBe('empirijski')
   })
 })

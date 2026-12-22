@@ -3,6 +3,7 @@
 // RP7: ishod sadržajnih provjera nacrta uz poglavlje. Razdvaja "isporučeno" od "provjereno" i pokazuje RUČNO PROVJERI.
 // Ovo nisu provjere forme dokumenta (to radi samo Lekta), pa tekst nikad ne kaže da je rad formalno ispravan.
 import type { AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
+import { neutralNote } from './studio-model'
 
 const MAX_SHOWN = 8
 
@@ -35,8 +36,8 @@ export function ChapterChecks({ checks, stale = false, className = 'lws-note' }:
       )}
       {manual.length > 0 && (
         <details>
-          <summary>RUČNO PROVJERI ({checks.manual.length})</summary>
-          <ul>{manual.map((finding, index) => <li key={`${finding.id}-${index}`}>{finding.message}{finding.advice ? `. ${finding.advice}` : ''}</li>)}</ul>
+          <summary>Otvorena mjesta ({checks.manual.length})</summary>
+          <ul>{manual.map((finding, index) => <li key={`${finding.id}-${index}`}>{finding.message}{finding.advice && neutralNote(finding.advice) === finding.advice ? `. ${finding.advice}` : ''}</li>)}</ul>
         </details>
       )}
       {checks.fix?.attempted && !checks.fix.applied && checks.fix.reasons.length > 0 && (
@@ -55,7 +56,7 @@ export function ChapterNotes({ notes, className = 'lws-note' }: { notes: readonl
   return (
     <div className={className} role="note" data-chapter-notes="">
       <details>
-        <summary>Ručno provjeri ({notes.length})</summary>
+        <summary>Napomene uz tekst ({notes.length})</summary>
         <ul>{notes.map((note, index) => <li key={`${index}-${note.slice(0, 24)}`}>{note}</li>)}</ul>
       </details>
     </div>

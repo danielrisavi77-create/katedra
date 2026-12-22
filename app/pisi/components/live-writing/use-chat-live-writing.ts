@@ -31,6 +31,7 @@ import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, Manuscrip
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedChapter } from './checked-chapter'
+import { repairChapterSources } from './source-repair-step'
 import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
@@ -405,7 +406,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             apply({ type: 'set_plan', plan: drafted, streaming: false })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
-            const consistency = { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
+            const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
             const signals = [...planConsistency(drafted, consistency), ...[unreachableMinimum(drafted, consistency)].filter((item): item is string => item !== null)]
             apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
               ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
@@ -589,7 +590,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
               apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle: manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 discipline: disciplineFor(manuscript, profile),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
@@ -647,6 +648,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           if (!signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
             const fatal = await checkCitations(manuscript, task.id, sectionId, signal)
             if (fatal) return
+            working = await repairChapterSources({ manuscript, taskId: task.id, sectionId, plan, style: manuscriptCitationStyle(manuscript.meta, profile, citationLayer), store: evidenceStore(), signal, session: () => sessionRef.current, apply, onResponse: trackResponse, isBudgetError: (error) => classifyChatError(error).kind !== 'generic', ...(optionsRef.current.sourceDiscovery && optionsRef.current.onAddSources ? { addSources: optionsRef.current.onAddSources } : {}) })
           }
           if (signal.aborted) return
           if (settlePause()) return
@@ -940,6 +942,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Izmjena kroz "Promijeni" donosi nove napomene nakon teksta (RUČNO PROVJERI) uz novi prijedlog.
     if (notes) apply({ type: 'set_notes', taskId, notes })
   }, [apply])
+  const undoRepair = useCallback((taskId: string, repairId: string) => apply({ type: 'undo_source_repair', taskId, repairId }), [apply])
   const acceptAll = useCallback(() => guarded(async () => {
     const ids = undecidedChapterIds(sessionRef.current)
     const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text, ...(chapter.baseRevision ? { baseRevision: chapter.baseRevision } : {}) }))
@@ -974,7 +977,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
   return {
-    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
+    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, undoRepair, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
     budget,
   }

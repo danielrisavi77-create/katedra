@@ -11,7 +11,7 @@ const sse = (text: string) => encoder.encode(`data: ${JSON.stringify({ type: 'co
 export const streamOf = (...parts: string[]) => new Response(new ReadableStream<Uint8Array>({ start(controller) { for (const part of parts) controller.enqueue(sse(part)); controller.close() } }), { status: 200 })
 export const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
-export type CallKind = 'plan' | 'statement' | 'audit' | 'check' | 'draft'
+export type CallKind = 'plan' | 'statement' | 'audit' | 'check' | 'repair' | 'draft'
 
 /** Tijelo zahtjeva za /api/chat: zadatak i podaci rada, bez prompta. */
 export type TaskBody = {
@@ -34,6 +34,7 @@ export function kindOfTask(kind: string): CallKind {
   if (kind === 'final_review') return 'audit'
   if (kind === 'ai_statement') return 'statement'
   if (kind === 'citation_check') return 'check'
+  if (kind === 'source_repair') return 'repair'
   return 'draft'
 }
 
@@ -71,12 +72,14 @@ export function useApprovedPlan<T extends { awaitingPlanApproval: boolean; appro
 
 /** Routes /api/chat mock calls by task kind. Defaults: approvable plan, short statement, empty check and audit. */
 export function routeFetch(mock: Mock, handlers: Partial<Record<CallKind, Handler>> = {}) {
-  const counts: Record<CallKind, number> = { plan: 0, statement: 0, audit: 0, check: 0, draft: 0 }
+  const counts: Record<CallKind, number> = { plan: 0, statement: 0, audit: 0, check: 0, repair: 0, draft: 0 }
   const defaults: Record<CallKind, Handler> = {
     plan: () => streamOf(APPROVABLE_PLAN),
     statement: () => streamOf('Izjava.'),
     audit: () => streamOf(EMPTY_AUDIT),
     check: () => streamOf(EMPTY_CHECK),
+    // Bez prijedloga: popravak izvora ne mijenja tekst.
+    repair: () => streamOf('{"popravci":[]}'),
     draft: () => streamOf('Tekst.'),
   }
   mock.mockImplementation(async (_url: string, init: RequestInit) => {

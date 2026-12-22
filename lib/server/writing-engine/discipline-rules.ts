@@ -66,6 +66,11 @@ const REVIEW_RULES: readonly string[] = [
   'Pregledni rad: nalazi istraživanja razvrstani su po pitanju, uz vrstu istraživanja, uzorak i snagu dokaza; gdje se nalazi razilaze, kaže se zašto.',
   'Preporuka navodi izvor i razinu dokaza; vlastitih ispitanika, mjerenja i statistike nema.',
 ]
+/** Pregledni tehnički rad: nema ni mjerenja ni vlastitog rješenja, pa ni proračuna koji bi ga dokazivao. */
+const TECHNICAL_REVIEW_RULES: readonly string[] = [
+  'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
+  'Pregledni rad uspoređuje rješenja i vrijednosti iz izvora po istim kriterijima, s jedinicama i uvjetima u kojima su dobivene; vlastitog mjerenja, uređaja, implementacije i proračuna nema.',
+]
 /** Tehnički rad bez mjerenja studenta: računski primjer ili javni skup podataka. */
 const TECHNICAL_NO_DATA_RULES: readonly string[] = [
   'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu.',
@@ -82,6 +87,7 @@ const LANGUAGE_RULES: readonly string[] = [
 export function disciplineRulesFor(discipline: DisciplineId, options: { languageStudy?: boolean; hasData?: boolean; branch?: StudyBranch | null; theoretical?: boolean; design?: ResearchDesign } = {}): readonly string[] {
   if (options.branch === 'psihologija') return options.theoretical ? PSYCHOLOGY_RULES.slice(1, 2) : PSYCHOLOGY_RULES
   if ((discipline === 'medicina' || discipline === 'prirodne') && options.theoretical) return REVIEW_RULES
+  if (discipline === 'tehnika' && options.theoretical) return TECHNICAL_REVIEW_RULES
   if (discipline === 'tehnika' && options.hasData === false && options.design === 'tehnicki') return TECHNICAL_NO_DATA_RULES
   if (discipline === 'humanistika' && options.languageStudy) return LANGUAGE_RULES
   if (discipline === 'ekonomija' && options.hasData === false && options.theoretical) return DISCIPLINE_RULES.ekonomija.slice(1)

@@ -4,6 +4,8 @@
  * u lib/agents/autopilot-run.ts. Tekst poglavlja je prijedlog dok ga student ne prihvati.
  */
 
+import { isSourceRepairLog } from './source-repair/record'
+import type { SourceRepairLog } from './source-repair/types'
 import { isAnswerNotes } from '../academic/answer-notes'
 import { sectionRole } from '../academic/section-roles'
 import { MENTOR_ACK_STATEMENT_VERSION, parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../academic-suite/mentor-permission-client'
@@ -61,6 +63,8 @@ export interface ServerRunResult {
   blockedDraft?: true
   /** Napomene nakon teksta (RUCNO PROVJERI), odvojene od teksta rada; studio ih prikazuje uz poglavlje. */
   answerNotes?: string[]
+  /** Popravci izvora koje je server izveo iza provjere citata. */
+  sourceRepair?: SourceRepairLog
 }
 
 /** Zamjenski tekst kad server oznaci odgovor bez citljive poruke (ista tvrdnja kao na serveru). */
@@ -124,6 +128,7 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
       ...(contentChecks ? { autopilotChecks: contentChecks } : {}),
       ...(blockedDraft ? { blockedDraft: true as const } : {}),
       ...(isAnswerNotes(row.answerNotes) && row.answerNotes.length ? { answerNotes: row.answerNotes } : {}),
+      ...(isSourceRepairLog(row.sourceRepair) ? { sourceRepair: row.sourceRepair } : {}),
     }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
@@ -184,6 +189,8 @@ export interface ServerAutopilotView {
   contentChecks: Record<string, AutopilotChecksV1>
   /** Napomene nakon teksta po zadatku poglavlja ili sazetka. */
   answerNotes: Record<string, string[]>
+  /** Popravci izvora po zadatku poglavlja. */
+  sourceRepairs: Record<string, SourceRepairLog>
   /** Pravilo fakulteta koje je zaustavilo run; studio po njemu nudi mentorovu potvrdu. */
   policyBlock: AcademicPolicyBlock | null
   plan: AutopilotPlan | null
@@ -248,6 +255,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
   const notices: Record<string, string> = {}
   const contentChecks: Record<string, AutopilotChecksV1> = {}
   const answerNotes: Record<string, string[]> = {}
+  const sourceRepairs: Record<string, SourceRepairLog> = {}
 
   // Isti red kao u studiju i u koracima runa: izvori prije plana (plan imenuje izvore po poglavlju i potpoglavlju).
   const sources = byAgent('sources')
@@ -280,6 +288,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
       if (result?.policyNotice) notices[id] = result.policyNotice
       if (kind === 'chapter' && result?.autopilotChecks) contentChecks[id] = result.autopilotChecks
       if (result?.answerNotes?.length) answerNotes[id] = result.answerNotes
+      if (kind === 'chapter' && result?.sourceRepair) sourceRepairs[id] = result.sourceRepair
     }
     // Zadnji nacrt nakon treceg pokusaja: run je stao, a tekst ceka studentovu odluku (prihvati, uredi, odbaci) uz
     // nalaze, kao fail_task s tekstom u pregledniku.
@@ -320,7 +329,7 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     ? { message: blockedStep?.issue?.message || 'Pisanje na serveru je stalo.', kind: errorKind(blockedStep?.issue), ...(failure ? { taskId: failure.taskId } : {}) }
     : null
   const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
-  return { tasks, texts, revisions, checks, notices, contentChecks, answerNotes, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+  return { tasks, texts, revisions, checks, notices, contentChecks, answerNotes, sourceRepairs, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
 }
 
 export function serverAutopilotStorageKey(projectId: string): string {

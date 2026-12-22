@@ -18,21 +18,25 @@ const tasks: LiveTask[] = [
 const build = (actions: LiveAction[]): LiveSession => actions.reduce(liveReducer, liveReducer(createLiveSession(), { type: 'init', source: 'chat', tasks }))
 
 describe('LiveWritingStudio', () => {
-  it('shows a clear state for every task and the activity line under the active one', () => {
+  it('shows five steps from real task states and only the agents that have work in the session', () => {
     const session = build([
       { type: 'complete_task', taskId: 'plan' },
       { type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Uvod.' }, { type: 'finish_chapter', taskId: 'c1' },
       { type: 'start_task', taskId: 'c2', activity: 'Pišem 2.1 Teorijski okvir…' },
     ])
     render(<LiveWritingStudio session={session} />)
-    const list = screen.getByRole('list', { name: 'Koraci izrade rada' })
-    const states = within(list).getAllByRole('listitem').map((item) => item.getAttribute('data-status'))
-    expect(states).toEqual(['done', 'needs_decision', 'running', 'pending'])
-    expect(within(list).getByText('Treba tvoju odluku')).toBeTruthy()
-    const active = within(list).getAllByRole('listitem')[2]
-    expect(active.getAttribute('aria-current')).toBe('step')
-    expect(within(active).getByText('Pišem 2.1 Teorijski okvir…')).toBeTruthy()
+    const steps = within(screen.getByRole('list', { name: 'Tijek izrade' })).getAllByRole('listitem')
+    // Sesija nema korak izvora ni pregleda, pa ih studio ne izmišlja.
+    expect(steps.map((item) => item.textContent)).toEqual(['Plan, gotovo', 'Pisanje, u tijeku', 'Gotovo'])
+    expect(steps.map((item) => item.getAttribute('aria-current'))).toEqual([null, 'step', null])
+    const agents = within(screen.getByRole('list', { name: 'Agenti' })).getAllByRole('listitem')
+    expect(agents.map((item) => item.querySelector('strong')?.textContent)).toEqual(['Planer', 'Pisac'])
+    expect(screen.getByRole('heading', { name: '1 agent radi' })).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('Pišem 2.1 Teorijski okvir…')
+    fireEvent.click(screen.getByRole('button', { name: 'Pregled rada, čeka te 1' }))
+    const chapters = within(screen.getByRole('list', { name: 'Poglavlja rada' })).getAllByRole('listitem')
+    expect(chapters.map((item) => item.getAttribute('data-status'))).toEqual(['needs_decision', 'running'])
+    expect(chapters[0].textContent).toContain('čeka tvoju odluku')
   })
 
   it('shows the produced-before-block notice next to a recovered server chapter and statement', () => {
@@ -51,7 +55,9 @@ describe('LiveWritingStudio', () => {
     const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing' }])
     render(<LiveWritingStudio session={session} />)
     expect(screen.getByRole('alert').textContent).toContain('Aktiviraj Pass za ovaj projekt.')
-    expect(screen.getAllByText('Greška').length).toBeGreaterThan(0)
+    const writer = within(screen.getByRole('list', { name: 'Agenti' })).getAllByRole('listitem')[1]
+    expect(writer.getAttribute('data-state')).toBe('stuck')
+    expect(writer.textContent).toContain('Aktiviraj Pass za ovaj projekt.')
   })
 
   it('appends streamed text to the live chapter with a caret, and finished chapters stay readable', () => {
@@ -120,18 +126,18 @@ describe('LiveWritingStudio', () => {
     expect(screen.getByText('Odluči u pregledu.')).toBeTruthy()
   })
 
-  it('stops following the caret once the user scrolls up and resumes on request', () => {
+  it('lets the student scroll freely in either direction while the agent writes, and resumes on request', () => {
     const scrollTo = vi.fn()
     Element.prototype.scrollTo = scrollTo as unknown as typeof Element.prototype.scrollTo
     const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: 'Tekst' }])
     const { rerender } = render(<LiveWritingStudio session={session} reducedMotion />)
     expect(scrollTo).toHaveBeenCalled()
     scrollTo.mockClear()
-    fireEvent.wheel(screen.getByLabelText('Dokument koji nastaje'), { deltaY: -40 })
+    fireEvent.wheel(screen.getByLabelText('Dokument koji nastaje'), { deltaY: 40 })
     const more = liveReducer(session, { type: 'append_text', taskId: 'c1', delta: ' još teksta' })
     rerender(<LiveWritingStudio session={more} reducedMotion />)
     expect(scrollTo).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Prati tekst' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Prati pisanje' }))
     expect(scrollTo).toHaveBeenCalled()
   })
 
@@ -147,13 +153,10 @@ describe('LiveWritingStudio', () => {
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'smooth' }))
   })
 
-  it('exposes overall progress and a collapsible task strip for mobile', () => {
+  it('exposes overall progress to assistive technology', () => {
     const session = build([{ type: 'complete_task', taskId: 'plan' }, { type: 'start_task', taskId: 'c1', activity: 'Pišem 1. Uvod…' }])
     render(<LiveWritingStudio session={session} />)
     expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('1 od 4 koraka gotovo')
-    const toggle = screen.getByRole('button', { expanded: false })
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
   })
 })
 
@@ -167,21 +170,26 @@ describe('citation check panel', () => {
   it('shows summary, severity chip, quote, note and highlights the quote and markers in the text', () => {
     const { container } = render(<LiveWritingStudio session={finished([{ type: 'citation_check_done', taskId: 'c1', findings: [finding] }])} />)
     const panel = screen.getByRole('region', { name: 'Provjera citata' })
-    expect(within(panel).getByText('Citati: 1 za provjeru')).toBeTruthy()
+    expect(within(panel).getByText('Citati: 1 otvoreno')).toBeTruthy()
     expect(within(panel).getByText('Važno')).toBeTruthy()
     expect(within(panel).getByText('Brojka bez citata.')).toBeTruthy()
     expect(container.querySelector('.lws-cite-hit')?.textContent).toBe('Udio je 40 %.')
-    expect(container.querySelector('.lws-marker')?.textContent).toBe('[TREBA IZVOR]')
+    expect(container.querySelector('.lws-marker')?.textContent).toBe('Tvrdnja bez izvora')
     expect(within(panel).getByText(/ne citira \(1\)/)).toBeTruthy()
     // Accepting stays possible with open findings.
     expect((screen.getByRole('button', { name: 'Prihvati u rukopis' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('adds a second line to the chapter task in the rail, not a separate item', () => {
-    render(<LiveWritingStudio session={finished([{ type: 'citation_check_done', taskId: 'c1', findings: [] }])} />)
-    const list = screen.getByRole('list', { name: 'Koraci izrade rada' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(4)
-    expect(within(list).getByText('Citati: bez nalaza')).toBeTruthy()
+  it('puts the finding beside its paragraph as a dismissible note, and records the outcome in the log', () => {
+    render(<LiveWritingStudio session={finished([{ type: 'citation_check_done', taskId: 'c1', findings: [finding] }])} />)
+    const note = screen.getByRole('complementary', { name: 'Provjera citata' })
+    expect(note.textContent).toContain('Brojka bez citata.')
+    expect(note.previousElementSibling?.textContent).toContain('Udio je 40 %.')
+    expect(screen.getByRole('list', { name: 'Razgovor i odluke' }).textContent).toContain('1. Uvod. Citati: 1 otvoreno.')
+    fireEvent.click(within(note).getByRole('button', { name: /Makni bilješku/ }))
+    expect(screen.queryByRole('complementary', { name: 'Provjera citata' })).toBeNull()
+    // Maknuta je samo bilješka: nalaz ostaje u popisu nalaza.
+    expect(screen.getByRole('region', { name: 'Provjera citata' }).textContent).toContain('Brojka bez citata.')
   })
 
   it('says plainly when the AI check failed and does not claim "bez nalaza"', () => {
@@ -192,8 +200,8 @@ describe('citation check panel', () => {
   })
 
   it('shows the running state in the status line', () => {
-    const { container } = render(<LiveWritingStudio session={finished()} />)
-    expect(container.querySelector('.lws-statusline')?.textContent).toBe('Provjeravam citate: 1. Uvod…')
+    render(<LiveWritingStudio session={finished()} />)
+    expect(screen.getByRole('status').textContent).toBe('Provjeravam citate: 1. Uvod…')
   })
 })
 

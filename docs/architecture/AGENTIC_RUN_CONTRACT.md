@@ -171,6 +171,11 @@ isključen i studio piše iz preglednika kao i dosad.
   poglavlje ili greska izvodenja (provider, naplata, lease) daju vidljiv `failed` uz poglavlje. Kod
   greske izvodenja isti kljuc se cita jos jednom, pa izgubljena potvrda vraca izvorni odgovor bez novog
   poziva; zapoceto izvodenje bez spremljenog odgovora ostaje kanonski nerijeseno, a korak se ipak zakljucuje.
+- Popravak izvora (`source_repair`, uloga `checks`) ide iza dovrsene provjere citata u istom koraku, istim tijekom i
+  granicama kao u pregledniku (`lib/manuscript/source-repair`), nad odlomcima zamrznutima uz run i bez nove pretrage.
+  Svaki poziv ima kljuc `run:step:attempt:izvori:<n>`, pa kao ni provjera citata ne trazi promjenu sheme. Zapis
+  (`sourceRepair`) i provjera nad popravljenim tekstom spremaju se uz poglavlje. Granica od 30 poziva po radu zbraja se iz
+  spremljenih rezultata runa. Bez vremena, dopustenja ili odgovora poglavlje se isporucuje s otvorenim mjestima.
 - Nacrt (do 150 s) i provjera citata dijele lease koraka (5 minuta od `claim_agent_step`). Nova
   provjera dobiva samo ostatak leasea umanjen za 30 s pricuve (naplata, pohrana rezultata,
   zakljucenje koraka), najvise 150 s, kao signal prekida izvan otiska ulaza. Kad je ostatak manji

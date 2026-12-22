@@ -6,6 +6,8 @@
 
 import type { AuditResult, AutopilotPlan } from './autopilot'
 import { countFindings, type CitationCounts, type CitationFinding } from './citation-check'
+import type { RepairBudget, SourceRepairLog } from './source-repair/types'
+import { findingsAfterUndo, undoRepair } from './source-repair/undo'
 import type { AutopilotChecksV1 } from '../agents/autopilot-checks'
 
 export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'summary' | 'statement' | 'audit' | 'review'
@@ -68,6 +70,8 @@ export interface LiveChapter {
   notes?: string[]
   /** RP7: student je uredio tekst nakon provjera; nalazi vrijede za izvorni nacrt, a "provjereno" vise ne vrijedi. */
   checksStale?: boolean
+  /** Popravci izvora koje je Katedra izvela sama nakon provjere citata, i mjesta koja su ostala otvorena. */
+  sourceRepair?: SourceRepairLog
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -87,6 +91,11 @@ export interface LiveSession {
   assumptions?: string[]
   statement?: LiveStatement
   audit?: AuditResult
+  /**
+   * Potrošnja popravaka izvora za ovaj rad (granica REPAIR_LIMITS.callsPerWork). Dio je sesije, pa preživi osvježavanje čim se
+   * sesija sprema; vrijedi samo uz isti `projectId`.
+   */
+  repairBudget?: RepairBudget & { projectId: string }
 }
 
 export type LiveAction =
@@ -100,6 +109,11 @@ export type LiveAction =
   | { type: 'start_citation_check'; taskId: string; findings: CitationFinding[]; uncitedSources: string[] }
   | { type: 'citation_check_done'; taskId: string; findings: CitationFinding[] }
   | { type: 'citation_check_failed'; taskId: string; message: string; kind?: LiveErrorKind }
+  /** Popravak izvora: vrijedi samo za tekst nad kojim je napravljen (`base`); uređeno ili odlučeno poglavlje se ne mijenja. */
+  | { type: 'spend_repair'; projectId: string; calls: number; searches: number }
+  /** Student vraća rečenicu kakva je bila prije popravka izvora. */
+  | { type: 'undo_source_repair'; taskId: string; repairId: string }
+  | { type: 'source_repair_done'; taskId: string; base: string; text: string; findings: CitationFinding[]; uncitedSources: string[]; log: SourceRepairLog }
   | { type: 'set_checks'; taskId: string; checks: AutopilotChecksV1 }
   | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
   | { type: 'retry_task'; taskId: string }
@@ -123,7 +137,7 @@ export type LiveAction =
   | { type: 'set_statement'; text: string; verify: boolean; streaming?: boolean }
   | { type: 'set_audit'; audit: AuditResult }
   /** Autopilot na serveru: stanje runa (lib/manuscript/server-autopilot) uz lokalne odluke o poglavljima. */
-  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; contentChecks?: Record<string, AutopilotChecksV1>; answerNotes?: Record<string, string[]>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
+  | { type: 'sync_server'; tasks: LiveTask[]; texts: Record<string, string>; revisions?: Record<string, string>; notices?: Record<string, string>; contentChecks?: Record<string, AutopilotChecksV1>; answerNotes?: Record<string, string[]>; sourceRepairs?: Record<string, SourceRepairLog>; phase: LiveSessionPhase; error: LiveSessionError | null; plan?: AutopilotPlan | null; statement?: string | null; audit?: AuditResult | null }
 
 export function createLiveSession(source: LiveSessionSource = 'chat'): LiveSession {
   return { source, phase: 'idle', tasks: [], chapters: {}, activeTaskId: null, error: null }
@@ -187,13 +201,14 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       for (const task of action.tasks) {
         if (isChapterTask(task)) chapters[task.id] = { taskId: task.id, sectionId: task.sectionId as string, title: task.title, text: '', decision: 'pending' }
       }
-      return { source: action.source, phase: 'idle', tasks: action.tasks, chapters, activeTaskId: null, error: null }
+      // Novo pisanje istog rada ne vraća potrošenu granicu popravaka.
+      return { source: action.source, phase: 'idle', tasks: action.tasks, chapters, activeTaskId: null, error: null, ...(session.repairBudget ? { repairBudget: session.repairBudget } : {}) }
     }
     case 'start_task': {
       const task = session.tasks.find((item) => item.id === action.taskId)
       if (!task) return session
       const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
-      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined }) : base
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined, sourceRepair: undefined }) : base
     }
     case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
     case 'complete_task': {
@@ -235,6 +250,32 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       // Billing, auth and limit problems stop the run like a failed draft, but the finished chapter stays decidable and uninterrupted.
       if (action.kind && action.kind !== 'generic') next = { ...next, phase: 'failed', activeTaskId: null, error: { message: action.message, kind: action.kind, taskId: action.taskId } }
       return next
+    }
+    case 'spend_repair': return { ...session, repairBudget: { projectId: action.projectId, calls: action.calls, searches: action.searches } }
+    case 'undo_source_repair': {
+      const chapter = session.chapters[action.taskId]
+      const repair = chapter?.sourceRepair?.repairs.find((item) => item.id === action.repairId)
+      const text = chapter && repair && chapter.decision === 'pending' ? undoRepair(chapter.text, repair) : null
+      if (!chapter?.sourceRepair || !repair || text === null) return session
+      const findings = findingsAfterUndo(chapter.citations?.findings ?? [], repair)
+      return patchChapter(session, action.taskId, {
+        // Studentova izmjena: sljedeće čitanje runa sa servera je ne prepisuje.
+        edited: true,
+        text, sourceRepair: { ...chapter.sourceRepair, repairs: chapter.sourceRepair.repairs.map((item) => (item.id === repair.id ? { ...item, undone: true } : item)) },
+        ...(chapter.citations ? { citations: { ...chapter.citations, findings, counts: countFindings(findings) } } : {}),
+      })
+    }
+    case 'source_repair_done': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter?.citations) return session
+      const settled = restoreActivity(session, action.taskId)
+      if (chapter.text !== action.base || chapter.edited || chapter.decision !== 'pending') return settled
+      const changed = action.text !== chapter.text
+      // Provjere nacrta mjerile su stari tekst; ponovljena je samo provjera citata.
+      return patchChapter(settled, action.taskId, {
+        text: action.text, sourceRepair: action.log, ...(changed && chapter.checks ? { checksStale: true } : {}),
+        citations: { ...chapter.citations, findings: action.findings, counts: countFindings(action.findings), uncitedSources: action.uncitedSources },
+      })
     }
     case 'fail_task': {
       const chapter = session.chapters[action.taskId]
@@ -373,7 +414,10 @@ function syncServer(session: LiveSession, action: Extract<LiveAction, { type: 's
     const checked = checks && noticed.checks !== checks ? { ...noticed, checks } : noticed
     // Napomene sa servera idu uz tekst sa servera; uz lokalno odluceno ili uredeno poglavlje ostaju lokalne.
     const notes = keepLocal ? previous?.notes : action.answerNotes?.[task.id] ?? previous?.notes
-    chapters[task.id] = notes?.length && checked.notes !== notes ? { ...checked, notes } : checked
+    const noted = notes?.length && checked.notes !== notes ? { ...checked, notes } : checked
+    // Provjere nacrta mjerile su tekst prije popravka izvora, kao i u pregledniku.
+    const repair = keepLocal ? undefined : action.sourceRepairs?.[task.id] ?? previous?.sourceRepair
+    chapters[task.id] = repair ? { ...noted, sourceRepair: repair, ...(noted.checks && repair.repairs.some((item) => item.before !== item.after) ? { checksStale: true } : {}) } : noted
     return previous && previous.decision !== 'pending' ? { ...task, status: 'done' as const, activity: undefined } : task
   })
   const active = tasks.find((task) => task.status === 'running')
