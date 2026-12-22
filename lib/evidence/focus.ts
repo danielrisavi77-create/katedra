@@ -448,7 +448,9 @@ export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[
 }
 
 /** Najmanji udio najbolje ocjene: planirani izvor nosi dio pa smije slabije, ostali ga dopunjuju samo izravnom građom. */
-export const PLANNED_FLOOR = 0.3
+const PLANNED_FLOOR = 0.3
+/** Odlomak s odlukom suda ulazi u dio o praksi i kad s planom dijeli malo riječi (domaći predmet, strani naslov izvora). */
+export const CASE_FLOOR = 0.18
 const OTHER_FLOOR = 0.5
 /** Odlomak koji drugom potpoglavlju pripada ovoliko puta više ostaje njemu; ovdje pada za SIBLING_SHARE. */
 const SIBLING_MARGIN = 1.35
@@ -524,7 +526,7 @@ export function passagesForFocus(focus: PassageFocus, snapshots: readonly Eviden
   const ranked = (strongScored.length >= PART_MIN_PASSAGES ? strongScored : scored.slice(0, PART_MIN_PASSAGES)).map(({ item }) => item)
   // Vodeći odlomak planiranog izvora ostaje i kad mu je ocjena slaba: plan ga dodjeljuje ovom dijelu.
   const leads = [...planned].filter((id) => !ranked.some((item) => item.sourceId === id)).flatMap((id) => scored.find(({ item }) => item.sourceId === id)?.item ?? snapshots.find((item) => item.sourceId === id) ?? [])
-  const named = caseMaterial(focus, scored.filter(({ score }) => score >= top * PLANNED_FLOOR).map(({ item }) => item))
+  const named = caseMaterial(focus, scored.filter(({ score }) => score >= top * CASE_FLOOR).map(({ item }) => item))
   const picked = capPerSource([...ranked, ...leads], planned, fallback)
   const out = withCompanions([...new Set(interleave(picked, [...mainFindings(planned, snapshots), ...named]))], snapshots, focus)
   if (!out.length) return { strong: [...snapshots], filler: [] }

@@ -5,7 +5,7 @@ import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
-import { capPerSource, caseMaterial, focusTokens, interleave, leadPassages, mainFindings, PLANNED_FLOOR, rankForFocus, relevantOnly, withCompanions, type PassageFocus } from './focus'
+import { capPerSource, caseMaterial, focusTokens, interleave, leadPassages, mainFindings, CASE_FLOOR, rankForFocus, relevantOnly, withCompanions, type PassageFocus } from './focus'
 import { looksLikeReferences, looksLikeStudyMethod, materialPassages } from './passages'
 import { clipAtWord } from './text'
 import { withPrintedPages } from './page-labels'
@@ -104,7 +104,7 @@ function partQueue(part: EvidencePart, passages: EvidencePassage[]): EvidencePas
   const planned = new Set(part.planned ?? [])
   const all = rankForFocus(part, passages)
   const relevant = relevantOnly(all).map(({ passage }) => passage)
-  const ranked = withCompanions([...new Set([...interleave(capPerSource(relevant, planned, SNAPSHOT_PER_SOURCE), [...mainFindings(planned, passages), ...caseMaterial(part, all.filter(({ score }) => score >= (all[0]?.score ?? 0) * PLANNED_FLOOR).map(({ passage }) => passage))])])], passages, part)
+  const ranked = withCompanions([...new Set([...interleave(capPerSource(relevant, planned, SNAPSHOT_PER_SOURCE), [...mainFindings(planned, passages), ...caseMaterial(part, all.filter(({ score }) => score >= (all[0]?.score ?? 0) * CASE_FLOOR).map(({ passage }) => passage))])])], passages, part)
   // Najbolji odlomak potpoglavlja ide ispred svega: presuda iz naslova ne čeka vodeće odlomke ostalih izvora.
   const leads = [...planned].map((id) => leadPassages(all, passages, id, part.role))
   return [...new Set([...ranked.slice(0, 1), ...leads.flatMap((own) => own.slice(0, 1)), ...leads.flatMap((own) => own.slice(1)), ...ranked])]
