@@ -5,13 +5,10 @@ import type { SectionRole } from '../../../academic/section-roles'
 import type { DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
 import { theoryShare } from '../../../academic/level-registry'
+import { CHARS_PER_CARD, CHARS_PER_WORD, WORDS_PER_PAGE } from '../../../academic/length-units'
 import type { ResearchSource, SourceMix } from './types'
 
-export const WORDS_PER_PAGE = 300
-/** Kartica teksta: 1800 znakova s razmacima, oko 300 riječi, dakle jedna stranica. */
-export const CHARS_PER_CARD = 1800
-/** Znakova s razmacima po riječi (1800 / 300): pretvorba opsega zadanog znakovima u riječi. */
-export const CHARS_PER_WORD = CHARS_PER_CARD / WORDS_PER_PAGE
+export { CHARS_PER_CARD, CHARS_PER_WORD, WORDS_PER_PAGE }
 
 /** Ukupni opseg riječi [min, max] po vrsti rada i struci kad profil šuti. */
 export const DEFAULT_WORDS: Record<LegacyWorkType, Record<DisciplineId, readonly [number, number]>> = {

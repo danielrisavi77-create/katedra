@@ -13,6 +13,7 @@ import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
+import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
 import { planConsistency } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
@@ -347,7 +348,11 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       return false
     }
     try {
-      if (!sessionRef.current.assumptions) apply({ type: 'set_assumptions', items: buildAssumptions({ manuscript: working, profile }) })
+      if (!sessionRef.current.assumptions) {
+        // Sukob traženog opsega s profilom student vidi prije plana, uz ostale pretpostavke.
+        const lengthConflict = explainLength(working.meta.requestedLength, profile).conflict
+        apply({ type: 'set_assumptions', items: [...buildAssumptions({ manuscript: working, profile }), ...(lengthConflict ? [lengthConflict] : [])] })
+      }
       while (!signal.aborted) {
         const manuscript = freshest()
         const taskId = nextPendingTaskId(sessionRef.current)
@@ -383,7 +388,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               apply({ type: 'set_plan', plan: previousPlan, streaming: false })
               return
             }
-            const parsed = parsePlan(raw, { workType: manuscript.workType, profile })
+            const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
             const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
             // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
             const drafted: AutopilotPlan = research ? { ...built, research } : built

@@ -472,6 +472,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     deadline: manuscript.meta.deadline,
     currentState: manuscript.meta.currentState,
     materials: manuscript.meta.materials,
+    requestedLength: manuscript.meta.requestedLength,
   }) : undefined, [manuscript])
 
   const enterProjectOverview = (projectId: string) => {
@@ -510,7 +511,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       deadline: result.deadline,
       materials: result.materials,
     })
-    next.meta = { ...next.meta, currentState: result.currentState, materials: result.materials }
+    next.meta = { ...next.meta, currentState: result.currentState, materials: result.materials, ...(result.requestedLength ? { requestedLength: result.requestedLength } : {}) }
     if (result.importedSections?.length) {
       next.sections = result.importedSections.map((section, order) => ({ ...section, order }))
       next.activeSectionId = next.sections[0].id
@@ -1113,6 +1114,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         passActive={agenticPassActive}
         onClose={() => setDrawerOpen(false)}
         onMetaChange={(field, value) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, [field]: value } }))}
+        onRequestedLengthChange={(requestedLength) => updateManuscript((current) => ({ ...current, meta: { ...current.meta, requestedLength } }))}
         onAddSource={(source: ManuscriptSourceV1) => updateManuscript((current) => ({ ...current, sources: mergeSourceLists(current.sources, [source]) }))}
         onRemoveSource={(id) => updateManuscript((current) => ({ ...current, sources: current.sources.filter((source) => source.id !== id) }))}
         onUpdateSources={(update) => void applySourceScreening(update, manuscript.projectId)}
