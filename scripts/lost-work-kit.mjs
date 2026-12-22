@@ -41,7 +41,7 @@ const session = () => {
  * Kontekst preglednika s prijavom i lažnim rutama. `chat.answer(body)` vraća { chunks, delay, status }; svaki poziv
  * modela bilježi se u `chat.calls`, preko svih kartica i osvježavanja, pa se vidi što bi se naplatilo.
  */
-export async function openContext(browser, { chat, cloud, viewport = { width: 1280, height: 900 } } = {}) {
+export async function openContext(browser, { chat, cloud, state = [], viewport = { width: 1280, height: 900 } } = {}) {
   const context = await browser.newContext({ viewport, bypassCSP: true, acceptDownloads: true })
   await context.addCookies([{ name: 'sb-127-auth-token', value: session(), url: baseUrl }])
   const calls = chat?.calls ?? []
@@ -75,6 +75,7 @@ export async function openContext(browser, { chat, cloud, viewport = { width: 12
   await context.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url())
     if (pathname.startsWith('/api/manuscripts')) return cloud ? cloud(route, json) : json(route, { error: 'off' }, 404)
+    if (pathname === '/api/state') state.push(route.request().postData() ?? '')
     if (pathname === '/api/state') return json(route, { projectId: route.request().postDataJSON?.()?.projectId ?? '' })
     if (pathname === '/api/balance') return json(route, { hasPass: true, adminOverride: false, balance: 0 })
     if (pathname === '/api/sources/discover') return json(route, { candidates: [], reserve: [], maybe: [], queries: [], warnings: [], concepts: [], minSources: 1, quotaNeeds: null })
