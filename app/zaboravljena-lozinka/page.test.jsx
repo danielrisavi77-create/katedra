@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,13 +39,11 @@ describe('/zaboravljena-lozinka', () => {
     return view
   }
 
-  // Jump the clock past the 60 s cooldown; the page's real 1 s tick picks it up.
-  function finishCooldown() {
-    const realNow = Date.now.bind(Date)
-    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 61_000)
-  }
+  // Lažni sat se postavlja prije renderiranja, pa i stranični tick od 1 s i Date.now idu po njemu.
+  const passTime = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
   it('holds the resend button for 60 s, then resends without revealing whether the account exists', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn().mockResolvedValue(reply(true, { ok: true }))
     await sendFirstLink(fetchMock)
 
@@ -54,9 +52,10 @@ describe('/zaboravljena-lozinka', () => {
     expect(resendButton.getAttribute('aria-describedby')).toBe('forgot-cooldown-hint')
     expect(document.getElementById('forgot-cooldown-hint').textContent).toMatch(/za \d+ s/)
 
-    finishCooldown()
-    await waitFor(() => expect(resendButton.disabled).toBe(false), { timeout: 2500 })
-    vi.mocked(Date.now).mockRestore()
+    await passTime(50_000)
+    expect(resendButton.disabled).toBe(true)
+    await passTime(11_000)
+    expect(resendButton.disabled).toBe(false)
     fireEvent.click(resendButton)
     expect((await screen.findByRole('status')).textContent).toBe('Ako postoji račun za ovu adresu, poslali smo novi link.')
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -69,15 +68,16 @@ describe('/zaboravljena-lozinka', () => {
   })
 
   it('shows the wait message and retry time only for a rate-limit response', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(reply(true, { ok: true }))
       .mockResolvedValueOnce(reply(false, { error: 'Previše zahtjeva za reset lozinke. Pričekaj malo pa pokušaj ponovno.', retryAt: '2026-11-29T10:15:00.000Z' }, 429))
       .mockResolvedValueOnce(reply(false, { error: 'Interni detalj', retryAt: '2026-11-29T10:15:00.000Z' }, 503))
     await sendFirstLink(fetchMock)
 
-    finishCooldown()
+    await passTime(61_000)
     const resendButton = screen.getByRole('button', { name: 'Pošalji ponovno' })
-    await waitFor(() => expect(resendButton.disabled).toBe(false), { timeout: 2500 })
+    expect(resendButton.disabled).toBe(false)
     fireEvent.click(resendButton)
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Pričekaj')

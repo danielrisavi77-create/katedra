@@ -38,6 +38,34 @@ describe('WorkspaceShell', () => {
     expect(screen.getByText(/spremljeno na ovom uređaju/i)).toBeTruthy()
   })
 
+  it('na mobitelu otvara sadržaj rada iznad teksta i zatvara ga odabirom poglavlja', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup()
+    const manuscript = createManuscript({ projectId: 'project-1', workType: 'z' })
+    render(<ThemeProvider><WorkspaceShell
+      manuscript={manuscript}
+      saveStatus="saved"
+      activeMobileView="editor"
+      onMobileViewChange={vi.fn()}
+      onExport={vi.fn()}
+      outline={<button type="button" className="pis-section-open">Teorijski okvir</button>}
+      editor={<p>Rukopis</p>}
+      assistant={<p>Urednik</p>}
+    /></ThemeProvider>)
+    const toggle = screen.getByRole('button', { name: /sadržaj rada/i })
+    const columns = () => screen.getByTestId('pis-writing-frame').querySelector('.pis-columns')!.getAttribute('data-outline-open')
+    expect(columns()).toBe('false')
+    await user.click(toggle)
+    expect(columns()).toBe('true')
+    await user.click(screen.getByRole('button', { name: 'Teorijski okvir' }))
+    expect(columns()).toBe('false')
+    await user.click(toggle)
+    await user.click(screen.getByRole('button', { name: /zatvori sadržaj/i }))
+    expect(columns()).toBe('false')
+    // Bez ovog pravila gumb postoji, a sadržaj ostaje skriven na mobitelu.
+    const css = readFileSync(resolve(__dirname, '../pisi.css'), 'utf8')
+    expect(css).toMatch(/\.pis-columns\[data-outline-open='true'\] \.pis-outline-column \{ display: block;/)
+  })
+
   it('renders the student project navigation beside the three writing regions', () => {
     const manuscript = createManuscript({ projectId: 'project-1', workType: 'z' })
 

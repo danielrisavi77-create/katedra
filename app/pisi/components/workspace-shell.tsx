@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { countDocumentWords } from '../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
@@ -83,6 +83,10 @@ export function WorkspaceShell({
 }) {
   const totalWords = manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0)
   const effectiveMobileView = normalizeWorkspaceResumeState({ projectHome: view === 'home', mobileView: activeMobileView }).mobileView
+  // Mobitel: stupac sa sadržajem nije vidljiv, pa ga otvara gumb iznad teksta. Vezano uz aktivno poglavlje: promjena ga zatvara.
+  const [outlineOpenFor, setOutlineOpenFor] = useState<string | null>(null)
+  const outlineOpen = outlineOpenFor === manuscript.activeSectionId
+  const activeIndex = manuscript.sections.findIndex((section) => section.id === manuscript.activeSectionId)
 
   return (
     <div className={`pis-workspace${focusMode ? ' is-focus' : ''}`} data-testid="pis-workspace-root" data-workspace-view={view} data-project-locked={projectLocked ? 'true' : 'false'}>
@@ -107,16 +111,24 @@ export function WorkspaceShell({
         : view !== 'writing' && agenticContent
         ? <main id="main-content" className="pis-agentic-main" aria-label="Agentički workspace">{agenticContent}</main>
         : <div className="pis-writing-frame" data-testid="pis-writing-frame">
-          <div className="pis-columns" data-mobile-view={effectiveMobileView}>
-            <nav className="pis-outline-column" aria-label="Struktura rada">{outline}</nav>
-            <main id="main-content" className="pis-editor-column">{editor}</main>
+          <div className="pis-columns" data-mobile-view={effectiveMobileView} data-outline-open={outlineOpen ? 'true' : 'false'}>
+            <nav className="pis-outline-column" aria-label="Struktura rada" onClick={(event) => { if ((event.target as Element).closest('.pis-section-open')) setOutlineOpenFor(null) }}>
+              {outlineOpen && <button type="button" className="pis-outline-close" onClick={() => setOutlineOpenFor(null)}>Zatvori sadržaj ×</button>}
+              {outline}
+            </nav>
+            <main id="main-content" className="pis-editor-column">
+              <button type="button" className="pis-outline-toggle" aria-expanded={outlineOpen} onClick={() => setOutlineOpenFor(manuscript.activeSectionId)}>
+                <span>Sadržaj rada</span><span>Poglavlje {activeIndex + 1} od {manuscript.sections.length} ▾</span>
+              </button>
+              {editor}
+            </main>
             <aside className="pis-assistant-column" aria-label="Katedra urednik">{assistant}</aside>
           </div>
         </div>}
         </div>
       </div>
 
-      {projectMode !== 'autonomous' && <MobileWorkspaceNav activeMobileView={effectiveMobileView} onMobileViewChange={onMobileViewChange} />}
+      {projectMode !== 'autonomous' && <MobileWorkspaceNav activeMobileView={effectiveMobileView} onMobileViewChange={(next) => { setOutlineOpenFor(null); onMobileViewChange(next) }} />}
     </div>
   )
 }

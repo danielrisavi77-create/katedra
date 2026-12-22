@@ -188,6 +188,21 @@ describe('OnboardingFlow', () => {
     })))
   })
 
+  it('ne prepisuje upisani naziv fakulteta dok student tipka', async () => {
+    const pack = { units: [
+      { id: 'ffzg', name: 'Filozofski fakultet', inst: 'Sveučilište u Zagrebu', profiles: [] },
+      { id: 'ffri', name: 'Filozofski fakultet u Rijeci', inst: 'Sveučilište u Rijeci', profiles: [] },
+    ], profiles: [] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => pack }))
+    const user = userEvent.setup()
+    render(<ThemeProvider><OnboardingFlow onComplete={vi.fn()} /></ThemeProvider>)
+    await user.click(screen.getByRole('button', { name: /novi rad/i }))
+    const faculty = screen.getByLabelText(/fakultet ili ustanova/i) as HTMLInputElement
+    await user.type(faculty, 'Filozofski fakultet u Rijeci')
+    expect(faculty.value).toBe('Filozofski fakultet u Rijeci')
+    expect(await screen.findByRole('option', { name: /u rijeci/i })).toBeTruthy()
+  })
+
   it('keeps faculty and study program editable when the catalog has no match', async () => {
     const user = userEvent.setup()
     const onComplete = vi.fn()
