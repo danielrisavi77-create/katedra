@@ -14,6 +14,7 @@ import { OriginReportLauncher } from './origin-report'
 import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { PaperReviewPanel } from './paper-review-panel'
+import { SourceOverlapPanel } from './source-overlap-panel'
 import { RuleCoverageNotice } from './rule-coverage-notice'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
 import { MentorPhotoImport } from './mentor-photo-import'
@@ -219,6 +220,7 @@ export function ProjectDrawer({
             <section>
               <p className="pis-kicker">Prije predaje</p><h3>Pitanja koja rad otvara.</h3>
               <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} />
+              <SourceOverlapPanel key={`preklapanje-${manuscript.projectId}`} manuscript={manuscript} />
             </section>
           )}
 
