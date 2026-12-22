@@ -6,7 +6,7 @@ import { DISCIPLINES, type DisciplineId } from '../../academic/disciplines'
 import { profileWithDraft, type DoctrineProfileHint } from '../../academic/profile-hint'
 import { CITATION_DIALECTS, citationDialectText, citationLine } from '../../agents/doctrine'
 
-export type CitationOrigin = 'profil' | 'nacrt' | 'student' | 'sloj' | 'struka'
+export type CitationOrigin = 'profil' | 'nacrt' | 'student' | 'napomena' | 'sloj' | 'struka'
 
 export interface CitationChoice {
   /** Ključ dijalekta (mala slova), npr. "apa7". */
@@ -18,6 +18,8 @@ export interface CitationChoice {
   confirmed: boolean
   /** Dijalekt se piše fusnotama (Chicago, pravni stil), ne autor-godina u zagradi. */
   footnotes: boolean
+  /** Profil kaže da fakultet ima vlastiti stil ("custom"), ali ne i koji: vrijedi sljedeći izvor, uz izričitu napomenu. */
+  ownStyle?: true
 }
 
 export interface CitationChoiceInput {
@@ -32,18 +34,36 @@ export interface CitationChoiceInput {
 const clean = (value: unknown): string => (typeof value === 'string' ? value.toLowerCase().trim() : '')
 const FOOTNOTE_KEYS: ReadonlySet<string> = new Set(['chicago-notes', 'legal-footnote', 'pravo-fusnote', 'pravo-fusnota'])
 
-/** Profil > student > sloj fakulteta > struka. Profil s nacrtom: nacrt vrijedi samo gdje potpisani profil šuti. */
+/**
+ * Numerički stil koji fakultet navodi samo napomenom ("Citiranje je numeričko, u uglatim zagradama"). Napomena koja
+ * dopušta više načina (fusnote ili zagrade, stil po izboru studenta) ne odlučuje ništa.
+ */
+export function statedCitation(facts: readonly string[] | null | undefined): string | null {
+  for (const fact of facts ?? []) {
+    const text = fact.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    if (!/citira|literatur/.test(text) || /fusnot|bira student|odabran/.test(text)) continue
+    if (/citiranje je numericko|obiljezava rednim brojem/.test(text)) return 'ieee'
+  }
+  return null
+}
+
+/** Profil > student > napomena profila > sloj fakulteta > struka. Profil s nacrtom: nacrt vrijedi samo gdje potpisani profil šuti. */
 export function resolveCitationChoice(input: CitationChoiceInput): CitationChoice {
   const merged = profileWithDraft(input.profile)
-  const fromProfile = clean(merged.profile?.citation)
+  const structured = clean(merged.profile?.citation)
+  // "custom" nije dijalekt: bez ovoga je uputa glasila 'dijalekt je "custom"', a stil koji je student zadao nije vrijedio.
+  const ownStyle = structured === 'custom'
+  const fromProfile = ownStyle ? '' : structured
+  const fromFacts = statedCitation(input.profile?.facts)
   const fromStudent = clean(input.student)
   const fromOverlay = clean(input.overlay)
   const pick = (key: string, origin: CitationOrigin): CitationChoice => {
     const known = Object.hasOwn(CITATION_DIALECTS, key)
-    return { key, known, origin, confirmed: origin === 'profil' && known && input.profile?.status === 'verified', footnotes: FOOTNOTE_KEYS.has(key) }
+    return { key, known, origin, confirmed: origin === 'profil' && known && input.profile?.status === 'verified', footnotes: FOOTNOTE_KEYS.has(key), ...(ownStyle ? { ownStyle } : {}) }
   }
   if (fromProfile) return pick(fromProfile, merged.draftKeys.has('citation') ? 'nacrt' : 'profil')
   if (fromStudent) return pick(fromStudent, 'student')
+  if (fromFacts) return pick(fromFacts, 'napomena')
   if (fromOverlay) return pick(fromOverlay, 'sloj')
   return pick(DISCIPLINES[input.discipline].defaultCitation, 'struka')
 }
@@ -52,10 +72,14 @@ const NEEDS_CONFIRMATION = 'Student mora potvrditi stil u službenim uputama fak
 
 /** Redak uputa o dijalektu: jedan tekst za plan, poglavlja i provjeru citata. */
 export function citationDirective(choice: CitationChoice): string {
+  if (choice.ownStyle && choice.origin === 'struka') {
+    return `Fakultet propisuje vlastiti citatni stil koji profil ne opisuje. Njegov oblik ne pogađaj; do potvrde vrijedi zadano za struku: ${citationDialectText(choice.key) ?? choice.key} ${NEEDS_CONFIRMATION}`
+  }
   if (choice.origin === 'struka') {
     return `Citatni dijalekt nije zadan profilom ni rukopisom; zadano za struku: ${citationDialectText(choice.key) ?? choice.key} ${NEEDS_CONFIRMATION}`
   }
   const base = citationLine({ citation: choice.key })
+  if (choice.origin === 'napomena') return `${base} (iz napomene profila fakulteta. ${NEEDS_CONFIRMATION})`
   if (choice.origin === 'nacrt') return `${base} (nacrt iz uputa fakulteta, nepotvrđen u Lekti. ${NEEDS_CONFIRMATION})`
   return base
 }

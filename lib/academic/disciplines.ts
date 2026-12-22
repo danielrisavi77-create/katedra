@@ -51,7 +51,8 @@ export const DISCIPLINES: Record<DisciplineId, DisciplinePack> = {
       p: [S('Uvod', 'uvod'), S('Teorijski okvir', 'teorija'), S('Metodologija', 'metodologija'), S('Analiza', 'analiza'), S('Zaključak', 'zakljucak'), LIT],
       r: [S('Uvod', 'uvod'), S('Teorijski okvir', 'teorija'), S('Pregled dosadašnjih istraživanja', 'pregled_literature'), S('Metodologija', 'metodologija'), S('Analiza', 'analiza'), S('Rasprava i znanstveni doprinos', 'rasprava'), S('Zaključak', 'zakljucak'), LIT],
     },
-    defaultCitation: 'fpzg',
+    // Isti oblik kao FPZG-ov, ali bez imena ustanove: FPZG svoj ključ dobiva iz sloja fakulteta (faculties/fpzg.ts).
+    defaultCitation: 'autor-godina',
     research: ['Hrčak', 'Crossref', 'katalog NSK', 'službene stranice institucija', 'Eurostat', 'DZS'],
   },
   ekonomija: {
@@ -169,23 +170,43 @@ const UNIT_IDS: Record<DisciplineId, string[]> = {
   medicina: ['mef', 'mefos', 'mefst', 'medri', 'mfpu', 'sfzg', 'fdmri', 'fdmz', 'fbf', 'fzsri', 'ozs', 'zvu', 'vef', 'logri', 'hks'],
   pravo: ['pravo', 'pravos', 'pravri', 'pravst'],
   ekonomija: ['efzg', 'efos', 'efri', 'efst', 'fetpu', 'zsem', 'pvzg', 'rrif', 'effectus', 'algebra', 'aspira', 'bak', 'libertas', 'par', 'iv', 'hig', 'ftrr', 'arca', 'fmtu', 'fetpu'],
-  tehnika: ['fer', 'ferit', 'fesb', 'fsb', 'riteh', 'grad', 'gradri', 'grafos', 'fgag', 'geof', 'foi', 'inf', 'fipu', 'ttf', 'simet', 'rgnf', 'sfsb', 'tfpu', 'teho', 'fpz', 'pfri', 'pfst', 'geoteh', 'cps', 'vsite', 'tfpu'],
+  tehnika: ['fer', 'ferit', 'fesb', 'fsb', 'riteh', 'grad', 'gradri', 'grafos', 'fgag', 'geof', 'foi', 'inf', 'fipu', 'ttf', 'simet', 'rgnf', 'sfsb', 'tfpu', 'teho', 'fpz', 'pfri', 'pfst', 'geoteh', 'cps', 'vsite', 'grf'],
   humanistika: ['ffzg', 'ffos', 'ffpu', 'ffri', 'ffst', 'ffrz', 'fhs', 'unizd', 'kbf', 'kbfdj', 'kbfst', 'mvi'],
-  prirodne: ['pmf', 'pmfst', 'kemos', 'fizos', 'fizri', 'biolos', 'matematika', 'fpzpu', 'more', 'fkit', 'ktfst', 'pbf', 'agr', 'agromed', 'biotech', 'fazos', 'sumfak', 'ptfos', 'forenzika', 'kif', 'kifos', 'kifst', 'mathos', 'fpzpu'],
-  umjetnost: ['alu', 'adu', 'apuri', 'muza', 'mapu', 'umas', 'uaos', 'grf'],
+  prirodne: ['pmf', 'pmfst', 'kemos', 'fizos', 'fizri', 'biolos', 'matematika', 'fpzpu', 'more', 'fkit', 'ktfst', 'pbf', 'agr', 'agromed', 'biotech', 'fazos', 'sumfak', 'ptfos', 'forenzika', 'kif', 'kifos', 'kifst', 'mathos', 'vguk'],
+  umjetnost: ['alu', 'adu', 'apuri', 'muza', 'mapu', 'umas', 'uaos'],
   drustvene: ['fpzg', 'erf', 'ufzg', 'ufri', 'foozos', 'foozpu', 'vkjs', 'vss'],
 }
 
-const MULTI_DISCIPLINE_UNITS = new Set(['unizd', 'unidu', 'unin', 'vuka', 'vub', 'mev', 'sois-ft', 'odhz', 'btho', 'vevu', 'vnt', 'vus', 'vuv', 'vguk', 'veleri', 'veleknin'])
+const MULTI_DISCIPLINE_UNITS = new Set(['unizd', 'unidu', 'unin', 'vuka', 'vub', 'mev', 'sois-ft', 'odhz', 'btho', 'vevu', 'vnt', 'vus', 'vuv', 'vguk', 'veleri', 'veleknin', 'oss', 'vhzk', 'vsig', 'vvg'])
+
+/**
+ * Društvene znanosti po nazivu studija. Stoji ispred prava i humanistike jer su ti studiji na filozofskim i pravnim
+ * fakultetima (psihologija, sociologija, pedagogija, socijalni rad), a naziv ustanove bi ih povukao u krivu struku.
+ * Glazbena i likovna pedagogija ostaju umjetnost; "socijalno pravo" ostaje pravo.
+ */
+const SOCIAL = /\b(psiholog|sociolog|(?<!(?:glazben|likovn)\w* )pedagog|politolog|novinar|komunikolog|informatolog|informacijsk\w* (?:i komunikacijsk\w* )?znanost|odnos\w* s javnos|socijaln\w* (?:rad|politik|djelatnost)|ucitelj|odgojitelj|edukacijsko-rehab|geografij)/
+
+/**
+ * Ustanova s jednom strukom, ali sa studijem iz druge: gleda se samo studij (oznaka profila i program), nikad naziv
+ * ustanove. Bez podudaranja vrijedi struka jedinice.
+ */
+const PROGRAM_OVERRIDES: Partial<Record<DisciplineId, Array<[DisciplineId, RegExp]>>> = {
+  humanistika: [['drustvene', SOCIAL]],
+  pravo: [['drustvene', SOCIAL]],
+  ekonomija: [['drustvene', /\bodnos\w* s javnos/]],
+  umjetnost: [['drustvene', /\b(odnos\w* s javnos|komunikolog|(?:kultur\w*, )?medij\w* i menadzment)/]],
+  tehnika: [['umjetnost', /\bmodn\w* dizajn/]],
+}
 
 const KEYWORDS: Array<[DisciplineId, RegExp]> = [
   ['medicina', /\b(medicin|biomedic|mef\b|zdravst|farmac|dentaln|stomatol|veterin|logoped|hks\b|sestrinst|fizioterap)/],
+  ['drustvene', SOCIAL],
   ['pravo', /\b(pravn|pravo\b|prava\b|pf\b)/],
   ['ekonomija', /\b(ekonom|efzg\b|poslov|menadzment|management|financij|racunovod|marketing|turiz)/],
-  ['tehnika', /\b(fer\b|tehni|racunar|strojar|gradjev|gradev|elektro|informatik|brodograd|geodez|promet|pomor|inzenjer)/],
+  ['tehnika', /\b(fer\b|fepr\b|tehni|racunar|strojar|gradjev|gradev|elektro|informatik|brodograd|geodez|promet|pomor|inzenjer|sigurnost i zastit)/],
   ['humanistika', /\b(filozof|ffzg\b|povijest|kroat|filolog|knjizevnost|jezik|teolo|bogoslov|etnolog|arheolog)/],
-  ['prirodne', /\b(pmf\b|kemij|fizik|biolog|matemat|geolog|prirodoslov|prirodn|marikult|ekolog|agro|sumar|prehramb|biotehn|kineziolog)/],
-  ['umjetnost', /\b(alu\b|akadem\w* (likovn|dramsk|muzick|primijenjen)|umjetnost|umjetnick|dizajn|arhitekt|likovn|glazb)/],
+  ['prirodne', /\b(pmf\b|kemij|fizik|biolog|matemat|geolog|prirodoslov|prirodn|marikult|ekolog|agro|sumar|lovstv|prehramb|biotehn|kineziolog)/],
+  ['umjetnost', /\b(alu\b|akadem\w* (likovn|dramsk|muzick|primijenjen)|umjetnost|umjetnick|dizajn|arhitekt|likovn|glazb|konzervacij|konzervator|restaurac|restaurir)/],
 ]
 
 /**
@@ -203,7 +224,9 @@ export function detectDiscipline(input: DisciplineDetectInput = {}): DisciplineI
   }
   if (unit) {
     for (const id of DISCIPLINE_IDS) {
-      if (UNIT_IDS[id].includes(unit)) return id
+      if (!UNIT_IDS[id].includes(unit)) continue
+      const program = [input.profileLabel, input.program].map(norm).join(' | ')
+      return PROGRAM_OVERRIDES[id]?.find(([, re]) => re.test(program))?.[0] ?? id
     }
   }
   if (text.replace(/[\s|]/g, '')) {

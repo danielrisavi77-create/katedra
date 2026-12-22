@@ -136,6 +136,20 @@ export function normalizeProfileDraft(value: unknown): ProfileDraft | undefined 
   return Object.keys(out).length ? out : undefined
 }
 
+/** Gornja granica opsega ispod ove vrijednosti (riječi) pripada dijelu rada, a ne radu: i seminarski je dulji. */
+export const MIN_WORK_WORDS = 500
+
+/**
+ * Opseg u riječima koji zapravo opisuje sažetak (MEF: wordMin 200, wordMax 400 uz sažetak od najviše 400 riječi) nije opseg
+ * rada. Izostavlja se, pa vrijedi sljedeći izvor opsega; vrijednost se ne zamjenjuje drugom.
+ */
+function withoutAbstractLength(profile: DoctrineProfileHint): DoctrineProfileHint {
+  const top = profile.wordMax ?? profile.wordMin
+  if (top == null || top > MIN_WORK_WORDS) return profile
+  const { wordMin: _min, wordMax: _max, ...rest } = profile
+  return rest
+}
+
 /** Ključevi profila koje je popunio nacrt (za podrijetlo u specifikaciji). */
 export type DraftKey = (typeof DRAFT_NUMBERS)[number] | 'citation' | 'sections'
 
@@ -143,7 +157,8 @@ export type DraftKey = (typeof DRAFT_NUMBERS)[number] | 'citation' | 'sections'
  * Profil s nacrtom spojenim tamo gdje potpisani sloj šuti. Opseg je jedna cjelina: ako potpisani
  * sloj ima ijednu granicu, nacrt opsega se ne koristi. Vraća i popis ključeva iz nacrta.
  */
-export function profileWithDraft(profile?: DoctrineProfileHint | null): { profile: DoctrineProfileHint | null | undefined; draftKeys: Set<DraftKey>; draftWriting: ProfileWriting | null } {
+export function profileWithDraft(source?: DoctrineProfileHint | null): { profile: DoctrineProfileHint | null | undefined; draftKeys: Set<DraftKey>; draftWriting: ProfileWriting | null } {
+  const profile = source ? withoutAbstractLength(source) : source
   const draft = profile?.draft
   const keys = new Set<DraftKey>()
   if (!profile || !draft) return { profile, draftKeys: keys, draftWriting: null }

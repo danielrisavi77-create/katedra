@@ -105,6 +105,11 @@ export function classifyResearch(input: ResearchKindInput, parts: readonly Resea
   if (THEORETICAL_DISCIPLINES.has(input.discipline)) {
     // Korpusna ili mjerna tema u humanistici (npr. učestalost anglicizama u tisku) je vlastito istraživanje; pravo ostaje teorijsko.
     const corpus = input.discipline === 'humanistika' ? corpusSignals(input) : null
+    // Profil koji u humanistici traži i metodologiju i rezultate (npr. doktorski studij Jezikoslovlje) traži vlastito istraživanje.
+    const profileRoles = new Set(parts.filter((part) => part.source === 'profil').map((part) => part.role))
+    if (input.discipline === 'humanistika' && profileRoles.has('metodologija') && profileRoles.has('rezultati')) {
+      return { kind: 'empirijski', basis: 'struktura profila fakulteta traži metodologiju i rezultate vlastitog istraživanja' }
+    }
     if (corpus) return { kind: 'empirijski', basis: `tema i pitanje traže korpusno ili mjerno istraživanje (${corpus.join(', ')})` }
     return { kind: 'teorijski', basis: 'struka bez uzorka (metodologija.md §7: teorijski, pravni i povijesni rad)' }
   }
