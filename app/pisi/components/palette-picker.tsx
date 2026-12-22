@@ -44,35 +44,38 @@ export function PalettePicker({ value, seen = [], onChange }: {
     setDraft((current) => ({ ...current, [index]: text }))
     if (color && series) onChange(series.map((item, at) => (at === index ? color : item)).join(','))
   }
-  const swatches = (colors: readonly string[]) => <span className="pis-swatches" aria-hidden="true">{colors.map((color, index) => <i key={index} style={{ background: color }} />)}</span>
-  const option = (colors: ColorsValue, shown: readonly string[]) => (
-    <button key={colors} type="button" className="pis-palette-option" aria-pressed={value === colors} onClick={() => pick(colors)}>{swatches(shown)}<span>{paletteName(colors)}</span></button>
+  /** Na pločici su prve tri boje (toliko ih ima većina prikaza); naziv čitaju čitači zaslona i redak ispod. */
+  const swatch = (colors: ColorsValue, shown: readonly string[]) => (
+    <button key={colors} type="button" className="pis-palette-swatch" title={paletteName(colors)} aria-label={paletteName(colors)} aria-pressed={value === colors} onClick={() => pick(colors)}>
+      {shown.slice(0, 3).map((color, index) => <i key={index} style={{ background: color }} />)}
+    </button>
   )
   const custom = editable && !READY_PALETTES.some((item) => item.colors === value)
 
   return (
     <div className="pis-palette">
-      <div className="pis-palette-actions">
-        <button type="button" className="pis-primary-button" onClick={shuffle}>Nova kombinacija</button>
-        <p className="pis-import-note" role="status" data-palette-name>{`Odabrano: ${paletteName(value)}`}</p>
+      <div className="pis-palette-list" role="group" aria-label="Palete">
+        {READY_PALETTES.map((item) => swatch(item.colors, seriesOf(item.colors) ?? []))}
+        {custom && swatch(value, series)}
       </div>
-      <div className="pis-palette-list" role="group" aria-label="Gotove palete">
-        {custom && <button type="button" className="pis-palette-option" aria-pressed="true">{swatches(series)}<span>{paletteName(value)}</span></button>}
-        {READY_PALETTES.map((item) => option(item.colors, seriesOf(item.colors) ?? []))}
-        {option(MONO_COLORS, seriesOf(MONO_COLORS) ?? [])}
-        {option(LEGACY_COLORS, ['#222222', '#7a7a7a', '#b5b5b5', '#4d4d4d', '#9a9a9a', '#d0d0d0'])}
+      <button type="button" className="pis-primary-button pis-palette-new" onClick={shuffle}>Nova kombinacija</button>
+      <p className="pis-import-note" role="status" data-palette-name>{`Odabrano: ${paletteName(value)}. Nova kombinacija svaki put slaže boje koje još nisi vidio, dovoljno tamne za ispis.`}</p>
+      <div className="pis-palette-plain" role="group" aria-label="Bez boje">
+        {[MONO_COLORS, LEGACY_COLORS].map((colors) => <button key={colors} type="button" aria-pressed={value === colors} onClick={() => pick(colors)}>{paletteName(colors)}</button>)}
       </div>
-      {editable ? (
-        <fieldset className="pis-palette-custom">
-          <legend>Vlastite boje</legend>
-          {series.map((color, index) => (
-            <div key={index}>
-              <input type="color" aria-label={`Boja ${index + 1}`} value={color} onChange={(event) => setColor(index, event.target.value)} />
-              <input type="text" aria-label={`Boja ${index + 1}, zapis`} value={draft[index] ?? color} maxLength={7} spellCheck={false} aria-invalid={draft[index] !== undefined && !normalizeHex(draft[index])} onChange={(event) => setColor(index, event.target.value)} onBlur={() => setDraft({})} />
-            </div>
-          ))}
-        </fieldset>
-      ) : <p className="pis-import-note">Za vlastite boje najprije odaberi paletu ili Nova kombinacija.</p>}
+      {editable && (
+        <details className="pis-palette-custom" open={messages.length > 0 || undefined}>
+          <summary>Vlastite boje</summary>
+          <div>
+            {series.map((color, index) => (
+              <span key={index}>
+                <input type="color" aria-label={`Boja ${index + 1}`} value={color} onChange={(event) => setColor(index, event.target.value)} />
+                <input type="text" aria-label={`Boja ${index + 1}, zapis`} value={draft[index] ?? color} maxLength={7} spellCheck={false} aria-invalid={draft[index] !== undefined && !normalizeHex(draft[index])} onChange={(event) => setColor(index, event.target.value)} onBlur={() => setDraft({})} />
+              </span>
+            ))}
+          </div>
+        </details>
+      )}
       {messages.length > 0 && (
         <div className="pis-palette-issues" role="alert">
           <p>Ove boje možeš zadržati, ali prikaz neće biti jednako čitljiv svima:</p>

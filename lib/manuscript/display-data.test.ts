@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+import { JSDOM } from 'jsdom'
 import { Packer } from 'docx'
 import { describe, expect, it } from 'vitest'
 
@@ -15,6 +15,9 @@ import { MONO_COLORS, READY_PALETTES, tableColors, type DisplayRule } from './pa
 import { tableNode } from './tables'
 import { checkFootnotes } from '../quality/footnotes/check'
 import type { TiptapNode } from './types'
+
+// Word se slaže u Nodeu (jsdom ima vlastiti Uint8Array koji zip ne prepoznaje); uvoz iz preglednika treba samo DOMParser.
+globalThis.DOMParser = new JSDOM().window.DOMParser
 
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 const COLORS = READY_PALETTES[0].colors
