@@ -493,7 +493,8 @@ export function buildManuscriptDocument(
           run: { font, size, language: { value: 'hr-HR' } },
           paragraph: { spacing: { line } },
         },
-        heading1: heading(format.size.value + 2),
+        // Uz tiskana slova poglavlje je u veličini teksta (pravne upute: "font 12, TISKANA SLOVA"), inače 2 pt veće.
+        heading1: heading(format.size.value + (upper ? 0 : 2)),
         heading2: heading(format.size.value),
         heading3: { ...heading(format.size.value), run: { font, size, bold: true, italics: true, color: '000000' } },
         // Fusnote: isti font, veličina iz Lekta profila (zadano 10 pt) i jednostruki prored; pravilo provjerava Lekta.

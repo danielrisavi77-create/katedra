@@ -301,7 +301,7 @@ export function formatReport(format: DocumentFormat): FormatReportLine[] {
     { key: 'titlePage', label: 'Naslovnica', value: titlePageText(format.titlePage.value), source: format.titlePage.source },
     { key: 'footnoteSize', label: 'Fusnote', value: `${decimal(format.footnoteSize.value)} pt, jednostruki prored`, source: format.footnoteSize.source },
     { key: 'listsPosition', label: 'Popis tablica i slika', value: 'iza literature, kad rad ima natpise tablica ili slika', source: format.listsPosition.source },
-    { key: 'chapterTitlesUppercase', label: 'Naslovi poglavlja', value: format.chapterTitlesUppercase.value ? 'tiskanim slovima' : 'kako su napisani', source: format.chapterTitlesUppercase.source },
+    { key: 'chapterTitlesUppercase', label: 'Naslovi poglavlja', value: format.chapterTitlesUppercase.value ? 'tiskanim slovima, u veličini teksta' : 'kako su napisani', source: format.chapterTitlesUppercase.source },
     { key: 'paragraphAfterPt', label: 'Razmak iza odlomka', value: `${decimal(format.paragraphAfterPt.value)} pt`, source: format.paragraphAfterPt.source },
     { key: 'tableCaption', label: 'Natpis tablice', value: format.tableCaption.value === 'above' ? 'iznad tablice' : 'ispod tablice', source: format.tableCaption.source },
     { key: 'figureCaption', label: 'Natpis slike i grafikona', value: format.figureCaption.value === 'above' ? 'iznad slike' : 'ispod slike', source: format.figureCaption.source },

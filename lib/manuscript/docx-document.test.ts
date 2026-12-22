@@ -519,6 +519,12 @@ describe('Word po fakultetu: naslovi, razmak i položaj natpisa iz profila', () 
     const headings = headingParagraphs(facts.bodyParagraphs).map(textOf)
     expect(headings).toEqual(expect.arrayContaining(['SAŽETAK', 'TEORIJSKI OKVIR', 'ZAKLJUČAK', 'LITERATURA', 'Socijalna Europa']))
     expect(after(facts.bodyParagraphs, 'Tekst odlomka.')).toBe('0')
+    const chapterSize = async (uppercase: boolean) => {
+      const { document } = buildManuscriptDocument(withDisplays(), resolveDocumentFormat({ ...FPZG, chapterTitlesUppercase: uppercase }), TITLE)
+      const style = all(xml(unzip(await Packer.toBuffer(document)), 'word/styles.xml'), 'style').find((item) => attr(item, 'styleId') === 'Heading1')
+      return attr(all(style, 'sz')[0], 'val')
+    }
+    expect([await chapterSize(true), await chapterSize(false)]).toEqual(['24', '28'])
     // Negativna kontrola: drugi profil zadržava zapis naslova i razmak 6 pt.
     const other = await render(withDisplays(), FPZG)
     expect(headingParagraphs(other.facts.bodyParagraphs).map(textOf)).toContain('Teorijski okvir')
