@@ -139,10 +139,10 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const place = publicationPlace(source)
   const thesis = source.type === 'thesis'
   const venue = thesis ? thesisLabel(place) : place
-  const chapter = source.type === 'chapter' && Boolean(venue)
+  const chapter = (source.type === 'chapter' || source.type === 'conference') && Boolean(venue)
   const isBook = source.type === 'book'
   const volume = source.volume?.trim() ?? ''
-  const issue = source.issue?.trim() ?? ''
+  const issue = pageRange(source.issue)
   const pages = pageRange(source.pages)
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
   const web = Boolean(link) && !DOI_URL.test(link as string)
@@ -189,7 +189,7 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
     }
     case 'apa': {
       push(`${authors ? `${authors} ` : ''}(${year || 's. a.'}). `)
-      if (thesis) { push(title, true); push(` [${venue}].`); tail(); break }
+      if (thesis) { push(title.replace(/\.$/, ''), true); push(` [${venue}].`); tail(); break }
       titleParts()
       if (chapter) chapterPart('U')
       else if (venue && source.type === 'article' && (volume || pages)) {

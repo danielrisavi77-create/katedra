@@ -438,9 +438,14 @@ async function resolveHit(hit: WebHit, ctx: WebResolveContext): Promise<Resolved
   return fallback
 }
 
-/** Svi pogoci redom (pristojno: jedan po jedan, razmak po registru drzi HTTP klijent). */
+/** Koliko se pogodaka potvrdjuje istodobno; razmak izmedju zahtjeva istom registru i dalje drzi HTTP klijent. */
+const RESOLVE_PARALLEL = 4
+
+/** Svi pogoci, izlaz istim redom. Jedan po jedan nisu stizali do roka, pa je izvor na kraju popisa ostajao bez autora. */
 export async function resolveWebHits(hits: readonly WebHit[], ctx: WebResolveContext): Promise<ResolvedWebHit[]> {
-  const out: ResolvedWebHit[] = []
-  for (const hit of hits) out.push(await resolveWebHit(hit, ctx))
+  const out: ResolvedWebHit[] = new Array(hits.length)
+  let next = 0
+  const worker = async () => { for (let i = next++; i < hits.length; i = next++) out[i] = await resolveWebHit(hits[i], ctx) }
+  await Promise.all(Array.from({ length: Math.min(RESOLVE_PARALLEL, hits.length) }, worker))
   return out
 }

@@ -172,6 +172,9 @@ export function splitName(full: string): SourceAuthor {
   const name = full.replace(/\s+/g, ' ').trim()
   const institution = institutionName(name)
   if (institution) return { family: institution, given: '' }
+  // "Krunoslav, ml. Matešić": zarez stoji uz dodatak imenu, a ne iza prezimena.
+  const junior = /^([^,]+),\s*((?:ml|st|jr|sr)\.?)\s+(\p{Lu}[^,]*)$/iu.exec(name)
+  if (junior) return normalizeAuthor({ family: junior[3].trim(), given: `${junior[1].trim()}, ${junior[2]}` })
   if (name.includes(',')) {
     const [family, ...rest] = name.split(',')
     return normalizeAuthor({ family: family.trim(), given: rest.join(',').trim() })
@@ -280,3 +283,17 @@ export const isEbookCollection = (name: string | null | undefined): boolean => /
 
 /** Naziv ustanove pisan velikim slovima ("FAKULTET STROJARSTVA I BRODOGRADNJE, SVEUČILIŠTE U ZAGREBU") u običnom obliku. */
 export const calmCapsText = (text: string): string => sentenceCaseTitle(text.replace(/\s+/g, ' ').trim())
+
+/**
+ * Autori zapisa koji zna samo prikazano ime, usklađeni sa zapisom istog DOI-ja koji prezime navodi zasebno: isti autor na istom mjestu
+ * dobiva puno prezime ("Černja" i "Černja Rajter", "Fuster" i "González Fuster"). Drugi broj autora ili drugo ime ne mijenja ništa.
+ */
+export function alignAuthors(authors: SourceAuthor[], stated: readonly SourceAuthor[]): SourceAuthor[] {
+  const base = reconcileAuthors(authors, stated)
+  if (base.length !== stated.length) return base
+  return base.map((author, i) => {
+    const other = stated[i]
+    const [own, full] = [foldName(author.family), foldName(other.family)]
+    return other.given && full !== own && ` ${full.replace(/-/g, ' ')} `.includes(` ${own.replace(/-/g, ' ')} `) && foldName(author.given)[0] === foldName(other.given)[0] ? other : author
+  })
+}

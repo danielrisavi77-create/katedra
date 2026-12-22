@@ -7,7 +7,7 @@ import { createHttpClient, DEFAULT_TIMEOUT_MS, type HttpClient } from './http'
 import { CHAPTER_AUTHOR_NOTE, openalexSearch } from './connectors/openalex'
 import { CROSSREF_BATCH, crossrefByDois, crossrefLookupDoi, crossrefSearchBooks } from './connectors/crossref'
 import { findCoreLiterature } from './core-literature'
-import { plainQuery, reconcileAuthors } from './normalize'
+import { alignAuthors, plainQuery, reconcileAuthors } from './normalize'
 import { buildQueries, coreConcept, isStopTerm } from './queries'
 import { inclusionWithStudyLanguages, studyLanguageQueries, studyLanguages } from './study-language'
 import { foldDiacritics, tokenize } from '../../evidence/text'
@@ -20,7 +20,7 @@ import { countOpenCopies, hasOpenCopy } from './open-access'
 import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
-import { isInstitutionUrl, isPdfUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
+import { isInstitutionUrl, isPdfUrl, resolveWebHit, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
 import { MISSING_AUTHOR_LOOKUPS, withFoundAuthors, withStandardBody } from './missing-authors'
 import { isHrcakFile, registerRefusal } from './web-pdf-policy'
 import type { WebHit } from '../../manuscript/source-web'
@@ -576,8 +576,9 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   let planHasOpenAlex = false
   let planHasHrcak = false
   // Potvrda web pogodaka u registrima tece usporedo s pretragom registara (vlastiti rok), rezultati se spajaju prije dedupea.
+  const webContext: WebResolveContext = { http, env, now, ...(opts.http ? {} : { landingHttp: createFullTextHttpClient(env) }), ...opts.webResolve }
   const webResolved: Promise<ResolvedWebHit[]> = opts.web?.length
-    ? resolveWebHits(opts.web, { http, env, now, ...(opts.http ? {} : { landingHttp: createFullTextHttpClient(env) }), deadlineAt: started + (opts.webResolveMs ?? 25_000), ...opts.webResolve })
+    ? resolveWebHits(opts.web, { ...webContext, deadlineAt: started + (opts.webResolveMs ?? 25_000) })
     : Promise.resolve([])
 
   // Plan bez ijednog opceg registra (pravo: HeinOnline, sudska praksa; tehnika: IEEE, ACM, arXiv; medicina samo PubMed)
@@ -705,7 +706,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   if (spec.sourceMix.books > 0 || (spec.minSources.books ?? 0) > 0) {
     // Upiti za knjige: glavni pojam uz svaki jak pojam teme (concepts.ts bookQueries), tek zatim opci upiti iz teme.
     const forBooks = conceptBookQueries(concepts, 3)
-    const bookQueries = uniqueQueries([...interleave(forBooks.en, forBooks.hr).slice(0, 4), ...fromConcepts.en.slice(0, 1), ...croatianQueries(concepts).slice(0, 1), ...built.en.slice(0, 1), ...built.hr.slice(0, 1)]).slice(0, 5)
+    const bookQueries = uniqueQueries([...interleave(forBooks.en, forBooks.hr).slice(0, 4), ...fromConcepts.en.slice(0, 1), ...croatianQueries(concepts).slice(0, 1), ...usable([...built.en.slice(0, 1), ...built.hr.slice(0, 1)])]).slice(0, 5)
     const runs: Array<{ database: string; connector: ProviderId; run: (q: string) => Promise<{ candidates: SourceCandidate[] }> }> = []
     if ((planHasOpenAlex || !databases.some((db) => connectorsForDatabase(db.name).includes('crossref'))) && !opts.connectors?.openalex) runs.push({ database: 'OpenAlex (knjige i poglavlja)', connector: 'openalex', run: (q) => openalexSearch(q, ctxFor, { types: ['book', 'book-chapter'] }) })
     if (!opts.connectors?.crossref) runs.push({ database: 'Crossref (knjige i poglavlja)', connector: 'crossref', run: (q) => crossrefSearchBooks(plainQuery(q), ctxFor) })
@@ -814,6 +815,11 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const authorless = resolved.filter((r) => !r.candidate.authors.length)
   const inTime = !(opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs)
   await Promise.all(authorless.map(async (r, i) => {
+    // Potvrda je istekla ili je registar bio zauzet dok je tekla pretraga: sada je red prazan, pa se pokušava još jednom.
+    if (!r.via && inTime && i < MISSING_AUTHOR_LOOKUPS) {
+      const again = await resolveWebHit(r.hit, { ...webContext, ...(opts.deadlineMs !== undefined ? { deadlineAt: started + opts.deadlineMs } : {}) })
+      if (again.candidate.authors.length) { r.candidate = again.candidate; r.via = again.via }
+    }
     r.candidate = inTime && i < MISSING_AUTHOR_LOOKUPS ? await withFoundAuthors(r.candidate, ctxFor) : withStandardBody(r.candidate)
   }))
   if (resolved.length) {
@@ -920,13 +926,10 @@ const COMPLETE_MAX = CROSSREF_BATCH * 3
 
 /**
  * Dopuna podataka za popis literature iz Crossrefa po DOI-ju, u skupinama: svezak, broj i stranice članka, naslov knjige uz poglavlje i
- * izdavač uz knjigu. Popunjavaju se samo prazna polja; bez zapisa ostaju prazna.
+ * izdavač uz knjigu, i puno prezime autora koje prikazano ime ne odaje. Popunjavaju se samo prazna polja; bez zapisa ostaju prazna.
  */
 async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, env: Record<string, string | undefined>, now: Date, late: () => boolean): Promise<void> {
-  const missing = (c: RankedSource) => (c.type === 'article' ? !c.volume || !c.pages || !c.venue : c.type === 'chapter' || c.type === 'conference' ? !c.venue || !c.pages : c.type === 'book' || c.type === 'report' ? !c.venue : false)
-  // Dvije riječi ispred prezimena ("Gloria González Fuster"): registar s prikazanim imenom ne zna gdje prezime počinje, Crossref zna.
-  const unsplit = (c: RankedSource) => c.authors.some((a) => /^\p{L}{3,}\s\p{L}{3,}/u.test(a.given))
-  const list = ranked.filter((c) => c.doi && !c.provider.includes('crossref') && (missing(c) || unsplit(c))).slice(0, COMPLETE_MAX)
+  const list = ranked.filter((c) => c.doi && !c.provider.includes('crossref')).slice(0, COMPLETE_MAX)
   for (let i = 0; i < list.length; i += CROSSREF_BATCH) {
     if (late()) return
     try {
@@ -937,7 +940,7 @@ async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, en
         if (!record) continue
         if (!c.provider.includes('crossref')) c.provider = [...c.provider, 'crossref']
         Object.assign(c, mergedPlace(c, record))
-        if (!chapterAuthor(c)) c.authors = reconcileAuthors(c.authors, record.authors)
+        if (!chapterAuthor(c)) c.authors = c.authors.length ? alignAuthors(c.authors, record.authors) : record.authors
       }
     } catch { /* Crossref nedostupan: polja ostaju prazna */ }
   }

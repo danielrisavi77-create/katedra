@@ -36,7 +36,8 @@ function placeOf(work: OpenAlexWork, type: SourceType): string | null {
   if (type === 'thesis') {
     const kind = THESIS_KIND.find(([re]) => re.test(own?.raw_type ?? ''))?.[1]
     const stated = work.authorships?.[0]?.raw_affiliation_strings?.find((text) => institutionName(text))
-    const place = stated ? calmCapsText(stated) : own?.source?.host_organization_name ?? /\(([^()]*(?:Universit|Polytechnic|Faculty|Sveučilište|Veleučilište)[^()]*)\)$/.exec(name ?? '')?.[1]
+    // "University North / Sveučilište Sjever": ista ustanova na dva jezika, u hrvatskom radu vrijedi hrvatski naziv.
+    const place = stated ? calmCapsText(stated.replace(/[^,/]+\/\s*(?=Sveučilište|Veleučilište)/i, ' ')) : own?.source?.host_organization_name ?? /\(([^()]*(?:Universit|Polytechnic|Faculty|Sveučilište|Veleučilište)[^()]*)\)$/.exec(name ?? '')?.[1]
     return [kind, place].filter(Boolean).join(', ') || null
   }
   if (own?.source?.type === 'repository' && type !== 'preprint') {
