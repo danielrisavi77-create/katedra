@@ -77,7 +77,7 @@ function snapshotFor(testCase, spec) {
     workType: testCase.workType,
     sections,
     sources: testCase.sources.map((source) => ({ id: source.id, title: source.title, authors: source.authors, year: source.year, verified: Boolean(source.verified) })),
-    meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId },
+    meta: { citationStyle: testCase.citationStyle, unitId: testCase.unitId, ...(testCase.research ? { researchKind: testCase.research } : {}) },
   }
 }
 
@@ -93,6 +93,9 @@ function invariantsFor(engine, testCase) {
     discipline: testCase.discipline,
     workType: testCase.workType,
     topic: testCase.title,
+    // Isti ulazi kao u engineu: izbor studenta i rad bez priloženih podataka; bez toga specifikacija i uputa mjere dva rada.
+    research: testCase.research ?? null,
+    hasData: false,
     level: engine.DEFAULT_LEVEL[testCase.workType],
     metaCitation: testCase.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[testCase.workType],
