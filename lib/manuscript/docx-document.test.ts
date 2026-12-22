@@ -565,6 +565,13 @@ describe('Word po fakultetu: naslovnica iz profila', () => {
     expect(attr(all(run('Stavovi građana o socijalnoj Europi'), 'sz')[0], 'val')).toBe('32')
   })
 
+  it('sastavnica jednaka ustanovi ispisuje se jednom, a različita ostaje', async () => {
+    const zadar = await render(sampleManuscript(), FPZG, {}, { ...TITLE, institution: 'Sveučilište u Zadru', unitName: 'Sveučilište u Zadru' })
+    expect(zadar.facts.titlePageText.slice(0, 2)).toEqual(['Sveučilište u Zadru', 'Ivo Ivić'])
+    const zagreb = await render(sampleManuscript(), FPZG)
+    expect(zagreb.facts.titlePageText.slice(0, 2)).toEqual(['Sveučilište u Zagrebu', 'Fakultet političkih znanosti'])
+  })
+
   it('negativna kontrola: bez podataka o naslovnici ostaje opći predložak bez dodatnih redaka', async () => {
     const { facts } = await render(sampleManuscript(), FPZG)
     expect(facts.titlePageText).toEqual(['Sveučilište u Zagrebu', 'Fakultet političkih znanosti', 'Ivo Ivić', 'Stavovi građana o socijalnoj Europi', 'Završni rad', 'Mentor: Ana Horvat', 'Zagreb, 2026.'])
