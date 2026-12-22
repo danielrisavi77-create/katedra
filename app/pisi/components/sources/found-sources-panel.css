@@ -13,12 +13,17 @@
 .pis-found-text small { color: var(--pis-muted); font-size: 12px; }
 .pis-found-labels { display: flex; flex-wrap: wrap; gap: 6px; }
 .pis-found-labels em { font-style: normal; font-size: 11px; padding: 1px 6px; border: 1px solid var(--pis-line-strong); border-radius: 999px; color: var(--pis-muted); }
-.pis-found button { flex: none; min-height: var(--pis-control-height); border: 1px solid var(--pis-line-strong); border-radius: 6px; background: transparent; color: var(--pis-ink); padding: 0 12px; font: 500 13px/1 var(--pis-sans); cursor: pointer; }
+.pis-found button, .pis-found a.pis-found-open { flex: none; min-height: var(--pis-control-height); border: 1px solid var(--pis-line-strong); border-radius: 6px; background: transparent; color: var(--pis-ink); padding: 0 12px; font: 500 13px/1 var(--pis-sans); cursor: pointer; }
 .pis-found button.is-primary, .pis-found button.pis-found-continue, .pis-found button.pis-found-search { border-color: var(--pis-blue); background: var(--pis-blue); color: var(--pis-on-accent); }
 .pis-found button:disabled { opacity: .6; cursor: default; }
-.pis-found button:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
+.pis-found a.pis-found-open { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.pis-fulltext { display: grid; gap: 6px; margin-top: 4px; }
+.pis-fulltext-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pis-found .pis-fulltext-warning { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--pis-red); border-radius: 6px; color: var(--pis-ink); font-size: 12px; line-height: 1.45; }
+.pis-fulltext-warning p { margin: 0; }
+.pis-found a.pis-found-open:focus-visible, .pis-found button:focus-visible { outline: none; box-shadow: var(--pis-focus-ring); }
 .pis-found-state { flex: none; font-size: 12px; color: var(--pis-muted); }
-@media (max-width: 640px) { .pis-found-item { flex-direction: column; } .pis-found button { width: 100%; } }
+@media (max-width: 640px) { .pis-found-item { flex-direction: column; } .pis-found-text { width: 100%; } .pis-found button, .pis-found a.pis-found-open { width: 100%; box-sizing: border-box; min-height: 44px; } }
 
 .pis-found-maybe { margin-top: 0.75rem; }
 .pis-found-maybe > summary { cursor: pointer; font-size: 0.875rem; }

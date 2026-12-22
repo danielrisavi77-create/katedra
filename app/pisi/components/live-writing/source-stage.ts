@@ -20,7 +20,7 @@ import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manu
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
-  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
+  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, noteFullText, proposedConceptCache, requestDiscover,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
@@ -239,9 +239,10 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     input.setActivity(`Dohvaćam otvoreni puni tekst za ${targets.length} ${plural(targets.length, 'izvor', 'izvora', 'izvora')}…`)
     const result = await fetchFullTexts(projectId, targets, {
       fetchImpl, signal,
-      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok ? 'read' : 'none' } })),
+      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok || current.ownPdf?.includes(id) ? 'read' : 'none' } })),
     })
     if (signal.aborted) return { kind: 'aborted' }
+    noteFullText(projectId, [], result.failures)
     for (const record of result.records) {
       try { await input.evidenceStore.put(projectId, record); read += 1 } catch {
         foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [record.sourceId]: 'none' } }))
