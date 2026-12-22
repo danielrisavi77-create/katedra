@@ -1,6 +1,9 @@
 [build]
   command = "npm run build"
   publish = ".next"
+  # Bez probnih objava grana i PR-ova (odluka vlasnika 2026-12-22: ne trosi se Netlify kvota).
+  # Izlaz 0 preskace gradnju. Grade se samo produkcija (automatska objava je u Netlify sucelju ugasena) i grana "staging".
+  ignore = "test \"$CONTEXT\" != production && test \"$BRANCH\" != staging"
 
 [build.environment]
   NODE_VERSION = "22"
