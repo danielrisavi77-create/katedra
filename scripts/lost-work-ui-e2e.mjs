@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
-import { baseUrl, defaultAnswer, editorOf, launch, manuscriptWithSource, openContext, seed, stored } from './lost-work-kit.mjs'
+import { baseUrl, defaultAnswer, editorOf, launch, manuscriptWithSource, openContext, savedSession, seed, stored } from './lost-work-kit.mjs'
 
 const shots = process.env.KATEDRA_E2E_SHOTS
 const browser = await launch()
@@ -28,23 +28,29 @@ const openHistory = async (page) => {
   await page.getByRole('menuitem', { name: /^Alati/ }).click()
   await page.getByRole('button', { name: 'Povijest', exact: true }).click()
 }
+/** Na mobitelu je pokretanje pisanja iza kartice "Katedra". */
+const startWriting = async (page, viewport) => {
+  if (viewport.width < 700) await page.getByRole('button', { name: /Katedra$/u }).last().click(wait)
+  await page.getByRole('button', { name: /^Napiši rad uživo/ }).first().click(wait)
+}
+const VIEWPORTS = [{ width: 1280, height: 900 }, { width: 375, height: 812 }]
 const only = new RegExp(process.env.KATEDRA_E2E_ONLY || '', 'u')
 const step = async (name, run) => { if (!only.test(name)) return; await run(); console.log(`PROLAZI: ${name}`) }
 
 try {
-  for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+  for (const viewport of VIEWPORTS) {
     await step(`osvježavanje usred poglavlja (${viewport.width} px)`, async () => {
       let slow = true
       const chat = { calls: [], answer: (body) => slow && body.task.kind === 'chapter_draft' && body.task.part === 2 ? { chunks: Array.from({ length: 300 }, (_, index) => `rijec${index} `), delay: 100 } : defaultAnswer(body) }
       const context = await openContext(browser, { chat, state, viewport })
       const manuscript = await seeded(context, `10000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))
       const page = watched(await context.newPage())
-      // Odobrenje plana u uskom studiju nije predmet ovog dokaza: pisanje se pokreće široko, a osvježava na širini uređaja.
-      await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`, { waitUntil: 'domcontentloaded', ...wait })
-      await page.getByRole('button', { name: /^Napiši rad uživo/ }).first().click(wait)
+      await startWriting(page, viewport)
+      // Rad već ima poglavlja iz početnog sadržaja, a plan se i na mobitelu mora vidjeti i odobriti.
       const approve = page.getByRole('button', { name: /Odobri plan/i }).first()
       await approve.waitFor(wait)
+      await shot(page, `plan-${viewport.width}`)
 
       // Osvježavanje dok plan čeka odobrenje: isti plan, bez drugog poziva modela.
       await page.waitForTimeout(1000)
@@ -54,7 +60,6 @@ try {
       assert.equal(count(chat, 'plan'), 1, 'gotov plan se ne smije platiti drugi put')
 
       await page.waitForFunction(() => /rijec5 /.test(document.body.innerText), null, wait)
-      await page.setViewportSize(viewport)
       await page.waitForTimeout(1200)
       await page.reload()
       const notice = page.getByText('Pisanje je prekinuto, ali ništa nije izgubljeno.')
@@ -67,10 +72,8 @@ try {
       assert.equal(chat.calls.length, before, 'bez klika se ništa ne piše ni ne plaća')
       slow = false
       await page.getByRole('button', { name: 'Pregledaj napisano' }).click()
-      await shot(page, `studio-${viewport.width}`)
-      await page.setViewportSize({ width: 1280, height: 900 })
       await page.getByText(/Pisanje je prekinuto, pa je ovo samo dio poglavlja/).first().waitFor({ state: 'attached', ...wait })
-      await shot(page, `prekinuto-${viewport.width}-siroko`)
+      await shot(page, `prekinuto-${viewport.width}`)
       const retry = page.getByRole('button', { name: 'Pokušaj ponovno' }).first()
       await retry.scrollIntoViewIfNeeded(wait)
       await retry.click(wait)
@@ -82,6 +85,72 @@ try {
       assert.equal(count(chat, 'chapter_draft', 2), 2, 'samo prekinuto potpoglavlje piše se ponovno')
       const whole = chat.calls.filter((call) => call.task.kind === 'chapter_draft' && call.task.part === undefined).map((call) => call.task.sectionId)
       assert.equal(new Set(whole).size, whole.length, 'nijedno poglavlje bez potpoglavlja ne piše se dvaput')
+      await context.close()
+    })
+  }
+
+  for (const viewport of VIEWPORTS) {
+    await step(`"Popravljeno bez tebe" preživi osvježavanje (${viewport.width} px)`, async () => {
+      const strong = 'Prihod od turizma se naglo oporavio u svim zemljama svijeta (Horvat, 2022).'
+      const soft = 'Prihod od turizma se oporavio u svim zemljama svijeta (Horvat, 2022).'
+      const chat = { calls: [], answer: (body) => {
+        const { kind, part } = body.task
+        if (kind === 'chapter_draft' && part === 1) return { chunks: [`Uvodna rečenica najavljuje temu potpoglavlja. ${strong} Završna rečenica zaokružuje misao.`] }
+        if (kind === 'citation_check' && body.context.chapterText.includes(strong)) return { chunks: [`<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote: strong, problem: 'izvor_ne_podupire', note: 'Izvor ne govori o svim zemljama.', severity: 'vazno' }] })}<!-- /CITATI:JSON -->`] }
+        if (kind === 'source_repair') return { chunks: [JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: body.context.repairItems[0].passages.length ? 'P1' : null, recenica: 'Prihod od turizma se oporavio u svim zemljama svijeta ⟦1⟧.', traziti: false }] })] }
+        return defaultAnswer(body)
+      } }
+      const context = await openContext(browser, { chat, state, viewport })
+      const manuscript = await seeded(context, `60000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))
+      const page = watched(await context.newPage())
+      await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`, { waitUntil: 'domcontentloaded', ...wait })
+      await startWriting(page, viewport)
+      await page.getByRole('button', { name: /Odobri plan/i }).first().click(wait)
+      for (let turn = 0; turn < 120 && count(chat, 'final_review') === 0; turn += 1) await page.waitForTimeout(500)
+      assert.equal(count(chat, 'source_repair'), 1)
+      await page.waitForTimeout(1200)
+      await page.reload()
+      await page.getByRole('button', { name: 'Pregledaj napisano' }).click(wait)
+      await page.getByRole('button', { name: /^Pregled rada/ }).first().click(wait)
+      await page.getByRole('tab', { name: 'Provjera' }).click(wait)
+      const repaired = page.getByRole('region', { name: 'Popravljeno bez tebe' })
+      await repaired.waitFor(wait)
+      await shot(page, `popravljeno-${viewport.width}`)
+      const spent = await savedSession(page, manuscript.projectId)
+      assert.ok(spent.session.repairBudget.calls >= 2, 'potrošena granica popravaka ostaje zapisana')
+      const text = Object.values(spent.session.chapters).map((chapter) => chapter.text).join('\n')
+      assert.ok(text.includes(soft) && !text.includes(strong))
+      // Popravak se i nakon osvježavanja može vratiti.
+      await repaired.getByRole('button', { name: /Vrati/ }).first().click(wait)
+      await page.waitForTimeout(1200)
+      assert.ok(Object.values((await savedSession(page, manuscript.projectId)).session.chapters).some((chapter) => chapter.text.includes(strong)))
+      assert.equal(count(chat, 'source_repair'), 1, 'osvježavanje ne plaća popravak drugi put')
+      await context.close()
+    })
+
+    await step(`umetnuta tablica preživi tipkanje (${viewport.width} px)`, async () => {
+      const context = await openContext(browser, { state, viewport })
+      const manuscript = await seeded(context, `70000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))
+      const page = await open(context, manuscript)
+      await type(page, 'Prije tablice.')
+      if (viewport.width < 700) { await page.getByRole('button', { name: '+ Umetni' }).click(wait); await page.getByRole('dialog', { name: 'Umetni' }).getByRole('button', { name: /Tablica/ }).click(wait) }
+      else await page.getByRole('button', { name: /Tablica$/ }).first().click(wait)
+      const dialog = page.getByRole('dialog', { name: 'Nova tablica' })
+      await dialog.getByLabel('Natpis').fill('Udio po godinama')
+      await dialog.getByLabel('Tablica', { exact: true }).fill('Godina\tUdio\n2023\t12,5')
+      await dialog.getByLabel('Izvor').fill('DZS (2024)')
+      await dialog.getByRole('button', { name: 'Umetni tablicu' }).click(wait)
+      await dialog.waitFor({ state: 'detached', ...wait })
+      await page.keyboard.type('Tekst poslije tablice.')
+      await page.waitForTimeout(1200)
+      await shot(page, `tablica-${viewport.width}`)
+      const first = JSON.parse((await stored(page, manuscript.projectId)).text).sections[0].content.content
+      assert.ok(first.some((node) => node.type === 'dataTable'), 'tablica ne smije nestati tipkanjem')
+      const at = first.findIndex((node) => node.type === 'dataTable')
+      assert.match(JSON.stringify(first.slice(at + 1)), /Tekst poslije tablice\./)
+      await page.reload()
+      await editorOf(page).getByText('Tekst poslije tablice.').waitFor(wait)
+      await editorOf(page).getByText('Udio po godinama').first().waitFor(wait)
       await context.close()
     })
   }

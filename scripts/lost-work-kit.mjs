@@ -125,6 +125,16 @@ export async function stored(page, projectId) {
   }, projectId)
 }
 
+/** Spremljeno pisanje uživo (live-session-store). */
+export async function savedSession(page, projectId) {
+  return page.evaluate(async (id) => {
+    const db = await new Promise((done, fail) => { const open = indexedDB.open('katedra-live-sessions', 1); open.onsuccess = () => done(open.result); open.onerror = () => fail(open.error) })
+    const value = await new Promise((done, fail) => { const get = db.transaction('sessions').objectStore('sessions').get(id); get.onsuccess = () => done(get.result); get.onerror = () => fail(get.error) })
+    db.close()
+    return value
+  }, projectId)
+}
+
 export const editorOf = (page) => page.getByLabel(/^Tekst sekcije /).first()
 
 export async function launch() {
