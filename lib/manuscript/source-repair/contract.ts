@@ -17,3 +17,10 @@ export const SOURCE_REPAIR_LIMITS = { items: 8, sentenceChars: 1_200, marks: 12,
 
 export const passageRef = (item: Pick<EvidenceSnapshot, 'sourceId' | 'pageLabel' | 'passage'>): string => `${item.sourceId}|${item.pageLabel ?? ''}|${item.passage}`
 export const abstractRef = (sourceId: string): string => `sazetak|${sourceId}`
+
+/** Oznaka odlomka u uputi (P1, P2 ...) po redu prvog pojavljivanja; isti račun na klijentu i serveru. */
+export function passageKeys(items: readonly Pick<SourceRepairItem, 'passages'>[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const item of items) for (const ref of item.passages) if (!out.has(ref)) out.set(ref, `P${out.size + 1}`)
+  return out
+}

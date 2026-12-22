@@ -13,6 +13,8 @@ export const REPAIR_LIMITS = {
   searchesPerWork: 4,
   itemsPerCall: 8,
   batchesPerChapter: 2,
+  /** Uklanjanje je zadnji izbor: više od ovoga u poglavlju ostaje studentu. */
+  removalsPerChapter: 3,
   passagesPerItem: 5,
   passageChars: 700,
   sentenceChars: 1_200,
@@ -49,6 +51,9 @@ export interface SourceRepairLog {
 }
 
 export interface RepairStyle { key: string; pages: 'svaki' | 'navod'; footnotes: boolean; numeric: boolean }
-export interface NewSource { source: ManuscriptSourceV1; record: EvidenceSourceRecord }
+export interface NewSource { source: ManuscriptSourceV1; /** Pročitani puni tekst; bez njega izvor nosi samo sažetak. */ record?: EvidenceSourceRecord }
+
+/** Potrošnja po radu; dijele je sva poglavlja, pa granica vrijedi za cijeli rad. */
+export interface RepairBudget { calls: number; searches: number }
 
 export interface RepairUpdate { text: string; log: SourceRepairLog; findings: CitationFinding[]; uncitedSources: string[]; newSources: NewSource[] }

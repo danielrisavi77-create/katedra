@@ -6,6 +6,7 @@
 
 import type { AuditResult, AutopilotPlan } from './autopilot'
 import { countFindings, type CitationCounts, type CitationFinding } from './citation-check'
+import type { SourceRepairLog } from './source-repair/types'
 import type { AutopilotChecksV1 } from '../agents/autopilot-checks'
 
 export type LiveTaskKind = 'plan' | 'sources' | 'chapter' | 'summary' | 'statement' | 'audit' | 'review'
@@ -68,6 +69,8 @@ export interface LiveChapter {
   notes?: string[]
   /** RP7: student je uredio tekst nakon provjera; nalazi vrijede za izvorni nacrt, a "provjereno" vise ne vrijedi. */
   checksStale?: boolean
+  /** Popravci izvora koje je Katedra izvela sama nakon provjere citata, i mjesta koja su ostala otvorena. */
+  sourceRepair?: SourceRepairLog
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -100,6 +103,8 @@ export type LiveAction =
   | { type: 'start_citation_check'; taskId: string; findings: CitationFinding[]; uncitedSources: string[] }
   | { type: 'citation_check_done'; taskId: string; findings: CitationFinding[] }
   | { type: 'citation_check_failed'; taskId: string; message: string; kind?: LiveErrorKind }
+  /** Popravak izvora: vrijedi samo za tekst nad kojim je napravljen (`base`); uređeno ili odlučeno poglavlje se ne mijenja. */
+  | { type: 'source_repair_done'; taskId: string; base: string; text: string; findings: CitationFinding[]; uncitedSources: string[]; log: SourceRepairLog }
   | { type: 'set_checks'; taskId: string; checks: AutopilotChecksV1 }
   | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
   | { type: 'retry_task'; taskId: string }
@@ -193,7 +198,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const task = session.tasks.find((item) => item.id === action.taskId)
       if (!task) return session
       const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
-      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined }) : base
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined, sourceRepair: undefined }) : base
     }
     case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
     case 'complete_task': {
@@ -235,6 +240,18 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       // Billing, auth and limit problems stop the run like a failed draft, but the finished chapter stays decidable and uninterrupted.
       if (action.kind && action.kind !== 'generic') next = { ...next, phase: 'failed', activeTaskId: null, error: { message: action.message, kind: action.kind, taskId: action.taskId } }
       return next
+    }
+    case 'source_repair_done': {
+      const chapter = session.chapters[action.taskId]
+      if (!chapter?.citations) return session
+      const settled = restoreActivity(session, action.taskId)
+      if (chapter.text !== action.base || chapter.edited || chapter.decision !== 'pending') return settled
+      const changed = action.text !== chapter.text
+      // Provjere nacrta mjerile su stari tekst; ponovljena je samo provjera citata.
+      return patchChapter(settled, action.taskId, {
+        text: action.text, sourceRepair: action.log, ...(changed && chapter.checks ? { checksStale: true } : {}),
+        citations: { ...chapter.citations, findings: action.findings, counts: countFindings(action.findings), uncitedSources: action.uncitedSources },
+      })
     }
     case 'fail_task': {
       const chapter = session.chapters[action.taskId]

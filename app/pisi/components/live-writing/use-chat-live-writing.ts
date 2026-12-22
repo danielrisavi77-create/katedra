@@ -31,6 +31,7 @@ import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, Manuscrip
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedChapter } from './checked-chapter'
+import { repairChapterSources } from './source-repair-step'
 import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
@@ -647,6 +648,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           if (!signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
             const fatal = await checkCitations(manuscript, task.id, sectionId, signal)
             if (fatal) return
+            working = await repairChapterSources({ manuscript, taskId: task.id, sectionId, plan, style: manuscriptCitationStyle(manuscript.meta, profile, citationLayer), store: evidenceStore(), signal, session: () => sessionRef.current, apply, onResponse: trackResponse, isBudgetError: (error) => classifyChatError(error).kind !== 'generic', ...(optionsRef.current.sourceDiscovery && optionsRef.current.onAddSources ? { addSources: optionsRef.current.onAddSources } : {}) })
           }
           if (signal.aborted) return
           if (settlePause()) return

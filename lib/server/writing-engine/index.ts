@@ -33,6 +33,7 @@ import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
+import { buildSourceRepairPrompt, sourceRepairOutputTokens } from './source-repair'
 import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
@@ -54,7 +55,7 @@ export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../lan
 export type TaskMessage = { role: 'user'; content: string }
 
 /** Zadaci koji vraćaju tekst rada za predaju; ostalo je kontekstualna pomoć (pitanja, recenzija, plan). */
-const GENERATION_TASKS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en', 'diagram'])
+const GENERATION_TASKS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en', 'diagram', 'source_repair'])
 
 /**
  * Mogućnost (capability) za naplatu i politiku ustanove izvodi se iz vrste zadatka, nikad iz
@@ -170,6 +171,7 @@ const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } =
   ai_statement: 'Podaci rada preveliki su za izjavu u jednom AI zadatku.',
   diagram: 'Tekst je predug za jedan dijagram. Označi odlomak koji dijagram treba prikazati.',
   final_review: 'Podaci rada preveliki su za završni pregled u jednom AI zadatku.',
+  source_repair: 'Previše rečenica za jedan popravak izvora.',
   source_screen: 'Previše kandidata za jedan probir izvora. Smanji popis pa pokušaj ponovno.',
 }
 
@@ -275,6 +277,7 @@ export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineCon
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
+  if (task.kind === 'source_repair') return Math.max(1, Math.min(limits.ceiling, sourceRepairOutputTokens(ctx.repairItems?.length ?? 0)))
   if (task.kind === 'mentor_photo') return Math.max(1, Math.min(limits.ceiling, MENTOR_PHOTO_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
@@ -448,6 +451,11 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const text = task.selection?.trim() || documentText(section?.content)
       if (!section || !text.trim()) throw new WritingTaskInputError('Sekcija još nema teksta iz kojeg bi se složio dijagram.')
       const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text })
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
+    }
+    case 'source_repair': {
+      if (!section || !ctx.repairItems?.length) throw new WritingTaskInputError('Popravak izvora traži rečenice.')
+      const content = buildSourceRepairPrompt({ title: manuscript.title, sectionTitle: section.title, items: ctx.repairItems, sources: manuscript.sources, evidence: ctx.evidence })
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'mentor_photo':
