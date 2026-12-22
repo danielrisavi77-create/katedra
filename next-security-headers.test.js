@@ -19,3 +19,14 @@ it('allows both local loopback development origins', () => {
 
   expect(source).toContain("allowedDevOrigins: ['localhost', '127.0.0.1']")
 })
+
+it('allows Turnstile only as a script and a frame', async () => {
+  const { default: config } = await import('./next.config.mjs')
+  const [{ headers }] = await config.headers()
+  const csp = headers.find((h) => h.key === 'Content-Security-Policy').value.split('; ')
+  const withTurnstile = csp.filter((d) => d.includes('cloudflare')).map((d) => d.split(' ')[0])
+
+  expect(withTurnstile).toEqual(['script-src', 'frame-src'])
+  expect(csp).toContain("frame-src 'self' https://challenges.cloudflare.com")
+  expect(csp.join()).not.toContain('*.cloudflare')
+})

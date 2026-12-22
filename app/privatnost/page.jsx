@@ -94,6 +94,7 @@ export default function PrivatnostPage() {
             <li><b>Fotografija primjedbi mentora</b>: prije slanja se smanji i uklone se lokacija i podaci o uređaju; Katedra je ne sprema.</li>
             <li><b>Prepoznavanje govora</b>: radi ga tvoj preglednik, a zvuk pritom može obrađivati proizvođač preglednika (npr. Google ili Apple) po svojim pravilima. Katedra zvuk ne prima i ne sprema.</li>
             <li><b>Resend</b> — slanje e-mail potvrde o primitku zahtjeva za odustajanje.</li>
+            <li><b>Cloudflare, Inc. (Turnstile)</b> — zaštita prijave, registracije i zahtjeva za novu lozinku od automatizirane zlouporabe, od dana uključivanja te zaštite. Cloudflare pritom obrađuje tehničke signale poput IP adrese i podataka o pregledniku, uz mogući prijenos u SAD. Ne dobiva tvoj rukopis, e-mail adresu ni lozinku.</li>
             <li><b>Netlify</b> — hosting aplikacije (zapisi zahtjeva). [PROVJERITI regiju i DPA.]</li>
           </ul>
           <p className="legal-todo">

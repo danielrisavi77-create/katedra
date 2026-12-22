@@ -1,0 +1,6 @@
+.pis-review { display: grid; gap: 14px; font-size: 14px; line-height: 1.55; }
+.pis-review p { margin: 0; }
+.pis-review h4 { margin: 18px 0 0; font-size: 16px; }
+.pis-review .pis-primary-button { justify-self: start; }
+.pis-review .pis-tool-list span { color: var(--pis-muted); }
+.pis-review .pis-tool-list small { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }

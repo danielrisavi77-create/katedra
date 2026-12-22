@@ -8,7 +8,7 @@ import { hasStudentData } from '../../academic/level-registry'
 import { sectionRole } from '../../academic/section-roles'
 import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { parseShortenFinding } from '../../agents/length-budget'
-import { packProfileRecord } from '../../agents/pack-profile.server'
+import { packProfileRecord, unitCitation } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { countDocumentWords, documentText } from '../../manuscript/model'
 import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
@@ -88,12 +88,18 @@ export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'ta
  */
 export async function resolveEngineProfile(input: { profileId?: string; unitId?: string | null }): Promise<{ profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }> {
   let record: Awaited<ReturnType<typeof packProfileRecord>>
+  let shared: Awaited<ReturnType<typeof unitCitation>> = null
+  const overlayFor = () => engineOverlay(input, record?.unitId)
+  const unitId = () => record?.unitId || String(input.unitId || '').trim().toLowerCase()
   try {
     record = await packProfileRecord(input.profileId)
+    // Fakultet za ovu vrstu rada ili studij ne navodi stil: vrijedi onaj na kojem se slažu ostali profili ustanove, ispred zadanog za struku.
+    if (unitId() && !overlayFor() && !record?.hint.citation && !record?.hint.draft?.citation) shared = await unitCitation(unitId())
   } catch {
     throw new AgentInputUnavailableError()
   }
-  return { profile: record?.hint ?? null, overlay: engineOverlay(input, record?.unitId) }
+  const overlay = overlayFor() ?? (shared ? { id: `ustanova-${unitId()}`, unitId: unitId(), label: 'opće pravilo ustanove', source: `citatni stil na kojem se slaže svih ${shared.profiles} profila ustanove koji ga navode; za ovu vrstu rada nije potvrđen`, citation: shared.citation } : null)
+  return { profile: record?.hint ?? null, overlay }
 }
 
 /**

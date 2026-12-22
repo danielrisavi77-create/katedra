@@ -144,14 +144,14 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
  * (naziv, što definirati, što pretpostaviti), bez doprinosa i podataka, pa ni bez zahtjeva za
  * vlastitom tablicom; nije dulji od nekadašnjeg retka razine u briefu.
  */
-export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null } = {}): string {
+export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null; workType?: LegacyWorkType } = {}): string {
   if (options.compact) {
     const g = levelGuidance(level, reader)
     const lines = [`RAZINA: ${g.razina_naziv}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`]
     if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
     return straightQuotes(lines.join('\n'))
   }
-  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null }).map(stripInternalRefs).join('\n')
+  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null, workType: options.workType }).map(stripInternalRefs).join('\n')
 }
 
 /** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */
@@ -323,7 +323,7 @@ export function buildAgentSystemPrompt(agent: AgentId, options: DoctrineOptions)
     DOCTRINE_COMMON,
     styleBlock(),
     `VRSTA RADA: ${WORK_TYPE_LABEL[options.workType]}.`,
-    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research }),
+    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research, workType: options.workType }),
     researchKindBlock(options.research),
     profileBlock(options.profile),
     DOCTRINE_BY_AGENT[agent],

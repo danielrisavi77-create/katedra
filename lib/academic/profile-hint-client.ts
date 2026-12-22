@@ -5,7 +5,9 @@
 
 import type { DisplayRule } from '../manuscript/palette'
 import type { DocumentFacts, Margins } from './document-format'
+import type { LegacyWorkType } from '../manuscript/types'
 import { normalizeProfileDraft, normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
+import { ruleCoverage, type RuleCoverage } from './rule-coverage'
 
 const PACK_URL = '/katedra-pack.json'
 
@@ -36,6 +38,7 @@ type PackProfile = {
   pageNumbering?: unknown
   footnoteSize?: unknown
   titlePage?: unknown
+  workTypes?: unknown
 }
 
 type PackUnit = { id?: string; name?: string; inst?: string }
@@ -99,6 +102,21 @@ export async function loadProfileHint(profileId?: string | null): Promise<Doctri
   if (!profileId) return null
   const profile = (await readPack())?.profiles.get(profileId)
   return profile ? toHint(profile) : null
+}
+
+const PACK_WORK_TYPE: Record<LegacyWorkType, string> = { s: 'seminar', z: 'final', d: 'graduate', p: 'specialist', r: 'doctoral' }
+
+/** Što o pravilima znamo za ustanovu, studij i vrstu rada; null kad paket nije dostupan (tada se ništa ne tvrdi). */
+export async function loadRuleCoverage(input: { profileId?: string | null; unitId?: string | null; workType: LegacyWorkType }): Promise<RuleCoverage | null> {
+  const pack = await readPack()
+  if (!pack) return null
+  const profile = input.profileId ? pack.profiles.get(input.profileId) : undefined
+  const unit = pack.units.get(profile?.unitId || input.unitId || '')
+  const type = PACK_WORK_TYPE[input.workType]
+  const profilesForType = unit ? [...pack.profiles.values()].filter((item) => item.unitId === unit.id && Array.isArray(item.workTypes) && item.workTypes.includes(type)).length : 0
+  // Profil druge vrste rada (student je promijenio vrstu) ne vrijedi kao pravilo za ovu.
+  const applies = profile && (!Array.isArray(profile.workTypes) || profile.workTypes.includes(type))
+  return ruleCoverage({ workType: input.workType, profile: applies ? toHint(profile) : null, unitName: unit?.name, profilesForType })
 }
 
 const text = (value: unknown, max: number): string | undefined =>

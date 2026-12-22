@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
 import { signUpErrorMessage } from '@/lib/auth/auth-error-messages'
+import { captchaFailureMessage, isCaptchaError } from '@/lib/auth/captcha'
+import { AuthCaptcha, useAuthCaptcha } from '../auth-captcha'
 import LegalSummaryModal from '../legal-summary-modal'
 import { ThemeToggle } from '../theme-toggle'
 import BrandMark from '../brand-mark'
@@ -31,6 +33,7 @@ export default function RegistracijaPage() {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const [loading, setLoading] = useState(false)
+  const captcha = useAuthCaptcha()
 
   const passwordTooShort = error === 'Lozinka mora imati barem 8 znakova.'
 
@@ -41,13 +44,16 @@ export default function RegistracijaPage() {
     if (!agree) { setError('Za registraciju moraš prihvatiti Uvjete korištenja i Politiku privatnosti.'); return }
     setLoading(true)
     try {
+      const { token: captchaToken, reason } = await captcha.getToken()
+      if (reason === 'aborted') return
       const authRedirect = resolveRegistrationRedirect()
       const supabase = createClient()
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: buildEmailRedirect(authRedirect) },
+        options: { emailRedirectTo: buildEmailRedirect(authRedirect), captchaToken },
       })
+      if (isCaptchaError(error)) { setError(captchaFailureMessage(reason)); return }
       if (error) { setError(signUpErrorMessage(error)); return }
 
       // Supabase intentionally obscures whether a confirmed account already exists:
@@ -59,6 +65,8 @@ export default function RegistracijaPage() {
       }
 
       if (data.session) { router.push(authRedirect); return }
+      // Adresa se tijekom čekanja mogla promijeniti; potvrda mora navesti onu na koju je poslan link.
+      setEmail(email)
       setDone(true)
     } catch {
       setError('Registracija trenutno nije dostupna.')
@@ -155,6 +163,7 @@ export default function RegistracijaPage() {
                 Gumb postaje aktivan kad označiš da se slažeš s Uvjetima korištenja i Politikom privatnosti.
               </p>
             )}
+            <AuthCaptcha slotRef={captcha.slotRef} needsAction={captcha.needsAction} />
             <button
               type="submit"
               className="copy-btn k-auth-primary-btn"
