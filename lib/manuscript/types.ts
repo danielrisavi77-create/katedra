@@ -112,5 +112,9 @@ export interface ManuscriptSnapshotV1 {
   projectId: string
   reason: string
   createdAt: string
+  /** Kad je kopija spremljena (createdAt je vrijeme zadnje izmjene rukopisa); starije kopije ga nemaju. */
+  savedAt?: string
+  /** Povremena kopija velikog rada koji ne stane u povijest verzija; ima vlastitu granicu. */
+  auto?: boolean
   manuscript: ManuscriptV1
 }

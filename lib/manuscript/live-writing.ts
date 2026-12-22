@@ -42,6 +42,9 @@ export interface ChapterCitationCheck {
   stale?: boolean
 }
 
+/** Napisano potpoglavlje: kad se poglavlje prekine, ponovni pokušaj ga preuzima umjesto da ga plati drugi put. */
+export interface LiveChapterPart { index: number; heading: string; text: string }
+
 export interface LiveChapter {
   taskId: string
   sectionId: string
@@ -68,6 +71,10 @@ export interface LiveChapter {
   notes?: string[]
   /** RP7: student je uredio tekst nakon provjera; nalazi vrijede za izvorni nacrt, a "provjereno" vise ne vrijedi. */
   checksStale?: boolean
+  /** Dovršena potpoglavlja nedovršenog poglavlja; dovršeno poglavlje ih nema. */
+  parts?: LiveChapterPart[]
+  /** Zapis u AI evidenciji (ai-ledger), da se odluka upiše i nakon osvježavanja stranice. */
+  proposalId?: string
 }
 
 export interface LiveSessionError { message: string; kind: LiveErrorKind; taskId?: string }
@@ -91,11 +98,14 @@ export interface LiveSession {
 
 export type LiveAction =
   | { type: 'init'; source: LiveSessionSource; tasks: LiveTask[] }
-  | { type: 'start_task'; taskId: string; activity?: string }
+  | { type: 'start_task'; taskId: string; activity?: string; proposalId?: string }
   | { type: 'set_activity'; taskId: string; activity: string }
   | { type: 'complete_task'; taskId: string; note?: string }
   | { type: 'append_text'; taskId: string; delta: string }
   | { type: 'set_text'; taskId: string; text: string }
+  | { type: 'set_part'; taskId: string; part: LiveChapterPart }
+  /** Sesija vraćena s uređaja nakon osvježavanja (live-session-store). */
+  | { type: 'restore'; session: LiveSession }
   | { type: 'finish_chapter'; taskId: string; interrupted?: boolean }
   | { type: 'start_citation_check'; taskId: string; findings: CitationFinding[]; uncitedSources: string[] }
   | { type: 'citation_check_done'; taskId: string; findings: CitationFinding[] }
@@ -193,7 +203,7 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       const task = session.tasks.find((item) => item.id === action.taskId)
       if (!task) return session
       const base = patchTask({ ...session, phase: 'running', activeTaskId: task.id, error: null }, task.id, { status: 'running', activity: action.activity, error: undefined })
-      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined }) : base
+      return isChapterTask(task) ? patchChapter(base, task.id, { text: '', decision: 'pending', interrupted: false, edited: false, citations: undefined, checks: undefined, checksStale: undefined, ...(action.proposalId ? { proposalId: action.proposalId } : {}) }) : base
     }
     case 'set_activity': return patchTask(session, action.taskId, { activity: action.activity })
     case 'complete_task': {
@@ -206,11 +216,16 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       return patchChapter(session, action.taskId, { text: chapter.text + action.delta })
     }
     case 'set_text': return patchChapter(session, action.taskId, { text: action.text })
+    case 'set_part': {
+      const parts = session.chapters[action.taskId]?.parts ?? []
+      return patchChapter(session, action.taskId, { parts: [...parts.filter((part) => part.index !== action.part.index), action.part] })
+    }
+    case 'restore': return action.session
     case 'finish_chapter': {
       const chapter = session.chapters[action.taskId]
       if (!chapter) return session
       const hasText = chapter.text.trim().length > 0
-      const next = patchTask(patchChapter(session, action.taskId, { interrupted: Boolean(action.interrupted) }), action.taskId, hasText ? { status: 'needs_decision', activity: action.interrupted ? 'Prekinuto. Provjeri što je stiglo.' : 'Poglavlje je spremno za tvoju odluku.' } : { status: 'pending', activity: undefined })
+      const next = patchTask(patchChapter(session, action.taskId, { interrupted: Boolean(action.interrupted), ...(action.interrupted ? {} : { parts: undefined }) }), action.taskId, hasText ? { status: 'needs_decision', activity: action.interrupted ? 'Prekinuto. Provjeri što je stiglo.' : 'Poglavlje je spremno za tvoju odluku.' } : { status: 'pending', activity: undefined })
       return settle({ ...next, activeTaskId: next.activeTaskId === action.taskId ? null : next.activeTaskId })
     }
     case 'start_citation_check': {

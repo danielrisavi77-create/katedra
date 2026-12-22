@@ -42,6 +42,10 @@ export interface CheckedChapterInput {
    * se preuzimaju bez poziva modela. Bez njega poglavlje se piše cijelo.
    */
   previous?: { attempt: number; text: string; checks: AutopilotChecksV1 } | null
+  /** Potpoglavlja napisana prije prekida: preuzimaju se bez poziva modela ako im je naslov u planu isti. */
+  done?: ReadonlyArray<{ index: number; heading: string; text: string }>
+  /** Dovršeno potpoglavlje, čim stigne. */
+  onPart?: (part: { index: number; heading: string; text: string }) => void
 }
 
 export type CheckedChapterResult =
@@ -74,9 +78,12 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
   let text: string
   if (parts) {
     written = []
+    const earlier = new Map(revision ? [] : (input.done ?? []).filter((item) => item.text.trim()).map((item) => [`${item.index}:${item.heading}`, item.text] as const))
     for (const part of parts) {
-      const kept = revision?.kept.get(part.index)
-      if (kept !== undefined) { written.push({ part, text: kept }); continue }
+      const resumed = earlier.get(`${part.index}:${part.heading}`)
+      const kept = revision?.kept.get(part.index) ?? resumed
+      if (resumed !== undefined) paid += 1
+      if (kept !== undefined) { written.push({ part, text: kept }); if (resumed !== undefined) input.show(stitchParts(written)); continue }
       const stitched = stitchParts(written)
       const previous = written.length
         ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) }
@@ -93,6 +100,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
           written.push({ part, text: verdict.safe ? output : target.previous })
           revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
         } else written.push({ part, text: output })
+        input.onPart?.({ index: part.index, heading: part.heading, text: written[written.length - 1].text })
       } catch (error) {
         if (!paid) throw error
         // Revizija ne gubi postojeci tekst: ostala potpoglavlja zadrzavaju tekst prethodnog kruga.

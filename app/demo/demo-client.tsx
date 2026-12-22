@@ -69,7 +69,8 @@ export function DemoClient({ sellablePasses = [], fetcher = fetch, store: inject
     manuscriptRef.current = next
     setManuscriptState(next)
     // Tekst rada ostaje lokalan (IndexedDB, kao u /pisi); kvar lokalne pohrane ne zaustavlja demonstraciju.
-    void store().save(next).catch(() => undefined)
+    // Ako je demo otvoren i u drugoj kartici, ne prepisuje se: ova verzija ostaje kao sigurnosna kopija.
+    void store().save(next, { keepCopy: 'Demo iz druge kartice' }).catch(() => undefined)
   }, [store])
 
   const loadCatalog = useCallback(() => loadDemoCatalog(fetcher), [fetcher])

@@ -22,7 +22,8 @@ export type VersionReason = 'auto' | 'manual' | 'before_restore'
 export interface ManuscriptVersion {
   id: string
   createdAt: string
-  reason: VersionReason
+  /** `copy`: sigurnosna kopija iz IndexedDB (snapshot-versions.ts); u localStorage se ne zapisuje. */
+  reason: VersionReason | 'copy'
   label: string
   wordCount: number
   sectionCount: number
@@ -152,7 +153,7 @@ export function restoreManuscriptVersion(current: ManuscriptV1, version: Manuscr
 export function createVersionSnapshotController(options: {
   storage: () => StorageLike | null
   delayMs?: number
-  onRecorded?: (result: RecordResult) => void
+  onRecorded?: (result: RecordResult, manuscript: ManuscriptV1) => void
 }) {
   let timer: ReturnType<typeof setTimeout> | null = null
   const clear = () => { if (timer) clearTimeout(timer); timer = null }
@@ -161,7 +162,7 @@ export function createVersionSnapshotController(options: {
       clear()
       timer = setTimeout(() => {
         timer = null
-        options.onRecorded?.(recordManuscriptVersion(options.storage(), manuscript, { reason: 'auto' }))
+        options.onRecorded?.(recordManuscriptVersion(options.storage(), manuscript, { reason: 'auto' }), manuscript)
       }, options.delayMs ?? VERSION_HISTORY_DEBOUNCE_MS)
     },
     cancel: clear,
