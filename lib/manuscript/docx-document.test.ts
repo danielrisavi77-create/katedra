@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom'
 import { describe, expect, it } from 'vitest'
 
 import { resolveDocumentFormat, type DocumentFacts } from '../academic/document-format'
-import { buildManuscriptDocument, captionKind, stripHeadingNumber, type TitlePageInfo } from './docx-document'
+import { buildManuscriptDocument, captionKind, docxFilename, stripHeadingNumber, type TitlePageInfo } from './docx-document'
 import { createManuscript } from './model'
 import type { ManuscriptV1, TiptapNode } from './types'
 
@@ -592,5 +592,11 @@ describe('pomoćna pravila izvoza', () => {
     expect(captionKind('U tablici 2 vidi se trend.')).toBeNull()
     expect(captionKind('Tablica pokazuje trend.')).toBeNull()
     expect(captionKind(`Tablica 1. ${'x'.repeat(400)}`)).toBeNull()
+  })
+})
+
+describe('docxFilename', () => {
+  it('hrvatska slova ne razbijaju riječi u nazivu datoteke', () => {
+    expect(docxFilename('Tržište rada: čimbenici i šanse', new Date('2026-09-01T10:00:00Z'))).toBe('Trziste-rada-cimbenici-i-sanse-2026-09-01.docx')
   })
 })
