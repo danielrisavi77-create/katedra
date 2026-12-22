@@ -2,7 +2,7 @@
 
 import { SEVERITY_LABEL } from '../../../../lib/manuscript/citation-check'
 import type { LiveChapter, LiveSession } from '../../../../lib/manuscript/live-writing'
-import { citationLine, findingLabel, isAuthorFinding, mentorNote, neutralNote } from './studio-model'
+import { citationLine, findingLabel, findingText, mentorNote } from './studio-model'
 
 export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
   const check = chapter.citations
@@ -32,7 +32,7 @@ export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
                 <span className="lws-cite-problem">{findingLabel(finding)}</span>
               </div>
               <blockquote className="lws-cite-quote">{finding.quote}</blockquote>
-              <p className="lws-cite-note">{isAuthorFinding(finding) ? finding.note : neutralNote(finding.note)}</p>
+              <p className="lws-cite-note">{findingText(finding)}</p>
             </li>
           ))}
         </ul>

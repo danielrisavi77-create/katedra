@@ -36,6 +36,11 @@ import {
 } from '../../manuscript/autopilot'
 import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import { priorFootnotes } from '../../manuscript/footnotes'
+import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../manuscript/citation-check'
+import { protectionFor } from '../../manuscript/source-repair/policy'
+import { citationCheckOutput } from '../../manuscript/source-repair/record'
+import { repairSources } from '../../manuscript/source-repair/run'
+import type { RepairAction, RepairBudget, RepairStop } from '../../manuscript/source-repair/types'
 import { createManuscript } from '../../manuscript/model'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
@@ -67,6 +72,23 @@ export interface PlanReport {
   structure: 'apply' | 'context' | null
 }
 
+/** Popravak izvora nakon provjere citata: isti modul i iste granice kao u pregledniku i na serveru. */
+export interface SourceRepairReport {
+  /** Mjesta s nalazom prije popravka (lokalni i modelski nalazi iste rečenice su jedno mjesto). */
+  before: number
+  /** Popravci koje dokazuje sam kod i popravci koje je predložio model (svi su prošli ponovljenu provjeru). */
+  byCode: number
+  byModel: number
+  /** Mjesta s nalazom nakon popravka, uključivo nova koja je našla ponovljena provjera. */
+  open: number
+  calls: number
+  repairs: Array<{ action: RepairAction; model: boolean; before: string; after: string }>
+  stoppedBy?: RepairStop
+  note?: string
+}
+/** Ciljana pretraga traži mrežu, probir i dohvat punog teksta usred pisanja; tok datoteka ih izvodi samo prije plana. */
+export const REPAIR_SEARCH_OMITTED = 'Ciljana pretraga novih izvora je izostavljena (kao na serveru): popravak radi samo s izvorima rada, pa je broj otvorenih mjesta veći ili jednak onome u pregledniku.'
+
 export interface ChapterReport {
   title: string
   /** Koraci modela ovog poglavlja redom (dijelovi, popravak, provjere citata). */
@@ -76,6 +98,7 @@ export interface ChapterReport {
   checks: AutopilotChecksV1 | null
   citationCheck: 'provedena' | 'ceka' | `preskočena: ${string}`
   note?: string
+  sourceRepair?: SourceRepairReport
   /** Popis napomena nakon teksta iz odgovora modela (RUČNO PROVJERI); nije u tekstu poglavlja. */
   notes?: string[]
 }
@@ -145,7 +168,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  * Pisanje Katedrina rada korak po korak istim redom kao studio i autopilot. Staje na prvom koraku bez odgovora
  * (stanje `ceka`); koraci čiji ulaz ne ovisi jedan o drugome (dijelovi provjere citata) zapisuju se u istom prolazu.
  */
-export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }, options: PaperOptions = { maxPlanRevisions: 5 }): PipelineResult {
+export async function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }, options: PaperOptions = { maxPlanRevisions: 5 }): Promise<PipelineResult> {
   const result: PipelineResult = {
     status: 'ceka', pending: [], steps: [], citationChecks: {}, evidencePassages: {}, passages: [], chapterPassages: {}, chapters: [], approvedPlan: null,
     plan: { rounds: [], revisions: 0, maxRevisions: options.maxPlanRevisions, approval: null, structure: null },
@@ -230,7 +253,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(drafted, signals) })
   }
   // Isti stil za provjere i popis kao u uputi piscu.
-  const paperStyle = manuscriptCitationStyle({ citationStyle: testCase.citationStyle, unitId: testCase.unitId }, testCase.profileHint ?? null).key
+  const paperChoice = manuscriptCitationStyle({ citationStyle: testCase.citationStyle, unitId: testCase.unitId }, testCase.profileHint ?? null)
+  const paperStyle = paperChoice.key
   result.planOrigin = drafted.origin
   const approved = gate.passed ? approvePlan(drafted, testCase.workType, SIMULATED_APPROVAL_AT) : null
   if (!approved) { result.status = 'plan-odbijen'; return result }
@@ -247,6 +271,8 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
 
   // 3. Poglavlja: po potpoglavlju, provjere, najviše jedan popravak, provjera citata.
   const texts = new Map<string, string>()
+  // Zajednička potrošnja popravka za cijeli rad; računa se iznova iz istih odgovora, pa je pri nastavku ista.
+  const repairBudget: RepairBudget = { calls: 0, searches: 0 }
   let previous: { title: string; text: string } | null = null
   // Isto kao autopilot-run: fusnote ranijih poglavlja, izvori rada i disciplina za provjeru bilježaka (pravni ključevi).
   const footnoteContext = (sectionId: string) => ({
@@ -408,6 +434,48 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     else {
       const merged = mergeCitationCheckOutputs(outputs)
       result.citationChecks[section.title] = merged.ok === false ? `nečitljiv odgovor provjere za dio ${merged.part}: ${merged.reason}` : merged.raw
+    }
+
+    // Popravak izvora iza provjere citata (lib/manuscript/source-repair). Svaki poziv je zaseban korak; kad odgovora još
+    // nema, tok staje, a pri nastavku isti odgovori daju iste sljedeće zahtjeve.
+    const parsedCheck = parseCitationCheckResponse(result.citationChecks[section.title], text)
+    if (!parsedCheck.ok) { report.sourceRepair = { before: 0, byCode: 0, byModel: 0, open: 0, calls: 0, repairs: [], note: 'nije pokrenut: odgovor provjere citata nije čitljiv' }; continue }
+    const checkEvidence = citationEvidence(text, passages, result.passages, msources)
+    const findings = mergeFindings(scanChapterCitations(text, msources, checkEvidence).findings, parsedCheck.findings)
+    if (!findings.length) { report.sourceRepair = { before: 0, byCode: 0, byModel: 0, open: 0, calls: 0, repairs: [] }; continue }
+    let missing = false
+    let failure = ''
+    let repairCalls = 0
+    const askRepair = async (task: Record<string, unknown>, context: Record<string, unknown>): Promise<string> => {
+      repairCalls += 1
+      const name = `popravak-izvora-${tag}-${repairCalls}${task.kind === 'citation_check' ? '-provjera' : ''}`
+      let answer: StepAnswer | null
+      try { answer = ask(name, task, context) } catch (error) { failure = errorText(error); throw error }
+      if (!answer) { missing = true; throw new Error('čeka odgovor') }
+      return answer.text
+    }
+    const repaired = await repairSources({
+      text, findings, material: { sources: msources, records: evidence.records, abstractFirstPage: testCase.unitId === 'fpzg' }, evidence: checkEvidence,
+      style: { key: paperChoice.key, pages: paperChoice.pages, footnotes: paperChoice.footnotes, numeric: paperChoice.numeric },
+      protection: protectionFor({ meta: dataMeta, sources: msources }), budget: repairBudget, signal: new AbortController().signal,
+      ports: {
+        propose: (repairItems, chosen) => askRepair({ kind: 'source_repair', sectionId: section.id }, { repairItems, ...(chosen.length ? { evidence: chosen } : {}) }),
+        check: (chapterText, chosen) => askRepair({ kind: 'citation_check', sectionId: section.id }, { chapterText, ...readContext, ...(chosen.length ? { evidence: chosen } : {}) }),
+        current: () => true, isBudgetError: () => false,
+      },
+    })
+    if (missing) return result
+    const { log } = repaired
+    report.sourceRepair = {
+      before: findings.length, byCode: log.repairs.filter((item) => !item.model).length, byModel: log.repairs.filter((item) => item.model).length,
+      open: repaired.findings.length, calls: log.calls, repairs: log.repairs.map(({ action, model, before, after }) => ({ action, model, before, after })),
+      ...(log.stoppedBy ? { stoppedBy: log.stoppedBy } : {}), ...(failure ? { note: failure } : {}),
+    }
+    if (log.repairs.length) {
+      text = repaired.text
+      texts.set(section.id, text)
+      previous = { title: section.title, text: text.slice(-PREVIOUS_PART_TAIL) }
+      result.citationChecks[section.title] = citationCheckOutput(repaired.findings)
     }
   }
 

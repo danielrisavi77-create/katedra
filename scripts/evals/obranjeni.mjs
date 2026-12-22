@@ -18,7 +18,7 @@
 // Tijek je produkcijski (lib/quality/obranjeni/pipeline.ts): plan, PLAN GATE (neuspio plan ide u plan-popravak s razlozima, najviše
 // MAX_PLAN_REVISIONS iz studija), simulirano odobrenje (označeno u izvješću), poglavlja po potpoglavlju (poglavlje-NN-dio-M), provjere
 // lib/agents/autopilot-checks, najviše jedan popravak (poglavlje-NN-popravak) koji verify-rewrite mora prihvatiti, provjera citata po
-// dijelovima, sazetak i summary, pa sud. Izvješće po poglavlju: isporučeno ili provjereno, HARD i SIGNAL, popravak, pokrivenost.
+// dijelovima, popravak izvora (popravak-izvora-NN-K, bez ciljane pretrage), sazetak i summary, pa sud. Izvješće po poglavlju: isporučeno ili provjereno, HARD i SIGNAL, popravak, pokrivenost.
 // Ponovno pokretanje nastavlja. Trošak je "procjena po cjeniku API-ja"; sudac istog davatelja označen je u izvješću.
 // Zivi prolaz traga klijenta (--client) i kljuceve OBA davatelja (pisac i sudac, razliciti). Bez toga: "preskoceno: nema kljuca".
 // Izlaz: 0 u redu (i preskoceno), 1 pala tvrda provjera ili sličnost iznad praga, 2 neispravna uporaba.
@@ -293,7 +293,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
     const queries = found.result?.queries ?? stored?.queries ?? []
-    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions })
+    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions })
     entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     // Tijek kao u produkciji: PLAN GATE, (simulirano) odobrenje, poglavlja s provjerama i popravkom.
     entry.plan = paper.plan

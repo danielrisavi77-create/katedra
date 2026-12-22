@@ -264,7 +264,7 @@ function internalLocatorFindings(text: string): AutopilotCheckFinding[] {
   const hits = [...text.matchAll(INTERNAL_LOCATOR)]
   if (!hits.length) return []
   const shown = [...new Set(hits.map(([hit]) => hit.trim()))].slice(0, 5).join(', ')
-  return [{ id: 'interni-lokator', source: 'oznake', level: 'SIGNAL', message: `${hits.length} × interni broj odlomka u citatu (${shown})`, advice: `Takav broj ${INTERNAL_LOCATOR_NOTE}`, excerpt: clip(text.slice(Math.max(0, (hits[0].index ?? 0) - 100), (hits[0].index ?? 0) + 40)) }]
+  return [{ id: 'interni-lokator', source: 'oznake', level: 'SIGNAL', message: `${hits.length} × interni broj odlomka u citatu (${shown})`, advice: `Takav broj ${INTERNAL_LOCATOR_NOTE} Zamijeni ga stranicom, a u sudskoj odluci brojem točke; dok ih ne potvrdiš, stavi [PROVJERI STR.].`, excerpt: clip(text.slice(Math.max(0, (hits[0].index ?? 0) - 100), (hits[0].index ?? 0) + 40)) }]
 }
 
 function markerFindings(text: string): AutopilotCheckFinding[] {

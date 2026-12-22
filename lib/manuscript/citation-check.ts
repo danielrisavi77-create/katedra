@@ -12,6 +12,7 @@ import { foldName, isInflectedName, plainHyphens } from '../academic/name-fold'
 import { institutionName } from '../server/sources/normalize'
 import { MARKERS } from '../academic/markers'
 import { keyGroups, parenthesizedNumbers } from './citation-keys'
+import { describeOnly } from './finding-note'
 import { citedFamilies, footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
@@ -77,7 +78,7 @@ export const PROBLEM_LABEL: Record<CitationProblem, string> = {
   bez_izvora: 'Bez izvora',
   izvor_ne_podupire: 'Izvor ne podupire tvrdnju',
   brojka_nije_u_izvoru: 'Brojka nije u izvoru',
-  provjeri_stranicu: 'Provjeri stranicu',
+  provjeri_stranicu: 'Stranica nije potvrđena',
   izvor_nije_na_popisu: 'Izvor nije na popisu',
   oznaka: 'Oznaka u tekstu',
   brojka_bez_izvora: 'Brojka bez izvora',
@@ -121,10 +122,10 @@ const MARKER_SEVERITY: Record<string, CitationSeverity> = {
   [MARKERS.checkGazette]: 'sitno',
 }
 const MARKER_NOTE: Record<string, string> = {
-  [MARKERS.needsSource]: 'Tvrdnja čeka izvor. Dodaj izvor koji je doista imaš, ili je ukloni.',
-  [MARKERS.checkPage]: 'Stranica nije potvrđena. Provjeri je u samom izvoru prije predaje.',
-  [MARKERS.checkArticle]: 'Broj članka nije potvrđen. Provjeri ga u propisu prije predaje.',
-  [MARKERS.checkGazette]: 'Broj Narodnih novina nije potvrđen. Provjeri ga prije predaje.',
+  [MARKERS.needsSource]: 'Za ovu tvrdnju još nije nađen izvor koji je nosi.',
+  [MARKERS.checkPage]: 'Nijedan pročitani odlomak izvora još ne nosi potvrdu te stranice.',
+  [MARKERS.checkArticle]: 'Broj članka stoji u tekstu bez potvrde u propisu.',
+  [MARKERS.checkGazette]: 'Broj objave stoji u tekstu bez potvrde.',
 }
 
 const markerPattern = /\[(?:TREBA IZVOR|PROVJERI STR\.|PROVJERI ČL\.|PROVJERI NN BR\.|PODATAK:[^\]\n]*)\]/g
@@ -595,7 +596,7 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
  * 2026-12-22, pravo). Oznaka odluke ("odl. 12/2019", "odl. br. 5") nije taj oblik.
  */
 export const INTERNAL_LOCATOR = /(?<![\p{L}\p{N}])odl\.\s*\d{1,4}(?![\d/]|\.?\s*\/)(?:\.?\s*(?:[,–-]|do|i)\s*\d{1,4}(?![\d/]))*/giu
-export const INTERNAL_LOCATOR_NOTE = 'je interni redni broj odlomka, ne oznaka u izvoru. Zamijeni ga stranicom, a u sudskoj odluci brojem točke; dok ih ne potvrdiš, stavi [PROVJERI STR.].'
+export const INTERNAL_LOCATOR_NOTE = 'je interni redni broj odlomka, ne oznaka u izvoru.'
 
 /** Odlomak punog teksta izvora (EvidenceSnapshot), dovoljno za provjeru brojki. */
 export interface CitationPassage { sourceId: string; text: string }
@@ -605,14 +606,14 @@ function numberFinding(finding: NumberFinding, label: (id: string) => string): C
   if (finding.verdict === 'krivi_izvor') {
     return makeFinding({
       quote: finding.sentence, problem: 'brojka_iz_drugog_izvora', severity: 'kriticno', origin: 'local',
-      note: `Brojka ${finding.number} nije u građi izvora koji rečenica citira (${cited}), a stoji u građi izvora ${finding.foundIn.map(label).join('; ')}. Provjeri kojem izvoru brojka pripada.`,
+      note: `Brojka ${finding.number} nije u građi izvora koji rečenica citira (${cited}), a stoji u građi izvora ${finding.foundIn.map(label).join('; ')}.`,
     })
   }
   return makeFinding({
     quote: finding.sentence, problem: 'brojka_nije_u_gradi', severity: finding.citedFullText ? 'vazno' : 'sitno', origin: 'local',
     note: finding.citedFullText
-      ? `Brojke ${finding.number} nema u sažetku ni u pročitanim odlomcima izvora ${cited}. Provjeri je u izvoru ili je ukloni.`
-      : `Brojke ${finding.number} nema u sažetku izvora ${cited}; puni tekst nije pročitan, pa je provjeri u izvoru.`,
+      ? `Brojke ${finding.number} nema u sažetku ni u pročitanim odlomcima izvora ${cited}.`
+      : `Brojke ${finding.number} nema u sažetku izvora ${cited}; puni tekst nije pročitan.`,
   })
 }
 
@@ -640,7 +641,7 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
       if (citation.kind === 'numeric') {
         for (const number of citation.numbers ?? []) {
           if (number >= 1 && number <= sources.length) cited.add(number - 1)
-          else if (citation.keyed) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Ključ ${citation.raw} ne odgovara nijednom izvoru ovog rada. Dodaj izvor ili zamijeni citat.`, severity: 'kriticno', origin: 'local' }))
+          else if (citation.keyed) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Ključ ${citation.raw} ne odgovara nijednom izvoru ovog rada.`, severity: 'kriticno', origin: 'local' }))
           else findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `Citat ${citation.raw} upućuje na izvor br. ${number}, a na popisu izvora ih je ${sources.length}.`, severity: 'kriticno', origin: 'local' }))
         }
         continue
@@ -649,12 +650,12 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
       if (!match) { if (citation.kind === 'footnote' ? citation.piece?.checkable : !isMarkedCitation(sentence, citation.raw)) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} nema pripadajući izvor na popisu izvora ovog rada.`, severity: 'kriticno', origin: 'local' })) }
       else {
         for (const index of indexesOf(match)) cited.add(index)
-        if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} navodi godinu ${citation.year ?? citation.piece?.years.join(', ')}, a izvor na popisu je iz ${match.yearMismatch}. Provjeri na koji se izvor misli.`, severity: 'vazno', origin: 'local' }))
+        if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} navodi godinu ${citation.year ?? citation.piece?.years.join(', ')}, a izvor na popisu je iz ${match.yearMismatch}.`, severity: 'vazno', origin: 'local' }))
       }
     }
     if (hasStatNumber(stripped) && !sentence.match(markerPattern)) {
       const near = [parsed[position - 1], item, parsed[position + 1]].some((other) => other && (other.citations.length > 0 || other.sources.length > 0))
-      if (!near) findings.push(makeFinding({ quote: sentence, problem: 'brojka_bez_izvora', note: 'Brojka ili postotak bez citata u blizini. Dodaj izvor u kojem ta brojka stvarno stoji ili je ukloni.', severity: 'vazno', origin: 'local' }))
+      if (!near) findings.push(makeFinding({ quote: sentence, problem: 'brojka_bez_izvora', note: 'Brojka ili postotak bez citata u blizini.', severity: 'vazno', origin: 'local' }))
     }
   })
 
@@ -737,7 +738,8 @@ export function parseCitationCheckResponse(raw: string, chapterText: string): Ci
     const severity: CitationSeverity = row.severity === 'kriticno' || row.severity === 'vazno' || row.severity === 'sitno' ? row.severity : 'vazno'
     const relation = relationForProblem(problem, row.relation)
     const sourceKey = typeof row.source === 'string' && /^[IX]\d{1,4}$/.test(row.source.trim()) ? row.source.trim() : undefined
-    const base = typeof row.note === 'string' && row.note.trim() ? row.note.trim().slice(0, 400) : PROBLEM_LABEL[problem as CitationProblem]
+    // Model zna napisati i nalog studentu; u bilješku ulazi samo opis otvorenog mjesta.
+    const base = (typeof row.note === 'string' ? describeOnly(row.note.trim().slice(0, 400)) : '') || `${PROBLEM_LABEL[problem as CitationProblem]}.`
     // Kontekstualizacija, proturječje i potpora uz nepotvrđenu stranicu vidljivi su u bilješci (sučelje prikazuje bilješku).
     const note = relation === 'contextualizes' || relation === 'contradicts' || relation === 'supports' ? `${RELATION_LABEL[relation]}${sourceKey ? ` (${sourceKey})` : ''}. ${base}` : base
     findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')), ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}) }))

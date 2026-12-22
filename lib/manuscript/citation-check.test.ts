@@ -201,7 +201,8 @@ describe('odnos izvora prema tvrdnji u odgovoru provjere (supports, contextualiz
     const parsed = parseCitationCheckResponse(pageOnly, text)
     if (parsed.ok === false) throw new Error(parsed.reason)
     expect(parsed.findings[0]).toMatchObject({ problem: 'provjeri_stranicu', relation: 'supports', sourceKey: 'I2' })
-    expect(parsed.findings[0].note).toBe('Izvor podupire tvrdnju (I2). Tvrdnja je u izvatku sažetka; upiši stranicu iz punog teksta.')
+    // Nalog iz odgovora modela ispada iz bilješke, opis ostaje (finding-note).
+    expect(parsed.findings[0].note).toBe('Izvor podupire tvrdnju (I2). Tvrdnja je u izvatku sažetka.')
     expect(parsed.findings[1]).toMatchObject({ problem: 'izvor_ne_podupire', sourceKey: 'I1' })
     expect(parsed.findings[1].relation).toBeUndefined()
     expect(relationForProblem('provjeri_stranicu', 'supports')).toBe('supports')
