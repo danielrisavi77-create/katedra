@@ -10,6 +10,8 @@ import { scanChapterCitations } from '../../manuscript/citation-check'
 import { checkHypotheses } from '../../quality/numbers/hypotheses'
 import { citationsIn } from '../../quality/style/citation-refs'
 import { FULL_LIMITS } from './budget'
+import { buildTaskMessages } from './index'
+import { parseWritingTaskRequest } from './request'
 import { buildChapterInstruction, drawnKind, numberedVisuals } from './autopilot-prompts'
 
 const plan = {
@@ -36,6 +38,31 @@ describe('opseg prema građi', () => {
     expect(upute(400, 0.95)).toContain('ciljaj na 570')
     expect(upute(400, 0.5)).toContain('toliko je i dosta')
     expect(upute(null, 0.95)).toContain('ciljaj na 600')
+  })
+})
+
+describe('zbroj potpoglavlja i građa poglavlja', () => {
+  const uputa = (abstracts: boolean) => {
+    const sub = (title: string) => ({ title, content: 'Opis', words: 400, sources: ['I1', 'I2'] })
+    const parsed = parseWritingTaskRequest({
+      projectId: 'p1',
+      task: { kind: 'chapter_draft', sectionId: 'a', part: 1 },
+      context: {
+        manuscript: {
+          title: 'Rad', workType: 'z', meta: {},
+          sections: [{ id: 'a', title: 'Teorijski okvir', kind: 'chapter', text: '' }],
+          sources: ['s1', 's2'].map((id, index) => ({ id, title: `Djelo ${id}`, authors: `Autor${index}, A.`, year: '2020', type: 'article', verified: true, ...(index === 0 || abstracts ? { abstract: Array(120).fill('riječ').join(' ') } : {}) })),
+        },
+        plan: { thesis: 'T', question: 'P', perspectives: [], chapters: [{ kind: 'chapter', sectionId: 'a', title: 'Teorijski okvir', role: 'teorija', content: 'Opis', pages: 3, visuals: [], sources: ['I1', 'I2'], subchapters: [sub('Prvi'), sub('Drugi')] }] },
+        evidence: ['s1', ...(abstracts ? ['s2'] : [])].flatMap((sourceId) => Array.from({ length: 6 }, (_, passage) => ({ sourceId, pageLabel: '1', pageKind: 'printed', passage, text: `${passage} ${Array(300).fill('dokaz').join(' ')}` }))),
+      },
+    })
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed))
+    return buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null })[0].content
+  }
+  it('polovica izvora bez građe smanjuje cilj, a puna građa ne', () => {
+    expect(uputa(false)).toMatch(/Građa ovog potpoglavlja nosi oko \d+ riječi/)
+    expect(uputa(true)).not.toContain('Građa ovog potpoglavlja nosi')
   })
 })
 
