@@ -4,9 +4,11 @@
 //
 // Ulaz je markdown rukopis (naslov razine 1 `# ` = Heading 1, `## ` i dublje = nizi naslovi), ne .docx: parsiranje .docx-a je
 // posao Lekte. Izlaz ima oblik `arg.json` iz paketa (`dimenzije`, `doprinos`, `deskriptivnost`...), plus `redci` uz svaku
-// dimenziju i normalizirane `findings`. Numericki citatni dijalekti (ieee, vancouver) i pravne fusnote nisu preneseni:
-// citatna gustoca se tada PRESKACE otvoreno (`preskoceno`), ne mjeri se krivim parserom.
+// dimenziju i normalizirane `findings`. Citatna gustoca broji citate dijalekta rada: autor-godina, brojcane ([3], (3), kljucevi
+// [@...]) i fusnote.
 
+import { sectionRole } from '../../academic/section-roles'
+import { keyGroups, parenthesizedNumbers } from '../../manuscript/citation-keys'
 import { footnotePieces, inlineFootnotes } from '../../manuscript/footnote-citations'
 import { escapeRegex, IZVOR, NASLOV_LIT, NATPIS, py, pyRound, sentences, withoutFootnoteBodies, words } from '../style/text'
 import { bezDijakritika, fixed, plen, STATE_SEVERITY, type QualityFinding, type QualityState } from '../numbers/common'
@@ -154,6 +156,22 @@ function isLiterature(naslov: string): boolean {
 
 // ------------------------------------------------------------- citanje rada
 
+const SQUARE_CITATION = /\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)(?:,\s*(?:str|p|pp)\.[^\]]*)?\]/g
+
+/** Citati odlomka u brojčanom ili pravnom dijalektu. Ključ izvora ([@...]) je citat prije izvoza u svakom dijalektu. */
+function dialectCitations(t: string, dialect: string): number {
+  const keys = keyGroups(t, []).length
+  const square = Array.from(t.matchAll(SQUARE_CITATION)).filter((m) => !/(?:^|\D)0(?:\D|$)/.test(m[1])).length
+  if (dialect === 'ieee') return keys + square
+  if (dialect === 'vancouver') return keys + square + parenthesizedNumbers(t).length
+  return keys + (t.match(/\^\[/g) ?? []).length + (t.match(/\[\^[^\]\n]+\](?!:)/g) ?? []).length + parseAuthorYear(withoutFootnoteBodies(t)).length
+}
+
+/** Dio s vlastitim nalazima ili zaključkom ne mora citirati: tvrdnje su autorove (isto kao PLAN GATE i pokrivenost). */
+const OWN_FINDINGS: ReadonlySet<string> = new Set(['rezultati', 'zakljucak'])
+const citesNothingByRole = (naslov: string): boolean => norm(naslov).includes('zakljuc') || OWN_FINDINGS.has(sectionRole(naslov))
+
+
 /** `poglavlja(put, stil)`: Heading 1 = poglavlje; proza, izvori prikaza i nizi naslovi iz markdowna. */
 export function parseArgumentPaper(markdown: string, citationStyle = 'autor-godina'): ParsedPaper {
   const dialect = resolveDialect(citationStyle)
@@ -189,8 +207,8 @@ export function parseArgumentPaper(markdown: string, citationStyle = 'autor-godi
     if (dialect === 'author-year') {
       // Fusnotni citat ^[Prezime, Naslov, godina] je citat kao i zagradni; tijelo bilješke ne broji se dvaput.
       cur.citatiRefs.push(...parseAuthorYear(withoutFootnoteBodies(t)))
-      cur.fusnote = (cur.fusnote ?? 0) + inlineFootnotes(t).flatMap(footnotePieces).filter((piece) => piece.legalLike || piece.years.length > 0).length
-    }
+      cur.fusnote = (cur.fusnote ?? 0) + inlineFootnotes(t).flatMap(footnotePieces).filter((piece) => piece.legalLike || piece.years.length > 0).length + keyGroups(t, []).length
+    } else cur.fusnote = (cur.fusnote ?? 0) + dialectCitations(t, dialect)
   }
   if (pog.length > 1 && !pog[0].odlomci.length) pog.shift()
   for (const p of pog) {
@@ -505,9 +523,9 @@ function dimCitati(oc: Ocjena, tijelo: ArgChapter[], stil: string): ArgumentRepo
     const g = p.rijeci ? (p.citati / p.rijeci) * 1000 : 0
     redci.push(`  ${pad(head(p.naslov, 46), 46)} ${lpad(String(p.citati), 3)} cit. (${lpad(fixed(g, 1), 5)}/1000)${p.citati === 0 && p.rijeci >= 60 ? '  ← nijedan citat' : ''}`)
   }
-  const tvrdi = prazna.filter((p) => !norm(p.naslov).includes('zakljuc'))
+  const tvrdi = prazna.filter((p) => !citesNothingByRole(p.naslov))
   let stanje: QualityState = tvrdi.length ? 'greska' : 'ok'
-  if (ukupno === 0) {
+  if (ukupno === 0 && !tijelo.every((p) => citesNothingByRole(p.naslov))) {
     stanje = 'greska'
     redci.push(`U cijelom radu nije prepoznat nijedan citat za deklarirani stil „${stil}”. Provjeri je li stil točno deklariran i postoje li reference u dokumentu.`)
   }
@@ -548,9 +566,7 @@ export function checkArgument(input: string | ParsedPaper, options: ArgumentOpti
   const dopr = dimDoprinos(oc, paper.izvori, policy)
   const desk = dimDeskriptivnost(oc, sadrzajna)
   const preskoceno: string[] = []
-  let cit: ArgumentReport['citati'] = {}
-  if (dialect === 'author-year') cit = dimCitati(oc, tijelo, style)
-  else preskoceno.push(`citatna gustoća i pokrivenost popisa: dijalekt "${dialect}" nije preneseni (samo autor-godina); provjera nije izvedena`)
+  const cit: ArgumentReport['citati'] = dimCitati(oc, tijelo, style)
 
   const findings: QualityFinding[] = oc.nalazi.map((d) => ({
     id: `argument-${norm(d.dimenzija).replaceAll(' ', '-')}`,

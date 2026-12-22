@@ -10,7 +10,8 @@ import {
   type RepetitionMeasures, type StyleHabitMeasures,
 } from './repetition'
 import { measureParagraphs, medianAccepted, paragraphFindings, type ParagraphMeasures, type RhythmContext } from './rhythm'
-import { chaptersForAiStyle, chaptersForTraps, IZVOR, limitationParagraphs, loadMarkdown, NATPIS, withoutFixedMarkers, withoutFootnoteBodies, withoutSectionsWhere } from './text'
+import { chaptersForAiStyle, chaptersForTraps, isDisplayLine, limitationParagraphs, loadMarkdown, withoutFixedMarkers, withoutFootnoteBodies, withoutSectionsWhere } from './text'
+import { maskCitations } from './citation-refs'
 import { foldDiacritics } from '../../evidence/text'
 import { sectionRole } from '../../academic/section-roles'
 import { AUTHOR_YEAR_STYLES, type CitationStyle, type StyleFinding, type StyleLevel } from './types'
@@ -45,7 +46,8 @@ export function isForeignLanguageSection(title: string): boolean {
 const isLimitationTitle = (title: string): boolean => /\bogranicenj|\blimitations?\b/.test(foldDiacritics(title).toLowerCase())
 
 /** Naslov, natpis ili izvor prikaza upisan kao običan redak: nije rečenica, a kvari ritam (kratka "rečenica" od 3 do 8 riječi). */
-const isLabelLine = (line: string): boolean => NATPIS.test(line) || IZVOR.test(line) || (/^\d+(?:\.\d+)+\.?\s+\p{Lu}/u.test(line) && !/[.!?]$/.test(line))
+const isLabelLine = (line: string): boolean => isDisplayLine(line) || (/^\d+(?:\.\d+)+\.?\s+\p{Lu}/u.test(line) && !/[.!?]$/.test(line))
+const withoutHeadings = (text: string): string => text.split('\n').filter((line) => !/^\s*(?:#{1,6}\s|\|)/.test(line)).join('\n')
 const withoutLabelLines = (text: string): string => text.split('\n').filter((line) => !isLabelLine(line.trim())).join('\n')
 
 /**
@@ -70,11 +72,11 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
   const style: CitationStyle = options.citationStyle ?? 'autor-godina'
   const authorYear = (AUTHOR_YEAR_STYLES as readonly string[]).includes(style)
   const skipped: string[] = []
-  if (!authorYear) skipped.push(`zamke e i f (jednokratna brojka, doseg uz citat): dijalekt "${style}" nije podržan`)
 
   // Fiksne oznake ([TREBA IZVOR], [PROVJERI STR.]) nisu rečenice ni riječi autora: mjere ritma, početaka i veznika ih izuzimaju
   // (inače "[treba izvor]" ispadne početak rečenice 76 puta). Mjerne funkcije ostaju paritetne s katedra-lite; izuzima ih ovaj ulaz.
-  const measured = withoutFixedMarkers(text)
+  // Fusnote također nisu proza: "^[Bărbulescu v. Romania, application no. 61496/08]" je davala rečenicu od 122 riječi i veznik "no".
+  const measured = withoutFootnoteBodies(withoutFixedMarkers(text))
   // Popis literature nije proza: veznici, ograde i ritam na njemu ne znače ništa ("0 veznih sredstava" u Literaturi).
   const prose = withoutLabelLines(withoutSectionsWhere(measured, (title) => sectionRole(title) === 'literatura'))
   const { paragraphs } = loadMarkdown(prose)
@@ -84,10 +86,13 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
   const aiChapterMeasures = aiChapters.length > 1
     ? aiChapters.map((c) => measureAiStyle(c.paragraphs, c.title, { hedgeParagraphs: isLimitationTitle(c.title) ? [] : c.paragraphs.filter((p) => !limitation.has(p)) }))
     : []
-  const { chapters, cells } = chaptersForTraps(withoutFootnoteBodies(text))
-  const traps = analyzeProseTraps(chapters, cells, { citations: authorYear })
-  const repetition = measureRepetition(measured)
-  const habits = measureStyleHabits(measured)
+  const { chapters, cells } = chaptersForTraps(withoutLabelLines(withoutFootnoteBodies(text)))
+  // Brojčani citat i fusnota nemaju prezime ni godinu u rečenici: zamjenjuje ih jedna oznaka, pa zamke e i f rade i za njih.
+  const cited = authorYear ? undefined : chaptersForTraps(withoutLabelLines(withoutFootnoteBodies(maskCitations(text, style)))).chapters
+  const traps = analyzeProseTraps(chapters, cells, { citations: true, ...(cited ? { cited } : {}) })
+  // Ponavljanja i dvotočke mjere se nad istom prozom: popis literature ("Dostupno na:", "[online].") nije autorov ritam.
+  const repetition = measureRepetition(withoutHeadings(prose))
+  const habits = measureStyleHabits(prose)
 
   const paragraphMeasures = measureParagraphs(paragraphs)
 

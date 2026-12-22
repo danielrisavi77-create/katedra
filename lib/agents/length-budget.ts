@@ -5,7 +5,7 @@
 // li skraćivanje, uputa nalaza i prihvat skraćenog teksta. Model dobiva samo ono što je i inače dobivao (zahtjev
 // `improve` s popisom nalaza); sve odluke su ovdje i isti ulaz daje isti izlaz.
 //
-// Mjerenje opsega: proza. Ne broje se naslovi (#), redci tablice (| ... |) ni popis RUČNO PROVJERI (njega je odvojio
+// Mjerenje opsega: proza. Ne broje se naslovi (#), redci tablice (| ... |), natpisi i retci "Izvor:" ni popis RUČNO PROVJERI (njega je odvojio
 // splitAnswerNotes prije mjerenja). Tablice se ne broje jer profil FPZG-a opseg mjeri u stranicama teksta i ne govori
 // o tablicama (pa je nejasno); isključene su da ne bi tjerale skraćivanje proze zbog građe koja nije proza. Tekst fusnota
 // ^[...] se također ne broji (profil prava traži fusnote, a opseg navodi u stranicama teksta; countDocumentWords rukopisa
@@ -15,7 +15,7 @@
 import { checkerCitationStyle } from '../academic/citation-style'
 import { pagesToWords, planChapterFor, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSectionV1 } from '../manuscript/types'
-import { withoutFootnoteBodies } from '../quality/style/text'
+import { isDisplayLine, withoutFootnoteBodies } from '../quality/style/text'
 import { verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
 /** Skraćivanje se traži tek kad dio prelazi granicu za više od ovog udjela (5 %). */
@@ -33,11 +33,11 @@ const WORD = /\S+/g
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const HEADING_LINE = /^\s*#{1,6}\s/
 
-/** Riječi proze: bez naslova (#), redaka tablice i teksta fusnota. Naslov potpoglavlja koji slaže stitchParts nije proza. */
+/** Riječi proze: bez naslova (#), redaka tablice, natpisa i izvora prikaza, zasebnih jednadžbi i teksta fusnota. Naslov potpoglavlja koji slaže stitchParts nije proza. */
 export function proseWords(text: string): number {
   let total = 0
   for (const line of withoutFootnoteBodies(text.replace(/\r\n?/g, '\n')).split('\n')) {
-    if (HEADING_LINE.test(line) || TABLE_ROW.test(line)) continue
+    if (HEADING_LINE.test(line) || TABLE_ROW.test(line) || isDisplayLine(line)) continue
     total += (line.match(WORD) ?? []).length
   }
   return total
@@ -167,12 +167,14 @@ export function nextCeiling(initial: readonly number[], used: readonly number[],
 
 /**
  * Gornja granica poglavlja u radu: manji od raspona dijela i onoga što ostaje u ukupnom rasponu rada kad se od njega
- * oduzmu riječi napisanih poglavlja i najmanji opsezi poglavlja koja tek slijede.
+ * oduzmu riječi napisanih poglavlja i najmanji opsezi poglavlja koja tek slijede, ali nikad ispod najmanjeg opsega samog dijela.
  */
-export function chapterCap(input: { sectionMax: number | null; paperMax: number | null; writtenBefore: number; laterMin: number }): number | null {
+export function chapterCap(input: { sectionMin?: number; sectionMax: number | null; paperMax: number | null; writtenBefore: number; laterMin: number }): number | null {
   const fromPaper = input.paperMax !== null && input.paperMax > 0 ? Math.max(0, input.paperMax - input.writtenBefore - input.laterMin) : null
   const caps = [input.sectionMax && input.sectionMax > 0 ? input.sectionMax : null, fromPaper].filter((value): value is number => value !== null)
-  return caps.length ? Math.min(...caps) : null
+  if (!caps.length) return null
+  // Raspon dijela stoji u istoj uputi: granica ispod njegova minimuma traži nemoguće (test engina: 770 uz raspon 850 do 950).
+  return Math.max(Math.min(...caps), Math.min(input.sectionMin ?? 0, input.sectionMax && input.sectionMax > 0 ? input.sectionMax : Number.POSITIVE_INFINITY))
 }
 
 /** Treba li skraćivanje: riječi iznad granice za više od tolerancije. Bez granice (0) nikad. */

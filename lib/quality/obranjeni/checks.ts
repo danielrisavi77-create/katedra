@@ -2,9 +2,10 @@
 import { lintCroatian, lintReport } from '../../language/croatian'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../manuscript/autopilot'
-import { citationUsage } from '../../manuscript/citation-check'
+import { checkerCitationStyle } from '../../academic/citation-style'
+import { citationUsage, parseCitationCheckResponse, PROBLEM_LABEL } from '../../manuscript/citation-check'
 import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../manuscript/types'
-import { measureCoverage } from '../../agents/autopilot-checks'
+import { measureCoverage, type AutopilotChecksV1 } from '../../agents/autopilot-checks'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import { institutionName, splitName } from '../../server/sources/normalize'
 import type { SourceCandidate } from '../../server/sources/types'
@@ -29,6 +30,12 @@ export interface HardChecksExtras {
   passages?: readonly EvidenceSnapshot[]
   /** Odlomci poslani uz pojedino poglavlje (ključ: naslov sekcije); s njima je pokrivenost ista kao pri pisanju. */
   chapterPassages?: Readonly<Record<string, readonly EvidenceSnapshot[]>>
+  /** Stil citiranja kojim je rad pisan (manuscriptCitationStyle); zadano iz specifikacije. */
+  citationStyle?: string
+  /** Provjere po poglavlju i nalazi provjere citata iz pisanja: tvrdi nalaz koji ondje ostane ne smije ispasti iz broja. */
+  chapters?: ReadonlyArray<{ title: string; checks: Pick<AutopilotChecksV1, 'hard'> | null }>
+  /** Odgovori provjere citata po poglavlju (naslov sekcije, izlaz modela). */
+  citationChecks?: Readonly<Record<string, string>>
   /** Artefakti koje rukopis sam ne daje (zadatak, predaja, evidence_gate...); spajaju se na izvedene. */
   artifacts?: RubricArtifacts
 }
@@ -98,6 +105,26 @@ const normTitle = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 /** Najmanji broj riječi poglavlja koje se računa kao "napisano" uz presudu treba_autora. */
 export const WRITTEN_CHAPTER_MIN_WORDS = 100
 
+/**
+ * Tvrdnja bez potpore obara rad kad je kritična ili važna. Brojka kojoj provjera nije našla mjesto samo kad je kritična: provjera
+ * vidi izabrane odlomke, ne cijeli izvor.
+ */
+const UNSUPPORTED: Readonly<Record<string, ReadonlySet<string>>> = {
+  bez_izvora: new Set(['kriticno', 'vazno']), izvor_ne_podupire: new Set(['kriticno', 'vazno']), izvor_nije_na_popisu: new Set(['kriticno', 'vazno']), brojka_nije_u_izvoru: new Set(['kriticno']),
+}
+
+/** Nalazi AI provjere citata u obliku tvrdih provjera; nečitljiv odgovor je pad provjere, ne "bez nalaza". */
+export function citationCheckFindings(outputs: Readonly<Record<string, string>>, sections: ReadonlyArray<{ title: string; text: string }>, sources: readonly ManuscriptSourceV1[]): RawFinding[] {
+  return Object.entries(outputs).flatMap(([title, raw]) => {
+    const parsed = parseCitationCheckResponse(raw, sections.find((section) => section.title === title)?.text ?? '', sources)
+    if (parsed.ok === false) throw new Error(`${title}: ${parsed.reason}`)
+    return parsed.findings.map((item): RawFinding => ({
+      id: `citat-${item.problem}`, level: UNSUPPORTED[item.problem]?.has(item.severity) ? 'HARD' : 'SIGNAL', chapter: title,
+      message: `${PROBLEM_LABEL[item.problem]}${item.sourceKey ? ` (${item.sourceKey})` : ''}: "${clip(item.quote, 120)}". ${clip(item.note, 200)}`,
+    }))
+  })
+}
+
 export function manuscriptMarkdown(manuscript: Pick<ObranjeniManuscript, 'sections'>): string {
   return manuscript.sections.map((s) => `# ${s.title.trim()}\n\n${s.text}`).join('\n\n')
 }
@@ -158,10 +185,17 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
       add(`${label}: provedena`, false, reason)
     }
   }
-  attempt('stil', 'stil', () => checkStyle(markdown).findings)
+  // Isti dijalekt citiranja kao pri pisanju: bez njega rad s brojčanim citatima ispada "bez citata".
+  const citationStyle = checkerCitationStyle(extras.citationStyle ?? spec.citation?.key)
+  attempt('stil', 'stil', () => { const report = checkStyle(markdown, { citationStyle }); skipped.push(...report.skipped); return report.findings })
   attempt('brojke', 'brojke', () => checkNumbers(markdown).findings)
-  attempt('argument', 'argument', () => checkArgument(markdown).findings)
+  attempt('argument', 'argument', () => { const report = checkArgument(markdown, { citationStyle }); skipped.push(...report.preskoceno); return report.findings })
   attempt('sazetak', 'sazetak', () => checkSummary(markdown).findings)
+
+  // Tvrdi nalazi pojedinog poglavlja (npr. brojka izvan studentovih podataka): cijeli rad ih bez toga nije brojao.
+  if (extras.chapters) take('poglavlja', 'poglavlja', extras.chapters.flatMap(({ title, checks: own }) => (own?.hard ?? []).map((item) => ({ id: item.id, level: 'HARD' as const, chapter: title, message: `${item.message}${item.excerpt ? ` (${clip(item.excerpt, 100)})` : ''}` }))))
+  // Provjera citata: tvrdnja bez potpore i brojka koje u izvoru nema su HARD; ostalo je za pregled.
+  if (extras.citationChecks) attempt('citati', 'provjera citata', () => citationCheckFindings(extras.citationChecks ?? {}, manuscript.sections, msources))
 
   const coverage: HardChecksResult['coverage'] = []
   if (extras.plan?.chapters?.length) {

@@ -143,7 +143,7 @@ export function useServerAutopilotLink(options: LinkOptions) {
       const check = view.checks[taskId]
       if (!check) { apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE }); continue }
       if (check.status === 'failed') { apply({ type: 'citation_check_failed', taskId, message: `AI provjera nije uspjela. ${check.message}` }); continue }
-      const parsed = parseCitationCheckResponse(check.output, text)
+      const parsed = parseCitationCheckResponse(check.output, text, manuscript.sources)
       if (!parsed.ok) apply({ type: 'citation_check_failed', taskId, message: UNREADABLE_CHECK })
       else apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
     }

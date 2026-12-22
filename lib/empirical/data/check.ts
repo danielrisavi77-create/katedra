@@ -1,6 +1,7 @@
 // Provjera da poglavlje rabi iste brojke koje je izračunao kod: brojka o podacima mora biti zapis knjige izračuna, a
 // oznaka [PODATAK: ...] ne smije stajati ondje gdje podatak postoji. Isti modul zovu server i preglednik.
 import type { SectionRole } from '../../academic/section-roles'
+import { foldName, isInflectedName } from '../../academic/name-fold'
 import { parseNumber } from '../../manuscript/charts'
 import { citationsIn } from '../../quality/style/citation-refs'
 import { sentences } from '../../quality/style/text'
@@ -26,7 +27,9 @@ const INTERVAL_BEFORE = /\[(?:[-−]?\d+(?:,\d+)?\s*[;,]\s*)?$/u
 const PEOPLE_AFTER = /^\s+(?:ispitani[kc]|sudioni[kc]|studen(?:at|t)|učeni[kc]|osob[aeu]|pacijen(?:at|t)|bolesni[kc]|medicinsk|građan|zaposleni|anketiran|mjerenj|uzor[ak]|žena|muškar)/iu
 /** Konstante metode, ne rezultat: razina značajnosti i pouzdanosti, prag, najniži prihvatljiv koeficijent. */
 const CONSTANT_BEFORE = /(?:razin\p{L}*|prag\p{L}*|granic\p{L}*|kriterij\p{L}*|značajnost\p{L}*|pouzdanost\p{L}*|najmanje|barem|iznad|ispod|rizik\p{L}*)[^.;]{0,40}$/iu
-const LEVEL_AFTER = /^\s*(?:-?tn\p{L}*\s+)?(?:interval|IP\b|CI\b|razin|pouzdanost)/iu
+const LEVEL_AFTER = /^\s*(?:-?tn\p{L}*\s+|-?\s?postotn\p{L}*\s+)?(?:interval|IP\b|CI\b|razin|pouzdanost)/iu
+/** "95-postotni", "27-postotni udio": postotak napisan pridjevom. */
+const PERCENT_ADJECTIVE = /^-\s?postotn/iu
 const P_CONSTANT = new Set(['0,05', '0,01', '0,001', '0,10', '0,1'])
 
 /** Zagrada s ključem izvora ("[@horvat2020-a1b2c, str. 12]") i brojčani citat ("[3]", "[12, str. 45]"); interval "[0,10; 2,30]" nije citat. */
@@ -66,13 +69,14 @@ function known(raw: string, percent: boolean, allowed: Allowed): boolean {
   return (percent ? allowed.shares : allowed.values).some(hit)
 }
 
-function claimsIn(sentence: string, role: SectionRole): Array<{ raw: string; percent: boolean; symbol: boolean }> {
-  const out: Array<{ raw: string; percent: boolean; symbol: boolean }> = []
+interface Claim { raw: string; percent: boolean; symbol: boolean; at: number }
+function claimsIn(sentence: string, role: SectionRole): Claim[] {
+  const out: Claim[] = []
   for (const match of sentence.matchAll(NUMBER)) {
     const raw = match[1]
-    const percent = Boolean(match[2])
     const before = sentence.slice(0, match.index)
     const after = sentence.slice((match.index ?? 0) + match[0].length)
+    const percent = Boolean(match[2]) || PERCENT_ADJECTIVE.test(after)
     const symbol = SYMBOL_BEFORE.test(before)
     if (P_CONSTANT.has(raw) && /(?<!\p{L})(?:p|α|alfa)\s*[<>=≤≥]\s*$/u.test(before)) continue
     if (!symbol && (CONSTANT_BEFORE.test(before) || (percent && LEVEL_AFTER.test(after)))) continue
@@ -82,9 +86,35 @@ function claimsIn(sentence: string, role: SectionRole): Array<{ raw: string; per
     // Redni broj i datum ("3. razred", "12. 5. 2026.") nisu rezultat.
     if (integer && !percent && !symbol && /^\.(?:\s+(?:\p{Ll}|\d)|$)/u.test(after) && !/^\.$/.test(after.trim())) continue
     const data = percent || raw.includes(',') || symbol || DF_BEFORE.test(before) || INTERVAL_BEFORE.test(before) || PEOPLE_AFTER.test(after) || (role === 'rezultati' && integer && Math.abs(Number(raw)) >= 10)
-    if (data) out.push({ raw, percent, symbol })
+    if (data) out.push({ raw, percent, symbol, at: match.index ?? 0 })
   }
   return out
+}
+
+/** Riječi iza kojih brojka pripada ovom istraživanju, a ne autoru spomenutom u istoj rečenici. */
+const OWN_NUMBER = /(?<!\p{L})(?:ovdje|naš\p{L}*|vlastit\p{L}*|dobiven\p{L}*|u\s+ov(?:om|ome)\s+(?:rad|istraživanj|uzork)\p{L}*|ov(?:o|og|oga)\s+istraživanj\p{L}*)(?!\p{L})/giu
+const NOT_SURNAMES = new Set(['i', 'te', 'and', 'et', 'al', 'sur', 'suradnici', 'van', 'von', 'de'])
+
+/** Prezimena autora koje odlomak citira: iz zagrade ili narativnog citata, iz ključa i, uz brojčani citat, s popisa izvora. */
+function citedSurnames(paragraph: string, authors: readonly string[]): string[] {
+  const names = new Set<string>()
+  for (const ref of citationsIn(paragraph)) for (const word of (ref.raw.match(/\p{Lu}[\p{L}'’-]{2,}/gu) ?? [])) names.add(foldName(word))
+  for (const match of paragraph.matchAll(/@([a-z]+)\d{0,4}-/gi)) if (match[1].length > 2) names.add(match[1].toLowerCase())
+  // Brojčani citat ili fusnota ne nosi prezime u tekstu: vrijede prezimena s popisa, ali samo ako odlomak doista citira.
+  if (/\[\d{1,3}(?:[,\s–;-]+\d{1,3})*\]|\(\d{1,3}(?:[,\s–;-]+\d{1,3})*\)|\^\[|\[@/.test(paragraph)) for (const name of authors) if (name.length > 2) names.add(foldName(name))
+  return [...names].filter((name) => !NOT_SURNAMES.has(name))
+}
+
+/**
+ * Brojka pripisana autoru: rečenica ga imenuje bez godine ("koju su dobili Galić i Matešić (r = -0,203)"), a citat stoji
+ * drugdje u istom odlomku. Brojka bliža riječi "ovdje" ili "u ovom istraživanju" i dalje je studentova.
+ */
+function foreignNumbers(sentence: string, surnames: readonly string[]): (claim: Claim) => boolean {
+  const names = [...sentence.matchAll(/\p{Lu}[\p{L}'’-]{2,}/gu)].filter((match) => { const word = foldName(match[0]); return surnames.some((name) => word === name || isInflectedName(word, name)) }).map((match) => match.index ?? 0)
+  if (!names.length) return () => false
+  const own = [...sentence.matchAll(OWN_NUMBER)].map((match) => match.index ?? 0)
+  const nearest = (at: number, places: readonly number[]) => Math.min(Number.POSITIVE_INFINITY, ...places.map((place) => Math.abs(place - at)))
+  return (claim) => nearest(claim.at, names) < nearest(claim.at, own)
 }
 
 const clip = (text: string) => { const value = text.replace(/\s+/g, ' ').trim(); return value.length <= 160 ? value : `${value.slice(0, 159)}…` }
@@ -93,7 +123,7 @@ const clip = (text: string) => { const value = text.replace(/\s+/g, ' ').trim();
 const SAMPLE_MARKER = /broj\p{L}*\s+(?:ispitani|sudioni|upotrebljiv|valjan|mjerenj|opažanj)|veličin\p{L}*\s+uzork|^N$/iu
 const STAT_MARKER = /prosje|aritmeti|sredin|standardn|medijan|udio|udjel|posto|korelacij|p-vrijednost|frekvencij/iu
 
-export function studentDataFindings(input: { text: string; role: SectionRole; results: StudentResults }): DataFinding[] {
+export function studentDataFindings(input: { text: string; role: SectionRole; results: StudentResults; /** Prezimena autora s popisa izvora. */ authors?: readonly string[] }): DataFinding[] {
   const { role, results } = input
   if (!CHECKED.has(role)) return []
   const allowed = allowedNumbers(results)
@@ -135,9 +165,14 @@ export function studentDataFindings(input: { text: string; role: SectionRole; re
   }
   for (const [caption, times] of captions) if (times > 1) out.push({ id: 'prikaz-dvaput', level: 'SIGNAL', excerpt: clip(caption), message: `isti prikaz stoji ${times} puta`, advice: 'Ostavi ga jednom, a drugi put ga samo pozovi u tekstu.' })
 
-  for (const sentence of sentences(withCitations(prose.join('\n')).replace(/\[PODATAK:[^\]\n]*\]/g, ' '))) {
+  const checked = prose.flatMap((paragraph) => {
+    const surnames = citedSurnames(paragraph, input.authors ?? [])
+    return sentences(withCitations(paragraph).replace(/\[PODATAK:[^\]\n]*\]/g, ' ')).map((sentence) => ({ sentence, surnames }))
+  })
+  for (const { sentence, surnames } of checked) {
     if (attributed(sentence)) continue
-    const wrong = claimsIn(sentence, role).filter((claim) => !known(claim.raw, claim.percent, allowed))
+    const foreign = foreignNumbers(sentence, surnames)
+    const wrong = claimsIn(sentence, role).filter((claim) => !known(claim.raw, claim.percent, allowed) && !foreign(claim))
     if (!wrong.length) continue
     out.push({
       id: 'brojka-izvan-podataka', level: strict || wrong.some((claim) => claim.symbol) ? 'HARD' : 'SIGNAL', excerpt: clip(sentence),

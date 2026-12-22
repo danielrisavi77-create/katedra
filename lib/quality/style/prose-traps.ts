@@ -268,6 +268,9 @@ const CURRENCY: Array<[string, RegExp]> = [
   ['eur', py('\\d\\s*(?:€|eur[ao]?|EUR)\\b', 'i')],
 ]
 
+/** "95 % IP [-0,50; -0,26]" i "95-postotni interval pouzdanosti od 0,31 do 0,55": razina i granice intervala, ne udio uz postotak. */
+const CONFIDENCE_INTERVAL = /\d{2}(?:[.,]\d)?\s?(?:%|posto|-postotn\p{L}*)(?:-?tn\p{L}*)?\s+(?:(?:raspon|interval)\p{L}*(?:\s+pouzdanosti)?|IP|CI)(?:\s+(?:od|iznosi|je))*\s*[:=]?\s*(?:[[(][^\])]*[\])]|[-−]?\d+(?:[.,]\d+)?\s+do\s+[-−]?\d+(?:[.,]\d+)?)?/giu
+
 function sharesWithoutStatistics(t: string): string[] {
   const out: string[] = []
   for (const m of t.matchAll(SHARE)) {
@@ -285,8 +288,8 @@ export function checkUnits(chapters: Chapter[]): UnitHit[] {
   const out: UnitHit[] = []
   for (const ch of chapters) {
     for (const o of ch.paragraphs) {
-      const percents = o.match(PERCENT) ?? []
-      const shares = sharesWithoutStatistics(o)
+      const percents = o.replace(CONFIDENCE_INTERVAL, ' ').match(PERCENT) ?? []
+      const shares = sharesWithoutStatistics(o.replace(CONFIDENCE_INTERVAL, ' '))
       if (percents.length && shares.length) {
         out.push({ level: '!', chapter: ch.title, kind: 'udio i postotak zajedno',
           description: `${percents.slice(0, 3).join(', ')} uz ${shares.slice(0, 3).join(', ')} — ${shorten(o, 80)}` })
@@ -400,7 +403,7 @@ export interface ProseTrapsResult {
   scope: ScopeHit[]
 }
 
-export function analyzeProseTraps(chapters: Chapter[], cells: string[], opts: { citations: boolean } = { citations: true }): ProseTrapsResult {
+export function analyzeProseTraps(chapters: Chapter[], cells: string[], opts: { citations: boolean; /** Ista poglavlja s citatima svedenima na oznaku (brojčani i pravni dijalekt). */ cited?: Chapter[] } = { citations: true }): ProseTrapsResult {
   const allSentences = chapters.flatMap((c) => c.paragraphs.flatMap((o) => sentences(o)))
   return {
     words: chapters.reduce((a, c) => a + c.paragraphs.reduce((b, o) => b + words(o).length, 0), 0),
@@ -410,8 +413,8 @@ export function analyzeProseTraps(chapters: Chapter[], cells: string[], opts: { 
     punctuation: checkPunctuationTic(chapters),
     skeleton: checkParagraphSkeleton(chapters),
     units: checkUnits(chapters),
-    oneOffNumbers: opts.citations ? checkOneOffNumbers(chapters, cells) : [],
-    scope: opts.citations ? checkScopeWithCitation(chapters) : [],
+    oneOffNumbers: opts.citations ? checkOneOffNumbers(opts.cited ?? chapters, cells) : [],
+    scope: opts.citations ? checkScopeWithCitation(opts.cited ?? chapters) : [],
   }
 }
 

@@ -17,7 +17,7 @@ import { cmp } from './numbers/common'
 import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
 import { footnotePieces, inlineFootnotes, resolveFootnotePiece, type FootnotePiece } from '../manuscript/footnote-citations'
-import { withoutFixedMarkers, withoutFootnoteBodies } from './style/text'
+import { isDisplayLine, withoutFixedMarkers, withoutFootnoteBodies } from './style/text'
 import { checkSummary, rowsFromSections } from './summary/summary'
 import { foreignAbstractLanguage, sectionRole } from '../academic/section-roles'
 
@@ -119,7 +119,7 @@ const TABLE_APPARATUS = /^\s*(?:\*\*|_)?(?:(?:Tablica|Table|Tableau)\s+\d+[.:]|(
  */
 export function proseOnly(text: string): string {
   const lines = withoutFootnoteBodies(text.replace(/\r\n?/g, '\n')).split('\n')
-  const drop = lines.map((line) => TABLE_LINE.test(line) || /^\s*#{1,6}\s/.test(line))
+  const drop = lines.map((line) => TABLE_LINE.test(line) || /^\s*#{1,6}\s/.test(line) || isDisplayLine(line))
   // Naslov tablice stoji iznad, a izvor ispod nje, uz najviše prazne retke između.
   lines.forEach((line, at) => {
     if (!TABLE_APPARATUS.test(line)) return
@@ -373,8 +373,10 @@ function scanCitations(text: string): CitationScan {
   // Vancouver "(3, 4)": samo u brojčanom radu (više takvih zagrada nego citata autor-godina), pa "(2019)", "(5 %)" ni
   // nabrajanje "(1) prvi" nisu citat. Bez ovoga je rad u ovalnim zagradama imao gustoću citata nula.
   const keys = keyGroups(text, [])
+  // U radu s uglatim zagradama "(15)" je broj jednadžbe ili nabrajanje.
+  const square = Array.from(text.matchAll(NUMERIC), (match) => match[1]).filter((inner) => !/(?:^|\D)0(?:\D|$)/.test(inner))
   const rounded = keys.length ? [] : parenthesizedNumbers(text)
-  const numeric: string[] = [...Array.from(text.matchAll(NUMERIC), (match) => match[1]), ...(rounded.length > pairs.length ? rounded.map((item) => item.inner) : [])]
+  const numeric: string[] = [...square, ...(rounded.length > pairs.length && rounded.length > square.length ? rounded.map((item) => item.inner) : [])]
   // Ključ izvora ([@...], brojčani stil prije izvoza) je citat; s popisom ga povezuje citationUsage.
   total += keys.length
   for (const inner of numeric) {
