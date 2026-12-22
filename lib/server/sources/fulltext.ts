@@ -16,7 +16,7 @@ import { cellarDocument, dspaceItem, dspacePdfUuid, pdfUrlFromHtml } from './lan
 import { robotsAllows } from './robots'
 import { createGuardedFetch, isPublicAddress } from './safe-fetch'
 import { SourceError, type SourceCandidate } from './types'
-import { isClientPdfAllowed, registerRefusal } from './web-pdf-policy'
+import { HRCAK_ROBOTS, isClientPdfAllowed, registerRefusal } from './web-pdf-policy'
 
 export const MAX_PDF_BYTES = 20 * 1024 * 1024
 /** pdfjs u izoliranoj niti (memorija ogranicena u isolated-worker.ts); nakon ovoga se nit gasi. */
@@ -56,7 +56,7 @@ export interface FullTextOptions {
   now?: Date
   /** false: ignorira candidate.oaPdfUrl i trazi OA samo preko DOI-ja u registrima (za adrese koje stizu od klijenta). */
   trustCandidateUrl?: boolean
-  /** true: `webPdfUrl` je poslao klijent, pa svaki skok mora biti https na domeni sluzbenog tijela (web-pdf-policy.ts). */
+  /** true: `webPdfUrl` je poslao klijent, pa svaki skok mora biti https na domeni sluzbenog tijela ili PDF članka u Hrčku (web-pdf-policy.ts). */
   clientWebPdf?: boolean
   maxBytes?: number
   /** Apsolutni rok (ms, kao Date.now()): nakon njega se ne zapocinju novi dohvati. */
@@ -196,6 +196,8 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
       assertPublicUrl(hop)
       if (location.via === 'web' && (registerRefusal(hop) !== null || (options.clientWebPdf && !isClientPdfAllowed(hop)))) throw new SourceError('forbidden_url', 'Adresa nije dopuštena.')
     }
+    /** robots.txt Hrčka nije datoteka članka, ali se mora moci procitati prije nje; kao dokument ostaje odbijen. */
+    const robotsGuard = (hop: URL): void => { if (hop.href !== HRCAK_ROBOTS) guard(hop) }
     let url: URL
     try { url = new URL(location.url); guard(url) } catch { attempts.push({ via: location.via, host: 'invalid', failure: 'forbidden_url' }); continue }
     const fail = (failure: FullTextFailure) => attempts.push({ via: location.via, host: url.hostname, failure })
@@ -214,7 +216,7 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
       const known = rejectedFiles.get(hop.href)
       if (known) throw new SourceError(REJECTED_BEFORE, known)
       if (refusedHosts.has(hop.hostname)) throw new SourceError('http_error', 'HTTP 403 (host je već odbio)')
-      if (!(await robotsOk(hop, http, robotsCache, guard))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
+      if (!(await robotsOk(hop, http, robotsCache, robotsGuard))) throw new SourceError('robots_disallowed', 'robots.txt ne dopušta dohvat.')
     }
     const get = (target: string, limit: number, accept = ACCEPT_PDF, timeoutMs = 30_000, headers?: Record<string, string>) => http.getBytes(target, { limiter: 'download', maxBytes: limit, timeoutMs: Math.max(1, Math.min(timeoutMs, left())), guard, beforeHop: robotsGate, accept, headers })
     const getJson = async (target: string): Promise<unknown> => JSON.parse(new TextDecoder().decode((await get(target, MAX_HTML_BYTES, 'application/json', LANDING_TIMEOUT_MS)).bytes))

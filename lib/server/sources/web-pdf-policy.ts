@@ -1,8 +1,9 @@
 // Koje PDF-ove web pogodaka Katedra smije dohvatiti (SourceCandidate.webPdfUrl). Dvije razine:
 //   1. svaki host: registar politika izvora (lib/empirical/source-policy.ts) ne smije imati izricito odbijanje (zabrana, izvor koji donosi
 //      samo student, nedopustena putanja ili nacin); host kojeg registar ne spominje ovdje nije odbijen, kao ni otvorene kopije iz OpenAlexa;
-//   2. adresa koju posalje klijent (/api/sources/fetch): uz to samo https i domena sluzbenog tijela (isInstitutionUrl), na SVAKOM skoku.
-// Javne adrese, DNS, robots.txt i velicinu provjerava dohvat (fulltext.ts, safe-fetch.ts, http.ts). Ovdje se ne dodaju domene.
+//   2. adresa koju posalje klijent (/api/sources/fetch): uz to samo https i domena sluzbenog tijela (isInstitutionUrl)
+//      ili datoteka članka u Hrčku (isHrcakFile; odluka vlasnika 2026-12-22: cita se rad po rad, bez masovnog preuzimanja), na SVAKOM skoku.
+// Javne adrese, DNS, robots.txt i velicinu provjerava dohvat (fulltext.ts, safe-fetch.ts, http.ts). Nova domena ovdje trazi odluku vlasnika.
 import { contentTypeAllowed, evaluateSourceAccess, SOURCE_POLICY_ROWS } from '../../empirical/source-policy'
 import { isInstitutionUrl } from './web-resolve'
 
@@ -23,11 +24,16 @@ export function registerRefusal(url: URL): string | null {
   return decision.reason === 'not_in_policy' ? null : decision.detail
 }
 
-export const CLIENT_PDF_MESSAGE = 'Adresa nije dopuštena: automatski se dohvaća samo PDF s https adrese službenog tijela čiji uvjeti to ne brane. Preuzmi dokument i dodaj ga ručno.'
+export const CLIENT_PDF_MESSAGE = 'Adresa nije dopuštena: automatski se dohvaća samo PDF s https adrese službenog tijela čiji uvjeti to ne brane ili PDF članka s Hrčka. Preuzmi dokument i dodaj ga ručno.'
+
+export const HRCAK_ROBOTS = 'https://hrcak.srce.hr/robots.txt'
+
+/** PDF članka u Hrčku: samo /file/<broj>, bez upita, drugih putanja i poddomena. */
+export const isHrcakFile = (url: string | null): boolean => /^https:\/\/hrcak\.srce\.hr\/file\/\d{1,9}$/.test(url ?? '')
 
 /** Smije li posluzitelj dohvatiti adresu koju je poslao klijent. */
 export function isClientPdfAllowed(raw: string | URL): boolean {
   let url: URL
   try { url = new URL(raw) } catch { return false }
-  return url.protocol === 'https:' && !url.username && !url.password && !url.port && isInstitutionUrl(url.href) && registerRefusal(url) === null
+  return url.protocol === 'https:' && !url.username && !url.password && !url.port && (isInstitutionUrl(url.href) || isHrcakFile(url.href)) && registerRefusal(url) === null
 }

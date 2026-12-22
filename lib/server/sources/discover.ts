@@ -20,7 +20,7 @@ import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
 import { isInstitutionUrl, isPdfUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
-import { registerRefusal } from './web-pdf-policy'
+import { isHrcakFile, registerRefusal } from './web-pdf-policy'
 import type { WebHit } from '../../manuscript/source-web'
 
 export type MixBucket = keyof SourceMix
@@ -938,7 +938,6 @@ export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdi
   return out
 }
 
-const isHrcakFile = (url: string | null): boolean => /^https:\/\/hrcak\.srce\.hr\/file\/\d{1,9}$/.test(url ?? '')
 
 /** PDF web pogotka za puni tekst: PDF članka u Hrčku, sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
 function withWebPdf(r: RankedSource): RankedSource {
