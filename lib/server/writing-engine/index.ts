@@ -14,7 +14,7 @@ import { parseShortenFinding } from '../../agents/length-budget'
 import { packProfileRecord, unitCitation } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { countDocumentWords, documentText } from '../../manuscript/model'
-import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
+import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor, type PlanChapter, type PlanSubchapter } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptV1 } from '../../manuscript/types'
@@ -352,12 +352,32 @@ export function materialWords(planned: readonly string[], evidence: ReadonlyArra
 }
 /**
  * Opseg koji nosi građa potpoglavlja, istom mjerom kao procjena u planu i pokrivenost poglavlja (chapterEvidence): prije je uputa
- * brojila samo riječi odlomaka i tražila puni opseg, a izvješće je za isto poglavlje javljalo da građa nosi dvije trećine.
+ * brojila samo riječi odlomaka (a u pravnom radu, gdje dio nose propisi, ništa) i tražila puni opseg, a izvješće je za isto poglavlje javljalo da građa nosi dvije trećine.
  */
-function partSupport(part: { title: string; words: number }, planned: readonly string[], passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources'], material: number | null): number | null {
-  if (material === null || !(part.words > 0)) return material
-  const coverage = chapterEvidence({ title: part.title, words: part.words, sources: planned }, sources, passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot))
-  return coverage.verdict === 'smanjen_opseg' && coverage.recommendedWords !== null ? Math.min(material, Math.round(coverage.recommendedWords / 10) * 10) : material
+function partSupport(part: { title: string; words: number }, role: PlanChapter['role'], planned: readonly string[], passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources'], material: number | null): number | null {
+  if (!planned.length || !(part.words > 0)) return material
+  const coverage = chapterEvidence({ title: part.title, role, words: part.words, sources: planned }, sources, passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot))
+  return coverage.verdict === 'smanjen_opseg' && coverage.recommendedWords !== null ? Math.min(material ?? Number.POSITIVE_INFINITY, Math.round(coverage.recommendedWords / 10) * 10) : material
+}
+/**
+ * Zbroj potpoglavlja ne smije tražiti više nego što izvješće kaže da građa poglavlja nosi. Isti jaki izvor nosi više potpoglavlja,
+ * pa svako za sebe izgleda pokriveno, a poglavlje nije (pravo out13: građa nosi 3.428 od 4.850 riječi, uputa je tražila sve).
+ */
+function withinChapter(chapter: PlanChapter, part: PlanSubchapter, support: number | null, passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources']): number | null {
+  const parts = (chapter.subchapters ?? []).filter((sub) => sub.words > 0)
+  const words = parts.reduce((sum, sub) => sum + sub.words, 0)
+  const planned = [...new Set([...(chapter.sources ?? []), ...parts.flatMap((sub) => sub.sources)])]
+  if (!words || !planned.length || !part.sources.length) return support
+  const snapshots = passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot)
+  const whole = chapterEvidence({ title: chapter.title, role: chapter.role, words, sources: planned }, sources, snapshots, { chapterPassages: true })
+  if (whole.verdict !== 'smanjen_opseg' || whole.recommendedWords === null) return support
+  const carries = (sub: PlanSubchapter): number => (sub.sources.length ? partSupport(sub, chapter.role, sub.sources, passages, sources, null) ?? sub.words : sub.words)
+  // Potpoglavlje čiji svi izvori imaju odlomke zadržava opseg; manjak poglavlja dijele ostala.
+  if (carries(part) >= part.words) return support
+  const full = parts.filter((sub) => carries(sub) >= sub.words).reduce((sum, sub) => sum + sub.words, 0)
+  const wanted = parts.filter((sub) => carries(sub) < sub.words).reduce((sum, sub) => sum + carries(sub), 0)
+  const left = Math.max(0, whole.recommendedWords - full)
+  return wanted <= left ? support : Math.round((Math.min(part.words, support ?? part.words) * left) / wanted / 10) * 10
 }
 const MATERIAL_WORD_SHARE = 0.8
 const MATERIAL_ABSTRACT_WORDS = 120
@@ -442,7 +462,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus ? partSupport(partFocus, partSources, ctx.evidence, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus && chapter ? withinChapter(chapter, partFocus, partSupport(partFocus, chapter.role, partSources, ctx.evidence, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)), ctx.evidence, manuscript.sources) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
           reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
       }), SECTION_ORDER, cap)
     }
