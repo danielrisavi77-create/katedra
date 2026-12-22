@@ -24,6 +24,11 @@ const HR_STOP = new Set((
   'povezano povezan povezana povezani povezanost stupanja stupanje snagu snazi'
 ).split(/\s+/).map((w) => foldDiacritics(w)))
 
+/** Zaustavna ili opća akademska riječ ("odnos", "utjecaj", "primjena"): nikad nije pojam teme. */
+export const isStopTerm = (word: string): boolean => { const f = foldDiacritics(word); return HR_STOP.has(f) || GENERIC_HR.test(f) }
+/** Isto u drugim padežima. */
+const GENERIC_HR = /^(?:odnos(?:a|u|om|i|e|ima)?|utjecaj(?:a|u|em|i|ima)?|ulog(?:a|e|i|u|om)|vaznost(?:i)?|znacaj(?:a|u|em)?|pregled(?:a|u|om)?|povezanost(?:i)?|cimbeni(?:k|ka|ci|cima)|obiljezj(?:a|e|ima)|stavov(?:i|a|ima))$/
+
 const EN_STOP = new Set('the of in on and or for to a an by with from at as is are was were between during after before'.split(' '))
 
 /** Pojmovi politologije i srodnih znanosti: korijen (bez dijakritika) -> engleski pojam. Samo opci rjecnik, ne naslovi. */

@@ -82,9 +82,12 @@ describe('zapis u popisu', () => {
   it('Vancouver: inicijali bez točaka, godina;svezak(broj):stranice', () => {
     expect(referenceText(rad, { style: 'vancouver' })).toContain('Munoz N, Schols JMGA. The role of nutrition. Advances in Skin & Wound Care. 2020;33(3):123\u2013136.')
   })
-  it('bez podataka nema izmišljenih polja, a FPZG zapis ostaje isti', () => {
+  it('bez podataka nema izmišljenih polja, a FPZG zapis ima svezak, broj i stranice po službenim pravilima', () => {
     const { volume: _v, issue: _i, pages: _p, ...bare } = rad
     expect(referenceText(bare, { style: 'apa7' })).toContain('Advances in Skin & Wound Care. https')
-    expect(referenceText(rad, { style: 'fpzg' })).toBe(referenceText(bare, { style: 'fpzg' }))
+    // Prije je FPZG zapis bio bez sveska. Službena Pravila navođenja bibliografskih jedinica i citatnica na FPZG-u, "članak u časopisu":
+    // "Politička misao 38(1): 5-11." (fpzg.unizg.hr/images/50442907/Pravila_navodenja_bibliografskih_jedinica_i_citatnica_na_Fakultetu_politickih_znanosti.pdf).
+    expect(referenceText(rad, { style: 'fpzg' })).toContain('Advances in Skin & Wound Care 33(3): 123-136. https')
+    expect(referenceText(bare, { style: 'fpzg' })).toContain('Advances in Skin & Wound Care. https')
   })
 })

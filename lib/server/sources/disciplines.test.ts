@@ -82,7 +82,8 @@ describe.each(CASES)('pojmovi teme za struku: $id', (c) => {
   it('snimljeni OpenAlex: izvori u radu pogadaju jezgru teme, rucno oznaceni radovi izvan teme ne ulaze ni u pricuvu', async () => {
     const { res, urls, missing } = await run(c, c.proposal)
     // Korak knjiga (type book) je novi i nije snimljen; snimka mora pokrivati sve ostale zahtjeve.
-    expect(missing.filter((u) => !/type(?:%3A|:)book/.test(u))).toEqual([])
+    // Isto za temeljnu literaturu po naslovu i dopunu podataka po DOI-ju.
+    expect(missing.filter((u) => !/type(?:%3A|:)book|title\.search%3A|filter=doi%3A/.test(u))).toEqual([])
     expect(res.candidates.length).toBeGreaterThanOrEqual(10)
     const t = topicConcepts(c.topic, c.researchQuestion, c.proposal)
     const core = t.groups.filter((g) => g.strong)

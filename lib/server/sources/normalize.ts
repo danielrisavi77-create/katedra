@@ -1,5 +1,6 @@
 // Pomocnici za normalizaciju metapodataka. Ciste funkcije.
 import { foldName, joinHyphens } from '../../academic/name-fold'
+import { sentenceCaseTitle } from '../../manuscript/reference-format-title'
 import type { ProviderId, SourceAuthor, SourceCandidate, SourceType } from './types'
 
 export function cleanDoi(raw: unknown): string | null {
@@ -166,11 +167,30 @@ export function normalizeAuthor(author: SourceAuthor): SourceAuthor {
   return swapGivenFamily(calmCaps({ family, given }))
 }
 
+const JUNIOR = /^([^,]+),\s*((?:ml|st|jr|sr)\.?)\s+(\p{Lu}[^,]*)$/iu
+
+/**
+ * Autor iz prikazanog imena registra i imena kako stoji na radu. Prikazano ime spaja sve radove osobe, pa zna izgubiti drugo prezime
+ * ("Iva Černja" za "Iva Černja Rajter") ili dodatak ("ml. Matešić Krunoslav" za "Krunoslav, ml. Matešić"): tada vrijedi ime s rada.
+ */
+export function authorFromNames(shown: string, printed: string | null | undefined): SourceAuthor {
+  const author = splitName(shown)
+  const raw = (printed ?? '').replace(/\s+/g, ' ').trim()
+  if (!raw || !author.given) return author
+  if (JUNIOR.test(raw)) return splitName(raw)
+  const at = foldName(raw).indexOf(foldName(`${author.given} ${author.family} `))
+  const rest = at === 0 ? raw.slice(`${author.given} ${author.family} `.length) : ''
+  return /^\p{Lu}[\p{L}'’-]+$/u.test(rest) ? { ...author, family: `${author.family} ${rest}` } : author
+}
+
 /** "Ivan Horvat" -> {family: Horvat, given: Ivan}; "Horvat, Ivan" -> isto; "Claes H. de Vreese" -> {family: "de Vreese"}. */
 export function splitName(full: string): SourceAuthor {
   const name = full.replace(/\s+/g, ' ').trim()
   const institution = institutionName(name)
   if (institution) return { family: institution, given: '' }
+  // "Krunoslav, ml. Matešić": zarez stoji uz dodatak imenu, a ne iza prezimena.
+  const junior = JUNIOR.exec(name)
+  if (junior) return normalizeAuthor({ family: junior[3].trim(), given: `${junior[1].trim()}, ${junior[2]}` })
   if (name.includes(',')) {
     const [family, ...rest] = name.split(',')
     return normalizeAuthor({ family: family.trim(), given: rest.join(',').trim() })
@@ -263,4 +283,33 @@ export function registryPages(first: string | null | undefined, last: string | n
   const to = String(last ?? '').trim()
   if (!/^[A-Za-z]{0,3}\d{1,9}$/.test(from)) return null
   return /^[A-Za-z]{0,3}\d{1,9}$/.test(to) && to !== from ? `${from}-${to}` : from
+}
+
+/** Svezak ili broj bez riječi koju registar zna ostaviti u polju ("Volume 11", "Vol. 11", "No. 2", "Suplement 1" ostaje); prazno je undefined. */
+export function registryVolume(raw: string | null | undefined): string | undefined {
+  return (raw ?? '').replace(/\s+/g, ' ').trim().replace(/^(?:volume|vol\.?|issue|no\.?|number|god\.?|sv\.?|br\.?)\s*(?=\d)/i, '') || undefined
+}
+
+/**
+ * Izdavač iz naziva koji OpenAlex daje zbirci e-knjiga ("Routledge eBooks", "Springer eBooks"): to je izdavač, a ne naslov knjige.
+ * Naziv bez tog dodatka vraća se nepromijenjen.
+ */
+export const ebookPublisher = (name: string): string => name.replace(/\s+eBooks$/i, '')
+export const isEbookCollection = (name: string | null | undefined): boolean => /\beBooks$/i.test((name ?? '').trim())
+
+/** Naziv ustanove pisan velikim slovima ("FAKULTET STROJARSTVA I BRODOGRADNJE, SVEUČILIŠTE U ZAGREBU") u običnom obliku. */
+export const calmCapsText = (text: string): string => sentenceCaseTitle(text.replace(/\s+/g, ' ').trim())
+
+/**
+ * Autori zapisa koji zna samo prikazano ime, usklađeni sa zapisom istog DOI-ja koji prezime navodi zasebno: isti autor na istom mjestu
+ * dobiva puno prezime ("Černja" i "Černja Rajter", "Fuster" i "González Fuster"). Drugi broj autora ili drugo ime ne mijenja ništa.
+ */
+export function alignAuthors(authors: SourceAuthor[], stated: readonly SourceAuthor[]): SourceAuthor[] {
+  const base = reconcileAuthors(authors, stated)
+  if (base.length !== stated.length) return base
+  return base.map((author, i) => {
+    const other = stated[i]
+    const [own, full] = [foldName(author.family), foldName(other.family)]
+    return other.given && full !== own && ` ${full.replace(/-/g, ' ')} `.includes(` ${own.replace(/-/g, ' ')} `) && foldName(author.given)[0] === foldName(other.given)[0] ? other : author
+  })
 }

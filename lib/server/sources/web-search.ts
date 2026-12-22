@@ -284,6 +284,7 @@ export function validateWebSearchAnswer(text: string, results: ReadonlyMap<strin
     hits.push({
       url: found.url,
       title,
+      ...(modelTitle.length >= 12 && title !== modelTitle ? { altTitle: modelTitle } : {}),
       authors: (Array.isArray(e.autori) ? e.autori : []).map((a) => clip(a, WEB_HIT_LIMITS.authorChars)).filter(Boolean).slice(0, WEB_HIT_LIMITS.authors),
       year: Number.isInteger(yearRaw) && yearRaw >= 1500 && yearRaw <= now.getUTCFullYear() + 1 ? yearRaw : null,
       venue: clip(e.izvor, WEB_HIT_LIMITS.venueChars) || null,
