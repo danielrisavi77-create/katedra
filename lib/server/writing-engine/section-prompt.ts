@@ -67,6 +67,7 @@ export function buildSectionMessages({
   selectionText,
   instruction,
   materialContext,
+  studentData,
   evidence,
   fullTextIds,
   sourceFocus,
@@ -89,6 +90,8 @@ export function buildSectionMessages({
   /** Sastavljena uputa zadatka (server) ili studentove riječi; bez nje vrijedi zadana uputa akcije. */
   instruction?: string
   materialContext?: ManuscriptMaterialContext[]
+  /** Provjereni rezultati studentovih podataka za ovaj dio (student-data-prompt.ts). */
+  studentData?: string | null
   /** Odlomci izvora već odabrani po proračunu (evidenceTop/evidenceExtra), najbolji prvi. */
   evidence?: readonly EvidenceSnapshot[]
   /** Izvori s pročitanim punim tekstom, i kad im odlomci nisu uz ovaj dio. */
@@ -159,6 +162,7 @@ export function buildSectionMessages({
     'DOSTUPNI IZVORI:',
     sourceList,
     ...(attachedMaterials ? ['', 'PRILOŽENI MATERIJALI:', attachedMaterials] : []),
+    ...(studentData ? ['', studentData] : []),
     '',
     selectionText?.trim() ? 'OZNAČENI TEKST:' : 'TEKST AKTIVNE SEKCIJE:',
     fenceData(selectionText?.trim() ? 'označeni tekst' : 'tekst aktivne sekcije', target),

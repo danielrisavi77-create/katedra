@@ -75,6 +75,7 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
       ...(meta.unitId ? { unitId: meta.unitId } : {}),
       ...(meta.profileId ? { profileId: meta.profileId } : {}),
       ...(meta.researchKind ? { researchKind: meta.researchKind } : {}),
+      ...(meta.studentData ? { studentData: meta.studentData } : {}),
       ...(normalizeRequestedLength(meta.requestedLength) ? { requestedLength: normalizeRequestedLength(meta.requestedLength) } : {}),
       ...(normalizeAuthorStyle(meta.authorStyle) ? { authorStyle: normalizeAuthorStyle(meta.authorStyle) } : {}),
     },

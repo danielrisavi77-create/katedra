@@ -1,6 +1,7 @@
 // Provjera tijela zadatka za /api/chat. Klijentu se ne vjeruje ni oblik ni veličina: sve što
 // stigne prolazi kroz ovu funkciju, a rukopis se iz snimka gradi iznova (samo čisti tekst).
 import { normalizeRequestedLength } from '../../academic/requested-length'
+import { parseStudentData } from '../../empirical/data/student-data'
 import { DOCUMENT_PARTS } from '../../evidence/document-parts'
 import { normalizeAuthorStyle } from '../../quality/style/author-style'
 import type { SectionRole } from '../../academic/section-roles'
@@ -158,6 +159,14 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
   // Traženi opseg: neispravan unos se ne odbija, samo ne vrijedi (kao bez polja).
   const requestedLength = normalizeRequestedLength((metaRaw as Record<string, unknown>).requestedLength)
   if (requestedLength) meta.requestedLength = requestedLength
+  // Rezultati studentovih podataka: izmijenjena brojka ili prikaz bez retka knjige ruši cijeli zapis, pa rad ostaje bez podataka.
+  const studentData = (metaRaw as Record<string, unknown>).studentData
+  if (studentData !== undefined) {
+    if (JSON.stringify(studentData).length > L.studentDataChars) tooBig('Rezultati podataka su preveliki.')
+    const parsed = parseStudentData(studentData)
+    if (!parsed) bad('Rezultati iz tvojih podataka nisu valjani. Otvori "Podaci" i izračunaj ih ponovno.')
+    meta.studentData = parsed as NonNullable<typeof parsed>
+  }
   // Studentov stil: samo provjerene brojke i veznici s popisa, pa polje ne može unijeti tekst u uputu.
   const authorStyle = normalizeAuthorStyle((metaRaw as Record<string, unknown>).authorStyle)
   if (authorStyle) meta.authorStyle = authorStyle

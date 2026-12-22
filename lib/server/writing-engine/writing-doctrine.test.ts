@@ -139,7 +139,9 @@ describe('doktrina pisanja u stvarnom promptu', () => {
     for (const kind of ['chapter_draft', 'expand', 'improve']) {
       const prompt = promptFor(kind)
       expect(prompt).toContain(WRITING_DOCTRINE_HEADER)
-      for (const line of WRITING_DOCTRINE_LINES) expect(prompt).toContain(line)
+      // Rad je teorijski i ništa ne prikuplja: pravilo vrijedi, ali bez oznake [PODATAK: opis].
+      for (const line of WRITING_DOCTRINE_LINES) expect(prompt).toContain(line.includes('[PODATAK') ? line.slice(0, 40) : line)
+      expect(prompt).not.toContain('[PODATAK')
     }
     expect(promptFor('chapter_draft')).toContain(`TEZA I PITANJE (iz uvoda rukopisa, ne mijenjaj ih): ${RQ}`)
   })

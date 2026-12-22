@@ -41,6 +41,7 @@ export interface MobileStudioProps {
   acceptBusy?: boolean
   onExportDocx?: () => void
   onPrepareDefense?: () => void
+  onAddData?: () => void
 }
 
 function stateLabel(session: LiveSession, taskStatus: string | undefined): string {
@@ -197,7 +198,7 @@ export function MobileStudio(props: MobileStudioProps) {
                 <li key={`${index}-${item.title}`}><span className="pis-mp-n">{index + 1}</span><span className="pis-mp-chapter">{item.title}</span><span className="pis-mp-leader" aria-hidden="true" /><span className="pis-mp-pages">{item.pages > 0 && item.role !== 'literatura' ? `${item.pages} str.` : ''}</span></li>
               ))}
             </ol>
-            {session.plan.plan.research && <ResearchKindControl className="pis-mst-p" research={session.plan.plan.research} sources={props.manuscript?.sources} canChange={planToApprove} onChange={props.onChangeResearchKind} />}
+            {session.plan.plan.research && <ResearchKindControl className="pis-mst-p" research={session.plan.plan.research} sources={props.manuscript?.sources} meta={props.manuscript?.meta} onAddData={props.onAddData} canChange={planToApprove} onChange={props.onChangeResearchKind} />}
             {planToApprove && evidenceNote && <p className="pis-mst-note" data-testid="procjena-gradje">{evidenceNote}</p>}
             {planGate && !planGate.passed && (
               <div className="pis-mst-note" role="alert">

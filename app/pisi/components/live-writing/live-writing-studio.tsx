@@ -79,6 +79,8 @@ export interface LiveWritingStudioProps {
   onNeedPass?: () => void
   onExportDocx?: () => void
   onPrepareDefense?: () => void
+  /** Otvara "Imaš li podatke?" dok plan čeka odobrenje. */
+  onAddData?: () => void
 }
 
 function StatusIcon({ status }: { status: LiveTaskStatus }) {
@@ -188,7 +190,7 @@ const sourcesLine = (sources: readonly string[] = [], extra: readonly string[] =
   extra.length ? `tek naći ili prikupiti: ${extra.join('; ')}` : '',
 ].filter(Boolean).join('; ')
 
-function PlanCard({ plan, sources, streaming, canRevise, compact, onRevise, workType, awaiting, onApprove, onChangeResearchKind }: { plan: AutopilotPlan; sources?: ManuscriptV1['sources']; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; workType?: LegacyWorkType; awaiting: boolean; onApprove?: () => boolean; onChangeResearchKind?: (kind: 'empirijski' | 'teorijski') => boolean }) {
+function PlanCard({ plan, sources, meta, onAddData, streaming, canRevise, compact, onRevise, workType, awaiting, onApprove, onChangeResearchKind }: { plan: AutopilotPlan; sources?: ManuscriptV1['sources']; meta?: ManuscriptV1['meta']; onAddData?: () => void; streaming: boolean; canRevise: boolean; compact: boolean; onRevise?: (request: string) => void; workType?: LegacyWorkType; awaiting: boolean; onApprove?: () => boolean; onChangeResearchKind?: (kind: 'empirijski' | 'teorijski') => boolean }) {
   const [open, setOpen] = useState(false)
   const [request, setRequest] = useState('')
   const pages = planTotalPages(plan)
@@ -209,7 +211,7 @@ function PlanCard({ plan, sources, streaming, canRevise, compact, onRevise, work
       {plan.note && <p className="lws-note">{plan.note}</p>}
       {plan.thesis && <p className="lws-plan-line"><strong>Teza.</strong> {plan.thesis}</p>}
       {plan.question && <p className="lws-plan-line"><strong>Istraživačko pitanje.</strong> {plan.question}</p>}
-      {plan.research && !streaming && <ResearchKindControl className="lws-plan-line" research={plan.research} sources={sources} canChange={decide} onChange={onChangeResearchKind} />}
+      {plan.research && !streaming && <ResearchKindControl className="lws-plan-line" research={plan.research} sources={sources} meta={meta} onAddData={onAddData} canChange={decide} onChange={onChangeResearchKind} />}
       {plan.perspectives.length > 0 && <p className="lws-plan-line"><strong>Perspektive.</strong> {plan.perspectives.map((item) => item.why ? `${item.label} (${item.why})` : item.label).join('; ')}</p>}
       {plan.chapters.length > 0 && (
         <details className="lws-plan-details" open={!compact}>
@@ -483,6 +485,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
         acceptBusy={props.acceptBusy}
         onExportDocx={props.onExportDocx}
         onPrepareDefense={props.onPrepareDefense}
+        onAddData={props.onAddData}
       />
     )
   }
@@ -532,7 +535,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
                   <ul>{session.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
                 </aside>
               )}
-              {session.plan?.plan && <PlanCard plan={session.plan.plan} sources={props.manuscript?.sources} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} workType={props.manuscript?.workType} awaiting={Boolean(props.planAwaitingApproval)} onApprove={props.onApprovePlan} onChangeResearchKind={props.onChangeResearchKind} />}
+              {session.plan?.plan && <PlanCard plan={session.plan.plan} sources={props.manuscript?.sources} meta={props.manuscript?.meta} onAddData={props.onAddData} streaming={session.plan.streaming} compact={chapterStarted} canRevise={Boolean(props.onRevisePlan) && !session.plan.streaming && session.tasks.some((task) => task.kind === 'plan' && task.status === 'running') && !chapterStarted} onRevise={props.onRevisePlan} workType={props.manuscript?.workType} awaiting={Boolean(props.planAwaitingApproval)} onApprove={props.onApprovePlan} onChangeResearchKind={props.onChangeResearchKind} />}
               {props.manuscript && <FoundSourcesPanel manuscript={props.manuscript} variant="studio" />}
               {chapterTasks.length === 0 && <p className="lws-empty">Poglavlja se pojavljuju ovdje čim počne pisanje.</p>}
               {chapterTasks.map((task) => {
