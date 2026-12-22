@@ -2,6 +2,7 @@
 // Server-only (bundle-guard). Zapis je na ulazu već provjeren (parseStudentData), a tekst se uspoređuje s istom knjigom
 // izračuna nakon pisanja (lib/empirical/data/check.ts).
 import type { SectionRole } from '../../academic/section-roles'
+import { usedDisplays } from '../../empirical/data/assign'
 import { analysisLines, instrumentText, type StudentDataV1, type StudentDisplay, type StudentResults } from '../../empirical/data/student-data'
 import { chartText } from '../../manuscript/charts'
 import { tableText } from '../../manuscript/tables'
@@ -76,7 +77,7 @@ export function studentDataPlanLines(data: StudentDataV1 | undefined): string[] 
     fenceData('podaci studenta', [...sampleLines(results), 'Varijable:', ...variableLines(results), ...(questions.length ? ['Provedeni postupci:', ...questions.map((item) => `- ${item.title}`)] : ['Provedena je samo deskriptivna obrada.'])].join('\n')),
     '- Istraživačko pitanje i hipoteze moraju se moći odgovoriti baš ovim varijablama i postupcima; ne planiraj podatke, testove ni skupine kojih nema. Hipoteze izvedi iz literature. Ishod obrade ovdje namjerno nije naveden: ne pretpostavljaj ga ni u tezi ni u opisu poglavlja.',
     '- Metodologija opisuje uzorak, varijable i postupke; poglavlje s rezultatima ima potpoglavlje o uzorku i po jedno za svako pitanje, naslovljeno nazivom varijabli.',
-    `- Prikazi su već izrađeni (${results.displays.length}); u "visuals" poglavlja s rezultatima navedi samo ove natpise:`,
-    fenceData('natpisi prikaza', results.displays.map((item) => `${item.kind}: ${item.caption}`).join('\n') || '(nema)'),
+    `- Prikazi su već izrađeni (${usedDisplays(results).length}); u "visuals" poglavlja s rezultatima navedi samo ove natpise:`,
+    fenceData('natpisi prikaza', usedDisplays(results).map((item) => `${item.kind}: ${item.caption}`).join('\n') || '(nema)'),
   ]
 }

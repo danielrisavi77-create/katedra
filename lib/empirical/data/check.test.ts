@@ -77,6 +77,13 @@ describe('prikazi idu u pravo potpoglavlje', () => {
   it.each([
     ['Akademska prokrastinacija prema obilježju: Spol', 'T-A5', 6], ['Linearna regresija: Prosjek ocjena', 'T-A4', 5], ['Pearsonovi koeficijenti korelacije među glavnim varijablama', 'T-korelacije', 4], ['Obilježja uzorka', 'T-uzorak', 1], ['Deskriptivni pokazatelji', 'T-opis', 2],
   ])('%s', (caption, id, expected) => expect(part(psychology, table(id, caption))).toBe(expected))
+  it('grafikon s istim vrijednostima kao tablica se ne nudi, s drugima se nudi', () => {
+    const chart = (value: string) => ({ id: 'G-V2', kind: 'grafikon' as const, chart: 'stupci' as const, caption: 'Raspodjela: Godina', source: '', rows: [['Godina', 'Udio'], ['1', '28,0'], ['2', value]] })
+    const sample = { ...table('T-uzorak', 'Obilježja uzorka'), rows: [['Obilježje', 'n', '%'], ['Godina: 1', '52', '28,0'], ['Godina: 2', '41', '22,0']] }
+    const ids = (value: string) => displaysFor({ displays: [sample, chart(value)] }, planOf(['Obilježja uzorka']), { id: 'r', title: 'Rezultati', kind: 'chapter' }, 1).map((item) => item.id)
+    expect(ids('22,0')).toEqual(['T-uzorak'])
+    expect(ids('72,0')).toEqual(['T-uzorak', 'G-V2'])
+  })
   it('kratki korijen u padežu ("dobi") i negativna kontrola', () => {
     expect(part(['Znanje sestara', 'Znanje prema dobi'], table('T-A1', 'Znanje prema obilježju: Dob'))).toBe(2)
     expect(part(['Znanje prema dobi', 'Znanje prema odjelu'], table('T-A1', 'Znanje prema obilježju: Odjel'))).toBe(2)

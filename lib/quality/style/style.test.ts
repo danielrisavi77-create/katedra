@@ -86,6 +86,8 @@ describe('provjeri_zamke_proze: zamke a do f', () => {
       expect(ids(`Svi autori slažu se da učinak iznosi 47 posto${cite} Slijedi rasprava.`, style)).toEqual(expect.arrayContaining(['doseg-uz-citat', 'brojka-jednokratna']))
     }
     expect(ids('Svi autori slažu se da učinak iznosi 47 posto. Slijedi rasprava.', 'vancouver')).not.toEqual(expect.arrayContaining(['doseg-uz-citat']))
+    // Učestalost i nabrojena cjelina nisu doseg tvrdnje.
+    expect(ids('Položaj se mijenja svaka četiri sata u sve tri ustanove [1].', 'ieee')).not.toContain('doseg-uz-citat')
     // Citat u sljedećoj rečenici ne vrijedi za ovu.
     expect(ids('Svi autori slažu se. Učinak je slab [1].', 'ieee')).not.toContain('doseg-uz-citat')
   })

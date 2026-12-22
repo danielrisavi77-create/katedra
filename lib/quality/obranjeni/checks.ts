@@ -118,10 +118,14 @@ export function citationCheckFindings(outputs: Readonly<Record<string, string>>,
   return Object.entries(outputs).flatMap(([title, raw]) => {
     const parsed = parseCitationCheckResponse(raw, sections.find((section) => section.title === title)?.text ?? '', sources)
     if (parsed.ok === false) throw new Error(`${title}: ${parsed.reason}`)
-    return parsed.findings.map((item): RawFinding => ({
+    // Stranica je zadatak studenta uz oznaku koja već stoji u tekstu: jedan redak po poglavlju, ne redak po rečenici.
+    const pages = parsed.findings.filter((item) => item.problem === 'provjeri_stranicu')
+    const rest = pages.length > 1 ? parsed.findings.filter((item) => item.problem !== 'provjeri_stranicu') : parsed.findings
+    const together: RawFinding[] = pages.length > 1 ? [{ id: 'citat-provjeri_stranicu', level: 'SIGNAL', chapter: title, message: `${title}: ${pages.length} citata čeka potvrdu stranice u izvoru` }] : []
+    return [...together, ...rest.map((item): RawFinding => ({
       id: `citat-${item.problem}`, level: UNSUPPORTED[item.problem]?.has(item.severity) ? 'HARD' : 'SIGNAL', chapter: title,
       message: `${PROBLEM_LABEL[item.problem]}${item.sourceKey ? ` (${item.sourceKey})` : ''}: "${clip(item.quote, 120)}". ${clip(item.note, 200)}`,
-    }))
+    }))]
   })
 }
 

@@ -40,8 +40,19 @@ function hint(display: StudentDisplay): string {
   return ''
 }
 
-export function displaysFor(results: Pick<StudentResults, 'displays'>, plan: AutopilotPlan | null | undefined, section: Section, part?: number): StudentDisplay[] {
+/** Grafikon kojem tablica već nosi iste vrijednosti uz iste nazive (rezultati spremljeni prije te provjere). */
+function repeatsTable(display: StudentDisplay, all: readonly StudentDisplay[]): boolean {
+  if (display.kind !== 'grafikon') return false
+  const rows = display.rows.slice(1)
+  return rows.length > 0 && all.some((table) => table.kind === 'tablica' && rows.every(([name, value]) => table.rows.some((row) => (row[0] === name || row[0].endsWith(`: ${name}`)) && row.slice(1).includes(value))))
+}
+
+/** Prikazi koji ulaze u rad: bez grafikona koji ponavlja tablicu. */
+export const usedDisplays = (results: Pick<StudentResults, 'displays'>): StudentDisplay[] => results.displays.filter((display) => !repeatsTable(display, results.displays))
+
+export function displaysFor(saved: Pick<StudentResults, 'displays'>, plan: AutopilotPlan | null | undefined, section: Section, part?: number): StudentDisplay[] {
   if (!carriesDisplays(plan, section)) return []
+  const results = { displays: usedDisplays(saved) }
   const subs = planChapterFor(plan, section)?.subchapters ?? []
   if (!part || !subs.length) return [...results.displays]
   const texts = subs.map((sub) => stems(`${sub.title} ${sub.title} ${sub.content}`))

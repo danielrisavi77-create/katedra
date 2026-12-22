@@ -371,6 +371,9 @@ const FIRST_NOT_SCOPE = py(
 // Pravni izraz za gornju granicu nije tvrdnja o dosegu izvora: "najviše upravne novčane kazne", "najviše 30 dana", "najviši sud".
 const LEGAL_LIMIT = /\bnajviš\p{L}*\s+(?:(?:\p{L}+\s+){0,2}(?:kazn|iznos|sankcij|globa|naknad|rok|trajanj)\p{L}*|\d|sud\p{L}*|sudben\p{L}*)/giu
 
+/** Učestalost, stalni izraz i nabrojena cjelina nisu doseg: "svaka četiri sata", "svaki put", "sve više", "sve tri skupine". */
+const NOT_SCOPE = /(?<!\p{L})(?:svak\p{L}*\s+(?:put|dan|sat|tjedan|mjesec|\d+|dv(?:a|ije)|tri|četiri|pet|šest|sedam|osam|deset|nekoliko)|sv(?:e|a|i|ih|im|ima)\s+(?:više|manje|češće|bolje|već\p{L}*|\d+|dv(?:a|ije)|tri|triju|četiri|pet|šest)|prije\s+svega|unatoč\s+svem\p{L}*)(?!\p{L})/giu
+
 export interface ScopeHit { chapter: string; quantifiers: string[]; sentence: string }
 
 export function checkScopeWithCitation(chapters: Chapter[]): ScopeHit[] {
@@ -380,7 +383,7 @@ export function checkScopeWithCitation(chapters: Chapter[]): ScopeHit[] {
       for (const r of sentences(o)) {
         const refs = citationsIn(r)
         if (!refs.length) continue
-        const t = withoutCitations(r, refs).replace(FIRST_NOT_SCOPE, ' ').replace(LEGAL_LIMIT, ' ')
+        const t = withoutCitations(r, refs).replace(FIRST_NOT_SCOPE, ' ').replace(LEGAL_LIMIT, ' ').replace(NOT_SCOPE, ' ')
         const kv = [...new Set([...t.matchAll(QUANTIFIERS)].map((m) => m[0].toLowerCase()))].sort()
         if (kv.length) out.push({ chapter: ch.title, quantifiers: kv, sentence: shorten(r) })
       }
