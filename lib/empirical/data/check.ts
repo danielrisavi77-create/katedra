@@ -5,7 +5,7 @@ import { foldName, isInflectedName } from '../../academic/name-fold'
 import { parseNumber } from '../../manuscript/charts'
 import { citationsIn } from '../../quality/style/citation-refs'
 import { sentences } from '../../quality/style/text'
-import type { StudentResults } from './student-data'
+import { studentResults, type StudentDataV1, type StudentResults } from './student-data'
 
 export interface DataFinding {
   id: 'istrazivanje-nije-provedeno' | 'brojka-izvan-podataka' | 'podatak-postoji' | 'prikaz-dvaput'
@@ -67,6 +67,18 @@ function known(raw: string, percent: boolean, allowed: Allowed): boolean {
   const hit = (candidate: number) => Math.abs(Math.abs(candidate) * factor - Math.abs(value) * factor) <= 0.5 + 1e-6
   // Postotak se uspoređuje samo s postocima: "42 %" nije potvrđeno zato što su 42 ispitanika.
   return (percent ? allowed.shares : allowed.values).some(hit)
+}
+
+/** Za provjeru citata: brojka iz izračuna nad studentovim podacima ne traži izvor. */
+export function studentNumberTest(results: StudentResults): (raw: string, percent: boolean) => boolean {
+  const allowed = allowedNumbers(results)
+  return (raw, percent) => known(raw, percent, allowed)
+}
+
+/** Isto iz rukopisa, u obliku koji prima scanChapterCitations. */
+export function ownNumbers(manuscript: { meta?: { studentData?: StudentDataV1 } }): { ownNumber?: (raw: string, percent: boolean) => boolean } {
+  const results = studentResults(manuscript.meta)
+  return results ? { ownNumber: studentNumberTest(results) } : {}
 }
 
 interface Claim { raw: string; percent: boolean; symbol: boolean; at: number }

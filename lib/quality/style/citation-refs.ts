@@ -81,7 +81,7 @@ export function parseAuthorYear(text: string): CitationRef[] {
 }
 
 /** Oznaka citata bez imena i godine; lijepi se uz riječ ispred, pa ne mijenja broj riječi ni granicu rečenice. */
-const CITED_MARK = '\u2045\u2046'
+export const CITED_MARK = '\u2045\u2046'
 const SQUARE_CITATION = /(?<!(?:IP|CI|pouzdanosti)\s?)\[\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*(?:,\s*(?:str|p|pp)\.\s*\d+(?:\s?[–-]\s?\d+)?)?\]/gu
 
 /** Brojčani citati, ključevi i fusnote dijalekta kao jedna oznaka ispred završne interpunkcije rečenice. */

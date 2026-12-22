@@ -227,9 +227,11 @@ export function checkerMarkdown(input: Pick<ChapterCheckInput, 'text' | 'section
 
 function partOf(excerpt: string | undefined, parts: ChapterCheckInput['parts']): number | undefined {
   if (!excerpt || !parts?.length) return undefined
-  const needle = excerpt.replace(/…$/, '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  // Isječak stilske provjere nema oznake citata ni fusnote, pa se tako uspoređuje i tekst dijela.
+  const bare = (value: string) => withoutFootnoteBodies(value).replace(/\s?\[(?:@|\d)[^\]]*\]/g, '').replace(/\s+/g, ' ')
+  const needle = bare(excerpt.replace(/…$/, '')).trim().slice(0, 80)
   if (!needle) return undefined
-  const hits = parts.filter(({ text }) => text.replace(/\s+/g, ' ').includes(needle))
+  const hits = parts.filter(({ text }) => bare(text).includes(needle))
   return hits.length === 1 ? hits[0].part.index : undefined
 }
 

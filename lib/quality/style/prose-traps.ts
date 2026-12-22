@@ -5,7 +5,7 @@
 // Odluka vlasnika (2026-12-12): en crtica u rasponima je ispravna, umetnuta crtica najvise 1 do 2 u cijelom radu;
 // brojanje je programsko, za cijeli rad. Razina: SIGNAL (skripta izricito nije blokirajuca).
 
-import { citationsIn, withoutCitations, withoutLocator, withoutPagePlaceholder } from './citation-refs'
+import { citationsIn, CITED_MARK, withoutCitations, withoutLocator, withoutPagePlaceholder } from './citation-refs'
 import { pyRound, firstChar, isLowerChar, isUpperChar, py, sentences, stripChars, words } from './text'
 import type { Chapter, StyleFinding, StyleSeverity } from './types'
 
@@ -19,7 +19,7 @@ export const TRAP_THRESHOLDS = {
 } as const
 
 const shorten = (t: string, n = 100): string => {
-  const s = t.trim().replace(/\s+/g, ' ')
+  const s = t.split(CITED_MARK).join('').trim().replace(/\s+/g, ' ')
   return s.length <= n ? s : `${s.slice(0, n - 1)}…`
 }
 

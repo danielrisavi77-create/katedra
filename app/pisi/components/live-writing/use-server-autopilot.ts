@@ -10,6 +10,7 @@ import { manuscriptForAi } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi } from '../../../../lib/manuscript/source-verdict'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, serverRunKind, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
@@ -138,12 +139,12 @@ export function useServerAutopilotLink(options: LinkOptions) {
       if (scannedRef.current.has(taskId) || !taskId.startsWith('chapter:')) continue
       scannedRef.current.add(taskId)
       // Run na serveru pise iz popisa koji je studio poslao (manuscriptForAi), pa isti redni brojevi izvora.
-      const local = scanChapterCitations(text, sourcesForAi(manuscript))
+      const local = scanChapterCitations(text, sourcesForAi(manuscript), [], ownNumbers(manuscript))
       apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
       const check = view.checks[taskId]
       if (!check) { apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE }); continue }
       if (check.status === 'failed') { apply({ type: 'citation_check_failed', taskId, message: `AI provjera nije uspjela. ${check.message}` }); continue }
-      const parsed = parseCitationCheckResponse(check.output, text, manuscript.sources)
+      const parsed = parseCitationCheckResponse(check.output, text, sourcesForAi(manuscript))
       if (!parsed.ok) apply({ type: 'citation_check_failed', taskId, message: UNREADABLE_CHECK })
       else apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
     }

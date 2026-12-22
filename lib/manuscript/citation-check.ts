@@ -72,6 +72,11 @@ export interface CitationCounts {
   markers: number
 }
 
+export interface CitationScanOptions {
+  /** Je li brojka iz studentovih izračunatih rezultata (lib/empirical/data/check.ts studentNumberTest): takva ne traži izvor. */
+  ownNumber?: (raw: string, percent: boolean) => boolean
+}
+
 export interface LocalCitationScan {
   findings: CitationFinding[]
   /** Izvori s popisa koje ovo poglavlje nigdje ne citira (informativno). */
@@ -377,13 +382,20 @@ const LEGAL_NUMBER = /(?<![\d.,])(?:\b[CT]-)?\d{1,5}\/\d{2,4}(?![\d/])/gu
 const REFERENCE_NUMBER = /(?<![\p{L}\p{N}])(?:(?:str|čl|br|odl|toč|st|t)\.?|član(?:ak|k)\p{L}*|stav\p{L}*|točk\p{L}*|poglavlj\p{L}*|potpoglavlj\p{L}*)\s*\d+(?:\.\d+)*\.?(?:\s*(?:[–-]|,|i|do)\s*\d+\.?(?![\d,]))*/giu
 const DAY_IN_DATE = /(?<![\d.,])\d{1,2}\.\s*(?:siječnj|veljač|ožujk|travnj|svibnj|lipnj|srpnj|kolovoz|rujn|listopad|studen|prosinc|\d{1,2}\.\s*(?:19|20)\d{2})\p{L}*/giu
 const STAT_NUMBER = /(?:\d+(?:[.,]\d+)?\s?(?:%|posto|postotn)|\d[\d.,\s]*\d?\s*(?:milijun|milijard|tisuć|eura|EUR|kuna|kn|€|\$)|\b\d{1,3}(?:\.\d{3})+\b|\b\d+,\d+\b|\b\d{2,}\b)/giu
-function hasStatNumber(sentence: string): boolean {
+function hasStatNumber(sentence: string, ownNumber?: CitationScanOptions['ownNumber']): boolean {
   const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(REFERENCE_NUMBER, ' ').replace(DAY_IN_DATE, ' ')
   const heading = /^\s*\d+(?:\.\d+)*\.?\s+\p{Lu}/u.test(cleaned) && cleaned.length < 80
   if (heading) return false
   for (const match of cleaned.matchAll(STAT_NUMBER)) {
     const token = match[0].trim()
     if (/^(?:1[5-9]|20)\d{2}$/.test(token)) continue
+    // "95-postotni interval" i "95 % IP" su razina pouzdanosti, ne podatak.
+    const after = cleaned.slice((match.index ?? 0) + match[0].length)
+    if (/^9[059](?:,\d)?\s?(?:%|posto|postotn)?$/i.test(token) && /^\s*(?:%|posto|-?\s?postotn\p{L}*|-?tn\p{L}*|\p{L}{0,4})?\s*(?:interval|raspon\p{L}*\s+pouzdanosti|IP\b|CI\b)/iu.test(after)) continue
+    // Prag "p < 0,001" je zapis testa, a Summary piše decimalnu točku.
+    if (/^0[.,](?:001|01|05)$/.test(token) && /(?<!\p{L})p\s*[<≤>]\s*$/iu.test(cleaned.slice(0, match.index))) continue
+    const raw = /\d+(?:\.\d{3}(?!\d))*(?:,\d+)?/.exec(token.replace(/^(\d+)\.(\d{1,2})(?!\d)/, '$1,$2'))?.[0]
+    if (raw && ownNumber?.(raw, /%|posto/i.test(token) || /^\s*(?:%|posto)/i.test(after))) continue
     return true
   }
   return false
@@ -469,6 +481,7 @@ interface SentenceCitations {
   /** Izvori s popisa koje rečenica citira (indeksi), redom pojave; samo sigurne veze (bez razlike u godini). */
   sources: number[]
   claimText: string
+  own: boolean
 }
 
 const FOOTNOTE_MASK = '\u0001'
@@ -476,7 +489,11 @@ const FOOTNOTE_IN_TEXT = /\^\[([^[\]\n]+)\]/g
 // Kraj rečenice iza fusnote: "tvrdnja.^[bilješka] [PROVJERI STR.] Sljedeća rečenica" (točka stoji ispred bilješke).
 const AFTER_FOOTNOTE = /(?<=[.!?…]["”)]?\u0001(?:\s*\[(?:TREBA IZVOR|PROVJERI [^\]]*|PODATAK:[^\]]*)\])*)\s+(?=[\p{Lu}„"“(](?!REBA IZVOR))/u
 
-interface ParsedSentence { sentence: string; citations: ParsedCitation[]; stripped: string }
+interface ParsedSentence { sentence: string; citations: ParsedCitation[]; stripped: string; /** Vlastiti račun ili prikaz: jednadžba s brojem, poziv na nju, račun s jednakošću ili prikaz autorove izrade. */ own: boolean }
+
+/** "0,8289 + 2 + 0,25 = 3,0789", "√1,0789 = 1,039": računska radnja s ishodom. "r = -0,36" i "p < 0,05" to nisu. */
+const ARITHMETIC = /(?:[·×÷√²³⁴]|\d\s*[+*/−]\s*[\d(])[^.!?]*?[=≈]\s*[-−√]?\d|[=≈][^.!?]*?\d\s*(?:[·×÷+*/]|−\s)\s*[\d(√]/u
+const OWN_DISPLAY = /(?:Izvor|Izvori)\s*:\s*(?:vlastit|izrada|izračun|obrada|autor)/iu
 
 /** Rečenice poglavlja s citatima i izvorima koje citiraju (isti parser kao lokalna provjera). Fusnote ^[...] su citati. */
 function parseSentences(chapterText: string, sources: readonly ManuscriptSourceV1[]): ParsedSentence[] {
@@ -513,7 +530,7 @@ function parseSentences(chapterText: string, sources: readonly ManuscriptSourceV
       const inBrackets = findCitations(entry.note, false, sources).citations.filter((citation) => citation.kind === 'author-year')
       return inBrackets.length ? inBrackets : all.filter(({ piece }) => piece && (piece.years.length > 0 || piece.legalLike)).map((citation) => ({ ...citation, piece: { ...citation.piece as FootnotePiece, checkable: false } }))
     })
-    return { sentence: unmaskEquationNumbers(item.sentence), citations: [...item.citations, ...noteCitations], stripped: unmaskEquationNumbers(item.stripped).replace(/\u0001/g, ' ') }
+    return { own: item.sentence.includes('\uE000') || ARITHMETIC.test(item.sentence) || OWN_DISPLAY.test(item.sentence), sentence: unmaskEquationNumbers(item.sentence), citations: [...item.citations, ...noteCitations], stripped: unmaskEquationNumbers(item.stripped).replace(/\u0001/g, ' ') }
   })
 }
 
@@ -640,7 +657,7 @@ function numberFinding(finding: NumberFinding, label: (id: string) => string): C
  * Deterministicko lokalno skeniranje poglavlja. Ne zove model i ne mijenja tekst. Uz odlomke punog teksta
  * (i sažetke s popisa izvora) provjerava i je li brojka u građi izvora koji je rečenica citira (number-in-source).
  */
-export function scanChapterCitations(chapterText: string, sources: ManuscriptSourceV1[], passages: readonly CitationPassage[] = []): LocalCitationScan {
+export function scanChapterCitations(chapterText: string, sources: ManuscriptSourceV1[], passages: readonly CitationPassage[] = [], options: CitationScanOptions = {}): LocalCitationScan {
   const parsed = sentenceCitations(chapterText, sources)
   const findings: CitationFinding[] = []
   const cited = new Set<number>()
@@ -672,8 +689,8 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
         if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} navodi godinu ${citation.year ?? citation.piece?.years.join(', ')}, a izvor na popisu je iz ${match.yearMismatch}. Provjeri na koji se izvor misli.`, severity: 'vazno', origin: 'local' }))
       }
     }
-    if (hasStatNumber(stripped) && !sentence.match(markerPattern)) {
-      const near = [parsed[position - 1], item, parsed[position + 1]].some((other) => other && (other.citations.length > 0 || other.sources.length > 0))
+    if (!item.own && hasStatNumber(stripped, options.ownNumber) && !sentence.match(markerPattern)) {
+      const near = [parsed[position - 1], item, parsed[position + 1]].some((other) => other && (other.own || other.citations.length > 0 || other.sources.length > 0))
       if (!near) findings.push(makeFinding({ quote: sentence, problem: 'brojka_bez_izvora', note: 'Brojka ili postotak bez citata u blizini. Dodaj izvor u kojem ta brojka stvarno stoji ili je ukloni.', severity: 'vazno', origin: 'local' }))
     }
   })

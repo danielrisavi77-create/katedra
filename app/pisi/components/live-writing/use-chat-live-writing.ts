@@ -18,6 +18,7 @@ import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
 import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
 import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
 import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
@@ -229,7 +230,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript))
     const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
     // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
-    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence)
+    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence, ownNumbers(manuscript))
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
@@ -241,7 +242,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         onText: () => {},
       }))
       if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
-      const parsed = parseCitationCheckResponse(checked.raw, chapter.text, manuscript.sources)
+      const parsed = parseCitationCheckResponse(checked.raw, chapter.text, sourcesForAi(manuscript))
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
       return false

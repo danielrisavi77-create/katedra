@@ -67,6 +67,18 @@ function calibrated(findings: StyleFinding[], m: AiStyleMeasures, rhythm: Rhythm
   })
 }
 
+/** Jednokratne brojke uz citat su podsjetnik, ne mana: jedan nalaz po poglavlju s popisom umjesto retka za svaku rečenicu. */
+function oneOffTogether(findings: StyleFinding[]): StyleFinding[] {
+  const groups = new Map<string, StyleFinding[]>()
+  for (const item of findings) if (item.id === 'brojka-jednokratna') groups.set(item.chapter ?? '', [...(groups.get(item.chapter ?? '') ?? []), item])
+  const merged = [...groups.values()].map((items): StyleFinding => {
+    if (items.length === 1) return items[0]
+    const numbers = items.flatMap((item) => item.message.replace('jednokratna brojka uz citat ', '').split(', '))
+    return { ...items[0], message: `jednokratne brojke uz citat (${numbers.length}): ${numbers.slice(0, 12).join('; ')}${numbers.length > 12 ? ' …' : ''}` }
+  })
+  return [...findings.filter((item) => item.id !== 'brojka-jednokratna'), ...merged]
+}
+
 export function checkStyle(fullText: string, options: StyleCheckOptions = {}): StyleReport {
   const text = withoutSectionsWhere(fullText, isForeignLanguageSection)
   const style: CitationStyle = options.citationStyle ?? 'autor-godina'
@@ -100,7 +112,7 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
     ...(aiWhole ? calibrated(aiStyleFindings(aiWhole), aiWhole, options.rhythm) : []),
     ...aiChapterMeasures.flatMap((m) => calibrated(aiStyleFindings(m, m.name, { part: true }), m, options.rhythm)),
     ...paragraphFindings(paragraphMeasures),
-    ...proseTrapFindings(traps),
+    ...oneOffTogether(proseTrapFindings(traps)),
     ...repetitionFindings(repetition),
     ...styleHabitFindings(habits),
     ...metaNoteFindings(findMetaNotes(chapters)),
