@@ -114,7 +114,7 @@ export function ProjectDrawer({
   onDownloadDamagedCopies?: () => void
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
-  onApplyWordReturn?: (next: ManuscriptV1) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
   /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
   readOrigin?: () => OriginState | null
 }) {

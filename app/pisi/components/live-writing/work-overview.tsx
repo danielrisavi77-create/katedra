@@ -47,7 +47,7 @@ export interface WorkOverviewProps {
   onAcceptAll?: () => void
   acceptBusy?: boolean
   onRestoreVersion?: (versionId: string) => void
-  onApplyWordReturn?: (next: ManuscriptV1) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
   /** Vraća rečenicu kakva je bila prije popravka izvora. */
   onUndoRepair?: (taskId: string, repairId: string) => void
 }

@@ -89,7 +89,7 @@ export interface LiveWritingStudioProps {
   onEditSection?: (sectionId: string, content: TiptapNode) => void
   /** Vraćanje spremljene verzije rukopisa (domaćin prije toga sprema trenutni tekst). */
   onRestoreVersion?: (versionId: string) => void
-  onApplyWordReturn?: (next: ManuscriptV1) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
 }
 
 /** Jedna rečenica o tome što se događa; stoji u traci stanja u oba rasporeda. */

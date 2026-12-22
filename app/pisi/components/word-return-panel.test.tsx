@@ -28,4 +28,15 @@ describe('WordReturnPanel', () => {
     fireEvent.click(button)
     expect(JSON.stringify(onApply.mock.calls[0][0].sections[0].content)).toContain('Izlaznost je mala.')
   })
+  it('kad domaćin ne unese promjene, ploča ne javlja da su unesene', async () => {
+    const readFile = vi.fn(async () => ({ ok: true as const, sections: withText('Izlaznost je mala.'), notes: [], wordCount: 3, text: '' }))
+    for (const [entered, message] of [[false, /Promjene nisu unesene/], [true, /Uneseno promjena: 1/]] as const) {
+      const { container } = render(<WordReturnPanel manuscript={paper} onApply={async () => entered} readFile={readFile} />)
+      fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'mentor.docx')] } })
+      fireEvent.click(await screen.findByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: 'Unesi odabrano u rukopis' }))
+      expect(await screen.findByText(message)).toBeTruthy()
+      cleanup()
+    }
+  })
 })

@@ -100,7 +100,8 @@ try {
         if (kind === 'chapter_draft' && part === 1) return { chunks: [`Uvodna rečenica najavljuje temu potpoglavlja. ${strong} Završna rečenica zaokružuje misao.`] }
         if (kind === 'citation_check' && body.context.chapterText.includes(strong)) return { chunks: [`<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote: strong, problem: 'izvor_ne_podupire', note: 'Izvor ne govori o svim zemljama.', severity: 'vazno' }] })}<!-- /CITATI:JSON -->`] }
         if (kind === 'source_repair') return { chunks: [JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: body.context.repairItems[0].passages.length ? 'P1' : null, recenica: 'Prihod od turizma se oporavio u svim zemljama svijeta ⟦1⟧.', traziti: false }] })] }
-        return defaultAnswer(body)
+        // Bez id-a sekcije u tekstu: njegove znamenke lokalna provjera čita kao brojku bez izvora.
+        return kind === 'chapter_draft' ? { chunks: ['Kratak odlomak bez tvrdnje.'] } : defaultAnswer(body)
       } }
       const context = await openContext(browser, { chat, state, viewport })
       const manuscript = await seeded(context, `60000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))

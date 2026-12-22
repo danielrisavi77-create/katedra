@@ -34,7 +34,7 @@ export interface LiveWritingLauncherViewProps {
   /** Izmjena prihvaćenog teksta u "Cijelom radu". */
   onEditSection?: (sectionId: string, content: TiptapNode) => void
   onRestoreVersion?: (versionId: string) => void
-  onApplyWordReturn?: (next: ManuscriptV1) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
 }
 
 export interface LiveWritingLauncherProps extends Omit<LiveWritingLauncherViewProps, 'live'> {

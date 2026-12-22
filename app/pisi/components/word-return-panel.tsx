@@ -19,7 +19,7 @@ function marksNote(marks: RevisionMarks): string {
 }
 
 /** Vraćeni Word prema zadnjem izvozu (lib/manuscript/word-return): datoteka se čita u pregledniku i ne mijenja se. */
-export function WordReturnPanel({ manuscript, onApply, readFile = importDocxFile }: { manuscript: ManuscriptV1; onApply: (next: ManuscriptV1) => void; readFile?: typeof importDocxFile }) {
+export function WordReturnPanel({ manuscript, onApply, readFile = importDocxFile }: { manuscript: ManuscriptV1; /** `false`: domaćin nije unio promjene (npr. kopija nije spremljena), pa ih ploča ne smije javiti kao unesene. */ onApply: (next: ManuscriptV1) => void | boolean | Promise<boolean>; readFile?: typeof importDocxFile }) {
   const [result, setResult] = useState<Result | null>(null)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [status, setStatus] = useState('')
@@ -40,10 +40,10 @@ export function WordReturnPanel({ manuscript, onApply, readFile = importDocxFile
     }
   }
 
-  const apply = () => {
+  const apply = async () => {
     if (!result) return
     const done = applyReturnChanges(manuscript, result.comparison.changes.filter((change) => chosen.has(change.id)))
-    if (done.applied.length) onApply(done.manuscript)
+    if (done.applied.length && await onApply(done.manuscript) === false) { setStatus('Promjene nisu unesene. Rukopis je ostao kakav je bio.'); return }
     setStatus(`Uneseno promjena: ${done.applied.length}.${done.skipped.length ? ` Nije uneseno: ${done.skipped.length}, jer je to mjesto u Katedri u međuvremenu promijenjeno ili se ne može jednoznačno naći. Prenesi ga ručno.` : ''}`)
     setResult({ ...result, comparison: { ...result.comparison, changes: result.comparison.changes.filter((change) => !done.applied.includes(change.id)) } })
     setChosen(new Set())
@@ -84,7 +84,7 @@ export function WordReturnPanel({ manuscript, onApply, readFile = importDocxFile
                   </li>
                 ))}
               </ul>
-              <button type="button" className="pis-primary-button" disabled={!chosen.size} onClick={apply}>Unesi odabrano u rukopis</button>
+              <button type="button" className="pis-primary-button" disabled={!chosen.size} onClick={() => void apply()}>Unesi odabrano u rukopis</button>
               <p className="pis-boundary-note">Prije unosa sprema se verzija trenutnog teksta. Unesen odlomak dolazi iz vraćene datoteke, pa mu poveznice ne ostaju.</p>
             </>
           )}
