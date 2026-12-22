@@ -13,7 +13,7 @@ import './live-writing.css'
 import { StudioComposer } from './studio-composer'
 import { ChapterView, StatementCard } from './studio-chapter'
 import { AgentMark, StudioIcon } from './studio-icons'
-import { activeReason, AGENT_NAME, agentsHeadline, leadAgent, plural, studioAgents, studioFeed, studioSteps } from './studio-model'
+import { activeReason, AGENT_NAME, agentsHeadline, authorPlaces, leadAgent, openPlaces, plural, studioAgents, studioFeed, studioSteps } from './studio-model'
 import { PlanCard } from './studio-plan'
 import { AuditCard } from './studio-reviews'
 import { summarizeFinished } from './studio-stats'
@@ -26,6 +26,7 @@ import { WorkOverview, type OverviewTab } from './work-overview'
 
 // Stranice povlače uređivač i pravila Word izvoza, pa se učitavaju tek kad ih student otvori.
 const WholeWork = lazy(() => import('./whole-work').then((module) => ({ default: module.WholeWork })))
+const PageCounter = lazy(() => import('./whole-work').then((module) => ({ default: module.PageCounter })))
 
 /** Proracun AI pisanja iz zadnjeg odgovora posluzitelja (Lekta 0215). */
 export interface StudioBudget {
@@ -119,6 +120,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
   const [notesShown, setNotesShown] = useState(true)
   const [zoom, setZoom] = useState(1)
+  /** Broj stranica iz istog rasporeda kao "Cijeli rad"; null dok nije izračunat. */
+  const [pageCount, setPageCount] = useState<number | null>(null)
   const [messages, setMessages] = useState<Array<{ id: number; after: number; from: 'student' | 'katedra'; text: string }>>([])
 
   const active = session.tasks.find((task) => task.id === session.activeTaskId)
@@ -139,7 +142,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const plan = session.plan?.plan ?? null
   const planToApprove = Boolean(props.planAwaitingApproval && props.onApprovePlan && plan && !session.plan?.streaming && !plan.approval)
   const canRevisePlan = Boolean(props.onRevisePlan && session.plan && !session.plan.streaming && planTask?.status === 'running' && !chapterStarted)
-  const planPasses = useMemo(() => !planToApprove || !plan || !manuscript ? !planToApprove || !manuscript : evaluatePlanGate(plan, manuscript.workType).passed, [planToApprove, plan, manuscript])
+  const planBlocks = useMemo(() => planToApprove && plan && manuscript ? evaluatePlanGate(plan, manuscript.workType).reasons : [], [planToApprove, plan, manuscript])
   const sourcesOpen = planToApprove || session.tasks.some((task) => task.kind === 'sources' && (task.status === 'running' || task.status === 'error'))
 
   const steps = studioSteps(session)
@@ -151,6 +154,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const summary = useMemo(() => manuscript ? summarizeFinished(session, manuscript) : null, [session, manuscript])
   const finished = session.phase === 'completed' && !decisionsElsewhere && Boolean(summary && summary.words > 0)
   const finishCard = finished && !finishHidden && !editingId
+  const open = openPlaces(session).length
+  const waitsForYou = decisionsElsewhere ? 0 : undecided.length + authorPlaces(session).length
   const acceptAll = !decisionsElsewhere && session.phase === 'completed' && undecided.length > 1 ? props.onAcceptAll : undefined
   const words = summary?.words ?? 0
   const wholeBlocked = live ? 'Cijeli rad, kad pisanje završi' : words === 0 ? 'Cijeli rad, kad bude teksta' : null
@@ -217,7 +222,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
     <section className="lws-finish" aria-label="Rad je napisan">
       <button type="button" className="lws-dismiss" aria-label="Makni karticu" onClick={() => setFinishHidden(true)}><StudioIcon name="close" /></button>
       <p><strong>Rad je napisan.</strong> {undecided.length ? `${undecided.length} ${plural(undecided.length, 'poglavlje čeka', 'poglavlja čekaju', 'poglavlja čeka')} tvoju odluku.` : 'Sve je odlučeno.'}</p>
-      <dl><div><dd>{summary.words.toLocaleString('hr-HR')}</dd><dt>riječi</dt></div><div><dd>{summary.pages}</dd><dt>stranica, procjena</dt></div><div><dd>{summary.needsYou}</dd><dt>{plural(summary.needsYou, 'mjesto za provjeru', 'mjesta za provjeru', 'mjesta za provjeru')}</dt></div></dl>
+      <dl><div><dd>{summary.words.toLocaleString('hr-HR')}</dd><dt>riječi</dt></div>{pageCount !== null && <div><dd>{pageCount}</dd><dt>{plural(pageCount, 'stranica', 'stranice', 'stranica')}</dt></div>}{open > 0 && <div><dd>{open}</dd><dt>{plural(open, 'otvoreno mjesto', 'otvorena mjesta', 'otvorenih mjesta')}</dt></div>}</dl>
       <div className="lws-actions">
         {openWhole && <button type="button" className="lws-btn is-primary" onClick={openWhole}>Otvori cijeli rad</button>}
         <button type="button" className="lws-btn" onClick={() => setOverview({ tab: 'provjera', sourceId: null })}>Provjera</button>
@@ -241,8 +246,8 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
       <header className="lws-top">
         <b className="lws-mark" aria-hidden="true">K</b>
         <h2>{manuscript?.title || props.subheading || props.heading || 'Rad uživo'}</h2>
-        {percent !== null && <button type="button" className="lws-quota" aria-expanded={quotaOpen} aria-label={`AI proračun paketa: preostalo ${percent} %`} onClick={() => setQuotaOpen((value) => !value)} style={{ '--quota': `${percent}%` } as CSSProperties}><i aria-hidden="true" />{percent} %</button>}
-        <button type="button" className="lws-top-btn is-icon" aria-label={summary?.needsYou ? `Pregled rada, ${summary.needsYou} ${plural(summary.needsYou, 'mjesto', 'mjesta', 'mjesta')} za provjeru` : 'Pregled rada'} onClick={() => setOverview({ tab: 'sadrzaj', sourceId: null })}><StudioIcon name="menu" />{Boolean(summary?.needsYou) && <em aria-hidden="true">{summary?.needsYou}</em>}</button>
+        {percent !== null && <button type="button" className="lws-quota" aria-expanded={quotaOpen} aria-label={`AI proračun paketa: preostalo ${percent} %`} onClick={() => setQuotaOpen((value) => !value)} style={{ '--quota': `${percent}%` } as CSSProperties}><i aria-hidden="true" />AI {percent} %</button>}
+        <button type="button" className="lws-top-btn is-icon" aria-label={waitsForYou ? `Pregled rada, čeka te ${waitsForYou}` : 'Pregled rada'} onClick={() => setOverview({ tab: 'sadrzaj', sourceId: null })}><StudioIcon name="menu" />{waitsForYou > 0 && <em aria-hidden="true">{waitsForYou}</em>}</button>
         {props.onClose && <button type="button" className="lws-top-btn is-icon" aria-label={variant === 'overlay' ? 'Zatvori' : 'Sakrij'} onClick={props.onClose}><StudioIcon name="close" /></button>}
         {quotaOpen && budget && <div className="lws-quota-card" data-testid="lws-budget"><p><strong>{budget}</strong></p><p>Troši se kad piše ili mijenja AI. Vlastito uređivanje, prihvaćanje i odbijanje su besplatni.</p></div>}
       </header>
@@ -319,8 +324,11 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
             {feedOpen && !planToApprove && !finishCard && <div className="lws-dock-feed">{feedList}{stop}</div>}
             {planToApprove ? (
               <div className="lws-approve">
-                <p>Ništa se ne piše dok ne odobriš plan.</p>
-                <button type="button" className="lws-btn is-primary is-wide" disabled={!planPasses} onClick={() => { props.onApprovePlan?.() }}>Odobri plan i počni pisati</button>
+                {planBlocks.length
+                  ? <p><strong>Plan se još ne može odobriti.</strong> {planBlocks[0].charAt(0).toLocaleUpperCase('hr-HR') + planBlocks[0].slice(1)}{planBlocks.length > 1 ? ` (i još ${planBlocks.length - 1})` : ''}</p>
+                  : <p>Ništa se ne piše dok ne odobriš plan.</p>}
+                {planBlocks.length > 0 && <button type="button" className="lws-btn is-wide" onClick={() => jumpTo('plan')}>Pokaži plan i razloge</button>}
+                <button type="button" className="lws-btn is-primary is-wide" disabled={planBlocks.length > 0} onClick={() => { props.onApprovePlan?.() }}>Odobri plan i počni pisati</button>
               </div>
             ) : finish}
             {planToApprove || finishCard ? <p className="k-visually-hidden">{status}</p> : <div className="lws-now">
@@ -346,6 +354,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
             onAccept={props.onAccept} onEditProposal={props.onEdit ? (taskId, text) => props.onEdit?.(taskId, text) : undefined} onEditSection={props.onEditSection} onExportDocx={props.onExportDocx} />
         </Suspense>
       )}
+      {finishCard && manuscript && format.ready && !wholeOpen && <Suspense fallback={null}><PageCounter session={session} manuscript={manuscript} format={format} onCount={setPageCount} /></Suspense>}
       {changing && (
         <ChangeDialog taskId={changing.taskId} chapterTitle={changing.taskId ? session.chapters[changing.taskId]?.title : undefined} canChangePlan={canRevisePlan} busy={changes.busy} progress={changes.progress}
           onApply={(request) => changes.apply(request)} onCancel={changes.cancel} onClose={() => setChanging(null)} />

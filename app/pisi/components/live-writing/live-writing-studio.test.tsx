@@ -33,7 +33,7 @@ describe('LiveWritingStudio', () => {
     expect(agents.map((item) => item.querySelector('strong')?.textContent)).toEqual(['Planer', 'Pisac'])
     expect(screen.getByRole('heading', { name: '1 agent radi' })).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('Pišem 2.1 Teorijski okvir…')
-    fireEvent.click(screen.getByRole('button', { name: 'Pregled rada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pregled rada, čeka te 1' }))
     const chapters = within(screen.getByRole('list', { name: 'Poglavlja rada' })).getAllByRole('listitem')
     expect(chapters.map((item) => item.getAttribute('data-status'))).toEqual(['needs_decision', 'running'])
     expect(chapters[0].textContent).toContain('čeka tvoju odluku')
@@ -170,11 +170,11 @@ describe('citation check panel', () => {
   it('shows summary, severity chip, quote, note and highlights the quote and markers in the text', () => {
     const { container } = render(<LiveWritingStudio session={finished([{ type: 'citation_check_done', taskId: 'c1', findings: [finding] }])} />)
     const panel = screen.getByRole('region', { name: 'Provjera citata' })
-    expect(within(panel).getByText('Citati: 1 za provjeru')).toBeTruthy()
+    expect(within(panel).getByText('Citati: 1 otvoreno')).toBeTruthy()
     expect(within(panel).getByText('Važno')).toBeTruthy()
     expect(within(panel).getByText('Brojka bez citata.')).toBeTruthy()
     expect(container.querySelector('.lws-cite-hit')?.textContent).toBe('Udio je 40 %.')
-    expect(container.querySelector('.lws-marker')?.textContent).toBe('[TREBA IZVOR]')
+    expect(container.querySelector('.lws-marker')?.textContent).toBe('Tvrdnja bez izvora')
     expect(within(panel).getByText(/ne citira \(1\)/)).toBeTruthy()
     // Accepting stays possible with open findings.
     expect((screen.getByRole('button', { name: 'Prihvati u rukopis' }) as HTMLButtonElement).disabled).toBe(false)
@@ -185,7 +185,7 @@ describe('citation check panel', () => {
     const note = screen.getByRole('complementary', { name: 'Provjera citata' })
     expect(note.textContent).toContain('Brojka bez citata.')
     expect(note.previousElementSibling?.textContent).toContain('Udio je 40 %.')
-    expect(screen.getByRole('list', { name: 'Razgovor i odluke' }).textContent).toContain('1. Uvod. Citati: 1 za provjeru.')
+    expect(screen.getByRole('list', { name: 'Razgovor i odluke' }).textContent).toContain('1. Uvod. Citati: 1 otvoreno.')
     fireEvent.click(within(note).getByRole('button', { name: /Makni bilješku/ }))
     expect(screen.queryByRole('complementary', { name: 'Provjera citata' })).toBeNull()
     // Maknuta je samo bilješka: nalaz ostaje u popisu nalaza.

@@ -1,8 +1,9 @@
 // Radni stol: sve što studio prikazuje izvodi se iz sesije pisanja. Agent, broj, bilješka ili popravak bez zapisa
 // u sesiji ovdje ne postoji; ništa se ne procjenjuje i ne izmišlja za prikaz.
 import type { AuditFinding } from '../../../../lib/manuscript/autopilot'
-import { citationSummaryLine, PROBLEM_LABEL } from '../../../../lib/manuscript/citation-check'
-import { isChapterTask, undecidedChapterIds, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
+import { MARKERS } from '../../../../lib/academic/markers'
+import { citationSummaryLine, PROBLEM_LABEL, splitMarkers, type CitationFinding } from '../../../../lib/manuscript/citation-check'
+import { isChapterTask, undecidedChapterIds, type ChapterCitationCheck, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 
 export type StudioStepKey = 'izvori' | 'plan' | 'pisanje' | 'provjera' | 'gotovo'
 export interface StudioStep { key: StudioStepKey; label: string; state: 'done' | 'active' | 'waiting' | 'stuck'; ratio: number; current: boolean }
@@ -24,6 +25,9 @@ const isWriting = (task: LiveTask) => isChapterTask(task) || task.kind === 'stat
 /** U agentnom tijeku "review" je stvarna provjera; u studiju je to studentov pregled na kraju. */
 const isReviewWork = (session: LiveSession, task: LiveTask) => task.kind === 'audit' || (session.source === 'agent' && task.kind === 'review')
 const delivered = (task: LiveTask) => task.status === 'done' || task.status === 'needs_decision'
+
+/** Sažetak provjere citata kao stanje ("otvoreno"), ne kao posao za studenta. */
+export const citationLine = (check: Pick<ChapterCitationCheck, 'status' | 'counts' | 'aiFailed'>): string => citationSummaryLine({ status: check.status, counts: check.counts, aiFailed: check.aiFailed }).replace('za provjeru', 'otvoreno')
 
 function checks(session: LiveSession) {
   const list = session.tasks.filter(isChapterTask).map((task) => session.chapters[task.id]?.citations).filter((item) => item && item.status !== 'idle')
@@ -48,11 +52,12 @@ export function studioSteps(session: LiveSession): StudioStep[] {
   const writing = step('pisanje', 'Pisanje', tasks.filter(isWriting))
   const finished = session.phase === 'completed'
   const undecided = undecidedChapterIds(session).length
+  const decidable = tasks.filter(isChapterTask).length
   const steps = [
     ...early, writing,
     // Provjere citata teku usput: korak nije gotov dok ima nenapisanih poglavlja koja tek treba provjeriti.
     review && review.state === 'done' && writing && writing.ratio < 1 ? { ...review, state: 'waiting' as const, ratio: Math.min(review.ratio, writing.ratio) } : review,
-    { key: 'gotovo' as const, label: 'Gotovo', ratio: finished && undecided === 0 ? 1 : 0, state: finished ? (undecided === 0 ? 'done' as const : 'active' as const) : 'waiting' as const },
+    { key: 'gotovo' as const, label: 'Gotovo', ratio: !finished ? 0 : decidable ? (decidable - undecided) / decidable : 1, state: finished ? (undecided === 0 ? 'done' as const : 'active' as const) : 'waiting' as const },
   ].filter((item): item is Omit<StudioStep, 'current'> => Boolean(item))
   const activeTask = tasks.find((task) => task.id === session.activeTaskId)
   const activeKey: StudioStepKey | null = !activeTask ? null : activeTask.kind === 'sources' ? 'izvori' : activeTask.kind === 'plan' ? 'plan' : isReviewWork(session, activeTask) ? 'provjera' : isWriting(activeTask) ? 'pisanje' : null
@@ -87,7 +92,7 @@ export function studioAgents(session: LiveSession, planAwaitingApproval = false)
     const now = list.find((task) => session.chapters[task.id]?.citations?.status === 'running')
     const findings = list.reduce((sum, task) => sum + (session.chapters[task.id]?.citations?.counts.total ?? 0), 0)
     const failed = list.some((task) => session.chapters[task.id]?.citations?.aiFailed)
-    out.push({ key: 'citati', name: AGENT_NAME.citati, state: check.running ? 'running' : failed ? 'stuck' : 'done', line: now ? `Uspoređuje tvrdnje s izvorima: ${now.title}` : failed ? 'AI provjera nije uspjela za dio poglavlja' : findings ? `${findings} ${plural(findings, 'mjesto za provjeru', 'mjesta za provjeru', 'mjesta za provjeru')}` : 'Bez nalaza' })
+    out.push({ key: 'citati', name: AGENT_NAME.citati, state: check.running ? 'running' : failed ? 'stuck' : 'done', line: now ? `Uspoređuje tvrdnje s izvorima: ${now.title}` : failed ? 'AI provjera nije uspjela za dio poglavlja' : findings ? `${findings} ${plural(findings, 'otvoreno mjesto', 'otvorena mjesta', 'otvorenih mjesta')}` : 'Bez nalaza' })
   }
   const review = session.tasks.filter((task) => isReviewWork(session, task))
   add('mentor', review, lastNote(review) || 'Pregled je gotov', 'Čita rad kad je napisan')
@@ -134,7 +139,7 @@ export function studioFeed(session: LiveSession): FeedEntry[] {
     if (task.kind === 'plan' && session.plan?.plan?.approval) out.push({ id: `${task.id}:approved`, from: 'student', text: 'Odobravam plan.' })
     if (!chapter) continue
     if (chapter.citations && chapter.citations.status !== 'running' && chapter.citations.status !== 'idle') {
-      out.push({ id: `${task.id}:citations`, from: 'citati', text: `${chapter.title}. ${citationSummaryLine({ status: chapter.citations.status, counts: chapter.citations.counts, aiFailed: chapter.citations.aiFailed })}.` })
+      out.push({ id: `${task.id}:citations`, from: 'citati', text: `${chapter.title}. ${citationLine(chapter.citations)}.` })
     }
     if (chapter.decision !== 'pending') out.push({ id: `${task.id}:${chapter.decision}`, from: 'student', text: chapter.decision === 'accepted' ? `Prihvaćam: ${chapter.title}` : `Odbacujem: ${chapter.title}` })
   }
@@ -147,11 +152,77 @@ export interface MarginNote { id: string; agent: 'citati' | 'mentor'; title: str
 export function paragraphNotes(paragraph: string, taskId: string, session: LiveSession): MarginNote[] {
   const chapter = session.chapters[taskId]
   const inside = (quote: string) => { const value = quote.replace(/…$/, '').trim(); return value.length > 3 && paragraph.includes(value) }
-  const notes: MarginNote[] = (chapter?.citations?.findings ?? []).filter((item) => inside(item.quote)).map((item) => ({ id: `${taskId}:${item.id}`, agent: 'citati', title: PROBLEM_LABEL[item.problem], text: item.note }))
+  const notes: MarginNote[] = (chapter?.citations?.findings ?? []).filter((item) => inside(item.quote)).map((item) => ({ id: `${taskId}:${item.id}`, agent: 'citati', title: findingLabel(item), text: isAuthorFinding(item) ? item.note : neutralNote(item.note) }))
   if (session.audit?.status === 'done') {
-    session.audit.findings.forEach((item: AuditFinding, index) => { if (inside(item.quote)) notes.push({ id: `audit:${index}`, agent: 'mentor', title: 'Primjedba mentora', text: item.note }) })
+    session.audit.findings.forEach((item: AuditFinding, index) => { if (inside(item.quote)) notes.push({ id: `audit:${index}`, agent: 'mentor', title: 'Primjedba mentora', text: mentorNote(item.note) }) })
   }
   return notes
+}
+
+const MARKER_LABEL: Record<string, string> = {
+  [MARKERS.needsSource]: 'Tvrdnja bez izvora', [MARKERS.checkPage]: 'Stranica nije potvrđena',
+  [MARKERS.checkArticle]: 'Broj članka nije potvrđen', [MARKERS.checkGazette]: 'Broj Narodnih novina nije potvrđen',
+}
+/** Oznaka iz teksta kao stanje, ne kao nalog studentu. Vlastiti podatak ([PODATAK: ...]) ostaje kako piše. */
+export const markerLabel = (marker: string): string => MARKER_LABEL[marker] ?? marker
+const isDataMarker = (marker: string) => marker.startsWith('[PODATAK:')
+const markersOf = (text: string) => splitMarkers(text).filter((part) => part.marker).map((part) => part.text)
+
+/** Podatak koji zna samo student: vrijednost iz njegove građe. Sve ostalo o izvorima rješava Katedra. */
+export const isAuthorFinding = (finding: Pick<CitationFinding, 'problem' | 'note' | 'quote'>): boolean => finding.problem === 'oznaka' && markersOf(finding.quote).some(isDataMarker) && /podatak/i.test(finding.note)
+
+export function findingLabel(finding: Pick<CitationFinding, 'problem' | 'note' | 'quote'>): string {
+  if (finding.problem === 'provjeri_stranicu') return 'Stranica nije potvrđena'
+  if (finding.problem !== 'oznaka') return PROBLEM_LABEL[finding.problem]
+  if (isAuthorFinding(finding)) return 'Treba tvoj podatak'
+  return markersOf(finding.quote).filter((marker) => !isDataMarker(marker)).map(markerLabel)[0] ?? PROBLEM_LABEL.oznaka
+}
+
+const INSTRUCTION = /^(?:dodaj|provjeri|potvrdi|ukloni|ublaži|zamijeni|upiši|izbriši|navedi|ispravi|pronađi|nađi|priloži|pročitaj|uskladi|objasni|dopuni|preformuliraj)(?=\s|$)/iu
+/** Opis nalaza bez naloga studentu: izvore popravlja Katedra (odluka vlasnika 2026-12-22). */
+const withoutInstructions = (note: string) => note.split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((sentence) => !INSTRUCTION.test(sentence.trim())).join(' ').trim()
+export const neutralNote = (note: string): string => withoutInstructions(note) || 'Katedra ovo mjesto još nije riješila.'
+/** Primjedba mentora govori o sadržaju: kad je cijela napisana kao nalog, ostaje kako je napisana, da se ne izgubi. */
+export const mentorNote = (note: string): string => withoutInstructions(note) || note
+
+export interface WorkPlace { id: string; taskId: string; label: string; detail: string; match?: string }
+
+const shorten = (text: string) => { const value = text.replace(/\s+/g, ' ').trim(); return value.length > 110 ? `${value.slice(0, 109).trimEnd()}…` : value }
+
+/** Otvorena mjesta: nalazi o izvorima i pregled mentora koje sustav nije riješio. Stanje, ne zadatak studentu. */
+export function openPlaces(session: LiveSession): WorkPlace[] {
+  const out: WorkPlace[] = []
+  for (const task of session.tasks.filter(isChapterTask)) {
+    const chapter = session.chapters[task.id]
+    if (!chapter || chapter.decision === 'rejected' || !chapter.text.trim()) continue
+    const seen = new Set<string>()
+    const add = (id: string, label: string, quote: string) => {
+      const key = `${label}|${quote.replace(/…$/, '').trim()}`
+      if (seen.has(key)) return
+      seen.add(key)
+      out.push({ id: `${task.id}:${id}`, taskId: task.id, label, detail: shorten(splitMarkers(quote).filter((part) => !part.marker).map((part) => part.text).join('').replace(/\s+([.,;:])/g, '$1')), match: quote.replace(/…$/, '').trim() })
+    }
+    for (const finding of chapter.citations?.findings ?? []) if (!isAuthorFinding(finding)) add(finding.id, findingLabel(finding), finding.quote)
+    // Oznaka u tekstu bez nalaza (provjera nije izvedena) i dalje je otvoreno mjesto.
+    const found = (chapter.citations?.findings ?? []).map((finding) => finding.quote).join('\n')
+    chapter.text.split(/\n+/).forEach((paragraph, index) => {
+      for (const marker of new Set(markersOf(paragraph))) if (!isDataMarker(marker) && !found.includes(marker)) add(`oznaka-${index}`, markerLabel(marker), paragraph)
+    })
+  }
+  if (session.audit?.status === 'done') session.audit.findings.forEach((item, index) => { if (item.severity !== 'sitno') out.push({ id: `audit:${index}`, taskId: 'audit', label: 'Primjedba strogog mentora', detail: shorten(mentorNote(item.note)) }) })
+  return out
+}
+
+/** Ono što zna samo student: vlastiti podaci i pitanja na koja je pisanje stalo. */
+export function authorPlaces(session: LiveSession): WorkPlace[] {
+  return session.tasks.filter(isChapterTask).flatMap((task) => {
+    const chapter = session.chapters[task.id]
+    if (!chapter || chapter.decision === 'rejected') return []
+    return [
+      ...markersOf(chapter.text).filter(isDataMarker).map((marker, index) => ({ id: `${task.id}:podatak-${index}`, taskId: task.id, label: 'Upiši svoj podatak', detail: marker.slice(9, -1).trim() || chapter.title, match: marker })),
+      ...(chapter.checksStale ? [] : chapter.checks?.questions ?? []).map((question, index) => ({ id: `${task.id}:pitanje-${index}`, taskId: task.id, label: 'Odgovori na pitanje', detail: question })),
+    ]
+  })
 }
 
 export interface StudioRepair { id: string; title: string; detail: string; taskId?: string }

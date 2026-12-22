@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createLiveSession, liveReducer, type LiveSession } from '../../../../lib/manuscript/live-writing'
+import { createLiveSession, liveReducer, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { createManuscript } from '../../../../lib/manuscript/model'
 import { LiveWritingStudio } from './live-writing-studio'
 
@@ -42,7 +42,8 @@ describe('mobile studio review access', () => {
     expect(screen.getByRole('region', { name: 'Završni pregled' }).textContent).toContain('Teza nije potkrijepljena.')
     await user.click(screen.getByRole('button', { name: /^Pregled rada/ }))
     await user.click(screen.getByRole('tab', { name: 'Provjera' }))
-    expect(screen.getByRole('region', { name: 'Prije predaje' }).textContent).toContain('Pročitaj 1 važan nalaz')
+    expect(screen.getByRole('region', { name: 'Otvorena mjesta' }).textContent).toContain('Teza nije potkrijepljena.')
+    expect(screen.getByRole('region', { name: 'Čeka tebe' }).textContent).not.toContain('Teza nije potkrijepljena.')
   })
 
   it('offers bulk accept and the whole work only after the run completed', async () => {
@@ -63,6 +64,29 @@ describe('mobile studio review access', () => {
     await user.click(screen.getByRole('button', { name: 'Makni karticu' }))
     expect(screen.queryByRole('region', { name: 'Rad je napisan' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Otvori cijeli rad' })).toBeTruthy()
+  })
+})
+
+describe('odobrenje plana na mobitelu', () => {
+  const chapter = (title: string, role: 'uvod' | 'analiza', subchapters: object[] = []) => ({ title, role, kind: 'chapter' as const, pages: 3, content: 'Sadržaj poglavlja.', visuals: [], subchapters })
+  const planned = (thesis: string) => {
+    const s = [
+      { type: 'init', source: 'chat', tasks: [{ id: 'plan', kind: 'plan', title: 'Plan rada', status: 'pending' }] },
+      { type: 'start_task', taskId: 'plan' },
+      { type: 'set_plan', streaming: false, plan: { thesis, question: 'Je li oporavak vrijednosni?', origin: 'ai', visuals: [], perspectives: [{ label: 'Ekonomska', position: 'Prihod raste.', why: 'Mjeri vrijednost.' }, { label: 'Okolišna', position: 'Pritisak raste.', why: 'Mjeri trošak.' }],
+        chapters: [chapter('Uvod', 'uvod'), chapter('Analiza', 'analiza', [{ title: 'Prihod', words: 600, content: 'Usporedba.', sources: ['I1'], additionalSources: ['[E] statistika'] }])] } },
+    ] as LiveAction[]
+    return s.reduce(liveReducer, createLiveSession())
+  }
+  it('gumb radi kad plan prolazi provjeru, a kad ne prolazi piše zašto', () => {
+    const props = { planAwaitingApproval: true, onApprovePlan: () => true }
+    mount(planned('Oporavak je vrijednosni, ne volumni.'), props)
+    expect((screen.getByRole('button', { name: 'Odobri plan i počni pisati' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText('Plan se još ne može odobriti.')).toBeNull()
+    cleanup()
+    mount(planned('TBD'), props)
+    expect((screen.getByRole('button', { name: 'Odobri plan i počni pisati' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Plan se još ne može odobriti.').parentElement?.textContent).toMatch(/\. \S.{10,}/)
   })
 })
 

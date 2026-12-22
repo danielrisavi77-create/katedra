@@ -1,12 +1,13 @@
 'use client'
 
-import { citationSummaryLine, PROBLEM_LABEL, SEVERITY_LABEL } from '../../../../lib/manuscript/citation-check'
+import { SEVERITY_LABEL } from '../../../../lib/manuscript/citation-check'
 import type { LiveChapter, LiveSession } from '../../../../lib/manuscript/live-writing'
+import { citationLine, findingLabel, isAuthorFinding, mentorNote, neutralNote } from './studio-model'
 
 export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
   const check = chapter.citations
   if (!check) return null
-  const summary = citationSummaryLine({ status: check.status, counts: check.counts, aiFailed: check.aiFailed })
+  const summary = citationLine(check)
   const open = check.status === 'failed' || Boolean(check.stale)
   const noFindings = check.status !== 'running' && check.findings.length === 0
   return (
@@ -28,10 +29,10 @@ export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
             <li key={finding.id} className="lws-cite-item" data-severity={finding.severity}>
               <div className="lws-cite-tags">
                 <span className="lws-chip" data-severity={finding.severity}>{SEVERITY_LABEL[finding.severity]}</span>
-                <span className="lws-cite-problem">{PROBLEM_LABEL[finding.problem]}</span>
+                <span className="lws-cite-problem">{findingLabel(finding)}</span>
               </div>
               <blockquote className="lws-cite-quote">{finding.quote}</blockquote>
-              <p className="lws-cite-note">{finding.note}</p>
+              <p className="lws-cite-note">{isAuthorFinding(finding) ? finding.note : neutralNote(finding.note)}</p>
             </li>
           ))}
         </ul>
@@ -67,9 +68,9 @@ export function AuditCard({ session, lektaHref }: { session: LiveSession; lektaH
           <ul className="lws-cite-list">
             {group.items.map((item, index) => (
               <li key={index} className="lws-cite-item" data-severity={item.severity}>
-                <div className="lws-cite-tags"><span className="lws-chip" data-severity={item.severity}>{AUDIT_SEVERITY[item.severity]}</span>{item.place && <span className="lws-cite-problem">{item.place}</span>}<span className="lws-cite-problem">{item.fix === 'mehanicki' ? 'može se popraviti automatski' : 'treba autora'}</span></div>
+                <div className="lws-cite-tags"><span className="lws-chip" data-severity={item.severity}>{AUDIT_SEVERITY[item.severity]}</span>{item.place && <span className="lws-cite-problem">{item.place}</span>}</div>
                 {item.quote && <blockquote className="lws-cite-quote">{item.quote}</blockquote>}
-                <p className="lws-cite-note">{item.note}</p>
+                <p className="lws-cite-note">{mentorNote(item.note)}</p>
               </li>
             ))}
           </ul>

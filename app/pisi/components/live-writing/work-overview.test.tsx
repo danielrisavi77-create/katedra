@@ -106,6 +106,16 @@ describe('Cijeli rad', () => {
     return screen.findByRole('dialog', { name: 'Cijeli rad' })
   }
 
+  it('shows the same page count on the finish card as the pages themselves', async () => {
+    mount()
+    const card = within(screen.getByRole('region', { name: 'Rad je napisan' }))
+    const shownCount = Number((await card.findByText(/^stranic[ae]$/)).previousElementSibling?.textContent)
+    fireEvent.click(card.getByRole('button', { name: 'Otvori cijeli rad' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cijeli rad' })
+    expect(shownCount).toBeGreaterThan(1)
+    expect(within(dialog).getAllByRole('region', { name: /^Stranica \d+$/ })).toHaveLength(shownCount)
+  })
+
   it('shows pages with proposals marked, and accepts a proposal from there', async () => {
     const onAccept = vi.fn()
     const dialog = await openWhole({ onAccept })

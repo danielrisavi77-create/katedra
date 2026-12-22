@@ -11,7 +11,7 @@ import type { LiveChapter, LiveSession, LiveTask } from '../../../../lib/manuscr
 import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
 import { ChapterChecks, ChapterNotes } from './chapter-checks'
 import { AgentMark, StudioIcon } from './studio-icons'
-import { AGENT_NAME, paragraphNotes, type MarginNote, type StudioAgentKey } from './studio-model'
+import { AGENT_NAME, markerLabel, paragraphNotes, type MarginNote, type StudioAgentKey } from './studio-model'
 import { CitationPanel } from './studio-reviews'
 import { wordCount } from './studio-stats'
 
@@ -108,7 +108,7 @@ function Prose({ text, streaming, findings = [], context, notesFor, onDismiss, f
         if (last && /^(\||Tablica:|Grafikon \()/.test(paragraph)) return <p className="lws-p lws-forming" key={index}>Slažem {paragraph.startsWith('Grafikon') ? 'grafikon' : 'tablicu'}…<AgentCursor agent="pisac" caret /></p>
         const body = inlineParts(paragraph, findings).map((part, partIndex) => {
           if (part.footnote !== undefined) { footnotes.push(part.footnote); return <sup className="lws-note-ref" key={partIndex} aria-label={`Fusnota ${footnotes.length}`}>{footnotes.length}</sup> }
-          if (part.marker) return <mark className="lws-marker" key={partIndex}>{part.text}</mark>
+          if (part.marker) return <mark className="lws-marker" key={partIndex}>{markerLabel(part.text)}</mark>
           return part.severity ? <mark className="lws-cite-hit" data-severity={part.severity} key={partIndex}>{withSources(part.text, context)}</mark> : <Fragment key={partIndex}>{withSources(part.text, context)}</Fragment>
         })
         const notes = notesFor?.(paragraph) ?? []

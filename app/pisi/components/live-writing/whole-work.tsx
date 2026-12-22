@@ -10,7 +10,7 @@ import { figureStore } from '../../../../lib/manuscript/figure-store'
 import type { FigureData } from '../../../../lib/manuscript/figures'
 import { isChapterTask, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { documentText, plainTextDocument } from '../../../../lib/manuscript/model'
-import { buildPageModel, pageLabels, sliceRuns, type PageBlock, type PagePart, type PageRun } from '../../../../lib/manuscript/page-model'
+import { buildPageModel, pageLabels, sliceRuns, type PageBlock, type PageModel, type PagePart, type PageRun } from '../../../../lib/manuscript/page-model'
 import { paginate, type FlowBlock, type FlowPage } from '../../../../lib/manuscript/paginate'
 import type { ManuscriptV1, TiptapNode } from '../../../../lib/manuscript/types'
 import { PageEditor, type EditAnchor } from './page-editor'
@@ -209,22 +209,17 @@ function measure(root: HTMLElement, blocks: readonly PageBlock[], format: Docume
   }))
 }
 
-/** "Cijeli rad": stranice A4 kakve daje Word izvoz i uređivanje dodirom na odlomak. */
-export function WholeWork(props: WholeWorkProps) {
-  const { session, manuscript, format, compact, onClose } = props
-  const rootRef = useRef<HTMLDivElement>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const measureRef = useRef<HTMLDivElement>(null)
-  const [editing, setEditing] = useState<{ key: string; anchor: EditAnchor | null } | null>(null)
-  const [hint, setHint] = useState('')
-  const [pages, setPages] = useState<PageView[]>([])
-  const [zoom, setZoom] = useState<number | null>(null)
-  const [fit, setFit] = useState(1)
-  const [current, setCurrent] = useState(1)
-  const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const returnTo = useRef<string | null>(null)
-  useModal(rootRef, () => { if (editing) leaveEditor(); else onClose() })
+const partIndex = (model: PageModel) => new Map(model.parts.flatMap((part) => part.blocks.map((block) => [block.id, part.key] as const)))
 
+const layoutStyle = (doc: DocumentFormat): CSSProperties => {
+  const margins = doc.marginsCm.value
+  return { '--doc-font': fontStack(doc.font.value), '--doc-size': `${ptToPx(doc.size.value)}px`, '--doc-line': cssLineHeight(doc.lineSpacing.value), '--doc-after': `${ptToPx(doc.paragraphAfterPt.value)}px`, '--doc-margin': `${cmToPx(margins.top)}px ${cmToPx(margins.right)}px ${cmToPx(margins.bottom)}px ${cmToPx(margins.left)}px` } as CSSProperties
+}
+
+/** Jedini izvor rasporeda i broja stranica: koriste ga i "Cijeli rad" i završna kartica studija. */
+function usePageLayout(session: LiveSession, manuscript: ManuscriptV1, format: StudioFormat) {
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [pages, setPages] = useState<PageView[]>([])
   const doc = format.format
   const margins = doc.marginsCm.value
   const box = { width: A4.width - cmToPx(margins.left) - cmToPx(margins.right), height: A4.height - cmToPx(margins.top) - cmToPx(margins.bottom) }
@@ -235,7 +230,7 @@ export function WholeWork(props: WholeWorkProps) {
   const model = useMemo(() => buildPageModel(manuscript, doc, JSON.parse(titleKey), { proposals, abbreviations: abbreviationReport(manuscript).defined }), [manuscript, doc, titleKey, proposals])
   const blocks = useMemo(() => model.parts.flatMap((part) => part.blocks), [model])
 
-  const partOf = useMemo(() => new Map(model.parts.flatMap((part) => part.blocks.map((block) => [block.id, part.key] as const))), [model])
+  const partOf = useMemo(() => partIndex(model), [model])
 
   const layout = useCallback(() => {
     if (measureRef.current) setPages(measure(measureRef.current, blocks, doc, box.height, partOf))
@@ -249,6 +244,41 @@ export function WholeWork(props: WholeWorkProps) {
     void Promise.all(['', 'bold ', 'italic '].map((style) => fonts.load(`${style}16px ${fontStack(doc.font.value)}`, 'Aa čćžšđ').catch(() => []))).then(() => { if (alive) layout() })
     return () => { alive = false }
   }, [doc.font.value, layout])
+  // Mjerenje: isti blokovi u širini teksta, bez povećanja; nevidljivo i izvan stabla pristupačnosti.
+  const measureNode = (
+      <div className="pg-measure" ref={measureRef} aria-hidden="true" style={{ ...layoutStyle(doc), width: box.width }}>
+        {blocks.map((block) => <BlockView key={block.id} block={block} format={doc} width={box.width} />)}
+        <ol className="pg-notes" style={{ fontSize: ptToPx(doc.footnoteSize.value) }}>{model.notes.map((note, index) => <li key={index} data-footnote-text={index + 1}><sup>{index + 1}</sup> {note}</li>)}</ol>
+      </div>
+  )
+  return { model, pages, box, proposals, measureNode }
+}
+
+/** Broj stranica za završnu karticu: isti raspored kao "Cijeli rad", bez prikaza stranica. */
+export function PageCounter({ session, manuscript, format, onCount }: Pick<WholeWorkProps, 'session' | 'manuscript' | 'format'> & { onCount: (pages: number) => void }) {
+  const { pages, measureNode } = usePageLayout(session, manuscript, format)
+  const count = pages.length
+  useEffect(() => { if (count) onCount(count) }, [count, onCount])
+  return measureNode
+}
+
+/** "Cijeli rad": stranice A4 kakve daje Word izvoz i uređivanje dodirom na odlomak. */
+export function WholeWork(props: WholeWorkProps) {
+  const { session, manuscript, format, compact, onClose } = props
+  const rootRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [editing, setEditing] = useState<{ key: string; anchor: EditAnchor | null } | null>(null)
+  const [hint, setHint] = useState('')
+  const [zoom, setZoom] = useState<number | null>(null)
+  const [fit, setFit] = useState(1)
+  const [current, setCurrent] = useState(1)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const returnTo = useRef<string | null>(null)
+  useModal(rootRef, () => { if (editing) leaveEditor(); else onClose() })
+
+  const { model, pages, box, proposals, measureNode } = usePageLayout(session, manuscript, format)
+  const partOf = useMemo(() => partIndex(model), [model])
+  const doc = format.format
   useEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') return
@@ -314,7 +344,7 @@ export function WholeWork(props: WholeWorkProps) {
   const currentPart = pages[current - 1] ? model.parts.find((part) => part.key === pages[current - 1].partKey) : undefined
   const undecided = proposals.length
 
-  const style = { '--doc-font': fontStack(doc.font.value), '--doc-size': `${ptToPx(doc.size.value)}px`, '--doc-line': cssLineHeight(doc.lineSpacing.value), '--doc-after': `${ptToPx(doc.paragraphAfterPt.value)}px`, '--doc-margin': `${cmToPx(margins.top)}px ${cmToPx(margins.right)}px ${cmToPx(margins.bottom)}px ${cmToPx(margins.left)}px`, '--page-zoom': scale } as CSSProperties
+  const style = { ...layoutStyle(doc), '--page-zoom': scale } as CSSProperties
 
   return (
     <div ref={rootRef} className="lws-whole" role="dialog" aria-modal="true" aria-label="Cijeli rad" tabIndex={-1} data-compact={compact || undefined} data-editing={editing ? '' : undefined} style={style}>
@@ -330,7 +360,7 @@ export function WholeWork(props: WholeWorkProps) {
       </header>
 
       {(undecided > 0 || hint || !format.facts.profileFound) && !editing && (
-        <p className="lws-whole-note" role="status">{hint || (undecided > 0 ? 'Označeni dijelovi su prijedlozi: u Word ulazi samo ono što prihvatiš u rukopis.' : format.ready ? 'Profil fakulteta nije odabran, pa su font, prored i margine zadani.' : 'Učitavam profil fakulteta.')}</p>
+        <p className="lws-whole-note" role="status">{hint || (undecided > 0 ? 'Označeni dijelovi ulaze u Word tek kad ih prihvatiš.' : format.ready ? 'Profil fakulteta nije odabran, pa su font, prored i margine zadani.' : 'Učitavam profil fakulteta.')}</p>
       )}
 
       <div className="lws-whole-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={0} aria-label={editing ? 'Uređivanje dijela rada' : 'Stranice rada'}>
@@ -389,16 +419,12 @@ export function WholeWork(props: WholeWorkProps) {
             <output aria-label="Povećanje">{Math.round(scale * 100)} %</output>
             <button type="button" aria-label="Veći prikaz" onClick={() => setZoom(Math.min(2, scale * 1.25))}><StudioIcon name="plus" /><span>Veće</span></button>
           </div>
-          <p>{editable.length ? 'Dodirni odlomak i uredi ga. ' : ''}Prijelom stranica je približan, konačan daje Word.</p>
-          {props.onExportDocx && compact && <button type="button" className="lws-btn is-primary" onClick={props.onExportDocx}>Preuzmi Word</button>}
+          <p>{compact ? 'Prijelom je približan' : `${editable.length ? 'Klikni odlomak i uredi ga. ' : ''}Prijelom stranica je približan, konačan daje Word.`}</p>
+          {props.onExportDocx && compact && <button type="button" className="lws-btn is-primary" aria-label="Preuzmi Word" onClick={props.onExportDocx}><StudioIcon name="download" /> Word</button>}
         </footer>
       )}
 
-      {/* Mjerenje: isti blokovi u širini teksta, bez povećanja; nevidljivo i izvan stabla pristupačnosti. */}
-      <div className="pg-measure" ref={measureRef} aria-hidden="true" style={{ width: box.width }}>
-        {blocks.map((block) => <BlockView key={block.id} block={block} format={doc} width={box.width} />)}
-        <ol className="pg-notes" style={{ fontSize: ptToPx(doc.footnoteSize.value) }}>{model.notes.map((note, index) => <li key={index} data-footnote-text={index + 1}><sup>{index + 1}</sup> {note}</li>)}</ol>
-      </div>
+      {measureNode}
     </div>
   )
 }

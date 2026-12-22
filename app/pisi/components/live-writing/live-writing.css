@@ -242,13 +242,12 @@ button.lws-row:disabled { opacity: .55; cursor: default; }
 .lws-row strong { display: block; font-weight: 600; }
 .lws-row small { display: block; color: var(--desk-soft); font-size: 14px; }
 .lws-row mark { border-radius: 3px; background: var(--desk-mark); color: inherit; }
+.lws-row > .lws-btn { flex: none; min-width: 92px; }
 .lws-row > .lws-icon { color: var(--desk-soft); }
 .lws-confirm { display: flex; gap: 6px; }
 .lws-more { margin-top: 8px; }
 .lws-back { padding-left: 4px; }
 .lws-quote { margin: 14px 0; padding: 16px 18px; border-radius: 14px; background: var(--desk-tint); font: 400 17px/1.6 var(--doc-font); }
-.lws-todo { margin: 0; padding-left: 20px; list-style: decimal; }
-.lws-todo li { padding: 6px 0; }
 .lws-look { margin: 12px 0; }
 .lws-look > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--desk-line); }
 .lws-look dt { color: var(--desk-soft); }
@@ -263,6 +262,8 @@ button.lws-row:disabled { opacity: .55; cursor: default; }
 .lws[data-compact] .lws-body { grid-template-columns: minmax(0, 1fr); background: var(--desk-top); }
 .lws[data-compact] .lws-stage { border-radius: 22px 22px 0 0; background: var(--desk-paper); overflow: hidden; }
 .lws[data-compact] .lws-scroll { padding: 0; }
+/* Sadržaj koji prolazi ispod zaobljenog ruba blijedi u papir, pa rub ne siječe gumbe i retke. */
+.lws[data-compact] .lws-stage::before { content: ''; position: absolute; top: 0; right: 0; left: 0; z-index: 2; height: 26px; border-radius: 22px 22px 0 0; background: linear-gradient(var(--desk-paper) 45%, transparent); pointer-events: none; }
 .lws[data-compact] .lws-page { min-height: 100%; padding: 28px 24px 250px; border-radius: 0; background: none; box-shadow: none; }
 .lws[data-compact][data-editing] .lws-page { padding-bottom: 48px; }
 .lws[data-compact] .lws-banner { margin: 14px 16px 0; }
@@ -283,6 +284,7 @@ button.lws-row:disabled { opacity: .55; cursor: default; }
 .lws-dock .lws-finish .lws-btn { flex: 1 1 auto; }
 .lws-approve { padding: 18px; }
 .lws-approve p { margin: 0 0 12px; }
+.lws-approve .lws-btn + .lws-btn { margin-top: 8px; }
 .lws[data-compact] .lws-backdrop { place-items: end stretch; padding: 0; }
 .lws[data-compact] .lws-sheet-dialog { width: 100%; max-height: 82vh; border-radius: 26px 26px 0 0; }
 
@@ -365,7 +367,12 @@ table.pg-block th { font-weight: 700; }
 .lws-whole[data-compact] .pg-flow { width: auto; min-height: 100%; margin: 0; padding: 24px 22px 60px; box-shadow: none; font-size: max(18px, var(--doc-size)); }
 .lws-whole[data-compact][data-editing] .lws-whole-scroll { padding: 0; background: #fff; }
 .lws-whole[data-compact] .lws-whole-bar { justify-content: space-between; }
-.lws-whole[data-compact] .lws-whole-bar > p { flex: 1; min-width: 130px; font-size: 13px; line-height: 1.35; }
+.lws-whole[data-compact]:not([data-editing]) .lws-whole-bar { flex-wrap: nowrap; gap: 8px; min-height: 60px; }
+.lws-whole[data-compact]:not([data-editing]) .lws-tools button { min-width: 44px; min-height: 44px; place-content: center; padding: 0; }
+.lws-whole[data-compact]:not([data-editing]) .lws-tools button > span { display: none; }
+.lws-whole[data-compact]:not([data-editing]) .lws-tools output { min-width: 42px; }
+.lws-whole[data-compact] .lws-whole-bar > p { flex: 1; font-size: 12.5px; line-height: 1.3; text-align: center; }
+.lws-whole[data-compact] .lws-whole-bar > .lws-btn { flex: none; padding: 8px 14px; white-space: nowrap; }
 .lws-whole[data-compact] .lws-whole-nav { width: 100%; }
 .lws-whole[data-compact] .lws-whole-nav .lws-btn { flex: 1; padding: 8px 6px; font-size: 14px; }
 

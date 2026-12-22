@@ -13,7 +13,7 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscrip
 import { readVersionHistory } from '../../../../lib/manuscript/versions-history'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
 import { StudioIcon } from './studio-icons'
-import { plural, searchChapters, studioRepairs } from './studio-model'
+import { authorPlaces, openPlaces, plural, searchChapters, studioRepairs, type WorkPlace } from './studio-model'
 import { PlanCard } from './studio-plan'
 import { summarizeFinished, wordCount } from './studio-stats'
 import { hasScreenFont, type StudioFormat } from './use-document-format'
@@ -152,7 +152,7 @@ function Sources({ session, manuscript, sourceId, onTab, onJump, showFoundSource
         <h3>{selected.title}</h3>
         <p className="lws-meta">{[selected.authors, selected.year, selected.venue].filter(Boolean).join(' · ')}</p>
         {selected.abstract ? <blockquote className="lws-quote">{selected.abstract}</blockquote> : <p className="lws-meta">Za ovaj izvor nema sažetka u projektu.</p>}
-        {selected.abstract && <p className="lws-meta">Sažetak iz registra, ne odlomak iz punog teksta. Tvrdnju i stranicu provjeri u samom izvoru.</p>}
+        {selected.abstract && <p className="lws-meta">Sažetak iz registra, ne odlomak iz punog teksta.</p>}
         {selected.notes && <p>{selected.notes}</p>}
         {used.length > 0 && <><h4>Citiran u</h4><ul className="lws-rows">{used.map((item) => <li key={item.taskId}><button type="button" className="lws-row" onClick={() => onJump(item.taskId)}><span><strong>{item.title}</strong></span><StudioIcon name="next" /></button></li>)}</ul></>}
         {href && <a className="lws-btn is-wide" href={href} target="_blank" rel="noopener noreferrer">Otvori izvor</a>}
@@ -176,34 +176,34 @@ function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepar
   const history = useMemo(() => manuscript ? readVersionHistory(getBrowserStorage(), manuscript.projectId) : null, [manuscript])
   const versions = [...(history?.versions ?? [])].reverse()
   const [confirming, setConfirming] = useState<string | null>(null)
-  const checks = session.tasks.filter(isChapterTask).filter((task) => (session.chapters[task.id]?.citations?.counts.total ?? 0) > 0 && session.chapters[task.id]?.decision !== 'rejected')
-  const first = summary?.chaptersWithMarkers[0]
-  const nothing = !repairs.length && !checks.length && !session.audit && (!summary || summary.words === 0)
+  const mine = authorPlaces(session)
+  const open = openPlaces(session)
+  const nothing = !repairs.length && !open.length && !mine.length && (!summary || summary.words === 0)
+  const place = (item: WorkPlace) => <li key={item.id}><div className="lws-row"><span><strong>{item.label}</strong><small>{item.detail}</small></span><button type="button" className="lws-btn" aria-label={`Pokaži: ${item.label}, ${item.detail}`} onClick={() => onJump(item.taskId, item.match)}>Pokaži</button></div></li>
   return (
     <>
       {nothing && <p className="lws-meta">Provjera počinje čim se napiše prvo poglavlje.</p>}
+      {summary && summary.words > 0 && (
+        <section aria-label="Čeka tebe">
+          <h3>Čeka tebe</h3>
+          <ul className="lws-rows">
+            {summary.undecided > 0 && <li><div className="lws-row"><span><strong>{summary.undecided} {plural(summary.undecided, 'poglavlje čeka', 'poglavlja čekaju', 'poglavlja čeka')} tvoju odluku</strong><small>Prihvaćeno ulazi u rukopis i u Word.</small></span>{onAcceptAll && summary.undecided > 1 && <button type="button" className="lws-btn" disabled={acceptBusy} onClick={onAcceptAll}>Prihvati sve</button>}</div></li>}
+            {mine.map(place)}
+            <li><div className="lws-row"><span><strong>Pročitaj rad do kraja</strong><small>Oko {summary.minutes} minuta čitanja.</small></span></div></li>
+          </ul>
+        </section>
+      )}
       {repairs.length > 0 && (
         <section aria-label="Popravljeno bez tebe">
           <h3>Popravljeno bez tebe</h3>
           <ul className="lws-rows">{repairs.map((repair) => <li key={repair.id}><div className="lws-row"><span><strong>{repair.title}</strong><small>{repair.detail}</small></span>{repair.taskId && <button type="button" className="lws-btn" onClick={() => onJump(repair.taskId as string)}>Pokaži</button>}</div></li>)}</ul>
         </section>
       )}
-      {summary && summary.words > 0 && (
-        <section aria-label="Prije predaje">
-          <h3>Prije predaje</h3>
-          <ol className="lws-todo">
-            {summary.undecided > 0 && <li>{summary.undecided} {plural(summary.undecided, 'poglavlje čeka', 'poglavlja čekaju', 'poglavlja čeka')} tvoju odluku. Prihvaćeno ulazi u rukopis i u Word.{onAcceptAll && summary.undecided > 1 && <> <button type="button" className="lws-btn" disabled={acceptBusy} onClick={onAcceptAll}>Prihvati sve</button></>}</li>}
-            {summary.markers > 0 && first && <li>Dodaj izvor ili ublaži {summary.markers} {plural(summary.markers, 'tvrdnju', 'tvrdnje', 'tvrdnji')}. <button type="button" className="lws-btn" onClick={() => onJump(first.taskId)}>Pokaži</button></li>}
-            {summary.pageChecks > 0 && <li>Potvrdi stranicu u izvoru za {summary.pageChecks} {plural(summary.pageChecks, 'citat', 'citata', 'citata')}.</li>}
-            {summary.auditSerious > 0 && <li>Pročitaj {summary.auditSerious} {plural(summary.auditSerious, 'važan nalaz', 'važna nalaza', 'važnih nalaza')} završnog pregleda. <button type="button" className="lws-btn" onClick={() => onJump('audit')}>Pokaži</button></li>}
-            <li>Pročitaj rad jednom do kraja, oko {summary.minutes} minuta.</li>
-          </ol>
-        </section>
-      )}
-      {checks.length > 0 && (
-        <section aria-label="Nalazi provjere citata">
-          <h3>Citati</h3>
-          <ul className="lws-rows">{checks.map((task) => { const total = session.chapters[task.id].citations?.counts.total ?? 0; return <li key={task.id}><button type="button" className="lws-row" onClick={() => onJump(task.id)}><span><strong>{task.title}</strong><small>{total} {plural(total, 'mjesto za provjeru', 'mjesta za provjeru', 'mjesta za provjeru')}</small></span><StudioIcon name="next" /></button></li> })}</ul>
+      {open.length > 0 && (
+        <section aria-label="Otvorena mjesta">
+          <h3>Otvorena mjesta ({open.length})</h3>
+          <p className="lws-meta">Katedra ih je našla, ali ih još nije riješila. Nisu tvoj zadatak, no u radu stoje dok se ne riješe.</p>
+          <ul className="lws-rows">{open.map(place)}</ul>
         </section>
       )}
       {manuscript && (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createLiveSession, liveReducer, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
-import { activeReason, agentsHeadline, leadAgent, paragraphNotes, studioAgents, studioRepairs, studioSteps } from './studio-model'
+import { activeReason, agentsHeadline, authorPlaces, leadAgent, mentorNote, neutralNote, openPlaces, paragraphNotes, studioAgents, studioRepairs, studioSteps } from './studio-model'
 
 const init: LiveAction = { type: 'init', source: 'chat', tasks: [
   { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' }, { id: 'plan', kind: 'plan', title: 'Plan', status: 'pending' },
@@ -23,6 +23,7 @@ describe('koraci radnog stola', () => {
   it('"Gotovo" se puni tek kad je sve odlučeno, ne samim završetkom pisanja', () => {
     const written = run(...ready, ...write('c1'), ...write('c2'), { type: 'complete_task', taskId: 'audit' }, { type: 'finish' })
     expect(states(written).at(-1)).toBe('gotovo:active:0')
+    expect(states(liveReducer(written, { type: 'accept', taskId: 'c1' })).at(-1)).toBe('gotovo:active:50')
     expect(states([{ type: 'accept', taskId: 'c1' }, { type: 'reject', taskId: 'c2' }].reduce((s, a) => liveReducer(s, a as LiveAction), written)).at(-1)).toBe('gotovo:done:100')
   })
 })
@@ -49,6 +50,32 @@ describe('agenti', () => {
     const plan = { thesis: '', question: '', perspectives: [], visuals: [], origin: 'ai' as const, chapters: [{ title: 'Uvod', role: 'uvod' as const, kind: 'chapter' as const, pages: 1, content: 'Zašto je tema važna.', visuals: [] }] }
     expect(activeReason(run({ type: 'set_plan', plan }, start))).toBe('Zašto je tema važna.')
     expect(activeReason(run(start))).toBeNull()
+  })
+})
+
+describe('tko što rješava', () => {
+  const finding = (id: string, quote: string, problem: 'oznaka' | 'provjeri_stranicu' | 'bez_izvora', note: string) => ({ id, quote, problem, note, severity: 'vazno' as const, origin: 'ai' as const, located: true })
+  const session = (text: string, findings: ReturnType<typeof finding>[] = []) => run({ type: 'start_task', taskId: 'c1' }, { type: 'append_text', taskId: 'c1', delta: text }, { type: 'finish_chapter', taskId: 'c1' }, { type: 'start_citation_check', taskId: 'c1', findings, uncitedSources: [] })
+
+  it('izvori i stranice su otvorena mjesta, a studentu ostaje samo vlastiti podatak', () => {
+    const live = session('Tvrdnja [TREBA IZVOR].\n\nNavod [PROVJERI STR.].\n\nIspitano je [PODATAK: broj ispitanika].')
+    expect(openPlaces(live).map((item) => item.label)).toEqual(['Tvrdnja bez izvora', 'Stranica nije potvrđena'])
+    expect(authorPlaces(live).map((item) => item.detail)).toEqual(['broj ispitanika'])
+  })
+
+  it('isto mjesto ne broji dvaput kad ga jave i oznaka i provjera', () => {
+    const quote = 'Navod (Kralj, 2023) [PROVJERI STR.].'
+    const live = session(quote, [finding('a', quote, 'oznaka', 'Stranica nije potvrđena.'), finding('b', quote, 'provjeri_stranicu', 'Potvrdi stranicu.')])
+    expect(openPlaces(live)).toHaveLength(1)
+    // Negativna kontrola: dva različita problema u istoj rečenici ostaju dva mjesta.
+    expect(openPlaces(session(quote, [finding('a', quote, 'oznaka', 'x'), finding('c', quote, 'bez_izvora', 'x')]))).toHaveLength(2)
+  })
+
+  it('iz opisa nalaza ispada nalog studentu, a sam opis ostaje', () => {
+    expect(neutralNote('Brojka nema citat. Dodaj izvor ili je ublaži.')).toBe('Brojka nema citat.')
+    expect(neutralNote('Provjeri je u samom izvoru.')).toBe('Katedra ovo mjesto još nije riješila.')
+    expect(mentorNote('Objasni zašto je iznimka važna.')).toBe('Objasni zašto je iznimka važna.')
+    expect(neutralNote('Izvor govori o drugoj skupini.')).toBe('Izvor govori o drugoj skupini.')
   })
 })
 
