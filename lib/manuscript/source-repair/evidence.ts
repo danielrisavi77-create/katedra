@@ -37,6 +37,9 @@ export function usesPages(source: ManuscriptSourceV1 | undefined): boolean {
   return Boolean(source) && source?.type !== 'legal' && !isJudgment(source as ManuscriptSourceV1)
 }
 
+/** Pročitana web stranica nema paginaciju: navod bez stranice ondje je potpun (isto pravilo kao u uputi provjere). */
+export const withoutPagination = (sourceId: string, material: RepairMaterial): boolean => material.records.some((record) => record.sourceId === sourceId && record.passages.length > 0 && record.passages.every((passage) => passage.webSection !== undefined && passage.pageLabel === null))
+
 function candidateOf(passage: EvidencePassage, material: RepairMaterial): Candidate {
   const source = material.sources.find((item) => item.id === passage.sourceId)
   const text = clipAtWord(passage.text, REPAIR_LIMITS.passageChars)

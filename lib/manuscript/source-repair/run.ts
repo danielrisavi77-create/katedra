@@ -81,8 +81,9 @@ function pageVersion(text: string, finding: Pick<CitationFinding, 'problem' | 'o
   const results = repairPages(text, finding, material, style)
   if (!results.length) return null
   const lead = results.find((item) => item.action !== 'stranica_uklonjena') ?? results[0]
-  const reasons = results.map((item) => item.action === 'stranica_uklonjena'
-    ? 'Stil ovog rada stranicu uz parafrazu ne traži, a iz pročitanog teksta nije potvrđena, pa je maknuta.'
+  const reasons = results.map((item) => item.web
+    ? 'Izvor je web stranica bez paginacije, pa je oznaka stranice maknuta.'
+    : item.action === 'stranica_uklonjena' ? 'Stil ovog rada stranicu uz parafrazu ne traži, a iz pročitanog teksta nije potvrđena, pa je maknuta.'
     : item.action === 'stranica_ispravljena' ? `Tvrdnja u izvoru stoji na str. ${item.page}, pa je stranica ispravljena.` : `Tvrdnja stoji na str. ${item.page} pročitanog teksta izvora.`)
   return { text: results[results.length - 1].text, action: lead.action, reason: [...new Set(reasons)].join(' '), candidate: lead.candidate ?? null, ...(lead.page ? { page: lead.page } : {}), model: false, level: 1 }
 }

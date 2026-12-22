@@ -15,7 +15,7 @@ export const REPAIR_LIMITS = {
   batchesPerChapter: 2,
   /** Uklanjanje je zadnji izbor: više od ovoga u poglavlju ostaje studentu. */
   removalsPerChapter: 3,
-  passagesPerItem: 5,
+  passagesPerItem: 4,
   passageChars: 700,
   sentenceChars: 1_200,
   /** Novi izvori iz jedne pretrage koji idu na čitanje punog teksta. */

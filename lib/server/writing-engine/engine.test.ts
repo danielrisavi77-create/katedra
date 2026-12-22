@@ -51,7 +51,7 @@ function prompt(task: WritingTask, extra: Partial<Omit<WritingTaskContext, 'manu
 describe('capabilityForTask', () => {
   it('derives generation only for tasks that return submission text', () => {
     const generation = WRITING_TASK_KINDS.filter((kind) => capabilityForTask(kind) === 'generate_large_sections')
-    expect(generation.sort()).toEqual(['chapter_draft', 'diagram', 'expand', 'improve', 'summary', 'summary_en'])
+    expect(generation.sort()).toEqual(['chapter_draft', 'diagram', 'expand', 'improve', 'source_repair', 'summary', 'summary_en'])
     for (const kind of ['review_section', 'citation_check', 'question', 'plan', 'plan_revision', 'final_review', 'coach', 'shorten', 'ai_statement'] as const) {
       expect(capabilityForTask(kind)).toBe('contextual_ai')
     }

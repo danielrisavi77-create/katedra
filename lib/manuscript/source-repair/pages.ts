@@ -2,7 +2,7 @@
 import type { CitationFinding } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
 import { pageSlots, withoutPage, withPage, type PageSlot } from './citations'
-import { claimOf, confirmPage, directQuotes, usesPages, type Candidate, type RepairMaterial } from './evidence'
+import { claimOf, confirmPage, directQuotes, usesPages, withoutPagination, type Candidate, type RepairMaterial } from './evidence'
 import type { RepairAction, RepairStyle } from './types'
 
 export interface PageResult {
@@ -11,6 +11,8 @@ export interface PageResult {
   page?: string
   candidate?: Candidate
   sourceId: string
+  /** Izvor je web stranica bez paginacije. */
+  web?: true
 }
 
 /** Mjesta stranice koja čekaju potvrdu: oznake, a upisani broj samo kad ga nalaz provjere osporava. */
@@ -65,9 +67,10 @@ export function repairPages(sentence: string, finding: Pick<CitationFinding, 'pr
       text = next
       continue
     }
-    if (style.pages !== 'navod' || directQuotes(claim).length) continue
+    const web = withoutPagination(source.id, material)
+    if (!web && (style.pages !== 'navod' || directQuotes(claim).length)) continue
     text = dropPage(text, slot, material.sources)
-    out.unshift({ text, action: 'stranica_uklonjena', sourceId: source.id })
+    out.unshift({ text, action: 'stranica_uklonjena', sourceId: source.id, ...(web ? { web: true as const } : {}) })
   }
   return out.map((item) => ({ ...item, text }))
 }

@@ -13,6 +13,7 @@ export const SOURCE_REPAIR_TASK_LINE = 'Zadatak: za svaku danu rečenicu odredi 
 export const sourceRepairOutputTokens = (items: number): number => 300 + Math.max(1, items) * 450
 
 const ABSTRACT_CHARS = 700
+const HEAD_CHARS = 160
 
 const PROBLEM: Readonly<Record<string, string>> = {
   provjeri_stranicu: 'tvrdnja je u redu, ne zna se koji je odlomak nosi',
@@ -38,7 +39,7 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
     const item = texts.get(ref)
     if (!item) return []
     const source = sources.get(item.sourceId)
-    return [`${key} (${[source?.authors?.split(';')[0]?.trim(), source?.year, source?.title].filter(Boolean).join(', ')}${ref === abstractRef(item.sourceId) ? '; sažetak' : ''}): "${item.text}"`]
+    return [`${key} (${[source?.authors?.split(';')[0]?.trim(), source?.year, source?.title].filter(Boolean).join(', ').slice(0, HEAD_CHARS)}${ref === abstractRef(item.sourceId) ? '; sažetak' : ''}): "${item.text.slice(0, ABSTRACT_CHARS)}"`]
   })
   const items = input.items.map((item, index) => [
     `${index + 1}. ${item.sentence}`,

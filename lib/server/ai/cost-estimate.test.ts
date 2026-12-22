@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
-import { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CURRENT_ASSUMPTIONS, estimatePaper, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, paperCalls, PASS_BUDGET_UNITS, passCoverage, SUBCHAPTER_WORDS } from './cost-estimate'
+import { REPAIR_LIMITS } from '../../manuscript/source-repair/types'
+import { CONSERVATIVE_TOKENS_PER_WORD, conservativeAssumptions, CURRENT_ASSUMPTIONS, estimatePaper, estimateAllPapers, LEGACY_20K_ASSUMPTIONS, paperCalls, PASS_BUDGET_UNITS, passCoverage, sourceRepairUsd, SUBCHAPTER_WORDS } from './cost-estimate'
 
 describe('cost per paper estimate', () => {
   const at = new Date('2026-12-11T12:00:00Z')
+
+  it('popravak izvora: očekivani broj poziva stane u granicu po radu, a najgori trošak ostaje ispod 0,15 USD', () => {
+    for (const type of ['seminar', 'zavrsni', 'diplomski'] as const) {
+      const cost = sourceRepairUsd(type, at)
+      expect(cost.calls).toBeLessThanOrEqual(REPAIR_LIMITS.callsPerWork)
+      expect(cost.typical).toBeLessThan(cost.worst)
+      expect(cost.worst).toBeLessThan(0.15)
+    }
+    expect(paperCalls('diplomski').find((call) => call.task.includes('source_repair'))).toMatchObject({ role: 'checks', calls: 8 })
+  })
 
   it('is deterministic for a date and covers every work type and role', () => {
     const first = estimateAllPapers(at)

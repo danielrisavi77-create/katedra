@@ -13,7 +13,8 @@ export interface SourceRepairItem {
   passages: string[]
 }
 
-export const SOURCE_REPAIR_LIMITS = { items: 8, sentenceChars: 1_200, marks: 12, markChars: 300, noteChars: 500, passages: 5, refChars: 300 } as const
+/** Najveći zahtjev (8 rečenica, 32 odlomka po 700 znakova) stane pod TASK_INPUT_CAP u jednom pozivu (budget.test.ts). */
+export const SOURCE_REPAIR_LIMITS = { items: 8, sentenceChars: 1_200, marks: 8, markChars: 120, noteChars: 300, passages: 4, refChars: 300 } as const
 
 export const passageRef = (item: Pick<EvidenceSnapshot, 'sourceId' | 'pageLabel' | 'passage'>): string => `${item.sourceId}|${item.pageLabel ?? ''}|${item.passage}`
 export const abstractRef = (sourceId: string): string => `sazetak|${sourceId}`

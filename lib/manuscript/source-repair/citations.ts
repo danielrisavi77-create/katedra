@@ -37,7 +37,10 @@ export function citationGroups(sentence: string, sources: readonly ManuscriptSou
   const out: CitationGroup[] = []
   for (const match of sentence.matchAll(FOOTNOTE)) {
     const start = match.index ?? 0
-    out.push({ start, end: start + match[0].length, kind: 'fusnota', pieces: parts(match[1], start + 2).map((part) => ({ start: part.start, end: part.end, sourceId: noteSource(part.text, sources) })) })
+    // "Eszteri; Sziládi, Naslov, 2026.": točka sa zarezom dijeli i autore jednog djela, pa se prvo čita cijela bilješka.
+    const whole = noteSource(match[1], sources)
+    const pieces = whole ? [{ start: start + 2, end: start + 2 + match[1].length, sourceId: whole }] : parts(match[1], start + 2).map((part) => ({ start: part.start, end: part.end, sourceId: noteSource(part.text, sources) }))
+    out.push({ start, end: start + match[0].length, kind: 'fusnota', pieces })
   }
   let plain = maskNotes(sentence)
   for (const group of keyGroups(plain, sources)) {
@@ -51,11 +54,13 @@ export function citationGroups(sentence: string, sources: readonly ManuscriptSou
     out.push({ start: group.at, end: group.at + group.raw.length, kind: 'kljuc', pieces })
     plain = plain.slice(0, group.at) + '\u0001'.repeat(group.raw.length) + plain.slice(group.at + group.raw.length)
   }
-  for (const spot of citationSpots({ text: plain, notes: new Map() }, sources, { parenNumbers: true })) {
+  // "Klassen i sur. (2007, str. [PROVJERI STR.])": oznaka u zagradi za parser je broj iste duljine, pa citat ostaje prepoznat.
+  const located = plain.replace(/(\([^()]*?)\[PROVJERI STR\.\](?=[^()]*\))/g, (raw, head: string) => `${head}${'0'.repeat(raw.length - head.length)}`)
+  for (const spot of citationSpots({ text: located, notes: new Map() }, sources, { parenNumbers: true })) {
     if (spot.kind === 'fusnota' || (spot.kind === 'narativni' && spot.uncertain)) continue
     const sure = (index: number): string | null => { const ref = spot.refs[index]; return ref?.sourceId && !ref.listYear && !ref.alsoMatches.length ? ref.sourceId : null }
     if (spot.kind !== 'zagrada') { out.push({ start: spot.start, end: spot.end, kind: spot.kind, pieces: [{ start: spot.start, end: spot.end, sourceId: spot.refs.length === 1 ? sure(0) : null }] }); continue }
-    const pieces = parts(plain.slice(spot.start + 1, spot.end - 1), spot.start + 1).map((part) => {
+    const pieces = parts(located.slice(spot.start + 1, spot.end - 1), spot.start + 1).map((part) => {
       const own = spot.refs.flatMap((ref, index) => (ref.raw === part.text ? [index] : []))
       return { start: part.start, end: part.end, sourceId: own.length === 1 && spot.refs.length <= plain.slice(spot.start, spot.end).split(';').length ? sure(own[0]) : null }
     })
