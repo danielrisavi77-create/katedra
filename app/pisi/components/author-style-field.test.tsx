@@ -42,7 +42,7 @@ describe('AuthorStyleField', () => {
     const parsed = (authorStyle: unknown) => {
       const snapshot = manuscriptSnapshot({ ...manuscript, meta: { ...manuscript.meta, authorStyle: style } })
       const result = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'chapter_draft', sectionId: manuscript.sections[0].id }, context: { manuscript: { ...snapshot, meta: { ...snapshot.meta, authorStyle } } } })
-      if (!result.ok) throw new Error(result.error)
+      if (!result.ok) throw new Error('zahtjev je odbijen')
       return result.value.manuscript.meta.authorStyle
     }
     expect(manuscriptSnapshot({ ...manuscript, meta: { authorStyle: style } }).meta?.authorStyle).toEqual(style)

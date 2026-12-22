@@ -24,7 +24,7 @@ export const AUTHOR_STYLE_MIN_WORDS = 600
 /** Raspon u kojem se navika slijedi; izvan njega vrijede pragovi ritma, da se mana ranijeg teksta ne prenosi. */
 const MEDIAN_RANGE = [16, 28] as const
 // Glagolski pridjev i pomoćni glagol: "smo proveli", "analizirao sam"; "sam" kao zamjenica (sam po sebi) ne prolazi.
-const FIRST_PERSON = /(?<!\p{L})(?:smatram|mislim|zaključujem|analiziram|istražujem|smo|ćemo|ću|\p{L}+(?:ao|la|li|le) sam|sam \p{L}+(?:ao|la|li|le))(?!\p{L})/iu
+const FIRST_PERSON = /(?<!\p{L})(?:smatram|mislim|zaključujem|analiziram|istražujem|smo|ćemo|ću|\p{L}+(?:[aeiu]o|la|li|le) sam|sam \p{L}+(?:[aeiu]o|la|li|le))(?!\p{L})/iu
 /** Ograde i prazni šavovi iz doktrine ne vraćaju se kao navika. */
 const NOT_A_HABIT = new Set(['doduše', 'time', 'povrh toga'])
 

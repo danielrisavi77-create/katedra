@@ -383,7 +383,7 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(now.tail).toBe(FULL_LIMITS.previousChars)
     expect(text).toContain('PLAN POGLAVLJA')
     expect(text).toContain('DOKTRINA PISANJA:')
-    expect(text).toContain('kohezija od 15 do 22 na 1.000 riječi')
+    expect(text).toContain('Broj veznika nije cilj')
     // Najbolji odlomci (EVIDENCE_TOP) uvijek su u uputi.
     for (let index = 0; index < EVIDENCE_TOP; index += 1) expect(text).toContain(`ODLOMAK-${index}-`)
     // Negativna kontrola: isti rad i iste granice pod starom granicom ulaza nose bitno manje građe.
