@@ -478,11 +478,10 @@ function parseSentences(chapterText: string, sources: readonly ManuscriptSourceV
     const found = findCitations(item.masked, false, sources)
     return { ...item, ...found }
   })
-  // "(3)" je citat samo u brojčanom radu: bez ključeva i kad takvih zagrada ima više nego citata autor-godina. Jedna zalutala
+  // "(3)" je citat samo u brojčanom radu: kad takvih zagrada ima više nego citata autor-godina. Jedna zalutala
   // "(Autor, godina)" prije je gasila prepoznavanje svih brojeva u poglavlju.
   const authorYear = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'author-year').length, 0)
-  const keyed = scanned.some((item) => item.citations.some((citation) => citation.keyed))
-  const numbered = keyed ? 0 : parenthesizedNumbers(masked).length
+  const numbered = parenthesizedNumbers(masked).length
   const result = numbered <= authorYear ? scanned : restored.map((item) => ({ ...item, ...findCitations(item.masked, true, sources) }))
   // Rad koji pretežno citira autor-godina u zagradi rabi fusnote za objašnjenja: citat u njima je zagrada, a ostatak se
   // samo povezuje s popisom, ne prijavljuje. Jedna zalutala zagrada u pravnom radu ne mijenja fusnotni stil.
