@@ -62,7 +62,8 @@ describe('razmjeri poglavlja', () => {
       const s = spec(p.id, 'Učinak postupka', { hasData, workType: type, research: 'empirijski' })
       if (!s.sections.some((item) => item.role === 'metodologija' && item.wordTarget)) continue
       empirical += 1
-      const theory = share(s, 'uvod') + share(s, 'teorija') + share(s, 'pregled_literature')
+      // Seminarski s jednom općom "Razradom" teoriju nosi ondje, pa i ona ulazi u nositelje teorije.
+      const theory = share(s, 'uvod') + share(s, 'teorija') + share(s, 'pregled_literature') + share(s, 'razrada')
       const key = `${p.id}:${type}:${hasData}`
       if (share(s, 'metodologija') > 0.26) bad.push(`${key} metoda ${share(s, 'metodologija').toFixed(2)}`)
       if (theory < share(s, 'metodologija')) bad.push(`${key} teorija ${theory.toFixed(2)}`)
