@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import {
-  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, relevanceReasonOf, requestDiscover, screenSnapshot,
+  candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, foundSources, noteFullText, relevanceReasonOf, requestDiscover, screenSnapshot,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   type FoundSourcesState, type SourceCandidate,
 } from '../../../../lib/manuscript/source-discovery'
@@ -14,6 +14,7 @@ import { defaultScreenCall, type ScreenCall } from './work-sources'
 import { sourceDoi } from '../../../../lib/manuscript/source-list'
 import { FULL_TEXT_LABEL, PROVENANCE_LABEL } from '../../../../lib/manuscript/source-provenance'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { SourceFullTextActions } from './source-full-text-actions'
 import './found-sources-panel.css'
 
 export function useFoundSources(projectId: string): FoundSourcesState {
@@ -69,7 +70,16 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
   const [rejected, setRejected] = useState<Record<string, string>>({})
   const topicNow = topicKey(manuscript.title)
   const isRejected = (id: string) => rejected[id] === topicNow
-  const store = useMemo(() => evidenceStore ?? (variant === 'drawer' ? createEvidenceStore() : null), [evidenceStore, variant])
+  const store = useMemo(() => evidenceStore ?? createEvidenceStore(), [evidenceStore])
+  // Već spremljeni odlomci (ranija sjednica, vlastiti PDF) znače da je izvor pročitan.
+  useEffect(() => {
+    if (!state.candidates.length && !state.maybe?.length) return
+    let live = true
+    store.list(projectId).then((records) => {
+      if (live && records.length) noteFullText(projectId, records, [])
+    }, () => { /* bez pohrane stanje ostaje kakvo jest */ })
+    return () => { live = false }
+  }, [store, projectId, state.candidates, state.maybe])
   /** Izvor u radu po id-u ili DOI-ju (student je mogao isti rad unijeti ručno pod drugim id-om). */
   const workSourceId = (candidate: SourceCandidate): string | null => {
     const doi = candidate.doi?.toLowerCase() ?? null
@@ -119,12 +129,15 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
     setVerdicts((current) => ({ ...current, [candidate.id]: '' }))
     foundSources.exclude(projectId, candidate.id, false)
     onAddSource?.({ ...candidateToManuscriptSource(candidate), screening: screened })
-    if ((!candidate.doi && !candidate.webPdfUrl) || !store) return
+    if (!candidate.doi && !candidate.webPdfUrl) return
+    // Vlastiti ili ranije spremljeni tekst se ne prepisuje novim dohvatom.
+    const stored = await store.get(projectId, candidate.id).catch(() => null)
+    if (stored) { noteFullText(projectId, [stored], []); return }
     foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [candidate.id]: 'pending' } }))
     const result = await fetchFullTexts(projectId, [candidate], { fetchImpl })
     let read = false
     for (const record of result.records) { try { await store.put(projectId, record); read = true } catch { read = false } }
-    foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [candidate.id]: read ? 'read' : 'none' } }))
+    noteFullText(projectId, read ? [{ sourceId: candidate.id }] : [], read ? [] : result.failures.length ? result.failures : [{ id: candidate.id, code: 'no_answer' }])
   }
 
   // U prozoru za pregled broje se i izvori koji tek ulaze (neuklonjeni kandidati).
@@ -185,6 +198,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
                   <span className="pis-found-labels">{provenanceLabels(candidate, state.fullText[candidate.id]).map((label) => <em key={label}>{label}</em>)}</span>
                   {candidate.provider.includes('hrcak') && candidate.url ? <small className="pis-found-attribution"><a href={candidate.url} target="_blank" rel="noopener noreferrer">Izvor metapodataka: Hrčak</a></small> : null}
                   {verdicts[candidate.id] && <small className="pis-found-reason" role="status">{verdicts[candidate.id]}</small>}
+                  {!removed && <SourceFullTextActions projectId={projectId} candidate={candidate} sourceId={workId ?? candidate.id} state={state} store={store} />}
                 </div>
                 {reviewing
                   ? <button type="button" onClick={() => foundSources.exclude(projectId, candidate.id, !removed)} aria-label={`${removed ? 'Vrati' : 'Ukloni'} izvor ${candidate.title}`}>{removed ? 'Vrati' : 'Ukloni'}</button>
@@ -212,6 +226,7 @@ export function FoundSourcesPanel({ manuscript, variant, onAddSource, onRemoveSo
                     <small>{authorLine(candidate)}</small>
                     {reason && <small className="pis-found-reason">{reason}</small>}
                     {verdicts[candidate.id] && <small className="pis-found-reason" role="status">{verdicts[candidate.id]}</small>}
+                    <SourceFullTextActions projectId={projectId} candidate={candidate} sourceId={workSourceId(candidate) ?? candidate.id} state={state} store={store} />
                   </div>
                   {added ? <span className="pis-found-state">U radu</span> : <button type="button" disabled={screening !== null || isRejected(candidate.id)} onClick={() => void add(candidate)} aria-label={`${isRejected(candidate.id) ? 'Nije relevantan za temu' : 'Dodaj u rad'} ${candidate.title}`}>{screening === candidate.id ? 'Provjeravam…' : isRejected(candidate.id) ? 'Nije relevantan' : 'Dodaj u rad'}</button>}
                 </li>

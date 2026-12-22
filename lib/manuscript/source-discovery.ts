@@ -382,6 +382,10 @@ export interface FoundSourcesState {
   /** Kandidati koje je student uklonio prije nego što su ušli u rad. */
   excluded: string[]
   fullText: Record<string, FullTextState>
+  /** Kod neuspjeha dohvata punog teksta po kandidatu (FULLTEXT_FAILURE_LABEL). */
+  fullTextReason?: Record<string, string>
+  /** Kandidati čiji je puni tekst student sam dodao kao PDF. */
+  ownPdf?: string[]
   queries: string[]
   /** `review`: autopilot čeka kratki prozor u kojem student može ukloniti izvore. */
   phase: 'idle' | 'searching' | 'review' | 'done'
@@ -439,6 +443,38 @@ export const foundSources = {
   },
   answerQuota(projectId: string, proceed: boolean) { quotaAnswers.get(projectId)?.(proceed) },
   resetForTests() { states.clear(); skips.clear(); quotaAnswers.clear(); listeners.forEach((listener) => listener()) },
+}
+
+/** Bilježi ishod dohvata. Neuspjeh ne poništava PDF koji je student u međuvremenu sam dodao. */
+export function noteFullText(projectId: string, records: ReadonlyArray<{ sourceId: string }>, failures: readonly FullTextFailureItem[]) {
+  foundSources.set(projectId, (current) => ({
+    fullText: {
+      ...current.fullText,
+      ...Object.fromEntries(failures.map(({ id }) => [id, current.ownPdf?.includes(id) ? 'read' as const : 'none' as const])),
+      ...Object.fromEntries(records.map(({ sourceId }) => [sourceId, 'read' as const])),
+    },
+    fullTextReason: { ...current.fullTextReason, ...Object.fromEntries(failures.map(({ id, code }) => [id, code])) },
+  }))
+}
+
+/** Stranica izvora za "Otvori izvor": samo http/https, redom stranica iz registra, DOI, pa adresa PDF-a. */
+export function sourcePageUrl(candidate: Pick<SourceCandidate, 'url' | 'doi' | 'webPdfUrl' | 'oaPdfUrl'>): string | null {
+  for (const value of [candidate.url, candidate.doi ? `https://doi.org/${encodeURI(candidate.doi)}` : null, candidate.webPdfUrl, candidate.oaPdfUrl]) {
+    if (!value) continue
+    try {
+      const url = new URL(value)
+      if (url.protocol === 'https:' || url.protocol === 'http:') return url.href
+    } catch { /* nije adresa */ }
+  }
+  return null
+}
+
+/** Jedna rečenica zašto Katedra izvor nije pročitala sama. */
+export function unreadReason(candidate: SourceCandidate, code: string | undefined): string {
+  if (code) return `Nisam pročitala sama: ${FULLTEXT_FAILURE_LABEL[code] ?? 'dohvat nije uspio'}.`
+  if (knownClosed(candidate)) return `Nisam pročitala sama: ${FULLTEXT_FAILURE_LABEL.not_open_access}.`
+  if (!candidate.doi && !candidate.webPdfUrl && !openalexIdOf(candidate)) return 'Nisam pročitala sama: izvor nema DOI ni poveznicu na otvorenu kopiju.'
+  return 'Još nije pročitan: nema dohvaćene otvorene kopije.'
 }
 
 /** Dodani izvori na kraj popisa, bez dvostrukih id-ova ni DOI-ja (domaćin sprema u rukopis). */
