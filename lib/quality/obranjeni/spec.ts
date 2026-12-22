@@ -1,6 +1,9 @@
 // Specifikacija rada za slučaj usporedbe s obranjenim radom, iz istih ulaza kao u produkciji (specFor u
 // lib/server/writing-engine): profil iz Lektina paketa ulazi u specifikaciju, pa opseg, struktura i
 // citiranje profila vrijede ispred zadanih vrijednosti struke. Bez profila u paketu ostaje struka.
+import { withStudentData } from '../../academic/data-need'
+import { hasStudentData, type StudentDataV1 } from '../../empirical/data/student-data'
+import type { ManuscriptV1 } from '../../manuscript/types'
 import type { DisciplineId } from '../../academic/disciplines'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { packProfileHintOf, type PackProfile } from '../../agents/pack-profile.server'
@@ -12,6 +15,8 @@ import type { ObranjeniCase } from './case'
 export interface CaseSpecExtras {
   /** Student je priložio podatke; bez njih (zadano, kao rad bez priloga) vrijedi nacrt bez nalaza. */
   hasData?: boolean
+  /** Vrsta istraživanja koju je student potvrdio odgovorom na "Imaš li podatke?" (meta.researchKind). */
+  research?: 'empirijski' | 'teorijski' | null
   /** Outline koji student već ima (naslovi s brojem riječi); signal vrste istraživanja i zaseban teorijski dio. */
   outline?: ReadonlyArray<{ title: string; words?: number }> | null
   /** Pojmovi teme iz koraka pojmova. */
@@ -32,6 +37,7 @@ export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'top
     title: c.title ?? null,
     researchQuestion: c.researchQuestion ?? null,
     hasData: extras.hasData ?? false,
+    research: extras.research ?? null,
     studyText: caseStudyText(c) || null,
     outline: extras.outline ?? null,
     concepts: extras.concepts ?? null,
@@ -42,4 +48,10 @@ export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'top
     overlayWords: overlay?.wordRange?.[c.workType] ?? null,
     overlayMinSources: overlay?.minSources?.[c.workType] ?? null,
   })
+}
+
+/** Isti odgovor studenta u ulaze specifikacije: ima li podataka i koja vrsta istraživanja iz njega slijedi. */
+export function caseDataExtras(data: StudentDataV1): Pick<CaseSpecExtras, 'hasData' | 'research'> {
+  const { meta } = withStudentData({ meta: {} as ManuscriptV1['meta'] }, data)
+  return { hasData: hasStudentData({ sources: [], meta }), research: meta.researchKind ?? null }
 }

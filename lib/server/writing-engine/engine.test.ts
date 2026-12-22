@@ -115,7 +115,8 @@ describe('buildTaskMessages per task kind', () => {
   it('citation_check carries the citation doctrine, the chapter and the JSON contract', () => {
     const text = prompt({ kind: 'citation_check', sectionId: 'analiza' }, { chapterText: 'Prihod je porastao 40 %.' }, {}, { profile: { citation: 'vancouver' } })
     expect(text).toContain('ZADATAK citation')
-    expect(text).toContain('[I1] Horvat (2020) | Politika Europske unije | student priložio')
+    // Vancouver je brojčan: redak izvora nosi i ključ za citat.
+    expect(text).toMatch(/\[I1\] Horvat \(2020\) \| ključ za citat: \[@horvat2020-\w+\] \| Politika Europske unije \| student priložio/)
     expect(text).not.toContain('korisnik provjerio')
     expect(text).toContain('Prihod je porastao 40 %.')
     expect(text).toContain('<!-- CITATI:JSON -->')

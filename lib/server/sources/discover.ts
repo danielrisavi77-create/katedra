@@ -13,7 +13,7 @@ import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { createFullTextHttpClient } from './fulltext'
 import { exclusionRules, expandQueries, isLegalWork, ruleExclusionReason, isOffTopicReason, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
-import { bookQueries as conceptBookQueries, conceptCoverage, legalQueries, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
+import { bookQueries as conceptBookQueries, conceptCoverage, legalQueries, conceptQueries, proposedEnglish, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
 import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
@@ -790,7 +790,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const groups = dedupe(dropped.size ? entries.filter((e) => !dropped.has(e.candidate.id)) : entries)
   // Hrvatski pojmovi teme i engleski pojmovi iz plana: engleski upiti inace vracaju radove koji padnu na relevantnosti.
   // Svaki upit korisnika i modela (npr. "populism ideational approach") je zaseban skup pojmova: temeljni rad ima te pojmove u naslovu.
-  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens([...spec.researchPlan.queries.en, ...built.en]), ...extras.map((q) => queryTokens([q])).filter((t) => t.length >= 2), ...studyQueryList.flatMap((l) => l.queries).map((q) => queryTokens([q])).filter((t) => t.length >= 2)]
+  const tokens = [keywordTokens(topic, spec.researchPlan.keywords), queryTokens([...spec.researchPlan.queries.en, ...built.en]), ...[...extras, ...proposedEnglish(concepts)].map((q) => queryTokens([q])).filter((t) => t.length >= 2), ...studyQueryList.flatMap((l) => l.queries).map((q) => queryTokens([q])).filter((t) => t.length >= 2)]
   const recencyYears = filters.yearFrom !== null ? Math.max(1, now.getUTCFullYear() - filters.yearFrom) : 20
   const ranked: RankedSource[] = []
   const rows: Record<string, number[]> = {}
