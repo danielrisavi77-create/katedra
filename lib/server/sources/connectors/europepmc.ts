@@ -23,6 +23,11 @@ export function pmcPdfUrl(pmcid: string): string {
   return `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${encodeURIComponent(pmcid)}&blobtype=pdf`
 }
 
+/** Puni tekst rada iz otvorenog podskupa kao JATS XML (sluzbeni REST servis Europe PMC-a). */
+export function pmcXmlUrl(pmcid: string): string {
+  return `https://www.ebi.ac.uk/europepmc/webservices/rest/${encodeURIComponent(pmcid)}/fullTextXML`
+}
+
 export function normalizeEpmcResult(r: EpmcResult, now: Date): SourceCandidate | null {
   const title = r.title?.replace(/\.$/, '').trim()
   if (!r.id || !r.source || !title) return null
@@ -59,11 +64,13 @@ export const europepmc: SourceConnector = {
   },
 }
 
-/** OA PDF za PMC-ov rad po DOI-ju (samo kad Europe PMC kaze da je otvoren pristup). */
-export async function epmcOaByDoi(http: SearchContext['http'], doi: string): Promise<{ pdfUrl: string | null }> {
+/** OA PDF i XML za PMC-ov rad po DOI-ju (samo kad Europe PMC kaze da je otvoren pristup). */
+export async function epmcOaByDoi(http: SearchContext['http'], doi: string): Promise<{ pdfUrl: string | null; xmlUrl: string | null }> {
   const params = new URLSearchParams({ query: `DOI:"${doi}"`, format: 'json', resultType: 'core', pageSize: '1' })
   const json = await http.getJson<{ resultList?: { result?: EpmcResult[] } }>(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params}`, { limiter: 'europepmc' })
-  const c = json.resultList?.result?.[0] ? normalizeEpmcResult(json.resultList.result[0], new Date()) : null
+  const first = json.resultList?.result?.[0]
+  const c = first ? normalizeEpmcResult(first, new Date()) : null
   // Prvi pogodak mora biti bas taj rad: tude OA izdanje ne smije postati puni tekst trazenog DOI-ja.
-  return { pdfUrl: c && c.doi === doi ? c.oaPdfUrl : null }
+  if (!first || !c || c.doi !== doi) return { pdfUrl: null, xmlUrl: null }
+  return { pdfUrl: c.oaPdfUrl, xmlUrl: first.isOpenAccess === 'Y' && /^PMC\d+$/.test(first.pmcid ?? '') ? pmcXmlUrl(first.pmcid as string) : null }
 }
