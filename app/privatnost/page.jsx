@@ -146,7 +146,7 @@ export default function PrivatnostPage() {
           <h2 id="s7">7. Tvoja prava</h2>
           <p>Prema Općoj uredbi o zaštiti podataka (GDPR) imaš pravo na:</p>
           <ul>
-            <li><b>pristup</b> i <b>prenosivost</b>: na stranici <Link href="/racun">Moj račun</Link> možeš preuzeti datoteku sa svojim podacima računa (projektni metapodaci, Passovi, sažetak potrošnje). Rukopis nije dio te datoteke; svaki rukopis možeš u radnom prostoru izvesti kao DOCX ili lokalni backup;</li>
+            <li><b>pristup</b> i <b>prenosivost</b>: na stranici <Link href="/racun">Moj račun</Link> možeš preuzeti datoteku sa svojim podacima računa (projektni metapodaci, Passovi, sažetak potrošnje i rukopisi spremljeni na račun; vrlo velike rukopise preuzimaš zasebno, po radu). Rukopis koji je samo na tvom uređaju nije dio te datoteke; izvezi ga u radnom prostoru kao DOCX ili lokalni backup;</li>
             <li><b>brisanje</b>: zahtjev za brisanje računa podnosiš na stranici Moj račun; privremene kopije rukopisa brišeš povlačenjem pristanka, a kopije spremljene na račun isključivanjem spremanja uz brisanje. Brisanje računa potvrđujemo tek kad sustav to potvrdi;</li>
             <li><b>ispravak</b>, <b>ograničenje obrade</b> i <b>prigovor</b>;</li>
             <li><b>povlačenje pristanka</b> u svakom trenutku, bez utjecaja na zakonitost obrade prije povlačenja.</li>
