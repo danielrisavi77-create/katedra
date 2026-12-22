@@ -27,7 +27,7 @@ export function StudioComposer({ target, busy, progress, onSend, onCancel }: Stu
   return (
     <form className="lws-composer" onSubmit={(event) => { event.preventDefault(); void send() }}>
       <div>
-        <input value={text} maxLength={500} disabled={!target || busy} aria-label="Zatraži izmjenu" aria-describedby={hintId} placeholder={target ? 'Zatraži izmjenu' : 'Izmjene kad nešto bude napisano'} onChange={(event) => setText(event.target.value)} />
+        <input value={text} maxLength={500} disabled={!target || busy} aria-label="Zatraži izmjenu" aria-describedby={hintId} placeholder={target ? 'Zatraži izmjenu' : 'Čeka prvo poglavlje'} onChange={(event) => setText(event.target.value)} />
         {busy
           ? <button type="button" className="lws-round is-primary" aria-label="Prekini izmjenu" onClick={onCancel}><StudioIcon name="close" /></button>
           : <button type="submit" className="lws-round is-primary" aria-label="Pošalji zahtjev" disabled={!target || !text.trim()}><StudioIcon name="send" /></button>}
