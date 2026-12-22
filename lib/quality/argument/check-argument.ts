@@ -7,7 +7,8 @@
 // dimenziju i normalizirane `findings`. Numericki citatni dijalekti (ieee, vancouver) i pravne fusnote nisu preneseni:
 // citatna gustoca se tada PRESKACE otvoreno (`preskoceno`), ne mjeri se krivim parserom.
 
-import { escapeRegex, IZVOR, NASLOV_LIT, NATPIS, py, pyRound, sentences, words } from '../style/text'
+import { footnotePieces, inlineFootnotes } from '../../manuscript/footnote-citations'
+import { escapeRegex, IZVOR, NASLOV_LIT, NATPIS, py, pyRound, sentences, withoutFootnoteBodies, words } from '../style/text'
 import { bezDijakritika, fixed, plen, STATE_SEVERITY, type QualityFinding, type QualityState } from '../numbers/common'
 import { type CitationRef, parseAuthorYear, resolveDialect } from './citations'
 import { ADAPTIRANI, ANALITICKI_SIGNALI, NAJAVNI, PITANJE, STOP, TVRDNJSKE, VLASTITI } from './lexicon'
@@ -20,6 +21,8 @@ export interface ArgChapter {
   odlomci: string[]
   podnaslovi: string[]
   citatiRefs: CitationRef[]
+  /** Citati u fusnotama (^[...]); ulaze u `citati`. */
+  fusnote?: number
   tekst: string
   rijeci: number
   citati: number
@@ -183,13 +186,17 @@ export function parseArgumentPaper(markdown: string, citationStyle = 'autor-godi
     if (plen(t) < 40 && !/[.!?]$/u.test(t)) continue
     const cur = pog[pog.length - 1]
     cur.odlomci.push(t)
-    if (dialect === 'author-year') cur.citatiRefs.push(...parseAuthorYear(t))
+    if (dialect === 'author-year') {
+      // Fusnotni citat ^[Prezime, Naslov, godina] je citat kao i zagradni; tijelo bilješke ne broji se dvaput.
+      cur.citatiRefs.push(...parseAuthorYear(withoutFootnoteBodies(t)))
+      cur.fusnote = (cur.fusnote ?? 0) + inlineFootnotes(t).flatMap(footnotePieces).filter((piece) => piece.legalLike || piece.years.length > 0).length
+    }
   }
   if (pog.length > 1 && !pog[0].odlomci.length) pog.shift()
   for (const p of pog) {
     p.tekst = p.odlomci.join(' ')
     p.rijeci = words(p.tekst).length
-    p.citati = p.citatiRefs.length
+    p.citati = p.citatiRefs.length + (p.fusnote ?? 0)
     for (const r of p.citatiRefs) if (r.source_type !== 'unknown') p.tipovi_izvora[r.source_type] = (p.tipovi_izvora[r.source_type] ?? 0) + 1
   }
   return { poglavlja: pog, izvori, nizi_naslovi: nizi }

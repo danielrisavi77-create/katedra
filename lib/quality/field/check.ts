@@ -232,13 +232,17 @@ function technicalReferenceFindings(input: FieldCheckInput): FieldFinding[] {
 
 const fold = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').replace(/\p{Mn}/gu, '').replace(/đ/g, 'd')
 
+/** Do četiri riječi u navodnicima. */
+const QUOTED_TERM = /["„“«]\s*[^\s"„“”«»]+(?:[ \t]+[^\s"„“”«»]+){0,3}\s*["“”»]/g
+
 /**
  * Isti pojam napisan na više načina u istom tekstu: sa spojnicom, odvojeno i sastavljeno ("e-učenje", "e učenje",
  * "eučenje"; "socio-ekonomski" i "socioekonomski"). Bez rječnika: uspoređuju se samo oblici koji se razlikuju
  * spojnicom ili razmakom, pa nalaz ne ovisi o terminološkoj bazi. Pravopisnu odluku donosi student.
  */
 export function termVariants(text: string): Array<{ forms: string[]; count: number }> {
-  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ')
+  // Kratak izraz u navodnicima je navođenje oblika ("crash test" i "crash-test" u radu o inačicama), ne autorova uporaba.
+  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(QUOTED_TERM, ' | ')
   const hyphenated = [...clean.matchAll(/(?<![\p{L}\d-])(\p{L}{1,12})-(\p{L}{2,20})(?![\p{L}\d-])/gu)]
   const groups = new Map<string, Map<string, number>>()
   for (const match of hyphenated) {

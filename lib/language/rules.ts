@@ -102,6 +102,8 @@ const decimalnaTocka: RuleDef = {
     return scan(text, rx(`(?<![\\w.,])\\d{1,3}\\.\\d{1,3}(?![\\d.,])`), (m) => {
       const before = text.slice(Math.max(0, m.index - 24), m.index)
       if (ref.test(before)) return null
+      // "1.000 riječi": točka s točno tri znamenke iza nje razdvaja tisućice ("0.125" ostaje decimala).
+      if (/^[1-9]\d{0,2}\.\d{3}$/.test(m[0])) return null
       const lineStart = text.lastIndexOf('\n', m.index - 1) + 1
       if (/^[ \t]*(?:#{1,6}[ \t]+)?$/.test(text.slice(lineStart, m.index))) return null
       return { start: m.index, end: m.index + m[0].length, fix: null }
