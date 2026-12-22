@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 
-import { storageIssue, type ManuscriptStore, type StorageIssue } from '../../../lib/manuscript/storage'
+import { CLOSED_TAB_COPY, storageIssue, type ManuscriptStore, type StorageIssue } from '../../../lib/manuscript/storage'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 export const LOCAL_ARCHIVE_FAILED = 'Verziju koja se zamjenjuje nije bilo moguće sačuvati na ovom uređaju, pa ništa nije promijenjeno. Preuzmi sigurnosnu kopiju pa pokušaj ponovno.'
 export const NEWER_VERSION_LOADED = 'Ovaj rad si mijenjao u drugoj kartici. Ovdje je učitana ta novija verzija.'
-const CLOSED_TAB_COPY = 'Izmjene iz zatvorene kartice (u drugoj je bila novija verzija)'
 
 /** Spremanje nije prošlo jer student mora odlučiti između dvije verzije; razlog je dijalog, ne kvar pohrane. */
 export class LocalConflictError extends Error {

@@ -120,5 +120,7 @@ export interface ManuscriptSnapshotV1 {
   savedAt?: string
   /** Povremena kopija velikog rada koji ne stane u povijest verzija; ima vlastitu granicu. */
   auto?: boolean
+  /** Zapis kartice pri zatvaranju (storage.ts `leave`): otisak verzije na koju se nadovezuje; null kad je nije bilo. */
+  leaving?: { base: string | null }
   manuscript: ManuscriptV1
 }

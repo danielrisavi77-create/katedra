@@ -57,6 +57,8 @@ export function createLiveSessionStore(databaseName = 'katedra-live-sessions'): 
   const write = async (action: (store: IDBObjectStore) => void) => {
     const transaction = (await database()).transaction(STORE, 'readwrite')
     action(transaction.objectStore(STORE))
+    // Odmah potvrđeno: zapis pri zatvaranju stranice inače bi nestao s njom.
+    transaction.commit?.()
     await new Promise<void>((resolve, reject) => {
       const fail = () => reject(transaction.error || new Error('Pisanje uživo nije spremljeno.'))
       transaction.oncomplete = () => resolve()

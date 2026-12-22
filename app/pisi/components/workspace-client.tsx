@@ -397,12 +397,17 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }, [booting, manuscript, showOnboarding])
 
   useEffect(() => {
-    const handlePageHide = () => { leavingRef.current = true; void flushCurrentManuscript().catch(() => undefined) }
-    // Stranica vraćena iz predmemorije preglednika opet je živa kartica.
-    const handlePageShow = () => { leavingRef.current = false }
+    // Zatvaranje: jedan potvrđen zapis koji preživi stranicu, a redovito spremanje dovrši posao ako stranica ostane živa.
+    const handlePageHide = () => {
+      const value = !bootingRef.current && !onboardingRef.current ? manuscriptRef.current : null
+      if (value) void storeRef.current?.leave(value).catch(() => undefined)
+      void flushCurrentManuscript().catch(() => undefined)
+    }
+    // Skrivena kartica na mobitelu često se ugasi bez zatvaranja.
+    const handleHidden = () => { if (document.visibilityState === 'hidden') void flushCurrentManuscript().catch(() => undefined) }
     window.addEventListener('pagehide', handlePageHide)
-    window.addEventListener('pageshow', handlePageShow)
-    return () => { window.removeEventListener('pagehide', handlePageHide); window.removeEventListener('pageshow', handlePageShow) }
+    document.addEventListener('visibilitychange', handleHidden)
+    return () => { window.removeEventListener('pagehide', handlePageHide); document.removeEventListener('visibilitychange', handleHidden) }
   }, [flushCurrentManuscript])
 
   const syncProjectId = manuscript?.projectId

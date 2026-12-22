@@ -1,3 +1,4 @@
+import { stableHash } from '../evidence/text'
 import { canonicalJson } from './cloud-sync'
 import type { ManuscriptSnapshotV1, ManuscriptV1 } from './types'
 import { validateStoredManuscript } from './runtime-validation'
@@ -9,6 +10,7 @@ const SNAPSHOT_LIMIT = 20
 /** Povremene kopije velikih radova broje se zasebno, da ne istisnu kopije prije prihvata, uvoza i sukoba. */
 const AUTO_SNAPSHOT_LIMIT = 8
 const AUTO_SNAPSHOT_INTERVAL_MS = 2 * 60 * 1000
+export const CLOSED_TAB_COPY = 'Izmjene iz zatvorene kartice (u drugoj je bila novija verzija)'
 
 /**
  * Ishod spremanja. Isti rad smije biti otvoren u dvije kartice, a pohrana je jedna: spremanje nikad ne prepisuje
@@ -50,6 +52,11 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
   let databasePromise: Promise<IDBDatabase> | null = null
   /** Zadnja revizija koju je ova kartica učitala ili spremila, po projektu. */
   const known = new Map<string, string>()
+  /** Revizija koja je potvrđeno na disku: spremanje u tijeku nije dovoljno, jer ga zatvaranje stranice prekida. */
+  const durable = new Map<string, string>()
+  const instance = Math.random().toString(36).slice(2)
+  const leavingId = (projectId: string) => `${leavingPrefix(projectId)}${instance}`
+  let left = false
 
   const database = () => {
     if (!databasePromise) {
@@ -64,9 +71,13 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
 
   return {
     async load(projectId: string): Promise<ManuscriptV1 | null> {
-      const value = await requestValue<ManuscriptV1 | undefined>((await database()).transaction(MANUSCRIPTS).objectStore(MANUSCRIPTS).get(projectId))
+      const db = await database()
+      const range = leavingRange(projectId)
+      if (await requestValue(db.transaction(SNAPSHOTS).objectStore(SNAPSHOTS).count(range))) await settleLeaving(db, projectId, range).catch(() => undefined)
+      const value = await requestValue<ManuscriptV1 | undefined>(db.transaction(MANUSCRIPTS).objectStore(MANUSCRIPTS).get(projectId))
       if (!value) return null
       known.set(projectId, manuscriptRevision(value))
+      durable.set(projectId, manuscriptRevision(value))
       return validateStoredManuscript(value, projectId)
     },
 
@@ -111,6 +122,7 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
             }
             manuscripts.put(manuscript)
             known.set(projectId, mine)
+            if (left) snapshots.delete(leavingId(projectId))
           } catch (error) {
             failure = error
             transaction.abort()
@@ -121,7 +133,7 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
           else known.set(projectId, before)
           reject(failure || transaction.error || new Error('IndexedDB transakcija nije uspjela.'))
         }
-        transaction.oncomplete = () => resolve(outcome)
+        transaction.oncomplete = () => { if (outcome.status === 'saved') durable.set(projectId, mine); resolve(outcome) }
         transaction.onerror = fail
         transaction.onabort = fail
       })
@@ -140,9 +152,26 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
       return { status: known.get(projectId) === mine ? 'outdated' : 'conflict', stored }
     },
 
+    /**
+     * Stranica se zatvara ili osvježava. Usporedba i zapis (`save`) trebaju dva koraka, a nakon zatvaranja drugi se više ne
+     * izvede, pa bi nestalo ono što je napisano od zadnjeg spremanja. Ovdje je sve u jednom zapisu koji se odmah
+     * potvrđuje; sljedeće učitavanje ga nastavlja ili, ako je druga kartica u međuvremenu pisala, čuva kao kopiju.
+     */
+    async leave(manuscript: ManuscriptV1): Promise<void> {
+      const projectId = manuscript.projectId
+      const base = durable.get(projectId)
+      if (base === manuscriptRevision(manuscript)) return
+      const transaction = (await database()).transaction(SNAPSHOTS, 'readwrite')
+      left = true
+      transaction.objectStore(SNAPSHOTS).put({ ...snapshotOf(manuscript, CLOSED_TAB_COPY), id: leavingId(projectId), leaving: { base: base === undefined ? null : stableHash(base) } } satisfies ManuscriptSnapshotV1)
+      transaction.commit?.()
+      await waitForTransaction(transaction)
+    },
+
     /** Student je vidio `stored` i odlučio ga zamijeniti: sljedeće spremanje smije prepisati točno tu verziju. */
     acknowledge(stored: ManuscriptV1): void {
       known.set(stored.projectId, manuscriptRevision(stored))
+      durable.set(stored.projectId, manuscriptRevision(stored))
     },
 
     async snapshot(manuscript: ManuscriptV1, reason: string, options: { auto?: boolean } = {}): Promise<void> {
@@ -181,6 +210,31 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
 }
 
 export type ManuscriptStore = ReturnType<typeof createManuscriptStore>
+
+const leavingPrefix = (projectId: string) => `${projectId}:leaving:`
+const leavingRange = (projectId: string) => IDBKeyRange.bound(leavingPrefix(projectId), `${leavingPrefix(projectId)}\uffff`)
+
+/** Zapisi zatvorenih kartica: nastavak spremljene verzije postaje rad, sve ostalo ostaje kao obična kopija. */
+function settleLeaving(db: IDBDatabase, projectId: string, range: IDBKeyRange): Promise<void> {
+  const transaction = db.transaction([MANUSCRIPTS, SNAPSHOTS], 'readwrite')
+  const manuscripts = transaction.objectStore(MANUSCRIPTS)
+  const snapshots = transaction.objectStore(SNAPSHOTS)
+  const main = manuscripts.get(projectId) as IDBRequest<ManuscriptV1 | undefined>
+  const left = snapshots.getAll(range) as IDBRequest<ManuscriptSnapshotV1[]>
+  left.onsuccess = () => {
+    let current = main.result ? manuscriptRevision(main.result) : null
+    for (const { leaving, ...entry } of [...left.result].sort((a, b) => String(a.savedAt).localeCompare(String(b.savedAt)))) {
+      const revision = manuscriptRevision(entry.manuscript)
+      snapshots.delete(entry.id)
+      if (revision === current) continue
+      if ((leaving?.base ?? null) === (current === null ? null : stableHash(current)) && validateStoredManuscript(entry.manuscript, projectId)) {
+        manuscripts.put(entry.manuscript)
+        current = revision
+      } else snapshots.put({ ...entry, id: `${projectId}:${entry.createdAt}:${Math.random().toString(36).slice(2)}` })
+    }
+  }
+  return waitForTransaction(transaction)
+}
 
 function snapshotOf(manuscript: ManuscriptV1, reason: string, auto = false): ManuscriptSnapshotV1 {
   return {

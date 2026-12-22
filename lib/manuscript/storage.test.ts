@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createManuscript, plainTextDocument } from './model'
-import { createManuscriptStore, manuscriptRevision, storageIssue } from './storage'
+import { CLOSED_TAB_COPY, createManuscriptStore, manuscriptRevision, storageIssue } from './storage'
 import type { ManuscriptV1 } from './types'
 
 describe('IndexedDB manuscript store', () => {
@@ -147,6 +147,43 @@ describe('isti rad u dvije kartice', () => {
     expect(await b.listSnapshots('project-1')).toHaveLength(0)
     await b.save(mine, { keepCopy: 'Izmjene iz zatvorene kartice' })
     expect((await b.listSnapshots('project-1')).map((entry) => [entry.reason, entry.manuscript])).toEqual([['Izmjene iz zatvorene kartice', mine]])
+  })
+
+  it('zadnje rečenice pri zatvaranju nastavljaju rad kad ga nitko drugi nije mijenjao', async () => {
+    const { b } = await twoTabs()
+    const mine = written(base, 'Zadnja rečenica.')
+    await b.leave(mine)
+    expect(await tab().load('project-1')).toEqual(mine)
+    expect(await tab().listSnapshots('project-1')).toHaveLength(0)
+    // Bez izmjena nema ni zapisa; spremanje koje je ipak dovršeno za sobom briše zapis.
+    const next = tab()
+    await next.load('project-1')
+    await next.leave(mine)
+    expect(await next.listSnapshots('project-1')).toHaveLength(0)
+    await next.leave(written(base, 'Dalje.'))
+    expect(await next.save(written(base, 'Dalje.'))).toEqual({ status: 'saved' })
+    expect(await next.listSnapshots('project-1')).toHaveLength(0)
+  })
+
+  it('zadnje rečenice zatvorene kartice ne prepisuju noviju verziju iz druge, nego ostaju kao kopija', async () => {
+    const { a, b } = await twoTabs()
+    const theirs = written(base, 'Napisano u prvoj.')
+    await a.save(theirs)
+    await b.leave(written(base, 'Napisano u drugoj.'))
+    const next = tab()
+    expect(await next.load('project-1')).toEqual(theirs)
+    await next.load('project-1')
+    expect((await next.listSnapshots('project-1')).map((entry) => [entry.reason, entry.leaving, entry.manuscript])).toEqual([[CLOSED_TAB_COPY, undefined, written(base, 'Napisano u drugoj.')]])
+  })
+
+  it('spremanje prekinuto zatvaranjem ne računa se kao spremljeno', async () => {
+    const { b } = await twoTabs()
+    const mine = written(base, 'U zraku.')
+    const saving = b.save(mine)
+    await b.leave(mine)
+    await saving
+    expect(await tab().load('project-1')).toEqual(mine)
+    expect(await tab().listSnapshots('project-1')).toHaveLength(0)
   })
 
   it('zapis koji se ne može otvoriti ostaje kao kopija kad se spremi novi', async () => {
