@@ -74,7 +74,7 @@ export function RecoveredWritingNotice({ recovered, canContinue, onContinue, onO
       <p>
         {kept ? `Sačuvano: ${kept}. ` : ''}
         {recovered.interrupted ? `Prekinuto usred pisanja: ${chaptersLabel(recovered.interrupted)}; označeno je na radnoj ploči. ` : ''}
-        {recovered.unfinished ? 'Ono što je već napisano ne piše se ni ne naplaćuje ponovno.' : ''}
+        {recovered.unfinished ? 'Dovršeni dijelovi ne pišu se ni ne naplaćuju ponovno. Nanovo se piše samo prekinuti dio, i ono što traži promjena tvojih podataka ili citatnog stila.' : ''}
       </p>
       <div className="pis-cloud-actions">
         {recovered.unfinished && canContinue && <button type="button" className="pis-cloud-primary" onClick={onContinue}>Nastavi pisanje</button>}

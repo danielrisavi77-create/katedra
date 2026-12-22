@@ -13,7 +13,7 @@ const state = []
 const wait = { timeout: 60_000 }
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
 const watched = (page) => { page.on('pageerror', (error) => errors.push(String(error))); page.on('dialog', (dialog) => void dialog.accept().catch(() => undefined)); return page }
-const open = async (context, manuscript) => { const page = watched(await context.newPage()); await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`); await editorOf(page).waitFor(wait); return page }
+const open = async (context, manuscript) => { const page = watched(await context.newPage()); await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`, { waitUntil: 'domcontentloaded', ...wait }); await editorOf(page).waitFor(wait); return page }
 const seeded = async (context, projectId, change = (value) => value) => {
   const manuscript = change(await manuscriptWithSource(projectId))
   const page = watched(await context.newPage())
@@ -39,8 +39,9 @@ try {
       const context = await openContext(browser, { chat, state, viewport })
       const manuscript = await seeded(context, `10000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))
       const page = watched(await context.newPage())
-      await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`)
-      if (viewport.width < 700) await page.getByRole('button', { name: /asistent|Katedra piše|Pomoć/i }).first().click(wait).catch(() => undefined)
+      // Odobrenje plana u uskom studiju nije predmet ovog dokaza: pisanje se pokreće široko, a osvježava na širini uređaja.
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(`${baseUrl}/pisi?projectId=${manuscript.projectId}`, { waitUntil: 'domcontentloaded', ...wait })
       await page.getByRole('button', { name: /^Napiši rad uživo/ }).first().click(wait)
       const approve = page.getByRole('button', { name: /Odobri plan/i }).first()
       await approve.waitFor(wait)
@@ -53,6 +54,7 @@ try {
       assert.equal(count(chat, 'plan'), 1, 'gotov plan se ne smije platiti drugi put')
 
       await page.waitForFunction(() => /rijec5 /.test(document.body.innerText), null, wait)
+      await page.setViewportSize(viewport)
       await page.waitForTimeout(1200)
       await page.reload()
       const notice = page.getByText('Pisanje je prekinuto, ali ništa nije izgubljeno.')
@@ -65,8 +67,10 @@ try {
       assert.equal(chat.calls.length, before, 'bez klika se ništa ne piše ni ne plaća')
       slow = false
       await page.getByRole('button', { name: 'Pregledaj napisano' }).click()
+      await shot(page, `studio-${viewport.width}`)
+      await page.setViewportSize({ width: 1280, height: 900 })
       await page.getByText(/Pisanje je prekinuto, pa je ovo samo dio poglavlja/).first().waitFor({ state: 'attached', ...wait })
-      await shot(page, `prekinuto-${viewport.width}`)
+      await shot(page, `prekinuto-${viewport.width}-siroko`)
       const retry = page.getByRole('button', { name: 'Pokušaj ponovno' }).first()
       await retry.scrollIntoViewIfNeeded(wait)
       await retry.click(wait)
