@@ -38,7 +38,7 @@ export const EVIDENCE_RULES = [
   '- Citiraj iskljucivo s lokatorima navedenima nize; ne izmisljaj stranice ni izvore.',
   '- Cinjenicna tvrdnja bez odlomka u ovom popisu nosi oznaku [TREBA IZVOR].',
   '- Lokator s "(fizicka)" je redni broj stranice PDF-a, ne tiskana oznaka: uz njega ide [PROVJERI STR.].',
-  '- Lokator "odl. N" znaci da izvor nema paginaciju; navedi odlomak, ne izmisljaj stranicu.',
+  '- Lokator "odl. N" je interni broj odlomka izvora bez paginacije: ne pise se u citatu; umjesto stranice ide [PROVJERI STR.].',
 ].join('\n')
 
 export function selectEvidenceForSection({ manuscript, sectionId, passages, plan, limit = 8 }: SelectEvidenceInput): SelectEvidenceResult {

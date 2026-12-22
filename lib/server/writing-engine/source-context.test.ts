@@ -99,7 +99,7 @@ describe('source block in the chapter prompt', () => {
     expect(text).toContain(`[I2] Horvat i Kovač (2024) | Izborna kampanja 2024. na Facebooku | ${PROVENANCE_LABEL.student}; ${FULL_TEXT_LABEL}`)
     expect(text).toContain('  [I2.1, str. 45] "HDZ je u objavama češće napadao elite."')
     expect(text).toContain('  [I2.2, str. 7 fizička, [PROVJERI STR.]] "Most je govorio o narodu."')
-    expect(text).toContain('  [I2.3, bez paginacije, odl. 9] "Bez paginacije."')
+    expect(text).toContain('  [I2.3, bez paginacije, [PROVJERI STR.]] "Bez paginacije."')
     // Izvor s odlomcima ide prvi, ispred izvora koji ima samo sažetak.
     expect(text.indexOf('[I2] ')).toBeLessThan(text.indexOf('[I1] '))
     expect(text).not.toMatch(new RegExp(`\\[I1\\][^\\n]*${FULL_TEXT_LABEL}`))
