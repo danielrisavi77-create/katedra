@@ -4,6 +4,7 @@
  */
 
 import type { DisplayRule } from '../manuscript/palette'
+import { agreedUnitCitation } from './citation-style'
 import type { DocumentFacts, Margins } from './document-format'
 import type { LegacyWorkType } from '../manuscript/types'
 import { normalizeProfileDraft, normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
@@ -98,6 +99,14 @@ function toHint(p: PackProfile): DoctrineProfileHint {
   const draft = normalizeProfileDraft(p.draft)
   if (draft) hint.draft = draft
   return hint
+}
+
+/** Sastavnica i njezin stil za provjere poglavlja u pregledniku: isti sloj koji server daje piscu (resolveEngineProfile). */
+export async function loadCitationLayer(profileId?: string | null, unitId?: string | null): Promise<{ unitId?: string; citation?: string }> {
+  if (!profileId && !unitId) return {}
+  const pack = await readPack()
+  const unit = (profileId ? pack?.profiles.get(profileId)?.unitId : undefined) || unitId || undefined
+  return { unitId: unit, citation: pack ? agreedUnitCitation(pack.profiles.values(), unit)?.citation : undefined }
 }
 
 export async function loadProfileHint(profileId?: string | null): Promise<DoctrineProfileHint | null> {
@@ -233,6 +242,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     if (titlePage) facts.titlePage = titlePage
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')
   }
+  const shared = agreedUnitCitation(pack.profiles.values(), profile?.unitId || unitId)
+  if (shared) facts.unitCitation = shared.citation
   const unitName = text(unit?.name, 160)
   const institution = text(unit?.inst, 160)
   if (unitName) facts.unitName = unitName

@@ -408,7 +408,7 @@ function parseAutopilotTask(manuscript: ManuscriptV1, plan: Extract<AutopilotSte
  */
 /** Stil rada za provjere: isti izbor kao u uputi piscu (profil, student, sloj, struka), ne samo studentov unos. */
 const citationStyleOf = (manuscript: ManuscriptV1, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }): string =>
-  manuscriptCitationStyle(manuscript.meta, engine.profile, engine.overlay?.unitId).key
+  manuscriptCitationStyle(manuscript.meta, engine.profile, engine.overlay).key
 
 export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string): number {
   const fix = plan.task.kind === 'improve' && Boolean(plan.context.fixFindings?.length)

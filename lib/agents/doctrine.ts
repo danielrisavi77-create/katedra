@@ -73,7 +73,7 @@ export const FOOTNOTE_SYNTAX = 'Fusnotu piši u tekstu kao ^[tekst fusnote] odma
 const LEGAL_FOOTNOTE = `pravni fusnotni stil: fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom. ${FOOTNOTE_SYNTAX}`
 
 /** Pisac ne zna konačni poredak citata: u tekst ide stabilan ključ izvora, a broj dodjeljuje kod (lib/manuscript/citation-keys). */
-export const NUMERIC_KEY_SYNTAX = 'U tekst ispred interpunkcije upiši ključ izvora točno kako stoji u retku izvora, npr. [@horvat2020-a1b2c], a za više izvora [@horvat2020-a1b2c; @kovac2021-d3e4f]; broj nikad ne piši sam, Katedra ga dodjeljuje i popis slaže pri izvozu.'
+export const NUMERIC_KEY_SYNTAX = 'ispred interpunkcije prepiši ključ iz retka izvora, npr. [@horvat2020-a1b2c] ili [@horvat2020-a1b2c; @kovac2021-d3e4f]; broj ne piši, dodjeljuje ga Katedra'
 
 export const CITATION_DIALECTS: Record<string, string> = {
   'autor-godina': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
@@ -82,8 +82,8 @@ export const CITATION_DIALECTS: Record<string, string> = {
   efzg: 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
   apa: 'APA autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
   harvard: 'Harvard autor-godina: u tekstu (Prezime godina), a uz doslovni navod i stranica (Prezime godina, str. N); popis abecedno.',
-  ieee: `IEEE numerički. ${NUMERIC_KEY_SYNTAX} Čitatelj vidi [1], [2, 3], a popis ide po redoslijedu prvog citiranja.`,
-  vancouver: `Vancouver numerički. ${NUMERIC_KEY_SYNTAX} Čitatelj vidi (12), (12, 15), a popis ide po redoslijedu prvog pojavljivanja, "i sur." nakon šest autora.`,
+  ieee: `IEEE numerički ([1], [2, 3]): u tekstu ${NUMERIC_KEY_SYNTAX}; popis redom prvog citiranja.`,
+  vancouver: `Vancouver numerički ((1), (2, 3)): u tekstu ${NUMERIC_KEY_SYNTAX}; popis redom prvog citiranja, "i sur." nakon šest autora.`,
   'legal-footnote': LEGAL_FOOTNOTE,
   'pravo-fusnote': LEGAL_FOOTNOTE,
   'pravo-fusnota': LEGAL_FOOTNOTE,

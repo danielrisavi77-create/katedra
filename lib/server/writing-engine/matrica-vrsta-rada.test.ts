@@ -69,7 +69,9 @@ function defects(cell: Pick<Cell, 'type' | 'profile' | 'coverage' | 'spec' | 'pl
   if (!(spec.minSources.total > 0) || !(spec.totalWords.target > 0)) out.push('nema opsega ili broja izvora')
   // Bez podataka uputa sama izostavlja vlastite brojke (no-data.ts), pa se očekivani redak gradi istim putem.
   const [expected] = levelLinesForData([straightQuotes(`OČEKIVANI DOPRINOS: ${WORK_TYPE_EXPECTATIONS[type].contribution}`)], false)
-  if (!plan.includes(expected)) out.push('plan ne nosi doprinos vrste rada')
+  // Tehnički rad i bez mjerenja ima vlastiti proračun, pa mu redak doprinosa ostaje onaj iz registra.
+  const [technical] = levelLinesForData([straightQuotes(`OČEKIVANI DOPRINOS: ${WORK_TYPE_EXPECTATIONS[type].contribution}`)], false, null, 'tehnicki')
+  if (!plan.includes(expected) && !plan.includes(technical)) out.push('plan ne nosi doprinos vrste rada')
   return out
 }
 

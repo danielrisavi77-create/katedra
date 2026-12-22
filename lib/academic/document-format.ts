@@ -32,6 +32,8 @@ export interface DocumentFacts {
   sections?: string[]
   /** Profil u obliku koji čita uputa piscu; iz njega se bira citatni stil. */
   hint?: DoctrineProfileHint
+  /** Stil na kojem se slažu profili ustanove, kad ga profil ove vrste rada ne navodi. */
+  unitCitation?: string
   /** Lektina sastavnica profila. */
   unitId?: string
   unitName?: string
@@ -188,7 +190,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
 
   // Isti izbor kao u uputi piscu (citation-style): profil, nacrt, student, napomena, sloj, struka. Izvoz s vlastitim izborom
   // za 283 od 498 profila nije znao stil, pa je popis izlazio kao autor-godina uz brojeve ili fusnote u tekstu.
-  const choice = manuscriptCitationStyle(meta, facts.hint ?? (facts.citation ? { citation: facts.citation, status: facts.status, label: facts.profileLabel } : null), facts.unitId)
+  const choice = manuscriptCitationStyle(meta, facts.hint ?? (facts.citation ? { citation: facts.citation, status: facts.status, label: facts.profileLabel } : null), { unitId: facts.unitId, citation: facts.unitCitation })
   const citation: Sourced<{ key: string | null; layout: CitationLayout }> = {
     value: { key: choice.known ? choice.key : null, layout: citationLayout(choice.key) },
     source: !choice.known ? 'zadano' : choice.origin === 'profil' || choice.origin === 'nacrt' || choice.origin === 'napomena' ? 'profil' : choice.origin === 'student' ? 'student' : 'zadano',

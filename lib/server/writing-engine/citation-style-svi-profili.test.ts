@@ -5,12 +5,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { checkerCitationStyle, CITATION_LAYOUTS, citationLayout, FACULTY_CITATION, knownCitationKey, manuscriptCitationStyle } from '../../academic/citation-style'
 import { detectDiscipline } from '../../academic/disciplines'
 import { resolveDocumentFormat } from '../../academic/document-format'
-import { loadDocumentFacts } from '../../academic/profile-hint-client'
+import { loadCitationLayer, loadDocumentFacts } from '../../academic/profile-hint-client'
 import { CITATION_DIALECTS } from '../../agents/doctrine'
 import { packProfileHintOf, type PackProfile } from '../../agents/pack-profile.server'
 import { numericFamily } from '../../manuscript/citation-keys'
 import { citationDirective, resolveCitationChoice } from './citation-choice'
-import { engineOverlay } from './index'
+import { engineOverlay, resolveEngineProfile } from './index'
 
 const RAW = readFileSync('public/katedra-pack.json', 'utf8')
 const PACK = JSON.parse(RAW) as { units: Array<{ id: string; name: string; inst?: string }>; profiles: PackProfile[] }
@@ -28,15 +28,16 @@ describe('jedan izbor citatnog stila', () => {
         const unitId = String(profile.unitId)
         const meta = { unitId, profileId: String(profile.id), institution: PACK.units.find((unit) => unit.id === unitId)?.name, ...(student ? { citationStyle: student } : {}) }
         const hint = packProfileHintOf(profile)
-        const overlay = engineOverlay({ profileId: meta.profileId, unitId }, unitId)
+        const { overlay } = await resolveEngineProfile({ profileId: meta.profileId, unitId })
         // Pisac: isti ulaz kao writing-brief, section-prompt i paper-spec.
         const writer = resolveCitationChoice({ profile: hint, student: meta.citationStyle, overlay: overlay?.citation, discipline: detectDiscipline({ profileLabel: hint.label, unitId, institution: meta.institution }), unitId: overlay?.unitId || unitId })
-        const checks = manuscriptCitationStyle(meta, hint, overlay?.unitId)
+        const checks = manuscriptCitationStyle(meta, hint, overlay)
         const format = resolveDocumentFormat(await loadDocumentFacts(meta.profileId, unitId), meta).citation.value
         const exported = format.key ?? 'nepoznat'
         if (writer.key !== checks.key || (writer.known ? writer.key : 'nepoznat') !== exported) bad.push(`${profile.id}: pisac ${writer.key}, provjera ${checks.key}, izvoz ${exported}`)
         const facts = await loadDocumentFacts(meta.profileId, unitId)
-        const client = manuscriptCitationStyle(meta, facts.hint, facts.unitId)
+        const client = manuscriptCitationStyle(meta, facts.hint, await loadCitationLayer(meta.profileId, unitId))
+        if (client.key !== writer.key) bad.push(`${profile.id}: preglednik ${client.key}, pisac ${writer.key}`)
         if (new Set([writer.pages, checks.pages, client.pages]).size > 1) bad.push(`${profile.id}: stranica pisac ${writer.pages}, provjera ${checks.pages}, preglednik ${client.pages}`)
         if (writer.numeric !== Boolean(numericFamily(exported)) || writer.numeric !== ['ieee', 'vancouver'].includes(checkerCitationStyle(writer.key))) bad.push(`${profile.id}: brojčano ${writer.numeric}`)
         if (writer.footnotes !== (format.layout === 'biljeske') || writer.footnotes !== (checkerCitationStyle(writer.key) === 'legal-footnote')) bad.push(`${profile.id}: fusnote ${writer.footnotes}`)
@@ -50,6 +51,19 @@ describe('jedan izbor citatnog stila', () => {
     const pages = (style: string, unitId?: string, id?: string) => manuscriptCitationStyle({ citationStyle: style, unitId }, id ? { id } : null).pages
     expect(['APA 7', 'Harvard', 'Vancouver', 'IEEE'].map((style) => pages(style))).toEqual(['navod', 'navod', 'navod', 'navod'])
     expect([pages('APA 7', 'fpzg'), pages('APA 7', 'bak', 'bak-zavrsni')]).toEqual(['svaki', 'svaki'])
+  })
+  it('ustanova bez profila za vrstu rada: opće pravilo ustanove vrijedi i u izvozu', async () => {
+    vi.stubGlobal('fetch', async () => new Response(RAW))
+    let shared = 0
+    for (const unit of PACK.units) {
+      const { overlay } = await resolveEngineProfile({ unitId: unit.id })
+      const meta = { unitId: unit.id, institution: unit.name }
+      const writer = resolveCitationChoice({ overlay: overlay?.citation, discipline: detectDiscipline({ unitId: unit.id, institution: unit.name }), unitId: unit.id })
+      if (writer.origin === 'sloj') shared += 1
+      expect(resolveDocumentFormat(await loadDocumentFacts(null, unit.id), meta).citation.value.key, unit.id).toBe(writer.key)
+    }
+    expect(shared).toBeGreaterThan(1)
+    vi.unstubAllGlobals()
   })
   it('sloj fakulteta: preglednik i server isti ključ', () => {
     for (const unit of PACK.units) expect(FACULTY_CITATION[unit.id] ?? undefined, unit.id).toBe(engineOverlay({ unitId: unit.id }, unit.id)?.citation)

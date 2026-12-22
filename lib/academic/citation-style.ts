@@ -130,11 +130,24 @@ export function chooseCitationStyle(input: CitationStyleInput): CitationStyleCho
 /** Stil iz sloja fakulteta (lib/server/writing-engine/faculties) po Lektinoj sastavnici; jednakost sa slojem drži test. */
 export const FACULTY_CITATION: Readonly<Record<string, string>> = { fpzg: 'fpzg' }
 
+/** Najmanje profila ustanove koji se moraju složiti da njihov stil vrijedi za vrstu rada bez podatka. */
+const MIN_AGREEING_PROFILES = 2
+
+/**
+ * Citatni stil na kojem se slažu svi profili ustanove koji stil navode (potpisani sloj, najmanje dva). Opće pravilo ustanove za vrstu rada
+ * ili studij o kojem Lekta nema podatak; nije potvrda za tu vrstu rada. Neslaganje, vlastiti stil ("custom") ili premalo profila: null.
+ */
+export function agreedUnitCitation(profiles: Iterable<{ unitId?: unknown; citation?: unknown }>, unitId?: string | null): { citation: string; profiles: number } | null {
+  if (!unitId) return null
+  const stated = Array.from(profiles).filter((item) => item.unitId === unitId && typeof item.citation === 'string' && item.citation.trim()).map((item) => String(item.citation).trim().toLowerCase())
+  return stated.length >= MIN_AGREEING_PROFILES && new Set(stated).size === 1 && stated[0] !== 'custom' ? { citation: stated[0], profiles: stated.length } : null
+}
+
 /** Stil rada iz podataka rukopisa i profila: isti odgovor u pregledniku (provjere, izvoz) i na serveru (upute). */
-export function manuscriptCitationStyle(meta: { citationStyle?: string; unitId?: string; institution?: string; program?: string } | null | undefined, profile?: DoctrineProfileHint | null, profileUnitId?: string | null): CitationStyleChoice {
-  const unitId = profileUnitId || meta?.unitId
+export function manuscriptCitationStyle(meta: { citationStyle?: string; unitId?: string; institution?: string; program?: string } | null | undefined, profile?: DoctrineProfileHint | null, layer?: { unitId?: string | null; /** Stil sloja fakulteta ili opće pravilo ustanove (agreedUnitCitation). */ citation?: string | null } | null): CitationStyleChoice {
+  const unitId = layer?.unitId || meta?.unitId
   return chooseCitationStyle({
-    profile, unitId, student: meta?.citationStyle, overlay: unitId ? FACULTY_CITATION[unitId] : null,
+    profile, unitId, student: meta?.citationStyle, overlay: (unitId ? FACULTY_CITATION[unitId] : null) ?? layer?.citation,
     discipline: detectDiscipline({ profileLabel: profile?.label, unitId: meta?.unitId, institution: meta?.institution, program: meta?.program }),
   })
 }
