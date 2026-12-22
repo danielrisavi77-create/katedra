@@ -6,6 +6,7 @@
 // otpada: brojeve fusnota daje Word iz čvorova, pa rupe ne može biti.
 // Ne mjeri je li fusnota TREBALA postojati: to traži razumijevanje teksta i ostaje autoru i profilu.
 // Svi nalazi su SIGNAL (RUČNO PROVJERI): heuristika nad oblikom bilješke ne smije blokirati predaju.
+import { institutionName } from '../../server/sources/normalize'
 
 export interface FootnoteFinding {
   id: 'fusnota-ibid-prva' | 'fusnota-ibid-lanac' | 'fusnota-skraceno-prvo' | 'fusnota-puni-ponovljen' | 'fusnota-siroce'
@@ -146,6 +147,8 @@ export function checkFootnotes(notes: readonly string[], options: FootnoteCheckO
 export function sourceSurname(authors: string | undefined): string | null {
   const first = (authors ?? '').split(';')[0].trim()
   if (!first) return null
+  const institution = institutionName(first)
+  if (institution) return institution
   if (first.includes(',')) return first.split(',')[0].trim() || null
   const words = first.split(/\s+/).filter(Boolean)
   return words[words.length - 1] ?? null

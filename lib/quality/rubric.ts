@@ -9,6 +9,7 @@
 
 import { checkArgument } from './argument/check-argument'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
+import { institutionName } from '../server/sources/normalize'
 import { cmp } from './numbers/common'
 import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
@@ -396,6 +397,9 @@ function checkCitationDensity(manuscript: QualityManuscript, words: number, scan
 }
 
 function firstAuthorSurname(authors: string | undefined): string {
+  // Ustanova se citira punim nazivom ("Državni zavod za statistiku", "Délégation générale à la langue française ...").
+  const institution = institutionName((authors ?? '').split(';')[0])
+  if (institution) return fold(institution)
   const first = (authors ?? '').split(/;|\s+i\s+|\s+and\s+|&/)[0] ?? ''
   const beforeComma = first.split(',')[0]?.trim() ?? ''
   const tokens = beforeComma.split(/\s+/).filter(Boolean)
@@ -433,10 +437,13 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   // Parser daje zadnju riječ prvog dvostrukog prezimena, a u slučaju "Sviličić i Mihanović Ijevljev, 2024" prezime drugog autora:
   // zato se prvi autor popisa traži i u cijelom popisu ispred godine. Crtica i razmak u dvostrukom prezimenu su isto.
   const spaced = (value: string) => value.replace(/-/g, ' ')
-  const matchesSurname = (surname: string, pair: { surname: string; lead: string }) => {
+  // Čestica na početku ("de Saussure") u tekstu ostaje malim slovom, pa je parser citata ne uzima: uspoređuje se i bez nje.
+  const bare = (value: string) => value.replace(/^(?:(?:de|del|della|der|den|des|di|da|das|do|dos|du|la|le|van|von|ter|ten|zu)\s+)+/, '')
+  const matchesSurname = (surname: string, pair: { surname: string; lead: string }): boolean => {
     const key = spaced(surname)
     const lead = spaced(pair.lead)
     if (!key) return false
+    if (bare(key) !== key && matchesSurname(bare(key), pair)) return true
     if (spaced(pair.surname) === key || lead === key) return true
     if (key.includes(' ')) return lead.startsWith(`${key},`) || lead.startsWith(`${key} `)
     return /^(?:,|\s+i\s|\s+and\s|\s+&\s|\s+et al|\s+i sur)/.test(lead.slice(key.length)) && lead.startsWith(key)
@@ -456,6 +463,8 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
     if (scan.numbers.has(index + 1)) cited.add(index)
     if (surname && scan.pairs.some((pair) => matchesSurname(surname, pair) && (!year || pair.year === year))) cited.add(index)
     else if (surname && narrativeCites(folded, surname, year)) cited.add(index)
+    // Naziv ustanove u zagradi završava malim slovom ("Državni zavod za statistiku, 2023"), pa ga parser autora ne vidi.
+    else if (surname.includes(' ') && year && (folded.includes(`${surname}, ${year}`) || folded.includes(`${surname} ${year}`))) cited.add(index)
     else if (surname.length >= 4 && scan.pairs.length === 0 && scan.numbers.size === 0 && new RegExp(`\\b${surname}\\b`).test(folded)) cited.add(index)
   })
   // Fusnotni citat: jedinica bilješke imenuje izvor autorom, naslovom ili kraticom akta. Bez izvora je samo jedinica s autorom i

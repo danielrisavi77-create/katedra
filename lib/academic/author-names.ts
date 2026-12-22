@@ -1,14 +1,15 @@
 // Imena autora iz registara za popis literature: titule van, "Ime Prezime" u "Prezime, Ime". Čisto i deterministički:
 // ne pogađa ono što se ne može sigurno prepoznati (zapis sa zarezom, korporativni autor, jedno ime ostaju kakvi jesu).
 // Isto prezime koristi i citatnica u tekstu (familyNames u source-names.ts), pa se popis i tekst ne razilaze.
-import { isCorporateName, isInitials, splitName } from '../server/sources/normalize'
+import { institutionName, isCorporateName, isInitials, splitName } from '../server/sources/normalize'
 
 export interface AuthorName { family: string; given: string }
 
-/** Akademske i stručne titule ispred ili iza imena (Dr., Prof., mr. sc., dr. sc., PhD, mag. ...). */
-const TITLE = /(?:^|(?<=[\s,]))(?:(?:prof|doc|izv|red|dr|mr|mag|dipl|univ|ing|struc|bacc|spec|mult|dent|med|oec|iur|phil|ph)\.?(?:\s*(?:dr|sc|ing|prof|iur|oec|phil|d|h|c)\.?)*|phd|ph\.d\.?|msc|bsc|mba|prim|akademik)(?=$|[\s,])/giu
-
-const ORG_WORDS = /(ministarstvo|sveučilište|sveuciliste|fakultet|agencija|akademija|institut|zavod|udruga|udruženje|komisija|vijeće|vijece|banka|društvo|drustvo|savez|ured|vlada|sabor|hrvatska|republika|europska|university|institute|commission|council|union|bank|agency|association|organi[sz]ation|ministry|office|department|center|centre|press|journal|nations|group|company|inc\b|ltd\b|gmbh)/iu
+/**
+ * Akademske i stručne titule ispred ili iza imena (Dr., Prof., mr. sc., dr. sc., PhD, mag. ...). Dijelove titule dijeli točka
+ * ili razmak: bez toga je "OECD" pročitan kao "oec. d." i autor je nestao s popisa (test engina out10, EFOS).
+ */
+const TITLE = /(?:^|(?<=[\s,]))(?:(?:prof|doc|izv|red|dr|mr|mag|dipl|univ|ing|struc|bacc|spec|mult|dent|med|oec|iur|phil|ph)(?:(?:\.\s*|\s+)(?:dr|sc|ing|prof|iur|oec|phil|d|h|c))*\.?|phd|ph\.d\.?|msc|bsc|mba|prim|akademik)(?=$|[\s,])/giu
 
 /** Titule van; razmaci i zarezi oko njih počišćeni. "Dr. Fouzia Naz" daje "Fouzia Naz", "Horvat, Ivan, dr. sc." daje "Horvat, Ivan". */
 export function stripTitles(name: string): string {
@@ -27,7 +28,7 @@ const PARTICLE = /^(?:de|del|della|der|den|des|di|da|das|do|dos|du|la|le|van|von
 
 /** "Ime Prezime" (2 do 5 riječi, bez zareza i znamenki, nije ustanova): vjerojatno osoba. */
 function looksLikePerson(name: string): boolean {
-  if (/[,;\d]/.test(name) || ORG_WORDS.test(name) || isCorporateName(name)) return false
+  if (/[,;\d]/.test(name) || isCorporateName(name)) return false
   const words = name.split(' ')
   if (words.length < 2 || words.length > 5) return false
   if (!words.every((word) => NAME_WORD.test(word) && (/^\p{Lu}/u.test(word) || PARTICLE.test(word)))) return false
@@ -38,7 +39,10 @@ const unit = (family: string, given: string): string => (given ? `${family}, ${g
 
 /** Jedan autor: zapis sa zarezom ostaje (samo titule van), "Ime Prezime" postaje "Prezime, Ime". */
 function normalizeOne(raw: string): string {
-  const name = stripTitles(raw)
+  const institution = institutionName(raw)
+  if (institution) return institution
+  // Kratica tijela koja je slovima jednaka tituli ("ING", "MED") sama za sebe je autor, ne titula.
+  const name = stripTitles(raw) || (/^\p{Lu}{3,}$/u.test(raw.trim()) && !/^(?:PHD|MSC|BSC|MBA)$/.test(raw.trim()) ? raw.trim() : '')
   if (!name) return ''
   if (name.includes(',') || !looksLikePerson(name)) return name
   const { family, given } = splitName(name)
@@ -62,6 +66,8 @@ export function normalizeAuthorList(authors: string | undefined): string | undef
   if (raw.includes(';')) {
     return raw.split(';').map(normalizeOne).filter(Boolean).join('; ')
   }
+  const institution = institutionName(raw)
+  if (institution) return institution
   if (raw.includes(',')) {
     const pieces = raw.split(',').map((piece) => stripTitles(piece)).filter(Boolean)
     const singleWords = pieces.length >= 4 && pieces.length % 2 === 0 && pieces.every((piece) => /^\p{Lu}[\p{L}'’\-]+$/u.test(piece) && !isInitials(piece))
@@ -72,7 +78,7 @@ export function normalizeAuthorList(authors: string | undefined): string | undef
     }
     return stripTitles(raw)
   }
-  const parts = splitConnected(stripTitles(raw))
+  const parts = splitConnected(raw)
   return parts.map(normalizeOne).filter(Boolean).join('; ')
 }
 
@@ -81,10 +87,17 @@ export function authorNames(authors: string | undefined): AuthorName[] {
   const list = normalizeAuthorList(authors)
   if (!list) return []
   return list.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
-    if (!part.includes(',')) return { family: part, given: '' }
+    if (!part.includes(',') || institutionName(part)) return { family: part, given: '' }
     const [family, ...rest] = part.split(',')
     return { family: family.trim(), given: rest.join(',').trim() }
   })
+}
+
+/** Prvi autor za oznaku izvora i abecedu popisa: prezime (dio prije zareza), a ustanova punim nazivom. */
+export function firstAuthorLabel(authors: string | undefined): string | undefined {
+  const first = authors?.split(';')[0].trim()
+  if (!first) return undefined
+  return institutionName(first) ?? first.split(',')[0].trim()
 }
 
 /** Inicijali imena: "Nicole B." daje "N. B.", "Jean-Paul" daje "J.-P.", "A.C." daje "A. C.". */
