@@ -1,4 +1,5 @@
 // Ekstrakcija dokaza u pregledniku (PDF, txt, md, docx). Bajtovi izvora ne napustaju uredaj.
+import { acceptTrackedMoves } from '../docx/tracked-changes.mjs'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { EVIDENCE_LIMITS, EvidenceIngestError, type EvidenceHints, type EvidencePassage, type EvidenceSourceRecord, type PageKind } from './types'
 import { normalizeText, stableHash } from './text'
@@ -244,8 +245,9 @@ export async function ingestPdf(
 
 export async function ingestDocx(sourceId: string, fileName: string, bytes: ArrayBuffer): Promise<EvidenceSourceRecord> {
   const mammoth = (await import('mammoth')).default
+  const { data } = await acceptTrackedMoves(new Uint8Array(bytes))
   let value: string
-  try { value = (await mammoth.extractRawText(typeof window === 'undefined' ? { buffer: Buffer.from(bytes) } : { arrayBuffer: bytes })).value } catch { throw new EvidenceIngestError('unreadable', 'DOCX se ne moze otvoriti.') }
+  try { value = (await mammoth.extractRawText(typeof window === 'undefined' ? { buffer: Buffer.from(data) } : { arrayBuffer: data.slice().buffer as ArrayBuffer })).value } catch { throw new EvidenceIngestError('unreadable', 'DOCX se ne moze otvoriti.') }
   return ingestText(sourceId, fileName, value)
 }
 

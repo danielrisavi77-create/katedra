@@ -41,7 +41,7 @@ export function parseDisplayProperties(xml: string): Map<string, TiptapNode> {
 }
 
 /** Jedna datoteka iz zip arhive bez dodatne biblioteke; null kad je nema ili se ne može pročitati. */
-export async function zipEntry(bytes: Uint8Array, name: string, maxXml = MAX_XML): Promise<string | null> {
+async function zipEntry(bytes: Uint8Array, name: string): Promise<string | null> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let end = bytes.length - 22
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1
@@ -55,7 +55,7 @@ export async function zipEntry(bytes: Uint8Array, name: string, maxXml = MAX_XML
       const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
       const data = bytes.slice(from, from + view.getUint32(at + 20, true))
       const method = view.getUint16(at + 10, true)
-      if (view.getUint32(at + 24, true) > maxXml || (method !== 0 && method !== 8)) return null
+      if (view.getUint32(at + 24, true) > MAX_XML || (method !== 0 && method !== 8)) return null
       if (method === 0) return new TextDecoder().decode(data)
       // Čita se dio po dio: veličina iz zaglavlja je tvrdnja datoteke, a granica mora vrijediti za stvarni sadržaj.
       const reader = new Response(data).body!.pipeThrough(new DecompressionStream('deflate-raw')).getReader()
@@ -66,7 +66,7 @@ export async function zipEntry(bytes: Uint8Array, name: string, maxXml = MAX_XML
         const { done, value } = await reader.read()
         if (done) return text + decoder.decode()
         size += value.length
-        if (size > maxXml) { await reader.cancel(); return null }
+        if (size > MAX_XML) { await reader.cancel(); return null }
         text += decoder.decode(value, { stream: true })
       }
     }

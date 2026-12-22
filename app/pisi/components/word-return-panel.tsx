@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { getBrowserStorage } from '../../../lib/manuscript/browser-storage'
 import { importDocxFile, docxImportErrorMessage } from '../../../lib/manuscript/docx-import-client'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
-import { applyReturnChanges, compareReturned, exportRecord, readExport, readRevisionMarks, type ReturnChange, type RevisionMarks, type WordComparison } from '../../../lib/manuscript/word-return'
+import { applyReturnChanges, compareReturned, exportRecord, readExport, type ReturnChange, type WordComparison } from '../../../lib/manuscript/word-return'
+import { acceptTrackedMoves, trackedChangesNote, type RevisionMarks } from '../../../lib/docx/tracked-changes.mjs'
 import './paper-review-panel.css'
 
 const KIND: Record<ReturnChange['kind'], string> = { izmijenjeno: 'Izmijenjen odlomak', dodano: 'Dodan odlomak', uklonjeno: 'Uklonjen odlomak' }
@@ -14,8 +15,7 @@ interface Result { file: string; exportedAt: string | null; comparison: WordComp
 
 function marksNote(marks: RevisionMarks): string {
   if (!marks.checked) return 'Nije se moglo provjeriti ima li dokument praćene izmjene. Ako ih ima, pročitan je tekst kao da su prihvaćene.'
-  if (!marks.insertions && !marks.deletions && !marks.moves) return 'Dokument nema praćenih izmjena.'
-  return `Dokument ima praćene izmjene (umetanja: ${marks.insertions}, brisanja: ${marks.deletions}, premještanja: ${marks.moves}). Pročitan je pogled kao da su prihvaćene: umetnuto je uključeno, obrisano nije. U datoteci ništa nije prihvaćeno.${marks.moves ? ' Premješteni tekst čitač ne vidi na novom mjestu: riješi premještanja u Wordu, spremi i učitaj ponovno.' : ''}`
+  return trackedChangesNote(marks) ?? 'Dokument nema praćenih izmjena.'
 }
 
 /** Vraćeni Word prema zadnjem izvozu (lib/manuscript/word-return): datoteka se čita u pregledniku i ne mijenja se. */
@@ -31,7 +31,7 @@ export function WordReturnPanel({ manuscript, onApply, readFile = importDocxFile
       const imported = await readFile(file)
       if (imported.ok === false) { setStatus(docxImportErrorMessage(imported.reason)); return }
       const record = readExport(getBrowserStorage(), manuscript.projectId)
-      const marks = await readRevisionMarks(new Uint8Array(await file.arrayBuffer()))
+      const { marks } = await acceptTrackedMoves(new Uint8Array(await file.arrayBuffer()))
       setResult({ file: file.name, exportedAt: record?.at ?? null, comparison: compareReturned(record ?? exportRecord(manuscript), imported.sections), marks })
     } catch {
       setStatus('Datoteku nije moguće pročitati.')

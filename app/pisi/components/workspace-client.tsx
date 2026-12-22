@@ -940,7 +940,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         material = {
           name: file.name,
           text: body.text,
-          warnings: body.truncated === true ? ['Sadržaj je skraćen na 250.000 znakova za razgovor.'] : [],
+          warnings: [...(body.truncated === true ? ['Sadržaj je skraćen na 250.000 znakova za razgovor.'] : []), ...(typeof body.notice === 'string' ? [body.notice] : [])],
           addedAt: new Date().toISOString(),
         }
       } else if (response.status === 401 || response.status === 503) {

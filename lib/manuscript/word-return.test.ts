@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
-import { DeletedTextRun, Document, InsertedTextRun, Packer, Paragraph } from 'docx'
+import { Packer } from 'docx'
 import mammoth from 'mammoth'
 import { describe, expect, it } from 'vitest'
 
+import { acceptTrackedMoves } from '../docx/tracked-changes.mjs'
 import { resolveDocumentFormat } from '../academic/document-format'
 import { citationKeyTag } from './citation-keys'
 import { buildManuscriptDocument } from './docx-document'
 import { docxHtmlToImport, docxMammothOptions } from './docx-import'
 import { createManuscript, documentText } from './model'
 import type { ManuscriptV1, TiptapNode } from './types'
-import { applyReturnChanges, compareReturned, exportRecord, readExport, readRevisionMarks, rememberExport } from './word-return'
+import { applyReturnChanges, compareReturned, exportRecord, readExport, rememberExport } from './word-return'
 
 const p = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 const source = { id: 's1', title: 'Lokalna demokracija', authors: 'Horvat, Ana', year: '2020', verified: true }
@@ -48,7 +49,7 @@ describe('usporedba vraćenog Worda', () => {
     const { sections, bytes } = await roundTrip(manuscript)
     const result = compareReturned(exportRecord(manuscript), sections)
     expect(result).toMatchObject({ changes: [], lost: [], missingSections: [] })
-    expect(await readRevisionMarks(bytes)).toEqual({ insertions: 0, deletions: 0, moves: 0, checked: true })
+    expect((await acceptTrackedMoves(bytes)).marks).toEqual({ insertions: 0, deletions: 0, moves: 0, checked: true })
   })
 
   it('pokazuje izmjenu, dodatak i brisanje po odlomcima te nestali citat i brojku; unosi samo odabrano', async () => {
@@ -92,16 +93,6 @@ describe('usporedba vraćenog Worda', () => {
     returned[1].content.content = [p(shown.replace('gradovima', 'općinama'))]
     const [change] = compareReturned(record, returned).changes
     expect(documentText(applyReturnChanges(manuscript, [change]).manuscript.sections[1].content)).toContain(`${citationKeyTag(source)} u općinama`)
-  })
-
-  it('prepoznaje praćene izmjene i kaže da pregled nije uspio kad dokument nije čitljiv', async () => {
-    const meta = { id: 1, author: 'Mentor', date: '2026-12-20T00:00:00Z' }
-    const document = new Document({ sections: [{ children: [new Paragraph({ children: [new InsertedTextRun({ ...meta, text: 'novo' }), new DeletedTextRun({ ...meta, id: 2, text: 'staro' })] })] }] })
-    const bytes = new Uint8Array(await Packer.toBuffer(document))
-    expect(await readRevisionMarks(bytes)).toEqual({ insertions: 1, deletions: 1, moves: 0, checked: true })
-    const { value } = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) })
-    expect(value).toBe('<p>novo</p>')
-    expect((await readRevisionMarks(new Uint8Array(40))).checked).toBe(false)
   })
 
   it('pamti zadnji izvoz na uređaju', () => {

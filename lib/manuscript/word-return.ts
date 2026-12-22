@@ -2,7 +2,6 @@
 // odlomcima i jesu li nestali citati ili brojke. Uspoređuje se tekst, ne izgled. Vraćena datoteka se samo čita; u rukopis ulazi
 // isključivo ono što student odabere. Izgled dokumenta i citatnu mehaniku provjerava samo Lekta.
 import { keyGroups } from './citation-keys'
-import { zipEntry } from './display-data'
 import { stripHeadingNumber } from './docx-document'
 import { documentText } from './model'
 import { withCitedReferences } from './reference-list'
@@ -47,22 +46,6 @@ export function readExport(storage: Storage | null | undefined, projectId: strin
   } catch {
     return null
   }
-}
-
-export interface RevisionMarks {
-  insertions: number
-  deletions: number
-  /** Premješteni tekst čitač ne prikazuje na novom mjestu; student mora izmjene riješiti u Wordu. */
-  moves: number
-  /** Lažno kad se dokument nije mogao pregledati: tada se ne tvrdi da izmjena nema. */
-  checked: boolean
-}
-
-/** Praćene izmjene u vraćenom dokumentu. Čitač teksta ih vidi kao prihvaćene; datoteka se ne mijenja. */
-export async function readRevisionMarks(bytes: Uint8Array): Promise<RevisionMarks> {
-  const xml = await zipEntry(bytes, 'word/document.xml', 40_000_000).catch(() => null)
-  const count = (tag: string) => xml?.match(new RegExp(`<w:${tag}[\\s/>]`, 'g'))?.length ?? 0
-  return { insertions: count('ins'), deletions: count('del'), moves: count('moveTo'), checked: xml !== null }
 }
 
 export interface ReturnChange {
