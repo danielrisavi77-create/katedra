@@ -20,6 +20,11 @@
 @keyframes k-auth-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.katedra-page .k-auth-spinner{animation:none}}
 
+/* Turnstile: bez zahtjeva za radnjom ne zauzima prostor. */
+.katedra-page .k-auth-captcha:focus-visible{outline:2px solid var(--focus-ring);outline-offset:4px}
+.katedra-page .k-auth-captcha .k-auth-hint{margin:0}
+.katedra-page .k-auth-captcha .k-auth-hint:not(:empty){margin-bottom:var(--sp-2)}
+
 /* Logo: isti znak kao u aplikaciji (v. brand-mark.jsx), centriran na karticama. */
 .katedra-page .k-auth-simple .k-auth-badge.k-brand-mark{display:grid;margin:0 auto}
 
