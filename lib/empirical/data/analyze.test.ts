@@ -126,7 +126,7 @@ describe('izračun nad studentovom tablicom prema pandas, scipy i statsmodels', 
     const values = Array.from({ length: 41 }, (_, i) => 1 + i / 10)
     const bins = histogramBins(values)!
     expect(bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(41)
-    expect(bins[0].label).toMatch(/^1,0 do /)
+    expect(bins[0].label).toBe('1 do 2')
     expect(histogramBins(values.slice(0, 19))).toBeNull()
     expect(histogramBins(Array.from({ length: 30 }, () => 3))).toBeNull()
   })

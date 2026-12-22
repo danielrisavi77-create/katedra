@@ -93,8 +93,8 @@ describe('nalazi o cijelom radu ne izvode se iz jednog poglavlja', () => {
   })
   it('dvije relativne promjene nisu razlika dviju stopa', () => {
     const rules = (text: string) => checkCalculationText(text).map((item) => item.pravilo)
-    expect(rules('Razina signala porasla je za 2,9 %, a kurtosis za 33,3 % u odnosu na ispravan ležaj.')).not.toContain('postotni_bod')
-    expect(rules('Stopa je porasla za 5 %, s 20 % na 25 %.')).toContain('postotni_bod')
+    expect(rules('Zabilježen je porast razine signala za 2,9 %, a kurtosisa za 33,3 % u odnosu na ispravan ležaj.')).not.toContain('postotni_bod')
+    expect(rules('Zabilježen je porast stope za 5 %, s 20 % na 25 %.')).toContain('postotni_bod')
   })
 })
 

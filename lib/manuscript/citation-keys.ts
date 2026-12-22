@@ -71,8 +71,8 @@ const EQUATION_CALL = /(?<!\p{L})(?:jednadžb|izraz|formul|relacij|nejednadžb|n
 /** Redak jednadžbe s brojem na kraju: "BPFO = (z/2) · f_r · (1 − γ) (4)". Odlomak proze s citatom na kraju to nije. */
 export function isEquationLine(line: string): boolean {
   const match = /^(?!\s*\|)(.*\S)[ \t]+\(\d{1,3}(?:\.\d{1,3})?[a-z]?\)[.,;]?[ \t]*$/u.exec(line)
-  // Formula smije nositi dvije ili tri riječi ("pri čemu je"), rečenica s "p < 0,05" ih ima više.
-  return Boolean(match) && RELATION.test((match as RegExpExecArray)[1]) && ((match as RegExpExecArray)[1].match(/(?<![\p{L}_])\p{L}{3,}(?![\p{L}_(])/gu) ?? []).length <= 6
+  // Formula smije nositi nekoliko riječi ("pri čemu je"), rečenica s "p < 0,05" ih ima više.
+  return Boolean(match) && RELATION.test((match as RegExpExecArray)[1]) && ((match as RegExpExecArray)[1].match(/(?<![\p{L}_])\p{L}{3,}(?![\p{L}_(])/gu) ?? []).length <= 4
 }
 
 /**

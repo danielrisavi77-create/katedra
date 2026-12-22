@@ -71,11 +71,11 @@ export function fitToRule(requested: { min: number; max: number; entered?: { min
   const conflict = (rule.min !== undefined && lowest < rule.min) || (rule.max !== undefined && highest > rule.max)
   const min = Math.max(requested.min, rule.min ?? 0)
   const max = Math.min(requested.max, rule.max ?? Number.POSITIVE_INFINITY)
-  // Rez koji ostavi jednu brojku nije raspon ("12000 do 12000", test engina 2026-12-22): prostor od 10 posto ostaje unutar onoga
-  // što je student zadao. Prije je išao iznad njegove gornje granice (12000 do 13200 uz traženih 6000 do 12000).
+  // Rez koji ostavi jednu brojku nije raspon ("12000 do 12000", test engina 2026-12-22): prostor od 10 posto ide ispod gornje
+  // granice. Prije je uz najmanji opseg profila išao iznad onoga što je student zadao (12000 do 13200 uz traženih 6000 do 12000).
   if (conflict && min <= max && max - min < min * RANGE_ROOM) {
     if (rule.min !== undefined && lowest < rule.min) return { fits: true, min: Math.max(Math.round(max * (1 - RANGE_ROOM)), requested.min), max, conflict }
-    return { fits: true, min, max: Math.min(Math.round(min * (1 + RANGE_ROOM)), requested.max), conflict }
+    return { fits: true, min: Math.max(Math.round(max * (1 - RANGE_ROOM)), rule.min ?? 0), max, conflict }
   }
   return min <= max ? { fits: true, min, max, conflict } : { fits: false, min: requested.min, max: requested.max, conflict: true }
 }
