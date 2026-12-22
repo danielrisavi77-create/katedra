@@ -39,7 +39,7 @@ export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
 }
 
 /** Grana humanistike po jeziku rada i studija: lingvistika i filologija rade s korpusom i primjerima, ne s povijesnim izvorima. */
-const LANGUAGE_BRANCH = /lingvist|filolog|jezik|francusk|engleski|anglist|germanist|romanist|slavist|talijan|hispanist|kroatist|jezicn|frankofon/
+const LANGUAGE_BRANCH = /lingvist|filolog|jezik|francusk|engleski|anglist|germanist|romanist|slavist|talijan|hispanist|kroatist|rusist|skandinavist|jezicn|frankofon/
 
 export function isLanguageStudy(text: string | null | undefined): boolean {
   const folded = (text ?? '').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')

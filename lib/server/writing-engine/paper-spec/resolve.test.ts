@@ -167,9 +167,13 @@ describe('resolvePaperSpec: opseg', () => {
   })
 
   it('cijeli paket: svaki profil s opsegom (polje ili tekst) nadjačava struku, profil bez opsega ne', () => {
+    const abstractOnly: string[] = []
     let fromFields = 0, fromText = 0, fromDraft = 0, none = 0
     for (const profile of PACK) {
       const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z' })
+      // MEF: wordMin i wordMax opisuju sažetak (200 do 400 riječi), ne rad, pa ne smiju postati opseg rada.
+      const top = profile.wordMax ?? profile.wordMin
+      if (top && top <= 500) { abstractOnly.push(profile.id); none += 1; expect(spec.provenance.totalWords, profile.id).toBe('struka'); continue }
       const fields = Boolean(profile.wordMin || profile.wordMax || profile.pageMin || profile.pageMax || profile.charMin || profile.charMax)
       const prov = spec.provenance.totalWords
       if (fields) { fromFields += 1; expect(prov, profile.id).toMatch(/^profil:/) }
@@ -180,6 +184,7 @@ describe('resolvePaperSpec: opseg', () => {
       expect(spec.totalWords.target, profile.id).toBeLessThanOrEqual(spec.totalWords.max)
     }
     expect(fromFields + fromText + fromDraft + none).toBe(PACK.length)
+    expect(abstractOnly.sort()).toEqual(['mef-diplomski', 'mef-doktorski'])
     // Snimak paketa 2026-12-20 (Lekta #497 i #499: paket iz složenih pravila): opseg samo u tekstu ima 5 profila (od #502 nacrt opsega ima prednost pred tekstom napomena; #511 potpisao dio nacrta),
     // ostali su dobili potpisana polja; promjena broja znači novi paket ili novi parser.
     expect(fromText).toBe(5)

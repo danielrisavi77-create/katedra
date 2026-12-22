@@ -72,56 +72,123 @@ function profileProvenance(profile?: DoctrineProfileHint | null): Provenance {
 const FRONT_ORDER: PaperSectionRole[] = ['pomocni', 'izjava', 'sazetak', 'summary', 'sazetak_strani', 'kljucne_rijeci', 'sadrzaj']
 const BODY_NONE: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni', 'literatura', 'prilozi'])
 
-interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'sloj' | 'struka' }
+interface Part { title: string; role: PaperSectionRole; source: 'profil' | 'sloj' | 'struka'; /** Profil dio traži samo po potrebi ("ako ih ima"). */ optional?: true }
+
+/** Listovi i popisi dokumenta bez vlastitog teksta poglavlja: naslovnice, zadatak, dokumentacijska kartica, popisi, životopis. */
+const NO_TEXT_PART = new RegExp([
+  '^naslov(n|i |$| (rada|specijalist|i kljucn|zavrsn|diplomsk))', 'zivotopis', '^(kratka )?biografij', '^popis(i)?\\b', '^oznake i kratice', '^(zahval|posvet|predgovor|kazalo|indeks|biljeske)',
+  '^(ovitak|korice?\\b|potkorice|podkoric|prozirn)', '^(omotna|vanjska|unutarnja|unutrasnja|prva|druga|pocetna|prazna)\\b.*(stranic|naslovnic)', '^praz\\w* list', '^stranica (o|s|sa|zadatka)\\b',
+  '^(scan|obrazac|zr obrazac|cd\\b|suglasnost|potvrda|potpisani)', '^(tekst )?zadat(ak|ka)\\b', '^(temeljna dokumentacijska|basic documentation)', '^(ocjena rada|podaci o|informacije o|obvezatni listovi)', '^(ime i prezime|naziv visokog)',
+  '^(titelblatt|tabellenverzeichnis|abbildungsverzeichnis)', '^(ilustracije|slike|tablice) \\(popis',
+].join('|'))
+const ABSTRACT = /saze(tak|tka|tci|cim)|\b(abstract|summary)\b|^kratki sadrzaj|^zusammenfassung/
+const ENGLISH = /engles|\b(abstract|summary|en|eng)\b/
+/** Izričito hrvatski dio oznake; "sažetak / abstract" ga ima već riječju sažetak. */
+const CROATIAN = /hrvatsk|\bhr\b|kroatisch/
+/** Uvjet uz dio ("ako ih ima", "po potrebi", "neobavezno"): ne ide u naslov poglavlja, a dio nije obvezan. */
+const OPTIONAL_NOTE = /\s*\((?:[^()]*\b(?:ako|ukoliko|po potrebi|neobavezno|wenn)\b[^()]*)\)/i
+/** Druga mogućnost u zagradi ("Zaključak (ili: Zaključci)"): naslov je prva. */
+const ALTERNATIVE_NOTE = /\s*\(ili:?\s[^()]*\)/i
 
 /** Oznaka dijela iz profila u jedan ili dva dijela (sažetak / abstract znači Sažetak i Summary). */
-function partsFromLabel(label: string, discipline: DisciplineId): Part[] {
+function partsFromLabel(raw: string, discipline: DisciplineId, research?: PaperSpecInput['research']): Part[] {
+  const label = raw.replace(OPTIONAL_NOTE, '').replace(ALTERNATIVE_NOTE, '').trim() || raw
+  if (label !== raw && OPTIONAL_NOTE.test(raw)) return partsFromLabel(label, discipline, research).map((part) => ({ ...part, optional: true as const }))
+  // "Tekst disertacije (uvod; ...; zaključak)": dijelovi su nabrojeni u zagradi.
+  const listed = /^\s*tekst\s+(?:rada|disertacije)\s*\((uvod\s*[;,].*)\)\s*$/i.exec(label)
+  if (listed) return listed[1].split(listed[1].includes(';') ? ';' : ',').flatMap((item) => partsFromLabel(item.trim(), discipline, research))
+  // "Razrada teme (pregledni rad) ili Materijali i metode istraživanja (istraživački rad)": naslov ovisi o vrsti rada.
+  const either = /^(.+?)\s*\(pregledni rad\)\s+ili\s+(.+?)\s*\(istraživački rad\)$/i.exec(label)
+  if (either) return partsFromLabel(research === 'teorijski' ? either[1] : either[2], discipline, research)
   const norm = normalizeSectionTitle(label)
-  if (/^izjava\b/.test(norm)) return [{ title: 'Izjava o autorstvu', role: 'izjava', source: 'profil' }]
-  if (/^sadrzaj\b|^kazalo\b/.test(norm)) return [{ title: 'Sadržaj', role: 'sadrzaj', source: 'profil' }]
-  if (/^kljucne rijeci\b|^keywords\b/.test(norm)) return [{ title: 'Ključne riječi', role: 'kljucne_rijeci', source: 'profil' }]
-  // Naslovnica, životopis, popisi ilustracija i kratica, zahvala: dijelovi dokumenta bez vlastitih riječi.
-  if (/^(naslovn|zivotopis|popis (tablica|slika|grafikona|ilustracija|kratica|priloga)|zahval|posveta|kazalo|indeks|ovitak|korice)/.test(norm)) return [{ title: sectionLabelDisplay(label), role: 'pomocni', source: 'profil' }]
+  if (/^izjav[ae]\b|potpisane izjave|^erklarung\b/.test(norm)) return [{ title: 'Izjava o autorstvu', role: 'izjava', source: 'profil' }]
+  if (/^sadrzaj\b|^kazalo( sadrzaja)?$|^tablica sadrzaja|^inhaltsverzeichnis/.test(norm)) return [{ title: 'Sadržaj', role: 'sadrzaj', source: 'profil' }]
+  if (/^kljucne rijeci\b|^popis kljucnih rijeci|^keywords\b|^schlusselworter/.test(norm)) return [{ title: 'Ključne riječi', role: 'kljucne_rijeci', source: 'profil' }]
   // "Sažetci na francuskome, hrvatskome i engleskome jeziku": svaki naveden jezik je dio; strani jezik studija je zaseban sažetak.
   if (/^sazet(ak|ci)\b/.test(norm) && /\bjezi/.test(norm)) {
     const foreign = studyLanguages(label).map((language) => ({ title: `Sažetak na jeziku studija (${language.adjective})`, role: 'sazetak_strani' as const, source: 'profil' as const }))
     if (foreign.length) return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, ...(/engles/.test(norm) ? [{ title: 'Summary', role: 'summary' as const, source: 'profil' as const }] : []), ...foreign]
   }
-  if (/sazetak/.test(norm) && /(abstract|summary)/.test(norm)) {
-    return [{ title: 'Sažetak', role: 'sazetak', source: 'profil' }, { title: 'Summary', role: 'summary', source: 'profil' }]
+  if (ABSTRACT.test(norm)) {
+    const summary: Part = { title: 'Summary', role: 'summary', source: 'profil' }
+    // Naslov počinje sažetkom: ostaje kako ga profil piše; "Naslov rada i sažetak na ..." i kartica dobivaju običan naslov.
+    const own = (fallback: Part): Part => /^(kratki )?(sazetak|abstract|summary)/.test(norm) ? { ...fallback, title: sectionLabelDisplay(label) } : fallback
+    const croatian: Part = { title: 'Sažetak', role: 'sazetak', source: 'profil' }
+    if (/^saze(tci|cim)|sa sazecima/.test(norm) || (ENGLISH.test(norm) && (CROATIAN.test(norm) || (/saze/.test(norm) && /\b(abstract|summary)\b/.test(norm) && !/engles/.test(norm))))) return [croatian, summary]
+    // Sažetak na stranom jeziku bez navedenog jezika je engleski (svi ostali jezici su gore po nazivu).
+    if (ENGLISH.test(norm) || /stranom jeziku/.test(norm)) return [own(summary)]
+    if (CROATIAN.test(norm)) return [own(croatian)]
+    if (foreignAbstractLanguage(label)) return [{ title: sectionLabelDisplay(label), role: 'sazetak_strani', source: 'profil' }]
+    return [own(croatian)]
   }
-  return [{ title: sectionLabelDisplay(label), role: sectionRole(label, undefined, discipline), source: 'profil' }]
+  const role = sectionRole(label, undefined, discipline)
+  // Popis literature je uvijek literatura; ostali popisi, naslovnice i obrasci su dijelovi dokumenta bez vlastitih riječi.
+  if (role !== 'literatura' && NO_TEXT_PART.test(norm)) return [{ title: sectionLabelDisplay(label), role: 'pomocni', source: 'profil' }]
+  return [{ title: sectionLabelDisplay(label), role, source: 'profil' }]
+}
+
+/** Dio koji rad ima najviše jednom; "Izjava o izvornosti" i "Izjava o autorstvu" iz istog profila su jedan dio. */
+const SINGLE_ROLES: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['izjava', 'sadrzaj', 'kljucne_rijeci', 'sazetak', 'summary', 'uvod', 'zakljucak', 'literatura', 'prilozi'])
+const FRAME_ROLES: ReadonlySet<PaperSectionRole> = new Set<PaperSectionRole>(['uvod', 'cilj', 'zakljucak', 'sazetak', 'summary', 'sazetak_strani'])
+
+function dedupe(parts: Part[]): Part[] {
+  const seen = new Set<string>()
+  return parts.filter((part) => {
+    const key = SINGLE_ROLES.has(part.role) ? part.role : `${part.role}|${normalizeSectionTitle(part.title)}`
+    return seen.has(key) ? false : Boolean(seen.add(key))
+  })
+}
+
+/** Sažetak i Summary koje profil traži pravilima pisanja (dvojezični sažetak, najveća duljina), a ne popisom dijelova. */
+function abstractsFromWriting(profile: DoctrineProfileHint | null | undefined, parts: Part[]): Part[] {
+  const writing = profile?.writing
+  const have = new Set(parts.map((part) => part.role))
+  const out: Part[] = []
+  if ((writing?.bilingualAbstract || writing?.abstractMaxWords?.hr) && !have.has('sazetak')) out.push({ title: 'Sažetak', role: 'sazetak', source: 'profil' })
+  if ((writing?.bilingualAbstract || writing?.abstractMaxWords?.en) && !have.has('summary')) out.push({ title: 'Summary', role: 'summary', source: 'profil' })
+  return out
 }
 
 function structureParts(input: PaperSpecInput): { parts: Part[]; bodyFromProfile: boolean } {
   const pack = DISCIPLINES[input.discipline]
   const canonical: Part[] = pack.structure[input.workType].map((item: DisciplineSection) => ({ title: item.title, role: item.role, source: 'struka' as const }))
   const labels = input.profile?.sections?.filter((label) => label.trim()) ?? []
-  if (!labels.length) return { parts: canonical, bodyFromProfile: false }
-
-  const fromProfile = labels.flatMap((label) => partsFromLabel(label, input.discipline))
-  const bodyFromProfile = fromProfile.some((part) => !BODY_NONE.has(part.role) && !['uvod', 'zakljucak', 'sazetak', 'summary', 'sazetak_strani', 'razrada'].includes(part.role))
-  const base = bodyFromProfile ? fromProfile : canonical
-  const merged = [...base]
-  const have = new Set(merged.map((part) => part.role))
-  // Profil obvezuje i izvan svoje strukture: uvod, zaključak i literatura uvijek postoje.
-  for (const part of canonical) {
-    if (have.has(part.role) || !['uvod', 'zakljucak', 'literatura'].includes(part.role)) continue
-    // Uvod stoji ispred poglavlja profila, zaključak i literatura iza njih.
-    if (part.role === 'uvod') merged.unshift(part)
-    else merged.push(part)
-    have.add(part.role)
-  }
-  // Obvezni dijelovi profila ulaze i kad tijelo dolazi iz struke; isti naslov uloge ne duplicira.
-  for (const part of fromProfile) {
-    const extraAbstract = (part.role === 'sazetak' || part.role === 'sazetak_strani') && !merged.some((item) => item.title === part.title)
-    if (have.has(part.role) && part.role !== 'razrada' && !extraAbstract) {
-      const existing = merged.find((item) => item.role === part.role)
-      if (existing) existing.source = 'profil'
-      continue
+  const fromProfile = dedupe(labels.flatMap((label) => partsFromLabel(label, input.discipline, input.research)))
+  // Popis profila je struktura rada tek kad ima barem dva sadržajna poglavlja, od kojih jedno nije samo opća "Razrada".
+  // Jedno poglavlje (npr. samo "Teorijski dio rada" ili samo "Rasprava") znači da je popis nepotpun: tijelo je iz struke.
+  const body = fromProfile.filter((part) => !BODY_NONE.has(part.role) && !FRAME_ROLES.has(part.role))
+  const bodyFromProfile = body.length >= 2 && body.some((part) => part.role !== 'razrada')
+  const merged = bodyFromProfile ? [...fromProfile] : [...canonical]
+  if (bodyFromProfile) {
+    // Profil obvezuje i izvan svoje strukture: uvod, zaključak i literatura uvijek postoje.
+    const have = new Set(merged.map((part) => part.role))
+    for (const part of canonical) {
+      if (have.has(part.role) || !['uvod', 'zakljucak', 'literatura'].includes(part.role)) continue
+      // Uvod stoji ispred poglavlja profila, zaključak i literatura iza njih.
+      if (part.role === 'uvod') merged.unshift(part)
+      else merged.push(part)
     }
-    if (BODY_NONE.has(part.role) || part.role === 'sazetak' || part.role === 'summary' || part.role === 'sazetak_strani' || part.role === 'uvod' || part.role === 'zakljucak') { merged.push(part); have.add(part.role) }
+  } else {
+    // Obvezni dijelovi profila ulaze i kad tijelo dolazi iz struke; isti naslov uloge ne duplicira.
+    for (const part of fromProfile) {
+      if (part.role === 'razrada') continue
+      const at = merged.findIndex((item) => item.role === part.role && (SINGLE_ROLES.has(part.role) || !BODY_NONE.has(part.role) && part.role !== 'sazetak_strani'))
+      if (at >= 0) {
+        // Okvir (uvod, zaključak, literatura) zadržava uobičajen naslov; sadržajni dio i sažetak nose naslov iz profila.
+        const keepTitle = ['uvod', 'zakljucak', 'literatura', 'prilozi'].includes(part.role)
+        merged[at] = { ...merged[at], source: 'profil', ...(keepTitle ? {} : { title: part.title }) }
+      } else if (BODY_NONE.has(part.role) || ['sazetak', 'summary', 'sazetak_strani'].includes(part.role)) {
+        merged.push(part)
+      } else {
+        // Sadržajni dio koji struka nema (npr. "Cilj rada" u društvenim znanostima): cilj iza uvoda, ostalo ispred zaključka.
+        const anchor = part.role === 'cilj' ? merged.findIndex((item) => item.role === 'uvod') + 1 : merged.findIndex((item) => item.role === 'zakljucak')
+        merged.splice(Math.max(0, anchor), 0, part)
+      }
+    }
   }
+  merged.push(...abstractsFromWriting(input.profile, merged))
+  // Summary je prijevod hrvatskog sažetka: profil koji navodi samo Summary ili Abstract inače nema što prevesti.
+  if (merged.some((part) => part.role === 'summary') && !merged.some((part) => part.role === 'sazetak')) merged.push({ title: 'Sažetak', role: 'sazetak', source: 'struka', optional: true })
   return { parts: merged, bodyFromProfile }
 }
 
@@ -346,7 +413,7 @@ function resolveCitation(input: PaperSpecInput): { key: string; known: boolean; 
   // Jedan izvor istine (citation-choice.ts) za specifikaciju i sve upute: profil, student, sloj, struka.
   // Profil s više dopuštenih stilova (popis) ne bira jedan: tada vrijedi sljedeći izvor.
   const choice = resolveCitationChoice({ profile: input.profile, student: input.metaCitation, discipline: input.discipline })
-  const provenance: Provenance = choice.origin === 'profil' ? profileProvenance(input.profile) : choice.origin === 'struka' ? 'struka' : choice.origin === 'nacrt' ? 'fakultet:nacrt' : 'zadano'
+  const provenance: Provenance = choice.origin === 'profil' ? profileProvenance(input.profile) : choice.origin === 'struka' ? 'struka' : choice.origin === 'nacrt' ? 'fakultet:nacrt' : choice.origin === 'napomena' ? 'fakultet:profil' : 'zadano'
   return { key: choice.key, known: choice.known, confirmed: choice.confirmed, provenance }
 }
 
@@ -460,15 +527,15 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     const wordTarget = counted[index] ? allocation[cursor++] : isAbstract ? abstractTarget : 0
     const wordMin = counted[index] ? Math.min(wordTarget, Math.max(wordTarget ? STEP : 0, round50(wordTarget * scale))) : isAbstract ? abstractMin : 0
     const wordMax = counted[index] ? Math.max(wordTarget, round50(wordTarget * scaleMax)) : isAbstract ? abstractMax : 0
-    const requiredCanonical = ['uvod', 'zakljucak', 'literatura'].includes(part.role) || part.source === 'struka'
+    const requiredCanonical = ['uvod', 'zakljucak', 'literatura'].includes(part.role) || (part.source === 'struka' && !part.optional)
     return {
-      title: part.title, role: part.role, required: part.source === 'profil' || part.source === 'sloj' || requiredCanonical, source: part.source,
+      title: part.title, role: part.role, required: (part.source === 'profil' && !part.optional) || part.source === 'sloj' || requiredCanonical, source: part.source,
       wordTarget, wordMin, wordMax, protocol: part.role, outsideTotal: isAbstract,
     }
   })
 
   const citationRaw = resolveCitation(input)
-  const citation = fromDraft('citation') ? { ...citationRaw, confirmed: false, provenance: 'fakultet:nacrt' as Provenance } : citationRaw
+  const citation = fromDraft('citation') && citationRaw.key === input.profile?.citation?.toLowerCase().trim() ? { ...citationRaw, confirmed: false, provenance: 'fakultet:nacrt' as Provenance } : citationRaw
   const profileMin = prof?.minReferences
   const overlayMin = input.overlayMinSources && input.overlayMinSources > 0 ? input.overlayMinSources : undefined
   const minTotal = profileMin ?? overlayMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
