@@ -94,6 +94,8 @@ export interface PipelineResult {
   evidencePassages: Record<string, number>
   /** Svi odlomci poslani uz poglavlja (za pokrivenost u tvrdim provjerama). */
   passages: EvidenceSnapshot[]
+  /** Isti odlomci po poglavlju (ključ: naslov sekcije): tvrde provjere njima mjere pokrivenost kao pisanje. */
+  chapterPassages: Record<string, EvidenceSnapshot[]>
 }
 
 export interface PaperEvidence {
@@ -140,7 +142,7 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  */
 export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spec: PaperSpec, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }, options: PaperOptions = { maxPlanRevisions: 5 }): PipelineResult {
   const result: PipelineResult = {
-    status: 'ceka', pending: [], steps: [], citationChecks: {}, evidencePassages: {}, passages: [], chapters: [], approvedPlan: null,
+    status: 'ceka', pending: [], steps: [], citationChecks: {}, evidencePassages: {}, passages: [], chapterPassages: {}, chapters: [], approvedPlan: null,
     plan: { rounds: [], revisions: 0, maxRevisions: options.maxPlanRevisions, approval: null, structure: null },
   }
   const msources = sources.map(manuscriptSourceOf)
@@ -249,6 +251,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     result.chapters.push(report)
     const passages = sectionEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), section, plan, workTitle: testCase.title, queries: evidence.queries })
     result.evidencePassages[section.title] = passages.length
+    result.chapterPassages[section.title] = passages
     const seen = new Set(result.passages.map(passageKey))
     result.passages.push(...passages.filter((item) => !seen.has(passageKey(item))))
     // Isto mjerenje kao autopilot na serveru i u pregledniku (odlomci izabrani za ovo poglavlje).
