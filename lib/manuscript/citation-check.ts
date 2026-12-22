@@ -5,7 +5,10 @@
  * to je iskljucivo posao Lekte.
  */
 
+import { firstAuthorLabel } from '../academic/author-names'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
+import { familyNames } from '../academic/source-names'
+import { institutionName } from '../server/sources/normalize'
 import { MARKERS } from '../academic/markers'
 import { footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
@@ -227,11 +230,25 @@ function authorlessLegal(source: ManuscriptSourceV1): boolean {
   return value
 }
 
+/** Riječi koje povezuju dijelove prezimena ili naziva ustanove. */
+const LINK_WORDS = new Set(['de', 'del', 'della', 'der', 'den', 'des', 'di', 'da', 'das', 'do', 'dos', 'du', 'la', 'le', 'les', 'van', 'von', 'ter', 'ten', 'zu', 'za', 'of', 'for', 'the', 'aux', 'pour'])
+
 function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[]): { index: number; yearMismatch?: string } | null {
   if (citation.kind === 'numeric') return null
   if (citation.kind === 'footnote') return citation.piece ? resolveFootnotePiece(citation.piece, sources) : null
-  const surnames = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
+  const tokens = fold(citation.author ?? '').split(/[^\p{L}]+/u).filter((token) => token.length > 1 && !['i', 'et', 'al', 'and', 'te', 'sur', 'dr'].includes(token))
+  // Čestice i veznici ("de", "za", "la") nisu ime: po njima bi "(Državni zavod za statistiku, 2023)" pao na AZOP iste godine.
+  const named = tokens.filter((token) => !LINK_WORDS.has(token))
+  const surnames = named.length ? named : tokens
   if (!surnames.length) return null
+  // Ustanova se prepoznaje po punom nazivu, prije usporedbe riječ po riječ.
+  const institution = institutionName(citation.author ?? '')
+  if (institution) {
+    const own = sources.map((source, index) => ({ index, year: source.year?.trim().slice(0, 4) })).filter(({ index }) => familyNames(sources[index].authors).some((family) => fold(family) === fold(institution)))
+    const exact = own.find((item) => !item.year || item.year === citation.year)
+    if (exact) return { index: exact.index }
+    if (own.length) return { index: own[0].index, yearMismatch: own[0].year as string }
+  }
   let mismatch: { index: number; yearMismatch: string } | null = null
   for (let index = 0; index < sources.length; index += 1) {
     // Pravni izvor bez autora (UEU, UFEU, propis): citat ga mora imenovati kraticom ili naslovom, ne jednom riječju
@@ -245,7 +262,8 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
     }
     const haystack = authorHaystack(sources[index])
     const hits = surnames.filter((surname) => new RegExp(`(?:^|[^\\p{L}])${surname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^\\p{L}]|$)`, 'u').test(haystack))
-    if (hits.length === 0) continue
+    // Dvije ustanove dijele opće riječi naziva ("zavod", "agencija"), pa jedna zajednička riječ nije isti autor.
+    if (hits.length === 0 || (institution && hits.length * 2 <= surnames.length)) continue
     const year = sources[index].year?.trim().slice(0, 4)
     if (!year || year === citation.year) return { index }
     mismatch = mismatch ?? { index, yearMismatch: year }
@@ -275,7 +293,7 @@ function makeFinding(input: Omit<CitationFinding, 'id' | 'located'> & { located?
 }
 
 function sourceLabel(source: ManuscriptSourceV1): string {
-  const author = source.authors?.split(/[;,]/)[0]?.trim()
+  const author = firstAuthorLabel(source.authors)
   return [author, source.year, source.title].filter(Boolean).join(', ') || source.title
 }
 
