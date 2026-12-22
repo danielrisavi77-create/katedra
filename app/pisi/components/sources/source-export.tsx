@@ -2,6 +2,7 @@
 
 import { toBibtex, toRis } from '../../../../lib/manuscript/bibliography-export'
 import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
+import '../paper-review-panel.css'
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
@@ -16,7 +17,7 @@ function download(name: string, text: string, type: string) {
 export function SourceExport({ sources }: { sources: readonly ManuscriptSourceV1[] }) {
   if (!sources.length) return null
   return (
-    <div>
+    <div data-source-export>
       <div className="pis-inline-actions">
         <button type="button" onClick={() => download('izvori.bib', toBibtex(sources), 'application/x-bibtex')}>Preuzmi BibTeX (.bib)</button>
         <button type="button" onClick={() => download('izvori.ris', toRis(sources), 'application/x-research-info-systems')}>Preuzmi RIS (.ris)</button>

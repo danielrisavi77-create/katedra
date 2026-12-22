@@ -257,7 +257,7 @@ function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepar
         </section>
       )}
       {manuscript && (
-        <section aria-label="Alati pred predaju" className="lws-tools">
+        <section aria-label="Alati pred predaju" className="lws-predaja">
           <h3>Alati pred predaju</h3>
           <details className="lws-more"><summary>Preklapanje s izvorima</summary><SourceOverlapPanel manuscript={manuscript} /></details>
           {onApplyWordReturn && <details className="lws-more"><summary>Vraćeni Word</summary><WordReturnPanel key={manuscript.projectId} manuscript={manuscript} onApply={onApplyWordReturn} /></details>}
