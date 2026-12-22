@@ -580,6 +580,7 @@ function bodySections(body: Array<Paragraph | TableOfContents | Table>, introAt:
 }
 
 export function docxFilename(title: string, date = new Date()): string {
-  const safe = title.normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'katedra-rad'
+  // NFKD rastavlja č, š, ž na slovo i znak: bez brisanja znakova "tržište" bi postalo "trz-is-te".
+  const safe = title.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'katedra-rad'
   return `${safe}-${date.toISOString().slice(0, 10)}.docx`
 }
