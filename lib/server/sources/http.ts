@@ -17,6 +17,9 @@ export const DEFAULT_INTERVALS: Record<string, number> = {
   fulltext: 1000,
 }
 
+/** Najviše istodobnih zahtjeva po registru: Crossref u javnom bazenu dopušta jedan (inače vraća 429), u uljudnom (s e-poštom) tri. */
+export const crossrefParallel = (env: Record<string, string | undefined>): number => (env.KATEDRA_CONTACT_EMAIL?.trim() ? 3 : 1)
+
 export interface HttpClientOptions {
   fetchImpl?: typeof fetch
   env?: Record<string, string | undefined>
@@ -29,7 +32,7 @@ export interface HttpClientOptions {
 }
 
 /** Red cekanja i zadnji poziv po kljucu ogranicenja. */
-export interface ThrottleState { tails: Map<string, Promise<void>>; lastAt: Map<string, number>; /** Zauzeti hostovi (perHost): kraj zadnjeg zahtjeva u redu. */ hosts?: Map<string, Promise<void>> }
+export interface ThrottleState { tails: Map<string, Promise<void>>; lastAt: Map<string, number>; /** Zauzeti hostovi (perHost): kraj zadnjeg zahtjeva u redu. */ hosts?: Map<string, Promise<void>>; /** Zauzeta mjesta i cekaci po registru (crossrefParallel). */ slots?: Map<string, { busy: number; waiting: Array<() => void> }> }
 
 export function createThrottleState(): ThrottleState { return { tails: new Map(), lastAt: new Map(), hosts: new Map() } }
 
@@ -88,6 +91,21 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
   const { tails, lastAt } = state
   const hosts = state.hosts ?? (state.hosts = new Map<string, Promise<void>>())
 
+  const slots = state.slots ?? (state.slots = new Map())
+  const parallel: Record<string, number> = { crossref: crossrefParallel(env) }
+  /** Mjesto u registru s ogranicenim brojem istodobnih zahtjeva; vraca otpustanje. */
+  async function holdSlot(limiter: string | undefined): Promise<() => void> {
+    const max = limiter ? parallel[limiter] : undefined
+    if (!limiter || !max) return () => {}
+    const slot = slots.get(limiter) ?? { busy: 0, waiting: [] }
+    slots.set(limiter, slot)
+    if (slot.busy >= max) await new Promise<void>((resolve) => slot.waiting.push(resolve))
+    else slot.busy += 1
+    let released = false
+    // Oslobodjeno mjesto ide izravno sljedecem cekacu, pa `busy` ostaje isti.
+    return () => { if (released) return; released = true; const next = slot.waiting.shift(); if (next) next(); else slot.busy -= 1 }
+  }
+
   function throttle(limiter: string | undefined, host?: string): Promise<void> {
     const gap = limiter ? intervals[limiter] ?? 0 : 0
     if (!limiter || gap <= 0) return Promise.resolve()
@@ -131,7 +149,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new SourceError('bad_url', 'Dopusteni su samo http i https.')
       opt.guard?.(parsed)
       await opt.beforeHop?.(parsed)
-      const release = opt.perHost ? await holdHost(parsed.hostname) : () => {}
+      const release = opt.perHost ? await holdHost(parsed.hostname) : await holdSlot(opt.limiter)
       await throttle(opt.limiter, opt.perHost ? parsed.hostname : undefined)
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), (typeof opt.timeoutMs === 'function' ? opt.timeoutMs() : opt.timeoutMs) ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
@@ -227,4 +245,13 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       return { bytes, contentType: (got.response.headers.get('content-type') ?? '').toLowerCase(), finalUrl: got.finalUrl }
     },
   }
+}
+
+/**
+ * Isti klijent s krajnjim rokom: nijedan zahtjev ne traje dulje od `endsAt()`, racunano kad dodje na red. Zahtjev koji na red dodje
+ * nakon roka odmah istjece, pa cekanje u redu sporog registra ne produljuje rutu.
+ */
+export function withHardDeadline(http: HttpClient, endsAt: () => number): HttpClient {
+  const bound = (opt: RequestOptions = {}): RequestOptions => ({ ...opt, timeoutMs: () => Math.max(1, Math.min((typeof opt.timeoutMs === 'function' ? opt.timeoutMs() : opt.timeoutMs) ?? DEFAULT_TIMEOUT_MS, endsAt() - Date.now())) })
+  return { userAgent: http.userAgent, getJson: (url, opt) => http.getJson(url, bound(opt)), getText: (url, opt) => http.getText(url, bound(opt)), getBytes: (url, opt) => http.getBytes(url, bound(opt)) }
 }

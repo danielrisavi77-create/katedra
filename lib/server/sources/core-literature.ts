@@ -42,8 +42,8 @@ export function coreCroatianTerms(concepts: Pick<TopicConcepts, 'groups' | 'head
 
 const reasonOf = (c: SourceCandidate, term: string) => `${c.type === 'book' ? 'Knjiga' : 'Pregledni rad'} s pojmom "${term}" u naslovu${c.citedBy ? `, ${c.citedBy} citata (OpenAlex)` : ''}.`
 
-/** Kvar jednog upita ne prekida ostale; bez pojmova nema upita. */
-export async function findCoreLiterature(input: { ctx: SearchContext; concepts: TopicConcepts; discipline: string; topic: string; books: boolean; late?: () => boolean }): Promise<CoreRow[]> {
+/** Upiti idu istodobno, razmak drži HTTP klijent. Kvar jednog upita ne prekida ostale; bez pojmova nema upita. */
+export async function findCoreLiterature(input: { ctx: SearchContext; concepts: TopicConcepts; discipline: string; topic: string; books: boolean }): Promise<CoreRow[]> {
   const domains = DISCIPLINE_DOMAINS[input.discipline] ?? []
   const english = coreEnglishTerms(input.concepts)
   const runs: Array<{ database: string; query: string; types: string[]; domains: readonly number[] }> = [
@@ -52,16 +52,13 @@ export async function findCoreLiterature(input: { ctx: SearchContext; concepts: 
     // Hrvatski zapisi rijetko imaju područje, pa se po njemu ne filtriraju.
     ...(input.books ? coreCroatianTerms(input.concepts, input.discipline, input.topic).map((query) => ({ database: CORE_BOOKS_DATABASE, query, types: ['book'], domains: [] })) : []),
   ]
-  const rows: CoreRow[] = []
-  for (const run of runs) {
-    if (input.late?.()) break
+  return Promise.all(runs.map(async (run): Promise<CoreRow> => {
     try {
       const { candidates } = await openalexSearch(run.query, { ...input.ctx, limit: run.query === english[0] || run.domains.length === 0 ? PER_QUERY : PER_SIDE_QUERY, yearFrom: undefined }, { byTitle: true, types: run.types, domains: run.domains })
       // Knjiga bez autora (zbornik skupa bez urednika) ne može u popis literature.
-      rows.push({ database: run.database, query: run.query, hits: candidates.filter((c) => c.authors.length > 0).map((candidate) => ({ candidate, reason: reasonOf(candidate, run.query) })) })
+      return { database: run.database, query: run.query, hits: candidates.filter((c) => c.authors.length > 0).map((candidate) => ({ candidate, reason: reasonOf(candidate, run.query) })) }
     } catch (error) {
-      rows.push({ database: run.database, query: run.query, hits: [], error: (error as { code?: string }).code ?? 'unknown' })
+      return { database: run.database, query: run.query, hits: [], error: (error as { code?: string }).code ?? 'unknown' }
     }
-  }
-  return rows
+  }))
 }

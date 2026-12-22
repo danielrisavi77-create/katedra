@@ -20,7 +20,7 @@ import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manu
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
-  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, noteFullText, proposedConceptCache, requestDiscover,
+  candidateToManuscriptSource, countOpenCopies, DISCOVER_LIMIT, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, noteFullText, proposedConceptCache, requestDiscover,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
@@ -189,7 +189,9 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
       const accepted = answer.filter((row) => row.verdict === 'yes').length
       if (sourcesForAi(base).length + accepted >= minimum || !rest(pending).length && !rest(reserve).length) break
     }
-    const decided = applyModelScreening({ candidates: pending.filter((c) => screenedIds.has(c.id)), reserve: reserve.filter((c) => screenedIds.has(c.id)), answer, limit: Math.max(pending.length, minimum, 1) })
+    const decided = applyModelScreening({ candidates: pending.filter((c) => screenedIds.has(c.id)), reserve: reserve.filter((c) => screenedIds.has(c.id)), answer,
+      // Odabir bez modela zna imati tri izvora (tema izvan rječnika), a pričuva dvadeset potvrđenih: granica je popis rada, ne odabir registra.
+      limit: Math.max(pending.length, minimum, DISCOVER_LIMIT) })
     fresh = decided.accepted.filter((c) => signed.get(c.id)?.verdict === 'yes')
     screenedMaybe = decided.maybe
     rejectedIds = new Set(decided.rejected.map((c) => c.id))

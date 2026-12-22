@@ -201,6 +201,8 @@ interface Entry {
   quality: QualityClass | null
   /** Prva stranica članka iz metapodataka, samo kad vrijedi FPZG pravilo stranice iz sažetka. */
   firstPage: string | null
+  /** Ključ po Pravilima navođenja FPZG-a: od trećeg autora "i dr". */
+  fpzg?: boolean
 }
 
 function qualityOf(source: ManuscriptSourceV1): QualityClass | null {
@@ -214,7 +216,7 @@ function gradeTag(entry: Entry): string {
 
 function compactLine(entry: Entry, footnotes = false, numeric = false): string {
   const source = entry.source as ManuscriptSourceV1
-  const author = citationKeyOf(source) ?? 'autor nepoznat'
+  const author = citationKeyOf(source, entry.fpzg) ?? 'autor nepoznat'
   const year = source.year?.trim() || 'godina nepoznata'
   return [
     `[${entry.key}] ${author} (${year})`,
@@ -233,7 +235,7 @@ function headOf(entry: Entry, fullText: boolean, withFirstPage = false, footnote
     return `[${entry.key}] (bez metapodataka; odlomci iz datoteke src:${entry.passages[0]?.sourceId ?? ''}) | ${NOT_IN_LIST} | ${FULL_TEXT_LABEL}`
   }
   const source = entry.source
-  const author = citationKeyOf(source) ?? 'autor nepoznat'
+  const author = citationKeyOf(source, entry.fpzg) ?? 'autor nepoznat'
   const year = source.year?.trim() || 'godina nepoznata'
   const parts = [
     `[${entry.key}] ${author} (${year})`,
@@ -462,6 +464,7 @@ export function buildSourceParts(input: SourceBlockInput): SourceParts {
   const { budget, compact = false, focus = {}, exclude, footnotes = false, numeric = false, pages } = input
   const entries = entriesOf(input).filter((entry) => !(entry.source && exclude?.has(entry.index)))
   if (!entries.length) return { evidence: NO_SOURCES, metadataOnly: '' }
+  if (input.unitId === 'fpzg' && !footnotes && !numeric) for (const entry of entries) entry.fpzg = true
   rank(entries, focus)
   const plannedAt = plannedOrder(entries, focus.planned)
   const isPlanned = (entry: Entry) => plannedAt.has(entry)
