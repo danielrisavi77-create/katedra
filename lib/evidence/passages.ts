@@ -125,6 +125,66 @@ function looksLikeApparatus(text: string): boolean {
   return /^(?:key ?words|ključne riječi|mots[- ]clés)\b/iu.test(text) || (text.length < 400 && /\S@\S+\.\w/.test(text))
 }
 
+// ---- naslovnica, bilješke o autorima, izjave i popisi (test engina 2026-12-22: stizali su kao građa poglavlja)
+
+/** Tekst repozitorija (HAL) i podaci o samom zapisu, ne o temi. */
+const REPOSITORY = /\bHAL (?:is a multi-disciplinary|Id\b)|HAL, est destinée|archive ouverte pluridisciplinaire|\bSubmitted on \d{1,2} \p{L}+ \d{4}|\bto cite this version\b/iu
+/** Okvir članka: "Citation:", "Academic Editors:", "JEL:", podaci za dopisivanje. */
+const ARTICLE_BOX = /^(?:Citation|Academic Editors?|Cite this|How to cite|Correspondence|JEL(?: classification)?|UDK|UDC)\s*:/
+/** Povijest rukopisa: dva datuma ("Received: 29 September 2022 Accepted: 18 October 2022"). */
+const MANUSCRIPT_DATE = /\b(?:received|revised|accepted|published|primljen\p{L}*|zaprimljen\p{L}*|prihvaćen\p{L}*|reçu|accepté)\b[^.;]{0,45}?\b(?:19|20)\d{2}\b/giu
+/** Izjave na kraju članka; naslov izjave je prva riječ odlomka. */
+/** "Funding: ..." ili "Acknowledgements The authors", a ne rečenica koja počinje istom riječi ("Funding of small firms"). */
+const STATEMENT_HEADING = /^(?:Funding|Financing|Financement|Acknowledge?ments?|Remerciements|Zahval[ae]|Conflicts? of interest)(?:\s*:|\s+\p{Lu})/u
+const STATEMENT = /^(?:disclosure statement|declaration of conflicting|institutional review board statement|informed consent statement|data availability statement|author contributions|supplementary materials?|orcid\b|notes on contributors?|about the authors?|bilješk[ae] o autor|o autor(?:u|ici|ima)\b)/iu
+const JOB = /\b(?:professor|lecturer|researcher|research fellow|(?:phd|doctoral) (?:candidate|student)|maître de conférences|professeure?)\b|(?<!\p{L})(?:izvanredn|redovit|izvanredna|redovita)\p{L}* profesor|(?<!\p{L})docent(?:ica)?(?!\p{L})/iu
+const WORKPLACE = /\b(?:universit|institut|facult|department|college)|sveučilišt|fakultet/iu
+/** Životopis: osoba "is a lecturer ... at the University of ...". Mjesto u izvoru (početak ili kraj) provjerava pozivatelj. */
+const biography = (text: string): boolean => JOB.test(text) && WORKPLACE.test(text) && /\b(?:is|was|est|je)\b/i.test(text)
+/** Potpis sugovornika ili autora priloga: "Ime Prezime Directeur général ... au ministère ..." bez rečenice. */
+const SPEAKER = /^\p{L}[\p{L}'’-]+ \p{L}[\p{L}'’-]+ (?:directeur|directrice|ingénieure?|secrétaire|présidente?|cheffe?|déléguée?|sénat(?:eur|rice)|ministre)\b/iu
+/** Tri ili više imena s prezimenom zaredom (potpis članka), ili titule ispred imena ("Doc. dr. sc. Nina Gumzej *"). */
+const BYLINE = /(?:\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}.'’-]*){1,2},? (?:[a-z\d*†] )?(?:(?:and|et|i|&) )?){3,}/u
+const TITLED_BYLINE = /^(?:(?:doc|izv|red|prof|dr|mr|sc|univ|spec)\.\s*){2,}\p{Lu}/iu
+/** Popis pojmova ili autora s čestotama ("tourism (3); marketing (52); ..."). */
+const FREQUENCY = /\p{L}\)? \(\d{1,4}\)\s*[;,]/gu
+const LEADING_AUTHORS = /\b(?:leading|most (?:relevant|contribut\w+|productive|prolific|cited)) authors?\b/i
+const CAPTION = /^(?:figure|fig\.|slika|grafikon|table|tablica|tableau)\s*\d+\s*[.:]/i
+/** Bilješka s navodom: "Journal of Law, 10 (2), p. 474" ili upućivanje na drugu bilješku ("Yang (n 5)"). */
+const JOURNAL_REFERENCE = /\b\d{1,3} ?\(\d{1,3}\),? ?(?:pp?|str)\. ?\d/i
+const NOTE_REFERENCE = /^\d{1,3}\.? [\s\S]*(?:\(n \d+\)|\bsupra note\b)/i
+/** Dio izvora na početku ili kraju u kojem stoje potpis i životopisi. */
+const EDGE_HEAD = 0.08
+const EDGE_TAIL = 0.85
+
+/** Odlomak govori o samom članku ili autorima, a ne o temi. `share`: položaj u izvoru (0 početak, 1 kraj). */
+export function looksLikeFrontMatter(text: string, share: number): boolean {
+  if (REPOSITORY.test(text) || ARTICLE_BOX.test(text) || STATEMENT_HEADING.test(text) || STATEMENT.test(text)) return true
+  if (text.length < 260 && SPEAKER.test(text) && !/[.!?]\s+\p{Lu}/u.test(text)) return true
+  if (TITLED_BYLINE.test(text) && text.length < 400) return true
+  if (share > EDGE_HEAD && share < EDGE_TAIL) return false
+  if ((text.match(MANUSCRIPT_DATE)?.length ?? 0) >= 2 || biography(text)) return true
+  return share <= EDGE_HEAD && text.length < 500 && !/[.!?]$/.test(text) && (BYLINE.test(text) || (/^\d\s+\p{Lu}/u.test(text) && WORKPLACE.test(text)))
+}
+
+/** Popisi i natpisi bez sadržaja: vodeći autori, čestote, sam natpis slike, bilješka s navodom ili samo poveznice. */
+export function looksLikeListing(text: string): boolean {
+  if (LEADING_AUTHORS.test(text.slice(0, 140))) return true
+  // Popis je gust: čestota uz gotovo svaki pojam. Rečenica s nekoliko primjera i brojem uz njih ostaje.
+  const frequencies = text.match(FREQUENCY)?.length ?? 0
+  if (frequencies >= 4 && frequencies / text.split(/\s+/).length > 0.12) return true
+  if (CAPTION.test(text) && text.length < 160) return true
+  if (NOTE_REFERENCE.test(text) || (text.length < 450 && JOURNAL_REFERENCE.test(text))) return true
+  return text.length < 500 && (text.match(/https?:\/\//g)?.length ?? 0) >= 2
+}
+
+/**
+ * Kako je istraživanje iz izvora provedeno (uzorak, upitnik, program): građa za metodologiju, a ne za Uvod i Zaključak
+ * ovog rada, gdje bi se čitala kao opis vlastitog postupka.
+ */
+const STUDY_METHOD = /\b(?:sample (?:of|size|consist\w*)|sampling|questionnaire|likert|cronbach|snowball|margin of error|poststratification|exploratory factor|confirmatory factor|data (?:were|was) collected|we (?:surveyed|interviewed)|AntConc|concordancier|corpus (?:a été|est) (?:créé|composé|constitué)|unités sélectionnées)|anketn\p{L}+ upitni|upitni\p{L}+ (?:su|je)|(?:prigodn|slučajn|kvotn)\p{L}+ uzor|na uzorku od|instrument istraživanja|provedenoj anketi|snježn\p{L}+ grud|online anket/iu
+export const looksLikeStudyMethod = (text: string): boolean => STUDY_METHOD.test(text)
+
 const cache = new WeakMap<EvidenceSourceRecord, EvidencePassage[]>()
 
 /** Odlomci zapisa koji mogu biti dokaz: bez popisa literature, kazala, bilježaka s navodima, zaglavlja i naslova. */
@@ -135,7 +195,12 @@ export function materialPassages(record: EvidenceSourceRecord): EvidencePassage[
   const references = referenceIndexes(own)
   const running = runningLines(own)
   const body = own.filter((passage, index) => !references.has(index) && !(passage.text.length <= LINE_CHARS && running.has(runningKey(passage.text))))
-  const out = stitchLines(body).filter(({ text }) => !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeHeading(text))
+  // Položaj po udjelu teksta ispred odlomka: životopis i potpis traže se samo na početku i kraju izvora.
+  const total = own.reduce((sum, passage) => sum + passage.text.length, 0) || 1
+  const position = new Map<number, number>()
+  let before = 0
+  own.forEach((passage) => { position.set(passage.charStart, before / total); before += passage.text.length })
+  const out = stitchLines(body).filter(({ text, charStart }) => !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeHeading(text))
   cache.set(record, out)
   return out
 }

@@ -294,7 +294,7 @@ describe('benchmark: izvori prije plana i planirani izvori potpoglavlja', () => 
     : chapter) }
 
   it('uputa za plan nosi otkrivene izvore s ključevima, a potpoglavlje svoj planirani izvor prvi', () => {
-    const h = harness({ ...FULL, plan: JSON.stringify(plan) }, { sources: [SOURCE, extra(2), extra(3)] })
+    const h = harness({ ...FULL, plan: JSON.stringify(plan), 'plan-popravak': JSON.stringify(plan) }, { sources: [SOURCE, extra(2), extra(3)] })
     h.drive()
     const planPrompt = h.content('plan')
     for (const key of ['[I1]', '[I2]', '[I3]']) expect(planPrompt).toContain(key)

@@ -19,11 +19,12 @@ import {
 } from '../../agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
-import { planConsistency } from '../../academic/plan-consistency'
+import { planConsistency, unreachableMinimum } from '../../academic/plan-consistency'
 import { sectionRole } from '../../academic/section-roles'
 import {
   acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from '../../agents/length-budget'
+import { citationEvidence } from '../../evidence/citation-evidence'
 import { planEvidence, sectionEvidence } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
@@ -197,13 +198,16 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
   const planPassages = planEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), workTitle: testCase.title, queries: evidence.queries })
   const planContext = planPassages.length ? { evidence: planPassages } : {}
   const fullTextIds = new Set(planPassages.map((item) => item.sourceId))
-  const signalsOf = (plan: AutopilotPlan) => planConsistency(plan, { sources: msources, fullTextIds })
+  const consistency = { sources: msources, fullTextIds, minCited: spec.minSources.total }
+  const signalsOf = (plan: AutopilotPlan) => planConsistency(plan, consistency)
+  /** Uz krug se bilježi i minimum koji raspored ne može dosegnuti; on ne traži promjenu plana. */
+  const recorded = (plan: AutopilotPlan, found: string[]) => [...found, ...[unreachableMinimum(plan, consistency)].filter((item): item is string => item !== null)]
   const planAnswer = step('plan', { kind: 'plan' }, planContext)
   if (!planAnswer) return result
   let drafted = parse(planAnswer.text)
   let gate = evaluatePlanGate(drafted, testCase.workType)
   let signals = signalsOf(drafted)
-  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals })
+  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(drafted, signals) })
   // Nalazi dosljednosti traže najviše jednu promjenu; što ostane je zabilježeno uz krug, ali ne blokira odobrenje (gate odlučuje).
   let consistencyAsked = false
   while ((!gate.passed || (signals.length > 0 && !consistencyAsked)) && result.plan.revisions < options.maxPlanRevisions) {
@@ -215,7 +219,7 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     drafted = parse(answer.text)
     gate = evaluatePlanGate(drafted, testCase.workType)
     signals = signalsOf(drafted)
-    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals })
+    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(drafted, signals) })
   }
   result.planOrigin = drafted.origin
   const approved = gate.passed ? approvePlan(drafted, testCase.workType, SIMULATED_APPROVAL_AT) : null
@@ -382,8 +386,9 @@ export function runKatedraPaper(provider: FileProvider, testCase: PaperCase, spe
     let waiting = false
     for (let index = 0; index < chunks.length; index += 1) {
       const name = chunks.length === 1 ? `provjera-citata-${tag}` : `provjera-citata-${tag}-d${index + 1}`
-      // Kao studio (RP8): dio poglavlja i odlomci citiranih izvora.
-      const check = ask(name, { kind: 'citation_check', sectionId: section.id }, { chapterText: chunks[index], ...evidenceContext })
+      // Kao studio (RP8): dio poglavlja i odlomci citiranih izvora, i oni koje su dobila ranija poglavlja.
+      const cited = citationEvidence(chunks[index], passages, result.passages, msources)
+      const check = ask(name, { kind: 'citation_check', sectionId: section.id }, { chapterText: chunks[index], ...(cited.length ? { evidence: cited } : {}) })
       if (!check) { waiting = true; continue }
       outputs.push(check.text.trim())
     }

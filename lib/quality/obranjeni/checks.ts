@@ -8,7 +8,7 @@ import { measureCoverage } from '../../agents/autopilot-checks'
 import { matchExclusion, type SourceExclusion } from '../../server/sources/exclusion'
 import { institutionName, splitName } from '../../server/sources/normalize'
 import type { SourceCandidate } from '../../server/sources/types'
-import type { ChapterEvidence, CoveragePlanChapter } from '../../academic/evidence-coverage'
+import { carriesPlannedScope, type ChapterEvidence, type CoveragePlanChapter } from '../../academic/evidence-coverage'
 import { checkArgument } from '../argument'
 import { checkNumbers } from '../numbers'
 import { bandFromArtifacts, bodySections, countWords, deriveArtifacts, proseOnly, runRubric, type BandResult, type QualityManuscript, type QualitySource, type QualitySpec, type RubricArtifacts } from '../rubric'
@@ -183,7 +183,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
       const wrote = written.get(normTitle(chapter.title)) ?? 0
       if (evidence.verdict === 'treba_autora' && wrote >= WRITTEN_CHAPTER_MIN_WORDS) {
         stopped.push({ id: 'pokrivenost-treba-autora', level: 'HARD', chapter: chapter.title, message: `poglavlje je napisano (${wrote} riječi) iako presuda glasi treba_autora: ${evidence.reasons[0] ?? 'nema građe'}` })
-      } else if (evidence.verdict === 'smanjen_opseg') {
+      } else if (evidence.verdict === 'smanjen_opseg' && !carriesPlannedScope(evidence)) {
         const over = evidence.recommendedWords !== null && wrote > evidence.recommendedWords * 1.25
         stopped.push({ id: over ? 'pokrivenost-opseg-iznad-gradje' : 'pokrivenost-smanjen-opseg', level: 'SIGNAL', chapter: chapter.title, message: `${chapter.title}: smanjen opseg${evidence.recommendedWords !== null ? `, građa nosi oko ${evidence.recommendedWords} od ${evidence.plannedWords ?? '?'} riječi` : ''}${over ? `, napisano ${wrote}` : ''}` })
       }

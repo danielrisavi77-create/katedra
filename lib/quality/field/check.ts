@@ -235,6 +235,24 @@ const fold = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').r
 /** Do četiri riječi u navodnicima. */
 const QUOTED_TERM = /["„“«]\s*[^\s"„“”«»]+(?:[ \t]+[^\s"„“”«»]+){0,3}\s*["“”»]/g
 
+const joined = (value: string) => fold(value).replace(/[\s-]/g, '')
+/** Rečenica koja o oblicima govori kao o primjeru. */
+const EXAMPLE_SENTENCE = /[^.!?\n]*(?:primjerice|na primjer|poput|, kao |zapis|grafij|inačic|varijant|parov)[^.!?\n]*/giu
+/** Dvije inačice navedene jedna uz drugu ("chris-craft i chriscraft", "crash test i crash-test") u takvoj rečenici ne broje se. */
+function withoutPairs(sentence: string): string {
+  const words = sentence.split(/\s+/)
+  const bare = (from: number, to: number) => joined(words.slice(from, to).join('').replace(/[^\p{L}-]/gu, ''))
+  for (let at = 1; at < words.length - 1; at += 1) {
+    if (!/^(?:i|ili|odnosno)$/i.test(words[at])) continue
+    for (const left of [1, 2]) for (const right of [1, 2]) {
+      if (at - left < 0 || at + right >= words.length) continue
+      const form = bare(at - left, at)
+      if (form.length >= 4 && form === bare(at + 1, at + 1 + right)) for (let index = at - left; index <= at + right; index += 1) words[index] = '|'
+    }
+  }
+  return words.join(' ')
+}
+
 /**
  * Isti pojam napisan na više načina u istom tekstu: sa spojnicom, odvojeno i sastavljeno ("e-učenje", "e učenje",
  * "eučenje"; "socio-ekonomski" i "socioekonomski"). Bez rječnika: uspoređuju se samo oblici koji se razlikuju
@@ -242,7 +260,7 @@ const QUOTED_TERM = /["„“«]\s*[^\s"„“”«»]+(?:[ \t]+[^\s"„“”«
  */
 export function termVariants(text: string): Array<{ forms: string[]; count: number }> {
   // Kratak izraz u navodnicima je navođenje oblika ("crash test" i "crash-test" u radu o inačicama), ne autorova uporaba.
-  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(QUOTED_TERM, ' | ')
+  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(QUOTED_TERM, ' | ').replace(EXAMPLE_SENTENCE, withoutPairs)
   const hyphenated = [...clean.matchAll(/(?<![\p{L}\d-])(\p{L}{1,12})-(\p{L}{2,20})(?![\p{L}\d-])/gu)]
   const groups = new Map<string, Map<string, number>>()
   for (const match of hyphenated) {

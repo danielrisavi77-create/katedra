@@ -138,12 +138,16 @@ export const NO_DATA_CHAPTER_LINE = `NACRT BEZ PODATAKA: rad nema priloženih po
 /** Dio koji nosi značenje ishoda (Rasprava, Zaključak, "Analiza i rasprava"): implikacije su uvjetne. */
 export const NO_DATA_IMPLICATION_LINE = `NACRT BEZ PODATAKA: rad nema priloženih podataka, pa ovo poglavlje govori što bi koji ishod značio za tezu, bez brojke, nalaza i izračuna kojih nema. ${CONDITIONAL_IMPLICATIONS} ${DATA_MARKER_RULE}`
 
+/** Zaključak kad implikacije nosi drugi dio plana (Rasprava, potpoglavlje o implikacijama): odgovara na pitanje, ne ponavlja raspravu. */
+export const NO_DATA_CONCLUSION_LINE = `NACRT BEZ PODATAKA: rad nema priloženih podataka. Zaključak odgovara na istraživačko pitanje onoliko koliko nose literatura i građa rada i kaže što će odgovoriti tek podaci; što bi koji ishod značio za tezu nosi drugi dio rada, pa to ovdje ne razrađuj. ${DATA_MARKER_RULE}`
+
 /** Dijelovi čiji opseg nosi opis postupka: donja granica potpoglavlja za njih ne vrijedi. */
 export const NO_DATA_DRAFT_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['analiza', 'rezultati'])
 
 /** Uvjet poglavlja bez podataka po ulozi; null kad ga dio ne treba (teorija, uvod) ili je rad teorijski. */
-export function noDataChapterLines(role: SectionRole, title: string, theoretical = false): string[] {
+export function noDataChapterLines(role: SectionRole, title: string, theoretical = false, implicationsElsewhere = false): string[] {
   if (theoretical || !NO_DATA_CHAPTER_ROLES.has(role)) return []
+  if (role === 'zakljucak' && implicationsElsewhere) return [NO_DATA_CONCLUSION_LINE]
   if (!NO_DATA_DRAFT_ROLES.has(role)) return [NO_DATA_IMPLICATION_LINE]
   return /rasprav/i.test(title) ? [NO_DATA_CHAPTER_LINE, CONDITIONAL_IMPLICATIONS] : [NO_DATA_CHAPTER_LINE]
 }

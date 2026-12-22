@@ -3,6 +3,8 @@
 import { glossaryEnglish } from '../server/sources/queries'
 import { rankPassages, type ScoredPassage } from './rank'
 import { foldDiacritics, tokenize } from './text'
+import { isJudgment, type LegalSourceLike } from '../academic/legal-source'
+import { familyNames } from '../academic/source-names'
 import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import type { EvidencePassage } from './types'
 
@@ -25,7 +27,7 @@ const COGNATE_WEIGHT = 0.6
 const TRANSLATION_WEIGHT = 0.8
 
 /** Riječi plana koje opisuju dio rada, a ne njegovu temu ("Predmet ...", "Nacrt prikaza ..."). */
-const PLAN_WORDS = new Set('nacrt nacrta prikaz prikaza prikazi pregled predmet predmeta predmeti pojam pojmovi potpoglavlje poglavlje poglavlja struktura strukture rad rada radu izvori izvora opis kratak dio dijelovi'.split(' '))
+const PLAN_WORDS = new Set('nacrt nacrta prikaz prikaza prikazi pregled predmet predmeta predmeti pojam pojmovi potpoglavlje poglavlje poglavlja struktura strukture rad rada radu izvori izvora opis kratak dio dijelovi implikacije implikacija implikacijama ocekivane ocekivanih teza teze tezu tezom ishod ishodi ishoda sinteza doprinos smjernice daljnji uvjetno'.split(' '))
 
 /** Metodološki rječnik (hrvatska osnova, engleski i francuski oblik); stručni pojmovi dolaze iz rječnika pretrage izvora. */
 const METHOD_TERMS: ReadonlyArray<readonly [string, string]> = [
@@ -137,12 +139,25 @@ export function rankForFocus(focus: PassageFocus, passages: EvidencePassage[]): 
   return rankWithContinuation(focusWeights(focus), passages)
 }
 
-/** Poredak već izabranih odlomaka (isti zapis kao u zahtjevu); odlomak bez zajedničkog pojma ostaje iza rangiranih, starim redom. */
-function rankSnapshots(weights: ReadonlyMap<string, number>, snapshots: readonly EvidenceSnapshot[]): EvidenceSnapshot[] {
+/** Poredak već izabranih odlomaka (isti zapis kao u zahtjevu); odlomak bez zajedničkog pojma ostaje iza rangiranih, starim redom, a uz `strict` slabi i nevezani otpadaju. */
+function rankSnapshots(weights: ReadonlyMap<string, number>, snapshots: readonly EvidenceSnapshot[], strict = false): EvidenceSnapshot[] {
   const documents = snapshots.map((item, index) => ({ ...item, pageKind: 'none' as const, id: String(index).padStart(6, '0'), charStart: 0, charEnd: 0 }))
-  const ranked = rankWithContinuation(weights, documents).map(({ passage }) => snapshots[Number(passage.id)])
+  const scored = rankWithContinuation(weights, documents)
+  const ranked = (strict ? relevantOnly(scored) : scored).map(({ passage }) => snapshots[Number(passage.id)])
+  if (strict && ranked.length) return ranked
   const seen = new Set(ranked)
   return [...ranked, ...snapshots.filter((item) => !seen.has(item))]
+}
+
+/**
+ * Odlomak ispod ovog udjela najbolje ocjene dijeli s potpoglavljem samo općenite riječi (UNIZD: program protiv
+ * nepismenosti u implikacijama rada o anglicizmima). Vodeći odlomak planiranog izvora ostaje i ispod toga.
+ */
+const MIN_SCORE_SHARE = 0.1
+
+export function relevantOnly(ranked: readonly ScoredPassage[]): ScoredPassage[] {
+  const floor = (ranked[0]?.score ?? 0) * MIN_SCORE_SHARE
+  return ranked.filter(({ score }) => score >= floor)
 }
 
 /** Najviše odlomaka jednog izvora za jedno potpoglavlje: planirani izvor nosi dio, ostali ga dopunjuju. */
@@ -162,20 +177,36 @@ export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[
 
 /** Odlomci poglavlja redom važnosti za jedno njegovo potpoglavlje, uz granicu po izvoru (capPerSource). */
 export function orderForFocus(focus: PassageFocus, snapshots: readonly EvidenceSnapshot[], planned: ReadonlySet<string>, fallback: number): EvidenceSnapshot[] {
-  return capPerSource(rankSnapshots(focusWeights(focus), snapshots), planned, fallback)
+  const ranked = rankSnapshots(focusWeights(focus), snapshots, true)
+  // Vodeći odlomak planiranog izvora ostaje i kad mu je ocjena slaba: plan ga dodjeljuje ovom dijelu.
+  const leads = [...planned].filter((id) => !ranked.some((item) => item.sourceId === id)).flatMap((id) => snapshots.find((item) => item.sourceId === id) ?? [])
+  return capPerSource([...ranked, ...leads], planned, fallback)
 }
 
+/** Ime po kojem rečenica citira izvor: prezime prvog autora, a kod presude prva riječ naslova (stranka). */
+export function citingNames(sources: ReadonlyArray<LegalSourceLike & { id: string }>): Map<string, string> {
+  return new Map(sources.map((source) => [source.id, familyNames(source.authors)[0] ?? (isJudgment(source) ? source.title.trim().split(/\s+/)[0] : '')]))
+}
+
+/** Najviše rečenica po izvoru koje zasebno biraju svoje odlomke. */
+const CITING_SENTENCES_MAX = 40
+
 /**
- * Odlomci za provjeru citata: unutar svakog izvora prvi su oni najbliži odlomcima teksta koji taj izvor citiraju (prezime
- * prvog autora); izvor bez prepoznatog prezimena mjeri se prema cijelom tekstu. Ništa se ne izostavlja.
+ * Odlomci za provjeru citata: svaka rečenica koja izvor citira (prezime prvog autora) bira svoj najbliži odlomak,
+ * naizmjence, pa jedan primjer iz jedne rečenice ne nestane među općim riječima poglavlja; izvor bez prepoznatog imena
+ * mjeri se prema cijelom tekstu. Ništa se ne izostavlja.
  */
-export function orderForClaims(text: string, snapshots: readonly EvidenceSnapshot[], firstAuthors: ReadonlyMap<string, string>): EvidenceSnapshot[] {
-  const paragraphs = text.split(/\n\s*\n/)
+export function orderForClaims(text: string, snapshots: readonly EvidenceSnapshot[], names: ReadonlyMap<string, string>): EvidenceSnapshot[] {
+  const sentences = text.split(/(?<=[.!?…\]])\s+(?=[\p{Lu}„"“])|\n+/u)
   const out: EvidenceSnapshot[] = []
   for (const id of new Set(snapshots.map((item) => item.sourceId))) {
-    const name = foldDiacritics(firstAuthors.get(id) ?? '').trim()
-    const citing = name.length >= 3 ? paragraphs.filter((paragraph) => foldDiacritics(paragraph).includes(name)) : []
-    out.push(...rankSnapshots(focusWeights({ text: (citing.length ? citing : paragraphs).join('\n') }), snapshots.filter((item) => item.sourceId === id)))
+    const own = snapshots.filter((item) => item.sourceId === id)
+    const name = foldDiacritics(names.get(id) ?? '').trim()
+    const citing = name.length >= 3 ? sentences.filter((sentence) => foldDiacritics(sentence).includes(name)).slice(0, CITING_SENTENCES_MAX) : []
+    const rankings = (citing.length ? citing : [text]).map((claim) => rankSnapshots(focusWeights({ text: claim }), own))
+    const chosen = new Set<EvidenceSnapshot>()
+    for (let round = 0; round < own.length && chosen.size < own.length; round += 1) for (const ranking of rankings) if (ranking[round]) chosen.add(ranking[round])
+    out.push(...chosen)
   }
   return out
 }
