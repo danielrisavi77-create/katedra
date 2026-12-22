@@ -14,9 +14,9 @@ import { hrcakCandidate, loadHrcakIndex, type HrcakIndex, type HrcakIndexRecord 
 import { openalexSearch } from './connectors/openalex'
 import type { HttpClient } from './http'
 import { isLandingHost, landingMetadata } from './landing'
-import { baseCandidate, normalizeLanguage, splitName } from './normalize'
+import { baseCandidate, isCorporateName, normalizeLanguage, reconcileAuthors, splitName } from './normalize'
 import { robotsAllows } from './robots'
-import { SourceError, type SourceCandidate, type SourceType } from './types'
+import { SourceError, type SourceAuthor, type SourceCandidate, type SourceType } from './types'
 import { titleAgreement } from './web-search'
 import { webUrlKey, type WebHit, type WebHitType } from '../../manuscript/source-web'
 import { looksLikeChallenge, parseListRecords } from '../../../scripts/sources/hrcak-oai.mjs'
@@ -111,13 +111,41 @@ export function isInstitutionUrl(url: string | null | undefined): boolean {
   try { return INSTITUTION_HOSTS.test(new URL(url ?? '').hostname) } catch { return false }
 }
 
-/** Autor tijela za pogodak bez osobe-autora: naziv tijela iz pogotka (izvor), samo za dokument sluzbene domene. Inace null. */
+const foldName = (text: string): string => text.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Domena nosi ime tijela: kraticu ("fes.de", Friedrich Ebert Stiftung) ili rijec iz naziva ("culture.gouv.fr", Ministère de la Culture). */
+function hostNamesBody(host: string, body: string): boolean {
+  if (!isCorporateName(body)) return false
+  const words = foldName(body).split(' ')
+  const acronym = words.map((w) => w[0]).join('')
+  return host.toLowerCase().replace(/^www\./, '').split('.').some((label) => (acronym.length >= 3 && label === acronym) || words.some((w) => w.length >= 5 && label === w))
+}
+
+/**
+ * Autori pogotka: naziv tijela ostaje cijel (isti kao "izvor" pogotka ili prepoznat kao ustanova), kratice tijela spaja kosa crta
+ * ("OSCE ODIHR" u "OSCE/ODIHR") da ih popis literature ne procita kao ime i prezime; osobe se razdvajaju.
+ */
+export function hitAuthors(hit: Pick<WebHit, 'authors' | 'venue'>): SourceAuthor[] {
+  return hit.authors.map((raw) => {
+    const name = raw.replace(/\s+/g, ' ').trim()
+    const isBody = !name.includes(',') && (isCorporateName(name) || (hit.venue !== null && foldName(hit.venue) === foldName(name)))
+    if (!isBody) return splitName(name)
+    return { family: /^\p{Lu}{2,}(?: \p{Lu}{2,})+$/u.test(name) ? name.replace(/ /g, '/') : name, given: '' }
+  })
+}
+
+/** Poveznica pogotka vodi izravno na PDF (nastavak .pdf, islandora datastream, "/download/pdf/"). */
+export function isPdfUrl(url: string | null | undefined): boolean {
+  try { return /\.pdf$|\/datastream\/pdf(?:\/|$)|\/download\/pdf\//i.test(new URL(url ?? '').pathname) } catch { return false }
+}
+
+/** Autor tijela za pogodak bez osobe-autora: naziv tijela iz pogotka (izvor), samo za dokument sluzbene domene ili domene tog tijela. Inace null. */
 export function institutionalAuthor(hit: Pick<WebHit, 'url' | 'authors' | 'venue' | 'type'>): string | null {
   if (hit.authors.length || hit.type === 'clanak' || hit.type === 'knjiga' || hit.type === 'poglavlje') return null
   let host: string
   try { host = new URL(hit.url).hostname } catch { return null }
-  if (!INSTITUTION_HOSTS.test(host)) return null
   const name = hit.venue?.replace(/\s+/g, ' ').trim()
+  if (!INSTITUTION_HOSTS.test(host) && !(name && hostNamesBody(host, name))) return null
   return name && name.length >= 3 && name.length <= 120 ? name : null
 }
 
@@ -137,10 +165,12 @@ export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate 
   const key = webUrlKey(hit.url) ?? hit.url
   const host = key.split(/[/:?]/)[0].slice(0, 60)
   const body = institutionalAuthor(hit)
-  const urlYear = body && hit.year === null ? yearFromUrl(hit.url) : null
+  const authors = body ? [{ family: body, given: '' }] : hitAuthors(hit)
+  const byBody = authors.length > 0 && authors.every((a) => isCorporateName(a.family))
+  const urlYear = byBody && hit.year === null ? yearFromUrl(hit.url) : null
   const c = baseCandidate(WEB_PROVIDER, `${host}:${fnv(key)}`, now, {
     title: hit.title,
-    authors: body ? [{ family: body, given: '' }] : hit.authors.map(splitName),
+    authors,
     year: hit.year ?? urlYear,
     venue: hit.venue,
     type: TYPE[hit.type],
@@ -154,7 +184,7 @@ export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate 
 
 function confirmed(hit: WebHit, registry: SourceCandidate): SourceCandidate {
   const provider = [WEB_PROVIDER, ...registry.provider.filter((p) => p !== WEB_PROVIDER)] as SourceCandidate['provider']
-  return { ...registry, url: registry.url ?? hit.url, provider }
+  return { ...registry, authors: reconcileAuthors(registry.authors, hitAuthors(hit)), url: registry.url ?? hit.url, provider }
 }
 
 async function hrcakRecord(id: string, ctx: WebResolveContext): Promise<HrcakIndexRecord | null> {
@@ -201,7 +231,7 @@ async function landingCandidate(hit: WebHit, ctx: WebResolveContext, page: { url
   const host = key.split(/[/:?]/)[0].slice(0, 60)
   const c = baseCandidate(WEB_PROVIDER, `${host}:${fnv(key)}`, ctx.now, {
     title: meta.title,
-    authors: (meta.authors.length ? meta.authors : hit.authors).map(splitName),
+    authors: meta.authors.length ? reconcileAuthors(meta.authors.map(splitName), hitAuthors(hit)) : hitAuthors(hit),
     year: meta.year ?? hit.year,
     venue: meta.venue ?? hit.venue,
     type: kind ?? TYPE[hit.type],

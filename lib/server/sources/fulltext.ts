@@ -22,6 +22,9 @@ export const PDF_EXTRACT_TIMEOUT_MS = 12_000
 /** Tekst po izvoru koji posluzitelj vraca klijentu (odgovor funkcije ima gornju granicu velicine). */
 export const SERVER_MAX_TEXT_CHARS = 1_000_000
 
+/** Najmanja duljina teksta knjige dohvacene s web poveznice (oko 30 stranica); kraci PDF je silabus, prikaz ili izvadak. */
+export const MIN_WEB_BOOK_CHARS = 60_000
+
 /** Domene s javnim API-jem/ugovorom o koristenju: robots.txt se ne provjerava. */
 const API_HOSTS = new Set(['api.unpaywall.org', 'api.openalex.org', 'content.openalex.org', 'europepmc.org', 'www.ebi.ac.uk', 'api.core.ac.uk'])
 
@@ -29,7 +32,7 @@ export type FullTextFailure = 'not_open_access' | 'too_large' | 'wrong_content_t
 
 export interface OpenLocation {
   url: string
-  via: 'candidate' | 'unpaywall' | 'openalex' | 'europepmc' | 'core'
+  via: 'candidate' | 'unpaywall' | 'openalex' | 'europepmc' | 'core' | 'web'
   license: string | null
   oaStatus: string | null
   version: string | null
@@ -153,13 +156,16 @@ const MAX_HTML_BYTES = 1024 * 1024
 /** Stranica koja je rekla "ne" (zabrana, previse zahtjeva): na istom hostu se ne pokusava druga adresa. */
 const REFUSAL = /HTTP (403|418|429)\b/
 
-export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'>, options: FullTextOptions = {}): Promise<FullTextResult> {
+export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'>, options: FullTextOptions = {}): Promise<FullTextResult> {
   const env = options.env ?? process.env
   const http = options.http ?? createFullTextHttpClient(env)
   const clock = options.clock ?? (() => Date.now())
   const maxBytes = Math.min(options.maxBytes ?? MAX_PDF_BYTES, MAX_PDF_BYTES)
   const candidateUrl = options.trustCandidateUrl === false ? null : candidate.oaPdfUrl
   const locations = await resolveOpenLocations(candidate.doi, candidateUrl, http, env)
+  // PDF pogotka web pretrage (sluzbeni dokument ili izvor ocijenjen "da", discover.ts), nakon kopija iz registara. Polje postavlja samo
+  // posluzitelj; ruta koja prima adresu od klijenta ne smije ga prenijeti.
+  if (candidate.webPdfUrl && !locations.some((o) => o.url === candidate.webPdfUrl)) locations.push({ url: candidate.webPdfUrl, via: 'web', license: null, oaStatus: null, version: null })
   if (!locations.length) return { ok: false, code: 'not_open_access', attempts: [] }
   const attempts: FullTextAttempt[] = []
   const robotsCache = new Map<string, boolean | string>()
@@ -222,7 +228,7 @@ export interface IngestedFullText {
 export type IngestFullTextResult = ({ ok: true } & IngestedFullText) | { ok: false; code: FullTextFailure | 'ingest_failed'; attempts: FullTextAttempt[]; message?: string }
 
 /** Podaci o radu koji pomazu prosuditi vrijede li oznake stranica punog teksta (firstPage iz metapodataka). */
-export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title'> & { firstPage?: string | null; /** Prezimena autora (provjera da PDF pripada djelu). */ authors?: readonly string[] }
+export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'> & { type?: SourceCandidate['type']; firstPage?: string | null; /** Prezimena autora (provjera da PDF pripada djelu). */ authors?: readonly string[] }
 
 /**
  * Dohvat + ekstrakcija odlomaka s tiskanim oznakama stranica (isti kod kao u pregledniku, lib/evidence).
@@ -231,7 +237,7 @@ export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'titl
  * prihvaceni rukopis) vrijedi kao tekst za tvrdnje, ali bez oznaka stranica (pagination: dropped).
  */
 export async function ingestOpenFullText(candidate: FullTextCandidate, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
-  const sourceId = `src_${stableHash(candidate.doi ?? candidate.oaPdfUrl ?? candidate.title).slice(0, 10)}`
+  const sourceId = `src_${stableHash(candidate.doi ?? candidate.oaPdfUrl ?? candidate.webPdfUrl ?? candidate.title).slice(0, 10)}`
   let accepted: { record: EvidenceSourceRecord; pagination: Pagination } | null = null
   let hard: { message: string } | null = null
   // Identitet djela za provjeru PDF-a: naslov i autori kandidata, a bez naslova (ruta prima samo DOI) iz registra.
@@ -260,7 +266,11 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
       }
       // Odlomci iz PDF-a drugog rada bili bi citirani kao ovaj rad: kopija se odbija, pokusava se sljedeca.
       if (!belongsToWork(record, { title: identity.title, families: identity.families, doi: candidate.doi })) return 'wrong_work'
-      const pagination = paginationOf(location.version, record, candidate.firstPage)
+      // Web poveznica uz knjigu cesto vodi na silabus ili izvadak koji knjigu samo navodi: tekst krace duljine nije knjiga.
+      if (location.via === 'web' && candidate.type === 'book' && record.textChars < MIN_WEB_BOOK_CHARS) return 'wrong_work'
+      // Izvjesce, presuda ili smjernica s web stranice je sam izvor (nema drugog izdanja), pa njegove tiskane stranice vrijede; clanak ne.
+      const ownPages = location.via === 'web' && record.pageKind === 'printed' && (candidate.type === 'report' || candidate.type === 'legal' || candidate.type === 'thesis')
+      const pagination = ownPages ? 'listed' : paginationOf(location.version, record, candidate.firstPage)
       accepted = { record: pagination === 'listed' ? record : withoutPagination(record), pagination }
       return null
     } catch (error) {

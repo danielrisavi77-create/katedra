@@ -50,7 +50,12 @@ describe('normalizacija po konektoru', () => {
     const crossrefItem = normalizeCrossrefItem({ DOI: '10.1000/x', title: ['Naslov'], type: 'journal-article', page: '338-355' }, NOW)!
     expect(crossrefItem.firstPage).toBe('338')
     expect(candidateToManuscriptSource(crossrefItem).firstPage).toBe('338')
-    expect(normalizeOpenAlexWork({ id: 'https://openalex.org/W1', title: 'Naslov', type: 'article', biblio: { first_page: 'e1234' } }, NOW)!.firstPage).toBe('e1234')
+    expect(normalizeOpenAlexWork({ id: 'https://openalex.org/W1', title: 'Naslov', type: 'article', biblio: { first_page: '12', last_page: '30' } }, NOW)!.firstPage).toBe('12')
+    // Broj clanka nije stranica (Kernell 2023: "prva str. 230704"); stari je test e-oznaku "e1234" krivo vodio kao stranicu.
+    for (const [first_page, last_page] of [['230704', '230704'], ['101493', null], ['e1234', null], ['3791', null], ['3791', '3791']] as const) {
+      expect('firstPage' in normalizeOpenAlexWork({ id: 'https://openalex.org/W1', title: 'Naslov', type: 'article', biblio: { first_page, last_page } }, NOW)!).toBe(false)
+    }
+    expect(normalizeOpenAlexWork({ id: 'https://openalex.org/W1', title: 'Naslov', type: 'article', biblio: { first_page: '3791', last_page: '3799' } }, NOW)!.firstPage).toBe('3791')
     // Negativne kontrole: bez stranice ili s nejasnim zapisom nema polja (ni u izvoru rada).
     const none = normalizeCrossrefItem({ DOI: '10.1000/y', title: ['Naslov'], type: 'journal-article', page: 'n/a' }, NOW)!
     expect('firstPage' in none).toBe(false)

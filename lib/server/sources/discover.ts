@@ -4,22 +4,22 @@ import type { PaperSpec, SourceMix } from '../writing-engine/paper-spec'
 import { CONNECTORS, connectorsForDatabase } from './connectors'
 import { applyExclusion, type SourceExclusion } from './exclusion'
 import { createHttpClient, DEFAULT_TIMEOUT_MS, type HttpClient } from './http'
-import { openalexSearch } from './connectors/openalex'
-import { crossrefSearchBooks } from './connectors/crossref'
-import { plainQuery } from './normalize'
+import { CHAPTER_AUTHOR_NOTE, openalexSearch } from './connectors/openalex'
+import { crossrefLookupDoi, crossrefSearchBooks } from './connectors/crossref'
+import { plainQuery, reconcileAuthors } from './normalize'
 import { buildQueries, coreConcept } from './queries'
 import { inclusionWithStudyLanguages, studyLanguageQueries, studyLanguages } from './study-language'
 import { foldDiacritics, tokenize } from '../../evidence/text'
 import { keywordTokens, queryTokens, scoreCandidate } from './score'
 import { createFullTextHttpClient } from './fulltext'
-import { expandQueries, isLegalWork, isOffTopicReason, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
+import { exclusionRules, expandQueries, isLegalWork, ruleExclusionReason, isOffTopicReason, screenCandidates, ScreenPending, type ExpandFn, type ScreenFn, type ScreenVerdict } from './screen'
 import { bookQueries as conceptBookQueries, conceptCoverage, legalQueries, conceptQueries, conceptVerdict, croatianQueries, topicConcepts, withStudyForms, type ProposedConcept, type RelevanceLevel, type RelevanceVerdict, type TopicConcepts } from './concepts'
 import { classicReason, findClassics, type ClassicEvidence } from './classics'
 import { countOpenCopies, hasOpenCopy } from './open-access'
 import { legalActCandidates, legalCaseSuggestions } from './legal-catalog'
 import { officialSuggestions, treatyCandidates } from './primary'
 import { SourceError, type ProviderId, type SourceCandidate, type SourceConnector } from './types'
-import { isInstitutionUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
+import { isInstitutionUrl, isPdfUrl, resolveWebHits, WEB_PROVIDER, WEB_UNVERIFIED_NOTE, type ResolvedWebHit, type WebResolveContext } from './web-resolve'
 import type { WebHit } from '../../manuscript/source-web'
 
 export type MixBucket = keyof SourceMix
@@ -67,6 +67,9 @@ export interface RankedSource extends SourceCandidate {
   foundational?: boolean
 }
 
+/** Pogodak web pretrage koji nije usao na popis, s razlogom: model ga je namjerno nasao, pa nista ne smije nestati bez traga. */
+export interface DroppedWebHit { title: string; url: string; reason: string }
+
 export interface MixReport {
   target: Record<MixBucket, number>
   actual: Record<MixBucket, number>
@@ -99,6 +102,8 @@ export interface DiscoverResult {
   conceptProposal?: TopicConcepts['proposal']
   /** Kvote profila izmjerene nad popisom (knjige, primarna gradja, recenzirano barem pola); bez polja za rucno slozene rezultate. */
   quotas?: SourceQuotas
+  /** Pogoci web pretrage koji nisu usli ni na jedan popis, s razlogom (jezik, izuzece, pravilo iskljucivanja, ocjena "ne"). */
+  webDropped?: DroppedWebHit[]
 }
 
 /** Jedna kvota: potrebno i stvarno u popisu. */
@@ -111,8 +116,12 @@ export interface QuotaLine { need: number; have: number }
  * zaustavlja tijek kao i premalen ukupan broj izvora; ostali manjci samo upozoravaju jer omjer struke nije pravilo fakulteta.
  */
 export interface SourceQuotas {
+  /** Knjige (monografije, udzbenici, zbornici kao cjelina); poglavlje nije knjiga. */
   profileBooks: QuotaLine | null
+  /** Isto prema omjeru struke; rjecnik je u jezicnim temama primarni izvor, pa ga ovdje nema. */
   books: QuotaLine
+  /** Poglavlja u knjigama na popisu: navode se uz knjige, ali ih ne zamjenjuju. */
+  chapters: number
   primary: QuotaLine
   reviewed: QuotaLine | null
   /** Izvori koji nisu dopuna do minimuma (need je najmanji broj izvora): minimum dosegnut dopunom nije potvrda. */
@@ -135,6 +144,7 @@ export interface DiscoverPool {
   /** coverage indeksi po id-u kandidata (za brojac `kept`). */
   rows: Record<string, number[]>
   conceptProposal?: TopicConcepts['proposal']
+  webDropped?: DroppedWebHit[]
 }
 
 export interface DiscoverOptions {
@@ -225,8 +235,9 @@ const officialPrimaryReason = (c: Pick<SourceCandidate, 'title' | 'url'>): strin
 
 export function bucketOf(c: SourceCandidate): MixBucket {
   if (c.peerReviewed) return 'peerReviewed'
+  if (isOfficialDocument(c)) return 'primary'
   if (c.type === 'book' || c.type === 'chapter') return 'books'
-  if (c.type === 'legal' || c.type === 'report') return 'primary'
+  if (isPrimary(c)) return 'primary'
   return 'other'
 }
 
@@ -236,12 +247,15 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
   const type = a.type !== 'other' ? a.type : b.type
   const abstract = (b.abstract?.length ?? 0) > (a.abstract?.length ?? 0) ? b.abstract : a.abstract
   const provider = [...a.provider, ...b.provider.filter((p) => !a.provider.includes(p))]
+  // Napomena o autoru poglavlja otpada kad drugi zapis daje autore knjige.
+  const noteOf = (c: SourceCandidate, other: SourceCandidate) => (chapterAuthor(c) && !chapterAuthor(other) && other.authors.length ? undefined : c.registryNote)
+  const note = noteOf(a, b) || noteOf(b, a)
   return {
     ...a,
     id: doi ? `doi:${doi}` : a.id,
     doi,
     type: preprint ? 'preprint' : type,
-    authors: a.authors.length >= b.authors.length ? a.authors : b.authors,
+    authors: mergedAuthors(a, b),
     year: a.year ?? b.year,
     venue: a.venue ?? b.venue,
     url: a.url ?? b.url,
@@ -253,8 +267,17 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     provider,
     peerReviewed: !preprint && (a.peerReviewed || b.peerReviewed),
     ...(a.firstPage || b.firstPage ? { firstPage: a.firstPage || b.firstPage } : {}),
-    ...(a.registryNote || b.registryNote ? { registryNote: a.registryNote || b.registryNote } : {}),
+    ...(note ? { registryNote: note } : {}),
   }
+}
+
+const chapterAuthor = (c: SourceCandidate): boolean => c.registryNote === CHAPTER_AUTHOR_NOTE
+
+/** Autori spojenog zapisa: zapis knjige s podacima poglavlja ustupa mjesto drugome; inace dulji popis, uz izricito navedena visestruka prezimena. */
+function mergedAuthors(a: SourceCandidate, b: SourceCandidate): SourceCandidate['authors'] {
+  if (chapterAuthor(a) && !chapterAuthor(b) && b.authors.length) return b.authors
+  if (chapterAuthor(b) && !chapterAuthor(a) && a.authors.length) return a.authors
+  return a.authors.length >= b.authors.length ? reconcileAuthors(a.authors, b.authors) : reconcileAuthors(b.authors, a.authors)
 }
 
 interface Group { candidate: SourceCandidate; rows: Set<number> }
@@ -763,6 +786,8 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const recencyYears = filters.yearFrom !== null ? Math.max(1, now.getUTCFullYear() - filters.yearFrom) : 20
   const ranked: RankedSource[] = []
   const rows: Record<string, number[]> = {}
+  const webDropped: DroppedWebHit[] = resolved.filter((r) => dropped.has(r.candidate.id)).map((r) => ({ title: r.candidate.title, url: r.hit.url, reason: 'popis izuzeća (zaštita od curenja)' }))
+  const rules = exclusionRules(spec.researchPlan.exclusion)
   for (const grp of groups) {
     // Rad koji je i registar vratio (ili potvrdio) nije vise "nepotvrden": napomena web pogotka otpada.
     const registryBacked = grp.candidate.provider.some((p) => p !== WEB_PROVIDER)
@@ -772,7 +797,20 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     // Pravo: citiranost ne cini nepravni empirijski rad temeljnim djelom; temelj struke su propisi i presude (katalog akata), pravni radovi ostaju.
     const classic = classicHit && (spec.discipline !== 'pravo' || isLegalWork(c)) ? classicHit : undefined
     const legal = primaryReason.get(c.id)
-    if (!passesFilters(c, filters, { foundational: Boolean(classic || legal) })) continue
+    let filterNote = ''
+    if (!passesFilters(c, filters, { foundational: Boolean(classic || legal) })) {
+      if (!fromWeb) continue
+      // Web pogodak je model namjerno nasao: o godini i nepotpunim podacima odlucuje probir, a ne filtar. Zabranjen jezik i pravila
+      // koja bi probir ionako proveo bez modela (enciklopedija, bez autora) izbacuju ga ovdje, s razlogom u zapisu.
+      const badLanguage = filters.languages !== null && c.language !== null && !filters.languages.includes(c.language)
+      const rule = badLanguage ? null : ruleExclusionReason(c, rules)
+      if (badLanguage || rule) {
+        webDropped.push({ title: c.title, url: c.url ?? '', reason: badLanguage ? `jezik izvora (${c.language}) nije među dopuštenima` : `pravilo isključivanja: ${rule}` })
+        continue
+      }
+      if (c.year === null) filterNote = ' Godina nije poznata: provjeri je na poveznici.'
+      else if (filters.yearFrom !== null && c.year < filters.yearFrom) filterNote = ` Stariji od vremenskog prozora (od ${filters.yearFrom}.): uvrsti ga samo kao temeljni rad ili povijesni podatak.`
+    }
     const parts = scoreCandidate(c, tokens, { keywords: spec.researchPlan.keywords, now, recencyYears })
     // Presuda: primarni izvor iz kataloga i temeljni rad s dokazom citiranja su relevantni po dokazu;
     // ostali moraju pogoditi jezgru teme (concepts.ts) i proci najmanju relevantnost.
@@ -782,11 +820,16 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     else if (spec.discipline === 'pravo' && isOfficialPrimary(c) && conceptCoverage(c, concepts).head) verdict = { level: 'relevant', basis: 'primarni', reason: officialPrimaryReason(c) }
     else verdict = parts.relevance >= filters.minRelevance ? conceptVerdict(c, concepts) : null
     // Web pogodak je stvarni rezultat pretrage s razlogom modela, a registri mu cesto ne daju sazetak (repozitorij, Hrcak, sluzbena stranica):
-    // kad razlog modela pogada pojam teme, a naslov ne, ide na "mozda" (probir odlucuje), umjesto da tiho otpadne.
+    // kad naslov ne pogada pojam teme, ide na "mozda" (probir odlucuje), umjesto da tiho otpadne (test 9: Ilišin, DZS, Europski parlament).
     if (!verdict && fromWeb) {
+      const rule = ruleExclusionReason(c, rules)
+      if (rule) { webDropped.push({ title: c.title, url: c.url ?? '', reason: `pravilo isključivanja: ${rule}` }); continue }
       const whyText = webWhy.get(c.id) ?? (c.doi ? webWhy.get(`doi:${c.doi}`) : undefined) ?? webWhy.get(`t:${titleKey(c.title)}`)
       if (whyText && conceptVerdict({ title: `${c.title} ${whyText}`, abstract: null, type: c.type }, concepts)) verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; naslov ne pogađa pojmove teme, samo razlog modela, pa ga procijeni sam.' }
+      else verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; ni naslov ni sažetak ne pogađaju pojmove teme, pa o njemu odlučuje probir.' }
     }
+    // Filtar je propustio web pogodak samo na probir: ni po pojmovima relevantan ne ulazi u rad bez ocjene.
+    if (verdict && filterNote) verdict = { ...verdict, level: 'maybe', reason: `${verdict.reason}${filterNote}` }
     if (!verdict) continue
     for (const r of grp.rows) coverage[r].passedFilters += 1
     rows[c.id] = [...grp.rows]
@@ -798,10 +841,28 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     ranked.push({ ...c, score, relevance: parts.relevance, bucket: bucketOf(c), relevanceLevel: verdict.level, relevanceReason: reason, relevanceBasis: verdict.basis, headHit: cov.head, ...(classic ? { classicRank: classic.rank, foundational: true } : {}) })
   }
   ranked.sort(rankOrder)
+  await confirmBookAuthors(ranked, http, env, now, () => opts.deadlineMs !== undefined && Date.now() - started > opts.deadlineMs)
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.
   const seenTitles = new Set<string>()
   const unique = dedupeWorks(ranked.filter((r) => { const k = titleKey(r.title); if (seenTitles.has(k)) return false; seenTitles.add(k); return true }))
-  return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: [...new Set(concepts.groups.filter((g) => !g.geo).map((g) => g.hr).filter((hr, i, all) => all.findIndex((o) => fold(o) === fold(hr)) === i))], rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}) }
+  return { ranked: unique, coverage, queries, filters, warnings, retrievedAt: now.toISOString(), excluded: leak.excluded.map((e) => ({ id: e.id, title: e.title, reason: e.match.reason })), concepts: [...new Set(concepts.groups.filter((g) => !g.geo).map((g) => g.hr).filter((hr, i, all) => all.findIndex((o) => fold(o) === fold(hr)) === i))], rows, ...(concepts.proposal ? { conceptProposal: concepts.proposal } : {}), ...(webDropped.length ? { webDropped } : {}) }
+}
+
+/** Najvise provjera autora knjige u Crossrefu po pretrazi. */
+const BOOK_AUTHOR_CHECKS = 5
+
+/** Knjiga kojoj je registar pripisao autora poglavlja: autore ili urednike knjige daje Crossref po DOI-ju; bez potvrde ostaje napomena za provjeru. */
+async function confirmBookAuthors(ranked: RankedSource[], http: HttpClient, env: Record<string, string | undefined>, now: Date, late: () => boolean): Promise<void> {
+  for (const c of ranked.filter((r) => chapterAuthor(r) && r.doi).slice(0, BOOK_AUTHOR_CHECKS)) {
+    if (late()) return
+    try {
+      const book = await crossrefLookupDoi(http, c.doi as string, env, now)
+      if (!book || book.type !== 'book' || !book.authors.length) continue
+      c.authors = book.authors
+      if (book.registryNote) c.registryNote = book.registryNote
+      else delete c.registryNote
+    } catch { /* Crossref nedostupan: ostaje napomena za provjeru */ }
+  }
 }
 
 const hostLikeTitle = (title: string): boolean => { const t = title.trim(); return t.length > 0 && !/\s/.test(t) && /\.[a-z]{2,}$/i.test(t) }
@@ -824,12 +885,37 @@ const authorKey = (c: Pick<SourceCandidate, 'authors'>): string => c.authors.map
  * u istom izdanju i godini s pravim naslovima i prilozi razlicitih autora u istom zborniku ostaju zasebni radovi.
  */
 export function isSameWork(a: SourceCandidate, b: SourceCandidate): boolean {
+  if (a.type === 'legal' && b.type === 'legal') return isSameAct(a, b)
   const first = firstFamily(a)
   if (!first || first !== firstFamily(b)) return false
   const root = bookDoiRoot(a.doi)
   if (isBook(a) && isBook(b) && root && root === bookDoiRoot(b.doi) && authorKey(a) === authorKey(b)) return true
   const venue = (c: SourceCandidate) => foldDiacritics(c.venue ?? '').toLowerCase().trim()
   return a.year !== null && a.year === b.year && Boolean(venue(a)) && venue(a) === venue(b) && (hostLikeTitle(a.title) || hostLikeTitle(b.title))
+}
+
+/** Brojevi Narodnih novina akta ("NN 42/2018", "Narodne novine 93/14, 127/17", ELI /sluzbeni/2018/42/) kao "42/18". */
+function gazetteNumbers(c: SourceCandidate): Set<string> {
+  const text = `${c.title} ${c.venue ?? ''}`
+  const at = /\b(?:NN|Narodne novine)\b/i.exec(text)
+  const out = new Set(at ? [...text.slice(at.index).matchAll(/\b(\d{1,3})\/(?:19|20)?(\d{2})\b/g)].map((m) => `${m[1]}/${m[2]}`) : [])
+  const eli = /\/sluzbeni\/(?:19|20)(\d{2})\/(\d{1,3})(?:\/|$)/.exec(c.url ?? '')
+  if (eli) out.add(`${eli[2]}/${eli[1]}`)
+  return out
+}
+
+/**
+ * Isti propis pod dva zapisa (katalog akata i web pogodak "Zakon ... (NN 42/2018)"): isti broj akta EU, ili isti naziv bez zagrade uz
+ * zajednicki broj Narodnih novina ili istu godinu. Novi zakon istog naziva i zakon o izmjenama ostaju zasebni akti.
+ */
+function isSameAct(a: SourceCandidate, b: SourceCandidate): boolean {
+  const eu = (c: SourceCandidate) => /^(?:uredba|direktiva|odluka|regulation|directive|decision)\b[^\d]*(\d{2,4}\/\d+)/i.exec(c.title.trim())?.[1]
+  if (eu(a) && eu(a) === eu(b)) return true
+  const name = (c: SourceCandidate) => titleKey(c.title.replace(/\([^)]*\)/g, ' ').replace(/,?\s*\b(?:NN|Narodne novine)\b.*$/i, ' '))
+  if (!name(a) || name(a) !== name(b)) return false
+  const [x, y] = [gazetteNumbers(a), gazetteNumbers(b)]
+  if (x.size && y.size) return [...x].some((n) => y.has(n))
+  return a.year !== null && a.year === b.year
 }
 
 const VERDICT_RANK: Record<ScreenVerdict, number> = { yes: 3, maybe: 2, no: 0 }
@@ -840,7 +926,9 @@ const VERDICT_RANK: Record<ScreenVerdict, number> = { yes: 3, maybe: 2, no: 0 }
  */
 export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdicts?: ReadonlyMap<string, ScreenVerdict>): T[] {
   const verdictRank = (x: T) => { const v = verdicts?.get(x.id); return v ? VERDICT_RANK[v] : 1 }
-  const quality = (x: T) => Number(!hostLikeTitle(x.title)) * 100 + verdictRank(x) * 10 + Number(Boolean(x.doi))
+  // Propis iz kataloga ima provjeren naziv i glasilo, pa ima prednost pred web pogotkom istog akta (osim kad ga je probir odbio).
+  const catalogued = (x: T) => Number(x.type === 'legal' && !x.provider.includes(WEB_PROVIDER) && verdicts?.get(x.id) !== 'no')
+  const quality = (x: T) => catalogued(x) * 1000 + Number(!hostLikeTitle(x.title)) * 100 + verdictRank(x) * 10 + Number(Boolean(x.doi))
   const out: T[] = []
   for (const c of list) {
     const at = out.findIndex((o) => isSameWork(o, c))
@@ -850,10 +938,35 @@ export function dedupeWorks<T extends SourceCandidate>(list: readonly T[], verdi
   return out
 }
 
+/** PDF web pogotka za puni tekst: sluzbeni dokument ili izvor koji je probir ocijenio "da" (SourceCandidate.webPdfUrl). */
+function withWebPdf(r: RankedSource): RankedSource {
+  if (!r.provider.includes(WEB_PROVIDER) || !r.url || !isPdfUrl(r.url)) return r
+  return isInstitutionUrl(r.url) || (r.screening === 'yes' && modelReason(r)) ? { ...r, webPdfUrl: r.url } : r
+}
+
 /** Knjiga po vrsti zapisa: i recenzirana knjiga je knjiga, iako je u mjesavini u skupini "recenzirano". */
 const isBook = (c: SourceCandidate): boolean => c.type === 'book' || c.type === 'chapter'
-const isPrimary = (c: SourceCandidate): boolean => c.type === 'legal' || c.type === 'report'
-const isReviewedOrPrimary = (c: SourceCandidate): boolean => c.peerReviewed || isPrimary(c)
+/** Monografija, udzbenik ili zbornik kao cjelina; poglavlje nije knjiga. */
+const isMonograph = (c: SourceCandidate): boolean => c.type === 'book'
+
+/** Vrste koje su literatura i kad stoje na sluzbenoj domeni (clanak, poglavlje, ocjenski rad). */
+const LITERATURE_TYPES: ReadonlySet<SourceCandidate['type']> = new Set(['article', 'chapter', 'conference', 'preprint', 'thesis'])
+
+/** Dokument sa sluzbene domene (DZS, ministarstvo, tijelo EU) bez obzira na vrstu koju mu je model dao: sluzbeni izvor. */
+export function isOfficialDocument(c: Pick<SourceCandidate, 'type' | 'url' | 'oaPdfUrl' | 'peerReviewed'>): boolean {
+  return !c.peerReviewed && !LITERATURE_TYPES.has(c.type) && isInstitutionUrl(c.url)
+}
+function isPrimary(c: SourceCandidate): boolean { return c.type === 'legal' || c.type === 'report' || isOfficialDocument(c) }
+
+/** Rjecnik, leksikon, pravopis ili jezicni savjetnik (naslov); rad o rjecnicima nije rjecnik. */
+export function isReferenceWork(c: Pick<SourceCandidate, 'type' | 'title'>): boolean {
+  const title = fold(c.title)
+  return c.type === 'book' && /\b(?:rjecnik|dictionary|dictionnaire|leksikon|lexicon|lexique|glossary|glosar|worterbuch|dizionario|diccionario|pravopis|jezicni savjetnik)\b/.test(title)
+    && !/\b(?:making|studies|research|history of|bibliography|lexicography|leksikografij\w*|o rjecnik\w*)\b/.test(title)
+}
+
+/** Primarna gradja za ovaj rad: u jezicnim temama (sourceMixNote) i rjecnici i normativni prirucnici, kako kaze specifikacija. */
+const primaryFor = (spec: PaperSpec) => (c: SourceCandidate): boolean => isPrimary(c) || (Boolean(spec.sourceMixNote) && isReferenceWork(c))
 
 /** Kriterij ukljucivanja iz paper-spec/resolve.ts (diplomski i poslijediplomski). */
 const REVIEWED_RULE = /najmanje polovica jedinica recenzirani/
@@ -871,13 +984,18 @@ export function quotaNeeds(spec: PaperSpec): { profileBooks: number; books: numb
 export function screenItems(pool: DiscoverPool, limit: number, minBooks = 0, minPrimary = 0): RankedSource[] {
   const relevant = pool.ranked.filter((r) => r.relevanceLevel === 'relevant').slice(0, limit * 3)
   const maybe = pool.ranked.filter((r) => r.relevanceLevel === 'maybe').slice(0, limit)
-  const items = [...relevant, ...maybe]
+  // Pogoci web pretrage (najvise 12) uvijek idu u probir.
+  const listed = new Set([...relevant, ...maybe].map((r) => r.id))
+  const items = [...relevant, ...maybe, ...pool.ranked.filter((r) => r.provider.includes(WEB_PROVIDER) && !listed.has(r.id))]
   // Kvote: knjige i primarna gradja slabijeg ranga (clanci ih bodovima nadmasuju) ipak idu u probir, najmanje dvostruko vise od potrebnog.
   const addKind = (need: number, member: (r: RankedSource) => boolean) => {
     if (need <= 0) return
     const have = new Set(items.map((r) => r.id))
     items.push(...pool.ranked.filter((r) => member(r) && !have.has(r.id)).slice(0, Math.max(0, need * 2 - items.filter(member).length)))
   }
+  // Poglavlja ne zamjenjuju knjige: dovoljno monografija mora stici u probir i kad je poglavlja vec dosta.
+  const monographs = new Set(items.map((r) => r.id))
+  items.push(...pool.ranked.filter((r) => isMonograph(r) && !monographs.has(r.id)).slice(0, Math.max(0, minBooks - items.filter(isMonograph).length)))
   addKind(minBooks, isBook)
   addKind(minPrimary, isPrimary)
   return items
@@ -903,7 +1021,8 @@ function topUpToMinimum(picked: RankedSource[], judged: RankedSource[], minimum:
     const count = picked.length + out.length
     if (count >= limit) break
     // "Da" modela s razlogom uz pogodjen glavni pojam teme (dva neovisna dokaza) je prihvacen izvor, ne dopuna: ulazi do limita, bez oznake.
-    if (r.screening === 'yes' && modelReason(r) && r.headHit === true) { out.push({ ...r, relevanceLevel: 'relevant' as const, relevanceBasis: 'model' as const }); continue }
+    // Isto vrijedi za pogodak web pretrage: model ga je nasao za ovu temu, a probir potvrdio.
+    if (r.screening === 'yes' && modelReason(r) && (r.headHit === true || r.provider.includes(WEB_PROVIDER))) { out.push({ ...r, relevanceLevel: 'relevant' as const, relevanceBasis: 'model' as const }); continue }
     // Ostalo ulazi samo do minimuma, s oznakom dopune (cilj je mjesavina do limita, ali ne sumnjivima).
     if (count < minimum) out.push({ ...r, relevanceLevel: 'relevant' as const, relevanceReason: `${TOP_UP_LABEL}. ${r.relevanceReason ?? ''}`.trim() })
   }
@@ -933,8 +1052,8 @@ interface QuotaFill { picked: RankedSource[]; added: number; offTopic?: number }
  * Knjige do potrebnog broja (spec.minSources.books ili udio struke): vidi ensureQuota. Izricit zahtjev profila (`allowOffTopic`) smije,
  * kad knjiga po temi nema dovoljno, uzeti i "mozda" knjigu druge regije, populacije ili jezika kao teorijsku podlogu, s oznakom.
  */
-export function ensureBooks(picked: RankedSource[], judged: RankedSource[], minBooks: number, reasons: ReadonlyMap<string, string> | null, discipline?: string, opts: { allowOffTopic?: boolean; limit?: number } = {}): QuotaFill {
-  return ensureQuota(picked, judged, { need: () => minBooks, member: isBook, reasons, discipline, ...opts })
+export function ensureBooks(picked: RankedSource[], judged: RankedSource[], minBooks: number, reasons: ReadonlyMap<string, string> | null, discipline?: string, opts: { allowOffTopic?: boolean; limit?: number; /** Omjer struke: skupina "knjige" popunjava se i poglavljima, knjige imaju prednost. */ chapters?: boolean } = {}): QuotaFill {
+  return ensureQuota(picked, judged, { need: () => minBooks, member: opts.chapters ? isBook : isMonograph, reasons, discipline, ...opts })
 }
 
 /** Izvor koji dopuna kvote nikad ne istiskuje: temeljni radovi, primarni izvori, knjige i izvori koje je model prihvatio ("da" s razlogom). */
@@ -966,7 +1085,7 @@ function ensureQuota(picked: RankedSource[], judged: RankedSource[], o: QuotaReq
     .filter((r) => o.member(r) && !taken.has(r.id) && (o.reasons ? r.screening === 'yes' || r.screening === 'maybe' : r.relevanceLevel === 'relevant'))
     .map((r) => ({ r, off: isOff(r) }))
     .filter((c) => o.allowOffTopic || !c.off)
-    .sort((a, b) => Number(a.off) - Number(b.off) || Number(b.r.screening === 'yes') - Number(a.r.screening === 'yes') || b.r.score - a.r.score || (a.r.id < b.r.id ? -1 : 1))
+    .sort((a, b) => Number(a.off) - Number(b.off) || Number(b.r.screening === 'yes') - Number(a.r.screening === 'yes') || Number(isMonograph(b.r)) - Number(isMonograph(a.r)) || b.r.score - a.r.score || (a.r.id < b.r.id ? -1 : 1))
   let out = [...picked]
   let added = 0
   let offTopic = 0
@@ -988,19 +1107,24 @@ function ensureQuota(picked: RankedSource[], judged: RankedSource[], o: QuotaReq
 /** Kvote profila nad popisom (vidi SourceQuotas); radi i nad dostavljenim izvorima bez bodova. */
 export function measureQuotas(list: ReadonlyArray<SourceCandidate & { relevanceReason?: string }>, spec: PaperSpec): SourceQuotas {
   const needs = quotaNeeds(spec)
-  const have = list.filter(isBook).length
+  const primaryHere = primaryFor(spec)
+  const monographs = list.filter(isMonograph)
+  const have = monographs.length
+  const chapters = list.filter((c) => c.type === 'chapter').length
   const profileBooks: QuotaLine | null = needs.profileBooks > 0 ? { need: needs.profileBooks, have } : null
-  const books: QuotaLine = { need: needs.books, have }
-  const primary: QuotaLine = { need: needs.primary, have: list.filter(isPrimary).length }
-  const reviewed: QuotaLine | null = halfReviewed(spec) ? { need: Math.ceil(list.length / 2), have: list.filter(isReviewedOrPrimary).length } : null
+  // Izricit zahtjev profila broji svaku knjigu; u omjeru struke rjecnik i sluzbeni dokument su vec u primarnima.
+  const books: QuotaLine = { need: needs.books, have: monographs.filter((c) => !primaryHere(c)).length }
+  const primary: QuotaLine = { need: needs.primary, have: list.filter(primaryHere).length }
+  const reviewed: QuotaLine | null = halfReviewed(spec) ? { need: Math.ceil(list.length / 2), have: list.filter((c) => c.peerReviewed || primaryHere(c)).length } : null
   const confirmed: QuotaLine = { need: spec.minSources.total, have: list.filter((c) => !c.relevanceReason?.startsWith(TOP_UP_LABEL)).length }
   const short = (line: QuotaLine | null): line is QuotaLine => line !== null && line.have < line.need
   const shortfalls: string[] = []
-  if (short(profileBooks)) shortfalls.push(`knjige ${have} od ${profileBooks.need} (zahtjev profila)`)
-  else if (short(books)) shortfalls.push(`knjige ${have} od ${books.need} (omjer vrsta izvora za struku)`)
+  const withChapters = chapters ? `, uz poglavlja u knjigama: ${chapters}` : ''
+  if (short(profileBooks)) shortfalls.push(`knjige ${have} od ${profileBooks.need}${withChapters} (zahtjev profila)`)
+  else if (short(books)) shortfalls.push(`knjige ${books.have} od ${books.need}${withChapters} (omjer vrsta izvora za struku)`)
   if (short(primary)) shortfalls.push(`primarni i službeni izvori ${primary.have} od ${primary.need} (omjer vrsta izvora za struku)`)
   if (short(reviewed)) shortfalls.push(`recenzirani ili primarni izvori ${reviewed.have} od ${reviewed.need} (barem polovica popisa)`)
-  return { profileBooks, books, primary, reviewed, confirmed, met: shortfalls.length === 0, blocking: short(profileBooks), shortfalls }
+  return { profileBooks, books, chapters, primary, reviewed, confirmed, met: shortfalls.length === 0, blocking: short(profileBooks), shortfalls }
 }
 
 /** Sto student moze napraviti kad bazen ne moze ispuniti kvotu. */
@@ -1016,7 +1140,8 @@ export interface ModelScreening { verdicts: Map<string, ScreenVerdict>; reasons:
 export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; limit?: number; screening?: ModelScreening | null }): DiscoverResult {
   const { spec } = input
   // Isti rad pod dva zapisa (poglavlja iste knjige, clanak s DOI-jem i web pogodak): jedan zapis po djelu, i za spremljene skupove.
-  const pool: DiscoverPool = { ...poolIn, ranked: dedupeWorks(poolIn.ranked, input.screening?.verdicts) }
+  const primaryHere = primaryFor(spec)
+  const pool: DiscoverPool = { ...poolIn, ranked: dedupeWorks(poolIn.ranked, input.screening?.verdicts).map((r) => (!r.peerReviewed && r.bucket !== 'primary' && primaryHere(r) ? { ...r, bucket: 'primary' as const } : r)) }
   const limit = Math.max(1, Math.min(100, Math.max(input.limit ?? 30, spec.minSources.total)))
   const warnings = [...pool.warnings]
   const coverage = pool.coverage.map((r) => ({ ...r, kept: 0 }))
@@ -1050,11 +1175,11 @@ export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; l
   const needs = quotaNeeds(spec)
   const shared = { reasons: reasonsOf, discipline: spec.discipline, limit }
   const withBooks = ensureBooks([...basePicked, ...topUp], judged, needs.profileBooks, reasonsOf, spec.discipline, { allowOffTopic: true })
-  const withMixBooks = ensureBooks(withBooks.picked, judged, needs.books, reasonsOf, spec.discipline, { limit })
-  const withPrimary = ensureQuota(withMixBooks.picked, judged, { ...shared, need: () => needs.primary, member: isPrimary })
-  const withReviewed = ensureQuota(withPrimary.picked, judged, { ...shared, need: (n) => (halfReviewed(spec) ? Math.ceil(n / 2) : 0), member: isReviewedOrPrimary })
+  const withMixBooks = ensureBooks(withBooks.picked, judged, needs.books, reasonsOf, spec.discipline, { limit, chapters: true })
+  const withPrimary = ensureQuota(withMixBooks.picked, judged, { ...shared, need: () => needs.primary, member: primaryHere })
+  const withReviewed = ensureQuota(withPrimary.picked, judged, { ...shared, need: (n) => (halfReviewed(spec) ? Math.ceil(n / 2) : 0), member: (r) => r.peerReviewed || primaryHere(r) })
   const merged = withReviewed.picked
-  const picked = [...merged.filter((r) => !isLabelled(r)).sort(byTier), ...merged.filter(isLabelled)]
+  const picked = [...merged.filter((r) => !isLabelled(r)).sort(byTier), ...merged.filter(isLabelled)].map(withWebPdf)
   const mergedIds = new Set(merged.map((r) => r.id))
   const labelled = topUp.filter((r) => isLabelled(r) && mergedIds.has(r.id)).length
   const accepted = topUp.filter((r) => !isLabelled(r) && mergedIds.has(r.id)).length
@@ -1073,7 +1198,13 @@ export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; l
   const maybe = judged.filter((r) => r.relevanceLevel === 'maybe' && !pickedIds.has(r.id)).slice(0, limit)
   // Pricuva za probir modelom: po pojmovima (ili dokazu) relevantni iz skupa koji nisu odabrani, i oni koje je stroza
   // presuda bez modela spustila na "mozda" (bez glavnog pojma). Model je jedini koji ih moze pustiti u rad.
-  const reserve = input.screening ? [] : pool.ranked.filter((r) => r.relevanceLevel === 'relevant' && !pickedIds.has(r.id)).slice(0, limit)
+  // Web pogoci na "mozda" idu u pricuvu, inace ih probir u aplikaciji nikad ne bi vidio.
+  const reserve = input.screening ? [] : pool.ranked.filter((r) => (r.relevanceLevel === 'relevant' || r.provider.includes(WEB_PROVIDER)) && !pickedIds.has(r.id)).slice(0, limit).map(withWebPdf)
+
+  // Trag svakog web pogotka koji nije na popisu: ono sto je otpalo pri skupljanju i ono sto je probir odbio.
+  const rejectedWeb = input.screening ? poolIn.ranked.filter((r) => r.provider.includes(WEB_PROVIDER) && input.screening?.verdicts.get(r.id) === 'no').map((r) => ({ title: r.title, url: r.url ?? '', reason: `ocjena "ne": ${input.screening?.reasons.get(r.id) ?? 'bez razloga'}` })) : []
+  const webDropped = [...(pool.webDropped ?? []), ...rejectedWeb]
+  if (webDropped.length) warnings.push(`Pogoci web pretrage koji nisu ušli na popis (${webDropped.length}): ${webDropped.map((d) => `"${d.title.slice(0, 90)}" (${d.reason})`).join('; ')}.`)
 
   const meetsMinSources = picked.length >= spec.minSources.total
   if (!meetsMinSources) warnings.push(`Pronađeno ${picked.length} relevantnih od najmanje ${spec.minSources.total} izvora: proširi upite, prihvati izvore s popisa "možda relevantno" ili dodaj izvore ručno.`)
@@ -1089,7 +1220,7 @@ export function selectFromPool(poolIn: DiscoverPool, input: { spec: PaperSpec; l
   if (input.screening && meetsMinSources && quotas.confirmed.have < quotas.confirmed.need) warnings.push(`Najmanji broj izvora (${quotas.confirmed.need}) dosegnut je tek dopunom: potvrđeno je ${quotas.confirmed.have} od ${picked.length}, a ${picked.length - quotas.confirmed.have} je samo "možda". Prije pisanja potvrdi ili zamijeni dopunjene izvore.`)
   const failed = coverage.filter((r) => r.status === 'error').length
   if (failed) warnings.push(`${failed} poziva registrima nije uspjelo; popis je možda nepotpun.`)
-  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, openCopies: countOpenCopies(picked), quotas, ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
+  return { candidates: picked, coverage, mix: report, queries: pool.queries, filters: pool.filters, meetsMinSources, warnings, retrievedAt: pool.retrievedAt, excluded: pool.excluded, maybe, concepts: pool.concepts, reserve, openCopies: countOpenCopies(picked), quotas, ...(webDropped.length ? { webDropped } : {}), ...(pool.conceptProposal ? { conceptProposal: pool.conceptProposal } : {}) }
 }
 
 export async function discoverSources(opts: DiscoverOptions): Promise<DiscoverResult> {

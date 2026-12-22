@@ -1,4 +1,4 @@
-import { baseCandidate, cleanDoi, firstPageOf, isHttpUrl, normalizeLanguage, plainQuery, splitName } from '../normalize'
+import { baseCandidate, cleanDoi, registryFirstPage, isHttpUrl, normalizeLanguage, plainQuery, splitName } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface OpenAlexWork {
@@ -16,7 +16,7 @@ interface OpenAlexWork {
   open_access?: { is_oa?: boolean; oa_url?: string | null } | null
   abstract_inverted_index?: Record<string, number[]> | null
   /** Bibliografski podaci; first_page ide u kandidata (FPZG stranica tvrdnje iz sažetka). */
-  biblio?: { first_page?: string | null } | null
+  biblio?: { first_page?: string | null; last_page?: string | null } | null
 }
 
 const TYPE_MAP: Record<string, SourceType> = {
@@ -50,6 +50,13 @@ export function isMislabelledBook(work: Pick<OpenAlexWork, 'type' | 'title' | 'd
   return Boolean(title) && (work.cited_by_count ?? 0) >= MISLABEL_MIN_CITED && !REVIEW_TITLE.test(title) && !NAME_LEAD.test(title)
 }
 
+/**
+ * OpenAlex zapisu knjige zna pripisati podatke jednog poglavlja (izmjereno: "Social Media, Politics and the State" ima autora Poella i
+ * stranice 67 do 87, a urednici su Trottier i Fuchs). Knjiga nema prvu stranicu, pa stranica veca od 1 odaje takav zapis.
+ */
+export const CHAPTER_AUTHOR_NOTE = 'Registar uz ovu knjigu vodi stranice jednog poglavlja, pa navedeni autor može biti autor poglavlja, a ne autor ili urednik knjige: provjeri na stranici nakladnika.'
+const hasChapterPages = (work: OpenAlexWork): boolean => Number(/^\d{1,5}$/.exec(work.biblio?.first_page?.trim() ?? '')?.[0] ?? 0) > 1
+
 export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCandidate | null {
   const title = (work.title ?? work.display_name ?? '').trim()
   const nativeId = work.id?.replace(/^https?:\/\/openalex\.org\//, '')
@@ -72,7 +79,7 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
   const oaUrl = work.open_access?.oa_url
   const landing = work.primary_location?.landing_page_url
   const doi = cleanDoi(work.doi)
-  return baseCandidate('openalex', nativeId, now, {
+  const candidate = baseCandidate('openalex', nativeId, now, {
     title,
     doi,
     authors: (work.authorships ?? []).map((a) => a.author?.display_name).filter((n): n is string => Boolean(n)).map(splitName),
@@ -86,8 +93,9 @@ export function normalizeOpenAlexWork(work: OpenAlexWork, now: Date): SourceCand
     language: normalizeLanguage(work.language),
     citedBy: work.cited_by_count ?? null,
     peerReviewed: (type === 'article' || type === 'conference') && sourceType === 'journal' || (type === 'conference' && sourceType === 'conference'),
-    firstPage: firstPageOf(work.biblio?.first_page),
+    firstPage: type === 'book' ? null : registryFirstPage(work.biblio?.first_page, work.biblio?.last_page),
   })
+  return type === 'book' && hasChapterPages(work) ? { ...candidate, registryNote: CHAPTER_AUTHOR_NOTE } : candidate
 }
 
 /** Pretraga OpenAlexa; `language` suzuje na jezik rada (npr. hrvatski radovi iz Hrčka koje OpenAlex indeksira). */
