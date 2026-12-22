@@ -8,7 +8,7 @@ import { runInTerminableWorker } from '../../materials/isolated-worker'
 import { coreOaByDoi } from './connectors/core'
 import { epmcOaByDoi } from './connectors/europepmc'
 import { jatsText } from './connectors/jats'
-import { openalexOaCopiesByDoi, openalexWorkIdentityByDoi, type OaCopy } from './connectors/openalex'
+import { OPENALEX_WORK_ID, openalexOaCopies, openalexWorkIdentity, type OaCopy } from './connectors/openalex'
 import { unpaywallCopiesByDoi } from './connectors/unpaywall'
 import { belongsToWork, hasCheckableTitle, isNoisyOcr, isUsableFullText, MIN_FULLTEXT_CHARS, paginationOf, withoutPagination, type Pagination } from './fulltext-quality'
 import { createHttpClient, type BytesResponse, type HttpClient } from './http'
@@ -112,7 +112,7 @@ function versionRank({ version, format }: OpenLocation): number {
   return 2
 }
 
-export async function resolveOpenLocations(doi: string | null, candidateUrl: string | null, http: HttpClient, env: Record<string, string | undefined>): Promise<OpenLocation[]> {
+export async function resolveOpenLocations(doi: string | null, candidateUrl: string | null, http: HttpClient, env: Record<string, string | undefined>, openalexId: string | null = null): Promise<OpenLocation[]> {
   const found: OpenLocation[] = []
   const seen = new Set<string>()
   const add = (via: OpenLocation['via'], copy: OaCopy) => {
@@ -129,12 +129,16 @@ export async function resolveOpenLocations(doi: string | null, candidateUrl: str
     let xmlUrl: string | null = null
     const [uw, oa, epmc, core] = await Promise.all([
       env.KATEDRA_CONTACT_EMAIL?.trim() ? attempt(() => unpaywallCopiesByDoi(http, doi, env)) : Promise.resolve([] as OaCopy[]),
-      attempt(() => openalexOaCopiesByDoi(http, doi, env)),
+      attempt(() => openalexOaCopies(http, doi, env)),
       attempt(async () => { const got = await epmcOaByDoi(http, doi); xmlUrl = got.xmlUrl; return single(got.pdfUrl) }),
       attempt(async () => single((await coreOaByDoi(http, doi, env)).pdfUrl)),
     ])
     for (const [via, copies] of [['unpaywall', uw], ['openalex', oa], ['europepmc', epmc], ['core', core]] as const) for (const copy of copies) add(via, copy)
     if (xmlUrl) found.push({ url: xmlUrl, via: 'europepmc', license: null, oaStatus: null, version: 'publishedVersion', format: 'jats' })
+  }
+  // Djelo bez DOI-ja: lokacije daje sam registar po svojem ID-u; adresa se nikad ne prima od klijenta.
+  if (!doi && openalexId && OPENALEX_WORK_ID.test(openalexId)) {
+    try { for (const copy of await openalexOaCopies(http, openalexId, env)) add('openalex', copy) } catch { /* registar nedostupan */ }
   }
   // Stabilno razvrstavanje: verzija, pa izravni PDF prije stranice; redoslijed registara ostaje unutar iste ocjene.
   const ranked = found.map((loc, order) => ({ loc, order })).sort((x, y) => versionRank(x.loc) - versionRank(y.loc) || Number(x.loc.landing ?? false) - Number(y.loc.landing ?? false) || x.order - y.order).map((x) => x.loc)
@@ -170,13 +174,13 @@ const LANDING_TIMEOUT_MS = 20_000
 const REJECTED_BEFORE = 'rejected_before'
 const REFUSAL = /HTTP (403|418|429)\b/
 
-export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'>, options: FullTextOptions = {}): Promise<FullTextResult> {
+export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'> & { openalexId?: string | null }, options: FullTextOptions = {}): Promise<FullTextResult> {
   const env = options.env ?? process.env
   const http = options.http ?? createFullTextHttpClient(env)
   const clock = options.clock ?? (() => Date.now())
   const maxBytes = Math.min(options.maxBytes ?? MAX_PDF_BYTES, MAX_PDF_BYTES)
   const candidateUrl = options.trustCandidateUrl === false ? null : candidate.oaPdfUrl
-  const locations = await resolveOpenLocations(candidate.doi, candidateUrl, http, env)
+  const locations = await resolveOpenLocations(candidate.doi, candidateUrl, http, env, candidate.openalexId ?? null)
   // PDF pogotka web pretrage (sluzbeni dokument ili izvor ocijenjen "da", discover.ts), nakon kopija iz registara. Adresa koju
   // je poslao klijent ide samo uz `clientWebPdf`.
   if (candidate.webPdfUrl && !locations.some((o) => o.url === candidate.webPdfUrl)) locations.push({ url: candidate.webPdfUrl, via: 'web', license: null, oaStatus: null, version: null })
@@ -302,7 +306,7 @@ export interface IngestedFullText {
 export type IngestFullTextResult = ({ ok: true } & IngestedFullText) | { ok: false; code: FullTextFailure | 'ingest_failed'; attempts: FullTextAttempt[]; message?: string }
 
 /** Podaci o radu koji pomazu prosuditi vrijede li oznake stranica punog teksta (firstPage iz metapodataka). */
-export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'> & { type?: SourceCandidate['type']; firstPage?: string | null; /** Prezimena autora (provjera da PDF pripada djelu). */ authors?: readonly string[] }
+export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'> & { /** OpenAlex ID djela bez DOI-ja (W i znamenke). */ openalexId?: string | null; type?: SourceCandidate['type']; firstPage?: string | null; /** Prezimena autora (provjera da PDF pripada djelu). */ authors?: readonly string[] }
 
 /**
  * Dohvat + ekstrakcija odlomaka s tiskanim oznakama stranica (isti kod kao u pregledniku, lib/evidence).
@@ -311,7 +315,7 @@ export type FullTextCandidate = Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'titl
  * prihvaceni rukopis) vrijedi kao tekst za tvrdnje, ali bez oznaka stranica (pagination: dropped).
  */
 export async function ingestOpenFullText(candidate: FullTextCandidate, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
-  const sourceId = `src_${stableHash(candidate.doi ?? candidate.oaPdfUrl ?? candidate.webPdfUrl ?? candidate.title).slice(0, 10)}`
+  const sourceId = `src_${stableHash(candidate.doi ?? candidate.openalexId ?? candidate.oaPdfUrl ?? candidate.webPdfUrl ?? candidate.title).slice(0, 10)}`
   let accepted: { record: EvidenceSourceRecord; pagination: Pagination } | null = null
   let hard: { message: string } | null = null
   // Identitet djela za provjeru PDF-a: naslov i autori kandidata, a bez naslova (ruta prima samo DOI) iz registra.
@@ -340,8 +344,9 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
       if (extracted && isNoisyOcr(record)) return 'unreadable'
       if (!identityLoaded) {
         identityLoaded = true
-        if (candidate.doi) {
-          try { identity = await openalexWorkIdentityByDoi(options.http ?? createFullTextHttpClient(options.env ?? process.env), candidate.doi, options.env ?? process.env) } catch { /* registar nedostupan: provjera se preskace */ }
+        const registryKey = candidate.doi ?? candidate.openalexId
+        if (registryKey) {
+          try { identity = await openalexWorkIdentity(options.http ?? createFullTextHttpClient(options.env ?? process.env), registryKey, options.env ?? process.env) } catch { /* registar nedostupan: provjera se preskace */ }
         }
       }
       // Odlomci iz PDF-a drugog rada bili bi citirani kao ovaj rad: kopija se odbija, pokusava se sljedeca.

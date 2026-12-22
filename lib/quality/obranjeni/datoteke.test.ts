@@ -235,7 +235,7 @@ const serverRecord = (sourceId: string): EvidenceSourceRecord => ({
 })
 const cand = (id: string, doi: string | null) => ({
   id, title: `T ${id}`, authors: [{ family: 'Bobba', given: 'Giuliano' }], year: 2019, venue: 'EPS', type: 'article' as const, doi, url: null, oaPdfUrl: null,
-  abstract: 'Populism on Facebook pays off.', language: 'en', citedBy: 1, provider: ['openalex' as const], peerReviewed: true, retrievedAt: '',
+  abstract: 'Populism on Facebook pays off.', language: 'en', citedBy: 1, provider: ['crossref' as const], peerReviewed: true, retrievedAt: '',
 })
 
 describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)', () => {
@@ -245,11 +245,18 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
       seen.push({ doi: candidate.doi, oaPdfUrl: candidate.oaPdfUrl, trust: options.trustCandidateUrl })
       return candidate.doi === '10.1000/a' ? { ok: true, record: serverRecord('src_1'), location: { url: 'https://x.org/a.pdf', via: 'openalex', license: null, oaStatus: null, version: null }, retrievedAt: '', pagination: 'listed' } : { ok: false, code: 'not_open_access', attempts: [] }
     }
-    const got = await fetchCaseFullText({ candidates: [cand('doi:10.1000/a', '10.1000/a'), cand('doi:10.1000/b', '10.1000/b'), cand('openalex:W1', null)], ingest })
+    const got = await fetchCaseFullText({ candidates: [cand('doi:10.1000/a', '10.1000/a'), cand('doi:10.1000/b', '10.1000/b'), cand('web:bez', null)], ingest })
     expect(seen).toEqual([{ doi: '10.1000/a', oaPdfUrl: null, trust: false }, { doi: '10.1000/b', oaPdfUrl: null, trust: false }])
     expect(got.records.map((r) => r.sourceId)).toEqual(['doi:10.1000/a'])
     expect(got.report).toMatchObject({ attempted: 2, withPassages: 1, passages: 1, failures: { not_open_access: 1 } })
     expect(fullTextCell({ ...got.report, passagesPerChapter: { Uvod: 1, Analiza: 0 } })).toBe('1/2 izvora, 1 odlomaka, poslano uz poglavlja 1')
+  })
+
+  it('djelo bez DOI-ja ide s OpenAlex ID-om, bez adrese kandidata', async () => {
+    const seen: unknown[] = []
+    const ingest: IngestFn = async (candidate) => { seen.push(candidate); return { ok: false, code: 'robots_disallowed', attempts: [] } }
+    await fetchCaseFullText({ candidates: [{ ...cand('openalex:W12', null), openAccess: true, oaPdfUrl: 'https://x.org/a.pdf' }], ingest })
+    expect(seen).toEqual([{ doi: null, oaPdfUrl: null, title: 'T openalex:W12', type: 'article', firstPage: null, openalexId: 'W12' }])
   })
 
   it('PDF web pogotka bez DOI-ja ulazi u isti broj pokusaja, s vrstom i autorima za provjeru pripadnosti', async () => {

@@ -12,6 +12,9 @@ export function candidate(id: string, extra: Partial<SourceCandidate> = {}): Sou
   }
 }
 
+/** Rad za koji nijedan registar ne kaže je li otvoren (samo Crossref): i dalje se pokušava. */
+const UNKNOWN = { provider: ['crossref' as const] }
+
 const record = (sourceId: string): EvidenceSourceRecord => ({
   sourceId, fileName: 'x.pdf', pageCount: 1, pageKind: 'printed', hints: {}, textChars: 10, ingestedAt: '2026-12-11T00:00:00.000Z',
   passages: [{ id: 'p1', sourceId, pageLabel: '3', pageKind: 'printed', passage: 1, text: 'Odlomak.', charStart: 0, charEnd: 8 }],
@@ -61,7 +64,7 @@ describe('candidates into the manuscript', () => {
   })
 
   it('full text targets: only sources on the list with a DOI, open copies first, capped', () => {
-    const list = [candidate('doi:10.1000/a'), candidate('doi:10.1000/b', { oaPdfUrl: 'https://x.org/b.pdf' }), candidate('openalex:W1'), candidate('doi:10.1000/c')]
+    const list = [candidate('doi:10.1000/a', UNKNOWN), candidate('doi:10.1000/b', { oaPdfUrl: 'https://x.org/b.pdf' }), candidate('openalex:W1'), candidate('doi:10.1000/c')]
     expect(fullTextTargets(list, new Set(['doi:10.1000/a', 'doi:10.1000/b', 'openalex:W1'])).map((c) => c.id)).toEqual(['doi:10.1000/b', 'doi:10.1000/a'])
     expect(fullTextTargets(list, new Set(list.map((c) => c.id)), 1)).toHaveLength(1)
   })
@@ -94,8 +97,8 @@ describe('full text fetch', () => {
 
   it('a web PDF without a DOI takes a slot by importance and is sent with its title; a source with neither is skipped', async () => {
     const web = candidate('web:azop.hr:1', { doi: null, title: 'Smjernice', type: 'report', webPdfUrl: 'https://azop.hr/s.pdf' })
-    const far = Array.from({ length: 12 }, (_, i) => candidate(`doi:10.1000/f${i}`))
-    const list = [candidate('doi:10.1000/a'), candidate('web:x', { doi: null }), web]
+    const far = Array.from({ length: 12 }, (_, i) => candidate(`doi:10.1000/f${i}`, UNKNOWN))
+    const list = [candidate('doi:10.1000/a', UNKNOWN), candidate('web:x', { doi: null }), web]
     const all = new Set([...list, ...far].map((c) => c.id))
     expect(fullTextTargets(list, all).map((c) => c.id)).toEqual(['web:azop.hr:1', 'doi:10.1000/a'])
     expect(fullTextTargets([...far, web], all, 6).map((c) => c.id)).not.toContain(web.id)
@@ -202,8 +205,8 @@ describe('probir: bibliografski podaci kandidata', () => {
 })
 
 describe('puni tekst po relevantnosti (test engina 2026-12-20)', () => {
-  const doi = (n: number, extra: Partial<SourceCandidate> = {}) => candidate(`doi:10.1000/r${n}`, extra)
-  it('nerelevantan izvor s otvorenom kopijom daleko niže na popisu ne istiskuje ključne zatvorene izvore', () => {
+  const doi = (n: number, extra: Partial<SourceCandidate> = {}) => candidate(`doi:10.1000/r${n}`, { ...UNKNOWN, ...extra })
+  it('nerelevantan izvor s otvorenom kopijom daleko niže na popisu ne istiskuje ključne izvore nepoznate dostupnosti', () => {
     const list = [...Array.from({ length: 10 }, (_, i) => doi(i)), doi(20, { oaPdfUrl: 'https://x.org/far.pdf' })]
     const picked = fullTextTargets(list, new Set(list.map((c) => c.id)), 6).map((c) => c.id)
     expect(picked).not.toContain('doi:10.1000/r20')
@@ -212,5 +215,37 @@ describe('puni tekst po relevantnosti (test engina 2026-12-20)', () => {
   it('negativna kontrola: otvorena kopija blizu vrha i dalje ide prva', () => {
     const list = [doi(1), doi(2), doi(3, { oaPdfUrl: 'https://x.org/3.pdf' })]
     expect(fullTextTargets(list, new Set(list.map((c) => c.id)), 6)[0].id).toBe('doi:10.1000/r3')
+  })
+})
+
+describe('zatvoreni izvori i djela bez DOI-ja (test engina 2026-12-22)', () => {
+  const ids = (list: SourceCandidate[], max?: number) => fullTextTargets(list, new Set(list.map((c) => c.id)), max).map((c) => c.id)
+
+  it('izvor koji je OpenAlex vratio kao zatvoren ne troši pokušaj; otvorena kopija iz drugog registra i nepoznata dostupnost ga vraćaju', () => {
+    const closed = candidate('doi:10.1000/z')
+    const other = candidate('doi:10.1000/s', { provider: ['openalex', 'semanticscholar'], oaPdfUrl: 'https://repo.example.org/s.pdf' })
+    const hrcak = candidate('doi:10.1000/h', { provider: ['openalex', 'hrcak'] })
+    expect(ids([closed, candidate('doi:10.1000/n', UNKNOWN), other, hrcak], 3).sort()).toEqual(['doi:10.1000/h', 'doi:10.1000/n', 'doi:10.1000/s'])
+    expect(ids([closed])).toEqual([])
+  })
+
+  it('službeni PDF web pogotka zadržava mjesto i kad je OpenAlex zapis zatvoren', () => {
+    expect(ids([candidate('web:azop.hr:1', { doi: null, provider: ['web', 'openalex'], webPdfUrl: 'https://azop.hr/s.pdf' })])).toEqual(['web:azop.hr:1'])
+  })
+
+  it('djelo bez DOI-ja ide s OpenAlex ID-om, bez adrese repozitorija, a zapis se vraća pod id-om izvora', async () => {
+    const thesis = candidate('openalex:W2605989063', { openAccess: true, oaPdfUrl: 'https://repozitorij.example.org/a.pdf', url: 'https://repozitorij.example.org/a' })
+    const odd = candidate('openalex:W1/../x', { openAccess: true })
+    const targets = fullTextTargets([thesis, odd], new Set([thesis.id, odd.id]))
+    expect(targets.map((c) => c.id)).toEqual([thesis.id])
+    const bodies: string[] = []
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(String(init.body))
+      return new Response(JSON.stringify({ results: [{ openalex: 'W2605989063', ok: true, record: record('src_x') }] }), { status: 200 })
+    })
+    const out = await fetchFullTexts('p1', targets, { fetchImpl: fetchImpl as unknown as typeof fetch })
+    expect(JSON.parse(bodies[0])).toEqual({ projectId: 'p1', dois: [], works: ['W2605989063'] })
+    expect(bodies[0]).not.toContain('repozitorij')
+    expect(out.records.map((r) => r.sourceId)).toEqual([thesis.id])
   })
 })

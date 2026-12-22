@@ -26,7 +26,7 @@ function candidate(n: number): SourceCandidate {
   return {
     id: `doi:10.1000/t${n}`, title: `Turizam i prihod ${n}`, authors: [{ family: 'Horvat', given: 'Ana' }], year: 2020, venue: 'Acta Turistica', type: 'article',
     doi: `10.1000/t${n}`, url: null, oaPdfUrl: n === 1 ? 'https://example.org/t1.pdf' : null, abstract: `Sažetak ${n}.`, language: 'hr', citedBy: 3,
-    provider: ['openalex'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00.000Z',
+    provider: ['crossref'], peerReviewed: true, retrievedAt: '2026-12-11T00:00:00.000Z',
   }
 }
 
