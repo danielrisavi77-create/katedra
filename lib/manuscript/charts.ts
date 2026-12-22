@@ -81,11 +81,11 @@ export function chartText(data: ChartData): string {
 
 export function parseChartText(paragraph: string): TiptapNode | null {
   const { lines, colors } = takeColorsLine(paragraph.split('\n').map((line) => line.trim()).filter(Boolean))
-  const head = /^Grafikon \((stupci|linija)\):\s*(.*)$/.exec(lines[0] ?? '')
+  const head = /^Grafikon(?: \d+\.?)? \((stupci|linija)\):\s*(.*)$/.exec(lines[0] ?? '')
   if (!head || lines.length < 3 || !/^Izvor:/.test(lines[lines.length - 1])) return null
   const body = lines.slice(1, -1)
   if (!body.every((line) => line.startsWith('|'))) return null
-  const node = chartNode({ caption: head[2], source: lines[lines.length - 1].replace(/^Izvor:\s*/, ''), kind: head[1] as ChartKind, rows: parsePastedTable(body.join('\n')), ...colorsField(colors) })
+  const node = chartNode({ caption: head[2], source: lines[lines.length - 1].replace(/^Izvor:\s*/, ''), kind: head[1] as ChartKind, rows: parsePastedTable(body.filter((line) => !/^[\s|:-]+$/.test(line)).join('\n')), ...colorsField(colors) })
   return chartData(node) ? node : null
 }
 

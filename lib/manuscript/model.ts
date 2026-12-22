@@ -144,8 +144,11 @@ function subheadingNode(paragraph: string): TiptapNode | null {
   return { type: 'heading', attrs: { level: depth >= 3 ? 3 : 2 }, content: [{ type: 'text', text: paragraph }] }
 }
 
+/** Prikaz koji je model razdvojio praznim redcima (natpis, retci, izvor) opet je jedan blok, inače ostaje samo natpis. */
+const joinedDrawings = (text: string): string => text.replace(/^((?:Dijagram|Grafikon)(?: \d+\.?)? \((?:tijek|hijerarhija|uzrok|crta|matrica|stupci|linija)\):[^\n]*)\s*\n+((?:[ \t]*\|[^\n]*\n)+)\s*(Izvor:)/gmu, (_whole, head: string, rows: string, source: string) => `${head.trimEnd()}\n${rows}${source}`)
+
 export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
-  const content = withMarkdownTables(text
+  const content = withMarkdownTables(joinedDrawings(text)
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)

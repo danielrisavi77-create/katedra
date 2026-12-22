@@ -362,7 +362,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
         const prev = written.length ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) } : previous
         const ceiling = nextCeiling(initial, used, part.index - 1, cap, part.minWords)
         const partPlan = ceiling > 0 ? budgetedPlan(plan, section, new Map([[part.index, ceiling]])) : plan
-        const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: partPlan, previousChapter: prev, ...evidenceContext })
+        const answer = ask(`poglavlje-${tag}-dio-${part.index}`, { kind: 'chapter_draft', sectionId: section.id, part: part.index }, { plan: partPlan, previousChapter: prev, proposed: { ...Object.fromEntries(texts), ...(stitched ? { [section.id]: stitched } : {}) }, ...evidenceContext })
         if (!answer) return result
         const short = shorten(`poglavlje-${tag}-dio-${part.index}-skracivanje`, bodyOf(answer.text), ceiling, part.index)
         if (short.pending) return result
@@ -375,7 +375,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
       const planned = chapter && chapter.pages > 0 ? pagesToWords(chapter.pages) : 0
       const ceiling = wholeChapterCeiling(planned, share, cap, floor)
       const chapterPlan = ceiling > 0 ? budgetedPlan(plan, section, new Map(), ceiling) : plan
-      const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan: chapterPlan, previousChapter: previous, ...evidenceContext })
+      const answer = ask(`poglavlje-${tag}`, { kind: 'chapter_draft', sectionId: section.id }, { plan: chapterPlan, previousChapter: previous, proposed: Object.fromEntries(texts), ...evidenceContext })
       if (!answer) return result
       const short = shorten(`poglavlje-${tag}-skracivanje`, bodyOf(answer.text), ceiling, 0)
       if (short.pending) return result
@@ -522,6 +522,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
       return { id: s.id, title: s.title, role, text: role === 'literatura' ? referencesText : readerText(texts.get(s.id) ?? '') }
     }).filter((s) => wordCount(s.text) > 0 || s.role === 'literatura'),
     sources: orderedSources,
+    libraryOrder: sources.map((source) => source.id),
   }
   result.status = 'gotovo'
   return result

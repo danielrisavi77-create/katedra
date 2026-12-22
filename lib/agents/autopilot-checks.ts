@@ -18,6 +18,7 @@ import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
 import { INTERNAL_LOCATOR, INTERNAL_LOCATOR_NOTE } from '../manuscript/citation-check'
 import { citedFamilies } from '../manuscript/footnote-citations'
+import { carriedConflicts } from '../manuscript/carry-over'
 import { documentText } from '../manuscript/model'
 import { splitInlineFootnotes } from '../manuscript/footnotes'
 import { legalCitationKey } from '../academic/legal-source'
@@ -361,6 +362,7 @@ export function priorChapterText(sections: readonly Pick<ManuscriptSectionV1, 'i
     .map((section) => drafts[section.id] ?? documentText(section.content)).filter((text) => text.trim()).join('\n\n')
 }
 
+const BEFORE_METHOD: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature'])
 /** Nalazi o cijelom radu: u jednom poglavlju prag, test ili presuda s pravom ne stoje. */
 const PAPER_SCOPE_IDS: ReadonlySet<string> = new Set(['statistika-alfa-nedeklarirana', 'statistika-test-neimenovan', 'hipoteza-bez-presude', 'hipoteza-rupa-numeracije'])
 
@@ -374,6 +376,8 @@ function paperScopeFindings(input: ChapterCheckInput, own: ReturnType<typeof che
   const notApplicable: string[] = []
   if (own.statistics.status === 3) notApplicable.push('check_statistika: poglavlje ne prijavljuje nijednu p-vrijednost')
   else if (input.priorText === undefined) notApplicable.push('razina značajnosti i naziv testa: ranija poglavlja nisu predana provjeri')
+  // Prag se deklarira u Metodi: ranije poglavlje ga još ne može imati, a njegove p-vrijednosti pripadaju izvorima.
+  else if (BEFORE_METHOD.has(role)) notApplicable.push('razina značajnosti i naziv testa: provjeravaju se od Metode nadalje')
   else for (const id of ['statistika-alfa-nedeklarirana', 'statistika-test-neimenovan']) wanted.add(id)
   if (role !== 'zakljucak') notApplicable.push('check_hipoteze: presude hipotezama provjeravaju se u zaključku, nad cijelim radom')
   else if (input.priorText === undefined) notApplicable.push('check_hipoteze: ranija poglavlja nisu predana provjeri')
@@ -478,6 +482,11 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     const role = sectionRole(input.section.title, input.section.kind)
     for (const item of checkField({ text: input.text, discipline: input.discipline, role, sectionTitle: input.section.title, priorText: input.priorText })) {
       findings.push({ id: item.id, source: 'struka', level: 'SIGNAL', message: item.message, advice: item.advice, ...(item.excerpt ? { excerpt: clip(item.excerpt) } : {}), part: partOf(item.excerpt, input.parts) })
+    }
+  })
+  guard('vrijednosti iz ranijih poglavlja', () => {
+    for (const item of carriedConflicts(input.priorText ?? '', input.text)) {
+      findings.push({ id: 'vrijednost-drukcija-od-ranije', source: 'brojke', level: 'SIGNAL', message: `"${item.label}" ovdje iznosi ${item.found}, a u ranijem dijelu rada ${item.earlier}`, advice: 'Prepiši vrijednost iz tablice ili izračuna u kojem je nastala; ako je razlika namjerna (drugi uvjet), napiši uvjet u istoj rečenici.', excerpt: clip(item.sentence), part: partOf(item.sentence, input.parts) })
     }
   })
   findings.push(...markerFindings(input.text), ...internalLocatorFindings(input.text))
