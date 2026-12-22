@@ -26,6 +26,7 @@ import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FoundSourcesPanel } from './sources/found-sources-panel'
 import { WorkSources } from './sources/work-sources'
+import { SourceExport } from './sources/source-export'
 import type { SourceScreeningUpdate } from '../../../lib/manuscript/source-verdict'
 import type { ProjectDrawerTab } from './project-navigation-routing'
 
@@ -163,6 +164,7 @@ export function ProjectDrawer({
             <section>
               <p className="pis-kicker">Lokalna biblioteka</p><h3>Literatura uz rukopis.</h3>
               <WorkSources manuscript={manuscript} onAddSource={onAddSource} onRemoveSource={onRemoveSource} onUpdateSources={onUpdateSources} onReplaceSource={onReplaceSource} />
+              <SourceExport sources={manuscript.sources} />
               <FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} onRemoveSource={onRemoveSource} />
             </section>
           )}
