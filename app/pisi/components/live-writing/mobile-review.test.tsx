@@ -36,22 +36,33 @@ function mount(s: LiveSession, extra: Record<string, unknown> = {}) {
 }
 
 describe('mobile studio review access', () => {
-  it('shows the audit findings on the finished screen so flagged text can be inspected', async () => {
+  it('shows the audit findings in the document and leads to them from the review tab', async () => {
+    const user = userEvent.setup()
     mount(session('completed'))
-    await userEvent.setup().click(screen.getByRole('button', { name: /cijeli rad/i }))
-    expect(screen.getByText('Teza nije potkrijepljena.')).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Završni pregled' }).textContent).toContain('Teza nije potkrijepljena.')
+    await user.click(screen.getByRole('button', { name: /^Pregled rada/ }))
+    await user.click(screen.getByRole('tab', { name: 'Provjera' }))
+    expect(screen.getByRole('region', { name: 'Prije predaje' }).textContent).toContain('Pročitaj 1 važan nalaz')
   })
 
-  it('offers bulk accept only after the run completed', async () => {
-    const user = userEvent.setup()
+  it('offers bulk accept and the whole work only after the run completed', async () => {
     const onAcceptAll = vi.fn()
     const running = mount(session('running'), { onAcceptAll })
-    await user.click(screen.getByRole('button', { name: /cijeli rad/i }))
-    expect(screen.queryByRole('button', { name: 'Prihvati sve' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Prihvati sve/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Otvori cijeli rad' })).toBeNull()
     running.unmount()
     mount(session('completed'), { onAcceptAll })
-    await user.click(screen.getByRole('button', { name: /cijeli rad/i }))
-    expect(screen.getByRole('button', { name: 'Prihvati sve' })).toBeTruthy()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Prihvati sve (2)' }))
+    expect(onAcceptAll).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Otvori cijeli rad' })).toBeTruthy()
+  })
+
+  it('lets the student remove the finish card without losing the way to the whole work', async () => {
+    const user = userEvent.setup()
+    mount(session('completed'))
+    await user.click(screen.getByRole('button', { name: 'Makni karticu' }))
+    expect(screen.queryByRole('region', { name: 'Rad je napisan' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Otvori cijeli rad' })).toBeTruthy()
   })
 })
 

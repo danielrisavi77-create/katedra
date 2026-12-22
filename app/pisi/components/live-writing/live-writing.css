@@ -194,6 +194,7 @@ h5.lws-subheading { font-style: italic; }
 .lws-plan .lws-edit { margin-top: 14px; }
 .lws-plan .lws-edit label { display: block; margin-bottom: 6px; font-weight: 600; }
 .lws-cite { margin: 14px 0 0; padding: 14px 16px; }
+.lws-cite[data-clean] { padding: 0; background: none; }
 .lws-cite-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
 .lws-cite-head h4, .lws-audit-group h4 { font: 600 15px/1.4 var(--pis-sans); }
 .lws-audit-group h4 { margin-top: 16px; }
@@ -258,6 +259,7 @@ button.lws-row:disabled { opacity: .55; cursor: default; }
 
 /* Uski raspored: jedan list, agenti u tekstu i u plutajućoj traci na dnu */
 .lws[data-compact] .lws-top { padding: 10px 14px 6px 16px; }
+.lws[data-compact] .lws-mark { display: none; }
 .lws[data-compact] .lws-body { grid-template-columns: minmax(0, 1fr); background: var(--desk-top); }
 .lws[data-compact] .lws-stage { border-radius: 22px 22px 0 0; background: var(--desk-paper); overflow: hidden; }
 .lws[data-compact] .lws-scroll { padding: 0; }
@@ -277,9 +279,9 @@ button.lws-row:disabled { opacity: .55; cursor: default; }
 .lws-now .lws-agent-mark + .lws-agent-mark { width: 22px; height: 22px; margin-left: -9px; border-radius: 8px; box-shadow: 0 0 0 2.5px var(--desk-panel); animation: none; }
 .lws-now .lws-agent-mark + .lws-agent-mark .lws-icon { width: 12px; height: 12px; }
 .lws-dock .lws-composer { padding: 0 12px 12px; border-top: 0; }
-.lws-dock .lws-finish { margin: 0; padding: 18px 18px 6px; border-radius: 0; background: none; }
+.lws-dock .lws-finish { margin: 0; padding: 18px; border-radius: 0; background: none; }
 .lws-dock .lws-finish .lws-btn { flex: 1 1 auto; }
-.lws-approve { padding: 18px 18px 4px; }
+.lws-approve { padding: 18px; }
 .lws-approve p { margin: 0 0 12px; }
 .lws[data-compact] .lws-backdrop { place-items: end stretch; padding: 0; }
 .lws[data-compact] .lws-sheet-dialog { width: 100%; max-height: 82vh; border-radius: 26px 26px 0 0; }
@@ -344,6 +346,7 @@ table.pg-block th { font-weight: 700; }
 .pg-editor { min-height: 60vh; outline: none; }
 .lws .pg-editor:focus-visible { outline: none; }
 .pg-editor > * { margin: 0 0 var(--doc-after); }
+.lws-whole:not([data-compact]) .pg-editor > p { text-align: var(--doc-align, left); }
 .pg-editor :is(h2, h3) { margin: 1em 0 .4em; font: 700 1em/1.4 var(--doc-font); }
 .pg-editor h3 { font-style: italic; }
 .pg-editor :is(ul, ol) { padding-left: 1.27cm; }
@@ -366,7 +369,7 @@ table.pg-block th { font-weight: 700; }
 .lws-whole[data-compact] .lws-whole-nav { width: 100%; }
 .lws-whole[data-compact] .lws-whole-nav .lws-btn { flex: 1; padding: 8px 6px; font-size: 14px; }
 
-@keyframes lws-caret { 0%, 60% { opacity: 1; } 61%, 100% { opacity: .55; } }
+@keyframes lws-caret { 0%, 60% { background-color: var(--agent); } 61%, 100% { background-color: transparent; } }
 @keyframes lws-breathe { 50% { opacity: .55; } }
 @keyframes lws-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--agent) 55%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
 @keyframes lws-rise { from { opacity: 0; transform: translateY(8px); } }

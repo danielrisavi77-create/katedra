@@ -117,7 +117,11 @@ function Contents({ session, manuscript, onJump, onOpenWhole, wholeBlocked }: Wo
   )
 }
 
-const who = (source: ManuscriptSourceV1) => [firstAuthorLabel(source.authors) || source.title, source.year].filter(Boolean).join(', ')
+const who = (source: ManuscriptSourceV1) => {
+  const people = (source.authors ?? '').split(';').map((item) => firstAuthorLabel(item.trim())).filter(Boolean)
+  const names = people.length > 2 ? `${people[0]} i sur.` : people.join(' i ')
+  return [names || source.title, source.year].filter(Boolean).join(', ')
+}
 
 function sourceHref(source: ManuscriptSourceV1): string | null {
   const value = source.urlOrDoi?.trim()

@@ -109,8 +109,8 @@ export function PageEditor({ title, content, plain, anchor, onSave, tools }: {
         </form>
       ) : (
         <div className="lws-tools" role="toolbar" aria-label="Oblikovanje">
-          {!plain && tool('Masno', <b>B</b>, () => editor.chain().focus().toggleBold().run(), active?.bold)}
-          {!plain && tool('Kurziv', <b><em>I</em></b>, () => editor.chain().focus().toggleItalic().run(), active?.italic)}
+          {!plain && tool('Masno', <b aria-hidden="true">B</b>, () => editor.chain().focus().toggleBold().run(), active?.bold)}
+          {!plain && tool('Kurziv', <b aria-hidden="true"><em>I</em></b>, () => editor.chain().focus().toggleItalic().run(), active?.italic)}
           {!plain && tool('Naslov', icon('heading'), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), active?.heading)}
           {!plain && tool('Popis', icon('list'), () => editor.chain().focus().toggleBulletList().run(), active?.list)}
           {tool('Fusnota', icon('footnote'), () => setNote(active?.footnote ? { text: String(editor.getAttributes('footnote').text || ''), existing: true } : { text: '', existing: false }), active?.footnote)}

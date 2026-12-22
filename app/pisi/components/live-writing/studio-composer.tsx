@@ -32,7 +32,7 @@ export function StudioComposer({ target, busy, progress, onSend, onCancel }: Stu
           ? <button type="button" className="lws-round is-primary" aria-label="Prekini izmjenu" onClick={onCancel}><StudioIcon name="close" /></button>
           : <button type="submit" className="lws-round is-primary" aria-label="Pošalji zahtjev" disabled={!target || !text.trim()}><StudioIcon name="send" /></button>}
       </div>
-      <p id={hintId} className="lws-composer-hint">{busy && progress ? `Mijenjam ${progress.chapter} (${progress.step} od ${progress.steps})…` : target ? `Djeluje na: ${target}. AI izmjena troši proračun paketa; vlastito uređivanje je besplatno.` : 'Vlastito uređivanje je uvijek besplatno.'}</p>
+      <p id={hintId} className="lws-composer-hint">{busy && progress ? `Mijenjam ${progress.chapter} (${progress.step} od ${progress.steps})…` : target ? `Mijenja ${target}. Troši AI proračun; vlastito uređivanje je besplatno.` : 'Vlastito uređivanje je uvijek besplatno.'}</p>
     </form>
   )
 }

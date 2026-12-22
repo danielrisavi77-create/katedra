@@ -10,7 +10,7 @@ export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
   const open = check.status === 'failed' || Boolean(check.stale)
   const noFindings = check.status !== 'running' && check.findings.length === 0
   return (
-    <section className="lws-cite" data-status={check.status} aria-label="Provjera citata" aria-busy={check.status === 'running'}>
+    <section className="lws-cite" data-status={check.status} data-clean={noFindings && !check.aiFailed && !check.stale || undefined} aria-label="Provjera citata" aria-busy={check.status === 'running'}>
       <header className="lws-cite-head">
         <h4>Provjera citata</h4>
         <p className="lws-cite-summary" aria-live="polite">{summary}</p>

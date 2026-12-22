@@ -184,7 +184,7 @@ export function ChapterView({ task, chapter, session, interactive, busy, actions
       ) : (
         <p className="lws-note">{task.activity || 'Ovaj dio je preskočen.'}</p>
       )}
-      {!editing && <div className="lws-chapter-side">
+      {!editing && (!streaming || chapter.policyNotice || chapter.checks) && <div className="lws-chapter-side">
         {chapter.text && task.status === 'error' && <p className="lws-note is-error">{task.error}</p>}
         {chapter.policyNotice && chapter.text && <p className="lws-note is-warning" role="note">{chapter.policyNotice}</p>}
         {chapter.interrupted && task.status !== 'error' && <p className="lws-note">Pisanje je prekinuto, pa je ovo samo dio poglavlja. Prije prihvata provjeri je li dovoljan.</p>}

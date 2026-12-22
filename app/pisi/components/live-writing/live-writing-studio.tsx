@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { evaluatePlanGate } from '../../../../lib/academic/plan-gate'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
@@ -179,6 +179,10 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
     return outcome
   }
 
+  // Nova odluka ili odgovor ostaje na vidiku, kao u razgovoru.
+  const feedSize = feed.length + messages.length
+  useEffect(() => { const log = rootRef.current?.querySelector('.lws-log, .lws-dock-feed'); if (log) log.scrollTop = log.scrollHeight }, [feedSize, feedOpen])
+
   const jumpTo = (taskId: string, match?: string) => {
     follow.pause()
     setOverview(null)
@@ -255,8 +259,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
               <ul aria-label="Agenti">{agents.map((agent) => <li key={agent.key} data-state={agent.state}><AgentMark agent={agent.key} state={agent.state} /><span><strong>{agent.name}</strong>{agent.line}</span></li>)}</ul>
             </div>
             <div className="lws-log" tabIndex={0} role="region" aria-label="Tijek rada">{feedList}</div>
-            {finish}
-            {composer}
+            {finish || composer}
           </aside>
         )}
 
@@ -313,20 +316,20 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
 
         {compact && !editingId && (
           <div className="lws-dock">
-            {feedOpen && <div className="lws-dock-feed">{feedList}{stop}</div>}
+            {feedOpen && !planToApprove && !finishCard && <div className="lws-dock-feed">{feedList}{stop}</div>}
             {planToApprove ? (
               <div className="lws-approve">
                 <p>Ništa se ne piše dok ne odobriš plan.</p>
                 <button type="button" className="lws-btn is-primary is-wide" disabled={!planPasses} onClick={() => { props.onApprovePlan?.() }}>Odobri plan i počni pisati</button>
               </div>
             ) : finish}
-            <div className="lws-now">
+            {planToApprove || finishCard ? <p className="k-visually-hidden">{status}</p> : <div className="lws-now">
               {lead && <button type="button" className="lws-now-toggle" aria-expanded={feedOpen} aria-label={feedOpen ? 'Sakrij tijek rada' : 'Prikaži tijek rada'} onClick={() => setFeedOpen((value) => !value)}><AgentMark agent={lead.key} state={lead.state} />{others.map((agent) => <AgentMark key={agent.key} agent={agent.key} state="running" />)}</button>}
               <p>{lead && <strong>{lead.name} </strong>}{status}{reason && live && <span className="lws-reason"> {reason}</span>}</p>
               {controls(true)}
               {finished && !finishCard && openWhole && <button type="button" className="lws-round" aria-label="Otvori cijeli rad" onClick={openWhole}><StudioIcon name="pages" /></button>}
-            </div>
-            {composer}
+            </div>}
+            {!planToApprove && !finishCard && composer}
           </div>
         )}
       </div>

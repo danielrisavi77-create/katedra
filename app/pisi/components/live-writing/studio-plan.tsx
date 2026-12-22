@@ -14,6 +14,7 @@ function planBadge(plan: AutopilotPlan, streaming: boolean, awaiting: boolean): 
   return plan.origin === 'fallback' ? 'Kanonska struktura' : 'Prijedlog'
 }
 
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const sourcesLine = (sources: readonly string[] = [], extra: readonly string[] = []) => [
   sources.length ? `izvori ${sources.join(', ')}` : '',
   extra.length ? `tek naći ili prikupiti: ${extra.join('; ')}` : '',
@@ -51,7 +52,7 @@ export function PlanCard({ plan, sources, streaming, canRevise, compact, onRevis
               <span className="lws-plan-title">{chapter.title}</span>
               {chapter.pages > 0 && chapter.role !== 'literatura' && <span className="lws-plan-pages"> · oko {chapter.pages} str. ({pagesToWords(chapter.pages)} riječi)</span>}
               {chapter.content && <span className="lws-plan-content">{chapter.content}</span>}
-              {sourcesLine(chapter.sources, chapter.additionalSources) && <span className="lws-plan-content">Izvori: {sourcesLine(chapter.sources, chapter.additionalSources)}</span>}
+              {sourcesLine(chapter.sources, chapter.additionalSources) && <span className="lws-plan-content">{upperFirst(sourcesLine(chapter.sources, chapter.additionalSources))}</span>}
               {chapter.subchapters && chapter.subchapters.length > 0 && (
                 <ol className="lws-plan-subchapters" aria-label={`Potpoglavlja: ${chapter.title}`}>
                   {chapter.subchapters.map((sub, subIndex) => (
@@ -59,7 +60,7 @@ export function PlanCard({ plan, sources, streaming, canRevise, compact, onRevis
                       <span className="lws-plan-title">{sub.title}</span>
                       {sub.words > 0 && <span className="lws-plan-pages"> · oko {sub.words} riječi</span>}
                       {sub.content && <span className="lws-plan-content">{sub.content}</span>}
-                      {sourcesLine(sub.sources, sub.additionalSources) && <span className="lws-plan-content">Izvori: {sourcesLine(sub.sources, sub.additionalSources)}</span>}
+                      {sourcesLine(sub.sources, sub.additionalSources) && <span className="lws-plan-content">{upperFirst(sourcesLine(sub.sources, sub.additionalSources))}</span>}
                     </li>
                   ))}
                 </ol>
