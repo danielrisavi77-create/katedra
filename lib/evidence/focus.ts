@@ -26,6 +26,8 @@ export interface PassageFocus {
   topic?: string
   /** Izvori (id) koje plan dodjeljuje dijelu. */
   planned?: readonly string[]
+  /** Natpisi tablica koje plan stavlja u ovaj dio: njihovi redci i stupci traže građu jednako kao naslov. */
+  table?: string
 }
 
 /** Najbolji odlomak planiranog izvora diže se na ovaj udio najboljeg uopće, ali najviše PLANNED_LIFT_MAX puta. */
@@ -128,6 +130,7 @@ export function focusWeights(focus: PassageFocus): Map<string, number> {
   add(focus.sourceTitles, SOURCE_TITLE_WEIGHT)
   add(withoutPlanWords(focus.text ?? ''), TEXT_WEIGHT)
   add(withoutPlanWords(focus.title ?? ''), TITLE_WEIGHT)
+  add(withoutPlanWords(focus.table ?? ''), TEXT_WEIGHT)
   // Riječi naslova rada stoje u gotovo svakom odlomku: ne razlikuju potpoglavlja, pa vrijede manje od vlastitih riječi dijela.
   if (focus.topic) {
     for (const token of [...focusTokens(focus.topic), ...tokenize(translations(focus.topic))]) { const weight = weights.get(token); if (weight) weights.set(token, weight * TOPIC_SHARE) }
@@ -159,10 +162,59 @@ const ASKS_DEFINITION = /određenj|definici|(?<!\p{L})poj(?:am|mov|mom)|značenj
 const ASKS_FACTS = /činjenic/iu
 const needsOf = (focus: PassageFocus): FocusNeeds => {
   const own = `${focus.title ?? ''}. ${focus.text ?? ''}`
-  return { formula: ASKS_FORMULA.test(own), table: ASKS_TABLE.test(own), definition: ASKS_DEFINITION.test(own), facts: ASKS_FACTS.test(own), future: ASKS_FUTURE.test(own) }
+  return { formula: ASKS_FORMULA.test(own), table: Boolean(focus.table) || ASKS_TABLE.test(own), definition: Boolean(focus.table) || ASKS_DEFINITION.test(own), facts: ASKS_FACTS.test(own), future: ASKS_FUTURE.test(own) }
 }
 /** Rečenica koja određuje pojam ili ga dijeli na vrste. */
 const DEFINES = /\b(?:(?:is|are|be|been|was) (?:commonly |usually |often )?(?:defined|understood|classified|divided|described) (?:as|into|in)|refers? to|(?:defines?|defined) \p{L}+ as|definitions? of|consists? of (?:two|three|four|five|six))\b|(?<!\p{L})(?:definir\p{L}+|podrazumijeva|označava|naziva(?:mo)? se|određuje se kao|klasificira|dijeli se na|razlikuju se|radi se o|podjel\p{L}+ na|(?:I|II|III|IV)\. (?:stup|stad|razr))/iu
+/** Granice ljestvice u nabrajanju ("visok rizik (10-12)"): retci tablice zapisani u rečenici. */
+const carriesScale = (text: string): boolean => (text.match(/\(\s?(?:[<>≤≥]\s?)?\d+(?:[.,]\d+)?\s?(?:[-–]\s?\d+(?:[.,]\d+)?|%)?\s?\)/g)?.length ?? 0) >= 3 && /\d\s?[-–]\s?\d/.test(text)
+const ORDINALS: ReadonlyArray<readonly [RegExp, number]> = [[/^(?:prv|first$|premi)/, 1], [/^(?:drug|second$|deuxi)/, 2], [/^(?:trec|third$|troisi)/, 3], [/^(?:cetvrt|fourth$|quatri)/, 4], [/^(?:pet[aio]|fifth$)/, 5]]
+const ROMAN: Readonly<Record<string, number>> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6 }
+const ordinalOf = (word: string): number => ROMAN[word] ?? (/^[1-9]$/.test(word) ? Number(word) : ORDINALS.find(([pattern]) => pattern.test(word))?.[1] ?? 0)
+/** Što se u nabrajanju redom broji: stupnjevi, stadiji, faze, razine (hr, en, fr). */
+const SERIES_NOUN = /^(?:stup(?:anj|nj)|stadij|faz[aeu]|razin|kategorij|razred|stage|grade|phase|level|category|class$|niveau|stade)/
+/** Članovi niza u odlomku ("II. stupanj", "u trećem stupnju", "stage 3"): vrsta niza i redni brojevi. */
+export function seriesOf(text: string): Map<string, Set<number>> {
+  const out = new Map<string, Set<number>>()
+  const words = foldDiacritics(text).split(/[^a-z0-9]+/).filter(Boolean)
+  words.forEach((word, index) => {
+    if (!SERIES_NOUN.test(word)) return
+    const n = ordinalOf(words[index - 1] ?? '') || ordinalOf(words[index + 1] ?? '')
+    if (n) { const key = word.slice(0, 4); out.set(key, (out.get(key) ?? new Set()).add(n)) }
+  })
+  return out
+}
+/** Članovi istog niza stoje u izvoru blizu: toliko rednih brojeva odlomka i najviše toliko odlomaka uz jedan izabrani. */
+const SERIES_GAP = 6
+const SERIES_MAX = 3
+
+/**
+ * Odlomak s jednim stupnjem ili kategorijom povlači odlomke istog izvora koji nose ostale članove niza: rez odlomka na granici
+ * duljine ostavljao je tablicu s prvim retkom, iako puni tekst opisuje i ostale (test engina 2026-12-22, stupnjevi dekubitusa).
+ */
+export function withSeries<T extends { sourceId: string; passage: number; pageLabel: string | null; text: string }>(chosen: readonly T[], pool: readonly T[], focus: PassageFocus): T[] {
+  const needs = needsOf(focus)
+  if (!needs.definition && !needs.table) return [...chosen]
+  const own = new Set(focusTokens(`${focus.title ?? ''} ${focus.text ?? ''} ${focus.table ?? ''}`))
+  const taken = new Set(chosen)
+  return chosen.flatMap((item) => {
+    const series = seriesOf(item.text)
+    const wanted = [...series.keys()].filter((key) => [...own].some((token) => token.startsWith(key)))
+    if (!wanted.length) return [item]
+    const seen = new Map(wanted.map((key) => [key, new Set(series.get(key))]))
+    const added = pool.filter((other) => other.sourceId === item.sourceId && !taken.has(other) && other.passage >= item.passage && other.passage - item.passage <= SERIES_GAP)
+      .sort((a, b) => a.passage - b.passage)
+      .filter((other) => {
+        const next = seriesOf(other.text)
+        const fresh = wanted.filter((key) => [...(next.get(key) ?? [])].some((n) => !seen.get(key)?.has(n)))
+        for (const key of fresh) for (const n of next.get(key) ?? []) seen.get(key)?.add(n)
+        return fresh.length > 0
+      }).slice(0, SERIES_MAX)
+    for (const other of added) taken.add(other)
+    return [item, ...added]
+  })
+}
+
 /** Najava vlastite strukture i ciljeva izvora: ne nosi tvrdnju. */
 const SIGNPOST = /\b(?:article|paper|study|chapter) (?:is|proceeds) (?:structured|organi[sz]ed|divided)|\bin section \d|\bsection \d+ (?:addresses|presents|describes|discusses)|\bthe (?:second|third|fourth|final) section\b|^H\d+[a-z]?\s*[:.)]|(?:cilj|problem|predmet|svrha) (?:ovog(?:a)? )?(?:rada|istraživanja)(?!\p{L})|(?<!\p{L})u (?:ovom(?:e)? )?radu (?:se|autor\p{L}*) (?:\p{L}+ )?(?:analizira|razmatra|ocjenjuju|prikazuj)|\b(?:the )?(?:aim|purpose|objective)s? of this (?:paper|study|article|review)\b|rad je (?:podijeljen|strukturiran)|u (?:prvom|drugom|trećem) dijelu rada|\b(?:for|see) more (?:details|information)\b|\bin this (?:paper|article|study),? (?:we|the authors)\b|\bthis (?:article|paper|study|research) (?:gives|aims|examines|explores|discusses|presents|has presented|provides an overview)\b|\b(?:overarching )?research question (?:that|is)\b|\bwith this motivation\b|\bwe will (?:next|first|then)\b|autori (?:također )?ukratko|istraživanje u radu usmjereno|ovim (?:se|smo) istraživanjem/iu
 /** Prijedlozi za buduća istraživanja vrijede samo u dijelu koji ih traži. */
@@ -180,7 +232,8 @@ function shapeWeight(text: string, role: string | undefined, needs: FocusNeeds |
   if (MID_SENTENCE.test(text)) weight *= MID_SENTENCE_WEIGHT
   if (carriesFormula(text)) weight *= needs?.formula ? 1.7 : 0.75
   else if (carriesTable(text)) weight *= needs?.table ? 1.6 : 0.7
-  else if (needs?.definition && DEFINES.test(text)) weight *= 1.4
+  else if (needs?.table && carriesScale(text)) weight *= 1.6
+  else if (needs?.definition && (DEFINES.test(text) || seriesOf(text).size > 0)) weight *= 1.4
   return weight
 }
 
@@ -298,14 +351,21 @@ export const PART_PER_OTHER_SOURCE = 2
 /** Dio koji nosi jedan ili dva izvora (jedna presuda, jedan udžbenik) treba od njih više građe nego dio s pet izvora. */
 const perPlanned = (planned: number): number => (planned === 1 ? 14 : planned === 2 ? 10 : PART_PER_PLANNED_SOURCE)
 
+/** Planirani izvori koji imaju odlomke: samo oni mogu nositi dio, a ostali su u uputi sa sažetkom. */
+const readPlanned = (items: readonly { sourceId: string }[], planned: ReadonlySet<string>): number => new Set(items.filter((item) => planned.has(item.sourceId)).map((item) => item.sourceId)).size
+/** Manje od polovice planiranih izvora ima puni tekst: tada građu daju i ostali pročitani izvori o istoj temi. */
+const poorlyRead = (read: number, planned: ReadonlySet<string>): boolean => read * 2 < planned.size
+const PART_PER_OTHER_UNREAD = 5
+
 /** Granica po izvoru za potpoglavlje, redom ranga; bez planiranih izvora s odlomcima svi su izvori ravnopravni (`fallback`). */
-export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[], planned: ReadonlySet<string>, fallback: number): T[] {
+export function capPerSource<T extends { sourceId: string }>(ranked: readonly T[], planned: ReadonlySet<string>, fallback: number, extra = 0): T[] {
   const count = new Map<string, number>()
-  const carried = ranked.some((item) => planned.has(item.sourceId))
+  const read = readPlanned(ranked, planned)
+  const carried = read > 0
   return ranked.filter((item) => {
     const n = (count.get(item.sourceId) ?? 0) + 1
     count.set(item.sourceId, n)
-    return n <= (!carried ? fallback : planned.has(item.sourceId) ? perPlanned(planned.size) : PART_PER_OTHER_SOURCE)
+    return n <= (!carried ? fallback : planned.has(item.sourceId) ? perPlanned(read) : poorlyRead(read, planned) ? PART_PER_OTHER_UNREAD : PART_PER_OTHER_SOURCE) + extra
   })
 }
 
@@ -320,11 +380,23 @@ const SIBLING_HOMES = 2
 /** Najmanje odlomaka koje dio dobiva kad ih ima, i ispod praga. */
 const PART_MIN_PASSAGES = 5
 
+/** Dopuna praznog mjesta u uputi: najmanji udio najbolje ocjene, najviše odlomaka po dijelu i dodatno po izvoru. */
+const FILL_FLOOR = 0.15
+const FILL_MAX = 10
+const FILL_PER_SOURCE = 3
+
+export interface PartPassages {
+  /** Odlomci koji dio nose, redom važnosti. */
+  strong: EvidenceSnapshot[]
+  /** Sljedeći najbolji ispod praga, planirani izvori prvi: pune samo mjesto koje bi u uputi ostalo prazno. */
+  filler: EvidenceSnapshot[]
+}
+
 /**
  * Odlomci poglavlja redom važnosti za jedno njegovo potpoglavlje, uz granicu po izvoru (capPerSource). `siblings` su ostala
  * potpoglavlja: odlomak koji kojem od njih pripada bitno više ne troši mjesto ovdje i ne ponavlja se kroz cijelo poglavlje.
  */
-export function orderForFocus(focus: PassageFocus, snapshots: readonly EvidenceSnapshot[], planned: ReadonlySet<string>, fallback: number, siblings: readonly PassageFocus[] = []): EvidenceSnapshot[] {
+export function passagesForFocus(focus: PassageFocus, snapshots: readonly EvidenceSnapshot[], planned: ReadonlySet<string>, fallback: number, siblings: readonly PassageFocus[] = []): PartPassages {
   const share = (own: PassageFocus): Map<EvidenceSnapshot, number> => {
     const scored = scoreSnapshots(focusWeights(own), snapshots, own.role, needsOf(own), nameTokens(own), own.planned)
     const top = scored[0]?.score || 1
@@ -337,15 +409,23 @@ export function orderForFocus(focus: PassageFocus, snapshots: readonly EvidenceS
     return { item, score: taken ? score * SIBLING_SHARE : score }
   }).sort((a, b) => b.score - a.score)
   const top = scored[0]?.score ?? 0
-  // Plan bez pročitanog izvora: svi su ostali ravnopravni.
-  const carried = scored.some(({ item }) => planned.has(item.sourceId))
-  const strong = scored.filter(({ item, score }) => score >= top * (planned.has(item.sourceId) || !carried ? PLANNED_FLOOR : OTHER_FLOOR))
-  const ranked = (strong.length >= PART_MIN_PASSAGES ? strong : scored.slice(0, PART_MIN_PASSAGES)).map(({ item }) => item)
+  // Plan bez pročitanog izvora: svi su ostali ravnopravni. Kad je pročitana manjina planiranih, prag za ostale je niži.
+  const read = readPlanned(scored.map(({ item }) => item), planned)
+  const equal = !read || poorlyRead(read, planned)
+  const strongScored = scored.filter(({ item, score }) => score >= top * (planned.has(item.sourceId) || equal ? PLANNED_FLOOR : OTHER_FLOOR))
+  const ranked = (strongScored.length >= PART_MIN_PASSAGES ? strongScored : scored.slice(0, PART_MIN_PASSAGES)).map(({ item }) => item)
   // Vodeći odlomak planiranog izvora ostaje i kad mu je ocjena slaba: plan ga dodjeljuje ovom dijelu.
   const leads = [...planned].filter((id) => !ranked.some((item) => item.sourceId === id)).flatMap((id) => scored.find(({ item }) => item.sourceId === id)?.item ?? snapshots.find((item) => item.sourceId === id) ?? [])
-  const out = capPerSource([...ranked, ...leads], planned, fallback)
-  return out.length ? out : [...snapshots]
+  const out = withSeries(capPerSource([...ranked, ...leads], planned, fallback), snapshots, focus)
+  if (!out.length) return { strong: [...snapshots], filler: [] }
+  const chosen = new Set(out)
+  const next = scored.filter(({ item, score }) => score >= top * FILL_FLOOR && (planned.has(item.sourceId) || equal)).map(({ item }) => item)
+  const filler = capPerSource([...out, ...next.filter((item) => !chosen.has(item))], planned, fallback, FILL_PER_SOURCE).filter((item) => !chosen.has(item)).slice(0, FILL_MAX)
+  return { strong: out, filler }
 }
+
+/** Samo odlomci koji dio nose (bez dopune). */
+export const orderForFocus = (...input: Parameters<typeof passagesForFocus>): EvidenceSnapshot[] => passagesForFocus(...input).strong
 
 /** Ime po kojem rečenica citira izvor: prezime prvog autora, a kod presude prva riječ naslova (stranka). */
 export function citingNames(sources: ReadonlyArray<LegalSourceLike & { id: string }>): Map<string, string> {
@@ -355,11 +435,16 @@ export function citingNames(sources: ReadonlyArray<LegalSourceLike & { id: strin
 /** Najviše rečenica po izvoru koje zasebno biraju svoje odlomke. */
 const CITING_SENTENCES_MAX = 40
 
+/** Najviše znakova prezimena u ključu citata (citation-keys.ts). */
+const CITATION_KEY_NAME_CHARS = 14
+
 /** Rečenice teksta koje citiraju izvor po imenu (prezime prvog autora ili stranka), i ključem [@prezime...]. */
 export function claimSentences(text: string, citingName: string): string[] {
   const name = foldDiacritics(citingName).trim()
   if (name.length < 3) return []
-  return text.split(/(?<=[.!?…\]])\s+(?=[\p{Lu}„"“])|\n+/u).filter((sentence) => foldDiacritics(sentence).includes(name))
+  // Ključ [@prezime2024-...] nosi prezime bez razmaka i crtica, skraćeno ("Đapić-Kolak" je "dapickolak", "Šimunović Gašpar" "simunovicgaspa").
+  const key = `@${name.replace(/[^a-z0-9]/g, '').slice(0, CITATION_KEY_NAME_CHARS)}`
+  return text.split(/(?<=[.!?…\]])\s+(?=[\p{Lu}„"“])|\n+/u).filter((sentence) => { const folded = foldDiacritics(sentence); return folded.includes(name) || (key.length > 3 && folded.includes(key)) })
 }
 
 /** Brojevi kao vrijednosti: "206,60" i "206.6" su isti broj. */

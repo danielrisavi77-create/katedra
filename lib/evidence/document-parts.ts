@@ -59,6 +59,9 @@ export function headingPart(text: string, judgment = false): DocumentPart | null
   return null
 }
 
+/** Ključne riječi zatvaraju sažetak; bez njih i bez novog naslova sažetak ne traje dulje od ovoga (članak bez naslova dijelova). */
+const KEYWORDS = /(?:^|\s)(?:key ?words|ključne riječi|mots[- ]clés)\s*:/iu
+const ABSTRACT_CHARS = 4500
 /** Aparat osim tablica studija završava i bez novog naslova: zahvala je kratka, a iza nje može teći tekst. */
 const SHORT_APPARATUS_CHARS = 2500
 /** Tablice uključenih studija sustavnog pregleda imaju vlastite "Methods" i "Results": njih zatvara tek sljedeći dio aparata ili prilog. */
@@ -113,6 +116,7 @@ export function documentParts(texts: readonly string[], listLike: (text: string)
         for (let back = index - 1, left = run - flat.length; back >= 0 && left > 0; back -= 1) { left -= texts[back].trim().length; out[back] = null }
       }
     } else if (part && !long && !judgment && NUMBERED.test(flat) && flat.length <= HEADING_MAX_CHARS && !/[.;,]$/.test(flat)) part = null
+    else if (part === 'sazetak' && !long && ((chars += flat.length) > ABSTRACT_CHARS || KEYWORDS.test(texts[index - 1] ?? ''))) part = null
     else if (part === 'aparat' && !long && (chars += flat.length) > SHORT_APPARATUS_CHARS) part = null
     out.push(part)
   })
