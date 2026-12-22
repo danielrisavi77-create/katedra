@@ -43,6 +43,7 @@ const CONCLUSION = /(?<!\p{L})(?:zaključ\p{L}*|proizlaz\p{L}*|pokaz(?:uje|uju|a
 const DEFINITION = /(?<!\p{L})(?:definira\p{L}*|označava\p{L}*|podrazumijeva\p{L}*|naziva\p{L}*\s+se|smatra\s+se|pod\s+pojmom|u\s+ovom\s+(?:se\s+)?radu)(?!\p{L})/iu
 const AUTHOR_YEAR = /\([^()]*\p{L}[^()]*\d{4}[a-z]?[^()]*\)|\p{Lu}\p{L}+(?:\s+i\s+\p{L}+\.?)*\s+\(\d{4}/u
 
+const UNVERIFIED = /\[(?:TREBA|PROVJERI|PODATAK)/
 const cites = (sentence: string): boolean => keyGroups(sentence, []).length > 0 || squareNumbers(sentence).length > 0 || AUTHOR_YEAR.test(sentence) || sentence.includes('^[')
 const dataNumbers = (sentence: string): string[] => sentence.replace(POINTERS, ' ').match(NUMBER) ?? []
 
@@ -98,7 +99,7 @@ export function carriedFrom(title: string, role: SectionRole, text: string): Car
     if (heading) { closePart(); where = heading === title ? title : `${title}, ${heading}`; continue }
     const sentences = commonSentences(line).map((sentence) => sentence.trim()).filter(Boolean)
     for (const sentence of sentences) {
-      if (sentence.length > SENTENCE_MAX || /:$/.test(sentence) || /\[(?:TREBA|PROVJERI|PODATAK)/.test(sentence)) continue
+      if (sentence.length > SENTENCE_MAX || /:$/.test(sentence) || UNVERIFIED.test(sentence)) continue
       const cited = cites(sentence) || (role !== 'rezultati' && parenthesizedNumbers(sentence).length > 0)
       if (!cited && DECISION.test(sentence) && (own || role === 'uvod' || role === 'teorija' || role === 'pregled_literature')) push('odluka', sentence, own ? RANK.odluka : RANK.zakljucak)
       else if (!cited && own && dataNumbers(sentence).length) push('nalaz', sentence)
@@ -106,7 +107,9 @@ export function carriedFrom(title: string, role: SectionRole, text: string): Car
       else if (DEFINITION.test(sentence)) push('pojam', sentence, /u\s+ovom\s+(?:se\s+)?radu/i.test(sentence) ? RANK.odluka : RANK.pojam)
     }
     // Rečenica s citatom u vlastitom dijelu pripada izvoru, a u pregledu je upravo ona nalaz.
-    if (sentences.length && !(own && cites(sentences[sentences.length - 1]))) lastProse = { sentence: sentences[sentences.length - 1], where }
+    // Neprovjerena rečenica (oznaka za provjeru) ne prelazi u druga poglavlja ni kao zaključak dijela.
+    const last = sentences[sentences.length - 1]
+    if (last && !UNVERIFIED.test(last) && !(own && cites(last))) lastProse = { sentence: last, where }
   }
   closePart()
   return out
