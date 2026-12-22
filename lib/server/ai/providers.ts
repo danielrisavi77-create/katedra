@@ -3,6 +3,7 @@
 // { inputTokens, outputTokens, cachedInputTokens }. Kljucevi se nikad ne logiraju niti vracaju.
 import type { ModelSpec, TokenUsage } from './model-registry'
 import { providerFetch } from './simulated-provider'
+import { reservationInputTokens } from '../../ai/cost-policy'
 
 export type ChatContentBlock =
   | { type: 'text'; text: string }
@@ -46,7 +47,10 @@ export type ModelStream = {
   model: ModelSpec
   /** Tekstualne delte redom. Baca ModelStreamError ako provider javi gresku usred toka. */
   text: AsyncGenerator<string, void, undefined>
-  /** Do sada vidjena potrosnja (vrijedi i nakon prekida ili greske). */
+  /**
+   * Potrosnja. Nakon zavrsnog dogadaja je ona koju je javio provider. Prekinut tok jos nema konacan izlaz (Anthropic
+   * dotad javi 1 token, OpenAI nista), pa vrijedi barem vec primljeni tekst; bez ijednog znaka teksta samo ulaz.
+   */
   usage(): NormalizedUsage
   /** Zatvori upstream i kad citanje jos nije pocelo. */
   cancel(): Promise<void>
@@ -97,6 +101,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
   const state: StreamState = { completed: false }
   const body = response.body
   let started = false
+  let receivedChars = 0
   async function* text(): AsyncGenerator<string, void, undefined> {
     started = true
     for await (const data of sseData(body)) {
@@ -109,7 +114,10 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
       if (!event || typeof event !== 'object') throw new ModelStreamError('malformed')
       request.onEvent?.(event as Record<string, unknown>)
       const delta = adapter.event(event as Record<string, unknown>, usage, state)
-      if (delta) yield delta
+      if (delta) {
+        receivedChars += delta.length
+        yield delta
+      }
     }
     // Tok zatvoren bez zavrsnog dogadaja providera (prekinuta veza, proxy timeout) nije gotov
     // odgovor: ruta inace salje message_stop i skraceni tekst izgleda kao cijeli.
@@ -120,11 +128,23 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
     ok: true,
     model: request.model,
     text: iterator,
-    usage: () => ({ ...usage }),
+    usage: () => (state.completed ? { ...usage } : interruptedUsage(usage, receivedChars, request)),
     async cancel() {
       if (!started) await body.cancel().catch(() => {})
       else await iterator.return(undefined).catch(() => {})
     },
+  }
+}
+
+/** Najmanja potrosnja prekinutog toka; nikad iznad dopustenog izlaza, pa ni iznad rezervacije. */
+function interruptedUsage(usage: NormalizedUsage, receivedChars: number, request: ModelStreamRequest): NormalizedUsage {
+  // Jedan izlazni token bez teksta je Anthropicov pocetni zapis, ne potrosnja; veci broj je provider stvarno javio.
+  if (!receivedChars) return { ...usage, outputTokens: usage.outputTokens > 1 ? usage.outputTokens : 0 }
+  const promptChars = request.system.length + request.messages.reduce((sum, message) => sum + textOf(message.content).length, 0)
+  return {
+    ...usage,
+    inputTokens: usage.inputTokens || reservationInputTokens(promptChars),
+    outputTokens: Math.max(usage.outputTokens, Math.min(reservationInputTokens(receivedChars), request.maxOutputTokens)),
   }
 }
 

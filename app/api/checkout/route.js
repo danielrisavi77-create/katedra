@@ -23,7 +23,7 @@ import { validateCheckoutConfirmation, validateCheckoutProject } from '@/lib/str
 import { isAdminOverrideUser } from '@/lib/auth/admin-access'
 import { resolveOwnedProjectResult } from '@/lib/academic-suite/repositories/projects'
 import { isPassSellable } from '@/lib/stripe/sellable-passes'
-import { readPassPurchaseState } from '@/lib/stripe/pass-contract.js'
+import { isRefundedPayment, readPassPurchaseState } from '@/lib/stripe/pass-contract.js'
 import { readProjectLock } from '@/lib/academic-suite/project-lock'
 import { validateWithdrawalWaiver, withdrawalWaiverMetadata } from '@/lib/stripe/withdrawal-waiver'
 import { katedraPassProductFilter } from '../../../lib/katedra-pass-catalog.js'
@@ -163,6 +163,10 @@ async function handlePOST(req) {
   }
 }
 
+// Isti rok kao u Lekta 0227 (lock_paid_project): Stripe ponavlja događaj do tri dana, pa uplata bez Passa nakon četiri
+// dana više ne drži projekt.
+const ABANDONED_PAYMENT_MS = 4 * 24 * 3600 * 1000
+
 /**
  * Ponovna kupnja za projekt koji je već imao Pass. Odbija se PRIJE naplate sve što bi webhook odbio nakon nje, da
  * student ne plati pa čeka povrat. Prva kupnja ne traži ništa novo od baze. Vraća odgovor ili null.
@@ -180,6 +184,14 @@ async function checkRepurchase(supabase, { userId, projectId, productKey, topic,
   }
   if (!hasActivePass && !lock) return null
 
+  let adminDb = null
+  try {
+    adminDb = createAdminClient()
+  } catch (error) {
+    logOperationalEvent({ eventName: 'checkout_admin_client_unavailable', userId, projectId, error }, 'error')
+    return refuse('Provjera postojećeg Passa nije uspjela.', 503)
+  }
+
   if (lock) {
     // Prethodna uplata je zaključala projekt, a njezin Pass još nije nastao: druga bi se uplata odmah vraćala.
     const { data: previous, error } = await supabase
@@ -190,15 +202,11 @@ async function checkRepurchase(supabase, { userId, projectId, productKey, topic,
       .eq('order_id', lock.paymentId)
       .maybeSingle()
     if (error) return refuse('Provjera postojećeg Passa nije uspjela.', 503)
-    if (!previous) return refuse('Prethodna uplata za ovaj projekt još se obrađuje. Pričekaj nekoliko minuta.', 409, 'payment_processing')
+    const fresh = Date.now() - Date.parse(lock.lockedAt) < ABANDONED_PAYMENT_MS
+    if (!previous && fresh && !(await isRefundedPayment(adminDb, lock.paymentId))) return refuse('Prethodna uplata za ovaj projekt još se obrađuje. Pričekaj nekoliko minuta.', 409, 'payment_processing')
   }
 
-  let state = 'unavailable'
-  try {
-    state = await readPassPurchaseState(createAdminClient(), { userId, projectId })
-  } catch (error) {
-    logOperationalEvent({ eventName: 'checkout_admin_client_unavailable', userId, projectId, error }, 'error')
-  }
+  const state = await readPassPurchaseState(adminDb, { userId, projectId })
   if (state === 'active' || (hasActivePass && state === 'missing')) return refuse('Ovaj projekt već ima aktivan Pass.', 409)
   if (state === 'missing') {
     return refuse('Ponovna kupnja Passa za isti projekt još nije dostupna. Ništa nije naplaćeno; javi se podršci.', 503, 'repurchase_unavailable')

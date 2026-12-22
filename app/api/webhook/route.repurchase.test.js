@@ -78,6 +78,7 @@ function world({ contract = true, project = true, spent = false } = {}) {
         update(value) { patch = value; return q },
         async maybeSingle() { return w.fail[table] ?? { data: match()[0] ?? null, error: null } },
         async insert(row) {
+          if (w.fail.insert) return w.fail.insert
           if (w.entitlements.some((e) => e.order_id === row.order_id)) return { error: { code: '23505' } }
           w.entitlements.push({ id: `e-${row.order_id}`, status: w.revoked.has(row.order_id) ? 'refunded' : 'active', ...row })
           return { error: null }
@@ -250,6 +251,52 @@ describe('povrat i spor', () => {
     delete w.fail.katedra_bind_pass_payment
     expect(await pay('a')).toBe('200 ok')
     expect(w.topups.size).toBe(1)
+  })
+})
+
+describe('Pass kupljen prije veze sesije i PaymentIntenta', () => {
+  it('povrat ga gasi i bez veze, jer sesiju nalazi u Stripeu', async () => {
+    const w = world()
+    await pay('a')
+    w.payments.clear()
+    expect(await refunded('a')).toBe('200 ok')
+    expect(w.status('a')).toBe('refunded')
+  })
+  it('ponovljen događaj dopisuje vezu, i za istekao Pass', async () => {
+    const w = world()
+    await pay('a')
+    w.payments.clear()
+    w.expire()
+    await pay('a')
+    expect(w.payments.get('cs_a')).toBe('pi_a')
+  })
+})
+
+describe('Pass koji se vrati u aktivan nakon početka plaćanja (procjena zatvorena na manji iznos)', () => {
+  it('druga uplata se vraća, stari Pass ostaje', async () => {
+    const w = world({ spent: true })
+    await pay('prva')
+    w.spent = false
+    expect(await pay('druga')).toBe('200 ok')
+    expect([w.status('prva'), w.entitlements.length, w.ledger.get('cs_druga').status]).toEqual(['active', 1, 'succeeded'])
+  })
+  it('i kad se promijeni između provjere stanja i preuzimanja brave', async () => {
+    const w = world({ spent: true })
+    await pay('prva')
+    const rpc = w.db.rpc.getMockImplementation()
+    w.db.rpc.mockImplementation(async (name, params) => { if (name === 'lock_paid_project') w.spent = false; return rpc(name, params) })
+    expect(await pay('druga')).toBe('200 ok')
+    expect([w.status('prva'), w.entitlements.length, w.stripe.refunds.create.mock.calls.length]).toEqual(['active', 1, 1])
+  })
+  it('kad je nova uplata već preuzela bravu, a dodjela pala: povrat, ili Pass, nikad ni jedno', async () => {
+    const w = world({ spent: true })
+    await pay('prva')
+    w.fail.insert = { error: { code: '57014' } }
+    expect(await pay('druga')).toBe('500 entitlement grant failed')
+    delete w.fail.insert
+    w.spent = false
+    expect(await pay('druga')).toBe('200 ok')
+    expect([w.status('prva'), w.status('druga'), w.ledger.get('cs_druga').status]).toEqual(['active', undefined, 'succeeded'])
   })
 })
 

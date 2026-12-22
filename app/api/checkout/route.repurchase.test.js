@@ -11,10 +11,11 @@ import { POST } from './route'
 import { WITHDRAWAL_WAIVER_COPY_VERSION } from '@/lib/stripe/withdrawal-waiver'
 
 const projectId = '11111111-1111-4111-8111-111111111111'
+const svjeze = () => new Date(Date.now() - 3600_000).toISOString()
 const lockRow = { lock_id: 'l', user_id: 'user-1', project_id: projectId, topic: 'Tema', work_type: 'diplomski', product_key: 'diplomski', payment_id: 'cs_stara', locked_at: '2026-12-01T00:00:00Z', status: 'locked' }
 
-async function buy({ active = null, lock = null, previous = { id: 'e-1' }, state = null, rpcError = null, lockError = null } = {}) {
-  const rpc = vi.fn(async () => ({ data: state ? { status: state } : null, error: rpcError }))
+async function buy({ active = null, lock = null, previous = { id: 'e-1' }, state = null, rpcError = null, lockError = null, refund = null } = {}) {
+  const rpc = vi.fn(async (name) => name === 'read_katedra_pass_refund' ? { data: refund, error: null } : { data: state ? { status: state } : null, error: rpcError })
   mocks.createAdminClient.mockReturnValue({ rpc })
   mocks.createClient.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: 'user-1', email: 's@example.test' } } }) },
@@ -45,7 +46,10 @@ it('prva kupnja ne traži novi ugovor od baze', async () => {
   const { status, rpc } = await buy({ rpcError: { code: 'PGRST202' } })
   expect([status, rpc.mock.calls.length]).toEqual([200, 0])
 })
-it.each([['završen Pass', { lock: lockRow, state: 'none' }], ['potrošen Pass', { active: { id: 'e-1' }, lock: lockRow, state: 'spent' }]])('dopušta ponovnu kupnju: %s', async (_ime, stanje) => {
+it.each([
+  ['uplata bez Passa starija od četiri dana', { lock: lockRow, previous: null, state: 'none' }],
+  ['vraćena uplata bez Passa', { lock: { ...lockRow, locked_at: svjeze() }, previous: null, state: 'none', refund: { session_id: 'cs_stara', status: 'succeeded' } }],
+  ['završen Pass', { lock: lockRow, state: 'none' }], ['potrošen Pass', { active: { id: 'e-1' }, lock: lockRow, state: 'spent' }]])('dopušta ponovnu kupnju: %s', async (_ime, stanje) => {
   expect((await buy(stanje)).status).toBe(200)
   expect(mocks.create).toHaveBeenCalledTimes(1)
 })
@@ -53,7 +57,8 @@ it.each([
   ['aktivan Pass', { active: { id: 'e-1' }, lock: lockRow, state: 'active' }, 409, /već ima aktivan Pass/],
   ['aktivan Pass, stara baza', { active: { id: 'e-1' }, lock: lockRow, rpcError: { code: 'PGRST202' } }, 409, /već ima aktivan Pass/],
   ['istekao Pass, stara baza', { lock: lockRow, rpcError: { code: 'PGRST202' } }, 503, /još nije dostupna\. Ništa nije naplaćeno/],
-  ['prva uplata još traje', { lock: lockRow, previous: null, state: 'none' }, 409, /još se obrađuje/],
+  ['prva uplata još traje', { lock: { ...lockRow, locked_at: svjeze() }, previous: null, state: 'none' }, 409, /još se obrađuje/],
+  ['prva uplata, povrat tek u tijeku', { lock: { ...lockRow, locked_at: svjeze() }, previous: null, state: 'none', refund: { session_id: 'cs_stara', status: 'pending' } }, 409, /još se obrađuje/],
   ['druga tema', { lock: { ...lockRow, topic: 'Stara tema' }, state: 'none' }, 409, /zaključan/],
   ['nedostupno stanje', { lock: lockRow, rpcError: { code: '57014' } }, 503, /nije uspjela/],
   ['nedostupna brava', { lockError: { code: '57014' } }, 503, /nije uspjela/],

@@ -1269,6 +1269,24 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-haiku-5-5', p_in: 12, p_out: 3 })])
   })
 
+  it.each([['na pola', 1], ['pred kraj', 2]])('student prekine %s: naplaćuje se poslani tekst, ne samo ulaz', async (_kad, komada) => {
+    const { consumed, release } = setupStreaming()
+    const dio = 'riječ '.repeat(50)
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        signal.addEventListener('abort', () => controller.error(new DOMException('prekid', 'AbortError')))
+        controller.enqueue(encoder.encode('data: {"type":"message_start","message":{"usage":{"input_tokens":12,"output_tokens":1}}}\n\n'))
+        for (let i = 0; i < komada; i += 1) controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: dio } })}\n\n`))
+        // Provider nastavlja: kraj toka nikad ne stigne prije prekida.
+      },
+    }), { status: 200 })))
+    const reader = (await POST(legacy())).body.getReader()
+    for (let i = 0; i < komada; i += 1) await reader.read()
+    await reader.cancel()
+    expect(consumed()).toEqual([expect.objectContaining({ p_in: 12, p_out: 100 * komada })])
+    expect(release).toHaveBeenCalledTimes(1)
+  })
+
   it('streams an OpenAI fallback in the same client frame format and bills that model', async () => {
     const { consumed } = setupStreaming()
     vi.stubEnv('ANTHROPIC_API_KEY', '')
