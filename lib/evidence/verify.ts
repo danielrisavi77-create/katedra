@@ -1,6 +1,6 @@
 // Provjera citata i brojki protiv odlomaka izvora. Leksicka provjera, ne semanticka:
 // "supports" znaci da odlomak postoji i pokriva recenicu; odnos (podupire/proturjeci) potvrduje covjek.
-import { evidenceLocator } from './select'
+import { evidenceLocator } from './locator'
 import type { EvidencePassage } from './types'
 import { extractNumbers, stripCitations, tokenize } from './text'
 

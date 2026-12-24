@@ -1,6 +1,7 @@
 // Odabir odlomaka izvora za potpoglavlje (BM25 nad tokenima) i formatiranje konteksta za model.
 import type { ManuscriptV1, TiptapNode } from '../manuscript/types'
 import type { EvidencePassage } from './types'
+import { evidenceLocator } from './locator'
 import { clipAtWord, looksLikeHeading, tokenize } from './text'
 import { rankPassages } from './rank'
 
@@ -8,11 +9,6 @@ export { rankPassages, type ScoredPassage } from './rank'
 
 export const EVIDENCE_CONTEXT_CHAR_CAP = 12_000
 const PASSAGE_QUOTE_CHARS = 700
-
-export function evidenceLocator(p: Pick<EvidencePassage, 'sourceId' | 'pageLabel' | 'pageKind' | 'passage'>): string {
-  const where = p.pageLabel === null ? `odl. ${p.passage}` : `str. ${p.pageLabel}${p.pageKind === 'physical' ? ' (fizicka)' : ''}`
-  return `src:${p.sourceId} ${where}`
-}
 
 function flatten(node: TiptapNode | undefined): string {
   if (!node) return ''
