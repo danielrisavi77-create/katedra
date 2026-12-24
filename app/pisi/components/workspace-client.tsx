@@ -467,17 +467,22 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   }, [booting, lateLoading, manuscript, showOnboarding])
 
   useEffect(() => {
-    // Zatvaranje: jedan potvrđen zapis koji preživi stranicu, a redovito spremanje dovrši posao ako stranica ostane živa.
+    // Zatvaranje: samo jedan zapis koji preživi stranicu. Redovito spremanje ovdje ne smije krenuti: Safari stranicu
+    // zamrzne usred njega, pa baza ostane zaključana i sljedeća stranica ne može otvoriti rad.
+    let gone = false
     const handlePageHide = () => {
+      gone = true
       const value = savableManuscript()
       if (value) void storeRef.current?.leave(value).catch(() => undefined)
-      void flushCurrentManuscript().catch(() => undefined)
     }
-    // Skrivena kartica na mobitelu često se ugasi bez zatvaranja.
-    const handleHidden = () => { if (document.visibilityState === 'hidden') void flushCurrentManuscript().catch(() => undefined) }
+    // Povratak na zamrznutu stranicu (gumb Natrag): redovito spremanje dovrši posao.
+    const handlePageShow = (event: PageTransitionEvent) => { gone = false; if (event.persisted) void flushCurrentManuscript().catch(() => undefined) }
+    // Skrivena kartica na mobitelu često se ugasi bez zatvaranja. Pri zatvaranju isti događaj stiže nakon `pagehide`.
+    const handleHidden = () => { if (!gone && document.visibilityState === 'hidden') void flushCurrentManuscript().catch(() => undefined) }
     window.addEventListener('pagehide', handlePageHide)
+    window.addEventListener('pageshow', handlePageShow)
     document.addEventListener('visibilitychange', handleHidden)
-    return () => { window.removeEventListener('pagehide', handlePageHide); document.removeEventListener('visibilitychange', handleHidden) }
+    return () => { window.removeEventListener('pagehide', handlePageHide); window.removeEventListener('pageshow', handlePageShow); document.removeEventListener('visibilitychange', handleHidden) }
   }, [flushCurrentManuscript, savableManuscript])
 
   const syncProjectId = manuscript?.projectId
