@@ -24,6 +24,14 @@ describe('AiRuleNotice', () => {
     expect(note.querySelector('button, input')).toBeNull()
   })
 
+  it('Algebra: završni pokazuje oba dokumenta, i obrazac i izjavu', async () => {
+    const AiRuleNotice = await notice()
+    render(<AiRuleNotice unitId="algebra" workType="z" />)
+    const note = await screen.findByRole('note')
+    for (const text of ['propisanom obrascu', 'nijedan dio nije generirao AI', '21. 10. 2026.', '19. 5. 2025.']) expect(note.textContent).toContain(text)
+    expect([...note.querySelectorAll('a')].map((link) => new URL(link.href).hostname)).toEqual(['www.algebra.hr', 'www.algebra.hr'])
+  })
+
   it.each([
     ['nepoznat fakultet', 'pmf', 'd', 'nije nam poznato'],
     ['nije odabran', undefined, 'd', 'Fakultet nije odabran'],

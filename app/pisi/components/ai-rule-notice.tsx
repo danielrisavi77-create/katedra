@@ -34,7 +34,7 @@ export function AiRuleNotice({ unitId, workType, className = 'pis-catalog-note' 
         <p><strong>Izjava:</strong> {rule.statement.text} ({rule.statement.where})</p>
         <p>Dopuštenje upiši u Izjavu o AI-ju: razinu, svrhu i datum.</p>
       </details>
-      <p>Izvor: <a href={rule.source.url} target="_blank" rel="noreferrer">{rule.source.title}</a>, {rule.source.publisher}, {ruleDate(rule.source.adoptedOn)} Provjereno {ruleDate(rule.checkedOn)}</p>
+      <p>Izvor: <a href={rule.source.url} target="_blank" rel="noreferrer">{rule.source.title}</a>, {rule.source.publisher}, {ruleDate(rule.source.adoptedOn)}{rule.alsoSource && <> Vrijedi i <a href={rule.alsoSource.url} target="_blank" rel="noreferrer">{rule.alsoSource.title}</a>, {ruleDate(rule.alsoSource.adoptedOn)}</>} Provjereno {ruleDate(rule.checkedOn)}</p>
     </div>
   )
 }

@@ -19,6 +19,7 @@ const EXPECTED: Record<string, Partial<Record<LegacyWorkType, [string, string | 
   mathos: { s: ['mathos-svi', undefined, undefined], z: ['mathos-svi', undefined, undefined], d: ['mathos-svi', undefined, undefined] },
   apuri: { s: ['apuri-uniri', undefined, undefined], z: ['apuri-uniri', undefined, undefined], d: ['apuri-uniri', undefined, undefined] },
   matematika: { s: ['matematika-uniri', undefined, undefined], z: ['matematika-uniri', undefined, undefined], d: ['matematika-uniri', undefined, undefined] },
+  algebra: { s: ['algebra-seminar', undefined, undefined], z: ['algebra-zavrsni-diplomski', 'not-allowed', 'Pravilnik, poglavlje 6., str. 6.'], d: ['algebra-zavrsni-diplomski', 'not-allowed', 'Pravilnik, poglavlje 6., str. 6.'] },
   fesb: { s: ['fesb-seminar', 'not-allowed', 'točka 4.'], z: ['fesb-zavrsni-diplomski', 'not-allowed', 'točka 4.'], d: ['fesb-zavrsni-diplomski', 'not-allowed', 'točka 4.'] },
 }
 
@@ -42,8 +43,8 @@ describe('AI pravila fakulteta', () => {
     const seen = new Set<string>()
     for (const rule of pack.entries) {
       expect(units.has(rule.unitId), rule.id).toBe(true)
-      expect(rule.source.url).toMatch(/^https:\/\/(?:[\w.-]+\.)?(unizg|foi|unist|unipu|uniri|unios)\.hr\/|^https:\/\/dokumenti\.foi\.hr\//)
-      expect(rule.source.adoptedOn).toMatch(/^\d{4}(-\d\d-\d\d)?$/)
+      for (const source of [rule.source, ...(rule.alsoSource ? [rule.alsoSource] : [])]) expect(source.url).toMatch(/^https:\/\/(?:[\w.-]+\.)?(unizg|foi|unist|unipu|uniri|unios|algebra)\.hr\/|^https:\/\/dokumenti\.foi\.hr\//)
+      for (const source of [rule.source, ...(rule.alsoSource ? [rule.alsoSource] : [])]) expect(source.adoptedOn).toMatch(/^\d{4}(-\d\d-\d\d)?$/)
       expect(rule.checkedOn).toMatch(/^\d{4}-\d\d-\d\d$/)
       for (const line of [rule.statement, rule.permission, ...Object.values(rule.actions)]) { expect(line.where, rule.id).not.toBe(''); expect(line.text, rule.id).not.toBe('') }
       for (const action of Object.keys(rule.actions)) expect(AI_CAPABILITY_LABELS).toHaveProperty(action)

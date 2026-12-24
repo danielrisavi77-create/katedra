@@ -598,6 +598,85 @@
         "where": "odjeljak „Uporaba alata umjetne inteligencije u nastavnom procesu”",
         "text": "Dopušta nastavnik, a pravila moraju biti unaprijed objavljena u nastavnom planu kolegija."
       }
+    },
+    {
+      "id": "algebra-seminar",
+      "unitId": "algebra",
+      "workTypes": [
+        "s"
+      ],
+      "source": {
+        "title": "Politika prihvatljivog korištenja umjetne inteligencije",
+        "publisher": "Sveučilište Algebra Bernays, Zagreb",
+        "url": "https://www.algebra.hr/sveuciliste/wp-content/uploads/2026/11/Politika-prihvatljivog-koristenja-umjetne-inteligencije_21.10.2026.pdf",
+        "adoptedOn": "2026-10-21"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Na Algebri je AI u radu koji se ocjenjuje dopušten samo ako to pravila vrednovanja unaprijed izričito predviđaju. Ako ne piše da smiješ, ne smiješ.",
+      "actions": {
+        "language_editing": {
+          "answer": "conditional",
+          "where": "točka 3.3., str. 5.",
+          "text": "Jezično uređivanje vlastitog teksta samo ako je dopušteno i ako se jezična kvaliteta ne ocjenjuje."
+        }
+      },
+      "statement": {
+        "where": "točka 3.3., str. 5.",
+        "text": "Kad je to propisano, navedi način i opseg korištenja. Svaki dio rada moraš znati samostalno objasniti."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "točke 3.1. i 3.3., str. 3. i 5.",
+        "text": "Pročelnik odjela određuje na kojim je kolegijima AI dopušten, a nastavnik način i opseg prije vrednovanja."
+      }
+    },
+    {
+      "id": "algebra-zavrsni-diplomski",
+      "unitId": "algebra",
+      "workTypes": [
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Politika prihvatljivog korištenja umjetne inteligencije",
+        "publisher": "Sveučilište Algebra Bernays, Zagreb",
+        "url": "https://www.algebra.hr/sveuciliste/wp-content/uploads/2026/11/Politika-prihvatljivog-koristenja-umjetne-inteligencije_21.10.2026.pdf",
+        "adoptedOn": "2026-10-21"
+      },
+      "alsoSource": {
+        "title": "Pravilnik o završnom, diplomskom odnosno specijalističkom radu i završnom ispitu",
+        "publisher": "Sveučilište Algebra Bernays, Zagreb",
+        "url": "https://www.algebra.hr/sveuciliste/wp-content/uploads/2024/04/Pravilnik-o-zavrsnom-diplomskom-odnosno-specijalistickom-radu-i-zavrsnom-ispitu_19.05.2025.pdf",
+        "adoptedOn": "2025-05-19"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Na Algebri AI smije pomoći ako si opseg razjasnio/la s mentorom i naveo/la ga u propisanom obrascu. Uz rad ipak potpisuješ da nijedan dio nije generirao AI.",
+      "actions": {
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "točka 3.4., str. 6.",
+          "text": "Kao pomoć pri razradi rješenja, u opsegu dogovorenom s mentorom. Ključna rješenja moraju biti tvoja."
+        },
+        "generate_submission_text": {
+          "answer": "not-allowed",
+          "where": "Pravilnik, poglavlje 6., str. 6.",
+          "text": "Izjava koju potpisuješ pred povjerenstvom kaže da nijedan dio rada nije nastao „generiranjem od strane AI alata”."
+        },
+        "generate_large_sections": {
+          "answer": "not-allowed",
+          "where": "Pravilnik, poglavlje 6., str. 6.",
+          "text": "Izjava koju potpisuješ pred povjerenstvom isključuje dijelove koje je generirao AI."
+        }
+      },
+      "statement": {
+        "where": "Politika, točka 3.4., str. 6. i Pravilnik, poglavlje 6., str. 6.",
+        "text": "Prije predaje u propisanom obrascu navedi AI alate, svrhu i opseg. Na obrani vlastoručno potpisuješ izjavu iz Pravilnika. Pitaj mentora kako se to dvoje usklađuje ako si koristio/la AI."
+      },
+      "permission": {
+        "from": "mentor",
+        "where": "točka 3.4., str. 6.",
+        "text": "S mentorom na vrijeme razjasni dopušteni opseg. Mentor može odrediti dodatne uvjete ili ograničenja."
+      }
     }
   ]
 }

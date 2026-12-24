@@ -10,12 +10,15 @@ export type AiRuleAnswer = 'allowed' | 'conditional' | 'not-allowed'
 export const AI_RULE_ANSWER_LABEL: Readonly<Record<AiRuleAnswer, string>> = { allowed: 'Dopušteno', conditional: 'Uz uvjet', 'not-allowed': 'Nije dopušteno' }
 
 export interface AiRuleLine { where: string; text: string }
+export interface AiRuleSource { title: string; publisher: string; url: string; adoptedOn: string }
 export interface AiRule {
   id: string
   unitId: string
   workTypes: LegacyWorkType[]
   /** adoptedOn: ISO datum, ili samo godina kad dokument nema točan datum. */
-  source: { title: string; publisher: string; url: string; adoptedOn: string }
+  source: AiRuleSource
+  /** Drugi važeći dokument iste ustanove, kad pravilo ne stoji samo u jednom. */
+  alsoSource?: AiRuleSource
   /** Kad je pravilo zadnji put uspoređeno s izvornim dokumentom. */
   checkedOn: string
   summary: string
