@@ -64,11 +64,16 @@ describe('građa i opseg', () => {
     expect(materialWords(['z'], [], sources)).toBeNull()
     expect(materialWords([], [], sources)).toBeNull()
   })
-  it('pregled opisuje građu izračunatim podacima, a ne izmišljenim zapisom pretrage', () => {
-    const line = reviewMaterialLine([{ year: '2013', type: 'article' }, { year: '2024', type: 'thesis' }], 1)
-    expect(line).toContain('2 izvora, objavljeni od 2013. do 2024.')
+  it('pregled ne dobiva broj izvora cijelog popisa ni izmišljen zapis pretrage', () => {
+    // Popis projekta nije popis literature: rad citira samo dio, pa je broj u uputi postajao netočna rečenica rada.
+    const line = reviewMaterialLine(30, 7)
+    expect(line).not.toMatch(/\b(?:30|7)\b/)
+    expect(line).toContain('Ukupan broj izvora, broj po vrstama i razdoblje objave ne navodi')
+    expect(line).toContain('dio čitan samo kao sažetak')
+    // Negativna kontrola: kad su svi pročitani, granica o sažecima bila bi neistina.
+    expect(reviewMaterialLine(7, 7)).not.toContain('sažetak')
     expect(line).toContain('ne navodi baze')
     expect(REVIEW_SECTIONS[0].answers).toContain('samo ako su u građi')
-    expect(reviewMaterialLine([], 0)).toBe('')
+    expect(reviewMaterialLine(0, 0)).toBe('')
   })
 })

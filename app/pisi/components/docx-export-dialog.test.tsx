@@ -101,6 +101,20 @@ describe('DocxExportDialog', () => {
     expect((exportDocx.mock.calls[0] as unknown[])[3]).toEqual({ abbreviations: [{ abbreviation: 'HNB', expansion: 'Hrvatska narodna banka' }] })
   })
 
+  it('names open marks before the export and stays silent without them', async () => {
+    const value = manuscript()
+    value.sections[0].content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tvrdnja [TREBA IZVOR]. Druga [TREBA IZVOR], treća [PROVJERI STR.] i [PODATAK: broj ispitanika].' }] }] }
+    const { unmount } = render(<DocxExportDialog manuscript={value} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={vi.fn()} />)
+    const note = await screen.findByText(/U tekstu su otvorene oznake/)
+    expect(note.textContent).toContain('[TREBA IZVOR] (2), [PROVJERI STR.] (1), [PODATAK] (1)')
+    expect(note.textContent).toContain(value.sections[0].title)
+    expect(screen.getByRole('button', { name: 'Preuzmi Word' })).toHaveProperty('disabled', false)
+    unmount()
+    render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={vi.fn()} />)
+    await screen.findByRole('row', { name: /Font/ })
+    expect(screen.queryByText(/U tekstu su otvorene oznake/)).toBeNull()
+  })
+
   it('falls back to defaults when the profile pack cannot be loaded', async () => {
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => { throw new Error('mreža') }} exportDocx={vi.fn()} />)
     expect(await screen.findByText(/nije dostupan, pa su sve vrijednosti zadane/)).toBeTruthy()

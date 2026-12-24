@@ -55,5 +55,8 @@ describe('pomoćne funkcije', () => {
     expect(initialsOf('Nicole B.')).toBe('N. B.')
     expect(initialsOf('Jean-Paul')).toBe('J.-P.')
     expect(initialsOf('Cliff A.C.')).toBe('C. A. C.')
+    // Registri biomedicine: inicijali bez točke. Negativna kontrola: ime velikim slovima ostaje jedno ime.
+    expect(['AP', 'Sally EM', 'KJH'].map(initialsOf)).toEqual(['A. P.', 'S. E. M.', 'K. J. H.'])
+    expect(['IVA', 'Li', 'A'].map(initialsOf)).toEqual(['I.', 'L.', 'A.'])
   })
 })

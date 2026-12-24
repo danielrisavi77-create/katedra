@@ -314,19 +314,15 @@ export function partMaterialNote(withAbstract: readonly string[], bare: readonly
   return `GRAĐA OVOG POTPOGLAVLJA: nijedan planirani izvor nema odlomak punog teksta (${parts.join('; ')}). O njima tvrdi samo ono što stoji u izvatku sažetka, pojedinosti koje izvadak ne nosi označi s ${MARKERS.needsSource}, a odlomke ostalih izvora rabi samo gdje govore o istoj temi.`
 }
 
-const TYPE_COUNT: Readonly<Record<string, string>> = { article: 'članci', chapter: 'poglavlja u knjigama', book: 'knjige', report: 'izvještaji', thesis: 'ocjenski radovi', conference: 'konferencijski radovi', preprint: 'preprinti', legal: 'propisi i odluke', dataset: 'skupovi podataka' }
-
 /**
- * Građa pregleda izračunata iz popisa izvora. Zapis pretrage (baze, pojmovi, datum) ne putuje uz zadatak, pa bi zahtjev da ga
- * pisac navede dao izmišljen postupak; ono što se o građi zna sa sigurnošću su broj, razdoblje objave i vrste izvora.
+ * Što pisac smije reći o građi pregleda. Broj, vrste i razdoblje izvora ne idu u uputu: poznat je samo cijeli popis projekta, a rad
+ * citira dio (sudac 2026-12-24: "Građu čini 30 izvora" uz 22 citirana). Točne podatke daje provjera nakon pisanja (self-report.ts).
+ * Ni zapis pretrage (baze, pojmovi, datum) ne putuje uz zadatak.
  */
-export function reviewMaterialLine(sources: ReadonlyArray<{ year?: string; type?: string }>, read: number): string {
-  if (!sources.length) return ''
-  const years = sources.map((source) => Number(/\d{4}/.exec(source.year ?? '')?.[0])).filter((year) => year > 1500)
-  const types = new Map<string, number>()
-  for (const source of sources) { const label = TYPE_COUNT[source.type ?? ''] ?? 'ostali izvori'; types.set(label, (types.get(label) ?? 0) + 1) }
-  const range = years.length ? `, objavljeni od ${Math.min(...years)}. do ${Math.max(...years)}.` : ''
-  return `GRAĐA PREGLEDA (izračunato iz popisa izvora; opisuje popis u cjelini i nije nalog da se svaki izvor spomene: poimence navedi samo izvore čiju građu ovdje vidiš): ${sources.length} izvora${range} (${[...types].sort((a, b) => b[1] - a[1]).map(([label, n]) => `${label} ${n}`).join(', ')}); puni tekst pročitan za ${read}. Postupak pretrage nije u građi: ne navodi baze, pojmove, datum ni broj pregledanih zapisa kao da su poznati, nego opiši građu ovim podacima i kriterije koje ona pokazuje. U RUČNO PROVJERI traži da student upiše gdje je i kojim pojmovima tražio.`
+export function reviewMaterialLine(total: number, read: number): string {
+  if (!total) return ''
+  const partly = read < total ? ' Puni tekst nema svaki izvor: napiši kao granicu da je dio čitan samo kao sažetak i ne tvrdi da su takvi izvori izostavljeni.' : ''
+  return `GRAĐA PREGLEDA: opiši je riječima, prema izvorima čiju građu ovdje vidiš. Ukupan broj izvora, broj po vrstama i razdoblje objave ne navodi, jer se zna tek kad je rad napisan koje je izvore citirao.${partly} Postupak pretrage nije u građi: ne navodi baze, pojmove, datum ni broj pregledanih zapisa kao da su poznati, nego opiši kriterije koje građa pokazuje. U RUČNO PROVJERI traži da student upiše gdje je i kojim pojmovima tražio i koliko izvora rad citira.`
 }
 
 /** Izvor s punim tekstom koji plan dodjeljuje većini potpoglavlja s izvorima. */
@@ -461,7 +457,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
         const here = part ? visualsByPart(chapter)[part - 1] ?? [] : []
         const ownLines = numbered.lines.filter((_, index) => here.includes(chapter.visuals[index]))
         const placed = part ? (ownLines.length ? `ovdje donesi: ${ownLines.map((line) => line.split(':')[0]).join(', ')}; ostale pripadaju drugim potpoglavljima; ` : 'nijedan nije raspoređen ovom potpoglavlju, donesi ga samo kad mu građa ovdje pripada; ') : ''
-        parts.push(`Planirani prikazi u ovom poglavlju (${placed}tablicu ispuni podacima iz građe ili proračuna, a redak ili stupac za koji građa nema podatka izostavi umjesto prazne ćelije, a za shemu, sliku i kartu napiši natpis i redak izvora, jer ih crta student; svaki prikaz spomeni brojem u rečenici prije nego što se pojavi i reci što se iz njega čita; ne izmišljaj podatke; redni brojevi vrijede za cijeli rad, ne mijenjaj ih i ne počinji numeraciju ispočetka${numbered.before ? `; ranija poglavlja već nose ${numbered.before}` : ''}): ${clip(numbered.lines.join('; '), limits.planChars)}`)
+        parts.push(`Planirani prikazi u ovom poglavlju (${placed}tablicu ispuni podacima iz građe ili proračuna, a redak ili stupac za koji građa nema podatka izostavi umjesto prazne ćelije, a za shemu, sliku i kartu napiši natpis i redak izvora, jer ih crta student, i u RUČNO PROVJERI zapiši da prikaz treba nacrtati; svaki prikaz spomeni brojem u rečenici prije nego što se pojavi i reci što se iz njega čita; ne izmišljaj podatke; redni brojevi vrijede za cijeli rad, ne mijenjaj ih i ne počinji numeraciju ispočetka${numbered.before ? `; ranija poglavlja već nose ${numbered.before}` : ''}): ${clip(numbered.lines.join('; '), limits.planChars)}`)
         if (numbered.drawn.length) parts.push(drawnLine(numbered.drawn))
       }
       if (chapter.pages > 0 && !specLines.length) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
@@ -762,7 +758,7 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay, b
     '1. Teza i zatvaranje kruga: postoji li obranjiva teza u uvodu, provlači li se kroz poglavlja, odgovara li zaključak na istraživačko pitanje istim riječima.',
     '2. Vlastiti doprinos naspram deskriptivnosti: ima li rad vlastitu analizu, tablicu ili izračun.',
     '3. Izvori i dokazna potpora: tvrdnje bez izvora, izvori bez citata, brojke koje se ne slažu kroz poglavlja, preostale oznake ' + `${MARKERS.needsSource} i ${MARKERS.checkPage}.`,
-    '4. Proturječja među poglavljima i poglavlja koja ne nose svoj dio plana.',
+    '4. Proturječja među poglavljima: isti nalaz, razlika ili slaganje izvora opisani na dva mjesta suprotno; zaključak koji tvrdi više nego poglavlje na koje se oslanja; poglavlja koja ne nose svoj dio plana.',
     '5. Jezik: tragovi generiranog teksta (ravnomjerne rečenice, prazni šavovi), ponavljanja.',
     '6. Sažetak naspram tijela rada, ako postoji.',
     'Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje: "mehanicki") ili treba autora (nedostaje izvor, sadržajna odluka: "treba_autora"). Kriterij za koji nemaš materijal je nepoznat, nikad ispunjen.',

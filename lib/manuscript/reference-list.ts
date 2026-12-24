@@ -90,6 +90,9 @@ function sourceName(source: ManuscriptSourceV1): string {
   return [author, source.year].filter(Boolean).join(' ') || source.title
 }
 
+/** Rečenice napomene iz registra koje traže provjeru; atribucija registra i poveznica ne idu u napomenu. */
+const registryDoubt = (notes: string | undefined): string => (notes ?? '').replace(/^Izvor metapodataka:.*?https?:\S+\s*/, '').split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((part) => /provjeri/i.test(part)).join(' ')
+
 /** Kratka napomena studentu: što je ostalo izvan popisa literature rada i koji citati nemaju izvor. Prazno kad nema što reći. */
 /** Opisuju otvoreno mjesto i ne daju nalog: izvore popravlja Katedra (finding-note.ts), a student vidi što je ostalo. */
 export function referenceNotes(list: CitedReferenceList): string[] {
@@ -110,6 +113,11 @@ export function referenceNotes(list: CitedReferenceList): string[] {
     notes.push(`Tekst citira ${sourceName(group[0])}, a popis ima ${group.length} djela istih autora iz te godine (${group.map((source) => source.title).join('; ')}). Iz teksta se ne vidi na koje se djelo citat odnosi; u popisu su zato sva, bez slova uz godinu (${group[0].year}a, ${group[0].year}b).`)
   }
   const authors = list.entries.flatMap((source) => authorsToCheck(source.authors))
+  const incomplete = list.entries.filter((source) => /^(?:article|chapter|conference)$/.test(source.type ?? '') && !source.venue?.trim())
+  if (incomplete.length) notes.push(`Zapis bez časopisa ili knjige u kojoj je rad objavljen: ${incomplete.map((source) => `${sourceName(source)} (${source.title})`).join('; ')}. Podatak nije nađen u registru; stoji na prvoj stranici rada.`)
+  // Napomene registra (urednici umjesto autora, različite godine) dosad je student vidio samo u Literaturi projekta.
+  const doubtful = list.entries.flatMap((source) => { const note = registryDoubt(source.notes); return note ? [`${sourceName(source)}: ${note}`] : [] })
+  if (doubtful.length) notes.push(`Zapis u popisu literature treba provjeriti. ${doubtful.join(' ')}`)
   if (authors.length) notes.push(`Zapis autora možda nije točan, pa ime u popisu može odstupati od izvora: ${authors.join('; ')}.`)
   return notes
 }

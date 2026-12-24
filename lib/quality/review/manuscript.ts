@@ -1,5 +1,6 @@
 import { anchorStatus, type MentorTaskV1 } from '../../manuscript/mentor-feedback'
 import type { EvidenceSourceRecord } from '../../evidence/types'
+import { missingDisplays } from '../../manuscript/displays'
 import { documentText } from '../../manuscript/model'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import { textBlocks } from './blocks'
@@ -27,5 +28,5 @@ export function reviewInputOf(manuscript: Pick<ManuscriptV1, 'sections' | 'workT
 
 /** Isto uz provjere studentova teksta (navodi, fusnote, tablice, statistika); `records` je tekst izvora na uređaju. */
 export function textReviewInputOf(manuscript: Pick<ManuscriptV1, 'sections' | 'workType' | 'meta' | 'sources'>, mentorTasks: readonly MentorTaskV1[], records: readonly EvidenceSourceRecord[] | null): ReviewInput {
-  return { ...reviewInputOf(manuscript, mentorTasks), text: { blocks: textBlocks(manuscript.sections), sources: manuscript.sources, records } }
+  return { ...reviewInputOf(manuscript, mentorTasks), text: { blocks: textBlocks(manuscript.sections), sources: manuscript.sources, records, missingDisplays: missingDisplays(manuscript) } }
 }
