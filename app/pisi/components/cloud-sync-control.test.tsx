@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolvePostAuthRedirect } from '../../../lib/auth/post-auth-redirect'
 import { CloudSyncConflictDialog, CloudSyncControl, RemoteProjectsList } from './cloud-sync-control'
 
 afterEach(cleanup)
@@ -15,6 +16,18 @@ describe('CloudSyncControl', () => {
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(enable)
     expect(onEnable).toHaveBeenCalledTimes(1)
+  })
+
+  it('prijava vraća u radni prostor parametrom koji prijava stvarno čita, uz istu zaštitu od tuđih adresa', () => {
+    render(<CloudSyncControl status="unavailable" lastSyncedAt="" loggedIn={false} onEnable={vi.fn()} onDisable={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Samo na ovom uređaju/ }))
+    const params = new URL(screen.getByRole('link', { name: 'Prijavi se' }).getAttribute('href') || '', 'https://katedra.test').searchParams
+    expect([...params.keys()]).toEqual(['redirect'])
+    // Zapamćeni projekt bi inače odlučio umjesto poveznice; ovako je odredište izričito.
+    expect(resolvePostAuthRedirect(params.get('redirect'), { getItem: () => '{"projectId":"drugi"}' })).toBe('/pisi')
+    // Negativna kontrola: tuđa adresa u istom parametru ne prolazi.
+    expect(resolvePostAuthRedirect('https://tudja.example/pisi')).toBe('/pisi')
+    expect(resolvePostAuthRedirect('//tudja.example')).toBe('/pisi')
   })
 
   it('isključivanje s brisanjem traži potvrdu', () => {

@@ -53,6 +53,13 @@ export function coverageExempt(part: { title: string; role?: string | null; kind
   return COVERAGE_EXEMPT_ROLES.has(role as SectionRole)
 }
 
+/**
+ * Uvod i zaključak sintetiziraju rad: tvrdnje nose ranija poglavlja, pa se opseg ne mjeri brojem odlomaka ni duljinom
+ * sažetaka (test engina 2026-12-22, pravo: "građa nosi 351 od 950 riječi" za zaključak). Pravila za izvore vrijede i ondje:
+ * bez ijednog upotrebljivog izvora poglavlje i dalje čeka autora.
+ */
+export const SYNTHESIS_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'zakljucak'])
+
 export interface SourceCoverage {
   /** Id izvora iz popisa rada, ili zapis iz plana koji se ne nalazi na popisu. */
   id: string
@@ -135,7 +142,7 @@ function sourcesNamedIn(content: string, sources: readonly ManuscriptSourceV1[])
  * Presuda pokrivenosti za jedno poglavlje plana.
  * - `treba_autora`: plan ne navodi izvore (plan_gate), ili nijedan planirani izvor nema ni sažetak ni odlomke
  *   (svaka tvrdnja bila bi bez potpore i strict gate bi je blokirao).
- * - `dovoljno`: svaki planirani izvor ima odlomke punog teksta.
+ * - `dovoljno`: svaki planirani izvor ima odlomke punog teksta; za uvod i zaključak (SYNTHESIS_ROLES) dovoljan je i sažetak.
  * - `smanjen_opseg`: ostalo. Preporučeni opseg: svakom planiranom izvoru jednak dio opsega plana; izvor s
  *   odlomcima nosi cijeli dio, izvor sa samo sažetkom najviše onoliko riječi koliko ima sažetak (stranice-i-izvori
  *   §5: tvrdnja stoji u sažetku), a izvor bez građe ništa.
@@ -213,6 +220,7 @@ export function chapterEvidence(planChapter: CoveragePlanChapter, sources: reado
     reasons.push(entry.key ? `${entry.label} ne smije nositi tvrdnju (klasa ${entry.qualityClass})` : `planirani izvor "${entry.label}" nije na popisu izvora rada`)
   }
 
+  const synthesis = SYNTHESIS_ROLES.has((planChapter.role?.trim() || sectionRole(planChapter.title)) as SectionRole)
   let verdict: CoverageVerdict
   let recommendedWords: number | null = null
   if (!planned.length) {
@@ -221,12 +229,15 @@ export function chapterEvidence(planChapter: CoveragePlanChapter, sources: reado
   } else if (!usable.length) {
     verdict = 'treba_autora'
     reasons.push('nijedan planirani izvor nema ni sažetak ni odlomke punog teksta: svaka tvrdnja bila bi bez potpore')
+  } else if (synthesis && plannedFrom !== 'odlomci' && usable.length === planned.length) {
+    verdict = 'dovoljno'
   } else if (plannedFrom !== 'odlomci' && usable.length === planned.length && planned.every((entry) => entry.level === 'odlomci')) {
     verdict = 'dovoljno'
   } else {
     verdict = 'smanjen_opseg'
     reasons.push(plannedFrom === 'odlomci' ? UNNAMED_IN_PLAN : `puni tekst ima ${counts.odlomci} od ${planned.length} planiranih izvora; ostali nose samo ono što stoji u sažetku ili nisu pročitani`)
-    if (plannedWords !== null) {
+    if (plannedWords !== null && synthesis) recommendedWords = plannedWords
+    else if (plannedWords !== null) {
       const share = plannedWords / planned.length
       const total = usable.reduce((sum, entry) => sum + (entry.level === 'odlomci' ? share : Math.min(share, entry.abstractWords)), 0)
       recommendedWords = Math.min(plannedWords, Math.round(total))

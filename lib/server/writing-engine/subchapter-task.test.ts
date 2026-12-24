@@ -128,9 +128,12 @@ describe('planirani izvori potpoglavlja u kontekstu koraka', () => {
   const chunk = (sourceId: string, n: number, text: string) => ({ sourceId, pageLabel: String(n), pageKind: 'printed', passage: 1, text })
   const passages = [...Array.from({ length: 12 }, (_, i) => chunk('src-3', i + 1, `Opća napomena o stavovima građana broj ${i}.`)), chunk('src-3', 40, 'U predmetu Barbulescu Veliko vijeće navodi mjerila za nadzor poruka.')]
 
-  it('odlomak o predmetu potpoglavlja ide prvi, a donja granica opsega ostaje', () => {
-    const { content } = promptFor(casePlan('Predmet Bărbulescu protiv Rumunjske'), passages)
-    expect(content).toMatch(/\[I3\.1, str\. 40\] "U predmetu Barbulescu/)
+  // Građa koja nosi planirani opseg: dvadesetak odlomaka o predmetu, svaki oko 90 riječi.
+  const rich = Array.from({ length: 24 }, (_, i) => chunk('src-3', 50 + i, `U predmetu Barbulescu sud ocjenjuje nadzor poruka i mjerila, točka ${i}. ${'Poslodavac mora radnika unaprijed obavijestiti o nadzoru, navesti svrhu i odabrati blažu mjeru kad ona postoji. '.repeat(5)}`))
+
+  it('odlomak o predmetu potpoglavlja ide prvi, a donja granica opsega ostaje kad je građa nosi', () => {
+    expect(promptFor(casePlan('Predmet Bărbulescu protiv Rumunjske'), passages).content).toMatch(/\[I3\.1, str\. 40\] "U predmetu Barbulescu/)
+    const { content } = promptFor(casePlan('Predmet Bărbulescu protiv Rumunjske'), rich)
     expect(content).toContain('(ne ispod 1080)')
     expect(content).not.toContain('Donje granice nema')
   })
@@ -140,7 +143,10 @@ describe('planirani izvori potpoglavlja u kontekstu koraka', () => {
     expect(content).toContain('Donje granice nema: građa ne spominje predmet potpoglavlja (Bărbulescu, Rumunjske)')
     expect(content).toContain('najviše 1200 riječi proze')
     expect(content).not.toContain('ne ispod')
-    // Negativna kontrola: naslov bez vlastitog imena ne mijenja granicu.
-    expect(promptFor(casePlan('Mjerila za nadzor'), passages.slice(0, 12)).content).toContain('(ne ispod 1080)')
+    // Naslov bez vlastitog imena: granicu mijenja količina građe, ne naslov.
+    const thin = promptFor(casePlan('Mjerila za nadzor'), passages.slice(0, 12)).content
+    expect(thin).toMatch(/Građa ovog potpoglavlja nosi oko \d+ riječi/)
+    expect(thin).not.toContain('ne ispod')
+    expect(promptFor(casePlan('Mjerila za nadzor'), rich).content).toContain('(ne ispod 1080)')
   })
 })

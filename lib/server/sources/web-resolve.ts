@@ -9,9 +9,9 @@
 //   4. Inace kandidat ostaje "pronaden web pretragom" s naslovom i poveznicom iz rezultata pretrage, a autori i godina
 //      su modelov prijedlog uz vidljivu napomenu (provjeri na poveznici).
 // Svaki kandidat zatim prolazi isti filtar relevantnosti, izuzece i probir kao kandidati registara (discover.ts).
-import { crossrefLookupDoi } from './connectors/crossref'
+import { crossref, crossrefLookupDoi } from './connectors/crossref'
 import { hrcakCandidate, loadHrcakIndex, type HrcakIndex, type HrcakIndexRecord } from './connectors/hrcak'
-import { openalexSearch } from './connectors/openalex'
+import { openalexHeaders, openalexSearch } from './connectors/openalex'
 import type { HttpClient } from './http'
 import { isLandingHost, landingMetadata } from './landing'
 import { baseCandidate, isCorporateName, normalizeLanguage, reconcileAuthors, splitName, stripTags } from './normalize'
@@ -89,7 +89,8 @@ export function hrcakPageUrl(url: string): string | null {
 /** DOI iz poveznice doi.org ili poveznice izdavaca s DOI-jem u putu. */
 export function doiFromUrl(url: string): string | null {
   const match = /(?:^|\/)(10\.\d{4,9}\/[^\s?#]+)/i.exec(decodeURIComponent(url.replace(/^https?:\/\/[^/]+/i, '')))
-  return match ? match[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null
+  // Poveznica na datoteku izdavača ("/content/pdf/10.1007/978-1-4899-0227-6_4.pdf"): nastavak nije dio DOI-ja.
+  return match ? match[1].replace(/\.(?:pdf|epub|html?)$/i, '').replace(/[.,;)\]]+$/, '').toLowerCase() : null
 }
 
 const agree = (a: string, b: string) => Math.min(titleAgreement(a, b), titleAgreement(b, a))
@@ -136,7 +137,7 @@ export function hitAuthors(hit: Pick<WebHit, 'authors' | 'venue'>): SourceAuthor
 
 /** Poveznica pogotka vodi izravno na PDF (nastavak .pdf, islandora datastream, "/download/pdf/"). */
 export function isPdfUrl(url: string | null | undefined): boolean {
-  try { return /\.pdf$|\/datastream\/pdf(?:\/|$)|\/download\/pdf\//i.test(new URL(url ?? '').pathname) } catch { return false }
+  try { return /\.pdf$|-pdf-\d+$|\/datastream\/pdf(?:\/|$)|\/download\/pdf\//i.test(new URL(url ?? '').pathname) } catch { return false }
 }
 
 /** Autor tijela za pogodak bez osobe-autora: naziv tijela iz pogotka (izvor), samo za dokument sluzbene domene ili domene tog tijela. Inace null. */
@@ -188,7 +189,75 @@ export function unverifiedWebCandidate(hit: WebHit, now: Date): SourceCandidate 
 
 function confirmed(hit: WebHit, registry: SourceCandidate): SourceCandidate {
   const provider = [WEB_PROVIDER, ...registry.provider.filter((p) => p !== WEB_PROVIDER)] as SourceCandidate['provider']
-  return { ...registry, authors: reconcileAuthors(registry.authors, hitAuthors(hit)), url: registry.url ?? hit.url, provider }
+  const out: SourceCandidate = { ...registry, authors: reconcileAuthors(registry.authors, hitAuthors(hit)), url: registry.url ?? hit.url, provider }
+  // Izvještaj ustanove (DSTO, DTIC) koji OpenAlex vodi kao članak zbirke ("STIN 95"): bez DOI-ja nema časopisa ni sveska.
+  if (hit.type === 'izvjestaj' && out.type === 'article' && !out.doi) {
+    const { volume: _v, issue: _i, pages: _p, firstPage: _f, ...rest } = out
+    return { ...rest, type: 'report', venue: hit.venue ?? out.venue, peerReviewed: false }
+  }
+  return out
+}
+
+/** Vrsta ocjenskog rada iz oznake stranice (DC.type) ispred ustanove; nepoznata vrsta ostaje neimenovana. */
+function thesisVenue(kind: string | null, institution: string | null): string | null {
+  const label = /doctoral|doktor/i.test(kind ?? '') ? 'Doktorski rad' : /master|diplomski/i.test(kind ?? '') ? 'Diplomski rad' : /bachelor|undergraduate|završni/i.test(kind ?? '') ? 'Završni rad' : null
+  return [label, institution].filter(Boolean).join(', ') || null
+}
+
+/** OAI zapis Hrčka nema stranice članka: raspon daje stranica istog članka, čiji je identitet u poveznici. Bez nje ostaje zapis. */
+async function withHrcakPages(c: SourceCandidate, hit: WebHit, ctx: WebResolveContext): Promise<SourceCandidate> {
+  if (c.pages || late(ctx)) return c
+  try {
+    const page = await landingCandidate(hit, ctx, { url: hit.url, trusted: true })
+    if (!page || agree(page.title, c.title) < LANDING_TITLE_MIN) return c
+    return { ...c, volume: c.volume ?? page.volume, issue: c.issue ?? page.issue, pages: page.pages, ...(page.firstPage ? { firstPage: page.firstPage } : {}), oaPdfUrl: c.oaPdfUrl ?? page.oaPdfUrl }
+  } catch { return c }
+}
+
+/** Broj izmjena slova između dvaju svedenih prezimena, do granice 3 (zamjena susjednih slova broji se kao dvije). */
+function editDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j += 1) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + Number(a[i - 1] !== b[j - 1]))
+    row = next
+  }
+  return row[b.length]
+}
+
+/** Koliko puta više radova mora imati drugi zapis prezimena da vrijedi umjesto zapisa stranice. */
+const SPELLING_RATIO = 10
+
+/**
+ * Stranica časopisa zna pogriješiti prezime ("Bodiroga-Vukobar"), a tekst rada u rezultatu pretrage ima drugo ("Bodiroga Vukobrat").
+ * Odlučuje registar: vrijedi zapis pod kojim OpenAlex vodi barem deset puta više radova. Bez jasne razlike zapis stranice ostaje.
+ */
+async function withSettledSpelling(c: SourceCandidate, hit: WebHit, ctx: WebResolveContext): Promise<SourceCandidate> {
+  const listed = hitAuthors(hit)
+  const authors: SourceAuthor[] = []
+  for (const author of c.authors) {
+    const near = author.given ? listed.find((o) => {
+      const [a, b] = [foldName(author.family), foldName(o.family)]
+      const distance = editDistance(a, b)
+      return a.length >= 6 && distance > 0 && distance <= 2 && foldName(o.given)[0] === foldName(author.given)[0]
+    }) : undefined
+    if (!near || late(ctx)) { authors.push(author); continue }
+    try {
+      const [own, other] = [await authorWorks(ctx, author.given, author.family), await authorWorks(ctx, author.given, near.family)]
+      authors.push(other && other.works >= SPELLING_RATIO * Math.max(1, own?.works ?? 0) ? { family: other.family, given: author.given } : author)
+    } catch { authors.push(author) }
+  }
+  return { ...c, authors }
+}
+
+/** Autor iz OpenAlexa s upravo tim imenom i prezimenom: najviše radova i zapis prezimena. */
+async function authorWorks(ctx: WebResolveContext, given: string, family: string): Promise<{ works: number; family: string } | null> {
+  const params = new URLSearchParams({ search: `${given} ${family}`, 'per-page': '10', select: 'display_name,works_count' })
+  const json = await ctx.http.getJson<{ results?: Array<{ display_name?: string; works_count?: number }> }>(`https://api.openalex.org/authors?${params}`, { limiter: 'openalex', headers: openalexHeaders(ctx.env) })
+  const wanted = foldName(`${given} ${family}`)
+  const best = (json.results ?? []).filter((a) => foldName(a.display_name ?? '') === wanted).sort((a, b) => (b.works_count ?? 0) - (a.works_count ?? 0))[0]
+  return best ? { works: best.works_count ?? 0, family: (best.display_name ?? '').trim().split(/\s+/).slice(given.trim().split(/\s+/).length).join(' ') || family } : null
 }
 
 async function hrcakRecord(id: string, ctx: WebResolveContext): Promise<HrcakIndexRecord | null> {
@@ -237,13 +306,17 @@ async function landingCandidate(hit: WebHit, ctx: WebResolveContext, page: { url
     title: meta.title,
     authors: meta.authors.length ? reconcileAuthors(meta.authors.map(splitName), hitAuthors(hit)) : hitAuthors(hit),
     year: meta.year ?? hit.year,
-    venue: meta.venue ?? hit.venue,
+    venue: kind === 'thesis' || (!kind && hit.type === 'ocjenski_rad') ? thesisVenue(meta.kind, meta.venue ?? hit.venue) : meta.venue ?? hit.venue,
     type: kind ?? TYPE[hit.type],
     doi: meta.doi,
     url: page.url,
     oaPdfUrl: meta.pdfUrl,
     ...(meta.pdfUrl ? { openAccess: true } : {}),
     abstract: page.trusted ? fullHrcakAbstract(html, meta.abstract) : meta.abstract,
+    volume: meta.volume ?? undefined,
+    issue: meta.issue ?? undefined,
+    pages: meta.pages ?? undefined,
+    firstPage: meta.firstPage,
     language: normalizeLanguage(meta.language) ?? hit.language,
     peerReviewed: false,
   })
@@ -288,11 +361,34 @@ async function withCommissioningBody(c: SourceCandidate, ctx: WebResolveContext)
   } catch { return unsure }
 }
 
+/** Broj predmeta Suda EU ("C-34/21") u CELEX broj presude ("62021CJ0034"); null za sve ostalo. */
+export function judgmentCelex(title: string): string | null {
+  const m = /(?<![\p{L}\d])([CT])[-‑–](\d{1,4})\/(\d{2})(?!\d)/u.exec(title)
+  if (!m) return null
+  return `6${Number(m[3]) >= 50 ? '19' : '20'}${m[3]}${m[1]}J${m[2].padStart(4, '0')}`
+}
+
+/** Presuda Suda EU dobiva ECLI iz zapisa Cellara (isti servis kao puni tekst izdanja EU). Bez zapisa ostaje bez njega, ne sastavlja se. */
+async function withEcli(c: SourceCandidate, ctx: WebResolveContext): Promise<SourceCandidate> {
+  const celex = c.type === 'legal' && !/ECLI:/i.test(`${c.title} ${c.venue ?? ''}`) ? judgmentCelex(c.title) : null
+  if (!celex || late(ctx)) return c
+  try {
+    const xml = await ctx.http.getText(`https://publications.europa.eu/resource/celex/${celex}`, { limiter: 'download', accept: 'application/xml;notice=object' })
+    const ecli = /ECLI:EU:[CT]:\d{4}:\d+/.exec(xml)?.[0]
+    return ecli ? { ...c, venue: [c.venue, ecli].filter(Boolean).join(', ') } : c
+  } catch { return c }
+}
+
 const late = (ctx: WebResolveContext) => ctx.deadlineAt !== undefined && Date.now() > ctx.deadlineAt
 
-/** Jedan pogodak: registar ako ga potvrdi, inace nepotvrdeni kandidat. Kvar registra nikad ne baca. */
+/** Jedan pogodak: registar ako ga potvrdi, inace nepotvrdeni kandidat. Kandidat pamti poveznicu pogotka (webPageUrl). Kvar registra nikad ne baca. */
 export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promise<ResolvedWebHit> {
-  const fallback: ResolvedWebHit = { hit, candidate: unverifiedWebCandidate(hit, ctx.now), via: null }
+  const resolved = await resolveHit(hit, ctx)
+  return { ...resolved, candidate: { ...resolved.candidate, webPageUrl: hit.url } }
+}
+
+async function resolveHit(hit: WebHit, ctx: WebResolveContext): Promise<ResolvedWebHit> {
+  const fallback: ResolvedWebHit = { hit, candidate: await withEcli(unverifiedWebCandidate(hit, ctx.now), ctx), via: null }
   // Simulirani pogoci (staging) su na rezerviranoj domeni .invalid: nikad poziv registru.
   if (/\.invalid$/i.test(new URL(hit.url).hostname)) return fallback
   // Hrčak /clanak/<id> i /file/<id>: id nije OAI identifikator, pa potvrdu daje stranica clanka (autoritativna po poveznici).
@@ -300,14 +396,14 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
   if (hrcakPage && !late(ctx)) {
     try {
       const landing = await landingCandidate(hit, ctx, { url: hrcakPage, trusted: true })
-      if (landing) return { hit, candidate: landing, via: 'landing' }
+      if (landing) return { hit, candidate: await withSettledSpelling(landing, hit, ctx), via: 'landing' }
     } catch { /* stranica nedostupna: ostali putovi potvrde, pa nepotvrdeni pogodak */ }
   }
   try {
     const hrcakId = hrcakArticleId(hit.url)
     if (hrcakId && !late(ctx)) {
       const record = await hrcakRecord(hrcakId, ctx)
-      if (record) return { hit, candidate: confirmed(hit, hrcakCandidate(record, ctx.now)), via: 'hrcak' }
+      if (record) return { hit, candidate: await withHrcakPages(confirmed(hit, hrcakCandidate(record, ctx.now)), hit, ctx), via: 'hrcak' }
     }
     const urlDoi = doiFromUrl(hit.url)
     const doi = urlDoi ?? hit.doi
@@ -320,6 +416,14 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
       const res = await openalexSearch(hit.title, { http: ctx.http, env: ctx.env, limit: 5, now: ctx.now })
       const match = res.candidates.find((c) => agree(c.title, hit.title) >= RESOLVE_TITLE_MIN && (c.year === null || hit.year === null || Math.abs(c.year - hit.year) <= 1))
       if (match) return { hit, candidate: await withCommissioningBody(confirmed(hit, match), ctx), via: 'openalex' }
+    }
+    // Naslov rezultata nije naslov rada (naziv servisa, "core reader"): rad se traži po modelovu naslovu, a vrijedi samo zapis registra
+    // s istim naslovom i još jednim podudarnim podatkom (godina ili mjesto objave).
+    if (hit.altTitle && !late(ctx)) {
+      const alt = hit.altTitle
+      const found = await crossref.search(alt, { http: ctx.http, env: ctx.env, limit: 5, now: ctx.now })
+      const match = found.candidates.find((c) => agree(c.title, alt) >= RESOLVE_TITLE_MIN && ((c.year !== null && hit.year !== null && Math.abs(c.year - hit.year) <= 1) || (hit.venue !== null && c.venue !== null && agree(c.venue, hit.venue) >= RESOLVE_TITLE_MIN)))
+      if (match) return { hit, candidate: confirmed(hit, match), via: 'doi' }
     }
   } catch {
     // Kvar registra (mreza, 5xx, izazov): pogodak ostaje, ali nepotvrden i s napomenom.
@@ -334,9 +438,14 @@ export async function resolveWebHit(hit: WebHit, ctx: WebResolveContext): Promis
   return fallback
 }
 
-/** Svi pogoci redom (pristojno: jedan po jedan, razmak po registru drzi HTTP klijent). */
+/** Koliko se pogodaka potvrdjuje istodobno; razmak izmedju zahtjeva istom registru i dalje drzi HTTP klijent. */
+const RESOLVE_PARALLEL = 4
+
+/** Svi pogoci, izlaz istim redom. Jedan po jedan nisu stizali do roka, pa je izvor na kraju popisa ostajao bez autora. */
 export async function resolveWebHits(hits: readonly WebHit[], ctx: WebResolveContext): Promise<ResolvedWebHit[]> {
-  const out: ResolvedWebHit[] = []
-  for (const hit of hits) out.push(await resolveWebHit(hit, ctx))
+  const out: ResolvedWebHit[] = new Array(hits.length)
+  let next = 0
+  const worker = async () => { for (let i = next++; i < hits.length; i = next++) out[i] = await resolveWebHit(hits[i], ctx) }
+  await Promise.all(Array.from({ length: Math.min(RESOLVE_PARALLEL, hits.length) }, worker))
   return out
 }

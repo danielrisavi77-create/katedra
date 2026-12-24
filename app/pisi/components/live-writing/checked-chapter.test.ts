@@ -51,6 +51,24 @@ describe('poglavlje u pregledniku (RP7)', () => {
     if (rejected.kind === 'done') expect(rejected.text).toContain(NOTE)
   })
 
+  it('nastavak nakon prekida piše samo potpoglavlja kojih nema', async () => {
+    const first = stream({ two: new Error('prekid') })
+    const parts: Array<{ index: number; heading: string; text: string }> = []
+    await writeCheckedChapter({ ...base, stream: first.fn, onPart: (part) => parts.push(part) })
+    expect(parts).toEqual([{ index: 1, heading: '2.1. Stavovi', text: ONE }])
+    const next = stream({})
+    const result = await writeCheckedChapter({ ...base, stream: next.fn, done: parts })
+    expect(next.calls.map((call) => call.part)).toEqual([2])
+    expect(result).toMatchObject({ kind: 'done', text: `2.1. Stavovi\n\n${ONE}\n\n2.2. Potpora\n\n${TWO}` })
+    // Ponovni prekid prije prvog novog dijela ne gubi ono što je već plaćeno.
+    const again = stream({ two: new Error('prekid') })
+    expect(await writeCheckedChapter({ ...base, stream: again.fn, done: parts })).toMatchObject({ kind: 'partial', text: `2.1. Stavovi\n\n${ONE}` })
+    // Negativna kontrola: potpoglavlje iz drugog plana (drugi naslov) piše se iznova.
+    const other = stream({})
+    await writeCheckedChapter({ ...base, stream: other.fn, done: [{ index: 1, heading: '2.1. Nešto drugo', text: ONE }] })
+    expect(other.calls.map((call) => call.part)).toEqual([1, 2])
+  })
+
   it('greška nakon plaćenog dijela vraća taj dio kao prekinuto poglavlje, ne baca ga', async () => {
     const { fn } = stream({ two: new Error('mreža') })
     const result = await writeCheckedChapter({ ...base, stream: fn })

@@ -7,17 +7,27 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/t
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
 import type { LektaWorkspaceSummary } from './workspace-client'
-import type { VersionHistory } from '../../../lib/manuscript/versions-history'
+import type { ManuscriptVersion, VersionHistory } from '../../../lib/manuscript/versions-history'
+import { mergeVersions } from '../../../lib/manuscript/snapshot-versions'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
+import { OriginReportLauncher } from './origin-report'
+import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
+import { PaperReviewPanel } from './paper-review-panel'
+import { SourceOverlapPanel } from './source-overlap-panel'
+import { WordReturnPanel } from './word-return-panel'
+import { RuleCoverageNotice } from './rule-coverage-notice'
 import { MentorFeedbackPanel } from './mentor-feedback-panel'
+import { MentorPhotoImport } from './mentor-photo-import'
 import type { MentorFeedbackItem, MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
+import { AuthorStyleField } from './author-style-field'
 import { RequestedLengthField } from './requested-length-field'
 import { FocusTrap } from './focus-trap'
 import { PaidProjectSetup } from './paid-project-setup'
 import { FoundSourcesPanel } from './sources/found-sources-panel'
 import { WorkSources } from './sources/work-sources'
+import { SourceExport } from './sources/source-export'
 import type { SourceScreeningUpdate } from '../../../lib/manuscript/source-verdict'
 import type { ProjectDrawerTab } from './project-navigation-routing'
 
@@ -36,6 +46,7 @@ export function ProjectDrawer({
   onClose,
   onMetaChange,
   onRequestedLengthChange,
+  onAuthorStyleChange,
   onAddSource,
   onRemoveSource,
   onUpdateSources,
@@ -55,8 +66,13 @@ export function ProjectDrawer({
   ledgerWarning,
   onExportAiLedger,
   versionHistory,
+  versionCopies,
+  onDownloadVersion,
+  onDownloadDamagedCopies,
   onSaveVersion,
   onRestoreVersion,
+  onApplyWordReturn,
+  readOrigin,
 }: {
   open: boolean
   manuscript: ManuscriptV1
@@ -68,6 +84,8 @@ export function ProjectDrawer({
   onMetaChange: (field: keyof ManuscriptV1['meta'], value: string) => void
   /** Opseg koji traži mentor ili fakultet; undefined briše zahtjev. */
   onRequestedLengthChange?: (value: ManuscriptV1['meta']['requestedLength']) => void
+  /** Mjere studentova ranijeg teksta; undefined ih briše. */
+  onAuthorStyleChange?: (value: ManuscriptV1['meta']['authorStyle']) => void
   onAddSource: (source: ManuscriptSourceV1) => void
   onRemoveSource: (id: string) => void
   /** Presude probira relevantnosti i uklanjanje izvora iz registra koje probir nije potvrdio. */
@@ -90,8 +108,15 @@ export function ProjectDrawer({
   ledgerWarning?: string
   onExportAiLedger?: () => void
   versionHistory?: VersionHistory
+  /** Sigurnosne kopije iz IndexedDB, u istom popisu s verzijama. */
+  versionCopies?: { versions: ManuscriptVersion[]; damaged: number }
+  onDownloadVersion?: (versionId: string) => void
+  onDownloadDamagedCopies?: () => void
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
+  onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
+  /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
+  readOrigin?: () => OriginState | null
 }) {
   const requestedDrawerTab = requestedTab === 'defense' && manuscript.workType === 's' ? 'plan' : requestedTab
   const [uncontrolledTab, setUncontrolledTab] = useState<ProjectDrawerTab>(requestedDrawerTab || 'plan')
@@ -116,16 +141,15 @@ export function ProjectDrawer({
         </header>
         {/* Primary destinations (Literatura, Mentor, Predaja) open as a single panel; the tab strip only carries secondary tools. */}
         {!PANEL_TITLES[tab] && <nav aria-label="Alati">
-          {([['plan', 'Projekt'], ['rules', 'Pravila'], ['history', 'Povijest'], ['help', 'Pomoć']] as const).map(([value, label]) => <button type="button" key={value} className={tab === value ? 'is-active' : ''} onClick={() => selectTab(value)}>{label}</button>)}
+          {([['plan', 'Projekt'], ['rules', 'Pravila'], ['review', 'Pregled rada'], ['history', 'Povijest'], ['help', 'Pomoć']] as const).map(([value, label]) => <button type="button" key={value} className={tab === value ? 'is-active' : ''} onClick={() => selectTab(value)}>{label}</button>)}
           {manuscript.workType !== 's' && <button type="button" className={tab === 'defense' ? 'is-active' : ''} onClick={() => selectTab('defense')}>Obrana</button>}
         </nav>}
 
         <div className="pis-drawer-content">
           {tab === 'plan' && (
             <section>
-              <p className="pis-kicker">Sljedeći korak i podaci</p>
               <h3>Što je sljedeće u projektu.</h3>
-              <div className="pis-next-action"><span>→</span><b>{computeNextStep(manuscript).title}</b></div>
+              <div className="pis-next-action"><b>{computeNextStep(manuscript).title}</b></div>
               <dl className="pis-project-facts">
                 <div><dt>Aktivna faza</dt><dd>{projectStage(manuscript)}</dd></div>
                 <div><dt>Sekcije za pregled</dt><dd>{manuscript.sections.filter((section) => section.status === 'review').length}</dd></div>
@@ -145,47 +169,53 @@ export function ProjectDrawer({
 
           {tab === 'sources' && (
             <section>
-              <p className="pis-kicker">Lokalna biblioteka</p><h3>Literatura uz rukopis.</h3>
+              <h3>Literatura uz rukopis.</h3>
               <WorkSources manuscript={manuscript} onAddSource={onAddSource} onRemoveSource={onRemoveSource} onUpdateSources={onUpdateSources} onReplaceSource={onReplaceSource} />
+              <SourceExport sources={manuscript.sources} />
               <FoundSourcesPanel manuscript={manuscript} variant="drawer" onAddSource={onAddSource} onRemoveSource={onRemoveSource} />
             </section>
           )}
 
           {tab === 'mentor' && (
-            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} onWorkOn={onWorkOnMentorTask} />
+            <MentorFeedbackPanel manuscript={manuscript} tasks={mentorTasks} onAdd={onAddMentorTask} onToggle={onToggleMentorTask} onImport={onImportMentorFeedback ?? (() => 0)} onWorkOn={onWorkOnMentorTask}>
+              <MentorPhotoImport key={manuscript.projectId} manuscript={manuscript} onImport={onImportMentorFeedback ?? (() => 0)} />
+            </MentorFeedbackPanel>
           )}
 
           {tab === 'rules' && (
             <section>
-              <p className="pis-kicker">Pravila projekta</p><h3>Okvir koji Katedra koristi.</h3>
+              <h3>Okvir koji Katedra koristi.</h3>
               <div className="pis-meta-form">
                 <label>Fakultet<input value={manuscript.meta.institution || ''} onChange={(event) => onMetaChange('institution', event.target.value)} /></label>
                 <label>Mentor<input value={manuscript.meta.mentor || ''} onChange={(event) => onMetaChange('mentor', event.target.value)} /></label>
                 <label>Citatni stil<input value={manuscript.meta.citationStyle || ''} onChange={(event) => onMetaChange('citationStyle', event.target.value)} /></label>
                 <label>Rok<input type="date" value={manuscript.meta.deadline || ''} onChange={(event) => onMetaChange('deadline', event.target.value)} /></label>
               </div>
+              <RuleCoverageNotice workType={manuscript.workType} unitId={manuscript.meta.unitId} profileId={manuscript.meta.profileId} className="pis-boundary-note" />
               {onRequestedLengthChange && <RequestedLengthField key={manuscript.projectId} value={manuscript.meta.requestedLength} profileId={manuscript.meta.profileId} onChange={onRequestedLengthChange} />}
+              {onAuthorStyleChange && <AuthorStyleField key={`stil-${manuscript.projectId}`} value={manuscript.meta.authorStyle} onChange={onAuthorStyleChange} />}
               <p className="pis-boundary-note">Katedra ova pravila koristi za coaching. Samo Lekta provjerava postoji li tehnička usklađenost u stvarnom DOCX dokumentu.</p>
             </section>
           )}
 
           {tab === 'lekta' && (
             <section>
-              <p className="pis-kicker">Provjeri prije predaje</p><h3>Tehnička provjera ostaje u Lekti.</h3>
+              <h3>Tehnička provjera ostaje u Lekti.</h3>
               <div className="pis-lekta-status">
                 <span>{lektaSummary.checkedAt ? `Zadnja provjera ${formatLektaDate(lektaSummary.checkedAt)}` : manuscript.meta.profileId ? 'Profil povezan' : manuscript.meta.unitId ? 'Studij nije odabran' : 'Profil još nije odabran'}</span>
                 <b>{lektaSummary.score === null ? 'DOCX nije tehnički verificiran u Katedri.' : `Lekta rezultat: ${lektaSummary.score}/100 · ${lektaSummary.issues.length} otvorenih nalaza`}</b>
               </div>
               {lektaSummary.issues.length > 0 && <ul className="pis-lekta-findings">{lektaSummary.issues.slice(0, 6).map((issue) => <li key={issue.id} data-severity={issue.severity}><span>{issue.severity === 'error' ? 'Kritično' : issue.severity === 'warning' ? 'Upozorenje' : 'Napomena'}</span><b>{issue.label || issue.id}</b></li>)}</ul>}
               {lektaSummary.fixedTotal > 0 && <p className="pis-lekta-fixed">Lekta je potvrdila {lektaSummary.fixedTotal} ranije riješenih nalaza.</p>}
-              <a className="pis-primary-link" href={lektaUrl(manuscript)} target="_blank" rel="noopener">Otvori projekt u Lekti ↗</a>
+              <a className="pis-primary-link" href={lektaUrl(manuscript)} target="_blank" rel="noopener">Otvori projekt u Lekti</a>
               <p className="pis-boundary-note">Lekta provjerava font, margine, strukturu dokumenta, citatnu mehaniku i formalna pravila. Katedra pomaže riješiti sadržajne posljedice nalaza.</p>
             </section>
           )}
 
           {tab === 'history' && (
             <section>
-              <p className="pis-kicker">Samo na ovom uređaju</p><h3>Lokalna povijest projekta</h3>
+              <h3>Lokalna povijest projekta</h3>
+              {readOrigin && <OriginReportLauncher manuscript={manuscript} tasks={mentorTasks} readOrigin={readOrigin} versionHistory={versionHistory} aiLedger={aiLedger} log={historyEntries} />}
               {onExportAiLedger && <>
                 <p className="pis-boundary-note">AI evidencija čuva najviše 200 posljednjih zahtjeva ovog projekta, njihove ishode i tvoje odluke. Ne sadrži prompt ni tekst odgovora, ne sinkronizira se i nije potvrda naplate. Nedovršen zahtjev ima nepoznat konačni ishod.</p>
                 {(ledgerWarning || aiLedger?.status !== 'available') && <p role="status">{ledgerWarning || 'Lokalna AI evidencija nije dostupna. Može biti nepotpuna.'}</p>}
@@ -194,17 +224,26 @@ export function ProjectDrawer({
               </>}
               <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
-              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} />}
+              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={mergeVersions(versionHistory.versions, versionCopies?.versions ?? [])} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} onDownload={onDownloadVersion} damaged={versionCopies?.damaged} onDownloadDamaged={onDownloadDamagedCopies} />}
+              {onApplyWordReturn && <WordReturnPanel key={manuscript.projectId} manuscript={manuscript} onApply={onApplyWordReturn} />}
+            </section>
+          )}
+
+          {tab === 'review' && (
+            <section>
+              <p className="pis-kicker">Prije predaje</p><h3>Pitanja koja rad otvara.</h3>
+              <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} />
+              <SourceOverlapPanel key={`preklapanje-${manuscript.projectId}`} manuscript={manuscript} />
             </section>
           )}
 
           {tab === 'defense' && manuscript.workType !== 's' && (
-            <DefensePanel manuscript={manuscript} openMentorTasks={mentorTasks.filter((task) => !task.done).length} />
+            <DefensePanel manuscript={manuscript} mentorTasks={mentorTasks} openMentorTasks={mentorTasks.filter((task) => !task.done).length} />
           )}
 
           {tab === 'help' && (
             <section>
-              <p className="pis-kicker">Kako radi</p><h3>Pišeš ti. Katedra uređuje uz tvoju potvrdu.</h3>
+              <h3>Pišeš ti. Katedra uređuje uz tvoju potvrdu.</h3>
               <ol className="pis-help-steps"><li><b>Piši u sredini.</b><span>Svako poglavlje ima vlastiti prostor i lokalnu verziju.</span></li><li><b>Označi tekst.</b><span>U chatu Katedra dobiva aktivnu sekciju ili označeni dio, uz strukturu rada, naslove izvora i dodane materijale.</span></li><li><b>Pregledaj prijedlog.</b><span>Ništa ne ulazi u rukopis dok ne odabereš Prihvati.</span></li><li><b>Izvezi i provjeri.</b><span>DOCX otvori u Wordu i provjeri u Lekti.</span></li></ol>
             </section>
           )}

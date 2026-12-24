@@ -32,7 +32,8 @@ export function computeNextStep(manuscript: Pick<ManuscriptV1, 'sections' | 'sou
     }
   }
 
-  const empty = manuscript.sections.find((section) => section.status === 'empty')
+  // Popis literature slaže se sam iz citiranih izvora: prazan nije nenapisana sekcija i ne zaustavlja put do predaje.
+  const empty = manuscript.sections.find((section) => section.status === 'empty' && section.kind !== 'references')
   if (empty) {
     return {
       kind: 'draft_section',

@@ -1,4 +1,5 @@
 import type { BillingAttemptState } from '../ai/billing-contract'
+import type { SourceRepairLog } from '../manuscript/source-repair/types'
 import type { AutopilotChecksV1 } from './autopilot-checks'
 
 export const AGENT_IDS = ['intake', 'sources', 'structure', 'planning', 'writing', 'citation', 'review', 'export'] as const
@@ -131,6 +132,8 @@ export interface AgentResultV1 {
    * rada: ne ide u sekciju, izvoz, opseg ni provjere; studio ga prikazuje uz poglavlje.
    */
   answerNotes?: string[]
+  /** Autopilot: popravci izvora iza provjere citata (što je bilo, što je sada, zašto) i mjesta koja su ostala otvorena. */
+  sourceRepair?: SourceRepairLog
 }
 
 export interface AgentPolicyNoticeV1 {

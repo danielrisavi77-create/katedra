@@ -1,14 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
-import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
+import { citationEvidence, citationParts } from '../../../../lib/evidence/citation-evidence'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
-import { chapterEvidence, planStepEvidence, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
+import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
@@ -18,8 +18,10 @@ import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
 import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
+import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
-import { loadProfileHint } from '../../../../lib/academic/profile-hint-client'
+import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
+import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, sessionDrafts, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
 import { priorFootnotes } from '../../../../lib/manuscript/footnotes'
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
@@ -30,7 +32,10 @@ import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, Manuscrip
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedChapter } from './checked-chapter'
-import { MAX_CHECK_ATTEMPTS, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
+import { repairChapterSources } from './source-repair-step'
+import { useLiveSessionKeeper } from './use-live-session-keeper'
+import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
+import { MAX_CHECK_ATTEMPTS, priorChapterText, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
 /** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
@@ -148,6 +153,10 @@ export interface ChatLiveWritingOptions {
   sourceGraceMs?: number
   /** Lokalni odlomci izvora (zadano IndexedDB, u testovima memorija). */
   evidenceStore?: EvidenceStore
+  /** Pisanje se čuva na uređaju i vraća nakon osvježavanja (use-live-session-keeper); bez njega živi samo u kartici. */
+  sessionStore?: LiveSessionStore
+  /** Novo pisanje bi odbacilo poglavlja koja čekaju odluku; false ga zaustavlja. */
+  confirmDiscard?: (undecided: number) => boolean
 }
 
 /** Adapter A: one streamed `/api/chat` draft per section, in order, fed into the live session model. */
@@ -155,7 +164,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [session, dispatch] = useReducer(liveReducer, undefined, () => createLiveSession('chat'))
   const sessionRef = useRef(session)
   const optionsRef = useRef(options)
-  useEffect(() => { optionsRef.current = options })
+  // Prije iscrtavanja, ne u pasivnom efektu: brz klik na tek prikazan gumb inače vidi stari rukopis i tiho ne pokrene pisanje.
+  useLayoutEffect(() => { optionsRef.current = options })
   const controllerRef = useRef<AbortController | null>(null)
   const pauseRef = useRef(false)
   const runningRef = useRef(false)
@@ -210,7 +220,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     onPolicyBlock: (info) => { policyRef.current = true; optionsRef.current.onPolicyBlock?.(info) },
   })
   const serverRef = useRef(server)
-  useEffect(() => { serverRef.current = server })
+  useLayoutEffect(() => { serverRef.current = server })
+  const keeper = useLiveSessionKeeper({ store: options.sessionStore, manuscript: options.manuscript, session, sessionRef, apply, serverRunId: server.serverRunId, serverAutopilot: Boolean(options.serverAutopilot), tasksFor: buildChatLiveTasks })
 
   const available = useMemo(() => options.manuscript ? writableSections(options.manuscript).length + summarySectionsToWrite(options.manuscript).length : 0, [options.manuscript])
 
@@ -224,21 +235,29 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Primjer iz ranijeg poglavlja: provjera dobiva i odlomke citiranih izvora koje su dobila druga poglavlja.
     const other = own.length ? Object.values(await serverRunEvidence(evidenceStore(), manuscript, plan)).flat() : []
     if (signal.aborted) return true
-    const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript))
+    // Puni tekst s uređaja: tvrdnja s brojkom dobiva odlomak u kojem ta brojka stoji.
+    const records = await evidenceStore().list(manuscript.projectId).catch(() => [])
+    const evidence = citationEvidence(chapter.text, own, other, sourcesForAi(manuscript), records)
+    const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
     // Isti popis i isti redni brojevi izvora kao u zahtjevu modelu (manuscriptForAi): [1] znaci isti izvor lokalno i na serveru.
-    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence)
+    const local = scanChapterCitations(chapter.text, sourcesForAi(manuscript), evidence, ownNumbers(manuscript))
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
-      const checked = await checkCitationsInParts(chapter.text, (partText) => streamAiTask({
-        manuscript,
-        task: { kind: 'citation_check', sectionId },
-        context: { chapterText: partText, ...(evidence.length ? { evidence } : {}) },
-        signal,
-        onText: () => {},
-      }))
+      const sources = sourcesForAi(manuscript)
+      const checked = await checkCitationsInParts(chapter.text, (partText) => {
+        // Dio dobiva građu izvora koje sam citira, cijelu onu koju je dobio pisac.
+        const passages = partText === chapter.text ? evidence : citationEvidence(partText, own, other, sources, records)
+        return streamAiTask({
+          manuscript,
+          task: { kind: 'citation_check', sectionId },
+          context: { chapterText: partText, ...(passages.length ? { evidence: passages } : {}), ...(fullTextIds.length ? { fullTextIds } : {}) },
+          signal,
+          onText: () => {},
+        })
+      }, citationParts(chapter.text, own, sources, records))
       if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
-      const parsed = parseCitationCheckResponse(checked.raw, chapter.text)
+      const parsed = parseCitationCheckResponse(checked.raw, chapter.text, sourcesForAi(manuscript))
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
       return false
@@ -293,6 +312,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       loadProfileHint(working.meta.profileId).catch(() => null),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS)),
     ])
+    // Paket je već u memoriji (ili nedostupan): bez profila nema ni sloja, kao i u uputi.
+    const citationLayer = profile || !working.meta.profileId ? await Promise.race([loadCitationLayer(working.meta.profileId, working.meta.unitId).catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), PROFILE_TIMEOUT_MS))]) : null
     kindChoiceRef.current = working.meta.researchKind ?? null
     kindSwitchRef.current = false
     let seen = optionsRef.current.manuscript
@@ -367,40 +388,46 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         if (task.kind === 'plan') {
           let committedPlan: AutopilotPlan | null = null
           let revisions = 0
+          // Cijeli plan koji je već stigao (i platio se) samo čeka odobrenje: nakon zaustavljanja, greške ili osvježavanja ne traži se drugi.
+          const offered = sessionRef.current.plan
+          let ready = offered?.plan && !offered.streaming && !changeRef.current && offered.plan.origin !== 'fallback' && (!offered.basis || offered.basis === writingBasis(manuscript)) && !researchKindMismatch(offered.plan, kindChoiceRef.current) ? offered.plan : null
           for (;;) {
             const manuscript = freshest()
             const request = changeRef.current
             changeRef.current = ''
             const previousPlan = sessionRef.current.plan?.plan ?? null
             apply({ type: 'start_task', taskId: task.id, activity: request ? 'Mijenjam plan prema tvojoj želji…' : 'Planiram rad: teza, pitanje i poglavlja…' })
-            apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
+            if (!ready) apply({ type: 'set_plan', plan: request ? previousPlan : null, streaming: true })
             const planEvidence = await planStepEvidence(evidenceStore(), manuscript)
             if (signal.aborted) return
-            let raw = ''
-            let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
-            try {
-              raw = await streamAiTask({
-                manuscript,
-                task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
-                context: { plan: previousPlan, ...(planEvidence.length ? { evidence: planEvidence } : {}) },
-                signal,
-                onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
-                onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
-              })
-            } catch (error) {
-              if (aborted(error)) return
-              await fail(task.id, error)
-              apply({ type: 'set_plan', plan: previousPlan, streaming: false })
-              return
+            let drafted: AutopilotPlan
+            if (ready) { drafted = ready; ready = null } else {
+              let raw = ''
+              let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
+              try {
+                raw = await streamAiTask({
+                  manuscript,
+                  task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
+                  context: { plan: previousPlan, ...(planEvidence.length ? { evidence: planEvidence } : {}) },
+                  signal,
+                  onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
+                  onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
+                })
+              } catch (error) {
+                if (aborted(error)) return
+                await fail(task.id, error)
+                apply({ type: 'set_plan', plan: previousPlan, streaming: false })
+                return
+              }
+              const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
+              const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
+              // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
+              drafted = research ? { ...built, research } : built
             }
-            const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
-            const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
-            // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
-            const drafted: AutopilotPlan = research ? { ...built, research } : built
-            apply({ type: 'set_plan', plan: drafted, streaming: false })
+            apply({ type: 'set_plan', plan: drafted, streaming: false, basis: writingBasis(manuscript) })
             const gate = evaluatePlanGate(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
-            const consistency = { sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
+            const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
             const signals = [...planConsistency(drafted, consistency), ...[unreachableMinimum(drafted, consistency)].filter((item): item is string => item !== null)]
             apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
               ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
@@ -570,22 +597,31 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           const previousChapter = previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null
           // Odlomci punog teksta izvora s popisa (dohvaćeni OA ili studentovi PDF-ovi), unutar granica zahtjeva.
           const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
+          const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
           if (signal.aborted) return
           const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
           const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
           ledgerRef.current.set(task.id, attempt)
           optionsRef.current.onLedgerChange?.()
+          // Potpoglavlja koja su stigla prije prekida ostaju; piše se i plaća samo ostatak.
+          const citationStyle = manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key
+          const basis = writingBasis(manuscript, citationStyle)
+          const done = sessionRef.current.chapters[task.id]?.parts?.filter((part) => part.basis === basis)
           const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
           let delivered = false
           // Dio B: krug nakon blokirajućeg nalaza prepisuje samo potpoglavlja s nalazom (ostala ostaju iz prošlog kruga).
           let lastRound: { attempt: number; text: string; checks: AutopilotChecksV1 } | null = null
           try {
             for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
-              apply({ type: 'start_task', taskId: task.id, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
+              apply({ type: 'start_task', taskId: task.id, proposalId, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
               const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, sources: manuscript.sources, citationStyle: manuscript.meta?.citationStyle, isFatal, previous: lastRound,
+                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-                discipline: disciplineFor(manuscript),
+                priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
+                proposed: sessionDrafts(sessionRef.current, task.id),
+                discipline: disciplineFor(manuscript, profile),
+                done: round === 1 ? done : undefined,
+                onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
                 show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
                 stream: (request, context, onText) => streamAiTask({
                   manuscript, task: request, context, signal,
@@ -641,6 +677,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           if (!signal.aborted && sessionRef.current.chapters[task.id]?.text.trim() && !sessionRef.current.chapters[task.id]?.interrupted) {
             const fatal = await checkCitations(manuscript, task.id, sectionId, signal)
             if (fatal) return
+            working = await repairChapterSources({ manuscript, taskId: task.id, sectionId, plan, style: manuscriptCitationStyle(manuscript.meta, profile, citationLayer), store: evidenceStore(), signal, session: () => sessionRef.current, apply, onResponse: trackResponse, isBudgetError: (error) => classifyChatError(error).kind !== 'generic', ...(optionsRef.current.sourceDiscovery && optionsRef.current.onAddSources ? { addSources: optionsRef.current.onAddSources } : {}) })
           }
           if (signal.aborted) return
           if (settlePause()) return
@@ -663,8 +700,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             context = { plan, proposed: proposedTexts() }
           }
         }
-        apply({ type: 'start_task', taskId: task.id, activity: `Pišem ${task.title}…` })
         const proposalId = `live-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`
+        apply({ type: 'start_task', taskId: task.id, proposalId, activity: `Pišem ${task.title}…` })
         const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId: manuscript.projectId, proposalId, sectionId, action: 'draft' })
         ledgerRef.current.set(task.id, attempt)
         optionsRef.current.onLedgerChange?.()
@@ -706,7 +743,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     }
   }, [apply, checkCitations, evidenceStore, proposedTexts, trackResponse, waitApproval])
 
-  const start = useCallback(() => {
+  const begin = useCallback(() => {
     const manuscript = optionsRef.current.manuscript
     if (!manuscript || runningRef.current) return
     serverRef.current.detach()
@@ -721,6 +758,15 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     apply({ type: 'init', source: 'chat', tasks })
     void run()
   }, [apply, run])
+
+  const { claim, dismiss } = keeper
+  const start = useCallback(() => {
+    if (!optionsRef.current.sessionStore) { begin(); return }
+    if (runningRef.current) return
+    const undecided = undecidedChapterIds(sessionRef.current).length
+    if (undecided && optionsRef.current.confirmDiscard?.(undecided) === false) return
+    void claim().then((mine) => { if (mine) begin() })
+  }, [begin, claim])
 
   const pause = useCallback(() => {
     if (serverRef.current.serverRunId) { void serverRef.current.control('pause'); apply({ type: 'request_pause' }); return }
@@ -891,16 +937,26 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const resume = useCallback(() => {
     // Fakultet ne dopušta AI tekst: nastavak ne pokušava zaobići blokadu.
     if (policyRef.current) return
+    dismiss()
     if (uncertainRef.current) { void recheckServer(); return }
     if (serverRef.current.serverRunId) { void serverRef.current.control('resume'); apply({ type: 'resume' }); return }
     if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
     if (runningRef.current) return
     apply({ type: 'resume' })
     void run()
-  }, [apply, recheckServer, run])
+  }, [apply, dismiss, recheckServer, run])
 
   const decideLedger = useCallback((taskId: string, decision: 'accepted' | 'rejected') => {
-    ledgerRef.current.get(taskId)?.decide(decision)
+    const chapter = sessionRef.current.chapters[taskId]
+    const projectId = optionsRef.current.manuscript?.projectId
+    let attempt = ledgerRef.current.get(taskId)
+    if (!attempt && chapter?.proposalId && projectId) {
+      // Poglavlje je vraćeno nakon osvježavanja: odluka ide u isti zapis AI evidencije, a prekinuti poziv ostaje prekinut.
+      attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId, proposalId: chapter.proposalId, sectionId: chapter.sectionId, action: 'draft' })
+      if (chapter.interrupted) attempt.cancel()
+      ledgerRef.current.set(taskId, attempt)
+    }
+    attempt?.decide(decision)
     optionsRef.current.onLedgerChange?.()
   }, [])
 
@@ -934,6 +990,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     // Izmjena kroz "Promijeni" donosi nove napomene nakon teksta (RUČNO PROVJERI) uz novi prijedlog.
     if (notes) apply({ type: 'set_notes', taskId, notes })
   }, [apply])
+  const undoRepair = useCallback((taskId: string, repairId: string) => apply({ type: 'undo_source_repair', taskId, repairId }), [apply])
   const acceptAll = useCallback(() => guarded(async () => {
     const ids = undecidedChapterIds(sessionRef.current)
     const items = ids.map((id) => sessionRef.current.chapters[id]).filter((chapter) => chapter?.text.trim()).map((chapter) => ({ sectionId: chapter.sectionId, text: chapter.text, ...(chapter.baseRevision ? { baseRevision: chapter.baseRevision } : {}) }))
@@ -955,7 +1012,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
 
   const projectId = options.manuscript?.projectId
   const projectRef = useRef(projectId)
-  useEffect(() => {
+  // Također prije iscrtavanja: kasniji efekt obrisao bi pisanje koje je student upravo pokrenuo.
+  useLayoutEffect(() => {
     if (projectRef.current === projectId) return
     projectRef.current = projectId
     // A session belongs to one project: switching projects drops it instead of offering its chapters to another manuscript.
@@ -967,8 +1025,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   useEffect(() => () => { controllerRef.current?.abort() }, [])
 
   return {
-    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
+    session: session as LiveSession, available, start, pause, resume, stop, accept, reject, edit, undoRepair, acceptAll, retry, accepting, revisePlan, approvePlan, changeResearchKind, awaitingPlanApproval, resumeAfterPolicyUnlock,
     serverAvailable: Boolean(options.serverAutopilot), serverMode: server.serverMode, setServerMode: server.setServerMode, serverRunId: server.serverRunId,
     budget,
+    recovered: keeper.recovered, dismissRecovered: keeper.dismiss, discardRecovered: keeper.discard, writingElsewhere: keeper.elsewhere, sessionSaveFailed: keeper.saveFailed,
   }
 }

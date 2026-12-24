@@ -67,17 +67,21 @@ export function buildSectionMessages({
   selectionText,
   instruction,
   materialContext,
+  studentData,
   evidence,
+  fullTextIds,
   sourceFocus,
   profile,
   discipline,
   overlay,
   thesisInTask,
+  planThesis,
   scopeInTask,
   partOfSection,
   writingWords,
   legal,
   theoretical,
+  fullAbstracts = false,
   limits = FULL_LIMITS,
 }: {
   manuscript: ManuscriptV1
@@ -87,8 +91,12 @@ export function buildSectionMessages({
   /** Sastavljena uputa zadatka (server) ili studentove riječi; bez nje vrijedi zadana uputa akcije. */
   instruction?: string
   materialContext?: ManuscriptMaterialContext[]
+  /** Provjereni rezultati studentovih podataka za ovaj dio (student-data-prompt.ts). */
+  studentData?: string | null
   /** Odlomci izvora već odabrani po proračunu (evidenceTop/evidenceExtra), najbolji prvi. */
   evidence?: readonly EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom, i kad im odlomci nisu uz ovaj dio. */
+  fullTextIds?: ReadonlySet<string>
   /** Za rangiranje izvora: plan dijela i uloga (teorija ili analiza); bez njega naslov i uloga sekcije. */
   sourceFocus?: SourceFocus
   profile?: DoctrineProfileHint | null
@@ -96,6 +104,8 @@ export function buildSectionMessages({
   overlay?: FacultyOverlay | null
   /** Uputa zadatka navodi tezu i pitanje iz odobrenog plana (nacrt poglavlja, sažetak). */
   thesisInTask?: boolean
+  /** Teza i pitanje iz odobrenog plana kad ih uputa zadatka ne navodi (skraćivanje, dorada). */
+  planThesis?: { thesis?: string; question?: string } | null
   /** Uputa zadatka sama navodi opseg dijela; brief ga tada ne ponavlja (jedan izvor riječi). */
   scopeInTask?: boolean
   /** Poziv piše jedno potpoglavlje (brief: uvod ne nosi sve elemente u jednom pozivu). */
@@ -106,8 +116,10 @@ export function buildSectionMessages({
   legal?: boolean
   /** Teorijski rad prema specifikaciji (brief: protokol čitanja građe umjesto nacrta istraživanja). */
   theoretical?: boolean
+  /** Pisanje dijela: sažeci idu cijeli kad u uputi ima mjesta; zadaci nad gotovim tekstom ostaju na izvatku. */
+  fullAbstracts?: boolean
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
-  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'>>
+  limits?: Readonly<Pick<ContextLimits, 'materialsChars' | 'outlineChars' | 'sourcesChars' | 'metadataOnlyChars'> & Partial<Pick<ContextLimits, 'plannedAbstractsChars' | 'otherAbstractsChars'>>>
 }) {
   const index = manuscript.sections.findIndex((item) => item.id === sectionId)
   const section = manuscript.sections[index]
@@ -116,9 +128,11 @@ export function buildSectionMessages({
   // Sažetak se piše iz poglavlja (ili prevodi): pravila za izvore bi uz njega tražila citate i oznake koje ne smije nositi.
   const role = sectionRole(section.title, section.kind, discipline)
   const abstract = action === 'draft' && (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani')
+  const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: discipline ?? disciplineFor(manuscript, profile), unitId: overlay?.unitId || manuscript.meta.unitId })
   const sourceList = abstract ? ABSTRACT_SOURCES : sourceSection({
     sources: manuscript.sources,
     passages: evidence,
+    fullTextIds,
     focus: {
       title: sourceFocus?.title ?? section.title,
       text: sourceFocus?.text ?? manuscript.title,
@@ -126,16 +140,19 @@ export function buildSectionMessages({
       ...(sourceFocus?.planned?.length ? { planned: sourceFocus.planned } : {}),
     },
     budget: limits.sourcesChars,
+    ...(fullAbstracts ? { fullAbstracts: { planned: limits.plannedAbstractsChars ?? 0, other: limits.otherAbstractsChars ?? 0 } } : {}),
     // FPZG pravilo prve stranice (RP1) treba unitId rada (Lektin profil ima prednost, kao u sloju fakulteta)
     // i prve stranice članaka iz metapodataka.
     unitId: overlay?.unitId || manuscript.meta.unitId,
     firstPages: firstPagesOf(manuscript.sources),
-    footnotes: resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: discipline ?? disciplineFor(manuscript, profile) }).footnotes,
+    footnotes: choice.footnotes,
+    numeric: choice.numeric,
+    pages: choice.pages,
   }, limits.metadataOnlyChars)
   const target = selectionText?.trim() || documentText(section.content) || '[sekcija je prazna]'
   const attachedMaterials = formatMaterialContext(materialContext, limits.materialsChars)
   const briefMode = BRIEF_MODE[action]
-  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, scopeInTask, partOfSection, writingWords, legal, theoretical }) : null
+  const brief = briefMode ? buildWritingBrief({ manuscript, sectionId, profile, discipline, mode: briefMode, overlay, thesisInTask, planThesis, scopeInTask, partOfSection, writingWords, legal, theoretical }) : null
   const prompt = [
     ...(brief ? [brief, ''] : []),
     `RAD: ${manuscript.title || 'rad bez konačnog naslova'}`,
@@ -149,6 +166,7 @@ export function buildSectionMessages({
     'DOSTUPNI IZVORI:',
     sourceList,
     ...(attachedMaterials ? ['', 'PRILOŽENI MATERIJALI:', attachedMaterials] : []),
+    ...(studentData ? ['', studentData] : []),
     '',
     selectionText?.trim() ? 'OZNAČENI TEKST:' : 'TEKST AKTIVNE SEKCIJE:',
     fenceData(selectionText?.trim() ? 'označeni tekst' : 'tekst aktivne sekcije', target),
@@ -218,7 +236,7 @@ function sourceSection(input: SourceBlockInput, metadataChars: number): string {
   }
   const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
   const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
-  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes })}\n${fenceData('izvori rada', block)}`
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes, numeric: input.numeric, pages: input.pages })}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

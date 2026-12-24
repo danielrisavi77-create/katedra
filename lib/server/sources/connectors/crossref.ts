@@ -1,11 +1,11 @@
-import { baseCandidate, cleanDoi, registryFirstPage, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
+import { baseCandidate, cleanDoi, registryFirstPage, registryPages, registryVolume, institutionName, isAffiliation, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface CrossrefItem {
   DOI?: string
   title?: string[]
-  author?: Array<{ family?: string; given?: string; name?: string }>
-  editor?: Array<{ family?: string; given?: string; name?: string }>
+  author?: Array<{ family?: string; given?: string; name?: string; sequence?: string }>
+  editor?: Array<{ family?: string; given?: string; name?: string; sequence?: string }>
   issued?: { 'date-parts'?: number[][] }
   'container-title'?: string[]
   type?: string
@@ -15,6 +15,12 @@ interface CrossrefItem {
   URL?: string
   /** Raspon stranica članka ("338-355"); prva stranica ide u kandidata (FPZG stranica tvrdnje iz sažetka). */
   page?: string
+  volume?: string
+  issue?: string
+  'article-number'?: string
+  /** Izdavač: za knjigu je to mjesto objave (naslova časopisa nema). */
+  publisher?: string
+  'publisher-location'?: string
   link?: Array<{ URL?: string; 'content-type'?: string }>
 }
 
@@ -26,7 +32,19 @@ const TYPE_MAP: Record<string, SourceType> = {
 /** Zbornik u Crossrefu ima urednike umjesto autora; student to mora vidjeti jer se urednici u popisu oznacavaju. */
 export const EDITORS_NOTE = 'Zbornik: navedene osobe su urednici (Crossref), a ne autori poglavlja.'
 
-const people = (list: CrossrefItem['author']) => (list ?? []).filter((a) => a.family || a.name).map((a) => ({ family: a.family ?? a.name ?? '', given: a.given ?? '' }))
+/**
+ * Neki izdavači (Hrčak i drugi) u Crossref uz osobe upišu i njihovu ustanovu kao autora: zapis tada ima dva "prva" autora ili
+ * istu ustanovu dvaput, ili adresu (odjel i sveučilište). Samo tada ustanova otpada. Tijelo koje je doista suautor (jedan prvi autor, navedeno jednom) ostaje.
+ */
+function withoutAffiliations(list: NonNullable<CrossrefItem['author']>): NonNullable<CrossrefItem['author']> {
+  const bodies = list.filter((a) => !a.family && a.name && institutionName(a.name))
+  if (!bodies.length || !list.some((a) => a.family && a.given)) return list
+  const twoFirst = list.filter((a) => a.sequence === 'first').length > 1
+  const repeated = (name: string) => bodies.filter((a) => a.name === name).length > 1
+  return list.filter((a) => !bodies.includes(a) || !(twoFirst || repeated(a.name as string) || isAffiliation(a.name as string)))
+}
+
+const people = (list: CrossrefItem['author']) => withoutAffiliations(list ?? []).filter((a) => a.family || a.name).map((a) => ({ family: a.family ?? a.name ?? '', given: a.given ?? '' }))
 
 export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCandidate | null {
   const doi = cleanDoi(item.DOI)
@@ -42,22 +60,26 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     title, doi, type,
     authors: editors.length ? editors : authors,
     year: item.issued?.['date-parts']?.[0]?.[0] ?? null,
-    venue: item['container-title']?.[0] ?? null,
+    venue: item['container-title']?.[0] ?? (type === 'book' || type === 'report' ? item.publisher?.trim() || null : null),
+    ...(type === 'book' || type === 'chapter' ? { place: item['publisher-location']?.trim() || undefined } : {}),
     url: isHttpUrl(item.URL) ? item.URL : `https://doi.org/${doi}`,
     abstract: item.abstract ? stripTags(item.abstract).replace(/^Abstract\s*/i, '') : null,
     language: normalizeLanguage(item.language),
     citedBy: item['is-referenced-by-count'] ?? null,
     peerReviewed: type === 'article' || type === 'conference',
     firstPage: type === 'book' ? null : registryFirstPage(first, last),
+    ...(type === 'book' ? {} : { volume: registryVolume(item.volume), issue: registryVolume(item.issue), pages: registryPages(first, last) ?? registryPages(item['article-number'], null) ?? undefined }),
   })
   return editors.length ? { ...candidate, registryNote: EDITORS_NOTE } : candidate
 }
+
+const SELECT = 'DOI,title,author,editor,issued,container-title,publisher,publisher-location,type,abstract,is-referenced-by-count,URL,page,volume,issue,article-number'
 
 export const crossref: SourceConnector = {
   id: 'crossref',
   label: 'Crossref',
   async search(query: string, ctx: SearchContext) {
-    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,editor,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
+    const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: SELECT })
     if (ctx.yearFrom) params.set('filter', `from-pub-date:${ctx.yearFrom}`)
     const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
     if (email) params.set('mailto', email)
@@ -68,7 +90,7 @@ export const crossref: SourceConnector = {
 
 /** Knjige i poglavlja (Crossref vrste book, monograph, edited-book, book-chapter): isti upit s filtrom vrste (OR unutar istog filtra). */
 export async function crossrefSearchBooks(query: string, ctx: SearchContext): Promise<{ candidates: SourceCandidate[] }> {
-  const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: 'DOI,title,author,editor,issued,container-title,type,abstract,is-referenced-by-count,URL,page' })
+  const params = new URLSearchParams({ query: plainQuery(query), rows: String(Math.min(ctx.limit, 50)), select: SELECT })
   const filters = ['type:book', 'type:monograph', 'type:edited-book', 'type:book-chapter', ...(ctx.yearFrom ? [`from-pub-date:${ctx.yearFrom}`] : [])]
   params.set('filter', filters.join(','))
   const email = ctx.env.KATEDRA_CONTACT_EMAIL?.trim()
@@ -87,4 +109,19 @@ export async function crossrefLookupDoi(http: SearchContext['http'], doi: string
     if ((error as { code?: string }).code === 'http_error' && /404/.test((error as Error).message)) return null
     throw error
   }
+}
+
+/** Najviše DOI-ja u jednom zahtjevu (duljina adrese). */
+export const CROSSREF_BATCH = 40
+
+/** Zapisi za više DOI-ja jednim zahtjevom (filtar `doi`, ILI unutar istog filtra): dopuna sveska, stranica i naslova knjige. */
+export async function crossrefByDois(http: SearchContext['http'], dois: readonly string[], env: SearchContext['env'], now: Date): Promise<SourceCandidate[]> {
+  // Zarez u DOI-ju bi prekinuo filtar.
+  const wanted = dois.filter((doi) => !/[,\s]/.test(doi)).slice(0, CROSSREF_BATCH)
+  if (!wanted.length) return []
+  const params = new URLSearchParams({ filter: wanted.map((doi) => `doi:${doi}`).join(','), rows: String(wanted.length), select: SELECT })
+  const email = env.KATEDRA_CONTACT_EMAIL?.trim()
+  if (email) params.set('mailto', email)
+  const json = await http.getJson<{ message?: { items?: CrossrefItem[] } }>(`https://api.crossref.org/works?${params}`, { limiter: 'crossref', timeoutMs: 10_000 })
+  return (json.message?.items ?? []).map((item) => normalizeCrossrefItem(item, now)).filter((c): c is SourceCandidate => c !== null)
 }

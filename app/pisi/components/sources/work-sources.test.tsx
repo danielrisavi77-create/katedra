@@ -8,7 +8,9 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 import { applyScreeningUpdate, OVERRIDE_MIN_CHARS, screeningState, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { screenedSource, signedScreen } from '../../../../lib/server/sources/__fixtures__/signed-screen'
-import { SCREEN_COST_NOTE, WorkSources } from './work-sources'
+import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
+import { foundSources } from '../../../../lib/manuscript/source-discovery'
+import { ownCandidate, SCREEN_COST_NOTE, WorkSources } from './work-sources'
 
 afterEach(() => cleanup())
 
@@ -87,5 +89,47 @@ describe('Literatura: probir izvora u radu', () => {
     const blocked = screenedSource({ id: 'doi:10.1000/x', title: 'Monetarna politika', origin: 'registry', verified: false }, TITLE, 'no')
     render(<WorkSources manuscript={base([blocked])} onAddSource={vi.fn()} onRemoveSource={vi.fn()} onUpdateSources={vi.fn()} onReplaceSource={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Zadrži uz obrazloženje' })).toBeNull()
+  })
+})
+
+describe('Literatura: vlastiti PDF i poveznica', () => {
+  const mine = { id: 'source-moj', title: 'Turizam i zaposlenost u Slavoniji', authors: 'Horvat, Ana; Kos, Iva', year: '2021', urlOrDoi: 'https://doi.org/10.1000/abc', origin: 'student' as const, verified: false }
+  const view = (sources: ManuscriptSourceV1[], store = createMemoryEvidenceStore(), onAddSource = vi.fn()) => {
+    render(<WorkSources manuscript={base(sources)} onAddSource={onAddSource} onRemoveSource={vi.fn()} evidenceStore={store} screenCall={verdictFor({}).call} />)
+    return { onAddSource }
+  }
+
+  it('ručno dodan izvor ima "Dodaj PDF"; izvor iz registra ga dobiva uz pronađene izvore, ne ovdje', () => {
+    foundSources.resetForTests()
+    view([mine, { id: 'doi:10.1000/x', title: 'Iz registra', origin: 'registry', verified: false }])
+    expect(screen.getByRole('button', { name: `Dodaj PDF ${mine.title}` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Dodaj PDF Iz registra' })).toBeNull()
+  })
+
+  it('PDF priložen u ranijoj sjednici prikazuje se kao pročitan i može se ukloniti', async () => {
+    foundSources.resetForTests()
+    const store = createMemoryEvidenceStore()
+    await store.put('p1', { sourceId: mine.id, fileName: 'x.pdf', pageCount: 1, pageKind: 'printed', hints: {}, textChars: 6, ingestedAt: '2026-12-11T00:00:00.000Z', passages: [{ id: 'a', sourceId: mine.id, pageLabel: '1', pageKind: 'printed', passage: 1, text: 'Tekst.', charStart: 0, charEnd: 6 }] })
+    view([mine], store)
+    fireEvent.click(await screen.findByRole('button', { name: `Ukloni PDF ${mine.title}` }))
+    await waitFor(async () => expect(await store.get('p1', mine.id)).toBeNull())
+  })
+
+  it('podaci izvora prelaze u provjeru pripada li mu PDF', () => {
+    expect(ownCandidate(mine)).toMatchObject({ id: 'source-moj', doi: '10.1000/abc', year: 2021, authors: [{ family: 'Horvat' }, { family: 'Kos' }] })
+  })
+
+  it('tekst koji nije DOI ni poveznica ne ulazi u rad; DOI, adresa i prazno polje ulaze', () => {
+    const { onAddSource } = view([])
+    const add = (link: string) => {
+      fireEvent.change(screen.getByPlaceholderText('Naslov izvora'), { target: { value: 'Naslov' } })
+      fireEvent.change(screen.getByPlaceholderText('DOI ili poveznica'), { target: { value: link } })
+      fireEvent.click(screen.getByRole('button', { name: 'Dodaj' }))
+    }
+    add('nije poveznica')
+    expect(onAddSource).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toMatch(/nije DOI ni poveznica/)
+    for (const link of ['10.1234/abc', 'https://hrcak.srce.hr/1', 'hrcak.srce.hr/1', '']) add(link)
+    expect(onAddSource).toHaveBeenCalledTimes(4)
   })
 })

@@ -10,10 +10,16 @@
 //
 // Granica Lekte: ovo su sadržajne provjere teksta (stil, brojke, argument, oznake, plan). Ne tvrde ništa o formi
 // dokumenta (margine, fontovi, stilovi, polja, citatna mehanika); to provjerava samo Lekta.
+import { checkerCitationStyle } from '../academic/citation-style'
 import { MIN_PART_CEILING_WORDS, MIN_TABLE_PART_WORDS } from './length-budget'
+import { noDataFindings, studentDataFindings } from '../empirical/data/check'
+import { studentResults, type StudentDataV1 } from '../empirical/data/student-data'
 import { lintCroatian } from '../language/croatian'
 import type { LanguageFinding } from '../language/types'
 import { INTERNAL_LOCATOR, INTERNAL_LOCATOR_NOTE } from '../manuscript/citation-check'
+import { citedFamilies } from '../manuscript/footnote-citations'
+import { carriedConflicts } from '../manuscript/carry-over'
+import { documentText } from '../manuscript/model'
 import { splitInlineFootnotes } from '../manuscript/footnotes'
 import { legalCitationKey } from '../academic/legal-source'
 import { checkFootnotes, sourceSurname } from '../quality/footnotes/check'
@@ -26,11 +32,11 @@ import { pagesToWords, planChapterFor, type AutopilotPlan, type PlanChapter } fr
 import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../manuscript/types'
 import { checkArgument } from '../quality/argument'
-import { checkNumbers } from '../quality/numbers'
+import { checkHypotheses, checkNumbers, checkStatistics, paperTextFromMarkdown } from '../quality/numbers'
 import { needsNoSources } from '../quality/source-roles'
 import { checkStyle, type CitationStyle } from '../quality/style'
 import { withoutFootnoteBodies } from '../quality/style/text'
-import { lengthWarning, type LengthTrace } from './length-budget'
+import { lengthWarning, proseWords, type LengthTrace } from './length-budget'
 import { numberTokens, verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
 export const AUTOPILOT_CHECKS_SCHEMA_VERSION = 1
@@ -44,7 +50,7 @@ export const PREVIOUS_PART_TAIL = 1_400
 /** Najviše nalaza u popisu za jedan ciljani popravak (ugovor zadatka: fixFindings). */
 export const MAX_FIX_FINDINGS = 20
 
-const FRAME_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'zakljucak'])
+const FRAME_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'cilj', 'zakljucak'])
 const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
 /** Dimenzije check_argument koje imaju smisla nad jednim poglavljem (teza, pitanje i krug traže cijeli rad). */
 const CHAPTER_ARGUMENT_IDS: ReadonlySet<string> = new Set(['argument-deskriptivnost', 'argument-citatna-gustoca'])
@@ -189,21 +195,21 @@ export interface ChapterCheckInput {
   /** Napisani dijelovi; null kad je poglavlje pisano u jednom pozivu. */
   parts: ReadonlyArray<{ part: DraftPart; text: string }> | null
   coverage: CoverageState
+  /** Ključ iz manuscriptCitationStyle (isti izbor kao u uputi piscu), ne sirov studentov unos. */
   citationStyle?: string
   /** Fusnote ranijih poglavlja, redom; bez njih "prvo puni pa skraćeni oblik" nije izveden. */
   priorFootnotes?: readonly string[]
+  /**
+   * Tekst ranijih poglavlja. Razina značajnosti, naziv testa, presude hipotezama i oznake jednadžbi svojstva su cijelog rada:
+   * bez ovoga se u jednom poglavlju ne prosuđuju, nego navode kao neprimjenjive.
+   */
+  priorText?: string
   /** Izvori rada: prezimena autora za razrješavanje fusnota. */
   sources?: readonly (Pick<ManuscriptSourceV1, 'authors'> & Partial<Pick<ManuscriptSourceV1, 'title' | 'year' | 'type' | 'urlOrDoi' | 'venue'>>)[]
+  /** Studentovi podaci (meta.studentData): brojke poglavlja uspoređuju se s izračunatim rezultatima. */
+  studentData?: StudentDataV1
   /** Struka rada (disciplineFor); bez nje provjere po struci ne rade. */
   discipline?: DisciplineId
-}
-
-const AUTHOR_YEAR: ReadonlySet<string> = new Set(['autor-godina', 'apa', 'apa-hr', 'harvard'])
-
-function styleFor(value: string | undefined): CitationStyle {
-  const style = (value || 'autor-godina').trim().toLowerCase()
-  if (AUTHOR_YEAR.has(style) || style === 'ieee' || style === 'vancouver' || style === 'legal-footnote') return style as CitationStyle
-  return 'autor-godina'
 }
 
 /** Riječi bez teksta fusnota: isti opseg kao pri pisanju (length-budget proseWords). */
@@ -222,19 +228,24 @@ export function checkerMarkdown(input: Pick<ChapterCheckInput, 'text' | 'section
 
 function partOf(excerpt: string | undefined, parts: ChapterCheckInput['parts']): number | undefined {
   if (!excerpt || !parts?.length) return undefined
-  const needle = excerpt.replace(/…$/, '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  // Isječak stilske provjere nema oznake citata ni fusnote, pa se tako uspoređuje i tekst dijela.
+  const bare = (value: string) => withoutFootnoteBodies(value).replace(/\s?\[(?:@|\d)[^\]]*\]/g, '').replace(/\s+/g, ' ')
+  const needle = bare(excerpt.replace(/…$/, '')).trim().slice(0, 80)
   if (!needle) return undefined
-  const hits = parts.filter(({ text }) => text.replace(/\s+/g, ' ').includes(needle))
+  const hits = parts.filter(({ text }) => bare(text).includes(needle))
   return hits.length === 1 ? hits[0].part.index : undefined
 }
 
 /** plan_state.py odstupanje kao provjera: opseg napisanog prema planu i potpoglavlje iz plana koje nije napisano. */
 export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 'section' | 'text'>): AutopilotCheckFinding[] {
   const findings: AutopilotCheckFinding[] = []
+  const chapter = planChapterFor(input.plan, input.section)
+  // Nacrt analize bez podataka smije biti kraći od plana (uputa poglavlja nema donju granicu), pa kratkoća ondje nije odstupanje.
+  const draft = (chapter?.role === 'analiza' || chapter?.role === 'rezultati') && input.text.includes('[PODATAK:')
   const ratio = (written: number, planned: number, label: string, part?: number) => {
     if (planned <= 0 || written <= 0) return
     const share = written / planned
-    if (share < DEVIATION_LOW || share > DEVIATION_HIGH) {
+    if ((share < DEVIATION_LOW && !draft) || share > DEVIATION_HIGH) {
       findings.push({
         id: share < DEVIATION_LOW ? 'odstupanje-kratko' : 'odstupanje-dugo', source: 'plan', level: 'SIGNAL', part,
         message: `${label}: planirano oko ${planned} riječi, napisano ${written} (${Math.round(share * 100)} %)`,
@@ -250,12 +261,11 @@ export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 
           message: `potpoglavlje iz plana nije napisano: ${part.heading}`, advice: 'Rad ne prati plan; dio se piše ponovno.' })
         continue
       }
-      ratio(wordCount(body), part.plannedWords, part.heading, part.index)
+      ratio(proseWords(body), part.plannedWords, part.heading, part.index)
     }
     return findings
   }
-  const chapter = planChapterFor(input.plan, input.section)
-  if (chapter && chapter.pages > 0) ratio(wordCount(input.text), pagesToWords(chapter.pages), input.section.title)
+  if (chapter && chapter.pages > 0) ratio(proseWords(input.text), pagesToWords(chapter.pages), input.section.title)
   return findings
 }
 
@@ -264,7 +274,7 @@ function internalLocatorFindings(text: string): AutopilotCheckFinding[] {
   const hits = [...text.matchAll(INTERNAL_LOCATOR)]
   if (!hits.length) return []
   const shown = [...new Set(hits.map(([hit]) => hit.trim()))].slice(0, 5).join(', ')
-  return [{ id: 'interni-lokator', source: 'oznake', level: 'SIGNAL', message: `${hits.length} × interni broj odlomka u citatu (${shown})`, advice: `Takav broj ${INTERNAL_LOCATOR_NOTE}`, excerpt: clip(text.slice(Math.max(0, (hits[0].index ?? 0) - 100), (hits[0].index ?? 0) + 40)) }]
+  return [{ id: 'interni-lokator', source: 'oznake', level: 'SIGNAL', message: `${hits.length} × interni broj odlomka u citatu (${shown})`, advice: `Takav broj ${INTERNAL_LOCATOR_NOTE} Zamijeni ga stranicom, a u sudskoj odluci brojem točke; dok ih ne potvrdiš, stavi [PROVJERI STR.].`, excerpt: clip(text.slice(Math.max(0, (hits[0].index ?? 0) - 100), (hits[0].index ?? 0) + 40)) }]
 }
 
 function markerFindings(text: string): AutopilotCheckFinding[] {
@@ -310,7 +320,7 @@ export function coverageBlocks(coverage: CoverageState): boolean {
   return coverage !== null && coverage !== 'nije_izmjereno' && coverage.verdict === 'treba_autora'
 }
 
-/** Treba li ovaj dio pokrivenost: okvir rada (uvod, zaključak) bez planiranih izvora ne treba, kao u plan_gate. */
+/** Treba li ovaj dio pokrivenost: okvir rada (uvod, cilj, zaključak) bez planiranih izvora ne treba, kao u plan_gate. */
 export function coverageApplies(plan: AutopilotPlan | null | undefined, section: Pick<ManuscriptSectionV1, 'id' | 'title' | 'kind'>): boolean {
   const chapter = planChapterFor(plan, section)
   const role = chapter?.role ?? sectionRole(section.title, section.kind)
@@ -344,6 +354,41 @@ export function measureCoverage(
   return planChapter ? chapterEvidence(planChapter, sources, passages, { chapterPassages: true }) : null
 }
 
+/** Tekst poglavlja ispred zadanog: nacrt ovog pisanja kad postoji, inače spremljeni sadržaj. */
+export function priorChapterText(sections: readonly Pick<ManuscriptSectionV1, 'id' | 'order' | 'title' | 'kind' | 'content'>[], sectionId: string, drafts: Readonly<Record<string, string>> = {}): string {
+  const ordered = [...sections].sort((a, b) => a.order - b.order)
+  return ordered.slice(0, Math.max(0, ordered.findIndex((section) => section.id === sectionId)))
+    .filter((section) => !UNNUMBERED_ROLES.has(sectionRole(section.title, section.kind)))
+    .map((section) => drafts[section.id] ?? documentText(section.content)).filter((text) => text.trim()).join('\n\n')
+}
+
+const BEFORE_METHOD: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature'])
+/** Nalazi o cijelom radu: u jednom poglavlju prag, test ili presuda s pravom ne stoje. */
+const PAPER_SCOPE_IDS: ReadonlySet<string> = new Set(['statistika-alfa-nedeklarirana', 'statistika-test-neimenovan', 'hipoteza-bez-presude', 'hipoteza-rupa-numeracije'])
+
+/**
+ * Prag i test: traže se u ranijim poglavljima i ovom, čim poglavlje prijavi p-vrijednost. Presude hipotezama: tek u zaključku, kad
+ * rad ima sve dijelove. Bez teksta ranijih poglavlja nema što reći, pa provjera to kaže umjesto lažnog signala.
+ */
+function paperScopeFindings(input: ChapterCheckInput, own: ReturnType<typeof checkNumbers>): { findings: ReturnType<typeof checkNumbers>['findings']; notApplicable: string[] } {
+  const role = planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)
+  const wanted = new Set<string>()
+  const notApplicable: string[] = []
+  if (own.statistics.status === 3) notApplicable.push('check_statistika: poglavlje ne prijavljuje nijednu p-vrijednost')
+  else if (input.priorText === undefined) notApplicable.push('razina značajnosti i naziv testa: ranija poglavlja nisu predana provjeri')
+  // Prag se deklarira u Metodi: ranije poglavlje ga još ne može imati, a njegove p-vrijednosti pripadaju izvorima.
+  else if (BEFORE_METHOD.has(role)) notApplicable.push('razina značajnosti i naziv testa: provjeravaju se od Metode nadalje')
+  else for (const id of ['statistika-alfa-nedeklarirana', 'statistika-test-neimenovan']) wanted.add(id)
+  if (role !== 'zakljucak') notApplicable.push('check_hipoteze: presude hipotezama provjeravaju se u zaključku, nad cijelim radom')
+  else if (input.priorText === undefined) notApplicable.push('check_hipoteze: ranija poglavlja nisu predana provjeri')
+  else for (const id of ['hipoteza-bez-presude', 'hipoteza-rupa-numeracije']) wanted.add(id)
+  if (!wanted.size) return { findings: [], notApplicable }
+  const paper = paperTextFromMarkdown(`${input.priorText}\n\n${input.text}`)
+  const hypotheses = checkHypotheses(paper)
+  if (role === 'zakljucak' && hypotheses.status === 3) notApplicable.push('check_hipoteze: rad nema numerirane hipoteze (H1, H2...)')
+  return { findings: [...checkStatistics(paper).findings, ...hypotheses.findings].filter((item) => wanted.has(item.id)), notApplicable }
+}
+
 /** Sve sadržajne provjere jednog nacrta. Ne baca: provjera koja pukne ide u `failed` (pravilo 5). */
 export function runChapterChecks(input: ChapterCheckInput): { findings: AutopilotCheckFinding[]; questions: string[]; failed: string[]; notRun: string[]; notApplicable: string[] } {
   const findings: AutopilotCheckFinding[] = []
@@ -351,14 +396,14 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
   const notRun: string[] = []
   const notApplicable: string[] = []
   const markdown = checkerMarkdown(input)
-  const style = styleFor(input.citationStyle)
+  const style = checkerCitationStyle(input.citationStyle)
   const guard = (name: string, run: () => void) => {
     try { run() } catch (error) {
       failed.push(`${name}: ${clip(error instanceof Error ? error.message : String(error), 120)}`)
     }
   }
   guard('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
-    const report = checkStyle(markdown, { citationStyle: style })
+    const report = checkStyle(markdown, { citationStyle: style, rhythm: { discipline: input.discipline } })
     notRun.push(...report.skipped)
     for (const item of report.findings) {
       findings.push({ id: item.id, source: 'stil', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
@@ -367,8 +412,10 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
   })
   guard('brojke (check_statistika, check_hipoteze, check_tablice, provjeri_tvrdnje)', () => {
     const report = checkNumbers(markdown)
-    notApplicable.push(...report.notApplicable)
-    for (const item of report.findings) {
+    notApplicable.push(...report.notApplicable.filter((item) => !/^(?:check_hipoteze|check_statistika):/.test(item)))
+    const paper = paperScopeFindings(input, report)
+    notApplicable.push(...paper.notApplicable)
+    for (const item of [...report.findings.filter((found) => !PAPER_SCOPE_IDS.has(found.id)), ...paper.findings]) {
       // Brojka izvan dopuštenog raspona (p > 1) je pogreška nacrta, ne autorova odluka: popravak je mehanički, a
       // verify-rewrite ga odbija ako mijenja brojku, pa ostaje za ponovno pisanje.
       findings.push({ id: item.id, source: 'brojke', level: item.level, ...(item.level === 'HARD' ? { category: 'mehanicko' as const } : {}),
@@ -420,11 +467,26 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
       findings.push({ id: item.id, source: 'fusnote', level: 'SIGNAL', message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
     }
   })
+  guard('brojke prema podacima studenta', () => {
+    const results = studentResults({ studentData: input.studentData })
+    // Bez odgovora na "Imaš li podatke?" se ne pogađa: stariji radovi se provjeravaju kao i dosad.
+    if (!input.studentData) return
+    const role = planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)
+    for (const item of results ? studentDataFindings({ text: input.text, role, results, authors: (input.sources ?? []).flatMap((item) => citedFamilies(item.authors)) }) : noDataFindings({ text: input.text, role })) {
+      // Pogrešna brojka traži novo pisanje dijela: mehanički popravak ne smije mijenjati brojke (verify-rewrite).
+      findings.push({ id: item.id, source: 'brojke', level: item.level, ...(item.level === 'HARD' ? { category: 'strukturno' as const } : {}), message: item.message, advice: item.advice, excerpt: item.excerpt, part: partOf(item.excerpt, input.parts) })
+    }
+  })
   guard('provjere po struci (Val 4)', () => {
     if (!input.discipline) return
     const role = sectionRole(input.section.title, input.section.kind)
-    for (const item of checkField({ text: input.text, discipline: input.discipline, role, sectionTitle: input.section.title })) {
+    for (const item of checkField({ text: input.text, discipline: input.discipline, role, sectionTitle: input.section.title, priorText: input.priorText })) {
       findings.push({ id: item.id, source: 'struka', level: 'SIGNAL', message: item.message, advice: item.advice, ...(item.excerpt ? { excerpt: clip(item.excerpt) } : {}), part: partOf(item.excerpt, input.parts) })
+    }
+  })
+  guard('vrijednosti iz ranijih poglavlja', () => {
+    for (const item of carriedConflicts(input.priorText ?? '', input.text)) {
+      findings.push({ id: 'vrijednost-drukcija-od-ranije', source: 'brojke', level: 'SIGNAL', message: `"${item.label}" ovdje iznosi ${item.found}, a u ranijem dijelu rada ${item.earlier}`, advice: 'Prepiši vrijednost iz tablice ili izračuna u kojem je nastala; ako je razlika namjerna (drugi uvjet), napiši uvjet u istoj rečenici.', excerpt: clip(item.sentence), part: partOf(item.sentence, input.parts) })
     }
   })
   findings.push(...markerFindings(input.text), ...internalLocatorFindings(input.text))
@@ -537,7 +599,7 @@ export function acceptFix(before: string, after: string, options: { citationStyl
   if (!after.trim()) {
     return { safe: false, blocking: 1, findings: [{ level: 'x', check: 'prazno', message: 'popravak nije vratio tekst', details: [] }] }
   }
-  return verifyRewrite(before, after, { mode: 'stil', citationStyle: options.citationStyle, headings: options.headings })
+  return verifyRewrite(before, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), headings: options.headings })
 }
 
 /** Kratki razlozi odbijanja popravka za trag uz poglavlje (bez teksta rada). */
@@ -645,7 +707,7 @@ export function acceptRevision(revision: Pick<RevisionPart, 'previous' | 'intend
   if (lost.every(([key]) => key in revision.intended) && added.reduce((sum, [, n]) => sum + n, 0) <= replaced) {
     for (const [key] of added) intended[key] ??= `ispravak brojke iz nalaza (${lost.map(([item]) => item).join(', ')})`
   }
-  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: options.citationStyle, intended })
+  return verifyRewrite(revision.previous, after, { mode: 'stil', citationStyle: checkerCitationStyle(options.citationStyle), intended })
 }
 
 // ------------------------------------------------------------------ oblik za pohranu i studio

@@ -9,6 +9,7 @@
 // web pogotke i dopunjuju -> probir (source_screen) -> puni tekst samo za prihvacene. Web pretragu radi agent petlje svojim
 // pretplatnickim alatom WebSearch (format odgovora je u uputi zahtjeva, lib/quality/obranjeni/websearch.ts), ne API alatom;
 // presude probira nisu potpisane (benchmark ne cita nikakav kljuc), logika odluke je ista kao na serveru.
+// --popravak-teksta: pusti i popravke koji mijenjaju tvrdnju (u aplikaciji iskljuceni, REPAIR_TEXT_CHANGES), samo za mjerenje.
 // --puni-tekst: koliko izvora s DOI-jem dohvatiti kao otvoreni puni tekst (zadano 12, 0 iskljucuje); odlomci idu u upute
 // za poglavlja istim putem kao u pregledniku (lib/evidence/snapshot.ts), a broj je u izvjescu (fullText). Pokreni iz korijena repoa.
 // --puni-tekst-mreza=proxy: samo lokalno iza HTTPS proxyja (uz NODE_USE_ENV_PROXY=1): dohvat ide obicnim fetchom kroz proxy
@@ -18,7 +19,7 @@
 // Tijek je produkcijski (lib/quality/obranjeni/pipeline.ts): plan, PLAN GATE (neuspio plan ide u plan-popravak s razlozima, najviše
 // MAX_PLAN_REVISIONS iz studija), simulirano odobrenje (označeno u izvješću), poglavlja po potpoglavlju (poglavlje-NN-dio-M), provjere
 // lib/agents/autopilot-checks, najviše jedan popravak (poglavlje-NN-popravak) koji verify-rewrite mora prihvatiti, provjera citata po
-// dijelovima, sazetak i summary, pa sud. Izvješće po poglavlju: isporučeno ili provjereno, HARD i SIGNAL, popravak, pokrivenost.
+// dijelovima, popravak izvora (popravak-izvora-NN-K, bez ciljane pretrage), sazetak i summary, pa sud. Izvješće po poglavlju: isporučeno ili provjereno, HARD i SIGNAL, popravak, pokrivenost.
 // Ponovno pokretanje nastavlja. Trošak je "procjena po cjeniku API-ja"; sudac istog davatelja označen je u izvješću.
 // Zivi prolaz traga klijenta (--client) i kljuceve OBA davatelja (pisac i sudac, razliciti). Bez toga: "preskoceno: nema kljuca".
 // Izlaz: 0 u redu (i preskoceno), 1 pala tvrda provjera ili sličnost iznad praga, 2 neispravna uporaba.
@@ -137,7 +138,7 @@ async function main() {
     const exclusion = lib.exclusionOf(c)
     const profile = pack.profiles.find((p) => p.id === c.profileId)
     // Profil ulazi u specifikaciju kao u produkciji: opseg fakulteta vrijedi ispred zadanog po struci.
-    const spec = lib.caseSpec(c, profile)
+    const spec = lib.caseSpec(c, profile, c.studentData ? lib.caseDataExtras(c.studentData) : {})
     const entry = { id: c.id, profileId: c.profileId, status: 'preskoceno' }
     const started = Date.now()
     let usd = 0
@@ -293,7 +294,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
     const queries = found.result?.queries ?? stored?.queries ?? []
-    const paper = lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions })
+    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions, repairTextChanges: flag('popravak-teksta') })
     entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     // Tijek kao u produkciji: PLAN GATE, (simulirano) odobrenje, poglavlja s provjerama i popravkom.
     entry.plan = paper.plan
@@ -314,7 +315,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
       return { entry: { ...entry, status: 'plan-odbijen', reason: `plan ne prolazi PLAN GATE ni nakon ${paper.plan.revisions} promjena (granica studija ${paper.plan.maxRevisions}); pisanje ne počinje`, hard: { ok: false, failed: [`PLAN GATE (${last?.reasons.join('; ') ?? 'nema plana'})`], counts: {} } } }
     }
     katedra = paper.manuscript
-    extras = { plan: paper.approvedPlan, passages: paper.passages, chapterPassages: paper.chapterPassages }
+    extras = { plan: paper.approvedPlan, passages: paper.passages, chapterPassages: paper.chapterPassages, citationStyle: paper.citationStyle, chapters: paper.chapters, citationChecks: paper.citationChecks }
     entry.planOrigin = paper.planOrigin
     mkdirSync(join(outDir, 'rukopisi'), { recursive: true })
     writeFileSync(join(outDir, 'rukopisi', `${c.id}.json`), JSON.stringify(katedra, null, 1))

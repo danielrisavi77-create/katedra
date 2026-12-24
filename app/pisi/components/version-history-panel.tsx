@@ -7,7 +7,7 @@ import type { ManuscriptVersion, VersionHistoryStatus } from '../../../lib/manus
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 import { compareManuscripts, type ManuscriptDiff } from '../../../lib/manuscript/version-diff'
 
-const REASON_LABEL: Record<ManuscriptVersion['reason'], string> = { auto: 'Automatski', manual: 'Ručno', before_restore: 'Prije vraćanja' }
+const REASON_LABEL: Record<ManuscriptVersion['reason'], string> = { auto: 'Automatski', manual: 'Ručno', before_restore: 'Prije vraćanja', copy: 'Sigurnosna kopija' }
 const EXCERPT_CHARS = 500
 
 function formatDate(iso: string): string {
@@ -15,13 +15,18 @@ function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('hr-HR')
 }
 
-export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, current }: {
+export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, current, onDownload, damaged = 0, onDownloadDamaged }: {
   status: VersionHistoryStatus
   versions: ManuscriptVersion[]
   onSaveNow: () => void
   onRestore: (versionId: string) => void
   /** Trenutni rukopis, za usporedbu s odabranom verzijom. */
   current?: Pick<ManuscriptV1, 'sections'>
+  /** Preuzimanje jedne verzije kao .json, bez diranja trenutnog teksta. */
+  onDownload?: (versionId: string) => void
+  /** Kopije koje se ne mogu otvoriti: ne vraćaju se, ali se mogu preuzeti. */
+  damaged?: number
+  onDownloadDamaged?: () => void
 }) {
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -36,7 +41,7 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, cu
   return (
     <div className="pis-version-history">
       <h4 id="pis-version-heading">Verzije rukopisa</h4>
-      <p className="pis-boundary-note">Katedra povremeno sprema cijeli tekst rada samo u ovom pregledniku (najviše {15} verzija). Ne sinkronizira se na poslužitelj i nestaje ako obrišeš podatke preglednika.</p>
+      <p className="pis-boundary-note">Katedra povremeno sprema cijeli tekst rada u ovom pregledniku, a prije prihvata, uvoza i drugih većih promjena radi i sigurnosnu kopiju. Čuvaju se najnovije verzije. Ne sinkronizira se na poslužitelj i nestaje ako obrišeš podatke preglednika.</p>
       {status !== 'available' && <p role="status">Lokalna povijest verzija nije dostupna. Verzije se možda ne spremaju.</p>}
       <button type="button" onClick={onSaveNow} disabled={status === 'unavailable'}>Spremi verziju sada</button>
       {ordered.length === 0
@@ -52,6 +57,7 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, cu
             </li>
           ))}
         </ul>}
+      {damaged > 0 && onDownloadDamaged && <p className="pis-boundary-note">{damaged === 1 ? 'Jedna spremljena kopija ne može se otvoriti.' : `Broj kopija koje se ne mogu otvoriti: ${damaged}.`} <button type="button" onClick={onDownloadDamaged}>Preuzmi kao datoteku</button></p>}
       {preview && (
         <section aria-label="Pregled verzije" className="pis-version-preview">
           <h5>Pregled: {preview.label} ({formatDate(preview.createdAt)})</h5>
@@ -61,6 +67,7 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, cu
           })}
           {current && <button type="button" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>{comparing ? 'Sakrij usporedbu' : 'Usporedi s trenutnim tekstom'}</button>}
           {current && comparing && <VersionDiffView diff={compareManuscripts(preview.manuscript, current)} />}
+          {onDownload && <button type="button" onClick={() => onDownload(preview.id)}>Preuzmi ovu verziju</button>}
           {!confirming
             ? <button type="button" ref={restoreRef} onClick={() => setConfirming(true)}>Vrati ovu verziju</button>
             : <div role="alertdialog" aria-modal="false" aria-labelledby="pis-version-confirm-title" aria-describedby="pis-version-confirm-body">

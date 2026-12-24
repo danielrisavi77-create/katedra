@@ -1,16 +1,24 @@
 // Provjera tijela zadatka za /api/chat. Klijentu se ne vjeruje ni oblik ni veličina: sve što
 // stigne prolazi kroz ovu funkciju, a rukopis se iz snimka gradi iznova (samo čisti tekst).
 import { normalizeRequestedLength } from '../../academic/requested-length'
+import { parseStudentData } from '../../empirical/data/student-data'
+import { DOCUMENT_PARTS } from '../../evidence/document-parts'
+import { normalizeAuthorStyle } from '../../quality/style/author-style'
 import type { SectionRole } from '../../academic/section-roles'
 import {
   SECTION_TASK_KINDS, WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L,
   type EvidenceSnapshot, type MaterialSnapshot, type SourceScreenSnapshot, type WritingTask, type WritingTaskKind,
 } from '../../manuscript/ai-task-contract'
 import { planChapterFor, type AutopilotPlan, type PlanApproval, type PlanChapter, type PlanMethodWarning, type PlanPerspective, type PlanSubchapter, type PlanTaskComponent } from '../../manuscript/autopilot'
+import { DIAGRAM_KINDS } from '../../manuscript/diagrams'
 import { plainTextDocument } from '../../manuscript/model'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { isScreenSourceType } from '../../manuscript/screen-meta'
+import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
+import { abstractRef, passageRef, type SourceRepairItem } from '../../manuscript/source-repair/contract'
+import { parseRepairItems } from './source-repair'
+import { MENTOR_PHOTO_TASK, parseMentorPhoto, type MentorPhoto } from './mentor-photo'
 
 export interface ParsedWritingTask {
   projectId: string
@@ -24,12 +32,18 @@ export interface ParsedWritingTask {
   totalChapters: number
   materials: MaterialSnapshot[]
   evidence: EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom: iz polja zahtjeva i iz priloženih odlomaka. */
+  fullTextIds?: ReadonlySet<string>
   /** improve: nalazi za jedan ciljani mehanički popravak (RP7); prazno za običan zadatak. */
   fixFindings?: string[]
   /** chapter_draft s potpoglavljem: ciljana revizija nakon blokirajućeg nalaza prethodnog pokušaja. */
   revision?: { findings: string[]; previous: string }
   /** source_concepts i source_screen: tema, pitanje, pojmovi i kandidati iz registra. */
   sourceScreen?: SourceScreenSnapshot
+  /** source_repair: rečenice s nalazom i oznake odlomaka iz istog zahtjeva. */
+  repairItems?: SourceRepairItem[]
+  /** mentor_photo: provjerena slika bez metapodataka. */
+  photo?: MentorPhoto
 }
 
 export type ParseResult = { ok: true; value: ParsedWritingTask } | { ok: false; status: 400 | 413; error: string }
@@ -149,6 +163,17 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
   // Traženi opseg: neispravan unos se ne odbija, samo ne vrijedi (kao bez polja).
   const requestedLength = normalizeRequestedLength((metaRaw as Record<string, unknown>).requestedLength)
   if (requestedLength) meta.requestedLength = requestedLength
+  // Rezultati studentovih podataka: izmijenjena brojka ili prikaz bez retka knjige ruši cijeli zapis, pa rad ostaje bez podataka.
+  const studentData = (metaRaw as Record<string, unknown>).studentData
+  if (studentData !== undefined) {
+    if (JSON.stringify(studentData).length > L.studentDataChars) tooBig('Rezultati podataka su preveliki.')
+    const parsed = parseStudentData(studentData)
+    if (!parsed) bad('Rezultati iz tvojih podataka nisu valjani. Otvori "Podaci" i izračunaj ih ponovno.')
+    meta.studentData = parsed as NonNullable<typeof parsed>
+  }
+  // Studentov stil: samo provjerene brojke i veznici s popisa, pa polje ne može unijeti tekst u uputu.
+  const authorStyle = normalizeAuthorStyle((metaRaw as Record<string, unknown>).authorStyle)
+  if (authorStyle) meta.authorStyle = authorStyle
   return {
     schemaVersion: 1,
     projectId,
@@ -299,8 +324,12 @@ function parseEvidence(raw: unknown): EvidenceSnapshot[] {
     if (total > L.evidenceChars) tooBig('Odlomci izvora su preveliki.')
     const pageKind = typeof item.pageKind === 'string' && PAGE_KINDS.has(item.pageKind) ? item.pageKind as EvidenceSnapshot['pageKind'] : bad('Neispravan odlomak izvora.')
     const points = item.points === undefined ? null : typeof item.points === 'string' && /^\d{1,4}(?:-\d{1,4})?$/.test(item.points) ? item.points : bad('Neispravan odlomak izvora.')
+    const part = item.part === undefined ? null : DOCUMENT_PARTS.find((known) => known === item.part) ?? bad('Neispravan odlomak izvora.')
     const pageLabel = item.pageLabel === null || item.pageLabel === undefined ? null : text(item.pageLabel, 40, 'evidence.pageLabel')
-    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(points ? { points } : {}), text: body }
+    // Web stranica nema stranica: naslov odjeljka vrijedi samo uz odlomak bez paginacije.
+    if (item.webSection !== undefined && (pageKind !== 'none' || pageLabel !== null)) bad('Neispravan odlomak izvora.')
+    const webSection = item.webSection === undefined ? undefined : item.webSection === null ? null : sectionLabel(text(item.webSection, 200, 'evidence.webSection'))
+    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(part ? { part } : {}), ...(points ? { points } : {}), ...(webSection !== undefined ? { webSection } : {}), text: body }
   })
 }
 
@@ -404,6 +433,11 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
       if (kind !== 'chapter_draft') bad('Potpoglavlje se zadaje samo uz pisanje poglavlja.')
       task.part = int(rawTask.part, 1, L.parts, 'task.part')
     }
+    if (rawTask.diagramKind !== undefined && rawTask.diagramKind !== null) {
+      const diagramKind = DIAGRAM_KINDS.find((item) => item === rawTask.diagramKind)
+      if (kind !== 'diagram' || !diagramKind) bad('Neispravna vrsta dijagrama.')
+      task.diagramKind = diagramKind
+    }
     if (SECTION_TASK_KINDS.has(kind) && !task.sectionId) bad('Zadatak traži sekciju.')
     if (kind === 'plan_revision' && !task.instruction) bad('Promjena plana traži opis promjene.')
     if (!isObject(request.context)) bad('Nedostaje kontekst zadatka.')
@@ -430,6 +464,14 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     if (fixFindings.length && !task.selection) bad('Popravak traži tekst koji se popravlja.')
     const revision = parseRevision(context.revision, task)
     const sourceScreen = parseSourceScreen(context.sourceScreen, kind)
+    if (context.photo !== undefined && kind !== MENTOR_PHOTO_TASK) bad('Slika ide samo uz čitanje primjedbi.')
+    const evidence = parseEvidence(context.evidence)
+    if (context.repairItems !== undefined && kind !== 'source_repair') bad('Rečenice za popravak idu samo uz popravak izvora.')
+    const repairItems = kind === 'source_repair'
+      ? parseRepairItems(context.repairItems, new Set([...evidence.map(passageRef), ...manuscript.sources.map((source) => abstractRef(source.id))]), (message, large) => (large ? tooBig(message) : bad(message)))
+      : null
+    const photo = kind === MENTOR_PHOTO_TASK ? parseMentorPhoto(context.photo) : null
+    if (photo?.ok === false) throw new Reject(photo.status, photo.error)
     return {
       ok: true,
       value: {
@@ -443,10 +485,13 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         draftedChapters: int(context.draftedChapters, 0, 1_000, 'draftedChapters'),
         totalChapters: int(context.totalChapters, 0, 1_000, 'totalChapters'),
         materials: parseMaterials(context.materials),
-        evidence: parseEvidence(context.evidence),
+        evidence,
+        ...(context.fullTextIds === undefined ? {} : { fullTextIds: new Set(list(context.fullTextIds, L.sources, 'fullTextIds').map((item) => text(item, 200, 'fullTextIds'))) }),
         ...(fixFindings.length ? { fixFindings } : {}),
         ...(revision ? { revision } : {}),
         ...(sourceScreen ? { sourceScreen } : {}),
+        ...(repairItems ? { repairItems } : {}),
+        ...(photo?.ok ? { photo: photo.value } : {}),
       },
     }
   } catch (error) {

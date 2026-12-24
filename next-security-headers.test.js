@@ -8,6 +8,9 @@ it('defines production transport and browser isolation headers', () => {
 
   expect(source).toContain('Strict-Transport-Security')
   expect(source).toContain('Permissions-Policy')
+  // Glasovni unos treba mikrofon samo za vlastito podrijetlo; kamera i lokacija ostaju zabranjene.
+  expect(source).toContain('camera=(), microphone=(self), geolocation=()')
+  expect(source).not.toContain('microphone=*')
   expect(source).toContain('X-Frame-Options')
 })
 

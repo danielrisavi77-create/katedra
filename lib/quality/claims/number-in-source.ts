@@ -104,7 +104,28 @@ export function materialNumbers(text: string): { exact: Set<string>; integers: S
     const whole = integerPart(match[0])
     if (whole) integers.add(whole)
   }
+  // Engleski zapis bez nule: "-.75" je 0,75.
+  for (const match of text.matchAll(/(?<![\d.])\.(\d{1,4})(?!\d)/g)) exact.add(`0${match[1]}`)
+  for (const value of spelledNumbers(text)) exact.add(value)
   return { exact, integers }
+}
+
+const UNITS: Readonly<Record<string, number>> = Object.fromEntries('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ').map((word, index) => [word, index]))
+const TENS: Readonly<Record<string, number>> = Object.fromEntries('twenty thirty forty fifty sixty seventy eighty ninety'.split(' ').map((word, index) => [word, (index + 2) * 10]))
+const SPELLED = new RegExp(`\\b(?:${[...Object.keys(UNITS), ...Object.keys(TENS)].join('|')}|a(?= hundred| thousand))(?:[ -](?:and[ -])?(?:${[...Object.keys(UNITS), ...Object.keys(TENS)].join('|')}|hundred|thousand))*\\b`, 'gi')
+/** Brojevi napisani engleskim riječima ("One hundred and seventy" je 170); od deset naviše, jer se manji ne provjeravaju. */
+export function spelledNumbers(text: string): string[] {
+  return [...text.matchAll(SPELLED)].flatMap((match) => {
+    let total = 0
+    let part = 0
+    for (const word of match[0].toLowerCase().split(/[ -]/)) {
+      if (word === 'thousand') { total += (part || 1) * 1_000; part = 0 } else if (word === 'hundred') part = (part || 1) * 100
+      else if (word === 'a' || word === 'and') continue
+      else part += UNITS[word] ?? TENS[word]
+    }
+    const value = total + part
+    return value >= 10 ? [String(value)] : []
+  })
 }
 
 function inMaterial(number: string, numbers: { exact: Set<string>; integers: Set<string> }): boolean {

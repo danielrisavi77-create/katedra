@@ -53,6 +53,22 @@ describe('server autopilot: blokiran nacrt nakon treceg pokusaja', () => {
     }
   })
 
+  it('plan sa servera bez polja starije inačice stiže potpun, a nečitljiv ne stiže', () => {
+    const planned = (json: string) => {
+      const run = parseServerRun({
+        run: { run_id: 'run-1', status: 'running' },
+        steps: [{ step_id: 'step-p', agent: 'planning', step_order: 1, status: 'verified' }],
+        results: [{ stepId: 'step-p', output: `<!-- PLAN:JSON -->${json}<!-- /PLAN:JSON -->`, provider: 'katedra', attempt: 1, verification: { status: 'verified' } }],
+      })
+      if (!run) throw new Error('run nije procitan')
+      return mapServerAutopilot(run, sections).plan
+    }
+    expect(planned('{"thesis":"T","chapters":[{"title":"Analiza","subchapters":[{"title":"Prihod"}]}]}')).toMatchObject({
+      thesis: 'T', question: '', perspectives: [], visuals: [], origin: 'ai', chapters: [{ pages: 0, content: '', visuals: [], subchapters: [{ words: 0, content: '', sources: [] }] }],
+    })
+    expect(planned('{"thesis":"T","chapters":[]}')).toBeNull()
+  })
+
   it('nacrt prvog pokusaja ne prikazuje se dok korak pise ponovno', () => {
     const parsed = parseServerRun(body({ verification: { status: 'needs_revision' }, autopilotChecks: checks('mehanicko') }))
     if (!parsed) throw new Error('run nije procitan')

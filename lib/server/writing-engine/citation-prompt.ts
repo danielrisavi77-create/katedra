@@ -16,12 +16,13 @@ import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, citedSourceOrder } from '../../manuscript/citation-check'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
+import { citingNames, numberCover } from '../../evidence/focus'
 import { FULL_LIMITS } from './budget'
 import { DATA_RULE, fenceData } from './fence'
 import { buildCitedSourceBlock, buildSourceBlock, FIRST_PAGE_TAG, firstPagesOf, usesAbstractFirstPage } from './source-context'
 
 /** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
-export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], legalNote = '', sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
+export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], priority = numberCover(chapterText, passages, citingNames(manuscript.sources)), fullTextIds = new Set(), legalNote = '', sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
   manuscript: ManuscriptV1
   sectionId: string
   chapterText: string
@@ -29,6 +30,10 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   overlay?: FacultyOverlay | null
   /** Odlomci punog teksta izvora (kontekst zadatka); ulaze samo odlomci citiranih izvora. */
   passages?: readonly EvidenceSnapshot[]
+  /** Odlomci s brojkama iz teksta (numberCover); računa se jednom, a uputa se slaže više puta dok ne stane. */
+  priority?: ReadonlySet<EvidenceSnapshot>
+  /** Izvori s pročitanim punim tekstom (i kad im odlomci nisu u zahtjevu). */
+  fullTextIds?: ReadonlySet<string>
   /** Bilješka o citiranim člancima koji nisu u snimci službenog teksta (legalMissingNote). */
   legalNote?: string
   /** Proračun za građu citiranih izvora. */
@@ -39,13 +44,13 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
   const section = manuscript.sections.find((item) => item.id === sectionId)
   if (!section) throw new Error('Aktivna sekcija ne postoji.')
   const unitId = overlay?.unitId || manuscript.meta.unitId
-  const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile) })
-  const footnotes = choice.footnotes
+  const choice = resolveCitationChoice({ profile, student: manuscript.meta.citationStyle, overlay: overlay?.citation, discipline: disciplineFor(manuscript, profile), unitId })
+  const { footnotes, numeric } = choice
   const cited = citedSourceOrder(chapterText, manuscript.sources)
-  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), footnotes })
+  const citedBlock = buildCitedSourceBlock({ sources: manuscript.sources, cited, passages, priority, budget: sourcesChars, unitId, firstPages: firstPagesOf(manuscript.sources), fullTextIds, footnotes, numeric })
   const others = manuscript.sources.length - cited.length
   const otherList = others > 0 && listChars > 0
-    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set(passages.map((item) => item.sourceId)), exclude: new Set(cited), footnotes })
+    ? buildSourceBlock({ sources: manuscript.sources, focus: { title: section.title }, budget: listChars, compact: true, fullTextIds: new Set([...fullTextIds, ...passages.map((item) => item.sourceId)]), exclude: new Set(cited), footnotes, numeric })
     : ''
   const prompt = [
     DOCTRINE_BY_AGENT.citation,
@@ -70,14 +75,15 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     '',
     'ZADATAK:',
     'Prođi tekst rečenicu po rečenicu i izdvoji samo rečenice koje imaju problem s potporom: činjenična tvrdnja bez izvora, izvor koji tvrdnju ne podupire, brojka koje nema u građi citiranog izvora, stranica koju treba provjeriti, citat čiji izvor nije na popisu. Rečenice bez problema ne navodi. Ne dodaješ nove izvore i ne ispravljaš tekst.',
-    'Odnos (relation) građe citiranog izvora prema tvrdnji: supports (građa nosi tvrdnju: bez drugog problema rečenicu ne navodi; uz provjeri_stranicu kad je nepotvrđena samo stranica), contextualizes (ista tema, ali građa ne nosi baš ovu tvrdnju: izvor_ne_podupire), contradicts (građa kaže suprotno: izvor_ne_podupire, kriticno; ne prešućuj), unknown (izvor bez prikazane građe: potporu ne procjenjuj, ni iz naslova). Ali kad rečenica takvom izvoru pripisuje određen sadržaj (što autor tvrdi, pokazuje, nalazi ili kritizira), prijavi izvor_ne_podupire s relation unknown, a u note napiši da sadržaj izvora nije provjeren i da tvrdnju treba provjeriti čitanjem izvora ili označiti s [TREBA IZVOR]; samo spominjanje izvora kao postojeće literature ili pristupa kojem pripada nije nalaz.',
+    'Odnos (relation) građe citiranog izvora prema tvrdnji: supports (građa nosi tvrdnju: bez drugog problema rečenicu ne navodi; uz provjeri_stranicu kad je nepotvrđena samo stranica), contextualizes (ista tema, ali građa ne nosi baš ovu tvrdnju: izvor_ne_podupire), contradicts (građa kaže suprotno: izvor_ne_podupire, kriticno; ne prešućuj), unknown (izvor bez prikazane građe: potporu ne procjenjuj, ni iz naslova). Ali kad rečenica takvom izvoru pripisuje određen sadržaj (što autor tvrdi, pokazuje, nalazi ili kritizira), prijavi izvor_ne_podupire s relation unknown, a u note napiši da sadržaj izvora nije provjeren; samo spominjanje izvora kao postojeće literature ili pristupa kojem pripada nije nalaz.',
     'Lokator oblika "odl. N" je interni broj odlomka, ne oznaka u izvoru: prijavi provjeri_stranicu (vazno). Točku sudske odluke usporedi s oznakom "t. N" uz odlomak.',
-    'Izvadak nije cijeli izvor: kad tvrdnje u njemu nema, note traži provjeru u punom tekstu. brojka_nije_u_izvoru samo za izvor s prikazanom građom.',
+    ...(/, web stranica/.test(citedBlock) ? ['Odlomak s oznakom "web stranica" nema stranicu: navod bez stranice tu je ispravan i ne prijavljuje se kao provjeri_stranicu; prijavi ga samo kad tekst uz takav izvor navodi broj stranice.'] : []),
+    'Izvadak nije cijeli izvor: kad tvrdnje u njemu nema, note kaže da je prikazani izvadak ne potvrđuje. brojka_nije_u_izvoru samo za izvor s prikazanom građom.',
     'Ovo je sadržajna provjera potpore tvrdnje. Ne tvrdi ništa o ispravnosti bibliografske mehanike, oblika citata ni formata dokumenta; to provjerava Lekta.',
     '',
     `Vrati ISKLJUČIVO JSON blok između ${CITATION_JSON_OPEN} i ${CITATION_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
     CITATION_JSON_OPEN,
-    '{"findings":[{"quote":"točna rečenica iz teksta, najviše 200 znakova","problem":"bez_izvora|izvor_ne_podupire|brojka_nije_u_izvoru|provjeri_stranicu|izvor_nije_na_popisu","relation":"supports|contextualizes|contradicts|unknown","source":"I3","note":"jedna kratka rečenica zašto i što student treba napraviti","severity":"kriticno|vazno|sitno"}]}',
+    '{"findings":[{"quote":"točna rečenica iz teksta, najviše 200 znakova","problem":"bez_izvora|izvor_ne_podupire|brojka_nije_u_izvoru|provjeri_stranicu|izvor_nije_na_popisu","relation":"supports|contextualizes|contradicts|unknown","source":"I3","note":"jedna kratka rečenica: što u rečenici nema potporu i zašto, bez uputa studentu","severity":"kriticno|vazno|sitno"}]}',
     CITATION_JSON_CLOSE,
     'Ako nema nalaza, vrati {"findings":[]}. "quote" mora biti doslovno kopirana rečenica iz teksta poglavlja; "relation" i "source" samo za nalaz o citiranom izvoru; "supports" samo uz provjeri_stranicu.',
   ].join('\n')

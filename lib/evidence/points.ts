@@ -6,8 +6,11 @@ import type { EvidencePassage, EvidenceSourceRecord } from './types'
 
 /** Najkraći niz koji se smatra numeracijom točaka: kraći nizovi su popisi i stavci. */
 const MIN_CHAIN = 15
-/** Broj s točkom na početku retka ili rečenice, ispred velikog slova ("122. Lastly", "134." na kraju odlomka). */
-const CANDIDATE = /(?:^|\s)(\d{1,4})\.\s+(?=["'“„«‘(]*\p{Lu})/gu
+/**
+ * Broj s točkom na početku retka ili rečenice, ispred velikog slova ("122. Lastly", "134." na kraju odlomka), ili broj bez
+ * točke na samom početku odlomka ("89 In the light"), kako točke numerira Sud Europske unije.
+ */
+const CANDIDATE = /(?:^|\s)(\d{1,4})\.\s+(?=["'“„«‘(]*\p{Lu})|(?:^|\n\n)(\d{1,4})\s+(?=["'“„«‘(]*\p{Lu})/gu
 
 interface Point { number: number; at: number }
 interface PointIndex { points: Array<Point & { sure: boolean }>; starts: Map<number, number> }
@@ -43,7 +46,7 @@ function pointsOf(record: EvidenceSourceRecord): PointIndex | null {
     starts.set(passage.charStart, text.length)
     text += `${passage.text}\n\n`
   }
-  const candidates = [...text.matchAll(CANDIDATE)].map((match) => ({ number: Number(match[1]), at: (match.index ?? 0) + match[0].search(/\d/) }))
+  const candidates = [...text.matchAll(CANDIDATE)].map((match) => ({ number: Number(match[1] ?? match[2]), at: (match.index ?? 0) + match[0].search(/\d/) }))
   const chain = longestChain(candidates)
   const index = chain.length < MIN_CHAIN ? null : {
     starts,
@@ -64,8 +67,12 @@ function pointsOf(record: EvidenceSourceRecord): PointIndex | null {
  */
 export function pointLabel(record: EvidenceSourceRecord, passage: EvidencePassage, text: string): string | null {
   const index = pointsOf(record)
-  const start = index?.starts.get(passage.charStart)
-  if (!index || start === undefined) return null
+  if (!index) return null
+  // Dio dugog odlomka počinje usred zapisanog: vrijedi pomak od početka odlomka koji ga sadrži.
+  const own = index.starts.get(passage.charStart)
+  const base = own === undefined ? [...index.starts.keys()].filter((at) => at < passage.charStart).pop() : passage.charStart
+  if (base === undefined) return null
+  const start = own ?? (index.starts.get(base) ?? 0) + passage.charStart - base
   const { points } = index
   const lastAt = (offset: number) => points.reduce((found, point, at) => (point.at <= offset ? at : found), -1)
   const first = lastAt(start)

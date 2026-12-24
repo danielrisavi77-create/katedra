@@ -61,12 +61,19 @@ export const LEGAL_TEXTS: readonly LegalTextAct[] = [...(snapshot as { acts: Leg
 /** Najviše znakova u jednom odlomku (izvadak odlomka u uputi je 700 znakova, source-context PASSAGE_QUOTE_CHARS). */
 export const LEGAL_PASSAGE_CHARS = 650
 /** Najviše odlomaka službenog teksta po zadatku pisanja kad dio nije pravno težak (rangirani po dijelu). */
-export const LEGAL_PASSAGES_MAX = 4
+export const LEGAL_PASSAGES_MAX = 8
 /** Najviše odlomaka kad je dio pravna analiza (plan ili fokus imenuje više članaka ili odlučivanje). */
-export const LEGAL_PASSAGES_HEAVY_MAX = 12
+export const LEGAL_PASSAGES_HEAVY_MAX = 20
 /** Najviše članaka po zadatku pisanja (običan, pravno težak dio). */
 export const LEGAL_ARTICLES_MAX = 4
 export const LEGAL_ARTICLES_HEAVY_MAX = 8
+/** Najrelevantniji članci dijela stižu cijeli, svi stavci redom (test engina 2026-12-22: ZR čl. 29 bez st. 1 do 3, čl. 6 bez st. 1 t. (f)). */
+export const LEGAL_WHOLE_ARTICLES = 2
+export const LEGAL_WHOLE_ARTICLES_HEAVY = 3
+/** Dulji članak (popis definicija, prijelazne odredbe) daje samo najbliže odlomke. */
+const LEGAL_WHOLE_ARTICLE_CHARS = 4_500
+/** Granica znakova službenog teksta za jedan dio, kroz sve akte: ne smije istisnuti građu iz literature. */
+export const LEGAL_PART_CHARS = 14_000
 /** Najviše odlomaka članaka koje poglavlje citira (provjera citata); svaki citirani članak dobiva prvi odlomak prije ostalih. */
 export const LEGAL_CITED_MAX = 40
 
@@ -263,7 +270,8 @@ const TOPIC_ARTICLES: Readonly<Record<string, ReadonlyArray<readonly [RegExp, re
     [/biometrij/, [21, 22, 23]],
     [/genetsk/, [20]],
     [/djec|djetet|maloljetn/, [19]],
-    [/azop|nadzorn\w* tijel|agencij/, [4, 6, 36]],
+    // Ustroj i ovlasti Agencije samo kad je dio o njima; "praksa AZOP-a" traži odredbe o nadzoru, a ne o ravnatelju.
+    [/(?:ovlast|zadac|ustroj|nadleznost|polozaj)\w* (?:\w+ ){0,3}(?:azop|agencij|nadzorn\w* tijel)/, [4, 6, 36]],
     [/novcan\w* kazn|sankcij/, [44, 45, 47]],
   ],
   UEU: [
@@ -299,7 +307,7 @@ const TOPIC_ARTICLES: Readonly<Record<string, ReadonlyArray<readonly [RegExp, re
     [/voditelj\w* obrade|izvrsitelj|odgovornost/, [24, 28, 5]],
     [/sigurnost obrade|povred\w* osobnih|curenj/, [32, 33, 34]],
     [/sluzbenik\w* za zastitu/, [37, 38, 39]],
-    [/nadzorn\w* tijel|azop/, [51, 57, 58]],
+    [/(?:ovlast|zadac|ustroj|nadleznost|polozaj)\w* (?:\w+ ){0,3}(?:azop|agencij|nadzorn\w* tijel)/, [51, 57, 58]],
     [/naknad\w* stet|upravn\w* novcan|kazn|sankcij/, [82, 83, 84]],
     [/trec\w* zemlj|prijenos/, [44, 45, 46]],
     [/definicij|pojam|pojmov/, [4]],
@@ -322,6 +330,9 @@ function topicArticles(key: string, text: string): { articles: number[]; hits: n
   for (const [pattern, list] of TOPIC_ARTICLES[key] ?? []) if (pattern.test(folded)) { articles.push(...list); hits += 1 }
   return { articles, hits }
 }
+
+/** Članak o ustroju tijela ili postupku njegova rada: BM25 ga nudi uz svako spominjanje Agencije, a ne uređuje temu. */
+const ORGANIZATION = /\b(?:ravnatelj|zamjenik\w* ravnatelja|sjedist|proracun|godisnj\w* izvjesc|izvjesc\w* o radu|strucn\w* sluzb|imenovanj\w*|tajnistv|clanov\w* nadzornog tijela)/
 
 interface Candidate { snapshot: EvidenceSnapshot; article: number; heading: string; amendment: boolean }
 
@@ -396,6 +407,7 @@ export function legalMissingNote(missing: ReadonlyArray<{ key: string; missing: 
  * neovisno o odabiru za pisanje.
  * Pisanje: članci po prioritetu (1. imenovani ili tematski u fokusu dijela, 2. imenovani ili tematski u planu poglavlja,
  * 3. članci koje izvor navodi za temu, 4. ostali po BM25), najviše LEGAL_ARTICLES_MAX članaka i LEGAL_PASSAGES_MAX odlomaka;
+ * najrelevantniji članci dijela stižu cijeli (svi stavci), a zbroj svih akata drži LEGAL_PART_CHARS;
  * pravno težak dio (fokus ili plan imenuje barem tri članka) do LEGAL_ARTICLES_HEAVY_MAX i LEGAL_PASSAGES_HEAVY_MAX.
  * Izvor bez snimke ne daje ništa.
  */
@@ -429,24 +441,39 @@ export function legalEvidence(input: LegalEvidenceInput): EvidenceSnapshot[] {
     if (!query.length) continue
     const ranked = rankPassages(query, all.map((item, index) => ({ id: String(index).padStart(6, '0'), sourceId: item.snapshot.sourceId, pageLabel: item.snapshot.pageLabel, pageKind: 'none' as const, passage: item.snapshot.passage, text: item.heading ? `${item.heading}. ${item.snapshot.text}` : item.snapshot.text, charStart: 0, charEnd: 0 })))
     const rank = new Map(ranked.map((item, position) => [Number(item.passage.id), position]))
+    const onTopic = [...tierOf.values()].filter((tier) => tier <= 2).length
+    const wantsOrganization = ORGANIZATION.test(foldDiacritics(focus))
+    const organizational = (n: number) => !wantsOrganization && all.some((item) => item.article === n && ORGANIZATION.test(foldDiacritics(`${item.heading} ${item.snapshot.text}`)))
     // Članci redom: prioritet, pa najbolji odlomak članka u BM25 rangu; članak bez ikakva pogotka i bez prioriteta otpada.
     const best = new Map<number, number>()
     all.forEach((item, index) => { const position = rank.get(index); if (position !== undefined && position < (best.get(item.article) ?? Infinity)) best.set(item.article, position) })
     const articles = [...new Set(all.map((item) => item.article))]
       .filter((n) => (tierOf.has(n) || best.has(n)) && (!outOfForce.has(n) || named.has(n)))
+      // Uz barem dva članka iz teme dijela ili plana, sam leksički pogodak ne donosi novi članak; ustroj tijela nikad.
+      .filter((n) => tierOf.has(n) || (onTopic < 2 && !organizational(n)))
       .sort((a, b) => (tierOf.get(a) ?? 4) - (tierOf.get(b) ?? 4) || (best.get(a) ?? Infinity) - (best.get(b) ?? Infinity) || a - b)
       .slice(0, maxArticles)
-    const groups = articles.map((n) => {
+    const whole = heavy ? LEGAL_WHOLE_ARTICLES_HEAVY : LEGAL_WHOLE_ARTICLES
+    const groups = articles.map((n, at) => {
       const own = all
         .map((item, index) => ({ item, index }))
         .filter(({ item }) => item.article === n)
         .sort((a, b) => (rank.get(a.index) ?? Infinity) - (rank.get(b.index) ?? Infinity) || a.index - b.index)
-      const text = own.filter(({ item }) => !item.amendment).slice(0, heavy && (tierOf.get(n) ?? 4) <= 2 ? 2 : 1)
+      const paragraphs = own.filter(({ item }) => !item.amendment)
+      const complete = at < whole && (tierOf.get(n) ?? 4) <= 3 && paragraphs.reduce((sum, { item }) => sum + item.snapshot.text.length, 0) <= LEGAL_WHOLE_ARTICLE_CHARS
+      const text = complete ? [...paragraphs].sort((a, b) => a.index - b.index) : paragraphs.slice(0, heavy && (tierOf.get(n) ?? 4) <= 2 ? 2 : 1)
       // Mijenjan članak ide zajedno s najbližom izmjenom, ne samo s upozorenjem.
-      return [...text, ...own.filter(({ item }) => item.amendment).slice(0, 1)].map(({ item }) => item.snapshot)
+      return { complete, items: [...text, ...own.filter(({ item }) => item.amendment).slice(0, 1)].map(({ item }) => item.snapshot) }
     })
-    perSource.push(roundRobin(groups).slice(0, maxPassages))
+    // Prvi odlomak svakog članka, zatim ostatak cijelih članaka redom stavaka, pa ostalo: proračun reže od kraja.
+    perSource.push([...new Set([
+      ...groups.flatMap(({ items }) => items.slice(0, 1)),
+      ...groups.filter(({ complete }) => complete).flatMap(({ items }) => items),
+      ...roundRobin(groups.map(({ items }) => items)),
+    ])].slice(0, maxPassages))
   }
   const out = roundRobin(perSource)
-  return input.cited !== undefined ? out.slice(0, input.max ?? LEGAL_CITED_MAX) : out
+  if (input.cited !== undefined) return out.slice(0, input.max ?? LEGAL_CITED_MAX)
+  let used = 0
+  return out.filter((item) => (used += item.text.length) <= LEGAL_PART_CHARS)
 }

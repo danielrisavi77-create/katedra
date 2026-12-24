@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 /**
- * Keeps the writing caret in view while text streams in, and lets go the moment the user scrolls up.
- * `follow` flips off on upward wheel/touch/keyboard intent and back on when the user asks to resume.
+ * Keeps the writing caret in view while text streams in, and lets go the moment the user scrolls away.
+ * `follow` flips off on wheel, touch or keyboard scrolling in either direction and back on when the user asks to resume.
+ * `anchor` is the share of the visible height where the caret rests (lower when a floating bar covers the bottom).
  */
-export function useAutoFollow(containerRef: RefObject<HTMLElement | null>, signal: unknown, reducedMotion: boolean) {
+export function useAutoFollow(containerRef: RefObject<HTMLElement | null>, signal: unknown, reducedMotion: boolean, anchor = 0.72) {
   const [following, setFollowing] = useState(true)
   const followingRef = useRef(true)
   const touchY = useRef<number | null>(null)
@@ -20,9 +21,9 @@ export function useAutoFollow(containerRef: RefObject<HTMLElement | null>, signa
     if (!caret) return
     const containerBox = container.getBoundingClientRect()
     const caretBox = caret.getBoundingClientRect()
-    const top = container.scrollTop + (caretBox.bottom - containerBox.top) - container.clientHeight * 0.72
+    const top = container.scrollTop + (caretBox.bottom - containerBox.top) - container.clientHeight * anchor
     container.scrollTo?.({ top: Math.max(0, top), behavior: smooth && !reducedMotion ? 'smooth' : 'auto' })
-  }, [containerRef, reducedMotion])
+  }, [anchor, containerRef, reducedMotion])
 
   useEffect(() => {
     if (followingRef.current) scrollToCaret(true)
@@ -32,13 +33,13 @@ export function useAutoFollow(containerRef: RefObject<HTMLElement | null>, signa
     const container = containerRef.current
     if (!container) return
     const stop = () => { if (followingRef.current) setFollow(false) }
-    const onWheel = (event: WheelEvent) => { if (event.deltaY < 0) stop() }
+    const onWheel = (event: WheelEvent) => { if (event.deltaY !== 0) stop() }
     const onTouchStart = (event: TouchEvent) => { touchY.current = event.touches[0]?.clientY ?? null }
     const onTouchMove = (event: TouchEvent) => {
       const y = event.touches[0]?.clientY
-      if (touchY.current !== null && y !== undefined && y - touchY.current > 6) stop()
+      if (touchY.current !== null && y !== undefined && Math.abs(y - touchY.current) > 6) stop()
     }
-    const onKey = (event: KeyboardEvent) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) stop() }
+    const onKey = (event: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) stop() }
     container.addEventListener('wheel', onWheel, { passive: true })
     container.addEventListener('touchstart', onTouchStart, { passive: true })
     container.addEventListener('touchmove', onTouchMove, { passive: true })

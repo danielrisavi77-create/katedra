@@ -1,0 +1,22 @@
+/* Glas: slušanje, pričanje poglavlja i vježba obrane. Tokeni su --pis-* iz pisi.css, pa tamna tema vrijedi sama. */
+.pis-speech { display: grid; gap: 8px; justify-items: start; width: min(790px, 100%); margin: 0 auto 12px; color: var(--pis-ink); font: 14px/1.5 var(--pis-sans); }
+.pis-speech button, .pis-speech select { min-height: 44px; padding: 8px 16px; border: 1px solid var(--pis-line); border-radius: 12px; background: var(--pis-paper); color: var(--pis-ink); font: 500 15px/1.25 var(--pis-sans); cursor: pointer; }
+.pis-speech button:hover:not(:disabled) { background: var(--pis-hover-surface); }
+.pis-speech button:disabled { opacity: .5; cursor: default; }
+.pis-speech button[aria-pressed='true'], .pis-speech button[aria-expanded='true'] { border-color: transparent; background: var(--pis-hover-surface); font-weight: 600; }
+.pis-speech :focus-visible { outline: 3px solid var(--desk-accent); outline-offset: 2px; }
+.pis-speech p { margin: 0; }
+.pis-speech small { color: var(--pis-muted); font-size: 14px; }
+.pis-speech-panel { display: grid; gap: 10px; justify-items: start; width: 100%; min-width: 0; padding: 16px 18px; border-radius: 16px; background: var(--pis-paper-deep); }
+.pis-speech-panel > label, .pis-speech-dictation { display: grid; gap: 6px; justify-items: start; width: 100%; }
+.pis-speech textarea { width: 100%; min-height: 110px; padding: 12px 14px; border: 1px solid var(--pis-line); border-radius: 12px; background: var(--pis-paper); color: var(--pis-ink); font: 16px/1.55 var(--pis-serif); resize: vertical; }
+.pis-speech-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pis-speech-row label { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.pis-speech-sentences { width: 100%; max-height: 40vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; font: 15px/1.6 var(--pis-serif); }
+.pis-speech-sentences li { padding: 4px 8px; border-radius: 8px; overflow-wrap: anywhere; }
+.pis-speech-sentences li[aria-current='true'] { background: var(--pis-ink); color: var(--pis-paper); }
+.pis-speech-question { font: 600 16px/1.45 var(--pis-serif); }
+.pis-speech-interim { color: var(--pis-muted); font-style: italic; }
+.pis-speech-feedback { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pis-speech .pis-boundary-note { margin: 0; padding: 0; border: 0; }
+@media (max-width: 819px) { .pis-speech-listen { padding: 10px 12px 0; } }

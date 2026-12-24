@@ -3,7 +3,9 @@
  * Ne sastavlja upute modelu; to radi server (lib/server/writing-engine). Ovdje nema doktrine.
  */
 
+import { abstractExcerpt } from '../academic/abstract-excerpt'
 import { normalizeRequestedLength } from '../academic/requested-length'
+import { normalizeAuthorStyle } from '../quality/style/author-style'
 import {
   WRITING_TASK_LIMITS,
   type ManuscriptSnapshot,
@@ -27,7 +29,9 @@ export function sourceSnapshots(sources: readonly ManuscriptSourceV1[]): SourceS
   let abstractRoom: number = WRITING_TASK_LIMITS.sourceAbstractsChars
   const field = (value: string | undefined) => value?.trim().slice(0, WRITING_TASK_LIMITS.sourceFieldChars) || undefined
   return sources.map((source) => {
-    const abstract = source.abstract?.trim().slice(0, Math.min(WRITING_TASK_LIMITS.sourceAbstractChars, abstractRoom)) || undefined
+    // Dulji sažetak gubi uvod i postupak, a ne nalaz i zaključak s kraja.
+    const room = Math.min(WRITING_TASK_LIMITS.sourceAbstractChars, abstractRoom)
+    const abstract = (room > 0 && source.abstract?.trim() ? abstractExcerpt(source.abstract.trim(), room, 1) : '') || undefined
     abstractRoom -= abstract?.length ?? 0
     const urlOrDoi = field(source.urlOrDoi)
     const venue = field(source.venue)
@@ -74,7 +78,9 @@ export function manuscriptSnapshot(manuscript: ManuscriptV1): ManuscriptSnapshot
       ...(meta.unitId ? { unitId: meta.unitId } : {}),
       ...(meta.profileId ? { profileId: meta.profileId } : {}),
       ...(meta.researchKind ? { researchKind: meta.researchKind } : {}),
+      ...(meta.studentData ? { studentData: meta.studentData } : {}),
       ...(normalizeRequestedLength(meta.requestedLength) ? { requestedLength: normalizeRequestedLength(meta.requestedLength) } : {}),
+      ...(normalizeAuthorStyle(meta.authorStyle) ? { authorStyle: normalizeAuthorStyle(meta.authorStyle) } : {}),
     },
   }
 }

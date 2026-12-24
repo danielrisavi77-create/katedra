@@ -1,4 +1,5 @@
 import type { ResearchDesign } from '../no-data'
+import type { StudyBranch } from '../discipline-rules'
 import type { ProfileWriting } from '../../../academic/profile-hint'
 // Specifikacija rada: deterministički izračun strukture, opsega, citiranja, minimuma izvora i
 // plana istraživanja iz profila (Lekta), struke i vrste rada. Model piše unutar specifikacije,
@@ -67,11 +68,15 @@ export interface PaperMethod {
   basis?: string
   /** Građa istraživanja: ispitanici (anketa, intervju) ili korpus (analiza sadržaja, tisak); odjeljci i protokol se razlikuju. */
   design?: ResearchDesign
+  /** Ostale vrste rada koje upute dopuštaju, a traže građu koju ima samo student (prikaz slučaja). */
+  alternatives?: string
 }
 
 export interface PaperSpec {
   version: 1
   discipline: DisciplineId
+  /** Podstruka s vlastitim pravilima (psihologija); nedostaje kad je nema. */
+  branch?: StudyBranch
   workType: LegacyWorkType
   level: DoctrineLevel
   sections: PaperSpecSection[]

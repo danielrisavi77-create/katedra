@@ -2,11 +2,12 @@
 // na oba mjesta, da sučelje ne tvrdi više od upute. Bez uputa modelu (to je samo vokabular oznaka).
 import type { ManuscriptSourceV1 } from './types'
 
-export type SourceProvenance = 'registry' | 'web' | 'student'
+export type SourceProvenance = 'registry' | 'web' | 'catalog' | 'student'
 
 export const PROVENANCE_LABEL: Readonly<Record<SourceProvenance, string>> = {
   registry: 'pronađeno u registru (metapodaci provjereni)',
   web: 'pronađeno web pretragom (metapodaci nisu potvrđeni u registru)',
+  catalog: 'propis iz Katedrina kataloga (naziv i glasilo provjereni)',
   student: 'student priložio',
 }
 export const FULL_TEXT_LABEL = 'puni tekst pročitan'
@@ -18,6 +19,8 @@ export const METADATA_ONLY = 'samo metapodaci: ne pripisuj tvrdnje'
  * prikazan, nosi ovu oznaku umjesto "samo metapodaci".
  */
 export const ABSTRACT_NOT_SHOWN = 'sažetak postoji, ovdje nije prikazan: ne pripisuj tvrdnje'
+/** Puni tekst je pročitan, a odlomci izvora nisu uz ovaj zadatak: ni ovdje izvor nije "samo metapodaci" (test engina 2026-12-22, sestrinstvo). */
+export const PASSAGES_NOT_SHOWN = 'puni tekst pročitan, odlomci ovdje nisu prikazani: ne pripisuj tvrdnje'
 export const NOT_IN_LIST = 'nije na popisu izvora rada'
 
 /**
@@ -29,7 +32,11 @@ const REGISTRY_ID = /^(doi|openalex|crossref|semanticscholar|pubmed|europepmc|co
 /** Web pogodak koji nijedan registar nije potvrdio (lib/server/sources/web-resolve.ts): id `web:<domena>:<sazetak>`. */
 const WEB_ID = /^web:\S/
 
+/** Propis iz kataloga akata (lib/server/sources/legal-catalog.ts, `legal:ZR`): nije ga priložio student (test engina 2026-12-22). */
+const CATALOG_ID = /^legal:\S/
+
 export function sourceProvenance(source: Pick<ManuscriptSourceV1, 'id' | 'origin'>): SourceProvenance {
   if (source.origin !== 'registry') return 'student'
+  if (CATALOG_ID.test(source.id)) return 'catalog'
   return REGISTRY_ID.test(source.id) ? 'registry' : WEB_ID.test(source.id) ? 'web' : 'student'
 }

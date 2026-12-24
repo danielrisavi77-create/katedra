@@ -100,4 +100,11 @@ describe('landing unified brand, FAQ and workspace mock', () => {
     expect(css).toMatch(/\.landing-header\{[^}]*flex-wrap:nowrap/)
     expect(css).toMatch(/\.landing-login-link\{[^}]*white-space:nowrap/)
   })
+
+  it('promises only what the app does: no verified-claims or one-click contradiction, and the scan link names the next steps', () => {
+    const mobile = readFileSync(resolve(process.cwd(), 'app/landing-mobile.jsx'), 'utf8')
+    for (const source of [landingSource, mobile]) expect(source).not.toMatch(/uz svaku tvrdnju provjeri|ne piše rad jednim klikom|provjeri dokument, bez prijave/)
+    expect(landingSource).toContain('Neke tvrdnje i izvori mogu ostati nepotvrđeni')
+    expect(landingSource).toMatch(/href="\/pisi\?screen=scan"[^>]*>\s*Već imam dio rada: pokaži sljedeće korake/)
+  })
 })

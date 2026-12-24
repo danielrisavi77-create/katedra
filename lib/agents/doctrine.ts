@@ -72,19 +72,23 @@ export const DEFAULT_LEVEL: Readonly<Record<LegacyWorkType, DoctrineLevel>> = LE
 export const FOOTNOTE_SYNTAX = 'Fusnotu piši u tekstu kao ^[tekst fusnote] odmah iza riječi ili interpunkcije na koju se odnosi, bez razmaka ispred i bez uglatih zagrada u tekstu fusnote; ne piši brojeve fusnota ni popis bilježaka na kraju. Oznake izvora ([PROVJERI STR.], [PROVJERI ČL.], [PROVJERI NN BR.]) ne stoje unutar fusnote, nego u rečenici odmah iza zatvorene fusnote, npr. ^[Zakon o radu, NN 93/14, čl. 5.] [PROVJERI NN BR.].'
 const LEGAL_FOOTNOTE = `pravni fusnotni stil: fusnota nosi literaturu, propis (NN broj/godina, članak, stavak), sudsku odluku ili EU akt s točnom oznakom. ${FOOTNOTE_SYNTAX}`
 
+/** Pisac ne zna konačni poredak citata: u tekst ide stabilan ključ izvora, a broj dodjeljuje kod (lib/manuscript/citation-keys). */
+export const NUMERIC_KEY_SYNTAX = 'ispred interpunkcije prepiši ključ iz retka izvora, npr. [@horvat2020-a1b2c] ili [@horvat2020-a1b2c; @kovac2021-d3e4f]; broj ne piši, dodjeljuje ga Katedra'
+
 export const CITATION_DIALECTS: Record<string, string> = {
   'autor-godina': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
-  fpzg: 'FPZG autor-godina: u tekstu (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", godina bez točke; popis s uvlakom: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
+  fpzg: 'FPZG autor-godina: (Lindblom, 1959: 81), dvotočka pred stranicom, bez "str.", od 3 autora (Babić i dr, 2008); popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
   'apa-hr': 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
   efzg: 'hrvatska APA (EFZG): u tekstu (Čavlek, 1998., str. 41) sa zarezom iza godine; popis bez uvlake i bez završne točke.',
-  apa: 'APA autor-godina: u tekstu (Prezime, godina, str. N); popis abecedno po prezimenu.',
-  harvard: 'Harvard autor-godina: u tekstu (Prezime godina, str. N); popis abecedno.',
-  ieee: 'IEEE numerički: u tekstu [1], [2, 3], [4] do [6]; popis po redoslijedu prvog citiranja.',
-  vancouver: 'Vancouver numerički: u tekstu (12), (12, 15), (12 do 15) u ovalnim zagradama prije interpunkcije; popis po redoslijedu prvog pojavljivanja, "i sur." nakon šest autora.',
+  apa: 'APA autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
+  harvard: 'Harvard autor-godina: u tekstu (Prezime godina), a uz doslovni navod i stranica (Prezime godina, str. N); popis abecedno.',
+  ieee: `IEEE numerički ([1], [2, 3]): u tekstu ${NUMERIC_KEY_SYNTAX}; popis redom prvog citiranja.`,
+  vancouver: `Vancouver numerički ((1), (2, 3)): u tekstu ${NUMERIC_KEY_SYNTAX}; popis redom prvog citiranja, "i sur." nakon šest autora.`,
   'legal-footnote': LEGAL_FOOTNOTE,
   'pravo-fusnote': LEGAL_FOOTNOTE,
   'pravo-fusnota': LEGAL_FOOTNOTE,
-  apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina, str. N); popis abecedno po prezimenu.',
+  oscola: LEGAL_FOOTNOTE,
+  apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
   'chicago-notes': `Chicago fusnote: prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno. ${FOOTNOTE_SYNTAX}`,
   'chicago-author': 'Chicago autor-godina: u tekstu (Prezime godina, N); popis abecedno po prezimenu.',
   'pravo-social-author': 'autor-godina: u tekstu (Prezime, godina: stranica) s dvotočkom pred stranicom i bez "str."; popis: Prezime, Ime (Godina) Naslov. Mjesto: Nakladnik.',
@@ -144,14 +148,14 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
  * (naziv, što definirati, što pretpostaviti), bez doprinosa i podataka, pa ni bez zahtjeva za
  * vlastitom tablicom; nije dulji od nekadašnjeg retka razine u briefu.
  */
-export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null } = {}): string {
+export function levelBlock(level: DoctrineLevel, reader?: DoctrineReader, options: { hasData?: boolean; compact?: boolean; research?: 'empirijski' | 'teorijski' | null; workType?: LegacyWorkType } = {}): string {
   if (options.compact) {
     const g = levelGuidance(level, reader)
     const lines = [`RAZINA: ${g.razina_naziv}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`]
     if (g.citatelj_naziv) lines.push(`ČITATELJ: ${g.citatelj_naziv}; posljedica: ${g.citatelj_posljedica}.`)
     return straightQuotes(lines.join('\n'))
   }
-  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null }).map(stripInternalRefs).join('\n')
+  return levelPromptLines(level, { hasData: options.hasData === true, reader, research: options.research ?? null, workType: options.workType }).map(stripInternalRefs).join('\n')
 }
 
 /** Stil proze: doktrina pisanja (writing-doctrine.ts) i tipografija (prompt-line.ts), bez vlastite kopije. */
@@ -170,9 +174,9 @@ GRANICA PROIZVODA (nepregovorljivo):
 - Nikad ne spajaj napredak procesa i tehničku usklađenost u jedan postotak.
 
 ŽELJEZNA PRAVILA:
-1. Ništa se ne izmišlja. Tvrdnja koja nema potporu u priloženim izvorima, materijalima ili verificiranim artefaktima dobiva oznaku ${MARKERS.needsSource}. Stranica koja postoji, ali nije potvrđena iz same datoteke, dobiva ${MARKERS.checkPage}. Broj članka ili NN oznaka propisa "iz sjećanja" dobiva ${MARKERS.checkArticle} odnosno ${MARKERS.checkGazette}. Bolje je vidljiva praznina nego uvjerljiv krivi broj.
+1. Ništa se ne izmišlja. Tvrdnja koja nema potporu u priloženim izvorima, materijalima ili verificiranim artefaktima dobiva oznaku ${MARKERS.needsSource}. Stranica koju citat traži, a nije potvrđena iz same datoteke, dobiva ${MARKERS.checkPage}. Broj članka ili NN oznaka propisa "iz sjećanja" dobiva ${MARKERS.checkArticle} odnosno ${MARKERS.checkGazette}. Bolje je vidljiva praznina nego uvjerljiv krivi broj.
 2. Samo provjerljivi izvori: konkretan članak, knjiga, propis, odluka, službeni dokument ili dataset. Google Scholar, Crossref i slični servisi su discovery kanal, ne izvor. Izvor iz konteksta označen kao neprovjeren nije dokaz da ne postoji, ali ni dokaz da postoji: ide u "RUČNO PROVJERI".
-3. Izvor koji nema tiskane stranice (HTML članak, mrežni izvještaj) nema potvrđen lokator: uz citat stoji [PROVJERI STR.]. Redni broj odlomka iz Katedre ("odl. 3") nije oznaka u izvoru i ne piše se u citatu; sudska odluka citira se po točki.
+3. Izvor koji nema tiskane stranice nema potvrđen lokator: gdje citatni stil ili fakultet traži stranicu (uvijek uz doslovni navod, uz parafrazu samo u nekim stilovima) stoji [PROVJERI STR.], osim uz odlomak s oznakom "web stranica", gdje je lokator naslov odjeljka. Redni broj odlomka iz Katedre ("odl. 3") nije oznaka u izvoru i ne piše se u citatu; sudska odluka citira se po točki.
 4. Citat stoji odmah uz tvrdnju, ne na kraju odlomka. "ibid." se u tekstu ne koristi.
 5. Forma nije argument. Rad bez teze koja se provlači kroz poglavlja i zaključka koji zatvara krug ne nosi peticu, ma koliko bio uredan.
 6. Odstupanje od plana se zapisuje i obrazlaže, nikad tiho.
@@ -270,7 +274,7 @@ ZADATAK writing: napiši ili doradi JEDNO potpoglavlje po pozivu, prema planu ko
   citation: `
 ZADATAK citation: uskladi citate i tvrdnje u danom tekstu s izvorima iz konteksta. Ovo je sadržajna provjera potpore, ne provjera bibliografske mehanike (nju radi Lekta).
 - Svaka činjenična tvrdnja: ima li izvor u kontekstu; podupire li ga taj izvor stvarno (supports), samo kontekstualizira (contextualizes) ili mu proturječi (contradicts). Proturječje se ne briše, nego se iznosi.
-- Lokator: točna stranica za tiskane izvore; članak i stavak za propise, točka za sudske odluke; izvor bez paginacije nosi ${MARKERS.checkPage}, a nikad redni broj odlomka ("odl. N"). Stranica koju ne možeš potvrditi iz priloženog teksta ostaje ${MARKERS.checkPage}.
+- Lokator: točna stranica za tiskane izvore; članak i stavak za propise, točka za sudske odluke; izvor bez paginacije nosi ${MARKERS.checkPage} (web stranica nosi naslov odjeljka ili ništa), a nikad redni broj odlomka ("odl. N"). Stranica koju ne možeš potvrditi iz priloženog teksta ostaje ${MARKERS.checkPage}.
 - Brojka u rečenici mora postojati u izvoru koji ta rečenica citira, ne bilo gdje. Brojka iz izvora A pripisana izvoru B je nalaz, ne sitnica.
 - Pokrivenost: izvor iz popisa koji nije citiran nigdje; citat u tekstu koji nema jedinicu u popisu. Oboje navedi.
 - Kvaliteta: tvrdnja poduprta samo izvorom klase D ili E označi za jači izvor.
@@ -323,7 +327,7 @@ export function buildAgentSystemPrompt(agent: AgentId, options: DoctrineOptions)
     DOCTRINE_COMMON,
     styleBlock(),
     `VRSTA RADA: ${WORK_TYPE_LABEL[options.workType]}.`,
-    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research }),
+    levelBlock(level, options.reader, { hasData: options.hasData, research: options.research, workType: options.workType }),
     researchKindBlock(options.research),
     profileBlock(options.profile),
     DOCTRINE_BY_AGENT[agent],

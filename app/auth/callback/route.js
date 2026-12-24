@@ -4,6 +4,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { callbackOutcome, isEmailConfirmation } from '@/lib/auth/email-confirmation'
 import { getSafeInternalRedirect } from '@/lib/auth/redirect'
 
 function privateRedirect(url) {
@@ -17,9 +18,14 @@ export async function GET(request) {
   const code = searchParams.get('code')
   const oauthError = searchParams.get('error_description') || searchParams.get('error')
   const redirect = getSafeInternalRedirect(searchParams.get('redirect'))
+  const failure = () => {
+    const outcome = callbackOutcome({ confirmation: isEmailConfirmation(searchParams), reset: redirect.startsWith('/reset-lozinke'), code: Boolean(code), errorCode: searchParams.get('error_code') })
+    // Nakon prijave student nastavlja ondje kamo je krenuo; redirect je već provjeren.
+    return privateRedirect(`${origin}/prijava?error=${outcome}${outcome === 'auth_callback_failed' ? '' : `&redirect=${encodeURIComponent(redirect)}`}`)
+  }
 
   if (oauthError) {
-    return privateRedirect(`${origin}/prijava?error=auth_callback_failed`)
+    return failure()
   }
 
   try {
@@ -53,5 +59,5 @@ export async function GET(request) {
     // same bounded failure as a rejected code without reflecting those details.
   }
 
-  return privateRedirect(`${origin}/prijava?error=auth_callback_failed`)
+  return failure()
 }

@@ -6,6 +6,8 @@ import type { DoctrineLevel } from '../../../agents/doctrine'
 import type { LegacyWorkType } from '../../../manuscript/types'
 import { theoryShare } from '../../../academic/level-registry'
 import { CHARS_PER_CARD, CHARS_PER_WORD, WORDS_PER_PAGE } from '../../../academic/length-units'
+import type { StudyBranch } from '../discipline-rules'
+import type { ResearchDesign } from '../no-data'
 import type { ResearchSource, SourceMix } from './types'
 
 export { CHARS_PER_CARD, CHARS_PER_WORD, WORDS_PER_PAGE }
@@ -66,6 +68,13 @@ export const SOURCE_MIX_LANGUAGE: SourceMix = { primary: 10, peerReviewed: 50, b
 export const LANGUAGE_PRIMARY_SOURCE: ResearchSource = { order: 0, name: 'rječnici, normativni priručnici i objavljeni korpusi', role: 'primarni', access: 'otvoreno', note: 'korpus kao primarna građa (sam korpus se opisuje u metodologiji, ne vodi se u popisu literature); službeni dokumenti i arhivi nisu primarna građa lingvistike' }
 
 /**
+ * Psihologija: ključni radovi i recenzirani članci, malo knjiga, bez kvote propisa i službenih izvora (test engina 2026-12-22:
+ * kvota je tražila 5 službenih izvora i 5 knjiga za temu o prokrastinaciji). Primjeri literature u uputama FFZG-a su članci,
+ * poglavlja i priručnici; ljestvice i testovi idu pod "ostalo".
+ */
+export const SOURCE_MIX_PSYCHOLOGY: SourceMix = { primary: 0, peerReviewed: 80, books: 15, other: 5 }
+
+/**
  * Omjer teorija : analiza u tijelu rada (bez uvoda i zaključka) po razini: prvi broj omjer_teorija_analiza
  * iz registra razine (katedra-pkg razina.json), jedinog izvora tih brojeva.
  */
@@ -81,7 +90,7 @@ export const METHOD_SECTIONS: ReadonlyArray<{ title: string; answers: string }> 
   { title: 'Istraživačko pitanje i očekivanja', answers: 'što se pita, i što se očekuje da će se naći' },
   { title: 'Istraživački dizajn', answers: 'kojom se vrstom istraživanja na to može odgovoriti, i zašto ne drugom' },
   { title: 'Uzorak ili građa', answers: 'tko/što je promatran, koliko ih je, kako su odabrani' },
-  { title: 'Instrument', answers: 'čime je mjereno, tko ga je izradio, gdje stoji u prilozima' },
+  { title: 'Instrument', answers: 'čime je mjereno, tko ga je izradio; vlastiti instrument ide u prilog, a tuđi se navodi izvorom i prilaže samo uz pisano dopuštenje autora' },
   { title: 'Operacionalizacija', answers: 'kako je pojam pretvoren u nešto što se da izmjeriti' },
   { title: 'Postupak', answers: 'kad, gdje i kako je prikupljanje teklo' },
   { title: 'Etika i zaštita podataka', answers: 'suglasnost, anonimizacija, gdje podaci stoje' },
@@ -100,13 +109,60 @@ export const METHOD_SECTIONS_CORPUS: ReadonlyArray<{ title: string; answers: str
   { title: 'Ograničenja metode', answers: 'što ovaj dizajn ne može pokazati' },
 ]
 
-export const methodSectionsFor = (design: 'ispitanici' | 'korpus' | undefined) => design === 'korpus' ? METHOD_SECTIONS_CORPUS : METHOD_SECTIONS
+/**
+ * Tehnički rad: mjerenje, proračun, konstrukcija ili program. Nema ispitanika, vraćenih upitnika ni suglasnosti (test engina
+ * 2026-12-22, strojarstvo: etika i "broj vraćenih" uz vibracije ležaja). Upute Strojarskog odjela VUKA, 2025.: praktični dio je
+ * "eksperiment, proračun, programski kod".
+ */
+export const METHOD_SECTIONS_TECHNICAL: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Zadatak i zahtjevi', answers: 'što se rješava ili mjeri i po kojem se kriteriju rješenje prihvaća' },
+  { title: 'Postav i izbor postupka', answers: 'shema postava ili rješenja, i zašto taj postupak, a ne drugi' },
+  { title: 'Objekt i uvjeti', answers: 'koji stroj, sklop, materijal ili sustav, s kojim radnim uvjetima' },
+  { title: 'Oprema i programi', answers: 'tip, mjerno područje i točnost opreme, inačica programa' },
+  { title: 'Proračun i veličine', answers: 'formule, oznake i SI jedinice, odakle je svaki ulazni podatak' },
+  { title: 'Tijek rada', answers: 'koraci redom, toliko precizno da se postupak može ponoviti' },
+  { title: 'Norme i sigurnost', answers: 'koje se norme primjenjuju i koji su uvjeti sigurnog rada' },
+  { title: 'Točnost i ograničenja', answers: 'mjerna nesigurnost ili pogreška proračuna i što postupak ne pokazuje' },
+]
+
+/** Prirodne znanosti: pokus ili terensko uzorkovanje; metode toliko precizne da se pokus može ponoviti. */
+export const METHOD_SECTIONS_EXPERIMENT: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Pitanje i očekivanja', answers: 'što se ispituje i što se očekuje' },
+  { title: 'Dizajn pokusa ili uzorkovanja', answers: 'skupine, kontrola i broj ponavljanja, i zašto ne drugi dizajn' },
+  { title: 'Materijal i lokacija', answers: 'uzorci, organizmi ili tvari, podrijetlo, mjesto i vrijeme uzorkovanja' },
+  { title: 'Uređaji i reagensi', answers: 'proizvođač, tip i postavke, koncentracije' },
+  { title: 'Mjerene veličine', answers: 'što se mjeri, kojom jedinicom i kako se računa' },
+  { title: 'Postupak', answers: 'koraci redom, toliko precizno da se pokus može ponoviti' },
+  { title: 'Obrada podataka i dozvole', answers: 'statistički postupak i razina značajnosti; dozvole samo kad ih rad s organizmima ili lokacijom traži' },
+  { title: 'Ograničenja metode', answers: 'nesigurnost mjerenja i što dizajn ne može pokazati' },
+]
+
+/**
+ * Psihologija: metoda su sudionici, instrumenti i postupak (upute FFZG 2024. i FFOS 2015.); etika je dio postupka, problemi i
+ * hipoteze stoje u zasebnom dijelu "Problem", a ograničenja u raspravi. Zato nema osam odjeljaka ni ponavljanja pitanja.
+ */
+export const METHOD_SECTIONS_PSYCHOLOGY: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Sudionici', answers: 'tko su, koliko ih je, kako su odabrani, dob i spol' },
+  { title: 'Instrumenti', answers: 'za svaki: autor i godina, što mjeri, broj čestica, raspon odgovora, tvorba rezultata i pouzdanost; tuđi se instrument ne prilaže bez pisanog dopuštenja autora, vlastiti ide u prilog' },
+  { title: 'Postupak', answers: 'kad, gdje i kako su podaci prikupljeni, uputa i trajanje, informirani pristanak i anonimnost, statistička obrada' },
+]
+
+const METHOD_SECTIONS_BY_DESIGN = { ispitanici: METHOD_SECTIONS, korpus: METHOD_SECTIONS_CORPUS, tehnicki: METHOD_SECTIONS_TECHNICAL, pokus: METHOD_SECTIONS_EXPERIMENT } as const
+export const methodSectionsFor = (design: ResearchDesign | undefined, branch?: StudyBranch | null) =>
+  branch === 'psihologija' && (design ?? 'ispitanici') === 'ispitanici' ? METHOD_SECTIONS_PSYCHOLOGY : METHOD_SECTIONS_BY_DESIGN[design ?? 'ispitanici']
 
 /** metodologija.md §7: teorijski, pravni i povijesni rad umjesto metodologije ima odjeljak o pristupu i građi. */
 export const APPROACH_SECTIONS: ReadonlyArray<{ title: string; answers: string }> = [
   { title: 'Korpus', answers: 'koji su izvori uzeti, u kojem razdoblju, po kojem kriteriju' },
   { title: 'Postupak čitanja', answers: 'komparativno, kronološki, po pojmu, doktrinarno' },
   { title: 'Granice korpusa', answers: 'što je izostavljeno i kako to mijenja doseg zaključka' },
+]
+
+/** Pregledni rad u medicini i prirodnim znanostima: pristup je pretraga literature, ne korpus tekstova. */
+export const REVIEW_SECTIONS: ReadonlyArray<{ title: string; answers: string }> = [
+  { title: 'Pretraga', answers: 'na kojoj se građi pregled temelji i iz kojeg je razdoblja; baze i pojmove pretrage navodi samo ako su u građi, inače ih upisuje student' },
+  { title: 'Kriteriji odabira', answers: 'koje su vrste istraživanja i populacije uključene, a koje isključene' },
+  { title: 'Granice pregleda', answers: 'što pregled ne obuhvaća i koliko su nalazi izvora usporedivi' },
 ]
 
 /** metodologija.md §7: teorijski, pravni i povijesni radovi nemaju uzorak. */
@@ -132,17 +188,49 @@ export const ROLE_WEIGHT_IN_GROUP: Partial<Record<SectionRole, number>> = { teor
 /**
  * Rad bez priloženih podataka (hasData=false, empirijski): analiza nema nad čime biti vlastita, pa dijelovi koji bi
  * nosili nalaze (analiza, rezultati, rasprava, razrada) zadržavaju ovaj udio svoje težine, a oslobođeni dio ide
- * teoriji i pregledu istraživanja te metodologiji kao nacrtu istraživanja. Ukupni cilj i raspon rada ostaju isti.
+ * teoriji i pregledu istraživanja. Metodologija ne raste: prije je primala pola oslobođenog dijela, a bez zasebne teorije sve,
+ * pa je psihologija imala 3350 riječi metode uz 550 uvoda (test engina 2026-12-22). Rad bez zasebnog teorijskog dijela
+ * (teoriju nosi uvod) i tehnički rad zadržavaju razmjere gotovog rada. Ukupni cilj i raspon rada ostaju isti.
  */
 export const NO_DATA_ANALYSIS_KEEP = 0.6
 export const NO_DATA_ANALYSIS_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['analiza', 'rezultati', 'rasprava', 'razrada'])
-/** Dio oslobođene težine koji ide metodologiji (nacrt istraživanja); ostatak ide teoriji i pregledu literature. */
-export const NO_DATA_METHOD_SHARE = 0.5
 
-/** IMRaD (medicina, prirodne): fiksni udjeli po ulozi, normaliziraju se na uloge koje rad ima. */
-export const IMRAD_SHARE: Partial<Record<SectionRole, number>> = {
-  uvod: 0.12, cilj: 0.04, pregled_literature: 0.2, teorija: 0.12, metodologija: 0.2, rezultati: 0.28, analiza: 0.26, razrada: 0.26, rasprava: 0.26, zakljucak: 0.06,
+/**
+ * Najveći udio metodologije u empirijskom radu; višak ide dijelovima s nalazima. Zadana vrijednost struke
+ * po sadržajima obranjenih radova (početne stranice poglavlja): metoda zauzima 4 str. u hrstud:2776 (sociologija, str. 12 do 16),
+ * 2 str. u mef:1061 i mefos:363 te 8 str. u core 158967067 (biologija, str. 11 do 19). Tehnički rad ovo ne ograničava: ondje postupak nosi "razrada".
+ */
+export const METHOD_MAX_SHARE = 0.15
+
+type RoleShare = Partial<Record<SectionRole, number>>
+
+/**
+ * Empirijski rad u kojem teoriju nosi uvod (nema zasebnog teorijskog dijela): udjeli po ulozi, normaliziraju se na uloge koje
+ * rad ima. Izvori: sadržaji obranjenih radova iz psihologije (početne stranice poglavlja): u core 197873009 uvod je 9 od 21 str. do
+ * zaključka, metoda i rezultati zajedno 8, rasprava 4; u ffri:1829 problemi počinju na str. 13, a u ffri:1060 na str. 14; metoda
+ * počinje na str. 8 (core 197874314, ffos:288) i 10 (ffzg:11308). Upute FFZG (2024.) i FFOS (2015.) metodu svode na sudionike,
+ * instrumente i postupak.
+ */
+export const INTRO_THEORY_SHARE: RoleShare = {
+  uvod: 0.33, cilj: 0.06, metodologija: 0.15, rezultati: 0.2, analiza: 0.2, razrada: 0.2, rasprava: 0.22, zakljucak: 0.04,
 }
+
+/**
+ * IMRaD (medicina, prirodne): udjeli po ulozi, normaliziraju se na uloge koje rad ima. Medicina: upute VUB-a (Sestrinstvo, 2025.)
+ * traže uvod od 10 do 20 posto rada, zaključak oko jedne stranice, a glavni dio kao najopsežniji; metode su u obranjenim radovima
+ * 2 str. uz rezultate od 6 do 8 (mef:1061, mefos:363, mefos:210). Prirodne: metode počinju na str. 11, 15 i 22, a
+ * traju 4 do 8 str. (core 158967067, medri:3412, core 154365982).
+ */
+export const IMRAD_SHARE: Record<'medicina' | 'prirodne', RoleShare> = {
+  medicina: { uvod: 0.18, cilj: 0.04, metodologija: 0.14, rezultati: 0.28, analiza: 0.28, razrada: 0.28, rasprava: 0.28, zakljucak: 0.06 },
+  prirodne: { uvod: 0.28, cilj: 0.04, metodologija: 0.18, rezultati: 0.22, analiza: 0.22, razrada: 0.22, rasprava: 0.21, zakljucak: 0.05 },
+}
+/** Kad rad ima zaseban pregled literature ili teoriju, uvod je kratak, a teoriju nosi taj dio. */
+export const INTRO_SHARE_WITH_THEORY = 0.1
+export const IMRAD_THEORY_SHARE = 0.2
+
+/** Pregledni rad (medicina, prirodne): glavni dio je najopsežniji, uvod do 20 posto (upute VUB-a, 2025.). */
+export const REVIEW_SHARE: RoleShare = { uvod: 0.16, cilj: 0.04, pregled_literature: 0.5, teorija: 0.5, razrada: 0.5, analiza: 0.5, rezultati: 0.3, metodologija: 0.1, rasprava: 0.23, zakljucak: 0.07 }
 export const IMRAD_DISCIPLINES: ReadonlySet<DisciplineId> = new Set<DisciplineId>(['medicina', 'prirodne'])
 
 /** Sažetak i Summary: izvan ukupnog opsega, fiksna veličina [cilj, min, max]. */
@@ -219,6 +307,14 @@ export const RESEARCH_PLAN: Record<DisciplineId, readonly ResearchSource[]> = {
     { order: 0, name: 'JSTOR', role: 'recenzirani', access: 'institucijski', note: 'samo ako je dostupan preko ustanove' },
   ],
 }
+
+/** Psihologija: baze struke umjesto Eurobarometra, službene statistike i stranica institucija. */
+export const RESEARCH_PLAN_PSYCHOLOGY: readonly ResearchSource[] = [
+  HRCAK, OPENALEX,
+  { order: 0, name: 'PubMed', role: 'recenzirani', access: 'otvoreno', note: 'zdravstvena, klinička i biološka psihologija' },
+  { order: 0, name: 'APA PsycInfo', role: 'recenzirani', access: 'institucijski', note: 'samo ako je dostupan preko ustanove' },
+  NSK,
+]
 
 /** Prozor objave za recenziranu literaturu (godine) po struci; klasici se navode kao iznimka. */
 export const RECENCY_YEARS: Record<DisciplineId, number> = {

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createManuscript, documentText, plainTextDocument } from './model'
+import { describeOnly } from './finding-note'
 import { citedReferenceList, manuscriptBodyText, referenceEntryText, referenceNotes, withCitedReferences } from './reference-list'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
@@ -54,6 +55,17 @@ describe('popis literature samo s citiranim izvorima', () => {
     expect(notes[0]).toContain('Ostaju u Literaturi projekta')
     expect(notes[1]).toContain('(Wessel, 2020)')
     expect(referenceNotes(citedReferenceList('(Kos-Stanišić, 2010)', [SOURCES[0]]))).toEqual([])
+  })
+
+  it('napomene o izvorima opisuju otvoreno mjesto i ne daju nalog studentu', () => {
+    const twin = { ...SOURCES[0], id: 'blizanac', title: 'Drugo djelo' }
+    const swapped = { ...SOURCES[0], id: 'zamijenjen', authors: 'Lie-qin, Wang', year: '2011' }
+    const notes = [
+      ...referenceNotes(citedReferenceList('Tvrdnja (Wessel, 2020), (Kos-Stanišić, 2010) i (Lie-qin, 2011).', [...SOURCES, twin, swapped])),
+      ...referenceNotes(citedReferenceList('Prvo [1] pa drugo [2].', SOURCES)),
+    ]
+    for (const part of ['Izvan popisa', '(Wessel, 2020)', 'Drugo djelo', 'Lie-qin', 'brojevima']) expect(notes.some((note) => note.includes(part)), part).toBe(true)
+    for (const note of notes) expect(describeOnly(note), note).toBe(note)
   })
 
   it('jedinica popisa: pravni izvor punim nazivom i glasilom, ostalo autor (godina) naslov', () => {

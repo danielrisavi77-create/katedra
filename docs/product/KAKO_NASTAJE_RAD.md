@@ -249,9 +249,17 @@ Raspodjela po dijelovima (`allocate`, najveći ostatak, koraci od 50 riječi, zb
 | Ostatak: teorija i pregled literature naspram analize | po razini: preddiplomski 1. i 2. godina 60:40, završni 50:50, diplomski i poslijediplomski 40:60 |
 
 Unutar skupine dijelovi se vagaju: teorija 1, pregled literature 1, analiza 1, rezultati 1, razrada 1,
-rasprava 0,8, metodologija 0,6; dijelovi iste uloge dijele jednako. Ako postoji samo jedna skupina, dobiva cijeli
-ostatak. IMRaD (medicina, prirodne) koristi fiksne udjele, normalizirane na uloge koje rad ima: uvod 12, cilj 4,
-pregled literature 20, teorija 12, metodologija 20, rezultati 28, analiza ili razrada ili rasprava 26, zaključak 6.
+rasprava 0,8, metodologija 0,6 (najviše 15 posto rada); dijelovi iste uloge dijele jednako. Ako postoji samo jedna
+skupina, dobiva cijeli ostatak. Kad empirijski rad nema zaseban teorijski dio (npr. psihologija), teoriju nosi uvod:
+uvod 33, cilj i problem zajedno 6, metoda 15, rezultati 20, rasprava 22, zaključak 4. IMRaD koristi udjele normalizirane
+na uloge koje rad ima: medicina uvod 18, cilj 4, metode 14, rezultati 28, rasprava 28, zaključak 6; prirodne znanosti
+uvod 28, cilj 4, metode 18, rezultati 22, rasprava 21, zaključak 5. Pregledni rad: uvod 16, cilj 4, pregled 50, rasprava 23,
+zaključak 7. Izvori uz svaku tablicu su u `paper-spec/tables.ts`.
+
+Bez priloženih podataka: rad u kojem ni profil ni tema ne traže vlastito istraživanje je pregledni (dopušta li ga fakultet
+piše u `faculties/work-kinds.ts`, inače "nije potvrđeno"); tehnički rad nosi računski primjer ili javni skup podataka;
+ostali empirijski radovi su nacrt, a student na to dobiva upozorenje prije odobrenja plana. Broj stranice uz parafrazu
+ovisi o stilu i fakultetu (`page-locator.ts`).
 Sažetak i Summary su izvan ukupnog opsega: cilj 150 / 200 / 250 riječi (raspon 100 do 200, 150 do 300, 150 do 350).
 `wordMin` i `wordMax` dijela skaliraju se omjerom raspona profila prema cilju. Plan prima i stranice
 (riječi / 300, na pola stranice), jer ih parser plana tako čita.

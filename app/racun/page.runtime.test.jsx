@@ -127,4 +127,27 @@ describe('Moj račun anonymous state', () => {
     await waitFor(() => expect(screen.getByText('danielrisavi77@gmail.com')).toBeTruthy())
     expect(screen.getByRole('link', { name: /admin pregled/i }).getAttribute('href')).toBe('/admin')
   })
+
+  it.each([
+    [{ ok: true, status: 200, json: async () => ({ manuscripts: [{ projectKey: 'p1' }] }) }, /Na računu su spremljene zadnje verzije rukopisa \(radova: 1\)/, /ostaju na ovom uređaju/],
+    [{ ok: true, status: 200, json: async () => ({ manuscripts: [] }) }, /Rukopis i lokalne verzije ostaju na ovom uređaju/, /spremljene zadnje verzije/],
+    [{ ok: false, status: 503, json: async () => ({}) }, /Na račun se sprema samo ako si to uključio/, /ostaju na ovom uređaju|spremljene zadnje verzije/],
+  ])('describes manuscript storage from the real account state', async (manuscripts, expected, forbidden) => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => url === '/api/manuscripts'
+      ? manuscripts
+      : { ok: true, status: 200, json: async () => ({ user: { email: 'a@b.hr' }, projects: [], passes: [], usage: null, warnings: [] }) }))
+    render(<ThemeProvider><RacunPage /></ThemeProvider>)
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/manuscripts', expect.anything()))
+    await screen.findByText(expected)
+    expect(document.body.textContent).not.toMatch(forbidden)
+  })
+
+  it('offers a separate download for every manuscript saved on the account', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url) => ({ ok: true, status: 200, json: async () => url === '/api/manuscripts'
+      ? { manuscripts: [{ projectKey: 'p1', title: 'Moj rad' }] }
+      : { user: { email: 'a@b.hr' }, projects: [], passes: [], usage: null, warnings: [] } })))
+    render(<ThemeProvider><RacunPage /></ThemeProvider>)
+    const link = await screen.findByRole('link', { name: 'Preuzmi rukopis' })
+    expect(link.getAttribute('href')).toBe('/api/account/export?rukopis=p1')
+  })
 })

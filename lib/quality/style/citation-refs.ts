@@ -1,8 +1,10 @@
 // Prepoznavanje citata u obliku autor-godina, port dijela `citation_dialects.py` koji koriste zamke proze (e) i (f).
 // Samo prepoznavanje oblika citata u recenici; ne provjerava postoji li izvor ni podrzava li tvrdnju (to je posao
-// izvora i Lekte). Numericki (Vancouver, IEEE) i pravni dijalekt nisu preneseni: provjere (e) i (f) ih preskacu, otvoreno.
+// izvora i Lekte). Numericki (Vancouver, IEEE) i pravni dijalekt citat pisu brojem, kljucem ili fusnotom: `maskCitations` ih svodi na jednu oznaku.
 
+import { keyGroups, maskEquationNumbers, parenthesizedNumbers, squareNumbers, unmaskEquationNumbers } from '../../manuscript/citation-keys'
 import { py } from './text'
+import type { CitationStyle } from './types'
 
 export interface CitationRef {
   key: string
@@ -15,7 +17,7 @@ const KOAUTOR_SEP = '(?:\\s*,\\s*|\\s+(?:i|te|and)\\s+|\\s*&\\s*)'
 const ET_AL = '(?:\\s+et\\s+al\\.)'
 const PARTIKULA = '(?:v[ao]n|der|den|dell[aeio]|degli|dei|del|de|di|du|dalla|dal|da|la|le|lo|do|dos|das|ter|ten|bin|ibn)'
 const PREZIME = `(?:\\b${PARTIKULA}\\b\\s+)*[A-ZČĆŽŠĐ][\\p{L}\\p{N}_À-ɏ'’\\-]+`
-const KOAUTORI = `(?:${KOAUTOR_SEP}(?:sur\\.|dr\\.|${PREZIME})|${ET_AL})*`
+const KOAUTORI = `(?:${KOAUTOR_SEP}(?:sur\\.|dr\\.|suradni[\\p{L}]+|${PREZIME})|${ET_AL})*`
 
 const AUTHOR_YEAR_PAREN = py(
   '\\(([^()]{2,200}?,\\s*\\d{4}\\.?[a-z]?(?:\\s*;\\s*[^()]{2,200}?,\\s*\\d{4}\\.?[a-z]?)*)(?:\\s*[,:]\\s*(?:str|s|p|pp|ss)\\.?\\s*[\\dIVXivx][^()]{0,24})?\\s*\\)',
@@ -36,7 +38,7 @@ const NESTRANICNI_LOKATOR = py(
 )
 
 const KOAUTOR_SEP_RE = py(KOAUTOR_SEP.replace('\\s*,\\s*', '\\s*[,;]\\s*'), 'i')
-const ITD_RE = py('\\s*(?:et\\s+al\\.?|i\\s+sur\\.?|i\\s+dr\\.?)\\s*$', 'i')
+const ITD_RE = py('\\s*(?:et\\s+al\\.?|i\\s+sur\\.?|i\\s+dr\\.?|i\\s+suradni[\\p{L}]+)\\s*$', 'i')
 const VODECE_CESTICE_RE = py(`^(?:\\b${PARTIKULA}\\b\\s+)+`, 'i')
 
 export function withoutLocator(text: string): string {
@@ -78,9 +80,24 @@ export function parseAuthorYear(text: string): CitationRef[] {
   return refs.map((r, i) => ({ r, i })).sort((a, b) => a.r.at - b.r.at || a.i - b.i).map((x) => x.r.ref)
 }
 
+/** Oznaka citata bez imena i godine; lijepi se uz riječ ispred, pa ne mijenja broj riječi ni granicu rečenice. */
+export const CITED_MARK = '\u2045\u2046'
+
+/** Brojčani citati, ključevi i fusnote dijalekta kao jedna oznaka ispred završne interpunkcije rečenice. */
+export function maskCitations(text: string, style: CitationStyle): string {
+  let out = maskEquationNumbers(text)
+  const cut = (items: ReadonlyArray<{ raw: string; at: number }>) => { for (const { raw, at } of [...items].reverse()) out = out.slice(0, at) + CITED_MARK + out.slice(at + raw.length) }
+  cut(keyGroups(out, []))
+  cut(squareNumbers(out))
+  if (style === 'vancouver') cut(parenthesizedNumbers(out))
+  if (style === 'legal-footnote') out = out.replace(/\^\[(?:[^[\]]|\[[^\]]*\])*\]|\[\^[^\]\n]+\](?!:)/gu, CITED_MARK)
+  return unmaskEquationNumbers(out.replace(new RegExp(`([.!?…]["”)]?)((?:\\s?${CITED_MARK})+)`, 'gu'), `${CITED_MARK}$1`).replace(new RegExp(`\\s+${CITED_MARK}`, 'gu'), CITED_MARK))
+}
+
 /** `citati_u` iz zamki proze: citati recenice nakon skidanja placeholdera lokatora. */
 export function citationsIn(sentence: string): CitationRef[] {
-  return parseAuthorYear(withoutPagePlaceholder(sentence))
+  const refs = parseAuthorYear(withoutPagePlaceholder(sentence))
+  return sentence.includes(CITED_MARK) ? [...refs, { key: 'oznaka', raw: CITED_MARK, year: '', author: '' }] : refs
 }
 
 /** Recenica bez citatnih spanova i lokatora, za brojanje brojki i trazenje kvantifikatora. */

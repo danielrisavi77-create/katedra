@@ -2,10 +2,10 @@
 .katedra-page.legal-page{min-height:100vh;padding:0 var(--sp-4,16px) 90px}
 .katedra-page.legal-page .legal-alert{margin-bottom:var(--sp-5,20px);font-weight:700}
 .katedra-page.legal-page .legal-back{display:inline-block}
-.katedra-page.legal-page .legal-toc{margin-top:var(--sp-5,20px);max-width:70ch;font-size:var(--fs-sm,14px)}
+.katedra-page.legal-page .legal-toc{margin-top:var(--sp-5,20px);max-width:70ch;font-size:15px}
 .katedra-page.legal-page .legal-toc-title{margin:0 0 var(--sp-2,8px);font-weight:700;color:var(--txt)}
 .katedra-page.legal-page .legal-toc ol{margin:0;padding-left:var(--sp-5,22px);columns:2 16rem;column-gap:var(--sp-6,32px)}
-.katedra-page.legal-page .legal-toc li{margin:0 0 var(--sp-1,4px);break-inside:avoid}
+.katedra-page.legal-page .legal-toc li{margin:0;padding:6px 0;break-inside:avoid}
 .katedra-page.legal-page .legal-toc a{color:var(--acc)}
 .katedra-page.legal-page .legal-document{margin-top:var(--sp-5,20px);line-height:1.6}
 .katedra-page.legal-page .legal-document > *{max-width:70ch}

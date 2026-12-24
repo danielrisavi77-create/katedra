@@ -3,7 +3,8 @@
 // omjera teorije i analize, očekivanog doprinosa i čitatelja; doktrina i specifikacija ga čitaju, ne kopiraju.
 // Načelo iz registra: niža razina ne znači lošiji rad, nego rad koji više objašnjava i manje tvrdi.
 import type { DoctrineLevel } from '../agents/doctrine'
-import type { LegacyWorkType, ManuscriptV1 } from '../manuscript/types'
+import type { LegacyWorkType } from '../manuscript/types'
+import { WORK_TYPE_EXPECTATIONS } from './work-type-expectations'
 
 export type LevelReader = 'nositelj' | 'mentor' | 'komisija' | 'sira-publika'
 
@@ -175,10 +176,8 @@ export function levelExpectsOwnAnalysis(level: DoctrineLevel): boolean {
 
 const percent = (value: number) => Math.round(value * 100)
 
-/** Student je priložio podatke (izvor vrste dataset): tek tada se traži vlastita tablica ili izračun (usporedba §6 t. 4). */
-export function hasStudentData(manuscript: Pick<ManuscriptV1, 'sources'>): boolean {
-  return manuscript.sources.some((source) => source.type?.trim().toLowerCase() === 'dataset')
-}
+// Definicija je u neutralnom modulu jer je čita i preglednik, a ovaj registar uvozi doktrinu (bundle-guard).
+export { hasStudentData } from '../empirical/data/student-data'
 
 /**
  * Tipografski navodnici iz doslovnog teksta registra (npr. „autorov izračun prema…”) u ravne, kakve
@@ -199,14 +198,16 @@ export const NO_DATA_THEORETICAL = 'PODACI: student nije priložio skup podataka
  * Retci razine za upute modelu. Obveza vlastite tablice ili izračuna vrijedi samo kad je student
  * priložio podatke (usporedba §6 t. 4; replikacija-pspp načelo 3: što se ne može dobiti, ne izmišlja se).
  */
-export function levelPromptLines(level: DoctrineLevel, options: { hasData: boolean; reader?: LevelReader | null; research?: 'empirijski' | 'teorijski' | null }): string[] {
+export function levelPromptLines(level: DoctrineLevel, options: { hasData: boolean; reader?: LevelReader | null; research?: 'empirijski' | 'teorijski' | null; workType?: LegacyWorkType }): string[] {
   const g = levelGuidance(level, options.reader)
+  // Specijalistički i doktorski rad dijele razinu, ali ne i doprinos (work-type-expectations.ts).
+  const contribution = options.workType === 'p' ? WORK_TYPE_EXPECTATIONS.p.contribution : g.doprinos
   const [theory, analysis] = g.omjer_teorija_analiza
   const lines = [
     `RAZINA: ${g.razina_naziv}. Smije se pretpostaviti: ${g.smije_se_pretpostaviti}. Definiraj: ${g.definiraj}. Pretpostavi: ${g.pretpostavi}.`,
     `OMJER TEORIJA NASPRAM ANALIZE: ${percent(theory)}:${percent(analysis)}. Rečenica: ${g.recenica}.`,
     // Doprinos registra (završna godina: "barem jedan vlastiti prikaz") bez podataka bi proturječio retku PODACI.
-    `OČEKIVANI DOPRINOS: ${g.doprinos}${levelExpectsOwnAnalysis(level) && !options.hasData ? ' (vlastiti prikaz ili izračun samo nad priloženim podacima, vidi PODACI)' : ''}. Izvori tipično: ${g.izvori_tipicno.join(', ')}.`,
+    `OČEKIVANI DOPRINOS: ${contribution}${levelExpectsOwnAnalysis(level) && !options.hasData ? ' (vlastiti prikaz ili izračun samo nad priloženim podacima, vidi PODACI)' : ''}. Izvori tipično: ${g.izvori_tipicno.join(', ')}.`,
     'Niža razina ne znači lošiji rad: mijenja dubinu objašnjavanja, doprinos i omjer, nikad točnost, izvore ni argument.',
   ]
   if (levelExpectsOwnAnalysis(level)) {

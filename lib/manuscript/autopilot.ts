@@ -21,6 +21,7 @@ export const AUDIT_JSON_CLOSE = '<!-- /PREGLED:JSON -->'
 const DEFAULT_PAGES: Record<LegacyWorkType, number> = { s: 10, z: 30, d: 60, p: 80, r: 250 }
 const SUMMARY_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'sazetak_strani'])
 const UNNUMBERED_ROLES: ReadonlySet<SectionRole> = new Set(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
+const SECTION_KINDS: ReadonlySet<string> = new Set<ManuscriptSectionKind>(['frontmatter', 'chapter', 'conclusion', 'references'])
 const SECTION_ROLES: ReadonlySet<string> = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi', 'razrada'])
 
 export interface PlanChapter {
@@ -378,6 +379,52 @@ export function parsePlan(raw: string, context: { workType: LegacyWorkType; prof
   } }
 }
 
+const objects = (value: unknown): Array<Record<string, unknown>> => Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item)) : []
+const texts = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+const plain = (value: unknown): string => typeof value === 'string' ? value : ''
+const amount = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
+const optional = <K extends string, V>(key: K, present: unknown, value: V): Partial<Record<K, V>> => present === undefined ? {} : { [key]: value } as Partial<Record<K, V>>
+
+/**
+ * Plan koji nije upravo stigao od modela, nego iz pohrane: spremljena sesija ili zapis runa na serveru, možda iz starije
+ * inačice bez nekog polja. Obvezna polja se nadopunjuju, jer bi ih sučelje čitalo i srušilo cijeli zaslon. Valjane
+ * vrijednosti ostaju znak po znak, pa odobrenje (otisak sadržaja) i dalje vrijedi. Null kad nema nijednog poglavlja.
+ */
+export function readStoredPlan(value: unknown): AutopilotPlan | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const row = value as Record<string, unknown>
+  const chapters = objects(row.chapters).flatMap((item): PlanChapter[] => {
+    const title = plain(item.title)
+    if (!title.trim()) return []
+    const role: SectionRole = typeof item.role === 'string' && SECTION_ROLES.has(item.role) ? item.role as SectionRole : sectionRole(title)
+    return [{
+      title, role, kind: typeof item.kind === 'string' && SECTION_KINDS.has(item.kind) ? item.kind as ManuscriptSectionKind : kindForRole(role),
+      pages: amount(item.pages), content: plain(item.content), visuals: texts(item.visuals),
+      ...optional('sources', item.sources, texts(item.sources)),
+      ...optional('additionalSources', item.additionalSources, texts(item.additionalSources)),
+      ...optional('subchapters', item.subchapters, objects(item.subchapters).flatMap((sub): PlanSubchapter[] => plain(sub.title).trim() ? [{
+        title: plain(sub.title), words: amount(sub.words), content: plain(sub.content), sources: texts(sub.sources), ...optional('additionalSources', sub.additionalSources, texts(sub.additionalSources)),
+      }] : [])),
+      ...(typeof item.sectionId === 'string' ? { sectionId: item.sectionId } : {}),
+    }]
+  })
+  if (!chapters.length) return null
+  const [approval] = objects([row.approval])
+  const [research] = objects([row.research])
+  return {
+    thesis: plain(row.thesis), question: plain(row.question),
+    perspectives: objects(row.perspectives).flatMap((item) => plain(item.label).trim() ? [{
+      label: plain(item.label), position: plain(item.position), ...(typeof item.why === 'string' ? { why: item.why } : {}), ...optional('sources', item.sources, texts(item.sources)),
+    }] : []),
+    chapters, visuals: texts(row.visuals), origin: row.origin === 'fallback' ? 'fallback' : 'ai',
+    ...(typeof row.note === 'string' ? { note: row.note } : {}),
+    ...optional('methodWarnings', row.methodWarnings, objects(row.methodWarnings).map((item) => ({ claim: plain(item.claim), procedure: plain(item.procedure) }))),
+    ...optional('taskComponents', row.taskComponents, objects(row.taskComponents).map((item) => ({ name: plain(item.name), needles: texts(item.needles) }))),
+    ...(approval?.actor === 'student' && typeof approval.at === 'string' && typeof approval.fingerprint === 'string' ? { approval: { actor: 'student', at: approval.at, fingerprint: approval.fingerprint } } : {}),
+    ...(research?.kind === 'empirijski' || research?.kind === 'teorijski' ? { research: { kind: research.kind, basis: plain(research.basis) } } : {}),
+  }
+}
+
 /** Kanonska struktura struke kao plan kad AI plan nije čitljiv. Teza i pitanje ostaju prazni, ne izmišljaju se. */
 export function fallbackPlan(manuscript: Pick<ManuscriptV1, 'workType' | 'meta'>, profile?: DoctrineProfileHint | null, discipline?: DisciplineId): AutopilotPlan {
   const disc = discipline ?? disciplineFor(manuscript, profile)
@@ -502,7 +549,7 @@ export function planEvidenceNote(estimate: { level: 'dovoljno' | 'manjak' | 'vel
   const base = `Izvori u planu nose oko ${estimate.carriedWords} od ${estimate.targetWords} riječi opsega.`
   return estimate.level === 'velik_manjak'
     ? `${base} Prije pisanja dodaj izvore ili priloži puni tekst, inače će veći dio rada ostati kraći uz oznaku [TREBA IZVOR].`
-    : `${base} Dodaj još izvora ako želiš puni opseg; dio koji građa ne nosi piše se kraće uz oznaku [TREBA IZVOR].`
+    : `${base} Dodaj još izvora ako želiš puni opseg; dio koji građa ne nosi piše se kraće, do najmanjeg opsega koji rad dopušta, uz oznaku [TREBA IZVOR].`
 }
 
 export interface BodyText { title: string; text: string }

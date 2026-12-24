@@ -63,6 +63,16 @@ describe('evaluatePlanGate', () => {
     expect(result.reasons).toEqual(['poglavlja ili potpoglavlja bez planiranih izvora: 2.1 Pojam populizma'])
   })
 
+  it('poglavlje "Cilj rada" ne traži izvor ni potpoglavlja, ali traži opis; teorija izvor i dalje traži', () => {
+    const plan = passing()
+    plan.chapters.splice(1, 0, chapter('Cilj rada', 'cilj'))
+    expect(evaluatePlanGate(plan, 'd').reasons).toEqual([])
+    plan.chapters[1] = chapter('Cilj rada', 'cilj', { content: '—' })
+    expect(evaluatePlanGate(plan, 'd').reasons.join(' ')).toContain('bez opisa sadržaja: 2 Cilj rada')
+    plan.chapters[1] = chapter('Pregled', 'teorija')
+    expect(evaluatePlanGate(plan, 'd').reasons.join(' ')).toContain('bez planiranih izvora: 2 Pregled')
+  })
+
   it('metodologija, etika, postupak, struktura rada i zaključak ne traže izvor (test engina 20. 12. 2026.)', () => {
     const plan = passing()
     plan.chapters[0] = chapter('Uvod', 'uvod', { subchapters: [{ title: 'Metoda i struktura rada', words: 300, content: 'Kratak pregled.', sources: [] }] })

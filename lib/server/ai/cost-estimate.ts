@@ -13,6 +13,7 @@
 // - LEGACY_20K_ASSUMPTIONS su iste pretpostavke uz staru granicu, za usporedbu prije i poslije;
 // - bez cache popusta (konzervativno); 1 krug revizije = jedan `improve` po poglavlju.
 import { AI_COST_LIMITS, chargeUnitsForUsage, legacyChargeUnits } from '../../ai/cost-policy'
+import { REPAIR_LIMITS } from '../../manuscript/source-repair/types'
 import { costUsd, getModelSpec, listModels } from './model-registry'
 import { ROLE_DEFAULT_CHAINS, type ModelRole } from './model-router'
 import { estimateWebSearchCharge, webSearchCharge, webSearchFeeUnits, WEB_SEARCH_FEE_USD, WEB_SEARCH_MAX_OUTPUT_TOKENS, WEB_SEARCH_MAX_USES, webSearchReservationUsage } from '../sources/web-search'
@@ -91,6 +92,34 @@ export const SOURCE_SCREEN_CANDIDATES = 40
 export const SOURCE_SCREEN_TOKENS_PER_CANDIDATE = 255
 export const SOURCE_SCREEN_OUTPUT_PER_CANDIDATE = 90
 
+/**
+ * Popravak izvora nakon provjere citata (lib/manuscript/source-repair): po poglavlju jedan izbor odlomka i jedna ponovljena
+ * provjera izmijenjenih odlomaka, a po radu do dvije ciljane pretrage (probir 12 kandidata i još jedan izbor odlomka).
+ * Veličine su iz mjerenja uputa nad četiri rada testa engina (2026-12-22, bez poziva modela): 77.000 do 173.000 znakova
+ * po radu. Broj pretraga i izlaz su PRETPOSTAVKA dok se ne izmjere na živom pozivu. Tvrda granica je REPAIR_LIMITS.
+ */
+export const SOURCE_REPAIR_TYPICAL = { proposeInput: 4_000, proposeOutput: 700, recheckInput: 4_500, recheckOutput: 400, searches: 2, candidates: 12 } as const
+
+function sourceRepairCalls(chapters: number, overhead: number): EstimatedCall[] {
+  const r = SOURCE_REPAIR_TYPICAL
+  return [
+    { task: 'popravak izvora (source_repair)', role: 'checks', calls: chapters + r.searches, inputTokens: overhead + r.proposeInput, outputTokens: r.proposeOutput },
+    { task: 'ponovna provjera citata', role: 'checks', calls: chapters, inputTokens: overhead + r.recheckInput, outputTokens: r.recheckOutput },
+    { task: 'probir ciljane pretrage', role: 'checks', calls: r.searches, inputTokens: overhead + r.candidates * SOURCE_SCREEN_TOKENS_PER_CANDIDATE, outputTokens: r.candidates * SOURCE_SCREEN_OUTPUT_PER_CANDIDATE },
+  ]
+}
+
+/** Trošak popravka izvora po radu (USD): očekivani, i najgori uz svih REPAIR_LIMITS.callsPerWork poziva do granice ulaza. */
+export function sourceRepairUsd(type: PaperType, at: Date): { calls: number; typical: number; worst: number } {
+  const model = ROLE_DEFAULT_CHAINS.checks[0]
+  const calls = sourceRepairCalls(PAPER_TYPES[type].chapters, CURRENT_ASSUMPTIONS.promptOverheadTokens)
+  return {
+    calls: calls.reduce((sum, call) => sum + call.calls, 0),
+    typical: calls.reduce((sum, call) => sum + call.calls * usd(model, call.inputTokens, call.outputTokens, at), 0),
+    worst: REPAIR_LIMITS.callsPerWork * usd(model, Math.ceil(AI_COST_LIMITS.maxInputChars / 3), 300 + REPAIR_LIMITS.itemsPerCall * 450, at),
+  }
+}
+
 /** Pozivi potrebni za jedan rad (po vrsti zadatka). */
 export function paperCalls(type: PaperType, assumptions: Readonly<CostAssumptions> = CURRENT_ASSUMPTIONS): EstimatedCall[] {
   const { tokensPerWord, promptOverheadTokens, contextCapTokens, sourceContextTokens } = assumptions
@@ -108,6 +137,7 @@ export function paperCalls(type: PaperType, assumptions: Readonly<CostAssumption
     { task: 'plan', role: 'writing', calls: 1, ...io(2_000, 1_500) },
     { task: 'chapter_draft (po potpoglavlju)', role: 'writing', calls: n * parts, ...io(contextCapTokens, Math.round(chapterTokens / parts)) },
     { task: 'citation_check', role: 'checks', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), 800) },
+    ...sourceRepairCalls(n, promptOverheadTokens),
     { task: 'improve (1 krug revizije)', role: 'writing', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), chapterTokens) },
     { task: 'summary', role: 'writing', calls: 1, ...io(context, 400) },
     { task: 'summary_en', role: 'writing', calls: 1, ...io(600, 400) },

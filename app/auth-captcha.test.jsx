@@ -4,10 +4,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const signUp = vi.fn()
+const resend = vi.fn()
 const push = vi.fn()
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), useSearchParams: () => new URLSearchParams() }))
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth: { signUp } }) }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ auth: { signUp, resend } }) }))
 vi.mock('./legal-summary-modal', () => ({ default: () => <span /> }))
 
 import PrijavaPage from './prijava/page'
@@ -202,5 +203,38 @@ describe('captcha: registracija', () => {
     await waitFor(() => expect(script()).toBeTruthy())
     act(() => script().onerror())
     expect((await screen.findByRole('alert')).textContent).toMatch(LOAD)
+  })
+})
+
+describe('captcha: ponovno slanje potvrde', () => {
+  async function askAgain() {
+    fetch.mockResolvedValue(reply(403, { error: 'E-mail još nije potvrđen.', code: 'email_not_confirmed' }))
+    open(PrijavaPage)
+    fill(flows.prijava)
+    return screen.findByRole('button', { name: 'Pošalji poveznicu ponovno' })
+  }
+
+  it('prikazuje provjeru i šalje vlastiti, svjež token, a odbijanje imenuje', async () => {
+    installTurnstile()
+    resend.mockResolvedValue({ error: { code: 'captcha_failed' } })
+    const button = await askAgain()
+    expect(screen.getByRole('group', { name: 'Sigurnosna provjera' })).toBeTruthy()
+    fireEvent.click(button)
+    await waitFor(() => expect(resend).toHaveBeenCalledTimes(1))
+    expect(sent()[0].captchaToken).toBe('tok-1')
+    expect(resend.mock.calls[0][0].options.captchaToken).toBe('tok-2')
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(REJECTED))
+  })
+
+  it('ne šalje ništa dok provjera nije gotova', async () => {
+    installTurnstile()
+    resend.mockResolvedValue({ error: null })
+    const button = await askAgain()
+    installTurnstile({ auto: false })
+    fireEvent.click(button)
+    await waitFor(() => expect(window.turnstile.render).toHaveBeenCalled())
+    expect(resend).not.toHaveBeenCalled()
+    await act(async () => widget.callback('tok-klik'))
+    await waitFor(() => expect(resend.mock.calls[0]?.[0].options.captchaToken).toBe('tok-klik'))
   })
 })

@@ -17,7 +17,7 @@ Kod:
 | Uloga | Vrste zadatka | Zadani model | Fallback redom |
 |---|---|---|---|
 | `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-5 | claude-sonnet-5-5, gpt-6.2-sol |
-| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
+| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), mentor_photo, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
 | `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-5) |
 
 Agent worker koristi isti router: structure, planning i writing idu u `writing`; intake, sources,
@@ -106,6 +106,14 @@ istu pretpostavku konteksta dao rezervaciju iznad dnevnog stropa v2 (100.000 jed
   $0.15 (51.177 jedinica). Jedan prolaz po pokretanju koraka izvora; ponovni pokušaj plaća ponovno. Pokriće Passa
   ispod ne uključuje ovaj prolaz (oko 1,6 % proračuna seminarskog Passa po prolazu).
 
+### Primjedbe mentora sa slike (`mentor_photo`)
+
+Jedna slika po zahtjevu kroz `/api/chat`, uloga `checks`, ista rezervacija, kvote i naplata kao ostali zadaci. Poslužitelj
+prima samo JPEG do 2.000.000 znakova base64 i 2.048 piksela po duljoj stranici te sam miče EXIF. Slika se rezervira po
+dimenzijama (token na 28 × 28 piksela, puta 1,5), ne po duljini zapisa; naplata je stvarna potrošnja koju javi provider.
+Procjena (nije izmjereno na živom pozivu): oko 5.500 ulaznih i do 1.500 izlaznih tokena, na `claude-haiku-5-5` oko $0.0013
+po slici. Točnost čitanja hrvatskog rukopisa nije izmjerena.
+
 ## Trošak po radu
 
 `node scripts/cost-per-paper.mjs --at=2026-12-12` (pretpostavke u `lib/server/ai/cost-estimate.ts`:
@@ -118,7 +126,7 @@ jedan krug revizije; bez cache popusta). Kad paper-spec stigne na master, brojev
 
 Granica ulaza jednog poziva (`AI_COST_LIMITS.maxInputChars`) podignuta je s 20.000 na 60.000 znakova,
 da model dobije cijelu metodu (puna doktrina kohezije s pragovima paketa) i više građe: do 60 odlomaka
-punog teksta (pet po izvoru, 36.000 znakova), šest najboljih odlomaka zaštićenih do kraja rezanja,
+punog teksta (pet po izvoru, 54.000 znakova), šest najboljih odlomaka zaštićenih do kraja rezanja,
 kraj prethodnog poglavlja od 4.200 znakova i veći rezervirani minimum za outline i plan. Kontekst po
 pozivu u procjeni je zato 15.000 tokena umjesto 5.000. Na istom diplomskom radu (budget.test.ts) nacrt
 praznog poglavlja nosi 27 odlomaka i 40 izvadaka sažetaka umjesto 3 i 13.

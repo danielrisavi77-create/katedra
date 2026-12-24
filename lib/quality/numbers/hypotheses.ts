@@ -3,7 +3,7 @@
 // (to trazi podatke i citanje). Svi nalazi su SIGNAL. Jedinica je ODLOMAK, ne recenica (kvar iz paketa).
 
 import { py, stripChars } from '../style/text'
-import { bodyBeforeLiterature, cut, type PaperText, type QualityFinding } from './common'
+import { bodyBeforeLiterature, commonSentences, cut, type PaperText, type QualityFinding } from './common'
 
 const POGLAVLJE_HIP = py(
   String.raw`^\s*(?:\d+(?:\.\d+)*\.?\s*)?(?:istra[žz]iva[čc]k\w+\s+)?hipotez\w*(?:\s+\w+){0,3}\s*:?\s*$`,
@@ -15,11 +15,32 @@ const POGLAVLJE_CILJ = py(
 )
 const SADRZAJ_REDAK = /^.*\t\s*\d{1,3}\s*$/gmu
 const KRAJ_POGLAVLJA = py(String.raw`^\s*(?:\d+(?:\.\d+)*\.?\s*)?[A-ZČĆŠŽĐ][^\n]{2,70}$`, 'gim')
-const OZNAKA_H = py(String.raw`\bH\s?(\d{1,2})\b`, 'g')
+const OZNAKA_H = py(String.raw`\bH\s?(\d{1,2})[a-z]?\b`, 'g')
 const PRESUDA = py(
   String.raw`\b(prihva[ćc]\w+|odbac\w+|potvr[đd]\w+|nije\s+potvr[đd]\w+|ni(?:je|su)\s+prihva[ćc]\w+|djelomi[čc]n\w+|opovrg\w+|ne\s+mo[žz]e\s+se\s+prihvatiti|osnovan\w*|neosnovan\w*|podr[žz]an\w*|nepodr[žz]an\w*|poduprt\w*|poduprijet\w*|potkrijepljen\w*)`,
   'i',
 )
+
+/** Hipoteza nazvana rednim brojem: "prva hipoteza", "četvrta je hipoteza", "prve tri hipoteze", "sve hipoteze", "hipoteza 2". */
+const REDNI = ['prv', 'drug', 'treć', 'četvrt', 'pet', 'šest', 'sedm', 'osm', 'devet', 'deset']
+const NABROJENO = ['', 'jedn', 'dvij', 'tri', 'četiri', 'pet', 'šest', 'sedam', 'osam', 'devet', 'deset']
+const REDNA_HIPOTEZA = py(String.raw`\b(${REDNI.join('|')})(?:a|u|e|oj|om|i|o|og|ih|im)?\b(?:\s+(?:(?:i|te|,)\s+)?(${REDNI.join('|')})(?:a|u|e|oj|om)\b)?(?:\s+(?!i\b)\w+){0,3}?\s+hipotez\w*`, 'gi')
+const PRVIH_N = py(String.raw`\bprv(?:e|ih|im)\s+(dvij|tri|četiri|pet|šest)\w*\s+hipotez\w*`, 'gi')
+const SVE_HIPOTEZE = py(String.raw`\b(?:sve|svih|svim|obje|obiju|objema|nijedna|nijednu)\b(?:\s+\w+){0,3}?\s+hipotez\w*`, 'i')
+const BROJ_HIPOTEZE = py(String.raw`\bhipotez\w*\s+(?:br\.\s*)?(\d{1,2})\b`, 'gi')
+/** Presuda riječima uz one iz PRESUDA: "hipoteza je dobila potporu", "nalaz je u skladu s trećom hipotezom". */
+const PRESUDA_RIJECIMA = py(String.raw`\b(?:potpor\w+|podupir\w+|u\s+skladu\s+s\w*|suprotno|protivno|ne\s+slaže\w*|obara\w*|oboren\w*|(?:ni)?je\s+točn\w*)\b`, 'i')
+
+/** Hipoteze o kojima rečenica presuđuje riječima; rečenica bez presude ne vraća ništa. */
+function presudeneRijecima(recenica: string, postavljene: readonly number[]): number[] {
+  if (!PRESUDA.test(recenica) && !PRESUDA_RIJECIMA.test(recenica)) return []
+  if (SVE_HIPOTEZE.test(recenica)) return [...postavljene]
+  const out: number[] = []
+  for (const m of recenica.matchAll(PRVIH_N)) for (let h = 1; h <= NABROJENO.indexOf(m[1].toLowerCase()); h++) out.push(h)
+  for (const m of recenica.matchAll(REDNA_HIPOTEZA)) for (const korijen of [m[1], m[2]]) if (korijen) out.push(REDNI.indexOf(korijen.toLowerCase()) + 1)
+  for (const m of recenica.matchAll(BROJ_HIPOTEZE)) out.push(Number(m[1]))
+  return out.filter((h) => postavljene.includes(h))
+}
 
 function section(body: string, uzorak: RegExp): string {
   const m = new RegExp(uzorak.source, uzorak.flags.replace('g', '')).exec(body)
@@ -62,6 +83,7 @@ export function checkHypotheses(paper: PaperText): HypothesesResult {
     }
   }
   const postavljene = Array.from(spomen.keys()).sort((a, b) => a - b)
+  if (postavljene.length) for (const recenica of commonSentences(tijelo)) for (const h of presudeneRijecima(recenica, postavljene)) presudene.add(h)
   const bezPresude = postavljene.filter((h) => !presudene.has(h))
   const rupe: number[] = []
   if (postavljene.length) for (let h = 1; h <= Math.max(...postavljene); h++) if (!spomen.has(h)) rupe.push(h)

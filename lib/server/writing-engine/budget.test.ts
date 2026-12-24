@@ -1,10 +1,12 @@
 // Proračun konteksta: svaka vrsta zadatka nad realnim diplomskim radom (6 poglavlja po 12k znakova,
 // 60k materijala, 12k odlomaka izvora) mora stati pod granicu ulaza /api/chat, inače ruta vraća
 // 413 nakon što je student već poslao cijeli rukopis.
+import { passageRef, SOURCE_REPAIR_LIMITS } from '../../manuscript/source-repair/contract'
 import { describe, expect, it } from 'vitest'
 
 import { countChatInputChars } from '../../chat/validation.js'
 import { AI_COST_LIMITS } from '../../ai/cost-policy'
+import { JPEG_WITH_GPS } from '../../manuscript/__fixtures__/jpeg'
 import { WRITING_TASK_KINDS, type WritingTask, type WritingTaskKind } from '../../manuscript/ai-task-contract'
 import { clipAtWord, EVIDENCE_TOP, fitBody, fitLines, fitToCap, FULL_LIMITS, outlineAround, PREVIOUS_FLOOR, TASK_INPUT_CAP, type ContextLimits, type CutStep } from './budget'
 import { buildTaskMessages, engineOverlay, resolveEngineProfile, SECTION_ORDER, WritingTaskInputError, type EngineContext } from './index'
@@ -22,6 +24,8 @@ function prose(tag: string, length: number): string {
 
 const CHAPTERS = ['1. Uvod', '2. Teorijski okvir', '3. Metodologija', '4. Analiza', '5. Rasprava', '6. Zaključak']
 const ids = ['uvod', 'teorija', 'metoda', 'analiza', 'rasprava', 'zakljucak']
+
+const REPAIR_EVIDENCE = Array.from({ length: SOURCE_REPAIR_LIMITS.items * SOURCE_REPAIR_LIMITS.passages }, (_, index) => ({ sourceId: `s${index}`, pageLabel: String(10 + index), pageKind: 'printed' as const, passage: index, text: prose(`ODLOMAK-${index}-`, 700) }))
 
 function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}) {
   const sections = [
@@ -65,6 +69,12 @@ function largeRequest(task: WritingTask, overrides: { activeText?: string } = {}
           candidates: Array.from({ length: 40 }, (_, index) => ({ id: `doi:10.1000/${index}-${'i'.repeat(180)}`, title: prose(`NASLOV${index}`, 300), year: 2001, abstract: prose(`SAZETAK${index}`, 500), authors: prose(`AUTORI${index}`, 100), venue: prose(`IZDANJE${index}`, 80), type: 'article', doi: true, language: 'hr', foundational: index === 0 })),
         } : {}),
       } } : {}),
+      // Najveci popravak izvora: sve granice ugovora iskoristene, svaka recenica sa svojim odlomcima.
+      ...(task.kind === 'source_repair' ? {
+        evidence: REPAIR_EVIDENCE,
+        repairItems: Array.from({ length: SOURCE_REPAIR_LIMITS.items }, (_, index) => ({ sentence: prose(`RECENICA${index}`, SOURCE_REPAIR_LIMITS.sentenceChars), marks: Array.from({ length: SOURCE_REPAIR_LIMITS.marks }, () => prose('CITAT', SOURCE_REPAIR_LIMITS.markChars)), problem: 'izvor_ne_podupire', note: prose('BILJESKA', SOURCE_REPAIR_LIMITS.noteChars), passages: REPAIR_EVIDENCE.slice(index * SOURCE_REPAIR_LIMITS.passages, (index + 1) * SOURCE_REPAIR_LIMITS.passages).map(passageRef) })),
+      } : {}),
+      ...(task.kind === 'mentor_photo' ? { photo: { mediaType: 'image/jpeg', data: JPEG_WITH_GPS } } : {}),
     },
   }
 }
@@ -86,9 +96,12 @@ const TASKS: Record<WritingTaskKind, WritingTask> = {
   summary_en: { kind: 'summary_en', sectionId: 'summary' },
   ai_statement: { kind: 'ai_statement' },
   final_review: { kind: 'final_review' },
+  diagram: { kind: 'diagram', sectionId: 'analiza' },
   source_concepts: { kind: 'source_concepts' },
   source_screen: { kind: 'source_screen' },
   source_web_search: { kind: 'source_web_search' },
+  mentor_photo: { kind: 'mentor_photo' },
+  source_repair: { kind: 'source_repair', sectionId: 'analiza' },
 }
 
 async function engineContext(task: WritingTask, overrides: { activeText?: string } = {}): Promise<{ task: WritingTask; ctx: EngineContext }> {
@@ -378,12 +391,14 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(text.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     expect(AI_COST_LIMITS.maxInputChars).toBe(60_000)
     const now = measure(text, previous)
-    expect(now.passages).toBeGreaterThanOrEqual(20)
+    // Raniji rezultati rada (CARRIED_FLOOR) uzimaju mjesto trima do četirima najslabijim odlomcima; prije prijenosa ih je bilo barem 20.
+    expect(now.passages).toBeGreaterThanOrEqual(16)
+    expect(text).toContain('RANIJI REZULTATI RADA')
     expect(now.abstracts).toBe(40)
     expect(now.tail).toBe(FULL_LIMITS.previousChars)
     expect(text).toContain('PLAN POGLAVLJA')
     expect(text).toContain('DOKTRINA PISANJA:')
-    expect(text).toContain('kohezija od 15 do 22 na 1.000 riječi')
+    expect(text).toContain('nijedno vezno sredstvo ne prevladava')
     // Najbolji odlomci (EVIDENCE_TOP) uvijek su u uputi.
     for (let index = 0; index < EVIDENCE_TOP; index += 1) expect(text).toContain(`ODLOMAK-${index}-`)
     // Negativna kontrola: isti rad i iste granice pod starom granicom ulaza nose bitno manje građe.
@@ -391,7 +406,7 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(old.passages).toBeLessThanOrEqual(EVIDENCE_TOP)
     expect(old.abstracts).toBeLessThan(10)
     expect(old.tail).toBeLessThan(FULL_LIMITS.previousChars)
-    expect(now.passages).toBeGreaterThan(3 * old.passages)
+    expect(now.passages).toBeGreaterThan(2 * old.passages)
   })
 
   it('granica mjerenja nikad ne prelazi granicu rute', async () => {

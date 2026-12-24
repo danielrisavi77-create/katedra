@@ -3,7 +3,7 @@
 import { selectableWorkTypes } from '@/lib/manuscript/work-type-options'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
-import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
+import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, listProfilesForUnit, resolveUniqueAcademicUnit, type AcademicCatalog, type AcademicProfile, type AcademicUnit } from '../../../lib/manuscript/academic-catalog'
 import type { RequestedLength } from '../../../lib/academic/requested-length'
 import type { ProjectCurrentState } from '../../../lib/project/completion-scan'
 import type { LegacyWorkType, ManuscriptSectionV1 } from '../../../lib/manuscript/types'
@@ -13,6 +13,7 @@ import { ThemeToggle } from '../../theme-toggle'
 import { AgenticProcessPreview } from './agentic-process-preview'
 import { MobileStart } from './mobile-start'
 import { RequestedLengthField } from './requested-length-field'
+import { RuleCoverageNotice } from './rule-coverage-notice'
 import { useMobileLayout } from '../../../lib/hooks/use-mobile-layout'
 
 export type OnboardingResult = {
@@ -105,6 +106,13 @@ export function OnboardingFlow({
   const activeUnitId = unitId || inferredUnit?.id || ''
   const programOptions = useMemo(() => catalog && activeUnitId ? findProfilesForUnit(catalog, activeUnitId, workType, program) : [], [activeUnitId, catalog, program, workType])
 
+  // Jedini studij ustanove za ovu vrstu rada vrijedi i bez odabira (kao na mobitelu); upisani drugi smjer se ne prepisuje.
+  const onlyProfile = useMemo(() => {
+    const profiles = catalog && activeUnitId && workType && !program.trim() ? listProfilesForUnit(catalog, activeUnitId, workType) : []
+    return profiles.length === 1 ? profiles[0] : null
+  }, [activeUnitId, catalog, program, workType])
+  const effectiveProfileId = profileId || onlyProfile?.id || ''
+
   const selectFaculty = (unit: AcademicUnit) => {
     setInstitution(unit.name)
     setUnitId(unit.id)
@@ -162,9 +170,9 @@ export function OnboardingFlow({
       startMode: startMode || 'new',
       workType,
       institution: (inferredUnit?.name || institution).trim(),
-      program: program.trim(),
+      program: program.trim() || onlyProfile?.label || '',
       unitId: activeUnitId,
-      profileId,
+      profileId: effectiveProfileId,
       title: title.trim(),
       mentor: mentor.trim(),
       deadline,
@@ -196,7 +204,6 @@ export function OnboardingFlow({
 
       {step === 1 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-1">
-          <p className="pis-kicker">Radionica rukopisa</p>
           <h1 id="onboarding-title-1">Od čega krećemo?</h1>
           <p className="pis-onboarding-lead">Otvori prazan rukopis ili donesi tekst koji već postoji. Katedra će ti pomoći da ga gradiš poglavlje po poglavlje.</p>
           <div className="pis-choice-lines">
@@ -207,13 +214,15 @@ export function OnboardingFlow({
               <span>02</span><b>Imam tekst</b><small>Zalijepi postojeći nacrt i nastavi ga uređivati.</small><em>→</em>
             </button>
           </div>
-          <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+          <details className="pis-home-process">
+            <summary>Kako nastaje tvoj rad</summary>
+            <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
+          </details>
         </section>
       )}
 
       {step === 2 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-2">
-          <p className="pis-kicker">Okvir rada</p>
           <h1 id="onboarding-title-2">Što pišeš i gdje?</h1>
           <fieldset className="pis-type-fieldset">
             <legend>Vrsta rada</legend>
@@ -259,6 +268,7 @@ export function OnboardingFlow({
               <button type="button" className="pis-text-button" disabled={catalogLoading} onClick={() => { setCatalogLoading(true); setCatalogError(false); setCatalogReload((value) => value + 1) }}>Pokušaj ponovno</button>
             </div>
           )}
+          {workType && activeUnitId && <RuleCoverageNotice workType={workType} unitId={activeUnitId} profileId={effectiveProfileId || undefined} short />}
           <p className="pis-catalog-note">Možeš upisati puni naziv, dio naziva ili kraticu. Ako fakultet nije na popisu, nastavi sa slobodnim unosom.</p>
           <div className="pis-onboarding-actions">
             <button type="button" className="pis-text-button" onClick={() => setStep(1)}>← Natrag</button>
@@ -270,7 +280,6 @@ export function OnboardingFlow({
 
       {step === 3 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-3">
-          <p className="pis-kicker">Početno stanje</p>
           <h1 id="onboarding-title-3">Koliko je rad već odmakao?</h1>
           <p className="pis-onboarding-lead">Ovo nije ocjena rada. Katedri samo pomaže da ti pokaže pravi sljedeći korak.</p>
           <fieldset className="pis-type-fieldset">
@@ -313,14 +322,13 @@ export function OnboardingFlow({
 
       {step === 4 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-3">
-          <p className="pis-kicker">Projekt</p>
           <h1 id="onboarding-title-3">Daj rukopisu početni oblik.</h1>
           <label className="pis-field">
             <span>Tema rada</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Može ostati radni naslov" />
           </label>
           <button type="button" className="pis-length-toggle" aria-expanded={lengthOpen} onClick={() => setLengthOpen((value) => !value)}>Upiši traženi opseg</button>
-          {lengthOpen && <RequestedLengthField value={requestedLength} profileId={profileId || undefined} onChange={setRequestedLength} />}
+          {lengthOpen && <RequestedLengthField value={requestedLength} profileId={effectiveProfileId || undefined} onChange={setRequestedLength} />}
           {startMode === 'existing' && (
             <>
               {docxImport ? (
@@ -367,7 +375,6 @@ export function OnboardingFlow({
 
       {step === 5 && (
         <section className="pis-onboarding-step" aria-labelledby="onboarding-title-5">
-          <p className="pis-kicker">Sažetak projekta</p>
           <h1 id="onboarding-title-5">Spremni smo za prvi sljedeći korak.</h1>
           <dl className="pis-onboarding-summary">
             <div><dt>Vrsta rada</dt><dd>{workType === 's' ? 'Seminarski' : workType === 'z' ? 'Završni' : workType === 'd' ? 'Diplomski' : workType === 'p' ? 'Specijalistički' : workType === 'r' ? 'Doktorski' : 'Nije odabrano'}</dd></div>

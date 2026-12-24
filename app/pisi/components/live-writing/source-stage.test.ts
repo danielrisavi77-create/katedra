@@ -91,7 +91,7 @@ describe('odlomci za pisanje na serveru', () => {
     const one = await serverRunEvidence(store, manuscript, null, new Set(), text.length)
     expect(one).toEqual({ 'sec-uvod': [expect.objectContaining({ text })] })
     expect(await serverRunEvidence(store, manuscript, null, new Set(), text.length - 1)).toEqual({})
-    expect(SERVER_AUTOPILOT_EVIDENCE_CHARS).toBe(1_080_000)
+    expect(SERVER_AUTOPILOT_EVIDENCE_CHARS).toBe(1_620_000)
   })
 })
 
@@ -282,5 +282,43 @@ describe('stari rukopisi: probir izvora u radu prije plana (zahtjev vlasnika 3)'
     expect(calls).toHaveLength(0)
     await stageFor({ ...screened, title: 'Migracije i tržište rada' })
     expect(calls).toHaveLength(1)
+  })
+})
+
+describe('probir za rad koji traži više od 40 izvora', () => {
+  const manuscript = createManuscript({ projectId: 'p1', title: 'Rehabilitacija nakon moždanog udara', workType: 'p' })
+  const run = async (count: number, minSources: number, fail = 99) => {
+    const sizes: number[] = []
+    const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url === '/api/sources/discover'
+      ? { candidates: Array.from({ length: count }, (_, index) => c(index + 1)), queries: [], warnings: [], minSources }
+      : { results: [] }), { status: 200 }))
+    let added = 0
+    const result = await runSourceStage({
+      manuscript, plan: null, signal: new AbortController().signal, graceMs: 0, setActivity: () => {}, evidenceStore: createMemoryEvidenceStore(), fetchImpl: fetchImpl as unknown as typeof fetch, ...model,
+      addSources: async (sources) => { added = sources.length; return true },
+      screenSources: async (snapshot) => {
+        sizes.push(snapshot.candidates?.length ?? 0)
+        if (sizes.length === fail) throw new Error('pad')
+        return screenAll(snapshot)
+      },
+    })
+    return { result, sizes, added }
+  }
+
+  it('nastavlja probir dok minimum nije dosegnut', async () => {
+    const { result, sizes, added } = await run(47, 45)
+    expect(sizes).toEqual([40, 7])
+    expect(added).toBe(47)
+    expect(result.kind).toBe('ok')
+  })
+
+  it('negativna kontrola: kad je 40 dovoljno, drugi naplaćeni probir se ne šalje', async () => {
+    expect((await run(47, 30)).sizes).toEqual([40])
+  })
+
+  it('pad drugog probira čuva prihvaćene izvore i pošteno javlja manjak', async () => {
+    const { result, added } = await run(47, 45, 2)
+    expect(added).toBe(40)
+    expect(result).toMatchObject({ kind: 'pause', message: expect.stringContaining('Imam 40 od najmanje 45') })
   })
 })

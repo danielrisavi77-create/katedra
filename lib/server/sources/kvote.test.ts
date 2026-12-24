@@ -47,6 +47,12 @@ describe('kvota knjiga', () => {
     expect(res.quotas).toMatchObject({ profileBooks: null, books: { need: 2, have: 1 }, met: false, blocking: false })
     expect(res.quotas?.shortfalls).toEqual(['knjige 1 od 2 (omjer vrsta izvora za struku)'])
   })
+  it('omjer struke: cijela knjiga ulazi i kad je poglavlja već dovoljno; bez knjige u bazenu ostaje manjak s brojkama', () => {
+    const chapters: Array<[RankedSource, ScreenVerdict]> = [[mk('chapter'), 'yes'], [mk('chapter'), 'yes']]
+    const spec = withQuota(6, null, { books: 2 })
+    expect(run(spec, [...articles(3), ...articles(2, 'maybe'), ...chapters, [mk('book'), 'maybe'], [mk('book'), 'maybe']]).quotas).toMatchObject({ books: { need: 2, have: 2 }, met: true })
+    expect(run(spec, [...articles(3), ...articles(2, 'maybe'), ...chapters]).quotas?.shortfalls).toEqual(['knjige 0 od 2, uz poglavlja u knjigama: 2 (omjer vrsta izvora za struku)'])
+  })
   it('recenzirana knjiga je knjiga', () => {
     expect(measureQuotas([mk('book', { peerReviewed: true, bucket: 'peerReviewed' })], withQuota(1, 1)).blocking).toBe(false)
   })

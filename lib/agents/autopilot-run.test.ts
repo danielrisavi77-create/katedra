@@ -16,10 +16,13 @@ import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/
 import { isAutopilotChecks, REVISION_NOT_FINISHED, summarizeChecks } from './autopilot-checks'
 import {
   AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_RULES_DEFERRAL_MAX_MS, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
-  autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId, autopilotShortenRequestId,
+  autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId, autopilotShortenRequestId, autopilotSourceRepairRequestId,
   CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
   prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
+import { isSourceRepairLog } from '../manuscript/source-repair/record'
+import { REPAIR_LIMITS } from '../manuscript/source-repair/types'
+import { SOURCE_REPAIR_TASK_LINE } from '../server/writing-engine/source-repair'
 import { executeBilledAgentProvider } from './billed-provider-execution'
 import type { AgentInput, AgentProvider } from './contracts'
 import { executionContextFixture, executionRecoveryFixture } from './execution-recovery.fixture'
@@ -972,6 +975,9 @@ function spec7(m = manuscript7(), plan = approved(), evidence?: unknown): Autopi
 }
 
 const PART_ONE = 'Građani podržavaju socijalnu Europu (Horvat, 2020). Potpora je u uzorku od 1200 ispitanika uvjetna.'
+// Izmjene tvrdnje su u aplikaciji isključene (REPAIR_TEXT_CHANGES); u ovoj se datoteci provjerava put kad su uključene.
+vi.mock('../manuscript/source-repair/types', async (original) => ({ ...(await original<Record<string, unknown>>()), REPAIR_TEXT_CHANGES: true }))
+
 const PART_TWO = 'Potpora ovisi o povjerenju u institucije (Horvat, 2020). Razlike među skupinama su umjerene.'
 const WHOLE = 'Zaključak odgovara na pitanje: potpora je uvjetna i ovisi o povjerenju.'
 
@@ -1625,6 +1631,80 @@ describe('dio B: ciljana revizija umjesto slijepog ponovnog pisanja', () => {
     expect(error).not.toBeInstanceOf(AutopilotStepDeferredError)
     expect((error as { retryable?: boolean }).retryable).toBe(true)
     expect(fixture.debitCount()).toBe(0)
+  })
+})
+
+describe('popravak izvora na serveru', () => {
+  const WRONG = 'Potpora uvijek ovisi o povjerenju u institucije (Horvat, 2020).'
+  const NARROW = 'Potpora često ovisi o povjerenju u institucije (Horvat, 2020).'
+  const finding = `<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote: WRONG, problem: 'izvor_ne_podupire', relation: 'contextualizes', source: 'I1', note: 'Preširoko.', severity: 'vazno' }] })}<!-- /CITATI:JSON -->`
+  const clean = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
+  function checkerFor(second = clean) {
+    const kinds: string[] = []
+    const run = vi.fn(async function* (input: AgentInput) {
+      const content = (input.payload as { messages: Array<{ content: string }> }).messages.map((message) => message.content).join('\n')
+      const repair = content.includes(SOURCE_REPAIR_TASK_LINE)
+      kinds.push(repair ? 'popravak' : 'provjera')
+      const output = repair ? JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: 'P1', recenica: 'Potpora često ovisi o povjerenju u institucije ⟦1⟧.', traziti: true }] }) : kinds.length === 1 ? finding : second
+      yield { type: 'completed' as const, value: { output, usage: { inputTokens: 10, outputTokens: 5 } } }
+    })
+    return { kinds, run, provider: { id: 'anthropic-checks', model: 'checks-model', capabilities: ['text'], run } as AgentProvider }
+  }
+  function build(fixture: ReturnType<typeof executionRecoveryFixture>, checker: ReturnType<typeof checkerFor>, over: Partial<AutopilotExecutorInput> = {}) {
+    const m = manuscript7()
+    const writer = writer7({ two: PART_TWO.replace('Potpora ovisi', 'Potpora uvijek ovisi') })
+    return createAutopilotExecutor({
+      projectId: PROJECT, runId: RUN, userId: 'user-1', contextRevision: executionContextFixture.contextRevision, manuscript: m, spec: spec7(m), results: [],
+      providerForRole: (role) => (role === 'checks' ? checker.provider : writer.provider), loadEngineProfile: async () => ({ profile: null, overlay: null }), loadGenerationPolicy: async () => 'allowed',
+      billing: { db: fixture.db as unknown as AutopilotExecutorInput['billing']['db'] }, now: () => CLAIMED_AT + 20_000, ...over,
+    })
+  }
+
+  it('popravi rečenicu, ponovi provjeru i isporuči zapis uz poglavlje, svaki poziv pod svojim ključem', async () => {
+    const fixture = executionRecoveryFixture()
+    const checker = checkerFor()
+    const result = await build(fixture, checker).execute(analizaStep())
+    expect(checker.kinds).toEqual(['provjera', 'popravak', 'provjera'])
+    expect(result.output).toContain(NARROW)
+    expect(result.output).not.toContain(WRONG)
+    expect(result.sourceRepair).toMatchObject({ calls: 2, searches: 0, repairs: [{ action: 'ublazeno', before: WRONG, after: NARROW }] })
+    expect(isSourceRepairLog(JSON.parse(JSON.stringify(result.sourceRepair)))).toBe(true)
+    expect(result.citationCheck).toMatchObject({ status: 'done' })
+    expect(parseCitationCheckResponse((result.citationCheck as { output: string }).output, String(result.output))).toEqual({ ok: true, findings: [] })
+    const keys = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => JSON.stringify(params))
+    for (const index of [1, 2]) expect(keys.some((key) => key.includes(autopilotSourceRepairRequestId(RUN, analizaStep(), index)))).toBe(true)
+  })
+
+  it('oporavak istog koraka vraća isti tekst bez novog poziva modela', async () => {
+    const fixture = executionRecoveryFixture()
+    const checker = checkerFor()
+    const first = await build(fixture, checker).execute(analizaStep())
+    const again = await build(fixture, checker).execute(analizaStep())
+    expect(again.output).toBe(first.output)
+    expect(again.sourceRepair).toEqual(first.sourceRepair)
+    expect(checker.run).toHaveBeenCalledTimes(3)
+  })
+
+  it('bez poboljšanja vraća nacrt; granica rada zbraja se iz ranijih poglavlja (negativne kontrole)', async () => {
+    const worse = await build(executionRecoveryFixture(), checkerFor(finding.replace(WRONG, NARROW))).execute(analizaStep())
+    expect(worse.output).toContain(WRONG)
+    expect(worse.sourceRepair?.repairs).toEqual([])
+    const checker = checkerFor()
+    const earlier = { ...delivered('sec-uvod', 5, 'Uvod.'), sourceRepair: { repairs: [], open: [], calls: REPAIR_LIMITS.callsPerWork, searches: 0 } }
+    const capped = await build(executionRecoveryFixture(), checker, { results: [earlier] }).execute(analizaStep())
+    expect(checker.kinds).toEqual(['provjera'])
+    expect(capped.output).toContain(WRONG)
+    expect(capped.sourceRepair).toMatchObject({ calls: 0, stoppedBy: 'granica' })
+  })
+
+  it('kad pravilo fakulteta ne dopušta nove pozive ili vremena nema, poglavlje se isporučuje nepromijenjeno', async () => {
+    const checker = checkerFor()
+    let at = CLAIMED_AT + 20_000
+    const late = build(executionRecoveryFixture(), { ...checker, provider: { ...checker.provider, run: async function* (input: AgentInput) { yield* checker.run(input); at = CLAIMED_AT + AUTOPILOT_STEP_LEASE_MS - CITATION_CHECK_RESERVE_MS - 1_000 } } }, { now: () => at })
+    const result = await late.execute(analizaStep())
+    expect(checker.kinds).toEqual(['provjera'])
+    expect(result.output).toContain(WRONG)
+    expect(result.citationCheck).toMatchObject({ status: 'done' })
   })
 })
 

@@ -14,7 +14,7 @@ import { mergeAnswerNotes, splitAnswerNotes } from '../../../../lib/academic/ans
 import type { DisciplineId } from '../../../../lib/academic/disciplines'
 import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { ManuscriptSectionV1, ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
+import type { ManuscriptMetaV1, ManuscriptSectionV1, ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
 
 export type ChapterStream = (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>, onText: (full: string) => void) => Promise<string>
 
@@ -23,11 +23,19 @@ export interface CheckedChapterInput {
   plan: AutopilotPlan | null
   previousChapter: { title: string; text: string } | null
   evidence?: WritingTaskContext['evidence']
+  /** Izvori s pročitanim punim tekstom, i oni čiji odlomci nisu izabrani za ovo poglavlje. */
+  fullTextIds?: readonly string[]
   /** Popis izvora rada: s njim se mjeri pokrivenost dokazima (bez njega "nije izmjerena"). */
   sources?: readonly ManuscriptSourceV1[]
+  /** Studentovi podaci za usporedbu brojki poglavlja s izračunom. */
+  studentData?: ManuscriptMetaV1['studentData']
   citationStyle?: string
   /** Fusnote ranijih poglavlja, redom; bez njih provjera "prvo puni pa skraćeni oblik" nije izvedena. */
   priorFootnotes?: readonly string[]
+  /** Tekst ranijih poglavlja: prag značajnosti, presude hipotezama i oznake jednadžbi vrijede za cijeli rad. */
+  priorText?: string
+  /** Ranija poglavlja ovog pisanja po sekciji: server iz njih vadi rezultate i odluke za ovaj dio. */
+  proposed?: Record<string, string>
   /** Struka rada za provjere po struci (Val 4). */
   discipline?: DisciplineId
   stream: ChapterStream
@@ -40,6 +48,10 @@ export interface CheckedChapterInput {
    * se preuzimaju bez poziva modela. Bez njega poglavlje se piše cijelo.
    */
   previous?: { attempt: number; text: string; checks: AutopilotChecksV1 } | null
+  /** Potpoglavlja napisana prije prekida: preuzimaju se bez poziva modela ako im je naslov u planu isti. */
+  done?: ReadonlyArray<{ index: number; heading: string; text: string }>
+  /** Dovršeno potpoglavlje, čim stigne. */
+  onPart?: (part: { index: number; heading: string; text: string }) => void
 }
 
 export type CheckedChapterResult =
@@ -58,7 +70,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
     notes = mergeAnswerNotes(notes, split.notes)
     return split.body
   }
-  const evidence = input.evidence?.length ? { evidence: input.evidence } : {}
+  const evidence = { ...(input.evidence?.length ? { evidence: input.evidence } : {}), ...(input.fullTextIds?.length ? { fullTextIds: [...input.fullTextIds] } : {}) }
   const coverage: CoverageState = input.sources ? measureCoverage(plan, section, input.sources, input.evidence ?? []) : 'nije_izmjereno'
   if (coverageBlocks(coverage)) {
     const run = runChapterChecks({ text: '', section, plan, parts: null, coverage, citationStyle: input.citationStyle })
@@ -72,9 +84,12 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
   let text: string
   if (parts) {
     written = []
+    const earlier = new Map(revision ? [] : (input.done ?? []).filter((item) => item.text.trim()).map((item) => [`${item.index}:${item.heading}`, item.text] as const))
     for (const part of parts) {
-      const kept = revision?.kept.get(part.index)
-      if (kept !== undefined) { written.push({ part, text: kept }); continue }
+      const resumed = earlier.get(`${part.index}:${part.heading}`)
+      const kept = revision?.kept.get(part.index) ?? resumed
+      if (resumed !== undefined) paid += 1
+      if (kept !== undefined) { written.push({ part, text: kept }); if (resumed !== undefined) input.show(stitchParts(written)); continue }
       const stitched = stitchParts(written)
       const previous = written.length
         ? { title: `${section.title}, ${written[written.length - 1].part.heading}`, text: previousPartTail(stitched) }
@@ -83,7 +98,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       const target = revision?.rewrite.get(part.index)
       try {
         const output = (await stream({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
-          plan, previousChapter: previous, ...evidence, ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
+          plan, previousChapter: previous, proposed: { ...input.proposed, ...(stitched ? { [section.id]: stitched } : {}) }, ...evidence, ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
         }, (full) => input.show(prefix + full))).trim()
         paid += 1
         if (target) {
@@ -91,6 +106,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
           written.push({ part, text: verdict.safe ? output : target.previous })
           revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
         } else written.push({ part, text: output })
+        input.onPart?.({ index: part.index, heading: part.heading, text: written[written.length - 1].text })
       } catch (error) {
         if (!paid) throw error
         // Revizija ne gubi postojeci tekst: ostala potpoglavlja zadrzavaju tekst prethodnog kruga.
@@ -100,11 +116,11 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
     }
     text = stitchParts(written)
   } else {
-    text = (await stream({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: input.previousChapter, ...evidence }, input.show)).trim()
+    text = (await stream({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: input.previousChapter, proposed: input.proposed ?? {}, ...evidence }, input.show)).trim()
   }
   input.show(text)
 
-  let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources, discipline: input.discipline })
+  let checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, priorText: input.priorText, sources: input.sources, studentData: input.studentData, discipline: input.discipline })
   let fix: AutopilotChecksV1['fix'] = null
   if (text && worstCategory(checked.findings) === 'mehanicko') {
     const unit = fixUnit(checked.findings, written)
@@ -117,7 +133,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       if (verdict.safe) {
         if (target && written) { target.text = output; text = stitchParts(written) } else text = output
         fix = { attempted: true, applied: true, reasons: [] }
-        checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, sources: input.sources, discipline: input.discipline })
+        checked = runChapterChecks({ text, section, plan, parts: written, coverage, citationStyle: input.citationStyle, priorFootnotes: input.priorFootnotes, priorText: input.priorText, sources: input.sources, studentData: input.studentData, discipline: input.discipline })
         input.show(text)
       } else fix = { attempted: true, applied: false, reasons: rewriteReasons(verdict) }
     } catch (error) {

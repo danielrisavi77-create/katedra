@@ -4,6 +4,7 @@
 // ostaje kakav jest; Katedra ne provjerava je li dokument formalno ispravan, to radi Lekta.
 import {
   AlignmentType,
+  BorderStyle,
   Document,
   ExternalHyperlink,
   Footer,
@@ -15,6 +16,7 @@ import {
   NumberFormat,
   PageNumber,
   Paragraph,
+  ShadingType,
   StyleLevel,
   TabStopType,
   Table,
@@ -22,6 +24,7 @@ import {
   TableOfContents,
   TableRow,
   TextRun,
+  VerticalAlign,
   WidthType,
 } from 'docx'
 
@@ -30,7 +33,10 @@ import { partKeys, type CaptionPosition, type DocumentFormat, type PageNumberSch
 import { withCitedReferences } from './reference-list'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { TableData } from './tables'
-import { CHART_SIZE, chartSvg, type ChartData } from './charts'
+import { CHART_SIZE, chartAlt, chartSvg, chartText, parseNumber, type ChartData } from './charts'
+import { DIAGRAM_LABEL, diagramAlt, diagramSvg, diagramText, type DiagramData } from './diagrams'
+import { displayDataProperties } from './display-data'
+import { effectiveColors, effectiveTableLook, INK, seriesOf, tableColors, type ColorsValue, type DisplayStyleV1 } from './palette'
 import type { FigureData } from './figures'
 import type { StoredImage } from './figure-store'
 import type { LegacyWorkType, ManuscriptV1 } from './types'
@@ -58,6 +64,9 @@ export interface ManuscriptDocumentSummary {
   /** Grafikoni u dokumentu; `chartsAsTables` od njih nije dobio sliku pa je izvezen kao tablica podataka. */
   charts: number
   chartsAsTables: number
+  /** Dijagrami u dokumentu; `diagramsAsTables` od njih nije dobio sliku pa je izvezen kao tablica podataka. */
+  diagrams: number
+  diagramsAsTables: number
   /** Slike u dokumentu; `figuresMissing` od njih nema bajtova na ovom uređaju pa stoji samo natpis i napomena. */
   figures: number
   figuresMissing: number
@@ -151,7 +160,13 @@ interface BodyContext {
   numbered: boolean
   bibliography: boolean
   line: number
+  /** Boje i izgled prikaza rada; pravilo profila je u format.displayRule. */
+  style?: DisplayStyleV1
 }
+
+const colorsFor = (own: ColorsValue | undefined, ctx: BodyContext): ColorsValue => effectiveColors({ own, style: ctx.style, rule: ctx.format.displayRule })
+/** Tablica do ovoliko redaka drži se cijela na jednoj stranici (rad-docx/references/prikazi.md); dulja se smije prelomiti. */
+const KEEP_TOGETHER_ROWS = 15
 
 /**
  * Tablica rukopisa: natpis iznad ili ispod, kako traži profil (stil natpisa, pa ulazi u popis tablica), prava Wordova tablica sa
@@ -161,22 +176,49 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext, position:
   const caption = data.caption ? `Tablica ${number}. ${data.caption}` : `Tablica ${number}.`
   const width = Math.max(1, ...data.rows.map((row) => row.length))
   const below = position === 'below'
+  const colors = colorsFor(data.colors, ctx)
+  const look = effectiveTableLook(colors, ctx.style, ctx.format.displayRule)
+  const palette = look === 'obojeno' ? tableColors(seriesOf(colors) ?? [INK]) : null
+  const last = data.rows.length - 1
+  // Prvi stupac su oznake redaka (npr. godine) i ostaje lijevo. Brojčani stupac poravnat je desno, da se znamenke mogu uspoređivati; dosadašnji izgled (mreža) ostaje kakav je bio.
+  const numeric = Array.from({ length: width }, (_, column) => look !== 'mreza' && column > 0 && last > 0
+    && data.rows.slice(1).every((row) => !row[column] || parseNumber(row[column]) !== null) && data.rows.slice(1).some((row) => row[column]))
+  const keep = (index: number) => (data.rows.length <= KEEP_TOGETHER_ROWS || index >= last - 1) && (index < last || !below || undefined)
+  const rule = { style: BorderStyle.SINGLE, size: 8, color: (palette?.rule ?? INK).slice(1) }
+  const none = { style: BorderStyle.NONE, size: 0, color: 'auto' }
   const rows = data.rows.map((row, index) => new TableRow({
     tableHeader: index === 0,
     cantSplit: true,
     children: Array.from({ length: width }, (_, column) => new TableCell({
-      children: [new Paragraph({ keepNext: (below && index === data.rows.length - 1) || undefined, spacing: { line: 240, before: 40, after: 40 }, children: [new TextRun({ text: row[column] ?? '', bold: index === 0 || undefined })] })],
+      ...(palette && index === 0 ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: palette.header.slice(1) } } : {}),
+      ...(palette && index > 0 && index % 2 === 0 ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: palette.band.slice(1) } } : {}),
+      ...(look === 'mreza' ? {} : { verticalAlign: VerticalAlign.CENTER, margins: { left: 100, right: 100 } }),
+      ...(look === 'crte' && index === 0 ? { borders: { bottom: { ...rule, size: 4 } } } : {}),
+      children: [new Paragraph({
+        keepNext: keep(index) || undefined,
+        spacing: { line: 240, before: 40, after: 40 },
+        alignment: numeric[column] ? AlignmentType.RIGHT : undefined,
+        children: [new TextRun({ text: row[column] ?? '', bold: index === 0 || undefined, color: palette && index === 0 ? palette.headerText.slice(1) : undefined })],
+      })],
     })),
   }))
   const head = new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] })
-  const table = new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } })
+  // Bez okomitih crta i bez crta uz rub: vodoravna crta zatvara tablicu gore i dolje.
+  const borders = look === 'mreza' ? undefined : { top: rule, bottom: rule, left: none, right: none, insideHorizontal: none, insideVertical: none }
+  const table = new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE }, borders })
   return [
-    ...(below ? [table, head] : [head, table]),
+    ...(below ? [table, new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] })] : [head, table]),
     new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] }),
   ]
 }
 
 export const SOURCE_STYLE = 'IzvorPrikaza'
+
+/**
+ * Odlomak sa slikom. Prored je izričito automatski: naslijeđen prored teksta LibreOffice čita kao fiksan, pa bi od slike
+ * ostala traka visine jednog retka (katedra-lite/references/predaja.md, "slika kolabirana u traku").
+ */
+const PICTURE = { keepNext: true, keepLines: true, alignment: AlignmentType.CENTER, spacing: { line: 240, lineRule: LineRuleType.AUTO } } as const
 
 /**
  * Slika: natpis "Slika N." (popis slika), slika u širini do 15 cm i izvor s licencijom ispod. Bez bajtova
@@ -201,7 +243,7 @@ function figureBlock(data: FigureData, number: number, image: StoredImage | null
     transformation: { width, height },
     altText: { name: caption, title: caption, description: data.alt || caption },
   })
-  const picture = new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [run] })
+  const picture = new Paragraph({ ...PICTURE, children: [run] })
   return below ? [picture, head, source] : [head, picture, source]
 }
 
@@ -212,29 +254,47 @@ const FIGURE_DOCX_WIDTH = 576
 /** Veličina grafikona u Wordu (piksela pri 96 dpi): oko 15 cm širine, omjer kao CHART_SIZE. */
 const CHART_DOCX = { width: 576, height: Math.round(576 * CHART_SIZE.height / CHART_SIZE.width) }
 
+/** Najveća visina slike dijagrama: cijeli blok s natpisom i izvorom mora stati na jednu stranicu A4. */
+const DIAGRAM_MAX_HEIGHT = 740
+
+interface Drawn { label: 'Grafikon' | 'Dijagram'; caption: string; source: string; svg: string; width: number; height: number; alt: string; rows: string[][]; colors?: ColorsValue }
+
 /**
- * Grafikon: natpis "Grafikon N." u stilu natpisa slike (popis slika), slika i izvor ispod. Slika je SVG
+ * Grafikon ili dijagram: natpis u stilu natpisa slike (popis slika), slika i izvor ispod. Slika je SVG
  * koji crta kod uz PNG zamjenu za starije Wordove; bez PNG-a (npr. preglednik ga nije uspio iscrtati)
  * izvoz ne pogađa sliku nego daje tablicu istih podataka, a sažetak to broji.
  */
-function chartBlock(data: ChartData, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
-  const caption = data.caption ? `Grafikon ${number}. ${data.caption}` : `Grafikon ${number}.`
+function drawnBlock(data: Drawn, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
+  const caption = data.caption ? `${data.label} ${number}. ${data.caption}` : `${data.label} ${number}.`
   const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
   const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] })
   const below = ctx.format.figureCaption.value === 'below'
   if (!png) {
-    const [first, second] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows }, number, ctx, ctx.format.figureCaption.value)
+    const [first, second] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows, colors: data.colors }, number, ctx, ctx.format.figureCaption.value)
     return below ? [first, head, source] : [head, second, source]
   }
   const image = new ImageRun({
     type: 'svg',
-    data: new TextEncoder().encode(chartSvg(data, { font: ctx.format.font.value })),
-    transformation: CHART_DOCX,
+    data: new TextEncoder().encode(data.svg),
+    transformation: { width: data.width, height: data.height },
     fallback: { type: 'png', data: png },
-    altText: { name: caption, title: caption, description: `${caption}${data.source ? `. Izvor: ${data.source}` : ''}` },
+    altText: { name: caption, title: caption, description: data.alt },
   })
-  const picture = new Paragraph({ keepNext: true, alignment: AlignmentType.CENTER, children: [image] })
+  const picture = new Paragraph({ ...PICTURE, children: [image] })
   return below ? [picture, head, source] : [head, picture, source]
+}
+
+function chartBlock(data: ChartData, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
+  const svg = chartSvg(data, { font: ctx.format.font.value, colors: colorsFor(data.colors, ctx) })
+  return drawnBlock({ label: 'Grafikon', ...data, ...CHART_DOCX, svg, alt: `${data.caption ? `${data.caption}. ` : ''}${chartAlt(data)}` }, number, png, ctx)
+}
+
+function diagramBlock(data: DiagramData, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
+  const drawn = diagramSvg(data, { font: ctx.format.font.value, colors: colorsFor(data.colors, ctx) })
+  const scale = Math.min(FIGURE_DOCX_WIDTH / drawn.width, DIAGRAM_MAX_HEIGHT / drawn.height)
+  // Bez slike ostaje tablica istih podataka sa zaglavljem značenja stupaca.
+  const rows = [DIAGRAM_LABEL[data.kind].columns.map((name) => name.replace(/\s*\(.*\)$/, '')), ...data.rows]
+  return drawnBlock({ label: 'Dijagram', ...data, rows, svg: drawn.svg, width: Math.round(drawn.width * scale), height: Math.round(drawn.height * scale), alt: diagramAlt(data) }, number, png, ctx)
 }
 
 function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
@@ -340,6 +400,8 @@ export function buildManuscriptDocument(
   /** PNG svakog grafikona redom pojavljivanja (iscrtava ga preglednik iz chartSvg); null ili izostavljeno: tablica. */
   options: {
     chartImages?: ReadonlyArray<Uint8Array | null>
+    /** PNG svakog dijagrama redom pojavljivanja; isto pravilo kao za grafikone. */
+    diagramImages?: ReadonlyArray<Uint8Array | null>
     figureImages?: ReadonlyMap<string, StoredImage>
     /** Popis kratica (lib/manuscript/consistency.ts) kao zaseban dio iza popisa tablica i slika; prazno: bez popisa. */
     abbreviations?: ReadonlyArray<{ abbreviation: string; expansion: string }>
@@ -368,7 +430,7 @@ export function buildManuscriptDocument(
   const hasTableCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'tablica')
     || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'table'))
   const hasFigureCaptions = captionBlocks.some((block) => captionKind(blockText(block)) === 'slika')
-    || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'chart' || block.type === 'figure'))
+    || sections.some((section) => !generatedPartOf(section.title) && section.blocks.some((block) => block.type === 'chart' || block.type === 'diagram' || block.type === 'figure'))
   const hasCaptions: Record<ListKind, boolean> = { tablica: hasTableCaptions, slika: hasFigureCaptions }
 
   const footnoteTexts: string[] = []
@@ -378,6 +440,10 @@ export function buildManuscriptDocument(
   let tableNumber = 0
   let chartNumber = 0
   let chartsAsTables = 0
+  let diagramNumber = 0
+  let diagramsAsTables = 0
+  // Podaci crteža idu i u svojstva dokumenta, da ih ponovni uvoz u Katedru vrati u oblik za uređivanje.
+  const drawn: Array<{ key: string; text: string }> = []
   let figureNumber = 0
   let figuresMissing = 0
   let first = true
@@ -433,7 +499,7 @@ export function buildManuscriptDocument(
     } else {
       body.push(sectionHeading(section.title, section.numbered))
     }
-    const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line }
+    const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line, style: manuscript.meta.displayStyle }
     for (const block of section.blocks) {
       if (block.type === 'table' && block.table) body.push(...tableBlock(block.table, ++tableNumber, ctx))
       else if (block.type === 'figure' && block.figure) {
@@ -444,6 +510,12 @@ export function buildManuscriptDocument(
         const png = options.chartImages?.[chartNumber] ?? null
         if (!png) chartsAsTables += 1
         body.push(...chartBlock(block.chart, ++chartNumber, png, ctx))
+        drawn.push({ key: `Grafikon ${chartNumber}`, text: chartText(block.chart) })
+      } else if (block.type === 'diagram' && block.diagram) {
+        const png = options.diagramImages?.[diagramNumber] ?? null
+        if (!png) diagramsAsTables += 1
+        body.push(...diagramBlock(block.diagram, ++diagramNumber, png, ctx))
+        drawn.push({ key: `Dijagram ${diagramNumber}`, text: diagramText(block.diagram) })
       }
       else body.push(blockToParagraph(block, ctx))
     }
@@ -483,6 +555,7 @@ export function buildManuscriptDocument(
     title: model.title,
     description: 'Word izvezen iz Katedre prema podacima Lekta profila. Formalnu ispravnost provjerava Lekta.',
     features: { updateFields: true },
+    ...(drawn.length ? { customProperties: displayDataProperties(drawn) } : {}),
     footnotes: Object.fromEntries(footnoteTexts.map((text, index) => [String(index + 1), {
       // Stil FootnoteText nosi veličinu i prored fusnote; bez njega bilješka preuzima 12 pt i prored teksta.
       children: [new Paragraph({
@@ -545,6 +618,8 @@ export function buildManuscriptDocument(
       footnotes: footnoteTexts.length,
       charts: chartNumber,
       chartsAsTables,
+      diagrams: diagramNumber,
+      diagramsAsTables,
       figures: figureNumber,
       figuresMissing,
       abbreviations: options.abbreviations?.length && !studentAbbreviations ? options.abbreviations.length : 0,

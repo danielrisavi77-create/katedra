@@ -1,3 +1,4 @@
+import { acceptTrackedMoves } from '../docx/tracked-changes.mjs'
 import JSZip from 'jszip'
 
 import { headingNumbers } from './consistency'
@@ -16,8 +17,11 @@ export interface MentorFeedbackItem {
   /** Tekst rada na koji je komentar u Wordu bio vezan (do MAX_ANCHOR_CHARS). */
   anchor?: string
   author?: string
+  /** Prazan niz: student je ostavio bez poglavlja, pa se ne traži. */
   sectionId?: string
-  origin: 'word' | 'tekst'
+  /** Predloženi zadatak uz primjedbu sa slike, nakon studentova pregleda. */
+  suggestion?: string
+  origin: 'word' | 'tekst' | 'slika'
 }
 
 export interface MentorTaskV1 {
@@ -27,7 +31,8 @@ export interface MentorTaskV1 {
   sectionId?: string
   anchor?: string
   author?: string
-  origin?: 'word' | 'tekst' | 'rucno'
+  suggestion?: string
+  origin?: 'word' | 'tekst' | 'rucno' | 'slika'
 }
 
 export const MAX_FEEDBACK_ITEMS = 200
@@ -128,7 +133,8 @@ export class FeedbackImportError extends Error {}
 /** Komentari iz .docx-a koji je mentor vratio (word/comments.xml), s tekstom rada na koji se odnose. Bez komentara: prazno. */
 export async function parseDocxComments(data: ArrayBuffer | Uint8Array): Promise<MentorFeedbackItem[]> {
   let zip: JSZip
-  try { zip = await JSZip.loadAsync(data) } catch { throw new FeedbackImportError('Datoteka nije ispravan .docx.') }
+  // Premješteni tekst uz komentar čita se jednom, na novom mjestu.
+  try { zip = await JSZip.loadAsync((await acceptTrackedMoves(data)).data) } catch { throw new FeedbackImportError('Datoteka nije ispravan .docx.') }
   const document = zip.file('word/document.xml')
   if (!document) throw new FeedbackImportError('Datoteka nije ispravan .docx.')
   const comments = zip.file('word/comments.xml')
@@ -184,16 +190,21 @@ export function locateFeedback(manuscript: Pick<ManuscriptV1, 'sections'>, item:
   return titled[0]?.id
 }
 
-/** Novi zadaci iz primjedbi; primjedba koja već postoji među zadacima (isti tekst) se preskače. */
+/** Kratke primjedbe sa slike ("?", "Izvor!") ponavljaju se na više mjesta, pa ih razlikuje i mjesto. */
+const sameKey = (item: Pick<MentorTaskV1, 'text' | 'origin' | 'anchor' | 'sectionId' | 'suggestion'>): string => (item.origin === 'slika'
+  ? JSON.stringify([item.text, item.anchor, item.sectionId, item.suggestion].map((part) => fold(part ?? '')))
+  : fold(item.text))
+
+/** Novi zadaci iz primjedbi; primjedba koja već postoji među zadacima (isti tekst, za sliku i isto mjesto) se preskače. */
 export function feedbackToTasks(manuscript: Pick<ManuscriptV1, 'sections'>, items: readonly MentorFeedbackItem[], existing: readonly MentorTaskV1[], now = Date.now()): MentorTaskV1[] {
-  const seen = new Set(existing.map((task) => fold(task.text)))
+  const seen = new Set(existing.map(sameKey))
   const tasks: MentorTaskV1[] = []
   items.forEach((item, index) => {
-    const key = fold(item.text)
+    const key = sameKey(item)
     if (seen.has(key) || existing.length + tasks.length >= MAX_FEEDBACK_ITEMS) return
     seen.add(key)
     const sectionId = item.sectionId ?? locateFeedback(manuscript, item)
-    tasks.push({ id: `mentor-${now.toString(36)}-${index}`, text: item.text, done: false, origin: item.origin, ...(sectionId ? { sectionId } : {}), ...(item.anchor ? { anchor: item.anchor } : {}), ...(item.author ? { author: item.author } : {}) })
+    tasks.push({ id: `mentor-${now.toString(36)}-${index}`, text: item.text, done: false, origin: item.origin, ...(sectionId ? { sectionId } : {}), ...(item.anchor ? { anchor: item.anchor } : {}), ...(item.author ? { author: item.author } : {}), ...(item.suggestion ? { suggestion: item.suggestion } : {}) })
   })
   return tasks
 }
@@ -212,9 +223,9 @@ export function anchorStatus(manuscript: Pick<ManuscriptV1, 'sections'>, task: P
  * Uputa za Katedrin prijedlog izmjene po jednoj primjedbi (Val 9, provedba po zamjerci). Ide u polje za pitanje kao
  * "Poboljšaj"; student je može urediti, zahtjev šalje sam, a prijedlog ulazi u rad tek kad ga prihvati.
  */
-export function mentorFixInstruction(task: Pick<MentorTaskV1, 'text' | 'anchor'>): string {
+export function mentorFixInstruction(task: Pick<MentorTaskV1, 'text' | 'anchor' | 'suggestion'>): string {
   const anchor = task.anchor ? ` Odnosi se na dio: "${task.anchor.length > 200 ? `${task.anchor.slice(0, 200)}…` : task.anchor}".` : ''
-  return `Mentorova primjedba: "${task.text}".${anchor} Promijeni samo ono što primjedba traži, ostatak teksta ostavi kako jest.`
+  return `Mentorova primjedba: "${task.text}".${task.suggestion ? ` Zadatak: "${task.suggestion}".` : ''}${anchor} Promijeni samo ono što primjedba traži, ostatak teksta ostavi kako jest.`
 }
 
 /** Učitani zadaci iz pohrane: neispravni zapisi ispadaju, poznata polja se zadržavaju. */
@@ -225,7 +236,7 @@ export function readMentorTasks(value: unknown): MentorTaskV1[] {
     if (!entry || typeof entry !== 'object') continue
     const record = entry as Record<string, unknown>
     if (typeof record.id !== 'string' || typeof record.text !== 'string' || !record.text.trim()) continue
-    const origin = record.origin === 'word' || record.origin === 'tekst' || record.origin === 'rucno' ? record.origin : undefined
+    const origin = record.origin === 'word' || record.origin === 'tekst' || record.origin === 'rucno' || record.origin === 'slika' ? record.origin : undefined
     tasks.push({
       id: record.id,
       text: record.text.slice(0, MAX_FEEDBACK_CHARS),
@@ -233,6 +244,7 @@ export function readMentorTasks(value: unknown): MentorTaskV1[] {
       ...(typeof record.sectionId === 'string' ? { sectionId: record.sectionId } : {}),
       ...(typeof record.anchor === 'string' && record.anchor ? { anchor: record.anchor.slice(0, MAX_ANCHOR_CHARS) } : {}),
       ...(typeof record.author === 'string' && record.author ? { author: record.author.slice(0, 200) } : {}),
+      ...(typeof record.suggestion === 'string' && record.suggestion ? { suggestion: record.suggestion.slice(0, 500) } : {}),
       ...(origin ? { origin } : {}),
     })
   }
