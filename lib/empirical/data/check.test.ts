@@ -133,4 +133,17 @@ describe('rad bez podataka ne opisuje provedeno istraživanje', () => {
     expect(found('U ovom istraživanju je sudjelovalo 120 studenata.', 'rasprava')).toEqual(['HARD'])
     expect(found('U istraživanju je sudjelovalo 120 studenata.', 'pregled_literature')).toEqual([])
   })
+  it('pregledni rad: povijesni događaj, tuđi projekt, tuđa istraživanja i formula nisu studentovo istraživanje', () => {
+    for (const text of ['Na gradilištu je sudjelovalo oko 3.000 brigadira.', 'Izrađen je idejni projekt nasipa uz rijeku.', 'U tim istraživanjima ispitano je 40 učenika.', 'Većina istraživanja o toj temi provedena je u inozemstvu.', 'Dokažimo tvrdnju za n = 4.']) expect(found(text, 'razrada')).toEqual([])
+    expect(found('Na gradilištu je sudjelovalo oko 3.000 brigadira.', 'sazetak')).toEqual([])
+    // Negativna kontrola: izmišljeno istraživanje i izrada u razradi i dalje se vide.
+    for (const text of ['U istraživanju je sudjelovalo 40 učenika.', 'Izrađen je prototip uređaja.', 'Anketa je provedena u dvije škole.']) expect(found(text, 'razrada')).toEqual(['SIGNAL'])
+    expect(found('Izrađen je nacrt nosača.', 'metodologija')).toEqual(['HARD'])
+  })
+  it('"n =" u formuli nije uzorak ni u metodi i rezultatima; izmišljen uzorak ostaje nalaz', () => {
+    for (const role of ['metodologija', 'rezultati'] as const) {
+      for (const text of ['Za n = 3 pogreška je manja od 0,01.', 'Kod prve formule, za n=4, pogreška pada.', 'Najmanji n za koji vrijedi nejednakost je n = 37.']) expect(found(text, role), text).toEqual([])
+      for (const text of ['Studentice (n = 45) imaju viši prosjek.', 'Viši prosjek ima prva skupina (n = 45).', 'Uzorak je n = 45.', 'Rezultati su dobiveni za n = 45 ispitanika.', 'Prosjek je 4,2 (N = 120).']) expect(found(text, role), text).toEqual(['HARD'])
+    }
+  })
 })

@@ -2,6 +2,7 @@
 // puni tekst na uređaju i postoji li prikaz na koji se tekst poziva. Sudac je u sva četiri probna rada našao takvu netočnu rečenicu
 // (2026-12-24: "Građu čini 30 izvora" uz popis od 22). Nalaz daje točne podatke i pitanje; tekst mijenja student.
 import { MARKERS } from '../../academic/markers'
+import { withoutApparatus } from '../../academic/section-roles'
 import { firstAuthorLabel } from '../../academic/author-names'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { citationUsage } from '../../manuscript/citation-check'
@@ -25,6 +26,8 @@ export interface SelfReportInput {
   records: readonly EvidenceSourceRecord[] | null
   /** Prikazi koje tekst najavljuje, a u rukopisu ih nema (missingDisplays u lib/manuscript/displays.ts). */
   missingDisplays?: readonly string[]
+  /** Prikazi koji imaju natpis u rukopisu (captionedDisplays). */
+  captions?: readonly string[]
   style?: string | null
 }
 
@@ -55,8 +58,9 @@ const OTHER_KINDS: Readonly<Record<string, string>> = { chapter: 'poglavlja', re
 const ABOUT_MATERIAL = /(?<!\p{L})(?:građ(?:a|u|e|i|om)|korpus\p{L}*|popis literature|(?:rad|pregled)(?:\s+\p{L}+)?\s+(?:temelji|oslanja|obuhvaća|uključuje)|(?:temelji|oslanja)\s+se)(?!\p{L})/iu
 /** Glagol neposredno ispred broja: "građu čini 30 izvora", a ne "kad se dva izvora iz građe razilaze". */
 const COUNTS = /(?<!\p{L})(?:čin[ie]|sadrž|ima|obuhva[ćt]|uključ|temelji se|oslanja se|se temelji|se oslanja|korišten|odabran|pregledan|analiziran|citira)\p{L}*\s+(?:\p{L}+\s+){0,3}$/iu
-/** Rečenica koja građu opisuje, kao mjesto nalaza. */
-const DESCRIBES = /(?<!\p{L})(?:(?:građ[ue]|korpus)\s+(?:\p{L}+\s+){0,2}čin[ie]|(?:temelji|oslanja)\s+se|građa je\s+(?:\p{L}+\s+)?(?:odabran|biran))/iu
+/** Rečenica koja opisuje građu ovoga rada; "definiranje se temelji na promatranju" to nije. */
+const DESCRIBES = /(?<!\p{L})(?:(?:građ[ue]|korpus)\s+(?:\p{L}+\s+){0,2}čin[ie]|(?:rad|pregled)\s+(?:(?!ne\s)\p{L}+\s+){0,2}(?:temelji|oslanja)|(?:temelji|oslanja)\s+se\s+(?:\p{L}+\s+)?(?:rad|pregled)(?!\p{L})|građa je\s+(?:\p{L}+\s+)?(?:odabran|biran))/iu
+const LITERATURE = /(?<!\p{L})(?:izvor|literatur|rad(?:ov|u|a(?!\p{L}))|član(?:ak|ci|k)|knjig|publikacij|studij|istraživanj)/iu
 const FULL_TEXT = /(?<!\p{L})(?:pun(?:i|og|oga|om|ome|im|ih)|cjelovit\p{L}*)\s+tekst\p{L}*|(?<!\p{L})u cijelosti (?:pročitan|dostup)|pročitan\p{L}* u cijelosti/iu
 /** "samo sažetak", "preko sažetka", "prema dostupnim sažecima"; "sažeti prikaz" nije sažetak. */
 const ABSTRACT_ONLY = /(?<!\p{L})saž(?:etak|etk\p{L}+|eci\p{L}*|etaka)(?!\p{L})/iu
@@ -73,7 +77,7 @@ const NONE_NAMED = new RegExp(String.raw`(?<!\p{L})${NONE}\s+(?:od\s+)?(?:\p{L}+
 const NONE_BARE = new RegExp(String.raw`(?<!\p{L})(?:ni\s+u\s+jednom(?!\s+(?:od\s+)?\p{L}*\s*(?:trenutk|slučaj|razdoblj|skupin|uzork|primjer))|nijedno\s+od\s+njih)(?!\p{L})`, 'iu')
 /** Tvrdnja da nešto nije istraživano ili nađeno; "nijedan izvor nije besplatan" to nije. */
 const NOT_DONE = /(?<!\p{L})(?:nije|nisu|ne)(?!\p{L})(?:\s+\p{L}+){0,6}?\s+(?:is)?(?:mjer|pit|prat|istraž|uspore|provjer|obuhva|izvje|navod|naved|nala|naš|utvr|potvr|prikaz|pokaz|mijenj|promatr|analiz|razma)\p{L}*/iu
-const NOT_DONE_AFTER = /(?<!\p{L})(?:mjeri|ispitan|ispitiva|uspoređ|istraž|praćen|mijenja|navodi)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:nije|nisu)(?!\p{L})/iu
+const NOT_DONE_AFTER = /(?<!\p{L})(?:mjeri|ispitan|ispitiva|uspoređ|istraž|praćen|mijenja|navodi)(?!ivanj)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:nije|nisu)(?!\p{L})/iu
 const LIMITED = /(?<!\p{L})(?:prema\s+(?:\p{L}+\s+)?saž|sudeći|koliko\s+(?:je|se)\s+(?:poznato|vidi)|u\s+dostupn\p{L}+\s+saž)/iu
 /** Tvrdnja o skupu koji rečenica sama imenuje ("nijedno od tih dvaju"): mjerodavni su izvori odlomka, ne cijeli popis. */
 const NARROW = new RegExp(String.raw`(?<!\p{L})(?:${NONE}\s+od|ni\s+u\s+jednom)(?!\p{L})`, 'iu')
@@ -88,6 +92,20 @@ const label = (source: ManuscriptSourceV1): string => {
 }
 const listed = (sources: readonly ManuscriptSourceV1[], max = 5): string => `${sources.slice(0, max).map(label).join('; ')}${sources.length > max ? ` i još ${sources.length - max}` : ''}`
 const yearsOf = (sources: readonly ManuscriptSourceV1[]): number[] => sources.map((source) => Number(/\d{4}/.exec(source.year ?? '')?.[0])).filter((year) => year > 1500)
+
+/** "Slika 1, Slika 2, Slika 3, Tablica 4" kao "Slika 1 do 3, Tablica 4". */
+function ranges(names: readonly string[]): string {
+  const out: Array<{ kind: string; from: string; to: string }> = []
+  const kinds = [...new Set(names.map((name) => name.split(' ')[0]))]
+  const sorted = kinds.flatMap((kind) => names.filter((name) => name.startsWith(`${kind} `)).sort((a, b) => a.localeCompare(b, 'hr', { numeric: true })))
+  for (const name of sorted) {
+    const [kind, number] = name.split(' ')
+    const last = out.at(-1)
+    if (last?.kind === kind && /^\d+$/.test(number) && Number(number) === Number(last.to) + 1) last.to = number
+    else out.push({ kind, from: number, to: number })
+  }
+  return out.map(({ kind, from, to }) => (from === to ? `${kind} ${from}` : `${kind} ${from} do ${to}`)).join(', ')
+}
 
 interface Line { block: TextBlock; text: string }
 
@@ -122,18 +140,25 @@ function countIssue(lines: readonly Line[], cited: readonly ManuscriptSourceV1[]
   }
 }
 
-export function checkSelfReport({ blocks, sources, records, missingDisplays = [], style }: SelfReportInput): { issues: SelfReportIssue[]; note?: string } | null {
-  const body = blocks.filter((block) => !['literatura', 'prilozi', 'summary', 'sazetak_strani'].includes(block.role))
+export function checkSelfReport({ blocks, sources, records, missingDisplays = [], captions = [], style }: SelfReportInput): { issues: SelfReportIssue[]; note?: string } | null {
+  const text = blocks.filter((block) => !['literatura', 'prilozi', 'summary', 'sazetak_strani'].includes(block.role))
+  // Izjava o samostalnosti i sadržaj ne opisuju građu.
+  const kept = new Set(withoutApparatus(text.map((block) => ({ title: block.section, block })), ({ block }) => block.text.length).map(({ block }) => block))
+  const body = text.filter((block) => kept.has(block))
   if (!body.length) return null
   const lines = body.filter((block) => block.node.type === 'paragraph').flatMap((block) => sentences(flat(block.text)).map((text) => ({ block, text })))
   const issues: SelfReportIssue[] = []
   if (missingDisplays.length) {
+    // Slike iz Worda se ne uvoze, a natpisi i rečenice o njima ostaju. Čim jedna slika ima samo natpis, ne zna se je li neka od ostalih
+    // propust ili granica uvoza; isto vrijedi za tablice. Bez ijednog natpisa prikaza doista nema.
+    const isTable = (name: string) => name.startsWith('Tablica')
+    const leftInWord = (name: string) => missingDisplays.some((other) => isTable(other) === isTable(name) && captions.includes(other))
+    const inWord = missingDisplays.filter(leftInWord)
+    const absent = missingDisplays.filter((name) => !leftInWord(name))
     const first = (name: string) => lines.find(({ text }) => new RegExp(String.raw`(?<!\p{L})${name.slice(0, 4)}\p{L}*\s+${name.replace(/^\D+/, '').replace(/\./g, '\\.')}(?!\d)`, 'iu').test(text))
-    issues.push({
-      priority: 'visok', code: 'opis:prikaz', question: `Gdje je ${missingDisplays.join(', ')}?`,
-      advice: 'Tekst najavljuje prikaz kojeg u rukopisu nema, pa bi u Wordu ostao samo natpis. Umetni prikaz ili makni natpis i rečenicu o njemu.',
-      places: missingDisplays.flatMap((name) => { const line = first(name); return line ? [placeOf(line.block, clip(line.text), line.text)] : [] }).slice(0, 3),
-    })
+    const placesOf = (names: readonly string[]) => names.flatMap((name) => { const line = first(name); return line ? [placeOf(line.block, clip(line.text), line.text)] : [] }).slice(0, 3)
+    if (absent.length) issues.push({ priority: 'visok', code: 'opis:prikaz', question: `Gdje je ${ranges(absent)}?`, advice: 'Tekst najavljuje prikaz kojeg u rukopisu nema. Umetni prikaz ili ispravi rečenicu o njemu.', places: placesOf(absent) })
+    if (inWord.length) issues.push({ priority: 'srednji', code: 'opis:natpis', question: 'Jesu li svi prikazi u rukopisu?', advice: `Natpis ili rečenica ih spominje, a u rukopisu ih nema: ${ranges(inWord)}. Slike iz Worda se ne uvoze. Ako rad predaješ iz Katedre, umetni ih; ako ga predaješ iz svog Worda, provjeri da su ondje.`, places: placesOf(inWord) })
   }
 
   const list = citedReferenceList(body.filter((block) => block.role !== 'sazetak').map((block) => block.text).join('\n\n'), sources, style)
@@ -157,7 +182,7 @@ export function checkSelfReport({ blocks, sources, records, missingDisplays = []
     issues.push({ priority: 'visok', code: 'opis:puni-tekst', question: 'Jesu li svi izvori pročitani u cijelosti?', advice: `Na ovom uređaju nema punog teksta za: ${listed(unread)}. Pročitaj ih ili napiši da je dio čitan samo kao sažetak.`, places: [placeOf(allRead.block, clip(allRead.text), allRead.text)] })
   }
   const about = lines.filter(({ block, text }) => (block.role === 'metodologija' || block.role === 'uvod' || block.role === 'razrada') && ABOUT_MATERIAL.test(text))
-  const material = about.find(({ text }) => DESCRIBES.test(text)) ?? about[0]
+  const material = about.find(({ text }) => DESCRIBES.test(text) && LITERATURE.test(text))
   if (!allRead && unread.length && material && !lines.some(({ block, text }) => block.role !== 'sazetak' && ABSTRACT_ONLY.test(text))) {
     issues.push({ priority: 'srednji', code: 'opis:sazeci', question: 'Zna li čitatelj što je pročitano samo kao sažetak?', advice: `Rad opisuje građu, a ne kaže da puni tekst nije dostupan za: ${listed(unread)}. Napiši to kao granicu rada ili pročitaj cijeli tekst.`, places: [placeOf(material.block, clip(material.text), material.text)] })
   }

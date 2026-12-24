@@ -114,3 +114,14 @@ describe('rubrika sourceConsistency i opseg uz fusnote', () => {
     expect(words(long.replace(/\^\[([^\]]*)\]/g, ' $1'))).toHaveLength(1)
   })
 })
+
+it('podaci izvora računaju se jednom, a izmijenjen izvor (novi objekt) čita se iznova', () => {
+  const note = footnotePieces('Marić, Izbori i mladi, 2020.')
+  let reads = 0
+  const source = { title: 'Izbori i mladi', year: '2020', get authors() { reads += 1; return 'Marić, Ana' } }
+  resolveFootnotePiece(note[0], [source])
+  const once = reads
+  for (let i = 0; i < 50; i += 1) resolveFootnotePiece(note[0], [source])
+  expect(reads).toBe(once)
+  expect(resolveFootnotePiece(note[0], [{ title: 'Drugo djelo', year: '2020', authors: 'Perić, Ivo' }])).toBeNull()
+})

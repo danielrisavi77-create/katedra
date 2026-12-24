@@ -22,6 +22,9 @@ const NOT_SIGNIFICANT = py(String.raw`\b(?:nije|nisu|nema|bez)\s+(?:\w+\s+){0,3}
 const AFFIRMS = py(String.raw`\b(?:utječ\w+|poveća\w+|smanj\w+|razlik\w+|povezan\w*|poboljša\w+|značajn\w+|doprinos\w+)\b`, 'i')
 const NEGATED = py(String.raw`\b(?:ne|nije|nisu|nema|bez|ni|niti)\b`, 'i')
 
+/** Prepričana hipoteza ("Druga je hipoteza bila da će ...") i nalaz koji sam navodi ogradu nisu potvrda bez ograde. */
+const RESTATED = py(String.raw`\bće\b|\bdjelomi[čc]n\w*|\bpri\s+(?:blaž|strož)\w*\s+kriterij\w*`, 'i')
+
 const H_LABEL = py(String.raw`\bH\s?(\d{1,2})\b`, 'g')
 const REJECTED = py(String.raw`\b(?:nije|nisu)\s+(?:\w+\s+){0,2}(?:potvrđ|potvrd|prihvać|prihvac|podržan)\w*|\b(?:odbač|odbac|odbij|opovrg)\w+`, 'i')
 const PARTIAL = py(String.raw`\bdjelomi[čc]n\w*`, 'i')
@@ -89,7 +92,7 @@ export function checkConclusionStrength(all: readonly ReviewSentence[]): { appli
     const near = pool.map((item) => ({ ...item, overlap: stemOverlap(own, item.stems) })).filter((item) => item.overlap >= SAME_TOPIC).sort((a, b) => b.overlap - a.overlap || a.sentence.index - b.sentence.index)
     const best = near[0]
     const insignificant = near.find((item) => NOT_SIGNIFICANT.test(item.sentence.text))
-    if (insignificant && AFFIRMS.test(sentence.text) && !NEGATED.test(sentence.text) && !TENTATIVE.test(sentence.text)) {
+    if (insignificant && AFFIRMS.test(sentence.text) && !NEGATED.test(sentence.text) && !TENTATIVE.test(sentence.text) && !RESTATED.test(sentence.text)) {
       add('zakljucak-neznacajan-nalaz', 'Zaključak potvrđuje razliku ili učinak za koji rezultati kažu da nije značajan.', 'Napiši nalaz kakav jest: nije utvrđena značajna razlika ili povezanost. Izostanak nalaza je također nalaz.', [place(sentence), place(insignificant.sentence)], 'greska')
       continue
     }

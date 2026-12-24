@@ -1,6 +1,7 @@
 // Prikazi rada (tablice, grafikoni, dijagrami, slike) redom kojim ih Word izvoz numerira, i provjera da se svaki
 // spominje u tekstu ("u tablici 2", "na grafikonu 3", "slika 1"). Kućno pravilo FPZG-a (glas_fpzg.md):
 // svaki prikaz mora biti spomenut u tekstu. Čista funkcija nad rukopisom; ništa ne mijenja.
+import { withoutApparatus } from '../academic/section-roles'
 import { chartData } from './charts'
 import { DIAGRAM_NODE, diagramData } from './diagrams'
 import { FIGURE_NODE, figureData } from './figures'
@@ -76,8 +77,30 @@ export function displayReferenceNotes(manuscript: Pick<ManuscriptV1, 'sections'>
   return [`Tekst ne spominje: ${list}. Svaki prikaz treba pozvati u tekstu malim slovom i brojem, npr. "u tablici 2" ili "na grafikonu 1".`]
 }
 
-const ANNOUNCED = /(?<!\p{L})(tabli[cč]|tabel|grafikon|dijagram|shem|slik)\p{L}{0,3}\.?\s+(\d{1,2}(?:\.\d{1,2}){0,2})(?![\d%]|\.\d|,\d)/giu
+const ANNOUNCED = /(?<!\p{L})(tabli[cč]|tabel|grafikon|dijagram|shem|slik)\p{L}{0,3}\.?\s+(\d{1,2}(?:\.\d{1,2}){0,2})(?![\d%\p{L}]|\.\p{Ll}(?!\p{L})|\.\d|,\d)/giu
+/** Natpis na početku odlomka: "Slika 3. Trg", "Grafikon 2: udio", "Tablica 4"; "Slika 3 prikazuje trg" je rečenica. */
+const CAPTION = /^\s*(Tablica|Tabela|Grafikon|Dijagram|Shema|Slika|TABLICA|TABELA|GRAFIKON|DIJAGRAM|SHEMA|SLIKA)\s+(\d{1,2}(?:\.\d{1,2}){0,2})(?![\d\p{L}])(?:\.?\s*$|\.?\s*[:–-]|\.?\s*[\p{Lu}„"(\d])/u
 const KIND_NAME: ReadonlyArray<readonly [RegExp, string]> = [[/^tab/i, 'Tablica'], [/^graf/i, 'Grafikon'], [/^dij/i, 'Dijagram'], [/^shem/i, 'Shema'], [/^slik/i, 'Slika']]
+
+const nameOf = (kind: string, number: string): string => `${KIND_NAME.find(([re]) => re.test(kind))![1]} ${number}`
+const plain = (node: TiptapNode): string => (typeof node.text === 'string' ? node.text : (node.content || []).map(plain).join(''))
+/** Odlomci rada u kojima se prikazi najavljuju: bez literature, popisa i naslovnice (ondje je "Popis slika 47" broj stranice). */
+function displayParagraphs(manuscript: Pick<ManuscriptV1, 'sections'>): string[] {
+  const out: string[] = []
+  const visit = (node: TiptapNode) => {
+    if (tableData(node) || chartData(node) || node.type === DIAGRAM_NODE || node.type === FIGURE_NODE) return
+    if (node.type !== 'paragraph') { (node.content || []).forEach(visit); return }
+    out.push(plain(node))
+  }
+  const sections = manuscript.sections.filter((section) => section.kind !== 'references')
+  withoutApparatus(sections, (section) => plain(section.content).length).forEach((section) => visit(section.content))
+  return out
+}
+
+/** Prikazi čiji natpis stoji u rukopisu kao običan odlomak. */
+export function captionedDisplays(manuscript: Pick<ManuscriptV1, 'sections'>): string[] {
+  return [...new Set(displayParagraphs(manuscript).flatMap((text) => { const match = CAPTION.exec(text); return match ? [nameOf(match[1], match[2])] : [] }))]
+}
 
 /**
  * Prikazi koje tekst najavljuje brojem, a rukopis ih nema ("Shema 1 prikazuje korake" bez sheme). Prikaz iz tuđeg rada (u zagradi
@@ -87,14 +110,14 @@ export function missingDisplays(manuscript: Pick<ManuscriptV1, 'sections'>): str
   const existing = manuscriptDisplays(manuscript)
   const has = (name: string) => existing.some((item) => `${LABEL[item.kind]} ${item.number}` === name)
   const named = new Set<string>()
-  const read = (node: TiptapNode): string => (typeof node.text === 'string' ? node.text : (node.content || []).map(read).join(''))
-  const visit = (node: TiptapNode) => {
-    if (tableData(node) || chartData(node) || node.type === DIAGRAM_NODE || node.type === FIGURE_NODE) return
-    if (node.type !== 'paragraph') { (node.content || []).forEach(visit); return }
-    const text = read(node).replace(/\([^()]*(?:19|20)\d{2}[^()]*\)/g, ' ')
-    for (const match of text.matchAll(ANNOUNCED)) named.add(`${KIND_NAME.find(([re]) => re.test(match[1]))![1]} ${match[2]}`)
+  for (const paragraph of displayParagraphs(manuscript)) {
+    const text = paragraph.replace(/\([^()]*(?:19|20)\d{2}[^()]*\)/g, ' ')
+    for (const match of text.matchAll(ANNOUNCED)) {
+      // Redak sadržaja ("Popis slika 47", "Izrada tablice 21") završava brojem stranice, a rečenica točkom; "tablice 0 do 9" je raspon.
+      const contents = match.index > 0 && !text.slice(match.index + match[0].length).trim()
+      if (!contents && match[2] !== '0') named.add(nameOf(match[1], match[2]))
+    }
   }
-  manuscript.sections.filter((section) => section.kind !== 'references').forEach((section) => visit(section.content))
   // Prikaz bez istoimenog para smije zauzeti preostali (shema umetnuta kao slika, "Tablica 2.1"); tek višak znači da ga nema.
   const isTable = (name: string) => name.startsWith('Tablica')
   return [true, false].flatMap((tables) => {
