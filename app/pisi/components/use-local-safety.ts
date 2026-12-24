@@ -6,6 +6,7 @@ import { CLOSED_TAB_COPY, storageIssue, type ManuscriptStore, type StorageIssue 
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 export const LOCAL_ARCHIVE_FAILED = 'Verziju koja se zamjenjuje nije bilo moguće sačuvati na ovom uređaju, pa ništa nije promijenjeno. Preuzmi sigurnosnu kopiju pa pokušaj ponovno.'
+export const OLD_VERSIONS_REMOVED = 'Na uređaju nema dovoljno mjesta. Najnoviji tekst je spremljen, a najstarije verzije iz povijesti su uklonjene. Preuzmi sigurnosnu kopiju rada.'
 export const NEWER_VERSION_LOADED = 'Ovaj rad si mijenjao u drugoj kartici. Ovdje je učitana ta novija verzija.'
 
 /** Spremanje nije prošlo jer student mora odlučiti između dvije verzije; razlog je dijalog, ne kvar pohrane. */
@@ -48,7 +49,8 @@ export function useLocalSafety({ storeRef, manuscriptRef, replace, archive }: {
   /** Za autosave. Greška pohrane i sukob bacaju, da oznaka spremanja ne tvrdi da je spremljeno. */
   const save = useCallback(async (value: ManuscriptV1, leaving = false): Promise<void> => {
     const store = storeRef.current
-    if (!store) return
+    // Bez pohrane nema ni zapisa: šutnja bi izgledala kao da je spremljeno.
+    if (!store) { setIssue('unavailable'); throw new Error('Pohrana nije dostupna.') }
     let outcome: Awaited<ReturnType<Store['save']>>
     try {
       outcome = await store.save(value, leaving ? { keepCopy: CLOSED_TAB_COPY } : {})
@@ -57,7 +59,11 @@ export function useLocalSafety({ storeRef, manuscriptRef, replace, archive }: {
       throw error
     }
     setIssue(null)
-    if (outcome.status === 'saved') { setConflict(null); return }
+    if (outcome.status === 'saved') {
+      setConflict(null)
+      if (outcome.evicted) setNotice(OLD_VERSIONS_REMOVED)
+      return
+    }
     settle(value, outcome)
     if (outcome.status === 'conflict') throw new LocalConflictError()
   }, [settle, storeRef])

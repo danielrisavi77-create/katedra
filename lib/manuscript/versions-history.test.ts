@@ -100,7 +100,7 @@ describe('manuscript version history', () => {
     vi.useFakeTimers()
     const s = memory()
     const onRecorded = vi.fn()
-    const c = createVersionSnapshotController({ storage: () => s, delayMs: 1000, onRecorded })
+    const c = createVersionSnapshotController({ delayMs: 1000, record: (value) => onRecorded(recordManuscriptVersion(s, value), value) })
     c.schedule(withText(words(40, 'a')))
     vi.advanceTimersByTime(500)
     c.schedule(withText(words(60, 'b')))

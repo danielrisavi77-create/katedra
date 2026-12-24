@@ -168,7 +168,7 @@ export function buildOriginReport({ manuscript, origin, versions, versionStatus,
   }
   if (unmeasured) gaps.push(`Katedrin tekst prihvaćen je još ${plural(unmeasured, 'put', 'puta', 'puta')} bez zabilježenog broja riječi. Koliko ga je ostalo u radu nije zabilježeno.`)
   if (versionStatus !== 'available') gaps.push('Povijest verzija nije dostupna.')
-  else gaps.push('Čuva se najviše 15 zadnjih verzija. Starije nisu sačuvane.')
+  else gaps.push('Čuvaju se samo zadnje verzije. Starije nisu sačuvane.')
   if (aiStatus !== 'available') gaps.push('Evidencija zahtjeva Katedri nije dostupna.')
   else if (aiIncomplete) gaps.push('Dio zahtjeva Katedri nije sačuvan u evidenciji.')
   gaps.push('Rad na drugom uređaju ili u Wordu nije zabilježen.')

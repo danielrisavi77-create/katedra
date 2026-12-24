@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { webcrypto } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { manuscriptHash, readSyncMeta, writeSyncConsent, writeSyncMeta, type CloudSyncClient, type RemoteManuscript } from '../../../lib/manuscript/cloud-sync'
-import { createManuscript } from '../../../lib/manuscript/model'
+import { createManuscript, plainTextDocument } from '../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 import { useCloudSync } from './use-cloud-sync'
 
@@ -108,7 +108,7 @@ describe('useCloudSync', () => {
     const { result } = renderHook(() => useCloudSync({ user, manuscript: local, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), archive, client }))
     await waitFor(() => expect(result.current.status).toBe('conflict'))
     await act(async () => { await result.current.resolveConflict('local') })
-    expect(archive).toHaveBeenCalledWith(remote.manuscript, expect.stringContaining('Verzija s računa'))
+    expect(archive).toHaveBeenCalledWith(remote.manuscript, expect.stringContaining('Verzija s računa'), true)
     expect((client.put as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({ baseRevision: 5, manuscript: local })
     expect(readSyncMeta(storage, 'u1.p1')?.revision).toBe(6)
   })
@@ -225,6 +225,162 @@ describe('sinkronizacija istog rada iz dvije kartice', () => {
     const tab = (localStanding?: () => Promise<'current' | 'behind' | 'unknown'>) => renderHook(({ manuscript, paused }: { manuscript: ManuscriptV1; paused?: boolean }) => useCloudSync({ user, manuscript, paused, localStanding, ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client: remote.client }), { initialProps: { manuscript: base } })
     return { remote, tab }
   }
+
+  it('"na računu" vrijedi samo za tekst koji je račun potvrdio, ne i za izmjene koje čekaju slanje', async () => {
+    const { remote, tab } = await setup()
+    const a = tab()
+    await waitFor(() => expect(a.result.current.onAccount).toBe(true))
+    a.rerender({ manuscript: { ...base, title: 'Nova rečenica' } })
+    expect([a.result.current.status, a.result.current.onAccount]).toEqual(['synced', false])
+    await waitFor(() => expect(remote.title()).toBe('Nova rečenica'), { timeout: 6000 })
+    await waitFor(() => expect(a.result.current.onAccount).toBe(true))
+  }, 20000)
+
+  it('tekst dopisan dok se kopija sprema ne nestaje pri učitavanju verzije s računa', async () => {
+    const storage = memoryStorage()
+    writeSyncConsent(storage, 'u1')
+    writeSyncMeta(storage, 'u1.p1', { revision: 3, hash: 'a'.repeat(64), syncedAt: '' })
+    const remote = await remoteOf({ ...base, title: 'Drugi uređaj' }, 5)
+    const onRemote = vi.fn()
+    let finish: (kept: boolean) => void = () => undefined
+    const archive = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve }))
+    const client = fakeClient({ get: vi.fn(async () => remote) })
+    const { result, rerender } = renderHook(({ manuscript }) => useCloudSync({ user, manuscript, ready: true, hasLocalWork: true, storage: () => storage, onRemote, archive, client }), { initialProps: { manuscript: { ...base, title: 'Ovaj uređaj' } } })
+    await waitFor(() => expect(result.current.conflict).not.toBeNull())
+    let choice = Promise.resolve()
+    act(() => { choice = result.current.resolveConflict('remote') })
+    rerender({ manuscript: { ...base, title: 'Dopisano' } })
+    await act(async () => { finish(true); await choice })
+    expect(onRemote).not.toHaveBeenCalled()
+    expect(result.current.conflict).not.toBeNull()
+    // Negativna kontrola: ponovljeni izbor bez dopisivanja prolazi.
+    act(() => { choice = result.current.resolveConflict('remote') })
+    await act(async () => { finish(true); await choice })
+    expect(onRemote).toHaveBeenCalledTimes(1)
+  })
+
+  describe('prazan rad i kopija na računu', () => {
+    const written = { ...base, sections: base.sections.map((section, index) => index ? section : { ...section, content: plainTextDocument('Napisani tekst.') }) }
+    const opening = async (options: { paused?: boolean; local?: ManuscriptV1; remote?: ManuscriptV1; hasLocalWork?: boolean } = {}) => {
+      const { local = base, remote = written, hasLocalWork = true } = options
+      const storage = memoryStorage()
+      writeSyncConsent(storage, 'u1')
+      writeSyncMeta(storage, 'u1.p1', { revision: 4, hash: 'a'.repeat(64), syncedAt: '' })
+      const account = server(remote)
+      const onRemote = vi.fn()
+      const hook = renderHook(({ manuscript, paused }: { manuscript: ManuscriptV1; paused: boolean }) => useCloudSync({ user, manuscript, paused, ready: true, hasLocalWork, storage: () => storage, onRemote, client: account.client }), { initialProps: { manuscript: local, paused: options.paused ?? false } })
+      await waitFor(() => expect(account.client.get).toHaveBeenCalled())
+      return { ...hook, account, local, onRemote }
+    }
+
+    it('pri otvaranju se pita, a tek izbor studenta zamjenjuje kopiju', async () => {
+      const view = await opening()
+      await waitFor(() => expect(view.result.current.conflict).not.toBeNull())
+      expect(view.account.client.put).not.toHaveBeenCalled()
+      await act(async () => { await view.result.current.resolveConflict('local') })
+      expect(view.account.client.put).toHaveBeenCalledTimes(1)
+    })
+
+    it('ispražnjen rad ne prepisuje kopiju, a prva nova riječ opet ide na račun', async () => {
+      const view = await opening({ local: written })
+      await waitFor(() => expect(view.result.current.status).toBe('synced'))
+      view.rerender({ manuscript: { ...written, sections: base.sections }, paused: false })
+      await waitFor(() => expect(view.result.current.notice).toMatch(/kopija na računu nije zamijenjena/), { timeout: 6000 })
+      expect(view.account.client.put).not.toHaveBeenCalled()
+      expect(view.result.current.onAccount).toBe(false)
+      expect(view.result.current.conflict).toBeNull()
+      view.rerender({ manuscript: { ...written, title: 'Nastavak' }, paused: false })
+      await waitFor(() => expect(view.account.title()).toBe('Nastavak'), { timeout: 6000 })
+    }, 20000)
+
+    it('dok je slanje zaustavljeno, ni otvaranje ne šalje; nakon toga šalje', async () => {
+      const view = await opening({ paused: true, local: { ...written, title: 'Moje izmjene' } })
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
+      expect(view.account.client.put).not.toHaveBeenCalled()
+      view.rerender({ manuscript: { ...written, title: 'Moje izmjene' }, paused: false })
+      await waitFor(() => expect(view.account.title()).toBe('Moje izmjene'), { timeout: 6000 })
+    }, 20000)
+
+    it('tekst napisan dok se rad s uređaja čitao ne nestaje ni ne ide preko računa bez odluke', async () => {
+      const mine = { ...base, sections: base.sections.map((section, index) => index ? section : { ...section, content: plainTextDocument('Upravo napisano.') }) }
+      const view = await opening({ paused: true, local: mine, hasLocalWork: false })
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
+      expect(view.result.current.conflict).toBeNull()
+      view.rerender({ manuscript: mine, paused: false })
+      await waitFor(() => expect(view.result.current.conflict).not.toBeNull())
+      expect(view.onRemote).not.toHaveBeenCalled()
+      expect(view.account.client.put).not.toHaveBeenCalled()
+      expect(view.result.current.onAccount).toBe(false)
+    })
+
+    it('"na računu" se ne tvrdi kad kopije na računu nema', async () => {
+      const storage = memoryStorage()
+      writeSyncConsent(storage, 'u1')
+      const client = fakeClient()
+      const { result } = renderHook(() => useCloudSync({ user, manuscript: base, ready: true, hasLocalWork: false, storage: () => storage, onRemote: vi.fn(), client }))
+      await waitFor(() => expect(client.get).toHaveBeenCalled())
+      await waitFor(() => expect(result.current.status).toBe('synced'))
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+      expect(result.current.onAccount).toBe(false)
+    })
+  })
+
+  describe('revizija računa vrijedi tek uz tekst zapisan na uređaju', () => {
+    const pulling = async (options: { archive?: () => Promise<boolean>; choose?: boolean } = {}) => {
+      const storage = memoryStorage()
+      writeSyncConsent(storage, 'u1')
+      const local = { ...base, title: 'Stari tekst' }
+      writeSyncMeta(storage, 'u1.p1', { revision: 3, hash: options.choose ? 'a'.repeat(64) : await manuscriptHash(local), syncedAt: '' })
+      const remote = await remoteOf({ ...base, title: 'Noviji s računa' }, 5)
+      const onRemote = vi.fn()
+      const archive = vi.fn(options.archive ?? (async () => true))
+      const client = fakeClient({ get: vi.fn(async () => remote) })
+      const hook = renderHook(({ manuscript, savedLocally }: { manuscript: ManuscriptV1; savedLocally: ManuscriptV1 | null }) => useCloudSync({ user, manuscript, savedLocally, ready: true, hasLocalWork: true, storage: () => storage, onRemote, archive, client }), { initialProps: { manuscript: local, savedLocally: local as ManuscriptV1 | null } })
+      return { ...hook, storage, local, remote, onRemote, archive, client, revision: () => readSyncMeta(storage, 'u1.p1')?.revision }
+    }
+
+    it.each([['preuzimanje pri otvaranju', false], ['izbor verzije s računa u sukobu', true]])('%s: puna pohrana ostavlja staru reviziju', async (_name, choose) => {
+      const view = await pulling({ choose })
+      if (choose) {
+        await waitFor(() => expect(view.result.current.conflict).not.toBeNull())
+        await act(async () => { await view.result.current.resolveConflict('remote') })
+      }
+      await waitFor(() => expect(view.onRemote).toHaveBeenCalledTimes(1))
+      expect(view.archive).toHaveBeenCalledWith(view.local, 'Prije učitavanja verzije s računa', choose)
+      expect(view.archive.mock.invocationCallOrder[0]).toBeLessThan(view.onRemote.mock.invocationCallOrder[0])
+      // Tekst je u kartici, ali zapis na uređaj nije uspio.
+      view.rerender({ manuscript: view.remote.manuscript, savedLocally: null })
+      expect(view.revision()).toBe(3)
+      // Zakašnjela potvrda starog teksta ne potvrđuje novi.
+      view.rerender({ manuscript: view.remote.manuscript, savedLocally: view.local })
+      expect(view.revision()).toBe(3)
+      view.rerender({ manuscript: view.remote.manuscript, savedLocally: view.remote.manuscript })
+      expect(view.revision()).toBe(5)
+    })
+
+    it('ni poslani tekst ne pomiče reviziju dok nije na uređaju, a sljedeće slanje se ipak nadovezuje na njega', async () => {
+      const storage = memoryStorage()
+      writeSyncConsent(storage, 'u1')
+      writeSyncMeta(storage, 'u1.p1', { revision: 4, hash: await manuscriptHash(base), syncedAt: '' })
+      const remote = server(base)
+      const { result, rerender } = renderHook(({ manuscript }) => useCloudSync({ user, manuscript, savedLocally: base, localStanding: async () => 'current', ready: true, hasLocalWork: true, storage: () => storage, onRemote: vi.fn(), client: remote.client }), { initialProps: { manuscript: base } })
+      await waitFor(() => expect(result.current.onAccount).toBe(true))
+      rerender({ manuscript: { ...base, title: 'Prva izmjena' } })
+      await waitFor(() => expect(remote.title()).toBe('Prva izmjena'), { timeout: 6000 })
+      expect(readSyncMeta(storage, 'u1.p1')?.revision).toBe(4)
+      rerender({ manuscript: { ...base, title: 'Druga izmjena' } })
+      await waitFor(() => expect(remote.title()).toBe('Druga izmjena'), { timeout: 6000 })
+      expect(result.current.conflict).toBeNull()
+    }, 20000)
+
+    it('tekst koji se ne može sačuvati ne zamjenjuje se pri otvaranju', async () => {
+      const view = await pulling({ archive: async () => false })
+      await waitFor(() => expect(view.result.current.status).toBe('error'))
+      expect(view.onRemote).not.toHaveBeenCalled()
+      expect(view.revision()).toBe(3)
+      expect(view.result.current.notice).toMatch(/ništa nije promijenjeno/)
+    })
+  })
 
   it('zastarjela kartica ne prepisuje na računu ono što je druga upravo poslala', async () => {
     const { remote, tab } = await setup()

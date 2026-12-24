@@ -36,7 +36,7 @@ export function OriginReportLauncher({ manuscript, tasks, readOrigin, versionHis
     <div className="pis-origin-entry">
       <h4>{TITLE}</h4>
       <p>Pregled nastanka rada po danima i udio Katedre. Sam odlučuješ kome ga daješ.</p>
-      <button type="button" className="pis-primary-button" onClick={open}>Otvori izvještaj</button>
+      <button type="button" className="pis-primary-button" disabled={versionHistory?.status === 'loading'} onClick={open}>Otvori izvještaj</button>
       {report && <OriginReportDialog report={report.value} createdAt={report.createdAt} title={manuscript.title} onClose={() => setReport(null)} />}
     </div>
   )

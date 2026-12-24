@@ -6,6 +6,7 @@ import BrandMark from '../brand-mark'
 import { useAuth } from '../../lib/hooks/useAuth'
 import { MATERIAL_CONSENT_HEADER, MATERIAL_CONSENT_VERSION } from '../../lib/materials/consent'
 import { getBrowserStorage } from '../../lib/manuscript/browser-storage'
+import { claimSyncedProjects } from '../../lib/manuscript/legacy-owner'
 import { currentViewer, localProjectsOf } from '../../lib/manuscript/local-owner'
 import { createManuscriptStore } from '../../lib/manuscript/storage'
 import { listShared, putShared, removeShared, SHARE_RULES, type SharedItem } from '../../lib/share/store'
@@ -53,6 +54,7 @@ export default function ShareClient({ navigate = (url: string) => window.locatio
       await reload()
       const store = createManuscriptStore()
       try {
+        if (getBrowserStorage()) claimSyncedProjects(window.localStorage)
         setWorks(localProjectsOf(getBrowserStorage(), viewer, await store.list()))
       } catch { /* bez popisa radova ostaje poveznica na Katedru */ } finally { store.close() }
     }

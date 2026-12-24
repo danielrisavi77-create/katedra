@@ -84,6 +84,7 @@ export async function exportManuscriptDocx(
   anchor.href = URL.createObjectURL(blob)
   anchor.download = filename
   anchor.click()
-  URL.revokeObjectURL(anchor.href)
+  // Preglednik veliku datoteku može čitati i nakon klika.
+  window.setTimeout(() => URL.revokeObjectURL(anchor.href), 10_000)
   return { ...summary, filename }
 }

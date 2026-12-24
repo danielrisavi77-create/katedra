@@ -18,6 +18,12 @@ poslužitelju i otvara na drugom uređaju.
 - **Konkurentnost:** optimistična po reviziji. `conflict` otvara dijalog: "Učitaj verziju s računa"
   (lokalna verzija ide u povijest verzija) ili "Zadrži verziju s ovog uređaja" (upis na reviziju s računa).
   Ništa se ne prepisuje bez odluke.
+- **Revizija računa** (meta u localStorageu) zapisuje se tek kad je i tekst potvrđeno zapisan na uređaju. Inače bi se
+  nakon osvježavanja s punom pohranom stari tekst poslao preko novijeg. Tekst koji se zamjenjuje prvo se arhivira.
+- **Povijest verzija** je samo na uređaju: `lib/manuscript/version-store.ts`, u istoj IndexedDB pohrani kao kopije rada
+  (`snapshots`), bez granice veličine rukopisa, s granicom broja po vrsti. Stara povijest iz localStoragea prenosi se pri
+  otvaranju rada i briše tek nakon potvrđenog upisa; localStorage ostaje zamjena kad IndexedDB ne radi. Kad je pohrana
+  puna, najnoviji tekst ima prednost pred najstarijim verzijama. Brisanje rada i odjava uklanjaju i verzije.
 - **Klijent:** `lib/manuscript/cloud-sync.ts` (čista logika: `planSync`, hash, meta i pristanak u
   localStorageu), `app/pisi/components/use-cloud-sync.ts` (hook), `cloud-sync-control.tsx` (UI).
 - **Privatnost:** `/privatnost` odjeljak 5a.

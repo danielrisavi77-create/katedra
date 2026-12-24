@@ -8,8 +8,6 @@ import type { ManuscriptV1 } from './types'
  */
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'> | null
 
-export const MAX_BACKUP_BYTES = 10_000_000
-
 export function backupJson(storage: StorageLike, manuscript: ManuscriptV1, projectId = manuscript.projectId): string {
   const aiStatement = readStatementInput(storage, projectId)
   return JSON.stringify({ ...manuscript, aiLedger: readAiLedger(storage, projectId), ...(aiStatement ? { aiStatement } : {}) }, null, 2)

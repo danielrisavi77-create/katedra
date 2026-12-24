@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { activeProjectId, canView, claimProject, enterLocalWork, isTextElsewhere, localProjectsOf, markRemoved, markTextElsewhere, ownerOf, removedProjects, startAsGuest, stashActive, sweepStorage, viewerFromCookie } from './local-owner'
+import { activeProjectId, canView, claimProject, enterLocalWork, figureIds, isTextElsewhere, localProjectsOf, markRemoved, markTextElsewhere, ownerOf, removedProjects, startAsGuest, stashActive, sweepStorage, viewerFromCookie } from './local-owner'
 
 const open = (projectId: string, topic = projectId) => { localStorage.setItem('rp_manifest', JSON.stringify({ projectId, topic })); localStorage.setItem(`katedra_manuscript_ready:${projectId}`, '1') }
 const active = () => activeProjectId(localStorage)
@@ -115,6 +115,13 @@ describe('uklanjanje zapisa', () => {
     expect(Object.keys(localStorage).sort()).toEqual(['katedra-theme', 'katedra_local_owner_v1', 'katedra_mentor_tasks:projekt-ive-1'])
     expect(ownerOf(localStorage, 'projekt-ane-1')).toBe('ana')
     expect(isTextElsewhere(localStorage, 'projekt-ane-1')).toBe(false)
+  })
+})
+
+describe('slike rada', () => {
+  it('oštećen rad s praznim poglavljem ne zaustavlja uklanjanje', () => {
+    const image = { content: { type: 'doc', content: [{ type: 'image', attrs: { imageId: 'slika-1' } }] } }
+    expect(figureIds([{ sections: [null, image] } as unknown as Parameters<typeof figureIds>[0][number]])).toEqual(['slika-1'])
   })
 })
 

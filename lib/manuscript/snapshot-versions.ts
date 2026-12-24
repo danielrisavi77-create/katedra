@@ -1,22 +1,22 @@
-import { validateStoredManuscript } from './runtime-validation'
+import { validateLocalManuscript } from './runtime-validation'
 import type { ManuscriptSnapshotV1 } from './types'
 import { manuscriptFingerprint, manuscriptWordCount, type ManuscriptVersion } from './versions-history'
 
 /**
- * Sigurnosne kopije iz IndexedDB (prije prihvata, uvoza, plana, sukoba i povremene kopije velikih radova) u obliku
- * povijesti verzija, da ih student vidi, usporedi i vrati na istom mjestu. Kopija koja se ne može otvoriti nije
+ * Zapisi iz IndexedDB (povremene i ručne verzije te kopije prije prihvata, uvoza, plana i sukoba) u obliku povijesti
+ * verzija, da ih student vidi, usporedi i vrati na istom mjestu. Kopija koja se ne može otvoriti nije
  * ponuđena za vraćanje, ali se može preuzeti.
  */
 export function snapshotVersions(snapshots: readonly ManuscriptSnapshotV1[], projectId: string): { versions: ManuscriptVersion[]; damaged: ManuscriptSnapshotV1[] } {
   const versions: ManuscriptVersion[] = []
   const damaged: ManuscriptSnapshotV1[] = []
   for (const snapshot of snapshots) {
-    const manuscript = validateStoredManuscript(snapshot.manuscript, projectId)
+    const manuscript = validateLocalManuscript(snapshot.manuscript, projectId)
     if (!manuscript) { damaged.push(snapshot); continue }
     versions.push({
       id: `copy:${snapshot.id}`,
       createdAt: snapshot.savedAt ?? snapshot.createdAt,
-      reason: 'copy',
+      reason: snapshot.auto ? 'auto' : snapshot.manual ? 'manual' : 'copy',
       label: snapshot.reason,
       wordCount: manuscriptWordCount(manuscript),
       sectionCount: manuscript.sections.length,
