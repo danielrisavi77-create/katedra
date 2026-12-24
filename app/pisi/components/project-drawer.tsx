@@ -15,6 +15,7 @@ import { OriginReportLauncher } from './origin-report'
 import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { PaperReviewPanel } from './paper-review-panel'
+import type { PlaceJump } from '../../../lib/quality/review/blocks'
 import { SourceOverlapPanel } from './source-overlap-panel'
 import { WordReturnPanel } from './word-return-panel'
 import { RuleCoverageNotice } from './rule-coverage-notice'
@@ -73,6 +74,7 @@ export function ProjectDrawer({
   onRestoreVersion,
   onApplyWordReturn,
   readOrigin,
+  onOpenPlace,
 }: {
   open: boolean
   manuscript: ManuscriptV1
@@ -117,6 +119,8 @@ export function ProjectDrawer({
   onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
   /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
   readOrigin?: () => OriginState | null
+  /** Otvara mjesto iz pregleda rada u uređivaču. */
+  onOpenPlace?: (place: PlaceJump) => void
 }) {
   const requestedDrawerTab = requestedTab === 'defense' && manuscript.workType === 's' ? 'plan' : requestedTab
   const [uncontrolledTab, setUncontrolledTab] = useState<ProjectDrawerTab>(requestedDrawerTab || 'plan')
@@ -232,7 +236,7 @@ export function ProjectDrawer({
           {tab === 'review' && (
             <section>
               <p className="pis-kicker">Prije predaje</p><h3>Pitanja koja rad otvara.</h3>
-              <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} />
+              <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} onOpenPlace={onOpenPlace} />
               <SourceOverlapPanel key={`preklapanje-${manuscript.projectId}`} manuscript={manuscript} />
             </section>
           )}

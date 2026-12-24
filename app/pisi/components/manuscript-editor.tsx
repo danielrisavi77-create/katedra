@@ -12,6 +12,8 @@ import { footnoteNode, footnoteText } from '../../../lib/manuscript/footnotes'
 import { countDocumentWords, plainTextDocument } from '../../../lib/manuscript/model'
 import { Footnote } from './footnote-extension'
 import { DataTable } from './table-extension'
+import { placeSelection } from './editor-place'
+import type { PlaceJump } from '../../../lib/quality/review/blocks'
 import { DisplayGuard } from './display-guard'
 import { DataChart } from './chart-extension'
 import { FigureImage } from './figure-extension'
@@ -56,6 +58,8 @@ export function ManuscriptEditor({
   applyRequest,
   onApplied,
   onApplyRejected,
+  placeRequest,
+  onPlaceOpened,
   citations,
   displayStyle,
   displayRule,
@@ -70,6 +74,10 @@ export function ManuscriptEditor({
   applyRequest?: EditorApplyRequest | null
   onApplied?: (content: TiptapNode) => void
   onApplyRejected?: () => void
+  /** Mjesto iz pregleda rada na koje treba doći. */
+  placeRequest?: PlaceJump | null
+  /** Zahtjev je ispunjen; bez brisanja bi ponovno otvoren uređivač opet skočio na isto mjesto. */
+  onPlaceOpened?: () => void
   /** Klik na citat otvara njegov izvor i odlomke; bez ovoga (popis literature) ploče nema. */
   citations?: { projectId: string; sources: readonly ManuscriptSourceV1[] }
   /** Boje prikaza rada i pravilo fakulteta o njima. */
@@ -164,6 +172,24 @@ export function ManuscriptEditor({
     if (applied) onApplied?.(editor.getJSON() as TiptapNode)
     else onApplyRejected?.()
   }, [applyRequest, editor, onApplied, onApplyRejected, section.id])
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !placeRequest || placeRequest.sectionId !== section.id) return
+    // Odgoda: pri promjeni poglavlja prvi prolaz još drži uređivač prethodnog, a zatvoreni pretinac vraća fokus na svoj gumb.
+    const timer = setTimeout(() => {
+      if (editor.isDestroyed) return
+      const { view } = editor
+      const selection = placeSelection(editor.state.doc, placeRequest)
+      view.dispatch(editor.state.tr.setSelection(selection))
+      view.focus()
+      // U sredinu zaslona; pomak uređivača stao bi na rub, ispod ljepljive alatne trake.
+      const { node } = view.domAtPos(selection.from)
+      const element = node instanceof Element ? node : node.parentElement
+      element?.scrollIntoView?.({ block: 'center' })
+      onPlaceOpened?.()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [editor, onPlaceOpened, placeRequest, section.id])
 
   if (!editor || editor.isDestroyed) return <div className="pis-editor-loading" role="status">Otvaram rukopis…</div>
 

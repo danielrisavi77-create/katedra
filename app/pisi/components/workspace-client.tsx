@@ -68,6 +68,7 @@ import { useCitationCheckMemory } from './citation-lens/use-citation-check-memor
 import { useDisplayFacts } from './use-display-facts'
 import { parseDiagramSuggestion, type DiagramSuggestion } from '../../../lib/manuscript/diagram-suggestion'
 import type { DiagramKind } from '../../../lib/manuscript/diagrams'
+import type { PlaceJump } from '../../../lib/quality/review/blocks'
 import { ManuscriptEditor, type EditorApplyRequest, type EditorSelection } from './manuscript-editor'
 import { OnboardingFlow, type OnboardingInitialValues, type OnboardingResult } from './onboarding-flow'
 import { OutlinePanel } from './outline-panel'
@@ -169,6 +170,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [composerPreset, setComposerPreset] = useState<{ id: number; action: 'improve'; text: string } | null>(null)
   const [composerMaterials, setComposerMaterials] = useState<ManuscriptMaterialContext[]>([])
   const [applyRequest, setApplyRequest] = useState<EditorApplyRequest | null>(null)
+  const [placeRequest, setPlaceRequest] = useState<PlaceJump | null>(null)
   const acceptedFlash = useProposalExpiry(proposal, setProposal)
   const [mentorTasks, setMentorTasks] = useState<MentorTask[]>([])
   const originLog = useOriginLog(manuscript, mentorTasks, !booting && !showOnboarding)
@@ -1306,7 +1308,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         }
         editor={<>
           <ListenPanel key={activeSection.id} section={activeSection} />
-          <ManuscriptEditor section={activeSection} citations={activeSection.kind === 'references' ? undefined : { projectId: manuscript.projectId, sources: manuscript.sources }} acceptedFlash={acceptedFlash} onChange={updateSectionContent} onSelectionChange={setSelection} applyRequest={applyRequest} onApplied={onApplied} onApplyRejected={() => {
+          <ManuscriptEditor section={activeSection} citations={activeSection.kind === 'references' ? undefined : { projectId: manuscript.projectId, sources: manuscript.sources }} acceptedFlash={acceptedFlash} onChange={updateSectionContent} onSelectionChange={setSelection} placeRequest={placeRequest} onPlaceOpened={() => setPlaceRequest(null)} applyRequest={applyRequest} onApplied={onApplied} onApplyRejected={() => {
             setProposal((current) => current?.id === applyRequest?.id ? { ...current, status: 'stale' } : current)
             setApplyRequest(null)
             setAssistantError('Prijedlog nije primijenjen. Provjeri aktualni tekst i zatraži novi prijedlog.')
@@ -1343,6 +1345,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         aiLedger={localAiLedger || undefined}
         versionHistory={versionHistory}
         readOrigin={originLog.read}
+        onOpenPlace={(place) => { setDrawerOpen(false); openManuscriptSection(place.sectionId); setPlaceRequest(place) }}
         versionCopies={{ versions: projectCopies.versions, damaged: projectCopies.damaged.length }}
         onDownloadVersion={(versionId) => { const target = findVersion(versionId); if (target) downloadJson(target.manuscript) }}
         onDownloadDamagedCopies={() => projectCopies.damaged.forEach((copy) => downloadJson(copy.manuscript, copy.projectId))}

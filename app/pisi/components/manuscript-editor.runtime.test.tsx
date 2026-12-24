@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { getSchema } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Link from '@tiptap/extension-link'
+import { EditorState } from '@tiptap/pm/state'
 import type { ManuscriptSectionV1, TiptapNode } from '../../../lib/manuscript/types'
 
 const mocks = vi.hoisted(() => ({ editor: null as unknown }))
@@ -105,5 +106,35 @@ describe('manuscript editor Lektura', () => {
     expect(onChange).toHaveBeenCalledOnce()
     expect(JSON.stringify(content)).toContain('On kaže \\"tekst\\" svima, str. 12–15.')
     expect(screen.getByRole('status').textContent).toMatch(/nije našla/)
+  })
+})
+
+describe('prijelaz na mjesto iz pregleda rada', () => {
+  const editorOf = (doc: TiptapNode) => {
+    const state = EditorState.create({ doc: schema.nodeFromJSON(doc) })
+    const paragraph = document.createElement('p')
+    paragraph.scrollIntoView = vi.fn()
+    return { schema, state, isActive: () => false, getJSON: () => state.doc.toJSON(), commands: { setContent: vi.fn() }, view: { dispatch: vi.fn(), focus: vi.fn(), domAtPos: () => ({ node: paragraph, offset: 0 }) }, paragraph }
+  }
+
+  it('pri promjeni poglavlja čeka uređivač tog poglavlja, označi tekst i javi da je gotovo', () => {
+    vi.useFakeTimers()
+    const previous = editorOf(original)
+    const next = editorOf(edited)
+    const onPlaceOpened = vi.fn()
+    const view = () => <ManuscriptEditor section={{ ...section, id: 'next', content: edited }} placeRequest={{ sectionId: 'next', block: 0, find: 'user text' }} onPlaceOpened={onPlaceOpened} onChange={vi.fn()} onSelectionChange={vi.fn()} />
+    mocks.editor = previous
+    const { rerender } = render(view())
+    mocks.editor = next
+    rerender(view())
+    vi.runAllTimers()
+    vi.useRealTimers()
+    expect(previous.view.dispatch).not.toHaveBeenCalled()
+    expect(next.view.dispatch).toHaveBeenCalledTimes(1)
+    const { selection } = next.view.dispatch.mock.calls[0][0]
+    expect(next.state.doc.textBetween(selection.from, selection.to)).toBe('user text')
+    expect(next.view.focus).toHaveBeenCalled()
+    expect(next.paragraph.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+    expect(onPlaceOpened).toHaveBeenCalledTimes(1)
   })
 })

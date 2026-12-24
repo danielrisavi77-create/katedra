@@ -59,7 +59,7 @@ const withoutReferences = (text: string) => text
   .replace(/\([^()]*\b(?:1[89]|20)\d{2}[a-z]?\b[^()]*\)/g, blank)
   .replace(/\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*[^\]]{0,20}\]/g, blank)
 
-const QUOTED = /„([^„“”"]+)[“”"]|“([^“”]+)”|«([^«»]+)»|»([^«»]+)«|"([^"]+)"/g
+export const QUOTED = /„([^„“”"]+)[“”"]|“([^“”]+)”|«([^«»]+)»|»([^«»]+)«|"([^"]+)"/g
 
 /** Dijelovi odlomka izvan navodnika; niz riječi ne prelazi preko navoda. */
 function unquoted(text: string): Array<{ text: string; offset: number }> {
