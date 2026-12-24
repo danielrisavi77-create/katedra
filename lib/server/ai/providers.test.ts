@@ -215,6 +215,16 @@ describe('potrošnja prekinutog toka', () => {
     const whole = await open(id, start + delta.repeat(2) + end)
     expect((await collect(whole.stream)).usage).toMatchObject({ inputTokens: 70, outputTokens: 190 })
   })
+  it('neuspjeli OpenAI odgovor s javljenom potrošnjom ne naplaćuje procjenu', async () => {
+    const { start, delta } = wire['gpt-6.2-sol']
+    const failed = (usage: string) => `data: {"type":"response.failed","response":{${usage}}}\n\n`
+    const known = await open('gpt-6.2-sol', start + delta.repeat(2) + failed('"usage":{"input_tokens":70,"output_tokens":150}'))
+    await expect(collect(known.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(known.stream.usage()).toMatchObject({ inputTokens: 70, outputTokens: 150 })
+    const unknown = await open('gpt-6.2-sol', start + delta.repeat(2) + failed(''))
+    await expect(collect(unknown.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(unknown.stream.usage().outputTokens).toBe(200)
+  })
   it('bez ijednog znaka odgovora naplaćuje najviše ulaz, i nikad iznad dopuštenog izlaza', async () => {
     const { start, delta } = wire['claude-haiku-5-5']
     const silent = await open('claude-haiku-5-5', start)

@@ -29,6 +29,8 @@ export function isPassSellable(workType: LegacyWorkType, sellablePasses: readonl
 
 type PassDialogProps = {
   open: boolean
+  /** Projekt već ima aktivan Pass čiji je AI proračun potrošen. */
+  topUp?: boolean
   /** Server-validated allowlist (KATEDRA_SELLABLE_PASSES); default empty = nothing purchasable. */
   sellablePasses?: readonly string[]
   projectId: string
@@ -53,6 +55,7 @@ export function PassDialog(props: PassDialogProps) {
 
 function OpenPassDialog({
   open,
+  topUp = false,
   projectId,
   workType,
   sellablePasses = [],
@@ -108,6 +111,7 @@ function OpenPassDialog({
         <button type="button" className="pis-pass-close" aria-label="Zatvori" onClick={onClose} disabled={busy}>×</button>
         <p className="pis-kicker">Project Pass</p>
         <h2 id="pis-pass-title">{pkg.name} za ovaj projekt</h2>
+        {topUp && <p className="pis-pass-copy">AI proračun tvog Passa nije dovoljan za ovaj zahtjev. Kad je potrošen, novi Pass dodaje istom projektu još jedan proračun. Dok ga još ima, plaćanje se ne otvara i ništa se ne naplaćuje.</p>}
         <table className="pis-pass-invoice" aria-label="Narudžba">
           <tbody>
             <tr className="pis-pass-invoice-product">

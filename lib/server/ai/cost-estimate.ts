@@ -61,7 +61,7 @@ export const LEGACY_20K_ASSUMPTIONS: Readonly<CostAssumptions> = {
 export const CONTEXT_CAP_TOKENS = CURRENT_ASSUMPTIONS.contextCapTokens
 
 /**
- * Predloženi proračuni Passa u internim jedinicama (Lekta 0215, public.katedra_pass_budgets; vlasnik ih mijenja u bazi).
+ * Predloženi proračuni Passa u internim jedinicama (Lekta 0219, public.katedra_pass_budgets; vlasnik ih mijenja u bazi).
  * Ovdje samo za provjeru koliko radova jedan Pass pokriva; izvor istine je baza.
  */
 export const PASS_BUDGET_UNITS = { seminar: 1_000_000, zavrsni: 1_500_000, diplomski: 2_000_000 } as const

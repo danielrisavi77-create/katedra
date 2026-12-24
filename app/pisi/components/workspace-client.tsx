@@ -759,8 +759,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       ledgerAttempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id'))
       if (!response.ok || !response.body) {
         const failure = await chatResponseFailure(response)
-        // Iskoristen proracun Passa ne trazi novi Pass (projekt ga vec ima), samo poruku.
-        if (response.status === 402 && failure.reason !== 'budget') setPassOpen(true)
+        // I iskoristen proracun nudi kupnju: potrosen Pass smije se dokupiti, a proracuni se zbrajaju.
+        if (response.status === 402) setPassOpen(true)
         throw new Error(failure.message)
       }
       const reader = response.body.getReader()
@@ -828,7 +828,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       return suggestion
     } catch (error) {
       attempt.fail()
-      if (error instanceof ChatStreamError && error.status === 402 && error.reason !== 'budget') setPassOpen(true)
+      if (error instanceof ChatStreamError && error.status === 402) setPassOpen(true)
       throw error
     } finally {
       refreshLedger(attempt)
@@ -1151,7 +1151,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         }
       }}
     />
-    <PassDialog open={passOpen} cloudSync={cloudSync.enabled} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
+    <PassDialog open={passOpen} topUp={passStatus === 'active'} cloudSync={cloudSync.enabled} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
   </>
   /** Tekst koji se smije zamijeniti: potvrđeno zapisan u povijest ili, kad to nije moguće, preuzet kao datoteka uz potvrdu. */
   const secureCurrent = async (label: string): Promise<ManuscriptV1 | null> => {
@@ -1423,6 +1423,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       <MentorPermissionDialog open={Boolean(mentorBlock)} projectId={manuscript.projectId} block={mentorBlock} onClose={() => setMentorBlock(null)} onUnlocked={() => { setMentorBlock(null); liveWriting.resumeAfterPolicyUnlock() }} />
       <PassDialog
         open={passOpen}
+        topUp={passStatus === 'active'}
         cloudSync={cloudSync.enabled}
         sellablePasses={sellablePasses}
         projectId={manuscript.projectId}

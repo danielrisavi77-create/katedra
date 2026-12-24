@@ -54,7 +54,7 @@ import { logOperationalEvent } from '../../../lib/observability/operational-even
 import { readWithdrawalWaiverMetadata } from '../../../lib/stripe/withdrawal-waiver.js'
 import { sendPurchaseConfirmation } from '../../../lib/stripe/purchase-confirmation.js'
 import { isBillingRpcContractEnabled } from '../../../lib/ai/billing-rpc-contract.mjs'
-import { bindPassPayment, readPassPurchaseState } from '../../../lib/stripe/pass-contract.js'
+import { bindPassPayment, readPassPurchaseState, revokePass } from '../../../lib/stripe/pass-contract.js'
 import { handlePassRevocation, isPassRevocationEvent } from '../../../lib/stripe/pass-revocation.js'
 
 // purchaseWindowDays: koliko dugo Pass vrijedi za trošenje slota, po tipu
@@ -149,20 +149,28 @@ async function handlePOST(req) {
 
          // Pass za ovu sesiju već je dodijeljen: dovrši i potvrdi, prije ijedne odluke o povratu. Gledaju se podaci
          // iz same sesije, ne današnji katalog: promjena cijene ne smije staru kupnju pretvoriti u povrat.
-         const recorded = await readRecordedPurchase(db, { userId, projectId, sessionId: s.id, productId: metadataProductId, workType: productKey })
+         const purchase = { userId, projectId, sessionId: s.id, productId: metadataProductId, workType: productKey }
+         const settle = async ({ active }) => await settlePurchase({ db, event, session: s, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed: true, active })
+           ?? new Response('ok')
+         const recorded = await readRecordedPurchase(db, purchase)
          if (recorded.state === 'unavailable' || recorded.state === 'conflict') {
            logOperationalEvent({ eventName: 'entitlement_replay_unverified', reason: recorded.state, sessionId: s.id, userId, projectId }, 'error')
            return new Response('entitlement reconciliation pending', { status: 500 })
          }
-         if (recorded.state === 'same') {
-           return await settlePurchase({ db, event, session: s, pkg, productKey, userId, projectId, tokens, amount, waiver, windowDays, replayed: true, active: recorded.active })
-             ?? new Response('ok')
-         }
+         if (recorded.state === 'same') return await settle(recorded)
 
+         // Povrat i Pass iste uplate isključuju se: istodobna isporuka mogla je dodijeliti Pass, a događaj povrata
+         // možda nije uključen u Stripeu. Neuspjelo gašenje vraća 5xx, pa Stripe ponavlja.
+         const refundPayment = async (input) => {
+           const refund = await refundDuplicateProjectPass(stripe, input, db)
+           const paymentIntentId = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id
+           if (refund.ok && await revokePass(db, { sessionId: s.id, paymentIntentId, reason: 'refund' }) === 'unavailable') return { ok: false, reason: 'pass_revocation_failed' }
+           return refund
+         }
          const refundUndeliverable = async (reason) => {
-           const refund = await refundDuplicateProjectPass(stripe, {
+           const refund = await refundPayment({
              sessionId: s.id, paymentIntent: s.payment_intent, userId, projectId, amount: s.amount_total, currency: s.currency,
-           }, db)
+           })
            logOperationalEvent({
              eventName: refund.ok ? 'undeliverable_payment_refunded' : 'undeliverable_payment_refund_pending',
              reason: refund.ok ? reason : `${reason}:${refund.reason}`, sessionId: s.id, userId, projectId,
@@ -195,12 +203,13 @@ async function handlePOST(req) {
          const topic = String(project.topic || '').trim() || String(s.metadata?.topic || '').trim()
          // katedra_projects je kopija bez stranog ključa: ostaje i kad je sam projekt (academic_projects) obrisan, a brava
          // ga tada trajno odbija s 42501. Isti kod znači i krivu ulogu, pa o povratu odlučuje čitanje projekta.
+         const projectDeleted = async () => {
+           const { data: canonical, error: canonicalError } = await db.from('academic_projects')
+             .select('id, deleted_at').eq('id', projectId).eq('user_id', userId).maybeSingle()
+           return !canonicalError && (!canonical || Boolean(canonical.deleted_at))
+         }
          const lockFailed = async (lockResult) => {
-           if (lockResult.code === '42501') {
-             const { data: canonical, error: canonicalError } = await db.from('academic_projects')
-               .select('id, deleted_at').eq('id', projectId).eq('user_id', userId).maybeSingle()
-             if (!canonicalError && (!canonical || canonical.deleted_at)) return refundUndeliverable('project_missing')
-           }
+           if (lockResult.code === '42501' && await projectDeleted()) return refundUndeliverable('project_missing')
            logOperationalEvent({ eventName: 'paid_project_lock_failed', sessionId: s.id, userId, projectId, error: lockResult.error }, 'error')
            return new Response('project lock failed', { status: 500 })
          }
@@ -232,9 +241,9 @@ async function handlePOST(req) {
            } catch { return new Response('refund history unavailable', { status: 500 }) }
          }
          if (hasPriorRefund) {
-           const refund = await refundDuplicateProjectPass(stripe, {
+           const refund = await refundPayment({
              sessionId: s.id, paymentIntent: s.payment_intent, userId, projectId, amount: s.amount_total, currency: s.currency,
-           }, db)
+           })
            return new Response(refund.ok ? 'ok' : 'duplicate refund pending', { status: refund.ok ? 200 : 500 })
          }
 
@@ -263,13 +272,22 @@ async function handlePOST(req) {
          // 0227 to ne zna reći, pa ondje druga uplata uz aktivan Pass ostaje dvostruka i vraća se.
          const otherPass = activePass && activePass.order_id !== s.id
          const purchaseState = otherPass ? await readPassPurchaseState(db, { userId, projectId }) : 'none'
-         if (purchaseState === 'unavailable') return new Response('pass purchase state unavailable', { status: 500 })
+         if (purchaseState === 'unavailable') {
+           // Baza stanje ne daje ni za obrisan projekt, a ta uplata nema gdje vrijediti.
+           if (await projectDeleted()) return refundUndeliverable('project_missing')
+           return new Response('pass purchase state unavailable', { status: 500 })
+         }
          if (otherPass && (purchaseState === 'active' || purchaseState === 'missing')) {
-           const refund = await refundDuplicateProjectPass(stripe, {
+           // Stripe isti događaj može dostaviti dvaput: 'active' može značiti da je druga isporuka upravo dodijelila
+           // baš ovaj Pass. Bez ovog čitanja student bi dobio povrat i izgubio Pass koji je kupio.
+           const granted = await readRecordedPurchase(db, purchase)
+           if (granted.state === 'same') return await settle(granted)
+           if (granted.state !== 'none') return new Response('entitlement reconciliation pending', { status: 500 })
+           const refund = await refundPayment({
              sessionId: s.id,
              paymentIntent: s.payment_intent,
              userId, projectId, amount: s.amount_total, currency: s.currency,
-           }, db)
+           })
            if (!refund.ok) {
              console.error(JSON.stringify({
                eventName: 'duplicate_project_pass_reconciliation_pending',
@@ -313,11 +331,11 @@ async function handlePOST(req) {
                if (!lockResult.ok && lockResult.code !== '23514' && lockResult.code !== '23505') return await lockFailed(lockResult)
              }
              if (!takenOver) {
-               const refund = await refundDuplicateProjectPass(stripe, {
+               const refund = await refundPayment({
                  sessionId: s.id,
                  paymentIntent: s.payment_intent,
                  userId, projectId, amount: s.amount_total, currency: s.currency,
-               }, db)
+               })
                if (!refund.ok) {
                  console.error(JSON.stringify({
                    eventName: 'duplicate_project_lock_reconciliation_pending',

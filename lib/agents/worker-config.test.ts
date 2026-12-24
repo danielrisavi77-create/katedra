@@ -29,7 +29,7 @@ describe('agent worker configuration', () => {
     })).toEqual({ ok: true, model: 'claude-sonnet-5' })
   })
 
-  it('accepts the v3 Pass budget contract (Lekta 0215) as a superset of v2', () => {
+  it('accepts the v3 Pass budget contract (Lekta 0219) as a superset of v2', () => {
     expect(resolveAgentWorkerConfiguration({
       KATEDRA_AGENT_MODEL: 'claude-sonnet-5',
       KATEDRA_BILLING_RPC_CONTRACT: 'v3',

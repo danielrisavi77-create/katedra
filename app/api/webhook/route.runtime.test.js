@@ -29,6 +29,7 @@ function refundLedgerRpc() {
       lease_token: 'lease-1', refund_id: null, status: 'requested', creation_attempted_at: null,
     }, error: null }
     if (['mark_katedra_refund_attempt', 'record_katedra_pass_refund'].includes(name)) return { data: null, error: null }
+    if (name === 'katedra_revoke_pass') return { data: { status: 'recorded' }, error: null }
     throw new Error('Duplicate payment must not grant a wallet or entitlement')
   })
 }
@@ -295,7 +296,7 @@ describe('POST /api/webhook runtime guards', () => {
 
     expect(response.status).toBe(refundStatus === 'succeeded' ? 200 : 500)
     expect(await response.text()).toBe(refundStatus === 'succeeded' ? 'ok' : 'duplicate refund pending')
-    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'katedra_pass_purchase_state', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'katedra_pass_purchase_state', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund', ...(refundStatus === 'succeeded' ? ['katedra_revoke_pass'] : [])])
     expect(refundCreate).toHaveBeenCalledWith(
       { payment_intent: 'pi_second' },
       { idempotencyKey: 'katedra-duplicate-pass-cs_second', timeout: 10_000, maxNetworkRetries: 0 },
@@ -304,6 +305,7 @@ describe('POST /api/webhook runtime guards', () => {
       ['from', 'entitlements'], // je li ova sesija već dodijeljena
       ['from', 'katedra_projects'],
       ['from', 'entitlements'],
+      ['from', 'entitlements'], // neposredno prije povrata: nije li je u međuvremenu dodijelila druga isporuka
     ])
   })
 
@@ -437,7 +439,7 @@ describe('POST /api/webhook runtime guards', () => {
       { payment_intent: 'pi_second' },
       { idempotencyKey: 'katedra-duplicate-pass-cs_second', timeout: 10_000, maxNetworkRetries: 0 },
     )
-    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'lock_paid_project', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'lock_paid_project', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund', 'katedra_revoke_pass'])
     expect(calls).toEqual([
       ['from', 'entitlements'],
       ['from', 'katedra_projects'],

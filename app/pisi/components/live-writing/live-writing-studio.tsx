@@ -1,5 +1,6 @@
 'use client'
 
+import { BUDGET_EXHAUSTED_MESSAGE } from '../../../../lib/ai/reservation-denial'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { evaluatePlanGate } from '../../../../lib/academic/plan-gate'
@@ -28,7 +29,7 @@ import { WorkOverview, type OverviewTab } from './work-overview'
 const WholeWork = lazy(() => import('./whole-work').then((module) => ({ default: module.WholeWork })))
 const PageCounter = lazy(() => import('./whole-work').then((module) => ({ default: module.PageCounter })))
 
-/** Proracun AI pisanja iz zadnjeg odgovora posluzitelja (Lekta 0215). */
+/** Proracun AI pisanja iz zadnjeg odgovora posluzitelja (Lekta 0219). */
 export interface StudioBudget {
   scope: 'pass' | 'daily'
   total: number
@@ -284,7 +285,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
               {words > 0 && <span className="lws-words">{words.toLocaleString('hr-HR')} riječi</span>}
             </div>
           )}
-          {session.error && <div className="lws-banner" role="alert" data-kind={session.error.kind}><strong>{ERROR_TITLE[session.error.kind] ?? ERROR_TITLE.generic}</strong><span>{session.error.message}</span>{session.error.kind === 'billing' && props.onNeedPass && <button type="button" className="lws-btn" onClick={props.onNeedPass}>Otvori Pass</button>}</div>}
+          {session.error && <div className="lws-banner" role="alert" data-kind={session.error.kind}><strong>{ERROR_TITLE[session.error.kind] ?? ERROR_TITLE.generic}</strong><span>{session.error.message}</span>{(session.error.kind === 'billing' || session.error.message === BUDGET_EXHAUSTED_MESSAGE) && props.onNeedPass && <button type="button" className="lws-btn" onClick={props.onNeedPass}>Otvori Pass</button>}</div>}
           <div className="lws-scroll" ref={scrollRef} tabIndex={0} aria-label="Dokument koji nastaje">
             <div className="lws-page">
               {!chapterStarted && session.assumptions && session.assumptions.length > 0 && !dismissed.has('assumptions') && (

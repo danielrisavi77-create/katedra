@@ -58,6 +58,7 @@ function setup(event, { insertError = null } = {}) {
     if (name === 'read_katedra_pass_refund') return { data: null, error: null }
     if (name === 'katedra_grant') return { data: null, error: null }
     if (name === 'katedra_bind_pass_payment') return { data: { status: 'bound' }, error: null }
+    if (name === 'katedra_revoke_pass') return { data: { status: 'recorded' }, error: null }
     throw new Error('unexpected rpc ' + name)
   })
   const from = vi.fn((table) => {

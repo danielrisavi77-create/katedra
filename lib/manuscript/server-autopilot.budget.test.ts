@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { mapServerAutopilot, parseServerRun } from './server-autopilot'
 
-// Autopilot na serveru (Lekta 0215, ugovor v3): korak blokiran iscrpljenim proracunom Passa studio
+// Autopilot na serveru (Lekta 0219, ugovor v3): korak blokiran iscrpljenim proracunom Passa studio
 // prikazuje kao limit ("Limit je dosegnut"), ne kao genericku gresku ni kao poziv na kupnju Passa.
 const sections = [{ id: 's1', title: 'Uvod', kind: 'chapter' as const }]
 

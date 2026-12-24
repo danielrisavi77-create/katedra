@@ -186,7 +186,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [continueTick, setContinueTick] = useState(0)
   const continueHandledRef = useRef(0)
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
-  /** Preostali proracun Passa iz zadnjeg uspjesnog odgovora (Lekta 0215, ugovor v3); null bez podatka. */
+  /** Preostali proracun Passa iz zadnjeg uspjesnog odgovora (Lekta 0219, ugovor v3); null bez podatka. */
   const [budget, setBudget] = useState<StudioBudget | null>(null)
   const trackResponse = useCallback((response: Response) => {
     forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null

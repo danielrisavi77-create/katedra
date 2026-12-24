@@ -198,6 +198,42 @@ describe('ponovna kupnja za isti projekt', () => {
     expect(await pay('druga')).toBe('200 ok')
     expect([w.entitlements.length, w.stripe.refunds.create.mock.calls.length]).toEqual([0, 1])
   })
+  it('dvije istodobne isporuke iste ponovne kupnje daju Pass, a ne i povrat', async () => {
+    const w = world()
+    await pay('prva')
+    w.spent = true
+    const rpc = w.db.rpc.getMockImplementation()
+    let first = true
+    w.db.rpc.mockImplementation(async (name, params) => {
+      if (name === 'katedra_pass_purchase_state' && first) {
+        first = false
+        // Druga isporuka cijela prođe prije ovog odgovora; proračuni se zbroje i stanje je opet 'active'.
+        expect(await pay('druga')).toBe('200 ok')
+        w.spent = false
+      }
+      return rpc(name, params)
+    })
+    expect(await pay('druga')).toBe('200 ok')
+    expect([w.entitlements.length, w.status('druga'), w.topups.has('cs_druga')]).toEqual([2, 'active', true])
+    expect(w.stripe.refunds.create).not.toHaveBeenCalled()
+  })
+  it('vraćena uplata ne može kasnije dobiti Pass ni bez događaja povrata', async () => {
+    const w = world()
+    await pay('prva')
+    expect(await pay('druga')).toBe('200 ok')
+    expect([w.revoked.has('cs_druga'), w.revoked.has('cs_prva'), w.status('prva')]).toEqual([true, false, 'active'])
+    w.fail.katedra_revoke_pass = { data: null, error: { code: '57014' } }
+    expect(await pay('treća')).toBe('500 duplicate refund pending')
+  })
+  it('potrošen Pass i obrisan projekt: baza stanje ne daje, a novac se vraća jednom', async () => {
+    const w = world()
+    await pay('prva')
+    w.canonical = { deleted_at: '2026-12-01T00:00:00Z' }
+    w.fail.katedra_pass_purchase_state = { data: null, error: { code: '42501' } }
+    expect(await pay('druga')).toBe('200 ok')
+    expect(await pay('druga')).toBe('200 ok')
+    expect([w.entitlements.length, w.stripe.refunds.create.mock.calls.length]).toEqual([1, 1])
+  })
   it('kontrola: nedostupno stanje ili brava ne vraća novac nego čeka ponavljanje', async () => {
     const w = world()
     await pay('prva')
@@ -244,6 +280,25 @@ describe('povrat i spor', () => {
     w.fail.katedra_revoke_pass = { data: null, error: { code: '57014' } }
     expect(await refunded('a')).toBe('500 pass revocation failed')
     expect(w.status('a')).toBe('active')
+  })
+  it('upit banke ne gasi Pass, a povlačenje novca ga gasi', async () => {
+    const w = world()
+    await pay('a')
+    const dispute = (type, status) => send({ type: `charge.dispute.${type}`, data: { object: { payment_intent: 'pi_a', status } } })
+    expect(await dispute('created', 'warning_needs_response')).toBe('200 dispute inquiry ignored')
+    expect(w.status('a')).toBe('active')
+    expect(await dispute('funds_withdrawn', 'needs_response')).toBe('200 ok')
+    expect(w.status('a')).toBe('refunded')
+  })
+  it('dobiven spor i propao povrat ostavljaju zapis za ručnu provjeru, izgubljen spor ne', async () => {
+    const w = world()
+    await pay('a')
+    const logged = () => console.error.mock.calls.filter(([line]) => String(line).includes('manual_review_required')).length
+    expect(await send({ type: 'charge.dispute.closed', data: { object: { payment_intent: 'pi_a', status: 'lost' } } })).toBe('200 ignored')
+    expect(logged()).toBe(0)
+    expect(await send({ type: 'charge.dispute.closed', data: { object: { payment_intent: 'pi_a', status: 'won' } } })).toBe('200 ok')
+    expect(await send({ type: 'refund.failed', data: { object: { id: 're_a', payment_intent: 'pi_a', status: 'failed' } } })).toBe('200 ok')
+    expect([logged(), w.status('a')]).toEqual([2, 'active'])
   })
   it('neuspjela veza uplate ne dodjeljuje tokene', async () => {
     const w = world()

@@ -98,7 +98,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
   if (!response.body) return { ok: false, model: request.model, status: response.status, code: 'no_body' }
 
   const usage = emptyUsage()
-  const state: StreamState = { completed: false }
+  const state: StreamState = { completed: false, usageFinal: false }
   const body = response.body
   let started = false
   let receivedChars = 0
@@ -128,7 +128,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
     ok: true,
     model: request.model,
     text: iterator,
-    usage: () => (state.completed ? { ...usage } : interruptedUsage(usage, receivedChars, request)),
+    usage: () => (state.completed || state.usageFinal ? { ...usage } : interruptedUsage(usage, receivedChars, request)),
     async cancel() {
       if (!started) await body.cancel().catch(() => {})
       else await iterator.return(undefined).catch(() => {})
@@ -182,6 +182,8 @@ async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string
 interface StreamState {
   /** Provider je javio zavrsni dogadaj (Anthropic message_stop, OpenAI response.completed/incomplete, Gemini finishReason). */
   completed: boolean
+  /** Provider je javio konacnu potrosnju neuspjelog odgovora, pa se ne procjenjuje iz primljenog teksta. */
+  usageFinal: boolean
 }
 
 interface Adapter {
@@ -285,6 +287,7 @@ const openai: Adapter = {
       usage.inputTokens = Math.max(usage.inputTokens, count(raw.input_tokens))
       usage.cachedInputTokens = Math.max(usage.cachedInputTokens, Math.min(count(raw.input_tokens), count(obj(raw.input_tokens_details).cached_tokens)))
       usage.outputTokens = Math.max(usage.outputTokens, count(raw.output_tokens))
+      state.usageFinal = count(raw.input_tokens) > 0 && typeof raw.output_tokens === 'number'
     }
     if (type === 'error' || type === 'response.failed') throw new ModelStreamError('provider_error')
     if (type === 'response.completed' || type === 'response.incomplete') state.completed = true
