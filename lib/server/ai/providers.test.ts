@@ -180,6 +180,65 @@ describe('a stream that ends without the provider terminal event', () => {
   })
 })
 
+describe('potrošnja prekinutog toka', () => {
+  // 300 znakova je 100 tokena. Anthropic izlaz javi tek na kraju, OpenAI dotad ne javi ništa, Gemini javlja usput.
+  const DIO = 'riječ '.repeat(50)
+  const wire: Record<string, { start: string; delta: string; end: string }> = {
+    'claude-haiku-5-5': {
+      start: 'data: {"type":"message_start","message":{"usage":{"input_tokens":70,"output_tokens":1}}}\n\n',
+      delta: `data: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: DIO } })}\n\n`,
+      end: 'data: {"type":"message_delta","usage":{"output_tokens":190}}\n\ndata: {"type":"message_stop"}\n\n',
+    },
+    'gpt-6.2-sol': {
+      start: 'data: {"type":"response.created","response":{}}\n\n',
+      delta: `data: ${JSON.stringify({ type: 'response.output_text.delta', delta: DIO })}\n\n`,
+      end: 'data: {"type":"response.completed","response":{"usage":{"input_tokens":70,"output_tokens":190}}}\n\n',
+    },
+    'gemini-3.8-flash': {
+      start: '',
+      delta: `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: DIO }] } }], usageMetadata: { promptTokenCount: 70, candidatesTokenCount: 2 } })}\n\n`,
+      end: 'data: {"candidates":[{"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":70,"candidatesTokenCount":190}}\n\n',
+    },
+  }
+  it.each(Object.keys(wire))('%s: naplaćuje barem primljeni tekst na pola i pred kraj, a cijeli tok po javljenom', async (id) => {
+    const { start, delta, end } = wire[id]
+    const after = async (deltas: number) => {
+      const { stream } = await open(id, start + delta.repeat(2) + end, { system: 'S'.repeat(90) })
+      for (let i = 0; i < deltas; i += 1) await stream.text.next()
+      return stream.usage()
+    }
+    expect((await after(1)).outputTokens).toBe(100)
+    const late = await after(2)
+    expect(late.outputTokens).toBe(200)
+    // OpenAI ulaz ne javi do kraja: 90 znakova uputa i 7 pitanja.
+    expect(late.inputTokens).toBe(id === 'gpt-6.2-sol' ? 33 : 70)
+    const whole = await open(id, start + delta.repeat(2) + end)
+    expect((await collect(whole.stream)).usage).toMatchObject({ inputTokens: 70, outputTokens: 190 })
+  })
+  it('neuspjeli OpenAI odgovor s javljenom potrošnjom ne naplaćuje procjenu', async () => {
+    const { start, delta } = wire['gpt-6.2-sol']
+    const failed = (usage: string) => `data: {"type":"response.failed","response":{${usage}}}\n\n`
+    const known = await open('gpt-6.2-sol', start + delta.repeat(2) + failed('"usage":{"input_tokens":70,"output_tokens":150}'))
+    await expect(collect(known.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(known.stream.usage()).toMatchObject({ inputTokens: 70, outputTokens: 150 })
+    const unknown = await open('gpt-6.2-sol', start + delta.repeat(2) + failed(''))
+    await expect(collect(unknown.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(unknown.stream.usage().outputTokens).toBe(200)
+  })
+  it('bez ijednog znaka odgovora naplaćuje najviše ulaz, i nikad iznad dopuštenog izlaza', async () => {
+    const { start, delta } = wire['claude-haiku-5-5']
+    const silent = await open('claude-haiku-5-5', start)
+    await expect(collect(silent.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(silent.stream.usage()).toMatchObject({ inputTokens: 70, outputTokens: 0 })
+    const unknown = await open('gpt-6.2-sol', wire['gpt-6.2-sol'].start)
+    await expect(collect(unknown.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(unknown.stream.usage()).toMatchObject({ inputTokens: 0, outputTokens: 0 })
+    const capped = await open('claude-haiku-5-5', start + delta.repeat(5), { maxOutputTokens: 120 })
+    await expect(collect(capped.stream)).rejects.toBeInstanceOf(ModelStreamError)
+    expect(capped.stream.usage().outputTokens).toBe(120)
+  })
+})
+
 describe('client frame', () => {
   it('encodes a text delta in the frame the existing client parser reads', () => {
     const parser = createTextDeltaParser()

@@ -48,8 +48,10 @@ authority across retries, tabs, server instances, and reconnects.
 ## Project Pass duplicate protection
 
 Checkout performs an optimistic active-Pass check, and the webhook repeats it
-before granting a paid session. If another active Stripe Pass already exists
-for the same `(user_id, academic_project_id)`, the later session is logged as
+before granting a paid session. `katedra_pass_purchase_state` (Lekta 0227) says
+whether the project's Pass is `none`, `active` or `spent`. A spent, expired or
+refunded Pass may be bought again and the budgets add up. If the Pass is still
+`active` for the same `(user_id, academic_project_id)`, the later session is logged as
 `duplicate_project_pass`, receives no second entitlement or wallet grant, and
 is refunded through Stripe using an idempotency key derived from the later
 session ID. If the session has no payment intent or the refund fails, the
@@ -69,10 +71,18 @@ after a successful settlement, insufficient balance, and a timeout/retry
 reconciliation path. Until that evidence exists, chat fails closed with HTTP
 503 before contacting Anthropic.
 
-## v3: AI budget per paid Pass (Lekta 0215)
+Right before that refund the webhook reads the session's own entitlement again:
+Stripe may deliver one event twice, and the other delivery may just have granted
+this very Pass. After a successful refund it also calls `katedra_revoke_pass`, so
+a refunded payment never keeps or later receives a Pass. Refund state lives in
+the Lekta 0221 ledger; a full refund or a dispute revokes the Pass. A bank
+inquiry (`warning_*`) does not. A won dispute or a failed refund is only logged
+as `manual_review_required`; the owner decides whether to restore the Pass.
+
+## v3: AI budget per paid Pass (Lekta 0219)
 
 Owner decision 2026-12-12: the AI spending limit applies per paid Pass (per
-project package), not per day. Lekta migration `0215_katedra_pass_budget.sql`
+project package), not per day. Lekta migration `0219_katedra_pass_budget.sql`
 adds an overload of the reservation RPC:
 
 ```text
@@ -115,7 +125,7 @@ tokens/word needs about 1.6M / 2.8M / 3.4M units; that is an open owner
 decision applied in the Lekta
 database, not in Katedra (see `docs/product/MODELI_I_TROSAK.md`).
 
-Katedra switches with `KATEDRA_BILLING_RPC_CONTRACT=v3` only after 0215 is
+Katedra switches with `KATEDRA_BILLING_RPC_CONTRACT=v3` only after 0219 is
 applied in the Lekta database; `v3` is accepted everywhere `v2` is. Responses:
 `budget` returns HTTP 402 with reason `budget` and the message "Iskorišten je
 proračun ovog paketa za AI pisanje. ..."; `rate`/`concurrency` return 429 with

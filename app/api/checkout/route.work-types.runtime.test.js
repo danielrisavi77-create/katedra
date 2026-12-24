@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+// Pass ima proračun za AI; odbijanje bez njega pokriva route.repurchase.test.js.
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({ eq: (_c, workType) => ({ maybeSingle: async () => ({ data: { work_type: workType }, error: null }) }) }) }) }) }))
 vi.mock('@/lib/stripe', () => ({ getStripe: mocks.getStripe }))
 vi.mock('@/lib/academic-suite/repositories/projects', () => ({ resolveOwnedProjectResult: mocks.resolveOwnedProjectResult }))
 

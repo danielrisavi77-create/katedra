@@ -11,6 +11,7 @@ vi.mock('../../../../lib/manuscript/ai-task-client', () => ({ streamAiTask }))
 const saveVersion = vi.hoisted(() => vi.fn())
 vi.mock('../../../../lib/manuscript/version-store', () => ({ saveVersion, isVersionSafe: (result: string) => result === 'saved' }))
 
+import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
 import { useStudioChanges } from './use-studio-changes'
 
 function pendingSession() {
@@ -39,6 +40,15 @@ describe('useStudioChanges', () => {
     expect(result.current.canRevert('t1')).toBe(true)
     act(() => result.current.revert('t1'))
     expect(editChapter).toHaveBeenLastCalledWith('t1', 'Izvorni prijedlog.')
+  })
+
+  it('iskorišten proračun Passa otvara kupnju', async () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    const onNeedPass = vi.fn()
+    streamAiTask.mockRejectedValue(new ChatStreamError('Iskorišten je proračun.', 402, 'budget'))
+    const { result } = renderHook(() => useStudioChanges({ manuscript, session: pendingSession(), signedIn: true, editChapter: vi.fn(), canRevisePlan: false, onNeedPass }))
+    await act(async () => { await result.current.apply({ scope: 'chapter', selected: ['shorter'], note: '', taskId: 't1' }) })
+    expect(onNeedPass).toHaveBeenCalledTimes(1)
   })
 
   it('bez potvrđene verzije ništa se ne mijenja, a drugi pritisak dok se ona sprema ne pokreće drugu izmjenu', async () => {

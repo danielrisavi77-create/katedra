@@ -50,9 +50,15 @@ function request() {
 function setup(event, { insertError = null } = {}) {
   const inserts = []
   let replay = false
+  const session = event.data.object
+  const refundCreate = vi.fn().mockResolvedValue({ id: 're_1', status: 'succeeded', payment_intent: session.payment_intent, amount: session.amount_total, currency: session.currency })
   const rpc = vi.fn(async (name) => {
+    if (name === 'claim_katedra_pass_refund') return { data: { session_id: session.id, payment_intent_id: session.payment_intent, amount: session.amount_total, currency: session.currency, status: 'requested', lease_token: 'l', refund_id: null, creation_attempted_at: null }, error: null }
+    if (['mark_katedra_refund_attempt', 'record_katedra_pass_refund'].includes(name)) return { data: null, error: null }
     if (name === 'read_katedra_pass_refund') return { data: null, error: null }
     if (name === 'katedra_grant') return { data: null, error: null }
+    if (name === 'katedra_bind_pass_payment') return { data: { status: 'bound' }, error: null }
+    if (name === 'katedra_revoke_pass') return { data: { status: 'recorded' }, error: null }
     throw new Error('unexpected rpc ' + name)
   })
   const from = vi.fn((table) => {
@@ -72,9 +78,9 @@ function setup(event, { insertError = null } = {}) {
   mocks.createAdminClient.mockReturnValue({ rpc, from })
   mocks.getStripe.mockReturnValue({
     webhooks: { constructEvent: () => event },
-    refunds: { list: vi.fn().mockResolvedValue({ data: [], has_more: false }) },
+    refunds: { create: refundCreate, list: vi.fn().mockResolvedValue({ data: [], has_more: false }) },
   })
-  return { rpc, from, inserts }
+  return { rpc, from, inserts, refundCreate }
 }
 
 beforeEach(() => {
@@ -103,20 +109,18 @@ describe('POST /api/webhook withdrawal waiver gate', () => {
     ['ack false', { withdrawal_waiver_ack: 'false', withdrawal_waiver_version: WITHDRAWAL_WAIVER_COPY_VERSION }, 'waiver_ack_missing'],
     ['no version', { withdrawal_waiver_ack: 'true' }, 'waiver_version_unknown'],
     ['unknown version', { withdrawal_waiver_ack: 'true', withdrawal_waiver_version: 'izmisljena-verzija' }, 'waiver_version_unknown'],
-  ])('grants nothing and flags manual review: %s', async (_label, waiver, reason) => {
-    const { rpc, from, inserts } = setup(paidEvent({ ...baseMetadata, ...waiver }, 'cs_no_waiver'))
+  ])('grants nothing and returns the money: %s', async (_label, waiver, reason) => {
+    const { rpc, inserts, refundCreate } = setup(paidEvent({ ...baseMetadata, ...waiver }, 'cs_no_waiver'))
     const response = await POST(request())
     expect(response.status).toBe(200)
     expect(inserts).toEqual([])
-    expect(from).not.toHaveBeenCalled()
-    expect(rpc).not.toHaveBeenCalled()
-    expect(mocks.createAdminClient).not.toHaveBeenCalled()
+    expect(refundCreate).toHaveBeenCalledTimes(1)
+    expect(rpc.mock.calls.some(([name]) => name === 'katedra_grant')).toBe(false)
     expect(mocks.send).not.toHaveBeenCalled()
     const logged = vi.mocked(console.error).mock.calls.map(([line]) => String(line)).join('\n')
-    expect(logged).toContain('paid_session_withdrawal_waiver_manual_review')
+    expect(logged).toContain('undeliverable_payment_refunded')
     expect(logged).toContain('cs_no_waiver')
     expect(logged).toContain(reason)
-    expect(logged).toContain('manual_review_required')
   })
 })
 

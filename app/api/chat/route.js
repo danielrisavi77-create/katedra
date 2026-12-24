@@ -295,7 +295,7 @@ async function handlePOST(req, requestContext = {}) {
   if (process.env.NODE_ENV === 'production' && !billingContractEnabled) {
     return json(503, { error: 'Naplate AI usluga još nije konfigurirana za siguran rad.' })
   }
-  // v3 (Lekta 0215): rezervacija tereti proracun placenog Passa projekta, ne dnevni strop korisnika.
+  // v3 (Lekta 0219): rezervacija tereti proracun placenog Passa projekta, ne dnevni strop korisnika.
   const reservation = useDistributedRateLimit
     ? await reserveDistributedRequest(db, {
       userId,

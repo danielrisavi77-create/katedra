@@ -15,7 +15,7 @@ export type LiveTaskStatus = 'pending' | 'running' | 'done' | 'needs_decision' |
 export type LiveSessionPhase = 'idle' | 'running' | 'pausing' | 'paused' | 'stopped' | 'completed' | 'failed'
 export type LiveSessionSource = 'chat' | 'agent'
 export type LiveChapterDecision = 'pending' | 'accepted' | 'rejected'
-export type LiveErrorKind = 'billing' | 'auth' | 'limit' | 'policy' | 'generic'
+export type LiveErrorKind = 'billing' | 'budget' | 'auth' | 'limit' | 'policy' | 'generic'
 
 export interface LiveTask {
   id: string

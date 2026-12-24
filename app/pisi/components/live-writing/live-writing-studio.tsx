@@ -28,7 +28,7 @@ import { WorkOverview, type OverviewTab } from './work-overview'
 const WholeWork = lazy(() => import('./whole-work').then((module) => ({ default: module.WholeWork })))
 const PageCounter = lazy(() => import('./whole-work').then((module) => ({ default: module.PageCounter })))
 
-/** Proracun AI pisanja iz zadnjeg odgovora posluzitelja (Lekta 0215). */
+/** Proracun AI pisanja iz zadnjeg odgovora posluzitelja (Lekta 0219). */
 export interface StudioBudget {
   scope: 'pass' | 'daily'
   total: number
@@ -105,7 +105,7 @@ export function liveHeadline(session: LiveSession, decisionsElsewhere = false): 
 
 /** Rukopis za kuku izmjena kad ga domaćin nije dao; izmjene su tada isključene, pa se nikad ne šalje. */
 const NO_MANUSCRIPT = createManuscript({ projectId: '', workType: 'z', now: '1970-01-01T00:00:00.000Z' })
-const ERROR_TITLE: Record<string, string> = { billing: 'Treba Pass', auth: 'Treba prijava', limit: 'Limit je dosegnut', policy: 'Fakultet ne dopušta AI tekst', generic: 'Pisanje je stalo' }
+const ERROR_TITLE: Record<string, string> = { billing: 'Treba Pass', auth: 'Treba prijava', budget: 'AI proračun Passa je iskorišten', limit: 'Limit je dosegnut', policy: 'Fakultet ne dopušta AI tekst', generic: 'Pisanje je stalo' }
 
 /** Radni stol: tamno zaglavlje s koracima, rad kao list u fontu fakulteta, agenti u tekstu i traka s onim tko upravo radi. */
 export function LiveWritingStudio(props: LiveWritingStudioProps) {
@@ -284,7 +284,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
               {words > 0 && <span className="lws-words">{words.toLocaleString('hr-HR')} riječi</span>}
             </div>
           )}
-          {session.error && <div className="lws-banner" role="alert" data-kind={session.error.kind}><strong>{ERROR_TITLE[session.error.kind] ?? ERROR_TITLE.generic}</strong><span>{session.error.message}</span>{session.error.kind === 'billing' && props.onNeedPass && <button type="button" className="lws-btn" onClick={props.onNeedPass}>Otvori Pass</button>}</div>}
+          {session.error && <div className="lws-banner" role="alert" data-kind={session.error.kind}><strong>{ERROR_TITLE[session.error.kind] ?? ERROR_TITLE.generic}</strong><span>{session.error.message}</span>{(session.error.kind === 'billing' || session.error.kind === 'budget') && props.onNeedPass && <button type="button" className="lws-btn" onClick={props.onNeedPass}>Otvori Pass</button>}</div>}
           <div className="lws-scroll" ref={scrollRef} tabIndex={0} aria-label="Dokument koji nastaje">
             <div className="lws-page">
               {!chapterStarted && session.assumptions && session.assumptions.length > 0 && !dismissed.has('assumptions') && (

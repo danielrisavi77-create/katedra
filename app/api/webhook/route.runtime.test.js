@@ -21,12 +21,15 @@ const projectId = '11111111-1111-4111-8111-111111111111'
 const waiverMetadata = withdrawalWaiverMetadata(new Date('2026-11-29T10:00:00.000Z'))
 function refundLedgerRpc() {
   return vi.fn(async (name) => {
+    if (name === 'katedra_pass_purchase_state') return { data: { status: 'active' }, error: null }
+    if (name === 'lock_paid_project') return { data: null, error: { code: '23514', message: 'Paid project lock snapshot does not match' } }
     if (name === 'read_katedra_pass_refund') return { data: null, error: null }
     if (name === 'claim_katedra_pass_refund') return { data: {
       session_id: 'cs_second', payment_intent_id: 'pi_second', amount: 12990, currency: 'eur',
       lease_token: 'lease-1', refund_id: null, status: 'requested', creation_attempted_at: null,
     }, error: null }
     if (['mark_katedra_refund_attempt', 'record_katedra_pass_refund'].includes(name)) return { data: null, error: null }
+    if (name === 'katedra_revoke_pass') return { data: { status: 'recorded' }, error: null }
     throw new Error('Duplicate payment must not grant a wallet or entitlement')
   })
 }
@@ -64,7 +67,7 @@ describe('POST /api/webhook runtime guards', () => {
       metadata: { ...waiverMetadata, user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski', tokens: '12000000', amount_eur: '129.9' },
     } } }) }, refunds: { list: vi.fn().mockResolvedValue({ data: [refundEvidence('re_recovered', 'succeeded')], has_more: false }) } })
     expect((await POST(request())).status).toBe(200)
-    expect(from.mock.calls).toEqual([['katedra_projects']])
+    expect(from.mock.calls).toEqual([['entitlements'], ['katedra_projects']])
     expect(rpc.mock.calls.some(([name]) => name === 'katedra_grant')).toBe(false)
   })
   it.each([
@@ -89,7 +92,7 @@ describe('POST /api/webhook runtime guards', () => {
     }) }, refunds: { list: vi.fn().mockResolvedValue({ data: [], has_more: false }) } })
     let inserted = false
     const replayFilters = []
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: null })
+    const rpc = vi.fn(async (name) => ({ data: name === 'katedra_bind_pass_payment' ? { status: 'bound' } : null, error: null }))
     const db = {
       rpc,
       from(table) {
@@ -153,78 +156,30 @@ describe('POST /api/webhook runtime guards', () => {
     await expect(response.text()).resolves.toBe('billing storage unavailable')
   })
 
-  it('rejects a paid event whose product metadata disagrees with the server catalog', async () => {
+  it.each([
+    ['product metadata that disagrees with the server catalog', { product_id: 'katedra_pass_seminarski' }, 'graduate'],
+    ['a project whose work type no longer matches the purchased Pass', {}, 'seminar'],
+  ])('refunds instead of granting for %s', async (_label, metadata, workType) => {
     mocks.getKatedraPackage.mockReturnValue({ productId: 'katedra_pass_diplomski', tokens: 12_000_000, eur: 129.9, workType: 'graduate' })
-    mocks.getStripe.mockReturnValue({
-      webhooks: { constructEvent: vi.fn().mockReturnValue({
-        type: 'checkout.session.completed',
-        data: { object: {
-          id: 'cs_wrong_product_metadata',
-          mode: 'payment',
-          payment_status: 'paid',
-          currency: 'eur',
-          amount_total: 12_990,
-          metadata: { ...waiverMetadata,
-            user_id: 'user-1',
-            academic_project_id: projectId,
-            product_key: 'diplomski',
-            product_id: 'katedra_pass_seminarski',
-            topic: 'Digitalizacija javne uprave',
-            lock_confirmation: 'true',
-            tokens: '12000000',
-            amount_eur: '129.9',
-          },
-        } },
-      }) },
-    })
-
-    const response = await POST(request())
-
-    expect(response.status).toBe(400)
-    expect(mocks.createAdminClient).not.toHaveBeenCalled()
-  })
-
-  it('rejects a paid event whose project work type disagrees with the purchased Pass', async () => {
-    mocks.getKatedraPackage.mockReturnValue({ productId: 'katedra_pass_diplomski', tokens: 12_000_000, eur: 129.9, workType: 'graduate' })
-    const db = {
-      from() {
-        const query = {
-          select() { return query },
-          eq() { return query },
-          async maybeSingle() {
-            return { data: { user_id: 'user-1', project_id: projectId, work_type_canonical: 'seminar', topic: 'Tema' }, error: null }
-          },
-        }
-        return query
-      },
+    const create = vi.fn().mockResolvedValue(refundEvidence('re_second', 'succeeded'))
+    const query = {
+      select: () => query, eq: () => query, insert: () => { throw new Error('must not grant') },
+      maybeSingle: async () => ({ data: { user_id: 'user-1', project_id: projectId, work_type_canonical: workType, topic: 'Tema' }, error: null }),
     }
-    mocks.createAdminClient.mockReturnValue(db)
+    const rpc = refundLedgerRpc()
+    mocks.createAdminClient.mockReturnValue({ rpc, from: () => query })
     mocks.getStripe.mockReturnValue({
-      webhooks: { constructEvent: vi.fn().mockReturnValue({
-        type: 'checkout.session.completed',
-        data: { object: {
-          id: 'cs_wrong_project_product',
-          mode: 'payment',
-          payment_status: 'paid',
-          currency: 'eur',
-          amount_total: 12_990,
-          metadata: { ...waiverMetadata,
-            user_id: 'user-1',
-            academic_project_id: projectId,
-            product_key: 'diplomski',
-            product_id: 'katedra_pass_diplomski',
-            topic: 'Tema',
-            lock_confirmation: 'true',
-            tokens: '12000000',
-            amount_eur: '129.9',
-          },
-        } },
-      }) },
+      webhooks: { constructEvent: () => ({ type: 'checkout.session.completed', data: { object: {
+        id: 'cs_second', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_second', currency: 'eur', amount_total: 12_990,
+        metadata: { ...waiverMetadata, user_id: 'user-1', academic_project_id: projectId, product_key: 'diplomski', product_id: 'katedra_pass_diplomski',
+          topic: 'Tema', lock_confirmation: 'true', tokens: '12000000', amount_eur: '129.9', ...metadata },
+      } } }) },
+      refunds: { create, list: vi.fn().mockResolvedValue({ data: [], has_more: false }) },
     })
-
     const response = await POST(request())
-
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(200)
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(rpc.mock.calls.some(([name]) => name === 'katedra_grant')).toBe(false)
   })
 
   it('fails closed before granting a paid session when production project locks are disabled', async () => {
@@ -341,14 +296,16 @@ describe('POST /api/webhook runtime guards', () => {
 
     expect(response.status).toBe(refundStatus === 'succeeded' ? 200 : 500)
     expect(await response.text()).toBe(refundStatus === 'succeeded' ? 'ok' : 'duplicate refund pending')
-    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'katedra_pass_purchase_state', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund', ...(refundStatus === 'succeeded' ? ['katedra_revoke_pass'] : [])])
     expect(refundCreate).toHaveBeenCalledWith(
       { payment_intent: 'pi_second' },
       { idempotencyKey: 'katedra-duplicate-pass-cs_second', timeout: 10_000, maxNetworkRetries: 0 },
     )
     expect(calls).toEqual([
+      ['from', 'entitlements'], // je li ova sesija već dodijeljena
       ['from', 'katedra_projects'],
       ['from', 'entitlements'],
+      ['from', 'entitlements'], // neposredno prije povrata: nije li je u međuvremenu dodijelila druga isporuka
     ])
   })
 
@@ -386,7 +343,7 @@ describe('POST /api/webhook runtime guards', () => {
         if (name === 'lock_paid_project') return Promise.resolve({ data: {
           lock_id: 'lock-1', user_id: 'user-1', project_id: projectId, topic: 'Digitalizacija javne uprave', work_type: 'diplomski', product_key: 'diplomski', payment_id: 'cs_first', locked_at: '2026-08-14T10:00:00.000Z', status: 'locked',
         }, error: null })
-        return Promise.resolve({ data: null, error: null })
+        return Promise.resolve({ data: name === 'katedra_bind_pass_payment' ? { status: 'bound' } : null, error: null })
       },
       from(table) {
         calls.push(['from', table])
@@ -482,8 +439,9 @@ describe('POST /api/webhook runtime guards', () => {
       { payment_intent: 'pi_second' },
       { idempotencyKey: 'katedra-duplicate-pass-cs_second', timeout: 10_000, maxNetworkRetries: 0 },
     )
-    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund'])
+    expect(db.rpc.mock.calls.map(([name]) => name)).toEqual(['read_katedra_pass_refund', 'lock_paid_project', 'claim_katedra_pass_refund', 'mark_katedra_refund_attempt', 'record_katedra_pass_refund', 'katedra_revoke_pass'])
     expect(calls).toEqual([
+      ['from', 'entitlements'],
       ['from', 'katedra_projects'],
       ['from', 'entitlements'],
       ['from', 'katedra_project_locks'],

@@ -87,7 +87,7 @@ export function buildChatLiveTasks(manuscript: ManuscriptV1): LiveTask[] {
 export function classifyChatError(error: unknown): { kind: LiveErrorKind; message: string } {
   if (error instanceof ChatStreamError) {
     if (error.status === 401) return { kind: 'auth', message: error.message }
-    if (error.reason === 'budget') return { kind: 'limit', message: error.message }
+    if (error.reason === 'budget') return { kind: 'budget', message: error.message }
     if (error.status === 402) return { kind: /limit/i.test(error.message) ? 'limit' : 'billing', message: error.message }
     // Institucijska politika: fakultet ne dopušta AI tekst. Ne zaobilazi se, pisanje staje.
     if (error.status === 403) return { kind: 'policy', message: error.message }
@@ -186,7 +186,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const [continueTick, setContinueTick] = useState(0)
   const continueHandledRef = useRef(0)
   const forbiddenRef = useRef<Promise<Record<string, unknown> | null> | null>(null)
-  /** Preostali proracun Passa iz zadnjeg uspjesnog odgovora (Lekta 0215, ugovor v3); null bez podatka. */
+  /** Preostali proracun Passa iz zadnjeg uspjesnog odgovora (Lekta 0219, ugovor v3); null bez podatka. */
   const [budget, setBudget] = useState<StudioBudget | null>(null)
   const trackResponse = useCallback((response: Response) => {
     forbiddenRef.current = response.status === 403 ? response.clone().json().then((body) => (body && typeof body === 'object' ? body as Record<string, unknown> : null)).catch(() => null) : null

@@ -42,7 +42,7 @@ export async function chatResponseMessage(response: Response): Promise<string> {
   return (await chatResponseFailure(response)).message
 }
 
-/** Preostali proracun iz zaglavlja uspjesnog `/api/chat` odgovora (Lekta 0215, ugovor v3); inace null. */
+/** Preostali proracun iz zaglavlja uspjesnog `/api/chat` odgovora (Lekta 0219, ugovor v3); inace null. */
 export function readBudgetHeaders(response: Pick<Response, 'headers'>): { scope: 'pass' | 'daily'; total: number; remaining: number } | null {
   const scope = response.headers.get('x-katedra-budget-scope')
   const total = Number(response.headers.get('x-katedra-budget-total'))

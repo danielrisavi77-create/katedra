@@ -31,6 +31,16 @@ describe('PassDialog', () => {
     expect(screen.getAllByRole('checkbox').every(checkbox => !(checkbox as HTMLInputElement).checked)).toBe(true)
   })
 
+  it('uz potrošen Pass objašnjava dokup, a prvoj kupnji ne', () => {
+    const props = { open: true, projectId: 'project-1', workType: 's' as const, onClose: vi.fn(), sellablePasses: ALL }
+    const view = render(<PassDialog {...props} topUp />)
+    expect(screen.getByText(/još jedan proračun/)).toBeTruthy()
+    for (const next of [<PassDialog key="a" {...props} />, <PassDialog key="b" {...props} topUp sellablePasses={[]} />]) {
+      view.rerender(next)
+      expect(screen.queryByText(/još jedan proračun/)).toBeNull()
+    }
+  })
+
   it('keeps keyboard focus in the legal summary and closes only the inner dialog', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()

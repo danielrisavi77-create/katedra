@@ -220,7 +220,7 @@ kontekst do granice zadan je u znakovima, pa uz skuplju tokenizaciju i on raste 
 Benchmark nacrta mjeri oko 2,1 tokena po riječi (`lib/server/writing-engine/output-cap.ts`), pa je konzervativni
 stupac bliži stvarnom trošku od zadanih 1,6.
 
-**Odluka vlasnika (otvoreno): proračun Passa.** Prijedlog iz Lekta 0215 (1,0M / 1,5M / 2,0M jedinica)
+**Odluka vlasnika (otvoreno): proračun Passa.** Prijedlog iz Lekta 0219 (1,0M / 1,5M / 2,0M jedinica)
 uz granicu od 60.000 znakova pokriva 2,9 do 3,3 rada uz 1,6 tokena po riječi i 2,2 do 2,5 uz konzervativnih
 2,2, a ne oko četiri kao uz 20.000 (4,6 do 4,9 uz 1,6; 3,4 do 3,7 uz 2,2). Za oko četiri rada uz 2,2 tokena po
 riječi proračun bi trebao biti oko 1,6M / 2,8M / 3,4M jedinica (najgori stvarni trošak oko 6,5 / 11,1 /

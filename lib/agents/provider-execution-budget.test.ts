@@ -4,7 +4,7 @@ import { executeRecoveredProviderOperation } from './provider-execution-recovery
 import { AgentStepBlockedError } from './step-errors'
 import { AgentBillingReconciliationError } from './billing-errors'
 
-// Autopilot na serveru (Lekta 0215, ugovor v3): iscrpljen proracun Passa zaustavlja korak jasnom
+// Autopilot na serveru (Lekta 0219, ugovor v3): iscrpljen proracun Passa zaustavlja korak jasnom
 // porukom, bez poziva providera i bez cekanja rekoncilijacije.
 function operation() {
   return { userId: 'user-1', projectId: 'project-1', runId: 'run-1', requestId: 'budget-request',

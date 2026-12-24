@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
+// Pass ima proračun za AI; odbijanje bez njega pokriva route.repurchase.test.js.
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => ({ select: () => ({ eq: (_c, workType) => ({ maybeSingle: async () => ({ data: { work_type: workType }, error: null }) }) }) }) }) }))
 vi.mock('@/lib/stripe', () => ({ getStripe: mocks.getStripe }))
 vi.mock('@/lib/stripe/catalog', () => ({
   KATEDRA_PACKAGES: { diplomski: { eur: 129.9, tokens: 12_000_000, name: 'Diplomski Pass', workType: 'graduate' } },
@@ -127,6 +129,7 @@ describe('POST /api/checkout runtime guards', () => {
         { data: { user_id: 'user-daniel', project_id: projectId, guest_project_id: null, work_type_canonical: 'graduate', topic: 'Tema' }, error: null },
         { data: { project_id: projectId, work_type_canonical: 'graduate', topic: 'Tema' }, error: null },
         { data: null, error: null },
+        { data: null, error: null }, // katedra_project_locks: projekt još nema bravu
       ]),
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-daniel', email: 'danielrisavi77@gmail.com', email_confirmed_at: '2026-08-15T10:00:00.000Z' } } }) },
     })

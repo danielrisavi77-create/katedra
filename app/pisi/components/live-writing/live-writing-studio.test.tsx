@@ -51,6 +51,16 @@ describe('LiveWritingStudio', () => {
     expect(within(document.getElementById('lws-chapter-c2') as HTMLElement).queryByRole('note')).toBeNull()
   })
 
+  it('uz iskorišten proračun nudi Pass, a uz drugi limit ne', () => {
+    const failed = (kind: 'budget' | 'limit') => build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'Poruka. Referenca: abc-1', kind }])
+    const onNeedPass = vi.fn()
+    const view = render(<LiveWritingStudio session={failed('budget')} onNeedPass={onNeedPass} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Otvori Pass' }))
+    expect(onNeedPass).toHaveBeenCalledTimes(1)
+    view.rerender(<LiveWritingStudio session={failed('limit')} onNeedPass={onNeedPass} />)
+    expect(screen.queryByRole('button', { name: 'Otvori Pass' })).toBeNull()
+  })
+
   it('renders an error state with its message', () => {
     const session = build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'Aktiviraj Pass za ovaj projekt.', kind: 'billing' }])
     render(<LiveWritingStudio session={session} />)

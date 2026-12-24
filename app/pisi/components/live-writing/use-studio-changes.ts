@@ -123,7 +123,7 @@ export function useStudioChanges(options: StudioChangesOptions) {
               return { ok: false, message: 'Izmjena je prekinuta.' }
             }
             attempt.fail()
-            if (error instanceof ChatStreamError && error.status === 402 && error.reason !== 'budget') onNeedPass?.()
+            if (error instanceof ChatStreamError && error.status === 402 && error.reason !== 'cap-reached') onNeedPass?.()
             // Što je do sada primijenjeno ostaje kao prijedlog; prethodni tekst je spremljen za povrat.
             if (history.length > 1) setPrevious((current) => ({ ...current, [task.id]: [...(current[task.id] || []), history[0]] }))
             return { ok: false, message: error instanceof Error ? error.message : 'Izmjena nije uspjela.' }
