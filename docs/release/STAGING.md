@@ -130,6 +130,21 @@ U Stripe test načinu dodaj webhook endpoint
 Aplikacija ne koristi Stripe publishable ključ (checkout se otvara s poslužitelja),
 pa ga ne treba postaviti.
 
+### 5. Raspored povrata
+
+Povrat dvostruke uplate dovršava `POST /api/internal/refund-reconciliation`. Rutu ništa ne zakazuje: nema je u
+`netlify.toml`, GitHub Actionsu ni Lektinu repozitoriju (provjereno 2026-12-24). Bez rasporeda povrat koji ne uspije
+odmah ostaje otvoren, a brisanje tog računa stoji na `billing_unreconciled`. Vrijedi i za produkciju, prije prodaje.
+
+- Zakaži poziv svakih 5 minuta (npr. Supabase Cron, vrsta "HTTP request"), metoda `POST`, bez tijela, zaglavlje
+  `x-katedra-agent-worker-token` s vrijednošću `KATEDRA_AGENT_WORKER_TOKEN` tog okruženja, najdulji dopušteni timeout.
+  Token treba i kad server autopilot nije uključen; ne upisuj ga u Git.
+- Potreban je i `KATEDRA_PROJECT_LOCKS_ENABLED=true` te migracija Lekta `0221`.
+- Ispravan odgovor je `200` s `checked`, `succeeded`, `pending` i `deferred`. `401` je krivi token, `503` nedostaje
+  zastavica, baza ili Stripe.
+- Povrat koji ostane `failed` ili `canceled` ruta nikad ne ponavlja sama. Napravi novi povrat punog iznosa u Stripeu;
+  ruta ga sama nađe i zapiše u sljedeća dva poziva.
+
 ### Preflight
 
 `npm run preflight:production` i `npm run preflight:agentic` simulaciju

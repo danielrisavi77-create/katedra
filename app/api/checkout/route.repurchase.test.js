@@ -14,9 +14,11 @@ const projectId = '11111111-1111-4111-8111-111111111111'
 const svjeze = () => new Date(Date.now() - 3600_000).toISOString()
 const lockRow = { lock_id: 'l', user_id: 'user-1', project_id: projectId, topic: 'Tema', work_type: 'diplomski', product_key: 'diplomski', payment_id: 'cs_stara', locked_at: '2026-12-01T00:00:00Z', status: 'locked' }
 
-async function buy({ active = null, lock = null, previous = { id: 'e-1' }, state = null, rpcError = null, lockError = null, refund = null } = {}) {
+async function buy({ active = null, lock = null, previous = { id: 'e-1' }, state = null, rpcError = null, lockError = null, refund = null, budget = { data: { work_type: 'diplomski' }, error: null }, adminError = null } = {}) {
   const rpc = vi.fn(async (name) => name === 'read_katedra_pass_refund' ? { data: refund, error: null } : { data: state ? { status: state } : null, error: rpcError })
-  mocks.createAdminClient.mockReturnValue({ rpc })
+  const budgetEq = vi.fn(() => ({ maybeSingle: async () => { if (budget instanceof Error) throw budget; return budget } }))
+  const adminFrom = vi.fn(() => ({ select: () => ({ eq: budgetEq }) }))
+  mocks.createAdminClient.mockImplementation(() => { if (adminError) throw adminError; return { rpc, from: adminFrom } })
   mocks.createClient.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: 'user-1', email: 's@example.test' } } }) },
     from(table) {
@@ -30,7 +32,7 @@ async function buy({ active = null, lock = null, previous = { id: 'e-1' }, state
   })
   const response = await POST(new Request('http://localhost/api/checkout', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost' },
     body: JSON.stringify({ package: 'diplomski', projectId, topic: 'Tema', lockConfirmation: true, withdrawalWaiver: true, withdrawalWaiverVersion: WITHDRAWAL_WAIVER_COPY_VERSION }) }))
-  return { status: response.status, body: await response.json(), rpc }
+  return { status: response.status, body: await response.json(), rpc, adminFrom, budgetEq }
 }
 
 beforeEach(() => {
@@ -66,4 +68,31 @@ it.each([
   const result = await buy(stanje)
   expect([result.status, mocks.create.mock.calls.length]).toEqual([status, 0])
   expect(result.body.error).toMatch(poruka)
+})
+
+it('prije naplate čita proračun za AI baš za kupljeni Pass', async () => {
+  const { status, adminFrom, budgetEq } = await buy()
+  expect(status).toBe(200)
+  expect(adminFrom.mock.calls).toEqual([['katedra_pass_budgets']])
+  expect(budgetEq.mock.calls).toEqual([['work_type', 'diplomski']])
+  expect(budgetEq.mock.invocationCallOrder[0]).toBeLessThan(mocks.create.mock.invocationCallOrder[0])
+})
+it('Pass bez proračuna odbija istom porukom kao neprodajni Pass', async () => {
+  const result = await buy({ budget: { data: null, error: null } })
+  vi.stubEnv('KATEDRA_SELLABLE_PASSES', '')
+  const neprodajni = await buy()
+  expect([result.status, result.body]).toEqual([403, neprodajni.body])
+  expect(result.body.code).toBe('pass_not_sellable')
+  expect(mocks.create).not.toHaveBeenCalled()
+})
+it.each([
+  ['greška baze', { data: null, error: { code: 'PGRST205' } }], ['prekid veze', new Error('fetch failed')],
+])('ne naplaćuje kad proračun nije čitljiv: %s', async (_ime, budget) => {
+  const result = await buy({ budget })
+  expect([result.status, mocks.create.mock.calls.length]).toEqual([503, 0])
+  expect(result.body.error).toMatch(/Ništa nije naplaćeno/)
+})
+it('ne naplaćuje bez poslužiteljskog ključa za bazu', async () => {
+  const { status } = await buy({ adminError: new Error('Missing service role') })
+  expect([status, mocks.create.mock.calls.length]).toEqual([503, 0])
 })

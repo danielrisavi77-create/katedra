@@ -71,7 +71,7 @@ async function handlePOST(req) {
   const pkg = KATEDRA_PACKAGES[pkgKey]
   if (!pkg) return Response.json({ error: 'Nepoznat paket.' }, { status: 400 })
   // Samo dokazani Passovi (KATEDRA_SELLABLE_PASSES); zadano nista nije kupljivo.
-  if (!isPassSellable(pkgKey)) return Response.json({ error: 'Ovaj Pass uskoro stiže i trenutačno se ne prodaje.', code: 'pass_not_sellable' }, { status: 403 })
+  if (!isPassSellable(pkgKey)) return passNotSellable()
   projectId = typeof projectId === 'string' ? projectId.trim() : ''
   if (!projectId) return Response.json({ error: 'Nedostaje projekt. Spremi radni prostor prije kupnje.' }, { status: 400 })
 
@@ -129,6 +129,9 @@ async function handlePOST(req) {
     return Response.json({ error: 'Plaćanje trenutno nije konfigurirano.' }, { status: 503 })
   }
 
+  const noBudget = await refuseWithoutPassBudget({ userId: user.id, projectId: project.project_id, productKey: pkgKey })
+  if (noBudget) return noBudget
+
   try {
     const stripe = getStripe()
     const session = await stripe.checkout.sessions.create({
@@ -161,6 +164,30 @@ async function handlePOST(req) {
     logOperationalEvent({ eventName: 'checkout_stripe_session_failed', userId: user.id, projectId: project.project_id, error }, 'error')
     return Response.json({ error: 'Plaćanje trenutno nije dostupno.' }, { status: 500 })
   }
+}
+
+function passNotSellable() {
+  return Response.json({ error: 'Ovaj Pass uskoro stiže i trenutačno se ne prodaje.', code: 'pass_not_sellable' }, { status: 403 })
+}
+
+/**
+ * Pass bez retka u katedra_pass_budgets (Lekta 0219) baza ne pušta do AI-ja, pa se ne smije ni naplatiti. pkgKey je isti
+ * rječnik kao work_type. Tablicu čita samo service_role. Vraća odgovor ili null.
+ */
+async function refuseWithoutPassBudget({ userId, projectId, productKey }) {
+  let result
+  try {
+    result = await createAdminClient().from('katedra_pass_budgets').select('work_type').eq('work_type', productKey).maybeSingle()
+  } catch (error) {
+    result = { error }
+  }
+  if (!result || result.error) {
+    logOperationalEvent({ eventName: 'checkout_pass_budget_lookup_failed', userId, projectId, error: result?.error }, 'error')
+    return Response.json({ error: 'Provjera Passa nije uspjela. Ništa nije naplaćeno; pokušaj ponovno.' }, { status: 503 })
+  }
+  if (result.data) return null
+  logOperationalEvent({ eventName: 'checkout_pass_budget_missing', reason: productKey, userId, projectId }, 'error')
+  return passNotSellable()
 }
 
 // Isti rok kao u Lekta 0227 (lock_paid_project): Stripe ponavlja događaj do tri dana, pa uplata bez Passa nakon četiri
