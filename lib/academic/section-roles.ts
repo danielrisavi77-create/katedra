@@ -121,3 +121,10 @@ export function sectionRole(
   if (kind === 'frontmatter') return 'uvod'
   return 'razrada'
 }
+
+/** Dijelovi rada bez naslovnice, zahvale i popisa. Uvezeni rad bez naslova sav je u početku dokumenta, pa tada ostaje cijel. */
+export function withoutApparatus<T extends { title: string }>(parts: readonly T[], size: (part: T) => number, least = 0): readonly T[] {
+  const total = (list: readonly T[]) => list.reduce((sum, part) => sum + size(part), 0)
+  const rest = parts.filter((part) => !isApparatusTitle(part.title))
+  return total(rest) > Math.max(least, total(parts.filter((part) => part.title.trim() === PREAMBLE_TITLE))) ? rest : parts
+}

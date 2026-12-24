@@ -27,6 +27,8 @@ const hr = (value: number): string => String(value).replace('.', ',')
 const LEAD = /^(?:(?:više\s+)?(?:o\s+tome\s+)?(?:vidi|vidjeti|usp\.|usporedi|v\.|cf\.|prema)\s*:?\s+)+/iu
 /** "Horvat, Naslov, 1991. Navedeno prema: Kovač": na popisu stoji izvor koji je student čitao, iza "prema". */
 const VIA = /(?<!\p{L})(?:navedeno|citirano|preuzeto|cit\.|nav\.)\s+(?:prema|iz|u)(?!\p{L})/iu
+/** "Horvat, I., Naslov, str. 37., iz Kovač, M. (2006) ...": iza stranice stoji izvor koji je student čitao. */
+const VIA_WORK = /\d\.?\s*,\s*(?:iz|u|prema)\s*:?\s+(\p{Lu}[\p{L}'’-]{2,})\s*,\s*\p{Lu}/u
 /** Propisi, sudske odluke i riječi kojima počinje objašnjenje nemaju prezime koje bi se tražilo na popisu. */
 const NOT_AN_AUTHOR = /^(?:primjerice|naime|dakle|također|međutim|isto|ovdje|ukupno|podaci|zakon|ustav|pravilnik|uredba|direktiva|odluka|presuda|rješenje|članak|strategija|konvencija|narodne|službeni)(?!\p{L})/iu
 const nameTokens = (text: string): string[] => (text.match(/\p{L}[\p{L}'’-]{2,}/gu) ?? []).flatMap((word) => [word, ...word.split('-')])
@@ -64,6 +66,9 @@ export function footnoteIssues(blocks: readonly TextBlock[], sources: readonly M
     } else if (finding.id === 'fusnota-siroce') {
       used.add(at)
       if (!authors.length || !looksLikeCitation(item.clean) || NOT_AN_AUTHOR.test(item.clean) || VIA.test(item.clean)) continue
+      // Bez riječi "navedeno prema" preskače se samo kad je drugi autor doista na popisu.
+      const via = VIA_WORK.exec(item.clean)?.[1]
+      if (via && authors.some((author) => foldSurname(author) === foldSurname(via))) continue
       const name = footnoteSurname(item.clean) ?? ''
       const known = orphans.get(foldSurname(name))
       if (known) { if (known.places.length < MAX_PLACES) known.places.push(place(item)); continue }
@@ -152,6 +157,12 @@ export function calculationIssues(blocks: readonly TextBlock[]): TextResult {
 // ------------------------------------------------------------------ statistika
 
 const P_VALUE = /(?<!\p{L})p\s*(?:[=<>≤≥]|<=|>=)\s*0?[,.]\d/iu
+/** Veliko P je i korak navoja, snaga ili tlak: p-vrijednost je uz riječ iz statistike ili kao prag ("P < 0,05"). */
+const CAPITAL_P = /(?<!\p{L})P\s*(?:[=>≥]|>=)/gu
+const STATISTICAL = /znača[jn]|signifikan|statisti|hipotez|korelac|povezanost|razlik|regresij|varijanc|t-test|χ/iu
+const statisticalText = (text: string): string => (STATISTICAL.test(text) ? text : text.replace(CAPITAL_P, ' '))
+/** "#H5" i "H2.html" u web-adresi nisu oznake hipoteza. */
+const withoutUrls = (text: string): string => text.replace(/(?:https?:\/\/|www\.)\S+/giu, ' ')
 /** Prag naveden riječima ili u legendi tablice, šire od uzoraka u checkStatistics: ovdje je propušten nalaz bolji od lažnog. */
 const ALPHA_NAMED = /α|(?<!\p{L})alfa(?!\p{L})|(?:razin|prag|granic|nivo)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:značajn|signifikant|rizik|pouzdanost)|\*\s*p\s*[<≤]/iu
 const TEST_NAMED = /test|korelacij|regresij|anova|varijanc|pearson|spearman|kvadrat|χ|chi/iu
@@ -176,7 +187,7 @@ export function statisticsIssues(blocks: readonly TextBlock[]): TextResult {
   let read = false
   let own: ReviewPlace | null = null
   for (const { block, text } of prose) {
-    if (!P_VALUE.test(text)) continue
+    if (!P_VALUE.test(statisticalText(text))) continue
     read = true
     const all = commonSentences(text)
     own ??= EARLY.has(block.role) || CITED.test(block.text) ? null : placeOf(block, clip(all.find((item) => P_VALUE.test(item)) ?? text))
@@ -201,14 +212,14 @@ export function statisticsIssues(blocks: readonly TextBlock[]): TextResult {
   }
   const conclusion = prose.filter(({ block }) => block.role === 'zakljucak').map(({ text }) => text).join(' ')
   if (/hipotez/iu.test(all)) {
-    const report = checkHypotheses({ body: prose.map((item) => item.text).join('\n') })
+    const report = checkHypotheses({ body: prose.map((item) => withoutUrls(item.text)).join('\n') })
     if (report.status !== 3 && conclusion.split(/\s+/).length >= MIN_CONCLUSION_WORDS) {
       read = true
       const decided = prose.some(({ block, text }) => !EARLY.has(block.role) && commonSentences(text).some((sentence) => ALL_DECIDED.test(sentence) && !NOT_ALL.test(sentence)))
       const left = decided ? [] : report.bez_presude.filter((item) => item > 0)
       const open = left.length === 1 && left[0] === 1 && NULL_HYPOTHESIS.test(all) ? [] : left
       const places = open.flatMap((number) => {
-        const hit = prose.find(({ text }) => new RegExp(`(?<!\\p{L})H\\s?${number}[a-z]?(?![\\p{L}\\d])`, 'u').test(text))
+        const hit = prose.find(({ text }) => new RegExp(`(?<!\\p{L})H\\s?${number}[a-z]?(?![\\p{L}\\d])`, 'u').test(withoutUrls(text)))
         return hit ? [placeOf(hit.block, clip(hit.text))] : []
       })
       if (open.length) issues.push({ priority: 'srednji', code: 'hipoteza-bez-presude', question: `Što rad zaključuje o ${open.length > 1 ? 'hipotezama' : 'hipotezi'} ${open.map((item) => `H${item}`).join(', ')}?`, advice: 'U radu nije nađena rečenica koja kaže je li potvrđena ili odbačena. Ako jest, provjeri je li uz nju ista oznaka.', places: places.slice(0, MAX_PLACES) })

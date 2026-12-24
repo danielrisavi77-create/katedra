@@ -6,7 +6,7 @@
 // (provjeri_sazetak.py, provjeri_engleski.py) i razina po vrsti rada (razina.json, rasprava.md §1).
 // Granica Lekte: samo sadržaj; oblik dokumenta, popis literature i citatna mehanika nisu ovdje.
 import { MARKERS } from '../../academic/markers'
-import { isApparatusTitle, normalizeSectionTitle, PREAMBLE_TITLE, sectionRole, type SectionRole } from '../../academic/section-roles'
+import { normalizeSectionTitle, sectionRole, withoutApparatus, type SectionRole } from '../../academic/section-roles'
 import { WORK_TYPE_EXPECTATIONS } from '../../academic/work-type-expectations'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import type { LegacyWorkType, ManuscriptSourceV1 } from '../../manuscript/types'
@@ -82,6 +82,8 @@ export interface ReviewInput {
     records: readonly EvidenceSourceRecord[] | null
     /** Prikazi koje tekst najavljuje, a rukopis ih nema. */
     missingDisplays?: readonly string[]
+    /** Prikazi koji u rukopisu imaju natpis ("Slika 3. Trg"). */
+    captions?: readonly string[]
   }
 }
 
@@ -110,17 +112,18 @@ type LensResult = { issues: Draft[]; note?: string; notRun?: boolean } | null
  * zagradi. Služi samo da se poglavlju s citatima u drukčijem obliku ne pripiše da ih nema.
  */
 const ANY_CITATION = /\([^()]*\b(?:19|20)\d{2}[a-z]?\b[^()]*\)|\^\[|[[(]\d{1,3}(?:\s*[,–-]\s*\d{1,3})*[\])]/
-/** Najmanje pojmova sažetka kojih nema u radu: 1 do 3 su na 26 probnih radova uvijek bile opće riječi ("planira", "najprije"). */
-const MIN_MISSING_TERMS = 4
+/**
+ * Dimenzije koje pregled studentu ne prikazuje: opisne odlomke provjera nalazi u gotovo svakom obranjenom radu (60 od 68), a duljine
+ * poglavlja pregled računa sam (proportionIssue). Autopilot ih i dalje čita iz checkArgument.
+ */
+const HIDDEN_DIMENSIONS: ReadonlySet<string> = new Set(['deskriptivnost', 'proporcije poglavlja'])
 
 /** Dimenzije argumenta kao pitanja recenzenta; tekst nalaza ostaje iz provjere. */
 const ARGUMENT_QUESTION: Record<string, string> = {
   teza: 'Koja je teza rada i gdje u uvodu piše?',
   'istraživačko pitanje': 'Na koje istraživačko pitanje rad odgovara?',
   'zaključak zatvara krug': 'Odgovara li zaključak na pitanje postavljeno u uvodu?',
-  'proporcije poglavlja': 'Zašto su poglavlja ovako neujednačena?',
   'vlastiti doprinos': 'Što je u radu vaš vlastiti doprinos?',
-  deskriptivnost: 'Gdje rad tumači, a ne samo opisuje?',
   'citatna gustoća': 'Na čemu počivaju tvrdnje u poglavljima bez citata?',
 }
 
@@ -135,8 +138,6 @@ const around = (text: string, marker: string) => {
 const ARGUMENT_ADVICE: Record<string, string> = {
   'zaključak zatvara krug': 'Zaključak se slabo vraća na pojmove iz uvoda. Odgovori na istraživačko pitanje istim riječima kojima je postavljeno.',
   'istraživačko pitanje': 'U uvodu nema prepoznatljivog istraživačkog pitanja. Napiši ga u jednoj rečenici.',
-  'proporcije poglavlja': 'Neka su poglavlja znatno dulja ili kraća od ostalih. Ako je to namjerno, pripremi razlog; inače prerasporedi tekst.',
-  deskriptivnost: 'Puno odlomaka opisuje bez usporedbe, uzroka ili zaključka. Dodaj što iz opisa slijedi za tvoje pitanje.',
 }
 
 /** Početak poglavlja kao mjesto nalaza koji govori o cijelom poglavlju. */
@@ -146,40 +147,69 @@ function chapterPlace(sections: readonly ReviewSection[], match: (section: Revie
   return section && first ? [{ section: section.title, text: clip(first, 120) }] : []
 }
 
-const EXAMPLE_ROW = /primjer za ručnu provjeru: (.+)…$/
-function argumentPlaces(sections: readonly ReviewSection[], dimension: { dimenzija: string; redci: string[] }): ReviewPlace[] {
-  const name = dimension.dimenzija.toLowerCase()
+function argumentPlaces(sections: readonly ReviewSection[], dimension: string): ReviewPlace[] {
+  const name = dimension.toLowerCase()
   if (name === 'teza' || name === 'istraživačko pitanje') return chapterPlace(sections, (section) => sectionRole(section.title) === 'uvod')
   if (name === 'zaključak zatvara krug') return chapterPlace(sections, (section) => sectionRole(section.title) === 'zakljucak')
-  if (name !== 'deskriptivnost') return []
-  return dimension.redci.flatMap((row) => {
-    const text = EXAMPLE_ROW.exec(row)?.[1]
-    const section = text && sections.find((item) => item.text.includes(text))
-    return section ? [{ section: section.title, text: `${text}…` }] : []
-  })
+  return []
+}
+
+/** Redni broj iz naslova: "4. Razvoj" je "4", "4. 1. Početci" je "4.1". */
+const numberOf = (title: string) => /^\s*(\d+(?:\s*\.\s*\d+)*)(?=[\s.)])/.exec(title)?.[1].replace(/\s/g, '') ?? ''
+/** Potpoglavlja koja u uvezenom radu stoje kao zasebna poglavlja: "4. 1." iza "4." pripada njemu. */
+function subsections(sections: readonly ReviewSection[], at: number): ReviewSection[] {
+  const parent = numberOf(sections[at]?.title ?? '')
+  const rest = parent ? sections.slice(at + 1) : []
+  const end = rest.findIndex((section) => !numberOf(section.title).startsWith(`${parent}.`))
+  return end < 0 ? rest : rest.slice(0, end)
 }
 
 /** Cilj rada rečen drugim riječima od popisa u provjeri: "Cilj je ovog diplomskog rada", "Namjera je ovoga rada", "Svrha istraživanja". */
-const GOAL = /(?<!\p{L})(?:cilj|svrh|namjer|nakan|zadać|zadatak)\p{L}*\s+(?:(?:je|su|bio|bila)\s+)?(?:\p{L}+\s+){0,2}?(?:rad|istraživanj)(?:a|u|om)?(?!\p{L})|(?<!\p{L})(?:cilj|svrh|namjer)\p{L}*\s+(?:\p{L}+\s+){0,3}\p{L}{3,}(?:[aeiu]ti|ći)(?!\p{L})/iu
+const GOAL = /(?<!\p{L})(?:cilj|svrh|namjer|nakan|zadać|zadatak)\p{L}*\s+(?:(?:je|su|bio|bila)\s+)?(?:\p{L}+\s+){0,2}?(?:rad|istraživanj)(?:a|u|om)?(?!\p{L})|(?<!\p{L})(?:cilj|svrh|namjer)\p{L}*\s+(?:(?:je|su|bio|bila|mi|mu|nam|joj|također|pritom)\s+){1,3}\p{L}{3,}(?:[aeiu]ti|ći)(?!\p{L})|(?<!\p{L})za\s+cilj\s+(?:\p{L}+\s+)?\p{L}{3,}(?:[aeiu]ti|ći)(?!\p{L})|(?<!\p{L})pitanj\p{L}*\s+na\s+koj\p{L}+\s+(?:\p{L}+\s+){0,3}odgovor\p{L}*/iu
 /** Cilj, problem ili hipoteze stoje u uvodu ili u vlastitom poglavlju (psihologija, empirijski radovi). */
 const statesGoal = (sections: readonly ReviewSection[]) => sections.some((section) => {
   const role = sectionRole(section.title)
   return role === 'uvod' ? GOAL.test(section.text) : role === 'cilj' && words(section.text).length >= 15
 })
-/** Dijelovi koji su po prirodi kratki ili ne tumače izvore: kratkoća i izostanak citata nisu pitanje. */
-const isGoalChapter = (title: string) => sectionRole(title) === 'cilj' || /^(?:problem|hipotez)\w*(?: \w+)?(?:,| i| te) .*(?:cilj|problem|hipotez)/.test(normalizeSectionTitle(title))
+/** Dijelovi koji nisu razrada, pa im duljina nije mjerilo. */
+const BETWEEN: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'cilj', 'metodologija', 'zakljucak', 'prilozi', 'literatura'])
+/** Granice prema prosječnom poglavlju razrade i najmanji broj poglavlja za usporedbu. */
+const SHORT = 0.2
+const LONG = 4
+const MIN_CHAPTERS = 3
+const MAX_NAMED = 5
+/** Naslov s rečenicom ili dvije još nije napisano poglavlje. */
+const MIN_CHAPTER_WORDS = 20
 
-function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; note?: string } | null {
+/** Poglavlje razrade koje je višestruko kraće ili dulje od prosjeka; potpoglavlja se broje uz svoje poglavlje. */
+function proportionIssue(sections: readonly ReviewSection[]): Draft | null {
+  const inside = new Set(sections.flatMap((_, at) => subsections(sections, at)))
+  // Iza zaključka su prilozi: pitanje iz upitnika nije kratko poglavlje.
+  const end = sections.map((section) => sectionRole(section.title)).lastIndexOf('zakljucak')
+  const chapters = (end > 0 ? sections.slice(0, end) : sections).map((section, at) => ({ section, words: [section, ...subsections(sections, at)].reduce((sum, item) => sum + words(item.text.replace(/^#+\s.*$/gm, '')).length, 0) }))
+    .filter(({ section, words: length }) => !inside.has(section) && length >= MIN_CHAPTER_WORDS && !BETWEEN.has(sectionRole(section.title)) && !/^(?:predgovor|pogovor)/.test(normalizeSectionTitle(section.title)) && !isGoalChapter(section.title))
+  if (chapters.length < MIN_CHAPTERS) return null
+  const mean = chapters.reduce((sum, item) => sum + item.words, 0) / chapters.length
+  const off = chapters.filter((item) => item.words < SHORT * mean || item.words > LONG * mean)
+  if (!off.length) return null
+  const named = off.slice(0, MAX_NAMED).map((item) => `„${item.section.title}” (${item.words})`).join(', ') + (off.length > MAX_NAMED ? ` i još ${off.length - MAX_NAMED}` : '')
+  return {
+    priority: 'srednji', code: 'argument:proporcije poglavlja', question: off.length === 1 ? `Zašto je poglavlje „${off[0].section.title}” toliko ${off[0].words < mean ? 'kraće' : 'dulje'} od ostalih?` : 'Zašto su ova poglavlja toliko kraća ili dulja od ostalih?',
+    advice: `Prosječno poglavlje razrade ima ${Math.round(mean)} riječi. Izdvajaju se: ${named}. Ako je to namjerno, pripremi razlog; inače prerasporedi tekst.`,
+    places: off.slice(0, MAX_NAMED).flatMap((item) => chapterPlace([item.section, ...subsections(sections, sections.indexOf(item.section))].filter((section) => section.text.trim()).slice(0, 1), () => true)),
+  }
+}
+/** Dijelovi koji su po prirodi kratki ili ne tumače izvore: kratkoća i izostanak citata nisu pitanje. */
+const isGoalChapter = (title: string) => sectionRole(title) === 'cilj' || /^istrazivack\w* pitanj|^(?:problem|hipotez)\w*(?: \w+)?(?:,| i| te) .*(?:cilj|problem|hipotez)/.test(normalizeSectionTitle(title))
+
+function argumentLens(input: ReviewInput, markdown: string, outline: readonly ReviewSection[]): { issues: Draft[]; note?: string } | null {
   const report = checkArgument(markdown, { citationStyle: styleFor(input.citationStyle) })
   const issues: Draft[] = []
   const notes = [...report.preskoceno]
   for (const dimension of report.dimenzije) {
     if (dimension.stanje === 'ok') continue
-    // razina.md: seminarski rad više objašnjava i manje tvrdi, pa opisni odlomci nisu pitanje recenzenta.
-    if (dimension.dimenzija === 'deskriptivnost' && input.workType === 's') continue
+    if (HIDDEN_DIMENSIONS.has(dimension.dimenzija)) continue
     if (dimension.dimenzija === 'istraživačko pitanje' && statesGoal(input.sections)) continue
-    // Cilj, hipoteze i metoda kraći su od poglavlja razrade u svakom radu; samo oni nisu neujednačenost.
-    if (dimension.dimenzija === 'proporcije poglavlja' && report.proporcije.odstupanja?.length && report.proporcije.odstupanja.every((title) => isGoalChapter(title) || sectionRole(title) === 'metodologija')) continue
     // Bez prepoznatog uvoda ili zaključka nema usporedbe, pa ni tvrdnje da se zaključak slabo vraća na uvod.
     if (dimension.dimenzija === 'zaključak zatvara krug' && report.zakljucak?.udio === undefined) {
       notes.push('Uvod ili zaključak nije prepoznat po naslovu, pa nisu uspoređeni.')
@@ -191,16 +221,23 @@ function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; 
     }
     if (dimension.dimenzija === 'citatna gustoća') {
       const bare = (report.citati.bez_citata ?? []).filter((title) => {
-        const section = input.sections.find((item) => item.title.trim() === title.trim())
+        const at = input.sections.findIndex((item) => item.title.trim() === title.trim())
+        const section = input.sections[at]
+        // Uvodni odlomci poglavlja čiji su citati u potpoglavljima.
+        if (subsections(input.sections, at).some((item) => ANY_CITATION.test(item.text))) return false
         return section && !isGoalChapter(section.title) && !ANY_CITATION.test(section.text) && !['summary', 'sazetak', 'sazetak_strani', 'prilozi'].includes(sectionRole(section.title))
       })
       if (!bare.length) continue
-      issues.push({ priority: 'visok', code: 'argument:citatna gustoća', question: ARGUMENT_QUESTION['citatna gustoća'], advice: `Bez ijednog citata: ${bare.join('; ')}. Ako poglavlje nosi samo vlastite nalaze, to je u redu; inače dodaj izvore.`, places: bare.flatMap((title) => chapterPlace(input.sections, (section) => section.title.trim() === title.trim())) })
+      // Uvod koji samo najavljuje rad izvor ne treba.
+      const intro = bare.every((title) => sectionRole(title) === 'uvod')
+      issues.push({ priority: intro ? 'srednji' : 'visok', code: 'argument:citatna gustoća', question: intro ? 'Treba li uvod izvor?' : ARGUMENT_QUESTION['citatna gustoća'], advice: intro ? 'Uvod nema nijedan citat. Ako iznosi podatke ili tuđe tvrdnje, dodaj izvor; najavi rada ne treba.' : `Bez ijednog citata: ${bare.join('; ')}. Ako poglavlje nosi samo vlastite nalaze, to je u redu; inače dodaj izvore.`, places: bare.flatMap((title) => chapterPlace(input.sections, (section) => section.title.trim() === title.trim())) })
       continue
     }
     const question = Object.entries(ARGUMENT_QUESTION).find(([name]) => dimension.dimenzija.toLowerCase() === name)?.[1] ?? `Kako ćete obraniti: ${dimension.dimenzija}?`
-    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: ARGUMENT_ADVICE[dimension.dimenzija] ?? sentence(dimension.nalaz || dimension.brojka), places: argumentPlaces(input.sections, dimension) })
+    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: ARGUMENT_ADVICE[dimension.dimenzija] ?? sentence(dimension.nalaz || dimension.brojka), places: argumentPlaces(input.sections, dimension.dimenzija) })
   }
+  const proportion = proportionIssue(outline)
+  if (proportion) issues.push(proportion)
   return { issues, ...(notes.length ? { note: notes.join(' ') } : {}) }
 }
 
@@ -261,14 +298,14 @@ function numbersLens(sections: readonly ReviewSection[]): { issues: Draft[] } {
 }
 
 const SUMMARY_QUESTION: Record<string, string> = {
-  struktura: 'Koliko poglavlja rad zaista ima?', pojam: 'Govori li sažetak o onome što je u radu?', brojka: 'Odakle brojka u sažetku?',
+  struktura: 'Koliko poglavlja rad zaista ima?', brojka: 'Odakle brojka u sažetku?',
   'ključne riječi': 'Obrađuje li rad svoje ključne riječi?', zaključak: 'Stoji li ono što sažetak tvrdi i u zaključku?', 'vrsta sažetka': 'Je li sažetak opis rada ili niz brojki?',
 }
 
 /** "postoji" je pravilo fakulteta (specifikacija), a brojevi riječima po samom paketu "nisu nužno pogreška". */
 const ENGLISH_SKIP: ReadonlySet<string> = new Set(['postoji', 'brojevi_rijecima'])
 const SUMMARY_ADVICE: Record<string, string> = {
-  pojam: 'Ovih pojmova iz sažetka nema u tijelu rada.', brojka: 'Ove brojke stoje u sažetku, a u tijelu rada ih nema.',
+  brojka: 'Ove brojke stoje u sažetku, a u tijelu rada ih nema.',
   'ključne riječi': 'Ovih ključnih riječi nema u tijelu rada.', zaključak: 'Za ove tvrdnje sažetka zaključak nema odgovarajuće rečenice.',
 }
 
@@ -299,8 +336,9 @@ function summaryLens(sections: readonly ReviewSection[]): { issues: Draft[]; not
   // Tvrdnje se sa zaključkom uspoređuju bez najava.
   const claims = checkSummary(rowsWith((text, role) => (role === 'sazetak' ? clean(text, role).split('\n').map((line) => (/^\s*ključne riječi/iu.test(line) ? line : splitSentences(line).filter((item) => !ANNOUNCES.test(item)).join(' '))).join('\n') : text)))
   report.nalazi = [...report.nalazi.filter((finding) => finding.vrsta !== 'zaključak'), ...claims.nalazi.filter((finding) => finding.vrsta === 'zaključak')]
-  const issues: Draft[] = report.nalazi.filter((finding) => finding.vrsta !== 'pojam' || (finding.detalj ?? '').split(', ').length >= MIN_MISSING_TERMS).map((finding) => ({
-    // Brojka i broj poglavlja su činjenice o radu; pojmovi i parnjaci su heuristika.
+  const issues: Draft[] = report.nalazi.filter((finding) => finding.vrsta !== 'pojam').map((finding) => ({
+    // Pojmovi kojih u radu nema ne prikazuju se: na obranjenim radovima to su bile opće riječi.
+    // Brojka i broj poglavlja su činjenice o radu; parnjaci su heuristika.
     priority: finding.vrsta === 'brojka' || finding.vrsta === 'struktura' ? 'visok' : 'srednji',
     code: `sazetak:${finding.vrsta}`, question: SUMMARY_QUESTION[finding.vrsta] ?? 'Slaže li se sažetak s radom?', advice: SUMMARY_ADVICE[finding.vrsta] ?? finding.poruka, places: finding.detalj ? [{ section: 'Sažetak', text: clip(finding.detalj.replaceAll(' || ', ' … ')) }] : [],
   }))
@@ -374,18 +412,16 @@ function* reviewLenses(input: ReviewInput): Generator<ReviewLens> {
   const written = input.sections.filter((section) => section.text.trim())
   const body = written.filter((section) => sectionRole(section.title) !== 'literatura')
   const enough = body.reduce((sum, section) => sum + words(section.text).length, 0) >= MIN_WORDS
-  // Naslovnica, zahvala, sadržaj i popisi nisu tekst rada. Uvezeni rad bez naslova sav je u početku dokumenta, pa taj ostaje.
-  const framed = body.filter((section) => !isApparatusTitle(section.title))
-  const count = (list: readonly ReviewSection[]) => list.reduce((sum, section) => sum + words(section.text).length, 0)
-  const preamble = body.filter((section) => section.title.trim() === PREAMBLE_TITLE)
-  const paper = count(framed) > Math.max(MIN_WORDS, count(preamble)) ? framed : body
+  const paper = withoutApparatus(body, (section) => words(section.text).length, MIN_WORDS)
   // Sažeci ponavljaju rad, a engleski nema hrvatskih veznika koje provjera argumenta broji.
   const argued = paper.filter((section) => !['sazetak', 'summary', 'sazetak_strani'].includes(sectionRole(section.title)))
+  // Naslov bez vlastitog teksta ("3. Razrada") i dalje drži svoja potpoglavlja na okupu.
+  const outline = input.sections.filter((section) => !section.text.trim() || argued.includes(section))
   const markdown = argued.map((section) => `# ${section.title}\n\n${section.text}`).join('\n\n')
   const text = input.text
   const blocks = text?.blocks.map((block) => ({ ...block, flat: flat(block.text) }))
   const run: Record<ReviewLensId, () => LensResult> = {
-    argument: () => enough ? argumentLens({ ...input, sections: argued }, markdown) : null,
+    argument: () => enough ? argumentLens({ ...input, sections: argued }, markdown, outline) : null,
     zakljucak: () => {
       const report = checkConclusionStrength(reviewSentences(body))
       if (!report.applicable) return null

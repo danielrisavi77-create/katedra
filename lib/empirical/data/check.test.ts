@@ -140,4 +140,10 @@ describe('rad bez podataka ne opisuje provedeno istraživanje', () => {
     for (const text of ['U istraživanju je sudjelovalo 40 učenika.', 'Izrađen je prototip uređaja.', 'Anketa je provedena u dvije škole.']) expect(found(text, 'razrada')).toEqual(['SIGNAL'])
     expect(found('Izrađen je nacrt nosača.', 'metodologija')).toEqual(['HARD'])
   })
+  it('"n =" u formuli nije uzorak ni u metodi i rezultatima; izmišljen uzorak ostaje nalaz', () => {
+    for (const role of ['metodologija', 'rezultati'] as const) {
+      for (const text of ['Za n = 3 pogreška je manja od 0,01.', 'Kod prve formule, za n=4, pogreška pada.', 'Najmanji n za koji vrijedi nejednakost je n = 37.']) expect(found(text, role), text).toEqual([])
+      for (const text of ['Studentice (n = 45) imaju viši prosjek.', 'Viši prosjek ima prva skupina (n = 45).', 'Uzorak je n = 45.', 'Rezultati su dobiveni za n = 45 ispitanika.', 'Prosjek je 4,2 (N = 120).']) expect(found(text, role), text).toEqual(['HARD'])
+    }
+  })
 })

@@ -58,6 +58,12 @@ describe('što je doista pročitano', () => {
     expect(codes(paper('Građu čine radovi o navikama.'))).toEqual([])
   })
 
+  it('rečenica o drugoj građi ili drugom temelju ne opisuje izvore ovoga rada', () => {
+    for (const text of ['Određenje navike temelji se na promatranju ponašanja.', 'Na pročelju je vidljiva i građa zida od kamena.', 'Moj terenski rad se ne oslanja samo na izvore.', 'Učenje se oslanja na ranija istraživanja (Kos, 2014).']) expect(codes(paper(text), [record('kos')]), text).toEqual([])
+    // Negativna kontrola: isti glagol o ovom radu.
+    for (const text of ['Rad se temelji na relevantnoj literaturi.', 'Ovaj se rad oslanja na domaće izvore.', 'Na člancima i knjigama temelji se ovaj rad.']) expect(codes(paper(text), [record('kos')]), text).toEqual(['opis:sazeci'])
+  })
+
   it('uređaj bez teksta izvora ne tvrdi da izvori nisu pročitani', () => {
     for (const records of [null, []]) {
       const result = lens(paper('Građu čine radovi o navikama. Nijedno istraživanje nije ispitalo san.'), records)
@@ -88,6 +94,7 @@ describe('"nijedno istraživanje" uz izvore poznate iz sažetka', () => {
       'Nijedno od dvaju istraživanja nije mijenjalo san (Kos, 2014; Neman, 1999), što vrijedi i drugdje (Berg, 2018).',
       'Tako radi rad Kos (2014). Nijedno od njih nije mjerilo san u tim ispitivanjima.',
       'Nijedan čimbenik sam ne objašnjava navike (Berg, 2018).',
+      'Nijedno istraživanje nije savršeno, pa tako ni ovo.',
       'Nijedna od tih odredaba ne pokazuje iznos (Berg, 2018).',
       'Usklađivanje nije provedeno ni u jednom trenutku (Berg, 2018).',
     ]) expect(run(text), text).toEqual([])
@@ -98,5 +105,15 @@ describe('prikaz kojeg nema', () => {
   it('najavljena shema bez sheme je nalaz s mjestom; bez najave nema nalaza', () => {
     expect(lens(paper('Shema 1 prikazuje korake.')).issues).toMatchObject([{ code: 'opis:prikaz', question: 'Gdje je Shema 1?', places: [{ section: 'Uvod', paragraph: 1 }] }])
     expect(codes(paper('Koraci su opisani redom.'))).toEqual([])
+  })
+
+  it('natpis bez slike je granica uvoza, a ne propust: blaže pitanje s rasponom', () => {
+    const { issues } = lens(paper('Slika 2 prikazuje trg.\n\nSlika 1. Luka\n\nSlika 2. Trg\n\nSlika 3: Most'))
+    expect(issues).toMatchObject([{ code: 'opis:natpis', priority: 'srednji', places: [{ section: 'Uvod' }, { section: 'Uvod' }, { section: 'Uvod' }] }])
+    expect(issues[0].advice).toContain('Slika 1 do 3.')
+    expect(issues[0].advice).toContain('Slike iz Worda se ne uvoze')
+    // Uz slike koje su ostale u Wordu ni slika bez natpisa nije siguran propust; najavljena tablica bez ijednog natpisa tablice jest.
+    expect(codes(paper('Slika 1. Luka\n\nVidi sliku 4.'))).toEqual(['opis:natpis'])
+    expect(lens(paper('Slika 1. Luka\n\nU tablici 2 je rast.')).issues.map((issue) => [issue.code, issue.priority])).toEqual([['opis:prikaz', 'visok'], ['opis:natpis', 'srednji']])
   })
 })

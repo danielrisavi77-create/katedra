@@ -159,13 +159,15 @@ describe('lažna upozorenja nad uvezenim radom', () => {
   it('poglavlje s ciljem i hipotezama ne mora imati citat, a "Ciljna skupina" mora', () => {
     const text = 'Ispitati povezanost građanskog odgoja i izlaznosti mladih birača na izbore. '.repeat(10)
     expect(codes(withChapters({ title: 'Problemi i hipoteze', text }))).not.toContain('argument:citatna gustoća')
+    expect(codes(withChapters({ title: '4. Istraživačka pitanja', text }))).not.toContain('argument:citatna gustoća')
     expect(codes(withChapters({ title: 'Ciljna skupina', text }))).toContain('argument:citatna gustoća')
   })
 
   it('cilj rada rečen drugim riječima je istraživačko pitanje, najava teme nije', () => {
     const intro = (text: string) => codes(swap('Uvod', `${text} ${filler('Izlaznost mladih birača (Horvat, 2019)')}`))
-    for (const goal of ['Cilj je ovog diplomskog rada opisati izlaznost mladih.', 'Namjera je ovoga rada dati uvid u izlaznost mladih.', 'Cilj je bio dokučiti zašto mladi ne izlaze na izbore.']) expect(intro(goal)).not.toContain('argument:istraživačko pitanje')
-    expect(intro('U radu se piše o izlaznosti mladih birača.')).toContain('argument:istraživačko pitanje')
+    for (const goal of ['Cilj je ovog diplomskog rada opisati izlaznost mladih.', 'Namjera je ovoga rada dati uvid u izlaznost mladih.', 'Cilj je bio dokučiti zašto mladi ne izlaze na izbore.', 'Glavna svrha rada je prikazati izlaznost mladih.', 'Odredila sam i pitanja na koja ću pokušati odgovoriti u nastavku.', 'Cilj nam je opisati izlaznost mladih.', 'Rad ima za cilj usporediti izlaznost mladih i starijih.']) expect(intro(goal), goal).not.toContain('argument:istraživačko pitanje')
+    // Cilj formule ili zakona nije cilj rada.
+    for (const other of ['U radu se piše o izlaznosti mladih birača.', 'Cilj ove formule je smanjiti pogrešku zbroja glasova.', 'Svrha zakona je zaštititi birače.', 'Ispitanici su dobili pitanja na papiru.']) expect(intro(other), other).toContain('argument:istraživačko pitanje')
   })
 
   it('bez prepoznatog uvoda ne tvrdi da se zaključak slabo vraća na uvod', () => {
@@ -188,5 +190,47 @@ describe('lažna upozorenja nad uvezenim radom', () => {
     expect(same.filter((code) => /brojke|kljucne/.test(code))).toEqual([])
     const other = both(hr, 'As many as 65,000 young voters turned out, or 47.5 percent of those registered.\n\nKey words: elections, mladež')
     expect(other).toEqual(expect.arrayContaining(['summary:brojke', 'summary:kljucne', 'summary:kljucne_ostaci']))
+  })
+
+  it('opisni odlomci i pojmovi iz sažetka ne prikazuju se studentu', () => {
+    const plain = 'Grad ima dva trga (Horvat, 2019).\n\nUlice su široke i duge.\n\nKuće su niske i bijele.\n\n'.repeat(20)
+    expect(codes(withChapters({ title: 'Opis grada', text: plain }, { title: 'Opis luke', text: plain }))).not.toContain('argument:deskriptivnost')
+    const summary = lens(swap('Sažetak', 'Rad ispituje brodogradnju, ribarstvo, vinogradarstvo, pčelarstvo, stočarstvo i maslinarstvo otoka.'), 'sazetak')
+    expect(summary.issues.map((item) => item.code)).not.toContain('sazetak:pojam')
+    // Negativna kontrola: ista leća i dalje nalazi brojku koje u radu nema.
+    expect(lens(swap('Sažetak', 'Utvrđeno je da redovito izlazi 74 % ispitanika.'), 'sazetak').issues.map((item) => item.code)).toContain('sazetak:brojka')
+  })
+
+  describe('duljina poglavlja', () => {
+    const text = (count: number) => `${'riječ '.repeat(count - 4)}prema izvoru (Horvat, 2019).`
+    const issue = (...chapters: Array<[string, number]>) => lens(paper({ sections: [paper().sections[1], ...chapters.map(([title, count]) => ({ title, text: count ? text(count) : '' })), paper().sections.at(-1)!] }), 'argument').issues.find((item) => item.code === 'argument:proporcije poglavlja')
+
+    it('ispod petine i iznad četverostrukog prosjeka imenuje poglavlje', () => {
+      const short = issue(['1. Odgoj', 1000], ['2. Izbori', 1000], ['3. Mediji', 100])
+      expect(short).toMatchObject({ question: 'Zašto je poglavlje „3. Mediji” toliko kraće od ostalih?', places: [{ section: '3. Mediji' }] })
+      expect(short?.advice).toContain('„3. Mediji” (100)')
+      expect(issue(['1. Odgoj', 300], ['2. Izbori', 300], ['3. Mediji', 300], ['4. Zakoni', 300], ['5. Stranke', 300], ['6. Povijest', 3600])?.question).toBe('Zašto je poglavlje „6. Povijest” toliko dulje od ostalih?')
+    })
+
+    it('negativna kontrola: obična razlika, metoda, potpoglavlja i upitnik iza zaključka nisu nalaz', () => {
+      expect(issue(['1. Odgoj', 1000], ['2. Izbori', 900], ['3. Mediji', 250])).toBeUndefined()
+      expect(issue(['1. Odgoj', 1000], ['2. Izbori', 1000], ['3. Mediji', 1000], ['4. Metodologija', 60])).toBeUndefined()
+      // "3. Mediji" ima samo uvodni odlomak, a tekst je u potpoglavljima; "2. Izbori" nema ni njega.
+      expect(issue(['1. Odgoj', 1000], ['2. Izbori', 0], ['2.1. Lokalni', 500], ['2.2. Državni', 400], ['3. Mediji', 60], ['3. 1. Novine', 90], ['3. 2. Mreže', 700])).toBeUndefined()
+      const after = lens(withChapters({ title: '1. Odgoj', text: text(1000) }, { title: '2. Izbori', text: text(1000) }, { title: 'Zaključak', text: text(100) }, { title: '3. Koliko imate godina?', text: text(25) }), 'argument')
+      expect(after.issues.map((item) => item.code)).not.toContain('argument:proporcije poglavlja')
+    })
+  })
+
+  it('uvod bez citata je manje važan od razrade bez citata; citat u potpoglavlju vrijedi za poglavlje', () => {
+    const plain = 'Odgoj se u svim državama razvijao sporo i neujednačeno. '.repeat(20)
+    const bare = (input: ReviewInput) => lens(input, 'argument').issues.find((item) => item.code === 'argument:citatna gustoća')
+    const intro = `Istraživačko pitanje glasi: utječe li građanski odgoj na izlaznost mladih birača? ${plain}`
+    expect(bare(swap('Uvod', intro))).toMatchObject({ priority: 'srednji', question: 'Treba li uvod izvor?' })
+    const both = swap('Uvod', intro)
+    expect(bare({ ...both, sections: [...both.sections, { title: 'Razvoj odgoja', text: plain }] })).toMatchObject({ priority: 'visok' })
+    expect(bare(withChapters({ title: '4. Razvoj odgoja', text: plain }, { title: '4. 1. Počeci', text: filler('Odgoj (Šalaj, 2005)') }))).toBeUndefined()
+    // Negativna kontrola: citat u sljedećem poglavlju ne pokriva ovo.
+    expect(bare(withChapters({ title: '4. Razvoj odgoja', text: plain }, { title: '5. Počeci', text: filler('Odgoj (Šalaj, 2005)') }))?.advice).toContain('4. Razvoj odgoja')
   })
 })
