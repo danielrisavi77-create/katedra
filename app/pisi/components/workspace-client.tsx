@@ -23,7 +23,7 @@ import { loadServerProjectSnapshot } from '../../../lib/manuscript/server-hydrat
 import { MentorPermissionDialog } from './policy/mentor-permission-dialog'
 import type { AcademicPolicyBlock } from '../../../lib/academic-suite/mentor-permission-client'
 import { sameOutlineAndEmpty } from '../../../lib/manuscript/autopilot'
-import { appendPlainText, countDocumentWords, createSection, documentText, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
+import { appendPlainText, countDocumentWords, createSection, documentText, hasOwnWork, moveSection, plainTextDocument, removeSection } from '../../../lib/manuscript/model'
 import { planLiveAcceptance, type LiveAcceptanceItem } from '../../../lib/manuscript/live-acceptance'
 import { createAutosaveController } from '../../../lib/manuscript/autosave'
 import { validateImportedText, validateTextImport } from '../../../lib/manuscript/import-validation'
@@ -99,6 +99,8 @@ import { projectNavigationDestination, type ProjectDrawerTab } from './project-n
 import { normalizeMobileView, normalizeWorkspaceResumeState, WorkspaceShell, type MobileView, type WorkspaceView } from './workspace-shell'
 import { saveStatusOf } from './workspace-navigation'
 
+/** Koliko se nakon otvaranja čeka rad s uređaja prije nego što se smiju prikazati podaci s računa. */
+const LATE_LOAD_MS = 30_000
 const READY_PREFIX = 'katedra_manuscript_ready:'
 const PROJECT_SETUP_PREFIX = 'katedra_project_setup_v1:'
 const MENTOR_PREFIX = 'katedra_mentor_tasks:'
@@ -125,6 +127,9 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const [localWork, setLocalWork] = useState(false)
   // Otvoreno iz podataka računa, a teksta na ovom uređaju nema: student to mora znati prije nego što krene pisati ispočetka.
   const [textElsewhere, setTextElsewhere] = useState(false)
+  /** Rad s uređaja još se čita, a rok za otvaranje je prošao: dotad je prazan rad samo zamjena, pa se ne sprema ni ne šalje. */
+  const [lateLoading, setLateLoading] = useState(false)
+  const lateLoadingRef = useRef(false)
   const serverProjectHydratedRef = useRef<string | null>(null)
   const aiRequestRef = useRef<{ id: string; sectionId: string; controller: AbortController } | null>(null)
   const aiLedgerAttemptRef = useRef<ReturnType<typeof createAiLedgerAttempt> | null>(null)
@@ -202,7 +207,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const archiveManuscriptVersion = useCallback((value: ManuscriptV1, label: string): Promise<boolean> => keepVersion(value, 'copy', label), [keepVersion])
   /** Zapis nije uspio: kopija se preuzima kao datoteka, a student odlučuje. Prazan rad nema što izgubiti. */
   const replaceUnsaved = useCallback((value: ManuscriptV1): boolean => {
-    if (!manuscriptHasContent(value)) return true
+    if (!hasOwnWork(value)) return true
     downloadJson(value)
     return window.confirm('Sigurnosna kopija teksta koji se zamjenjuje nije se mogla spremiti na uređaj, pa je preuzeta kao datoteka. Provjeri je li preuzimanje uspjelo: bez te datoteke taj tekst bit će izgubljen. Zamijeniti ga?')
   }, [])
@@ -249,6 +254,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     savedLocally: lastSave?.status === 'saved' ? lastSave.value : null,
     // Prazan rad preuzet s računa ne smije na račun kao da je studentova verzija.
     paused: Boolean(localSafety.conflict) || textElsewhere,
+    waiting: lateLoading,
     localStanding,
   })
   useEffect(() => {
@@ -283,10 +289,15 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return controller.cancel
   }, [booting, keepVersion, manuscript, showOnboarding])
 
-  const flushCurrentManuscript = useCallback(() => {
+  /** Tekst koji se smije spremiti; prazan rad otvoren dok se pravi još čita nije studentov. */
+  const savableManuscript = useCallback((): ManuscriptV1 | null => {
     const value = !bootingRef.current && !onboardingRef.current ? manuscriptRef.current : null
-    return autosaveRef.current?.flush(value) || Promise.resolve()
+    return value && lateLoadingRef.current && !hasOwnWork(value) ? null : value
   }, [])
+  const flushCurrentManuscript = useCallback(() => {
+    const value = savableManuscript()
+    return autosaveRef.current?.flush(value) || Promise.resolve()
+  }, [savableManuscript])
 
   useEffect(() => {
     let cancelled = false
@@ -361,13 +372,26 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       if (resumeState.projectHome) writeStorage(storage, `${MOBILE_VIEW_PREFIX}${migrated.projectId}`, 'overview')
       setAgenticMode(restoredProjectMode === 'autonomous' || shouldResumeAgentic)
       setAgenticView(shouldResumeAgentic ? persistedAgenticPhase : 'preparation')
+      lateLoadingRef.current = opened.late !== null
+      setLateLoading(opened.late !== null)
       setBooting(false)
-      // Tekst koji je stigao nakon roka zamjenjuje prazan rad samo dok ga student nije dirao; inače odlučuje on (sukob).
-      void opened.late?.then((value) => {
-        if (!value || cancelled || manuscriptRef.current !== restoredManuscript) return
-        setLocalWork(true)
-        setShowOnboarding(false)
-        replaceFromDeviceRef.current(value, restoredManuscript, () => opened.store.acknowledge(value))
+      if (!opened.late) return
+      const settled = () => { if (!cancelled) { lateLoadingRef.current = false; setLateLoading(false) } }
+      // Baza koja se uopće ne javi ne smije zauvijek zadržati podatke s računa.
+      const giveUp = setTimeout(settled, LATE_LOAD_MS)
+      // Zakašnjeli tekst zamjenjuje rad dok je on prazan, i nakon podataka s poslužitelja; inače odlučuje student (sukob).
+      void opened.late.then((value) => {
+        clearTimeout(giveUp)
+        const current = manuscriptRef.current
+        if (value && !cancelled && current?.projectId === value.projectId && !hasOwnWork(current)) {
+          const stillElsewhere = isTextElsewhere(storage, value.projectId) && !hasOwnWork(value)
+          // Prije zamjene: podaci s poslužitelja ne smiju se primijeniti između nje i sljedećeg prikaza.
+          localManuscriptFoundRef.current = !stillElsewhere
+          if (!stillElsewhere) { clearTextElsewhere(storage, value.projectId); setTextElsewhere(false); setLocalWork(true) }
+          setShowOnboarding(false)
+          replaceFromDeviceRef.current(value, current, () => opened.store.acknowledge(value))
+        }
+        settled()
       })
     }
     void bootstrap().catch(() => {
@@ -378,6 +402,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       setManuscript(fallback)
       setShowOnboarding(true)
       setBootError('Projektni podaci nisu se mogli učitati. Otvoren je novi lokalni rukopis.')
+      lateLoadingRef.current = false
+      setLateLoading(false)
       setBooting(false)
     })
     return () => {
@@ -394,10 +420,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   useEffect(() => {
     const projectId = manuscript?.projectId
-    if (booting || authLoading || !user || !projectId || localManuscriptFoundRef.current || serverProjectHydratedRef.current === projectId) return
+    if (booting || lateLoading || authLoading || !user || !projectId || localManuscriptFoundRef.current || serverProjectHydratedRef.current === projectId) return
     serverProjectHydratedRef.current = projectId
     const initial = manuscriptRef.current
-    if (!initial) return
+    // Podaci s poslužitelja nemaju teksta: vrijede samo za rad u kojem još ničega nema.
+    if (!initial || hasOwnWork(initial)) return
     const initialRevision = manuscriptRevisionRef.current
     let cancelled = false
     const hydrate = async () => {
@@ -421,7 +448,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     }
     void hydrate()
     return () => { cancelled = true }
-  }, [authLoading, booting, manuscript?.projectId, manuscriptRevisionRef, setManuscript, user])
+  }, [authLoading, booting, lateLoading, manuscript?.projectId, manuscriptRevisionRef, setManuscript, user])
 
   // Rad pripada računu koji ga otvori; rad gosta postaje njegov prvom prijavom.
   useEffect(() => {
@@ -431,18 +458,18 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   useEffect(() => {
     const autosave = autosaveRef.current
     if (!autosave) return
-    if (!manuscript || showOnboarding || booting) {
+    if (!manuscript || showOnboarding || booting || (lateLoading && !hasOwnWork(manuscript))) {
       autosave.cancel()
       return
     }
     autosave.schedule(manuscript)
     return () => autosave.cancel()
-  }, [booting, manuscript, showOnboarding])
+  }, [booting, lateLoading, manuscript, showOnboarding])
 
   useEffect(() => {
     // Zatvaranje: jedan potvrđen zapis koji preživi stranicu, a redovito spremanje dovrši posao ako stranica ostane živa.
     const handlePageHide = () => {
-      const value = !bootingRef.current && !onboardingRef.current ? manuscriptRef.current : null
+      const value = savableManuscript()
       if (value) void storeRef.current?.leave(value).catch(() => undefined)
       void flushCurrentManuscript().catch(() => undefined)
     }
@@ -451,7 +478,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     window.addEventListener('pagehide', handlePageHide)
     document.addEventListener('visibilitychange', handleHidden)
     return () => { window.removeEventListener('pagehide', handlePageHide); document.removeEventListener('visibilitychange', handleHidden) }
-  }, [flushCurrentManuscript])
+  }, [flushCurrentManuscript, savableManuscript])
 
   const syncProjectId = manuscript?.projectId
   const syncWorkType = manuscript?.workType
@@ -1456,7 +1483,9 @@ function downloadJson(manuscript: ManuscriptV1, projectId = manuscript.projectId
 
 function downloadFile(body: string, name: string) {
   const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click(); URL.revokeObjectURL(url)
+  const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click()
+  // Velika datoteka se još čita nakon klika; odmah poništena poveznica prekinula bi preuzimanje.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 /** Datoteka s verzijama velikog rada ima desetke MB; granica samo čuva karticu od sasvim pogrešne datoteke. */

@@ -129,6 +129,6 @@ export async function versionsFile(projectId: string, places: VersionPlaces = br
 export async function importVersions(raw: string, projectId: string, { store }: VersionPlaces = browserPlaces()): Promise<number | null> {
   const versions = versionsIn(raw, projectId)?.filter((version) => validateLocalManuscript(version.manuscript, projectId))
   if (!versions?.length) return null
-  try { await store.addVersions(projectId, versions) } catch { throw new Error('Verzije iz datoteke nije moguće spremiti na ovaj uređaj. Oslobodi mjesto pa pokušaj ponovno.') }
+  try { await store.addVersions(projectId, versions, { imported: true }) } catch { throw new Error('Verzije iz datoteke nije moguće spremiti na ovaj uređaj. Oslobodi mjesto pa pokušaj ponovno.') }
   return versions.length
 }

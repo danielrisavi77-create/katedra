@@ -207,6 +207,36 @@ describe('puna pohrana', () => {
     expect((await store.listSnapshots('p1')).length).toBeGreaterThanOrEqual(6)
   })
 
+  it('spremanje koje oslobađa mjesto ne prepisuje noviji tekst', async () => {
+    const store = tab()
+    await store.save(page('početni'))
+    for (let index = 0; index < 5; index += 1) await store.snapshot(page(`m${index}`), `m${index}`, { manual: true })
+    const { put, delete: remove } = IDBObjectStore.prototype
+    let room = false
+    let newer: Promise<unknown> = Promise.resolve()
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: unknown) { if (!room) throw new DOMException('puno', 'QuotaExceededError'); return put.call(this, value) })
+    // Noviji tekst stiže točno dok starije spremanje oslobađa mjesto.
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key: IDBValidKey | IDBKeyRange) { if (!room) { room = true; newer = store.save(page('noviji')) } return remove.call(this, key) })
+    expect(await store.save(page('stariji'))).toEqual({ status: 'saved', evicted: 1 })
+    expect(await newer).toEqual({ status: 'saved' })
+    expect((await tab().load('p1'))?.sections[0].content).toEqual(page('noviji').sections[0].content)
+  })
+
+  it.each(['manuscripts', 'snapshots'])('greška zahtjeva (%s) prepoznaje se kao puna pohrana, pa verzije ustupaju mjesto', async (target) => {
+    const store = tab()
+    for (let index = 0; index < 5; index += 1) await store.snapshot(page(`m${index}`), `m${index}`, { manual: true })
+    const { put } = IDBObjectStore.prototype
+    // Preglednik ne baca iz put(): zahtjev padne poslije, a transaction.error je u onerror još prazan.
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: unknown) {
+      if (this.name !== target) return put.call(this, value)
+      const transaction = this.transaction as unknown as { _execRequestAsync: (job: { operation: () => void; source: IDBObjectStore }) => IDBRequest<IDBValidKey> }
+      return transaction._execRequestAsync({ operation: () => { throw new DOMException('puno', 'QuotaExceededError') }, source: this })
+    })
+    const job: Promise<unknown> = target === 'manuscripts' ? store.save(page('novo')) : store.snapshot(page('novo'), 'novo')
+    expect(storageIssue(await job.catch((error: unknown) => error))).toBe('full')
+    expect(await store.countSnapshots('p1')).toBeLessThan(5)
+  })
+
   it('zapis zatvorene kartice nikad ne odlazi zbog mjesta', async () => {
     const store = tab()
     await store.save(base)
@@ -266,5 +296,18 @@ describe('preuzimanje i vraćanje svih verzija', () => {
     expect(await importVersions(file ?? '', 'p2', next)).toBeNull()
     expect(await importVersions(JSON.stringify(base), 'p1', next)).toBeNull()
     expect(await versionsFile('p2', next)).toBeNull()
+  })
+
+  it('uvezene verzije ne nestaju sa sljedećom povremenom, ni one ne istiskuju vlastite', async () => {
+    const places = { store: tab(), storage: memory() }
+    const versions = (name: string, month: number, count: number) => Array.from({ length: count }, (_, index) => ({ id: `${name}${index}`, createdAt: new Date(Date.UTC(2026, month, 1 + index)).toISOString(), reason: 'auto' as const, label: `${name}${index}`, manuscript: withText(`${name}${index}`) }))
+    await places.store.addVersions('p1', versions('vlastita', 5, 15))
+    expect(await importVersions(JSON.stringify({ schemaVersion: 1, projectId: 'p1', versions: versions('uvezena', 0, 10) }), 'p1', places)).toBe(10)
+    expect(await saveVersion(withText('riječ '.repeat(60)), { kind: 'auto' }, places)).toBe('saved')
+    const names = labels(await loadVersions('p1', places))
+    expect(names.filter((name) => name.startsWith('uvezena'))).toHaveLength(10)
+    // Granica i dalje vrijedi za vlastite: nova je istisnula najstariju od petnaest.
+    expect(names.filter((name) => name.startsWith('vlastita'))).toHaveLength(14)
+    expect((await loadVersions('p1', places)).versions.find((version) => version.label === 'uvezena0')?.createdAt).toBe('2026-01-01T00:00:00.000Z')
   })
 })

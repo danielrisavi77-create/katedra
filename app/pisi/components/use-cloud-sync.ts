@@ -20,6 +20,7 @@ import {
   type SyncConsent,
   type SyncMeta,
 } from '../../../lib/manuscript/cloud-sync'
+import { hasOwnWork, hasWrittenContent } from '../../../lib/manuscript/model'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 
 export type CloudSyncState = 'unavailable' | 'off' | 'syncing' | 'synced' | 'conflict' | 'error'
@@ -39,8 +40,12 @@ export const CLOUD_SYNC_NOTICES = {
   deleteFailed: 'Brisanje kopija s računa nije uspjelo. Spremanje je isključeno; pokušaj obrisati kopije ponovno.',
   archiveFailed: 'Verziju koja se zamjenjuje nije bilo moguće sačuvati na ovom uređaju, pa ništa nije promijenjeno. Preuzmi lokalni backup (.json) pa pokušaj ponovno.',
   changed: 'Tekst se upravo promijenio, pa ništa nije zamijenjeno. Odaberi ponovno.',
+  empty: 'Rad je ovdje prazan, pa kopija na računu nije zamijenjena. Čim nešto napišeš, spremanje se nastavlja.',
   error: 'Spremanje na račun nije uspjelo. Pokušat ćemo ponovno pri sljedećoj izmjeni; tekst je i dalje spremljen u ovom pregledniku.',
 } as const
+
+/** Kopija ima ono čega ovdje više nema: tekst ili bilo kakav sadržaj. Takvu zamjenu smije odlučiti samo student. */
+const wouldEmpty = (value: ManuscriptV1, copy: ManuscriptV1 | undefined): boolean => Boolean(copy && ((hasWrittenContent(copy) && !hasWrittenContent(value)) || (hasOwnWork(copy) && !hasOwnWork(value))))
 
 /**
  * Opt-in sinkronizacija rukopisa za prijavljeni trajni račun.
@@ -49,6 +54,7 @@ export const CLOUD_SYNC_NOTICES = {
  * - `onRemote`: zamjena lokalnog rukopisa udaljenim.
  * - `archive`: spremanje verzije u lokalnu povijest verzija (prije zamjene ili prepisivanja). `asked`: student je upravo
  *   odabrao zamjenu, pa ga se smije pitati; pri otvaranju rada ne smije.
+ * - `waiting`: rad s uređaja se još čita; otvaranje čeka, jer se dotad ne zna što je na uređaju.
  * - `savedLocally`: zadnji tekst potvrđeno zapisan na uređaju. Revizija računa pamti se tek uz njega: s novom revizijom i
  *   starim tekstom (puna pohrana) sljedeće bi otvaranje stari tekst poslalo preko novijeg. Bez parametra se ne čeka.
  */
@@ -61,6 +67,7 @@ export function useCloudSync({
   onRemote,
   archive,
   paused = false,
+  waiting = false,
   localStanding,
   savedLocally,
   client: providedClient,
@@ -74,6 +81,7 @@ export function useCloudSync({
   archive?: (value: ManuscriptV1, label: string, asked: boolean) => boolean | Promise<boolean>
   /** Student još odlučuje između dvije kartice istog rada: do odluke se ništa ne šalje na račun. */
   paused?: boolean
+  waiting?: boolean
   /**
    * Je li ova kartica u koraku s verzijom na uređaju. Kartice dijele zapis o sinkronizaciji (localStorage), pa bi bez
    * ove provjere zastarjela kartica poslala svoj tekst uz tuđu reviziju i server bi ga primio preko novijeg.
@@ -116,6 +124,8 @@ export function useCloudSync({
   }, [])
   const tracked = savedLocally !== undefined
   const savedOrderRef = useRef(new Map<string, number>())
+  /** Zadnja kopija na računu koju je ova kartica vidjela ili poslala. */
+  const copyRef = useRef<ManuscriptV1 | undefined>(undefined)
   /** Revizije koje čekaju da njihov tekst bude zapisan na uređaju. */
   const waitingRef = useRef(new Map<string, { meta: SyncMeta; order: number }>())
 
@@ -193,8 +203,13 @@ export function useCloudSync({
     openedRef.current = ''
   }, [getStorage, userId])
 
-  const pushOnce = useCallback(async (value: ManuscriptV1, options: { baseRevision?: number; keepalive?: boolean } = {}): Promise<boolean> => {
+  const pushOnce = useCallback(async (value: ManuscriptV1, options: { baseRevision?: number; keepalive?: boolean; asked?: boolean } = {}): Promise<boolean> => {
     if (!userId || !consent || !isSyncableProjectKey(value.projectId)) return false
+    if (!options.asked && copyRef.current?.projectId === value.projectId && wouldEmpty(value, copyRef.current)) {
+      setNotice(CLOUD_SYNC_NOTICES.empty)
+      setState('synced')
+      return true
+    }
     const store = getStorage()
     inFlightRef.current = true
     try {
@@ -226,6 +241,7 @@ export function useCloudSync({
         return false
       }
       if (hash) rememberMeta(value, { revision: result.revision, hash, syncedAt: result.updatedAt })
+      copyRef.current = value
       setLastSyncedAt(result.updatedAt)
       setConfirmed({ userId, value })
       setNotice('')
@@ -240,7 +256,7 @@ export function useCloudSync({
     }
   }, [consent, forgetMeta, getStorage, metaFor, rememberMeta, turnOff, userId])
 
-  const push = useCallback(async (value: ManuscriptV1, options: { baseRevision?: number; keepalive?: boolean } = {}): Promise<void> => {
+  const push = useCallback(async (value: ManuscriptV1, options: { baseRevision?: number; keepalive?: boolean; asked?: boolean } = {}): Promise<void> => {
     let ok = await pushOnce(value, options)
     if (options.keepalive) return
     // Izmjena napravljena dok je zahtjev trajao šalje se odmah nakon njega (ne nakon konflikta ili greške).
@@ -255,7 +271,7 @@ export function useCloudSync({
   // Ključ se pamti tek kad otvaranje završi; prekinuto otvaranje ponavlja se.
   useEffect(() => {
     const value = manuscriptRef.current
-    if (!enabled || !value || !isSyncableProjectKey(value.projectId)) return
+    if (!enabled || waiting || !value || !isSyncableProjectKey(value.projectId)) return
     if (!ready && hasLocalWork) return
     const key = `${userId}:${value.projectId}`
     if (openedRef.current === key) return
@@ -269,6 +285,7 @@ export function useCloudSync({
         const localHash = hasLocalWork ? await manuscriptHash(current) : null
         if (cancelled) return
         openedRef.current = key
+        copyRef.current = remote?.manuscript
         const plan = planSync({ localHash, hasLocalWork, meta: metaFor(value.projectId, true), remote })
         if (plan.action === 'pull' && remote && manuscriptRef.current !== current) {
           // Korisnik je u međuvremenu mijenjao tekst: ništa se ne zamjenjuje bez odluke.
@@ -290,13 +307,21 @@ export function useCloudSync({
           rememberMeta(current, { revision: plan.revision, hash: plan.hash, syncedAt: remote?.updatedAt || '' })
           setConfirmed({ userId, value: current })
           setState('synced')
+        } else if (plan.action === 'push' && remote && wouldEmpty(current, remote.manuscript)) {
+          setConflict({ remote })
+          setState('conflict')
+        } else if (plan.action === 'push' && pausedRef.current) {
+          // Student još odlučuje ili tekst nije na ovom uređaju: otvaranje se ponavlja kad se slanje smije nastaviti.
+          openedRef.current = ''
+          setState('synced')
         } else if (plan.action === 'push') {
           await push(current, { baseRevision: plan.baseRevision })
         } else if (plan.action === 'conflict' && remote) {
           setConflict({ remote })
           setState('conflict')
         } else {
-          setConfirmed({ userId, value: current })
+          // Bez kopije na računu nema ni potvrde.
+          if (remote) setConfirmed({ userId, value: current })
           setState('synced')
         }
       } catch {
@@ -305,7 +330,7 @@ export function useCloudSync({
     }
     void open()
     return () => { cancelled = true }
-  }, [enabled, hasLocalWork, manuscript?.projectId, metaFor, push, ready, rememberMeta, userId])
+  }, [enabled, hasLocalWork, manuscript?.projectId, metaFor, paused, push, ready, rememberMeta, userId, waiting])
 
   // Lokalne izmjene: odgođeno slanje dok nema konflikta.
   useEffect(() => {
@@ -374,13 +399,14 @@ export function useCloudSync({
     if (choice === 'remote' && manuscriptRef.current !== local) { setNotice(CLOUD_SYNC_NOTICES.changed); return }
     setConflict(null)
     if (choice === 'remote') {
+      copyRef.current = current.remote.manuscript
       onRemoteRef.current(current.remote.manuscript, 'conflict-remote')
       rememberMeta(current.remote.manuscript, { revision: current.remote.revision, hash: current.remote.hash, syncedAt: current.remote.updatedAt })
       setConfirmed({ userId, value: current.remote.manuscript })
       setState('synced')
       return
     }
-    if (local) await push(local, { baseRevision: current.remote.revision })
+    if (local) await push(local, { baseRevision: current.remote.revision, asked: true })
   }, [conflict, push, rememberMeta, userId])
 
   const status: CloudSyncState = !userId || available !== true ? 'unavailable' : !consent ? 'off' : state

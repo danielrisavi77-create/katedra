@@ -8,7 +8,7 @@ import { figureStore } from './figure-store'
 import { createLiveSessionStore } from './live-session-store'
 import { undecidedChapterIds, type LiveSession } from './live-writing'
 import { clearRemoved, figureIds, localProjectsOf, removedProjects, sweepStorage } from './local-owner'
-import { countDocumentWords } from './model'
+import { countDocumentWords, hasOutlinePlan, hasOwnWork } from './model'
 import { createManuscriptStore, manuscriptRevision } from './storage'
 import type { ManuscriptV1 } from './types'
 import { moveLocalVersions, versionsFile } from './version-store'
@@ -21,6 +21,9 @@ export interface DeviceWork {
   words: number
   /** Null kad se zapis ne može otvoriti; tada je u `raw` ono što je na uređaju. */
   manuscript: ManuscriptV1 | null
+  sources: number
+  /** Plan poglavlja u radu ili plan pisanja uživo koji još čeka. */
+  plan: boolean
   raw: unknown
   /** Broj sačuvanih verzija i kopija; nikad nisu na računu. */
   copies: number
@@ -40,7 +43,7 @@ const undecidedOf = (session: LiveSession | undefined): DeviceWork['undecided'] 
   : []
 
 /**
- * Radovi računa na ovom uređaju koji imaju tekst, sačuvane kopije ili napisano što čeka odluku, i oni koji se ne mogu
+ * Radovi računa na ovom uređaju koji imaju tekst, izvore, plan, sačuvane kopije ili napisano što čeka odluku, i oni koji se ne mogu
  * otvoriti: uklanjanje briše i njih, pa ih student mora vidjeti. `remote`: popis s računa; null kad nije dostupan.
  */
 export async function deviceWorks(userId: string, storage: Storage, remote: readonly RemoteSummary[] | null): Promise<DeviceWork[]> {
@@ -52,14 +55,16 @@ export async function deviceWorks(userId: string, storage: Storage, remote: read
       const manuscript = await store.load(projectId)
       const raw = manuscript ?? await store.raw(projectId)
       const words = manuscript ? manuscript.sections.reduce((sum, section) => sum + countDocumentWords(section.content), 0) : 0
-      const undecided = undecidedOf((await live.load(projectId).catch(() => null))?.session)
+      const session = (await live.load(projectId).catch(() => null))?.session
+      const undecided = undecidedOf(session)
+      const plan = Boolean(session?.plan || session?.tasks.length) || Boolean(manuscript && hasOutlinePlan(manuscript))
       await moveLocalVersions(projectId, { store, storage }).catch(() => undefined)
       // Stara povijest koja se nije dala prenijeti (nečitljiva ili puna pohrana) i dalje je kopija.
       const copies = await store.countSnapshots(projectId) + (storage.getItem(versionHistoryKey(projectId)) === null ? 0 : 1)
-      if (manuscript && !words && !undecided.length && !copies) continue
+      if (manuscript && !hasOwnWork(manuscript) && !plan && !undecided.length && !copies) continue
       const saved = remote?.find((item) => item.projectKey === projectId)
       works.push({
-        projectId, title, words, manuscript, raw, copies, undecided,
+        projectId, title, words, manuscript, sources: manuscript?.sources.length ?? 0, plan, raw, copies, undecided,
         onAccount: remote === null ? null : Boolean(manuscript && saved && saved.hash === await manuscriptHash(manuscript)),
         mark: stableHash(canonicalJson([manuscript ? manuscriptRevision(manuscript) : raw, undecided])),
       })

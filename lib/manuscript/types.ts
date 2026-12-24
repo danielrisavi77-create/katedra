@@ -127,6 +127,8 @@ export interface ManuscriptSnapshotV1 {
   auto?: boolean
   /** Verzija koju je student sam spremio; ima vlastitu granicu. Bez oznake je sigurnosna kopija prije zamjene teksta. */
   manual?: boolean
+  /** Vraćena iz preuzete datoteke: ne ulazi u granicu broja, pa je sljedeća verzija ne istiskuje, ni ona vlastite. */
+  imported?: boolean
   /** Zapis kartice pri zatvaranju (storage.ts `leave`): otisak verzije na koju se nadovezuje; null kad je nije bilo. */
   leaving?: { base: string | null }
   manuscript: ManuscriptV1

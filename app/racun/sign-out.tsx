@@ -8,6 +8,7 @@ import { createCloudSyncClient, SyncUnavailableError } from '../../lib/manuscrip
 import { deviceProjectIds, deviceWorks, isAtRisk, removeAccountFromDevice, saveWorkToAccount, workFiles, workVersionFiles, type AccountSave, type DeviceWork } from '../../lib/manuscript/device-work'
 import { claimSyncedProjects } from '../../lib/manuscript/legacy-owner'
 import { activeProjectId, claimProject, markRemoved, stashActive, viewerFromCookie } from '../../lib/manuscript/local-owner'
+import { hasOwnWork } from '../../lib/manuscript/model'
 import { listShared } from '../../lib/share/store'
 
 const SAVE_PROBLEM: Record<Exclude<AccountSave, 'saved'>, string> = {
@@ -24,11 +25,14 @@ const ACCOUNT_WAIT_MS = 5_000
 const words = (count: number) => `${count.toLocaleString('hr-HR')} riječi`
 const chapters = (count: number) => count === 1 ? '1 napisano poglavlje čeka tvoju odluku' : count < 5 ? `${count} napisana poglavlja čekaju tvoju odluku` : `${count} napisanih poglavlja čeka tvoju odluku`
 
+const sourcesText = (count: number) => count % 10 === 1 && count % 100 !== 11 ? `${count} izvor` : `${count} izvora`
 const copiesText = (count: number) => count % 10 === 1 && count % 100 !== 11 ? `${count} sačuvanu kopiju` : [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100) ? `${count} sačuvane kopije` : `${count} sačuvanih kopija`
 /** Što je student vidio o radu: tekst, gdje je i što još ima. */
 const describe = (work: DeviceWork) => [
   work.manuscript ? words(work.words) : 'ne može se otvoriti',
-  ...(work.manuscript && work.words > 0 ? [work.onAccount === null ? 'stanje na računu nije provjereno' : work.onAccount ? 'spremljeno na računu' : 'samo na ovom uređaju'] : []),
+  ...(work.sources > 0 ? [sourcesText(work.sources)] : []),
+  ...(work.words === 0 && work.plan ? ['ima plan'] : []),
+  ...(work.manuscript && hasOwnWork(work.manuscript) ? [work.onAccount === null ? 'stanje na računu nije provjereno' : work.onAccount ? 'spremljeno na računu' : 'samo na ovom uređaju'] : []),
   ...(work.copies > 0 ? [`ima ${copiesText(work.copies)}`] : []),
   ...(work.undecided.length > 0 ? [chapters(work.undecided.length)] : []),
 ].join(' · ')
@@ -96,7 +100,7 @@ export function SignOut({ userId, navigate = (url: string) => window.location.as
     return () => window.removeEventListener('pageshow', back)
   }, [])
 
-  const local = works?.filter((work) => work.manuscript && work.words > 0 && !work.onAccount) ?? []
+  const local = works?.filter((work) => work.manuscript && hasOwnWork(work.manuscript) && !work.onAccount) ?? []
   const atRisk = works?.filter(isAtRisk) ?? []
 
   const saveAll = async () => {

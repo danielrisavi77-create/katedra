@@ -67,6 +67,8 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
   let left = false
   /** Uklanjanje starih verzija nije pomoglo: ne ponavlja se pri svakom pokušaju, da puni disk ne pojede cijelu povijest. */
   const spent = new Set<string>()
+  /** Zadnje spremanje rada koje još traje. */
+  const saving = new Map<string, Promise<unknown>>()
 
   /**
    * Izvodi zapis, a kad je pohrana puna, uklanja najstarije verzije ovog rada i pokušava ponovno. Uklanja najviše onoliko
@@ -138,14 +140,13 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
           transaction.abort()
         }
       }
-      const fail = () => {
+      // Tek prekid nosi razlog (puna pohrana): u onerror je transaction.error još prazan. Greška zahtjeva uvijek prekida.
+      transaction.onabort = () => {
         if (before === undefined) known.delete(projectId)
         else known.set(projectId, before)
         reject(failure || transaction.error || new Error('IndexedDB transakcija nije uspjela.'))
       }
       transaction.oncomplete = () => { if (outcome.status === 'saved') durable.set(projectId, mine); resolve(outcome) }
-      transaction.onerror = fail
-      transaction.onabort = fail
     })
   }
 
@@ -171,10 +172,15 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
 
     /**
      * Usporedba i zapis u istoj transakciji, pa dvije kartice ne mogu prepisati jedna drugu ni kad spremaju u istom
-     * trenutku. `keepCopy`: kartica se zatvara i nema koga pitati, pa se njezina verzija u sukobu sprema kao kopija.
+     * trenutku. Spremanja istog rada idu redom kojim su zatražena: ponovljeni upis nakon oslobađanja mjesta inače bi
+     * prepisao noviji tekst, koji je u međuvremenu stao. `keepCopy`: kartica se zatvara i nema koga pitati, pa se njezina verzija u sukobu sprema kao kopija.
      */
     async save(manuscript: ManuscriptV1, options: { keepCopy?: string } = {}): Promise<ManuscriptSaveOutcome> {
-      const { value, evicted } = await withRoom(manuscript, 'save', () => write(manuscript, options))
+      const run = () => withRoom(manuscript, 'save', () => write(manuscript, options))
+      const before = saving.get(manuscript.projectId)
+      const turn = before ? before.then(run, run) : run()
+      saving.set(manuscript.projectId, turn)
+      const { value, evicted } = await turn.finally(() => { if (saving.get(manuscript.projectId) === turn) saving.delete(manuscript.projectId) })
       return value.status === 'saved' && evicted ? { ...value, evicted } : value
     },
 
@@ -226,7 +232,7 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
      * Dodaje verzije iz stare povijesti ili iz preuzete datoteke. Ključ nosi id verzije, pa ponovljeni prijenos i dvije
      * kartice u istom trenutku ne stvaraju duplikate; ili su zapisane sve ili nijedna.
      */
-    async addVersions(projectId: string, versions: readonly StoredVersion[]): Promise<void> {
+    async addVersions(projectId: string, versions: readonly StoredVersion[], { imported = false } = {}): Promise<void> {
       const transaction = (await database()).transaction(SNAPSHOTS, 'readwrite', { durability: 'strict' })
       const store = transaction.objectStore(SNAPSHOTS)
       const failure: Failure = { error: null }
@@ -244,6 +250,7 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
           store.put({
             id, projectId, reason: version.label, createdAt: String(version.manuscript.updatedAt ?? version.createdAt), savedAt: version.createdAt,
             ...(version.reason === 'auto' ? { auto: true } : version.reason === 'manual' ? { manual: true } : {}),
+            ...(imported ? { imported: true } : {}),
             manuscript: version.manuscript,
           } satisfies ManuscriptSnapshotV1)
         }
@@ -371,7 +378,7 @@ async function writeSnapshot(db: IDBDatabase, entry: ManuscriptSnapshotV1): Prom
   eachSnapshot(store, entry.projectId, transaction, failure, (value) => {
     if (value.leaving) return
     const own = snapshotKind(value) === kind
-    if (own) same.push({ id: value.id, kind, createdAt: value.createdAt, savedAt: value.savedAt })
+    if (own && !value.imported) same.push({ id: value.id, kind, createdAt: value.createdAt, savedAt: value.savedAt })
     if ((kind === 'auto' || (kind === 'manual' && own)) && (!last.entry || newestFirst(value, last.entry) < 0)) last.entry = value
   }, () => {
     if (kind === 'manual' && last.entry && sameContent(last.entry.manuscript, entry.manuscript)) { outcome = 'unchanged'; return }
@@ -464,7 +471,7 @@ function requestValue<T>(request: IDBRequest<T>): Promise<T> {
 function waitForTransaction(transaction: IDBTransaction, failure: Failure = { error: null }): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(failure.error || transaction.error || new Error('IndexedDB transakcija nije uspjela.'))
+    // Ne u onerror: ondje je transaction.error još prazan, pa se puna pohrana ne bi prepoznala.
     transaction.onabort = () => reject(failure.error || transaction.error || new Error('IndexedDB transakcija je prekinuta.'))
   })
 }
