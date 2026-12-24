@@ -146,7 +146,13 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
         else known.set(projectId, before)
         reject(failure || transaction.error || new Error('IndexedDB transakcija nije uspjela.'))
       }
-      transaction.oncomplete = () => { if (outcome.status === 'saved') durable.set(projectId, mine); resolve(outcome) }
+      transaction.oncomplete = () => {
+        if (outcome.status === 'saved') {
+          durable.set(projectId, mine)
+          if (left) forgetLeft([leavingId(projectId)])
+        }
+        resolve(outcome)
+      }
     })
   }
 
@@ -154,6 +160,7 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
     async load(projectId: string): Promise<ManuscriptV1 | null> {
       const db = await database()
       const range = leavingRange(projectId)
+      await adoptLeft(db, projectId).catch(() => undefined)
       if (await requestValue(db.transaction(SNAPSHOTS).objectStore(SNAPSHOTS).count(range))) await settleLeaving(db, projectId, range).catch(() => undefined)
       const value = await requestValue<ManuscriptV1 | undefined>(db.transaction(MANUSCRIPTS).objectStore(MANUSCRIPTS).get(projectId))
       if (!value) return null
@@ -206,9 +213,13 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
       const projectId = manuscript.projectId
       const base = durable.get(projectId)
       if (base === manuscriptRevision(manuscript)) return
-      const transaction = (await database()).transaction(SNAPSHOTS, 'readwrite')
+      const entry: ManuscriptSnapshotV1 = { ...snapshotOf(manuscript, CLOSED_TAB_COPY), id: leavingId(projectId), leaving: { base: base === undefined ? null : stableHash(base) } }
       left = true
-      transaction.objectStore(SNAPSHOTS).put({ ...snapshotOf(manuscript, CLOSED_TAB_COPY), id: leavingId(projectId), leaving: { base: base === undefined ? null : stableHash(base) } } satisfies ManuscriptSnapshotV1)
+      // Safari nakon zatvaranja ne dovrši ni ovaj jedan zapis u IndexedDB, a zamrznuta stranica s otvorenom transakcijom
+      // zaključa bazu svakoj sljedećoj. Zato IndexedDB samo kad zapis ne stane drugamo.
+      if (writeLeft(entry)) return
+      const transaction = (await database()).transaction(SNAPSHOTS, 'readwrite')
+      transaction.objectStore(SNAPSHOTS).put(entry)
       transaction.commit?.()
       await waitForTransaction(transaction)
     },
@@ -287,6 +298,7 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
         copies.result.forEach((entry) => snapshots.delete(entry.id))
       }
       await waitForTransaction(transaction)
+      forgetLeft(leftKeys(projectId))
       known.delete(projectId)
       durable.delete(projectId)
       return [...(main.result ? [main.result] : []), ...copies.result.map((entry) => entry.manuscript)]
@@ -413,6 +425,39 @@ async function evictOldest(db: IDBDatabase, projectId: string, kinds: readonly S
 
 const leavingPrefix = (projectId: string) => `${projectId}:leaving:`
 const leavingRange = (projectId: string) => IDBKeyRange.bound(leavingPrefix(projectId), `${leavingPrefix(projectId)}\uffff`)
+
+const LEFT_PREFIX = 'katedra_leaving_v1:'
+const leftStorage = () => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
+
+/** Zapis zatvorene kartice koji je na disku prije nego što stranica nestane; `false` kad ne stane ili pohrane nema. */
+function writeLeft(entry: ManuscriptSnapshotV1): boolean {
+  const storage = leftStorage()
+  if (!storage) return false
+  try { storage.setItem(`${LEFT_PREFIX}${entry.id}`, JSON.stringify(entry)); return true } catch { return false }
+}
+
+function forgetLeft(ids: readonly string[]): void {
+  try { ids.forEach((id) => leftStorage()?.removeItem(`${LEFT_PREFIX}${id}`)) } catch { /* nedostupna pohrana */ }
+}
+
+function leftKeys(projectId: string): string[] {
+  try { return Object.keys(leftStorage() ?? {}).filter((key) => key.startsWith(`${LEFT_PREFIX}${leavingPrefix(projectId)}`)).map((key) => key.slice(LEFT_PREFIX.length)) } catch { return [] }
+}
+
+/** Zapise iz `localStorage` prebacuje među zapise zatvorenih kartica; izvor briše tek kad je prijenos potvrđen. */
+async function adoptLeft(db: IDBDatabase, projectId: string): Promise<void> {
+  const ids = leftKeys(projectId)
+  if (!ids.length) return
+  const transaction = db.transaction(SNAPSHOTS, 'readwrite')
+  for (const id of ids) {
+    try {
+      const entry = JSON.parse(leftStorage()?.getItem(`${LEFT_PREFIX}${id}`) ?? 'null') as ManuscriptSnapshotV1 | null
+      if (entry?.id === id && entry.projectId === projectId && entry.leaving && entry.manuscript) transaction.objectStore(SNAPSHOTS).put(entry)
+    } catch { /* oštećen zapis: nema što prenijeti */ }
+  }
+  await waitForTransaction(transaction)
+  forgetLeft(ids)
+}
 
 /** Zapisi zatvorenih kartica: nastavak spremljene verzije postaje rad, sve ostalo ostaje kao obična kopija. */
 function settleLeaving(db: IDBDatabase, projectId: string, range: IDBKeyRange): Promise<void> {

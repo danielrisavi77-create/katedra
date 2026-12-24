@@ -121,3 +121,19 @@ describe('abecedni popis literature (test engina 2026-12-20, Lekta reference.alp
     expect(list.entries.map((s) => s.id)).toEqual(['m', 'c', 'b', 'a'])
   })
 })
+
+describe('zapis izvora koji treba provjeriti prije izvoza', () => {
+  const src = (over: object) => ({ id: 'a', title: 'Mjerenje navika', authors: 'Kos, Iva', year: '2018', type: 'article', venue: 'Izmišljeni časopis', verified: true, ...over }) as never
+  const notes = (over: object, text = 'Tvrdnja (Kos, 2018).') => referenceNotes(citedReferenceList(text, [src(over)])).join('\n')
+  it('članak bez časopisa i napomena registra vide se u dijalogu izvoza', () => {
+    expect(notes({ venue: undefined })).toContain('Zapis bez časopisa ili knjige u kojoj je rad objavljen: Kos 2018 (Mjerenje navika)')
+    const doubt = notes({ notes: 'Izvor metapodataka: Hrčak: https://hrcak.srce.hr/1 Registri navode različitu godinu objave (1998. i 2018.): provjeri je na samom članku.' })
+    expect(doubt).toContain('Kos 2018: Registri navode različitu godinu objave')
+    expect(doubt).not.toContain('Izvor metapodataka')
+  })
+  it('negativna kontrola: potpun zapis, atribucija bez upozorenja, knjiga i necitirani izvor ne stvaraju napomenu', () => {
+    expect(notes({ notes: 'Izvor metapodataka: Hrčak: https://hrcak.srce.hr/1' })).toBe('')
+    expect(notes({ type: 'book', venue: undefined })).toBe('')
+    expect(notes({ venue: undefined }, 'Tekst bez citata.')).not.toContain('Zapis bez časopisa')
+  })
+})

@@ -6,9 +6,10 @@ import { applyExclusion, type SourceExclusion } from './exclusion'
 import { createHttpClient, DEFAULT_TIMEOUT_MS, withHardDeadline, type HttpClient } from './http'
 import { incompleteWarning, runLanes, type PlannedQuery } from './lanes'
 import { CHAPTER_AUTHOR_NOTE, openalexSearch } from './connectors/openalex'
-import { CROSSREF_BATCH, crossrefByDois, crossrefLookupDoi, crossrefSearchBooks } from './connectors/crossref'
+import { CROSSREF_BATCH, crossrefByDois, crossrefLookupDoi, crossrefSearchBooks, EDITORS_NOTE } from './connectors/crossref'
+import { applyCrossrefRecord, settleSwappedNames } from './crossref-record'
 import { findCoreLiterature } from './core-literature'
-import { alignAuthors, plainQuery, reconcileAuthors } from './normalize'
+import { plainQuery, reconcileAuthors } from './normalize'
 import { buildQueries, coreConcept, isStopTerm } from './queries'
 import { inclusionWithStudyLanguages, studyLanguageQueries, studyLanguages } from './study-language'
 import { foldDiacritics, tokenize } from '../../evidence/text'
@@ -871,6 +872,13 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     if (left) warnings.push(`Podaci za popis literature nisu provjereni u Crossrefu za ${left} izvora (isteklo je vrijeme ili registar nije odgovorio): svezak, stranice ili naslov knjige možda nedostaju.`)
   }
   await confirmBookAuthors(ranked, http, env, now, isLate)
+  for (const c of ranked) {
+    if (c.bookEditors) applyCrossrefRecord(c, c)
+    // Podloga provjere, ne podatak za studenta.
+    delete c.bookEditors
+    delete c.onlineYear
+  }
+  settleSwappedNames(ranked)
   // Isti rad pod dva zapisa (clanak i poglavlje istog naslova, razliciti DOI-ji): ostaje bolje rangiran.
   const seenTitles = new Set<string>()
   const unique = dedupeWorks(ranked.filter((r) => { const k = titleKey(r.title); if (seenTitles.has(k)) return false; seenTitles.add(k); return true }))
@@ -879,22 +887,31 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
 
 /** Koliko najbolje rangiranih kandidata smije dobiti dopunu (dva zahtjeva od po nekoliko sekundi). */
 const COMPLETE_MAX = CROSSREF_BATCH * 2
+/** Uz njih i potpuni zapisi, dokle ima mjesta: autori i godina provjeravaju se kod izdavača (besplatan zahtjev po skupini). */
+const CHECK_MAX = CROSSREF_BATCH * 3
 /** Dopuna je zadnji korak: smije završiti malo iza roka pretrage, ali ne i početi, da ruta stane u svoje trajanje. */
 const COMPLETE_GRACE_MS = 3_000
 
 /**
  * Dopuna podataka za popis literature iz Crossrefa po DOI-ju, u skupinama: svezak, broj i stranice članka, naslov knjige uz poglavlje i
- * izdavač uz knjigu, i puno prezime autora. Popunjavaju se samo prazna polja; bez zapisa ostaju prazna. Vraća koliko kandidata nije provjereno.
+ * izdavač uz knjigu popunjavaju samo prazna polja, a autori i godina usklađuju se s izdavačem (crossref-record.ts). Bez zapisa sve ostaje
+ * kako jest. Vraća koliko kandidata kojima podaci nedostaju nije provjereno.
  */
 async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, env: Record<string, string | undefined>, now: Date, late: () => boolean): Promise<number> {
   let left = 0
   const missing = (c: RankedSource) => (c.type === 'article' ? !c.volume || !c.pages || !c.venue : c.type === 'chapter' || c.type === 'conference' ? !c.venue || !c.pages : c.type === 'book' || c.type === 'report' ? !c.venue : false)
   // Dvije riječi ispred prezimena ("Gloria González Fuster"): prikazano ime ne odaje gdje prezime počinje, Crossref ga navodi zasebno.
   const unsplit = (c: RankedSource) => c.authors.some((a) => /^\p{L}{3,}\s\p{L}{3,}/u.test(a.given))
-  const list = ranked.filter((c) => c.doi && !c.provider.includes('crossref') && (missing(c) || unsplit(c))).slice(0, COMPLETE_MAX)
+  const needs = (c: RankedSource) => !c.provider.includes('crossref') && (missing(c) || unsplit(c))
+  // Zapis samo iz Crossrefa već jest zapis izdavača; spojeni zapis mogao je zadržati autore i godinu drugog registra.
+  const known = ranked.filter((c) => c.doi && c.provider.some((provider) => provider !== 'crossref'))
+  const first = known.filter(needs).slice(0, COMPLETE_MAX)
+  const list = [...first, ...known.filter((c) => !needs(c)).slice(0, CHECK_MAX - first.length)]
+  const waiting = new Set(first)
   for (let i = 0; i < list.length; i += CROSSREF_BATCH) {
     const part = list.slice(i, i + CROSSREF_BATCH)
-    if (late()) { left += part.length; continue }
+    const open = part.filter((c) => waiting.has(c)).length
+    if (late()) { left += open; continue }
     try {
       const found = new Map((await crossrefByDois(http, part.map((c) => c.doi as string), env, now)).map((c) => [c.doi, c]))
       for (const c of part) {
@@ -903,9 +920,9 @@ async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, en
         if (!c.provider.includes('crossref')) c.provider = [...c.provider, 'crossref']
         Object.assign(c, mergedPlace(c, record))
         if (!c.place && record.place) c.place = record.place
-        if (!chapterAuthor(c)) c.authors = c.authors.length ? alignAuthors(c.authors, record.authors) : record.authors
+        if (!chapterAuthor(c) || record.registryNote === EDITORS_NOTE) applyCrossrefRecord(c, record)
       }
-    } catch { left += part.length /* Crossref nedostupan: polja ostaju prazna */ }
+    } catch { left += open /* Crossref nedostupan: polja ostaju prazna */ }
   }
   return left
 }

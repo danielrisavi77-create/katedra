@@ -20,12 +20,13 @@ import { flat, located, type ReviewPlace, type TextBlock } from './blocks'
 import { checkConclusionStrength } from './conclusion-strength'
 import { checkNumberConflicts } from './number-conflicts'
 import { checkQuotes } from './quotes'
+import { checkSelfReport } from './self-report'
 import { clip, reviewSentences, type ReviewSection } from './text'
 import { calculationIssues, footnoteIssues, statisticsIssues } from './text-checks'
 
 export type { ReviewSection } from './text'
 
-export type ReviewLensId = 'argument' | 'zakljucak' | 'brojke' | 'sazetak' | 'razina' | 'dokazi' | 'navodi' | 'fusnote' | 'tablice' | 'statistika' | 'mentor'
+export type ReviewLensId = 'argument' | 'zakljucak' | 'brojke' | 'sazetak' | 'razina' | 'opis' | 'dokazi' | 'navodi' | 'fusnote' | 'tablice' | 'statistika' | 'mentor'
 /** risk, watch, clear, not_run iz paketa. */
 export type ReviewLensStatus = 'rizik' | 'pogledaj' | 'bez_nalaza' | 'nije_provjereno'
 
@@ -79,16 +80,18 @@ export interface ReviewInput {
     sources: readonly ManuscriptSourceV1[]
     /** Tekst izvora na ovom uređaju; `null` kad ga nije moguće pročitati. */
     records: readonly EvidenceSourceRecord[] | null
+    /** Prikazi koje tekst najavljuje, a rukopis ih nema. */
+    missingDisplays?: readonly string[]
   }
 }
 
 const LABEL: Record<ReviewLensId, string> = {
   argument: 'Teza i argument', zakljucak: 'Zaključak prema nalazima', brojke: 'Brojke među poglavljima', sazetak: 'Sažetak prema radu',
-  razina: 'Razina i doprinos', dokazi: 'Dokazi i izvori', navodi: 'Doslovni navodi',
+  razina: 'Razina i doprinos', opis: 'Što rad kaže o sebi', dokazi: 'Dokazi i izvori', navodi: 'Doslovni navodi',
   fusnote: 'Fusnote', tablice: 'Tablice i postoci', statistika: 'Statistika', mentor: 'Mentorove primjedbe',
 }
 /** Provjere koje čitaju blokove teksta (`ReviewInput.text`). */
-const TEXT_LENSES: ReadonlySet<ReviewLensId> = new Set<ReviewLensId>(['navodi', 'fusnote', 'tablice', 'statistika'])
+const TEXT_LENSES: ReadonlySet<ReviewLensId> = new Set<ReviewLensId>(['opis', 'navodi', 'fusnote', 'tablice', 'statistika'])
 const ORDER = Object.keys(LABEL) as ReviewLensId[]
 
 const NUMERIC_STYLES: ReadonlySet<string> = new Set(['ieee', 'vancouver'])
@@ -354,6 +357,7 @@ const NOT_RUN: Record<ReviewLensId, string> = {
   brojke: 'Potrebna su barem dva napisana poglavlja.',
   sazetak: 'Rad nema sažetak.',
   razina: 'Rad još nema dovoljno teksta.',
+  opis: 'Rad još ne citira izvore s popisa.',
   dokazi: 'Podupiru li izvori tvrdnje, provjerava se provjerom citata po poglavlju, ne ovdje.',
   navodi: 'U radu nema navoda od barem pet riječi uz koji stoji citat.',
   fusnote: 'Rad nema fusnota.',
@@ -390,6 +394,7 @@ function* reviewLenses(input: ReviewInput): Generator<ReviewLens> {
     brojke: () => body.length >= 2 ? numbersLens(body) : null,
     sazetak: () => summaryLens(body),
     razina: () => enough ? levelLens({ ...input, sections: paper }) : null,
+    opis: () => text ? checkSelfReport({ ...text, style: input.citationStyle }) : null,
     dokazi: () => evidenceLens(body),
     navodi: () => text ? quotesLens(text) : null,
     fusnote: () => text ? footnoteIssues(text.blocks, text.sources) : null,

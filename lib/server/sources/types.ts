@@ -25,6 +25,10 @@ export interface SourceCandidate {
   title: string
   authors: SourceAuthor[]
   year: number | null
+  /** Godina je samo datum mrežne objave (Crossref bez `published-print`): može kasniti za tiskanim sveskom i desetljećima. */
+  onlineYear?: boolean
+  /** Urednici knjige iz zapisa poglavlja koje autora ne navodi (crossref-record.ts). */
+  bookEditors?: SourceAuthor[]
   venue: string | null
   type: SourceType
   doi: string | null

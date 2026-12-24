@@ -75,3 +75,38 @@ export function displayReferenceNotes(manuscript: Pick<ManuscriptV1, 'sections'>
   const list = missing.map((item) => `${LABEL[item.kind]} ${item.number}${item.caption ? ` (${item.caption})` : ''}`).join('; ')
   return [`Tekst ne spominje: ${list}. Svaki prikaz treba pozvati u tekstu malim slovom i brojem, npr. "u tablici 2" ili "na grafikonu 1".`]
 }
+
+const ANNOUNCED = /(?<!\p{L})(tabli[cč]|tabel|grafikon|dijagram|shem|slik)\p{L}{0,3}\.?\s+(\d{1,2}(?:\.\d{1,2}){0,2})(?![\d%]|\.\d|,\d)/giu
+const KIND_NAME: ReadonlyArray<readonly [RegExp, string]> = [[/^tab/i, 'Tablica'], [/^graf/i, 'Grafikon'], [/^dij/i, 'Dijagram'], [/^shem/i, 'Shema'], [/^slik/i, 'Slika']]
+
+/**
+ * Prikazi koje tekst najavljuje brojem, a rukopis ih nema ("Shema 1 prikazuje korake" bez sheme). Prikaz iz tuđeg rada (u zagradi
+ * s godinom ili u fusnoti) ne broji se. Slika, shema, dijagram i grafikon smiju se zamijeniti: shema je u rukopisu i slika i dijagram.
+ */
+export function missingDisplays(manuscript: Pick<ManuscriptV1, 'sections'>): string[] {
+  const existing = manuscriptDisplays(manuscript)
+  const has = (name: string) => existing.some((item) => `${LABEL[item.kind]} ${item.number}` === name)
+  const named = new Set<string>()
+  const read = (node: TiptapNode): string => (typeof node.text === 'string' ? node.text : (node.content || []).map(read).join(''))
+  const visit = (node: TiptapNode) => {
+    if (tableData(node) || chartData(node) || node.type === DIAGRAM_NODE || node.type === FIGURE_NODE) return
+    if (node.type !== 'paragraph') { (node.content || []).forEach(visit); return }
+    const text = read(node).replace(/\([^()]*(?:19|20)\d{2}[^()]*\)/g, ' ')
+    for (const match of text.matchAll(ANNOUNCED)) named.add(`${KIND_NAME.find(([re]) => re.test(match[1]))![1]} ${match[2]}`)
+  }
+  manuscript.sections.filter((section) => section.kind !== 'references').forEach((section) => visit(section.content))
+  // Prikaz bez istoimenog para smije zauzeti preostali (shema umetnuta kao slika, "Tablica 2.1"); tek višak znači da ga nema.
+  const isTable = (name: string) => name.startsWith('Tablica')
+  return [true, false].flatMap((tables) => {
+    const names = [...named].filter((name) => isTable(name) === tables)
+    const open = names.filter((name) => !has(name))
+    const spare = existing.filter((item) => (item.kind === 'tablica') === tables).length - (names.length - open.length)
+    return open.slice(Math.max(0, spare))
+  })
+}
+
+/** Napomena za dijalog izvoza: natpis bez prikaza u Wordu ostaje prazan. */
+export function missingDisplayNotes(manuscript: Pick<ManuscriptV1, 'sections'>): string[] {
+  const missing = missingDisplays(manuscript)
+  return missing.length ? [`Tekst najavljuje prikaz kojeg u rukopisu nema: ${missing.join('; ')}. Umetni ga ili makni natpis i rečenicu o njemu, jer će u Wordu ostati samo natpis.`] : []
+}

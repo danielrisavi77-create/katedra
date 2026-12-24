@@ -161,8 +161,14 @@ function subheadingNode(paragraph: string): TiptapNode | null {
 /** Prikaz koji je model razdvojio praznim redcima (natpis, retci, izvor) opet je jedan blok, inače ostaje samo natpis. */
 const joinedDrawings = (text: string): string => text.replace(/^((?:Dijagram|Grafikon)(?: \d+\.?)? \((?:tijek|hijerarhija|uzrok|crta|matrica|stupci|linija)\):[^\n]*)\s*\n+((?:[ \t]*\|[^\n]*\n)+)\s*(Izvor:)/gmu, (_whole, head: string, rows: string, source: string) => `${head.trimEnd()}\n${rows}${source}`)
 
+/**
+ * Tablica koju je model napisao u jednom odlomku (natpis, retci i izvor bez praznog retka): razdvojena je oblik koji withMarkdownTables
+ * čita. Bez toga su obje tablice probnog rada iz strojarstva u Word išle kao okomite crte (provjera prikaza, 2026-12-24).
+ */
+const separatedTables = (text: string): string => text.replace(/^((?:Tablica|Tabela)[ \t]+\d+[^\n|]*)\n((?:[ \t]*\|[^\n]*\|[ \t]*(?:\n|$))+)(Izvor:[^\n]*)?/gmu, (_whole, caption: string, rows: string, source?: string) => [caption, rows.trimEnd(), source].filter(Boolean).join('\n\n') + (source ? '' : '\n'))
+
 export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
-  const content = withMarkdownTables(joinedDrawings(text)
+  const content = withMarkdownTables(separatedTables(joinedDrawings(text))
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
