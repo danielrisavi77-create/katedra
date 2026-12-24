@@ -59,6 +59,26 @@ const EXPECTED: Record<string, Partial<Record<LegacyWorkType, [string, string | 
   fizos: { z: ['fizos-zavrsni-diplomski', 'not-allowed', 'Pravilnik o diplomskom radu, čl. 16. i Pravilnik o završnom radu, čl. 11.'], d: ['fizos-zavrsni-diplomski', 'not-allowed', 'Pravilnik o diplomskom radu, čl. 16. i Pravilnik o završnom radu, čl. 11.'] },
   ffos: { z: ['ffos-zavrsni-diplomski', 'not-allowed', 'Prilog 6., str. 15.'], d: ['ffos-zavrsni-diplomski', 'not-allowed', 'Prilog 6., str. 15.'] },
   ftrr: { s: ['ftrr-svi', undefined, undefined], z: ['ftrr-svi', undefined, undefined], d: ['ftrr-svi', undefined, undefined] },
+  biotech: { s: ['biotech-uniri', undefined, undefined], z: ['biotech-uniri', undefined, undefined], d: ['biotech-uniri', undefined, undefined] },
+  efri: { s: ['efri-uniri', undefined, undefined], z: ['efri-uniri', undefined, undefined], d: ['efri-uniri', undefined, undefined] },
+  ffri: { s: ['ffri-uniri', undefined, undefined], z: ['ffri-uniri', undefined, undefined], d: ['ffri-uniri', undefined, undefined] },
+  fizri: { s: ['fizri-uniri', undefined, undefined], z: ['fizri-uniri', undefined, undefined], d: ['fizri-uniri', undefined, undefined] },
+  fmtu: { s: ['fmtu-uniri', undefined, undefined], z: ['fmtu-uniri', undefined, undefined], d: ['fmtu-uniri', undefined, undefined] },
+  fzsri: { s: ['fzsri-uniri', undefined, undefined], z: ['fzsri-uniri', undefined, undefined], d: ['fzsri-uniri', undefined, undefined] },
+  gradri: { s: ['gradri-uniri', undefined, undefined], z: ['gradri-uniri', undefined, undefined], d: ['gradri-uniri', undefined, undefined] },
+  inf: { s: ['inf-uniri', undefined, undefined], z: ['inf-uniri', undefined, undefined], d: ['inf-uniri', undefined, undefined] },
+  logri: { s: ['logri-uniri', undefined, undefined], z: ['logri-uniri', undefined, undefined], d: ['logri-uniri', undefined, undefined] },
+  medri: { s: ['medri-uniri', undefined, undefined], z: ['medri-uniri', undefined, undefined], d: ['medri-uniri', undefined, undefined] },
+  pravri: { s: ['pravri-uniri', undefined, undefined], z: ['pravri-uniri', undefined, undefined], d: ['pravri-uniri', undefined, undefined] },
+  riteh: { s: ['riteh-uniri', undefined, undefined], z: ['riteh-uniri', undefined, undefined], d: ['riteh-uniri', undefined, undefined] },
+  ufri: { s: ['ufri-uniri', undefined, undefined], z: ['ufri-uniri', undefined, undefined], d: ['ufri-uniri', undefined, undefined] },
+  fdmri: { s: ['fdmri-uniri', undefined, undefined], z: ['fdmri-zavrsni-diplomski', undefined, undefined], d: ['fdmri-zavrsni-diplomski', undefined, undefined] },
+  pfri: { s: ['pfri-uniri', undefined, undefined], z: ['pfri-zavrsni-diplomski', undefined, undefined], d: ['pfri-zavrsni-diplomski', undefined, undefined] },
+  kifos: { z: ['kifos-zavrsni-diplomski', 'not-allowed', 'čl. 13. st. 1., str. 4.'], d: ['kifos-zavrsni-diplomski', 'not-allowed', 'čl. 13. st. 1., str. 4.'] },
+  mefos: { s: ['mefos-svi', 'not-allowed', 'odjeljak „Akademski integritet”, str. 2.'], z: ['mefos-svi', 'not-allowed', 'odjeljak „Akademski integritet”, str. 2.'], d: ['mefos-svi', 'not-allowed', 'odjeljak „Akademski integritet”, str. 2.'] },
+  pravos: { s: ['pravos-seminar', 'conditional', 'čl. 5. st. 2., str. 2. i 3. i čl. 6. st. 4.'], z: ['pravos-zavrsni-diplomski', 'not-allowed', 'Pravilnik o završnim i diplomskim radovima, čl. 12. st. 1.'], d: ['pravos-zavrsni-diplomski', 'not-allowed', 'Pravilnik o završnim i diplomskim radovima, čl. 12. st. 1.'] },
+  veleri: { s: ['veleri-svi', 'not-allowed', 'str. 3., točka 5.'], z: ['veleri-svi', 'not-allowed', 'str. 3., točka 5.'], d: ['veleri-svi', 'not-allowed', 'str. 3., točka 5.'] },
+  unizd: { s: ['unizd-svi', undefined, undefined], z: ['unizd-svi', undefined, undefined], d: ['unizd-svi', undefined, undefined] },
 }
 
 // Dokumenti koji vrijede samo za dio ustanove, studij ili godinu.
@@ -73,7 +93,7 @@ const ONLY_FOR: Record<string, Partial<Record<LegacyWorkType, string[]>>> = {
 }
 
 // Domene ustanova i dviju službenih stranica koje fakulteti drže na Googleu (ADU, studij Ekonomija).
-const OFFICIAL = /^https:\/\/(?:[\w-]+\.)*(unizg|foi|unist|unipu|uniri|unios|algebra|ttf|pharma|par|pvzg|vsig|vub|vuv|mev|unidu|unin|unicath|veleknin|vevu|vuka|mefst|fdmz|foozos|ftrr)\.hr\/|^https:\/\/effectus\.com\.hr\/|^https:\/\/drive\.google\.com\/file\/d\/1J0Vy3nu8Skq923g6bRfO21sESTDte2h3\/|^https:\/\/sites\.google\.com\/net\.efzg\.hr\//
+const OFFICIAL = /^https:\/\/(?:[\w-]+\.)*(unizg|foi|unist|unipu|uniri|unios|algebra|ttf|pharma|par|pvzg|vsig|vub|vuv|mev|unidu|unin|unicath|veleknin|vevu|vuka|mefst|fdmz|foozos|ftrr|kifos|veleri|unizd)\.hr\/|^https:\/\/effectus\.com\.hr\/|^https:\/\/drive\.google\.com\/file\/d\/1J0Vy3nu8Skq923g6bRfO21sESTDte2h3\/|^https:\/\/sites\.google\.com\/net\.efzg\.hr\//
 
 describe('AI pravila fakulteta', () => {
   for (const [unit, byType] of Object.entries(EXPECTED)) for (const type of TYPES) it(`${unit}, vrsta ${type}`, () => {
