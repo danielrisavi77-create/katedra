@@ -7,7 +7,7 @@ import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type C
 import { CITATION_SINGLE_MAX_CHARS } from '../citation-chunks'
 import type { ManuscriptSourceV1 } from '../types'
 import { citationGroups } from './citations'
-import { passageKeys, type SourceRepairItem } from './contract'
+import { passageKeys, passageRef, type SourceRepairItem } from './contract'
 import { candidatesFor, carriedByCode, claimOf, numbersCovered, pageCandidates, type Candidate, type RepairMaterial } from './evidence'
 import { refuseChange } from './guard'
 import { openSlots, repairPages, setPage, slotSource } from './pages'
@@ -137,7 +137,8 @@ const uniqueEvidence = (lists: ReadonlyArray<readonly EvidenceSnapshot[]>): Evid
   const out = new Map<string, EvidenceSnapshot>()
   let used = 0
   for (const item of lists.flat()) {
-    const key = `${item.sourceId}|${item.pageLabel ?? ''}|${item.passage}`
+    // Ista oznaka kojom se rečenica poziva na odlomak: broj se u izvoru bez paginacije ponavlja, pa bi izbačen odlomak srušio zahtjev.
+    const key = passageRef(item)
     if (out.has(key) || out.size >= WRITING_TASK_LIMITS.evidencePassages || used + item.text.length > WRITING_TASK_LIMITS.evidenceChars) continue
     used += item.text.length
     out.set(key, item)

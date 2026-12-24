@@ -153,6 +153,17 @@ describe('potpora', () => {
     expect(out.log.repairs).toMatchObject([{ action: 'drugi_izvor', source: { id: 'k' } }])
   })
 
+  it('u izvoru bez paginacije dva odlomka smiju nositi isti broj: uz zahtjev ide svaki na koji se rečenica poziva', async () => {
+    const claim = 'Studenti koji planiraju učenje rjeđe odgađaju obveze (Kovač, 2021).'
+    const same = record('k', [[null, P_KOVAC, 'none'], [null, 'Planiranje učenja studenti najčešće povezuju s manje odgađanja obveza pred ispite.', 'none']])
+    same.passages = same.passages.map((item) => ({ ...item, passage: 4 }))
+    const { input, ports } = setup({ text: wrap(claim), findings: [finding(claim, 'izvor_ne_podupire')], material: { sources: [KOVAC], records: [same] } })
+    await repairSources(input)
+    const [items, evidence] = ports.propose.mock.calls[0]
+    expect(items[0].passages).toHaveLength(2)
+    expect(evidence.map(passageRef).sort()).toEqual([...items[0].passages].sort())
+  })
+
   it('odbacuje potporu kad odlomak nema brojku tvrdnje (negativna kontrola)', async () => {
     const numeric = 'Čak 72,4 % studenata koji planiraju učenje rjeđe odgađa obveze (Horvat, 2020).'
     const { input } = setup({ text: wrap(numeric), findings: [finding(numeric, 'izvor_ne_podupire', { sourceKey: 'I1' })] }, { propose: reply([{ radnja: 'podupire', tekst: 'redovito planiraju' }]) as RepairPorts['propose'] })
