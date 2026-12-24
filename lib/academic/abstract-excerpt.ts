@@ -25,13 +25,29 @@ const PURPOSE_SENTENCE = /(?<!\p{L})(?:purpose|aims?|objective|cilj|svrha|object
  */
 export function abstractExcerpt(text: string, max: number, grace = ABSTRACT_GRACE): string {
   if (text.length <= Math.round(max * grace)) return text
+  const key = `${max}|${text}`
+  const known = recent.get(key)
+  if (known !== undefined) return known
+  if (recent.size >= RECENT_MAX) recent.clear()
+  const excerpt = pickExcerpt(text, max)
+  recent.set(key, excerpt)
+  return excerpt
+}
+
+/** Uputa se sastavlja desetak puta dok ne stane u proračun, svaki put s istim sažecima: isti izvadak računa se jednom. */
+const RECENT_MAX = 400
+const recent = new Map<string, string>()
+
+function pickExcerpt(text: string, max: number): string {
   const sentences = text.split(/(?<=[.!?])\s+(?=[\p{Lu}\d("„«])/u)
-  const isFinding = (sentence: string) => FINDING_SENTENCE.test(sentence) || NULL_FINDING.test(sentence)
+  // Izrazi su skupi, a rang se traži pri svakoj usporedbi u sortiranju: računa se jednom po rečenici.
+  const nullFinding = sentences.map((sentence) => NULL_FINDING.test(sentence))
+  const finding = sentences.map((sentence, index) => nullFinding[index] || FINDING_SENTENCE.test(sentence))
   const last = sentences.length - 1
   // Zaključak stoji na kraju i kad ga ništa ne najavljuje ("Multiple programmes were more effective ..."); ključne riječi i pouka za praksu nisu zaključak.
   let end = last
   while (end > 0 && CLOSING_REMARK.test(sentences[end])) end -= 1
-  const first = sentences.findIndex(isFinding)
+  const first = finding.indexOf(true)
   const join = (picked: ReadonlySet<number>): string => {
     let out = ''
     let before = -1
@@ -44,11 +60,11 @@ export function abstractExcerpt(text: string, max: number, grace = ABSTRACT_GRAC
   // Jedna ili dvije rečenice bez nalaza: nema se što birati.
   if (first < 0 && sentences.length < 3) return clipAtWord(text, max)
   const from = first < 0 ? Math.max(1, end - 2) : first
-  const rank = (index: number): number => {
+  const rankOf = (index: number): number => {
     const sentence = sentences[index]
-    if (NULL_FINDING.test(sentence)) return -1
+    if (nullFinding[index]) return -1
     if (CONCLUSION_LABEL.test(sentence)) return 0
-    if (isFinding(sentence)) return 1
+    if (finding[index]) return 1
     if (index === end && index > 0) return first < 0 ? 1 : 2
     if (STUDY_FACT.test(sentence)) return 2
     // Bez prepoznatog nalaza zaključak je najvjerojatnije među zadnjim rečenicama.
@@ -56,11 +72,12 @@ export function abstractExcerpt(text: string, max: number, grace = ABSTRACT_GRAC
     if (PURPOSE_SENTENCE.test(sentence)) return 4
     return index > from && index <= end ? 5 : 6
   }
+  const ranks = sentences.map((_, index) => rankOf(index))
   const picked = new Set<number>()
-  for (const index of sentences.map((_, i) => i).sort((x, y) => rank(x) - rank(y) || (rank(x) === 3 ? y - x : x - y))) {
+  for (const index of sentences.map((_, i) => i).sort((x, y) => ranks[x] - ranks[y] || (ranks[x] === 3 ? y - x : x - y))) {
     picked.add(index)
     if (join(picked).length > max) picked.delete(index)
   }
   // Nalaz dulji od cijelog izvatka: počinje njime i reže se na riječi.
-  return [...picked].some((index) => rank(index) <= 1) ? join(picked) : `… ${clipAtWord(sentences.slice(from).join(' '), max - 2)}`
+  return [...picked].some((index) => ranks[index] <= 1) ? join(picked) : `… ${clipAtWord(sentences.slice(from).join(' '), max - 2)}`
 }
