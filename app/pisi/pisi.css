@@ -160,6 +160,7 @@ input[type='file']::file-selector-button { min-height: 36px; margin-right: 12px;
 .pis-catalog-menu small, .pis-catalog-menu p { display: block; margin: 4px 0 0; color: var(--pis-muted); font-size: 14px; line-height: 1.4; }
 .pis-catalog-menu p { padding: 12px 14px; margin: 0; }
 .pis-catalog-note { margin: 10px 0 0; color: var(--pis-muted); font-size: 14px; line-height: 1.5; }
+.pis-catalog-note[data-ai-rule] :is(p, ul, li, details) { margin: 8px 0 0; }
 .pis-onboarding-summary { display: grid; gap: 0; margin: 22px 0 0; padding: 6px 20px; border-radius: 18px; background: var(--pis-paper); }
 .pis-onboarding-summary div { display: grid; grid-template-columns: 180px 1fr; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--pis-line); }
 .pis-onboarding-summary div:last-child { border-bottom: 0; }
