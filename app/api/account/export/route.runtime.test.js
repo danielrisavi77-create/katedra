@@ -64,7 +64,7 @@ function database(rows, { fail = {} } = {}) {
         eq(column, wanted) { selected = selected.filter((row) => row[column] === wanted); return value },
         in(column, wanted) { selected = selected.filter((row) => wanted.includes(row[column])); return value },
         order() { return value },
-        limit() { return value },
+        limit(max) { selected = selected.slice(0, max); return value },
         maybeSingle: async () => fail.all ? { data: null, error: fail.all } : { data: selected[0] ?? null, error: null },
         then(resolve) {
           const error = fail.all || (columns.includes('manuscript') && fail.content) || null
@@ -126,6 +126,19 @@ describe('rukopisi u izvozu računa', () => {
     expect(small.manuscript.text).toBe('MOJ TEKST')
     expect(body.included.join(' ')).toContain('od toga 1 bez teksta')
     expect((await (await get('?rukopis=velik')).json()).text).toHaveLength(big.length)
+  })
+
+  it('više od 100 radova ne nestaje iz izvoza, a dosegnuta granica se kaže', async () => {
+    const many = (total) => Array.from({ length: total }, (_, index) => row('user-1', `rad-${index}`, 'x'))
+    signIn(many(130))
+    const body = await (await get()).json()
+    expect(body.manuscripts).toHaveLength(130)
+    expect(body.manuscripts[0].manuscript.text).toBe('x')
+    expect(body.manuscripts[129]).toMatchObject({ manuscript: null, download: '/api/account/export?rukopis=rad-129' })
+    expect(body.warnings.join(' ')).not.toContain('starijih')
+
+    signIn(many(1_001))
+    expect((await (await get()).json()).warnings.join(' ')).toContain('starijih može biti još')
   })
 
   it('bez spremljenih rukopisa popis je prazan, a kvar čitanja ne glumi prazan popis', async () => {

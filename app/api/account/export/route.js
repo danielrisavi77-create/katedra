@@ -54,6 +54,7 @@ export async function GET(request) {
       ...(passes.error ? ['Status Passova trenutačno nije dostupan.'] : []),
       ...(usage.error ? ['AI potrošnja trenutačno nije dostupna.'] : []),
       ...(!stored.ok ? ['Rukopisi spremljeni na račun trenutačno nisu dostupni, pa NISU u ovoj datoteci. Preuzmi je ponovno kasnije.'] : []),
+      ...(stored.ok && stored.truncated ? [`U izvozu je zadnjih ${stored.manuscripts.length} rukopisa s računa; starijih može biti još.`] : []),
       ...(stored.ok && stored.contentFailed ? ['Tekst dijela rukopisa trenutačno nije učitan. Preuzmi te radove zasebno ili ponovi izvoz.'] : []),
     ],
   }, { headers: { 'content-disposition': 'attachment; filename="katedra-podaci.json"' } })
