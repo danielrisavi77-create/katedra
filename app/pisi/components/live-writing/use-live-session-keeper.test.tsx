@@ -262,7 +262,7 @@ describe('pisanje uživo nakon osvježavanja', () => {
 
   it('neuspjelo spremanje pisanja je vidljivo', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
-    const tab = openTab({ sessionStore: { load: async () => null, save: async () => { throw new DOMException('puno', 'QuotaExceededError') }, remove: async () => {} } })
+    const tab = openTab({ sessionStore: { load: async () => null, save: async () => { throw new DOMException('puno', 'QuotaExceededError') }, leave: async () => {}, remove: async () => {} } })
     expect(tab.result.current.sessionSaveFailed).toBe(false)
     await start(tab)
     await waitFor(() => expect(tab.result.current.sessionSaveFailed).toBe(true), { timeout: 5000 })

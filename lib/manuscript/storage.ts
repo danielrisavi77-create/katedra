@@ -215,13 +215,13 @@ export function createManuscriptStore({ databaseName = 'katedra-manuscripts' } =
       if (base === manuscriptRevision(manuscript)) return
       const entry: ManuscriptSnapshotV1 = { ...snapshotOf(manuscript, CLOSED_TAB_COPY), id: leavingId(projectId), leaving: { base: base === undefined ? null : stableHash(base) } }
       left = true
-      // Prije prvog čekanja: Safari nakon zatvaranja stranice ne dovrši ni ovaj jedan zapis u IndexedDB.
-      writeLeft(entry)
+      // Safari nakon zatvaranja ne dovrši ni ovaj jedan zapis u IndexedDB, a zamrznuta stranica s otvorenom transakcijom
+      // zaključa bazu svakoj sljedećoj. Zato IndexedDB samo kad zapis ne stane drugamo.
+      if (writeLeft(entry)) return
       const transaction = (await database()).transaction(SNAPSHOTS, 'readwrite')
       transaction.objectStore(SNAPSHOTS).put(entry)
       transaction.commit?.()
       await waitForTransaction(transaction)
-      forgetLeft([entry.id])
     },
 
     /** Student je vidio `stored` i odlučio ga zamijeniti: sljedeće spremanje smije prepisati točno tu verziju. */
@@ -429,9 +429,11 @@ const leavingRange = (projectId: string) => IDBKeyRange.bound(leavingPrefix(proj
 const LEFT_PREFIX = 'katedra_leaving_v1:'
 const leftStorage = () => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
 
-/** Istodobni zapis zatvorene kartice. Kad ne stane ili pohrane nema, ostaje samo zapis u IndexedDB. */
-function writeLeft(entry: ManuscriptSnapshotV1): void {
-  try { leftStorage()?.setItem(`${LEFT_PREFIX}${entry.id}`, JSON.stringify(entry)) } catch { /* puna ili nedostupna pohrana */ }
+/** Zapis zatvorene kartice koji je na disku prije nego što stranica nestane; `false` kad ne stane ili pohrane nema. */
+function writeLeft(entry: ManuscriptSnapshotV1): boolean {
+  const storage = leftStorage()
+  if (!storage) return false
+  try { storage.setItem(`${LEFT_PREFIX}${entry.id}`, JSON.stringify(entry)); return true } catch { return false }
 }
 
 function forgetLeft(ids: readonly string[]): void {

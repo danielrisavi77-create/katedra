@@ -191,17 +191,14 @@ describe('isti rad u dvije kartice', () => {
     }, { ownKeys: () => [...memory.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) })
     beforeEach(() => { memory.clear(); vi.stubGlobal('window', { localStorage: local }) })
     afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
-    /** Zatvaranje prije nego što baza primi zapis: transakcija se nikad ne potvrdi. */
-    const closeEarly = async (store: ReturnType<typeof tab>, value: ManuscriptV1) => {
-      const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore) { this.transaction.abort(); return {} as IDBRequest<IDBValidKey> })
-      await store.leave(value).catch(() => undefined)
-      put.mockRestore()
-    }
-
     it('zadnje rečenice ipak nastavljaju rad, a zapis se zatim briše', async () => {
       const { b } = await twoTabs()
       const mine = written(base, 'Napisano netom prije osvježavanja.')
-      await closeEarly(b, mine)
+      // Zamrznuta stranica s otvorenom transakcijom zaključala bi bazu sljedećoj, pa zatvaranje bazu ne dira.
+      const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction')
+      await b.leave(mine)
+      expect(transaction).not.toHaveBeenCalled()
+      transaction.mockRestore()
       expect(memory.size).toBe(1)
       expect(await tab().load('project-1')).toEqual(mine)
       expect(memory.size).toBe(0)
@@ -211,22 +208,20 @@ describe('isti rad u dvije kartice', () => {
     it('noviju verziju iz druge kartice ne prepisuju, nego ostaju kao kopija', async () => {
       const { a, b } = await twoTabs()
       const theirs = written(base, 'Napisano u prvoj.')
-      await closeEarly(b, written(base, 'Napisano u drugoj.'))
+      await b.leave(written(base, 'Napisano u drugoj.'))
       await a.save(theirs)
       const next = tab()
       expect(await next.load('project-1')).toEqual(theirs)
       expect((await next.listSnapshots('project-1')).map((entry) => entry.manuscript)).toEqual([written(base, 'Napisano u drugoj.')])
     })
 
-    it('dovršen upis, kasnije spremanje i uklanjanje rada ne ostavljaju zapis', async () => {
+    it('kasnije spremanje i uklanjanje rada ne ostavljaju zapis', async () => {
       const { b } = await twoTabs()
-      await b.leave(written(base, 'Potvrđeno.'))
-      expect(memory.size).toBe(0)
-      await closeEarly(b, written(base, 'Stranica je ostala živa.'))
+      await b.leave(written(base, 'Stranica je ostala živa.'))
       expect(memory.size).toBe(1)
       await b.save(written(base, 'Stranica je ostala živa.'))
       expect(memory.size).toBe(0)
-      await closeEarly(b, written(base, 'Rad se uklanja.'))
+      await b.leave(written(base, 'Rad se uklanja.'))
       await b.remove('project-1')
       expect(memory.size).toBe(0)
     })

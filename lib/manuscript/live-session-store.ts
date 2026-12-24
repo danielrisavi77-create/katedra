@@ -23,10 +23,22 @@ export interface LiveSessionRecord {
 export interface LiveSessionStore {
   load(projectId: string): Promise<LiveSessionRecord | null>
   save(record: LiveSessionRecord): Promise<void>
+  /** Zapis pri zatvaranju stranice: gotov prije povratka, bez otvorene transakcije koju bi Safari zamrznuo sa stranicom. */
+  leave(record: LiveSessionRecord): Promise<void>
   remove(projectId: string): Promise<void>
 }
 
 const STORE = 'sessions'
+const LEFT_PREFIX = 'katedra_live_leaving_v1:'
+
+const leftStorage = () => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
+const forgetLeft = (projectId: string) => { try { leftStorage()?.removeItem(`${LEFT_PREFIX}${projectId}`) } catch { /* nedostupna pohrana */ } }
+function readLeft(projectId: string): LiveSessionRecord | null {
+  try {
+    const value: unknown = JSON.parse(leftStorage()?.getItem(`${LEFT_PREFIX}${projectId}`) ?? 'null')
+    return isRecord(value, projectId) ? value : null
+  } catch { return null }
+}
 
 /**
  * Otisak onoga što student može promijeniti između prekida i nastavka, a mijenja napisano: njegovi podaci
@@ -68,14 +80,24 @@ export function createLiveSessionStore(databaseName = 'katedra-live-sessions'): 
       transaction.onabort = fail
     })
   }
+  const save = async (record: LiveSessionRecord) => { await write((store) => store.put(record)); forgetLeft(record.projectId) }
   return {
     async load(projectId) {
       const request = (await database()).transaction(STORE).objectStore(STORE).get(projectId) as IDBRequest<unknown>
       const value = await new Promise<unknown>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error) })
-      return isRecord(value, projectId) ? withWholePlan(value) : null
+      const stored = isRecord(value, projectId) ? value : null
+      const left = readLeft(projectId)
+      if (!left || (stored && stored.savedAt >= left.savedAt)) { forgetLeft(projectId); return stored && withWholePlan(stored) }
+      await save(left).catch(() => undefined)
+      return withWholePlan(left)
     },
-    save: (record) => write((store) => store.put(record)),
-    remove: (projectId) => write((store) => store.delete(projectId)),
+    save,
+    async leave(record) {
+      const storage = leftStorage()
+      if (storage) try { storage.setItem(`${LEFT_PREFIX}${record.projectId}`, JSON.stringify(record)); return } catch { /* ne stane: ostaje redoviti zapis */ }
+      await save(record)
+    },
+    async remove(projectId) { forgetLeft(projectId); await write((store) => store.delete(projectId)) },
   }
 }
 
