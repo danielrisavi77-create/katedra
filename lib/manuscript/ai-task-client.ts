@@ -6,6 +6,8 @@
 import { abstractExcerpt } from '../academic/abstract-excerpt'
 import { normalizeRequestedLength } from '../academic/requested-length'
 import { normalizeAuthorStyle } from '../quality/style/author-style'
+import { AUX_AI_ACTIONS, createAiLedgerAttempt, WHOLE_WORK, type AuxAiAction } from './ai-ledger'
+import { getBrowserStorage } from './browser-storage'
 import {
   WRITING_TASK_LIMITS,
   type ManuscriptSnapshot,
@@ -135,14 +137,37 @@ export function streamAiTask(input: {
   onText: (fullText: string) => void
   /** Okviri izvan teksta (npr. potpisane presude probira); tekst ide kroz onText. */
   onEvent?: (event: unknown) => void
+  /** Korak evidencije kad ga vrsta zadatka ne određuje (obrana koristi opće zadatke). */
+  ledger?: AuxAiAction
 }): Promise<string> {
-  return streamChatBody({
+  const send = (onResponse = input.onResponse) => streamChatBody({
     body: aiTaskRequest(input.manuscript, input.task, input.context),
     signal: input.signal,
-    onResponse: input.onResponse,
+    onResponse,
     onText: input.onText,
     onEvent: input.onEvent,
   })
+  const action = input.ledger ?? AUX_AI_ACTIONS.find((kind) => kind === input.task.kind)
+  // Nacrte i izmjene teksta bilježi onaj tko vodi studentovu odluku; ovdje samo koraci koje inače nitko ne bi zapisao.
+  return action ? recorded(input.manuscript.projectId, input.task.sectionId, action, input.signal, input.onResponse, send) : send()
+}
+
+async function recorded(projectId: string, sectionId: string | undefined, action: AuxAiAction, signal: AbortSignal | undefined, onResponse: ((response: Response) => void) | undefined, send: (onResponse: (response: Response) => void) => Promise<string>): Promise<string> {
+  const attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId, proposalId: `${action}-${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`, sectionId: sectionId || WHOLE_WORK, action })
+  try {
+    const text = await send((response) => {
+      attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id'))
+      onResponse?.(response)
+    })
+    attempt.complete()
+    return text
+  } catch (error) {
+    if (signal?.aborted) attempt.cancel()
+    else attempt.fail()
+    throw error
+  } finally {
+    void attempt.settled().then(attempt.dispose)
+  }
 }
 
 /**

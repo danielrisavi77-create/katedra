@@ -28,7 +28,7 @@ export function DefenseScriptPanel({ manuscript, questions, stream = streamAiTas
     setDraft({ kind, text: '', trimmed: request.trimmed })
     try {
       // Popis literature ovdje nije potreban, a zauzimao bi mjesto tekstu rada.
-      const text = await stream({ manuscript: { ...manuscript, sources: [] }, task: request.task, context: { materials: request.materials }, signal: own.signal, onText: (value) => { if (controller.current === own) setDraft({ kind, text: value, trimmed: request.trimmed }) } })
+      const text = await stream({ manuscript: { ...manuscript, sources: [] }, task: request.task, ledger: 'defense', context: { materials: request.materials }, signal: own.signal, onText: (value) => { if (controller.current === own) setDraft({ kind, text: value, trimmed: request.trimmed }) } })
       if (controller.current === own) setDraft({ kind, text, trimmed: request.trimmed, check: checkDefenseDraft(manuscript, text) })
     } catch (failure) {
       if (!own.signal.aborted) setError(failure instanceof Error ? failure.message : 'Nacrt nije uspio.')

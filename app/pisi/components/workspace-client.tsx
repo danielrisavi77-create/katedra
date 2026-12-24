@@ -33,6 +33,7 @@ import { DocxImportDialog, type PendingDocxImport } from './docx-import-dialog'
 import { DocxExportDialog } from './docx-export-dialog'
 import { dataQuestionNeeded, withStudentData } from '../../../lib/academic/data-need'
 import type { StudentDataV1 } from '../../../lib/empirical/data/student-data'
+import { backupJson, MAX_BACKUP_BYTES, restoreBackupRecords } from '../../../lib/manuscript/backup-file'
 import { validateManuscriptBackup } from '../../../lib/manuscript/backup-validation'
 import { createAiProposal } from '../../../lib/manuscript/proposals'
 import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from '../../../lib/manuscript/ai-ledger'
@@ -1430,15 +1431,16 @@ function appendProcessLog(projectId: string, action: string, sectionId: string) 
 }
 
 function downloadJson(manuscript: ManuscriptV1, projectId = manuscript.projectId) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(manuscript, null, 2)], { type: 'application/json' }))
+  const url = URL.createObjectURL(new Blob([backupJson(getBrowserStorage(), manuscript, projectId)], { type: 'application/json' }))
   const anchor = document.createElement('a'); anchor.href = url; anchor.download = `katedra-backup-${projectId}.json`; anchor.click(); URL.revokeObjectURL(url)
 }
 
 async function restoreJson(file: File, projectId: string): Promise<ManuscriptV1> {
-  if (file.size > 5_000_000) throw new Error('Backup je prevelik (najviše 5 MB).')
+  if (file.size > MAX_BACKUP_BYTES) throw new Error('Backup je prevelik (najviše 10 MB).')
   const value = JSON.parse(await file.text()) as ManuscriptV1
   const result = validateManuscriptBackup(value, projectId)
   if (result.ok === false) throw new Error(result.error)
+  await restoreBackupRecords(getBrowserStorage(), projectId, value)
   return { ...result.value, updatedAt: new Date().toISOString() }
 }
 

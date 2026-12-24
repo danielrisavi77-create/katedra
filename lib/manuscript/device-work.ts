@@ -1,5 +1,7 @@
 import { createEvidenceStore } from '../evidence/store'
 import { removeSharedOf } from '../share/store'
+import { backupJson } from './backup-file'
+import { getBrowserStorage } from './browser-storage'
 import { createCloudSyncClient, deviceId, manuscriptHash, readSyncMeta, writeSyncConsent, writeSyncMeta, type CloudSyncClient } from './cloud-sync'
 import { figureStore } from './figure-store'
 import { createLiveSessionStore } from './live-session-store'
@@ -71,7 +73,7 @@ export async function saveWorkToAccount(work: DeviceWork, userId: string, storag
 /** Datoteke za preuzimanje: kopija koju Katedra zna vratiti i, zasebno, tekst poglavlja koja čekaju odluku. */
 export function workFiles(work: DeviceWork): Array<{ name: string; type: string; body: string }> {
   return [
-    { name: `katedra-backup-${work.projectId}.json`, type: 'application/json', body: JSON.stringify(work.manuscript, null, 2) },
+    { name: `katedra-backup-${work.projectId}.json`, type: 'application/json', body: backupJson(getBrowserStorage(), work.manuscript, work.projectId) },
     ...(work.undecided.length ? [{ name: `katedra-neprihvaceno-${work.projectId}.txt`, type: 'text/plain;charset=utf-8', body: work.undecided.map((chapter) => `${chapter.title}\n\n${chapter.text}`).join('\n\n\n') }] : []),
   ]
 }
