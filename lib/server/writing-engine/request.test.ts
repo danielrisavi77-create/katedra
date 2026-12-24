@@ -50,6 +50,11 @@ describe('parseWritingTaskRequest', () => {
     expect(parseWritingTaskRequest(input)).toMatchObject({ ok: false, status: 413 })
   })
 
+  it('prima sve nacrte doktorata od oko 90.000 riječi', () => {
+    const parsed = parseWritingTaskRequest(body({ kind: 'final_review' }, { proposed: { s1: 'riječi '.repeat(90_000) } }))
+    expect(parsed.ok && parsed.value.proposed.s1.length).toBe(630_000)
+  })
+
   it('keeps only drafts for sections of this manuscript', () => {
     const parsed = parseWritingTaskRequest(body({ kind: 'final_review' }, { proposed: { s1: 'Nacrt.', other: 'Tuđe.' } }))
     expect(parsed.ok && parsed.value.proposed).toEqual({ s1: 'Nacrt.' })

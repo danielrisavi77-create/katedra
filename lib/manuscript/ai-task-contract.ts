@@ -235,10 +235,10 @@ export const WRITING_TASK_LIMITS = {
   /** Prva stranica članka ("338", "e1234"). */
   sourceFirstPageChars: 20,
   metaFieldChars: 300,
-  /** Zbroj teksta svih sekcija rukopisa. */
-  manuscriptChars: 400_000,
+  /** Zbroj teksta svih sekcija rukopisa: i doktorat od oko 100.000 riječi. Modelu ide najviše TASK_INPUT_CAP znakova. */
+  manuscriptChars: 750_000,
   /** Zbroj nacrta iz studija. */
-  proposedChars: 400_000,
+  proposedChars: 750_000,
   chapterTextChars: 120_000,
   /** Kraj prethodnog poglavlja; stroj ga koristi do ContextLimits.previousChars (4.200). */
   previousChapterChars: 6_000,

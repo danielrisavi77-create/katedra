@@ -24,7 +24,7 @@ export const SERVER_AUTOPILOT_STORAGE_PREFIX = 'katedra:server-autopilot:'
  * Najviše znakova odlomaka punog teksta koje studio zamrzava uz run autopilota (zbroj svih poglavlja). Po poglavlju
  * vrijede granice zahtjeva (WRITING_TASK_LIMITS.evidencePassages i evidenceChars); zbroj drži kontekst runa
  * (MAX_AGENT_CONTEXT_BYTES, 5 MB) daleko od granice i uz najveći rukopis: 30 poglavlja po
- * 54.000 znakova, uz rukopis od 400.000 znakova i najviše dva bajta po znaku i dalje ispod 4,1 MB.
+ * 54.000 znakova, uz rukopis od 750.000 znakova i najviše dva bajta po znaku i dalje ispod 4,8 MB.
  */
 export const SERVER_AUTOPILOT_EVIDENCE_CHARS = 1_620_000
 const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'blocked', 'cancelled'])

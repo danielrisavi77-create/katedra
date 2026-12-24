@@ -1,0 +1,35 @@
+name: Svi radovi
+
+# Rad za svaki profil i vrstu rada iz paketa, od plana do Worda, sa simuliranim AI-jem (bez troška AI-ja).
+# Svaki PR u provjeri 'check' piše reprezentativan uzorak; ovo je puni skup: ručno prije objave, tjedno i kad se promijeni paket pravila.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+  push:
+    branches: [master]
+    paths: ['public/katedra-pack.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: svi-radovi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  radovi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        dio: ['0/4', '1/4', '2/4', '3/4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:radovi -- 4 ${{ matrix.dio }}

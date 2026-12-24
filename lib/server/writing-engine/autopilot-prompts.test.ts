@@ -6,7 +6,7 @@ import { buildTaskMessages, type EngineContext } from './index'
 import { parseWritingTaskRequest } from './request'
 import { buildChapterInstruction } from './autopilot-prompts'
 
-function snapshot(workType: 's' | 'z' | 'd', sources: Array<Record<string, unknown>> = [], title = 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine') {
+function snapshot(workType: 's' | 'z' | 'd' | 'r', sources: Array<Record<string, unknown>> = [], title = 'Populizam na parlamentarnim izborima u Hrvatskoj 2024. godine') {
   return {
     title,
     workType,
@@ -20,7 +20,7 @@ function snapshot(workType: 's' | 'z' | 'd', sources: Array<Record<string, unkno
   }
 }
 
-function prompt(task: WritingTask, options: { workType?: 's' | 'z' | 'd'; sources?: Array<Record<string, unknown>>; extra?: Partial<Omit<WritingTaskContext, 'manuscript'>>; overlay?: EngineContext['overlay']; title?: string } = {}): string {
+function prompt(task: WritingTask, options: { workType?: 's' | 'z' | 'd' | 'r'; sources?: Array<Record<string, unknown>>; extra?: Partial<Omit<WritingTaskContext, 'manuscript'>>; overlay?: EngineContext['overlay']; title?: string } = {}): string {
   const parsed = parseWritingTaskRequest({ projectId: 'p1', task, context: { manuscript: snapshot(options.workType ?? 'z', options.sources, options.title), ...options.extra } })
   if (!parsed.ok) throw new Error('error' in parsed ? parsed.error : 'parse')
   const messages = buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: options.overlay ?? null })
@@ -208,5 +208,15 @@ describe('dosljednost upute za poglavlje (test s modelom, 19. 12. 2026.)', () =>
     const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza', part: 1 }, { extra: { plan: plan as never } })
     expect(text).toContain('Što ide unutra: Razdoblje i čelnici.\n')
     expect(text).not.toContain('čelnici..')
+  })
+})
+
+describe('dugi dijelovi rada', () => {
+  const longParts = (workType: 's' | 'z' | 'd' | 'r') => prompt({ kind: 'plan' }, { workType }).split('\n').find((line) => line.startsWith('Dugi dijelovi: ')) ?? null
+
+  it('plan doktorata dijeli dijelove dulje od jednog poziva modela, manji radovi nemaju tu uputu', () => {
+    expect(longParts('r')).toMatch(/nijedno potpoglavlje nije dulje od toga\. Najmanji broj potpoglavlja: "[^"]+" [2-9]/)
+    expect(longParts('s')).toBeNull()
+    expect(longParts('z')).toBeNull()
   })
 })

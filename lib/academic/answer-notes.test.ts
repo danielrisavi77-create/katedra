@@ -96,3 +96,24 @@ describe('pohrana napomena', () => {
     expect(mergeAnswerNotes(['a', 'b'], undefined, ['b', 'c'])).toEqual(['a', 'b', 'c'])
   })
 })
+
+describe('interne oznake i markdown ne ulaze u tekst rada', () => {
+  it('uklanja oznaku odlomka i oznaku izvora iza citata', () => {
+    expect(splitAnswerNotes('Nalaz je jasan (Horvat, 2015, str. 11) [I1.1]. Drugi [I2.3, str. 4] slijedi (Kovač, 2016) [I2].').body)
+      .toBe('Nalaz je jasan (Horvat, 2015, str. 11). Drugi slijedi (Kovač, 2016).')
+  })
+
+  it('uklanja naslove, naglasak, ogradu koda, <br> i uvodnu rečenicu modela', () => {
+    expect(splitAnswerNotes('Evo teksta potpoglavlja:\n\n## 2.1. Stavovi\n\n**Važno** je i *Usporedba*<br>drugi red.').body).toBe('2.1. Stavovi\n\nVažno je i Usporedba drugi red.')
+    expect(splitAnswerNotes('```markdown\nProza rada.\n```').body).toBe('Proza rada.')
+  })
+
+  it('negativna kontrola: jod u kemiji, zvjezdice značajnosti, kod i obična rečenica ostaju', () => {
+    for (const text of [
+      'Brzina ovisi o [I2] i [KI] u otopini.',
+      '| Dob | 0,45** | 0,30** |\n| Spol | 0,12* | 0,08 |\n\n* p < 0,05; ** p < 0,01',
+      'Slijedi pregled pojmova:\n\nPrvi pojam je sloboda.',
+      'Primjer:\n\n```\nx = 1\n```\n\nNastavak proze.',
+    ]) expect(splitAnswerNotes(text).body).toBe(text)
+  })
+})

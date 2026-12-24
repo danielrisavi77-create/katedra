@@ -123,12 +123,16 @@ export interface SimulatedSource {
   key: string
   author: string
   year: string
+  title: string
+  /** Oznaka [@...] iz retka izvora, kad rad citira brojevima. */
+  citeKey: string | null
   /** Izvor ima izvadak sazetka ili odlomke; inace se smije samo spomenuti. */
   readable: boolean
   passages: Array<{ id: string; page: string | null }>
 }
 
 const HEAD = /^\[(I\d+)\] (.+?) \(([^()]*)\) \| (.*)$/
+const CITE_KEY = /ključ za citat: (\[@[^\]\s]+\])(?: \| )?/
 const PASSAGE = /^\s+\[(I\d+)\.(\d+), (.+?)\] "/
 
 /** Izvori iz bloka "izvori rada" (source-context.ts). Izvor bez autora ili godine se ne citira. */
@@ -139,7 +143,7 @@ export function parseSimulationSources(prompt: string): SimulatedSource[] {
   for (const line of block.split('\n')) {
     const head = HEAD.exec(line)
     if (head) {
-      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), readable: !head[4].includes(METADATA_ONLY) && !head[4].includes(ABSTRACT_NOT_SHOWN) && !head[4].includes(PASSAGES_NOT_SHOWN), passages: [] }
+      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), title: clean(head[4].replace(CITE_KEY, '').split(' | ')[0].replace(/[[\]]/g, '')), citeKey: CITE_KEY.exec(head[4])?.[1] ?? null, readable: !head[4].includes(METADATA_ONLY) && !head[4].includes(ABSTRACT_NOT_SHOWN) && !head[4].includes(PASSAGES_NOT_SHOWN), passages: [] }
       sources.push(current)
       continue
     }
@@ -195,17 +199,27 @@ const SENTENCES = [
   'Na taj se način održava veza između teze, metode i nalaza koje rad iznosi',
 ]
 
-function citation(source: SimulatedSource, round: number): string {
-  if (!source.readable) return ` (usp. ${source.author}, ${source.year}) ${MARKERS.needsSource}`
-  if (!source.passages.length) return ` (${source.author}, ${source.year}) ${MARKERS.checkPage}`
-  const passage = source.passages[round % source.passages.length]
-  return passage.page
-    ? ` (${source.author}, ${source.year}, ${passage.page}) [${passage.id}]`
-    : ` (${source.author}, ${source.year}) [${passage.id}] ${MARKERS.checkPage}`
+type CitationMode = 'zagrada' | 'fusnota' | 'broj'
+
+/** Citatni dijalekt iz pravila za izvore u uputi (source-context.ts), da simulacija prođe isti put kao pravi tekst. */
+function citationMode(prompt: string): CitationMode {
+  if (prompt.includes('Izvor se navodi u fusnoti ^[')) return 'fusnota'
+  return CITE_KEY.test(prompt) ? 'broj' : 'zagrada'
+}
+
+function citation(source: SimulatedSource, round: number, mode: CitationMode): string {
+  const passage = source.readable && source.passages.length ? source.passages[round % source.passages.length] : null
+  const locator = passage?.page ? `, ${passage.page}` : ''
+  const author = source.readable ? source.author : `usp. ${source.author}`
+  const cite = mode === 'fusnota' ? `^[${author}, ${source.title}, ${source.year}${locator}]`
+    : mode === 'broj' && source.citeKey ? ` ${source.citeKey.replace(/\]$/, `${locator}]`)}`
+    : ` (${author}, ${source.year}${locator})`
+  // Ključ odlomka uz citat je namjerna pogreška: model ga ponekad prepiše iako ga uputa zabranjuje, a aplikacija ga mora ukloniti.
+  return `${cite}${passage ? ` [${passage.id}]` : ''}${source.readable ? (locator ? '' : ` ${MARKERS.checkPage}`) : ` ${MARKERS.needsSource}`}`
 }
 
 /** Tekst zadane duljine: recenice iz predloska, svaka druga citira sljedeci dani izvor. */
-function paragraphs(input: { words: number; section: string; topic: string; sources: SimulatedSource[]; seed: number; cite: boolean }): string {
+function paragraphs(input: { words: number; section: string; topic: string; sources: SimulatedSource[]; seed: number; cite: boolean; mode: CitationMode }): string {
   const out: string[][] = [[]]
   let words = 0
   let index = 0
@@ -216,7 +230,7 @@ function paragraphs(input: { words: number; section: string; topic: string; sour
     if (input.cite && index % 2 === 0) {
       if (input.sources.length) {
         const source = input.sources[cited % input.sources.length]
-        sentence += citation(source, Math.floor(cited / input.sources.length))
+        sentence += citation(source, Math.floor(cited / input.sources.length), input.mode)
         cited += 1
       } else {
         sentence += ` ${MARKERS.needsSource}`
@@ -231,8 +245,11 @@ function paragraphs(input: { words: number; section: string; topic: string; sour
   return out.map((paragraph) => paragraph.join(' ')).join('\n\n')
 }
 
-/** Rijeci za dio: specifikacija dijela, pa opseg iz plana, pa zadano. */
+/** Rijeci za dio: potpoglavlje, pa specifikacija dijela, pa opseg iz plana, pa zadano. */
 function targetWords(prompt: string, fallback: number): number {
+  // Potpoglavlje ima svoj opseg; specifikacija u istoj uputi vrijedi za cijelo poglavlje.
+  const part = /PISANJE PO POTPOGLAVLJU[^\n]*\(najviše (\d+) riječi/.exec(prompt)
+  if (part) return Math.round(Number(part[1]) * 0.9)
   const spec = /SPECIFIKACIJA ZA OVAJ DIO[^\n]*cilj oko (\d+) riječi/.exec(prompt)
   if (spec) return Number(spec[1])
   const plan = /Opseg prema planu: oko [\d.,]+ stranic\S* \(oko (\d+) riječi\)/.exec(prompt)
@@ -259,7 +276,7 @@ function writing(kind: SimulatedTaskKind, prompt: string, maxOutputTokens: numbe
   const fallback = kind === 'chapter_draft' ? 450 : 180
   // Najvise onoliko rijeci koliko stane u granicu izlaza (oko 9 znakova po rijeci s citatima).
   const words = Math.max(40, Math.min(targetWords(prompt, fallback), Math.floor((maxOutputTokens * CHARS_PER_TOKEN) / 9)))
-  const body = paragraphs({ words, section, topic, sources, seed, cite: kind !== 'summary' })
+  const body = paragraphs({ words, section, topic, sources, seed, cite: kind !== 'summary', mode: citationMode(prompt) })
   return fitTokens(`${SIMULATION_MARKER}\n\n${body}`, maxOutputTokens)
 }
 
@@ -301,11 +318,19 @@ const SPEC_LINE = /^\d+\. (.+?) \| uloga (\S+) \| (?:(\d+) riječi|bez posebnog 
 const PLAN_ROLES_WITHOUT_SUBCHAPTERS = new Set(['uvod', 'cilj', 'zakljucak', 'sazetak', 'summary', 'literatura'])
 
 /** Dva potpoglavlja s izvorima: bez njih plan gate (plan-gate.ts) ne da odobriti plan, pa staging stane prije pisanja. */
-function simulatedSubchapters(chapter: { title: string; role: string; pages: number }, sourceKeys: readonly string[], index: number) {
-  if (PLAN_ROLES_WITHOUT_SUBCHAPTERS.has(chapter.role)) return {}
-  const words = Math.max(150, Math.round((chapter.pages * 300) / 2))
+/** Najmanji broj potpoglavlja dugog dijela iz upute za plan (autopilot-prompts, "Dugi dijelovi"); 0 kad ga uputa ne traži. */
+function leastSubchapters(prompt: string, title: string): number {
+  const line = prompt.split('\n').find((item) => item.startsWith('Dugi dijelovi: ')) ?? ''
+  const at = line.indexOf(`"${title}" `)
+  return at < 0 ? 0 : Number.parseInt(line.slice(at + title.length + 3), 10) || 0
+}
+
+function simulatedSubchapters(chapter: { title: string; role: string; pages: number }, sourceKeys: readonly string[], index: number, least: number) {
+  if (PLAN_ROLES_WITHOUT_SUBCHAPTERS.has(chapter.role) && !least) return {}
+  const names = ['Polazišta', 'Razrada', 'Primjena', 'Usporedba', 'Ograničenja', 'Osvrt', 'Kontekst', 'Uvjeti', 'Posljedice', 'Primjeri', 'Kritike', 'Otvorena pitanja'].slice(0, Math.max(2, least))
+  const words = Math.max(150, Math.round((chapter.pages * 300) / names.length))
   return {
-    subchapters: ['Polazišta', 'Razrada'].map((name, part) => {
+    subchapters: names.map((name, part) => {
       const key = sourceKeys.length ? sourceKeys[(index * 2 + part) % sourceKeys.length] : null
       return {
         title: `${name}: ${chapter.title}`.slice(0, 120),
@@ -351,7 +376,7 @@ function plan(prompt: string): string {
       pages: chapter.pages,
       // Bez riječi "Simulacija": to je prezime simuliranog autora, pa bi pokrivenost opis pročitala kao naveden izvor.
       content: `[SIMULIRANO] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
-      ...simulatedSubchapters(chapter, sourceKeys, index),
+      ...simulatedSubchapters(chapter, sourceKeys, index, leastSubchapters(prompt, chapter.title)),
       visuals: [],
     })),
     visuals: [],

@@ -29,6 +29,7 @@ import { NO_DATA_DRAFT_ROLES, NO_OWN_RESEARCH_LINE, NOT_CONDUCTED_LINE, noDataCh
 import { DIAGRAM_SHAPE } from './diagram-prompt'
 import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
+import { MAX_PART_WORDS } from './output-cap'
 import { formatSourceSection, FULL_TEXT_LABEL, METADATA_ONLY } from './source-context'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { visualsByPart } from '../../evidence/snapshot'
@@ -110,6 +111,14 @@ const PLAN_SCHEMA = `{"thesis":"obranjiva teza","question":"istraživačko pitan
 
 /** Jedini izvor je registar razine; izvoz ostaje radi postojecih uvoza. */
 export { hasStudentData }
+
+/** Dijelovi dulji od jednog poziva modela (doktorat, veliki specijalistički rad): bez podjele bi tekst bio odrezan. */
+function longPartLines(spec: PaperSpec | null | undefined): string[] {
+  // Dio razrade ionako ima barem dva potpoglavlja, pa uputa treba tek iznad dva poziva; uvod i zaključak ih inače nemaju.
+  const long = (spec?.sections ?? []).filter((part) => (part.wordTarget ?? 0) > MAX_PART_WORDS * (part.role === 'uvod' || part.role === 'zakljucak' ? 1 : 2))
+  if (!long.length) return []
+  return [`Dugi dijelovi: jedan ciklus pisanja daje najviše ${MAX_PART_WORDS} riječi, pa nijedno potpoglavlje nije dulje od toga. Najmanji broj potpoglavlja: ${long.map((part) => `"${part.title}" ${Math.ceil((part.wordTarget ?? 0) / MAX_PART_WORDS)}`).join(', ')}; to vrijedi i za uvod i zaključak s ovog popisa.`]
+}
 
 /** plan.md §3: koje sekcije plana nosi koja vrsta rada (seminarski skraćeno, diplomski s proširenom sekcijom 8). */
 const PLAN_SCOPE: Record<ManuscriptV1['workType'], string> = {
@@ -241,6 +250,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     '3. Istraživačko pitanje: jedno, na koje zaključak odgovara istim riječima. Pitanje i teza su jedini tekst koji se doslovno ponavlja u uvodu, zaključku i sažetku; sve ostalo se ne ponavlja.',
     `4. Poglavlja: redoslijed čitanja, za svako naslov, ulogu, stranice i 1 do 3 rečenice što točno ide unutra (ne samo naslov). ${psychology ? 'Uvod nosi teorijski dio rada (konstrukti, modeli, mjerenje, dosadašnji nalazi, praznina), bez teze, metode i pregleda strukture' : `Uvod nosi šest elemenata (kontekst i relevantnost, pitanje, cilj, teza, metoda, pregled strukture); pregled strukture je kratak (najviše oko ${MIN_SUBCHAPTER_WORDS} riječi), pa ga spoji s metodom umjesto zasebnog duljeg potpoglavlja`}; ${psychology ? 'svaki konstrukt iz uvoda kasnije se mjeri i raspravlja' : separateTheory ? 'teorijski dio je zaseban prema strukturi, ali svaki njegov pojam kasnije služi analizi' : 'teorija se vezuje uz analizu, ne stoji kao zaseban blok'}; zaključak ${hasData || legal || (design === 'tehnicki' && !theoretical) ? 'odgovara na pitanje iz uvoda' : theoretical ? 'odgovara na pitanje iz uvoda onoliko koliko nosi građa rada, a što ona ne pokriva navodi kao ograničenje' : 'navodi što će se utvrditi i koliko literatura već odgovara na pitanje iz uvoda, bez ishoda nad građom kojom rad ne raspolaže'} i ne uvodi nove izvore: njegovi "sources" su samo oni koje već nose ranija poglavlja, ili prazno. Literatura nije poglavlje koje se piše: popis se sam generira iz citiranih izvora, pa za nju ne planiraj sadržaj ni potpoglavlja.`,
     `5. Program po potpoglavljima (jezgra plana): svako poglavlje razrade podijeli na potpoglavlja podjednake duljine; za svako potpoglavlje naslov, opseg u riječima ("words", zbroj blizu opsega poglavlja), što točno ide unutra i kojim izvorima. Potpoglavlje je jedinica jednog ciklusa pisanja. Potpoglavlje nikad nema manje od ${MIN_SUBCHAPTER_WORDS} riječi proze (a ono s tablicom, npr. operacionalizacija, manje od ${MIN_SUBCHAPTER_WORDS_TABLE} riječi proze uz tablicu; tablica i tekst fusnota ne broje se u riječi): ako opseg poglavlja ne dopušta toliko potpoglavlja, spoji srodna umjesto da ih skratiš. Dva potpoglavlja ne nose isti sadržaj, ni u različitim poglavljima. Potpoglavlje o pojmovima planiraj samo za pojmove koje RAZINA traži definirati i u opisu ih imenuj; standardne pojmove ne planiraj. Etiku planiraj prema stvarnoj populaciji ili građi rada (npr. pravila za maloljetnike samo kad su maloljetnici u uzorku).`,
+    ...longPartLines(input.spec),
     `6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3") koji imaju izvadak sažetka ili odlomke (nosač tvrdnje); izvor označen kao "samo metapodaci" nije nosač ni za definiciju, nego [D] ili "vidi i"; svako potpoglavlje koje iznosi tvrdnje ima barem jedan nosač s tekstom, a potpoglavlje s definicijama barem jedan s oznakom "${FULL_TEXT_LABEL}"; ako takvog nema, spoji ga sa srodnim ili mu u opis upiši ${MARKERS.needsSource} i smanji opseg; nikad izmišljen izvor. Izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], ${legal ? 'a presudu ili drugu odluku koju treba pribaviti u cijelosti također s oznakom [D]' : 'a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]'}. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.`,
     ...(big ? ['Nijedan izvor ne nosi više od polovice potpoglavlja dok građu o istoj temi ima i drugi; ako je takav izvor jedini, reci to u "methodWarnings" (rad se oslanja na jedan izvor; postupak: pribaviti još jedan) i u "additionalSources" opiši koji nedostaje.'] : []),
     '7. Sažetak i Summary uvrsti ako ih specifikacija, struka ili profil traže; oni se pišu zadnji.',

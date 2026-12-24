@@ -35,6 +35,9 @@ const STEP = 1_024
  */
 export const MAX_SIZED_OUTPUT_TOKENS = 11_264
 
+/** Najdulji dio (potpoglavlje ili poglavlje bez njih) koji jedan poziv napiše do kraja uz rezervu, zaokruženo na 500 riječi. */
+export const MAX_PART_WORDS = Math.floor(MAX_SIZED_OUTPUT_TOKENS / (TOKENS_PER_WORD * OUTPUT_HEADROOM) / 500) * 500
+
 /** Tokeni za tekst od `words` riječi, s rezervom, zaokruženo naviše na 1024. 0 za neispravan unos. */
 export function outputTokensForWords(words: number): number {
   if (!Number.isFinite(words) || words <= 0) return 0
