@@ -33,13 +33,31 @@ describe('AiRuleNotice', () => {
   })
 
   it.each([
-    ['nepoznat fakultet', 'pmf', 'd', 'nije nam poznato'],
+    ['nepoznat fakultet', 'muza', 'd', 'nije nam poznato'],
     ['nije odabran', undefined, 'd', 'Fakultet nije odabran'],
     ['druga vrsta rada', 'fpzg', 'r', 'ne govori izrijekom o ovoj vrsti rada'],
   ] as const)('jasno kaže kad pravila nema: %s', async (_label, unit, type, text) => {
     const AiRuleNotice = await notice()
     render(<AiRuleNotice unitId={unit} workType={type} />)
     expect((await screen.findByRole('note')).textContent).toContain(text)
+  })
+
+  it('pravilo jednog studija kaže za koga vrijedi i ne predstavlja se kao pravilo fakulteta', async () => {
+    const AiRuleNotice = await notice()
+    render(<AiRuleNotice unitId="efzg" workType="d" />)
+    const text = (await screen.findByRole('note')).textContent
+    expect(text).toContain('za cijeli tvoj fakultet nije nam poznato')
+    expect(text).toContain('Vrijedi samo za diplomski rad na studiju Ekonomija.')
+    expect(text).toContain('bez datuma.')
+    expect(text).not.toContain('Pravilo fakulteta o AI-ju.')
+  })
+
+  it('uz pravilo fakulteta stoji i strože pravilo odsjeka, s jasnom granicom', async () => {
+    const AiRuleNotice = await notice()
+    render(<AiRuleNotice unitId="ffzg" workType="d" />)
+    const text = (await screen.findByRole('note')).textContent
+    expect(text).toContain('Pravilo fakulteta o AI-ju.')
+    expect(text).toContain('Vrijedi samo za završne i diplomske radove na Odsjeku za informacijske i komunikacijske znanosti.')
   })
 
   it('neuspjelo učitavanje ne prikazuje kao da pravila nema', async () => {

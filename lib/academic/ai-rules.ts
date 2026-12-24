@@ -10,12 +10,14 @@ export type AiRuleAnswer = 'allowed' | 'conditional' | 'not-allowed'
 export const AI_RULE_ANSWER_LABEL: Readonly<Record<AiRuleAnswer, string>> = { allowed: 'Dopušteno', conditional: 'Uz uvjet', 'not-allowed': 'Nije dopušteno' }
 
 export interface AiRuleLine { where: string; text: string }
-export interface AiRuleSource { title: string; publisher: string; url: string; adoptedOn: string }
+export interface AiRuleSource { title: string; publisher: string; url: string; adoptedOn: string | null }
 export interface AiRule {
   id: string
   unitId: string
   workTypes: LegacyWorkType[]
-  /** adoptedOn: ISO datum, ili samo godina kad dokument nema točan datum. */
+  /** Dokument vrijedi samo za dio ustanove, studij ili godinu. Takvo pravilo nikad ne stoji kao pravilo cijele ustanove. */
+  onlyFor?: string
+  /** adoptedOn: ISO datum, samo godina kad dokument nema točan datum, ili `null` kad datuma u njemu nema. */
   source: AiRuleSource
   /** Drugi važeći dokument iste ustanove, kad pravilo ne stoji samo u jednom. */
   alsoSource?: AiRuleSource
@@ -29,16 +31,19 @@ export interface AiRule {
 }
 export interface AiRulePack { schemaVersion: 1; displayOnly: true; entries: AiRule[] }
 
-export type AiRuleResult = { state: 'known'; rule: AiRule } | { state: 'other-work' } | { state: 'unknown' }
+export type AiRuleResult = { state: 'known'; rule: AiRule; partial: AiRule[] } | { state: 'partial'; partial: AiRule[] } | { state: 'other-work' } | { state: 'unknown' }
 
 /** Pravilo za fakultet i vrstu rada. Pravilo za drugu vrstu rada nikad se ne prenosi na ovu. */
 export function aiRuleFor(pack: AiRulePack, unitId: string | null | undefined, workType: LegacyWorkType): AiRuleResult {
   const unit = pack.entries.filter((entry) => entry.unitId === unitId)
-  const rule = unit.find((entry) => entry.workTypes.includes(workType))
-  return rule ? { state: 'known', rule } : unit.length ? { state: 'other-work' } : { state: 'unknown' }
+  const matching = unit.filter((entry) => entry.workTypes.includes(workType))
+  const rule = matching.find((entry) => !entry.onlyFor)
+  const partial = matching.filter((entry) => entry.onlyFor)
+  return rule ? { state: 'known', rule, partial } : partial.length ? { state: 'partial', partial } : unit.length ? { state: 'other-work' } : { state: 'unknown' }
 }
 
-export function ruleDate(value: string): string {
+export function ruleDate(value: string | null): string {
+  if (!value) return 'bez datuma.'
   const [year, month, day] = value.split('-')
   return month && day ? `${Number(day)}. ${Number(month)}. ${year}.` : `${year}.`
 }
