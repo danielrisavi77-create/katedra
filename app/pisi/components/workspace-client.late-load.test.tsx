@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 /** Otvara postojeći rad dok baza i prijava kasne zadano vrijeme; vraća što je student vidio i što je ostalo spremljeno. */
-async function openLate({ database, login, until, sync }: { database: number; login: number; until: number; sync: boolean }) {
+async function openLate({ database, login, until, sync, typing }: { database: number; login: number; until: number; sync: boolean; typing?: number }) {
   const base = createManuscript({ projectId: P, workType: 'z', title: 'Moj rad' })
   const full: ManuscriptV1 = { ...base, sections: base.sections.map((section, index) => index ? section : { ...section, content: plainTextDocument('PRAVI TEKST studenta '.repeat(50)) }) }
   const seed = createManuscriptStore()
@@ -47,6 +47,7 @@ async function openLate({ database, login, until, sync }: { database: number; lo
   localStorage.setItem('rp_manifest', JSON.stringify({ projectId: P, topic: 'Moj rad', workType: 'z' }))
   for (const key of ['katedra_project_setup_v1:', 'katedra_manuscript_ready:']) localStorage.setItem(key + P, '1')
   localStorage.setItem('katedra_local_owner_v1', JSON.stringify({ [P]: U }))
+  if (typing) { localStorage.setItem(`katedra_workspace_view_v2:${P}`, 'writing'); localStorage.setItem(`katedra_mobile_workspace_view_v1:${P}`, 'editor') }
   const hash = await manuscriptHash(full)
   const account = { revision: 3, hash, manuscript: full }
   if (sync) { writeSyncConsent(localStorage, U); writeSyncMeta(localStorage, `${U}.${P}`, { revision: 3, hash, syncedAt: '' }) }
@@ -82,11 +83,16 @@ async function openLate({ database, login, until, sync }: { database: number; lo
   render(<ThemeProvider><WorkspaceClient /></ThemeProvider>)
   const seen = { conflict: false, elsewhere: false, text: false }
   let logged = false
+  let typed = false
   while (Date.now() - started < until) {
     if (!logged && Date.now() - started >= login) {
       logged = true
       const next: Auth = { user: { id: U, is_anonymous: false }, loading: false }
       await act(async () => { auth.value = next; auth.listeners.forEach((listener) => listener(next as never)) })
+    }
+    if (typing && !typed && Date.now() - started >= typing) {
+      const editor = (document.querySelector('.ProseMirror') as unknown as { editor?: { commands: { insertContent: (value: string) => boolean } } } | null)?.editor
+      if (editor) { typed = true; await act(async () => { editor.commands.insertContent('UPRAVO NAPISANO ') }) }
     }
     await pause(60)
     const text = document.body.textContent ?? ''
@@ -96,8 +102,10 @@ async function openLate({ database, login, until, sync }: { database: number; lo
   }
   const store = createManuscriptStore()
   const device = await store.load(P)
+  const copies = (await store.listSnapshots(P)).map((entry) => entry.manuscript)
   store.close()
-  return { seen, device: has(device), account: has(account.manuscript), revision: account.revision, found: localStorage.getItem(`katedra_text_elsewhere_v1:${P}`) === null }
+  const fresh = [device, ...copies].some((value) => JSON.stringify(value ?? '').includes('UPRAVO NAPISANO')) || (document.querySelector('.ProseMirror')?.textContent ?? '').includes('UPRAVO NAPISANO')
+  return { typed, fresh, seen, device: has(device), account: has(account.manuscript), revision: account.revision, found: localStorage.getItem(`katedra_text_elsewhere_v1:${P}`) === null }
 }
 
 it('baza kasni, pa prijava: prazni podaci s poslužitelja ne prepisuju rad ni na uređaju ni na računu', async () => {
@@ -117,6 +125,12 @@ it('baza kasni toliko da su podaci s poslužitelja već prikazani: tekst ih zami
   expect(result).toMatchObject({ device: true, found: true })
   // Negativna kontrola: podaci s poslužitelja stvarno su bili prikazani prije teksta.
   expect(result.seen).toMatchObject({ elsewhere: true, text: true })
+}, 30_000)
+
+it('tekst napisan dok baza kasni ne nestaje kad se javi račun: odlučuje student', async () => {
+  const result = await openLate({ database: 5_000, login: 500, typing: 2_700, until: 9_500, sync: true })
+  expect(result).toMatchObject({ typed: true, fresh: true, account: true, revision: 3 })
+  expect(result.seen.conflict).toBe(true)
 }, 30_000)
 
 it('preuzimanje kopije ne poništava poveznicu dok preglednik možda još čita datoteku', async () => {

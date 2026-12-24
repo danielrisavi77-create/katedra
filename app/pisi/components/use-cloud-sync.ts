@@ -282,11 +282,20 @@ export function useCloudSync({
         const remote = await clientRef.current.get(value.projectId)
         if (cancelled) return
         const current = manuscriptRef.current || value
-        const localHash = hasLocalWork ? await manuscriptHash(current) : null
+        // Napisano dok se rad s uređaja još čitao: nije zapisano kao lokalni rad, ali je studentovo.
+        const unsaved = !hasLocalWork && hasOwnWork(current)
+        const localHash = hasLocalWork || unsaved ? await manuscriptHash(current) : null
         if (cancelled) return
         openedRef.current = key
         copyRef.current = remote?.manuscript
-        const plan = planSync({ localHash, hasLocalWork, meta: metaFor(value.projectId, true), remote })
+        if (unsaved && remote && localHash !== remote.hash) {
+          // Stara revizija ovdje ne vrijedi ni za slanje: uvijek odlučuje student, nakon što riješi sukob na uređaju.
+          if (pausedRef.current) { openedRef.current = ''; setState('synced'); return }
+          setConflict({ remote })
+          setState('conflict')
+          return
+        }
+        const plan = planSync({ localHash: hasLocalWork ? localHash : null, hasLocalWork, meta: metaFor(value.projectId, true), remote })
         if (plan.action === 'pull' && remote && manuscriptRef.current !== current) {
           // Korisnik je u međuvremenu mijenjao tekst: ništa se ne zamjenjuje bez odluke.
           setConflict({ remote })

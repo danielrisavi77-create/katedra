@@ -267,9 +267,10 @@ describe('sinkronizacija istog rada iz dvije kartice', () => {
       writeSyncConsent(storage, 'u1')
       writeSyncMeta(storage, 'u1.p1', { revision: 4, hash: 'a'.repeat(64), syncedAt: '' })
       const account = server(remote)
-      const hook = renderHook(({ manuscript, paused }: { manuscript: ManuscriptV1; paused: boolean }) => useCloudSync({ user, manuscript, paused, ready: true, hasLocalWork, storage: () => storage, onRemote: vi.fn(), client: account.client }), { initialProps: { manuscript: local, paused: options.paused ?? false } })
+      const onRemote = vi.fn()
+      const hook = renderHook(({ manuscript, paused }: { manuscript: ManuscriptV1; paused: boolean }) => useCloudSync({ user, manuscript, paused, ready: true, hasLocalWork, storage: () => storage, onRemote, client: account.client }), { initialProps: { manuscript: local, paused: options.paused ?? false } })
       await waitFor(() => expect(account.client.get).toHaveBeenCalled())
-      return { ...hook, account, local }
+      return { ...hook, account, local, onRemote }
     }
 
     it('pri otvaranju se pita, a tek izbor studenta zamjenjuje kopiju', async () => {
@@ -299,6 +300,18 @@ describe('sinkronizacija istog rada iz dvije kartice', () => {
       view.rerender({ manuscript: { ...written, title: 'Moje izmjene' }, paused: false })
       await waitFor(() => expect(view.account.title()).toBe('Moje izmjene'), { timeout: 6000 })
     }, 20000)
+
+    it('tekst napisan dok se rad s uređaja čitao ne nestaje ni ne ide preko računa bez odluke', async () => {
+      const mine = { ...base, sections: base.sections.map((section, index) => index ? section : { ...section, content: plainTextDocument('Upravo napisano.') }) }
+      const view = await opening({ paused: true, local: mine, hasLocalWork: false })
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)) })
+      expect(view.result.current.conflict).toBeNull()
+      view.rerender({ manuscript: mine, paused: false })
+      await waitFor(() => expect(view.result.current.conflict).not.toBeNull())
+      expect(view.onRemote).not.toHaveBeenCalled()
+      expect(view.account.client.put).not.toHaveBeenCalled()
+      expect(view.result.current.onAccount).toBe(false)
+    })
 
     it('"na računu" se ne tvrdi kad kopije na računu nema', async () => {
       const storage = memoryStorage()

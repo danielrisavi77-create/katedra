@@ -11,6 +11,7 @@ import { createLiveSessionStore } from '../../lib/manuscript/live-session-store'
 import { createLiveSession, liveReducer } from '../../lib/manuscript/live-writing'
 import { claimProject } from '../../lib/manuscript/local-owner'
 import { createManuscript, plainTextDocument } from '../../lib/manuscript/model'
+import { saveWorkToAccount, type DeviceWork } from '../../lib/manuscript/device-work'
 import { createManuscriptStore } from '../../lib/manuscript/storage'
 import type { ManuscriptV1 } from '../../lib/manuscript/types'
 import { SignOut } from './sign-out'
@@ -203,6 +204,18 @@ describe('odjava', () => {
     expect(screen.queryByText('Sasvim prazan')).toBeNull()
     await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
     expect(screen.getByRole('checkbox', { name: /Rad s izvorima/ }).closest('label')?.textContent).toMatch(/Rad s planom.*Plan pisanja|Plan pisanja.*Rad s planom/)
+  })
+
+  it('ispražnjen rad pri odjavi ne zamjenjuje napisani tekst na računu', async () => {
+    const written = work('projekt-ane', 'Rad')
+    const emptied = { ...createManuscript({ projectId: 'projekt-ane', title: 'Rad', workType: 'z' }), sources: [{ id: 's1', title: 'Izvor', verified: true }] }
+    const put = vi.fn(async () => ({ status: 'saved' as const, revision: 2, updatedAt: '' }))
+    const client = (manuscript: ManuscriptV1) => ({ get: async () => ({ manuscript, revision: 1, hash: 'x', updatedAt: '' }), put }) as unknown as Parameters<typeof saveWorkToAccount>[3]
+    const item = { projectId: 'projekt-ane', manuscript: emptied } as unknown as DeviceWork
+    expect(await saveWorkToAccount(item, 'ana-0001', localStorage, client(written))).toBe('conflict')
+    expect(put).not.toHaveBeenCalled()
+    // Kad ni na računu nema teksta, spremanje radi.
+    expect(await saveWorkToAccount(item, 'ana-0001', localStorage, client(emptied))).toBe('saved')
   })
 
   it('tekst dopisan u drugoj kartici nakon potvrde zaustavlja uklanjanje i odjavu', async () => {

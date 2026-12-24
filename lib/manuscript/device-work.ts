@@ -8,7 +8,7 @@ import { figureStore } from './figure-store'
 import { createLiveSessionStore } from './live-session-store'
 import { undecidedChapterIds, type LiveSession } from './live-writing'
 import { clearRemoved, figureIds, localProjectsOf, removedProjects, sweepStorage } from './local-owner'
-import { countDocumentWords, hasOutlinePlan, hasOwnWork } from './model'
+import { countDocumentWords, hasOutlinePlan, hasOwnWork, hasWrittenContent } from './model'
 import { createManuscriptStore, manuscriptRevision } from './storage'
 import type { ManuscriptV1 } from './types'
 import { moveLocalVersions, versionsFile } from './version-store'
@@ -85,6 +85,11 @@ export type AccountSave = 'saved' | 'conflict' | 'limit' | 'failed'
 export async function saveWorkToAccount(work: DeviceWork, userId: string, storage: Storage, client: CloudSyncClient = createCloudSyncClient()): Promise<AccountSave> {
   if (!work.manuscript) return 'failed'
   try {
+    // Rad bez teksta ne smije tiho zamijeniti napisani tekst na računu.
+    if (!hasWrittenContent(work.manuscript)) {
+      const remote = await client.get(work.projectId)
+      if (remote && hasWrittenContent(remote.manuscript)) return 'conflict'
+    }
     const key = `${userId}.${work.projectId}`
     const hash = await manuscriptHash(work.manuscript)
     const result = await client.put(work.projectId, {
