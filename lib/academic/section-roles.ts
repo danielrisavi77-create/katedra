@@ -70,6 +70,15 @@ export function foreignAbstractLanguage(title: string): StudyLanguage | null {
 /** Tekst koji studyLanguages prepoznaje za kod jezika (pridjev stoji u jednom izvoru: study-language.ts). */
 const LANGUAGE_HINT: Record<string, string> = { fr: 'francuski', de: 'njemački', it: 'talijanski', es: 'španjolski', pt: 'portugalski', ru: 'ruski' }
 
+/** Naslov koji uvoz .docx-a daje tekstu ispred prvog naslova: naslovnica, podaci o mentoru, zahvala, sadržaj. */
+export const PREAMBLE_TITLE = 'Početak dokumenta'
+const APPARATUS = /^(?:pocetak dokumenta|zahval[ae]|posveta|sadrzaj(?: rada)?|izjav[ae](?: (?:o|autor|student|mentor).*)?|zivotopis(?: autor.*)?|popis\b.*(?:slik|tablic|grafikon|dijagram|ilustracij|prilog|oznak|simbol|kratic|pokrat|skracenic).*|(?:popis )?(?:kratic|pokrat|skracenic|oznak|simbol)[ae]?(?: i \w+)?|(?:ne)?objavljeni izvori|(?:internetski|mrezni|elektronicki|arhivski) izvori)\s*:?$/
+
+/** Dio dokumenta koji nije tekst rada (naslovnica, zahvala, sadržaj, popisi): u njemu se ne traže ni argument ni citati. */
+export function isApparatusTitle(title: string): boolean {
+  return APPARATUS.test(normalizeSectionTitle(title || ''))
+}
+
 export function sectionRole(
   title: string,
   kind?: ManuscriptSectionKind,

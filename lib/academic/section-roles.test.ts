@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { normalizeSectionTitle, sectionRole } from './section-roles'
+import { isApparatusTitle, normalizeSectionTitle, sectionRole } from './section-roles'
 
 describe('sectionRole', () => {
   it.each([
@@ -60,4 +60,9 @@ describe('sectionRole', () => {
     expect(normalizeSectionTitle('  2.1.  Žđ Šuma ')).toBe('zd suma')
     expect(normalizeSectionTitle('IV) Uvod')).toBe('uvod')
   })
+})
+
+describe('isApparatusTitle', () => {
+  it.each(['Početak dokumenta', 'ZAHVALA', 'Sadržaj', 'Izjava o samostalnoj izradi rada', 'Životopis autora', 'Popis tablica i slika', 'POPIS OZNAKA', 'Kratice', 'Neobjavljeni izvori'])('"%s" nije tekst rada', (title) => expect(isApparatusTitle(title)).toBe(true))
+  it.each(['Uvod', 'Popis stanovništva 1991.', 'Izjave svjedoka', 'Životopis bana', 'Sadržaj pojma kulture', 'Izvori prava', 'Oznake identiteta u gradu', 'Zahvalnost u filozofiji'])('"%s" jest poglavlje', (title) => expect(isApparatusTitle(title)).toBe(false))
 })

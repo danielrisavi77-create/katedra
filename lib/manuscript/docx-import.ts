@@ -1,5 +1,6 @@
 // Content import only: turns the text/structure of a student's own .docx into editable
 // manuscript sections. It never inspects or certifies Word formatting; that stays with Lekta.
+import { PREAMBLE_TITLE } from '../academic/section-roles'
 import { footnoteNode, MAX_FOOTNOTE_CHARS } from './footnotes'
 import { attachDisplayData } from './display-data'
 import { tableData, tableNode } from './tables'
@@ -24,7 +25,6 @@ export function canAppendImportedSections(manuscript: ManuscriptV1, imported: Ma
 
 export const DOCX_IMPORT_MEDIA_NOTE = 'Slike nisu uvezene; ostaju u tvom Word dokumentu.'
 export const DOCX_IMPORT_NOTES_NOTE = 'Neke fusnote nisu uvezene jer im nedostaje tekst; provjeri ih u svom Word dokumentu.'
-const PREAMBLE_TITLE = 'Početak dokumenta'
 const FALLBACK_TITLE = 'Uvezeni tekst'
 
 export type DocxImportFailure = 'extension' | 'too_large' | 'empty' | 'too_long' | 'too_many_sections' | 'unreadable'

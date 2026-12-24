@@ -30,6 +30,9 @@ describe('jačina zaključka prema rezultatima', () => {
     const result = 'Razlika u zadovoljstvu nastavom između studentica i studenata nije statistički značajna.'
     expect(strength(result, 'Studentice i studenti značajno se razlikuju u zadovoljstvu nastavom.')).toEqual(['zakljucak-neznacajan-nalaz'])
     expect(strength(result, 'Studentice i studenti ne razlikuju se u zadovoljstvu nastavom.')).toEqual([])
+    // Prepričana hipoteza i ograda nisu potvrda.
+    expect(strength(result, 'Prva hipoteza bila je da će se studentice i studenti značajno razlikovati u zadovoljstvu nastavom.')).toEqual([])
+    expect(strength(result, 'Pri blažem kriteriju studentice i studenti značajno se razlikuju u zadovoljstvu nastavom.')).toEqual([])
   })
 
   it('presuda o hipotezi: ista u svim poglavljima; uvjet i dvije hipoteze u rečenici nisu presuda', () => {
@@ -128,5 +131,62 @@ describe('pregled cijelog rada', () => {
     expect(review.lenses.find((item) => item.id === 'dokazi')!.issues.map((item) => item.priority)).toEqual(['visok', 'srednji'])
     const order = review.questions.map((item) => item.priority)
     expect(order.indexOf('srednji')).toBeGreaterThan(order.lastIndexOf('visok'))
+  })
+})
+
+describe('lažna upozorenja nad uvezenim radom', () => {
+  const frame: ReviewInput['sections'] = [
+    { title: 'Početak dokumenta', text: `Sveučilište u Primjergradu\n\nFakultet primjera\n\nMentorica: prof. dr. sc. Izmišljena Osoba\n\n${'Naslov diplomskog rada o izlaznosti mladih birača\n\n'.repeat(12)}` },
+    { title: 'Zahvala', text: 'Zahvaljujem obitelji i prijateljima na podršci tijekom cijelog studija. '.repeat(12) },
+    { title: 'Popis kratica', text: 'DIP - Državno izborno povjerenstvo\n\n'.repeat(20) },
+  ]
+  const codes = (input: ReviewInput) => lens(input, 'argument').issues.map((item) => item.code)
+  const withChapters = (...extra: ReviewInput['sections'][number][]) => paper({ sections: [...frame, ...paper().sections, ...extra] })
+
+  it('naslovnica, zahvala i popis kratica nisu poglavlja bez citata ni opisni odlomci', () => {
+    const issues = lens(withChapters(), 'argument').issues
+    expect(issues.map((item) => item.code)).not.toContain('argument:citatna gustoća')
+    expect(issues.flatMap((item) => item.places.map((place) => place.section))).not.toContain('Početak dokumenta')
+    // Negativna kontrola: poglavlje razrade bez citata i dalje je pitanje.
+    const bare = lens(withChapters({ title: 'Razvoj odgoja', text: 'Odgoj se u svim državama razvijao sporo i neujednačeno. '.repeat(20) }), 'argument').issues.find((item) => item.code === 'argument:citatna gustoća')
+    expect(bare?.advice).toContain('Bez ijednog citata: Razvoj odgoja.')
+  })
+
+  it('rad bez ijednog naslova ostaje u pregledu iako je sav u početku dokumenta', () => {
+    expect(lens(paper({ sections: [{ title: 'Početak dokumenta', text: filler('Izlaznost').repeat(4) }] }), 'argument').status).not.toBe('nije_provjereno')
+  })
+
+  it('poglavlje s ciljem i hipotezama ne mora imati citat, a "Ciljna skupina" mora', () => {
+    const text = 'Ispitati povezanost građanskog odgoja i izlaznosti mladih birača na izbore. '.repeat(10)
+    expect(codes(withChapters({ title: 'Problemi i hipoteze', text }))).not.toContain('argument:citatna gustoća')
+    expect(codes(withChapters({ title: 'Ciljna skupina', text }))).toContain('argument:citatna gustoća')
+  })
+
+  it('cilj rada rečen drugim riječima je istraživačko pitanje, najava teme nije', () => {
+    const intro = (text: string) => codes(swap('Uvod', `${text} ${filler('Izlaznost mladih birača (Horvat, 2019)')}`))
+    for (const goal of ['Cilj je ovog diplomskog rada opisati izlaznost mladih.', 'Namjera je ovoga rada dati uvid u izlaznost mladih.', 'Cilj je bio dokučiti zašto mladi ne izlaze na izbore.']) expect(intro(goal)).not.toContain('argument:istraživačko pitanje')
+    expect(intro('U radu se piše o izlaznosti mladih birača.')).toContain('argument:istraživačko pitanje')
+  })
+
+  it('bez prepoznatog uvoda ne tvrdi da se zaključak slabo vraća na uvod', () => {
+    const renamed = paper({ sections: paper().sections.map((section) => (section.title === 'Uvod' ? { ...section, title: 'Predgovor' } : section)) })
+    expect(codes(renamed)).not.toContain('argument:zaključak zatvara krug')
+    expect(lens(renamed, 'argument').note).toContain('nije prepoznat po naslovu')
+    expect(codes(swap('Zaključak', 'Vrijeme je bilo lijepo, a more mirno i toplo cijeloga ljeta na otoku.'))).toContain('argument:zaključak zatvara krug')
+  })
+
+  it('najava u sažetku ne traži parnjaka u zaključku, a nalaz ga traži', () => {
+    const summary = (text: string) => lens(swap('Sažetak', `Rad ispituje izlaznost mladih birača na lokalne izbore. ${text}`), 'sazetak').issues.map((item) => item.code)
+    expect(summary('U radu su opisani pojmovi demokratskog odgoja, škole i nastavnih programa.')).not.toContain('sazetak:zaključak')
+    expect(summary('Nastavnici srednjih škola nemaju dovoljno materijala za provedbu programa.')).toContain('sazetak:zaključak')
+  })
+
+  it('engleski sažetak: isti brojevi u drugom zapisu, "and" uz zadnju ključnu riječ i ime', () => {
+    const both = (croatian: string, english: string) => lens(paper({ sections: [{ title: 'Sažetak', text: croatian }, { title: 'Summary', text: english }, ...paper().sections.slice(1)] }), 'sazetak').issues.map((item) => item.code)
+    const hr = 'Na izbore je izašlo 60.000 mladih birača, odnosno 47,5 posto upisanih.\n\nKljučne riječi: izbori, mladi, odgoj, Šimun Čižmek'
+    const same = both(hr, 'As many as 60,000 young voters turned out, or 47.5 percent of those registered.\n\nKey words: elections, youth, education and Šimun Čižmek')
+    expect(same.filter((code) => /brojke|kljucne/.test(code))).toEqual([])
+    const other = both(hr, 'As many as 65,000 young voters turned out, or 47.5 percent of those registered.\n\nKey words: elections, mladež')
+    expect(other).toEqual(expect.arrayContaining(['summary:brojke', 'summary:kljucne', 'summary:kljucne_ostaci']))
   })
 })

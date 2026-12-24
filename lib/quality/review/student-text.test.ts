@@ -100,6 +100,12 @@ describe('fusnote', () => {
     expect(issues[0]).toMatchObject({ code: 'fusnota-siroce', question: 'Je li Kovačić na popisu literature?', places: [{ section: 'Razrada', paragraph: 2, jump: { find: 'Druga tvrdnja.' } }, { section: 'Razrada', paragraph: 2 }] })
   })
 
+  it('izvor naveden preko drugog izvora ne mora biti na popisu', () => {
+    const part = (note: string): Part[] => [['Razrada', `Tvrdnja.^[${note}]`], literature]
+    expect(codes('fusnote', part('Kovačić, P. Povijest tiska. 1991., str. 25. Navedeno prema: Horvat, A. Mladi i politika. 2020., str. 13.'))).toEqual([])
+    expect(codes('fusnote', part('Kovačić, P. Povijest tiska. 1991., str. 25.'))).toEqual(['fusnota-siroce'])
+  })
+
   it('bez popisa i izvora imena se ne uspoređuju, a rad bez fusnota nije "bez nalaza"', () => {
     expect(lens('fusnote', [['Razrada', 'Tvrdnja.^[Kovačić, Marko, Izbori, Zagreb, 2015.]']], { sources: [] })).toMatchObject({ issues: [], note: expect.stringContaining('nisu uspoređena') })
     expect(lens('fusnote', [['Razrada', 'Tvrdnja (Horvat, 2020).']]).status).toBe('nije_provjereno')
@@ -156,6 +162,9 @@ describe('statistika', () => {
     const goal: Part = ['Cilj rada', 'H1: hipoteza kaže da mladi rjeđe glasaju.\n\nH2: hipoteza kaže da žene češće glasaju.']
     const filler = 'Rad pokazuje kako se izlaznost mijenja s dobi i obrazovanjem te zašto je važno pratiti je dulje vrijeme. '.repeat(4)
     expect(codes('statistika', [goal, ['Zaključak', `Hipoteza H1 je potvrđena. ${filler}`]])).toEqual(['hipoteza-bez-presude'])
+    // Presuda o svim hipotezama zajedno vrijedi za obje, presuda o jednoj ili dijelu ne.
+    expect(codes('statistika', [goal, ['Zaključak', `Hipoteze koje su postavljene na početku potvrđene su. ${filler}`]])).toEqual([])
+    expect(codes('statistika', [goal, ['Zaključak', `Samo neke hipoteze su potvrđene. ${filler}`]])).toEqual(['hipoteza-bez-presude'])
     expect(codes('statistika', [goal, ['Zaključak', `Hipoteza H1 je potvrđena, a H2 je odbačena. ${filler}`]])).toEqual([])
     expect(lens('statistika', [goal, ['Zaključak', 'Slijedi.']]).status).toBe('nije_provjereno')
   })

@@ -235,6 +235,10 @@ const CONDUCTED: readonly RegExp[] = [
 ]
 /** Rečenica izričito govori o ovom radu, a ne o tuđem istraživanju prepričanom u prethodnoj rečenici. */
 const OWN_WORK = /(?:ov(?:o|og|oga|om|ome|aj|im)|naš\p{L}*|vlastit\p{L}*)\s+(?:\p{L}+\s+)?(?:istraživanj|rad|anket|mjerenj|ispitivanj|uzor)/iu
+/** "Sudjelovalo je 3.000 brigadira" i "izrađen je projekt nasipa" izvan metode i rezultata nisu studentovo istraživanje. */
+const RESEARCH = /istraživanj|anket|intervju|ispitivanj|mjerenj|izmjeren|eksperiment|pokus|testiranj|upitni|ispitani|sudioni|uzor(?:ak|k)|podac|prototip|simulacij|aplikacij|\(N\s*=/iu
+/** Tuđa istraživanja prepričana bez citata u istoj rečenici ("U tim istraživanjima", "Većina istraživanja o ..."). */
+const OTHERS = /(?<!\p{L})(?:tim|tih|tom|tog|toga|njihov\p{L}*|njegov\p{L}*|drug\p{L}*|ranij\p{L}*|prijašnj\p{L}*|dosadašnj\p{L}*|brojn\p{L}*|mnog\p{L}*|većin\p{L}*)\s+(?:\p{L}+\s+)?(?:istraživanj|ispitivanj|mjerenj|eksperiment)/iu
 /** Plan, uvjet, nijekanje i pretraga literature nisu tvrdnja da je istraživanje provedeno. */
 const NOT_A_CLAIM = /(?<!\p{L})(?:nije|nisu|nema|bez|će|ćemo|bi|planira\p{L}*|predviđen\p{L}*|namjerava\p{L}*|ako|kad)(?!\p{L})|literatur|bibliograf|baz\p{L}*\s+podataka|pretraživanj/iu
 
@@ -249,6 +253,7 @@ export function noDataFindings(input: { text: string; role: SectionRole }): Data
   const strict = input.role === 'metodologija' || input.role === 'rezultati' || input.role === 'sazetak'
   for (const sentence of sentences(withCitations(prose))) {
     if (attributed(sentence) || NOT_A_CLAIM.test(sentence) || !CONDUCTED.some((pattern) => pattern.test(sentence))) continue
+    if (input.role !== 'metodologija' && input.role !== 'rezultati' && !OWN_WORK.test(sentence) && (!RESEARCH.test(sentence) || OTHERS.test(sentence))) continue
     out.push({
       id: 'istrazivanje-nije-provedeno', level: strict || OWN_WORK.test(sentence) ? 'HARD' : 'SIGNAL', excerpt: clip(sentence),
       message: 'rečenica opisuje provedeno istraživanje, uzorak ili rezultate, a student podataka nema',

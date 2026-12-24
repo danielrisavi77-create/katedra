@@ -25,6 +25,8 @@ const hr = (value: number): string => String(value).replace('.', ',')
 
 /** Uputa ispred navoda ("Usp. Horvat, nav. dj.") nije dio imena. */
 const LEAD = /^(?:(?:više\s+)?(?:o\s+tome\s+)?(?:vidi|vidjeti|usp\.|usporedi|v\.|cf\.|prema)\s*:?\s+)+/iu
+/** "Horvat, Naslov, 1991. Navedeno prema: Kovač": na popisu stoji izvor koji je student čitao, iza "prema". */
+const VIA = /(?<!\p{L})(?:navedeno|citirano|preuzeto|cit\.|nav\.)\s+(?:prema|iz|u)(?!\p{L})/iu
 /** Propisi, sudske odluke i riječi kojima počinje objašnjenje nemaju prezime koje bi se tražilo na popisu. */
 const NOT_AN_AUTHOR = /^(?:primjerice|naime|dakle|također|međutim|isto|ovdje|ukupno|podaci|zakon|ustav|pravilnik|uredba|direktiva|odluka|presuda|rješenje|članak|strategija|konvencija|narodne|službeni)(?!\p{L})/iu
 const nameTokens = (text: string): string[] => (text.match(/\p{L}[\p{L}'’-]{2,}/gu) ?? []).flatMap((word) => [word, ...word.split('-')])
@@ -61,7 +63,7 @@ export function footnoteIssues(blocks: readonly TextBlock[], sources: readonly M
       issues.push({ priority: 'srednji', code: finding.id, question: 'Na koje djelo upućuje ova skraćena fusnota?', advice: 'Autor se u ranijim fusnotama ne spominje, pa čitatelj ne zna o kojem je djelu riječ. Provjeri je li izvor ranije naveden.', places: [place(item)] })
     } else if (finding.id === 'fusnota-siroce') {
       used.add(at)
-      if (!authors.length || !looksLikeCitation(item.clean) || NOT_AN_AUTHOR.test(item.clean)) continue
+      if (!authors.length || !looksLikeCitation(item.clean) || NOT_AN_AUTHOR.test(item.clean) || VIA.test(item.clean)) continue
       const name = footnoteSurname(item.clean) ?? ''
       const known = orphans.get(foldSurname(name))
       if (known) { if (known.places.length < MAX_PLACES) known.places.push(place(item)); continue }
@@ -156,6 +158,12 @@ const TEST_NAMED = /test|korelacij|regresij|anova|varijanc|pearson|spearman|kvad
 const BORDERLINE = /(?:granično|marginalno|na\s+granici)/iu
 const EARLY: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'cilj', 'teorija', 'pregled_literature'])
 const CITED = /\([^()]*\b(?:19|20)\d{2}[a-z]?\b[^()]*\)|\[(?:@|\d)|\^\[/
+/** Presuda o svim hipotezama zajedno ("Hipoteze koje su postavljene potvrđene su"), bez oznaka. */
+const VERDICT = String.raw`(?:potvrđ|potvrd|prihvać|odbač|opovrg)\p{L}*`
+const ALL_DECIDED = new RegExp(String.raw`(?<!\p{L})(?:hipoteze(?!\p{L})[^.;]{0,80}${VERDICT}|${VERDICT}(?:\s+\p{L}+){0,3}\s+hipoteze(?!\p{L}))`, 'iu')
+const NOT_ALL = /(?<!\p{L})(?:H\s?\d|će|ako|ukoliko|bi|osim|jedn\p{L}*|neke|dio|većin\p{L}*)(?!\p{L})/iu
+/** Uz nultu hipotezu "H1" je njezina alternativa, a ne redni broj hipoteze rada. */
+const NULL_HYPOTHESIS = /(?<!\p{L})(?:H\s?0|nult\p{L}*\s+hipotez\p{L}*)(?![\p{L}\d])/iu
 /** Zaključak kraći od ovoga još se piše, pa hipotezama nije mjesto presude. */
 const MIN_CONCLUSION_WORDS = 40
 
@@ -196,7 +204,9 @@ export function statisticsIssues(blocks: readonly TextBlock[]): TextResult {
     const report = checkHypotheses({ body: prose.map((item) => item.text).join('\n') })
     if (report.status !== 3 && conclusion.split(/\s+/).length >= MIN_CONCLUSION_WORDS) {
       read = true
-      const open = report.bez_presude.filter((item) => item > 0)
+      const decided = prose.some(({ block, text }) => !EARLY.has(block.role) && commonSentences(text).some((sentence) => ALL_DECIDED.test(sentence) && !NOT_ALL.test(sentence)))
+      const left = decided ? [] : report.bez_presude.filter((item) => item > 0)
+      const open = left.length === 1 && left[0] === 1 && NULL_HYPOTHESIS.test(all) ? [] : left
       const places = open.flatMap((number) => {
         const hit = prose.find(({ text }) => new RegExp(`(?<!\\p{L})H\\s?${number}[a-z]?(?![\\p{L}\\d])`, 'u').test(text))
         return hit ? [placeOf(hit.block, clip(hit.text))] : []

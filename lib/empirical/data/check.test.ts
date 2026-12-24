@@ -133,4 +133,11 @@ describe('rad bez podataka ne opisuje provedeno istraživanje', () => {
     expect(found('U ovom istraživanju je sudjelovalo 120 studenata.', 'rasprava')).toEqual(['HARD'])
     expect(found('U istraživanju je sudjelovalo 120 studenata.', 'pregled_literature')).toEqual([])
   })
+  it('pregledni rad: povijesni događaj, tuđi projekt, tuđa istraživanja i formula nisu studentovo istraživanje', () => {
+    for (const text of ['Na gradilištu je sudjelovalo oko 3.000 brigadira.', 'Izrađen je idejni projekt nasipa uz rijeku.', 'U tim istraživanjima ispitano je 40 učenika.', 'Većina istraživanja o toj temi provedena je u inozemstvu.', 'Dokažimo tvrdnju za n = 4.']) expect(found(text, 'razrada')).toEqual([])
+    expect(found('Na gradilištu je sudjelovalo oko 3.000 brigadira.', 'sazetak')).toEqual([])
+    // Negativna kontrola: izmišljeno istraživanje i izrada u razradi i dalje se vide.
+    for (const text of ['U istraživanju je sudjelovalo 40 učenika.', 'Izrađen je prototip uređaja.', 'Anketa je provedena u dvije škole.']) expect(found(text, 'razrada')).toEqual(['SIGNAL'])
+    expect(found('Izrađen je nacrt nosača.', 'metodologija')).toEqual(['HARD'])
+  })
 })
