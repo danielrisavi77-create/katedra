@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
+import { storedAiStatement } from '../../../../lib/manuscript/ai-statement'
+import { serverLedgerId } from '../../../../lib/manuscript/server-autopilot'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
@@ -533,28 +535,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         const plan = sessionRef.current.plan?.plan ?? null
         if (task.kind === 'statement') {
           const { need } = aiStatementNeed(profile)
-          const chapterTasks = sessionRef.current.tasks.filter((item) => item.kind === 'chapter')
-          const drafted = chapterTasks.filter((item) => sessionRef.current.chapters[item.id]?.text.trim()).length
-          apply({ type: 'start_task', taskId: task.id, activity: 'Pišem prijedlog izjave o korištenju AI alata…' })
-          apply({ type: 'set_statement', text: '', verify: need !== 'required', streaming: true })
-          try {
-            const text = await streamAiTask({
-              manuscript,
-              task: { kind: 'ai_statement' },
-              context: { draftedChapters: drafted, totalChapters: chapterTasks.length },
-              signal,
-              onResponse: trackResponse,
-              onText: (full) => apply({ type: 'set_statement', text: full, verify: need !== 'required', streaming: true }),
-            })
-            if (!text.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
-            apply({ type: 'set_statement', text: text.trim(), verify: need !== 'required' })
-            apply({ type: 'complete_task', taskId: task.id, note: need === 'required' ? 'Profil fakulteta traži izjavu: prijedlog je podloga, vrijedi obrazac fakulteta.' : 'Provjeri traži li fakultet izjavu o korištenju AI alata.' })
-          } catch (error) {
-            if (aborted(error)) return
-            apply({ type: 'set_statement', text: sessionRef.current.statement?.text ?? '', verify: need !== 'required' })
-            await fail(task.id, error)
-            return
-          }
+          // Bez AI poziva: izjava se slaže iz evidencije na uređaju. Student je dopunjuje i potvrđuje u Predaji.
+          apply({ type: 'start_task', taskId: task.id, activity: 'Slažem izjavu iz zapisa o korištenju…' })
+          apply({ type: 'set_statement', text: storedAiStatement(getBrowserStorage(), manuscript).text, verify: need !== 'required' })
+          apply({ type: 'complete_task', taskId: task.id, note: 'Složeno iz zapisa. Dopuni i potvrdi u Predaji.' })
           if (settlePause()) return
           continue
         }
@@ -956,6 +940,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       if (chapter.interrupted) attempt.cancel()
       ledgerRef.current.set(taskId, attempt)
     }
+    // Poglavlje s poslužitelja: redak je upisan pri čitanju runa, odluka ide u isti.
+    const runId = serverRef.current.serverRunId
+    if (!attempt && chapter && projectId && runId) attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId, proposalId: serverLedgerId(runId, chapter.sectionId), sectionId: chapter.sectionId, action: 'draft' })
     attempt?.decide(decision)
     optionsRef.current.onLedgerChange?.()
   }, [])

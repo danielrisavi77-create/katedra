@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { countDocumentWords, createManuscript, plainTextDocument } from '../../../../lib/manuscript/model'
 import { SERVER_AUTOPILOT_PROVIDER, serverAutopilotStorageKey } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { readAiLedger } from '../../../../lib/manuscript/ai-ledger'
 import { json, screenedTestSource, streamOf, TEST_SOURCE, useApprovedPlan } from './test-fetch'
 import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
 import { useChatLiveWriting } from './use-chat-live-writing'
@@ -109,7 +110,12 @@ describe('server autopilot in the studio', () => {
     expect(chapters.length).toBeGreaterThan(1)
     expect(chapters.every((task) => task.status === 'needs_decision')).toBe(true)
     expect(result.current.session.chapters[chapters[0].id].text).toMatch(/^Serverski tekst/)
-    expect(result.current.session.statement?.text).toBe('Izjava sa servera.')
+    // Izjava se slaže iz evidencije, a ne iz teksta koji je poslao model; koraci runa su u evidenciji točno jednom.
+    expect(result.current.session.statement?.text).not.toContain('Izjava sa servera.')
+    const ledger = () => readAiLedger(window.localStorage, 'p1').entries.filter((entry) => entry.proposalId.startsWith('run:run-1:'))
+    await waitFor(() => expect(ledger().map((entry) => entry.action).sort()).toEqual(['ai_statement', ...chapters.map(() => 'draft'), 'final_review'].sort()))
+    await act(async () => { await result.current.accept(chapters[0].id) })
+    await waitFor(() => expect(ledger().filter((entry) => entry.decision === 'accepted')).toHaveLength(1))
     expect(result.current.session.audit).toMatchObject({ status: 'done', summary: 'Stoji.' })
     expect(window.localStorage.getItem(serverAutopilotStorageKey('p1'))).toBe('run-1')
   }, 15000)

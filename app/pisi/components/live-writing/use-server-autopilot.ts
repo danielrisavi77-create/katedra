@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 
 import { SNAPSHOT_CONSENT_VERSION } from '../../../../lib/agents/snapshot-consent'
+import { mergeAiLedger } from '../../../../lib/manuscript/ai-ledger'
+import { storedAiStatement } from '../../../../lib/manuscript/ai-statement'
 import { parseAcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../../lib/manuscript/browser-storage'
 import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
@@ -12,7 +14,7 @@ import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
-import { isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, serverRunKind, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
+import { isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, serverLedgerRows, serverRunKind, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { PolicyBlockInfo } from './use-chat-live-writing'
 
@@ -132,7 +134,10 @@ export function useServerAutopilotLink(options: LinkOptions) {
     const { manuscript, apply, sessionRef } = optionsRef.current
     if (!manuscript) return
     const view = mapServerAutopilot(run, manuscript.sections)
-    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, revisions: view.revisions, notices: view.notices, contentChecks: view.contentChecks, answerNotes: view.answerNotes, sourceRepairs: view.sourceRepairs, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement, audit: view.audit })
+    // Izjava se slaže iz evidencije, pa koraci runa moraju u nju prije prikaza; tekst izjave s poslužitelja se ne koristi.
+    const rows = serverLedgerRows(run, manuscript.projectId, new Date().toISOString())
+    if (rows.length) void mergeAiLedger(storage(), manuscript.projectId, { entries: rows })
+    apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, revisions: view.revisions, notices: view.notices, contentChecks: view.contentChecks, answerNotes: view.answerNotes, sourceRepairs: view.sourceRepairs, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement ? storedAiStatement(storage(), manuscript).text : null, audit: view.audit })
     // Provjera citata za svako novo isporuceno poglavlje: lokalni nalazi odmah, AI nalazi iz koraka
     // pisanja na serveru (isti parser i isto spajanje kao u pregledniku).
     for (const [taskId, text] of Object.entries(view.texts)) {

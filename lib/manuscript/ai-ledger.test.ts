@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAiLedgerAttempt, exportAiLedger, readAiLedger, watchAiLedgerAttempt } from './ai-ledger'
+import { createAiLedgerAttempt, exportAiLedger, MAX_AI_LEDGER_ROWS, mergeAiLedger, readAiLedger, watchAiLedgerAttempt } from './ai-ledger'
 
 function storage() {
   const values = new Map<string, string>()
@@ -71,13 +71,18 @@ describe('local AI provenance', () => {
     expect(attempt.saved).toBe(false)
   })
 
-  it('retains only the most recent 200 attempts and does not migrate accepted history into invented requests', () => {
+  it('counts what the cap drops and does not migrate accepted history into invented requests', () => {
     const store = storage()
     store.setItem('katedra_manuscript_log:project-1', JSON.stringify([{ action: 'old', txt: 'private' }]))
-    for (let i = 0; i < 205; i++) createAiLedgerAttempt(store, { ...input, proposalId: `proposal-${i}` }, now)
+    const rows = Array.from({ length: MAX_AI_LEDGER_ROWS }, (_, i) => ({ ...input, proposalId: `proposal-${i}`, requestedAt: now(), outcome: 'requested', decision: 'none' }))
+    store.setItem('katedra_ai_ledger_v1:project-1', JSON.stringify({ schemaVersion: 1, projectId: 'project-1', fullSince: now(), entries: rows }))
+    // Negativna kontrola: puna, ali ne i prekoračena evidencija ne javlja gubitak.
+    expect(readAiLedger(store, input.projectId).gaps).toMatchObject({ lost: 0, failedWrites: false, legacy: false })
+    for (let i = 0; i < 5; i++) createAiLedgerAttempt(store, { ...input, proposalId: `new-${i}` }, now)
     const ledger = readAiLedger(store, input.projectId)
-    expect(ledger.entries).toHaveLength(200)
+    expect(ledger.entries).toHaveLength(MAX_AI_LEDGER_ROWS)
     expect(ledger.entries[0].proposalId).toBe('proposal-5')
+    expect(ledger.gaps?.lost).toBe(5)
     expect(exportAiLedger(store, input.projectId)).not.toContain('private')
   })
 })
@@ -150,14 +155,14 @@ describe('cross-tab atomicity', () => {
     expect(JSON.parse(exportAiLedger(shared, input.projectId))).not.toHaveProperty('revision')
   })
 
-  it('keeps the 200-entry cap under contention', async () => {
+  it('keeps every row past the old 200-entry cap under contention', async () => {
     const shared: Tab = storage()
     const opts = { locks: fifoLocks(), events: null }
     const attempts = Array.from({ length: 210 }, (_, i) => createAiLedgerAttempt(shared, tabInput(`${i % 2 ? 'a' : 'b'}-${i}`), now, opts))
     await Promise.all(attempts.map(attempt => attempt.settled()))
     const entries = readAiLedger(shared, input.projectId).entries
-    expect(entries).toHaveLength(200)
-    expect(entries[0].proposalId).toBe('b-10')
+    expect(entries).toHaveLength(210)
+    expect(entries[0].proposalId).toBe('b-0')
   })
 
   it.each([
@@ -170,7 +175,9 @@ describe('cross-tab atomicity', () => {
     attempt.complete()
     expect(await attempt.settled()).toBe(false)
     expect(attempt.saved).toBe(false)
-    expect(shared.values.size).toBe(0)
+    // Redak nije upisan mimo brave; ostaje samo trag da evidencija nije potpuna.
+    expect(readAiLedger(shared, input.projectId)).toMatchObject({ entries: [], gaps: { failedWrites: true } })
+    expect(shared.values.has('katedra_ai_ledger_v1:project-1')).toBe(false)
   })
 
   it('re-merges its row after a stale overwrite from a tab without locks', async () => {
@@ -224,5 +231,26 @@ describe('watchAiLedgerAttempt', () => {
     const seen: string[] = []
     await watchAiLedgerAttempt(attempt, () => seen.push(readAiLedger(shared, input.projectId).entries[0]?.outcome ?? 'none'))
     expect(seen).toEqual(['none', 'completed'])
+  })
+})
+
+describe('sigurnosna kopija i spajanje evidencije', () => {
+  const row = (proposalId: string, more: object = {}) => ({ ...input, proposalId, requestedAt: now(), finishedAt: now(), outcome: 'completed', decision: 'none', ...more })
+
+  it('merges without duplicates, keeps the row that got further and rewrites nothing on repeat', async () => {
+    const store = storage()
+    createAiLedgerAttempt(store, { ...input, proposalId: 'a' }, now, { locks: null, events: null })
+    const incoming = { entries: [row('a', { decision: 'accepted', decidedAt: now() }), row('b')] }
+    expect(await mergeAiLedger(store, 'project-1', incoming, { locks: null })).toBe(true)
+    const once = store.getItem('katedra_ai_ledger_v1:project-1')
+    expect(readAiLedger(store, 'project-1').entries.map((e) => [e.proposalId, e.decision])).toEqual([['a', 'accepted'], ['b', 'none']])
+    await mergeAiLedger(store, 'project-1', { entries: [row('a'), ...incoming.entries] }, { locks: null })
+    expect(store.getItem('katedra_ai_ledger_v1:project-1')).toBe(once)
+  })
+
+  it('counts malformed and foreign rows instead of dropping them silently', async () => {
+    const store = storage()
+    await mergeAiLedger(store, 'project-1', { entries: [row('a'), row('b', { action: 'izmisljeno' }), row('c', { projectId: 'tudi' })] }, { locks: null })
+    expect(readAiLedger(store, 'project-1')).toMatchObject({ entries: [{ proposalId: 'a' }], gaps: { lost: 2 } })
   })
 })

@@ -44,7 +44,7 @@ export function DefensePractice({ manuscript, questions }: { manuscript: Manuscr
     setBusy(true); setError(''); setFeedback('')
     try {
       const request = oralDefenseRequest(manuscript, question.question, answer, question.answerIn)
-      await streamAiTask({ manuscript, task: request.task, context: { materials: request.materials }, signal: own.signal, onText: (text) => { if (controller.current === own) setFeedback(text) } })
+      await streamAiTask({ manuscript, task: request.task, ledger: 'defense', context: { materials: request.materials }, signal: own.signal, onText: (text) => { if (controller.current === own) setFeedback(text) } })
     } catch (failure) {
       if (!own.signal.aborted) setError(failure instanceof Error ? failure.message : 'Povratna informacija nije uspjela.')
     } finally {

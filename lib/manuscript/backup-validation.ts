@@ -161,10 +161,14 @@ export function validateManuscriptBackup(value: unknown, projectId: string): Bac
   if (new Set(sources.map((source) => source.id)).size !== sources.length) return failure('invalid', 'Backup ima duplicirane ID-jeve izvora.')
   if (!validateMeta(value.meta) || !validString(value.createdAt, 100) || !validString(value.updatedAt, 100)) return failure('invalid', 'Backup ima neispravne metapodatke.')
 
+  // Evidencija AI-ja i unos za izjavu putuju u kopiji uz rukopis (backup-file.ts), a nisu njegov dio.
+  const manuscript = { ...value }
+  delete manuscript.aiLedger
+  delete manuscript.aiStatement
   return {
     ok: true,
     value: {
-      ...value,
+      ...manuscript,
       meta: withValidStudentData(withValidDisplayStyle(value.meta as Record<string, unknown>)),
       sections: [...value.sections].sort((a, b) => a.order - b.order),
       sources: (value.sources as Array<Record<string, unknown>>).map(withValidScreening),
