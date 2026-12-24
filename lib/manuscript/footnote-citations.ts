@@ -98,6 +98,18 @@ function firstFamily(source: SourceLike): string | null {
   return first ? fold(first) : null
 }
 
+interface SourceNames { legal: boolean; family: string | null; authors: string; title: string }
+/** Podaci izvora koji ne ovise o bilješci: rad s tristo bilježaka i sto izvora inače bi ih računao trideset tisuća puta. */
+const SOURCE_NAMES = new WeakMap<SourceLike, SourceNames>()
+function sourceNames(source: SourceLike): SourceNames {
+  let value = SOURCE_NAMES.get(source)
+  if (!value) {
+    value = { legal: isAuthorlessLegal(source), family: firstFamily(source), authors: fold((source.authors ?? '').replace(/\([^)]*\)/g, '')), title: fold(source.title) }
+    SOURCE_NAMES.set(source, value)
+  }
+  return value
+}
+
 /** Broj predmeta ili ime stranke ("Bărbulescu protiv Rumunjske") iz bilješke sudske odluke stoji u naslovu izvora s popisa. */
 function matchesCourtCase(piece: FootnotePiece, source: SourceLike): boolean {
   const haystack = `${source.title} ${source.venue ?? ''} ${source.urlOrDoi ?? ''}`
@@ -140,17 +152,13 @@ export function matchFootnoteSource(piece: FootnotePiece, source: SourceLike): F
   const yearResult = (): FootnoteMatch => (!year || !piece.years.length || piece.years.includes(year) ? 'ok' : 'year')
   // Sudska odluka se prepoznaje po predmetu, ne po sudu: dvije presude istog suda nisu isti izvor.
   if (source.type === 'legal' && COURT_START.test(piece.effective)) return matchesCourtCase(piece, source) ? 'ok' : null
-  if (isAuthorlessLegal(source)) {
-    return matchesLegalHead(piece, source) ? 'ok' : null
-  }
-  const family = firstFamily(source)
+  const { legal, family, authors, title } = sourceNames(source)
+  if (legal) return matchesLegalHead(piece, source) ? 'ok' : null
   if (family && (startsAsWord(effective, family) || givenNameFirst(piece, family))) return yearResult()
   // Autor-ustanova ("Agencija za zaštitu osobnih podataka (AZOP)"): bilješka počinje punim imenom ustanove.
-  const authors = fold((source.authors ?? '').replace(/\([^)]*\)/g, ''))
   if (authors.length >= 5 && !family && startsAsWord(effective, authors)) return yearResult()
   if (authors.length >= 5 && family && fold(piece.head).length >= 5 && startsAsWord(authors, fold(piece.head))) return yearResult()
   // Izvor bez autora: bilješka počinje naslovom.
-  const title = fold(source.title)
   if (!authors && title.length >= 15 && effective.startsWith(title.slice(0, Math.min(title.length, 40)))) return yearResult()
   return null
 }

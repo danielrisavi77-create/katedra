@@ -24,7 +24,8 @@ const NUMBER = /(?<![\p{L}\d.,/:])([-−]?\d{1,3}(?:\.\d{3})+(?:,\d+)?|[-−]?\d
 const SYMBOL_BEFORE = /(?<!\p{L})(?:N|n|M|SD|SE|Mdn|C|t|F|p|r|rho|ρ|U|H|b|β|d|dz|V|R²|R2|χ²|χ2|η²|ε²|α|alfa|df)\s*(?:\([^)]*\))?\s*[=<>≈]\s*$/u
 const DF_BEFORE = /(?<!\p{L})(?:t|F|r|H|χ²|χ2)\s*\((?:\d+(?:,\d+)?[;,]\s*)?$/u
 const INTERVAL_BEFORE = /\[(?:[-−]?\d+(?:,\d+)?\s*[;,]\s*)?$/u
-const PEOPLE_AFTER = /^\s+(?:ispitani[kc]|sudioni[kc]|studen(?:at|t)|učeni[kc]|osob[aeu]|pacijen(?:at|t)|bolesni[kc]|medicinsk|građan|zaposleni|anketiran|mjerenj|uzor[ak]|žena|muškar)/iu
+const PEOPLE = '(?:ispitani[kc]|sudioni[kc]|studen(?:at|t)|učeni[kc]|osob[aeu]|pacijen(?:at|t)|bolesni[kc]|medicinsk|građan|zaposleni|anketiran|mjerenj|uzor[ak]|žena|muškar)'
+const PEOPLE_AFTER = new RegExp(`^\\s+${PEOPLE}`, 'iu')
 /** Konstante metode, ne rezultat: razina značajnosti i pouzdanosti, prag, najniži prihvatljiv koeficijent. */
 const CONSTANT_BEFORE = /(?:razin\p{L}*|prag\p{L}*|granic\p{L}*|kriterij\p{L}*|značajnost\p{L}*|pouzdanost\p{L}*|najmanje|barem|iznad|ispod|rizik\p{L}*)[^.;]{0,40}$/iu
 const LEVEL_AFTER = /^\s*(?:-?tn\p{L}*\s+|-?\s?postotn\p{L}*\s+)?(?:interval|IP\b|CI\b|razin|pouzdanost)/iu
@@ -233,8 +234,19 @@ const CONDUCTED: readonly RegExp[] = [
   /(?:izmjeren|izrađen|implementiran|ispitan)\p{L}*\s+(?:je|su)(?!\p{L})|(?<!\p{L})(?:je|su)\s+(?:\p{L}+\s+){0,2}?(?:izmjeren|implementiran)\p{L}*/iu,
   /(?:rezultati|nalazi)\s+(?:ovog|ovoga|našeg|provedenog|vlastitog)\s+(?:\p{L}+\s+)?(?:istraživanja|rada|mjerenja|ispitivanja)?\s*(?:pokazuju|pokazali|potvrđuju|potvrdili|upućuju)/iu,
 ]
+/** "Za n = 3 vrijedi" i "najmanji n je n = 37" su formula. "(n = 45)" i svaka rečenica s ljudima ili istraživanjem ostaju uzorak. */
+const FORMULA_N = /(?<!\p{L})(?:[Zz]a|je)\s+n\s*=\s*\d+/gu
+const SAMPLED = new RegExp(PEOPLE, 'iu')
+const conducted = (sentence: string): boolean => {
+  const text = SAMPLED.test(sentence) || RESEARCH.test(sentence) ? sentence : sentence.replace(FORMULA_N, ' ')
+  return CONDUCTED.some((pattern) => pattern.test(text))
+}
 /** Rečenica izričito govori o ovom radu, a ne o tuđem istraživanju prepričanom u prethodnoj rečenici. */
 const OWN_WORK = /(?:ov(?:o|og|oga|om|ome|aj|im)|naš\p{L}*|vlastit\p{L}*)\s+(?:\p{L}+\s+)?(?:istraživanj|rad|anket|mjerenj|ispitivanj|uzor)/iu
+/** "Sudjelovalo je 3.000 brigadira" i "izrađen je projekt nasipa" izvan metode i rezultata nisu studentovo istraživanje. */
+const RESEARCH = /istraživanj|anket|intervju|ispitivanj|mjerenj|izmjeren|eksperiment|pokus|testiranj|upitni|ispitani|sudioni|uzor(?:ak|k)|podac|prototip|simulacij|aplikacij|\(N\s*=/iu
+/** Tuđa istraživanja prepričana bez citata u istoj rečenici ("U tim istraživanjima", "Većina istraživanja o ..."). */
+const OTHERS = /(?<!\p{L})(?:tim|tih|tom|tog|toga|njihov\p{L}*|njegov\p{L}*|drug\p{L}*|ranij\p{L}*|prijašnj\p{L}*|dosadašnj\p{L}*|brojn\p{L}*|mnog\p{L}*|većin\p{L}*)\s+(?:\p{L}+\s+)?(?:istraživanj|ispitivanj|mjerenj|eksperiment)/iu
 /** Plan, uvjet, nijekanje i pretraga literature nisu tvrdnja da je istraživanje provedeno. */
 const NOT_A_CLAIM = /(?<!\p{L})(?:nije|nisu|nema|bez|će|ćemo|bi|planira\p{L}*|predviđen\p{L}*|namjerava\p{L}*|ako|kad)(?!\p{L})|literatur|bibliograf|baz\p{L}*\s+podataka|pretraživanj/iu
 
@@ -248,7 +260,8 @@ export function noDataFindings(input: { text: string; role: SectionRole }): Data
   const prose = input.text.replace(/\r\n?/g, '\n').split('\n').filter((line) => !/^\s*(?:#{1,6}\s|\||Tablica:|Grafikon|Izvor:)/.test(line)).join('\n')
   const strict = input.role === 'metodologija' || input.role === 'rezultati' || input.role === 'sazetak'
   for (const sentence of sentences(withCitations(prose))) {
-    if (attributed(sentence) || NOT_A_CLAIM.test(sentence) || !CONDUCTED.some((pattern) => pattern.test(sentence))) continue
+    if (attributed(sentence) || NOT_A_CLAIM.test(sentence) || !conducted(sentence)) continue
+    if (input.role !== 'metodologija' && input.role !== 'rezultati' && !OWN_WORK.test(sentence) && (!RESEARCH.test(sentence) || OTHERS.test(sentence))) continue
     out.push({
       id: 'istrazivanje-nije-provedeno', level: strict || OWN_WORK.test(sentence) ? 'HARD' : 'SIGNAL', excerpt: clip(sentence),
       message: 'rečenica opisuje provedeno istraživanje, uzorak ili rezultate, a student podataka nema',

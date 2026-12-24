@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { displayReferenceNotes, manuscriptDisplays, missingDisplayNotes, missingDisplays, unreferencedDisplays } from './displays'
+import { captionedDisplays, displayReferenceNotes, manuscriptDisplays, missingDisplayNotes, missingDisplays, unreferencedDisplays } from './displays'
 import type { ManuscriptV1, TiptapNode } from './types'
 
 const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -49,5 +49,14 @@ describe('prikaz koji tekst najavljuje, a rukopis ga nema', () => {
       { type: 'paragraph', content: [{ type: 'text', text: 'Pad je velik.' }, { type: 'footnote', attrs: { text: 'Kos, Navike, slika 7.' } }] },
     ]))
     expect(missingDisplayNotes(manuscript)).toEqual([])
+  })
+
+  it('popisi, brojevi stranica i raspon od nule nisu najava, a natpis se prepoznaje', () => {
+    const list = section('Popis slika', 1, [para('Slika 4. Trg'), para('Slika 5. Most')])
+    const manuscript = work(section('a', 0, [para('Popis slika 47'), para('Izrada tablice 21'), para('Brojevi iz tablice 0 do 9 se zbrajaju.'), para('Rezultat je u tablici 2.a za svaku dob.')]), list)
+    expect(missingDisplays(manuscript)).toEqual([])
+    // Negativna kontrola: ista rečenica s točkom i isti natpis u poglavlju.
+    expect(missingDisplays(work(section('a', 0, [para('Podaci su u tablici 21.'), para('Slika 4. Trg')])))).toEqual(['Tablica 21', 'Slika 4'])
+    expect(captionedDisplays(work(section('a', 0, [para('Slika 4. Trg'), para('Slika 5 prikazuje most.'), para('Tablica 2: Rast'), para('Slika 6.')])))).toEqual(['Slika 4', 'Tablica 2', 'Slika 6'])
   })
 })

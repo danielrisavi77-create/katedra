@@ -139,6 +139,8 @@ export function checkQuotes(blocks: readonly TextBlock[], sources: readonly Manu
   for (const block of body) {
     if (block.node.type !== 'blockquote' && !/[„“”"»«]/.test(block.text)) continue
     for (const paragraph of paragraphs(block.node)) {
+      // Citati se traže tek kad u odlomku ima što usporediti: razrješavanje fusnota je najskuplji dio pregleda.
+      if (!paragraph.quote && !quotesIn(paragraph, []).some((quote) => wordsOf(quote.text).length >= MIN_WORDS)) continue
       const spots = citationSpots(paragraph, sources, { parenNumbers }).filter((spot) => !spot.uncertain)
       if (!spots.length) continue
       for (const quote of quotesIn(paragraph, spots)) {

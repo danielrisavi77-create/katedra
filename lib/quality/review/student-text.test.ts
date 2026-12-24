@@ -100,6 +100,15 @@ describe('fusnote', () => {
     expect(issues[0]).toMatchObject({ code: 'fusnota-siroce', question: 'Je li Kovačić na popisu literature?', places: [{ section: 'Razrada', paragraph: 2, jump: { find: 'Druga tvrdnja.' } }, { section: 'Razrada', paragraph: 2 }] })
   })
 
+  it('izvor naveden preko drugog izvora ne mora biti na popisu', () => {
+    const part = (note: string): Part[] => [['Razrada', `Tvrdnja.^[${note}]`], literature]
+    expect(codes('fusnote', part('Kovačić, P. Povijest tiska. 1991., str. 25. Navedeno prema: Horvat, A. Mladi i politika. 2020., str. 13.'))).toEqual([])
+    expect(codes('fusnote', part('Kovačić, P. Povijest tiska. 1991., str. 25.'))).toEqual(['fusnota-siroce'])
+    // Bez riječi "navedeno prema" drugi autor mora biti na popisu.
+    for (const via of ['iz Horvat, A. Mladi i politika. 2020.', 'u: Horvat, A. Mladi i politika. 2020.']) expect(codes('fusnote', part(`Kovačić, P. Povijest tiska. 1991., str. 25., ${via}`)), via).toEqual([])
+    expect(codes('fusnote', part('Kovačić, P. Povijest tiska. 1991., str. 25., iz Perić, A. Tisak. 2020.'))).toEqual(['fusnota-siroce'])
+  })
+
   it('bez popisa i izvora imena se ne uspoređuju, a rad bez fusnota nije "bez nalaza"', () => {
     expect(lens('fusnote', [['Razrada', 'Tvrdnja.^[Kovačić, Marko, Izbori, Zagreb, 2015.]']], { sources: [] })).toMatchObject({ issues: [], note: expect.stringContaining('nisu uspoređena') })
     expect(lens('fusnote', [['Razrada', 'Tvrdnja (Horvat, 2020).']]).status).toBe('nije_provjereno')
@@ -156,8 +165,24 @@ describe('statistika', () => {
     const goal: Part = ['Cilj rada', 'H1: hipoteza kaže da mladi rjeđe glasaju.\n\nH2: hipoteza kaže da žene češće glasaju.']
     const filler = 'Rad pokazuje kako se izlaznost mijenja s dobi i obrazovanjem te zašto je važno pratiti je dulje vrijeme. '.repeat(4)
     expect(codes('statistika', [goal, ['Zaključak', `Hipoteza H1 je potvrđena. ${filler}`]])).toEqual(['hipoteza-bez-presude'])
+    // Presuda o svim hipotezama zajedno vrijedi za obje, presuda o jednoj ili dijelu ne.
+    expect(codes('statistika', [goal, ['Zaključak', `Hipoteze koje su postavljene na početku potvrđene su. ${filler}`]])).toEqual([])
+    expect(codes('statistika', [goal, ['Zaključak', `Samo neke hipoteze su potvrđene. ${filler}`]])).toEqual(['hipoteza-bez-presude'])
     expect(codes('statistika', [goal, ['Zaključak', `Hipoteza H1 je potvrđena, a H2 je odbačena. ${filler}`]])).toEqual([])
     expect(lens('statistika', [goal, ['Zaključak', 'Slijedi.']]).status).toBe('nije_provjereno')
+  })
+
+  it('veliko P bez riječi iz statistike je tehnička oznaka, a uz nju ili kao prag je p-vrijednost', () => {
+    expect(lens('statistika', [['Rezultati', 'Odabran je vijak s korakom navoja P = 0,25 mm.']]).status).toBe('nije_provjereno')
+    expect(codes('statistika', [['Rezultati', 'Razlika među skupinama je izražena (P = 0,012).']])).toEqual(['statistika:prag', 'statistika:test'])
+    expect(codes('statistika', [['Rezultati', 'Skupine se ne poklapaju (P < 0,05).']])).toEqual(['statistika:prag', 'statistika:test'])
+  })
+
+  it('"#H5" u web-adresi nije oznaka hipoteze', () => {
+    const goal: Part = ['Cilj rada', 'H1: hipoteza kaže da mladi rjeđe glasaju.']
+    const end: Part = ['Zaključak', `Hipoteza H1 je potvrđena. ${'Rad pokazuje kako se izlaznost mijenja s dobi i obrazovanjem te zašto je važno pratiti je dulje vrijeme. '.repeat(4)}`]
+    expect(codes('statistika', [goal, ['Teorija', 'Podaci su na https://primjer.hr/izbori.html#H5 i na www.primjer.hr/H6.'], end])).toEqual([])
+    expect(codes('statistika', [goal, ['Teorija', 'Hipoteza H5 govori o dobi.'], end])).toEqual(['hipoteza-bez-presude'])
   })
 })
 
