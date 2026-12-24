@@ -75,3 +75,17 @@ describe('markdown tablica iz teksta modela (izvoz test rukopisa 2026-12-22)', (
     }
   })
 })
+
+describe('tablica koju je model napisao u jednom odlomku', () => {
+  const block = 'Tablica 1. Pregled navika\n| Skupina | Udio |\n| --- | --- |\n| Mladi | 40 |\nIzvor: izradio autor'
+  it('postaje blok s natpisom i izvorom, a tekst oko nje ostaje', () => {
+    const content = plainTextDocument(`Uvodna rečenica.\n\n${block}\n\nZaključna rečenica.`).content ?? []
+    expect(content.map((node) => node.type)).toEqual(['paragraph', 'dataTable', 'paragraph'])
+    expect(tableData(content[1])).toMatchObject({ caption: 'Pregled navika', source: 'izradio autor', rows: [['Skupina', 'Udio'], ['Mladi', '40']] })
+    // Bez retka izvora, s odlomkom odmah iza tablice.
+    expect((plainTextDocument(`${block.replace('\nIzvor: izradio autor', '')}\n\nDalje.`).content ?? []).map((node) => node.type)).toEqual(['dataTable', 'paragraph'])
+  })
+  it('negativna kontrola: natpis bez redaka i rečenica o tablici ostaju odlomci', () => {
+    for (const text of ['Tablica 1. Pregled navika\nIzvor: izradio autor', 'Tablica 1 pokazuje | znak | u rečenici.']) expect((plainTextDocument(text).content ?? []).map((node) => node.type)).toEqual(['paragraph'])
+  })
+})

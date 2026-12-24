@@ -5,6 +5,9 @@ import Link from 'next/link'
 import BrandMark from '../brand-mark'
 import { useAuth } from '../../lib/hooks/useAuth'
 import { MATERIAL_CONSENT_HEADER, MATERIAL_CONSENT_VERSION } from '../../lib/materials/consent'
+import { getBrowserStorage } from '../../lib/manuscript/browser-storage'
+import { claimSyncedProjects } from '../../lib/manuscript/legacy-owner'
+import { currentViewer, localProjectsOf } from '../../lib/manuscript/local-owner'
 import { createManuscriptStore } from '../../lib/manuscript/storage'
 import { listShared, putShared, removeShared, SHARE_RULES, type SharedItem } from '../../lib/share/store'
 
@@ -22,7 +25,8 @@ const PROBLEMS: Record<string, string> = {
 }
 
 export default function ShareClient({ navigate = (url: string) => window.location.assign(url) }: { navigate?: (url: string) => void }) {
-  const { user, loading } = useAuth() as { user: unknown; loading: boolean }
+  const { user, loading } = useAuth() as { user: { id: string } | null; loading: boolean }
+  const viewer = currentViewer(user)
   const [items, setItems] = useState<SharedItem[] | null>(null)
   const [works, setWorks] = useState<Work[]>([])
   const [chosen, setChosen] = useState('')
@@ -34,25 +38,28 @@ export default function ShareClient({ navigate = (url: string) => window.locatio
 
   const reload = useCallback(async () => {
     try {
-      setItems((await listShared()).filter((item) => !item.confirmedProjectId))
+      setItems((await listShared(viewer)).filter((item) => !item.confirmedProjectId))
     } catch {
       setItems([])
       setError('Pohrana na uređaju nije dostupna (privatni način?). Dodaj izvor izravno u radu.')
     }
-  }, [])
+  }, [viewer])
 
   useEffect(() => {
+    // Popis tuđih radova se ne smije ni na tren prikazati: čeka se tko je prijavljen.
+    if (loading) return
     const start = async () => {
       const problem = new URLSearchParams(window.location.search).get('greska')
       if (problem) setError(PROBLEMS[problem] ?? PROBLEMS.nespremljeno)
       await reload()
       const store = createManuscriptStore()
       try {
-        setWorks(await store.list())
+        if (getBrowserStorage()) claimSyncedProjects(window.localStorage)
+        setWorks(localProjectsOf(getBrowserStorage(), viewer, await store.list()))
       } catch { /* bez popisa radova ostaje poveznica na Katedru */ } finally { store.close() }
     }
     void start()
-  }, [reload])
+  }, [loading, reload, viewer])
 
   const item = items?.[0]
   const projectId = works.some((work) => work.projectId === chosen) ? chosen : works[0]?.projectId ?? ''

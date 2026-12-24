@@ -45,6 +45,21 @@ describe('POST /api/auth/login', () => {
     expect(await response.json()).toEqual({ error: 'Neispravna e-mail adresa ili lozinka.' })
   })
 
+  it('nepotvrđen e-mail javlja samo kad ga Supabase javi (nakon točne lozinke); svaka druga greška ostaje ista', async () => {
+    const answer = async (code) => {
+      mocks.createClient.mockResolvedValue({ auth: { signInWithPassword: vi.fn().mockResolvedValue({ error: Object.assign(new Error('x'), { code }) }) } })
+      return POST(request({ email: 'daniel@example.com', password: 'x' }))
+    }
+    const unconfirmed = await answer('email_not_confirmed')
+    expect(unconfirmed.status).toBe(403)
+    expect(await unconfirmed.json()).toMatchObject({ code: 'email_not_confirmed' })
+    for (const code of ['invalid_credentials', 'user_not_found', 'user_banned']) {
+      const response = await answer(code)
+      expect(response.status).toBe(401)
+      expect(await response.json()).toEqual({ error: 'Neispravna e-mail adresa ili lozinka.' })
+    }
+  })
+
   it('rejects malformed login payloads before calling Supabase', async () => {
     const signInWithPassword = vi.fn()
     mocks.createClient.mockResolvedValue({ auth: { signInWithPassword } })

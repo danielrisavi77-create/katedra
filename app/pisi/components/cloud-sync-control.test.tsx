@@ -34,7 +34,7 @@ describe('CloudSyncControl', () => {
     const onDisable = vi.fn()
     vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
     render(<CloudSyncControl status="synced" lastSyncedAt="" loggedIn onEnable={vi.fn()} onDisable={onDisable} />)
-    fireEvent.click(screen.getByRole('button', { name: /Spremljeno na računu/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Spremanje na račun uključeno/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Isključi i obriši s računa' }))
     expect(onDisable).not.toHaveBeenCalled()
   })
@@ -51,7 +51,7 @@ describe('CloudSyncConflictDialog i popis', () => {
   })
 
   it('popis ne prikazuje projekt koji je već otvoren', () => {
-    render(<RemoteProjectsList localProjectId="p1" projects={[{ projectKey: 'p1', title: 'Ovaj', revision: 1, hash: '', updatedAt: '', bytes: 1 }, { projectKey: 'p2', title: 'Drugi rad', revision: 1, hash: '', updatedAt: '', bytes: 1 }]} />)
+    render(<RemoteProjectsList localProjectIds={['p1']} projects={[{ projectKey: 'p1', title: 'Ovaj', revision: 1, hash: '', updatedAt: '', bytes: 1 }, { projectKey: 'p2', title: 'Drugi rad', revision: 1, hash: '', updatedAt: '', bytes: 1 }]} />)
     expect(screen.queryByText('Ovaj')).toBeNull()
     expect(screen.getByRole('link', { name: /Drugi rad/ }).getAttribute('href')).toBe('/pisi?projectId=p2')
   })

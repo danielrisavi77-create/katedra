@@ -12,8 +12,9 @@ import { getBrowserStorage } from '../../../lib/manuscript/browser-storage'
 import { rememberExport } from '../../../lib/manuscript/word-return'
 import { citedReferenceList, manuscriptBodyText, referenceNotes } from '../../../lib/manuscript/reference-list'
 import { LEGACY_COLORS, paletteName } from '../../../lib/manuscript/palette'
-import { displayReferenceNotes, manuscriptDisplays } from '../../../lib/manuscript/displays'
+import { displayReferenceNotes, manuscriptDisplays, missingDisplayNotes } from '../../../lib/manuscript/displays'
 import { abbreviationReport, consistencyNotes } from '../../../lib/manuscript/consistency'
+import { openMarkNotes } from '../../../lib/manuscript/open-marks'
 import { empiricalNotes } from '../../../lib/empirical/text-numbers'
 import { termVariants } from '../../../lib/quality/field/check'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
@@ -63,7 +64,8 @@ export function DocxExportDialog({
   const notes = useMemo(() => formatNotes(facts), [facts])
   const referenceNote = useMemo(() => referenceNotes(citedReferenceList(manuscriptBodyText(manuscript), manuscript.sources, format.citation.value.key)), [manuscript, format])
   const hasColored = useMemo(() => manuscriptDisplays(manuscript).some((item) => item.kind !== 'slika'), [manuscript])
-  const displayNote = useMemo(() => displayReferenceNotes(manuscript), [manuscript])
+  const displayNote = useMemo(() => [...missingDisplayNotes(manuscript), ...displayReferenceNotes(manuscript)], [manuscript])
+  const markNote = useMemo(() => openMarkNotes(manuscript), [manuscript])
   const abbreviations = useMemo(() => abbreviationReport(manuscript).defined, [manuscript])
   const consistencyNote = useMemo(() => consistencyNotes(manuscript), [manuscript])
   const empiricalNote = useMemo(() => empiricalNotes(manuscript), [manuscript])
@@ -121,6 +123,7 @@ export function DocxExportDialog({
               {phase.kind === 'loading' ? <p role="status">Učitavam profil fakulteta.</p> : (
                 <>
                   {notes.map((note) => <p key={note} className="pis-import-note" role="note">{note}</p>)}
+                  {markNote.map((note) => <p key={note} className="pis-import-note" role="note" data-open-marks>{note}</p>)}
                   {referenceNote.map((note) => <p key={note} className="pis-import-note" role="note" data-reference-note>{note}</p>)}
                   {hasColored && <p className="pis-import-note" role="note" data-display-colors>{format.displayRule ? format.displayRule.text : `Boje prikaza: ${paletteName(manuscript.meta.displayStyle?.colors ?? LEGACY_COLORS)}. Lekta profil tvog fakulteta o bojama ne kaže ništa; ako upute traže crno-bijelo, promijeni ih gumbom Boje u uređivaču.`}</p>}
                   {displayNote.map((note) => <p key={note} className="pis-import-note" role="note" data-display-note>{note}</p>)}

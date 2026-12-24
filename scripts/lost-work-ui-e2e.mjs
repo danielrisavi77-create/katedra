@@ -344,6 +344,34 @@ try {
     await context.close()
   })
 
+  await step('verzije iz localStoragea prelaze u IndexedDB jednom, i vraćanje prvo sprema trenutni tekst', async () => {
+    const context = await openContext(browser, { state })
+    const manuscript = await seeded(context, '30000000-0000-4000-8000-000000000002')
+    const key = `katedra_manuscript_versions_v1:${manuscript.projectId}`
+    const old = { ...manuscript, sections: manuscript.sections.map((section, index) => index ? section : { ...section, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tekst stare verzije.' }] }] } }) }
+    const setup = watched(await context.newPage())
+    await setup.goto(`${baseUrl}/privatnost`, { waitUntil: 'domcontentloaded', ...wait })
+    await setup.evaluate(([name, value]) => localStorage.setItem(name, value), [key, JSON.stringify({ schemaVersion: 1, projectId: manuscript.projectId, versions: [{ id: 'stara-1', createdAt: '2026-01-02T10:00:00.000Z', reason: 'manual', label: 'Stara verzija', wordCount: 3, sectionCount: old.sections.length, fingerprint: 'x', manuscript: old }] })])
+    await setup.close()
+    const [page, second] = [await open(context, manuscript), await open(context, manuscript)]
+    await page.waitForFunction((name) => localStorage.getItem(name) === null, key, wait)
+    assert.equal((await stored(page, manuscript.projectId)).snapshots.length, 1, 'dvije kartice prenose istu verziju jednom')
+    await second.close()
+    await type(page, 'Tekst prije vraćanja.')
+    await page.getByRole('status').getByText('Spremljeno na ovom uređaju').first().waitFor(wait)
+    await openHistory(page)
+    await page.getByRole('listitem').filter({ hasText: 'Stara verzija' }).first().getByRole('button').click(wait)
+    await page.getByRole('button', { name: 'Vrati ovu verziju' }).click(wait)
+    await shot(page, 'povijest-verzija-1280')
+    await page.getByRole('button', { name: 'Potvrdi vraćanje' }).click()
+    await editorOf(page).getByText('Tekst stare verzije.').waitFor(wait)
+    await page.waitForTimeout(1500)
+    const after = await stored(page, manuscript.projectId)
+    assert.match(after.text, /Tekst stare verzije/)
+    assert.ok(after.snapshots.some((copy) => copy.text.includes('Tekst prije vraćanja.')), 'tekst prije vraćanja mora ostati kao kopija')
+    await context.close()
+  })
+
   await step('puna pohrana: jasna poruka, izvoz i oporavak', async () => {
     const context = await openContext(browser, { state })
     const manuscript = await seeded(context, '40000000-0000-4000-8000-000000000001')

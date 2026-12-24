@@ -4,6 +4,7 @@
 // Čisto; koriste ga preglednik, server i benchmark.
 import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import { WRITING_TASK_LIMITS } from '../manuscript/ai-task-contract'
+import { CITATION_CHUNK_CHARS, CITATION_SINGLE_MAX_CHARS, citationCheckParts } from '../manuscript/citation-chunks'
 import { citedSourceOrder } from '../manuscript/citation-check'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { claimNumbers, claimSentences, citingNames, numbersIn, orderForClaims } from './focus'
@@ -68,6 +69,33 @@ export function numberEvidence(text: string, records: readonly EvidenceSourceRec
   return out
 }
 
+/** Znakovi upute provjere za tekst i građu: granica ulaza bez pravila provjere i popisa ostalih izvora. */
+const CHECK_ROOM_CHARS = 49_000
+/** Redak izvora s izvatkom sažetka i lokator uz odlomak. */
+const SOURCE_HEAD_CHARS = 900
+const LOCATOR_CHARS = 40
+/** Najviše dijelova na koje se poglavlje dijeli zbog građe: svaki je zaseban poziv provjere. */
+const CHECK_PARTS_MAX = 2
+
+/**
+ * Dijelovi poglavlja za provjeru citata tako da uz svaki stane sva građa koju je pisac za njegove izvore dobio. Test engina
+ * 2026-12-22 (sestrinstvo): uz cijelo poglavlje stala su 24 od 62 odlomka, pa je provjera prijavila kao nepotkrijepljene tvrdnje
+ * koje u izvoru stoje. Kratko poglavlje s malo građe ostaje jedan poziv.
+ */
+export function citationParts(text: string, own: readonly EvidenceSnapshot[], sources: readonly ManuscriptSourceV1[], records: readonly EvidenceSourceRecord[] = []): string[] {
+  const load = (part: string): number => {
+    const cited = new Set(citedSourceOrder(part, sources).map((index) => sources[index].id))
+    const seen = new Map([...numberEvidence(part, records.filter((record) => cited.has(record.sourceId)), sources), ...own].filter((item) => cited.has(item.sourceId)).map((item) => [keyOf(item), item]))
+    return part.length + cited.size * SOURCE_HEAD_CHARS + [...seen.values()].reduce((sum, item) => sum + item.text.length + LOCATOR_CHARS, 0)
+  }
+  let parts = citationCheckParts(text)
+  for (let count = parts.length + 1; count <= CHECK_PARTS_MAX && parts.some((part) => load(part) > CHECK_ROOM_CHARS); count += 1) {
+    const size = Math.ceil((text.length / count) * 1.1)
+    parts = citationCheckParts(text, { single: Math.min(size, CITATION_SINGLE_MAX_CHARS), chunk: Math.min(size, CITATION_CHUNK_CHARS) })
+  }
+  return parts
+}
+
 /**
  * Odlomci izvora koje tekst citira: iz ovog poglavlja (`own`) i iz ostalih poglavlja rada (`other`), svaki izvor redom
  * rečenica koje ga citiraju, naizmjence po izvoru, unutar granica zahtjeva. Bez prepoznatog citata ostaju odlomci poglavlja.
@@ -77,19 +105,27 @@ export function citationEvidence(text: string, own: readonly EvidenceSnapshot[],
   const cited = citedSourceOrder(text, sources).map((index) => sources[index].id)
   const wanted = new Set(cited)
   const pool = new Map<string, EvidenceSnapshot>()
-  for (const item of [...numberEvidence(text, records.filter((record) => wanted.has(record.sourceId)), sources), ...own, ...other]) if (wanted.has(item.sourceId) && !pool.has(keyOf(item))) pool.set(keyOf(item), item)
+  const numbers = numberEvidence(text, records.filter((record) => wanted.has(record.sourceId)), sources)
+  for (const item of [...numbers, ...own, ...other]) if (wanted.has(item.sourceId) && !pool.has(keyOf(item))) pool.set(keyOf(item), item)
   if (!pool.size) return [...own]
+  // Što je pisac dobio i odlomci s brojkama iz teksta ulaze svi; odlomci ostalih poglavlja samo dok uputa ima mjesta (rez u uputi ne
+  // zna što je pisac vidio, pa bi izbacio baš odlomak iz kojeg tvrdnja dolazi).
+  const must = new Set([...numbers, ...own].filter((item) => wanted.has(item.sourceId)).map(keyOf))
+  const room = Math.min(WRITING_TASK_LIMITS.evidenceChars, CHECK_ROOM_CHARS - text.length - cited.length * SOURCE_HEAD_CHARS)
   const ordered = orderForClaims(text, [...pool.values()], citingNames(sources))
   const queues = cited.map((id) => ordered.filter((item) => item.sourceId === id))
   const out: EvidenceSnapshot[] = []
   let used = 0
-  for (let round = 0; queues.some((queue) => round < queue.length); round += 1) {
+  for (const required of [true, false]) for (let round = 0; queues.some((queue) => round < queue.length); round += 1) {
     for (const queue of queues) {
       const item = queue[round]
-      if (!item || out.length >= WRITING_TASK_LIMITS.evidencePassages || used + item.text.length > WRITING_TASK_LIMITS.evidenceChars) continue
-      used += item.text.length
+      if (!item || must.has(keyOf(item)) !== required || out.length >= WRITING_TASK_LIMITS.evidencePassages) continue
+      if (used + item.text.length + LOCATOR_CHARS > (required ? WRITING_TASK_LIMITS.evidenceChars : room)) continue
+      used += item.text.length + LOCATOR_CHARS
       out.push(item)
     }
   }
-  return out
+  // Redoslijed i dalje slijedi rečenice koje izvor citiraju, naizmjence po izvoru.
+  const turn = new Map(queues.flatMap((queue, source) => queue.map((item, at) => [item, at * queues.length + source] as const)))
+  return out.sort((a, b) => (turn.get(a) ?? 0) - (turn.get(b) ?? 0))
 }

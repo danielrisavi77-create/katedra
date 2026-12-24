@@ -34,7 +34,7 @@
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
 import { manuscriptCitationStyle } from '../academic/citation-style'
-import { citationEvidence } from '../evidence/citation-evidence'
+import { citationEvidence, citationParts } from '../evidence/citation-evidence'
 import { frozenOverrides, overrideStatement } from '../server/sources/verdict-token'
 import { createHash } from 'node:crypto'
 
@@ -47,7 +47,7 @@ import {
   pagesToWords, planChapterFor, planEvidenceNote, planTotalPages, summarySectionsToWrite, type AutopilotPlan,
   disciplineFor,
 } from '../manuscript/autopilot'
-import { citationCheckParts, mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
+import { mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
@@ -105,7 +105,7 @@ export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, num
   // Dio poglavlja za provjeru citata je od granice ulaza od 60.000 znakova trostruko dulji (CITATION_CHUNK_CHARS
   // 12.000 -> 36.000), pa i nalaza po dijelu može biti trostruko više: izlaz ×3, da JSON nalaza ne bude odrezan.
   citation_check: 6_144,
-  // Najviše osam rečenica po pozivu (SOURCE_REPAIR_LIMITS.items), isti račun kao na /api/chat (sourceRepairOutputTokens).
+  // Najviše pet rečenica po pozivu (SOURCE_REPAIR_LIMITS.items), isti račun kao na /api/chat (sourceRepairOutputTokens).
   source_repair: 3_900,
 }
 
@@ -369,6 +369,8 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
       return model({ kind: 'chapter_draft', sectionId }, {
         plan: spec.plan,
         previousChapter: previous && previousSection ? { title: previousSection.title, text: previous.text.slice(-PREVIOUS_CHAPTER_TAIL) } : null,
+        // Ranija poglavlja: engine iz njih vadi rezultate, tablice i odluke (carry-over.ts), a pisac vidi samo kraj prethodnog.
+        ...(Object.keys(proposed).length ? { proposed } : {}),
         // Bez odlomaka kontekst ostaje istog oblika kao prije (isti payload, isti oporavak starih runova).
         ...(evidence.length ? { evidence } : {}),
         ...readInRun(spec),
@@ -660,7 +662,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   ): Promise<{ check: AgentCitationCheckV1; usage?: UsageRecord }> => {
     const provider = input.providerForRole('checks')
     if (!provider) return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
-    const parts = citationCheckParts(chapterText)
+    const parts = citationParts(chapterText, autopilotEvidence(input.spec, sectionId), input.manuscript.sources)
     const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
     for (let index = 0; index < parts.length; index += 1) {
       const evidence = citationEvidence(parts[index], autopilotEvidence(input.spec, sectionId), Object.values(input.spec.evidence ?? {}).flat(), input.manuscript.sources)
@@ -941,6 +943,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         const ceiling = nextCeiling(partCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap, lengthFloor, parts.map((item) => item.minWords ?? MIN_PART_CEILING_WORDS)), partWords, part.index - 1, lengthCap, part.minWords)
         const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
           plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec),
+          ...(chapterPlan.context.proposed || stitched ? { proposed: { ...chapterPlan.context.proposed, ...(stitched ? { [section.id]: stitched } : {}) } } : {}),
           ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
         }, true)
         if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')

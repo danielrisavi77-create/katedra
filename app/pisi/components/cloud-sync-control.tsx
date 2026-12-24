@@ -10,7 +10,8 @@ const LABELS: Record<CloudSyncState, string> = {
   unavailable: 'Samo na ovom uređaju',
   off: 'Samo na ovom uređaju',
   syncing: 'Spremam na račun…',
-  synced: 'Spremljeno na računu',
+  // Je li baš zadnji tekst na računu govori oznaka spremanja (workspace-navigation.tsx); ovo je postavka.
+  synced: 'Spremanje na račun uključeno',
   conflict: 'Dvije različite verzije',
   error: 'Spremanje na račun nije uspjelo',
 }
@@ -109,18 +110,26 @@ export function CloudSyncConflictDialog({ conflict, notice = '', onResolve }: {
 }
 
 /** Radovi spremljeni na računu koji na ovom uređaju još nisu otvoreni. */
-export function RemoteProjectsList({ projects, localProjectId }: { projects: RemoteSummary[]; localProjectId?: string }) {
-  const others = projects.filter((item) => item.projectKey !== localProjectId)
-  if (!others.length) return null
+export function RemoteProjectsList({ projects, localProjectIds = [] }: { projects: RemoteSummary[]; localProjectIds?: readonly (string | undefined)[] }) {
+  return <ProjectLinks id="pis-cloud-remote-title" title="Nastavi rad s drugog uređaja" items={projects.filter((item) => !localProjectIds.includes(item.projectKey)).map((item) => ({ projectId: item.projectKey, title: item.title, note: formatTime(item.updatedAt) }))} />
+}
+
+/** Ostali radovi istog računa na ovom uređaju: otvoreni rad (na primjer rad gosta) ih inače zaklanja. */
+export function LocalProjectsList({ projects }: { projects: readonly { projectId: string; title: string }[] }) {
+  return <ProjectLinks id="pis-local-projects-title" title="Ostali radovi na ovom uređaju" items={projects} />
+}
+
+function ProjectLinks({ id, title, items }: { id: string; title: string; items: readonly { projectId: string; title: string; note?: string }[] }) {
+  if (!items.length) return null
   return (
-    <section className="pis-cloud-remote" aria-labelledby="pis-cloud-remote-title">
-      <h2 id="pis-cloud-remote-title">Nastavi rad s drugog uređaja</h2>
+    <section className="pis-cloud-remote" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
       <ul>
-        {others.map((item) => (
-          <li key={item.projectKey}>
-            <a href={`/pisi?projectId=${encodeURIComponent(item.projectKey)}`}>
+        {items.map((item) => (
+          <li key={item.projectId}>
+            <a href={`/pisi?projectId=${encodeURIComponent(item.projectId)}`}>
               <span>{item.title || 'Rad bez naslova'}</span>
-              <small>{formatTime(item.updatedAt)}</small>
+              {item.note && <small>{item.note}</small>}
               <span aria-hidden="true">→</span>
             </a>
           </li>

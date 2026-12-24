@@ -3,6 +3,7 @@ import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
 import { CAPTCHA_FAILED_CODE, captchaFailureMessage, isCaptchaError, readCaptchaToken } from '@/lib/auth/captcha'
+import { EMAIL_NOT_CONFIRMED_CODE, EMAIL_NOT_CONFIRMED_MESSAGE } from '@/lib/auth/email-confirmation'
 
 export async function POST(request) {
   const origin = validateSameOriginRequest(request, { allowMissingOrigin: process.env.NODE_ENV !== 'production' })
@@ -28,6 +29,8 @@ export async function POST(request) {
     })
     if (error) {
       if (isCaptchaError(error)) return captchaFailed()
+      // Supabase ovaj razlog vraća tek nakon točne lozinke, pa ne otkriva postoji li tuđi račun.
+      if (error.code === 'email_not_confirmed') return privateJson({ error: EMAIL_NOT_CONFIRMED_MESSAGE, code: EMAIL_NOT_CONFIRMED_CODE }, { status: 403 })
       return privateJson({ error: 'Neispravna e-mail adresa ili lozinka.' }, {
         status: 401,
         headers: { 'Cache-Control': 'private, no-store' },

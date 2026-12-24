@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { createAiLedgerAttempt } from '../../../../lib/manuscript/ai-ledger'
+import { storedAiStatement } from '../../../../lib/manuscript/ai-statement'
+import { serverLedgerId } from '../../../../lib/manuscript/server-autopilot'
 import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
-import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
+import { citationEvidence, citationParts } from '../../../../lib/evidence/citation-evidence'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
 import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
@@ -244,13 +246,18 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
     try {
       // Dugo poglavlje ide u dijelovima (svaki dio je zaseban naplaceni poziv); nalazi se spajaju u isti oblik.
-      const checked = await checkCitationsInParts(chapter.text, (partText) => streamAiTask({
-        manuscript,
-        task: { kind: 'citation_check', sectionId },
-        context: { chapterText: partText, ...(evidence.length ? { evidence } : {}), ...(fullTextIds.length ? { fullTextIds } : {}) },
-        signal,
-        onText: () => {},
-      }))
+      const sources = sourcesForAi(manuscript)
+      const checked = await checkCitationsInParts(chapter.text, (partText) => {
+        // Dio dobiva građu izvora koje sam citira, cijelu onu koju je dobio pisac.
+        const passages = partText === chapter.text ? evidence : citationEvidence(partText, own, other, sources, records)
+        return streamAiTask({
+          manuscript,
+          task: { kind: 'citation_check', sectionId },
+          context: { chapterText: partText, ...(passages.length ? { evidence: passages } : {}), ...(fullTextIds.length ? { fullTextIds } : {}) },
+          signal,
+          onText: () => {},
+        })
+      }, citationParts(chapter.text, own, sources, records))
       if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       const parsed = parseCitationCheckResponse(checked.raw, chapter.text, sourcesForAi(manuscript))
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
@@ -528,28 +535,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         const plan = sessionRef.current.plan?.plan ?? null
         if (task.kind === 'statement') {
           const { need } = aiStatementNeed(profile)
-          const chapterTasks = sessionRef.current.tasks.filter((item) => item.kind === 'chapter')
-          const drafted = chapterTasks.filter((item) => sessionRef.current.chapters[item.id]?.text.trim()).length
-          apply({ type: 'start_task', taskId: task.id, activity: 'Pišem prijedlog izjave o korištenju AI alata…' })
-          apply({ type: 'set_statement', text: '', verify: need !== 'required', streaming: true })
-          try {
-            const text = await streamAiTask({
-              manuscript,
-              task: { kind: 'ai_statement' },
-              context: { draftedChapters: drafted, totalChapters: chapterTasks.length },
-              signal,
-              onResponse: trackResponse,
-              onText: (full) => apply({ type: 'set_statement', text: full, verify: need !== 'required', streaming: true }),
-            })
-            if (!text.trim()) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
-            apply({ type: 'set_statement', text: text.trim(), verify: need !== 'required' })
-            apply({ type: 'complete_task', taskId: task.id, note: need === 'required' ? 'Profil fakulteta traži izjavu: prijedlog je podloga, vrijedi obrazac fakulteta.' : 'Provjeri traži li fakultet izjavu o korištenju AI alata.' })
-          } catch (error) {
-            if (aborted(error)) return
-            apply({ type: 'set_statement', text: sessionRef.current.statement?.text ?? '', verify: need !== 'required' })
-            await fail(task.id, error)
-            return
-          }
+          // Bez AI poziva: izjava se slaže iz evidencije na uređaju. Student je dopunjuje i potvrđuje u Predaji.
+          apply({ type: 'start_task', taskId: task.id, activity: 'Slažem izjavu iz zapisa o korištenju…' })
+          apply({ type: 'set_statement', text: storedAiStatement(getBrowserStorage(), manuscript).text, verify: need !== 'required' })
+          apply({ type: 'complete_task', taskId: task.id, note: 'Složeno iz zapisa. Dopuni i potvrdi u Predaji.' })
           if (settlePause()) return
           continue
         }
@@ -613,6 +602,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
                 section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, previous: lastRound,
                 priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
                 priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
+                proposed: sessionDrafts(sessionRef.current, task.id),
                 discipline: disciplineFor(manuscript, profile),
                 done: round === 1 ? done : undefined,
                 onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
@@ -950,6 +940,9 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       if (chapter.interrupted) attempt.cancel()
       ledgerRef.current.set(taskId, attempt)
     }
+    // Poglavlje s poslužitelja: redak je upisan pri čitanju runa, odluka ide u isti.
+    const runId = serverRef.current.serverRunId
+    if (!attempt && chapter && projectId && runId) attempt = createAiLedgerAttempt(getBrowserStorage(), { projectId, proposalId: serverLedgerId(runId, chapter.sectionId), sectionId: chapter.sectionId, action: 'draft' })
     attempt?.decide(decision)
     optionsRef.current.onLedgerChange?.()
   }, [])

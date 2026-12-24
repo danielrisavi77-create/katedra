@@ -1,4 +1,4 @@
-type AutosaveStatus = 'saving' | 'saved' | 'error'
+type AutosaveStatus = 'saved' | 'error'
 
 export function createAutosaveController<T>({
   save,
@@ -7,7 +7,8 @@ export function createAutosaveController<T>({
 }: {
   save: (value: T) => Promise<void>
   delayMs?: number
-  onStatus?: (status: AutosaveStatus) => void
+  /** `value` je točno ono što je spremljeno (ili nije): noviji tekst time nije potvrđen. */
+  onStatus?: (status: AutosaveStatus, value: T) => void
 }) {
   let timer: ReturnType<typeof setTimeout> | null = null
 
@@ -17,12 +18,11 @@ export function createAutosaveController<T>({
   }
 
   const persist = async (value: T) => {
-    onStatus?.('saving')
     try {
       await save(value)
-      onStatus?.('saved')
+      onStatus?.('saved', value)
     } catch (error) {
-      onStatus?.('error')
+      onStatus?.('error', value)
       throw error
     }
   }

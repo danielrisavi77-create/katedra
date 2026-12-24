@@ -173,6 +173,7 @@ isključen i studio piše iz preglednika kao i dosad.
   poziva; zapoceto izvodenje bez spremljenog odgovora ostaje kanonski nerijeseno, a korak se ipak zakljucuje.
 - Popravak izvora (`source_repair`, uloga `checks`) ide iza dovrsene provjere citata u istom koraku, istim tijekom i
   granicama kao u pregledniku (`lib/manuscript/source-repair`), nad odlomcima zamrznutima uz run i bez nove pretrage.
+  Izmjena tvrdnje (suzavanje, uklanjanje, drugi citat) je iskljucena (`REPAIR_TEXT_CHANGES`); rade potvrda stranice i odlomak.
   Svaki poziv ima kljuc `run:step:attempt:izvori:<n>`, pa kao ni provjera citata ne trazi promjenu sheme. Zapis
   (`sourceRepair`) i provjera nad popravljenim tekstom spremaju se uz poglavlje. Granica od 30 poziva po radu zbraja se iz
   spremljenih rezultata runa. Bez vremena, dopustenja ili odgovora poglavlje se isporucuje s otvorenim mjestima.

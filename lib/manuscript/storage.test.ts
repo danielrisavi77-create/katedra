@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createManuscript, plainTextDocument } from './model'
-import { CLOSED_TAB_COPY, createManuscriptStore, manuscriptRevision, storageIssue } from './storage'
+import { CLOSED_TAB_COPY, createManuscriptStore, manuscriptRevision, openStoredManuscript, storageIssue } from './storage'
 import type { ManuscriptV1 } from './types'
 
 describe('IndexedDB manuscript store', () => {
@@ -28,6 +28,23 @@ describe('IndexedDB manuscript store', () => {
     await store.save(manuscript)
 
     expect(await store.load('project-1')).toEqual(manuscript)
+    store.close()
+  })
+
+  it('uklanja rad zajedno s njegovim kopijama, a drugi rad ostaje', async () => {
+    const store = createManuscriptStore({ databaseName: 'katedra-manuscripts-test' })
+    const mine = createManuscript({ projectId: 'project-1', title: 'Moj', workType: 's' })
+    const other = createManuscript({ projectId: 'project-2', title: 'Drugi', workType: 's' })
+    for (const item of [mine, other]) { await store.save(item); await store.snapshot(item, 'kopija') }
+
+    const removed = await store.remove('project-1')
+
+    expect(removed.length).toBeGreaterThanOrEqual(2)
+    expect(removed.every((item) => item.projectId === 'project-1')).toBe(true)
+    expect(await store.load('project-1')).toBeNull()
+    expect(await store.listSnapshots('project-1')).toEqual([])
+    expect(await store.load('project-2')).toEqual(other)
+    expect(await store.listSnapshots('project-2')).toHaveLength(1)
     store.close()
   })
 
@@ -165,6 +182,59 @@ describe('isti rad u dvije kartice', () => {
     expect(await next.listSnapshots('project-1')).toHaveLength(0)
   })
 
+  describe('preglednik koji pri zatvaranju ne dovrši upis u IndexedDB (Safari)', () => {
+    const memory = new Map<string, string>()
+    const local = new Proxy({
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => { memory.set(key, value) },
+      removeItem: (key: string) => { memory.delete(key) },
+    }, { ownKeys: () => [...memory.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) })
+    beforeEach(() => { memory.clear(); vi.stubGlobal('window', { localStorage: local }) })
+    afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+    it('zadnje rečenice ipak nastavljaju rad, a zapis se zatim briše', async () => {
+      const { b } = await twoTabs()
+      const mine = written(base, 'Napisano netom prije osvježavanja.')
+      // Zamrznuta stranica s otvorenom transakcijom zaključala bi bazu sljedećoj, pa zatvaranje bazu ne dira.
+      const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction')
+      await b.leave(mine)
+      expect(transaction).not.toHaveBeenCalled()
+      transaction.mockRestore()
+      expect(memory.size).toBe(1)
+      expect(await tab().load('project-1')).toEqual(mine)
+      expect(memory.size).toBe(0)
+      expect(await tab().listSnapshots('project-1')).toHaveLength(0)
+    })
+
+    it('noviju verziju iz druge kartice ne prepisuju, nego ostaju kao kopija', async () => {
+      const { a, b } = await twoTabs()
+      const theirs = written(base, 'Napisano u prvoj.')
+      await b.leave(written(base, 'Napisano u drugoj.'))
+      await a.save(theirs)
+      const next = tab()
+      expect(await next.load('project-1')).toEqual(theirs)
+      expect((await next.listSnapshots('project-1')).map((entry) => entry.manuscript)).toEqual([written(base, 'Napisano u drugoj.')])
+    })
+
+    it('kasnije spremanje i uklanjanje rada ne ostavljaju zapis', async () => {
+      const { b } = await twoTabs()
+      await b.leave(written(base, 'Stranica je ostala živa.'))
+      expect(memory.size).toBe(1)
+      await b.save(written(base, 'Stranica je ostala živa.'))
+      expect(memory.size).toBe(0)
+      await b.leave(written(base, 'Rad se uklanja.'))
+      await b.remove('project-1')
+      expect(memory.size).toBe(0)
+    })
+
+    it('puna mala pohrana ne prekida redoviti zapis', async () => {
+      const { b } = await twoTabs()
+      vi.spyOn(memory, 'set').mockImplementation(() => { throw new DOMException('puno', 'QuotaExceededError') })
+      const mine = written(base, 'Stane samo u bazu.')
+      await b.leave(mine)
+      expect(await tab().load('project-1')).toEqual(mine)
+    })
+  })
+
   it('zadnje rečenice zatvorene kartice ne prepisuju noviju verziju iz druge, nego ostaju kao kopija', async () => {
     const { a, b } = await twoTabs()
     const theirs = written(base, 'Napisano u prvoj.')
@@ -196,6 +266,47 @@ describe('isti rad u dvije kartice', () => {
     // Negativna kontrola: sljedeće spremanje ispravnog rada ne stvara nove kopije.
     await next.save(written(base, 'Dalje.'))
     expect(await next.listSnapshots('project-1')).toHaveLength(1)
+  })
+
+  it.each([['prazna sekcija u popisu', [null]], ['bez popisa', null]])('oštećen zapis (%s) ne ruši učitavanje ni spremanje, nego ostaje kao kopija', async (id, sections) => {
+    const store = createManuscriptStore()
+    const manuscript = createManuscript({ projectId: id, workType: 'z', title: 'Novi' })
+    await store.save(manuscript)
+    const db = await new Promise<IDBDatabase>((resolve) => { const request = indexedDB.open('katedra-manuscripts', 1); request.onsuccess = () => resolve(request.result) })
+    const broken = { ...manuscript, title: 7, sections }
+    await new Promise((resolve) => { const transaction = db.transaction('manuscripts', 'readwrite'); transaction.objectStore('manuscripts').put(broken); transaction.oncomplete = resolve })
+    db.close()
+    const reopened = createManuscriptStore()
+    expect(await reopened.load(id)).toBeNull()
+    expect((await reopened.list()).find((item) => item.projectId === id)?.title).toBe('Rad bez naslova')
+    expect(await reopened.raw(id)).toEqual(broken)
+    expect(await reopened.save(manuscript)).toEqual({ status: 'saved' })
+    expect((await reopened.listSnapshots(id)).map((copy) => copy.manuscript)).toEqual([broken])
+    expect(await reopened.load(id)).toEqual(manuscript)
+    store.close(); reopened.close()
+  })
+
+  it('učitavanje koje kasni ne dopušta praznom radu da prepiše pravi tekst', async () => {
+    const real = { ...createManuscript({ projectId: 'spor', workType: 'z', title: 'Pravi tekst' }) }
+    const seed = createManuscriptStore()
+    await seed.save(real)
+    seed.close()
+    const slow = () => {
+      const store = createManuscriptStore()
+      return { ...store, load: async (projectId: string) => { await new Promise((resolve) => setTimeout(resolve, 60)); return store.load(projectId) } }
+    }
+    const opened = await openStoredManuscript('spor', 10, slow)
+    expect([opened.manuscript, opened.failed]).toEqual([null, true])
+    expect(await opened.late).toEqual(real)
+    const empty = createManuscript({ projectId: 'spor', workType: 'z' })
+    expect(await opened.store.save(empty)).toMatchObject({ status: 'conflict', stored: { title: 'Pravi tekst' } })
+    // Tek kad kartica stvarno preuzme zakašnjeli tekst, njegove izmjene smiju ga nastaviti.
+    opened.store.acknowledge(real)
+    expect(await opened.store.save({ ...real, title: 'Pravi tekst, dopunjen' })).toEqual({ status: 'saved' })
+    opened.store.close()
+    const quick = await openStoredManuscript('spor', 2_000)
+    expect([quick.manuscript?.title, quick.failed, quick.late]).toEqual(['Pravi tekst, dopunjen', false, null])
+    quick.store.close()
   })
 
   it('neuspio zapis javlja razlog i ne pamti se kao spremljen', async () => {

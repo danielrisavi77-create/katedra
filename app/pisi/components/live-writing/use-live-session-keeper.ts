@@ -53,14 +53,18 @@ export function useLiveSessionKeeper(options: KeeperOptions) {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const planRef = useRef<LiveSessionRecord['lastPlan']>(null)
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (leaving = false) => {
     if (timerRef.current) clearTimeout(timerRef.current)
     timerRef.current = null
     const record = pendingRef.current
-    pendingRef.current = null
     const target = optionsRef.current.store
     if (!record || !target) return
-    try { await target.save(record); setSaveFailed(false) } catch { setSaveFailed(true) }
+    try {
+      await (leaving ? target.leave(record) : target.save(record))
+      // Tek potvrđen zapis nije na čekanju: zatvaranje usred spremanja sprema ga ponovno.
+      if (pendingRef.current === record) pendingRef.current = null
+      setSaveFailed(false)
+    } catch { setSaveFailed(true) }
   }, [])
 
   /** Vraća spremljenu sesiju ako je ima i ako je ne drži druga kartica. */
@@ -101,8 +105,8 @@ export function useLiveSessionKeeper(options: KeeperOptions) {
     const isCancelled = () => cancelled
     openingRef.current = Promise.resolve().then(() => recover(projectId, LOCK_WAIT_MS, isCancelled))
     const again = () => { if (document.visibilityState !== 'hidden') openingRef.current = recover(projectId, LOCK_WAIT_MS, isCancelled) }
-    const leave = () => { void flush() }
-    const hidden = () => { if (document.visibilityState === 'hidden') leave(); else again() }
+    const leave = () => { void flush(true) }
+    const hidden = () => { if (document.visibilityState === 'hidden') void flush(); else again() }
     window.addEventListener('focus', again)
     window.addEventListener('pagehide', leave)
     document.addEventListener('visibilitychange', hidden)

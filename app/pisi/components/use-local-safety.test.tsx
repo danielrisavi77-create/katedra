@@ -8,7 +8,7 @@ import { createManuscript, plainTextDocument } from '../../../lib/manuscript/mod
 import { createManuscriptStore } from '../../../lib/manuscript/storage'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
 import { LocalConflictDialog, RecoveredWritingNotice, StorageIssueNotice } from './local-safety'
-import { LOCAL_ARCHIVE_FAILED, LocalConflictError, NEWER_VERSION_LOADED, useLocalSafety } from './use-local-safety'
+import { LOCAL_ARCHIVE_FAILED, LocalConflictError, NEWER_VERSION_LOADED, OLD_VERSIONS_REMOVED, useLocalSafety } from './use-local-safety'
 
 const base = createManuscript({ projectId: 'p1', workType: 'z', title: 'Rad' })
 const written = (text: string): ManuscriptV1 => ({ ...base, sections: base.sections.map((section, index) => index === 0 ? { ...section, content: plainTextDocument(text) } : section) })
@@ -97,6 +97,20 @@ describe('sigurno spremanje na uređaju', () => {
     const leave = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(leave)
     expect(leave.defaultPrevented).toBe(false)
+  })
+
+  it('bez pohrane se ne tvrdi da je spremljeno', async () => {
+    const tab = renderHook(() => useLocalSafety({ storeRef: { current: null }, manuscriptRef: { current: base }, replace: vi.fn(), archive: async () => true }))
+    await act(async () => { expect(await attempt(tab.result.current.save(base))).toBeInstanceOf(Error) })
+    expect(tab.result.current.issue).toBe('unavailable')
+  })
+
+  it('kad stare verzije ustupe mjesto najnovijem tekstu, student to vidi', async () => {
+    const store = { save: async () => ({ status: 'saved' as const, evicted: 2 }), check: async () => ({ status: 'current' as const }), acknowledge: () => undefined }
+    const tab = renderHook(() => useLocalSafety({ storeRef: { current: store }, manuscriptRef: { current: base }, replace: vi.fn(), archive: async () => true }))
+    await act(async () => { await tab.result.current.save(base) })
+    expect(tab.result.current.notice).toBe(OLD_VERSIONS_REMOVED)
+    expect(tab.result.current.issue).toBeNull()
   })
 })
 

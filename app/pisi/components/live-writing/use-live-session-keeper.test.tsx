@@ -185,7 +185,7 @@ describe('pisanje uživo nakon osvježavanja', () => {
     expect(second.result.current.session.chapters[intro.taskId].decision).toBe('accepted')
     const next = Object.values(second.result.current.session.chapters).find((chapter) => chapter.decision === 'pending')
     act(() => second.result.current.reject(next?.taskId as string))
-    await waitFor(() => expect(readAiLedger(localStorage, 'p1').entries.map((entry) => entry.decision)).toEqual(['accepted', 'rejected', 'none']))
+    await waitFor(() => expect(readAiLedger(localStorage, 'p1').entries.filter((entry) => entry.action === 'draft').map((entry) => entry.decision)).toEqual(['accepted', 'rejected', 'none']))
   }, 20000)
 
   it('dvije kartice: druga ne može pisati isti rad, a preuzima ga kad se prva zatvori', async () => {
@@ -262,7 +262,7 @@ describe('pisanje uživo nakon osvježavanja', () => {
 
   it('neuspjelo spremanje pisanja je vidljivo', async () => {
     routeFetch(fetchMock, { plan: () => streamOf(PLAN) })
-    const tab = openTab({ sessionStore: { load: async () => null, save: async () => { throw new DOMException('puno', 'QuotaExceededError') }, remove: async () => {} } })
+    const tab = openTab({ sessionStore: { load: async () => null, save: async () => { throw new DOMException('puno', 'QuotaExceededError') }, leave: async () => {}, remove: async () => {} } })
     expect(tab.result.current.sessionSaveFailed).toBe(false)
     await start(tab)
     await waitFor(() => expect(tab.result.current.sessionSaveFailed).toBe(true), { timeout: 5000 })

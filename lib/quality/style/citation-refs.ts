@@ -2,7 +2,7 @@
 // Samo prepoznavanje oblika citata u recenici; ne provjerava postoji li izvor ni podrzava li tvrdnju (to je posao
 // izvora i Lekte). Numericki (Vancouver, IEEE) i pravni dijalekt citat pisu brojem, kljucem ili fusnotom: `maskCitations` ih svodi na jednu oznaku.
 
-import { keyGroups, maskEquationNumbers, parenthesizedNumbers, unmaskEquationNumbers } from '../../manuscript/citation-keys'
+import { keyGroups, maskEquationNumbers, parenthesizedNumbers, squareNumbers, unmaskEquationNumbers } from '../../manuscript/citation-keys'
 import { py } from './text'
 import type { CitationStyle } from './types'
 
@@ -17,7 +17,7 @@ const KOAUTOR_SEP = '(?:\\s*,\\s*|\\s+(?:i|te|and)\\s+|\\s*&\\s*)'
 const ET_AL = '(?:\\s+et\\s+al\\.)'
 const PARTIKULA = '(?:v[ao]n|der|den|dell[aeio]|degli|dei|del|de|di|du|dalla|dal|da|la|le|lo|do|dos|das|ter|ten|bin|ibn)'
 const PREZIME = `(?:\\b${PARTIKULA}\\b\\s+)*[A-ZČĆŽŠĐ][\\p{L}\\p{N}_À-ɏ'’\\-]+`
-const KOAUTORI = `(?:${KOAUTOR_SEP}(?:sur\\.|dr\\.|${PREZIME})|${ET_AL})*`
+const KOAUTORI = `(?:${KOAUTOR_SEP}(?:sur\\.|dr\\.|suradni[\\p{L}]+|${PREZIME})|${ET_AL})*`
 
 const AUTHOR_YEAR_PAREN = py(
   '\\(([^()]{2,200}?,\\s*\\d{4}\\.?[a-z]?(?:\\s*;\\s*[^()]{2,200}?,\\s*\\d{4}\\.?[a-z]?)*)(?:\\s*[,:]\\s*(?:str|s|p|pp|ss)\\.?\\s*[\\dIVXivx][^()]{0,24})?\\s*\\)',
@@ -38,7 +38,7 @@ const NESTRANICNI_LOKATOR = py(
 )
 
 const KOAUTOR_SEP_RE = py(KOAUTOR_SEP.replace('\\s*,\\s*', '\\s*[,;]\\s*'), 'i')
-const ITD_RE = py('\\s*(?:et\\s+al\\.?|i\\s+sur\\.?|i\\s+dr\\.?)\\s*$', 'i')
+const ITD_RE = py('\\s*(?:et\\s+al\\.?|i\\s+sur\\.?|i\\s+dr\\.?|i\\s+suradni[\\p{L}]+)\\s*$', 'i')
 const VODECE_CESTICE_RE = py(`^(?:\\b${PARTIKULA}\\b\\s+)+`, 'i')
 
 export function withoutLocator(text: string): string {
@@ -82,14 +82,13 @@ export function parseAuthorYear(text: string): CitationRef[] {
 
 /** Oznaka citata bez imena i godine; lijepi se uz riječ ispred, pa ne mijenja broj riječi ni granicu rečenice. */
 export const CITED_MARK = '\u2045\u2046'
-const SQUARE_CITATION = /(?<!(?:IP|CI|pouzdanosti)\s?)\[\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*(?:,\s*(?:str|p|pp)\.\s*\d+(?:\s?[–-]\s?\d+)?)?\]/gu
 
 /** Brojčani citati, ključevi i fusnote dijalekta kao jedna oznaka ispred završne interpunkcije rečenice. */
 export function maskCitations(text: string, style: CitationStyle): string {
   let out = maskEquationNumbers(text)
   const cut = (items: ReadonlyArray<{ raw: string; at: number }>) => { for (const { raw, at } of [...items].reverse()) out = out.slice(0, at) + CITED_MARK + out.slice(at + raw.length) }
   cut(keyGroups(out, []))
-  out = out.replace(SQUARE_CITATION, (match) => (/(?:^|\D)0(?:\D|$)/.test(match) ? match : CITED_MARK))
+  cut(squareNumbers(out))
   if (style === 'vancouver') cut(parenthesizedNumbers(out))
   if (style === 'legal-footnote') out = out.replace(/\^\[(?:[^[\]]|\[[^\]]*\])*\]|\[\^[^\]\n]+\](?!:)/gu, CITED_MARK)
   return unmaskEquationNumbers(out.replace(new RegExp(`([.!?…]["”)]?)((?:\\s?${CITED_MARK})+)`, 'gu'), `${CITED_MARK}$1`).replace(new RegExp(`\\s+${CITED_MARK}`, 'gu'), CITED_MARK))

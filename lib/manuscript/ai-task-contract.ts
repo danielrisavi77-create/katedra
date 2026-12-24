@@ -246,10 +246,11 @@ export const WRITING_TASK_LIMITS = {
   materialsChars: 120_000,
   /**
    * Odlomci punog teksta za jedan zadatak (broj i zbroj znakova). Uz granicu ulaza od 60.000 znakova (odluka vlasnika
-   * 2026-12-12) ×1,5 po broju i ×3 po znakovima: do pet odlomaka po izvoru (lib/evidence/snapshot.ts) po 700 znakova.
+   * 2026-12-12) do 700 znakova po odlomku. Zahtjev nosi građu cijelog poglavlja, a svako potpoglavlje iz nje uzima svoju:
+   * sa 60 odlomaka na pet potpoglavlja ostajalo ih je dvanaest po dijelu, pa su nalazi planiranih izvora ispadali.
    */
-  evidencePassages: 60,
-  evidenceChars: 36_000,
+  evidencePassages: 100,
+  evidenceChars: 54_000,
   planChars: 40_000,
   studentDataChars: 500_000,
   planChapters: 80,

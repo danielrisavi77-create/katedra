@@ -7,20 +7,28 @@ import type { EvidenceSourceRecord } from '../../evidence/types'
 
 /** Granice po poglavlju i po radu. `calls` broji svaki poziv modela (popravak, probir, ponovna provjera). */
 export const REPAIR_LIMITS = {
-  callsPerChapter: 5,
+  callsPerChapter: 7,
   callsPerWork: 30,
   searchesPerChapter: 1,
   searchesPerWork: 4,
-  itemsPerCall: 8,
-  batchesPerChapter: 2,
+  itemsPerCall: 5,
+  batchesPerChapter: 5,
   /** Uklanjanje je zadnji izbor: više od ovoga u poglavlju ostaje studentu. */
   removalsPerChapter: 3,
-  passagesPerItem: 4,
+  passagesPerItem: 6,
   passageChars: 700,
+  /** Sažetak je često sva građa izvora, pa smije biti dulji od odlomka; dulji daje nalaze i zaključak. */
+  abstractChars: 1_500,
   sentenceChars: 1_200,
   /** Novi izvori iz jedne pretrage koji idu na čitanje punog teksta. */
   newSourcesPerSearch: 3,
 } as const
+
+/**
+ * Smije li popravak mijenjati tvrdnju ili dodati citat (sužavanje, uklanjanje, drugi i novi izvor). Isključeno dok mjerenje na
+ * više radova ne pokaže nula štetnih izmjena (2026-12-22); potvrda stranice i odlomak koji nosi tvrdnju rade.
+ */
+export const REPAIR_TEXT_CHANGES = false
 
 export type RepairAction = 'stranica_potvrdena' | 'stranica_ispravljena' | 'stranica_uklonjena' | 'odlomak' | 'drugi_izvor' | 'novi_izvor' | 'ublazeno' | 'uklonjeno'
 

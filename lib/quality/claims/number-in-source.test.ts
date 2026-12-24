@@ -80,3 +80,15 @@ describe('brojke u tekstu i u građi', () => {
     expect(result.findings).toEqual([expect.objectContaining({ number: '12', verdict: 'nije_nadeno' })])
   })
 })
+
+describe('zapis broja u stranom izvoru', () => {
+  it('".75", "-.11" i engleski broj riječima su isti broj kao u hrvatskom tekstu', () => {
+    const { exact } = materialNumbers('Correlations were approximately -.75 (d = .11). One hundred and seventy students and forty-five employees took part; two thousand three hundred were invited.')
+    for (const number of ['075', '011', '170', '45', '2300']) expect(exact.has(number), number).toBe(true)
+  })
+  it('negativna kontrola: kraj rečenice i broj ispod deset ne postaju nov broj', () => {
+    const { exact } = materialNumbers('It was in 2019.75 people came. Two groups were seen.')
+    expect(exact.has('075')).toBe(false)
+    expect(exact.has('2')).toBe(false)
+  })
+})

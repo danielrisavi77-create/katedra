@@ -69,6 +69,8 @@ export function repairPages(sentence: string, finding: Pick<CitationFinding, 'pr
     }
     const web = withoutPagination(source.id, material)
     if (!web && (style.pages !== 'navod' || directQuotes(claim).length)) continue
+    // Upisani broj može biti točan iako nije potvrđen: miče se samo prazna oznaka, a broj ostaje otvoren.
+    if (!web && (slot.page !== null || pageSlots(sentence, material.sources).some((item) => !item.trailing && item.page !== null && item.piece.start === slot.piece.start))) continue
     text = dropPage(text, slot, material.sources)
     out.unshift({ text, action: 'stranica_uklonjena', sourceId: source.id, ...(web ? { web: true as const } : {}) })
   }

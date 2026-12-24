@@ -83,6 +83,9 @@ function scan(html: string, useClasses: boolean): { blocks: Raw[]; titles: strin
   const blocks: Raw[] = []
   const titles: string[] = []
   const stack: Frame[] = [{ name: '#root', framed: false, styled: false, hidden: false, main: false, link: false }]
+  /** Koliko je okvira tog naziva otvoreno: zatvaranje bez para se preskače bez pretrage cijelog stoga. */
+  const opened = new Map<string, number>()
+  const cut = (length: number) => { while (stack.length > length) { const { name } = stack.pop()!; opened.set(name, opened.get(name)! - 1) } }
   let text = ''
   let started = false
   let linkChars = 0
@@ -134,8 +137,7 @@ function scan(html: string, useClasses: boolean): { blocks: Raw[]; titles: strin
     if (!name) continue
     if (tag[1] === '/') {
       if (/^h[1-6]$/.test(name)) { flush(); heading = 0; if (title !== null) closeTitle() } else if (BLOCK.has(name)) flush()
-      const at = stack.findLastIndex((frame) => frame.name === name)
-      if (at > 0) stack.length = at
+      if (opened.get(name)) cut(stack.findLastIndex((frame) => frame.name === name))
       continue
     }
     if (name === 'br') { append('\u0001'); continue }
@@ -155,7 +157,7 @@ function scan(html: string, useClasses: boolean): { blocks: Raw[]; titles: strin
     if (BLOCK.has(name)) flush()
     if (name === 'tr') row = true
     // Nezatvoreni <p> zatvara svaki blok, a <li> sljedeći <li>.
-    if (stack.length > 1 && ((top().name === 'p' && BLOCK.has(name)) || (name === 'li' && top().name === 'li'))) stack.pop()
+    if (stack.length > 1 && ((top().name === 'p' && BLOCK.has(name)) || (name === 'li' && top().name === 'li'))) cut(stack.length - 1)
     if (/^h[1-6]$/.test(name)) { heading = Number(name[1]); if (name === 'h1' && title === null) title = '' }
     const at = top()
     // Oznaka bez razmaka nema atributa: većina oznaka preskače čitanje klasa i uloga.
@@ -165,7 +167,9 @@ function scan(html: string, useClasses: boolean): { blocks: Raw[]; titles: strin
     const framed = DROP_TAG.has(name) || DROP_ROLE.test(role) || (name === 'header' && !at.main)
     const styled = !bare && useClasses && name !== 'html' && name !== 'body' && `${attr(tag, 'class')} ${attr(tag, 'id')}`.split(/\s+/).some((item) => DROP_CLASS.test(item))
     const hidden = !bare && (/\saria-hidden\s*=\s*["']?true/i.test(tag) || /\shidden(?:\s|=|\/|$)/i.test(tag.replace(/"[^"]*"|'[^']*'/g, '""')) || HIDDEN_STYLE.test(attr(tag, 'style')))
-    if (stack.length < DEPTH_MAX) stack.push({ name, hidden: at.hidden || hidden, framed: at.framed || framed, styled: contentRoot ? false : at.styled || styled, main: at.main || contentRoot, link: at.link || name === 'a' })
+    if (stack.length >= DEPTH_MAX) continue
+    opened.set(name, (opened.get(name) ?? 0) + 1)
+    stack.push({ name, hidden: at.hidden || hidden, framed: at.framed || framed, styled: contentRoot ? false : at.styled || styled, main: at.main || contentRoot, link: at.link || name === 'a' })
   }
   flush()
   return { blocks, titles, password }

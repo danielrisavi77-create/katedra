@@ -1,5 +1,6 @@
 // Otkrivanje izvora bez halucinacija: kandidati dolaze ISKLJUCIVO iz odgovora stvarnih API-ja,
 // metapodaci iz registara. Model (ako ga ima) smije samo proširiti upit ili ocijeniti dane id-ove.
+import { abstractExcerpt } from '../../academic/abstract-excerpt'
 import { normalizeAuthorList } from '../../academic/author-names'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 
@@ -24,6 +25,10 @@ export interface SourceCandidate {
   title: string
   authors: SourceAuthor[]
   year: number | null
+  /** Godina je samo datum mrežne objave (Crossref bez `published-print`): može kasniti za tiskanim sveskom i desetljećima. */
+  onlineYear?: boolean
+  /** Urednici knjige iz zapisa poglavlja koje autora ne navodi (crossref-record.ts). */
+  bookEditors?: SourceAuthor[]
   venue: string | null
   type: SourceType
   doi: string | null
@@ -118,7 +123,7 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     ...(c.venue ? { venue: c.venue } : {}),
     type: c.type,
     ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}),
-    ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
+    ...(c.abstract ? { abstract: abstractExcerpt(c.abstract, ABSTRACT_CHARS, 1) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
     ...(c.volume ? { volume: c.volume } : {}),
     ...(c.issue ? { issue: c.issue } : {}),

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { createAgenticDraft, upsertSectionRevision, type AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
 import { buildRunStudioEvents, currentRunStudioStatus, type RunStudioEvent } from '../../../lib/agents/run-studio'
+import { mergeAiLedger } from '../../../lib/manuscript/ai-ledger'
+import { getBrowserStorage } from '../../../lib/manuscript/browser-storage'
+import { parseServerRun, serverLedgerRows } from '../../../lib/manuscript/server-autopilot'
 import { plainTextDocument } from '../../../lib/manuscript/model'
 import { isValidTableNode } from '../../../lib/manuscript/tables'
 import { isValidChartNode } from '../../../lib/manuscript/charts'
@@ -82,6 +85,10 @@ export function AgenticDashboard({ runId, projectId, manuscript, requestedPhase,
       const nextSignature = JSON.stringify(body.results || [])
       if (nextSignature !== resultSignature.current) {
         resultSignature.current = nextSignature
+        // AI koraci Radionice ulaze u istu evidenciju iz koje se slaže izjava; isti run ne udvostručuje retke.
+        const parsed = parseServerRun(body)
+        const rows = parsed ? serverLedgerRows(parsed, projectId, new Date().toISOString(), 'regular') : []
+        if (rows.length) void mergeAiLedger(getBrowserStorage(), projectId, { entries: rows })
         setDraft(mergedDraft.draft)
       }
     } finally {

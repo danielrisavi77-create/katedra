@@ -40,7 +40,7 @@ const CHECK_OK = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
 
 type Answers = Record<string, string | ((content: string) => string)>
 
-function harness(answers: Answers, options: { sources?: PipelineSource[]; maxPlanRevisions?: number } = {}) {
+function harness(answers: Answers, options: { sources?: PipelineSource[]; maxPlanRevisions?: number; repairTextChanges?: boolean } = {}) {
   const out = mkdtempSync(path.join(tmpdir(), 'tok-'))
   const provider = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 8192 } })
   const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Socijalna Europa' })
@@ -48,7 +48,7 @@ function harness(answers: Answers, options: { sources?: PipelineSource[]; maxPla
   const dir = path.join(out, 'odgovori', 'c')
   mkdirSync(dir, { recursive: true })
   const content = (step: string) => (JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages as Array<{ content: string }>).map((m) => m.content).join('\n')
-  const run = () => runKatedraPaper(provider, testCase, spec, options.sources ?? [SOURCE], { records: [] }, { maxPlanRevisions: options.maxPlanRevisions ?? 5 })
+  const run = () => runKatedraPaper(provider, testCase, spec, options.sources ?? [SOURCE], { records: [] }, { maxPlanRevisions: options.maxPlanRevisions ?? 5, repairTextChanges: options.repairTextChanges })
   /** Odgovara na sve što čeka dok tok ne završi ili ne naiđe na korak bez odgovora u fiksturi. */
   const drive = async () => {
     let result = await run()
@@ -386,17 +386,17 @@ describe('benchmark: provjera fusnota dobiva izvore i ranije fusnote kao autopil
 })
 
 describe('benchmark: popravak izvora iza provjere citata (isti modul kao preglednik i server)', () => {
-  const CLAIM = 'Svi građani uvijek podržavaju socijalnu Europu (Horvat, 2020).'
-  const SOFT = 'Građani socijalnu Europu podržavaju uvjetno (Horvat, 2020).'
+  const CLAIM = 'Potpora mladih uvijek ovisi o dobi i naobrazbi ispitanika (Horvat, 2020).'
+  const SOFT = 'Potpora mladih često ovisi o dobi i naobrazbi ispitanika (Horvat, 2020).'
   const checkWith = (quote: string) => `<!-- CITATI:JSON -->${JSON.stringify({ findings: [{ quote, problem: 'izvor_ne_podupire', relation: 'contextualizes', source: 'I1', note: 'Izvor govori o uvjetnoj potpori.', severity: 'vazno' }] })}<!-- /CITATI:JSON -->`
   const answers: Answers = {
     ...FULL, 'poglavlje-02-dio-2': `${PART_2} ${CLAIM} Ostale skupine nisu obuhvaćene.`, 'provjera-citata-02': checkWith(CLAIM),
-    'popravak-izvora-02-1': (content) => JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: /(P\d+) \([^\n]*Socijalna Europa/.exec(content)?.[1] ?? null, recenica: 'Građani socijalnu Europu podržavaju uvjetno ⟦1⟧.', traziti: false }] }),
+    'popravak-izvora-02-1': (content) => JSON.stringify({ popravci: [{ id: 1, radnja: 'ublazi', odlomak: /(P\d+) \([^\n]*Socijalna Europa/.exec(content)?.[1] ?? null, recenica: 'Potpora mladih često ovisi o dobi i naobrazbi ispitanika ⟦1⟧.', traziti: false }] }),
     'popravak-izvora-02-2-provjera': CHECK_OK,
   }
 
   it('prijedlog i ponovljena provjera su zasebni koraci; popravljen tekst ide u rad i u sljedeće poglavlje, a brojke u izvješće', async () => {
-    const h = harness(answers)
+    const h = harness(answers, { repairTextChanges: true })
     const result = await h.drive()
     expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
     const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))!
@@ -414,15 +414,25 @@ describe('benchmark: popravak izvora iza provjere citata (isti modul kao pregled
   it('bez odgovora na popravak tok staje na tom koraku i ne piše sljedeće poglavlje', async () => {
     const { 'popravak-izvora-02-1': _omitted, ...rest } = answers
     void _omitted
-    const h = harness(rest)
+    const h = harness(rest, { repairTextChanges: true })
     expect((await h.drive()).pending).toEqual(['popravak-izvora-02-1'])
     expect(h.requested()).not.toContain('poglavlje-03')
   })
 
   it('negativna kontrola: ponovljena provjera koja nalaz ponovi vraća stari tekst, a mjesto ostaje otvoreno', async () => {
-    const result = await harness({ ...answers, 'popravak-izvora-02-2-provjera': checkWith(SOFT) }).drive()
+    const result = await harness({ ...answers, 'popravak-izvora-02-2-provjera': checkWith(SOFT), 'popravak-izvora-02-3': '{"popravci":[{"id":1,"radnja":"nista"}]}' }, { repairTextChanges: true }).drive()
     expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
-    expect(result.chapters.find((c) => c.title.endsWith('Analiza'))?.sourceRepair).toMatchObject({ before: 1, byModel: 0, open: 1, calls: 2 })
+    expect(result.chapters.find((c) => c.title.endsWith('Analiza'))?.sourceRepair).toMatchObject({ before: 1, byModel: 0, open: 1 })
     expect(result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text).toContain(CLAIM)
+  })
+
+  it('stanje poglavlja kaže što je ostalo: otvorena tvrdnja nije "provjereno" ni bez HARD-a; kao u aplikaciji tvrdnja se ne mijenja', async () => {
+    const result = await harness(answers).drive()
+    expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
+    const entry = chapterEntry(result.chapters.find((c) => c.title.endsWith('Analiza'))!)
+    expect(entry).toMatchObject({ verified: false, hard: [{ id: 'citat-izvor_ne_podupire', category: 'vazno' }], sourceRepair: { byModel: 0, open: 1 } })
+    expect(['otvorene tvrdnje', 'mehanicko', 'strukturno']).toContain(entry.status)
+    expect(entry.sourceRepair?.unresolved?.[0].why).toBeTruthy()
+    expect(renderFlow({ id: 'c', chapters: [entry] }).join('\n')).toContain('OSTAJE OTVORENO')
   })
 })

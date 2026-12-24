@@ -100,8 +100,10 @@ function calmCaps(author: SourceAuthor): SourceAuthor {
   const given = author.given.split(' ')
   // Velika slova oznacuju prezime: velika rijec na kraju inace obicno pisanog imena je dio prezimena.
   if (given.some((w) => /\p{Ll}/u.test(w))) while (given.length > 1 && isCapsWord(given[given.length - 1])) family.unshift(given.pop() as string)
+  // Ime od dva slova uz prezime velikim slovima: "LI" je ime (suglasnik i samoglasnik), a "AP" i "LN" su inicijali.
+  const shortName = (w: string) => /^[^AEIOU\P{Lu}][AEIOUY]$/u.test(w)
   const calm = (w: string) => (isCapsWord(w) || isParticle(w) ? calmWord(w) : w)
-  return { family: family.map(calm).join(' '), given: given.map((w) => (isCapsWord(w) ? calmWord(w) : w)).join(' ') }
+  return { family: family.map(calm).join(' '), given: given.map((w) => (isCapsWord(w) || shortName(w) ? calmWord(w) : w)).join(' ') }
 }
 
 const nameTokens = (a: SourceAuthor): string => foldName(`${a.family} ${a.given}`).split(/[^\p{L}]+/u).filter(Boolean).sort().join(' ')
@@ -124,6 +126,7 @@ const COMMON_CHINESE_SURNAMES = new Set('wang li zhang liu chen yang huang zhao 
 
 /** Zašto ime autora treba provjeriti u izvoru, ili null. Ne ispravlja ništa: bez drugog izvora to bi bilo nagađanje. */
 export function suspectAuthor(author: SourceAuthor): string | null {
+  if (/[^\P{L}\p{Script=Latin}]/u.test(`${author.family}${author.given}`)) return 'ime nije zapisano latinicom'
   if (!author.given) return null
   const [lead, ...rest] = author.family.split(' ')
   if (rest.length && isGivenName(lead)) return `"${lead}" je možda dio imena, a ne prezimena`
@@ -151,6 +154,8 @@ export function reconcileAuthors(authors: SourceAuthor[], other: readonly Source
 export function normalizeAuthor(author: SourceAuthor): SourceAuthor {
   let family = author.family.replace(/\s+/g, ' ').trim()
   let given = author.given.replace(/\s+/g, ' ').trim()
+  // Registar zna upisati točku ili crticu umjesto imena osobe s jednim imenom ("Sutrisno, .").
+  if (!/\p{L}/u.test(given)) given = ''
   // Crtica u imenu osobe je obična spojnica ("Živčić–Bećirević" i "Đapić – Kolak" iz OpenAlexa); naziv ustanove se ne dira.
   if (given) { family = joinHyphens(family); given = joinHyphens(given) }
   const institution = given ? institutionName(`${family}, ${given}`) : null
@@ -212,6 +217,17 @@ export function normalizeLanguage(raw: unknown): string | null {
   return v.length === 3 || v.length === 2 ? v.slice(0, 2) : v
 }
 
+/** Domaći repozitoriji, Hrčak i ostali izvori na .hr. */
+const onCroatianHost = (url: string | null | undefined): boolean => { try { return /\.hr$/i.test(new URL(url ?? '').hostname) } catch { return false } }
+
+/**
+ * Prepoznavanje jezika iz teksta miješa hrvatski sa srpskim i bosanskim, pa je diplomski rad iz domaćeg repozitorija vođen kao "sr"
+ * ispadao na filtru jezika. Na hrvatskoj domeni takva oznaka znači hrvatski; izvor s druge domene zadržava svoju.
+ */
+export function languageOf(language: string | null | undefined, urls: ReadonlyArray<string | null | undefined>): string | null {
+  return (language === 'sr' || language === 'bs') && urls.some(onCroatianHost) ? 'hr' : language ?? null
+}
+
 export function makeId(doi: string | null, provider: ProviderId, nativeId: string): string {
   return doi ? `doi:${doi}` : `${provider}:${nativeId}`
 }
@@ -223,6 +239,7 @@ export function baseCandidate(provider: ProviderId, nativeId: string, now: Date,
     title: fields.title.replace(/\s+/g, ' ').trim(),
     authors: (fields.authors ?? []).map(normalizeAuthor).filter((author) => author.family),
     year: fields.year ?? null,
+    ...(fields.onlineYear ? { onlineYear: true } : {}),
     venue: fields.venue ?? null,
     type: fields.type ?? 'other',
     doi,
@@ -236,7 +253,7 @@ export function baseCandidate(provider: ProviderId, nativeId: string, now: Date,
     ...(fields.issue ? { issue: fields.issue } : {}),
     ...(fields.pages ? { pages: fields.pages } : {}),
     ...(fields.place ? { place: fields.place } : {}),
-    language: fields.language ?? null,
+    language: languageOf(fields.language, [fields.url, fields.oaPdfUrl]),
     citedBy: fields.citedBy ?? null,
     provider: [provider],
     peerReviewed: fields.peerReviewed ?? false,
@@ -278,12 +295,13 @@ export function registryFirstPage(first: string | null | undefined, last: string
   return page
 }
 
-/** Raspon stranica članka za popis literature ("171-191"), ili broj članka kad paginacije nema ("1562980"); null kad podatka nema. */
+const PAGE = /^[A-Za-z]{0,3}\d{1,9}[A-Z]{0,2}$/
+/** Raspon stranica članka za popis literature ("171-191", s oznakom dijela "9WL-12WL"), ili broj članka kad paginacije nema ("1562980"); null kad podatka nema. */
 export function registryPages(first: string | null | undefined, last: string | null | undefined): string | null {
   const from = String(first ?? '').trim()
   const to = String(last ?? '').trim()
-  if (!/^[A-Za-z]{0,3}\d{1,9}$/.test(from)) return null
-  return /^[A-Za-z]{0,3}\d{1,9}$/.test(to) && to !== from ? `${from}-${to}` : from
+  if (!PAGE.test(from)) return null
+  return PAGE.test(to) && to !== from ? `${from}-${to}` : from
 }
 
 /** Svezak ili broj bez riječi koju registar zna ostaviti u polju ("Volume 11", "Vol. 11", "No. 2", "Suplement 1" ostaje); prazno je undefined. */

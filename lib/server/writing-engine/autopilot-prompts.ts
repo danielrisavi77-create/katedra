@@ -14,6 +14,9 @@ import {
   disciplineFor, pagesToWords, planChapterFor, targetPages,
   type AiStatementNeed, type AutopilotPlan, type BodyText, type PlanChapter, type PlanSubchapter,
 } from '../../manuscript/autopilot'
+import { carriedBlock, type CarriedItem } from '../../manuscript/carry-over'
+import type { ChartKind } from '../../manuscript/charts'
+import type { DiagramKind } from '../../manuscript/diagrams'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import { materialKeys, newConclusionSources } from '../../academic/plan-consistency'
 import { countDocumentWords } from '../../manuscript/model'
@@ -23,10 +26,12 @@ import { clip, fitBody, fitLines, FULL_LIMITS, outlineLabels, type ContextLimits
 import { citationDirective, resolveCitationChoice } from './citation-choice'
 import { isLegalReading, isTheoreticalWork, legalChapterLines, LEGAL_PLAN_LINE, legalRoleContent } from './legal-reading'
 import { NO_DATA_DRAFT_ROLES, NO_OWN_RESEARCH_LINE, NOT_CONDUCTED_LINE, noDataChapterLines, noDataPlanLine, THEORETICAL_PLAN_LINE, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
+import { DIAGRAM_SHAPE } from './diagram-prompt'
 import { DATA_RULE, fenceData } from './fence'
 import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
 import { formatSourceSection, FULL_TEXT_LABEL, METADATA_ONLY } from './source-context'
 import { foreignAbstractLanguage } from './foreign-abstract'
+import { visualsByPart } from '../../evidence/snapshot'
 import type { StudyLanguage } from '../sources/study-language'
 
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
@@ -42,7 +47,7 @@ export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, wor
 }
 
 /** Psihologija: polje "thesis" sheme nosi glavno očekivanje, a rad ima probleme i hipoteze (upute FFZG 2024.). */
-const PSYCHOLOGY_PLAN_LINE = 'PSIHOLOGIJA: rad nema tezu. U polje "thesis" upiši glavnu hipotezu (očekivani odnos varijabli), a cilj, probleme i hipoteze planiraj u dijelu koji za to služi u strukturi. Metoda ima samo potpoglavlja Sudionici, Instrumenti i Postupak (etika i statistička obrada su u postupku); pitanje, hipoteze i ograničenja se u njoj ne ponavljaju, a ograničenja nosi Rasprava. Perspektive su suparnički modeli ili objašnjenja istog odnosa. Službeni dokumenti i propisi nisu potrebni.'
+const PSYCHOLOGY_PLAN_LINE = 'PSIHOLOGIJA: rad nema tezu. U polje "thesis" upiši glavnu hipotezu (očekivani odnos varijabli), a cilj, probleme i hipoteze planiraj u dijelu koji za to služi u strukturi. Metoda ima samo potpoglavlja Sudionici, Instrumenti i Postupak (etika i statistička obrada su u postupku); pitanje, hipoteze i ograničenja se u njoj ne ponavljaju, a ograničenja i granicu poopćavanja nosi samo Rasprava, pa ih ne upisuj ni u opis Sudionika. Perspektive su suparnički modeli ili objašnjenja istog odnosa. Službeni dokumenti i propisi nisu potrebni.'
 
 /** Pitanje i metoda moraju odgovarati jedno drugom (test engina 2026-12-22: anketa sestara uz pitanje koje intervencije sprječavaju dekubitus). */
 const QUESTION_METHOD_RULE = 'PITANJE I METODA: metoda mora moći odgovoriti na istraživačko pitanje. Pitanje o učinku ("sprječava", "smanjuje", "utječe na", "je li učinkovito") traži pokus, usporedbu ishoda ili pregled istraživanja učinka; anketa o stavovima, znanju ili praksi pokazuje samo što ljudi misle ili kažu da rade. Kad se ne slažu, odaberi metodu koja odgovara na pitanje, a ako to nije moguće, u "methodWarnings" napiši što metoda ne može odgovoriti i kako bi pitanje glasilo da joj odgovara.'
@@ -239,7 +244,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     `6. Izvori po poglavlju i potpoglavlju: u "sources" samo ključevi izvora s popisa DOSTUPNI IZVORI (npr. "I3") koji imaju izvadak sažetka ili odlomke (nosač tvrdnje); izvor označen kao "samo metapodaci" nije nosač ni za definiciju, nego [D] ili "vidi i"; svako potpoglavlje koje iznosi tvrdnje ima barem jedan nosač s tekstom, a potpoglavlje s definicijama barem jedan s oznakom "${FULL_TEXT_LABEL}"; ako takvog nema, spoji ga sa srodnim ili mu u opis upiši ${MARKERS.needsSource} i smanji opseg; nikad izmišljen izvor. Izvor koji tek treba naći opiši u "additionalSources" s oznakom [D], ${legal ? 'a presudu ili drugu odluku koju treba pribaviti u cijelosti također s oznakom [D]' : 'a empirijsku ili primarnu građu koju treba prikupiti s oznakom [E]'}. Izvor koji specifikacija isključuje ne planiraj kao nosač tvrdnje.`,
     ...(big ? ['Nijedan izvor ne nosi više od polovice potpoglavlja dok građu o istoj temi ima i drugi; ako je takav izvor jedini, reci to u "methodWarnings" (rad se oslanja na jedan izvor; postupak: pribaviti još jedan) i u "additionalSources" opiši koji nedostaje.'] : []),
     '7. Sažetak i Summary uvrsti ako ih specifikacija, struka ili profil traže; oni se pišu zadnji.',
-    '8. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži, s poglavljem i izvorom; vlastiti izračun samo nad podacima koje je student priložio, inače prikaz građe ili plan analize' + (design === 'tehnicki' ? ', a u tehničkom radu i nad označenim ulaznim podacima računskog primjera' : '') + '.',
+    '8. Prikazi: planiraj tablice, grafikone ili slike gdje ih struka traži, s poglavljem i izvorom; tablicu iz literature planiraj u poglavlju čije potpoglavlje obrađuje njezine retke, samo s retcima i stupcima za koje navedeni izvori imaju građu u sažetku ili odlomku; vlastiti izračun samo nad podacima koje je student priložio, inače prikaz građe ili plan analize' + (design === 'tehnicki' ? ', a u tehničkom radu i nad označenim ulaznim podacima računskog primjera' : '') + '.',
     `9. Metodološka upozorenja ("methodWarnings"): tvrdnje i brojke iz građe ovog rada koje se ne smiju koristiti bez ograde (${warningExamples(discipline)}), svaka s postupkom; samo ono što se u građi stvarno pojavljuje, inače prazan popis.`,
     '10. Komponente zadatka ("taskComponents"): samo ono što uputa, profil ili mentor izrijekom traže, s riječima po kojima se dio prepozna u tekstu ("needles"); bez upute prazan popis.',
     `11. Ništa se ne izmišlja: izvor, brojku ni pravilo fakulteta kojih nema u kontekstu označi s ${MARKERS.needsSource} umjesto da ih izmisliš.`,
@@ -268,13 +273,15 @@ export interface ChapterInstructionInput {
   /** Sve sekcije rukopisa, za jednoznačno podudaranje s dijelom specifikacije. */
   sections?: ReadonlyArray<Pick<ManuscriptSectionV1, 'title' | 'kind'>>
   /** Proračun konteksta (budget.ts); bez njega puni kontekst. */
-  limits?: Readonly<Pick<ContextLimits, 'previousChars' | 'planChars'>>
+  limits?: Readonly<Pick<ContextLimits, 'previousChars' | 'planChars'> & Partial<Pick<ContextLimits, 'carriedChars'>>>
   /** Potpoglavlje iz plana (1..n) koje se piše u ovom pozivu (pisanje.md §1.2, RP7); bez njega cijelo poglavlje. */
   part?: number
   /** Ciljana revizija potpoglavlja (nalazi i tekst prethodnog pokušaja); samo uz `part`. */
   revision?: { findings: readonly string[]; previous: string } | null
   /** Memorija rada (Val 7): kratice i oblici pojmova iz ranijih poglavlja (lib/manuscript/consistency.ts). */
   decisions?: readonly string[]
+  /** Rezultati, tablice i odluke iz ranijih poglavlja i dijelova, doslovno (lib/manuscript/carry-over.ts). */
+  carried?: readonly CarriedItem[]
   /** Student je priložio podatke (hasStudentData); bez njih opisi dijelova ne traže nalaze. Zadano: bez podataka. */
   hasData?: boolean
   /** Prikazi rada dolaze iz studentovih rezultata (student-data-prompt.ts), pa plan ne zadaje svoje ni njihove brojeve. */
@@ -287,6 +294,8 @@ export interface ChapterInstructionInput {
   uncovered?: readonly string[]
   /** Koliko riječi nosi građa ovog potpoglavlja (materialWords); ispod plana uputa nema donje granice opsega. */
   supportedWords?: number | null
+  /** Najmanji udio planiranog opsega koji dopušta raspon rada (najmanji / ciljani opseg fakulteta). */
+  minShare?: number
   /** Izračunat opis građe pregleda (reviewMaterialLine), za dio koji opisuje pretragu i odabir. */
   reviewMaterial?: string
   /** Izvori koji nose većinu potpoglavlja plana (dominantSources). */
@@ -305,19 +314,15 @@ export function partMaterialNote(withAbstract: readonly string[], bare: readonly
   return `GRAĐA OVOG POTPOGLAVLJA: nijedan planirani izvor nema odlomak punog teksta (${parts.join('; ')}). O njima tvrdi samo ono što stoji u izvatku sažetka, pojedinosti koje izvadak ne nosi označi s ${MARKERS.needsSource}, a odlomke ostalih izvora rabi samo gdje govore o istoj temi.`
 }
 
-const TYPE_COUNT: Readonly<Record<string, string>> = { article: 'članci', chapter: 'poglavlja u knjigama', book: 'knjige', report: 'izvještaji', thesis: 'ocjenski radovi', conference: 'konferencijski radovi', preprint: 'preprinti', legal: 'propisi i odluke', dataset: 'skupovi podataka' }
-
 /**
- * Građa pregleda izračunata iz popisa izvora. Zapis pretrage (baze, pojmovi, datum) ne putuje uz zadatak, pa bi zahtjev da ga
- * pisac navede dao izmišljen postupak; ono što se o građi zna sa sigurnošću su broj, razdoblje objave i vrste izvora.
+ * Što pisac smije reći o građi pregleda. Broj, vrste i razdoblje izvora ne idu u uputu: poznat je samo cijeli popis projekta, a rad
+ * citira dio (sudac 2026-12-24: "Građu čini 30 izvora" uz 22 citirana). Točne podatke daje provjera nakon pisanja (self-report.ts).
+ * Ni zapis pretrage (baze, pojmovi, datum) ne putuje uz zadatak.
  */
-export function reviewMaterialLine(sources: ReadonlyArray<{ year?: string; type?: string }>, read: number): string {
-  if (!sources.length) return ''
-  const years = sources.map((source) => Number(/\d{4}/.exec(source.year ?? '')?.[0])).filter((year) => year > 1500)
-  const types = new Map<string, number>()
-  for (const source of sources) { const label = TYPE_COUNT[source.type ?? ''] ?? 'ostali izvori'; types.set(label, (types.get(label) ?? 0) + 1) }
-  const range = years.length ? `, objavljeni od ${Math.min(...years)}. do ${Math.max(...years)}.` : ''
-  return `GRAĐA PREGLEDA (izračunato iz popisa izvora): ${sources.length} izvora${range} (${[...types].sort((a, b) => b[1] - a[1]).map(([label, n]) => `${label} ${n}`).join(', ')}); puni tekst pročitan za ${read}. Postupak pretrage nije u građi: ne navodi baze, pojmove, datum ni broj pregledanih zapisa kao da su poznati, nego opiši građu ovim podacima i kriterije koje ona pokazuje. U RUČNO PROVJERI traži da student upiše gdje je i kojim pojmovima tražio.`
+export function reviewMaterialLine(total: number, read: number): string {
+  if (!total) return ''
+  const partly = read < total ? ' Puni tekst nema svaki izvor: napiši kao granicu da je dio čitan samo kao sažetak i ne tvrdi da su takvi izvori izostavljeni.' : ''
+  return `GRAĐA PREGLEDA: opiši je riječima, prema izvorima čiju građu ovdje vidiš. Ukupan broj izvora, broj po vrstama i razdoblje objave ne navodi, jer se zna tek kad je rad napisan koje je izvore citirao.${partly} Postupak pretrage nije u građi: ne navodi baze, pojmove, datum ni broj pregledanih zapisa kao da su poznati, nego opiši kriterije koje građa pokazuje. U RUČNO PROVJERI traži da student upiše gdje je i kojim pojmovima tražio i koliko izvora rad citira.`
 }
 
 /** Izvor s punim tekstom koji plan dodjeljuje većini potpoglavlja s izvorima. */
@@ -346,23 +351,72 @@ const VISUAL_NAME: Record<string, string> = { tablica: 'Tablica', grafikon: 'Gra
  * nabrajati: svako poglavlje je zaseban poziv pa bi inače svako počelo od "Tablica 1" (dvije "Tablice 1" u radu).
  * `before` je koliko je prikaza svake vrste planirano u ranijim poglavljima.
  */
-export function numberedVisuals(plan: Pick<AutopilotPlan, 'chapters'>, chapter: Pick<PlanChapter, 'visuals'> | null | undefined): { lines: string[]; before: string } {
+export function numberedVisuals(plan: Pick<AutopilotPlan, 'chapters'>, chapter: Pick<PlanChapter, 'visuals'> | null | undefined): { lines: string[]; before: string; drawn: Array<DiagramKind | ChartKind> } {
   const counters = new Map<string, number>()
-  let out: { lines: string[]; before: string } | null = null
+  let out: { lines: string[]; before: string; drawn: Array<DiagramKind | ChartKind> } | null = null
   for (const item of plan.chapters) {
     const before = [...counters.entries()].filter(([, n]) => n > 0).map(([kind, n]) => `${VISUAL_NAME[kind] ?? kind} 1${n > 1 ? ` do ${n}` : ''}`).join(', ')
+    const drawn: Array<DiagramKind | ChartKind> = []
     const lines = (item.visuals ?? []).map((visual) => {
       const match = VISUAL_KIND.exec(visual)
       if (!match) return visual
-      const kind = visualKindOf(match[1])
+      const description = visual.slice(match[0].length).trim()
+      const drawing = drawnKind(visualKindOf(match[1]), description)
+      if (drawing) drawn.push(drawing)
+      // Prikaz koji crta Katedra broji se pod nazivom koji mu daje izvoz (Dijagram, Grafikon).
+      const kind = drawing ? (isChart(drawing) ? 'grafikon' : 'dijagram') : visualKindOf(match[1])
       const next = (counters.get(kind) ?? 0) + 1
       counters.set(kind, next)
-      return `${VISUAL_NAME[kind] ?? match[1]} ${next}: ${visual.slice(match[0].length).trim() || '(opis prema planu)'}`
+      return `${VISUAL_NAME[kind] ?? match[1]} ${next}: ${(drawing ? description.replace(/,?\s*(?:student\s+crta|crta\s+student|student\s+izrađuje)(?:\s+prema\s+[^,;]*)?/giu, '') : description) || '(opis prema planu)'}${drawing ? ` (${drawing})` : ''}`
     })
-    if (item === chapter) out = { lines, before }
+    if (item === chapter) out = { lines, before, drawn }
   }
-  return out ?? { lines: [...(chapter?.visuals ?? [])], before: '' }
+  return out ?? { lines: [...(chapter?.visuals ?? [])], before: '', drawn: [] }
 }
+
+/** Tehnički crtež i fotografiju daje student; shema postupka, podjele ili odnosa samo su nazivi i veze, pa je crta Katedra. */
+const TECHNICAL_DRAWING = /crtež|nacrt|presjek|tlocrt|sklop|dijelov|građ[aeiu]\b|geometrij|dimenzij|električn|spoja|spajanj|instalacij|postav|konstrukcij|fotograf|snimk|mjest[oa] ošteć/i
+const CONCEPT_KIND: ReadonlyArray<readonly [DiagramKind, RegExp]> = [
+  ['matrica', /matric|swot|2\s*[x×]\s*2/i],
+  ['crta', /vremensk|kronolo|povijesn/i],
+  ['tijek', /tijek|korac|koraka|postup|proces|faz[aeiou]|redoslijed|slijed|algorit|tok\b/i],
+  ['hijerarhija', /hijerarh|podjel|vrst[ae]|razvrsta|klasifik|ustroj|organizacij|razin/i],
+  ['uzrok', /uzro|posljedic|utjec|odnos|vez[aeiu]\b|povezan|konceptual|model/i],
+]
+const CHART_DRAWN = /stupčast|stupac|stupc|linijsk|krivulj/i
+
+/** Vrsta prikaza koju Katedra crta iz redaka teksta, ili null kad prikaz daje student. */
+export function drawnKind(kind: string, description: string): DiagramKind | ChartKind | null {
+  if (kind === 'grafikon' || (kind === 'slika' && CHART_DRAWN.test(description))) return /linijsk|krivulj|kroz (?:godin|vrijeme)|kretanj/i.test(description) ? 'linija' : 'stupci'
+  if ((kind !== 'shema' && kind !== 'dijagram') || TECHNICAL_DRAWING.test(description)) return null
+  return CONCEPT_KIND.find(([, pattern]) => pattern.test(description))?.[0] ?? null
+}
+const isChart = (kind: DiagramKind | ChartKind): kind is ChartKind => kind === 'stupci' || kind === 'linija'
+
+/** Oblik retka za prikaze koje crta Katedra; isti zapis čita rukopis (diagrams.ts, charts.ts). */
+function drawnLine(kinds: ReadonlyArray<DiagramKind | ChartKind>): string {
+  const used = [...new Set(kinds)]
+  return [
+    'PRIKAZI KOJE CRTA KATEDRA: prikaz s vrstom u zagradi ne ostaje samo natpis. Na njegovu mjestu napiši podatke u ovom obliku, bez praznih redaka unutar prikaza i bez broja u natpisu; u rečenicama ga zovi brojem iz popisa.',
+    ...used.map((kind) => (isChart(kind)
+      ? `Grafikon (${kind}): natpis\n| Kategorija | Naziv niza i jedinica |\n| naziv | broj |\nIzvor: autorov izračun ili citat\n(brojevi su samo oni iz proračuna rada, ranijih rezultata ili građe)`
+      : `Dijagram (${kind}): natpis\n| prvo polje | drugo polje |\nIzvor: izradio autor, ili "prema" i citat\n(${DIAGRAM_SHAPE[kind]}; samo pojmovi i veze koje nosi tekst ovog dijela)`)),
+  ].join('\n')
+}
+
+/** Koliko ranijih rezultata treba dio: teorija samo pojmove, dijelovi koji zaključuju najviše. */
+const CARRIED_BUDGET: Partial<Record<string, number>> = { teorija: 1_500, pregled_literature: 1_500, metodologija: 4_000, razrada: 6_000 }
+
+function carriedInstruction(role: SectionRole | undefined): string {
+  const closing = role === 'zakljucak'
+    ? ' Odgovor na istraživačko pitanje u zaključku nose glavni rezultati odavde: navedi one bez kojih odgovor nema mjeru (najviše šest vrijednosti, kriterija ili presuda), i ne uvodi nijedan nov.'
+    : role === 'analiza' || role === 'rasprava' ? ' Tumačenje polazi od ovih rezultata, a ne od procjene; novi izračun iz njih pokaži i reci iz kojih je vrijednosti izveden.' : ''
+  return `RANIJI REZULTATI RADA (kod ih je doslovno prepisao iz već napisanih dijelova; u uglatoj zagradi je mjesto): brojku, jedinicu, naziv, kriterij i presudu prepiši točno odavde, ne računaj ih ponovno i ne zaokružuj drukčije bez riječi "oko" ili "približno". Kad se na njih pozivaš, reci gdje stoje (tablica ili potpoglavlje). Ne prepisuj cijele tablice ni rečenice.${closing}`
+}
+
+/** Dijelovi u kojima se vlastiti rezultat uspoređuje s izvorom. */
+const SOURCE_CONFLICT_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['razrada', 'analiza', 'rezultati', 'rasprava'])
+const SOURCE_CONFLICT_LINE = 'NESLAGANJE S IZVOROM: kad se rezultat, izraz ili podatak rada ne slaže s izvorom, ili izvor proturječi sam sebi, reci to u tekstu: što navodi izvor, što daje provjera i koja vrijednost dalje vrijedi u radu. Ne prepisuj vrijednost izvora kao potvrdu i ne prešuti razliku.'
 
 const IMPLICATION_PART = /implikacij|preporuk|rasprav/i
 
@@ -377,7 +431,7 @@ function implicationsElsewhere(plan: AutopilotPlan | null | undefined, own: Plan
 const NO_CONDUCTED_ROLES: ReadonlySet<SectionRole> = new Set<SectionRole>(['uvod', 'cilj', 'metodologija', 'razrada', 'analiza', 'rezultati', 'rasprava', 'zakljucak'])
 
 /** Uputa za nacrt jednog poglavlja: teza i pitanje iz plana, plan za ovo poglavlje, kraj prethodnog poglavlja. */
-export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], hasData = false, dataDisplays = false, legal = false, theoretical: nonDraft, uncovered = [], materialNote = '', supportedWords = null, dominant = [], reviewMaterial = '' }: ChapterInstructionInput): string {
+export function buildChapterInstruction({ base, plan, section, previous, spec, sections, limits = FULL_LIMITS, part, revision, decisions = [], carried = [], hasData = false, dataDisplays = false, legal = false, theoretical: nonDraft, uncovered = [], materialNote = '', supportedWords = null, minShare = 0, dominant = [], reviewMaterial = '' }: ChapterInstructionInput): string {
   const parts = [base]
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
@@ -399,7 +453,12 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
       if (carried(chapter.sources ?? []).length && limits.planChars > 0) parts.push(`Planirani izvori poglavlja (ključevi iz popisa izvora${chapter.role === 'zakljucak' ? '; već citirani u ranijim poglavljima, novih nema' : ''}): ${carried(chapter.sources ?? []).join(', ')}`)
       if (chapter.visuals.length && limits.planChars > 0 && !(dataDisplays && (chapter.role === 'rezultati' || chapter.role === 'analiza'))) {
         const numbered = numberedVisuals(plan, chapter)
-        parts.push(`Planirani prikazi u ovom poglavlju (${part ? 'ovdje donesi samo prikaz koji pripada ovom potpoglavlju; ' : ''}tablicu ispuni podacima iz građe ili proračuna, a za shemu, sliku i grafikon napiši natpis i redak izvora, jer ih crta student; svaki prikaz spomeni brojem u rečenici prije nego što se pojavi i reci što se iz njega čita; ne izmišljaj podatke; redni brojevi vrijede za cijeli rad, ne mijenjaj ih i ne počinji numeraciju ispočetka${numbered.before ? `; ranija poglavlja već nose ${numbered.before}` : ''}): ${clip(numbered.lines.join('; '), limits.planChars)}`)
+        // Isti raspored kao pri izboru odlomaka: građa tablice i nalog da se napiše stižu u isto potpoglavlje.
+        const here = part ? visualsByPart(chapter)[part - 1] ?? [] : []
+        const ownLines = numbered.lines.filter((_, index) => here.includes(chapter.visuals[index]))
+        const placed = part ? (ownLines.length ? `ovdje donesi: ${ownLines.map((line) => line.split(':')[0]).join(', ')}; ostale pripadaju drugim potpoglavljima; ` : 'nijedan nije raspoređen ovom potpoglavlju, donesi ga samo kad mu građa ovdje pripada; ') : ''
+        parts.push(`Planirani prikazi u ovom poglavlju (${placed}tablicu ispuni podacima iz građe ili proračuna, a redak ili stupac za koji građa nema podatka izostavi umjesto prazne ćelije, a za shemu, sliku i kartu napiši natpis i redak izvora, jer ih crta student, i u RUČNO PROVJERI zapiši da prikaz treba nacrtati; svaki prikaz spomeni brojem u rečenici prije nego što se pojavi i reci što se iz njega čita; ne izmišljaj podatke; redni brojevi vrijede za cijeli rad, ne mijenjaj ih i ne počinji numeraciju ispočetka${numbered.before ? `; ranija poglavlja već nose ${numbered.before}` : ''}): ${clip(numbered.lines.join('; '), limits.planChars)}`)
+        if (numbered.drawn.length) parts.push(drawnLine(numbered.drawn))
       }
       if (chapter.pages > 0 && !specLines.length) parts.push(`Opseg prema planu: oko ${chapter.pages} ${chapter.pages === 1 ? 'stranice' : 'stranica'} (oko ${pagesToWords(chapter.pages)} riječi).`)
       if (chapter.pages > 0 && !chapter.subchapters?.length) parts.push(`ČVRSTA GRANICA OPSEGA: najviše ${chapterHardCap(chapter.pages, spec, section, sections)} riječi proze; tekst iznad granice se skraćuje.`)
@@ -419,13 +478,17 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   if (dominant.length) parts.push(dominantLine(dominant))
   if (decisions.length) parts.push(`MEMORIJA RADA (odluke iz ranijih poglavlja):\n${decisions.map((line) => `- ${line}`).join('\n')}`)
   const sub = part ? planChapterFor(plan, section)?.subchapters?.[part - 1] : undefined
+  const earlier = carriedBlock(carried, Math.min(limits.carriedChars ?? FULL_LIMITS.carriedChars, CARRIED_BUDGET[chapterRole ?? ''] ?? FULL_LIMITS.carriedChars), previous?.text && limits.previousChars > 0 ? previous.text.slice(-limits.previousChars) : '')
+  if (earlier) parts.push(`${carriedInstruction(chapterRole)}\n${fenceData('raniji rezultati rada', earlier)}`)
+  if (!legal && (earlier || spec?.method?.design === 'tehnicki') && chapterRole && SOURCE_CONFLICT_ROLES.has(chapterRole)) parts.push(SOURCE_CONFLICT_LINE)
   if (part && sub) {
     const fresh = new Set(chapterRole === 'zakljucak' && plan ? newConclusionSources(plan) : [])
     parts.push(subchapterInstruction(part, planChapterFor(plan, section)?.subchapters?.length ?? part, { ...sub, sources: sub.sources.filter((item) => !fresh.has(item.replace(/^\[|\]$/g, ''))) }, {
       intro: chapterRole === 'uvod' && !(spec?.branch === 'psihologija' && !theoretical) ? introElementsByPart(planChapterFor(plan, section)?.subchapters ?? [])[part - 1] ?? [] : null,
       uncovered,
       materialNote,
-      supportedWords: legal ? null : supportedWords,
+      supportedWords,
+      minShare,
       draft: !hasData && !legal && !theoretical && spec?.method?.design !== 'tehnicki' && Boolean(chapterRole && NO_DATA_DRAFT_ROLES.has(chapterRole)),
     }))
   }
@@ -490,13 +553,16 @@ const DEFINITION_SUBCHAPTER = /(^|\s)(pojam|pojmov|definicij|određenje)/i
  */
 export const SUBCHAPTER_FLOOR_SHARE = 0.9
 
-function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, { intro = null, draft = false, uncovered = [], materialNote = '', supportedWords = null }: { intro?: readonly string[] | null; draft?: boolean; uncovered?: readonly string[]; materialNote?: string; supportedWords?: number | null } = {}): string {
+function subchapterInstruction(part: number, total: number, sub: PlanSubchapter, { intro = null, draft = false, uncovered = [], materialNote = '', supportedWords = null, minShare = 0 }: { intro?: readonly string[] | null; draft?: boolean; uncovered?: readonly string[]; materialNote?: string; supportedWords?: number | null; minShare?: number } = {}): string {
+  // Jedno pravilo opsega: građa određuje cilj, a raspon rada donju granicu.
+  const least = Math.min(sub.words, Math.ceil((sub.words * minShare) / 10) * 10)
+  const aim = supportedWords === null ? sub.words : Math.max(supportedWords, least)
   const elements = intro ?? []
   const structure = elements.includes('pregled strukture')
   const withTable = TABLE_SUBCHAPTER.test(`${sub.title} ${sub.content}`)
   return [
     `PISANJE PO POTPOGLAVLJU (${part}. od ${total}): napiši SAMO potpoglavlje "${sub.title}"${sub.words > 0 ? ` (najviše ${sub.words} riječi proze)` : ''}.`,
-    sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze${uncovered.length ? `. Donje granice nema: građa ne spominje predmet potpoglavlja (${uncovered.join(', ')}), pa napiši samo ono što građa nosi i što nedostaje označi s ${MARKERS.needsSource}, makar tekst bio znatno kraći` : draft ? '. Donje granice nema: dio nosi opis postupka, pa stani kad je postupak opisan i ne puni tekst' : supportedWords !== null && supportedWords < sub.words * SUBCHAPTER_FLOOR_SHARE ? `. Građa ovog potpoglavlja nosi oko ${supportedWords} riječi: toliko je i dosta, donje granice nema, a razliku ne nadoknađuj ponavljanjem ni općim rečenicama; u RUČNO PROVJERI dodaj redak da dio treba još jedan izvor` : `, a ciljaj na ${sub.words} (ne ispod ${Math.max(1, Math.round(sub.words * SUBCHAPTER_FLOOR_SHARE))}): zbroj potpoglavlja je opseg poglavlja, pa preniska duljina ostavlja poglavlje ispod cilja`}. Naslovi, retci tablice i tekst fusnota ne broje se u riječi proze${withTable ? ' (tablica je dodatak proze, ne njezin dio)' : ''}. Ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
+    sub.words > 0 ? `ČVRSTA GRANICA OPSEGA: najviše ${sub.words} riječi proze${uncovered.length ? `. Donje granice nema: građa ne spominje predmet potpoglavlja (${uncovered.join(', ')}), pa napiši samo ono što građa nosi i što nedostaje označi s ${MARKERS.needsSource}, makar tekst bio znatno kraći` : draft ? '. Donje granice nema: dio nosi opis postupka, pa stani kad je postupak opisan i ne puni tekst' : supportedWords !== null && supportedWords < sub.words * SUBCHAPTER_FLOOR_SHARE ? `. Građa ovog potpoglavlja nosi oko ${supportedWords} riječi: ${aim > supportedWords ? `ciljaj na ${aim}, najmanje što dopušta raspon rada, uz usporedbu i tumačenje iste građe` : 'toliko je i dosta, donje granice nema'}, a razliku ne nadoknađuj ponavljanjem ni općim rečenicama; u RUČNO PROVJERI dodaj redak da dio treba još jedan izvor` : `, a ciljaj na ${sub.words} (ne ispod ${Math.max(1, Math.round(sub.words * SUBCHAPTER_FLOOR_SHARE))}): zbroj potpoglavlja je opseg poglavlja, pa preniska duljina ostavlja poglavlje ispod cilja`}. Naslovi, retci tablice i tekst fusnota ne broje se u riječi proze${withTable ? ' (tablica je dodatak proze, ne njezin dio)' : ''}. Ova granica vrijedi ispred opsega poglavlja i spec. Tekst iznad granice se skraćuje, pa ne prelazi.` : '',
     `Što ide unutra: ${(sub.content || 'prema planu poglavlja').replace(/[.!?…\s]+$/u, '')}.`,
     sub.sources.length ? `Planirani izvori ovog potpoglavlja (ključevi iz popisa izvora): ${sub.sources.join(', ')}.` : '',
     materialNote,
@@ -571,7 +637,11 @@ function keywordsRequirement(spec: PaperSpec | null | undefined): string | null 
 }
 
 /** Uputa za sažetak: piše se zadnji, samo iz gotovih poglavlja. */
-export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIMITS.bodyChars, hasData = false, technical = false, review = false }: { plan?: AutopilotPlan | null; body: BodyText[]; spec?: PaperSpec | null; bodyChars?: number; hasData?: boolean; technical?: boolean; review?: boolean }): string {
+const SUMMARY_CARRIED = 3_500
+export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIMITS.bodyChars, carried = [], carriedChars = FULL_LIMITS.carriedChars, hasData = false, technical = false, review = false }: { plan?: AutopilotPlan | null; body: BodyText[]; spec?: PaperSpec | null; bodyChars?: number; carried?: readonly CarriedItem[]; carriedChars?: number; hasData?: boolean; technical?: boolean; review?: boolean }): string {
+  // Poglavlja se skraćuju po sredini, a baš ondje stoje rezultati: dulji rad bez ovoga gubi brojke u sažetku.
+  const whole = body.reduce((sum, item) => sum + item.text.length, 0) <= bodyChars
+  const results = whole ? '' : carriedBlock(carried, Math.min(carriedChars, SUMMARY_CARRIED))
   const hypotheses = spec?.branch === 'psihologija' && spec.method?.kind === 'empirijski'
   const abstract = spec?.sections.find((item) => item.role === 'sazetak')
   const size = abstract ? `oko ${abstract.wordTarget} riječi, raspon ${abstract.wordMin} do ${abstract.wordMax}` : FALLBACK_ABSTRACT_WORDS
@@ -584,6 +654,7 @@ export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIM
     `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${clip(body.map((item) => item.title).join('; '), 2_000)}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi. Literatura nije poglavlje koje se piše: popis se generira iz citiranih izvora, pa je ne ubrajaj ni ne opisuj.`,
     ...(plan?.thesis ? [`${hypotheses ? 'GLAVNO OČEKIVANJE IZ PLANA (u tekstu je to hipoteza)' : 'TEZA IZ PLANA'}: ${planThesis(plan.thesis)}`] : []),
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
+    ...(results ? [`GLAVNI REZULTATI RADA (kod ih je doslovno prepisao iz poglavlja): vrijednosti, kriterije i presude u sažetku prepiši točno odavde.\n${fenceData('glavni rezultati rada', results)}`] : []),
     '',
     'POGLAVLJA (nacrti, neka su još bez odluke autora):',
     fenceData('poglavlja rada', fitBody(body, bodyChars) || '[poglavlja izostavljena zbog ograničenja konteksta]'),
@@ -687,7 +758,7 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay, b
     '1. Teza i zatvaranje kruga: postoji li obranjiva teza u uvodu, provlači li se kroz poglavlja, odgovara li zaključak na istraživačko pitanje istim riječima.',
     '2. Vlastiti doprinos naspram deskriptivnosti: ima li rad vlastitu analizu, tablicu ili izračun.',
     '3. Izvori i dokazna potpora: tvrdnje bez izvora, izvori bez citata, brojke koje se ne slažu kroz poglavlja, preostale oznake ' + `${MARKERS.needsSource} i ${MARKERS.checkPage}.`,
-    '4. Proturječja među poglavljima i poglavlja koja ne nose svoj dio plana.',
+    '4. Proturječja među poglavljima: isti nalaz, razlika ili slaganje izvora opisani na dva mjesta suprotno; zaključak koji tvrdi više nego poglavlje na koje se oslanja; poglavlja koja ne nose svoj dio plana.',
     '5. Jezik: tragovi generiranog teksta (ravnomjerne rečenice, prazni šavovi), ponavljanja.',
     '6. Sažetak naspram tijela rada, ako postoji.',
     'Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje: "mehanicki") ili treba autora (nedostaje izvor, sadržajna odluka: "treba_autora"). Kriterij za koji nemaš materijal je nepoznat, nikad ispunjen.',

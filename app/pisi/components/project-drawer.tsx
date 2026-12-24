@@ -5,16 +5,18 @@ import { useState } from 'react'
 import { computeNextStep } from '../../../lib/manuscript/next-step'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../lib/manuscript/types'
 import type { AgenticDraftV1 } from '../../../lib/manuscript/agentic-revisions'
-import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
+import { MAX_AI_LEDGER_ROWS, type AiLedgerSnapshot } from '../../../lib/manuscript/ai-ledger'
+import { LEDGER_ACTION_LABEL } from '../../../lib/manuscript/ai-statement'
+import { AiStatementPanel } from './ai-statement-panel'
 import type { LektaWorkspaceSummary } from './workspace-client'
-import type { ManuscriptVersion, VersionHistory } from '../../../lib/manuscript/versions-history'
-import { mergeVersions } from '../../../lib/manuscript/snapshot-versions'
+import type { VersionHistory } from '../../../lib/manuscript/versions-history'
 import { lektaOrigin } from '../../../lib/academic-suite/lekta-origin'
 import { VersionHistoryPanel } from './version-history-panel'
 import { OriginReportLauncher } from './origin-report'
 import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { DefensePanel } from './defense-panel'
 import { PaperReviewPanel } from './paper-review-panel'
+import type { PlaceJump } from '../../../lib/quality/review/blocks'
 import { SourceOverlapPanel } from './source-overlap-panel'
 import { WordReturnPanel } from './word-return-panel'
 import { RuleCoverageNotice } from './rule-coverage-notice'
@@ -66,13 +68,15 @@ export function ProjectDrawer({
   ledgerWarning,
   onExportAiLedger,
   versionHistory,
-  versionCopies,
+  damagedVersions,
   onDownloadVersion,
+  onDownloadAllVersions,
   onDownloadDamagedCopies,
   onSaveVersion,
   onRestoreVersion,
   onApplyWordReturn,
   readOrigin,
+  onOpenPlace,
 }: {
   open: boolean
   manuscript: ManuscriptV1
@@ -104,19 +108,22 @@ export function ProjectDrawer({
   requestedTab?: ProjectDrawerTab
   onTabChange?: (tab: ProjectDrawerTab) => void
   historyEntries?: LocalHistoryEntry[]
-  aiLedger?: ReturnType<typeof readAiLedger>
+  aiLedger?: AiLedgerSnapshot
   ledgerWarning?: string
   onExportAiLedger?: () => void
   versionHistory?: VersionHistory
-  /** Sigurnosne kopije iz IndexedDB, u istom popisu s verzijama. */
-  versionCopies?: { versions: ManuscriptVersion[]; damaged: number }
+  /** Broj verzija koje se ne mogu otvoriti; mogu se preuzeti. */
+  damagedVersions?: number
   onDownloadVersion?: (versionId: string) => void
+  onDownloadAllVersions?: () => void
   onDownloadDamagedCopies?: () => void
   onSaveVersion?: () => void
   onRestoreVersion?: (versionId: string) => void
   onApplyWordReturn?: (next: ManuscriptV1) => void | boolean | Promise<boolean>
   /** Bilješka o podrijetlu teksta za izvještaj "Kako je rad nastajao". */
   readOrigin?: () => OriginState | null
+  /** Otvara mjesto iz pregleda rada u uređivaču. */
+  onOpenPlace?: (place: PlaceJump) => void
 }) {
   const requestedDrawerTab = requestedTab === 'defense' && manuscript.workType === 's' ? 'plan' : requestedTab
   const [uncontrolledTab, setUncontrolledTab] = useState<ProjectDrawerTab>(requestedDrawerTab || 'plan')
@@ -209,6 +216,7 @@ export function ProjectDrawer({
               {lektaSummary.fixedTotal > 0 && <p className="pis-lekta-fixed">Lekta je potvrdila {lektaSummary.fixedTotal} ranije riješenih nalaza.</p>}
               <a className="pis-primary-link" href={lektaUrl(manuscript)} target="_blank" rel="noopener">Otvori projekt u Lekti</a>
               <p className="pis-boundary-note">Lekta provjerava font, margine, strukturu dokumenta, citatnu mehaniku i formalna pravila. Katedra pomaže riješiti sadržajne posljedice nalaza.</p>
+              <AiStatementPanel key={manuscript.projectId} manuscript={manuscript} />
             </section>
           )}
 
@@ -217,14 +225,15 @@ export function ProjectDrawer({
               <h3>Lokalna povijest projekta</h3>
               {readOrigin && <OriginReportLauncher manuscript={manuscript} tasks={mentorTasks} readOrigin={readOrigin} versionHistory={versionHistory} aiLedger={aiLedger} log={historyEntries} />}
               {onExportAiLedger && <>
-                <p className="pis-boundary-note">AI evidencija čuva najviše 200 posljednjih zahtjeva ovog projekta, njihove ishode i tvoje odluke. Ne sadrži prompt ni tekst odgovora, ne sinkronizira se i nije potvrda naplate. Nedovršen zahtjev ima nepoznat konačni ishod.</p>
+                <p className="pis-boundary-note">AI evidencija čuva najviše {MAX_AI_LEDGER_ROWS.toLocaleString('hr-HR')} posljednjih zahtjeva ovog projekta, njihove ishode i tvoje odluke. Iz nje se slaže izjava o korištenju AI-ja u Predaji. Ne sadrži upit ni tekst odgovora, ne sinkronizira se, ulazi u sigurnosnu kopiju i nije potvrda naplate. Nedovršen zahtjev ima nepoznat konačni ishod.</p>
                 {(ledgerWarning || aiLedger?.status !== 'available') && <p role="status">{ledgerWarning || 'Lokalna AI evidencija nije dostupna. Može biti nepotpuna.'}</p>}
+                {Boolean(aiLedger?.gaps?.lost || aiLedger?.gaps?.failedWrites) && <p role="status">Evidencija nije potpuna: dio zapisa nije sačuvan.</p>}
                 <button type="button" onClick={onExportAiLedger} disabled={aiLedger?.status !== 'available'}>Izvezi AI evidenciju</button>
-                {aiLedger?.entries.length ? <ul className="pis-tool-list">{aiLedger.entries.map(entry => <li key={entry.proposalId}><div><b>{entry.action}</b><small>{entry.requestedAt} · {ledgerOutcomeLabel(entry.outcome)} · {ledgerDecisionLabel(entry.decision)}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema zabilježenih AI zahtjeva u ovoj evidenciji.</p>}
+                {aiLedger?.entries.length ? <ul className="pis-tool-list">{aiLedger.entries.map(entry => <li key={entry.proposalId}><div><b>{LEDGER_ACTION_LABEL[entry.action]}</b><small>{entry.requestedAt} · {ledgerOutcomeLabel(entry.outcome)} · {ledgerDecisionLabel(entry.decision)}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema zabilježenih AI zahtjeva u ovoj evidenciji.</p>}
               </>}
               <p className="pis-boundary-note">Dosadašnja povijest prihvaćenih promjena prikazana je u nastavku. Ovaj popis ne sadrži tekst rukopisa; tekst čuvaju verzije rukopisa ispod, samo na ovom uređaju.</p>
               {historyEntries.length > 0 ? <ul className="pis-tool-list">{historyEntries.map((entry) => <li key={`${entry.occurredAt}:${entry.sectionId}`}><div><b>{entry.action}</b><small>{entry.occurredAt} · sekcija {entry.sectionId}</small></div></li>)}</ul> : <p className="pis-boundary-note">Još nema lokalno evidentiranih promjena.</p>}
-              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={mergeVersions(versionHistory.versions, versionCopies?.versions ?? [])} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} onDownload={onDownloadVersion} damaged={versionCopies?.damaged} onDownloadDamaged={onDownloadDamagedCopies} />}
+              {versionHistory && onSaveVersion && onRestoreVersion && <VersionHistoryPanel status={versionHistory.status} versions={versionHistory.versions} onSaveNow={onSaveVersion} onRestore={onRestoreVersion} current={manuscript} onDownload={onDownloadVersion} onDownloadAll={onDownloadAllVersions} damaged={damagedVersions} onDownloadDamaged={onDownloadDamagedCopies} />}
               {onApplyWordReturn && <WordReturnPanel key={manuscript.projectId} manuscript={manuscript} onApply={onApplyWordReturn} />}
             </section>
           )}
@@ -232,7 +241,7 @@ export function ProjectDrawer({
           {tab === 'review' && (
             <section>
               <p className="pis-kicker">Prije predaje</p><h3>Pitanja koja rad otvara.</h3>
-              <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} />
+              <PaperReviewPanel key={manuscript.projectId} manuscript={manuscript} mentorTasks={mentorTasks} onOpenPlace={onOpenPlace} />
               <SourceOverlapPanel key={`preklapanje-${manuscript.projectId}`} manuscript={manuscript} />
             </section>
           )}

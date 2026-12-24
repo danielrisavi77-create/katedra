@@ -2,6 +2,7 @@
 // odlomcima zamrznutima uz run. Bez ciljane pretrage: worker nema novog mrežnog izlaza, pa tvrdnja bez potpore ostaje
 // otvorena, sužava se ili uklanja. Pozivi modela dolaze izvana, svaki sa svojim ključem naplate i oporavkom.
 import type { CitationStyleChoice } from '../academic/citation-style'
+import { ownNumbers } from '../empirical/data/check'
 import { citationEvidence } from '../evidence/citation-evidence'
 import type { EvidenceSourceRecord } from '../evidence/types'
 import type { EvidenceSnapshot, WritingTask, WritingTaskContext } from '../manuscript/ai-task-contract'
@@ -55,14 +56,14 @@ export async function repairServerChapter(input: ServerRepairInput): Promise<Ser
   if (!parsed.ok) return null
   const records = recordsFromEvidence(input.all)
   const evidence = citationEvidence(text, input.own, input.all, sources)
-  const findings = mergeFindings(scanChapterCitations(text, sources, evidence).findings, parsed.findings)
+  const findings = mergeFindings(scanChapterCitations(text, sources, evidence, ownNumbers(manuscript)).findings, parsed.findings)
   if (!findings.length) return null
   let index = 0
   const ask = (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>) => { index += 1; return input.call(task, context, index) }
   const result = await repairSources({
     text, findings, material: { sources, records, abstractFirstPage: manuscript.meta?.unitId === 'fpzg' }, evidence,
     style: { key: style.key, pages: style.pages, footnotes: style.footnotes, numeric: style.numeric },
-    protection: protectionFor(manuscript), budget: { calls: input.spent, searches: 0 }, signal: new AbortController().signal,
+    protection: protectionFor(manuscript), ...ownNumbers(manuscript), budget: { calls: input.spent, searches: 0 }, signal: new AbortController().signal,
     ports: {
       propose: (repairItems, passages) => ask({ kind: 'source_repair', sectionId }, { repairItems, ...(passages.length ? { evidence: passages } : {}) }),
       check: (chapterText, passages) => ask({ kind: 'citation_check', sectionId }, { chapterText, ...(passages.length ? { evidence: passages } : {}), ...(records.length ? { fullTextIds: records.map((record) => record.sourceId) } : {}) }),

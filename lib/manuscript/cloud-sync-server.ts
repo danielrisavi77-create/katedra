@@ -127,6 +127,9 @@ export async function deleteAllSyncedManuscripts(supabase: SupabaseLike, user: S
 /** Koliko bajtova rukopisa ide u samu datoteku izvoza računa; ostali se preuzimaju po radu (granica odgovora funkcije je oko 6 MB). */
 export const MANUSCRIPT_EXPORT_INLINE_BYTES = 4 * 1024 * 1024
 
+/** Najviše redaka koje PostgREST vraća odjednom; pun popis znači da ih može biti još, pa izvoz to mora reći. */
+export const MANUSCRIPT_EXPORT_MAX = 1_000
+
 export type ExportedManuscript = ReturnType<typeof summary> & { manuscript: unknown }
 
 /**
@@ -134,12 +137,13 @@ export type ExportedManuscript = ReturnType<typeof summary> & { manuscript: unkn
  * kad ga aplikacija više ne bi prihvatila. Ne ovisi o zastavici sinkronizacije: kopije spremljene ranije i dalje su njegove.
  * `ok: false` znači da se stanje ne zna, pa pozivatelj ne smije tvrditi da rukopisa nema.
  */
-export async function exportSyncedManuscripts(supabase: SupabaseLike, userId: string, enabled = manuscriptSyncEnabled()): Promise<{ ok: false } | { ok: true; manuscripts: ExportedManuscript[]; contentFailed: boolean }> {
-  const { data, error } = await supabase.from(TABLE).select(SUMMARY_COLUMNS).eq('user_id', userId).order('updated_at', { ascending: false }).limit(100)
-  if (error) return !enabled && isMissingTable(error) ? { ok: true, manuscripts: [], contentFailed: false } : { ok: false }
+export async function exportSyncedManuscripts(supabase: SupabaseLike, userId: string, enabled = manuscriptSyncEnabled()): Promise<{ ok: false } | { ok: true; manuscripts: ExportedManuscript[]; contentFailed: boolean; truncated: boolean }> {
+  const { data, error } = await supabase.from(TABLE).select(SUMMARY_COLUMNS).eq('user_id', userId).order('updated_at', { ascending: false }).limit(MANUSCRIPT_EXPORT_MAX)
+  if (error) return !enabled && isMissingTable(error) ? { ok: true, manuscripts: [], contentFailed: false, truncated: false } : { ok: false }
   const rows = (Array.isArray(data) ? data : []).map(summary)
   let left = MANUSCRIPT_EXPORT_INLINE_BYTES
-  const inline = rows.filter((row) => {
+  // Najviše 100 ključeva u jednom upitu (duljina adrese); ostali radovi dobivaju poveznicu kao i veliki.
+  const inline = rows.slice(0, 100).filter((row) => {
     const fits = row.bytes <= left
     if (fits) left -= row.bytes
     return fits
@@ -148,7 +152,7 @@ export async function exportSyncedManuscripts(supabase: SupabaseLike, userId: st
     ? await supabase.from(TABLE).select('project_key, manuscript').eq('user_id', userId).in('project_key', inline)
     : { data: [], error: null }
   const byKey = new Map(((content.error ? [] : content.data) as any[]).map((row) => [row.project_key, row.manuscript]))
-  return { ok: true, manuscripts: rows.map((row) => ({ ...row, manuscript: byKey.get(row.projectKey) ?? null })), contentFailed: Boolean(content.error) }
+  return { ok: true, manuscripts: rows.map((row) => ({ ...row, manuscript: byKey.get(row.projectKey) ?? null })), contentFailed: Boolean(content.error), truncated: rows.length >= MANUSCRIPT_EXPORT_MAX }
 }
 
 /** Jedan vlastiti rukopis s računa, bez izmjena (isti oblik kao lokalni backup, pa se može vratiti u aplikaciju). */

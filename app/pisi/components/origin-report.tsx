@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import type { readAiLedger } from '../../../lib/manuscript/ai-ledger'
+import type { AiLedgerSnapshot } from '../../../lib/manuscript/ai-ledger'
 import type { MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import type { OriginState } from '../../../lib/manuscript/origin-log'
 import { buildOriginReport, formatDay, plural, share, type OriginReport } from '../../../lib/manuscript/origin-report'
@@ -20,7 +20,7 @@ export function OriginReportLauncher({ manuscript, tasks, readOrigin, versionHis
   tasks: readonly MentorTaskV1[]
   readOrigin: () => OriginState | null
   versionHistory?: VersionHistory
-  aiLedger?: ReturnType<typeof readAiLedger>
+  aiLedger?: AiLedgerSnapshot
   log: ReadonlyArray<{ occurredAt: string; action: string; sectionId: string }>
 }) {
   const [report, setReport] = useState<{ value: OriginReport; createdAt: Date } | null>(null)
@@ -29,14 +29,14 @@ export function OriginReportLauncher({ manuscript, tasks, readOrigin, versionHis
     value: buildOriginReport({
       manuscript, tasks, log, origin: readOrigin(),
       versions: versionHistory?.versions ?? [], versionStatus: versionHistory?.status ?? 'unavailable',
-      aiEntries: aiLedger?.entries ?? [], aiStatus: aiLedger?.status ?? 'unavailable',
+      aiEntries: aiLedger?.entries ?? [], aiStatus: aiLedger?.status ?? 'unavailable', aiIncomplete: Boolean(aiLedger?.gaps?.lost || aiLedger?.gaps?.failedWrites),
     }),
   })
   return (
     <div className="pis-origin-entry">
       <h4>{TITLE}</h4>
       <p>Pregled nastanka rada po danima i udio Katedre. Sam odlučuješ kome ga daješ.</p>
-      <button type="button" className="pis-primary-button" onClick={open}>Otvori izvještaj</button>
+      <button type="button" className="pis-primary-button" disabled={versionHistory?.status === 'loading'} onClick={open}>Otvori izvještaj</button>
       {report && <OriginReportDialog report={report.value} createdAt={report.createdAt} title={manuscript.title} onClose={() => setReport(null)} />}
     </div>
   )

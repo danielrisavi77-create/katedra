@@ -5,7 +5,7 @@
 
 import { assembleBody } from './autopilot'
 import { citationUsage } from './citation-check'
-import { keyOrder, numbersFrom, numericFamily, renderCitationKeys } from './citation-keys'
+import { keyOrder, numbersFrom, numericFamily, parenthesizedNumbers, renderCitationKeys, squareNumbers } from './citation-keys'
 import { countDocumentWords, documentText } from './model'
 import { referenceSegments, referenceText, type ReferenceFormatOptions } from './reference-format'
 import { authorsToCheck, firstAuthorLabel, normalizeAuthorList } from '../academic/author-names'
@@ -37,18 +37,17 @@ export function referenceEntryText(source: ManuscriptSourceV1, options: Referenc
 /** Redni broj ispred stavke numeriranog popisa: "[3] " u IEEE-u, inače "3. ". */
 export const referenceNumber = (position: number, style: string | null | undefined): string => (numericFamily(style) === 'ieee' ? `[${position}] ` : `${position}. `)
 
-/** Interval ili raspon vrijednosti u uglatoj zagradi ("95 % IP [0,31; 0,55]") izgleda kao brojčani citat, a nije: citat nema decimala ni nule. */
-const INTERVAL = /\[\s*[-−]?\d+(?:[.,]\d+)?\s*[;,–-]\s*[-−]?\d+(?:[.,]\d+)?\s*\]/g
-function withoutIntervals(text: string): string {
-  return text.replace(INTERVAL, (match, at: number) => (/(?<!\d)0[.,]\d|[-−]\d+[.,]\d/.test(match) || /(?:\bIP|\bCI|interval\p{L}*|raspon\p{L}*)\s*[=:]?\s*$/iu.test(text.slice(Math.max(0, at - 40), at)) ? ' ' : match))
-}
-
 /** Popis literature za tekst rada; `style` je stil rada (manuscriptCitationStyle, format.citation), o njemu ovisi poredak. */
-export function citedReferenceList(bodyText: string, sources: readonly ManuscriptSourceV1[], style?: string | null): CitedReferenceList {
-  const text = withoutIntervals(bodyText)
+export function citedReferenceList(text: string, sources: readonly ManuscriptSourceV1[], style?: string | null): CitedReferenceList {
   let usage = citationUsage(text, sources)
   // Stil autor-godina: broj u uglatoj zagradi nije citat ni kad ga je parser tako pročitao. Prije je jedan interval pouzdanosti cijeli
   // popis po APA-i pretvorio u numeriran, neabecedan i s necitiranim djelima (test engina 2026-12-22, psihologija).
+  // Tekst s ključevima: goli broj je stari citat samo u obliku stila rada. U IEEE radu "(3)" je nabrajanje, jednadžba ili vrijednost,
+  // u Vancouveru "[3]" nije citat. Prije je jedna takva zagrada vratila cijelu knjižnicu, s necitiranim djelima (strojarstvo, out13).
+  if (usage.numeric && usage.keyed && numericFamily(style)) {
+    const foreign = numericFamily(style) === 'ieee' ? parenthesizedNumbers(text) : squareNumbers(text)
+    if (foreign.length) usage = citationUsage(foreign.reduceRight((out, item) => out.slice(0, item.at) + ' '.repeat(item.raw.length) + out.slice(item.at + item.raw.length), text), sources)
+  }
   if (usage.numeric && style && !numericFamily(style) && usage.recognized.length > 0) usage = citationUsage(text.replace(/\[[\d\s,.;–-]+\]/g, ' '), sources)
   // Goli brojevi: [3] je treći izvor knjižnice (tako ga čita i provjera). Popis zadržava taj poredak i ne prorjeđuje se.
   if (usage.numeric) return { entries: [...sources], omitted: [], missing: usage.unmatched, ambiguous: [], filtered: false, numbered: true, legacyNumbers: true }
@@ -91,6 +90,9 @@ function sourceName(source: ManuscriptSourceV1): string {
   return [author, source.year].filter(Boolean).join(' ') || source.title
 }
 
+/** Rečenice napomene iz registra koje traže provjeru; atribucija registra i poveznica ne idu u napomenu. */
+const registryDoubt = (notes: string | undefined): string => (notes ?? '').replace(/^Izvor metapodataka:.*?https?:\S+\s*/, '').split(/(?<=[.!?])\s+(?=\p{Lu})/u).filter((part) => /provjeri/i.test(part)).join(' ')
+
 /** Kratka napomena studentu: što je ostalo izvan popisa literature rada i koji citati nemaju izvor. Prazno kad nema što reći. */
 /** Opisuju otvoreno mjesto i ne daju nalog: izvore popravlja Katedra (finding-note.ts), a student vidi što je ostalo. */
 export function referenceNotes(list: CitedReferenceList): string[] {
@@ -111,6 +113,11 @@ export function referenceNotes(list: CitedReferenceList): string[] {
     notes.push(`Tekst citira ${sourceName(group[0])}, a popis ima ${group.length} djela istih autora iz te godine (${group.map((source) => source.title).join('; ')}). Iz teksta se ne vidi na koje se djelo citat odnosi; u popisu su zato sva, bez slova uz godinu (${group[0].year}a, ${group[0].year}b).`)
   }
   const authors = list.entries.flatMap((source) => authorsToCheck(source.authors))
+  const incomplete = list.entries.filter((source) => /^(?:article|chapter|conference)$/.test(source.type ?? '') && !source.venue?.trim())
+  if (incomplete.length) notes.push(`Zapis bez časopisa ili knjige u kojoj je rad objavljen: ${incomplete.map((source) => `${sourceName(source)} (${source.title})`).join('; ')}. Podatak nije nađen u registru; stoji na prvoj stranici rada.`)
+  // Napomene registra (urednici umjesto autora, različite godine) dosad je student vidio samo u Literaturi projekta.
+  const doubtful = list.entries.flatMap((source) => { const note = registryDoubt(source.notes); return note ? [`${sourceName(source)}: ${note}`] : [] })
+  if (doubtful.length) notes.push(`Zapis u popisu literature treba provjeriti. ${doubtful.join(' ')}`)
   if (authors.length) notes.push(`Zapis autora možda nije točan, pa ime u popisu može odstupati od izvora: ${authors.join('; ')}.`)
   return notes
 }

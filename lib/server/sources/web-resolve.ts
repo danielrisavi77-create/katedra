@@ -137,7 +137,7 @@ export function hitAuthors(hit: Pick<WebHit, 'authors' | 'venue'>): SourceAuthor
 
 /** Poveznica pogotka vodi izravno na PDF (nastavak .pdf, islandora datastream, "/download/pdf/"). */
 export function isPdfUrl(url: string | null | undefined): boolean {
-  try { return /\.pdf$|\/datastream\/pdf(?:\/|$)|\/download\/pdf\//i.test(new URL(url ?? '').pathname) } catch { return false }
+  try { return /\.pdf$|-pdf-\d+$|\/datastream\/pdf(?:\/|$)|\/download\/pdf\//i.test(new URL(url ?? '').pathname) } catch { return false }
 }
 
 /** Autor tijela za pogodak bez osobe-autora: naziv tijela iz pogotka (izvor), samo za dokument sluzbene domene ili domene tog tijela. Inace null. */

@@ -8,7 +8,7 @@
 // [@...]) i fusnote.
 
 import { sectionRole } from '../../academic/section-roles'
-import { keyGroups, parenthesizedNumbers } from '../../manuscript/citation-keys'
+import { keyGroups, parenthesizedNumbers, squareNumbers } from '../../manuscript/citation-keys'
 import { footnotePieces, inlineFootnotes } from '../../manuscript/footnote-citations'
 import { escapeRegex, IZVOR, NASLOV_LIT, NATPIS, py, pyRound, sentences, withoutFootnoteBodies, words } from '../style/text'
 import { bezDijakritika, fixed, plen, STATE_SEVERITY, type QualityFinding, type QualityState } from '../numbers/common'
@@ -156,12 +156,10 @@ function isLiterature(naslov: string): boolean {
 
 // ------------------------------------------------------------- citanje rada
 
-const SQUARE_CITATION = /\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)(?:,\s*(?:str|p|pp)\.[^\]]*)?\]/g
-
 /** Citati odlomka u brojčanom ili pravnom dijalektu. Ključ izvora ([@...]) je citat prije izvoza u svakom dijalektu. */
 function dialectCitations(t: string, dialect: string): number {
   const keys = keyGroups(t, []).length
-  const square = Array.from(t.matchAll(SQUARE_CITATION)).filter((m) => !/(?:^|\D)0(?:\D|$)/.test(m[1])).length
+  const square = squareNumbers(t).length
   if (dialect === 'ieee') return keys + square
   if (dialect === 'vancouver') return keys + square + parenthesizedNumbers(t).length
   return keys + (t.match(/\^\[/g) ?? []).length + (t.match(/\[\^[^\]\n]+\](?!:)/g) ?? []).length + parseAuthorYear(withoutFootnoteBodies(t)).length

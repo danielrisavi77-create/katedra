@@ -35,6 +35,8 @@ export interface OriginReportInput {
   versionStatus: VersionHistoryStatus
   aiEntries: readonly AiLedgerEntry[]
   aiStatus: string
+  /** Dio evidencije nije sačuvan (granica, oštećen redak ili neuspjelo spremanje). */
+  aiIncomplete?: boolean
   log: ReadonlyArray<{ occurredAt: string; action: string; sectionId: string }>
   tasks: readonly MentorTaskV1[]
 }
@@ -106,7 +108,7 @@ function sourceOrigin(source: ManuscriptSourceV1): string {
   return provenance === 'registry' ? 'iz bibliografskog registra, pronašla Katedra' : provenance === 'web' ? 'iz web pretrage, pronašla Katedra' : NOT_RECORDED
 }
 
-export function buildOriginReport({ manuscript, origin, versions, versionStatus, aiEntries, aiStatus, log, tasks }: OriginReportInput): OriginReport {
+export function buildOriginReport({ manuscript, origin, versions, versionStatus, aiEntries, aiStatus, aiIncomplete, log, tasks }: OriginReportInput): OriginReport {
   const sum: OriginTotals = { katedra: 0, student: 0, unknown: 0 }
   const paragraphs = { katedra: 0, revised: 0, student: 0, unknown: 0, total: 0 }
   const sections = [...manuscript.sections].sort((a, b) => a.order - b.order).map((section): OriginRow => {
@@ -166,9 +168,9 @@ export function buildOriginReport({ manuscript, origin, versions, versionStatus,
   }
   if (unmeasured) gaps.push(`Katedrin tekst prihvaćen je još ${plural(unmeasured, 'put', 'puta', 'puta')} bez zabilježenog broja riječi. Koliko ga je ostalo u radu nije zabilježeno.`)
   if (versionStatus !== 'available') gaps.push('Povijest verzija nije dostupna.')
-  else gaps.push('Čuva se najviše 15 zadnjih verzija. Starije nisu sačuvane.')
+  else gaps.push('Čuvaju se samo zadnje verzije. Starije nisu sačuvane.')
   if (aiStatus !== 'available') gaps.push('Evidencija zahtjeva Katedri nije dostupna.')
-  else if (aiEntries.length >= 200) gaps.push('Čuva se 200 zadnjih zahtjeva Katedri. Stariji nisu sačuvani.')
+  else if (aiIncomplete) gaps.push('Dio zahtjeva Katedri nije sačuvan u evidenciji.')
   gaps.push('Rad na drugom uređaju ili u Wordu nije zabilježen.')
 
   return {

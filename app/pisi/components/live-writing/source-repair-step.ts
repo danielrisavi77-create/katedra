@@ -1,6 +1,7 @@
 // Korak iza provjere citata u pregledniku: spaja popravak izvora (lib/manuscript/source-repair) s postojećim putevima.
 // Pozivi modela idu kroz /api/chat (prijava, proračun, naplata i pravila ustanove kao i pisanje), a novi izvor istom
 // pretragom registara, istim potpisanim probirom i istim dohvatom otvorenog teksta kao korak "Izvori".
+import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
 import type { EvidenceStore } from '../../../../lib/evidence/store'
 import type { EvidenceSourceRecord } from '../../../../lib/evidence/types'
@@ -93,7 +94,7 @@ export async function repairChapterSources(input: SourceRepairStepInput): Promis
     const result = await repairSources({
       text: base, findings: chapter.citations.findings, material: { sources, records, abstractFirstPage: manuscript.meta?.unitId === 'fpzg' },
       evidence: citationEvidence(base, own, other, sources), style: { key: style.key, pages: style.pages, footnotes: style.footnotes, numeric: style.numeric },
-      protection: protectionFor(manuscript), previous: chapter.sourceRepair ?? null, budget: sessionBudget(manuscript.projectId, input.session, apply), signal,
+      protection: protectionFor(manuscript), ...ownNumbers(manuscript), elsewhere: Object.entries(input.session().chapters).filter(([id]) => id !== taskId).map(([, other]) => other.text).join('\n\n'), previous: chapter.sourceRepair ?? null, budget: sessionBudget(manuscript.projectId, input.session, apply), signal,
       ports: {
         propose: (repairItems, evidence, list) => streamAiTask({ manuscript: withSources(list), task: { kind: 'source_repair', sectionId }, context: { repairItems, ...(evidence.length ? { evidence } : {}) }, signal, onResponse: input.onResponse, onText: () => {} }),
         check: (chapterText, evidence, list) => streamAiTask({

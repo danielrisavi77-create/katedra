@@ -114,6 +114,20 @@ export function createManuscript({
   }
 }
 
+/** Ima li rad ijedan zapis u poglavljima: tekst, tablicu, prikaz ili sliku. */
+export function hasWrittenContent(manuscript: ManuscriptV1): boolean {
+  return manuscript.sections.some((section) => section.content.content?.some((block) => !['paragraph', 'heading'].includes(block.type ?? '') || Boolean(block.content?.length)))
+}
+
+/** Plan: poglavlja drukčija od početnog sadržaja ili s ciljanim opsegom. */
+export function hasOutlinePlan(manuscript: ManuscriptV1): boolean {
+  const outline = OUTLINES[manuscript.workType]
+  return manuscript.sections.length !== outline.length || manuscript.sections.some((section) => Boolean(section.targetWords) || !outline.some(([title]) => title === section.title))
+}
+
+/** Ima li rad nešto što bi student izgubio. Naslov i podaci o studiju dolaze i s računa, pa nisu dokaz. */
+export const hasOwnWork = (manuscript: ManuscriptV1): boolean => hasWrittenContent(manuscript) || manuscript.sources.length > 0 || hasOutlinePlan(manuscript)
+
 /** Riječi glavnog teksta; fusnote se ne broje (opseg rada broji tekst, bilješke su ispod crte). */
 export function countDocumentWords(node: TiptapNode | null | undefined): number {
   const text = collectText(node, false).trim()
@@ -144,8 +158,17 @@ function subheadingNode(paragraph: string): TiptapNode | null {
   return { type: 'heading', attrs: { level: depth >= 3 ? 3 : 2 }, content: [{ type: 'text', text: paragraph }] }
 }
 
+/** Prikaz koji je model razdvojio praznim redcima (natpis, retci, izvor) opet je jedan blok, inače ostaje samo natpis. */
+const joinedDrawings = (text: string): string => text.replace(/^((?:Dijagram|Grafikon)(?: \d+\.?)? \((?:tijek|hijerarhija|uzrok|crta|matrica|stupci|linija)\):[^\n]*)\s*\n+((?:[ \t]*\|[^\n]*\n)+)\s*(Izvor:)/gmu, (_whole, head: string, rows: string, source: string) => `${head.trimEnd()}\n${rows}${source}`)
+
+/**
+ * Tablica koju je model napisao u jednom odlomku (natpis, retci i izvor bez praznog retka): razdvojena je oblik koji withMarkdownTables
+ * čita. Bez toga su obje tablice probnog rada iz strojarstva u Word išle kao okomite crte (provjera prikaza, 2026-12-24).
+ */
+const separatedTables = (text: string): string => text.replace(/^((?:Tablica|Tabela)[ \t]+\d+[^\n|]*)\n((?:[ \t]*\|[^\n]*\|[ \t]*(?:\n|$))+)(Izvor:[^\n]*)?/gmu, (_whole, caption: string, rows: string, source?: string) => [caption, rows.trimEnd(), source].filter(Boolean).join('\n\n') + (source ? '' : '\n'))
+
 export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
-  const content = withMarkdownTables(text
+  const content = withMarkdownTables(separatedTables(joinedDrawings(text))
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)

@@ -62,9 +62,10 @@ export function protectedReason(sentence: string, finding: Pick<CitationFinding,
   const groups = citationGroups(sentence, sources)
   const cited = groups.flatMap((group) => group.pieces.map((piece) => piece.sourceId))
   if (sources.some((source) => source.type?.trim().toLowerCase() === 'dataset' && source.origin !== 'registry' && cited.includes(source.id))) return 'Rečenica se poziva na tvoje podatke, pa je Katedra ne mijenja.'
+  if (protection.hasStudentData && finding.problem === 'brojka_bez_izvora') return 'Brojka može biti iz tvojih podataka. Potvrdi odakle je.'
   const numbers = claimNumbers(claimOf(sentence, sources)).map(canonical)
   if (numbers.some((number) => protection.numbers.has(number))) return 'Rečenica nosi brojku iz tvojih podataka, pa je Katedra ne mijenja.'
-  if (protection.hasStudentData && numbers.length && (finding.problem === 'brojka_bez_izvora' || !cited.length)) return 'Brojka može biti iz tvojih podataka. Potvrdi odakle je.'
+  if (protection.hasStudentData && numbers.length && !cited.length) return 'Brojka može biti iz tvojih podataka. Potvrdi odakle je.'
   // "(Autor 2018, [TREBA IZVOR])": sekundarni navod; izvornik zna samo onaj tko ga je čitao.
   if (/\([^()]*\[TREBA IZVOR\][^()]*\)/.test(sentence)) return 'Sekundarni navod čeka izvornik koji imaš samo ti.'
   return null

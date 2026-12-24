@@ -10,7 +10,9 @@ import { splitInlineFootnotes } from '../../../../lib/manuscript/footnotes'
 import { documentText, plainTextDocument } from '../../../../lib/manuscript/model'
 import { tableData } from '../../../../lib/manuscript/tables'
 import type { LiveChapter, LiveSession, LiveTask } from '../../../../lib/manuscript/live-writing'
-import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
+import { storedAiStatement } from '../../../../lib/manuscript/ai-statement'
+import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
+import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { ChapterChecks, ChapterNotes } from './chapter-checks'
 import { AgentMark, StudioIcon } from './studio-icons'
 import { AGENT_NAME, markerLabel, paragraphNotes, type MarginNote, type StudioAgentKey } from './studio-model'
@@ -224,15 +226,17 @@ export function ChapterView({ task, chapter, session, interactive, busy, actions
   )
 }
 
-export function StatementCard({ session, context, font }: { session: LiveSession; context: ProseContext; font: string }) {
+/** Izjava se svaki put slaže iz zapisa, pa ni stari projekti ne prikazuju tekst koji je nekad napisao model. */
+export function StatementCard({ session, manuscript, context, font }: { session: LiveSession; manuscript?: ManuscriptV1 | null; context: ProseContext; font: string }) {
   const statement = session.statement
   if (!statement) return null
+  const text = manuscript ? storedAiStatement(getBrowserStorage(), manuscript).text : statement.text
   return (
     <section className="lws-statement" id="lws-card-statement" aria-label="Izjava o korištenju AI alata" aria-busy={statement.streaming}>
       <header className="lws-card-head"><h3>Izjava o korištenju AI alata</h3></header>
-      <p className="lws-cite-scope">{statement.verify ? 'Provjeri traži li fakultet izjavu o korištenju AI alata. Ovo je samo prijedlog i nije dodan u rukopis.' : 'Profil fakulteta traži izjavu. Ovo je podloga i nije dodana u rukopis: vrijedi obrazac fakulteta.'}</p>
+      <p className="lws-cite-scope">Složeno iz zapisa o korištenju, bez AI-ja. Nije dodano u rukopis. Dopuni i potvrdi u Predaji. {statement.verify ? 'Provjeri traži li tvoj fakultet svoj obrazac.' : 'Profil fakulteta traži izjavu. Ako postoji službeni obrazac, vrijedi on.'}</p>
       {statement.policyNotice && <p className="lws-note is-warning" role="note">{statement.policyNotice}</p>}
-      <div className="lws-prose" data-streaming={statement.streaming || undefined}><Prose text={statement.text} streaming={Boolean(statement.streaming)} context={{ ...context, onOpenSource: undefined }} font={font} /></div>
+      <div className="lws-prose" data-streaming={statement.streaming || undefined}><Prose text={text} streaming={Boolean(statement.streaming)} context={{ ...context, onOpenSource: undefined }} font={font} /></div>
     </section>
   )
 }

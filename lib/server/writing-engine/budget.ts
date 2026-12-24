@@ -30,12 +30,18 @@ export interface ContextLimits {
   evidenceTop: number
   /** Kraj prethodnog poglavlja (chapter_draft). */
   previousChars: number
+  /** Rezultati, tablice i odluke iz ranijih poglavlja (carry-over.ts; chapter_draft i sažetak). */
+  carriedChars: number
   /** Popis poglavlja iz plana i planirani prikazi (chapter_draft). */
   planChars: number
   /** Outline rukopisa (naslovi ostalih sekcija). */
   outlineChars: number
   /** Popis izvora: retci izvora s građom i izvaci sažetaka (source-context.ts). */
   sourcesChars: number
+  /** Cijeli sažeci izvora koje plan dodjeljuje dijelu, iznad izvadaka (source-context.ts). */
+  plannedAbstractsChars: number
+  /** Cijeli sažeci ostalih izvora: pune samo mjesto koje bi ostalo prazno. */
+  otherAbstractsChars: number
   /** Kratki retci izvora bez građe ("samo metapodaci"), buildSourceParts().metadataOnly. */
   metadataOnlyChars: number
   /** Skraćeni prikaz poglavlja za sažetak i završni pregled. */
@@ -55,9 +61,12 @@ export const FULL_LIMITS: Readonly<ContextLimits> = {
   evidenceExtra: WRITING_TASK_LIMITS.evidencePassages,
   evidenceTop: EVIDENCE_TOP,
   previousChars: 4_200,
+  carriedChars: 8_000,
   planChars: TASK_INPUT_CAP,
   outlineChars: TASK_INPUT_CAP,
   sourcesChars: TASK_INPUT_CAP,
+  plannedAbstractsChars: TASK_INPUT_CAP,
+  otherAbstractsChars: TASK_INPUT_CAP,
   metadataOnlyChars: TASK_INPUT_CAP,
   bodyChars: TASK_INPUT_CAP,
   previousPlanChars: TASK_INPUT_CAP,
@@ -76,6 +85,8 @@ export type CutStep = LimitKey | { key: LimitKey; floor: number }
 export const OUTLINE_FLOOR = 1_800
 export const PLAN_FLOOR = 1_200
 export const PREVIOUS_FLOOR = 2_100
+/** Glavne tablice i izračuni ranijih poglavlja stanu u ovoliko; ispod toga zaključak opet ostaje bez brojki. */
+export const CARRIED_FLOOR = 2_500
 
 /** Isto brojanje kao countChatInputChars za poruke s tekstualnim sadržajem. */
 export function messagesChars(messages: ReadonlyArray<{ content: string }>): number {

@@ -1,4 +1,4 @@
-import { baseCandidate, cleanDoi, registryFirstPage, registryPages, registryVolume, institutionName, isAffiliation, isHttpUrl, normalizeLanguage, plainQuery, stripTags } from '../normalize'
+import { baseCandidate, cleanDoi, registryFirstPage, registryPages, registryVolume, institutionName, isAffiliation, isHttpUrl, normalizeAuthor, normalizeLanguage, plainQuery, stripTags } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface CrossrefItem {
@@ -6,7 +6,9 @@ interface CrossrefItem {
   title?: string[]
   author?: Array<{ family?: string; given?: string; name?: string; sequence?: string }>
   editor?: Array<{ family?: string; given?: string; name?: string; sequence?: string }>
+  /** Najraniji datum objave: uz članak je to često mrežna objava prije izlaska sveska. */
   issued?: { 'date-parts'?: number[][] }
+  'published-print'?: { 'date-parts'?: number[][] }
   'container-title'?: string[]
   type?: string
   abstract?: string
@@ -44,6 +46,17 @@ function withoutAffiliations(list: NonNullable<CrossrefItem['author']>): NonNull
   return list.filter((a) => !bodies.includes(a) || !(twoFirst || repeated(a.name as string) || isAffiliation(a.name as string)))
 }
 
+/**
+ * Godina članka je godina sveska u kojem je tiskan, a ne ranije mrežne objave (nalaz sudaca 2026-12-24: svezak iz 2016.
+ * naveden kao 2015.). `onlineYear`: registar tiskanu godinu ne zna, pa datum može biti i naknadno postavljanje starog broja na mrežu.
+ */
+function yearOf(item: CrossrefItem, type: SourceType): Pick<SourceCandidate, 'year' | 'onlineYear'> {
+  const issued = item.issued?.['date-parts']?.[0]?.[0] ?? null
+  if (type !== 'article' && !(type === 'conference' && item.volume)) return { year: issued }
+  const print = item['published-print']?.['date-parts']?.[0]?.[0]
+  return print ? { year: print } : { year: issued, ...(issued ? { onlineYear: true } : {}) }
+}
+
 const people = (list: CrossrefItem['author']) => withoutAffiliations(list ?? []).filter((a) => a.family || a.name).map((a) => ({ family: a.family ?? a.name ?? '', given: a.given ?? '' }))
 
 export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCandidate | null {
@@ -55,11 +68,12 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
   void pdfLink // Crossref linkovi nisu dokaz otvorenog pristupa; OA url dolazi samo iz Unpaywalla/OpenAlexa.
   const authors = people(item.author)
   const editors = type === 'book' && !authors.length ? people(item.editor) : []
+  const bookEditors = type === 'chapter' && !authors.length ? people(item.editor).map(normalizeAuthor) : []
   const [first, last] = (item.page ?? '').trim().split(/\s*[-–]\s*/)
   const candidate = baseCandidate('crossref', doi, now, {
     title, doi, type,
     authors: editors.length ? editors : authors,
-    year: item.issued?.['date-parts']?.[0]?.[0] ?? null,
+    ...yearOf(item, type),
     venue: item['container-title']?.[0] ?? (type === 'book' || type === 'report' ? item.publisher?.trim() || null : null),
     ...(type === 'book' || type === 'chapter' ? { place: item['publisher-location']?.trim() || undefined } : {}),
     url: isHttpUrl(item.URL) ? item.URL : `https://doi.org/${doi}`,
@@ -70,10 +84,11 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     firstPage: type === 'book' ? null : registryFirstPage(first, last),
     ...(type === 'book' ? {} : { volume: registryVolume(item.volume), issue: registryVolume(item.issue), pages: registryPages(first, last) ?? registryPages(item['article-number'], null) ?? undefined }),
   })
+  if (bookEditors.length) return { ...candidate, bookEditors }
   return editors.length ? { ...candidate, registryNote: EDITORS_NOTE } : candidate
 }
 
-const SELECT = 'DOI,title,author,editor,issued,container-title,publisher,publisher-location,type,abstract,is-referenced-by-count,URL,page,volume,issue,article-number'
+const SELECT = 'DOI,title,author,editor,issued,published-print,container-title,publisher,publisher-location,type,abstract,is-referenced-by-count,URL,page,volume,issue,article-number'
 
 export const crossref: SourceConnector = {
   id: 'crossref',

@@ -52,6 +52,14 @@ describe('glavni tekst stranice', () => {
     expect(decodeHtml(bytes, 'text/html; charset=windows-1250')).toContain('Zaštita')
     expect(pageText('<p>Za&scaron;tita osobnih podataka &ndash; vodi&#269; za radnike.</p>').blocks[0].text).toBe('Zaštita osobnih podataka – vodič za radnike.')
   })
+  it('zatvaranje bez para ne pretražuje sve otvorene oznake', () => {
+    const cost = (html: string) => { const before = process.cpuUsage(); pageText(html); const used = process.cpuUsage(before); return used.user + used.system }
+    // Isti broj oznaka, jednom plitko i jednom ispod 399 otvorenih: dubina ne smije višestruko podići trošak.
+    const stray = '</i>'.repeat(200_000)
+    cost(stray)
+    expect(cost('<b>'.repeat(399) + stray)).toBeLessThan(cost(stray) * 4 + 200_000)
+    expect(pageText(`<div><p>Prvi odlomak ima dovoljno teksta.</i></b></p><p>Drugi odlomak ima dovoljno teksta.</p></div>`).blocks.map((block) => block.text).join('\n')).toBe('Prvi odlomak ima dovoljno teksta.\nDrugi odlomak ima dovoljno teksta.')
+  })
   it('pokvaren i duboko ugniježđen HTML ne ruši i ne koči obradu', () => {
     const started = Date.now()
     pageText('<b>'.repeat(200_000) + '</i>'.repeat(200_000))

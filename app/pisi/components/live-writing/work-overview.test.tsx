@@ -83,7 +83,7 @@ describe('Pregled rada', () => {
     const user = userEvent.setup()
     const panel = await openTab('Provjera')
     expect(panel.queryByRole('region', { name: 'Popravljeno bez tebe' })).toBeNull()
-    await user.click(panel.getByRole('button', { name: 'Vrati verziju: Prije izmjena' }))
+    await user.click(await panel.findByRole('button', { name: 'Vrati verziju: Prije izmjena' }))
     expect(onRestoreVersion).not.toHaveBeenCalled()
     await user.click(panel.getByRole('button', { name: 'Potvrdi' }))
     expect(onRestoreVersion).toHaveBeenCalledTimes(1)

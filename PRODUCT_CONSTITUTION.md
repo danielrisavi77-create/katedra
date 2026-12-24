@@ -124,17 +124,15 @@ unutar te specifikacije, isključivo preko plaćenih API poziva.
 6. **Trošak:** naplata se računa po stvarnom modelu i stvarnoj potrošnji tokena; cilj je najbolji
    rezultat uz najmanji trošak (skupi model za pisanje, jeftini za provjere, priručna memorija gdje može).
 
-## Smjer proizvoda (odluka vlasnika, 11. 12. 2026.)
+## Smjer proizvoda (odluka vlasnika, 11. 12. 2026.; izmijenjena 24. 12. 2026.)
 
-Katedra služi dvije svrhe, i svaka ima svoja pravila.
+**Za studente, samo transparentan asistent.** Student dobiva pomoć koja je vidljiva i provjerljiva:
+izjava o korištenju AI alata, uvid mentora, studentove izmjene i studentovo odobrenje svakog teksta,
+uz poštivanje pravila njegova fakulteta. Katedra se ne reklamira kao usluga pisanja radova umjesto
+studenta.
 
-1. **Demonstracija za fakultete.** Katedra pokazuje koliko lako nastaje cjelovit rad usklađen s
-   pravilima fakulteta i sa stvarnim, provjerenim izvorima. Cilj demonstracije je uvjeriti fakultet da
-   se isplati kupiti Ductura, vlasnikov proizvod za fakultete. Demonstraciju vodi prezenter, ne student.
-2. **Za studente samo transparentan asistent.** Student dobiva pomoć koja je vidljiva i provjerljiva:
-   izjava o korištenju AI alata, uvid mentora, studentove izmjene i studentovo odobrenje svakog teksta,
-   uz poštivanje pravila njegova fakulteta. Katedra se ne reklamira kao usluga pisanja radova umjesto
-   studenta.
+Demonstracija za fakultete (`/demo`) uklonjena je odlukom vlasnika 24. 12. 2026. Katedra i Ductura su
+odvojeni proizvodi: Katedra ne prikazuje, ne reklamira i ne povezuje Ducturu.
 
 Posljedice:
 
@@ -143,16 +141,6 @@ Posljedice:
   izvore i rad koji student razumije i brani.
 - Izjava o korištenju AI alata i uvid mentora u način nastanka rada ostaju uključeni za studente. Ne
   postoji postavka ni način rada za studente koji ih isključuje.
-- Demo način rada namijenjen je isključivo prezentacijama za fakultete. To je stranica `/demo`, koja
-  se uključuje samo postavkom poslužitelja `KATEDRA_DEMO_MODE=true` i samo za potvrđene e-mail
-  adrese prezentatora iz `KATEDRA_DEMO_ACCOUNTS`; zadano je isključena i tada vraća 404. Nije put
-  prema studentskom proizvodu i ne mijenja ništa u pravilima iz točke 2.
-- Demonstracija ne daje nikakvu posebnu ovlast: projekt nastaje postojećim putem (`/api/state`) na
-  računu prezentatora, s nazivom koji počinje s "DEMO", a pisanje se naplaćuje normalno, s Passa
-  projekta ili iz novčanika računa.
-- Sve što se o Ducturi kaže u demonstraciji piše vlasnik, u jednoj datoteci (`app/demo/ductura-tekst.ts`);
-  dok je ne popuni, panel pokazuje vidljivu oznaku TODO. Katedra ne iznosi tvrdnje o Ducturi koje
-  vlasnik nije potvrdio.
 
 ## Commerce
 

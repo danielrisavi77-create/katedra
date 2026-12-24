@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { displayReferenceNotes, manuscriptDisplays, unreferencedDisplays } from './displays'
+import { displayReferenceNotes, manuscriptDisplays, missingDisplayNotes, missingDisplays, unreferencedDisplays } from './displays'
 import type { ManuscriptV1, TiptapNode } from './types'
 
 const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -31,5 +31,23 @@ describe('prikazi i njihovo spominjanje u tekstu', () => {
     const manuscript = work(section('a', 0, [para('Tablica 1. Rast'), table('Rast'), para('U tablici 12 su ostali podaci.')]))
     expect(unreferencedDisplays(manuscript)).toHaveLength(1)
     expect(displayReferenceNotes(work(section('a', 0, [para('U tablici 1 je rast.'), table('Rast')])))).toEqual([])
+  })
+})
+
+describe('prikaz koji tekst najavljuje, a rukopis ga nema', () => {
+  it('natpis i rečenica o shemi bez sheme se javljaju', () => {
+    const manuscript = work(section('a', 0, [para('Shema 1 prikazuje redoslijed koraka.'), para('Shema 1. Redoslijed koraka'), para('U tablici 1 je rast, a u tablici 2 pad.'), table('Rast')]))
+    expect(missingDisplays(manuscript)).toEqual(['Tablica 2', 'Shema 1'])
+    expect(missingDisplayNotes(manuscript)[0]).toContain('Tablica 2; Shema 1')
+    // Jedini prikaz je grafikon 1, pa shema nema svoj prikaz.
+    expect(missingDisplays(work(section('a', 0, [para('Grafikon 1 i shema 1 slijede.'), chart('Pad')])))).toEqual(['Shema 1'])
+  })
+  it('negativna kontrola: umetnut prikaz, tuđi prikaz u citatu, godina i postotak nisu nedostatak', () => {
+    const manuscript = work(section('a', 0, [
+      para('Tablica 1 i shema 1 stoje niže (Kos, 2018, tablica 4).'), table('Rast'), chart('Koraci'),
+      para('Slika 2018. godine bila je drukčija, a u tablici 12,5 posto nema.'),
+      { type: 'paragraph', content: [{ type: 'text', text: 'Pad je velik.' }, { type: 'footnote', attrs: { text: 'Kos, Navike, slika 7.' } }] },
+    ]))
+    expect(missingDisplayNotes(manuscript)).toEqual([])
   })
 })

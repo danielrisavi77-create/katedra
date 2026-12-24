@@ -91,3 +91,18 @@ describe('interval pouzdanosti nije brojčani citat', () => {
     expect(citedReferenceList('Prema [1; 2] i [3].', lib, 'ieee')).toMatchObject({ numbered: true, legacyNumbers: true })
   })
 })
+
+describe('sažetak s kongresa u svesku časopisa', () => {
+  const talk = src({ type: 'conference', title: 'Stres studenata', venue: 'Izmišljena psihijatrija', volume: '64', issue: 'S1', pages: '460' })
+  it('navodi se sa sveskom i brojem u svakom stilu, a ne kao prilog u zborniku', () => {
+    for (const style of ['apa', 'harvard', 'chicago', 'vancouver', 'ieee', 'fpzg']) {
+      const text = referenceText(talk, { style })
+      expect(text, style).toMatch(/64.*S1.*460/)
+      expect(text, style).not.toMatch(/\bU:? /)
+    }
+  })
+  it('negativna kontrola: prilog u zborniku ostaje prilog, i kad zbornik ima svezak', () => {
+    expect(referenceText({ ...talk, volume: undefined, issue: undefined, venue: 'Zbornik skupa' }, { style: 'apa' })).toContain('U Zbornik skupa (str. 460)')
+    expect(referenceText({ ...talk, venue: 'Proceedings of the Invented Conference' }, { style: 'apa' })).toContain('U Proceedings of the Invented Conference')
+  })
+})

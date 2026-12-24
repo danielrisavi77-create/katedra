@@ -74,6 +74,14 @@ describe('premješteni tekst uz praćene izmjene', () => {
     expect(result.messages[0]).toContain('praćene izmjene')
   }, 30_000)
 
+  it('mnogo nezatvorenih oznaka premještanja ne zauzima nit', async () => {
+    const hostile = await docxWith('<w:moveTo '.repeat(200_000))
+    const started = performance.now()
+    const { marks } = await acceptTrackedMoves(hostile)
+    expect(marks.moves).toBe(0)
+    expect(performance.now() - started).toBeLessThan(5_000)
+  }, 60_000)
+
   it('negativna kontrola: dokument bez izmjena vraća iste bajtove i nema napomene', async () => {
     const clean = await docxWith(p(run('Običan tekst.')))
     const { data, marks } = await acceptTrackedMoves(clean)

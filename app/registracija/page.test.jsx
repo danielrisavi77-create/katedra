@@ -77,7 +77,7 @@ describe('/registracija', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Registriraj se' }))
 
     await screen.findByRole('heading', { name: 'Provjeri e-mail' })
-    const expectedRedirect = `${window.location.origin}/auth/callback?redirect=${encodeURIComponent('/pisi?projectId=p-1')}`
+    const expectedRedirect = `${window.location.origin}/auth/callback?redirect=${encodeURIComponent('/pisi?projectId=p-1')}&povod=potvrda`
     expect(signUp).toHaveBeenCalledWith({
       email: 'student@example.com',
       password: 'correct horse battery staple',

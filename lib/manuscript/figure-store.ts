@@ -8,6 +8,7 @@ export interface StoredImage { bytes: Uint8Array; mime: 'image/png' | 'image/jpe
 export interface FigureStore {
   put(imageId: string, image: StoredImage): Promise<void>
   get(imageId: string): Promise<StoredImage | null>
+  remove(imageIds: readonly string[]): Promise<void>
   backend: 'indexeddb' | 'memory'
 }
 
@@ -17,6 +18,7 @@ export function createMemoryFigureStore(): FigureStore {
     backend: 'memory',
     async put(imageId, image) { data.set(imageId, { bytes: image.bytes.slice(), mime: image.mime }) },
     async get(imageId) { const image = data.get(imageId); return image ? { bytes: image.bytes.slice(), mime: image.mime } : null },
+    async remove(imageIds) { imageIds.forEach((id) => data.delete(id)) },
   }
 }
 
@@ -47,6 +49,12 @@ export function createIndexedDbFigureStore(databaseName = 'katedra-figures'): Fi
     async get(imageId) {
       const row = await req<{ bytes: Uint8Array; mime: StoredImage['mime'] } | undefined>((await db()).transaction(STORE).objectStore(STORE).get(imageId))
       return row ? { bytes: new Uint8Array(row.bytes), mime: row.mime } : null
+    },
+    async remove(imageIds) {
+      if (!imageIds.length) return
+      const tx = (await db()).transaction(STORE, 'readwrite')
+      imageIds.forEach((id) => tx.objectStore(STORE).delete(id))
+      await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error) })
     },
   }
 }

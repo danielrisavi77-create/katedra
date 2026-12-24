@@ -47,9 +47,10 @@ describe('izvadak sažetka', () => {
     expect(abstractExcerpt(full, 100)).toMatch(/^… Findings Our findings/)
     expect(abstractExcerpt(full, 100).length).toBeLessThanOrEqual(100)
   })
-  it('negativna kontrola: bez prepoznatog nalaza izvadak je i dalje početak sažetka', () => {
+  it('bez prepoznatog nalaza ostaje kraj sažetka, a ne uvod', () => {
     const plain = `${intro} ${methods}`
-    expect(plain.startsWith(abstractExcerpt(plain, 300).slice(0, -1))).toBe(true)
+    expect(abstractExcerpt(plain, 300)).toContain('Structural equation modeling was used')
+    expect(abstractExcerpt(plain, 300)).not.toContain('low-cost marketing tools')
   })
 })
 

@@ -9,7 +9,7 @@
 
 import { foldName } from '../academic/name-fold'
 import { citationUsage } from '../manuscript/citation-check'
-import { keyGroups, parenthesizedNumbers } from '../manuscript/citation-keys'
+import { keyGroups, parenthesizedNumbers, squareNumbers } from '../manuscript/citation-keys'
 import { checkArgument } from './argument/check-argument'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { institutionName } from '../server/sources/normalize'
@@ -338,7 +338,6 @@ function checkMarkers(manuscript: QualityManuscript, words: number, findings: Ru
 const TREBA_IZVOR_RE = /\[TREBA IZVOR\]/
 const TREBA_IZVOR_AFTER = /^\s*[.,;]?\s*\[TREBA IZVOR\]/
 const AUTHOR_YEAR = /\(([^()]*?\d{4}[a-z]?[^()]*?)\)/g
-const NUMERIC = /\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g
 const FOOTNOTE = /\[\^(\d+)\]|\^(\d+)\b|[¹²³⁴⁵⁶⁷⁸⁹⁰]+/g
 
 interface CitationScan {
@@ -374,7 +373,7 @@ function scanCitations(text: string): CitationScan {
   // nabrajanje "(1) prvi" nisu citat. Bez ovoga je rad u ovalnim zagradama imao gustoću citata nula.
   const keys = keyGroups(text, [])
   // U radu s uglatim zagradama "(15)" je broj jednadžbe ili nabrajanje.
-  const square = Array.from(text.matchAll(NUMERIC), (match) => match[1]).filter((inner) => !/(?:^|\D)0(?:\D|$)/.test(inner))
+  const square = squareNumbers(text).map((item) => item.inner)
   const rounded = keys.length ? [] : parenthesizedNumbers(text)
   const numeric: string[] = [...square, ...(rounded.length > pairs.length && rounded.length > square.length ? rounded.map((item) => item.inner) : [])]
   // Ključ izvora ([@...], brojčani stil prije izvoza) je citat; s popisom ga povezuje citationUsage.

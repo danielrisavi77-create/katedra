@@ -4,6 +4,8 @@
  * u lib/agents/autopilot-run.ts. Tekst poglavlja je prijedlog dok ga student ne prihvati.
  */
 
+import type { AiLedgerEntry, LedgerAction } from './ai-ledger'
+import { WHOLE_WORK } from './ai-ledger'
 import { isSourceRepairLog } from './source-repair/record'
 import type { SourceRepairLog } from './source-repair/types'
 import { isAnswerNotes } from '../academic/answer-notes'
@@ -21,10 +23,10 @@ export const SERVER_AUTOPILOT_STORAGE_PREFIX = 'katedra:server-autopilot:'
 /**
  * Najviše znakova odlomaka punog teksta koje studio zamrzava uz run autopilota (zbroj svih poglavlja). Po poglavlju
  * vrijede granice zahtjeva (WRITING_TASK_LIMITS.evidencePassages i evidenceChars); zbroj drži kontekst runa
- * (MAX_AGENT_CONTEXT_BYTES, 5 MB) daleko od granice i uz najveći rukopis: ×3 uz evidenceChars ×3 (30 poglavlja po
- * 36.000 znakova), uz rukopis od 400.000 znakova i najviše dva bajta po znaku i dalje ispod 3 MB.
+ * (MAX_AGENT_CONTEXT_BYTES, 5 MB) daleko od granice i uz najveći rukopis: 30 poglavlja po
+ * 54.000 znakova, uz rukopis od 400.000 znakova i najviše dva bajta po znaku i dalje ispod 4,1 MB.
  */
-export const SERVER_AUTOPILOT_EVIDENCE_CHARS = 1_080_000
+export const SERVER_AUTOPILOT_EVIDENCE_CHARS = 1_620_000
 const TERMINAL: ReadonlySet<string> = new Set(['completed', 'failed', 'blocked', 'cancelled'])
 
 export interface ServerRunStep {
@@ -75,6 +77,7 @@ export interface ServerAutopilotRun {
   status: string
   steps: ServerRunStep[]
   results: ServerRunResult[]
+  createdAt?: string
   /** Vrsta runa iz zamrznutog konteksta (GET /api/agent-runs/[runId]?flow=1). */
   flow?: 'autopilot' | 'regular' | 'unknown'
 }
@@ -132,7 +135,8 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
     }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
-  return { runId, status, steps, results, ...(flow ? { flow } : {}) }
+  const createdAt = str(body.run.created_at)
+  return { runId, status, steps, results, ...(createdAt ? { createdAt } : {}), ...(flow ? { flow } : {}) }
 }
 
 function readCitationCheck(value: unknown): ServerCitationCheck | null {
@@ -329,6 +333,35 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     : null
   const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
   return { tasks, texts, revisions, checks, notices, contentChecks, answerNotes, sourceRepairs, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+}
+
+/** Id zapisa evidencije za poglavlje iz runa; isti run uvijek daje isti red. */
+export const serverLedgerId = (runId: string, sectionId: string) => `run:${runId}:draft:${sectionId}`
+
+const RUN_ACTION: Readonly<Record<string, LedgerAction>> = { writing: 'draft', planning: 'plan', structure: 'plan', sources: 'source_screen', citation: 'citation_check', review: 'final_review' }
+
+/**
+ * AI koraci runa na poslužitelju kao redci lokalne evidencije. Odgovor runa ne nosi ime modela, pa ga ni redak nema.
+ * Koraci bez modela (`SERVER_AUTOPILOT_PROVIDER`) nisu korištenje AI-ja.
+ */
+export function serverLedgerRows(run: ServerAutopilotRun, projectId: string, seenAt: string, kind: 'autopilot' | 'regular' = 'autopilot'): AiLedgerEntry[] {
+  const at = run.createdAt && Number.isFinite(Date.parse(run.createdAt)) ? new Date(run.createdAt).toISOString() : seenAt
+  const agents = new Map(run.steps.map((step) => [step.id, step.agent]))
+  const row = (proposalId: string, action: LedgerAction, sectionId?: string): AiLedgerEntry => ({
+    projectId, proposalId, sectionId: sectionId || WHOLE_WORK, action, requestedAt: at, finishedAt: at, outcome: 'completed', decision: 'none',
+    userInitiated: true, mode: 'manual', sourceBacked: 'unknown', policy: 'unknown', billing: 'unknown',
+  })
+  return run.results.flatMap((result) => {
+    const agent = agents.get(result.stepId)
+    if (!agent || !result.provider || result.provider === SERVER_AUTOPILOT_PROVIDER) return []
+    const action = RUN_ACTION[agent] ?? (kind === 'autopilot' && agent === 'export' ? 'ai_statement' : 'workshop')
+    const section = result.sectionId
+    return [
+      row(action === 'draft' && section ? serverLedgerId(run.runId, section) : `run:${run.runId}:${result.stepId}`, action, section),
+      ...(result.citationCheck?.status === 'done' ? [row(`run:${run.runId}:${result.stepId}:citati`, 'citation_check', section)] : []),
+      ...(result.sourceRepair?.calls ? [row(`run:${run.runId}:${result.stepId}:izvori`, 'source_repair', section)] : []),
+    ]
+  })
 }
 
 export function serverAutopilotStorageKey(projectId: string): string {

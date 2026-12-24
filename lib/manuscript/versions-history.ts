@@ -2,14 +2,14 @@ import { countDocumentWords } from './model'
 import type { ManuscriptV1 } from './types'
 
 /**
- * Local manuscript version history (the authorship story).
- * Snapshots live only in this browser's localStorage, next to the other local
- * project keys. Nothing here touches /api/state or any server table.
+ * Local manuscript version history (the authorship story). Versions live in IndexedDB (storage.ts snapshots, through
+ * version-store.ts). The localStorage history below is the older place: it is read once and moved, and it stays the
+ * fallback when IndexedDB does not work. Nothing here touches /api/state or any server table.
  */
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export const VERSION_HISTORY_MAX_COUNT = 15
-/** Per-snapshot cap (serialized characters). A larger manuscript is skipped, not truncated. */
+/** Per-snapshot cap of the localStorage fallback only (serialized characters). IndexedDB has no such cap. */
 export const VERSION_HISTORY_MAX_SNAPSHOT_CHARS = 400_000
 /** Cap for the whole stored history (about 3 MB of UTF-16, well under typical 5 MB quota). */
 export const VERSION_HISTORY_MAX_TOTAL_CHARS = 1_500_000
@@ -22,7 +22,7 @@ export type VersionReason = 'auto' | 'manual' | 'before_restore'
 export interface ManuscriptVersion {
   id: string
   createdAt: string
-  /** `copy`: sigurnosna kopija iz IndexedDB (snapshot-versions.ts); u localStorage se ne zapisuje. */
+  /** `copy`: sigurnosna kopija prije zamjene teksta (IndexedDB); u localStorage je njezin naziv `before_restore`. */
   reason: VersionReason | 'copy'
   label: string
   wordCount: number
@@ -31,7 +31,7 @@ export interface ManuscriptVersion {
   manuscript: ManuscriptV1
 }
 
-export type VersionHistoryStatus = 'available' | 'unavailable' | 'invalid'
+export type VersionHistoryStatus = 'loading' | 'available' | 'unavailable' | 'invalid'
 export type VersionHistory = { status: VersionHistoryStatus; versions: ManuscriptVersion[] }
 export type RecordResult = 'saved' | 'unchanged' | 'skipped' | 'too_large' | 'unavailable'
 
@@ -98,7 +98,7 @@ function persist(storage: StorageLike, projectId: string, versions: ManuscriptVe
 }
 
 /** Is this save a meaningful change worth a snapshot (not every keystroke)? */
-export function isMeaningfulChange(latest: ManuscriptVersion | undefined, manuscript: ManuscriptV1, now = Date.now()): boolean {
+export function isMeaningfulChange(latest: Pick<ManuscriptVersion, 'fingerprint' | 'createdAt' | 'sectionCount' | 'wordCount'> | undefined, manuscript: ManuscriptV1, now = Date.now()): boolean {
   if (!latest) return manuscriptWordCount(manuscript) > 0
   if (latest.fingerprint === manuscriptFingerprint(manuscript)) return false
   const structural = latest.sectionCount !== manuscript.sections.length
@@ -151,9 +151,8 @@ export function restoreManuscriptVersion(current: ManuscriptV1, version: Manuscr
 
 /** Debounced snapshotting: only the last manuscript within the window is considered. */
 export function createVersionSnapshotController(options: {
-  storage: () => StorageLike | null
+  record: (manuscript: ManuscriptV1) => void
   delayMs?: number
-  onRecorded?: (result: RecordResult, manuscript: ManuscriptV1) => void
 }) {
   let timer: ReturnType<typeof setTimeout> | null = null
   const clear = () => { if (timer) clearTimeout(timer); timer = null }
@@ -162,7 +161,7 @@ export function createVersionSnapshotController(options: {
       clear()
       timer = setTimeout(() => {
         timer = null
-        options.onRecorded?.(recordManuscriptVersion(options.storage(), manuscript, { reason: 'auto' }), manuscript)
+        options.record(manuscript)
       }, options.delayMs ?? VERSION_HISTORY_DEBOUNCE_MS)
     },
     cancel: clear,

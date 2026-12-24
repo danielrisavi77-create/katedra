@@ -1,8 +1,9 @@
 // Građa za popravak jedne rečenice: najbliži odlomci pročitanih izvora i sažeci, te stranica koju dohvaćeni odlomak dokazuje.
 // Stranicu određuje kod iz zapisa odlomka; model bira samo odlomak. Fizički broj stranice PDF-a nikad nije tiskana oznaka.
+import { abstractExcerpt } from '../../academic/abstract-excerpt'
 import { cleanAbstract } from '../../academic/source-names'
 import { isJudgment } from '../../academic/legal-source'
-import { focusTokens, rankForFocus } from '../../evidence/focus'
+import { focusTokens, focusWeights, rankForFocus } from '../../evidence/focus'
 import { materialPassages } from '../../evidence/passages'
 import { clipAtWord, tokenize } from '../../evidence/text'
 import type { EvidencePassage, EvidenceSourceRecord } from '../../evidence/types'
@@ -28,6 +29,8 @@ export interface RepairMaterial {
   records: readonly EvidenceSourceRecord[]
   /** FPZG: tvrdnja iz sažetka članka citira prvu stranicu članka (podatak registra). */
   abstractFirstPage?: boolean
+  /** Tekst poglavlja: iz njega se čita kako rad već citira isti izvor. */
+  chapter?: string
 }
 
 const ABSTRACT_ID = 'sazetak|'
@@ -42,11 +45,12 @@ export const withoutPagination = (sourceId: string, material: RepairMaterial): b
 
 function candidateOf(passage: EvidencePassage, material: RepairMaterial): Candidate {
   const source = material.sources.find((item) => item.id === passage.sourceId)
-  const text = clipAtWord(passage.text, REPAIR_LIMITS.passageChars)
   if (passage.id.startsWith(ABSTRACT_ID)) {
+    const text = abstractExcerpt(passage.text, REPAIR_LIMITS.abstractChars, 1)
     const first = material.abstractFirstPage && usesPages(source) && /^\d{1,5}$/.test(source?.firstPage?.trim() ?? '') ? source?.firstPage?.trim() ?? null : null
     return { ref: abstractRef(passage.sourceId), sourceId: passage.sourceId, page: first, text }
   }
+  const text = clipAtWord(passage.text, REPAIR_LIMITS.passageChars)
   const snapshot: EvidenceSnapshot = {
     sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage,
     ...(passage.part ? { part: passage.part } : {}), ...(passage.webSection !== undefined ? { webSection: passage.webSection } : {}), text,
@@ -73,19 +77,52 @@ export function claimOf(sentence: string, sources: readonly ManuscriptSourceV1[]
   return (text + sentence.slice(last)).replace(/\[[^\]\n]*\]/g, ' ').replace(/\s+([.,;:!?])/g, '$1').replace(/\s+/g, ' ').trim()
 }
 
-/** Najbliži odlomci za tvrdnju: najviše dva od citiranih izvora naprijed, zatim najbolji iz cijele građe rada. */
+/**
+ * Odlomak citiranog izvora koji nosi sve brojke tvrdnje i bar tri njezina pojma (i u prijevodu): provjera je tvrdila da ih u
+ * izvoru nema samo zato što joj odlomak nije bio ponuđen. Bez brojke kod ne odlučuje. Ponovljena provjera i dalje presuđuje.
+ */
+export function carriedByCode(claim: string, cited: readonly string[], material: RepairMaterial): Candidate | null {
+  if (!claimNumbers(claim).length) return null
+  const wanted = new Set([...focusWeights({ text: claim }).keys()].filter((token) => !/^~|^\d+$/.test(token)))
+  const hits = pool(material).filter((passage) => cited.includes(passage.sourceId) && numbersCovered(claim, [passage.text])).map((passage) => {
+    const own = new Set(focusTokens(passage.text))
+    return { passage, shared: [...wanted].filter((token) => own.has(token)).length }
+  }).sort((a, b) => b.shared - a.shared)
+  return hits[0] && hits[0].shared >= 3 ? candidateOf(hits[0].passage, material) : null
+}
+
+/** Pojmovi tvrdnji o nalazima kojih rječnik poretka nema; vrijede samo za traženje odlomka uz tvrdnju. */
+const CLAIM_TERMS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/sudioni/iu, 'participants sample samples'], [/premal|nedovolj|premalo/iu, 'small underpowered insufficient imprecision'], [/sigurnost sest|samopouzd|uvjeren/iu, 'confidence confident perception'],
+  [/izostan|nedostatak/iu, 'lack absence'], [/učinkovit|učinak/iu, 'effective effectiveness effect'], [/nagib/iu, 'tilt'], [/podršk/iu, 'support targeted'], [/smanj/iu, 'reduction decrease reduced'], [/poveća/iu, 'increase increased'], [/smjernic/iu, 'guidelines'],
+]
+const query = (claim: string): string => [claim, ...CLAIM_TERMS.flatMap(([term, english]) => (term.test(claim) ? [english] : []))].join(' ')
+const OWN_PASSAGES = 4
+
+/**
+ * Odlomci za tvrdnju iz cijelog pročitanog teksta: najviše četiri iz citiranih izvora (najprije oni koji nose njezine brojke),
+ * zatim najbolji iz ostale građe rada. Odlomak s istim tekstom ulazi jednom.
+ */
 export function candidatesFor(claim: string, cited: readonly string[], material: RepairMaterial, max: number = REPAIR_LIMITS.passagesPerItem): Candidate[] {
-  const ranked = rankForFocus({ text: claim }, pool(material)).map(({ passage }) => passage)
-  const own = ranked.filter((passage) => cited.includes(passage.sourceId)).slice(0, 2)
+  const all = pool(material)
+  const rank = (passages: EvidencePassage[], role?: string): EvidencePassage[] => rankForFocus({ text: query(claim), ...(role ? { role } : {}) }, passages).map(({ passage }) => passage)
+  const own = all.filter((passage) => cited.includes(passage.sourceId))
+  const direct = rank(own)
+  const numbers = claimNumbers(claim).length > 0
+  // Opis uzorka i postupka poredak inače spušta, a tvrdnja se može odnositi baš na njega.
+  const method = rank(own, 'metodologija')
+  const carrying = numbers ? [...new Set([...direct, ...method])].filter((passage) => numbersCovered(claim, [passage.text])).slice(0, 2) : []
+  const seen = new Set<string>()
+  const unique = (passage: EvidencePassage): boolean => { const key = `${passage.sourceId}|${passage.text.replace(/\s+/g, ' ').trim().slice(0, 200)}`; if (seen.has(key)) return false; seen.add(key); return true }
+  const first = [...carrying, ...direct.slice(0, 1), ...method.slice(0, 1), ...direct.slice(1)].filter(unique).slice(0, cited.length ? OWN_PASSAGES : 0)
   const perSource = new Map<string, number>()
-  const out: EvidencePassage[] = []
-  for (const passage of [...own, ...ranked]) {
-    if (out.length >= max) break
-    if (out.includes(passage) || (perSource.get(passage.sourceId) ?? 0) >= 2) continue
-    perSource.set(passage.sourceId, (perSource.get(passage.sourceId) ?? 0) + 1)
-    out.push(passage)
-  }
-  return out.map((passage) => candidateOf(passage, material))
+  const others = rank(all.filter((passage) => !cited.includes(passage.sourceId))).filter((passage) => {
+    const count = perSource.get(passage.sourceId) ?? 0
+    if (count >= 2 || !unique(passage)) return false
+    perSource.set(passage.sourceId, count + 1)
+    return true
+  })
+  return [...first, ...others].slice(0, max).map((passage) => candidateOf(passage, material))
 }
 
 /** Odlomci s tiskanom stranicom jednog izvora, za tvrdnju čija stranica nije potvrđena. */

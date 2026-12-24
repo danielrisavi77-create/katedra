@@ -8,7 +8,7 @@ import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { ChatStreamError } from '../../../../lib/manuscript/chat-stream'
 import { isChapterTask, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { plainTextDocument } from '../../../../lib/manuscript/model'
-import { isRestoreSnapshotSafe, recordManuscriptVersion } from '../../../../lib/manuscript/versions-history'
+import { isVersionSafe, saveVersion } from '../../../../lib/manuscript/version-store'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { planChangeRequest, planChangeSteps, type ChangeKey, type ChangeScope } from './studio-changes'
@@ -77,14 +77,14 @@ export function useStudioChanges(options: StudioChangesOptions) {
       return { ok: false, message: skippedAccepted ? 'Poglavlje je već u rukopisu. Uredi ga u uredniku.' : 'Nema poglavlja koje se može promijeniti. Pričekaj da se tekst napiše.' }
     }
 
-    // Verzija rukopisa prije prve izmjene; bez nje ništa ne mijenjamo.
-    const safety = recordManuscriptVersion(getBrowserStorage(), manuscript, { reason: 'manual', label: 'Prije izmjena (Promijeni)' })
-    if (!isRestoreSnapshotSafe(safety)) return { ok: false, message: 'Prethodnu verziju nije moguće spremiti pa izmjene nisu primijenjene.' }
-
     const controller = new AbortController()
     controllerRef.current = controller
     setBusy(true)
     try {
+      // Verzija rukopisa prije prve izmjene; bez nje ništa ne mijenjamo. Zapis traje, pa se drugi pritisak odbija već prije njega.
+      if (!isVersionSafe(await saveVersion(manuscript, { kind: 'copy', label: 'Prije izmjena (Promijeni)' }))) {
+        return { ok: false, message: 'Prethodnu verziju nije moguće spremiti pa izmjene nisu primijenjene.' }
+      }
       let done = 0
       for (const task of changeable) {
         const chapter = session.chapters[task.id]

@@ -8,20 +8,25 @@
 import { MARKERS } from '../../academic/markers'
 import { sectionRole, type SectionRole } from '../../academic/section-roles'
 import { WORK_TYPE_EXPECTATIONS } from '../../academic/work-type-expectations'
-import type { LegacyWorkType } from '../../manuscript/types'
+import type { EvidenceSourceRecord } from '../../evidence/types'
+import type { LegacyWorkType, ManuscriptSourceV1 } from '../../manuscript/types'
 import { checkArgument } from '../argument'
 import { claimConflicts, collectClaims } from '../numbers'
 import { sampleMismatches } from '../numbers/inventory'
 import { citationsIn } from '../style/citation-refs'
 import { py, words } from '../style/text'
 import { checkEnglish, checkSummary, rowsFromSections } from '../summary'
+import { flat, located, type ReviewPlace, type TextBlock } from './blocks'
 import { checkConclusionStrength } from './conclusion-strength'
 import { checkNumberConflicts } from './number-conflicts'
+import { checkQuotes } from './quotes'
+import { checkSelfReport } from './self-report'
 import { clip, reviewSentences, type ReviewSection } from './text'
+import { calculationIssues, footnoteIssues, statisticsIssues } from './text-checks'
 
 export type { ReviewSection } from './text'
 
-export type ReviewLensId = 'argument' | 'zakljucak' | 'brojke' | 'sazetak' | 'razina' | 'dokazi' | 'mentor'
+export type ReviewLensId = 'argument' | 'zakljucak' | 'brojke' | 'sazetak' | 'razina' | 'opis' | 'dokazi' | 'navodi' | 'fusnote' | 'tablice' | 'statistika' | 'mentor'
 /** risk, watch, clear, not_run iz paketa. */
 export type ReviewLensStatus = 'rizik' | 'pogledaj' | 'bez_nalaza' | 'nije_provjereno'
 
@@ -31,7 +36,7 @@ export interface ReviewIssue {
   code: string
   question: string
   advice?: string
-  places: Array<{ section: string; text: string }>
+  places: ReviewPlace[]
 }
 
 export interface ReviewLens {
@@ -66,12 +71,27 @@ export interface ReviewInput {
   citationStyle?: string
   /** `undefined`: mentorovi zadaci nisu dostupni. */
   mentorTasks?: readonly ReviewMentorTask[]
+  /**
+   * Blokovi studentova teksta: nalazi dobivaju odlomak, a pregled i provjere navoda, fusnota, tablica i statistike. Bez njih
+   * (slabe točke u pripremi obrane) te provjere ne ulaze.
+   */
+  text?: {
+    blocks: readonly TextBlock[]
+    sources: readonly ManuscriptSourceV1[]
+    /** Tekst izvora na ovom uređaju; `null` kad ga nije moguće pročitati. */
+    records: readonly EvidenceSourceRecord[] | null
+    /** Prikazi koje tekst najavljuje, a rukopis ih nema. */
+    missingDisplays?: readonly string[]
+  }
 }
 
 const LABEL: Record<ReviewLensId, string> = {
   argument: 'Teza i argument', zakljucak: 'Zaključak prema nalazima', brojke: 'Brojke među poglavljima', sazetak: 'Sažetak prema radu',
-  razina: 'Razina i doprinos', dokazi: 'Dokazi i izvori', mentor: 'Mentorove primjedbe',
+  razina: 'Razina i doprinos', opis: 'Što rad kaže o sebi', dokazi: 'Dokazi i izvori', navodi: 'Doslovni navodi',
+  fusnote: 'Fusnote', tablice: 'Tablice i postoci', statistika: 'Statistika', mentor: 'Mentorove primjedbe',
 }
+/** Provjere koje čitaju blokove teksta (`ReviewInput.text`). */
+const TEXT_LENSES: ReadonlySet<ReviewLensId> = new Set<ReviewLensId>(['opis', 'navodi', 'fusnote', 'tablice', 'statistika'])
 const ORDER = Object.keys(LABEL) as ReviewLensId[]
 
 const NUMERIC_STYLES: ReadonlySet<string> = new Set(['ieee', 'vancouver'])
@@ -82,6 +102,8 @@ const styleFor = (value: string | undefined): string => {
 }
 
 type Draft = Omit<ReviewIssue, 'lens'>
+/** `notRun`: nalaza nema jer se nije imalo što usporediti; razlog je u `note`. */
+type LensResult = { issues: Draft[]; note?: string; notRun?: boolean } | null
 
 /**
  * Bilo kakav trag citata: godina u zagradi (i "(Autor 2024, str. 5)" bez zareza, koji zajednički parser ne čita), fusnota ili broj u
@@ -117,6 +139,26 @@ const ARGUMENT_ADVICE: Record<string, string> = {
   deskriptivnost: 'Puno odlomaka opisuje bez usporedbe, uzroka ili zaključka. Dodaj što iz opisa slijedi za tvoje pitanje.',
 }
 
+/** Početak poglavlja kao mjesto nalaza koji govori o cijelom poglavlju. */
+function chapterPlace(sections: readonly ReviewSection[], match: (section: ReviewSection) => boolean): ReviewPlace[] {
+  const section = sections.find(match)
+  const first = section?.text.split(/\n+/).find((line) => line.trim() && !/^\s*[#|>]/.test(line))
+  return section && first ? [{ section: section.title, text: clip(first, 120) }] : []
+}
+
+const EXAMPLE_ROW = /primjer za ručnu provjeru: (.+)…$/
+function argumentPlaces(sections: readonly ReviewSection[], dimension: { dimenzija: string; redci: string[] }): ReviewPlace[] {
+  const name = dimension.dimenzija.toLowerCase()
+  if (name === 'teza' || name === 'istraživačko pitanje') return chapterPlace(sections, (section) => sectionRole(section.title) === 'uvod')
+  if (name === 'zaključak zatvara krug') return chapterPlace(sections, (section) => sectionRole(section.title) === 'zakljucak')
+  if (name !== 'deskriptivnost') return []
+  return dimension.redci.flatMap((row) => {
+    const text = EXAMPLE_ROW.exec(row)?.[1]
+    const section = text && sections.find((item) => item.text.includes(text))
+    return section ? [{ section: section.title, text: `${text}…` }] : []
+  })
+}
+
 function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; note?: string } | null {
   const report = checkArgument(markdown, { citationStyle: styleFor(input.citationStyle) })
   const issues: Draft[] = []
@@ -135,11 +177,11 @@ function argumentLens(input: ReviewInput, markdown: string): { issues: Draft[]; 
         return section && !ANY_CITATION.test(section.text) && !['summary', 'sazetak', 'sazetak_strani', 'prilozi'].includes(sectionRole(section.title))
       })
       if (!bare.length) continue
-      issues.push({ priority: 'visok', code: 'argument:citatna gustoća', question: ARGUMENT_QUESTION['citatna gustoća'], advice: `Bez ijednog citata: ${bare.join('; ')}. Ako poglavlje nosi samo vlastite nalaze, to je u redu; inače dodaj izvore.`, places: [] })
+      issues.push({ priority: 'visok', code: 'argument:citatna gustoća', question: ARGUMENT_QUESTION['citatna gustoća'], advice: `Bez ijednog citata: ${bare.join('; ')}. Ako poglavlje nosi samo vlastite nalaze, to je u redu; inače dodaj izvore.`, places: bare.flatMap((title) => chapterPlace(input.sections, (section) => section.title.trim() === title.trim())) })
       continue
     }
     const question = Object.entries(ARGUMENT_QUESTION).find(([name]) => dimension.dimenzija.toLowerCase() === name)?.[1] ?? `Kako ćete obraniti: ${dimension.dimenzija}?`
-    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: ARGUMENT_ADVICE[dimension.dimenzija] ?? sentence(dimension.nalaz || dimension.brojka), places: [] })
+    issues.push({ priority: dimension.stanje === 'greska' ? 'visok' : 'srednji', code: `argument:${dimension.dimenzija}`, question, advice: ARGUMENT_ADVICE[dimension.dimenzija] ?? sentence(dimension.nalaz || dimension.brojka), places: argumentPlaces(input.sections, dimension) })
   }
   return { issues, ...(notes.length ? { note: notes.join(' ') } : {}) }
 }
@@ -246,6 +288,13 @@ function evidenceLens(sections: readonly ReviewSection[]): { issues: Draft[] } |
   return issues.length ? { issues } : null
 }
 
+function quotesLens(text: NonNullable<ReviewInput['text']>): LensResult {
+  if (!text.records) return { issues: [], notRun: true, note: 'Tekst izvora na ovom uređaju nije moguće pročitati.' }
+  const report = checkQuotes(text.blocks, text.sources, text.records)
+  if (!report.checked && !report.notes.length) return null
+  return { issues: report.issues, notRun: !report.checked, ...(report.notes.length ? { note: report.notes.join(' ') } : {}) }
+}
+
 function mentorLens(tasks: readonly ReviewMentorTask[] | undefined): { issues: Draft[] } | null {
   if (!tasks?.length) return null
   const issues: Draft[] = []
@@ -264,19 +313,27 @@ const NOT_RUN: Record<ReviewLensId, string> = {
   brojke: 'Potrebna su barem dva napisana poglavlja.',
   sazetak: 'Rad nema sažetak.',
   razina: 'Rad još nema dovoljno teksta.',
+  opis: 'Rad još ne citira izvore s popisa.',
   dokazi: 'Podupiru li izvori tvrdnje, provjerava se provjerom citata po poglavlju, ne ovdje.',
+  navodi: 'U radu nema navoda od barem pet riječi uz koji stoji citat.',
+  fusnote: 'Rad nema fusnota.',
+  tablice: 'Rad nema tablica ni postotaka.',
+  statistika: 'Rad ne navodi p-vrijednosti, a hipoteze se čitaju tek uz napisan zaključak.',
   mentor: 'Nema unesenih mentorovih primjedbi.',
 }
 
 /** Najmanje teksta za pregled cijelog rada. */
 const MIN_WORDS = 300
 
-export function reviewPaper(input: ReviewInput): PaperReview {
+/** Leće redom; svaka se izvodi tek kad se zatraži, da preglednik između njih može odgovoriti na unos. */
+function* reviewLenses(input: ReviewInput): Generator<ReviewLens> {
   const written = input.sections.filter((section) => section.text.trim())
   const body = written.filter((section) => sectionRole(section.title) !== 'literatura')
   const enough = body.reduce((sum, section) => sum + words(section.text).length, 0) >= MIN_WORDS
   const markdown = body.map((section) => `# ${section.title}\n\n${section.text}`).join('\n\n')
-  const run: Record<ReviewLensId, () => { issues: Draft[]; note?: string } | null> = {
+  const text = input.text
+  const blocks = text?.blocks.map((block) => ({ ...block, flat: flat(block.text) }))
+  const run: Record<ReviewLensId, () => LensResult> = {
     argument: () => enough ? argumentLens(input, markdown) : null,
     zakljucak: () => {
       const report = checkConclusionStrength(reviewSentences(body))
@@ -286,18 +343,42 @@ export function reviewPaper(input: ReviewInput): PaperReview {
     brojke: () => body.length >= 2 ? numbersLens(body) : null,
     sazetak: () => summaryLens(body),
     razina: () => enough ? levelLens({ ...input, sections: body }) : null,
+    opis: () => text ? checkSelfReport({ ...text, style: input.citationStyle }) : null,
     dokazi: () => evidenceLens(body),
+    navodi: () => text ? quotesLens(text) : null,
+    fusnote: () => text ? footnoteIssues(text.blocks, text.sources) : null,
+    tablice: () => text ? calculationIssues(text.blocks) : null,
+    statistika: () => text ? statisticsIssues(text.blocks) : null,
     mentor: () => mentorLens(input.mentorTasks),
   }
-  const lenses = ORDER.map((id): ReviewLens => {
-    let result: { issues: Draft[]; note?: string } | null
+  const one = (id: ReviewLensId): ReviewLens => {
+    let result: LensResult
     // rad-orchestrator pravilo 5: provjera koja je pukla nije provjera koja je prošla.
     try { result = run[id]() } catch { return { id, label: LABEL[id], status: 'nije_provjereno', note: 'Provjera nije uspjela.', issues: [] } }
     if (!result) return { id, label: LABEL[id], status: 'nije_provjereno', note: NOT_RUN[id], issues: [] }
-    const issues = result.issues.map((issue) => ({ lens: id, ...issue }))
+    const issues = result.issues.map((issue) => ({ lens: id, ...issue, ...(blocks ? { places: issue.places.map((place) => located(place, blocks)) } : {}) }))
+    if (result.notRun && !issues.length) return { id, label: LABEL[id], status: 'nije_provjereno', note: result.note, issues: [] }
     return { id, label: LABEL[id], status: issues.some((issue) => issue.priority === 'visok') ? 'rizik' : issues.length ? 'pogledaj' : 'bez_nalaza', ...(result.note ? { note: result.note } : {}), issues }
-  })
+  }
+  for (const id of ORDER) if (text || !TEXT_LENSES.has(id)) yield one(id)
+}
+
+function collect(lenses: ReviewLens[]): PaperReview {
   const questions = lenses.flatMap((lens) => lens.issues).sort((a, b) => Number(b.priority === 'visok') - Number(a.priority === 'visok') || ORDER.indexOf(a.lens) - ORDER.indexOf(b.lens))
   const high = questions.filter((issue) => issue.priority === 'visok').length
   return { lenses, questions, high, medium: questions.length - high }
+}
+
+export function reviewPaper(input: ReviewInput): PaperReview {
+  return collect([...reviewLenses(input)])
+}
+
+/** Isti pregled, s predahom između leća: veliki rad ne zaustavlja preglednik odjednom. */
+export async function reviewPaperInSteps(input: ReviewInput): Promise<PaperReview> {
+  const lenses: ReviewLens[] = []
+  for (const lens of reviewLenses(input)) {
+    lenses.push(lens)
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+  }
+  return collect(lenses)
 }

@@ -11,7 +11,7 @@ import { familyNames } from '../academic/source-names'
 import { foldName, isInflectedName, plainHyphens } from '../academic/name-fold'
 import { institutionName } from '../server/sources/normalize'
 import { MARKERS } from '../academic/markers'
-import { keyGroups, maskEquationNumbers, parenthesizedNumbers, unmaskEquationNumbers } from './citation-keys'
+import { keyGroups, maskEquationNumbers, parenthesizedNumbers, squareNumbers, unmaskEquationNumbers } from './citation-keys'
 import { describeOnly } from './finding-note'
 import { citedFamilies, footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
@@ -227,10 +227,6 @@ export function isMarkedCitation(sentence: string, raw: string): boolean {
   return /^[^()]*?\)\s*[.,;]?\s*\[TREBA IZVOR\]/.test(rest)
 }
 
-/** Interval pouzdanosti "[0,31; 0,55]", "95 % IP [1,20; 3,45]" nije citat: citat nema nulu ni decimalni zarez uz točku sa zarezom. */
-const INTERVAL_LEAD = /(?:\b(?:IP|CI)|interval\p{L}*(?:\s+pouzdanosti)?|raspon\p{L}*)\s*(?:od\s*)?[=:]?\s*$/iu
-const isInterval = (inner: string, before: string): boolean => /(?:^|[^\d])0\s*(?:[,;–-]|$)/.test(inner) || /^\s*\d+,\d+\s*;\s*\d+,\d+\s*$/.test(inner) || INTERVAL_LEAD.test(before)
-
 function parseNumbers(inner: string): number[] | null {
   if (!/^\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*$/.test(inner.trim())) return null
   const numbers: number[] = []
@@ -255,13 +251,13 @@ function findCitations(sentence: string, allowParenNumbers: boolean, sources: re
     const parsed = parseBracket(inner)
     if (parsed.length) { citations.push(...parsed); stripped = stripped.replace(match[0], ' '); continue }
   }
-  if (allowParenNumbers) for (const { raw, inner } of parenthesizedNumbers(sentence)) {
+  if (allowParenNumbers) for (const { raw, inner } of parenthesizedNumbers(sentence, sources.length)) {
     const numbers = parseNumbers(inner)
     if (numbers) { citations.push({ raw, kind: 'numeric', numbers }); stripped = stripped.replace(raw, ' ') }
   }
-  for (const match of sentence.matchAll(/\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]/g)) {
-    const numbers = isInterval(match[1], sentence.slice(0, match.index)) ? null : parseNumbers(match[1])
-    if (numbers) { citations.push({ raw: match[0], kind: 'numeric', numbers }); stripped = stripped.replace(match[0], ' ') }
+  for (const { raw, inner } of squareNumbers(sentence, sources.length)) {
+    const numbers = parseNumbers(inner)
+    if (numbers) { citations.push({ raw, kind: 'numeric', numbers }); stripped = stripped.replace(raw, ' ') }
   }
   return { citations, stripped }
 }
@@ -383,6 +379,15 @@ const LEGAL_NUMBER = /(?<![\d.,])(?:\b[CT]-)?\d{1,5}\/\d{2,4}(?![\d/])/gu
 const REFERENCE_NUMBER = /(?<![\p{L}\p{N}])(?:(?:str|čl|br|odl|toč|st|t)\.?|član(?:ak|k)\p{L}*|stav\p{L}*|točk\p{L}*|poglavlj\p{L}*|potpoglavlj\p{L}*)\s*\d+(?:\.\d+)*\.?(?:\s*(?:[–-]|,|i|do)\s*\d+\.?(?![\d,]))*/giu
 const DAY_IN_DATE = /(?<![\d.,])\d{1,2}\.\s*(?:siječnj|veljač|ožujk|travnj|svibnj|lipnj|srpnj|kolovoz|rujn|listopad|studen|prosinc|\d{1,2}\.\s*(?:19|20)\d{2})\p{L}*/giu
 const STAT_NUMBER = /(?:\d+(?:[.,]\d+)?\s?(?:%|posto|postotn)|\d[\d.,\s]*\d?\s*(?:milijun|milijard|tisuć|eura|EUR|kuna|kn|€|\$)|\b\d{1,3}(?:\.\d{3})+\b|\b\d+,\d+\b|\b\d{2,}\b)/giu
+/** Pretpostavljeni primjer i prag koji rad sam postavlja nisu podatak iz izvora. */
+const OWN_ASSUMPTION = /(?<!\p{L})(?:uzme\s+li\s+se|uzmimo|pretpostav\p{L}*|za\s+primjer|razin\p{L}*\s+(?:statističk\p{L}*\s+)?(?:značajnosti|rizika)\s+(?:je\s+)?(?:postavljen|odabran|određen)\p{L}*)(?!\p{L})/iu
+/** Poglavlje s vlastitim proračunom: tablica autorova izračuna ili više računskih redaka. */
+const OWN_TABLE = /^\s*(?:\*|_)?Izvor\s*:\s*(?:autorov|vlastit|izrad)\p{L}*\s+(?:izračun|proračun|izbor|mjerenj)/imu
+const COMPUTED_LINE = /^[^\n.]{0,120}[=≈]\s*[^\n]*[·×÷/+*√−][^\n]*[=≈]\s*[-−]?\d[\d.,]*[^\n]{0,12}$/gmu
+/** Tvrdnja o svijetu izvan proračuna i u takvu poglavlju traži izvor. */
+const WORLD_CLAIM = /(?<!\p{L})(?:istraživan\p{L}*|studij\p{L}*|autor(?:i|a|ica)|literatur\p{L}*|statistik\p{L}*|u\s+praksi|industrij\p{L}*|tržiš\p{L}*|svijet\p{L}*|hrvatsk\p{L}*|europ\p{L}*|godišnj\p{L}*|kvarov\p{L}*|nesreć\p{L}*|stanovni\p{L}*|korisni[kc]\p{L}*|poduzeć\p{L}*|ispitani\p{L}*|bolesni\p{L}*|u\s+pravilu|obično|najčešće|tipičn\p{L}*)(?!\p{L})/iu
+const hasOwnCalculation = (text: string): boolean => OWN_TABLE.test(text) || (text.match(COMPUTED_LINE) ?? []).length >= 2
+
 function hasStatNumber(sentence: string, ownNumber?: CitationScanOptions['ownNumber']): boolean {
   const cleaned = sentence.replace(markerPattern, ' ').replace(LEGAL_NUMBER, ' ').replace(REFERENCE_NUMBER, ' ').replace(DAY_IN_DATE, ' ')
   const heading = /^\s*\d+(?:\.\d+)*\.?\s+\p{Lu}/u.test(cleaned) && cleaned.length < 80
@@ -516,7 +521,7 @@ function parseSentences(chapterText: string, sources: readonly ManuscriptSourceV
   const authorYear = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'author-year').length, 0)
   // Rad koji citira uglatim zagradama broj u oblim zagradama rabi za nabrajanje i jednadžbe, ne za citat.
   const square = scanned.reduce((sum, item) => sum + item.citations.filter((citation) => citation.kind === 'numeric' && !citation.keyed).length, 0)
-  const rounded = parenthesizedNumbers(masked).length
+  const rounded = parenthesizedNumbers(masked, sources.length).length
   const numbered = rounded > square ? rounded : 0
   const result = numbered <= authorYear ? scanned : restored.map((item) => ({ ...item, ...findCitations(item.masked, true, sources) }))
   // Rad koji pretežno citira autor-godina u zagradi rabi fusnote za objašnjenja: citat u njima je zagrada, a ostatak se
@@ -660,6 +665,7 @@ function numberFinding(finding: NumberFinding, label: (id: string) => string): C
  */
 export function scanChapterCitations(chapterText: string, sources: ManuscriptSourceV1[], passages: readonly CitationPassage[] = [], options: CitationScanOptions = {}): LocalCitationScan {
   const parsed = sentenceCitations(chapterText, sources)
+  const calculated = hasOwnCalculation(chapterText)
   const findings: CitationFinding[] = []
   const cited = new Set<number>()
   let citationsInText = 0
@@ -690,7 +696,9 @@ export function scanChapterCitations(chapterText: string, sources: ManuscriptSou
         if (match.yearMismatch) findings.push(makeFinding({ quote: sentence, problem: 'izvor_nije_na_popisu', note: `${citation.kind === 'footnote' ? 'Fusnota' : 'Citat'} ${citation.raw} navodi godinu ${citation.year ?? citation.piece?.years.join(', ')}, a izvor na popisu je iz ${match.yearMismatch}.`, severity: 'vazno', origin: 'local' }))
       }
     }
-    if (!item.own && hasStatNumber(stripped, options.ownNumber) && !sentence.match(markerPattern)) {
+    // Brojke vlastitog proračuna i pretpostavke ne traže izvor; tvrdnja o praksi ili istraživanjima ga traži i ondje.
+    const ownWork = OWN_ASSUMPTION.test(sentence) || (calculated && !WORLD_CLAIM.test(sentence))
+    if (!item.own && !ownWork && hasStatNumber(stripped, options.ownNumber) && !sentence.match(markerPattern)) {
       const near = [parsed[position - 1], item, parsed[position + 1]].some((other) => other && (other.own || other.citations.length > 0 || other.sources.length > 0))
       if (!near) findings.push(makeFinding({ quote: sentence, problem: 'brojka_bez_izvora', note: 'Brojka ili postotak bez citata u blizini.', severity: 'vazno', origin: 'local' }))
     }

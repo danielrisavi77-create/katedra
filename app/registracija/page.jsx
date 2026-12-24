@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
 import { signUpErrorMessage } from '@/lib/auth/auth-error-messages'
 import { captchaFailureMessage, isCaptchaError } from '@/lib/auth/captcha'
+import { buildConfirmationRedirect } from '@/lib/auth/email-confirmation'
 import { AuthCaptcha, useAuthCaptcha } from '../auth-captcha'
 import LegalSummaryModal from '../legal-summary-modal'
 import { ThemeToggle } from '../theme-toggle'
@@ -19,10 +20,6 @@ function resolveRegistrationRedirect() {
   if (typeof window === 'undefined') return '/pisi'
   const params = new URLSearchParams(window.location.search)
   return resolvePostAuthRedirect(params.get('redirect'), getBrowserStorage())
-}
-
-function buildEmailRedirect(authRedirect) {
-  return `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(authRedirect)}`
 }
 
 export default function RegistracijaPage() {
@@ -51,7 +48,7 @@ export default function RegistracijaPage() {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: buildEmailRedirect(authRedirect), captchaToken },
+        options: { emailRedirectTo: buildConfirmationRedirect(window.location.origin, authRedirect), captchaToken },
       })
       if (isCaptchaError(error)) { setError(captchaFailureMessage(reason)); return }
       if (error) { setError(signUpErrorMessage(error)); return }

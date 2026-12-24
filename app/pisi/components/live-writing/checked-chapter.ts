@@ -34,6 +34,8 @@ export interface CheckedChapterInput {
   priorFootnotes?: readonly string[]
   /** Tekst ranijih poglavlja: prag značajnosti, presude hipotezama i oznake jednadžbi vrijede za cijeli rad. */
   priorText?: string
+  /** Ranija poglavlja ovog pisanja po sekciji: server iz njih vadi rezultate i odluke za ovaj dio. */
+  proposed?: Record<string, string>
   /** Struka rada za provjere po struci (Val 4). */
   discipline?: DisciplineId
   stream: ChapterStream
@@ -96,7 +98,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
       const target = revision?.rewrite.get(part.index)
       try {
         const output = (await stream({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
-          plan, previousChapter: previous, ...evidence, ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
+          plan, previousChapter: previous, proposed: { ...input.proposed, ...(stitched ? { [section.id]: stitched } : {}) }, ...evidence, ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
         }, (full) => input.show(prefix + full))).trim()
         paid += 1
         if (target) {
@@ -114,7 +116,7 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
     }
     text = stitchParts(written)
   } else {
-    text = (await stream({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: input.previousChapter, ...evidence }, input.show)).trim()
+    text = (await stream({ kind: 'chapter_draft', sectionId: section.id }, { plan, previousChapter: input.previousChapter, proposed: input.proposed ?? {}, ...evidence }, input.show)).trim()
   }
   input.show(text)
 

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { AutopilotPlan } from './autopilot'
 import { REPAIR_ACTIVITY } from './source-repair/types'
@@ -28,6 +28,33 @@ const written: LiveAction[] = [
   { type: 'start_task', taskId: `chapter:${one.id}` }, { type: 'set_text', taskId: `chapter:${one.id}`, text: 'Prvo.' }, { type: 'finish_chapter', taskId: `chapter:${one.id}` },
 ]
 const filled = (id: string, text: string): ManuscriptV1 => ({ ...manuscript, sections: manuscript.sections.map((section) => section.id === id ? { ...section, content: plainTextDocument(text) } : section) })
+
+describe('zatvaranje stranice', () => {
+  it('zadnje stanje preživi bez otvorene transakcije, prevlada nad starijim i briše se kad je preuzeto ili uklonjeno', async () => {
+    const memory = new Map<string, string>()
+    vi.stubGlobal('window', { localStorage: { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => { memory.set(key, value) }, removeItem: (key: string) => { memory.delete(key) } } })
+    const store = createLiveSessionStore('live-leaving-test')
+    const older = record(after(...written))
+    const newer = record(after(...written, { type: 'start_task', taskId: `chapter:${two.id}` }, { type: 'set_text', taskId: `chapter:${two.id}`, text: 'Plaćeno.' }), { savedAt: '2026-12-22T10:00:05.000Z' })
+    await store.save(older)
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction')
+    await store.leave(newer)
+    expect(transaction).not.toHaveBeenCalled()
+    transaction.mockRestore()
+
+    expect((await store.load('p1'))?.session.chapters[`chapter:${two.id}`].text).toBe('Plaćeno.')
+    expect(memory.size).toBe(0)
+    expect((await createLiveSessionStore('live-leaving-test').load('p1'))?.savedAt).toBe(newer.savedAt)
+    // Negativna kontrola: stariji zapis zatvaranja ne prepisuje novije spremljeno.
+    await store.leave(older)
+    expect((await store.load('p1'))?.savedAt).toBe(newer.savedAt)
+    await store.leave(newer)
+    await store.remove('p1')
+    expect(memory.size).toBe(0)
+    expect(await store.load('p1')).toBeNull()
+    vi.unstubAllGlobals()
+  })
+})
 
 describe('vraćanje pisanja uživo', () => {
   it('otisak pisanja prati podatke i citatni stil, ne vrijeme odgovora ni izvore', () => {

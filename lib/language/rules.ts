@@ -445,7 +445,7 @@ const gramatika: RuleDef[] = [
   // rečenice to se ne razlikuje pouzdano, pa je nalaz upozorenje, a ne greška koja obara provjeru.
   grammarRule('da-prezent', `${NOT_WORD_BEFORE}(?:želi|žele)\\s+da\\s+(?:se\\s+)?[${LET}]+`, 'Kad je subjekt isti, uz "željeti" ide infinitiv ("želi ocijeniti", ne "želi da ocijeni"); kad su subjekti različiti, "da" ostaje.', 'gi', 'upozorenje'),
   grammarRule('sa-umjesto-s', `${NOT_WORD_BEFORE}[Ss]a\\s+(?!ks|ps|mnom${NOT_WORD_AFTER}|[sšzžSŠZŽ])[${LOW}]{2,}`, 'Prijedlog "sa" piše se samo ispred riječi na s, š, z, ž, ks, ps i ispred "mnom"; inače "s".'),
-  grammarRule('s-umjesto-sa', `(?<![${LET}.])s\\s+[sšzžSŠZŽ][${LOW}]{2,}`, 'Ispred riječi koja počinje na s, š, z ili ž ide "sa".'),
+  grammarRule('s-umjesto-sa', `(?<![${LET}.]|\\d\\s)s\\s+[sšzžSŠZŽ][${LOW}]{2,}`, 'Ispred riječi koja počinje na s, š, z ili ž ide "sa".'),
   grammarRule('postotaka', `${NOT_WORD_BEFORE}\\d+(?:[.,]\\d+)?\\s+postotaka${NOT_WORD_AFTER}`, 'Uz broj ide "posto" ili znak %; razlika dviju stopa izražava se u "postotnim bodovima".', 'gi'),
   {
     id: 'enklitika-na-pocetku',

@@ -20,6 +20,8 @@ const link = { id: 'l', createdAt: Date.now(), kind: 'link' as const, url: 'http
 beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   auth.user = null
+  localStorage.clear()
+  localStorage.setItem('rp_manifest', JSON.stringify({ projectId: 'p1' }))
   const store = createManuscriptStore()
   await store.save({ ...migrateLegacyProject({ manifest: { projectId: 'p1', workType: 'z' } }), title: 'Moj rad' })
   store.close()
@@ -48,14 +50,14 @@ describe('/podijeli', () => {
     await userEvent.click(screen.getByRole('checkbox'))
     await userEvent.click(add)
     expect((await screen.findByRole('alert')).textContent).toMatch(/Pass.*ostaje na ovom uređaju/)
-    expect(await listShared()).toHaveLength(1)
+    expect(await listShared('u')).toHaveLength(1)
     await userEvent.click(add)
     await screen.findByText(/Dodano u građu rada/)
     const [url, init] = fetch.mock.calls[1]
     expect(url).toBe('/api/materials')
     expect(init.headers['x-katedra-material-consent']).toBeTruthy()
     expect([init.body.get('projectId'), init.body.get('kind'), init.body.get('file').name]).toEqual(['p1', 'source', 'clanak.pdf'])
-    expect(await listShared()).toEqual([])
+    expect(await listShared('u')).toEqual([])
   })
 
   it('poveznicu dodaje u rad tek nakon potvrde', async () => {
@@ -72,5 +74,22 @@ describe('/podijeli', () => {
     render(<SharedSourceInbox projectId="p1" onAddSource={onAddSource} />)
     await screen.findByText(/dodana u literaturu/)
     expect(onAddSource).toHaveBeenCalledExactlyOnceWith({ id: 'source-l', title: 'Članak', urlOrDoi: link.url, origin: 'student', verified: false })
+  })
+
+  it('drugi račun i gost ne vide rad ni podijeljenu datoteku prethodnog korisnika', async () => {
+    localStorage.setItem('katedra_local_owner_v1', JSON.stringify({ p1: 'ana' }))
+    auth.user = { id: 'ana' }
+    await putShared(file)
+    render(<ShareClient />)
+    expect(await screen.findByRole('option', { name: 'Moj rad' })).toBeTruthy()
+    for (const next of [{ id: 'iva' }, null]) {
+      cleanup()
+      auth.user = next
+      render(<ShareClient />)
+      expect(await screen.findByRole('heading', { name: /Zalijepi poveznicu/ })).toBeTruthy()
+      await waitFor(() => expect(screen.queryByText('Učitavam…')).toBeNull())
+      expect(screen.queryByText('clanak.pdf')).toBeNull()
+      expect(screen.queryByText('Moj rad')).toBeNull()
+    }
   })
 })

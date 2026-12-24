@@ -66,7 +66,7 @@ export function replaceSentence(text: string, before: string, after: string): st
 }
 
 /** Sljedeća rečenica istog odlomka; upućuje li ona na uklonjenu ("Takav nalaz ..."), uklanjanje bi je ostavilo bez smisla. */
-const REFERS_BACK = /^(?:t(?:o|a|aj|i|e|akv|ak|im|ime|og|oj|u)\p{L}{0,3}|ov(?:o|a|aj|e|i|im|ime|og|akv)\p{L}{0,3}|on[aeoi]?|njihov|njegov|njezin|međutim|stoga|zato|zbog toga|osim toga|pritom|pri tome|pri tom|no|ali|ipak|naime|dakle|isto|slično|suprotno|nasuprot|drugim)(?!\p{L})|^(?:takv|njihov|njegov|njezin)\p{L}+/iu
+export const REFERS_BACK = /^(?:t(?:o|a|aj|i|e|akv|ak|im|ime|og|oj|u)\p{L}{0,3}|ov(?:o|a|aj|e|i|im|ime|og|akv)\p{L}{0,3}|on[aeoi]?|njihov|njegov|njezin|međutim|stoga|zato|zbog toga|osim toga|pritom|pri tome|pri tom|no|ali|ipak|naime|dakle|isto|slično|suprotno|nasuprot|drugim)(?!\p{L})|^(?:takv|njihov|njegov|njezin)\p{L}+/iu
 export function nextRefersBack(text: string, sentence: string): boolean {
   const spans = sentenceSpans(text)
   const index = spans.findIndex((span) => span.text === sentence)

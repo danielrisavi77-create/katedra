@@ -1,7 +1,15 @@
 import type { ManuscriptAiAction as EditorAiAction } from './context'
 
+/** AI koraci izvan urednika: bilježe se da izjava o AI-ju ne prešuti plan, izvore, provjere ni obranu. */
+export const AUX_AI_ACTIONS = ['plan', 'plan_revision', 'citation_check', 'final_review', 'ai_statement', 'source_concepts', 'source_screen', 'source_web_search', 'source_repair', 'mentor_photo', 'defense', 'workshop'] as const
+export type AuxAiAction = typeof AUX_AI_ACTIONS[number]
 /** Akcije urednika i prijedlog dijagrama, koji ne prolazi kroz prijedlog teksta. */
-type ManuscriptAiAction = EditorAiAction | 'diagram'
+export type LedgerAction = EditorAiAction | 'diagram' | AuxAiAction
+type ManuscriptAiAction = LedgerAction
+/** Korak koji se ne odnosi na jedno poglavlje. */
+export const WHOLE_WORK = 'rad'
+export const MAX_AI_LEDGER_ROWS = 2_000
+const MAX_RAW_CHARS = 4 * 1024 * 1024
 
 type LocalStorage = Pick<Storage, 'getItem' | 'setItem'> | null
 /** Minimal Web Locks surface (navigator.locks); injectable so tests can model two tabs. */
@@ -28,10 +36,12 @@ export type AiLedgerEntry = AttemptIdentity & {
   model?: string; traceRequestId?: string
   userInitiated: true; mode: 'manual'; sourceBacked: 'unknown'; policy: 'unknown'; billing: 'unknown'
 }
-const ACTIONS = new Set(['question', 'draft', 'expand', 'shorten', 'improve', 'review', 'mentor', 'coach', 'next', 'diagram'])
+const ACTIONS = new Set(['question', 'draft', 'expand', 'shorten', 'improve', 'review', 'mentor', 'coach', 'next', 'diagram', ...AUX_AI_ACTIONS])
 const OUTCOMES = new Set(['requested', 'completed', 'failed', 'cancelled'])
 const DECISIONS = new Set(['none', 'accepted', 'rejected', 'discarded'])
 const key = (projectId: string) => `katedra_ai_ledger_v1:${projectId}`
+/** Trajni trag da neki zapis nije spremljen; mali je, pa obično stane i kad je pohrana puna. */
+const gapKey = (projectId: string) => `katedra_ai_ledger_gap_v1:${projectId}`
 const opaque = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(value)
 const date = (value: unknown): value is string => typeof value === 'string' && value.length <= 30 && Number.isFinite(Date.parse(value))
 
@@ -58,34 +68,66 @@ function projectEntry(value: unknown, projectId: string): AiLedgerEntry | null {
 }
 
 type LedgerStatus = 'available' | 'unavailable' | 'invalid'
-type StoredLedger = { entries: AiLedgerEntry[]; status: LedgerStatus; revision: number; raw: string | null }
+/** Zašto evidencija nije potpuna. Ništa ne ispada tiho: izjava i izvoz to navode. */
+export type AiLedgerGaps = {
+  /** Stariji redci iznad granice ili oštećeni redci koji se nisu mogli pročitati. */
+  lost: number
+  /** Barem jedan zapis nije se uspio spremiti. */
+  failedWrites: boolean
+  /** Evidencija je započela prije nego što su se bilježili plan, izvori i provjere. */
+  legacy: boolean
+  /** Od kada se bilježe svi AI koraci. */
+  fullSince?: string
+}
+export type AiLedgerSnapshot = { schemaVersion: 1; projectId: string; entries: AiLedgerEntry[]; status: LedgerStatus; gaps?: AiLedgerGaps }
+type StoredLedger = { entries: AiLedgerEntry[]; status: LedgerStatus; revision: number; raw: string | null; lost: number; legacy: boolean; fullSince?: string }
+const count = (value: unknown): number => Number.isSafeInteger(value) && (value as number) > 0 ? value as number : 0
+
+/** Najviše zadnjih `MAX_AI_LEDGER_ROWS`; ono što ispadne se broji. */
+function cap(entries: AiLedgerEntry[], lost: number): { entries: AiLedgerEntry[]; lost: number } {
+  const overflow = Math.max(0, entries.length - MAX_AI_LEDGER_ROWS)
+  return { entries: overflow ? entries.slice(overflow) : entries, lost: lost + overflow }
+}
+
+/** Novo tijelo evidencije. Prvi zapis pamti od kada se bilježe svi koraci i je li prije njega bilo starijih redaka. */
+function ledgerBody(projectId: string, current: StoredLedger, next: { entries: AiLedgerEntry[]; lost: number }, at: string): string {
+  return JSON.stringify({ schemaVersion: 1, projectId, revision: current.revision + 1, lost: next.lost, legacy: current.legacy, fullSince: current.fullSince ?? at, entries: next.entries })
+}
+
+function markGap(storage: LocalStorage, projectId: string) {
+  try { if (opaque(projectId)) storage?.setItem(gapKey(projectId), '1') } catch { /* pohrana ne prima ništa; javlja se kroz `saved` */ }
+}
 
 function readStoredLedger(storage: LocalStorage, projectId: string): StoredLedger {
-  const empty = { entries: [] as AiLedgerEntry[], revision: 0, raw: null }
+  const empty = { entries: [] as AiLedgerEntry[], revision: 0, raw: null, lost: 0, legacy: false }
   if (!storage || !opaque(projectId)) return { ...empty, status: 'unavailable' }
   try {
     const raw = storage.getItem(key(projectId))
     if (raw === null) return { ...empty, status: 'available' }
-    if (raw.length > 2 * 1024 * 1024) return { ...empty, raw, status: 'invalid' }
+    if (raw.length > MAX_RAW_CHARS) return { ...empty, raw, status: 'invalid' }
     const body = JSON.parse(raw)
     if (body?.schemaVersion !== 1 || body.projectId !== projectId || !Array.isArray(body.entries)) return { ...empty, raw, status: 'invalid' }
     // Optional write counter: rows written by an older bundle have none.
     const revision = Number.isSafeInteger(body.revision) && body.revision > 0 ? body.revision : 0
     const seen = new Set<string>()
     const entries: AiLedgerEntry[] = []
-    for (const value of body.entries.slice(-200)) {
+    let unreadable = 0
+    for (const value of body.entries) {
       const entry = projectEntry(value, projectId)
-      if (entry && !seen.has(entry.proposalId)) { seen.add(entry.proposalId); entries.push(entry) }
+      if (!entry) unreadable += 1
+      else if (!seen.has(entry.proposalId)) { seen.add(entry.proposalId); entries.push(entry) }
     }
-    return { entries, revision, raw, status: 'available' }
+    const capped = cap(entries, count(body.lost) + unreadable)
+    const fullSince = date(body.fullSince) ? body.fullSince : undefined
+    return { ...capped, revision, raw, status: 'available', legacy: body.legacy === true || !fullSince, ...(fullSince ? { fullSince } : {}) }
   } catch { return { ...empty, status: 'unavailable' } }
 }
 
-export function readAiLedger(storage: LocalStorage, projectId: string): {
-  schemaVersion: 1; projectId: string; entries: AiLedgerEntry[]; status: LedgerStatus
-} {
-  const { entries, status } = readStoredLedger(storage, projectId)
-  return { schemaVersion: 1, projectId, entries, status }
+export function readAiLedger(storage: LocalStorage, projectId: string): AiLedgerSnapshot {
+  const { entries, status, lost, legacy, fullSince } = readStoredLedger(storage, projectId)
+  let failedWrites = false
+  try { failedWrites = opaque(projectId) && storage?.getItem(gapKey(projectId)) === '1' } catch { failedWrites = true }
+  return { schemaVersion: 1, projectId, entries, status, gaps: { lost, failedWrites, legacy, ...(fullSince ? { fullSince } : {}) } }
 }
 
 /** Lifecycle progress; a merge never moves a row backwards. */
@@ -128,7 +170,7 @@ export function createAiLedgerAttempt(storage: LocalStorage, identity: AttemptId
   let local: AiLedgerEntry | null = null
   let queue: Promise<void> = Promise.resolve()
   const initial = projectEntry({ ...identity, requestedAt: now(), outcome: 'requested', decision: 'none' }, identity.projectId)
-  const failWrite = () => { saved = false; hadWriteFailure = true; return false }
+  const failWrite = () => { saved = false; hadWriteFailure = true; markGap(storage, identity.projectId); return false }
 
   // Fresh read-merge-write of this attempt's own row. Under Web Locks this is
   // the critical section; without them it detects interleaved writers.
@@ -143,8 +185,8 @@ export function createAiLedgerAttempt(storage: LocalStorage, identity: AttemptId
       const keepStored = stored && (rank(stored) > rank(local)
         || (stored.outcome !== 'requested' && (stored.outcome !== local.outcome || rank(stored) === rank(local))))
       const row = keepStored ? stored : local
-      const entries = stored ? current.entries.map(entry => entry.proposalId === identity.proposalId ? row : entry) : [...current.entries, row].slice(-200)
-      const body = JSON.stringify({ schemaVersion: 1, projectId: identity.projectId, revision: current.revision + 1, entries })
+      const next = stored ? { lost: current.lost, entries: current.entries.map(entry => entry.proposalId === identity.proposalId ? row : entry) } : cap([...current.entries, row], current.lost)
+      const body = ledgerBody(identity.projectId, current, next, now())
       try {
         // Another writer landed between our read and now: merge again.
         if (storage.getItem(storageKey) !== current.raw) continue
@@ -195,7 +237,7 @@ export function createAiLedgerAttempt(storage: LocalStorage, identity: AttemptId
     const current = readStoredLedger(storage, identity.projectId)
     if (current.status !== 'available') return
     const stored = current.entries.find(entry => entry.proposalId === identity.proposalId)
-    if (stored ? rank(stored) < rank(local) : current.entries.length < 200) persist()
+    if (stored ? rank(stored) < rank(local) : current.entries.length < MAX_AI_LEDGER_ROWS) persist()
   }
   let listening = false
   let stopTimer: ReturnType<typeof setTimeout> | null = null
@@ -236,4 +278,48 @@ export function createAiLedgerAttempt(storage: LocalStorage, identity: AttemptId
 export function watchAiLedgerAttempt(attempt: { readonly saved: boolean; settled(): Promise<boolean> }, onUpdate: (saved: boolean) => void): Promise<void> {
   onUpdate(attempt.saved)
   return attempt.settled().then(() => onUpdate(attempt.saved), () => onUpdate(false))
+}
+
+/**
+ * Spaja redke iz sigurnosne kopije ili s poslužitelja u evidenciju ovog uređaja. Red s istim `proposalId` ne udvostručuje
+ * se: ostaje onaj koji je dalje stigao. Neispravan red ne ulazi, ali se broji. Bez promjene ništa se ne zapisuje.
+ */
+export async function mergeAiLedger(storage: LocalStorage, projectId: string, incoming: { entries: readonly unknown[]; gaps?: Partial<AiLedgerGaps> }, options: Pick<AiLedgerAttemptOptions, 'locks' | 'lockTimeoutMs'> & { now?: () => string } = {}): Promise<boolean> {
+  if (!storage || !opaque(projectId)) return false
+  const now = options.now ?? (() => new Date().toISOString())
+  const parsed = incoming.entries.map(value => projectEntry(value, projectId))
+  const rows = parsed.filter((entry): entry is AiLedgerEntry => entry !== null)
+  const lost = count(incoming.gaps?.lost) + parsed.length - rows.length
+  let ok = false
+  const write = () => {
+    for (let tries = 0; tries < MAX_WRITE_ATTEMPTS && !ok; tries++) {
+      const current = readStoredLedger(storage, projectId)
+      if (current.status !== 'available') return
+      const byId = new Map(current.entries.map(entry => [entry.proposalId, entry]))
+      let changed = false
+      for (const row of rows) {
+        const known = byId.get(row.proposalId)
+        if (known && rank(known) >= rank(row)) continue
+        byId.set(row.proposalId, row)
+        changed = true
+      }
+      const legacy = current.legacy || incoming.gaps?.legacy === true
+      if (!changed && lost <= current.lost && legacy === current.legacy) { ok = true; return }
+      const merged = [...byId.values()].sort((a, b) => Date.parse(a.requestedAt) - Date.parse(b.requestedAt))
+      const since = current.fullSince ?? (date(incoming.gaps?.fullSince) ? incoming.gaps.fullSince : undefined)
+      const body = ledgerBody(projectId, { ...current, legacy, ...(since ? { fullSince: since } : {}) }, cap(merged, Math.max(current.lost, lost)), now())
+      try {
+        if (storage.getItem(key(projectId)) !== current.raw) continue
+        storage.setItem(key(projectId), body)
+        ok = storage.getItem(key(projectId)) === body
+      } catch { return }
+    }
+  }
+  const locks = options.locks === undefined ? defaultLocks() : options.locks
+  try {
+    if (locks) await locks.request(key(projectId), { mode: 'exclusive', signal: AbortSignal.timeout(options.lockTimeoutMs ?? 5000) }, write)
+    else write()
+  } catch { /* brava nije dobivena */ }
+  if (!ok || incoming.gaps?.failedWrites) markGap(storage, projectId)
+  return ok
 }
