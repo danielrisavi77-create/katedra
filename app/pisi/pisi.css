@@ -325,7 +325,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-mobile-overflow { display: block; position: relative; }
 .pis-overflow-trigger { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .08); color: var(--desk-top-ink); cursor: pointer; font-size: 12px; letter-spacing: 1px; }
 .pis-overflow-menu { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; width: min(320px, calc(100vw - 24px)); padding: 8px; border-radius: 18px; background: var(--pis-paper); color: var(--pis-ink); box-shadow: 0 0 0 1px var(--pis-line), 0 20px 50px var(--desk-shadow); animation: pis-menu-in 180ms ease both; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }
-.pis-overflow-menu button { width: 100%; min-height: 48px; padding: 10px 14px; border: 0; border-radius: 12px; background: none; color: var(--pis-ink); text-align: left; cursor: pointer; font-size: 16px; }
+.pis-overflow-menu button, .pis-overflow-menu .pis-overflow-link { width: 100%; min-height: 48px; padding: 10px 14px; border: 0; border-radius: 12px; background: none; color: var(--pis-ink); text-align: left; cursor: pointer; font-size: 16px; }
 .pis-overflow-menu button:not(.pis-cloud-primary):hover { background: var(--pis-hover-surface); }
 .pis-overflow-menu button.pis-cloud-primary { background: var(--pis-ink); color: var(--pis-on-accent); text-align: center; }
 .pis-overflow-menu button span { float: right; color: var(--pis-blue); }
@@ -1304,3 +1304,16 @@ html[data-theme='dark'] .pis-pass-warning { background: color-mix(in srgb, var(-
 .pis-brand b { font-weight: 600; }
 .pis-primary-button { transition: background .2s ease; }
 .pis-primary-button:hover:not(:disabled) { background: color-mix(in srgb, var(--pis-ink) 88%, var(--desk-copper)); }
+
+/* Rad koji se ovdje ne može pokazati: tuđi račun ili tekst na drugom uređaju. */
+.pis-elsewhere { box-sizing: border-box; width: min(100%, 640px); height: 100dvh; margin: 0 auto; padding: 48px 20px; overflow: auto; color: var(--pis-ink); font: 400 16px/1.55 var(--pis-sans); }
+.pis-elsewhere h1 { margin: 0 0 16px; font: 500 28px/1.2 var(--pis-serif); }
+.pis-elsewhere p, .pis-elsewhere li { margin: 0 0 12px; overflow-wrap: anywhere; }
+.pis-elsewhere ol { margin: 0 0 8px; padding-left: 22px; }
+.pis-elsewhere-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; }
+.pis-elsewhere-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px; }
+.pis-elsewhere a.pis-primary-button { display: inline-flex; align-items: center; text-decoration: none; }
+.pis-elsewhere-file { position: relative; display: inline-flex; align-items: center; margin-top: 12px; cursor: pointer; }
+.pis-elsewhere-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.pis-elsewhere-file:focus-within { outline: 2px solid var(--pis-blue); outline-offset: 3px; }
+.pis-overflow-link { box-sizing: border-box; display: flex; align-items: center; text-decoration: none; }

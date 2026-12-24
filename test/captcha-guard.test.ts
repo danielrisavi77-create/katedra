@@ -31,6 +31,8 @@ describe('gard nad Auth pozivima zaštićenima captchom', () => {
       'app/prijava/page.jsx: /api/auth/login',
       'app/registracija/page.jsx: signUp',
       'app/zaboravljena-lozinka/page.jsx: /api/auth/password-reset',
+      // Zove ga samo app/prijava/page.jsx; da token stvarno stigne dokazuje app/auth-captcha.test.jsx.
+      'lib/auth/email-confirmation.js: resend',
     ])
   })
 

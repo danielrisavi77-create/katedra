@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { currentViewer } from '../../lib/manuscript/local-owner'
+import { SignOut } from './sign-out'
 import { ThemeToggle } from '../theme-toggle'
 import BrandMark from '../brand-mark'
 import { createCloudSyncClient } from '../../lib/manuscript/cloud-sync'
@@ -194,6 +196,8 @@ export default function RacunPage() {
             {cloudWorks.length > 0 && <ul className="account-project-list" aria-label="Rukopisi spremljeni na račun">{cloudWorks.map((work) => <li key={work.projectKey}><div className="account-project-copy"><b>{work.title || 'Rad bez naslova'}</b></div><a href={`/api/account/export?rukopis=${encodeURIComponent(work.projectKey)}`} download>Preuzmi rukopis</a></li>)}</ul>}
           </section>
         )}
+
+        {hasSession && (account?.user?.id || currentViewer(null)) && <SignOut userId={account?.user?.id || currentViewer(null)} />}
 
         <section className={`panel account-privacy${accountState === 'unauthorized' ? ' is-secondary' : ''}`} aria-labelledby="account-privacy-title">
           <h2 id="account-privacy-title">Ti odlučuješ što ostaje.</h2>

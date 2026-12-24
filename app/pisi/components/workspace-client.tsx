@@ -40,6 +40,8 @@ import { prepareProposalApplication } from '../../../lib/manuscript/proposal-app
 import { canApplyProposal, isCurrentAiRequest } from '../../../lib/manuscript/proposal-guards'
 import { createVersionSnapshotController, isRestoreSnapshotSafe, readVersionHistory, recordManuscriptVersion, restoreManuscriptVersion } from '../../../lib/manuscript/versions-history'
 import { createManuscriptStore } from '../../../lib/manuscript/storage'
+import { claimProject, clearTextElsewhere, isTextElsewhere, markTextElsewhere } from '../../../lib/manuscript/local-owner'
+import { TextElsewhere } from './text-elsewhere'
 import { createLiveSessionStore } from '../../../lib/manuscript/live-session-store'
 import { mergeVersions, snapshotVersions } from '../../../lib/manuscript/snapshot-versions'
 import { getBrowserStorage, readStorage, writeStorage } from '../../../lib/manuscript/browser-storage'
@@ -115,6 +117,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   // Pravi lokalni rad: rukopis nađen pri pokretanju ili onboarding dovršen na ovom uređaju.
   // Metapodaci s poslužitelja (server-hydration) nisu lokalni rad.
   const [localWork, setLocalWork] = useState(false)
+  // Otvoreno iz podataka računa, a teksta na ovom uređaju nema: student to mora znati prije nego što krene pisati ispočetka.
+  const [textElsewhere, setTextElsewhere] = useState(false)
   const serverProjectHydratedRef = useRef<string | null>(null)
   const aiRequestRef = useRef<{ id: string; sectionId: string; controller: AbortController } | null>(null)
   const aiLedgerAttemptRef = useRef<ReturnType<typeof createAiLedgerAttempt> | null>(null)
@@ -193,6 +197,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     originLog.expectExternal()
     setManuscript(remote)
     setLocalWork(true)
+    clearTextElsewhere(storage, remote.projectId)
+    setTextElsewhere(false)
     if (onboardingRef.current) {
       setShowOnboarding(false)
       setProjectHome(true)
@@ -221,7 +227,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     storage: getBrowserStorage,
     onRemote: applyRemoteManuscript,
     archive: archiveManuscriptVersion,
-    paused: Boolean(localSafety.conflict),
+    // Prazan rad preuzet s računa ne smije na račun kao da je studentova verzija.
+    paused: Boolean(localSafety.conflict) || textElsewhere,
     localStanding,
   })
   useEffect(() => {
@@ -305,8 +312,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       const projectSetupConfirmed = readStorage(storage, `${PROJECT_SETUP_PREFIX}${migrated.projectId}`) === '1'
       const persistedMobileView = normalizeMobileView(readStorage(storage, `${MOBILE_VIEW_PREFIX}${migrated.projectId}`))
       const restoredManuscript = stored || migrated
-      localManuscriptFoundRef.current = Boolean(stored)
-      setLocalWork(Boolean(stored))
+      // Prazan rad preuzet s računa sprema se kao lokalni; oznaka čuva razliku i nakon osvježavanja.
+      const elsewhere = isTextElsewhere(storage, migrated.projectId) && !stored?.sections.some((section) => countDocumentWords(section.content) > 0)
+      setTextElsewhere(elsewhere)
+      localManuscriptFoundRef.current = Boolean(stored) && !elsewhere
+      setLocalWork(Boolean(stored) && !elsewhere)
       const persistedView = parseWorkspaceView(readStorage(storage, `${WORKSPACE_VIEW_PREFIX}${migrated.projectId}`))
       const persistedAgenticPhase = initialAgenticWorkspacePhase(readStorage(storage, `${AGENTIC_PHASE_PREFIX}${migrated.projectId}`))
       const persistedProjectMode = parseProjectMode(readStorage(storage, projectModeStorageKey(migrated.projectId)))
@@ -377,6 +387,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         // Also protect edits already queued in React but not yet mirrored in
         // manuscriptRef by the next committed render.
         setManuscript((current) => current === initial ? hydrated : current)
+        markTextElsewhere(storage, projectId)
+        setTextElsewhere(true)
         setShowOnboarding(false)
         setProjectHome(true)
       } catch {
@@ -386,6 +398,11 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     void hydrate()
     return () => { cancelled = true }
   }, [authLoading, booting, manuscript?.projectId, manuscriptRevisionRef, setManuscript, user])
+
+  // Rad pripada računu koji ga otvori; rad gosta postaje njegov prvom prijavom.
+  useEffect(() => {
+    if (user && manuscript?.projectId && !booting && !showOnboarding) claimProject(getBrowserStorage(), manuscript.projectId, user.id)
+  }, [booting, manuscript?.projectId, showOnboarding, user])
 
   useEffect(() => {
     const autosave = autosaveRef.current
@@ -1097,6 +1114,28 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     />
     <PassDialog open={passOpen} cloudSync={cloudSync.enabled} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
   </>
+  /** Vraća poruku kad datoteka nije valjana kopija ovog rada. */
+  const restoreBackup = async (file: File): Promise<string | null> => {
+    try {
+      await storeRef.current?.snapshot(manuscript, 'Prije vraćanja backupa')
+      const restored = await restoreJson(file, manuscript.projectId)
+      clearAiContext()
+      originLog.expectExternal()
+      setManuscript(restored)
+      setSaveStatus('saving')
+      leaveTextElsewhere()
+      return null
+    } catch (error) { return error instanceof SyntaxError ? 'Datoteka nije kopija rada iz Katedre (.json).' : error instanceof Error ? error.message : 'Backup nije valjan za ovaj projekt.' }
+  }
+  const leaveTextElsewhere = () => { clearTextElsewhere(getBrowserStorage(), manuscript.projectId); setTextElsewhere(false); setLocalWork(true) }
+  if (textElsewhere) return <>{safetyNotices}<CloudSyncConflictDialog conflict={cloudSync.conflict} notice={cloudSync.notice} onResolve={(choice) => void cloudSync.resolveConflict(choice)} /><TextElsewhere
+    title={manuscript.title}
+    account={cloudSync.enabled && cloudSync.status === 'syncing' ? 'loading' : cloudSync.remoteProjects.some((item) => item.projectKey === manuscript.projectId) ? 'copy' : cloudSync.available ? 'none' : 'unavailable'}
+    notice={cloudSync.notice}
+    onUseAccount={cloudSync.enable}
+    onRestore={restoreBackup}
+    onStartHere={leaveTextElsewhere}
+  /></>
   if (agenticPassActive && !effectiveProjectMode) return <>{safetyNotices}<div id="main-content" tabIndex={-1} className="pis-mode-gate" role="region" aria-label="Odabir načina rada"><ProjectModeOnboarding autonomousAvailable={agenticAvailable} onComplete={completeProjectMode} /></div></>
   if (!activeSection) return null
 
@@ -1231,6 +1270,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       <CloudSyncConflictDialog conflict={cloudSync.conflict} notice={cloudSync.notice} onResolve={(choice) => void cloudSync.resolveConflict(choice)} />
       <WorkspaceShell
         manuscript={manuscript}
+        signedIn={Boolean(user)}
         saveStatus={saveStatus}
         syncStatus={syncStatus}
         activeMobileView={mobileView}
@@ -1294,18 +1334,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         onWorkOnMentorTask={(task) => { if (!task.sectionId) return; setDrawerOpen(false); openAssistantForStep(task.sectionId); setComposerPreset({ id: Date.now(), action: 'improve', text: mentorFixInstruction(task) }) }}
         onToggleMentorTask={(id) => { const next = mentorTasks.map((task) => task.id === id ? { ...task, done: !task.done } : task); setMentorTasks(next); writeStorage(getBrowserStorage(), `${MENTOR_PREFIX}${manuscript.projectId}`, JSON.stringify(next)) }}
         onBackup={() => downloadJson(manuscript)}
-        onRestore={(file) => void (async () => {
-          try {
-            await storeRef.current?.snapshot(manuscript, 'Prije vraćanja backupa')
-            const restored = await restoreJson(file, manuscript.projectId)
-             clearAiContext()
-             originLog.expectExternal()
-             setManuscript(restored)
-            setSaveStatus('saving')
-          } catch (error) {
-            window.alert(error instanceof Error ? error.message : 'Backup nije valjan za ovaj projekt.')
-          }
-        })()}
+        onRestore={(file) => void restoreBackup(file).then((problem) => { if (problem) window.alert(problem) })}
         onImportText={(file) => void importTextFile(file)}
         onAcceptDraft={acceptAgenticDraft}
         requestedTab={drawerTab}

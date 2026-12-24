@@ -45,7 +45,7 @@ function WorkspaceBrand({ projectTitle }: { projectTitle: string }) {
   )
 }
 
-function WorkspaceOverflowMenu({ account, onOpenTools, onExport, exportDisabled, activeNavItem, projectMode, onNavigate }: Pick<WorkspaceNavigationProps, 'account' | 'onOpenTools' | 'onExport' | 'exportDisabled' | 'activeNavItem' | 'projectMode' | 'onNavigate'>) {
+function WorkspaceOverflowMenu({ account, signedIn, onOpenTools, onExport, exportDisabled, activeNavItem, projectMode, onNavigate }: Pick<WorkspaceNavigationProps, 'account' | 'signedIn' | 'onOpenTools' | 'onExport' | 'exportDisabled' | 'activeNavItem' | 'projectMode' | 'onNavigate'>) {
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
 
@@ -92,13 +92,14 @@ function WorkspaceOverflowMenu({ account, onOpenTools, onExport, exportDisabled,
           )}
           {onOpenTools && <button type="button" role="menuitem" onClick={() => { setOpen(false); onOpenTools() }}>Alati <small>Pravila, povijest, backup, pomoć</small></button>}
           <button type="button" role="menuitem" disabled={exportDisabled} title={exportDisabled ? EXPORT_EMPTY_HINT : undefined} onClick={() => { setOpen(false); onExport() }}>Izvezi DOCX <span aria-hidden="true">↓</span></button>
+          {signedIn && <a role="menuitem" className="pis-overflow-link" href="/racun?odjava=1#odjava">Odjava</a>}
         </div>
       )}
     </div>
   )
 }
 
-function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, onOpenTools, onExport, activeNavItem, projectMode, onNavigate }: Pick<WorkspaceNavigationProps, 'saveStatus' | 'syncStatus' | 'totalWords' | 'account' | 'onOpenTools' | 'onExport' | 'activeNavItem' | 'projectMode' | 'onNavigate'>) {
+function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, signedIn, onOpenTools, onExport, activeNavItem, projectMode, onNavigate }: Pick<WorkspaceNavigationProps, 'saveStatus' | 'syncStatus' | 'totalWords' | 'account' | 'signedIn' | 'onOpenTools' | 'onExport' | 'activeNavItem' | 'projectMode' | 'onNavigate'>) {
   const exportDisabled = totalWords === 0
   return (
     <div className="pis-topbar-actions">
@@ -117,7 +118,7 @@ function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, onOpenT
       <div className="pis-desktop-account">{account}</div>
       <ThemeToggle />
       <button type="button" className="pis-export-button" disabled={exportDisabled} title={exportDisabled ? EXPORT_EMPTY_HINT : 'Izvezi rukopis kao DOCX'} onClick={onExport}>Izvezi DOCX <span aria-hidden="true">↓</span></button>
-      <WorkspaceOverflowMenu account={account} onOpenTools={onOpenTools} onExport={onExport} exportDisabled={exportDisabled} activeNavItem={activeNavItem} projectMode={projectMode} onNavigate={onNavigate} />
+      <WorkspaceOverflowMenu account={account} signedIn={signedIn} onOpenTools={onOpenTools} onExport={onExport} exportDisabled={exportDisabled} activeNavItem={activeNavItem} projectMode={projectMode} onNavigate={onNavigate} />
     </div>
   )
 }
@@ -134,13 +135,14 @@ export type WorkspaceNavigationProps = {
   projectMode?: ProjectMode | null
   onNavigate?: (item: ProjectNavItem) => void
   exportDisabled?: boolean
+  signedIn?: boolean
 }
 
-export function WorkspaceNavigation({ projectTitle, saveStatus, syncStatus, totalWords, account, onOpenTools, onExport, activeNavItem, projectMode, onNavigate }: WorkspaceNavigationProps) {
+export function WorkspaceNavigation({ projectTitle, saveStatus, syncStatus, totalWords, account, signedIn, onOpenTools, onExport, activeNavItem, projectMode, onNavigate }: WorkspaceNavigationProps) {
   return (
     <header className="pis-topbar">
       <WorkspaceBrand projectTitle={projectTitle} />
-      <WorkspaceActions saveStatus={saveStatus} syncStatus={syncStatus} totalWords={totalWords} account={account} onOpenTools={onOpenTools} onExport={onExport} activeNavItem={activeNavItem} projectMode={projectMode} onNavigate={onNavigate} />
+      <WorkspaceActions saveStatus={saveStatus} syncStatus={syncStatus} totalWords={totalWords} account={account} signedIn={signedIn} onOpenTools={onOpenTools} onExport={onExport} activeNavItem={activeNavItem} projectMode={projectMode} onNavigate={onNavigate} />
     </header>
   )
 }
