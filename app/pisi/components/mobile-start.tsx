@@ -8,6 +8,7 @@ import { displayAcademicProfile, findAcademicUnits, listProfilesForUnit, resolve
 import type { LegacyWorkType } from '../../../lib/manuscript/types'
 import type { OnboardingInitialValues, OnboardingResult } from './onboarding-flow'
 import { RequestedLengthField } from './requested-length-field'
+import { RuleCoverageNotice } from './rule-coverage-notice'
 
 const WORK_TYPES: ReadonlyArray<readonly [LegacyWorkType, string]> = selectableWorkTypes()
 const MAX_OPTIONS = 6
@@ -167,6 +168,7 @@ export function MobileStart({ catalog, catalogLoading, initialTip, initialValues
           </select>
         </div>
       )}
+      {workType && activeUnitId && <RuleCoverageNotice workType={workType} unitId={activeUnitId} profileId={selectedProfile?.id} className="pis-ms-hint" short />}
 
       <div className="pis-ms-field">
         <label htmlFor={topicId} className="pis-ms-label">Tema</label>

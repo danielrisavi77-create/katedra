@@ -3,8 +3,12 @@
  * Paket se dohvaća jednom i čuva u memoriji; neuspjeh ne ostaje u predmemoriji.
  */
 
+import type { DisplayRule } from '../manuscript/palette'
+import { agreedUnitCitation } from './citation-style'
 import type { DocumentFacts, Margins } from './document-format'
+import type { LegacyWorkType } from '../manuscript/types'
 import { normalizeProfileDraft, normalizeProfileWriting, type DoctrineProfileHint } from './profile-hint'
+import { ruleCoverage, type RuleCoverage } from './rule-coverage'
 
 const PACK_URL = '/katedra-pack.json'
 
@@ -35,6 +39,7 @@ type PackProfile = {
   pageNumbering?: unknown
   footnoteSize?: unknown
   titlePage?: unknown
+  workTypes?: unknown
 }
 
 type PackUnit = { id?: string; name?: string; inst?: string }
@@ -72,6 +77,8 @@ async function readPack(): Promise<Pack | null> {
 
 function toHint(p: PackProfile): DoctrineProfileHint {
   const hint: DoctrineProfileHint = {}
+  // Id bira pravilo stranice uz citat (page-locator), isto kao na serveru.
+  if (p.id) hint.id = p.id
   if (p.label) hint.label = p.label
   if (p.status) hint.status = p.status
   if (typeof p.citation === 'string' && p.citation) hint.citation = p.citation
@@ -94,10 +101,33 @@ function toHint(p: PackProfile): DoctrineProfileHint {
   return hint
 }
 
+/** Sastavnica i njezin stil za provjere poglavlja u pregledniku: isti sloj koji server daje piscu (resolveEngineProfile). */
+export async function loadCitationLayer(profileId?: string | null, unitId?: string | null): Promise<{ unitId?: string; citation?: string }> {
+  if (!profileId && !unitId) return {}
+  const pack = await readPack()
+  const unit = (profileId ? pack?.profiles.get(profileId)?.unitId : undefined) || unitId || undefined
+  return { unitId: unit, citation: pack ? agreedUnitCitation(pack.profiles.values(), unit)?.citation : undefined }
+}
+
 export async function loadProfileHint(profileId?: string | null): Promise<DoctrineProfileHint | null> {
   if (!profileId) return null
   const profile = (await readPack())?.profiles.get(profileId)
   return profile ? toHint(profile) : null
+}
+
+const PACK_WORK_TYPE: Record<LegacyWorkType, string> = { s: 'seminar', z: 'final', d: 'graduate', p: 'specialist', r: 'doctoral' }
+
+/** Što o pravilima znamo za ustanovu, studij i vrstu rada; null kad paket nije dostupan (tada se ništa ne tvrdi). */
+export async function loadRuleCoverage(input: { profileId?: string | null; unitId?: string | null; workType: LegacyWorkType }): Promise<RuleCoverage | null> {
+  const pack = await readPack()
+  if (!pack) return null
+  const profile = input.profileId ? pack.profiles.get(input.profileId) : undefined
+  const unit = pack.units.get(profile?.unitId || input.unitId || '')
+  const type = PACK_WORK_TYPE[input.workType]
+  const profilesForType = unit ? [...pack.profiles.values()].filter((item) => item.unitId === unit.id && Array.isArray(item.workTypes) && item.workTypes.includes(type)).length : 0
+  // Profil druge vrste rada (student je promijenio vrstu) ne vrijedi kao pravilo za ovu.
+  const applies = profile && (!Array.isArray(profile.workTypes) || profile.workTypes.includes(type))
+  return ruleCoverage({ workType: input.workType, profile: applies ? toHint(profile) : null, unitName: unit?.name, profilesForType })
 }
 
 const text = (value: unknown, max: number): string | undefined =>
@@ -145,6 +175,23 @@ export function packChapterTitlesUppercase(manualChecks: unknown): boolean {
     && /\bnaslov 1\. razine tiskanim slovima\b|\bnazivi poglavlja velikim (?:podebljanim )?slovima\b/i.test(check))
 }
 
+/**
+ * Pravilo o izgledu prikaza. Paket nema polje za boje, pa se prepoznaju samo izričite rečenice ručnih provjera i činjenica:
+ * crno-bijeli prikazi i tablice po APA stilu (samo vodoravne crte). Druga rečenica o prikazima nema učinka.
+ */
+export function packDisplayRule(...lists: unknown[]): DisplayRule | undefined {
+  const lines = lists.flatMap((list) => (Array.isArray(list) ? list : [])).filter((line): line is string => typeof line === 'string')
+  const display = '(?:tablic|prikaz|grafikon|slik|ilustracij|dijagram)\\p{L}*'
+  const mono = lines.some((line) => new RegExp(`${display}[^.;]*\\bcrno[- ]bijel|\\bcrno[- ]bijel\\p{L}*[^.;]*${display}`, 'iu').test(line) && !/nije obve|mogu biti|može biti|preporuč/iu.test(line))
+  const apa = lines.some((line) => new RegExp(`(?:tablic|prikaz)\\p{L}*[^.;]*\\bAPA stil`, 'iu').test(line))
+  if (!mono && !apa) return undefined
+  return {
+    mono,
+    tableLook: apa ? 'crte' : null,
+    text: [mono && 'Profil fakulteta traži crno-bijele prikaze.', apa && 'Profil fakulteta traži prikaze po APA stilu: tablice imaju samo vodoravne crte, bez obojenih redaka.'].filter(Boolean).join(' '),
+  }
+}
+
 /** Naslovnica iz paketa: samo poznata polja, retci kao kratki tekst. */
 export function packTitlePage(value: unknown): DocumentFacts['titlePage'] {
   if (!value || typeof value !== 'object') return undefined
@@ -168,6 +215,8 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
   if (profile) {
     facts.status = profile.status === 'verified' ? 'verified' : 'partial'
     if (profile.label) facts.profileLabel = profile.label
+    facts.hint = toHint(profile)
+    if (profile.unitId) facts.unitId = profile.unitId
     const font = text(profile.font, 60)
     const size = inRange(profile.size, 8, 16)
     const spacing = inRange(profile.spacing, 1, 3)
@@ -187,10 +236,14 @@ export async function loadDocumentFacts(profileId?: string | null, unitId?: stri
     const captions = packCaptions(profile.writing)
     if (captions) facts.captions = captions
     if (packChapterTitlesUppercase(profile.manualChecks)) facts.chapterTitlesUppercase = true
+    const displayRule = packDisplayRule(profile.manualChecks, profile.facts)
+    if (displayRule) facts.displayRule = displayRule
     const titlePage = packTitlePage(profile.titlePage)
     if (titlePage) facts.titlePage = titlePage
     if (Array.isArray(profile.sections)) facts.sections = profile.sections.filter((label): label is string => typeof label === 'string')
   }
+  const shared = agreedUnitCitation(pack.profiles.values(), profile?.unitId || unitId)
+  if (shared) facts.unitCitation = shared.citation
   const unitName = text(unit?.name, 160)
   const institution = text(unit?.inst, 160)
   if (unitName) facts.unitName = unitName

@@ -14,6 +14,8 @@ export interface WebHit {
   url: string
   /** Naslov: modelov kad se slaze s naslovom rezultata pretrage, inace naslov rezultata pretrage. */
   title: string
+  /** Modelov naslov kad se ne slaže s naslovom rezultata pretrage ("scispace - formally typeset"): samo za traženje zapisa u registru. */
+  altTitle?: string
   authors: string[]
   year: number | null
   venue: string | null
@@ -23,6 +25,8 @@ export interface WebHit {
   type: WebHitType
   /** Zasto je model izvor smatrao relevantnim (podatak, ne presuda: presuduju filtar relevantnosti i probir). */
   why: string
+  /** Potpis poslužitelja da je poveznicu vratio alat pretrage (lib/server/sources/source-link.ts); klijent ga samo prenosi. */
+  token?: string
 }
 
 export interface WebSearchAnswer {
@@ -36,6 +40,9 @@ export interface WebSearchAnswer {
 }
 
 export const WEB_HIT_LIMITS = { hits: 12, urlChars: 600, titleChars: 300, authors: 12, authorChars: 120, venueChars: 200, whyChars: 300, queries: 10, queryChars: 200 } as const
+
+/** Oblik potpisa poveznice (source-link.ts): prefiks, rok, HMAC. Sadržaj provjerava samo server. */
+export const SOURCE_LINK_TOKEN = /^kl1\.[0-9a-z]{6,12}\.[\w-]{43}$/
 
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 /** Tekstno polje: bez poveznica (jedina poveznica pogotka je `url` iz rezultata pretrage), sazeto i skraceno. */
@@ -93,6 +100,8 @@ export function readWebHit(raw: unknown, now: Date = new Date()): WebHit | null 
     doi: webDoi(raw.doi),
     language, type,
     why: clean(raw.why, WEB_HIT_LIMITS.whyChars),
+    ...(clean(raw.altTitle, WEB_HIT_LIMITS.titleChars).length >= 12 ? { altTitle: clean(raw.altTitle, WEB_HIT_LIMITS.titleChars) } : {}),
+    ...(typeof raw.token === 'string' && SOURCE_LINK_TOKEN.test(raw.token) ? { token: raw.token } : {}),
   }
 }
 

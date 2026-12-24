@@ -33,6 +33,7 @@
 //
 // Tekst rada nikad ne ide u log ni u /api/state: rezultat koraka sprema se kao privatni privremeni
 // payload kao i svaki drugi agent rezultat, a student ga u studiju prihvaca ili odbacuje.
+import { manuscriptCitationStyle } from '../academic/citation-style'
 import { citationEvidence } from '../evidence/citation-evidence'
 import { frozenOverrides, overrideStatement } from '../server/sources/verdict-token'
 import { createHash } from 'node:crypto'
@@ -51,9 +52,10 @@ import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
 import {
-  acceptFix, acceptRevision, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, priorChapterText, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
+import { repairServerChapter, type ServerRepair } from './autopilot-source-repair'
 import { AgentBillingReconciliationError } from './billing-errors'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
@@ -64,7 +66,6 @@ import { specSectionFor } from '../server/writing-engine/paper-spec'
 import {
   acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from './length-budget'
-import { withoutFootnoteBodies } from '../quality/style/text'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
 import { parseEvidenceSnapshots } from '../server/writing-engine/request'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
@@ -104,6 +105,8 @@ export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, num
   // Dio poglavlja za provjeru citata je od granice ulaza od 60.000 znakova trostruko dulji (CITATION_CHUNK_CHARS
   // 12.000 -> 36.000), pa i nalaza po dijelu može biti trostruko više: izlaz ×3, da JSON nalaza ne bude odrezan.
   citation_check: 6_144,
+  // Najviše pet rečenica po pozivu (SOURCE_REPAIR_LIMITS.items), isti račun kao na /api/chat (sourceRepairOutputTokens).
+  source_repair: 3_900,
 }
 
 /**
@@ -235,6 +238,12 @@ function parseAutopilotEvidence(raw: unknown, manuscript: ManuscriptV1, sectionI
   return { ok: true, value: Object.fromEntries(sectionIds.filter((id) => bySection.has(id)).map((id) => [id, bySection.get(id) as EvidenceSnapshot[]])) }
 }
 
+/** Izvori čiji je puni tekst pročitan za ovaj run: oznaka građe ista je u svakom poglavlju i u provjeri citata. */
+function readInRun(spec: Pick<AutopilotRunSpecV1, 'evidence'>): { fullTextIds?: string[] } {
+  const ids = [...new Set(Object.values(spec.evidence ?? {}).flat().map((item) => item.sourceId))]
+  return ids.length ? { fullTextIds: ids } : {}
+}
+
 /** Odlomci zamrznuti za poglavlje (prazno kad ih nema ili run nije RP7). */
 export function autopilotEvidence(spec: Pick<AutopilotRunSpecV1, 'evidence'>, sectionId: string): EvidenceSnapshot[] {
   return spec.evidence?.[sectionId] ?? []
@@ -360,8 +369,11 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
       return model({ kind: 'chapter_draft', sectionId }, {
         plan: spec.plan,
         previousChapter: previous && previousSection ? { title: previousSection.title, text: previous.text.slice(-PREVIOUS_CHAPTER_TAIL) } : null,
+        // Ranija poglavlja: engine iz njih vadi rezultate, tablice i odluke (carry-over.ts), a pisac vidi samo kraj prethodnog.
+        ...(Object.keys(proposed).length ? { proposed } : {}),
         // Bez odlomaka kontekst ostaje istog oblika kao prije (isti payload, isti oporavak starih runova).
         ...(evidence.length ? { evidence } : {}),
+        ...readInRun(spec),
       }, true)
     }
     case 'review': {
@@ -398,6 +410,10 @@ function parseAutopilotTask(manuscript: ManuscriptV1, plan: Extract<AutopilotSte
  * dijela iz istog stroja kao /api/chat, nikad ispod AUTOPILOT_OUTPUT_CAPS ni iznad najveceg izlaza
  * modela. Isti ulaz daje isti broj, pa oporavak vidi isti payload i istu rezervaciju.
  */
+/** Stil rada za provjere: isti izbor kao u uputi piscu (profil, student, sloj, struka), ne samo studentov unos. */
+const citationStyleOf = (manuscript: ManuscriptV1, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }): string =>
+  manuscriptCitationStyle(manuscript.meta, engine.profile, engine.overlay).key
+
 export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string): number {
   const fix = plan.task.kind === 'improve' && Boolean(plan.context.fixFindings?.length)
   if (plan.task.kind !== 'chapter_draft' && !fix) return plan.maxOutputTokens
@@ -487,6 +503,11 @@ export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRe
   // Poglavlje provjereno jednim pozivom zadrzava izvorni kljuc (oporavak runova od prije dijeljenja);
   // dugo poglavlje ima kljuc po dijelu (:citati:1..n), svaki sa svojom rezervacijom i oporavkom.
   return requestIdFor(`${runId}:${step.id}:${step.attempt}:citati${part === undefined ? '' : `:${part}`}`, 'katedra-citati')
+}
+
+/** Ključ jednog poziva popravka izvora (prijedlog ili ponovljena provjera), redom unutar koraka; vlastita naplata i oporavak. */
+export function autopilotSourceRepairRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, index: number): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:izvori:${index}`, 'katedra-izvori')
 }
 
 const CITATION_CHECK_UNAVAILABLE = 'AI provjera citata na serveru nije konfigurirana; prikazani su nalazi lokalne provjere.'
@@ -645,7 +666,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
     for (let index = 0; index < parts.length; index += 1) {
       const evidence = citationEvidence(parts[index], autopilotEvidence(input.spec, sectionId), Object.values(input.spec.evidence ?? {}).flat(), input.manuscript.sources)
-      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}) }, false)
+      const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec) }, false)
       if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
       try {
         prepared.push({
@@ -710,6 +731,58 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const merged = mergeCitationCheckOutputs(outputs)
     if (merged.ok === false) return { check: { status: 'failed', message: `AI provjera citata za dio ${merged.part} od ${outputs.length} nije bila čitljiva; prikazani su nalazi lokalne provjere.` }, usage }
     return { check: { status: 'done', output: merged.raw }, usage }
+  }
+
+  /**
+   * Popravak izvora iza dovršene provjere citata: isti pružatelj (checks), isti prekidač, pravilo fakulteta i ostatak leasea
+   * kao provjera. Sve je dodatak već naplaćenom poglavlju: poziv koji ne stane, nije dopušten ili ne uspije ostavlja tekst i
+   * otvorena mjesta, nikad ne zadržava korak. Potrošnja rada zbraja se iz spremljenih rezultata runa.
+   */
+  const repairChapterSources = async (
+    step: AgentStepRecord, sectionId: string, text: string, checkOutput: string,
+    engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null },
+    policy: () => Promise<AgentGenerationPolicyEvaluation>,
+  ): Promise<{ repair: ServerRepair | null; usage?: UsageRecord }> => {
+    const provider = input.providerForRole(roleForTask('source_repair'))
+    if (!provider) return { repair: null }
+    let usage: UsageRecord | undefined
+    const call = async (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>, index: number): Promise<string> => {
+      const plan = model(task, context, false)
+      if (plan.mode !== 'model') throw new AutopilotContextError('Popravak izvora nema zadatak modela.')
+      const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+      const run = () => executeBilled(input.billing.db, {
+        provider,
+        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
+        execution: executionFor(step), userId: input.userId, projectId: input.projectId,
+        requestId: autopilotSourceRepairRequestId(input.runId, step, index),
+        agent: 'citation', model: provider.model || provider.id, maxOutputTokens: plan.maxOutputTokens, providerOptions: { structuredEvidence: false },
+        authorizeStart: async () => {
+          if (!serverWritingEnabled()) throw new CitationCheckNotStarted(CITATION_CHECK_SERVER_OFF)
+          if ((await policy()).state !== 'allowed') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_UNKNOWN)
+          const budget = citationCheckBudgetMs(step, now())
+          if (budget === null || budget < CITATION_CHECK_MIN_MS) throw new CitationCheckNotStarted(CITATION_CHECK_NO_TIME)
+        },
+        providerTimeoutMs: () => Math.max(1, citationCheckBudgetMs(step, now()) ?? 1),
+      })
+      let result: Awaited<ReturnType<typeof run>>
+      try { result = await run() } catch (error) {
+        if (error instanceof CitationCheckNotStarted) throw error
+        // Izgubljena potvrda: isti ključ vraća izvorni odgovor bez novog poziva modela (kao kod provjere citata).
+        result = await run()
+      }
+      usage = usage ? addUsage(usage, result.usage) : result.usage
+      return typeof result.output === 'string' ? result.output : ''
+    }
+    const spent = input.results.filter((result) => result.runId === input.runId && result.stepId !== step.id).reduce((sum, result) => sum + (result.sourceRepair?.calls ?? 0), 0)
+    try {
+      const repair = await repairServerChapter({
+        manuscript: input.manuscript, sectionId, text, checkOutput, own: autopilotEvidence(input.spec, sectionId), all: Object.values(input.spec.evidence ?? {}).flat(),
+        style: manuscriptCitationStyle(input.manuscript.meta, engine.profile, engine.overlay), spent, call,
+      })
+      return { repair, ...(usage ? { usage } : {}) }
+    } catch {
+      return { repair: null, ...(usage ? { usage } : {}) }
+    }
   }
 
   /** Pokrivenost dokazima poglavlja (RP1) nad zamrznutim rukopisom i odlomcima koje model za poglavlje dobiva. */
@@ -803,12 +876,12 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const chapterOrder = chapterSectionsToWrite(input.manuscript)
     const deliveredBefore = deliveredSections(input.results, { runId: input.runId, projectId: input.projectId, beforeOrder: step.order })
       .filter((item) => isChapterSection(input.manuscript, item.sectionId))
-    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + (withoutFootnoteBodies(item.text).match(/\S+/g) ?? []).length, 0)
+    const writtenBefore = deliveredBefore.reduce((sum, item) => sum + proseWords(item.text), 0)
     const laterMin = chapterOrder.slice(chapterOrder.findIndex((item) => item.id === section.id) + 1).reduce((sum, later) => {
       const match = specSectionFor(lengthSpec, later, input.manuscript.sections)
       return sum + (match && !match.outsideTotal ? match.wordMin : 0)
     }, 0)
-    const lengthCap = chapterCap({ sectionMax: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMax || null, paperMax: lengthSpec.totalWords.max || null, writtenBefore, laterMin })
+    const lengthCap = chapterCap({ sectionMin: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMin, sectionMax: specSectionFor(lengthSpec, section, input.manuscript.sections)?.wordMax || null, paperMax: lengthSpec.totalWords.max || null, writtenBefore, laterMin })
     const lengthShare = evidenceShare(coverage)
     const lengthFloor = specFloor(specSectionFor(lengthSpec, section, input.manuscript.sections), lengthCap)
     const lengthTrace: LengthTrace[] = []
@@ -825,7 +898,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           if (!(error instanceof AgentBillingReconciliationError) || error instanceof AutopilotStepDeferredError) throw error
           shortened = await run()
         }
-        const verdict = acceptShortened(body, shortened.output, { citationStyle: input.manuscript.meta?.citationStyle })
+        const verdict = acceptShortened(body, shortened.output, { citationStyle: citationStyleOf(input.manuscript, engine) })
         if (!verdict.safe) { trace.warning = verdict.reasons.join('; ').slice(0, 300); return body }
         trace.after = verdict.words
         trace.shortened = true
@@ -869,7 +942,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         const target = revision?.rewrite.get(part.index)
         const ceiling = nextCeiling(partCeilings(parts.map((item) => item.plannedWords), lengthShare, lengthCap, lengthFloor, parts.map((item) => item.minWords ?? MIN_PART_CEILING_WORDS)), partWords, part.index - 1, lengthCap, part.minWords)
         const partPlan = model({ kind: 'chapter_draft', sectionId: section.id, part: part.index }, {
-          plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}),
+          plan: ceiling > 0 ? budgetedPlan(input.spec.plan, section, new Map([[part.index, ceiling]])) : input.spec.plan, previousChapter: previous, ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec),
+          ...(chapterPlan.context.proposed || stitched ? { proposed: { ...chapterPlan.context.proposed, ...(stitched ? { [section.id]: stitched } : {}) } } : {}),
           ...(target ? { revision: { findings: target.findings, previous: target.previous } } : {}),
         }, true)
         if (partPlan.mode !== 'model') throw new AutopilotContextError('Potpoglavlje nema zadatak modela.')
@@ -879,7 +953,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           paid += 1
           if (target) {
             // verify-rewrite cuva brojke, citate i oznake prethodnog teksta; odbijena revizija ostavlja prethodni tekst.
-            const verdict = acceptRevision(target, output, { citationStyle: input.manuscript.meta?.citationStyle })
+            const verdict = acceptRevision(target, output, { citationStyle: citationStyleOf(input.manuscript, engine) })
             written.push({ part, text: verdict.safe ? output : target.previous })
             revisionTrace?.rewritten.push({ part: part.index, applied: verdict.safe, reasons: verdict.safe ? [] : rewriteReasons(verdict) })
           } else {
@@ -922,11 +996,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       text = planned > 0 ? await shorten(output, wholeChapterCeiling(planned, lengthShare, lengthCap, lengthFloor), 0) : output
     }
 
-    const citationStyle = input.manuscript.meta?.citationStyle
+    const citationStyle = citationStyleOf(input.manuscript, engine)
     // Fusnote ranijih poglavlja (spremljene ili napisane u ovom runu) i izvori rada za provjeru bilježaka.
     const footnoteContext = {
       priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
+      priorText: priorChapterText(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
       sources: input.manuscript.sources,
+      studentData: input.manuscript.meta?.studentData,
       discipline: disciplineFor(input.manuscript, engine.profile),
     }
     let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle, ...footnoteContext })
@@ -1014,7 +1090,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       // AI provjera citata ide nad konacnim tekstom, samo kad je poglavlje isporuceno i ne ceka ponovno pisanje.
       if (drafted.text && !worstCategory(drafted.autopilotChecks.hard)) {
         const checked = await checkCitations(step, section.id, drafted.text, engine, policy)
-        return { ...base, usage: addUsage(base.usage, checked.usage), citationCheck: checked.check }
+        const delivered = { ...base, usage: addUsage(base.usage, checked.usage), citationCheck: checked.check }
+        if (checked.check.status !== 'done') return delivered
+        const { repair, usage } = await repairChapterSources(step, section.id, drafted.text, checked.check.output, engine, policy)
+        return {
+          ...delivered, ...(usage ? { usage: addUsage(delivered.usage, usage) } : {}),
+          ...(repair ? { output: repair.text, citationCheck: { status: 'done' as const, output: repair.checkOutput }, sourceRepair: repair.log } : {}),
+        }
       }
       return base
     }

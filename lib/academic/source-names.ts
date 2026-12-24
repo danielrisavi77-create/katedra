@@ -39,8 +39,10 @@ export function familyNames(authors: string | undefined): string[] {
 }
 
 /** Ključ za citat po hrvatskoj konvenciji: do tri prezimena, a za više od tri prvo prezime i "i sur.". */
-export function authorKey(families: readonly string[]): string | null {
+export function authorKey(families: readonly string[], fpzg = false): string | null {
   if (!families.length) return null
+  // Službena Pravila navođenja FPZG-a, "knjige s 3 i više autora/ica": (Babić i dr, 2008); točka se ispred zareza briše (bilj. 2).
+  if (fpzg && families.length >= 3) return `${families[0]} i dr`
   if (families.length > 3) return `${families[0]} i sur.`
   if (families.length === 1) return families[0]
   return `${families.slice(0, -1).join(', ')} i ${families[families.length - 1]}`

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { getBrowserStorage, resolvePostAuthRedirect } from '@/lib/auth/post-auth-redirect'
 import { passwordUpdateErrorMessage } from '@/lib/auth/auth-error-messages'
 import { ThemeToggle } from '../theme-toggle'
+import BrandMark from '../brand-mark'
 import '../katedra-scoped.css'
 import '../auth.css'
 
@@ -36,13 +37,13 @@ function resolveResetRedirect() {
   return resolvePostAuthRedirect(params.get('redirect'), getBrowserStorage())
 }
 
-function Shell({ badge, children }) {
+function Shell({ children }) {
   return (
     <main className="katedra-page" id="main-content">
       <div className="k-auth-simple">
         <div className="theme-page-control"><ThemeToggle /></div>
         <div className="onb-card k-auth-card">
-          <div className="logo-badge k-auth-badge" aria-hidden="true">{badge}</div>
+          <BrandMark size="lg" className="k-auth-badge" />
           {children}
         </div>
       </div>
@@ -101,7 +102,7 @@ export default function ResetLozinkePage() {
 
   if (status === 'checking') {
     return (
-      <Shell badge="🔑">
+      <Shell>
         <h1 className="k-auth-title">Nova lozinka</h1>
         <p className="k-auth-loading" role="status">
           <span className="k-auth-spinner" aria-hidden="true" />
@@ -113,14 +114,14 @@ export default function ResetLozinkePage() {
 
   if (status === 'expired') {
     return (
-      <Shell badge="⏳">
+      <Shell>
         <h1 className="k-auth-title">Link je istekao</h1>
         <p className="onb-sub">
           Link za novu lozinku više ne vrijedi ili je već iskorišten. Zatraži novi i otvori ga iz najnovijeg e-maila.
         </p>
         <Link href="/zaboravljena-lozinka" className="copy-btn k-auth-primary-btn">Zatraži novi link</Link>
         <p className="onb-note">
-          <Link href="/prijava" className="k-auth-link">← Natrag na prijavu</Link>
+          <Link href="/prijava" className="k-auth-link">Natrag na prijavu</Link>
         </p>
       </Shell>
     )
@@ -128,7 +129,7 @@ export default function ResetLozinkePage() {
 
   if (status === 'unavailable') {
     return (
-      <Shell badge="🔑">
+      <Shell>
         <h1 className="k-auth-title">Nova lozinka</h1>
         <p role="alert" className="k-form-error">Ne mogu provjeriti link za novu lozinku. Provjeri vezu pa pokušaj ponovno.</p>
         <div className="k-auth-actions">
@@ -140,15 +141,15 @@ export default function ResetLozinkePage() {
 
   if (status === 'done') {
     return (
-      <Shell badge="🔑">
+      <Shell>
         <h1 className="k-auth-title">Lozinka je promijenjena</h1>
-        <p role="status" className="onb-sub">Lozinka promijenjena. Preusmjeravam…</p>
+        <p role="status" className="onb-sub">Preusmjeravam te u aplikaciju…</p>
       </Shell>
     )
   }
 
   return (
-    <Shell badge="🔑">
+    <Shell>
       <h1 className="k-auth-title">Nova lozinka</h1>
       <p className="onb-sub">Upiši novu lozinku za svoj račun.</p>
       <form onSubmit={submit} className="k-auth-form">

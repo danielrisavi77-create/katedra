@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../numbers', () => ({ checkNumbers: () => ({ findings: [{ id: 'ledger-brojke-proturjece', check: 'consistency_check', level: 'HARD', severity: 'greska', message: 'različite brojke za isti claim' }] }) }))
-vi.mock('../argument', () => ({ checkArgument: () => ({ findings: [{ id: 'argument-x', check: 'check_argument', level: 'HARD', severity: 'greska', message: 'x' }] }) }))
+vi.mock('../argument', () => ({ checkArgument: () => ({ preskoceno: [], findings: [{ id: 'argument-x', check: 'check_argument', level: 'HARD', severity: 'greska', message: 'x' }] }) }))
 vi.mock('../summary', () => ({ checkSummary: () => ({ findings: [{ id: 'sazetak-x', check: 'provjeri_sazetak', level: 'SIGNAL', severity: 'upozorenje', message: 'y' }] }) }))
 
 import { runHardChecks } from './checks'

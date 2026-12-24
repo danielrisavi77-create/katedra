@@ -4,28 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 
 import { ThemeToggle } from '../theme-toggle'
+import { runModeLabel, runStatusLabel } from './run-labels'
 import '../katedra-scoped.css'
 import '../admin.css'
 
 const numberFormat = new Intl.NumberFormat('hr-HR')
-
-const RUN_STATUS_LABELS = {
-  pending: 'Na čekanju',
-  running: 'U tijeku',
-  retrying: 'Ponovni pokušaj',
-  paused: 'Pauzirano',
-  cancelled: 'Otkazano',
-  verified: 'Provjereno',
-  completed: 'Dovršeno',
-  blocked: 'Zaustavljeno',
-  needs_revision: 'Treba doradu',
-  failed: 'Neuspjelo',
-}
-
-const RUN_MODE_LABELS = {
-  guided: 'Vođeni tijek',
-  autonomous: 'Samostalni tijek',
-}
 
 const ACCESS_REASON_LABELS = {
   allowlisted_confirmed_email: 'Pristup potvrđen',
@@ -33,16 +16,6 @@ const ACCESS_REASON_LABELS = {
 
 const BILLING_CONTRACT_LABELS = {
   not_configured: 'Naplata nije postavljena',
-}
-
-export function runStatusLabel(status) {
-  if (!status) return 'Nepoznato'
-  return RUN_STATUS_LABELS[status] || String(status)
-}
-
-export function runModeLabel(mode) {
-  if (!mode) return 'Tijek izrade'
-  return RUN_MODE_LABELS[mode] || String(mode)
 }
 
 export default function AdminPage() {

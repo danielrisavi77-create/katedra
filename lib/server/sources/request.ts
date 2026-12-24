@@ -6,9 +6,10 @@ import { OPENALEX_WORK_ID } from './connectors/openalex'
 import type { ProposedConcept } from './concepts'
 import { cleanDoi } from './normalize'
 import type { SourceType } from './types'
-import { readWebHit, webUrlKey, WEB_HIT_LIMITS, type WebHit } from '../../manuscript/source-web'
+import { readWebHit, SOURCE_LINK_TOKEN, webUrlKey, WEB_HIT_LIMITS, type WebHit } from '../../manuscript/source-web'
+import { linkTitle } from './source-link'
 
-export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, researchQuestionMax: 500, queryMax: 160, extraQueries: 5, limitMax: 60, fetchMaxDois: 2, profileFieldMax: 300 } as const
+export const SOURCE_REQUEST_LIMITS = { topicMin: 3, topicMax: 300, researchQuestionMax: 500, queryMax: 160, extraQueries: 5, limitMax: 60, fetchMaxDois: 3, profileFieldMax: 300 } as const
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -16,7 +17,9 @@ export interface DiscoverRequest { projectId: string; topic: string; discipline:
 /** PDF web pogotka bez DOI-ja. Adresa je nepouzdana (host provjerava web-pdf-policy.ts), a naslov sluzi provjeri pripada li tekst djelu. */
 export interface FetchPdf { url: string; title: string; type?: SourceType }
 /** `works`: OpenAlex ID-ovi djela bez DOI-ja; lokaciju daje registar, ne klijent. */
-export interface FetchRequest { projectId: string; dois: string[]; works: string[]; pdfs: FetchPdf[] }
+/** Poveznica iz naše pretrage s potpisom (source-link.ts); potpis provjerava ruta, ovdje je samo oblik. */
+export interface FetchLink { url: string; title: string; token: string; type?: SourceType; doi: string | null; openalex: string | null }
+export interface FetchRequest { projectId: string; dois: string[]; works: string[]; pdfs: FetchPdf[]; links: FetchLink[] }
 
 const SOURCE_TYPES: ReadonlySet<string> = new Set<SourceType>(['article', 'preprint', 'book', 'chapter', 'conference', 'report', 'thesis', 'legal', 'dataset', 'other'])
 
@@ -100,10 +103,11 @@ export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {
   if (!projectId) return fail('Nedostaje ID projekta.')
   const pdfsRaw = body.pdfs === undefined ? [] : body.pdfs
   const worksRaw = body.works === undefined ? [] : body.works
-  if (!Array.isArray(pdfsRaw) || !Array.isArray(worksRaw)) return fail('Neispravan zahtjev.')
-  const doisRaw = body.dois === undefined && pdfsRaw.length + worksRaw.length ? [] : body.dois
-  // Granica je zajednicka: PDF i OpenAlex ID zauzimaju isto mjesto kao DOI.
-  const total = Array.isArray(doisRaw) ? doisRaw.length + worksRaw.length + pdfsRaw.length : 0
+  const linksRaw = body.links === undefined ? [] : body.links
+  if (!Array.isArray(pdfsRaw) || !Array.isArray(worksRaw) || !Array.isArray(linksRaw)) return fail('Neispravan zahtjev.')
+  const doisRaw = body.dois === undefined && pdfsRaw.length + worksRaw.length + linksRaw.length ? [] : body.dois
+  // Granica je zajednicka: PDF, poveznica i OpenAlex ID zauzimaju isto mjesto kao DOI.
+  const total = Array.isArray(doisRaw) ? doisRaw.length + worksRaw.length + pdfsRaw.length + linksRaw.length : 0
   if (!Array.isArray(doisRaw) || !total || total > SOURCE_REQUEST_LIMITS.fetchMaxDois) return fail(`Pošalji 1 do ${SOURCE_REQUEST_LIMITS.fetchMaxDois} DOI-ja, OpenAlex ID-ova ili PDF adresa.`)
   const dois: string[] = []
   for (const raw of doisRaw) {
@@ -124,5 +128,16 @@ export function parseFetchRequest(body: unknown): Parsed<FetchRequest> {
     const type = (raw as Record<string, unknown>).type
     if (!pdfs.some((pdf) => pdf.url === url)) pdfs.push({ url, title, ...(typeof type === 'string' && SOURCE_TYPES.has(type) ? { type: type as SourceType } : {}) })
   }
-  return { ok: true, value: { projectId, dois, works, pdfs } }
+  const links: FetchLink[] = []
+  for (const raw of linksRaw) {
+    const item = isObject(raw) ? raw : {}
+    const url = typeof item.url === 'string' && item.url.length <= WEB_HIT_LIMITS.urlChars ? item.url : ''
+    const title = typeof item.title === 'string' ? linkTitle(item.title) : ''
+    const doi = item.doi === undefined || item.doi === null ? null : typeof item.doi === 'string' && item.doi.length <= 200 ? cleanDoi(item.doi) : ''
+    const openalex = item.openalex === undefined || item.openalex === null ? null : typeof item.openalex === 'string' && OPENALEX_WORK_ID.test(item.openalex) ? item.openalex : ''
+    if (!url || !title || doi === '' || openalex === '' || (item.doi && !doi) || typeof item.token !== 'string' || !SOURCE_LINK_TOKEN.test(item.token)) return fail('Neispravna poveznica izvora.')
+    const type = typeof item.type === 'string' && SOURCE_TYPES.has(item.type) ? { type: item.type as SourceType } : {}
+    if (!links.some((link) => link.url === url)) links.push({ url, title, token: item.token, ...type, doi, openalex })
+  }
+  return { ok: true, value: { projectId, dois, works, pdfs, links } }
 }

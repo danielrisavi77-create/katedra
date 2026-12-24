@@ -130,6 +130,8 @@ export function checkFootnotes(notes: readonly string[], options: FootnoteCheckO
       if (startsWithLegalKey(text)) { read += 1; continue }
       const surname = footnoteSurname(text)
       if (!surname) continue
+      // Objašnjenje ("Primjerice, ...") nema godinu ni stranicu ni "nav. dj.": nije navod izvora, pa nema što razriješiti.
+      if (!/\d/.test(text) && !SHORT.test(text)) continue
       read += 1
       const key = foldSurname(surname)
       if (key.length > 3 && !known.has(key)) orphans.push(text)

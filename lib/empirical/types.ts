@@ -47,6 +47,11 @@ export const STAT_METHODS = {
   mann_whitney: { wave: 1, label: 'Mann-Whitneyjev test' },
   pearson: { wave: 1, label: 'Pearsonova korelacija' },
   spearman: { wave: 1, label: 'Spearmanova korelacija' },
+  one_way_anova: { wave: 1, label: 'Jednosmjerna analiza varijance (ANOVA)' },
+  levene: { wave: 1, label: 'Leveneov test jednakosti varijanci (Brown-Forsythe)' },
+  kruskal_wallis: { wave: 1, label: 'Kruskal-Wallisov test' },
+  paired_t: { wave: 1, label: 't-test za zavisne uzorke' },
+  cronbach_alpha: { wave: 1, label: 'Cronbachova alfa' },
   rate_index: { wave: 1, label: 'Stope i indeksi s deklariranom osnovicom' },
   cagr: { wave: 1, label: 'Prosječna godišnja stopa rasta (CAGR)' },
   // WP-S2: pouzdanost kodiranja (nova metoda u Katedri)

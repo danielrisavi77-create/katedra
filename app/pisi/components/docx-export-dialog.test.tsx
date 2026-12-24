@@ -33,7 +33,7 @@ describe('DocxExportDialog', () => {
   })
 
   it('exports with the resolved format and title page, then offers the project-bound Lekta check', async () => {
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false, footnotes: 0, charts: 0, chartsAsTables: 0, figures: 0, figuresMissing: 0, abbreviations: 0 }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad-2026-12-11.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 3, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false, footnotes: 0, charts: 0, chartsAsTables: 0, diagrams: 0, diagramsAsTables: 0, figures: 0, figuresMissing: 0, abbreviations: 0 }))
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={exportDocx} now={() => new Date('2026-12-11T10:00:00Z')} />)
     await userEvent.type(await screen.findByLabelText('Ime i prezime'), 'Ivo Ivić')
     await userEvent.click(screen.getByRole('button', { name: 'Preuzmi Word' }))
@@ -50,7 +50,7 @@ describe('DocxExportDialog', () => {
   })
 
   it('shows the page-number scheme from the profile and says so when the paper has no Uvod', async () => {
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: true, footnotes: 0, charts: 0, chartsAsTables: 0, figures: 0, figuresMissing: 0, abbreviations: 0 }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: true, footnotes: 0, charts: 0, chartsAsTables: 0, diagrams: 0, diagramsAsTables: 0, figures: 0, figuresMissing: 0, abbreviations: 0 }))
     render(<DocxExportDialog manuscript={manuscript()} onClose={vi.fn()} loadFacts={async () => ({ ...FACTS, margins: { top: 2.5, right: 2.5, bottom: 2.5, left: 3.5 }, pageNumbering: 'rimski-pa-arapski' as const })} exportDocx={exportDocx} />)
     const margins = await screen.findByRole('row', { name: /Margine/ })
     expect(margins.textContent).toContain('lijevo 3,5 cm')
@@ -92,7 +92,7 @@ describe('DocxExportDialog', () => {
   it('offers the abbreviation list and passes it to the export only while ticked', async () => {
     const base = manuscript()
     const withAbbr = { ...base, sections: base.sections.map((section, index) => index === 0 ? { ...section, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hrvatska narodna banka (HNB) vodi politiku. HNB je neovisna.' }] }] } } : section) }
-    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false, footnotes: 0, charts: 0, chartsAsTables: 0, figures: 0, figuresMissing: 0, abbreviations: 1 }))
+    const exportDocx = vi.fn(async () => ({ filename: 'Rad.docx', hasTableCaptions: false, hasFigureCaptions: false, numberedSections: 1, replacedSections: 0, pageNumbering: 'neprekinuto' as const, pageNumberingFallback: false, footnotes: 0, charts: 0, chartsAsTables: 0, diagrams: 0, diagramsAsTables: 0, figures: 0, figuresMissing: 0, abbreviations: 1 }))
     render(<DocxExportDialog manuscript={withAbbr} onClose={vi.fn()} loadFacts={async () => FACTS} exportDocx={exportDocx} />)
     const box = await screen.findByLabelText(/Dodaj popis kratica \(1: HNB\)/) as HTMLInputElement
     expect(box.checked).toBe(true)

@@ -5,33 +5,43 @@
 import type { DisciplineId } from '../../academic/disciplines'
 import type { DoctrineProfileHint } from '../../academic/profile-hint'
 import { hasStudentData } from '../../academic/level-registry'
+import { displaysFor } from '../../empirical/data/assign'
+import { studentResults } from '../../empirical/data/student-data'
+import { studentDataBlock } from './student-data-prompt'
 import { sectionRole } from '../../academic/section-roles'
 import { AgentInputUnavailableError } from '../../agents/billing-errors'
 import { parseShortenFinding } from '../../agents/length-budget'
-import { packProfileRecord } from '../../agents/pack-profile.server'
+import { packProfileRecord, unitCitation } from '../../agents/pack-profile.server'
 import type { WritingTaskKind } from '../../manuscript/ai-task-contract'
-import { countDocumentWords } from '../../manuscript/model'
-import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor } from '../../manuscript/autopilot'
+import { countDocumentWords, documentText } from '../../manuscript/model'
+import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapterFor, type PlanChapter, type PlanSubchapter } from '../../manuscript/autopilot'
 import type { ManuscriptAiAction } from '../../manuscript/context'
+import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptV1 } from '../../manuscript/types'
+import { chapterEvidence } from '../../academic/evidence-coverage'
 import {
-  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages,
+  buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages, dominantSources, partMaterialNote, reviewMaterialLine,
   buildStatementInstruction, buildSummaryInstruction,
 } from './autopilot-prompts'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { isLegalReading, isTheoreticalWork } from './legal-reading'
-import { citingNames, focusMissing, orderForClaims, orderForFocus } from '../../evidence/focus'
-import { plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
+import { citingNames, focusMissing, numberCover, orderForClaims, orderForFocus } from '../../evidence/focus'
+import { ownMaterial, plannedSourceIds, SNAPSHOT_PER_SOURCE } from '../../evidence/snapshot'
 import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
-import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, type ContextLimits, type CutStep } from './budget'
+import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, CARRIED_FLOOR, type ContextLimits, type CutStep } from './budget'
+import { buildDiagramPrompt } from './diagram-prompt'
 import { buildCitationCheckMessages } from './citation-prompt'
+import { carriedFor, carriedItems } from '../../manuscript/carry-over'
 import { workDecisions } from '../../manuscript/consistency'
 import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec } from './paper-spec'
+import { REVIEW_SECTIONS } from './paper-spec/tables'
 import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
+import { buildSourceRepairPrompt, sourceRepairOutputTokens } from './source-repair'
+import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
 import type { ParsedWritingTask } from './request'
 import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
 import { buildConceptPrompt, buildScreenPrompt, CONCEPT_MAX_OUTPUT_TOKENS, screenMaxOutputTokens } from '../sources/screen-prompt'
@@ -52,7 +62,7 @@ export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../lan
 export type TaskMessage = { role: 'user'; content: string }
 
 /** Zadaci koji vraćaju tekst rada za predaju; ostalo je kontekstualna pomoć (pitanja, recenzija, plan). */
-const GENERATION_TASKS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en'])
+const GENERATION_TASKS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en', 'diagram', 'source_repair'])
 
 /**
  * Mogućnost (capability) za naplatu i politiku ustanove izvodi se iz vrste zadatka, nikad iz
@@ -86,12 +96,18 @@ export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'ta
  */
 export async function resolveEngineProfile(input: { profileId?: string; unitId?: string | null }): Promise<{ profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }> {
   let record: Awaited<ReturnType<typeof packProfileRecord>>
+  let shared: Awaited<ReturnType<typeof unitCitation>> = null
+  const overlayFor = () => engineOverlay(input, record?.unitId)
+  const unitId = () => record?.unitId || String(input.unitId || '').trim().toLowerCase()
   try {
     record = await packProfileRecord(input.profileId)
+    // Fakultet za ovu vrstu rada ili studij ne navodi stil: vrijedi onaj na kojem se slažu ostali profili ustanove, ispred zadanog za struku.
+    if (unitId() && !overlayFor() && !record?.hint.citation && !record?.hint.draft?.citation) shared = await unitCitation(unitId())
   } catch {
     throw new AgentInputUnavailableError()
   }
-  return { profile: record?.hint ?? null, overlay: engineOverlay(input, record?.unitId) }
+  const overlay = overlayFor() ?? (shared ? { id: `ustanova-${unitId()}`, unitId: unitId(), label: 'opće pravilo ustanove', source: `citatni stil na kojem se slaže svih ${shared.profiles} profila ustanove koji ga navode; za ovu vrstu rada nije potvrđen`, citation: shared.citation } : null)
+  return { profile: record?.hint ?? null, overlay }
 }
 
 /**
@@ -146,9 +162,10 @@ export const CITATION_ORDER: readonly CutStep[] = ['metadataOnlyChars', 'sources
  * sažetaka. Najbolji odlomci izvora ostaju zadnji.
  */
 export const SECTION_ORDER: readonly CutStep[] = [
-  'materialsChars', 'evidenceExtra', 'metadataOnlyChars',
+  // Raniji rezultati iznad minimuma ustupaju mjesto odlomcima izvora; minimum (glavne tablice i izračuni) ostaje.
+  'materialsChars', { key: 'carriedChars', floor: CARRIED_FLOOR }, 'evidenceExtra', 'metadataOnlyChars',
   { key: 'previousChars', floor: PREVIOUS_FLOOR }, { key: 'planChars', floor: PLAN_FLOOR }, { key: 'outlineChars', floor: OUTLINE_FLOOR },
-  'sourcesChars', 'previousChars', 'planChars', 'outlineChars', 'evidenceTop',
+  'sourcesChars', 'carriedChars', 'previousChars', 'planChars', 'outlineChars', 'evidenceTop',
 ]
 const BODY_ORDER: readonly CutStep[] = ['materialsChars', 'evidenceExtra', 'metadataOnlyChars', 'outlineChars', 'sourcesChars', 'evidenceTop', 'bodyChars']
 const PLAN_ORDER: readonly CutStep[] = ['outlineChars', 'sourcesChars', 'previousPlanChars']
@@ -160,7 +177,9 @@ const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } =
   plan_revision: 'Opis promjene plana predug je za jedan AI zadatak. Skrati ga pa pokušaj ponovno.',
   plan: 'Podaci rada preveliki su za plan u jednom AI zadatku.',
   ai_statement: 'Podaci rada preveliki su za izjavu u jednom AI zadatku.',
+  diagram: 'Tekst je predug za jedan dijagram. Označi odlomak koji dijagram treba prikazati.',
   final_review: 'Podaci rada preveliki su za završni pregled u jednom AI zadatku.',
+  source_repair: 'Previše rečenica za jedan popravak izvora.',
   source_screen: 'Previše kandidata za jedan probir izvora. Smanji popis pa pokušaj ponovno.',
 }
 
@@ -266,6 +285,8 @@ export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineCon
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
+  if (task.kind === 'source_repair') return Math.max(1, Math.min(limits.ceiling, sourceRepairOutputTokens(ctx.repairItems?.length ?? 0)))
+  if (task.kind === 'mentor_photo') return Math.max(1, Math.min(limits.ceiling, MENTOR_PHOTO_MAX_OUTPUT_TOKENS))
   return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
 }
 
@@ -312,6 +333,55 @@ export function legalSourcesFor<T extends { id: string }>(sources: readonly T[],
   return sources.filter((source) => wanted.has(source.id))
 }
 
+/** Dio koji opisuje kako je građa pregleda tražena i odabrana: metodologija, ili uvod bez nje. */
+function carriesSearch(role: string | undefined, part: { title: string; content?: string } | undefined): boolean {
+  if (role !== 'uvod' && role !== 'metodologija') return false
+  return !part || /pretra[gž]|odabir|građ|pristup|metod|tražen/i.test(`${part.title} ${part.content ?? ''}`)
+}
+
+/**
+ * Koliko riječi proze nosi građa potpoglavlja: odlomci (parafraza s tumačenjem duga je otprilike kao odlomak) i sažeci
+ * planiranih izvora. null kad potpoglavlje nema planiranih izvora ili ih nosi samo službeni tekst propisa.
+ */
+export function materialWords(planned: readonly string[], evidence: ReadonlyArray<{ sourceId: string; text: string }>, sources: ReadonlyArray<{ id: string; abstract?: string; type?: string }>): number | null {
+  if (!planned.length || planned.some((id) => sources.find((source) => source.id === id)?.type === 'legal')) return null
+  const count = (text: string) => text.split(/\s+/).filter(Boolean).length
+  const passages = evidence.reduce((sum, item) => sum + count(item.text), 0)
+  const abstracts = sources.filter((source) => planned.includes(source.id)).reduce((sum, source) => sum + Math.min(MATERIAL_ABSTRACT_WORDS, count(cleanAbstract(source.abstract))), 0)
+  return Math.round((passages + abstracts) * MATERIAL_WORD_SHARE / 10) * 10
+}
+/**
+ * Opseg koji nosi građa potpoglavlja, istom mjerom kao procjena u planu i pokrivenost poglavlja (chapterEvidence): prije je uputa
+ * brojila samo riječi odlomaka (a u pravnom radu, gdje dio nose propisi, ništa) i tražila puni opseg, a izvješće je za isto poglavlje javljalo da građa nosi dvije trećine.
+ */
+function partSupport(part: { title: string; words: number }, role: PlanChapter['role'], planned: readonly string[], passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources'], material: number | null): number | null {
+  if (!planned.length || !(part.words > 0)) return material
+  const coverage = chapterEvidence({ title: part.title, role, words: part.words, sources: planned }, sources, passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot))
+  return coverage.verdict === 'smanjen_opseg' && coverage.recommendedWords !== null ? Math.min(material ?? Number.POSITIVE_INFINITY, Math.round(coverage.recommendedWords / 10) * 10) : material
+}
+/**
+ * Zbroj potpoglavlja ne smije tražiti više nego što izvješće kaže da građa poglavlja nosi. Isti jaki izvor nosi više potpoglavlja,
+ * pa svako za sebe izgleda pokriveno, a poglavlje nije (pravo out13: građa nosi 3.428 od 4.850 riječi, uputa je tražila sve).
+ */
+function withinChapter(chapter: PlanChapter, part: PlanSubchapter, support: number | null, passages: ReadonlyArray<{ sourceId: string; text: string }>, sources: ManuscriptV1['sources']): number | null {
+  const parts = (chapter.subchapters ?? []).filter((sub) => sub.words > 0)
+  const words = parts.reduce((sum, sub) => sum + sub.words, 0)
+  const planned = [...new Set([...(chapter.sources ?? []), ...parts.flatMap((sub) => sub.sources)])]
+  if (!words || !planned.length || !part.sources.length) return support
+  const snapshots = passages.map(({ sourceId, text }) => ({ sourceId, text }) as EvidenceSnapshot)
+  const whole = chapterEvidence({ title: chapter.title, role: chapter.role, words, sources: planned }, sources, snapshots, { chapterPassages: true })
+  if (whole.verdict !== 'smanjen_opseg' || whole.recommendedWords === null) return support
+  const carries = (sub: PlanSubchapter): number => (sub.sources.length ? partSupport(sub, chapter.role, sub.sources, passages, sources, null) ?? sub.words : sub.words)
+  // Potpoglavlje čiji svi izvori imaju odlomke zadržava opseg; manjak poglavlja dijele ostala.
+  if (carries(part) >= part.words) return support
+  const full = parts.filter((sub) => carries(sub) >= sub.words).reduce((sum, sub) => sum + sub.words, 0)
+  const wanted = parts.filter((sub) => carries(sub) < sub.words).reduce((sum, sub) => sum + carries(sub), 0)
+  const left = Math.max(0, whole.recommendedWords - full)
+  return wanted <= left ? support : Math.round((Math.min(part.words, support ?? part.words) * left) / wanted / 10) * 10
+}
+const MATERIAL_WORD_SHARE = 0.8
+const MATERIAL_ABSTRACT_WORDS = 120
+
 /** Odlomci službenog teksta iza dva najbolja odlomka klijenta (EVIDENCE_TOP drži oboje); bez njih isti popis. */
 export function withLegalText(passages: ParsedWritingTask['evidence'], legal: ParsedWritingTask['evidence']): ParsedWritingTask['evidence'] {
   if (!legal.length) return passages
@@ -340,19 +410,28 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   const legal = isLegalReading({ discipline: discipline ?? disciplineFor(manuscript, profile), hasData: hasStudentData(manuscript), research: manuscript.meta?.researchKind, texts: [manuscript.title, ctx.plan?.question] })
   const theoretical = isTheoreticalWork({ kind: spec.method?.kind, discipline: discipline ?? disciplineFor(manuscript, profile), legal })
   // Zahtjev nosi odlomke cijelog poglavlja; potpoglavlje ih dobiva redom svoje teme, planirani izvori ispred ostalih.
-  const partEvidence = partFocus && section
-    ? orderForFocus({ title: partFocus.title, text: partFocus.content, context: `${section.title} ${manuscript.title}` }, ctx.evidence, new Set(plannedSourceIds(partFocus.sources, manuscript.sources.map((source) => source.id))), SNAPSHOT_PER_SOURCE)
-    : ctx.evidence
+  const partSources = plannedSourceIds(partFocus?.sources, manuscript.sources.map((source) => source.id))
+  const focusOf = (sub: { title: string; content?: string; sources?: readonly string[] }) => {
+    const own = new Set(plannedSourceIds(sub.sources, manuscript.sources.map((source) => source.id)))
+    return { title: sub.title, text: sub.content, context: `${section?.title ?? ''} ${manuscript.title}`, topic: manuscript.title, planned: [...own], role: chapter?.role, sourceTitles: manuscript.sources.filter((source) => own.has(source.id)).map((source) => source.title).join('. ') }
+  }
+  const partEvidence = ownMaterial(chapter) ? []
+    : partFocus && section
+      ? orderForFocus(focusOf(partFocus), ctx.evidence, new Set(partSources), SNAPSHOT_PER_SOURCE, (chapter?.subchapters ?? []).filter((sub) => sub !== partFocus).map(focusOf))
+      : ctx.evidence
   const evidenceIn = plannedFirst(withLegalText(partEvidence, legalEvidence({
     sources: legalSourcesFor(manuscript.sources, planned),
     // Fokus je dio koji se piše (naslov i sadržaj potpoglavlja, inače poglavlja); plan cijelog poglavlja je drugi prioritet.
     focus: [section?.title, partFocus?.title, partFocus?.content ?? chapter?.content].filter(Boolean).join(' '),
     query: [section?.title, chapter?.content, ...(chapter?.subchapters ?? []).flatMap((sub) => [sub.title, sub.content]), manuscript.title].filter(Boolean).join(' '),
   })), planned, manuscript.sources)
+  const fullTextIds = new Set([...(ctx.fullTextIds ?? []), ...ctx.evidence.map((item) => item.sourceId)])
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,
+    studentData: section ? studentDataBlock({ results: studentResults(manuscript.meta), role: sourceFocus?.role ?? null, displays: displaysFor(studentResults(manuscript.meta) ?? { displays: [] }, ctx.plan, section, task.kind === 'chapter_draft' ? task.part : undefined), write: task.kind === 'chapter_draft' }) : null,
     evidence: evidenceFor(evidenceIn, limits),
+    fullTextIds,
     sourceFocus,
     legal,
     selectionText: task.selection,
@@ -367,9 +446,15 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'chapter_draft': {
       if (!section) throw new WritingTaskInputError('Sekcija ne postoji u rukopisu.')
       const previous = ctx.previousChapter?.text.trim() ? ctx.previousChapter : null
+      // Rezultati, tablice i odluke iz ranijih poglavlja i dijelova, doslovno: pisac inače vidi samo kraj prethodnog dijela.
+      const chapterRole = chapter?.role ?? sectionRole(section.title, section.kind)
+      const carried = carriedFor(chapterRole, carriedItems(manuscript, section.id, ctx.proposed), { studentTables: Boolean(studentResults(manuscript.meta)) })
       const decisions = workDecisions(manuscript, section.id, ctx.proposed)
       // Potpoglavlje o presudi, aktu ili autoru kojeg nema ni u jednom odlomku ni sažetku: uputa ne smije tražiti punu duljinu.
       const uncovered = partFocus ? focusMissing(partFocus.title, [...evidenceIn.map((item) => item.text), ...manuscript.sources.map((source) => `${source.title} ${cleanAbstract(source.abstract)}`)]) : []
+      const partPlanned = manuscript.sources.flatMap((source, index) => (partSources.includes(source.id) ? [{ key: `I${index + 1}`, source }] : []))
+      const unread = partPlanned.length > 0 && !partPlanned.some(({ source }) => source.type === 'legal' || evidenceIn.some((item) => item.sourceId === source.id))
+      const materialNote = unread ? partMaterialNote(partPlanned.filter(({ source }) => cleanAbstract(source.abstract)).map(({ key }) => key), partPlanned.filter(({ source }) => !cleanAbstract(source.abstract)).map(({ key }) => key)) : ''
       return fitToCap((limits) => buildSectionMessages({
         ...common(limits),
         action: 'draft',
@@ -377,7 +462,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         scopeInTask: true,
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
-        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, hasData: hasStudentData(manuscript), legal, theoretical, uncovered }),
+        instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus && chapter ? withinChapter(chapter, partFocus, partSupport(partFocus, chapter.role, partSources, ctx.evidence, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)), ctx.evidence, manuscript.sources) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
+          reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
       }), SECTION_ORDER, cap)
     }
     case 'summary': {
@@ -387,9 +473,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const foreign = section ? foreignAbstractLanguage(section.title) : null
       if (foreign) {
         const croatian = croatianSummary(manuscript, ctx.proposed)
-        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
+        return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildForeignSummaryInstruction(foreign, { croatianSummary: croatian, plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), croatian ? SECTION_ORDER : BODY_ORDER, cap)
       }
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, hasData: hasStudentData(manuscript) || legal }) }), BODY_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildSummaryInstruction({ plan: ctx.plan, body, spec, bodyChars: limits.bodyChars, carried: carriedItems(manuscript, section?.id ?? '', ctx.proposed), carriedChars: limits.carriedChars, hasData: hasStudentData(manuscript) || legal, technical: spec.method?.design === 'tehnicki', review: theoretical }) }), BODY_ORDER, cap)
     }
     case 'summary_en': {
       const croatian = croatianSummary(manuscript, ctx.proposed)
@@ -401,8 +487,9 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
       // Odlomci svakog izvora redom prema rečenicama teksta koje ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.
       const passages = [...cited, ...orderForClaims(ctx.chapterText, ctx.evidence, citingNames(manuscript.sources))]
+      const priority = numberCover(ctx.chapterText, passages, citingNames(manuscript.sources))
       const legalNote = legalMissingNote(legalMissingArticles(manuscript.sources, ctx.chapterText))
-      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
+      return fitToCap((limits) => buildCitationCheckMessages({ manuscript, sectionId, chapterText: ctx.chapterText, profile, overlay, passages, priority, fullTextIds, legalNote, sourcesChars: limits.sourcesChars, listChars: limits.metadataOnlyChars }), CITATION_ORDER, cap)
     }
     case 'source_concepts':
     case 'source_screen': {
@@ -428,6 +515,20 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const content = `${prompt.system}\n\n${prompt.messages.map((m) => m.content).join('\n\n')}`
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
+    case 'diagram': {
+      const text = task.selection?.trim() || documentText(section?.content)
+      if (!section || !text.trim()) throw new WritingTaskInputError('Sekcija još nema teksta iz kojeg bi se složio dijagram.')
+      const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text })
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
+    }
+    case 'source_repair': {
+      if (!section || !ctx.repairItems?.length) throw new WritingTaskInputError('Popravak izvora traži rečenice.')
+      const content = buildSourceRepairPrompt({ title: manuscript.title, sectionTitle: section.title, items: ctx.repairItems, sources: manuscript.sources, evidence: ctx.evidence })
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
+    }
+    case 'mentor_photo':
+      // Sliku poruci dodaje ruta (withMentorPhoto); ovdje je samo tekst upute.
+      return fitToCap((): TaskMessage[] => [{ role: 'user', content: buildMentorPhotoPrompt(manuscript) }], [], cap)
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
       const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')
@@ -444,7 +545,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       const shorten = task.kind === 'improve' ? parseShortenFinding(ctx.fixFindings) : null
       const instruction = shorten ? buildShortenInstruction(shorten.ceiling, shorten.words)
         : task.kind === 'improve' && ctx.fixFindings?.length ? buildFixInstruction(ctx.fixFindings) : task.instruction
-      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction }), SECTION_ORDER, cap)
+      return fitToCap((limits) => buildSectionMessages({ ...common(limits), action, instruction, planThesis: planStatesThesis(ctx.plan) ? { thesis: ctx.plan?.thesis, question: ctx.plan?.question } : null }), SECTION_ORDER, cap)
     }
   }
 }

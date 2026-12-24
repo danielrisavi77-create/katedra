@@ -7,6 +7,9 @@
 // (port `katedra-lite/scripts/rubrika.py`). Kljucni kriterij bez artefakta daje "nepoznato", pa se pojas ne procjenjuje:
 // nedostatak dokaza nije dokaz. Pojas nikad ne dolazi iz dojma modela, i po `prioriteti.md` je SIGNAL, ne ocjena.
 
+import { foldName } from '../academic/name-fold'
+import { citationUsage } from '../manuscript/citation-check'
+import { keyGroups, parenthesizedNumbers, squareNumbers } from '../manuscript/citation-keys'
 import { checkArgument } from './argument/check-argument'
 import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { institutionName } from '../server/sources/normalize'
@@ -14,7 +17,7 @@ import { cmp } from './numbers/common'
 import { checkCalculations } from './numbers/calculations'
 import { checkEnglish } from './summary/english'
 import { footnotePieces, inlineFootnotes, resolveFootnotePiece, type FootnotePiece } from '../manuscript/footnote-citations'
-import { withoutFixedMarkers, withoutFootnoteBodies } from './style/text'
+import { isDisplayLine, withoutFixedMarkers, withoutFootnoteBodies } from './style/text'
 import { checkSummary, rowsFromSections } from './summary/summary'
 import { foreignAbstractLanguage, sectionRole } from '../academic/section-roles'
 
@@ -96,7 +99,7 @@ const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.min(1,
 const round3 = (value: number): number => Math.round(value * 1000) / 1000
 
 function fold(text: string): string {
-  return text.replace(/[’‘]/g, "'").normalize('NFD').replace(/\p{M}+/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+  return foldName(text)
 }
 
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
@@ -116,7 +119,7 @@ const TABLE_APPARATUS = /^\s*(?:\*\*|_)?(?:(?:Tablica|Table|Tableau)\s+\d+[.:]|(
  */
 export function proseOnly(text: string): string {
   const lines = withoutFootnoteBodies(text.replace(/\r\n?/g, '\n')).split('\n')
-  const drop = lines.map((line) => TABLE_LINE.test(line) || /^\s*#{1,6}\s/.test(line))
+  const drop = lines.map((line) => TABLE_LINE.test(line) || /^\s*#{1,6}\s/.test(line) || isDisplayLine(line))
   // Naslov tablice stoji iznad, a izvor ispod nje, uz najviše prazne retke između.
   lines.forEach((line, at) => {
     if (!TABLE_APPARATUS.test(line)) return
@@ -335,7 +338,6 @@ function checkMarkers(manuscript: QualityManuscript, words: number, findings: Ru
 const TREBA_IZVOR_RE = /\[TREBA IZVOR\]/
 const TREBA_IZVOR_AFTER = /^\s*[.,;]?\s*\[TREBA IZVOR\]/
 const AUTHOR_YEAR = /\(([^()]*?\d{4}[a-z]?[^()]*?)\)/g
-const NUMERIC = /\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g
 const FOOTNOTE = /\[\^(\d+)\]|\^(\d+)\b|[¹²³⁴⁵⁶⁷⁸⁹⁰]+/g
 
 interface CitationScan {
@@ -367,8 +369,17 @@ function scanCitations(text: string): CitationScan {
     }
   }
   const numbers = new Set<number>()
-  for (const match of text.matchAll(NUMERIC)) {
-    for (const piece of match[1].split(',')) {
+  // Vancouver "(3, 4)": samo u brojčanom radu (više takvih zagrada nego citata autor-godina), pa "(2019)", "(5 %)" ni
+  // nabrajanje "(1) prvi" nisu citat. Bez ovoga je rad u ovalnim zagradama imao gustoću citata nula.
+  const keys = keyGroups(text, [])
+  // U radu s uglatim zagradama "(15)" je broj jednadžbe ili nabrajanje.
+  const square = squareNumbers(text).map((item) => item.inner)
+  const rounded = keys.length ? [] : parenthesizedNumbers(text)
+  const numeric: string[] = [...square, ...(rounded.length > pairs.length && rounded.length > square.length ? rounded.map((item) => item.inner) : [])]
+  // Ključ izvora ([@...], brojčani stil prije izvoza) je citat; s popisom ga povezuje citationUsage.
+  total += keys.length
+  for (const inner of numeric) {
+    for (const piece of inner.split(/[,;]/)) {
       const range = /^(\d+)\s*[–-]\s*(\d+)$/.exec(piece.trim())
       if (range) {
         const from = Number(range[1])
@@ -430,6 +441,9 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   const folded = fold(bodyText)
   const cited = new Set<number>()
   const orphanCitations: string[] = []
+  // Isti parser kao provjera citata i popis literature: bez njega je rubrika javljala necitirane izvore koje popis ima.
+  const usage = citationUsage(bodyText, sources.map((source, index) => ({ ...source, id: source.id ?? `s${index}`, title: source.title ?? '', verified: false })))
+  for (const index of usage.cited) if (!usage.mismatched.includes(index)) cited.add(index)
   // Pravni izvor bez autora citira se kraticom koju tekst sam uvodi ("... SL C 202; u nastavku: UEU"): (UEU, 2016: čl. 24).
   const abbreviations = declaredAbbreviations(bodyText)
   // Dvostruko prezime prvog autora ("Plantić Tadić, Ivanković i Džajić 2024"): parser daje zadnju riječ prezimena, pa se
@@ -478,7 +492,7 @@ function checkSourceConsistency(manuscript: QualityManuscript, scan: CitationSca
   }
   for (const pair of scan.pairs) {
     const known = sources.some((source) => (matchesSurname(firstAuthorSurname(source.authors), pair) && (!source.year || source.year.trim() === pair.year)) || matchesAbbreviation(source, pair) || matchesLegal(source, pair))
-    if (!known) orphanCitations.push(pair.raw)
+    if (!known && (usage.wrongYear.includes(pair.raw) || usage.unmatched.some((raw) => raw.includes(pair.raw)) || !usage.recognized.includes(pair.raw))) orphanCitations.push(pair.raw)
   }
   for (const number of scan.numbers) if (number < 1 || number > sources.length) orphanCitations.push(`[${number}]`)
   const unusedSources = sources.filter((_, index) => !cited.has(index))

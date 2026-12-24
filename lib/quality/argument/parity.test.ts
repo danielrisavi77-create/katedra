@@ -66,10 +66,17 @@ describe('rubni slucajevi', () => {
     expect(() => checkArgument('')).toThrow()
   })
 
-  it('numericki citatni stil se preskace i prijavljuje, ne prolazi tiho', () => {
-    const ts = checkArgument(md('rad-empirijski'), { citationStyle: 'ieee' })
-    expect(ts.preskoceno.length).toBeGreaterThan(0)
-    expect(ts.findings.some((f) => f.level === 'SIGNAL')).toBe(true)
+  it('citatna gustoća broji citate brojčanog i pravnog dijalekta; poglavlje bez citata i dalje je nalaz', () => {
+    const rijeci = 'Ležaj se troši zbog opterećenja i nepravilnog podmazivanja, a posljedice se vide u spektru vibracija. '.repeat(6)
+    const rad = (citat: string) => `# 1. Uvod\n\n${rijeci}${citat}\n\n# 2. Teorijski okvir\n\n${rijeci}${citat}\n\n# 3. Rezultati\n\n${rijeci}\n\n# 4. Zaključak\n\n${rijeci}`
+    const gustoca = (citat: string, citationStyle: string) => { const ts = checkArgument(rad(citat), { citationStyle }); return { skipped: ts.preskoceno, ids: ts.findings.map((f) => f.id), ukupno: ts.citati.ukupno } }
+    for (const [citat, stil] of [['Tako pokazuju mjerenja [3, 5].', 'ieee'], ['Tako pokazuju mjerenja [@kim2020-b7f8s].', 'ieee'], ['Tako pokazuju mjerenja (3).', 'vancouver'], ['Tako kaže zakon.^[ZR (2014): čl. 29.]', 'legal-footnote']] as const) {
+      const r = gustoca(citat, stil)
+      expect(r.skipped, stil).toEqual([])
+      expect(r.ukupno, stil).toBe(2)
+      expect(r.ids, stil).not.toContain('argument-citatna-gustoca')
+    }
+    expect(gustoca('Tako pokazuju mjerenja.', 'ieee').ids).toContain('argument-citatna-gustoca')
   })
 
   it('svi nalazi su SIGNAL', () => {

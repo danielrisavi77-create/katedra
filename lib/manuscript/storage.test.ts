@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto'
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createManuscript } from './model'
-import { createManuscriptStore } from './storage'
+import { createManuscript, plainTextDocument } from './model'
+import { CLOSED_TAB_COPY, createManuscriptStore, manuscriptRevision, storageIssue } from './storage'
+import type { ManuscriptV1 } from './types'
 
 describe('IndexedDB manuscript store', () => {
   beforeEach(async () => {
@@ -61,5 +62,174 @@ describe('IndexedDB manuscript store', () => {
     expect(snapshots[0].reason).toBe('snapshot-21')
     expect(snapshots.at(-1)?.reason).toBe('snapshot-2')
     store.close()
+  })
+})
+
+const DB = 'katedra-manuscripts-test'
+const written = (manuscript: ManuscriptV1, text: string, updatedAt = '2026-08-13T13:00:00.000Z'): ManuscriptV1 => ({
+  ...manuscript, updatedAt, sections: manuscript.sections.map((section, index) => index === 0 ? { ...section, content: plainTextDocument(text), updatedAt } : section),
+})
+
+describe('isti rad u dvije kartice', () => {
+  const base = createManuscript({ projectId: 'project-1', title: 'Rad', workType: 's', now: '2026-08-13T12:00:00.000Z' })
+  const stores: Array<ReturnType<typeof createManuscriptStore>> = []
+  const tab = () => { const store = createManuscriptStore({ databaseName: DB }); stores.push(store); return store }
+  const twoTabs = async () => {
+    const [a, b] = [tab(), tab()]
+    await a.save(base)
+    await a.load('project-1')
+    await b.load('project-1')
+    return { a, b }
+  }
+
+  beforeEach(async () => {
+    await new Promise<void>((resolve) => { const request = indexedDB.deleteDatabase(DB); request.onsuccess = request.onerror = request.onblocked = () => resolve() })
+  })
+  afterEach(() => { stores.splice(0).forEach((store) => store.close()); vi.restoreAllMocks() })
+
+  it('druga kartica s vlastitim izmjenama ne prepisuje prvu, nego javlja sukob', async () => {
+    const { a, b } = await twoTabs()
+    const first = written(base, 'Napisano u prvoj.')
+    expect(await a.save(first)).toEqual({ status: 'saved' })
+    expect(await b.save(written(base, 'Napisano u drugoj.'))).toEqual({ status: 'conflict', stored: first })
+    expect(await tab().load('project-1')).toEqual(first)
+    // Negativna kontrola: ista kartica smije spremati redom, bez sukoba.
+    expect(await a.save(written(base, 'Napisano u prvoj, dalje.'))).toEqual({ status: 'saved' })
+  })
+
+  it('istodobno spremanje: jedna prolazi, druga dobiva sukob', async () => {
+    const { a, b } = await twoTabs()
+    const outcomes = await Promise.all([a.save(written(base, 'A')), b.save(written(base, 'B'))])
+    expect(outcomes.map((outcome) => outcome.status).sort()).toEqual(['conflict', 'saved'])
+  })
+
+  it('kartica bez svojih izmjena dobiva noviju verziju, a ne sukob', async () => {
+    const { a, b } = await twoTabs()
+    const first = written(base, 'Napisano u prvoj.')
+    await a.save(first)
+    const onlyLooked = { ...base, activeSectionId: base.sections[1].id, updatedAt: '2026-08-13T14:00:00.000Z' }
+    expect(await b.check(onlyLooked)).toEqual({ status: 'outdated', stored: first })
+    expect(await b.save(onlyLooked)).toEqual({ status: 'outdated', stored: first })
+    // Nakon učitavanja te verzije kartica opet normalno piše.
+    expect(await b.save(first)).toEqual({ status: 'saved' })
+    expect(await b.save(written(base, 'Nastavak u drugoj.'))).toEqual({ status: 'saved' })
+  })
+
+  it('otvaranje druge sekcije u jednoj kartici ne stvara sukob u drugoj', async () => {
+    const { a, b } = await twoTabs()
+    await b.save({ ...base, activeSectionId: base.sections[1].id, updatedAt: '2026-08-13T14:00:00.000Z' })
+    expect(await a.save(written(base, 'Napisano u prvoj.'))).toEqual({ status: 'saved' })
+  })
+
+  it('potvrda vrijedi samo za verziju koju je student vidio', async () => {
+    const { a, b } = await twoTabs()
+    const first = written(base, 'Napisano u prvoj.')
+    await a.save(first)
+    const mine = written(base, 'Napisano u drugoj.')
+    await b.save(mine)
+    b.acknowledge(first)
+    await a.save(written(base, 'Prva je pisala dalje.'))
+    expect((await b.save(mine)).status).toBe('conflict')
+    b.acknowledge(written(base, 'Prva je pisala dalje.'))
+    expect(await b.save(mine)).toEqual({ status: 'saved' })
+  })
+
+  it('kartica koja nije uspjela učitati rad ne prepisuje spremljeni', async () => {
+    await tab().save(written(base, 'Napisano prije.'))
+    expect((await tab().save(base)).status).toBe('conflict')
+  })
+
+  it('kartica koja se zatvara u sukobu ostavlja svoju verziju kao kopiju', async () => {
+    const { a, b } = await twoTabs()
+    await a.save(written(base, 'Napisano u prvoj.'))
+    const mine = written(base, 'Napisano u drugoj.')
+    await b.save(mine)
+    expect(await b.listSnapshots('project-1')).toHaveLength(0)
+    await b.save(mine, { keepCopy: 'Izmjene iz zatvorene kartice' })
+    expect((await b.listSnapshots('project-1')).map((entry) => [entry.reason, entry.manuscript])).toEqual([['Izmjene iz zatvorene kartice', mine]])
+  })
+
+  it('zadnje rečenice pri zatvaranju nastavljaju rad kad ga nitko drugi nije mijenjao', async () => {
+    const { b } = await twoTabs()
+    const mine = written(base, 'Zadnja rečenica.')
+    await b.leave(mine)
+    expect(await tab().load('project-1')).toEqual(mine)
+    expect(await tab().listSnapshots('project-1')).toHaveLength(0)
+    // Bez izmjena nema ni zapisa; spremanje koje je ipak dovršeno za sobom briše zapis.
+    const next = tab()
+    await next.load('project-1')
+    await next.leave(mine)
+    expect(await next.listSnapshots('project-1')).toHaveLength(0)
+    await next.leave(written(base, 'Dalje.'))
+    expect(await next.save(written(base, 'Dalje.'))).toEqual({ status: 'saved' })
+    expect(await next.listSnapshots('project-1')).toHaveLength(0)
+  })
+
+  it('zadnje rečenice zatvorene kartice ne prepisuju noviju verziju iz druge, nego ostaju kao kopija', async () => {
+    const { a, b } = await twoTabs()
+    const theirs = written(base, 'Napisano u prvoj.')
+    await a.save(theirs)
+    await b.leave(written(base, 'Napisano u drugoj.'))
+    const next = tab()
+    expect(await next.load('project-1')).toEqual(theirs)
+    await next.load('project-1')
+    expect((await next.listSnapshots('project-1')).map((entry) => [entry.reason, entry.leaving, entry.manuscript])).toEqual([[CLOSED_TAB_COPY, undefined, written(base, 'Napisano u drugoj.')]])
+  })
+
+  it('spremanje prekinuto zatvaranjem ne računa se kao spremljeno', async () => {
+    const { b } = await twoTabs()
+    const mine = written(base, 'U zraku.')
+    const saving = b.save(mine)
+    await b.leave(mine)
+    await saving
+    expect(await tab().load('project-1')).toEqual(mine)
+    expect(await tab().listSnapshots('project-1')).toHaveLength(0)
+  })
+
+  it('zapis koji se ne može otvoriti ostaje kao kopija kad se spremi novi', async () => {
+    const broken = { ...base, sections: null as never }
+    await tab().save(broken)
+    const next = tab()
+    expect(await next.load('project-1')).toBeNull()
+    expect(await next.save(base)).toEqual({ status: 'saved' })
+    expect((await next.listSnapshots('project-1')).map((entry) => entry.manuscript)).toEqual([broken])
+    // Negativna kontrola: sljedeće spremanje ispravnog rada ne stvara nove kopije.
+    await next.save(written(base, 'Dalje.'))
+    expect(await next.listSnapshots('project-1')).toHaveLength(1)
+  })
+
+  it('neuspio zapis javlja razlog i ne pamti se kao spremljen', async () => {
+    const { a } = await twoTabs()
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => { throw new DOMException('puno', 'QuotaExceededError') })
+    const error = await a.save(written(base, 'Ne stane.')).catch((reason: unknown) => reason)
+    expect(storageIssue(error)).toBe('full')
+    put.mockRestore()
+    expect(await a.load('project-1')).toEqual(base)
+    expect(await a.save(written(base, 'Sada stane.'))).toEqual({ status: 'saved' })
+  })
+
+  it('neuspjelo otvaranje baze ne gasi spremanje zauvijek', async () => {
+    const store = tab()
+    const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => { throw new DOMException('zabranjeno', 'SecurityError') })
+    expect(storageIssue(await store.save(base).catch((reason: unknown) => reason))).toBe('unavailable')
+    open.mockRestore()
+    expect(await store.save(base)).toEqual({ status: 'saved' })
+  })
+
+  it('revizija ovisi o sadržaju, ne o vremenu i otvorenoj sekciji', () => {
+    expect(manuscriptRevision({ ...base, updatedAt: 'x', activeSectionId: 'y' })).toBe(manuscriptRevision(base))
+    expect(manuscriptRevision({ ...base, title: 'Drugi naslov' })).not.toBe(manuscriptRevision(base))
+  })
+
+  it('kopija starije verzije ne ispada čim je spremljena, a povremene imaju svoju granicu', async () => {
+    const store = tab()
+    for (let index = 0; index < 20; index += 1) await store.snapshot(written(base, `v${index}`, `2026-08-13T15:00:${String(index).padStart(2, '0')}.000Z`), `v${index}`)
+    await store.snapshot(written(base, 'stara', '2026-01-01T00:00:00.000Z'), 'Prije učitavanja novije')
+    expect((await store.listSnapshots('project-1')).some((entry) => entry.reason === 'Prije učitavanja novije')).toBe(true)
+    await store.snapshot(written(base, 'velika'), 'Automatska kopija', { auto: true })
+    await store.snapshot(written(base, 'velika, odmah zatim'), 'Automatska kopija', { auto: true })
+    const all = await store.listSnapshots('project-1')
+    expect(all.filter((entry) => entry.auto)).toHaveLength(1)
+    expect(all.filter((entry) => !entry.auto)).toHaveLength(20)
   })
 })

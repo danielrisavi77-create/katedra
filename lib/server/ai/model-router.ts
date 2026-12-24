@@ -52,6 +52,8 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
   ai_statement: 'writing',
   citation_check: 'checks',
   shorten: 'checks',
+  // Dijagram samo raspoređuje pojmove iz danog teksta; svaki redak zatim provjerava kod.
+  diagram: 'checks',
   question: 'checks',
   next: 'checks',
   coach: 'checks',
@@ -62,6 +64,9 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
   source_screen: 'checks',
   // Web pretraga: Haiku, samo Anthropic modeli lanca (alat web_search; ruta filtrira lanac, lib/server/sources/web-search.ts).
   source_web_search: 'checks',
+  mentor_photo: 'checks',
+  // Izbor odlomka i uža rečenica; brojke, imena i citat provjerava kod, a ishod ponovljena provjera citata.
+  source_repair: 'checks',
 }
 
 export function roleForTask(kind: string | null | undefined): ModelRole {

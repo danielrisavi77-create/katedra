@@ -5,6 +5,7 @@
   "unitId": "mef",
   "discipline": "medicina",
   "workType": "d",
+  "research": "empirijski",
   "topic": "Telemedicina u primarnoj zdravstvenoj zaštiti",
   "citationStyle": "vancouver",
   "researchQuestion": "Smanjuje li telekonzultacija broj kontrolnih posjeta u ambulanti obiteljske medicine?",

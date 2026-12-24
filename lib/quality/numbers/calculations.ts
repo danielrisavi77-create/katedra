@@ -9,6 +9,8 @@ const RAST_POSTO = py(
   String.raw`(?:poveća\w*|porast\w*|smanji\w*|pad\w*|rast\w*|snizi\w*|uveća\w*)[^.!?]{0,70}?\bza\s+([\d.,]+)\s*(?:%|posto\b)`,
   'i',
 )
+/** Relativna promjena ("za 2,9 %", "za oko 5 posto"): dvije takve u rečenici su dvije promjene, ne razlika dviju stopa. */
+const PROMJENA_ZA = /\bza\s+(?:oko\s+|približno\s+|gotovo\s+|više\s+od\s+|samo\s+|čak\s+|još\s+|dodatnih\s+)?[\d.,]+(?:\s*(?:do|i|[–-])\s*[\d.,]+)?\s*%/giu
 const BOD = py(String.raw`postotn\w+\s+bod`, 'i')
 const OSNOVICA = py(
   String.raw`(u\s+odnosu\s+na|naspram|prema\s+\d{4}|u\s+usporedbi\s+s|\bs\s+\d{4}\.|\bod\s+\d{4}\.|bazn\w+|osnovic\w+)`,
@@ -57,7 +59,11 @@ export function checkCalculationText(tekst: string): CalculationFinding[] {
   for (const r of recenice(tekst)) {
     const m = RAST_POSTO.exec(r)
     if (m && !BOD.test(r)) {
-      if ((r.match(/[\d.,]+\s*%/gu) ?? []).length >= 2) {
+      const postotaka = (r.match(/[\d.,]+\s*%/gu) ?? []).length
+      const promjena = (r.match(PROMJENA_ZA) ?? []).length
+      if (postotaka >= 2 && promjena >= postotaka) {
+        // Više relativnih promjena u istoj rečenici: jedinica je postotak.
+      } else if (postotaka >= 2) {
         dodaj('greska', 'postotni_bod', 'razlika dviju stopa izražava se u POSTOTNIM BODOVIMA, ne u postocima', r)
       } else if (!OSNOVICA.test(r)) {
         dodaj('upozorenje', 'postotni_bod', 'ako je riječ o razlici dvaju udjela, jedinica je postotni bod; ako je relativna promjena, „%” je u redu', r)

@@ -83,3 +83,13 @@ export function priorFootnotes(
     return splitInlineFootnotes(draft).flatMap((chunk) => (chunk.note !== undefined ? [chunk.note] : []))
   })
 }
+
+/**
+ * Izgleda li bilješka kao navod izvora, a ne kao objašnjenje: "Prezime, Ime, Naslov, 2020", "ibid.", "nav. dj.". Služi samo
+ * upozorenju u dijalogu kad rad citira u tekstu; ne mijenja bilješku i ne sprječava spremanje.
+ */
+export function looksLikeCitation(note: string): boolean {
+  const text = note.trim()
+  if (/^(?:ibid|isto\b)|\b(?:nav\.\s*dj|op\.\s*cit)\./iu.test(text)) return true
+  return text.length <= 300 && /^\p{Lu}[\p{L}'’-]+(?:,\s+(?:\p{Lu}[\p{L}.]*|i\b|str\.)|\s*\(\s*(?:1[5-9]|20)\d{2})/u.test(text) && /\b(?:1[5-9]|20)\d{2}[a-z]?\b/.test(text)
+}

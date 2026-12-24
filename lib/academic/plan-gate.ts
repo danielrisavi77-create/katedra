@@ -27,12 +27,12 @@ const FRAME_ROLES: ReadonlySet<string> = new Set(['uvod', 'zakljucak'])
 const UNNUMBERED_ROLES: ReadonlySet<string> = new Set(['sazetak', 'summary', 'sazetak_strani', 'literatura', 'prilozi'])
 
 /**
- * Uloge i potpoglavlja koji ne traže izvor: metodologija (postupak opisuje što je student radio), zaključak (nema
- * novih izvora) te etika, postupak, ograničenja i struktura rada gdje god stoje (npr. u Uvodu). Test engina
+ * Uloge i potpoglavlja koji ne traže izvor: cilj rada (zasebno poglavlje u medicini i prirodnim znanostima), metodologija (postupak opisuje što je student radio), rezultati (nalazi su
+ * studentovi), zaključak (nema novih izvora) te etika, postupak, ograničenja i struktura rada gdje god stoje (npr. u Uvodu). Test engina
  * 20. 12. 2026. pokazao je da je gate rušio plan baš zbog tih potpoglavlja.
  */
-export const NO_SOURCE_ROLES: ReadonlySet<string> = new Set(['metodologija', 'zakljucak'])
-export const NO_SOURCE_TITLE = /(^|\s)(postupak|etik|struktur\w* rada|pregled struktur\w*|ogranicenj|pitanj\w*,? (cilj|i cilj)|cilj\w*,? (i|te) tez\w*|istrazivacko pitanje|pristup i grad\w*)/u
+export const NO_SOURCE_ROLES: ReadonlySet<string> = new Set(['cilj', 'metodologija', 'rezultati', 'zakljucak'])
+export const NO_SOURCE_TITLE = /(^|\s)(postupak|etik|struktur\w* rada|pregled struktur\w*|ogranicenj|pitanj\w*,? (cilj|i cilj)|cilj\w*,? (i|te) tez\w*|(obiljezja|opis|struktura) (uzorka|ispitanika|sudionika)|deskriptivn\w* (pokazatelj|statisti)|rezultati (ovog |vlastitog |provedenog )?(ankete|anketiranja|mjerenja|testiranja|intervjua|vlastitog istrazivanja|ovog istrazivanja)|istrazivacko pitanje|pristup i grad\w*)/u
 export const foldTitle = (value: string) => value.toLocaleLowerCase('hr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
 
 /** plan_gate.py PLACEHOLDER_KORIJENI: kratice koje nisu plan nego rezervirano mjesto. */

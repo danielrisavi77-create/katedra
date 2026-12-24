@@ -2,6 +2,7 @@
 // sastavljene pravim kodom writing-enginea, gornja granica izlaza) i staje; odgovor se dostavlja kao datoteka pa se nastavlja.
 // Sve nakon poziva modela (parsiranje plana, provjere, linter, bodovanje, sličnost, parsiranje suca) je pravi kod.
 // Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev (uputa ili granica izlaza) odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
+import type { ManuscriptMetaV1 } from '../../manuscript/types'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -132,6 +133,8 @@ export function listPriceUsd(model: string, usage: { inputTokens: number; output
 export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 
 export interface PaperCase {
+  /** Studentov odgovor o podacima (meta.studentData). */
+  studentData?: ManuscriptMetaV1['studentData']
   id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string
   /** Hint Lektina profila (packProfileHintOf), kao što ga ruta daje stroju (resolveEngineProfile); bez profila null. */
   profileHint?: DoctrineProfileHint | null
@@ -148,6 +151,11 @@ export interface PipelineSource extends ObranjeniSource {
   origin?: 'registry' | 'student'
   /** Prva stranica članka iz registra (FPZG stranica tvrdnje iz sažetka). */
   firstPage?: string
+  /** Svezak, broj i stranice (raspon ili broj članka) iz registra, za popis literature. */
+  volume?: string
+  issue?: string
+  pages?: string
+  place?: string
   /** Kad je registar vratio zapis (ISO); ide u datum pristupa popisa literature. */
   retrievedAt?: string
 }
@@ -163,7 +171,7 @@ export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource 
   return {
     id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
     verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
-    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
+    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.volume ? { volume: c.volume } : {}), ...(c.issue ? { issue: c.issue } : {}), ...(c.pages ? { pages: c.pages } : {}), ...(c.place ? { place: c.place } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
   }
 }
 /** Upit za sudačke korake: oba rukopisa pod neutralnim oznakama A i B. */

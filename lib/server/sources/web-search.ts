@@ -242,7 +242,7 @@ export function titleAgreement(modelTitle: string, searchTitle: string): number 
 export const TITLE_AGREEMENT_MIN = 0.6
 
 /** Naslov rezultata koji nije naslov rada: gola domena ("repozitorij.aukos.unios.hr", PDF bez metapodataka) ili poveznica za preskakanje izbornika. */
-const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content|first release|priop[ćc]enje|prethodno priop[ćc]enje|(?:izvorni|pregledni|stru[čc]ni) (?:znanstveni )?(?:rad|[čc]lanak)|\d+(?:st|nd|rd|th) edition|(?:izvor podataka: )?crosbi|untitled|article contents|\[bookmark:.*|microsoft word\b.*)$/i
+const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content|first release|priop[ćc]enje|prethodno priop[ćc]enje|(?:izvorni|pregledni|stru[čc]ni) (?:znanstveni )?(?:rad|[čc]lanak)|\d+(?:st|nd|rd|th) edition|(?:izvor podataka: )?crosbi|untitled|article contents|reference number|final draft|\[bookmark:.*|microsoft word\b.*)$/i
 
 /** Naslov izveden iz naziva datoteke u poveznici ("Smjernice radni odnosi" za Smjernice_radni-odnosi.pdf, i skracen) nije naslov djela. */
 function isFileNameTitle(title: string, url: string): boolean {
@@ -284,6 +284,7 @@ export function validateWebSearchAnswer(text: string, results: ReadonlyMap<strin
     hits.push({
       url: found.url,
       title,
+      ...(modelTitle.length >= 12 && title !== modelTitle ? { altTitle: modelTitle } : {}),
       authors: (Array.isArray(e.autori) ? e.autori : []).map((a) => clip(a, WEB_HIT_LIMITS.authorChars)).filter(Boolean).slice(0, WEB_HIT_LIMITS.authors),
       year: Number.isInteger(yearRaw) && yearRaw >= 1500 && yearRaw <= now.getUTCFullYear() + 1 ? yearRaw : null,
       venue: clip(e.izvor, WEB_HIT_LIMITS.venueChars) || null,

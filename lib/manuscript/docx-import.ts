@@ -1,6 +1,7 @@
 // Content import only: turns the text/structure of a student's own .docx into editable
 // manuscript sections. It never inspects or certifies Word formatting; that stays with Lekta.
 import { footnoteNode, MAX_FOOTNOTE_CHARS } from './footnotes'
+import { attachDisplayData } from './display-data'
 import { tableData, tableNode } from './tables'
 import { countDocumentWords, createSection, emptyDocument } from './model'
 import type { ManuscriptSectionKind, ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
@@ -102,7 +103,7 @@ export function sectionKindForTitle(title: string): ManuscriptSectionKind {
 type Mark = { type: 'bold' | 'italic' }
 type Draft = { title: string; blocks: TiptapNode[]; kind?: ManuscriptSectionKind }
 /** `notes`: barem jedna bilješka nije uvezena; `noteTexts`: tekst bilježaka po id-u sidra (footnote-1, endnote-2). */
-type ParseState = { media: boolean; notes: boolean; noteTexts: Map<string, string> }
+type ParseState = { media: boolean; images: number; notes: boolean; noteTexts: Map<string, string> }
 
 const NBSP = / /g
 
@@ -117,7 +118,7 @@ function inlineNodes(node: Node, marks: Mark[], state: ParseState): TiptapNode[]
     if (child.nodeType !== 1) return
     const el = child as Element
     const tag = el.tagName.toLowerCase()
-    if (tag === 'img') { state.media = true; return }
+    if (tag === 'img') { state.images += 1; return }
     if (tag === 'br') { out.push({ type: 'hardBreak' }); return }
     if (tag === 'sup' && el.querySelector('a[href^="#footnote"], a[href^="#endnote"]')) {
       // Wordova fusnota ili bilješka na kraju postaje fusnota rukopisa; bez teksta ostaje napomena.
@@ -248,7 +249,7 @@ function blocksFrom(el: Element, state: ParseState, push: (block: TiptapNode) =>
     else state.media = true
     return
   }
-  if (tag === 'img') { state.media = true; return }
+  if (tag === 'img') { state.images += 1; return }
   // Unknown wrapper: descend so no text is silently lost.
   Array.from(el.children).forEach((child) => blocksFrom(child, state, push, startSection))
 }
@@ -277,7 +278,7 @@ export function attachTableCaptions(blocks: TiptapNode[]): TiptapNode[] {
 }
 
 /** Pure conversion of mammoth HTML into manuscript sections (Tiptap JSON content). */
-export function docxHtmlToImport(html: string, { now = new Date().toISOString() }: { now?: string } = {}): DocxImportResult {
+export function docxHtmlToImport(html: string, { now = new Date().toISOString(), displays = new Map() }: { now?: string; displays?: ReadonlyMap<string, TiptapNode> } = {}): DocxImportResult {
   let body: HTMLElement
   try {
     body = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body
@@ -285,7 +286,7 @@ export function docxHtmlToImport(html: string, { now = new Date().toISOString() 
     return { ok: false, reason: 'unreadable' }
   }
 
-  const state: ParseState = { media: false, notes: false, noteTexts: collectNoteTexts(body) }
+  const state: ParseState = { media: false, images: 0, notes: false, noteTexts: collectNoteTexts(body) }
   const drafts: Draft[] = []
   const preamble: TiptapNode[] = []
   let current: Draft | null = null
@@ -299,11 +300,14 @@ export function docxHtmlToImport(html: string, { now = new Date().toISOString() 
 
   if (drafts.length > DOCX_IMPORT_LIMITS.maxSections) return { ok: false, reason: 'too_many_sections' }
 
+  let restored = 0
   const sections = drafts.map((draft, order): ManuscriptSectionV1 => {
     const kind = draft.kind ?? sectionKindForTitle(draft.title)
     const section = createSection({ title: draft.title, order, kind, now })
     if (draft.blocks.length) {
-      section.content = { type: 'doc', content: attachTableCaptions(draft.blocks) }
+      const attached = attachDisplayData(attachTableCaptions(draft.blocks), displays)
+      restored += attached.restored
+      section.content = { type: 'doc', content: attached.blocks }
       section.status = 'draft'
     } else section.content = emptyDocument()
     return section
@@ -315,7 +319,8 @@ export function docxHtmlToImport(html: string, { now = new Date().toISOString() 
   if (text.length > DOCX_IMPORT_LIMITS.maxTextChars) return { ok: false, reason: 'too_long' }
 
   const notes: string[] = []
-  if (state.media) notes.push(DOCX_IMPORT_MEDIA_NOTE)
+  // Grafikon i dijagram iz Katedre vraćaju se iz podataka, pa njihova slika nije izgubljena.
+  if (state.media || state.images > restored) notes.push(DOCX_IMPORT_MEDIA_NOTE)
   if (state.notes) notes.push(DOCX_IMPORT_NOTES_NOTE)
   return { ok: true, sections, notes, wordCount, text }
 }

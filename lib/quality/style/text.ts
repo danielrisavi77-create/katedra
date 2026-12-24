@@ -2,6 +2,7 @@
 // podjela na poglavlja, recenice koje postuju redne brojeve i kratice, rijeci. Python regexi imaju Unicode `\w` i `\b`;
 // JS ih nema, pa se ovdje prevode na eksplicitne klase da brojke ostanu iste.
 
+import { isEquationLine } from '../../manuscript/citation-keys'
 import type { Chapter } from './types'
 
 /** Python `\w` (Unicode slovo, znamenka, podcrta). */
@@ -97,6 +98,13 @@ export const NASLOV_LIT = py(
 )
 export const NATPIS = py('^\\s*(Tablica|Grafikon|Slika|Shema|Prilog)\\s+\\d+(?:\\.\\d+)*\\s*[.:]', 'i')
 export const IZVOR = py('^\\s*(Izvor|Napomena)\\s*:')
+/** Retci prikaza kako ih piše Katedra: natpis bez broja (broj daje izvoz), boje, licencija i opis slike. */
+const DISPLAY_LINE = /^\s*(?:\*\*|_)?(?:(?:Tablica|Grafikon|Slika|Shema|Dijagram|Ispis)(?:\s+\d+\.?(?=\s*\())?\s*(?:\((?:stupci|linija|tijek|hijerarhija|uzrok|crta|matrica)\)|\[img-[a-z0-9-]+\])?\s*:|(?:Boje|Licencija|Opis)\s*:)/u
+
+/** Natpis, izvor ili drugi redak prikaza i zasebna jednadžba: tekst koji nije proza (stil, opseg, skraćivanje). */
+export function isDisplayLine(line: string): boolean {
+  return NATPIS.test(line) || IZVOR.test(line) || DISPLAY_LINE.test(line) || isEquationLine(line)
+}
 
 /** `hr_text.ucitaj` za .md/.txt: odlomci su neprazni retci, strukturni retci su markeri. */
 export function loadMarkdown(text: string): { paragraphs: string[]; markers: string[] } {

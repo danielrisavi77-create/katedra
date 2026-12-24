@@ -3,10 +3,14 @@
 import { useMemo, useState } from 'react'
 
 import { buildDefensePack, defensePackMarkdown } from '../../../lib/defense/defense-pack'
+import type { MentorTaskV1 } from '../../../lib/manuscript/mentor-feedback'
 import type { ManuscriptV1 } from '../../../lib/manuscript/types'
+import { DefensePractice } from './defense-practice'
+import { DefenseScriptPanel } from './defense-script-panel'
+import { PaperReviewPanel } from './paper-review-panel'
 
 /** Priprema obrane iz teksta rada (Val 10): kostur prezentacije, ključne brojke i vjerojatna pitanja. */
-export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick<ManuscriptV1, 'sections' | 'title' | 'meta'>; openMentorTasks: number }) {
+export function DefensePanel({ manuscript, openMentorTasks, mentorTasks = [] }: { manuscript: ManuscriptV1; openMentorTasks: number; mentorTasks?: readonly MentorTaskV1[] }) {
   const pack = useMemo(() => buildDefensePack(manuscript), [manuscript])
   const [status, setStatus] = useState('')
 
@@ -31,10 +35,10 @@ export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick
 
   return (
     <section>
-      <p className="pis-kicker">Priprema obrane</p><h3>Pripremi obranu iz svog rada.</h3>
+      <h3>Priprema obrane</h3>
       <p className="pis-boundary-note">Sve ispod je izvučeno iz teksta rada, uz poglavlje iz kojeg dolazi. Katedra ne dopisuje tvrdnje i ne procjenjuje ishod obrane.</p>
       <dl className="pis-project-facts">
-        <div><dt>Rok projekta</dt><dd>{manuscript.meta.deadline || 'Nije postavljen'}</dd></div>
+        <div><dt>Rok projekta</dt><dd>{manuscript.meta.deadline ? new Date(`${manuscript.meta.deadline}T12:00:00`).toLocaleDateString('hr-HR') : 'Nije postavljen'}</dd></div>
         <div><dt>Mentorovi zadaci</dt><dd>{openMentorTasks} otvoreno</dd></div>
         <div><dt>Sekcije rukopisa</dt><dd>{manuscript.sections.length}</dd></div>
       </dl>
@@ -43,6 +47,10 @@ export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick
         <button type="button" onClick={() => void copy()}>Kopiraj kostur</button>
       </div>
       {status && <p role="status">{status}</p>}
+
+      <DefensePractice manuscript={manuscript} questions={pack.questions} />
+
+      <DefenseScriptPanel key={manuscript.projectId} manuscript={manuscript} questions={pack.questions} />
 
       <h4>Kostur prezentacije</h4>
       <ol className="pis-defense-slides">
@@ -64,6 +72,9 @@ export function DefensePanel({ manuscript, openMentorTasks }: { manuscript: Pick
       <ul className="pis-tool-list">
         {pack.questions.map((question) => <li key={question.question}><div><span>{question.question}</span><small>{question.answerIn ? `Odgovor u radu: ${question.answerIn}` : 'Rad nema izravan odgovor. Pripremi ga.'}</small></div></li>)}
       </ul>
+
+      <h4>Slabe točke</h4>
+      <PaperReviewPanel manuscript={manuscript} mentorTasks={mentorTasks} weakPoints />
     </section>
   )
 }

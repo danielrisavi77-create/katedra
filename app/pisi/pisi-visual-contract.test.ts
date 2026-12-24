@@ -43,7 +43,7 @@ it('defines the quiet manuscript composition contract', () => {
 
 it('constrains the desktop action zone so account controls cannot overflow', () => {
   expect(css).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr)')
-  expect(css).toContain('.pis-desktop-account { min-width: 0; max-width: clamp(150px, 18vw, 260px); overflow: hidden; }')
+  expect(css).toContain('.pis-desktop-account { flex: 0 1 auto; min-width: 0; max-width: min(520px, 46vw); }')
   expect(css).toContain('.pis-desktop-account .pis-account { min-width: 0; display: block; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }')
   expect(css).toContain('.pis-account-group .pis-pass-status { flex: 0 0 auto; }')
 })
@@ -81,28 +81,28 @@ it('defines exact light and dark values for the mentor workspace tokens', () => 
   const root = css.match(/:root\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const dark = css.match(/html\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const lightTokens = {
-    '--pis-bg': '#f3eee3',
-    '--pis-paper': '#f8f4ea',
-    '--pis-paper-deep': '#ece6d8',
-    '--pis-ink': '#1c2433',
-    '--pis-muted': '#45413a',
-    '--pis-line': 'rgba(28, 36, 51, 0.16)',
-    '--pis-line-strong': 'rgba(28, 36, 51, 0.3)',
-    '--pis-blue': '#1c2433',
-    '--pis-blue-dark': '#1c2433',
-    '--pis-yellow': '#9a3b1e',
+    '--pis-bg': '#f1f0ec',
+    '--pis-paper': '#ffffff',
+    '--pis-paper-deep': '#f6f5f1',
+    '--pis-ink': '#18202f',
+    '--pis-muted': '#5d6371',
+    '--pis-line': '#e2e0d9',
+    '--pis-line-strong': '#cfccc3',
+    '--pis-blue': '#18202f',
+    '--pis-blue-dark': '#18202f',
+    '--pis-yellow': '#a8441f',
   }
   const darkTokens = {
-    '--pis-bg': '#141a24',
-    '--pis-paper': '#1b2330',
-    '--pis-paper-deep': '#171e29',
-    '--pis-ink': '#f3eee3',
-    '--pis-muted': '#cfc8b9',
-    '--pis-line': 'rgba(243, 238, 227, .16)',
-    '--pis-line-strong': 'rgba(243, 238, 227, .32)',
-    '--pis-blue': '#f3eee3',
-    '--pis-blue-dark': '#f3eee3',
-    '--pis-yellow': '#e59a78',
+    '--pis-bg': '#0d1118',
+    '--pis-paper': '#1a212d',
+    '--pis-paper-deep': '#1f2734',
+    '--pis-ink': '#f1eee7',
+    '--pis-muted': '#a9b0bf',
+    '--pis-line': '#2d3747',
+    '--pis-line-strong': '#46536a',
+    '--pis-blue': '#f1eee7',
+    '--pis-blue-dark': '#f1eee7',
+    '--pis-yellow': '#eda27f',
   }
 
   for (const [token, value] of Object.entries(lightTokens)) expect(root).toContain(`${token}: ${value}`)
@@ -111,8 +111,8 @@ it('defines exact light and dark values for the mentor workspace tokens', () => 
 
 it('keeps exact focus, radius, content-width, and reduced-motion contracts', () => {
   expect(css).toMatch(/\.pis-primary-button:focus-visible,[\s\S]*?box-shadow:\s*var\(--pis-focus-ring\)/)
-  expect(css).toMatch(/\.pis-surface\s*\{[^}]*border-radius:\s*4px/)
-  expect(css).toMatch(/\.pis-primary-button,[\s\S]*?border-radius:\s*4px/)
+  expect(css).toMatch(/\.pis-surface\s*\{[^}]*border-radius:\s*18px/)
+  expect(css).toMatch(/\.pis-primary-button,\s*\.pis-secondary-button\s*\{[^}]*border-radius:\s*12px/)
   expect(css).toContain('.pis-project-home { width: min(var(--pis-content-max), 100%);')
   expect(css.match(/html\[data-theme='dark'\] \.pis-project-nav/g)).toHaveLength(1)
 
@@ -130,4 +130,32 @@ it('keeps the section heading and its word count in separate grid columns so the
 it('caps the project home title to three lines and scales long titles down', () => {
   expect(css).toContain('-webkit-line-clamp: 3')
   expect(css).toContain(".pis-project-home-header h1[data-long='true']")
+})
+
+it('stupci uređivača sidre skrivene elemente, pa stranica ne postaje viša od zaslona', () => {
+  expect(css).toMatch(/\.pis-editor-column, \.pis-assistant-column \{ position: relative; \}/)
+})
+
+it('ploča za spremanje na račun nije odrezana trakom, a Pass ostaje vidljiv', () => {
+  const rule = /\.pis-desktop-account \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toContain('min-width: 0')
+  expect(rule).not.toContain('overflow')
+  expect(css).toMatch(/\.pis-account-group \.pis-pass-status \{ flex: 0 0 auto; \}/)
+})
+
+it('popis poglavlja ima vlastitu podlogu i pomicanje (na mobitelu stoji preko teksta)', () => {
+  // Spajanje grana jednom je odvojilo selektor od pravila: redak je ostao, a popis je bio proziran.
+  const rule = /\.pis-outline-column,\s*\.pis-assistant-column \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toContain('overflow-y: auto')
+  expect(rule).toContain('background: var(--pis-paper)')
+})
+
+it('tekst ne prolazi iznad ljepljive trake uređivača: pomak je jednak gornjem razmaku stupca', () => {
+  const padding = /\.pis-editor-column \{ overflow-y: auto; padding: (\d+)px/.exec(css)?.[1]
+  expect(padding).toBeTruthy()
+  expect(css).toContain(`.pis-formatbar { position: sticky; top: -${padding}px;`)
+})
+
+it('opis načina rada ima svoj redak, a ne stupac strelice', () => {
+  expect(css).toMatch(/\.pis-mode-options small \{ grid-column: 2;/)
 })

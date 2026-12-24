@@ -69,13 +69,13 @@ describe('odlomci službenog teksta s lokatorom članka', () => {
     expect(citedArticles('(UFEU, 2016: čl. 215)', 'UEU')).toEqual([])
   })
 
-  it('provjera citata dobiva sve odlomke citiranog članka; pisanje najviše četiri iz članaka teme', () => {
+  it('provjera citata dobiva sve odlomke citiranog članka; pisanje do granice, iz članaka teme', () => {
     const cited = legalEvidence({ sources: [TEU], query: '', cited: 'Odluke se donose jednoglasno (UEU, 2016: čl. 31).' })
     expect(cited.length).toBeGreaterThan(0)
     expect(cited.every((p) => p.pageKind === 'article' && p.pageLabel === '31' && p.sourceId === TEU.id)).toBe(true)
     const writing = legalEvidence({ sources: [TEU], query: 'jednoglasnost odlučivanje Vijeće zajednička vanjska politika' })
     expect(writing.length).toBeGreaterThan(0)
-    expect(writing.length).toBeLessThanOrEqual(4)
+    expect(writing.length).toBeLessThanOrEqual(LEGAL_PASSAGES_MAX)
     expect(writing.every((p) => ['18', '21', '22', '24', '26', '27', '31', '36', '42'].includes(p.pageLabel ?? ''))).toBe(true)
   })
 
@@ -161,7 +161,7 @@ describe('odabir članaka za dio koji analizira odlučivanje u ZVSP-u', () => {
     expect(articlesOf(found.slice(0, 3))).toHaveLength(3)
   })
 
-  it('negativna kontrola: dio bez teme odlučivanja i bez imenovanih članaka ostaje na najviše četiri odlomka i ne vuče čl. 31', () => {
+  it('negativna kontrola: dio bez teme odlučivanja i bez imenovanih članaka ostaje na običnoj granici odlomaka i ne vuče čl. 31', () => {
     const found = legalEvidence({ sources: [TEU], focus: 'Uloga Europskog parlamenta u savjetovanju', query: 'Europski parlament savjetuje Visokog predstavnika' })
     expect(found.length).toBeLessThanOrEqual(LEGAL_PASSAGES_MAX)
     expect(articlesOf(found)).not.toContain('42')

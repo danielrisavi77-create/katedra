@@ -20,7 +20,7 @@ import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manu
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
 import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
 import {
-  candidateToManuscriptSource, countOpenCopies, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, proposedConceptCache, requestDiscover,
+  candidateToManuscriptSource, countOpenCopies, DISCOVER_LIMIT, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, noteFullText, proposedConceptCache, requestDiscover,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
 } from '../../../../lib/manuscript/source-discovery'
@@ -74,6 +74,8 @@ export interface ScreenCallResult { raw: string; frame: VerdictFrame | null }
 
 export const SCREEN_NEEDS_TITLE = 'Relevantnost izvora provjerava se za naslov rada, a rad još nema naslov. Upiši naslov rada pa pokreni pisanje ponovno; bez provjere nijedan izvor ne ulazi u rad.'
 
+/** Najviše probira po pokušaju: 4 x 40 pokriva i doktorski minimum uz odbijene kandidate. */
+const SCREEN_ROUNDS = 4
 export const SCREEN_FAILED = 'Probir izvora modelom nije uspio, pa nijedan pronađeni izvor nije ušao u rad (bez probira izvori ne ulaze). Pokušaj ponovno ili dodaj izvore ručno u Literaturi.'
 
 const isAbort = (error: unknown, signal: AbortSignal) => signal.aborted || (error instanceof DOMException && error.name === 'AbortError')
@@ -159,22 +161,37 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
       return { kind: 'pause', message: SCREEN_NEEDS_TITLE }
     }
     input.setActivity(`Provjeravam relevantnost ${pending.length + reserve.length} pronađenih izvora za temu…`)
-    const snapshot = screenSnapshot({ topic: screenFor, researchQuestion: question, concepts: found.concepts, candidates: pending, reserve })
-    let result: ScreenCallResult
-    try { result = await input.screenSources(snapshot) } catch (error) {
-      if (isAbort(error, signal)) return { kind: 'aborted' }
-      foundSources.set(projectId, { phase: 'done', message: SCREEN_FAILED, maybe: found.maybe })
-      return { kind: 'pause', message: SCREEN_FAILED, cause: error }
+    // Jedan probir prima najviše 40 kandidata, a specijalistički traži 45 i doktorski 100 izvora: dok minimum nije
+    // dosegnut, ostatak ide u idući probir. Bez poznatog minimuma ili s dovoljno izvora ostaje jedan naplaćen poziv.
+    const answer: ScreenAnswerRow[] = []
+    const screenedIds = new Set<string>()
+    const minimum = found.minSources ?? 0
+    for (let round = 0; round < SCREEN_ROUNDS; round += 1) {
+      const rest = (list: typeof pending) => list.filter((c) => !screenedIds.has(c.id))
+      const snapshot = screenSnapshot({ topic: screenFor, researchQuestion: question, concepts: found.concepts, candidates: rest(pending), reserve: rest(reserve) })
+      let result: ScreenCallResult | null = null
+      let cause: unknown
+      try { result = await input.screenSources(snapshot) } catch (error) {
+        if (isAbort(error, signal)) return { kind: 'aborted' }
+        cause = error
+      }
+      if (signal.aborted) return { kind: 'aborted' }
+      const rows = result ? frameAnswer(result.frame) : []
+      if (!rows.length || !result?.frame) {
+        // Pad kasnijeg probira ne odbacuje presude koje su već naplaćene i potpisane.
+        if (round > 0) break
+        foundSources.set(projectId, { phase: 'done', message: SCREEN_FAILED, maybe: found.maybe })
+        return { kind: 'pause', message: SCREEN_FAILED, ...(cause === undefined ? {} : { cause }) }
+      }
+      for (const row of result.frame.verdicts) signed.set(row.id, screeningFromRow(row, result.frame))
+      answer.push(...rows)
+      for (const item of snapshot.candidates ?? []) screenedIds.add(item.id)
+      const accepted = answer.filter((row) => row.verdict === 'yes').length
+      if (sourcesForAi(base).length + accepted >= minimum || !rest(pending).length && !rest(reserve).length) break
     }
-    if (signal.aborted) return { kind: 'aborted' }
-    const answer = frameAnswer(result.frame)
-    if (!answer.length || !result.frame) {
-      foundSources.set(projectId, { phase: 'done', message: SCREEN_FAILED, maybe: found.maybe })
-      return { kind: 'pause', message: SCREEN_FAILED }
-    }
-    for (const row of result.frame.verdicts) signed.set(row.id, screeningFromRow(row, result.frame))
-    const screenedIds = new Set(snapshot.candidates?.map((c) => c.id))
-    const decided = applyModelScreening({ candidates: pending.filter((c) => screenedIds.has(c.id)), reserve: reserve.filter((c) => screenedIds.has(c.id)), answer, limit: Math.max(pending.length, 1) })
+    const decided = applyModelScreening({ candidates: pending.filter((c) => screenedIds.has(c.id)), reserve: reserve.filter((c) => screenedIds.has(c.id)), answer,
+      // Odabir bez modela zna imati tri izvora (tema izvan rječnika), a pričuva dvadeset potvrđenih: granica je popis rada, ne odabir registra.
+      limit: Math.max(pending.length, minimum, DISCOVER_LIMIT) })
     fresh = decided.accepted.filter((c) => signed.get(c.id)?.verdict === 'yes')
     screenedMaybe = decided.maybe
     rejectedIds = new Set(decided.rejected.map((c) => c.id))
@@ -239,9 +256,10 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     input.setActivity(`Dohvaćam otvoreni puni tekst za ${targets.length} ${plural(targets.length, 'izvor', 'izvora', 'izvora')}…`)
     const result = await fetchFullTexts(projectId, targets, {
       fetchImpl, signal,
-      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok ? 'read' : 'none' } })),
+      onResult: (id, ok) => foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [id]: ok || current.ownPdf?.includes(id) ? 'read' : 'none' } })),
     })
     if (signal.aborted) return { kind: 'aborted' }
+    noteFullText(projectId, [], result.failures)
     for (const record of result.records) {
       try { await input.evidenceStore.put(projectId, record); read += 1 } catch {
         foundSources.set(projectId, (current) => ({ fullText: { ...current.fullText, [record.sourceId]: 'none' } }))
@@ -384,6 +402,12 @@ export async function planStepEvidence(store: EvidenceStore, manuscript: Manuscr
   } catch { return [] }
 }
 
+/** Izvori rada s pročitanim punim tekstom (lokalni zapisi): oznaka građe ista je i kad im odlomci nisu uz korak. */
+export async function readSourceIds(store: EvidenceStore, manuscript: ManuscriptV1): Promise<string[]> {
+  const usable = new Set(sourcesForAi(manuscript).map((source) => source.id))
+  try { return (await store.list(manuscript.projectId)).filter((record) => usable.has(record.sourceId) && record.passages.length > 0).map((record) => record.sourceId) } catch { return [] }
+}
+
 /**
  * Odlomci za poglavlje: zapisi iz lokalnog evidence storea (dohvaćeni ili studentovi PDF-ovi) samo
  * za izvore na popisu rada, rangirani prema naslovu, planu dijela, temi i upitima pretrage.
@@ -396,7 +420,7 @@ export async function chapterEvidence(store: EvidenceStore, manuscript: Manuscri
   if (!section) return []
   let records
   try { records = await store.list(manuscript.projectId) } catch { return [] }
-  return sectionEvidence({ records, sourceIds: usable.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries })
+  return sectionEvidence({ records, sourceIds: usable.map((source) => source.id), section, plan, workTitle: manuscript.title, queries: foundSources.get(manuscript.projectId).queries, titles: new Map(usable.map((source) => [source.id, source.title])) })
 }
 
 /**

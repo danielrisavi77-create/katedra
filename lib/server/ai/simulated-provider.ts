@@ -13,9 +13,12 @@ import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN } from '../../manuscript/citati
 import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
 import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
+import { DIAGRAM_TASK_LINE } from '../writing-engine/diagram-prompt'
 import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
 import { WEB_SEARCH_TASK_LINE } from '../sources/web-search'
-import { ABSTRACT_NOT_SHOWN, METADATA_ONLY } from '../writing-engine/source-context'
+import { ABSTRACT_NOT_SHOWN, METADATA_ONLY, PASSAGES_NOT_SHOWN } from '../writing-engine/source-context'
+import { SOURCE_REPAIR_TASK_LINE } from '../writing-engine/source-repair'
+import { MENTOR_PHOTO_TASK_LINE } from '../writing-engine/mentor-photo'
 import { currentAiSimulation, SIMULATION_MARKER, type AiSimulationMode } from './simulation'
 
 type FetchImpl = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
@@ -33,9 +36,12 @@ export type SimulatedTaskKind =
   | 'ai_statement'
   | 'query_expansion'
   | 'section_help'
+  | 'diagram'
   | 'source_concepts'
   | 'source_screen'
   | 'source_web_search'
+  | 'mentor_photo'
+  | 'source_repair'
 
 export interface SimulationInput {
   system: string
@@ -68,8 +74,11 @@ export function classifySimulationTask(input: Pick<SimulationInput, 'system' | '
   const { system, prompt } = input
   if (system.includes(EXPAND_SYSTEM)) return 'query_expansion'
   if (prompt.includes(WEB_SEARCH_TASK_LINE)) return 'source_web_search'
+  if (prompt.includes(MENTOR_PHOTO_TASK_LINE)) return 'mentor_photo'
+  if (prompt.includes(SOURCE_REPAIR_TASK_LINE)) return 'source_repair'
   if (prompt.includes(SCREEN_TASK_LINE)) return 'source_screen'
   if (prompt.includes(CONCEPT_TASK_LINE)) return 'source_concepts'
+  if (prompt.includes(DIAGRAM_TASK_LINE)) return 'diagram'
   if (prompt.includes(PLAN_JSON_OPEN)) return 'plan'
   if (prompt.includes(AUDIT_JSON_OPEN)) return 'final_review'
   if (prompt.includes(CITATION_JSON_OPEN)) return 'citation_check'
@@ -130,7 +139,7 @@ export function parseSimulationSources(prompt: string): SimulatedSource[] {
   for (const line of block.split('\n')) {
     const head = HEAD.exec(line)
     if (head) {
-      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), readable: !head[4].includes(METADATA_ONLY) && !head[4].includes(ABSTRACT_NOT_SHOWN), passages: [] }
+      current = { key: head[1], author: head[2].trim(), year: head[3].trim(), readable: !head[4].includes(METADATA_ONLY) && !head[4].includes(ABSTRACT_NOT_SHOWN) && !head[4].includes(PASSAGES_NOT_SHOWN), passages: [] }
       sources.push(current)
       continue
     }
@@ -143,6 +152,16 @@ export function parseSimulationSources(prompt: string): SimulatedSource[] {
     }
   }
   return sources.filter((source) => source.author !== 'autor nepoznat' && /^(1[5-9]|20)\d{2}[a-z]?$/.test(source.year))
+}
+
+// ---------- dijagram ----------
+
+/** Koraci su prve rijeci prvih recenica sekcije, pa prolaze provjeru prema tekstu; za druge vrste nema gradje. */
+function diagramRows(prompt: string): string {
+  const kind = /\{"kind":"([a-z]+)/.exec(prompt)?.[1] ?? 'tijek'
+  const text = /<<<PODACI: tekst sekcije [^\n]*\n([\s\S]*?)\n<<<KRAJ/.exec(prompt)?.[1] ?? ''
+  const steps = text.split(/[.!?]\s+/).map((sentence) => sentence.trim().split(/\s+/).slice(0, 5).join(' ')).filter((step) => step.length > 8)
+  return JSON.stringify({ kind, caption: 'Simulirani prijedlog dijagrama', rows: kind === 'tijek' ? steps.slice(0, 4).map((step) => [step, '']) : [] })
 }
 
 // ---------- deterministicki tekst ----------
@@ -279,6 +298,26 @@ function statement(prompt: string, maxOutputTokens: number): string {
 const PLAN_ROLES = new Set(['uvod', 'cilj', 'teorija', 'pregled_literature', 'metodologija', 'rezultati', 'analiza', 'rasprava', 'zakljucak', 'sazetak', 'summary', 'literatura', 'razrada'])
 const SPEC_LINE = /^\d+\. (.+?) \| uloga (\S+) \| (?:(\d+) riječi|bez posebnog opsega)/
 
+const PLAN_ROLES_WITHOUT_SUBCHAPTERS = new Set(['uvod', 'cilj', 'zakljucak', 'sazetak', 'summary', 'literatura'])
+
+/** Dva potpoglavlja s izvorima: bez njih plan gate (plan-gate.ts) ne da odobriti plan, pa staging stane prije pisanja. */
+function simulatedSubchapters(chapter: { title: string; role: string; pages: number }, sourceKeys: readonly string[], index: number) {
+  if (PLAN_ROLES_WITHOUT_SUBCHAPTERS.has(chapter.role)) return {}
+  const words = Math.max(150, Math.round((chapter.pages * 300) / 2))
+  return {
+    subchapters: ['Polazišta', 'Razrada'].map((name, part) => {
+      const key = sourceKeys.length ? sourceKeys[(index * 2 + part) % sourceKeys.length] : null
+      return {
+        title: `${name}: ${chapter.title}`.slice(0, 120),
+        words,
+        content: `[SIMULIRANO] ${name} dijela "${chapter.title}".`,
+        sources: key ? [key] : [],
+        additionalSources: key ? [] : ['[D] izvor koji tek treba naći'],
+      }
+    }),
+  }
+}
+
 function plan(prompt: string): string {
   const topic = lineValue(prompt, 'RAD: ').replace(/ \(predloži radni naslov kroz tezu\)$/, '') || 'tema rada'
   const specChapters = prompt.split('\n').map((line) => SPEC_LINE.exec(line)).filter((match): match is RegExpExecArray => Boolean(match))
@@ -296,19 +335,23 @@ function plan(prompt: string): string {
     const total = Number(/CILJANI OPSEG: oko (\d+) stranica/.exec(prompt)?.[1] ?? 10)
     chapters = titles.map((title) => ({ title, role: 'razrada', pages: Math.max(0.5, Math.round((total / titles.length) * 2) / 2) }))
   }
+  // Izvor samo s metapodacima ne smije nositi tvrdnju (isto pravilo kao u uputi za plan).
+  const sourceKeys = parseSimulationSources(prompt).filter((source) => source.readable).map((source) => source.key)
   const revision = prompt.includes(PLAN_REVISION) ? ' Plan je ponovno složen prema studentovoj promjeni.' : ''
   const body = {
     thesis: `[SIMULACIJA] Radna teza o temi "${clean(topic, 120)}": tvrdnja koju autor mora sam formulirati.`,
     question: `[SIMULACIJA] Kako izvori iz popisa rada objašnjavaju temu "${clean(topic, 120)}"?`,
     perspectives: [
-      { label: 'Prva perspektiva', position: '[SIMULACIJA] Opis perspektive koji autor mora zamijeniti stvarnim stajalištem iz literature.' },
-      { label: 'Druga perspektiva', position: '[SIMULACIJA] Suprotno stajalište koje autor mora potkrijepiti izvorima.' },
+      { label: 'Prva perspektiva', position: '[SIMULACIJA] Opis perspektive koji autor mora zamijeniti stvarnim stajalištem iz literature.', why: '[SIMULACIJA] Razlog zašto je ta perspektiva važna za istraživačko pitanje.' },
+      { label: 'Druga perspektiva', position: '[SIMULACIJA] Suprotno stajalište koje autor mora potkrijepiti izvorima.', why: '[SIMULACIJA] Razlog zašto suprotno stajalište mijenja odgovor.' },
     ],
-    chapters: chapters.map((chapter) => ({
+    chapters: chapters.map((chapter, index) => ({
       title: chapter.title,
       role: chapter.role,
       pages: chapter.pages,
-      content: `[SIMULACIJA] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
+      // Bez riječi "Simulacija": to je prezime simuliranog autora, pa bi pokrivenost opis pročitala kao naveden izvor.
+      content: `[SIMULIRANO] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
+      ...simulatedSubchapters(chapter, sourceKeys, index),
       visuals: [],
     })),
     visuals: [],
@@ -416,6 +459,10 @@ export function simulateCompletion(input: SimulationInput): SimulatedCompletion 
       case 'source_screen': return sourceScreen(input.prompt)
       // Bez prijedloga pojmova vrijedi deterministicki rjecnik (concepts.ts).
       case 'source_concepts': return JSON.stringify({ pojmovi: [] })
+      case 'diagram': return diagramRows(input.prompt)
+      case 'mentor_photo': return JSON.stringify({ primjedbe: [{ tekst: `${SIMULATION_MARKER} Ovdje treba izvor.`, uz_tekst: null, dio: 'P1', zadatak: 'Dodaj izvor.', sigurnost: 'srednja' }], ima_jos: false })
+      // Simulacija ne prosuđuje potporu: nijedan prijedlog, tekst ostaje kakav jest.
+      case 'source_repair': return JSON.stringify({ popravci: [] })
       case 'shorten': return shorten(input.prompt, max)
       case 'section_help': return sectionHelp(input.prompt, max)
       default: return writing(kind, input.prompt, max)

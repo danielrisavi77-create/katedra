@@ -84,7 +84,8 @@ describe('nacrt analize bez podataka', () => {
   const analysis = chapter({ title: 'Analiza', role: 'analiza', subchapters: [sub] })
   it('donja granica od 90 posto ne tjera na punjenje; uz podatke i u teorijskom radu vrijedi', () => {
     const text = instruction(analysis, { part: 1, spec: survey })
-    expect(text).toContain('nosi ih opis postupka')
+    expect(text).toContain('Donje granice nema: dio nosi opis postupka')
+    expect(text).not.toContain('a ciljaj na')
     expect(text).not.toContain('ne ispod 675')
     expect(instruction(analysis, { part: 1, spec: survey, hasData: true })).toContain('ne ispod 675')
     expect(instruction(analysis, { part: 1, spec: legal })).toContain('ne ispod 675')

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { migrateLegacyProject } from './migration'
+import { initialDisplayStyle } from './palette'
 
 describe('legacy project migration', () => {
   it('migrates metadata without inventing document text', () => {
@@ -62,7 +63,8 @@ describe('legacy project migration', () => {
     expect(manuscript.projectId).not.toEqual('[object Object]')
     expect(manuscript.title).toBe('')
     expect(manuscript.workType).toBe('z')
-    expect(manuscript.meta).toEqual({})
+    // Početna paleta dolazi iz ID-a rada, ne iz neispravnog zapisa.
+    expect(manuscript.meta).toEqual({ displayStyle: initialDisplayStyle(manuscript.projectId) })
   })
 })
 

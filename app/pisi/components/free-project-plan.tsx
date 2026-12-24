@@ -38,8 +38,10 @@ function DesktopPlan({ projectId, title, scan, authenticated = false, onContinue
   const registrationRedirect = buildProjectAuthRedirect(projectId)
   return (
     <main id="main-content" className="pis-onboarding pis-free-plan" aria-labelledby="free-plan-title">
+      <div className="pis-onboarding-brand">
+        <span className="pis-onboarding-brand-name"><span className="pis-brand-mark" aria-hidden="true">K</span><span>Katedra</span></span>
+      </div>
       <section className="pis-onboarding-step">
-        <p className="pis-kicker">Completion Scan</p>
         <h1 id="free-plan-title">Znaš gdje si. Evo što slijedi.</h1>
         <p className="pis-onboarding-lead">{title ? `Za rad "${title}"` : 'Za tvoj projekt'} izdvojili smo ono što već imaš i tri najkorisnija sljedeća koraka.</p>
 
@@ -65,7 +67,7 @@ function DesktopPlan({ projectId, title, scan, authenticated = false, onContinue
         <p className="pis-catalog-note">Ovo je besplatni projektni plan. Katedra ne generira puni rad bez aktivnog opsega i korisničke odluke.</p>
         <div className="pis-onboarding-actions">
           {!authenticated && <a className="pis-text-button" href={`/registracija?redirect=${encodeURIComponent(registrationRedirect)}`}>Spremi plan na račun</a>}
-          <button type="button" className="pis-primary-button" data-primary-action="true" onClick={onContinue}>Nastavi u projektu →</button>
+          <button type="button" className="pis-primary-button" data-primary-action="true" onClick={onContinue}>Nastavi u projektu</button>
         </div>
       </section>
     </main>
@@ -86,7 +88,7 @@ function MobilePlan({ projectId, title, scan, authenticated = false, onContinue,
       </div>
       <div className="pis-ms-rule" aria-hidden="true" />
 
-      <p className="pis-mp-label pis-mp-rise" style={{ marginTop: 22 }}>{kicker}</p>
+      <p className="pis-mp-label pis-mp-rise">{kicker}</p>
       <h1 id="free-plan-title" className="pis-mp-title pis-mp-rise">{title || 'Rad bez naslova'}</h1>
 
       <section aria-labelledby="pis-mp-toc" className="pis-mp-rise" style={{ animationDelay: '.14s' }}>

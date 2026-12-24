@@ -19,6 +19,13 @@ const ALFA_UZORCI: RegExp[] = [
   py(String.raw`zna[čc]ajn\w*\s+(?:se\s+)?(?:smatra\w*|uzima\w*|dr[žz]al\w*|progla[šs]\w*)[^.;!?]{0,30}?p\s*[<≤]\s*(0?[,.]\d+)`, 'i'),
 ]
 
+/** "značajnim kad je p manji od 0,05", "p niži od 5 %" i "razina značajnosti od 5 %": prag izrečen riječima ili postotkom. */
+const ALFA_RIJECIMA: RegExp[] = [
+  py(String.raw`(?:značajn\w*|razin\w+|prag\w*|granic\w+)[^.;!?]{0,70}?\bp(?:-vrijednost\w*)?\s+(?:je\s+)?(?:manj\w+|niž\w+)\s+od\s+(0?[,.]\d+)`, 'i'),
+  py(String.raw`(?:p-vrijednost\w*|\bp)\s+(?:manj\w+|niž\w+)\s+od\s+(0?[,.]\d+)[^.;!?]{0,60}?značajn`, 'i'),
+]
+const ALFA_POSTOTAK = py(String.raw`(?:razin\w+|prag\w*)\s+(?:statističk\w+\s+)?(?:značajnost\w*|signifikantnost\w*|rizik\w*)[^.;!?]{0,40}?(\d{1,2}(?:[,.]\d+)?)\s*(?:%|posto\b)`, 'i')
+
 const ZNACAJNO = py(String.raw`\b(statistički\s+)?znača[jn]\w*`, 'i')
 const NIJE_ZNACAJNO = py(
   String.raw`(\bni(?:je|su)\b(?:\s+\w+){0,4}?\s+znača[jn]|\bnema\b(?:\s+\w+){0,3}?\s+znača[jn]|\bbez\b(?:\s+\w+){0,3}?\s+znača[jn]|\bne\s+razlikuj\w*|\bneznača[jn]\w*|\bizostal\w+(?:\s+\w+){0,3}?\s+znača[jn]|\bveće\s+od\s+0?[,.]0\d)`,
@@ -40,11 +47,16 @@ export function declaredAlpha(tekst: string): number | null {
     const m = uzorak.exec(tekst ?? '')
     if (m) return broj(m[1])
   }
-  return null
+  for (const uzorak of ALFA_RIJECIMA) {
+    const m = uzorak.exec(tekst ?? '')
+    if (m) return broj(m[1])
+  }
+  const postotak = ALFA_POSTOTAK.exec(tekst ?? '')
+  return postotak && broj(postotak[1]) <= 10 ? broj(postotak[1]) / 100 : null
 }
 
 function hasAlphaDeclaration(r: string): boolean {
-  return ALFA_UZORCI.some((u) => u.test(r))
+  return ALFA_UZORCI.some((u) => u.test(r)) || ALFA_RIJECIMA.some((u) => u.test(r)) || ALFA_POSTOTAK.test(r)
 }
 
 /** Surecenice; `;` unutar zagrade se ne rezе. */

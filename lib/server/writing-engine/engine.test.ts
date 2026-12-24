@@ -51,7 +51,7 @@ function prompt(task: WritingTask, extra: Partial<Omit<WritingTaskContext, 'manu
 describe('capabilityForTask', () => {
   it('derives generation only for tasks that return submission text', () => {
     const generation = WRITING_TASK_KINDS.filter((kind) => capabilityForTask(kind) === 'generate_large_sections')
-    expect(generation.sort()).toEqual(['chapter_draft', 'expand', 'improve', 'summary', 'summary_en'])
+    expect(generation.sort()).toEqual(['chapter_draft', 'diagram', 'expand', 'improve', 'source_repair', 'summary', 'summary_en'])
     for (const kind of ['review_section', 'citation_check', 'question', 'plan', 'plan_revision', 'final_review', 'coach', 'shorten', 'ai_statement'] as const) {
       expect(capabilityForTask(kind)).toBe('contextual_ai')
     }
@@ -81,7 +81,7 @@ describe('buildTaskMessages per task kind', () => {
   })
 
   it('chapter_draft carries the brief with the role protocol, level, dialect, plan and previous chapter', () => {
-    const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN as never, previousChapter: { title: '1. Uvod', text: 'Kraj uvoda.' } }, {}, { profile: { citation: 'ieee' } })
+    const text = prompt({ kind: 'chapter_draft', sectionId: 'analiza' }, { plan: PLAN as never, previousChapter: { title: '1. Uvod', text: 'Kraj uvoda.' } }, { researchKind: 'empirijski' }, { profile: { citation: 'ieee' } })
     expect(text.startsWith('BRIEF PISANJA')).toBe(true)
     expect(text).toContain('PROTOKOL DIJELA: Analiza bez vlastitih podataka')
     expect(text).toContain('RAZINA: Diplomski studij.')
@@ -115,7 +115,8 @@ describe('buildTaskMessages per task kind', () => {
   it('citation_check carries the citation doctrine, the chapter and the JSON contract', () => {
     const text = prompt({ kind: 'citation_check', sectionId: 'analiza' }, { chapterText: 'Prihod je porastao 40 %.' }, {}, { profile: { citation: 'vancouver' } })
     expect(text).toContain('ZADATAK citation')
-    expect(text).toContain('[I1] Horvat (2020) | Politika Europske unije | student priložio')
+    // Vancouver je brojčan: redak izvora nosi i ključ za citat.
+    expect(text).toMatch(/\[I1\] Horvat \(2020\) \| ključ za citat: \[@horvat2020-\w+\] \| Politika Europske unije \| student priložio/)
     expect(text).not.toContain('korisnik provjerio')
     expect(text).toContain('Prihod je porastao 40 %.')
     expect(text).toContain('<!-- CITATI:JSON -->')
@@ -200,5 +201,32 @@ describe('faculty overlay', () => {
     expect(profile?.label).toContain('FPZG')
     expect(overlay?.id).toBe('fpzg')
     expect(await resolveEngineProfile({ profileId: 'ne-postoji' })).toEqual({ profile: null, overlay: null })
+  })
+})
+
+describe('zadatak diagram', () => {
+  const body = (task: Record<string, unknown>, text = 'Anketa je provedena na 120 ispitanika.') => ({
+    projectId: 'p', task: { kind: 'diagram', sectionId: 's', ...task },
+    context: { manuscript: { title: 'Rad', workType: 'd', sections: [{ id: 's', title: 'Metodologija', kind: 'chapter', text }], sources: [], meta: {} } },
+  })
+  const build = async (task: Record<string, unknown>, text?: string) => {
+    const parsed = parseWritingTaskRequest(body(task, text))
+    if (parsed.ok === false) return { ok: false as const, status: parsed.status, text: '' }
+    return { ok: true as const, text: buildTaskMessages(parsed.value.task, { ...parsed.value, profile: null, overlay: null })[0].content }
+  }
+
+  it('šalje samo tekst sekcije u ogradi podataka i odabranu vrstu; označeni odlomak ima prednost', async () => {
+    const whole = await build({ diagramKind: 'tijek' })
+    expect(whole.ok && whole.text).toContain('Anketa je provedena na 120 ispitanika.')
+    expect(whole.ok && whole.text).toContain('{"kind":"tijek"')
+    const marked = await build({ selection: 'Samo ovaj odlomak.' })
+    expect(marked.ok && marked.text).toContain('Samo ovaj odlomak.')
+    expect(marked.ok && marked.text).not.toContain('120 ispitanika')
+  })
+
+  it('odbija nepoznatu vrstu, vrstu uz drugi zadatak i praznu sekciju', async () => {
+    expect(await build({ diagramKind: 'pita' })).toMatchObject({ ok: false, status: 400 })
+    expect(await build({ kind: 'question', diagramKind: 'tijek' })).toMatchObject({ ok: false, status: 400 })
+    await expect(build({}, '')).rejects.toThrow('Sekcija još nema teksta')
   })
 })

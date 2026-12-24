@@ -90,7 +90,7 @@ describe('poveznica samo iz rezultata pretrage', () => {
   })
 
   it('ubacivanje uputa iz rezultata ne mijenja oblik: bez visak polja, nepoznata vrsta postaje "ostalo"', () => {
-    for (const hit of answer.hits) expect(Object.keys(hit).sort()).toEqual(['authors', 'doi', 'language', 'title', 'type', 'url', 'venue', 'why', 'year'])
+    for (const { altTitle: _alt, ...hit } of answer.hits) expect(Object.keys(hit).sort()).toEqual(['authors', 'doi', 'language', 'title', 'type', 'url', 'venue', 'why', 'year'])
     expect(JSON.stringify(answer)).not.toContain('"admin":true')
     expect(answer.hits.find((h) => h.url.includes('example-content'))?.type).toBe('ostalo')
     expect(answer.hits.every((h) => ['clanak', 'knjiga', 'poglavlje', 'pravni_akt', 'ocjenski_rad', 'izvjestaj', 'ostalo'].includes(h.type))).toBe(true)

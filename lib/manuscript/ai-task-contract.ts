@@ -4,8 +4,13 @@
  * Ovdje su samo tipovi, popis vrsta i granice veličine; nema teksta uputa modelu.
  */
 
+import type { DocumentPart } from '../evidence/document-parts'
 import type { RequestedLength } from '../academic/requested-length'
+import type { StudentDataV1 } from '../empirical/data/student-data'
+import type { DiagramKind } from './diagrams'
+import type { AuthorStyle } from '../quality/style/author-style'
 import type { AutopilotPlan } from './autopilot'
+import type { SourceRepairItem } from './source-repair/contract'
 import type { LegacyWorkType, ManuscriptSectionKind, ManuscriptSourceOrigin } from './types'
 
 export const WRITING_TASK_KINDS = [
@@ -25,18 +30,24 @@ export const WRITING_TASK_KINDS = [
   'summary_en',
   'ai_statement',
   'final_review',
+  // Podaci za dijagram iz teksta jedne sekcije (lib/manuscript/diagram-suggestion.ts).
+  'diagram',
   // Izvori iz registara (korak izvora u autopilotu): prijedlog pojmova teme i probir kandidata modelom (uloga checks).
   'source_concepts',
   'source_screen',
   // Web pretraga modelom (alat web_search providera): prvi put do izvora, registri potvrduju metapodatke.
   'source_web_search',
+  // Rukom pisane primjedbe mentora s jedne fotografije (uloga checks, lib/server/writing-engine/mentor-photo.ts).
+  'mentor_photo',
+  // Popravak rečenica s nalazom provjere citata (lib/manuscript/source-repair): izbor odlomka ili uža tvrdnja.
+  'source_repair',
 ] as const
 
 export type WritingTaskKind = typeof WRITING_TASK_KINDS[number]
 
 /** Vrste zadatka koje rade nad jednom sekcijom i bez nje nemaju smisla. */
 export const SECTION_TASK_KINDS: ReadonlySet<WritingTaskKind> = new Set<WritingTaskKind>([
-  'chapter_draft', 'expand', 'shorten', 'improve', 'review_section', 'question', 'mentor', 'coach', 'next', 'citation_check', 'summary', 'summary_en',
+  'chapter_draft', 'expand', 'shorten', 'improve', 'review_section', 'question', 'mentor', 'coach', 'next', 'citation_check', 'summary', 'summary_en', 'diagram', 'source_repair',
 ])
 
 export interface WritingTask {
@@ -51,6 +62,8 @@ export interface WritingTask {
    * Bez polja se piše cijelo poglavlje.
    */
   part?: number
+  /** Samo diagram: vrsta koju je student odabrao; bez polja bira model. */
+  diagramKind?: DiagramKind
 }
 
 export interface SectionSnapshot {
@@ -92,6 +105,9 @@ export interface MetaSnapshot {
   profileId?: string
   researchKind?: 'empirijski' | 'teorijski'
   requestedLength?: RequestedLength
+  /** Zbirni rezultati iz studentovih podataka; server ih ponovno provjerava (parseStudentData). Sirovih redaka nema. */
+  studentData?: StudentDataV1
+  authorStyle?: AuthorStyle
 }
 
 export interface ManuscriptSnapshot {
@@ -150,8 +166,12 @@ export interface EvidenceSnapshot {
   pageKind: 'printed' | 'physical' | 'none' | 'article'
   /** Redni broj odlomka u Katedri: samo identitet odlomka, nikad citatni lokator. */
   passage: number
+  /** Dio dokumenta iz kojeg je odlomak (lib/evidence/document-parts): zaključak izvora ima prednost, izdvojeno mišljenje nosi oznaku. */
+  part?: DocumentPart
   /** Broj točke iz samog teksta ("121" ili "121-122", lib/evidence/points); server ga rabi samo za sudske odluke. */
   points?: string
+  /** Samo web stranica: naslov odjeljka kao lokator, ili null kad ga nema; izvor tada nema stranica (lib/evidence/types). */
+  webSection?: string | null
   text: string
 }
 
@@ -172,6 +192,8 @@ export interface WritingTaskContext {
   materials?: MaterialSnapshot[]
   /** Odlomci studentovih izvora (lib/evidence). */
   evidence?: EvidenceSnapshot[]
+  /** Izvori s pročitanim punim tekstom i kad im odlomci nisu u ovom zahtjevu: oznaka građe je ista u svim koracima. */
+  fullTextIds?: string[]
   /**
    * Samo improve: popis determinističkih nalaza za jedan ciljani mehanički popravak (RP7). Podaci, ne uputa:
    * uputu za popravak gradi server; tekst koji se popravlja ide u `selection`.
@@ -185,6 +207,10 @@ export interface WritingTaskContext {
   revision?: { findings: string[]; previous: string }
   /** Samo source_concepts, source_screen i source_web_search: tema, pitanje, pojmovi i kandidati iz registra (podaci, ne uputa). */
   sourceScreen?: SourceScreenSnapshot
+  /** Samo source_repair: rečenice s nalazom i oznake ponuđenih odlomaka (podaci, ne uputa). */
+  repairItems?: SourceRepairItem[]
+  /** Samo mentor_photo: jedna slika, JPEG u base64 (granice u mentor-photo.ts). */
+  photo?: { mediaType: 'image/jpeg'; data: string }
 }
 
 export interface WritingTaskRequest {
@@ -225,6 +251,7 @@ export const WRITING_TASK_LIMITS = {
   evidencePassages: 60,
   evidenceChars: 36_000,
   planChars: 40_000,
+  studentDataChars: 500_000,
   planChapters: 80,
   /** chapter_draft: najviši redni broj potpoglavlja (isto kao plan.subchapters). */
   parts: 20,

@@ -36,9 +36,22 @@ export interface SourceCandidate {
    * "da" (discover.ts). Poveznica je iz stvarnih rezultata pretrage; dohvat i dalje postuje robots.txt i zastitu adresa (fulltext.ts).
    */
   webPdfUrl?: string
+  /** Poveznica web pogotka od kojeg je kandidat nastao; samo na serveru (withReadLink je uklanja prije odgovora). */
+  webPageUrl?: string
+  /**
+   * Poveznica koju poslužitelj smije pročitati za ovaj izvor (stranica ili PDF na bilo kojem javnom https hostu), s potpisom da je iz
+   * naše pretrage (source-link.ts). Klijent je vraća nepromijenjenu u /api/sources/fetch.
+   */
+  readLink?: { url: string; token: string; openalex?: string }
   abstract: string | null
   /** Prva stranica članka iz registra (Crossref `page`, OpenAlex `biblio.first_page`), kad je poznata. */
   firstPage?: string | null
+  /** Svezak, broj i stranice (raspon ili broj članka) iz registra, za popis literature. */
+  volume?: string
+  issue?: string
+  pages?: string
+  /** Mjesto izdavanja knjige, samo kad ga registar navodi (Crossref publisher-location). */
+  place?: string
   /** ISO 639-1 (hr, en) ili null kad registar ne kaze. */
   language: string | null
   citedBy: number | null
@@ -107,6 +120,10 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}),
     ...(c.abstract ? { abstract: c.abstract.slice(0, ABSTRACT_CHARS) } : {}),
     ...(c.firstPage ? { firstPage: c.firstPage } : {}),
+    ...(c.volume ? { volume: c.volume } : {}),
+    ...(c.issue ? { issue: c.issue } : {}),
+    ...(c.pages ? { pages: c.pages } : {}),
+    ...(c.place ? { place: c.place } : {}),
     // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).
     ...(c.attribution || c.registryNote ? { notes: [c.attribution ? `${c.attribution}${c.url ? `: ${c.url}` : ''}` : '', c.registryNote ?? ''].filter(Boolean).join(' ') } : {}),
     origin: 'registry',

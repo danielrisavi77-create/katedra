@@ -1,5 +1,6 @@
 // Format slucaja "obranjeni rad": SAMO metapodaci. Nikad tekst rada: izvornik se na pokretanju dostavlja
 // iz lokalne mape izvan gita. Uz metapodatke ide popis izuzeca kojim se izvornik izbacuje iz otkrivanja izvora.
+import { parseStudentData, type StudentDataV1 } from '../../empirical/data/student-data'
 import type { SourceExclusion } from '../../server/sources/exclusion'
 
 export interface ObranjeniCase {
@@ -23,6 +24,8 @@ export interface ObranjeniCase {
   wordCount: { min: number; max: number }
   exclusion: { titles: string[]; authors: string[]; identifiers: string[]; repositoryUrls: string[]; doi?: string }
   notes?: string
+  /** Odgovor na "Imaš li podatke?" kakav daje student (meta.studentData); bez njega rad kreće kao bez odgovora. */
+  studentData?: StudentDataV1
   /** Automatski odabran slucaj: tema i pitanje su izvedeni iz naslova, covjek ih treba prepisati vlastitim rijecima. */
   needsReview?: boolean
 }
@@ -43,6 +46,7 @@ export function validateObranjeniCase(raw: unknown): CaseValidation {
   if (!Number.isInteger(o.year) || o.year < 1990 || o.year > 2100) errors.push('year: nevaljana godina.')
   const wc = o.wordCount
   if (!wc || !Number.isFinite(wc.min) || !Number.isFinite(wc.max) || wc.min <= 0 || wc.min > wc.max) errors.push('wordCount: treba { min, max } s 0 < min <= max.')
+  if (o.studentData !== undefined && !parseStudentData(o.studentData)) errors.push('studentData: zapis nije valjan (parseStudentData).')
   const repo = o.repository
   if (!repo || !isStr(repo.name) || !isStr(repo.url)) errors.push('repository: treba { name, url }.')
   const ex = o.exclusion
@@ -56,7 +60,8 @@ export function validateObranjeniCase(raw: unknown): CaseValidation {
     else if (Array.isArray(value)) value.forEach((v, i) => walk(v, `${path}[${i}]`))
     else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(v, path ? `${path}.${k}` : k)
   }
-  walk(raw, '')
+  // Zbirne rezultate već je provjerio parseStudentData, s vlastitim granicama duljine.
+  walk({ ...o, studentData: undefined }, '')
   return errors.length ? { ok: false, errors, value: null } : { ok: true, errors, value: o as ObranjeniCase }
 }
 

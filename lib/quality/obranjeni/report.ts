@@ -1,7 +1,9 @@
 // Hrvatski markdown sazetak izvjesca obranjenih parova.
 import type { SourceQuotas } from '../../server/sources/discover'
 import type { MatrixReport } from './matrix'
-import type { ChapterReport, PlanReport } from './pipeline'
+import { UNSUPPORTED } from './checks'
+import { REPAIR_TITLE } from '../../manuscript/source-repair/view'
+import { REPAIR_SEARCH_OMITTED, type ChapterReport, type PlanReport, type SourceRepairReport } from './pipeline'
 
 /** Poglavlje u izvješću: isporučeno naspram provjereno, HARD i SIGNAL nalazi, popravak, pokrivenost, provjera citata. */
 export interface ChapterEntry {
@@ -19,18 +21,21 @@ export interface ChapterEntry {
   failed: string[]
   steps: string[]
   note?: string
+  sourceRepair?: SourceRepairReport
 }
 
 export function chapterEntry(report: ChapterReport): ChapterEntry {
   const checks = report.checks
   const fix = checks?.fix
+  // Tvrdnja bez potpore koja je ostala u tekstu obara i stanje poglavlja, ne samo provjeru cijelog rada.
+  const unsupported = (report.openCitations ?? []).filter((item) => UNSUPPORTED[item.problem]?.has(item.severity))
   return {
     title: report.title,
     written: report.written,
     delivered: checks?.delivered ?? false,
-    verified: checks?.verified ?? false,
-    status: checks?.status ?? 'nepoznato',
-    hard: (checks?.hard ?? []).map((item) => ({ id: item.id, ...(item.category ? { category: item.category } : {}), message: item.message, ...(item.part ? { part: item.part } : {}) })),
+    verified: (checks?.verified ?? false) && !unsupported.length,
+    status: unsupported.length && (!checks || checks.verified || checks.status === 'isporuceno') ? 'otvorene tvrdnje' : checks?.status ?? 'nepoznato',
+    hard: [...(checks?.hard ?? []).map((item) => ({ id: item.id, ...(item.category ? { category: item.category } : {}), message: item.message, ...(item.part ? { part: item.part } : {}) })), ...unsupported.map((item) => ({ id: `citat-${item.problem}`, category: item.severity, message: `"${item.quote}": ${item.note}` }))],
     signals: (checks?.manual ?? []).map((item) => ({ id: item.id, source: item.source, message: item.message, ...(item.part ? { part: item.part } : {}) })),
     fix: !fix?.attempted ? 'nije trazen' : fix.applied ? 'prihvacen' : `odbijen: ${fix.reasons.join('; ') || 'bez razloga'}`,
     coverage: checks ? `${checks.coverage.verdict}${checks.coverage.recommendedWords !== null ? ` (građa nosi oko ${checks.coverage.recommendedWords} riječi)` : ''}` : 'nepoznato',
@@ -39,6 +44,7 @@ export function chapterEntry(report: ChapterReport): ChapterEntry {
     failed: checks?.failed ?? [],
     steps: report.steps,
     ...(report.note ? { note: report.note } : {}),
+    ...(report.sourceRepair ? { sourceRepair: report.sourceRepair } : {}),
   }
 }
 
@@ -98,6 +104,20 @@ export function renderSources(c: Pick<CaseEntry, 'id' | 'sources'>): string[] {
   return L
 }
 
+/** Popravak izvora po poglavlju i ukupno; prazno kad popravak nije došao na red. */
+export function renderSourceRepair(chapters: readonly ChapterEntry[]): string[] {
+  const rows = chapters.flatMap((ch) => (ch.sourceRepair ? [{ title: ch.title, ...ch.sourceRepair }] : []))
+  if (!rows.length) return []
+  const sum = (key: 'before' | 'byCode' | 'byModel' | 'open' | 'calls') => rows.reduce((total, row) => total + row[key], 0)
+  const L = ['', '#### Popravak izvora', '', `${REPAIR_SEARCH_OMITTED} "Otvoreno" su mjesta s nalazom nakon popravka, uključivo nova iz ponovljene provjere, pa zbroj stupaca ne mora dati broj prije.`, '', '| Poglavlje | Nalaza prije | Riješio kod | Riješio model | Otvoreno | Poziva modela | Zaustavljeno |', '|---|---|---|---|---|---|---|']
+  for (const row of rows) L.push(`| ${row.title} | ${row.before} | ${row.byCode} | ${row.byModel} | ${row.open} | ${row.calls} | ${row.stoppedBy ?? '-'} |`)
+  L.push(`| **Ukupno** | ${sum('before')} | ${sum('byCode')} | ${sum('byModel')} | ${sum('open')} | ${sum('calls')} | - |`)
+  const line = (value: string) => value.replace(/\s+/g, ' ').trim()
+  const details = rows.flatMap((row) => [...(row.note ? [`- ${row.title}: ${row.note}`] : []), ...row.repairs.map((item) => `- ${row.title}: ${REPAIR_TITLE[item.action]} (${item.model ? 'model' : 'kod'}). Bilo: "${line(item.before)}" Sada: ${item.after ? `"${line(item.after)}"` : 'rečenica uklonjena'}`), ...(row.unresolved ?? []).map((item) => `- ${row.title}: OSTAJE OTVORENO: ${item.why} "${line(item.quote).slice(0, 160)}"`)])
+  if (details.length) L.push('', ...details)
+  return L
+}
+
 /** Tijek pisanja jednog slučaja: plan, odobrenje i poglavlja (prazno kad tijek nije pokrenut). */
 export function renderFlow(c: Pick<CaseEntry, 'id' | 'plan' | 'chapters'>): string[] {
   if (!c.plan && !c.chapters?.length) return []
@@ -120,6 +140,7 @@ export function renderFlow(c: Pick<CaseEntry, 'id' | 'plan' | 'chapters'>): stri
       for (const item of ch.notRun) L.push(`- ${ch.title}: NIJE IZVEDENO: ${item}`)
       for (const item of ch.failed) L.push(`- ${ch.title}: PUKLA PROVJERA: ${item}`)
     }
+    L.push(...renderSourceRepair(c.chapters))
   }
   L.push('')
   return L

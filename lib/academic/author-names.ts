@@ -1,7 +1,8 @@
 // Imena autora iz registara za popis literature: titule van, "Ime Prezime" u "Prezime, Ime". Čisto i deterministički:
 // ne pogađa ono što se ne može sigurno prepoznati (zapis sa zarezom, korporativni autor, jedno ime ostaju kakvi jesu).
 // Isto prezime koristi i citatnica u tekstu (familyNames u source-names.ts), pa se popis i tekst ne razilaze.
-import { institutionName, isCorporateName, isInitials, splitName } from '../server/sources/normalize'
+import { institutionName, isAffiliation, isCorporateName, isInitials, splitName, suspectAuthor, swapGivenFamily } from '../server/sources/normalize'
+import { joinHyphens } from './name-fold'
 
 export interface AuthorName { family: string; given: string }
 
@@ -38,13 +39,19 @@ function looksLikePerson(name: string): boolean {
 const unit = (family: string, given: string): string => (given ? `${family}, ${given}` : family)
 
 /** Jedan autor: zapis sa zarezom ostaje (samo titule van), "Ime Prezime" postaje "Prezime, Ime". */
-function normalizeOne(raw: string): string {
-  const institution = institutionName(raw)
+function normalizeOne(value: string): string {
+  const institution = institutionName(value)
   if (institution) return institution
+  const raw = joinHyphens(value)
   // Kratica tijela koja je slovima jednaka tituli ("ING", "MED") sama za sebe je autor, ne titula.
   const name = stripTitles(raw) || (/^\p{Lu}{3,}$/u.test(raw.trim()) && !/^(?:PHD|MSC|BSC|MBA)$/.test(raw.trim()) ? raw.trim() : '')
   if (!name) return ''
-  if (name.includes(',') || !looksLikePerson(name)) return name
+  if (name.includes(',')) {
+    const [family, ...rest] = name.split(',')
+    const fixed = swapGivenFamily({ family: family.trim(), given: rest.join(',').trim() })
+    return fixed.family === family.trim() ? name : unit(fixed.family, fixed.given)
+  }
+  if (!looksLikePerson(name)) return name
   const { family, given } = splitName(name)
   return unit(family, given)
 }
@@ -64,7 +71,11 @@ export function normalizeAuthorList(authors: string | undefined): string | undef
   const raw = (authors ?? '').replace(/\s+/g, ' ').trim()
   if (!raw) return authors
   if (raw.includes(';')) {
-    return raw.split(';').map(normalizeOne).filter(Boolean).join('; ')
+    const items = raw.split(';').map(normalizeOne).filter(Boolean)
+    // Adresa ustanove ili ista ustanova dvaput uz osobe je njihova ustanova, ne autor (Crossref, "Odjel za psihologiju, ..."); autor se ne navodi dvaput.
+    const affiliation = (item: string) => institutionName(item) !== null && (isAffiliation(item) || items.filter((other) => other === item).length > 1)
+    const persons = items.filter((item) => institutionName(item) === null)
+    return (persons.length ? items.filter((item) => !affiliation(item)) : items).join('; ')
   }
   const institution = institutionName(raw)
   if (institution) return institution
@@ -93,6 +104,16 @@ export function authorNames(authors: string | undefined): AuthorName[] {
   })
 }
 
+/** Autori čiji zapis iz registra treba provjeriti u izvoru: "Lie-qin, Wang (ime i prezime možda su zamijenjeni)". */
+export function authorsToCheck(authors: string | undefined): string[] {
+  const names = authorNames(authors)
+  const hasPerson = names.some((name) => name.given)
+  return names.flatMap((name) => {
+    const reason = suspectAuthor(name) ?? (hasPerson && !name.given && /^(?:odjel|odsjek|zavod|katedra|department|faculty|fakultet|filozofski fakultet|school of|university|sveučilište)(?=[\s,])/iu.test(name.family) ? 'možda je ustanova autora, a ne autor' : null)
+    return reason ? [`${name.family}${name.given ? `, ${name.given}` : ''} (${reason})`] : []
+  })
+}
+
 /** Prvi autor za oznaku izvora i abecedu popisa: prezime (dio prije zareza), a ustanova punim nazivom. */
 export function firstAuthorLabel(authors: string | undefined): string | undefined {
   const first = authors?.split(';')[0].trim()
@@ -101,12 +122,14 @@ export function firstAuthorLabel(authors: string | undefined): string | undefine
 }
 
 /** Inicijali imena: "Nicole B." daje "N. B.", "Jean-Paul" daje "J.-P.", "A.C." daje "A. C.". */
-export function initialsOf(given: string): string {
+export function initialsOf(full: string): string {
+  // Dodatak iza zareza ("Krunoslav, ml.") nije ime: ostaje iza inicijala.
+  const [given, ...suffix] = full.split(/\s*,\s*/)
   const out: string[] = []
   for (const token of given.split(/\s+/).filter(Boolean)) {
     if (/^(?:\p{Lu}\.)+$/u.test(token)) { out.push(...token.match(/\p{Lu}\./gu)!); continue }
     if (/^\p{Ll}/u.test(token) && PARTICLE.test(token)) { out.push(token); continue }
     out.push(token.split('-').filter(Boolean).map((part) => `${part[0].toUpperCase()}.`).join('-'))
   }
-  return out.join(' ')
+  return [out.join(' '), ...suffix.filter(Boolean)].join(', ')
 }

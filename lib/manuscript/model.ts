@@ -1,6 +1,7 @@
 import { footnoteText, inlineFootnote, inlineNodesWithFootnotes, isFootnote } from './footnotes'
 import { isTable, parseTableText, tableData, tableText, withMarkdownTables } from './tables'
 import { chartData, chartText, isChart, parseChartText } from './charts'
+import { DIAGRAM_NODE, diagramData, diagramText, parseDiagramText } from './diagrams'
 import { FIGURE_NODE, figureData, figureText, parseFigureText, type FigureData } from './figures'
 import type {
   LegacyWorkType,
@@ -125,8 +126,8 @@ export function documentText(node: TiptapNode | null | undefined): string {
 }
 
 /**
- * Tekst u rukopis: prazan redak dijeli blokove, ^[...] je fusnota, tekstualni oblik tablice, grafikona
- * ili slike vraća se u blok. Slika se vraća samo kad je poznata (`figures`, npr. iz trenutnog sadržaja),
+ * Tekst u rukopis: prazan redak dijeli blokove, ^[...] je fusnota, tekstualni oblik tablice, grafikona,
+ * dijagrama ili slike vraća se u blok. Slika se vraća samo kad je poznata (`figures`, npr. iz trenutnog sadržaja),
  * jer tekst ne nosi njezine bajtove.
  */
 /**
@@ -143,12 +144,15 @@ function subheadingNode(paragraph: string): TiptapNode | null {
   return { type: 'heading', attrs: { level: depth >= 3 ? 3 : 2 }, content: [{ type: 'text', text: paragraph }] }
 }
 
+/** Prikaz koji je model razdvojio praznim redcima (natpis, retci, izvor) opet je jedan blok, inače ostaje samo natpis. */
+const joinedDrawings = (text: string): string => text.replace(/^((?:Dijagram|Grafikon)(?: \d+\.?)? \((?:tijek|hijerarhija|uzrok|crta|matrica|stupci|linija)\):[^\n]*)\s*\n+((?:[ \t]*\|[^\n]*\n)+)\s*(Izvor:)/gmu, (_whole, head: string, rows: string, source: string) => `${head.trimEnd()}\n${rows}${source}`)
+
 export function plainTextDocument(text: string, figures: ReadonlyMap<string, FigureData> = new Map()): TiptapNode {
-  const content = withMarkdownTables(text
+  const content = withMarkdownTables(joinedDrawings(text)
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
     .filter(Boolean)
-    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseFigureText(paragraph, figures) ?? subheadingNode(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) }))
+    .map((paragraph) => parseTableText(paragraph) ?? parseChartText(paragraph) ?? parseDiagramText(paragraph) ?? parseFigureText(paragraph, figures) ?? subheadingNode(paragraph) ?? { type: 'paragraph', content: inlineNodesWithFootnotes(paragraph) }))
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 
@@ -167,6 +171,7 @@ function collectText(node: TiptapNode | null | undefined, notes: boolean): strin
   // Tablica: u tekstu rada kao tekstualni oblik (vraća se u blok), u opsegu se ne broji.
   if (isTable(node)) { const data = tableData(node); return notes && data ? tableText(data) : '' }
   if (isChart(node)) { const data = chartData(node); return notes && data ? chartText(data) : '' }
+  if (node.type === DIAGRAM_NODE) { const data = diagramData(node); return notes && data ? diagramText(data) : '' }
   if (node.type === FIGURE_NODE) { const data = figureData(node); return notes && data ? figureText(data) : '' }
   const own = typeof node.text === 'string' ? node.text : ''
   // Odlomak i naslov: odsječci teksta nose vlastite razmake, pa se spajaju bez razdjelnika

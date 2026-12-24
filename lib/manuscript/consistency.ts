@@ -32,11 +32,11 @@ const ABBREVIATION = /(?<![\p{L}\d])(\p{Lu}[\p{Lu}\d]{1,7})(?:-(?:a|u|om|e|i|ima
 /** Uvođenje: "Puni Naziv Više Riječi (KRATICA)" ili "puni naziv (u nastavku: KRATICA)" / "(dalje: KRATICA)". */
 const DEFINITION = /([\p{L}][\p{L}\s,'’-]{3,160}?)\s*\((?:u\s+nastavku:\s*|dalje:\s*|engl\.\s+[^;)]{2,80};\s*)?(\p{Lu}[\p{Lu}\d]{1,7})\)/gu
 
-/** Tekst rada redom sekcija, bez tablica, grafikona i slika; fusnote uključene (i ondje se uvode kratice). */
+/** Tekst rada redom sekcija, bez tablica, grafikona, dijagrama i slika; fusnote uključene (i ondje se uvode kratice). */
 function workText(manuscript: Pick<ManuscriptV1, 'sections'>): string {
   const parts: string[] = []
   const visit = (node: TiptapNode) => {
-    if (node.type === 'dataTable' || node.type === 'dataChart' || node.type === 'figureImage') return
+    if (node.type === 'dataTable' || node.type === 'dataChart' || node.type === 'dataDiagram' || node.type === 'figureImage') return
     if (typeof node.text === 'string') parts.push(node.text)
     if (node.type === 'footnote' && typeof node.attrs?.text === 'string') parts.push(` (${node.attrs.text}) `)
     ;(node.content || []).forEach(visit)
@@ -69,8 +69,11 @@ function expansionFor(before: string, abbreviation: string): string | null {
   return first && abbreviation[0] === first ? picked.join(' ') : null
 }
 
+/** Katedrine oznake ([PROVJERI STR.], [TREBA IZVOR], [PODATAK: ...]) nisu kratice rada; razmaci čuvaju položaje. */
+const OWN_MARKER = /\[(?:TREBA|PROVJERI|PODATAK|DOPUNI)[^\]\n]*\]/g
+
 export function abbreviationReport(manuscript: Pick<ManuscriptV1, 'sections'>): AbbreviationReport {
-  const text = workText(manuscript)
+  const text = workText(manuscript).replace(OWN_MARKER, (marker) => ' '.repeat(marker.length))
   const definitions = new Map<string, { expansion: string; index: number; count: number }>()
   for (const match of text.matchAll(DEFINITION)) {
     const abbreviation = match[2]

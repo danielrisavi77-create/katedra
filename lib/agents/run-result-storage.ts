@@ -1,5 +1,7 @@
 import { trackedPayloadUpload } from './tracked-upload'
 import { isAutopilotChecks, type AutopilotChecksV1 } from './autopilot-checks'
+import { isSourceRepairLog } from '../manuscript/source-repair/record'
+import type { SourceRepairLog } from '../manuscript/source-repair/types'
 import { isAnswerNotes } from '../academic/answer-notes'
 import { isAgentId, type AgentCitationCheckV1, type AgentPolicyNoticeV1, type AgentResultV1, type CitationEvidence, type ClaimEvidence, type ClaimSupportVerification, type UsageRecord, type VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
@@ -46,6 +48,8 @@ export interface AgentStepResultPayloadV1 {
   autopilotChecks?: AutopilotChecksV1
   /** Autopilot: napomene nakon teksta (vidi AgentResultV1.answerNotes). */
   answerNotes?: string[]
+  /** Autopilot: popravci izvora (vidi AgentResultV1.sourceRepair). */
+  sourceRepair?: SourceRepairLog
   createdAt: string
   expiresAt: string
 }
@@ -133,6 +137,7 @@ export async function storeAgentStepResult(
     ...(isPolicyNotice(input.result.policyNotice) ? { policyNotice: input.result.policyNotice } : {}),
     ...(isAutopilotChecks(input.result.autopilotChecks) ? { autopilotChecks: input.result.autopilotChecks } : {}),
     ...(isAnswerNotes(input.result.answerNotes) && input.result.answerNotes.length ? { answerNotes: input.result.answerNotes } : {}),
+    ...(isSourceRepairLog(input.result.sourceRepair) ? { sourceRepair: input.result.sourceRepair } : {}),
     createdAt,
     expiresAt,
   }
@@ -258,6 +263,7 @@ function validatePayload(value: Record<string, unknown>, entry: RunPayloadManife
   if (value.policyNotice !== undefined && !isPolicyNotice(value.policyNotice)) return null
   if (value.autopilotChecks !== undefined && !isAutopilotChecks(value.autopilotChecks)) return null
   if (value.answerNotes !== undefined && !isAnswerNotes(value.answerNotes)) return null
+  if (value.sourceRepair !== undefined && !isSourceRepairLog(value.sourceRepair)) return null
   if (typeof value.createdAt !== 'string' || !isActiveTemporaryPayload(value.expiresAt, now)) return null
   return value as unknown as AgentStepResultPayloadV1
 }

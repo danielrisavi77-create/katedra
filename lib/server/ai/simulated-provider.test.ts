@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createAnthropicAgentProvider } from '../../agents/anthropic-provider'
 import { createModelAgentProvider } from '../../agents/model-agent-provider'
+import { evaluatePlanGate } from '../../academic/plan-gate'
 import { MARKERS } from '../../academic/markers'
 import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import type { EvidenceSnapshot, WritingTask, WritingTaskContext } from '../../manuscript/ai-task-contract'
@@ -119,6 +120,24 @@ describe('simulated responses per task kind', () => {
     expect(chapters.map((chapter) => chapter.title)).toEqual(expected.map((item) => item.title))
     for (const [index, item] of expected.entries()) if (item.pages !== null) expect(chapters[index].pages, item.title).toBe(item.pages)
     expect(parsed.plan.thesis).toContain('[SIMULACIJA]')
+  })
+
+  it('plan prolazi plan gate za svaku vrstu rada, pa staging može odobriti plan i pisati', () => {
+    for (const workType of ['s', 'z', 'd', 'p', 'r'] as const) {
+      const manuscript = { ...snapshot(), workType }
+      const parsedTask = parseWritingTaskRequest({ projectId: 'p1', task: { kind: 'plan' }, context: { manuscript } })
+      if (!parsedTask.ok) throw new Error('parse')
+      const spec = resolvePaperSpec({ profile: null, discipline: disciplineFor(parsedTask.value.manuscript, null), workType, topic: manuscript.title, level: DEFAULT_LEVEL[workType] })
+      const prompt = buildTaskMessages(parsedTask.value.task, { ...parsedTask.value, profile: null, overlay: null, spec }).map((message) => message.content).join('\n\n')
+      const parsed = parsePlan(run(prompt).text, { workType })
+      if (!parsed.ok) throw new Error('plan')
+      expect(evaluatePlanGate(parsed.plan, workType).reasons, workType).toEqual([])
+      const planned = parsed.plan.chapters.flatMap((chapter) => (chapter.subchapters ?? []).flatMap((sub) => sub.sources))
+      expect(planned.length).toBeGreaterThan(0)
+      expect(planned.every((id) => SOURCES.some((source) => source.id === id) || /^I[123]$/.test(id))).toBe(true)
+      // Negativna kontrola: isti plan bez potpoglavlja gate odbija.
+      expect(evaluatePlanGate({ ...parsed.plan, chapters: parsed.plan.chapters.map(({ subchapters: _sub, ...chapter }) => chapter) }, workType).passed).toBe(false)
+    }
   })
 
   it('chapter_draft: marked, of the requested length, citing only the given sources and passage ids', () => {

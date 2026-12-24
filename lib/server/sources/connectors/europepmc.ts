@@ -1,4 +1,4 @@
-import { baseCandidate, cleanDoi, isHttpUrl, normalizeLanguage, stripTags } from '../normalize'
+import { baseCandidate, cleanDoi, isHttpUrl, normalizeLanguage, registryPages, registryVolume, stripTags } from '../normalize'
 import type { SearchContext, SourceCandidate, SourceConnector, SourceType } from '../types'
 
 interface EpmcResult {
@@ -8,9 +8,12 @@ interface EpmcResult {
   pmcid?: string
   doi?: string
   title?: string
-  authorList?: { author?: Array<{ firstName?: string; lastName?: string; fullName?: string }> }
+  authorList?: { author?: Array<{ firstName?: string; lastName?: string; fullName?: string; collectiveName?: string }> }
   pubYear?: string
-  journalInfo?: { journal?: { title?: string } }
+  journalInfo?: { journal?: { title?: string }; volume?: string; issue?: string }
+  pageInfo?: string
+  /** Knjiga ili smjernica (NCBI Bookshelf) nema časopis, nego izdavača. */
+  bookOrReportDetails?: { publisher?: string }
   abstractText?: string
   isOpenAccess?: string
   citedByCount?: number
@@ -33,22 +36,27 @@ export function normalizeEpmcResult(r: EpmcResult, now: Date): SourceCandidate |
   if (!r.id || !r.source || !title) return null
   const types = r.pubTypeList?.pubType ?? []
   const preprint = r.source === 'PPR' || types.some((t) => /preprint/i.test(t))
-  const type: SourceType = preprint ? 'preprint' : 'article'
+  const report = !preprint && Boolean(r.bookOrReportDetails?.publisher) && !r.journalInfo?.journal?.title
+  const type: SourceType = preprint ? 'preprint' : report ? 'report' : 'article'
+  const [from, to] = (r.pageInfo ?? '').split(/\s*[-–]\s*/)
   const open = r.isOpenAccess === 'Y'
   const listed = r.fullTextUrlList?.fullTextUrl?.find((u) => u.documentStyle === 'pdf' && u.availability === 'Open access' && isHttpUrl(u.url))?.url
   return baseCandidate('europepmc', `${r.source}:${r.id}`, now, {
     title,
     doi: cleanDoi(r.doi),
     type,
-    authors: (r.authorList?.author ?? []).filter((a) => a.lastName || a.fullName).map((a) => ({ family: a.lastName ?? a.fullName ?? '', given: a.firstName ?? '' })),
+    authors: (r.authorList?.author ?? []).filter((a) => a.lastName || a.fullName || a.collectiveName).map((a) => ({ family: a.lastName ?? a.fullName ?? a.collectiveName ?? '', given: a.firstName ?? '' })),
     year: Number(r.pubYear) || null,
-    venue: r.journalInfo?.journal?.title ?? null,
+    venue: r.journalInfo?.journal?.title ?? r.bookOrReportDetails?.publisher ?? null,
+    volume: registryVolume(r.journalInfo?.volume),
+    issue: registryVolume(r.journalInfo?.issue),
+    pages: registryPages(from, to) ?? undefined,
     url: r.source === 'MED' && r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : `https://europepmc.org/article/${r.source}/${r.id}`,
     oaPdfUrl: listed ?? (open && r.pmcid ? pmcPdfUrl(r.pmcid) : null),
     abstract: r.abstractText ? stripTags(r.abstractText) : null,
     language: normalizeLanguage(r.language),
     citedBy: r.citedByCount ?? null,
-    peerReviewed: !preprint,
+    peerReviewed: !preprint && !report,
   })
 }
 

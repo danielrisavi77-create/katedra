@@ -61,6 +61,8 @@ export interface FittedLength {
   conflict: boolean
 }
 
+const RANGE_ROOM = 0.1
+
 /** Tvrdo pravilo profila (min ili max) ima prednost: traženi opseg se reže na pravilo; kad ga uopće ne dodiruje, fits = false. */
 export function fitToRule(requested: { min: number; max: number; entered?: { min?: number; max?: number } }, rule: LengthRule): FittedLength {
   const entered = requested.entered ?? requested
@@ -69,6 +71,12 @@ export function fitToRule(requested: { min: number; max: number; entered?: { min
   const conflict = (rule.min !== undefined && lowest < rule.min) || (rule.max !== undefined && highest > rule.max)
   const min = Math.max(requested.min, rule.min ?? 0)
   const max = Math.min(requested.max, rule.max ?? Number.POSITIVE_INFINITY)
+  // Rez koji ostavi jednu brojku nije raspon ("12000 do 12000", test engina 2026-12-22): prostor od 10 posto ide ispod gornje
+  // granice. Prije je uz najmanji opseg profila išao iznad onoga što je student zadao (12000 do 13200 uz traženih 6000 do 12000).
+  if (conflict && min <= max && max - min < min * RANGE_ROOM) {
+    if (rule.min !== undefined && lowest < rule.min) return { fits: true, min: Math.max(Math.round(max * (1 - RANGE_ROOM)), requested.min), max, conflict }
+    return { fits: true, min: Math.max(Math.round(max * (1 - RANGE_ROOM)), rule.min ?? 0), max, conflict }
+  }
   return min <= max ? { fits: true, min, max, conflict } : { fits: false, min: requested.min, max: requested.max, conflict: true }
 }
 
@@ -130,5 +138,5 @@ export function explainLength(value: unknown, profile: DoctrineProfileHint | nul
   }
   const fitted = fitToRule(requested, rule.rule)
   if (!fitted.fits) return { source, applied: null, conflict: `Upisani opseg je izvan pravila profila (${rule.quote}). Vrijedi pravilo profila; provjeri s mentorom.` }
-  return { source, applied: { min: fitted.min, max: fitted.max }, conflict: fitted.conflict ? `Upisani opseg dijelom izlazi iz pravila profila (${rule.quote}). Cilja se samo dio unutar pravila: ${formatCount(fitted.min)} do ${formatCount(fitted.max)} riječi.` : null }
+  return { source, applied: { min: fitted.min, max: fitted.max }, conflict: fitted.conflict ? `Upisani opseg dijelom izlazi iz pravila profila (${rule.quote}). Cilja se opseg uz pravilo profila: ${formatCount(fitted.min)} do ${formatCount(fitted.max)} riječi.` : null }
 }

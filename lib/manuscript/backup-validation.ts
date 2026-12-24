@@ -1,6 +1,9 @@
 import type { ManuscriptSectionV1, ManuscriptV1, TiptapNode } from './types'
+import { parseStudentData } from '../empirical/data/student-data'
 import { isValidTableNode } from './tables'
 import { isValidChartNode } from './charts'
+import { isValidDiagramNode } from './diagrams'
+import { parseDisplayStyle } from './palette'
 import { isValidFigureNode } from './figures'
 import { isSafeManuscriptHref } from './links'
 import { validScreening } from './source-verdict'
@@ -17,7 +20,7 @@ const MAX_ATTRIBUTE_STRING_LENGTH = 2_000
 const SECTION_KINDS = new Set(['frontmatter', 'chapter', 'conclusion', 'references'])
 const SECTION_STATUSES = new Set(['empty', 'draft', 'review', 'approved'])
 const WORK_TYPES = new Set(['s', 'z', 'd', 'p', 'r'])
-const NODE_TYPES = new Set(['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'footnote', 'dataTable', 'dataChart', 'figureImage'])
+const NODE_TYPES = new Set(['doc', 'paragraph', 'heading', 'text', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'hardBreak', 'footnote', 'dataTable', 'dataChart', 'dataDiagram', 'figureImage'])
 const MARK_TYPES = new Set(['bold', 'italic', 'link'])
 
 type BackupFailureReason = 'invalid' | 'project_mismatch' | 'too_large'
@@ -69,9 +72,9 @@ function validateNode(value: unknown, counters: { count: number; text: number },
     return counters.text <= MAX_TEXT_LENGTH
   }
   if (value.text !== undefined) return false
-  if (value.type === 'dataTable' || value.type === 'dataChart') {
-    // Tablica i grafikon: ćelije su niz nizova teksta, pa ne prolaze opću provjeru atributa (tables.ts, charts.ts).
-    if (!(value.type === 'dataTable' ? isValidTableNode(value) : isValidChartNode(value))) return false
+  if (value.type === 'dataTable' || value.type === 'dataChart' || value.type === 'dataDiagram') {
+    // Tablica, grafikon i dijagram: ćelije su niz nizova teksta, pa ne prolaze opću provjeru atributa (tables.ts, charts.ts, diagrams.ts).
+    if (!(value.type === 'dataTable' ? isValidTableNode(value) : value.type === 'dataChart' ? isValidChartNode(value) : isValidDiagramNode(value))) return false
     const attrs = value.attrs as { caption: string; source: string; rows: string[][] }
     counters.text += attrs.caption.length + attrs.source.length + attrs.rows.flat().reduce((sum, item) => sum + item.length, 0)
     return counters.text <= MAX_TEXT_LENGTH
@@ -106,7 +109,7 @@ function validateSection(value: unknown): value is ManuscriptSectionV1 {
 function validateSource(value: unknown): boolean {
   if (!isRecord(value) || !nonEmptyString(value.id, 200) || !validString(value.title, MAX_SECTION_TITLE_LENGTH) || typeof value.verified !== 'boolean') return false
   if (value.origin !== undefined && value.origin !== 'registry' && value.origin !== 'student') return false
-  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage'].every((field) => value[field] === undefined || validString(value[field]))
+  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage', 'volume', 'issue', 'pages', 'place'].every((field) => value[field] === undefined || validString(value[field]))
 }
 
 function validateMeta(value: unknown): boolean {
@@ -123,6 +126,22 @@ function withValidScreening(source: Record<string, unknown>): Record<string, unk
   const rest = { ...source }
   delete rest.screening
   return rest
+}
+
+/** Izgled prikaza je neobavezan; oštećen zapis ispada i rad se crta dosadašnjim izgledom, umjesto da se rukopis odbije. */
+function withValidDisplayStyle(meta: Record<string, unknown>): Record<string, unknown> {
+  if (meta.displayStyle === undefined) return meta
+  const { displayStyle, ...rest } = meta
+  const style = parseDisplayStyle(displayStyle)
+  return style ? { ...rest, displayStyle: style } : rest
+}
+
+/** Oštećeni rezultati studentovih podataka ispadaju: rad se otvara, a brojke se moraju ponovno izračunati. */
+function withValidStudentData(meta: Record<string, unknown>): Record<string, unknown> {
+  if (meta.studentData === undefined) return meta
+  const { studentData, ...rest } = meta
+  const data = parseStudentData(studentData)
+  return data ? { ...rest, studentData: data } : rest
 }
 
 export function validateManuscriptBackup(value: unknown, projectId: string): BackupResult {
@@ -146,6 +165,7 @@ export function validateManuscriptBackup(value: unknown, projectId: string): Bac
     ok: true,
     value: {
       ...value,
+      meta: withValidStudentData(withValidDisplayStyle(value.meta as Record<string, unknown>)),
       sections: [...value.sections].sort((a, b) => a.order - b.order),
       sources: (value.sources as Array<Record<string, unknown>>).map(withValidScreening),
     } as unknown as ManuscriptV1,

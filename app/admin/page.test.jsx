@@ -3,7 +3,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import AdminPage, { runModeLabel, runStatusLabel } from './page'
+import AdminPage, * as pageModule from './page'
+import { runModeLabel, runStatusLabel } from './run-labels'
 import { ThemeProvider } from '../theme-provider'
 
 afterEach(() => {
@@ -29,6 +30,10 @@ function renderPage() {
 }
 
 describe('/admin', () => {
+  it('stranica izvozi samo komponentu, pa gradnja prolazi provjeru tipova', () => {
+    expect(Object.keys(pageModule)).toEqual(['default'])
+  })
+
   it('renders the protected operational overview returned by the admin API', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => overviewBody() }))
 

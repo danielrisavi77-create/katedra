@@ -41,7 +41,7 @@ export function isTheoreticalWork(input: { kind: 'empirijski' | 'teorijski' | nu
 }
 
 /** Što je građa pravnog rada i što se piše kad presude nema u građi; isto u planu, poglavlju i protokolu dijela. */
-export const LEGAL_MATERIAL_RULE = `Propisi, presude i odluke su građa koja se čita i tumači, kao i literatura; nisu podaci koje student prikuplja, pa se za njih ne piše oznaka za podatke ni uvjetan ishod čitanja. Presuda se analizira iz građe: iz vlastita teksta ili onako kako je prikazuje izvor s popisa (tada je navod preko tog izvora, "prema"). Sud, broj i datum odluke navode se samo kad ih građa sadrži; odluka kojoj sadržaj nije u građi ne opisuje se po sjećanju, a tvrdnja koja je treba nosi ${MARKERS.needsSource}.`
+export const LEGAL_MATERIAL_RULE = `Propisi, presude i odluke su građa koja se čita i tumači, kao i literatura; nisu podaci koje student prikuplja, pa se za njih ne piše oznaka za podatke ni uvjetan ishod čitanja. Presuda se analizira iz građe: iz vlastita teksta ili onako kako je prikazuje izvor s popisa (tada je navod preko tog izvora, "prema"). Starija odluka iz druge ruke nije dokaz današnje prakse: navedi godinu i ako građa noviju ne donosi, reci da je treba provjeriti. Sud, broj i datum odluke navode se samo kad ih građa sadrži; odluka kojoj sadržaj nije u građi ne opisuje se po sjećanju, a tvrdnja koja je treba nosi ${MARKERS.needsSource}.`
 
 /** Protokoli dijelova koji bi u empirijskom radu nosili nalaze s brojkom. */
 export const LEGAL_PROTOCOL: Partial<Record<SectionRole, string>> = {
